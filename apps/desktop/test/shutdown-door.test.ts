@@ -336,7 +336,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   whatTheModelGot: { kind: 'whatTheModelGot', sessionId: SESSION, ordinal: 0 },
   amendAgentMemory: {
     kind: 'amendAgentMemory',
-    confirmed: true,
     profileId: 'pm',
     provider: 'claude',
     entry: '/nowhere/memory/MEMORY.md',
@@ -347,9 +346,8 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     kind: 'undoAgentMemory',
     profileId: 'lark',
     sourceId: 'mem:lark:1',
-    confirmed: true,
   },
-  checkInterruptedMemory: { kind: 'checkInterruptedMemory', profileId: 'lark', confirmed: true },
+  checkInterruptedMemory: { kind: 'checkInterruptedMemory', profileId: 'lark' },
   decideInstruction: { kind: 'decideInstruction', askId: 'iprop_1', approve: true },
   decideMcpServerRequest: { kind: 'decideMcpServerRequest', requestId: 'msreq_1', approve: true },
   removeAgent: { kind: 'removeAgent', profileId: 'pm' },

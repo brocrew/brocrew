@@ -1,5 +1,5 @@
 import { stageAtomicWriteSync } from '@brobot2/runtime/atomic-write'
-import { lstatSync, readdirSync, statSync, unlinkSync } from 'node:fs'
+import { lstatSync, readdirSync, unlinkSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   captureMethodFileGuard,
@@ -14,14 +14,13 @@ import type { SessionStore } from '../db/session-store'
 import { isPathSegment } from '../../shared/runtime-ipc'
 import type { ActedBy } from '../../shared/who-did-it'
 import type {
-  AmendmentRefused,
   MemoryEditAct,
   MemoryAmendment,
   MemoryObservation,
   MemoryAmendmentWrite,
 } from '../../shared/agent-memory'
-import { MEMORY_STORE_LAYOUT, readAgentMemorySelection } from './instructions'
-import { type AgentMemoryInputs, amendable, PROVIDERS, rootsOf } from './agent-memory-reading'
+import { MEMORY_STORE_LAYOUT } from './instructions'
+import { type AgentMemoryInputs, PROVIDERS } from './agent-memory-reading'
 export {
   type AgentMemoryInputs,
   type AgentMemoryStoresRead,
@@ -31,86 +30,9 @@ export {
 
 /** Memory writes use selected entries under managed provider homes. */
 
-/**
- * ⛔ **What one attempted amendment did** — a discriminated union, because the arms carry different
- * values (`a-value-beside-a-word-or-a-union-of-arms`).
- *
- * ⚑ **`textBefore` is on the DONE arm only**, and it is what the caller writes into the record. ⚠️
- * It is read here, inside the same guarded walk that decides the path, rather than handed in by a
- * caller who read it a minute ago: the record then states what was really there at the moment of
- * the act, which is the only claim it is able to make truthfully.
- */
-export type AmendmentOutcome =
-  | { readonly done: true; readonly entry: string; readonly textBefore: string }
-  | { readonly done: false; readonly refused: AmendmentRefused; readonly entry: string }
-
-/** What a caller hands {@link amendAgentMemory} on top of what the read needs. */
-export interface AmendmentInputs extends AgentMemoryInputs {
-  readonly provider: Provider
-  /**
-   * ⛔ **The entry as the READING named it** — matched against a freshly derived list, never
-   * opened, never joined and never resolved.
-   */
-  readonly entry: string
-  /** One of `MEMORY_EDIT`. */
-  readonly act: MemoryEditAct
-  /** ⛔ **The replacement text for `corrected`**, and ignored for `removed`. */
-  readonly text: string
-}
-
-/**
- * 🔴 **A person removes or corrects one entry in one agent's memory store** (`EXT-015` §3.2).
- *
- * ## ⛔ The path this opens is always this app's own
- *
- * ⚑ **The store is re-read first**, and {@link AmendmentInputs.entry} is looked up in what came
- * back. ⚠️ **The matched entry's `path` is what gets opened** — the caller's string is compared and
- * then discarded. 🔴 So a caller that sent `../../../../etc/passwd` reaches no filesystem call at
- * all: it matches nothing, and the answer is `no-such-entry`.
- *
- * ## ⛔ …and it is checked a second time, independently
- *
- * ⚑ **{@link AgentMemoryEntry.amendable} is re-derived here rather than trusted from the reading a
- * surface is holding** — `HO-029` §3's rule is about not REPORTING an act as done, and this is its
- * other half: a check made when the popup opened is not a check made when the button was pressed.
- *
- * ## ⚠️ What a removal does NOT do, and it is `EXT-015` §5's second clause
- *
- * ⛔ **It removes ONE file and interprets nothing.** A Claude topic file that has a pointer line in
- * `MEMORY.md` leaves that line behind, because finding it would mean parsing the index's prose —
- * and *"Do not infer anything from the text of a memory entry. Show it; do not interpret it."* ⚑
- * `MEMORY.md` is itself an entry in this reading, so a person who wants the pointer gone corrects
- * that entry. **Two acts, both recorded, and neither of them this app guessing.**
- */
-export async function amendAgentMemory(
-  inputs: AmendmentInputs,
-  seams: MemoryWriteSeams = {},
-): Promise<AmendmentOutcome> {
-  const found = readAgentMemorySelection(
-    inputs.provider,
-    inputs.homeOf(inputs.provider),
-    inputs.entry,
-  )
-  if (found === undefined) return { done: false, refused: 'no-such-entry', entry: inputs.entry }
-  // ⛔ **Re-derived, not carried.** See the docblock: the reading a surface holds was taken when
-  // the popup opened, and a link can be planted between then and the press.
-  if (!amendable(found.path, found.link, rootsOf(inputs)))
-    return { done: false, refused: 'somewhere-else', entry: found.path }
-  // ⚠️ **The bytes as the guarded reader got them**, which is also what makes `truncated` matter:
-  // a file this app could only read part of is one it must not rewrite from that part.
-  if (found.truncated) return { done: false, refused: 'unreadable', entry: found.path }
-  try {
-    if (inputs.act === 'removed') unlinkSync(found.path)
-    else await rewrite(found.path, inputs.text, inputs.homesRoot, seams)
-  } catch {
-    return { done: false, refused: 'write-failed', entry: found.path }
-  }
-  return { done: true, entry: found.path, textBefore: found.text }
-}
-
 /** Filesystem interleavings used by correction tests. */
 export interface MemoryWriteSeams {
-  /** Test-only interleaving immediately before a confirmed memory unlink. */
+  /** Test-only interleaving immediately before a memory unlink. */
   readonly beforeMemoryUnlink?: () => void
   readonly platform?: NodeJS.Platform
   /** A filesystem interleaving immediately before the final creation checks. */
@@ -132,6 +54,10 @@ export interface KnowledgeFileStage {
   discard(): void
 }
 
+/**
+ * A write staged beside its destination. Installing renames over the entry and never opens what is
+ * there, so a link at that path is replaced, not written through.
+ */
 export async function stageKnowledgeFile(
   path: string,
   bytes: Buffer,
@@ -180,42 +106,6 @@ export async function stageKnowledgeFile(
   }
 }
 
-/**
- * Replace a file's bytes without opening it: write a fresh file exclusively and rename it over
- * the entry, keeping its mode. Stages are beside the entry.
- *
- * ⛔ **The containment check above asks where the path leads, before the write; this asks nothing
- * of whatever is at the path by then.** A rename replaces the entry itself, so a link put there
- * after the check is replaced, never written through — on Windows too, where an open would follow
- * it — and a file with a second name elsewhere keeps its bytes there. A link already there is
- * refused. A reader sees the old file or the new one, never part of either.
- *
- * Windows crash stages are not automatically deleted. Elsewhere, staged files
- * a crash left in the folder are removed first.
- */
-async function rewrite(
-  path: string,
-  text: string,
-  homesRoot: string | null,
-  seams: MemoryWriteSeams,
-): Promise<void> {
-  const before = statSync(path)
-  if ((seams.platform ?? process.platform) !== 'win32') sweepStaged(dirname(path))
-  const stage = await stageKnowledgeFile(
-    path,
-    Buffer.from(text, 'utf8'),
-    before.mode & 0o777,
-    homesRoot ?? dirname(path),
-    () => {},
-    seams,
-  )
-  try {
-    stage.install(true, () => {})
-  } finally {
-    stage.discard()
-  }
-}
-
 /** Removes the staged corrections in `folder` that no write here is using: a crash left them. */
 function sweepStaged(folder: string, check?: () => void): void {
   let names: string[]
@@ -245,14 +135,12 @@ export function sweepKnowledgeStages(folder: string, check: () => void): void {
 export interface MemoryFileSelection extends AgentMemoryInputs {
   readonly provider: Provider
   readonly entry: string
-  readonly confirmed: boolean
   /** Main rechecks identity and any source record; no window supplies a function. */
   readonly check: () => void
 }
 export interface MemoryFileRestoration extends AgentMemoryInputs {
   /** Main loads this from the selected identity's immutable history. */
   readonly source: MemoryAmendment
-  readonly confirmed: boolean
   readonly check: () => void
 }
 export type MemoryFileResult =
@@ -332,7 +220,7 @@ function stagedWriteFailure(error: unknown, installed: boolean): MemoryFileResul
   }
 }
 
-/** One confirmed removal. Main records the returned before-text before acknowledging success. */
+/** One removal. Main records the returned before-text before acknowledging success. */
 export function removeMemoryEntry(
   inputs: MemoryFileSelection,
   seams: MemoryWriteSeams = {},
@@ -531,7 +419,6 @@ export interface MemoryServiceEdit {
   readonly entry: string
   readonly act: MemoryEditAct
   readonly text: string
-  readonly confirmed: boolean
 }
 export type MemoryServiceResult =
   | { readonly ok: true; readonly amendment?: MemoryAmendment }
@@ -731,10 +618,7 @@ export async function createMemoryService(deps: MemoryServiceInputs) {
       guard()
       const inputs = deps.inputsOf(slug)
       if (plan.act === 'restored' && source !== undefined) {
-        effect = await restoreMemoryEntry(
-          { ...inputs, source, confirmed: true, check: guard },
-          deps.seams?.writes,
-        )
+        effect = await restoreMemoryEntry({ ...inputs, source, check: guard }, deps.seams?.writes)
       } else if (plan.act === 'removed') {
         if (capture.text === null) throw new Error('The entry is absent')
         effect = removeMemoryEntry(
@@ -742,7 +626,6 @@ export async function createMemoryService(deps: MemoryServiceInputs) {
             ...inputs,
             provider: plan.provider,
             entry: capture.entry,
-            confirmed: true,
             check: guard,
           },
           deps.seams?.writes,
@@ -754,7 +637,6 @@ export async function createMemoryService(deps: MemoryServiceInputs) {
             ...inputs,
             provider: plan.provider,
             entry: capture.entry,
-            confirmed: true,
             check: guard,
             text: plan.textAfter,
           },
@@ -823,7 +705,6 @@ export async function createMemoryService(deps: MemoryServiceInputs) {
     },
     amend(said: MemoryServiceEdit, by: ActedBy): Promise<MemoryServiceResult> {
       return operate(said.profile, async (access) => {
-        if (said.confirmed !== true) return failed('confirmation-required')
         const capture = captureMemoryEntry(deps.inputsOf(said.profile), said.provider, said.entry)
         if (capture === null || capture.text === null) return failed('changed-or-unreadable')
         return change(
@@ -841,9 +722,8 @@ export async function createMemoryService(deps: MemoryServiceInputs) {
         )
       })
     },
-    undo(slug: string, sourceId: string, confirmed: boolean, by: ActedBy) {
+    undo(slug: string, sourceId: string, by: ActedBy) {
       return operate(slug, async (access) => {
-        if (confirmed !== true) return failed('confirmation-required')
         const source = await accepted(deps.journal.memoryAmendment(slug, sourceId))
         access.check()
         if (source === null || source.outcome === 'pending' || source.outcome === 'unchanged')
@@ -882,10 +762,8 @@ export async function createMemoryService(deps: MemoryServiceInputs) {
         )
       })
     },
-    checkInterrupted(slug: string, confirmed: boolean, by: ActedBy) {
-      return operate(slug, async () =>
-        confirmed ? observePending(slug, by) : failed('confirmation-required'),
-      )
+    checkInterrupted(slug: string, by: ActedBy) {
+      return operate(slug, async () => observePending(slug, by))
     },
     close,
   }

@@ -664,20 +664,17 @@ const runtime: RuntimeBridge = Object.freeze({
       entry: input.entry,
       act: input.act,
       text: input.text,
-      confirmed: input.confirmed,
     }),
   undoAgentMemory: (input: MemoryUndoAsked) =>
     command({
       kind: 'undoAgentMemory',
       profileId: input.profileId,
       sourceId: input.sourceId,
-      confirmed: input.confirmed,
     }),
   checkInterruptedMemory: (input: MemoryCheckAsked) =>
     command({
       kind: 'checkInterruptedMemory',
       profileId: input.profileId,
-      confirmed: input.confirmed,
     }),
   // 582 · ⚑ Two primitives, built here.
   decideInstruction: (input: { askId: string; approve: boolean }) =>

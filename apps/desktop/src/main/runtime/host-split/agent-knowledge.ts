@@ -321,7 +321,6 @@ export class AgentKnowledge {
           entry: command.entry,
           act: command.act,
           text: command.text,
-          confirmed: command.confirmed,
         },
         whoDidIt(by),
       ),
@@ -331,7 +330,7 @@ export class AgentKnowledge {
 
   async undoAgentMemory(command: MemoryUndoAsked, by: Caller): Promise<AgentMemoryAmended | null> {
     const changed = await this.changeAgentMemory(command.profileId, (service, profileId) =>
-      service.undo(profileId, command.sourceId, command.confirmed, whoDidIt(by)),
+      service.undo(profileId, command.sourceId, whoDidIt(by)),
     )
     return changed && this.memoryAmended(changed)
   }
@@ -341,7 +340,7 @@ export class AgentKnowledge {
     by: Caller,
   ): Promise<MemoryChecked | null> {
     const changed = await this.changeAgentMemory(command.profileId, (service, profileId) =>
-      service.checkInterrupted(profileId, command.confirmed, whoDidIt(by)),
+      service.checkInterrupted(profileId, whoDidIt(by)),
     )
     if (changed === null) return null
     return changed.result.ok

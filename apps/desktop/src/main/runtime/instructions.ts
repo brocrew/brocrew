@@ -33,6 +33,3 @@ export function readAgentMemoryPage(
 export const MEMORY_STORE_LAYOUT = Object.fromEntries(
   SUPPORTED_PROVIDERS.map((provider) => [provider, providerKnowledge[provider].memory.layout]),
 ) as Readonly<Record<Provider, MemoryStoreLayout>>
-export function readAgentMemorySelection(provider: Provider, providerHome: string, entry: string) {
-  return providerKnowledge[provider].memory.select(providerHome, entry)
-}

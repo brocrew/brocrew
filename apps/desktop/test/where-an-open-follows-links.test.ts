@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { claudeAutoMemoryDir } from '@brobot2/runtime/claude'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeKeptRule } from '../src/main/kept-rules'
-import { amendAgentMemory } from '../src/main/runtime/agent-memory'
+import { editMemory } from './lib/memory-edit'
 import { readSavedMethods, SAVED_METHODS_INDEX } from '../src/main/saved-methods'
 
 /**
@@ -92,7 +92,7 @@ describe('a memory entry, corrected', () => {
     return { dir, note: join(dir, 'note.md') }
   }
   const correct = (entry: string, text: string) =>
-    amendAgentMemory({
+    editMemory({
       profileId: 'writer',
       homeOf,
       homesRoot: homesRoot(),
@@ -113,7 +113,7 @@ describe('a memory entry, corrected', () => {
 
     expect(fake.swapped).toBe(true)
     expect(readFileSync(theirs, 'utf8')).toBe('SOMEONE ELSE’S FILE\n')
-    expect(outcome.done).toBe(true)
+    expect(outcome.ok).toBe(true)
     expect(lstatSync(note).isFile()).toBe(true)
     expect(readFileSync(note, 'utf8')).toBe('CORRECTED\n')
     expect(readdirSync(dir).sort()).toEqual(['MEMORY.md', 'note.md'])
@@ -126,7 +126,7 @@ describe('a memory entry, corrected', () => {
     writeFileSync(theirs, 'SOMEONE ELSE’S FILE\n')
     linkSync(theirs, note)
 
-    expect((await correct(note, 'CORRECTED\n')).done).toBe(true)
+    expect((await correct(note, 'CORRECTED\n')).ok).toBe(true)
 
     expect(readFileSync(theirs, 'utf8')).toBe('SOMEONE ELSE’S FILE\n')
     expect(readFileSync(note, 'utf8')).toBe('CORRECTED\n')
@@ -136,7 +136,7 @@ describe('a memory entry, corrected', () => {
     const { dir, note } = aStore()
     const mode = statSync(note).mode
 
-    expect((await correct(note, 'CORRECTED\n')).done).toBe(true)
+    expect((await correct(note, 'CORRECTED\n')).ok).toBe(true)
 
     expect(statSync(note).mode).toBe(mode)
     expect(readdirSync(dir).sort()).toEqual(['MEMORY.md', 'note.md'])

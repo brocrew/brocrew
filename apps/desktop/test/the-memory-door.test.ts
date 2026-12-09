@@ -202,7 +202,6 @@ describe('§2 · 🔴 the act and its record land together', () => {
         profileId: 'brobot',
         provider: 'claude',
         entry: note,
-        confirmed: true,
         act: 'removed',
         text: '',
       },
@@ -233,7 +232,6 @@ describe('§2 · 🔴 the act and its record land together', () => {
         profileId: 'brobot',
         provider: 'claude',
         entry: note,
-        confirmed: true,
         act: 'corrected',
         text: 'BROBOT-625-A-PARKED-AGENT-IS-DISTINGUISHABLE\n',
       },
@@ -257,7 +255,6 @@ describe('§2 · 🔴 the act and its record land together', () => {
         profileId: 'brobot',
         provider: 'claude',
         entry: join(userData, 'provider-homes', 'default', 'brobot', 'claude', 'memory', 'gone.md'),
-        confirmed: true,
         act: 'removed',
         text: '',
       },
@@ -295,7 +292,6 @@ describe('§2 · 🔴 the act and its record land together', () => {
           profileId: 'brobot',
           provider: 'claude',
           entry: note,
-          confirmed: true,
           act: 'removed',
           text: '',
         },
@@ -303,8 +299,7 @@ describe('§2 · 🔴 the act and its record land together', () => {
       )
       expect(answered?.done).toBe(false)
       expect(answered?.done === false && answered.refused).toBe('not-recorded')
-      // 🔴 **The file really is gone**, which is what makes `write-failed`'s sentence false here
-      // and this word necessary.
+      // The file really is gone, so the sentence must not promise that nothing changed.
       expect(existsSync(note)).toBe(false)
       expect(answered?.reading.amendments[0]).toMatchObject({
         outcome: 'pending',
@@ -314,8 +309,6 @@ describe('§2 · 🔴 the act and its record land together', () => {
       expect(REFUSAL_MEANS['not-recorded']).toBe(
         "BroCrew couldn't record this change. Look at the entry before trying again.",
       )
-      // ⚑ **The control**: the word it is NOT still promises the thing that would be false.
-      expect(REFUSAL_MEANS['write-failed']).toContain('Nothing changed')
     } finally {
       void refusing.closeAll()
     }
@@ -329,7 +322,6 @@ describe('§2 · 🔴 the act and its record land together', () => {
         profileId: 'ghost',
         provider: 'claude',
         entry: note,
-        confirmed: true,
         act: 'removed',
         text: '',
       },
@@ -365,7 +357,6 @@ describe('§3 · ⚠️ a change reaches the agent from its NEXT conversation', 
             profileId: 'brobot',
             provider: 'claude',
             entry: note,
-            confirmed: true,
             act: 'removed',
             text: '',
           },
@@ -400,16 +391,9 @@ describe('memory edits from colleagues keep selected-target and confirmation con
       profileId: 'brobot',
       provider: 'claude',
       entry: note,
-      confirmed: true,
       act: 'removed',
       text: '',
     }
-    expect(await executeRuntimeCommand(host, peer, { ...asked, confirmed: false })).toMatchObject({
-      done: false,
-      refused: 'confirmation-required',
-    })
-    expect(readFileSync(note, 'utf8')).toBe(THE_FALSE_NOTE)
-    expect(host.agentMemory('brobot').amendments).toEqual([])
     const result = (await executeRuntimeCommand(host, peer, asked)) as {
       done: boolean
       amendment: { id: string }
@@ -430,7 +414,6 @@ describe('memory edits from colleagues keep selected-target and confirmation con
         kind: 'undoAgentMemory',
         profileId: 'brobot',
         sourceId: result.amendment.id,
-        confirmed: true,
       }),
     ).toMatchObject({ done: true })
     expect(readFileSync(note, 'utf8')).toBe(THE_FALSE_NOTE)
@@ -438,7 +421,6 @@ describe('memory edits from colleagues keep selected-target and confirmation con
       await executeRuntimeCommand(host, peer, {
         kind: 'checkInterruptedMemory',
         profileId: 'brobot',
-        confirmed: true,
       }),
     ).toMatchObject({ done: true })
     await expect(
@@ -455,7 +437,6 @@ describe('memory edits from colleagues keep selected-target and confirmation con
           profileId: 'brobot',
           provider: 'claude',
           entry: note,
-          confirmed: true,
           act: 'removed',
           text: '',
         },
@@ -467,23 +448,6 @@ describe('memory edits from colleagues keep selected-target and confirmation con
 })
 
 describe('durable memory operations through the person window doors', () => {
-  it('requires primary confirmation before recording an intent', async () => {
-    identity('lark')
-    const { note } = plantTheNight('lark')
-    const asked = {
-      profileId: 'lark',
-      provider: 'claude' as const,
-      entry: note,
-      act: 'removed' as const,
-      text: '',
-      confirmed: true,
-    }
-    const no = await host.amendAgentMemory({ ...asked, confirmed: false }, sink)
-    expect(no?.done === false && no.refused).toBe('confirmation-required')
-    expect(readFileSync(note, 'utf8')).toBe(THE_FALSE_NOTE)
-    expect(host.agentMemory('lark').amendments).toEqual([])
-  })
-
   it('restores the exact saved text and reverses that restoration, through the host', async () => {
     identity('lark')
     const { note } = plantTheNight('lark')
@@ -494,13 +458,12 @@ describe('durable memory operations through the person window doors', () => {
         entry: note,
         act: 'removed',
         text: '',
-        confirmed: true,
       },
       sink,
     )
     expect(removed?.done).toBe(true)
     if (!removed?.done) throw new Error('Expected a recorded removal')
-    const asked = { profileId: 'lark', sourceId: removed.amendment.id, confirmed: true }
+    const asked = { profileId: 'lark', sourceId: removed.amendment.id }
     const restored = await host.undoAgentMemory(asked, THE_APP_ITSELF)
     expect(restored?.done).toBe(true)
     expect(readFileSync(note, 'utf8')).toBe(THE_FALSE_NOTE)
@@ -544,9 +507,9 @@ describe('durable memory operations through the person window doors', () => {
       rail: 'it-is-still-held',
       held: ['unfinished-memory-change'],
     })
-    expect(
-      await host.checkInterruptedMemory({ profileId: 'lark', confirmed: true }, THE_APP_ITSELF),
-    ).toMatchObject({ done: true })
+    expect(await host.checkInterruptedMemory({ profileId: 'lark' }, THE_APP_ITSELF)).toMatchObject({
+      done: true,
+    })
     const reading = host.agentMemory('lark')
     expect(reading.needsChecking).toBeUndefined()
     expect(reading.amendments[0]).toMatchObject({
@@ -627,7 +590,6 @@ describe('durable memory operations through the person window doors', () => {
           entry: note,
           act: 'removed',
           text: '',
-          confirmed: true,
         },
         sink,
       )
@@ -720,7 +682,6 @@ describe('memory shutdown and missing-service boundaries', () => {
             entry: note,
             act: 'removed',
             text: '',
-            confirmed: true,
           },
           sink,
         ),

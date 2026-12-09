@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { claudeAutoMemoryDir } from '@brobot2/runtime/claude'
 import { codexAdHocNotesDir } from '@brobot2/runtime/codex'
 import type { Provider } from '@brobot2/shared'
-import { amendAgentMemory, readAgentMemoryPaged } from '../src/main/runtime/agent-memory'
+import { readAgentMemoryPaged } from '../src/main/runtime/agent-memory'
+import { editMemory } from './lib/memory-edit'
 
 let root: string
 let homesRoot: string
@@ -45,9 +46,12 @@ describe('the book can change an entry selected beyond the launch memory page', 
           : codexAdHocNotesDir(homeOf(provider)),
         provider === 'claude' ? 'note-025.md' : 'note-005.md',
       )
-      expect(
-        await amendAgentMemory({ ...inputs(), provider, entry, act: 'removed', text: '' }),
-      ).toEqual({ done: true, entry, textBefore: provider === 'claude' ? 'note 25' : 'note 5' })
+      expect(await editMemory({ ...inputs(), provider, entry, act: 'removed', text: '' })).toEqual({
+        ok: true,
+        entry,
+        textBefore: provider === 'claude' ? 'note 25' : 'note 5',
+        textAfter: null,
+      })
       expect(existsSync(entry)).toBe(false)
       expect(
         readFileSync(
@@ -65,22 +69,22 @@ describe('the book can change an entry selected beyond the launch memory page', 
   it('corrects a later note with the same guarded writer', async () => {
     const entry = join(codexAdHocNotesDir(homeOf('codex')), 'note-000.md')
     expect(
-      await amendAgentMemory({
+      await editMemory({
         ...inputs(),
         provider: 'codex',
         entry,
         act: 'corrected',
         text: 'corrected',
       }),
-    ).toEqual({ done: true, entry, textBefore: 'note 0' })
+    ).toEqual({ ok: true, entry, textBefore: 'note 0', textAfter: 'corrected' })
     expect(readFileSync(entry, 'utf8')).toBe('corrected')
   })
   it('continues to refuse an entry that was never derived for this identity', async () => {
     const entry = join(root, 'outside.md')
     writeFileSync(entry, 'outside')
     expect(
-      await amendAgentMemory({ ...inputs(), provider: 'claude', entry, act: 'removed', text: '' }),
-    ).toMatchObject({ done: false, refused: 'no-such-entry' })
+      await editMemory({ ...inputs(), provider: 'claude', entry, act: 'removed', text: '' }),
+    ).toMatchObject({ ok: false, reason: 'changed-or-unreadable' })
     expect(readFileSync(entry, 'utf8')).toBe('outside')
   })
 })

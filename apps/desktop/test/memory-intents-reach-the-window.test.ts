@@ -31,14 +31,12 @@ const sink: RuntimeEventSink = {
   sendLiveness: () => {},
 }
 const home = (provider: Provider, slug: string) => join(root, 'homes', 'default', slug, provider)
-const asked = (change: { confirmed?: boolean } = {}) => ({
+const asked = () => ({
   profileId: 'lark',
   provider: 'claude' as const,
   entry,
   act: 'removed' as const,
   text: '',
-  confirmed: true,
-  ...change,
 })
 
 beforeEach(async () => {
@@ -91,21 +89,7 @@ afterEach(async () => {
 })
 
 describe('the window host uses the durable memory service', () => {
-  it.each([{ confirmed: false }])(
-    'refuses a missing confirmation or stale displayed text: %j',
-    async (change) => {
-      const reply = await host.amendAgentMemory(asked(change), sink)
-      expect(reply?.done).toBe(false)
-      expect(readFileSync(entry, 'utf8')).toBe(text)
-      expect(store.memoryAmendmentsOf('lark')).toEqual([])
-    },
-  )
   it('records an app removal and Undo with the exact saved bytes and actor', async () => {
-    expect(await host.amendAgentMemory(asked({ confirmed: false }), THE_APP_ITSELF)).toMatchObject({
-      done: false,
-    })
-    expect(readFileSync(entry, 'utf8')).toBe(text)
-    expect(store.memoryAmendmentsOf('lark')).toEqual([])
     const actor = { who: 'the-app-itself' } as const
     const removed = await host.amendAgentMemory(asked(), THE_APP_ITSELF)
     expect(removed).toMatchObject({
@@ -118,7 +102,7 @@ describe('the window host uses the durable memory service', () => {
       { id: removed.amendment.id, by: actor, settlement: { by: actor } },
     ])
     const restored = await host.undoAgentMemory(
-      { profileId: 'lark', sourceId: removed.amendment.id, confirmed: true },
+      { profileId: 'lark', sourceId: removed.amendment.id },
       THE_APP_ITSELF,
     )
     expect(restored).toMatchObject({
@@ -163,7 +147,7 @@ describe('the window host uses the durable memory service', () => {
     if (!removed?.done) throw new Error('Expected a removal')
     expect(existsSync(entry)).toBe(false)
     const restored = await host.undoAgentMemory(
-      { profileId: 'lark', sourceId: removed.amendment.id, confirmed: true },
+      { profileId: 'lark', sourceId: removed.amendment.id },
       sink,
     )
     expect(restored?.done).toBe(true)

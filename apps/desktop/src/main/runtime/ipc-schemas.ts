@@ -511,9 +511,8 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
    * 🔴 **625 · a person removing or correcting one memory entry** (`EXT-015` §3.2).
    *
    * ⛔ **`entry` is `z.string()` and it is deliberately NOT bounded as a path.** ⚠️ Nothing here
-   * validates it as one, because nothing downstream treats it as one: `amendAgentMemory` re-derives
-   * the store and looks this string up in what came back, so a value that is not a path this app
-   * produced matches nothing and is refused. ⚑ **A path check here would be a second, weaker answer
+   * validates it as one, because nothing downstream treats it as one: the memory service derives the
+   * location from the store's own layout, so a string that is not one of its files is refused. ⚑ **A path check here would be a second, weaker answer
    * to a question the lookup already answers exactly** — and `wire-bounds.test.ts` is where the
    * classification of this string is written down.
    *
@@ -533,7 +532,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       entry: z.string().min(1).max(4096),
       act: z.enum([...MEMORY_EDIT]),
       text: memoryText,
-      confirmed: z.boolean(),
     })
     .strict(),
   z
@@ -541,14 +539,12 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       kind: z.literal('undoAgentMemory'),
       profileId: profileId.unwrap(),
       sourceId: z.string().min(1).max(1024),
-      confirmed: z.boolean(),
     })
     .strict(),
   z
     .object({
       kind: z.literal('checkInterruptedMemory'),
       profileId: profileId.unwrap(),
-      confirmed: z.boolean(),
     })
     .strict(),
   /**

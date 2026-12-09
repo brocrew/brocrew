@@ -168,16 +168,13 @@ async function confirm() {
         entry: chosen.entry,
         act: chosen.kind,
         text: chosen.kind === 'removed' ? '' : after,
-        confirmed: true,
       })
     } else if (chosen.kind === 'undo') {
       result = await bridge.undoAgentMemory({
         profileId: chosen.profile,
         sourceId: chosen.source.id,
-        confirmed: true,
       })
-    } else
-      result = await bridge.checkInterruptedMemory({ profileId: chosen.profile, confirmed: true })
+    } else result = await bridge.checkInterruptedMemory({ profileId: chosen.profile })
     if (generation !== epoch) return
     preview.value = null
     if (!result) {

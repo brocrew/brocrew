@@ -153,7 +153,7 @@ export function readAgentMemoryPaged(
  * lexical and the real spelling answer different arms of {@link amendable} and only one of them
  * costs a syscall.
  */
-export function rootsOf(inputs: AgentMemoryInputs): ManagedRoot | null {
+function rootsOf(inputs: AgentMemoryInputs): ManagedRoot | null {
   if (inputs.homesRoot === null) return null
   return { lexical: resolve(inputs.homesRoot), real: realPath(inputs.homesRoot) }
 }
@@ -240,11 +240,7 @@ function stateOf(
  * falls back to the lexical spelling, which then compares against a REAL root it cannot match, so
  * the answer is `false`. ⚑ That is the right direction for an allow-list of exactly one tree.
  */
-export function amendable(
-  path: string,
-  link: string | undefined,
-  root: ManagedRoot | null,
-): boolean {
+function amendable(path: string, link: string | undefined, root: ManagedRoot | null): boolean {
   if (root === null) return false
   if (!within(root.lexical, resolve(path))) return false
   return within(root.real, realPath(link ?? path))

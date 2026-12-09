@@ -48,7 +48,6 @@ const restoring = (provider: Provider, text = saved): MemoryFileRestoration => (
   ...inputs(),
   source: source(provider, text),
   check,
-  confirmed: true,
 })
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'memory-files-'))
@@ -138,7 +137,6 @@ describe('memory changes preserve the selected text without overwriting recreate
         ...inputs(),
         provider: 'codex',
         entry: pipeline,
-        confirmed: true,
         check,
       }).ok,
     ).toBe(false)
@@ -172,7 +170,6 @@ describe('memory changes preserve the selected text without overwriting recreate
         ...inputs(),
         provider: 'claude',
         entry,
-        confirmed: true,
         check,
       }).ok,
     ).toBe(false)

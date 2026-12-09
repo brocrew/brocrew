@@ -45,20 +45,9 @@ export const AMENDMENT_MEANS: Readonly<Record<MemoryAmendmentAct, string>> = {
   restored: 'this entry was brought back from its saved copy',
 }
 
-/**
- * Reading follows a link, because the provider already read the target. Writing does not: it would
- * delete or rewrite a file outside BroCrew's own folders.
- */
-const MEMORY_IS_SOMEWHERE_ELSE =
-  'This entry’s file lives outside BroCrew’s own folders, so BroCrew will not change it here. The ' +
-  'path it really leads to is shown beside it.'
-
 /** One entry in an agent's memory store. */
 export interface AgentMemoryEntry extends InjectedInstruction {
-  /**
-   * `false` when the entry's real file is outside the managed provider-homes root. The write checks
-   * again; this keeps the window from offering a control that would refuse.
-   */
+  /** `false` when the entry's real file is outside the managed provider-homes root. */
   readonly amendable: boolean
 }
 
@@ -125,17 +114,11 @@ export interface MemoryAmendment {
 }
 
 /**
- * Why a person's change did not land. `unreadable`: what is there could not be read, so it is not
- * destroyed. `write-failed`: nothing changed. `not-recorded`: no promise either way; a saved intent
+ * Why a person's change did not land. `not-recorded` promises nothing either way: a saved intent
  * stays pending until checked.
  */
 export const AMENDMENT_REFUSED = [
-  'no-such-entry',
-  'somewhere-else',
-  'unreadable',
-  'write-failed',
   'not-recorded',
-  'confirmation-required',
   'changed-or-unreadable',
   'source-changed',
   'pending',
@@ -150,14 +133,7 @@ export type AmendmentRefused = (typeof AMENDMENT_REFUSED)[number]
 
 /** What a person is told for each, with what to do next. */
 export const REFUSAL_MEANS: Readonly<Record<AmendmentRefused, string>> = {
-  'no-such-entry':
-    'this entry is not in the store any more — the agent may have changed it. Look again.',
-  'somewhere-else': MEMORY_IS_SOMEWHERE_ELSE,
-  unreadable:
-    'BroCrew could not read this entry, so it will not change it. The reason is listed beside it.',
-  'write-failed': 'the file could not be written. Nothing changed and nothing was recorded.',
   'not-recorded': "BroCrew couldn't record this change. Look at the entry before trying again.",
-  'confirmation-required': 'Confirm the change first.',
   'changed-or-unreadable': "This entry changed or couldn't be read. Look again before changing it.",
   'source-changed': "This change can't be undone any more. Look at the entry and its history.",
   pending: 'An earlier change needs checking first.',
@@ -185,7 +161,6 @@ export type AgentMemoryAmended =
 
 /** What a person asked for: the payload of one change. */
 export interface MemoryAmendmentAsked {
-  readonly confirmed: boolean
   readonly profileId: string
   readonly provider: Provider
   /**
@@ -203,11 +178,9 @@ export interface MemoryAmendmentAsked {
 export interface MemoryUndoAsked {
   readonly profileId: string
   readonly sourceId: string
-  readonly confirmed: boolean
 }
 export interface MemoryCheckAsked {
   readonly profileId: string
-  readonly confirmed: boolean
 }
 export type MemoryChecked =
   | { readonly done: true; readonly reading: AgentMemoryReading }

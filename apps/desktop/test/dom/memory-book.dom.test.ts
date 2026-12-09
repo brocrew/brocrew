@@ -193,7 +193,6 @@ describe('memory in the agent book', () => {
       provider: 'codex',
       entry: '/managed/quill-codex/note.md',
       act: 'removed',
-      confirmed: true,
     })
     expect(view.q('memory-store-claude').textContent).toContain('Original note')
   })
@@ -218,7 +217,6 @@ describe('memory in the agent book', () => {
       entry: entry.path,
       act: 'removed',
       text: '',
-      confirmed: true,
     })
   })
   it('shows the old text while a person writes a replacement and asks before saving', async () => {
@@ -238,7 +236,6 @@ describe('memory in the agent book', () => {
     await vi.waitFor(() => expect(edits).toHaveLength(1))
     expect(edits[0]).toMatchObject({
       text: 'The person’s replacement',
-      confirmed: true,
     })
   })
   it('renders the actual rejected mutation path and database cause', async () => {
@@ -297,9 +294,7 @@ describe('memory in the agent book', () => {
     )
     expect(undos).toEqual([])
     view.q('memory-confirm').click()
-    await vi.waitFor(() =>
-      expect(undos).toEqual([{ profileId: 'quill', sourceId: 'memory-1', confirmed: true }]),
-    )
+    await vi.waitFor(() => expect(undos).toEqual([{ profileId: 'quill', sourceId: 'memory-1' }]))
   })
   it('checks a pending change without offering ordinary memory writes', async () => {
     const value = {
@@ -318,7 +313,7 @@ describe('memory in the agent book', () => {
     )
     expect(checks).toEqual([])
     view.q('memory-confirm').click()
-    await vi.waitFor(() => expect(checks).toEqual([{ profileId: 'quill', confirmed: true }]))
+    await vi.waitFor(() => expect(checks).toEqual([{ profileId: 'quill' }]))
   })
   it('keeps the other provider’s page when a later memory page is read', async () => {
     const { view, reads } = await open()
@@ -423,7 +418,6 @@ it('names memory stores from the selected ancestor while preserving their conten
     entry: entry.path,
     act: 'removed',
     text: '',
-    confirmed: true,
   })
   expect(out.transport.providerCatalogue).toHaveBeenCalledTimes(1)
   expect(out.raw).not.toHaveBeenCalled()

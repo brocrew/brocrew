@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WindowsCreates } from '../../../packages/runtime/test/fixtures/an-open-that-follows-links'
 import { removeKeptRule } from '../src/main/kept-rules'
 import { keepResource } from '../src/main/resources/resources'
-import { amendAgentMemory } from '../src/main/runtime/agent-memory'
+import { editMemory } from './lib/memory-edit'
 import { publishOwnFile } from '../src/main/runtime/workspace'
 
 /**
@@ -147,7 +147,7 @@ describe('a memory entry corrected, its stage beside it as on macOS and Linux', 
   }
   // The link rule is the create's own, on every system; the platform here only places the stage.
   const correct = (entry: string) =>
-    amendAgentMemory(
+    editMemory(
       {
         profileId: 'writer',
         homeOf,
@@ -164,7 +164,7 @@ describe('a memory entry corrected, its stage beside it as on macOS and Linux', 
     const note = aNote()
     linksAtTheOldNames(join(note, '..', `.${basename(note)}`))
 
-    expect((await correct(note)).done).toBe(true)
+    expect((await correct(note)).ok).toBe(true)
 
     expect(readdirSync(outside)).toEqual([])
     expect(readFileSync(note, 'utf8')).toBe('CORRECTED\n')
@@ -180,7 +180,7 @@ describe('a memory entry corrected, its stage beside it as on macOS and Linux', 
 
     const outcome = await correct(note)
 
-    expect(!outcome.done && outcome.refused).toBe('write-failed')
+    expect(!outcome.ok && outcome.reason).toBe('changed-or-unreadable')
     expect(creates.swapped).toBe(true)
     expect(bytesAt(target)).toBe(0)
     expect(readFileSync(note, 'utf8')).toBe('A FICTIONAL NOTE\n')

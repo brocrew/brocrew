@@ -195,13 +195,11 @@ describe('memory restoration keeps absence, source and author in the existing hi
         entry,
         act: 'removed',
         text: '',
-        confirmed: true,
       }).success,
     ).toBe(true)
     expect(
       runtimeCommandSchema.safeParse({
         kind: 'amendAgentMemory',
-        confirmed: true,
         profileId: 'lark',
         provider: 'claude',
         entry,

@@ -2,6 +2,7 @@ import {
   statSync,
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -21,11 +22,8 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { amendmentWritten } from './lib/memory-amendment-written'
 import { agentIdentityRowId } from '../src/shared/identity'
-import {
-  amendAgentMemory,
-  readAgentMemory,
-  type MemoryWriteSeams,
-} from '../src/main/runtime/agent-memory'
+import { readAgentMemory, type MemoryWriteSeams } from '../src/main/runtime/agent-memory'
+import { editMemory } from './lib/memory-edit'
 import {
   AMENDMENT_MEANS,
   AMENDMENT_REFUSED,
@@ -116,7 +114,7 @@ const amend = (
   profileId: string,
   over: { entry: string; act?: 'removed' | 'corrected'; text?: string },
 ) =>
-  amendAgentMemory({
+  editMemory({
     ...inputs(profileId),
     provider: 'claude',
     act: over.act ?? 'removed',
@@ -130,11 +128,11 @@ describe('§1 · ⛔ the act itself — and it is the acceptance test', () => {
     expect(readAgentMemory(inputs('brobot')).stores[0]?.entries.map((e) => e.path)).toContain(note)
 
     const outcome = await amend('brobot', { entry: note })
-    expect(outcome.done).toBe(true)
+    expect(outcome.ok).toBe(true)
     // ⚑ **The BYTES come back on the done arm**, and this is what the record is written from — read
     // inside the same guarded walk that decided the path, not handed in by a caller who read it a
     // minute ago.
-    expect(outcome.done && outcome.textBefore).toBe(THE_FALSE_NOTE)
+    expect(outcome.ok && outcome.textBefore).toBe(THE_FALSE_NOTE)
     expect(existsSync(note)).toBe(false)
     expect(readAgentMemory(inputs('brobot')).stores[0]?.entries.map((e) => e.path)).not.toContain(
       note,
@@ -152,7 +150,7 @@ describe('§1 · ⛔ the act itself — and it is the acceptance test', () => {
     // ⚑ **And the remedy is a SECOND act by the same person, not a guess by this app.** The index
     // is itself an entry in the reading, so correcting it is one more press.
     const done = await amend('brobot', { entry: index, act: 'corrected', text: '' })
-    expect(done.done).toBe(true)
+    expect(done.ok).toBe(true)
     expect(readFileSync(index, 'utf8')).toBe('')
   })
 
@@ -163,7 +161,7 @@ describe('§1 · ⛔ the act itself — and it is the acceptance test', () => {
       act: 'corrected',
       text: 'BROBOT-625-CORRECTED\n',
     })
-    expect(outcome.done).toBe(true)
+    expect(outcome.ok).toBe(true)
     expect(readFileSync(note, 'utf8')).toBe('BROBOT-625-CORRECTED\n')
     // ⚠️ **Renamed over its name**, so the entry stands where it was and a reader that opens the
     // path mid-write sees the old file or the new one, never it absent.
@@ -174,60 +172,41 @@ describe('§1 · ⛔ the act itself — and it is the acceptance test', () => {
     // ⛔ **The same distinction `OwnInstructionsVersion.text` makes**: *nobody ever wrote one* and
     // *somebody wrote one and emptied it* are different facts, and only one of them has an author.
     const { note } = plantTheNight()
-    expect((await amend('brobot', { entry: note, act: 'corrected', text: '' })).done).toBe(true)
+    expect((await amend('brobot', { entry: note, act: 'corrected', text: '' })).ok).toBe(true)
     expect(existsSync(note)).toBe(true)
     expect(readFileSync(note, 'utf8')).toBe('')
   })
 })
 
 describe('§2 · 🔒 the rail — a write follows NO link, which is the opposite of the read', () => {
-  it('🔴 an entry that is a symlink OUT of the store is REFUSED, and the target is untouched', async () => {
-    // ⛔ **The hazard on the path the code walks.** Without this refusal, removing a memory entry
-    // would `unlink` — or `O_TRUNC` — a file `EXT-015` §5 says this app may never write.
+  // The window offers no control on a linked entry; asked anyway, only the link is touched.
+  const aLinkedEntry = (profile: string) => {
     const theirs = join(outside, 'CLAUDE.md')
     writeFileSync(theirs, 'MONTHS-OF-HIS-OWN-HISTORY\n')
-    const dir = plantStore('linked', { 'MEMORY.md': '- [x](x.md)\n' })
+    const dir = plantStore(profile, { 'MEMORY.md': '- [x](x.md)\n' })
     symlinkSync(theirs, join(dir, 'linked.md'))
+    return { theirs, entry: join(dir, 'linked.md') }
+  }
 
-    const outcome = await amend('linked', { entry: join(dir, 'linked.md') })
-    expect(outcome.done).toBe(false)
-    expect(!outcome.done && outcome.refused).toBe('somewhere-else')
-    // 🔴 **The target is still there, byte for byte.** This is the assertion the whole rail is for.
+  it('🔴 removing an entry that is a symlink out of the store removes the link, not its target', async () => {
+    const { theirs, entry } = aLinkedEntry('linked')
+
+    expect((await amend('linked', { entry })).ok).toBe(true)
+
     expect(readFileSync(theirs, 'utf8')).toBe('MONTHS-OF-HIS-OWN-HISTORY\n')
-    expect(existsSync(join(dir, 'linked.md'))).toBe(true)
+    expect(existsSync(entry)).toBe(false)
   })
 
-  it('⛔ …and a CORRECTION through the same link is refused too — not only the removal', async () => {
-    // ⚠️ **Two acts, one rail, and asking about only one of them is
-    // `one-failure-is-not-the-failure-shape`**: `unlink` and `O_TRUNC` are different syscalls
-    // reached by different branches, and a guard that covered the first would leave the second
-    // writing a person's text into a file outside BroBot's folders.
-    const theirs = join(outside, 'CLAUDE.md')
-    writeFileSync(theirs, 'MONTHS-OF-HIS-OWN-HISTORY\n')
-    const dir = plantStore('linked2', { 'MEMORY.md': '- [x](x.md)\n' })
-    symlinkSync(theirs, join(dir, 'linked.md'))
+  it('⛔ …and a correction replaces the link with a file, never writing into its target', async () => {
+    const { theirs, entry } = aLinkedEntry('linked2')
 
-    const outcome = await amend('linked2', {
-      entry: join(dir, 'linked.md'),
-      act: 'corrected',
-      text: 'OVERWRITTEN\n',
-    })
-    expect(!outcome.done && outcome.refused).toBe('somewhere-else')
+    expect((await amend('linked2', { entry, act: 'corrected', text: 'OVERWRITTEN\n' })).ok).toBe(
+      true,
+    )
+
     expect(readFileSync(theirs, 'utf8')).toBe('MONTHS-OF-HIS-OWN-HISTORY\n')
-  })
-
-  it('🔴 …and the POSITIVE control: an ordinary entry in the SAME store is removed', async () => {
-    // ⚑ **Without this the rail above is satisfied by a guard that refuses everything**
-    // (`a-positive-assertion-must-differ-from-the-default`), and a broken derivation would read as
-    // a working refusal.
-    const theirs = join(outside, 'CLAUDE.md')
-    writeFileSync(theirs, 'THEIRS\n')
-    const dir = plantStore('both', { 'MEMORY.md': '- [x](x.md)\n', 'ours.md': 'OURS\n' })
-    symlinkSync(theirs, join(dir, 'linked.md'))
-
-    expect(!(await amend('both', { entry: join(dir, 'linked.md') })).done).toBe(true)
-    expect((await amend('both', { entry: join(dir, 'ours.md') })).done).toBe(true)
-    expect(existsSync(join(dir, 'ours.md'))).toBe(false)
+    expect(readFileSync(entry, 'utf8')).toBe('OVERWRITTEN\n')
+    expect(lstatSync(entry).isSymbolicLink()).toBe(false)
   })
 
   it('⛔ a path this app never derived reaches no filesystem call at all', async () => {
@@ -243,16 +222,19 @@ describe('§2 · 🔒 the rail — a write follows NO link, which is the opposit
       '/etc/passwd',
     ]) {
       const outcome = await amend('probe', { entry })
-      expect(!outcome.done && outcome.refused, entry).toBe('no-such-entry')
+      expect(!outcome.ok && outcome.reason, entry).toBe('changed-or-unreadable')
     }
     expect(readFileSync(victim, 'utf8')).toBe('ROOT\n')
   })
 
-  it('⚠️ an entry the agent changed under the person answers `no-such-entry`, not a silent miss', async () => {
+  it('⚠️ an entry the agent removed under the person is said to have changed, not silently missed', async () => {
     const { note } = plantTheNight()
     rmSync(note)
-    expect(!(await amend('brobot', { entry: note })).done).toBe(true)
-    expect(REFUSAL_MEANS['no-such-entry']).toContain('Look again')
+    expect(await amend('brobot', { entry: note })).toMatchObject({
+      ok: false,
+      reason: 'changed-or-unreadable',
+    })
+    expect(REFUSAL_MEANS['changed-or-unreadable']).toContain('Look again')
   })
 
   it('🔴 an entry this app could not read WHOLE is refused rather than destroyed', async () => {
@@ -264,19 +246,19 @@ describe('§2 · 🔒 the rail — a write follows NO link, which is the opposit
     const entry = join(dir, 'MEMORY.md')
     expect(readAgentMemory(inputs('huge')).stores[0]?.entries[0]?.truncated).toBe(true)
     const outcome = await amend('huge', { entry })
-    expect(!outcome.done && outcome.refused).toBe('unreadable')
+    expect(!outcome.ok && outcome.reason).toBe('changed-or-unreadable')
     expect(existsSync(entry)).toBe(true)
   })
 
   // Windows chmod cannot construct a POSIX permission denial.
   it.skipIf(process.platform === 'win32')(
-    '⚑ a store this app cannot write answers `write-failed`, and changes nothing',
+    '⚑ a store this app cannot write refuses, and changes nothing',
     async () => {
       const dir = plantStore('sealed', { 'MEMORY.md': 'SEALED\n', 'x.md': 'X\n' })
       chmodSync(dir, 0o500)
       try {
         const outcome = await amend('sealed', { entry: join(dir, 'x.md') })
-        expect(!outcome.done && outcome.refused).toBe('write-failed')
+        expect(!outcome.ok && outcome.reason).toBe('changed-or-unreadable')
         expect(existsSync(join(dir, 'x.md'))).toBe(true)
       } finally {
         chmodSync(dir, 0o700)
@@ -308,17 +290,17 @@ describe('§3 · 🔴 the record — and it is written at the moment of the act'
     identity('brobot')
     const { note } = plantTheNight()
     const outcome = await amend('brobot', { entry: note })
-    expect(outcome.done).toBe(true)
+    expect(outcome.ok).toBe(true)
 
     const written = amendmentWritten(
       store,
       {
         profileSlug: 'brobot',
         provider: 'claude',
-        entry: outcome.done ? outcome.entry : '',
+        entry: outcome.ok ? outcome.entry : '',
         act: 'removed',
         by: { who: 'a-person' },
-        textBefore: outcome.done ? outcome.textBefore : '',
+        textBefore: outcome.ok ? outcome.textBefore : '',
         textAfter: null,
       },
       1_790_000_000_000,
@@ -420,7 +402,7 @@ describe('§4 · ⛔ a RUNNING conversation does not move under it', () => {
     const launched = readAgentMemory(inputs('brobot'))
     const wasGiven = JSON.parse(JSON.stringify(launched.stores)) as unknown
 
-    expect((await amend('brobot', { entry: note })).done).toBe(true)
+    expect((await amend('brobot', { entry: note })).ok).toBe(true)
 
     // 🔴 **The held copy is unchanged**, object for object — the removal mutated nothing it points
     // at, so a running conversation goes on reporting what it was given.
@@ -436,7 +418,7 @@ describe('§4 · ⛔ a RUNNING conversation does not move under it', () => {
 
 describe('corrections use ordinary adjacent staging', () => {
   const correct = (entry: string, seams: MemoryWriteSeams) =>
-    amendAgentMemory(
+    editMemory(
       { ...inputs('brobot'), provider: 'claude', act: 'corrected', text: 'CORRECTED\n', entry },
       seams,
     )
@@ -445,7 +427,7 @@ describe('corrections use ordinary adjacent staging', () => {
     chmodSync(dir, 0o755)
     chmodSync(note, 0o644)
     const before = statSync(note).mode
-    expect((await correct(note, {})).done).toBe(true)
+    expect((await correct(note, {})).ok).toBe(true)
     expect(readFileSync(note, 'utf8')).toBe('CORRECTED\n')
     expect(statSync(note).mode).toBe(before)
   })
@@ -455,7 +437,7 @@ describe('corrections use ordinary adjacent staging', () => {
     mkdirSync(stage)
     writeFileSync(join(stage, '.parked.md.brobot-99999-0'), 'HALF A CORRECTION')
     writeFileSync(join(stage, 'leave.txt'), 'OTHER')
-    expect((await correct(note, { platform: 'win32' })).done).toBe(true)
+    expect((await correct(note, { platform: 'win32' })).ok).toBe(true)
     expect(readdirSync(stage).sort()).toEqual(['.parked.md.brobot-99999-0', 'leave.txt'])
   })
   it('a POSIX correction sweeps old adjacent stages; Windows corrections preserve them', async () => {
@@ -476,7 +458,7 @@ describe('corrections use ordinary adjacent staging', () => {
     for (const name of [...left, ...kept]) writeFileSync(join(dir, name), 'HALF A CORRECTION')
     mkdirSync(join(dir, `.a-folder.brobot-${'a'.repeat(24)}`))
 
-    expect((await correct(note, {})).done).toBe(true)
+    expect((await correct(note, {})).ok).toBe(true)
 
     expect(readdirSync(dir).sort()).toEqual(
       [

@@ -33,7 +33,6 @@ interface Edit {
   entry: string
   act: 'removed' | 'corrected'
   text: string
-  confirmed: boolean
 }
 const person = { who: 'a-person' } as const
 const app = { who: 'the-app-itself' } as const
@@ -55,7 +54,6 @@ const selection = (overrides: Partial<Edit> = {}): Edit => ({
   entry: entry(),
   act: 'removed',
   text: '',
-  confirmed: true,
   ...overrides,
 })
 function deferred() {
@@ -133,13 +131,13 @@ describe('memory writes retain their intent under one profile lock until honest 
     expect(changed).toMatchObject({ ok: true, amendment: { outcome: 'done' } })
     expect(readFileSync(entry(), 'utf8')).toBe('Updated.\n')
     expect(statSync(entry()).mode & 0o777).toBe(mode)
-    const undone = await service.undo('lark', changed.amendment!.id, true, person)
+    const undone = await service.undo('lark', changed.amendment!.id, person)
     expect(undone).toMatchObject({
       ok: true,
       amendment: { sourceId: changed.amendment!.id, act: 'corrected' },
     })
     expect(readFileSync(entry(), 'utf8')).toBe(original)
-    expect(await service.undo('lark', undone.amendment!.id, true, person)).toMatchObject({
+    expect(await service.undo('lark', undone.amendment!.id, person)).toMatchObject({
       ok: true,
     })
     expect(readFileSync(entry(), 'utf8')).toBe('Updated.\n')
@@ -147,21 +145,21 @@ describe('memory writes retain their intent under one profile lock until honest 
   it('restores a deletion exclusively and refuses a recreated or superseded source', async () => {
     const service = await create()
     const deleted = await service.amend(selection(), person)
-    const restored = await service.undo('lark', deleted.amendment!.id, true, person)
+    const restored = await service.undo('lark', deleted.amendment!.id, person)
     expect(restored).toMatchObject({
       ok: true,
       amendment: { act: 'restored', textAfter: original },
     })
     expect(readFileSync(entry(), 'utf8')).toBe(original)
-    expect(await service.undo('lark', deleted.amendment!.id, true, person)).toMatchObject({
+    expect(await service.undo('lark', deleted.amendment!.id, person)).toMatchObject({
       ok: false,
       reason: 'source-changed',
     })
-    const removed = await service.undo('lark', restored.amendment!.id, true, person)
+    const removed = await service.undo('lark', restored.amendment!.id, person)
     expect(removed).toMatchObject({ ok: true, amendment: { act: 'removed' } })
     writeFileSync(entry(), 'External text.')
     const count = store.memoryAmendmentsOf('lark').length
-    expect(await service.undo('lark', removed.amendment!.id, true, person)).toMatchObject({
+    expect(await service.undo('lark', removed.amendment!.id, person)).toMatchObject({
       ok: false,
     })
     expect(readFileSync(entry(), 'utf8')).toBe('External text.')
@@ -169,28 +167,21 @@ describe('memory writes retain their intent under one profile lock until honest 
   })
   it.each([agent, app])('records the actual caller for reversible memory edits: %j', async (by) => {
     const service = await create()
-    expect(await service.amend(selection({ confirmed: false }), by)).toMatchObject({
-      reason: 'confirmation-required',
-    })
     const changed = await service.amend(selection(), by)
     expect(changed).toMatchObject({ ok: true, amendment: { by, settlement: { by } } })
     expect(existsSync(entry())).toBe(false)
-    const restored = await service.undo('lark', changed.amendment!.id, true, by)
+    const restored = await service.undo('lark', changed.amendment!.id, by)
     expect(restored).toMatchObject({ ok: true, amendment: { by, settlement: { by } } })
     expect(readFileSync(entry(), 'utf8')).toBe(original)
-    expect(await service.undo('lark', 'not-a-row', true, by)).toMatchObject({
+    expect(await service.undo('lark', 'not-a-row', by)).toMatchObject({
       reason: 'source-changed',
     })
-    expect(await service.checkInterrupted('lark', false, by)).toMatchObject({
-      reason: 'confirmation-required',
-    })
-    expect(await service.checkInterrupted('lark', true, by)).toEqual({ ok: true })
+    expect(await service.checkInterrupted('lark', by)).toEqual({ ok: true })
   })
-  it('requires a known identity and primary confirmation before begin', async () => {
+  it('requires a known identity and a known entry before begin', async () => {
     const service = await create()
     for (const bad of [
       selection({ profile: 'unknown' }),
-      selection({ confirmed: false }),
       selection({ entry: join(root, 'outside.md') }),
     ])
       expect(await service.amend(bad, person)).toMatchObject({ ok: false })
@@ -309,7 +300,7 @@ describe('memory writes retain their intent under one profile lock until honest 
           cause: expect.stringContaining('invalid UTF-8'),
         })
         expect(observed.actual?.cause).toContain(entry())
-        expect((await api.undo('lark', row.id, true, person)).ok).toBe(false)
+        expect((await api.undo('lark', row.id, person)).ok).toBe(false)
         expect(readFileSync(entry())).toEqual(Buffer.from([0xff]))
       }
     },
@@ -346,7 +337,7 @@ describe('memory writes retain their intent under one profile lock until honest 
         },
       })
       expect(readFileSync(entry(), 'utf8')).toBe('External edit.')
-      expect((await api.undo('lark', result.amendment!.id, true, person)).ok).toBe(false)
+      expect((await api.undo('lark', result.amendment!.id, person)).ok).toBe(false)
       expect(readFileSync(entry(), 'utf8')).toBe('External edit.')
     },
   )
@@ -371,7 +362,7 @@ describe('memory writes retain their intent under one profile lock until honest 
       actual: { text: null, unreadable: true },
       settlement: { by: app },
     })
-    expect(await service.undo('lark', row.id, true, person)).toMatchObject({ ok: false })
+    expect(await service.undo('lark', row.id, person)).toMatchObject({ ok: false })
   })
   it('does not change a file if the pending intent cannot be recorded', async () => {
     const service = await create({ store: { ...store, beginMemoryAmendment: () => null } })
@@ -467,7 +458,7 @@ describe('memory writes retain their intent under one profile lock until honest 
       },
       clock++,
     )!
-    expect(await service.checkInterrupted('lark', true, person)).toMatchObject({
+    expect(await service.checkInterrupted('lark', person)).toMatchObject({
       ok: false,
       cause: expect.stringContaining(cause),
     })
@@ -484,7 +475,7 @@ describe('memory writes retain their intent under one profile lock until honest 
       id,
     )
     expect(store.memoryAmendment('lark', id)).toMatchObject({ outcome: 'done', actual: {} })
-    expect(await service.undo('lark', id, true, person)).toMatchObject({ ok: true })
+    expect(await service.undo('lark', id, person)).toMatchObject({ ok: true })
     expect(readFileSync(entry(), 'utf8')).toBe(original)
   })
 
@@ -631,7 +622,7 @@ describe('memory writes retain their intent under one profile lock until honest 
       const edit =
         source === null
           ? service?.amend(selection(), person)
-          : service?.undo('lark', source.id, true, person)
+          : service?.undo('lark', source.id, person)
       await accepted.promise
       const fileEffectHasRun =
         edge === 'settle' || edge === 'readback' || edge === 'readback-rejected'
