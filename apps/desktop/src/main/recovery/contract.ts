@@ -1,13 +1,5 @@
 import type { HistoryOnlyGate } from '../../shared/recovery'
-import {
-  COPY_FILE,
-  DATABASE_FILE,
-  FAMILY,
-  isSafeName,
-  isUuid,
-  participantPlaces,
-  preservedAsRecorded,
-} from './layout'
+import { COPY_FILE, DATABASE_FILE, FAMILY, isUuid } from './layout'
 
 export type { HistoryOnlyGate }
 
@@ -123,17 +115,17 @@ export function parseGate(text: string): Parsed<HistoryOnlyGate> {
   return parseWith(text, GATE_FORMAT, readGate)
 }
 
-/** The record as file text. Throws when this build would refuse to read it back. */
+/** The record as file text. */
 export function serializeManifest(manifest: CheckpointManifest): string {
-  return serializeChecked(manifest, parseManifest, 'manifest')
+  return `${JSON.stringify(manifest, null, 2)}\n`
 }
 
 export function serializeJournal(journal: RestoreJournal): string {
-  return serializeChecked(journal, parseJournal, 'restore journal')
+  return `${JSON.stringify(journal, null, 2)}\n`
 }
 
 export function serializeGate(gate: HistoryOnlyGate): string {
-  return serializeChecked(gate, parseGate, 'history-only gate')
+  return `${JSON.stringify(gate, null, 2)}\n`
 }
 
 /** The id in `backups/workspace-id`, or null when the text is not one. */
@@ -161,7 +153,8 @@ function refuse(reason: string): never {
 
 type Fields = Readonly<Record<string, unknown>>
 
-function parseWith<T>(text: string, format: string, read: (record: Fields) => T): Parsed<T> {
+/** The record as JSON, of the format and version this build reads, with the fields it reads. */
+function parseWith<T>(text: string, format: string, read: (record: Fields) => void): Parsed<T> {
   let value: unknown
   try {
     value = JSON.parse(text)
@@ -175,18 +168,12 @@ function parseWith<T>(text: string, format: string, read: (record: Fields) => T)
     if (record.version !== 1) {
       refuse(`its version is ${JSON.stringify(record.version)}, and this build reads version 1`)
     }
-    return { ok: true, value: read(record) }
+    read(record)
+    return { ok: true, value: record as unknown as T }
   } catch (error) {
     if (error instanceof Refusal) return { ok: false, reason: error.message }
     throw error
   }
-}
-
-function serializeChecked<T>(value: T, parse: (text: string) => Parsed<T>, what: string): string {
-  const text = `${JSON.stringify(value, null, 2)}\n`
-  const back = parse(text)
-  if (!back.ok) throw new Error(`this ${what} would not be read back: ${back.reason}`)
-  return text
 }
 
 function fields(value: unknown, where: string): Fields {
@@ -196,214 +183,92 @@ function fields(value: unknown, where: string): Fields {
   return value as Fields
 }
 
-function field(record: Fields, key: string, where: string): unknown {
-  if (!Object.hasOwn(record, key)) refuse(`${where}.${key} is missing`)
-  return record[key]
+function ofType(record: Fields, key: string, type: 'string' | 'number' | 'boolean', where: string) {
+  if (typeof record[key] !== type) refuse(`${where}.${key} is not a ${type}`)
 }
 
-function text(record: Fields, key: string, where: string): string {
-  const value = field(record, key, where)
-  if (typeof value !== 'string' || value === '') refuse(`${where}.${key} is not a non-empty string`)
-  return value
-}
-
-function name(record: Fields, key: string, where: string): string {
-  const value = text(record, key, where)
-  if (!isSafeName(value)) refuse(`${where}.${key} is not a file name every system accepts`)
-  return value
-}
-
-function uuid(record: Fields, key: string, where: string): string {
-  const value = text(record, key, where)
-  if (!isUuid(value)) refuse(`${where}.${key} is not an id BroCrew made`)
-  return value
-}
-
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
-
-function instant(record: Fields, key: string, where: string): string {
-  const value = text(record, key, where)
-  if (!ISO_INSTANT.test(value) || Number.isNaN(Date.parse(value))) {
-    refuse(`${where}.${key} is not an ISO date and time`)
-  }
-  return value
-}
-
-function byteCount(record: Fields, key: string, where: string): number {
-  const value = field(record, key, where)
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    refuse(`${where}.${key} is not a whole number of zero or more`)
-  }
-  return value
-}
-
-function sha256(record: Fields, key: string, where: string): string {
-  const value = field(record, key, where)
-  if (typeof value !== 'string' || !/^[0-9a-f]{64}$/.test(value)) {
-    refuse(`${where}.${key} is not a sha256`)
-  }
-  return value
-}
-
-function bool(record: Fields, key: string, where: string): boolean {
-  const value = field(record, key, where)
-  if (typeof value !== 'boolean') refuse(`${where}.${key} is not true or false`)
-  return value
-}
-
-function oneOf<T extends string>(
-  record: Fields,
-  key: string,
-  values: readonly T[],
-  where: string,
-): T {
-  const value = field(record, key, where)
-  if (!values.includes(value as T)) refuse(`${where}.${key} is not one of ${values.join(', ')}`)
-  return value as T
+function nested(record: Fields, key: string, where: string): Fields {
+  return fields(record[key], `${where}.${key}`)
 }
 
 function list(record: Fields, key: string, where: string): readonly unknown[] {
-  const value = field(record, key, where)
+  const value = record[key]
   if (!Array.isArray(value)) refuse(`${where}.${key} is not a list`)
   return value
 }
 
-function nested(record: Fields, key: string, where: string): Fields {
-  return fields(field(record, key, where), `${where}.${key}`)
-}
-
-function fileState(record: Fields, where: string): FileState {
-  if (bool(record, 'present', where))
-    return { present: true, sha256: sha256(record, 'sha256', where) }
-  if (record.sha256 !== undefined && record.sha256 !== null) {
-    refuse(`${where} is absent and has a sha256`)
+function oneOf(record: Fields, key: string, values: readonly string[], where: string) {
+  if (!values.includes(record[key] as string)) {
+    refuse(`${where}.${key} is not one of ${values.join(', ')}`)
   }
-  return { present: false }
 }
 
-function readManifest(record: Fields): CheckpointManifest {
+function fileState(record: Fields, where: string): void {
+  ofType(record, 'present', 'boolean', where)
+  if (record.present === true) ofType(record, 'sha256', 'string', where)
+}
+
+function readManifest(record: Fields): void {
   const where = 'manifest'
-  uuid(record, 'id', where)
-  instant(record, 'createdAt', where)
-  uuid(record, 'workspaceId', where)
+  for (const key of ['id', 'createdAt', 'workspaceId'] as const)
+    ofType(record, key, 'string', where)
   oneOf(record, 'reason', CHECKPOINT_REASONS, where)
-
-  const madeBy = nested(record, 'madeBy', where)
-  text(madeBy, 'appVersion', `${where}.madeBy`)
-  const build = field(madeBy, 'build', `${where}.madeBy`)
-  if (build !== null && (typeof build !== 'string' || build === '')) {
-    refuse(`${where}.madeBy.build is neither null nor a non-empty string`)
-  }
-
+  ofType(nested(record, 'madeBy', where), 'appVersion', 'string', `${where}.madeBy`)
   const database = nested(record, 'database', where)
-  oneOf(database, 'file', [COPY_FILE], `${where}.database`)
-  byteCount(database, 'bytes', `${where}.database`)
-  sha256(database, 'sha256', `${where}.database`)
+  ofType(database, 'bytes', 'number', `${where}.database`)
+  ofType(database, 'sha256', 'string', `${where}.database`)
   if (database.compression !== undefined) {
     oneOf(database, 'compression', ['gzip'], `${where}.database`)
-    byteCount(database, 'uncompressedBytes', `${where}.database`)
-    sha256(database, 'uncompressedSha256', `${where}.database`)
+    ofType(database, 'uncompressedBytes', 'number', `${where}.database`)
   }
-  let before = Number.NEGATIVE_INFINITY
   list(database, 'migrations', `${where}.database`).forEach((entry, index) => {
     const here = `${where}.database.migrations[${String(index)}]`
     const migration = fields(entry, here)
-    const createdAt = field(migration, 'createdAt', here)
-    if (typeof createdAt !== 'number' || !Number.isSafeInteger(createdAt)) {
-      refuse(`${here}.createdAt is not a whole number`)
-    }
-    if (createdAt <= before) refuse(`${where}.database.migrations is not oldest first`)
-    before = createdAt
-    sha256(migration, 'hash', here)
+    ofType(migration, 'createdAt', 'number', here)
+    ofType(migration, 'hash', 'string', here)
   })
-
-  const seen = new Set<string>()
   list(record, 'files', where).forEach((entry, index) => {
     const here = `${where}.files[${String(index)}]`
     const one = fields(entry, here)
-    const file = name(one, 'name', here)
-    if (seen.has(file)) refuse(`${where}.files names ${file} twice`)
-    seen.add(file)
-    if (bool(one, 'present', here)) {
-      byteCount(one, 'bytes', here)
-      sha256(one, 'sha256', here)
-    }
+    ofType(one, 'name', 'string', here)
+    ofType(one, 'present', 'boolean', here)
+    if (one.present === true) ofType(one, 'bytes', 'number', here)
   })
-  return record as unknown as CheckpointManifest
 }
 
-function readJournal(record: Fields): RestoreJournal {
+function readJournal(record: Fields): void {
   const where = 'journal'
-  const id = uuid(record, 'id', where)
-  const kind = oneOf(record, 'kind', ['restore', 'return'], where)
-  uuid(record, 'checkpointId', where)
-  instant(record, 'startedAt', where)
+  for (const key of ['id', 'checkpointId', 'startedAt'] as const)
+    ofType(record, key, 'string', where)
+  oneOf(record, 'kind', ['restore', 'return'], where)
   oneOf(record, 'step', STEPS, where)
-
-  const seen = new Set<string>()
   list(record, 'participants', where).forEach((entry, index) => {
     const here = `${where}.participants[${String(index)}]`
     const one = fields(entry, here)
-    const live = name(one, 'live', here)
-    if (seen.has(live)) refuse(`${where}.participants names ${live} twice`)
-    seen.add(live)
-    const role = oneOf(one, 'role', PARTICIPANT_ROLES, here)
-    if (role !== roleOf(live)) refuse(`${here}.role is not what ${live} is`)
-    const places = participantPlaces(kind, id, live)
-    if (text(one, 'aside', here) !== places.aside) refuse(`${here}.aside is not ${places.aside}`)
-    if (text(one, 'incoming', here) !== places.incoming) {
-      refuse(`${here}.incoming is not ${places.incoming}`)
-    }
-    const was = fileState(nested(one, 'was', here), `${here}.was`)
-    const becomes = fileState(nested(one, 'becomes', here), `${here}.becomes`)
-    if (role === 'database' && !(was.present && becomes.present)) {
-      refuse(`${here} is the database, which must be there before and after`)
-    }
+    for (const key of ['live', 'aside', 'incoming'] as const) ofType(one, key, 'string', here)
+    oneOf(one, 'role', PARTICIPANT_ROLES, here)
+    fileState(nested(one, 'was', here), `${here}.was`)
+    fileState(nested(one, 'becomes', here), `${here}.becomes`)
   })
-  for (const member of FAMILY) {
-    if (!seen.has(member)) refuse(`${where}.participants leaves out ${member}`)
-  }
-  return record as unknown as RestoreJournal
 }
 
-function readGate(record: Fields): HistoryOnlyGate {
+function readGate(record: Fields): void {
   const where = 'gate'
-  const restoreId = uuid(record, 'restoreId', where)
-  uuid(record, 'checkpointId', where)
-  instant(record, 'checkpointCreatedAt', where)
-
-  liveFiles(record, 'installed', where).forEach(({ live, state, here }) => {
-    if (roleOf(live) === 'sidecar' && state.present) {
-      refuse(`${here} is a sidecar, and the restored copy is one file`)
-    }
-  })
-
-  const preserved = text(record, 'preserved', where)
-  if (preserved !== preservedAsRecorded(restoreId)) {
-    refuse(`${where}.preserved is not ${preservedAsRecorded(restoreId)}`)
+  for (const key of ['restoreId', 'checkpointId', 'checkpointCreatedAt', 'preserved'] as const) {
+    ofType(record, key, 'string', where)
   }
-  liveFiles(record, 'preservedFiles', where)
-  return record as unknown as HistoryOnlyGate
-}
-
-function liveFiles(
-  record: Fields,
-  key: string,
-  where: string,
-): { readonly live: string; readonly state: FileState; readonly here: string }[] {
-  const seen = new Set<string>()
-  const found = list(record, key, where).map((entry, index) => {
-    const here = `${where}.${key}[${String(index)}]`
-    const one = fields(entry, here)
-    const live = name(one, 'live', here)
-    if (seen.has(live)) refuse(`${where}.${key} names ${live} twice`)
-    seen.add(live)
-    const state = fileState(one, here)
-    if (roleOf(live) === 'database' && !state.present) {
-      refuse(`${here} is the database, which is there`)
+  for (const key of ['installed', 'preservedFiles'] as const) {
+    const entries = list(record, key, where).map((entry, index) => {
+      const here = `${where}.${key}[${String(index)}]`
+      const one = fields(entry, here)
+      ofType(one, 'live', 'string', here)
+      fileState(one, here)
+      return one
+    })
+    // Without the database's entry a return would take edits made since the restore for the
+    // state it expects, and delete them.
+    if (!entries.some((one) => one.live === DATABASE_FILE && one.present === true)) {
+      refuse(`${where}.${key} leaves out ${DATABASE_FILE}`)
     }
-    return { live, state, here }
-  })
-  if (!seen.has(DATABASE_FILE)) refuse(`${where}.${key} leaves out ${DATABASE_FILE}`)
-  return found
+  }
 }

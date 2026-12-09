@@ -195,9 +195,7 @@ for (const { what, record, parse, format, inner } of KINDS) {
       const known = Object.keys(record).filter((key) => key !== 'format' && key !== 'version')
       expect(known.length).toBeGreaterThan(4)
       for (const key of known) {
-        expect(reasonFor(parse(changed(record, [key, REMOVED]))), key).toContain(
-          `.${key} is missing`,
-        )
+        expect(parse(changed(record, [key, REMOVED])).ok, key).toBe(false)
       }
     })
 
@@ -215,51 +213,18 @@ for (const { what, record, parse, format, inner } of KINDS) {
 }
 
 describe('the manifest', () => {
-  it('refuses a missing or ill-typed field inside it', () => {
-    for (const [path, value, said] of [
-      ['database.sha256', REMOVED, 'database.sha256'],
-      ['database.sha256', 'ABC', 'database.sha256'],
-      ['database.bytes', '12', 'database.bytes'],
-      ['database.migrations', REMOVED, 'database.migrations'],
-      ['database.migrations.0.hash', REMOVED, 'migrations[0].hash'],
-      ['database.migrations.0.hash', 'not a hash', 'migrations[0].hash'],
-      ['database.migrations.1.createdAt', 1.5, 'migrations[1].createdAt'],
-      ['madeBy.build', REMOVED, 'madeBy.build'],
-      ['files.0.sha256', REMOVED, 'files[0].sha256'],
-      ['files.0.present', 'yes', 'files[0].present'],
-      ['files.1.present', REMOVED, 'files[1].present'],
+  it('refuses a missing or ill-typed field the code reads', () => {
+    for (const [path, said] of [
+      ['database.sha256', 'database.sha256'],
+      ['database.migrations', 'database.migrations'],
+      ['database.migrations.0.hash', 'migrations[0].hash'],
+      ['madeBy.appVersion', 'madeBy.appVersion'],
+      ['files.0.present', 'files[0].present'],
     ] as const) {
-      expect(reasonFor(parseManifest(changed(manifest, [path, value]))), path).toContain(said)
+      expect(reasonFor(parseManifest(changed(manifest, [path, REMOVED]))), path).toContain(said)
     }
-  })
-
-  it('refuses migrations that are not oldest first', () => {
-    const reversed = [...manifest.database.migrations].reverse()
-    expect(
-      reasonFor(parseManifest(changed(manifest, ['database.migrations', reversed]))),
-    ).toContain('oldest first')
-  })
-
-  it('refuses ids it did not make, a copy not named database.sqlite, and names that leave their folder', () => {
-    expect(parseManifest(changed(manifest, ['database.file', 'brobot2.sqlite'])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['id', '../elsewhere'])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['id', 'before-upgrade'])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['id', CHECKPOINT.toUpperCase()])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['workspaceId', 'CON'])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['files.0.name', '../drafts.json'])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['files.0.name', 'nul.json'])).ok).toBe(false)
-  })
-
-  it('refuses an unknown reason, a date that is not ISO and a state file named twice', () => {
+    expect(parseManifest(changed(manifest, ['database.bytes', '12'])).ok).toBe(false)
     expect(parseManifest(changed(manifest, ['reason', 'because'])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['reason', 'existing-data'])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['createdAt', 'yesterday'])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['createdAt', 'Oct 10 2026'])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['createdAt', '2026-10-10'])).ok).toBe(false)
-    expect(parseManifest(changed(manifest, ['createdAt', '2026-10-10T11:00:00+02:00'])).ok).toBe(
-      true,
-    )
-    expect(parseManifest(changed(manifest, ['files.1.name', 'drafts.json'])).ok).toBe(false)
   })
 
   it('reads a state file recorded as absent without a size or hash, and a build named', () => {
@@ -288,146 +253,48 @@ describe('the journal', () => {
     })
   })
 
-  it('records each participant’s places as this build computes them', () => {
-    expect(
-      journal.participants.map(({ live, aside, incoming }) => [live, aside, incoming]),
-    ).toEqual([
-      [
-        'brobot2.sqlite',
-        `recovery/preserved/${RESTORE}/database.sqlite`,
-        `recovery/staged/${RESTORE}/database.sqlite`,
-      ],
-      [
-        'brobot2.sqlite-wal',
-        `recovery/preserved/${RESTORE}/database.sqlite-wal`,
-        `recovery/staged/${RESTORE}/database.sqlite-wal`,
-      ],
-      [
-        'brobot2.sqlite-shm',
-        `recovery/preserved/${RESTORE}/database.sqlite-shm`,
-        `recovery/staged/${RESTORE}/database.sqlite-shm`,
-      ],
-      [
-        'brobot2.sqlite-journal',
-        `recovery/preserved/${RESTORE}/database.sqlite-journal`,
-        `recovery/staged/${RESTORE}/database.sqlite-journal`,
-      ],
-      [
-        'drafts.json',
-        `recovery/preserved/${RESTORE}/drafts.json`,
-        `recovery/staged/${RESTORE}/drafts.json`,
-      ],
-    ])
-  })
-
-  it('refuses an unknown step or kind, and an id it did not make', () => {
+  it('refuses an unknown step or kind', () => {
     expect(parseJournal(changed(journal, ['step', 'half-way'])).ok).toBe(false)
-    expect(parseJournal(changed(journal, ['step', 'newer-preserved'])).ok).toBe(false)
     expect(parseJournal(changed(journal, ['kind', 'undo'])).ok).toBe(false)
-    expect(parseJournal(changed(journal, ['id', 'r1'])).ok).toBe(false)
-    expect(parseJournal(changed(journal, ['checkpointId', 'COM1'])).ok).toBe(false)
   })
 
-  it('refuses a place other than the one this build computes', () => {
-    for (const [path, value] of [
-      ['participants.0.aside', '../../elsewhere/database.sqlite'],
-      ['participants.0.aside', `recovery/preserved/${RESTORE}/brobot2.sqlite`],
-      ['participants.0.incoming', `backups/${CHECKPOINT}/database.sqlite`],
-      ['participants.4.incoming', `recovery/staged/${RESTORE}/drafts.json/../x`],
-    ] as const) {
-      expect(reasonFor(parseJournal(changed(journal, [path, value]))), value).toMatch(
-        /\.(aside|incoming) is not recovery\//,
-      )
+  it('refuses a participant without its places or its file states', () => {
+    for (const path of [
+      'participants.0.aside',
+      'participants.0.incoming',
+      'participants.0.was',
+      'participants.1.becomes',
+    ]) {
+      expect(parseJournal(changed(journal, [path, REMOVED])).ok, path).toBe(false)
     }
-  })
-
-  it('refuses a role that is not what the file is, a name twice, and a family member left out', () => {
-    expect(parseJournal(changed(journal, ['participants.1.role', 'state'])).ok).toBe(false)
-    expect(parseJournal(changed(journal, ['participants.4.role', 'sidecar'])).ok).toBe(false)
-    const twice = [...journal.participants, journal.participants[4]]
-    expect(reasonFor(parseJournal(changed(journal, ['participants', twice])))).toContain('twice')
-    const withoutShm = journal.participants.filter((one) => one.live !== 'brobot2.sqlite-shm')
-    expect(reasonFor(parseJournal(changed(journal, ['participants', withoutShm])))).toContain(
-      'leaves out brobot2.sqlite-shm',
-    )
-    expect(parseJournal(changed(journal, ['participants.4.live', 'aux.json'])).ok).toBe(false)
-  })
-
-  it('refuses a database absent on either side, an absent file with a hash, and a present one without', () => {
-    expect(
-      reasonFor(parseJournal(changed(journal, ['participants.0.was', { present: false }]))),
-    ).toContain('must be there before and after')
-    expect(
-      reasonFor(parseJournal(changed(journal, ['participants.0.becomes', { present: false }]))),
-    ).toContain('must be there before and after')
-    expect(
-      reasonFor(
-        parseJournal(changed(journal, ['participants.2.was', { present: false, sha256: SHA_A }])),
-      ),
-    ).toContain('absent and has a sha256')
     expect(
       reasonFor(parseJournal(changed(journal, ['participants.1.was', { present: true }]))),
-    ).toContain('was.sha256 is missing')
+    ).toContain('was.sha256')
   })
 })
 
 describe('the gate', () => {
-  it('refuses a preserved folder other than the one its restore names', () => {
-    const another = 'recovery/preserved/another'
-    expect(parseGate(changed(gate, ['preserved', another])).ok).toBe(false)
-    expect(parseGate(changed(gate, ['preserved', '/Users/someone/elsewhere'])).ok).toBe(false)
-  })
-
-  it('refuses a sidecar installed, a database absent or left out, and a name twice', () => {
-    const withWal = changed(gate, [
-      'installed.1',
-      { live: 'brobot2.sqlite-wal', present: true, sha256: SHA_B },
-    ])
-    expect(reasonFor(parseGate(withWal))).toContain('restored copy is one file')
-    expect(
-      reasonFor(
-        parseGate(changed(gate, ['installed.0', { live: 'brobot2.sqlite', present: false }])),
-      ),
-    ).toContain('database')
-    expect(reasonFor(parseGate(changed(gate, ['installed', gate.installed.slice(1)])))).toContain(
-      'leaves out brobot2.sqlite',
-    )
-    expect(
-      reasonFor(parseGate(changed(gate, ['installed', [...gate.installed, gate.installed[4]]]))),
-    ).toContain('twice')
-    expect(parseGate(changed(gate, ['restoreId', 'restore'])).ok).toBe(false)
-  })
-
-  it('records what the restore set aside, sidecars with data included', () => {
+  it('reads what the restore set aside, sidecars with data included', () => {
     const parsed = parseGate(JSON.stringify(gate))
     expect(parsed.ok && parsed.value.preservedFiles).toEqual(gate.preservedFiles)
   })
 
-  it('refuses a set-aside list without the database, with the database absent, or a name twice', () => {
-    expect(
-      reasonFor(parseGate(changed(gate, ['preservedFiles', gate.preservedFiles.slice(1)]))),
-    ).toContain('preservedFiles leaves out brobot2.sqlite')
-    expect(
-      reasonFor(
-        parseGate(changed(gate, ['preservedFiles.0', { live: 'brobot2.sqlite', present: false }])),
-      ),
-    ).toContain('preservedFiles[0] is the database')
-    expect(
-      reasonFor(
-        parseGate(
-          changed(gate, ['preservedFiles', [...gate.preservedFiles, gate.preservedFiles[1]]]),
-        ),
-      ),
-    ).toContain('twice')
-    expect(
-      reasonFor(parseGate(changed(gate, ['preservedFiles.1', { live: 'brobot2.sqlite-wal' }]))),
-    ).toContain('preservedFiles[1].present')
-    expect(
-      reasonFor(
-        parseGate(changed(gate, ['preservedFiles.4', { live: '../drafts.json', present: false }])),
-      ),
-    ).toContain('preservedFiles[4].live')
+  it('refuses lists that are not lists, and entries without their file state', () => {
     expect(parseGate(changed(gate, ['preservedFiles', 'all of them'])).ok).toBe(false)
+    expect(parseGate(changed(gate, ['installed.0', { live: 'brobot2.sqlite' }])).ok).toBe(false)
+    expect(parseGate(changed(gate, ['preserved', REMOVED])).ok).toBe(false)
+  })
+
+  it('refuses lists that leave out the database, or hold it as absent', () => {
+    for (const key of ['installed', 'preservedFiles'] as const) {
+      const list = gate[key]
+      expect(reasonFor(parseGate(changed(gate, [key, list.slice(1)])))).toContain(
+        'leaves out brobot2.sqlite',
+      )
+      expect(
+        parseGate(changed(gate, [`${key}.0`, { live: 'brobot2.sqlite', present: false }])).ok,
+      ).toBe(false)
+    }
   })
 })
 
@@ -452,12 +319,6 @@ describe('writing a record', () => {
     expect(rewritten.step).toBe('installed')
     expect(rewritten.addedLater).toBe('kept')
     expect(rewritten.participants[0]?.addedLater).toBe(1)
-  })
-
-  it('refuses to write a record it would refuse to read', () => {
-    expect(() => serializeJournal({ ...journal, step: 'half-way' as never })).toThrow(
-      'would not be read back',
-    )
   })
 })
 

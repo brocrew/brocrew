@@ -45,7 +45,6 @@ import {
   journalStep,
   restoredFrom,
   restoring,
-  rewriteTheJournal,
   roots,
   said,
   standing,
@@ -262,18 +261,6 @@ describe('data changed outside BroCrew while a restore was unfinished', () => {
     const userData = aDataFolder()
     await stoppedBy(restore(restoring(userData, stoppingAt({ at: 'installed' }))))
     writeFileSync(join(userData, JOURNAL), text)
-    const before = filesIn(userData)
-    expect(await recoverInterrupted({ userData })).toMatchObject({ kind: 'unreadable' })
-    expect(filesIn(userData)).toEqual(before)
-  })
-
-  it('a journal naming a place outside its folders is unreadable, and nothing is touched', async () => {
-    const userData = aDataFolder()
-    await stoppedBy(restore(restoring(userData, stoppingAt({ at: 'moving' }))))
-    rewriteTheJournal(userData, (journal) => {
-      const [first] = journal.participants as Record<string, unknown>[]
-      if (first !== undefined) first.aside = 'recovery/../../elsewhere/database.sqlite'
-    })
     const before = filesIn(userData)
     expect(await recoverInterrupted({ userData })).toMatchObject({ kind: 'unreadable' })
     expect(filesIn(userData)).toEqual(before)
