@@ -33,49 +33,31 @@ export type PieceAConversationGave = PieceRow & { readonly giver: string }
 export interface WorkGivenOut {
   /** Null is known absence; omitted when the ledger read was incomplete. */
   readonly definitionOfDone?: string | null
-  /** The piece, by id — {@link PieceRow.piece}, copied. */
   readonly piece: string
-  /** The label a person says out loud — {@link PieceRow.label}. */
   readonly label: string
-  /** What the piece is called — {@link PieceRow.title}: the newest title, whoever set it. */
+  /** The newest title, whoever set it. */
   readonly title: string
   /**
-   * Where the fold left it — {@link PieceRow.state}. See {@link WorkReport.state} for the rule.
-   *
-   * ⚑ **603/609 · COMPOSED before it reaches here**, so this can be a {@link TaskWait} the
-   * composition writes (never the one a piece a person gave reads: no conversation gave that out):
-   * `SessionStore.workGivenOutBy` walks through {@link composeWhatEachPieceIsWaitingOn}, which is
-   * what keeps the Work tab and `list_tasks` from saying two things about one piece.
+   * Composed before it gets here ({@link composeWhatEachPieceIsWaitingOn}), so the Work tab and
+   * `list_tasks` say the same thing; it can be a {@link TaskWait}.
    */
   readonly state: TaskState
-  /** How the owner said it went. ⛔ **Absent, never null** — {@link WorkReport.outcome}'s rule. */
+  /** Absent, never null. */
   readonly outcome?: TaskOutcome
-  /** The owner's claim that a person has to move — {@link WorkReport.needsUserAction}'s rule. */
   readonly needsUserAction?: true
-  /** What the engine observed stopped it — {@link WorkReport.stalledBecause}'s rule. */
   readonly stalledBecause?: TaskStallCause
   /**
-   * 🔴 **The IDENTITY the work was given to** — the `agent_identity` slug behind
-   * {@link PieceRow.owner}, resolved where the identity lives.
-   *
-   * ⛔ **Resolved in main rather than joined in the renderer, and the difference is measurable.**
-   * `agentIdentities()` is re-read *"at mount and after a successful launch, and at no other
-   * time"* (`472` F3), so a conversation an agent created since this window mounted is not in the
-   * renderer's roster at all. ⚑ **`agentName` still does the naming** — this is the id it joins on.
-   *
-   * ⚠️ **`null` is *this app has no identity for that conversation*** — `agent_identity_id IS
-   * NULL` — and it is the same null `agentName` already folds into `DEFAULT_PROFILE_LABEL`.
+   * The identity slug behind {@link PieceRow.owner}, resolved in main: the window's roster may not
+   * yet hold a conversation created since it mounted. `null`: the conversation has no identity.
    */
   readonly givenToProfile: string | null
-  /** Epoch ms the piece was given — {@link PieceRow.givenAt}. */
+  /** Epoch ms the piece was given. */
   readonly givenAt: number
-  /** 🔴 **W4.189** — {@link PieceRow.givenFolder}: the folder it gave, and how; absent: none. */
+  /** The folder the give named, and how. */
   readonly givenFolder?: GivenFolder
 }
 
-/**
- * 🔴 **D-016 · one status line about a piece, and who set it when** — {@link PieceRow.statusLine}.
- */
+/** One status line about a piece, and who set it when. */
 export interface StatusLine {
   /** Source event ordinal in the conversation ledger. */
   readonly revision?: number
@@ -93,7 +75,7 @@ export interface StatusLine {
   readonly on?: WaitOn
 }
 
-/** ⚑ **F074** — the usage limit a stall's turn ended on, as {@link PieceRow.stoppedOnALimit} holds it. */
+/** The usage limit a stall's turn ended on. */
 export interface StoppedOnALimit {
   readonly provider: TurnLimitOnTheRow['provider']
   readonly resetsAt?: number
@@ -101,22 +83,12 @@ export interface StoppedOnALimit {
   readonly window?: string
 }
 
-/**
- * ⚑ **F076** — what {@link PieceRow.stoppedOnALogin} holds: whether this app reopened the
- * conversation on the current login since its turn failed on the one it was launched with.
- */
+/** Whether the conversation has been reopened on the current login since its turn failed. */
 export interface StoppedOnALogin {
   readonly reopened: boolean
-  /**
-   * ⚑ The login refused was the API key a person saved, not a sign-in (`onAKey` on the `turn` or
-   * `status` row, see `events.ts`) — so the words name the key and where to check it.
-   */
+  /** The refused login was a saved API key, so the words name the key and where to check it. */
   readonly onAKey?: true
-  /**
-   * ⚑ Whose login it was — the conversation's provider, as the store's fold is told
-   * ({@link derivePieces}' `provider`): Claude's and Codex's refusals have different remedies.
-   * Absent from a fold that was not told, which reads as Claude's, the first to have one.
-   */
+  /** Claude's and Codex's refusals have different remedies. Absent reads as Claude's. */
   readonly provider?: TurnLimitOnTheRow['provider']
 }
 
@@ -124,11 +96,9 @@ export interface StoppedOnALogin {
 export type TurnLimitOnTheRow = NonNullable<Extract<RuntimeEvent, { type: 'turn' }>['limit']>
 
 /**
- * One piece of work, as derived (a task until D-016). ⚠️ **Every field is either copied off
- * {@link WorkGivenEvent} verbatim or folded from events that came after it** — nothing here is looked
- * up, which is why a rebuild reproduces it exactly. ⚑ The one fact handed in rather than folded is
- * the conversation's provider ({@link StoppedOnALogin.provider}), which a rebuild is handed too. ⛔ Never a root (D-016 · R1): a root has no
- * `work_given`, so no row opens for one.
+ * One piece of work, as derived: every field is copied off {@link WorkGivenEvent} or folded from
+ * later events, so a rebuild from the ledger gives the same rows. The one thing handed in is the
+ * conversation's provider. A conversation's root is never a row.
  */
 export interface PieceRow {
   /** `work_<uuid>`, off the give. What every door that names a piece takes, beside its label. */
@@ -149,17 +119,10 @@ export interface PieceRow {
   readonly brief: string
   /** Null is known absence; omitted when the ledger read was incomplete. */
   readonly definitionOfDone?: string | null
-  /**
-   * The conversation that gave the work, or `null`: a person — work its owner took on for them
-   * (`take_on_work`, D-016 · commit 6). ⛔ Never a root: a root is never a row.
-   */
+  /** The conversation that gave the work, or `null` for a person (`take_on_work`). */
   readonly giver: string | null
   /**
-   * ⛔ **The conversation the work was given TO — the ledger this row was folded from.**
-   *
-   * ⚠️ **Not on the event**, deliberately: an event that named the session it is stored in would be
-   * a second spelling of one fact, free to disagree with the row it sits in. {@link derivePieces}
-   * takes the ledger's own name as an argument instead.
+   * The conversation the work was given to: the ledger this row was folded from, so no event names it.
    */
   readonly owner: string
   /** The current recorded provider failure on this work, scoped to the owner's terminal ordinal. */
@@ -177,172 +140,43 @@ export interface PieceRow {
   /** `354`'s held-message id, or null when the brief went straight out. */
   readonly messageId: string | null
   /**
-   * Where the fold left it.
-   *
-   * ⚠️ **603/609 · a row a SURFACE was handed can carry a composed {@link TaskWait}** — see
-   * {@link composeWhatEachPieceIsWaitingOn}; the fold itself writes only two waits,
-   * `waiting-on-the-person-who-asked` (D-016 · commit 6) and `waiting-on-the-person-who-wrote`
-   * (F097). ⛔ *Where the fold left it* is still true
-   * of every row {@link derivePieces} returns and of nothing else, and the difference is the whole
-   * design: `400`'s rule keeps the second opinion out of the fold, and the join adds it above.
+   * {@link derivePieces} writes only the waits said on the piece alone (see
+   * {@link ConversationWait}); a row handed to a surface can also carry a composed one.
    */
   readonly state: TaskState
-  /**
-   * Epoch ms of the event that put it in a CLOSED state, or null while it is open.
-   *
-   * ⚠️ **Null for `stalled`**, because `stalled` is open: a turn ending, a Stop and a restart are
-   * none of them the task ending, and stamping one would be this app claiming an ending HO-018 §2
-   * explicitly refuses.
-   */
+  /** Epoch ms it closed, or null while open (`stalled` is open). */
   readonly endedAt: number | null
   /**
-   * 🔴 **D-025 · the conversation whose act put it in a CLOSED state** — off the same row as
-   * {@link endedAt}: its {@link owner} for a reply (`work_replied` is the owner's own row, in its
-   * own ledger), and the row's own `by` for a take-back or a close — the giver, or the conversation
-   * in its place.
-   *
-   * ⚠️ **`null` while it is open, and `null` when the row that ended it names nobody**: a held brief
-   * cancelled (`message_unqueued`) carries no actor, whoever cancelled it — a take-back of a piece
-   * still `waiting` among them, whose own row then lands on an ended piece. The honest absence, never
-   * a guess at the giver. ⛔ An id, as {@link giver} is: a sentence names it through the host.
+   * The conversation whose act closed it: the owner for a reply, the row's `by` for a take-back or
+   * close. `null` while open, and when the row that ended it names nobody (a cancelled held brief).
    */
   readonly endedBy: string | null
   readonly endedByActor?: ActedBy
-  /**
-   * 🔴 **How the agent said it went, or null because it has not said** (393).
-   *
-   * ⛔ **Null is not a fourth outcome and must never be read as one.** It means *no reply has
-   * landed*. ⚑ The two are derived from one event and cannot disagree: an `outcome` is written only
-   * where the state is set to `answered`, and nothing else writes either.
-   */
+  /** Null means no reply has landed. */
   readonly outcome: TaskOutcome | null
   /**
-   * 🔴 **Which observation stopped this work being driven — non-null if and only if
-   * {@link state} is `stalled`** (400).
-   *
-   * ⛔ **The invariant is held by CONSTRUCTION and not by a check**: `settle` clears this for every
-   * state, and the one helper that can produce `stalled` requires a cause to do it. ⚠️ So a reader
-   * never has to decide what a `stalled` row with no cause would mean, because the fold cannot make
-   * one.
-   *
-   * ⚠️ **648 · this sentence named two writers of this field, and there are more.** ⛔ `settle`
-   * clears it, `stall` sets it, and every other writer clears it inline with its two siblings: the
-   * `message_unqueued: 'sent'` branch, `drivenAgain` (D-005) and `endedWithItOpen` (D-016 · commit
-   * 6, a piece a person gave waiting on them). 🔴 **The first of those is why the sibling fields
-   * below gained a line in 648**: it cleared the cause and left `stalledAt` and `stalledBy`
-   * standing, which was the one place *three fields, one fact* was not held.
-   *
-   * ⚑ **It is cleared on the way out, and that is deliberate.** Once a child has replied, or has
-   * gone back to work, *why it had stopped* is not what the parent is deciding about any more — and
-   * a stale cause hanging off a `working` row would be exactly the sentence that is free to disagree
-   * with the state beside it. The ledger keeps the history; this field carries the present.
+   * Non-null if and only if `state` is `stalled`. Anything that leaves `stalled` clears it together
+   * with `stalledAt` and `stalledBy`.
    */
   readonly stalledBecause: TaskStallCause | null
   /**
-   * 🔴 **When the observation was made — non-null exactly when {@link stalledBecause} is** (484,
-   * HO-031 §2.2).
-   *
-   * ## ⛔ The field that stops two turns being read as one contradiction
-   *
-   * ⚠️ **BroBot read `stalled_because: 'turn_interrupted'` beside `lastTurn.how:
-   * 'the-provider-faulted'` and reported that one of them named the wrong actor.** ⛔ **Neither
-   * did.** A stall is latched by the FIRST ending that reaches a `working` task, and the rows that
-   * return one to `working` are a message that actually went out (648 — see `'stalled'` in
-   * {@link TASK_STATES}) and, since D-005, its owner starting to run again on it, so this field
-   * describes one turn
-   * while `AgentCard.lastEndedTurn` describes whichever turn closed last, and until this dispatch
-   * nothing in either value said they were different moments.
-   *
-   * ⚑ **A time, and not a turn id.** The task fold has no turn ids — `events.turn_id` is a column of
-   * the ledger and not a field of any event it reads — and inventing one here would be
-   * *a derivation answering what its ledger does not contain*. Two moments a reader can compare is
-   * what the defect needed and is all this app can honestly supply.
+   * Non-null exactly when `stalledBecause` is. It dates the stall, which may not be the
+   * conversation's last turn.
    */
   readonly stalledAt: number | null
   /**
-   * 🔴 **Who ASKED the turn it stalled in to stop** (484, HO-029 §2.1 / HO-031 §2.1) — `null` when
-   * nobody did, and `null` when no row says.
-   *
-   * ⛔ **`484` said *`turn_interrupted` and nothing else***: *"The turn it was running in was
-   * stopped"* is an ACT, and HO-029 §2.1 is that any surface reporting an act reports the actor it
-   * has — which this one has, on the `work_interrupted` row the same fold walks past. 🔴 **`720`
-   * (R72) widened it to the other TURN cause on purpose**: a turn asked to stop that the provider
-   * completed anyway stalls `turn_ended` — the provider's word — *"AND the one who asked (R43's two
-   * facts)"*. ⚑ So this names the ASKER, never who ended the turn, and the sentences that carry it
-   * say so (`theStallAndItsAsk`). ⚑ **The other three causes — a launch sweep, a message the app
-   * never sent and a replacement — have no turn ending for an ask to precede**, and a `by` there
-   * would be a guess ({@link AN_ASK_RIDES_ON} is the closed record).
-   *
-   * ⚠️ **`null` is the honest absence and never a fourth actor** — HO-029 §2.2, *"every event
-   * written before this answers unknown"*.
-   *
-   * ## 🔴 494 · two producers, and the second one closes `492` F2
-   *
-   * ⛔ **`492` measured this field reading `null` for an act this app knows the author of**, and
-   * priced a second `work_interrupted` row from `RuntimeHost.respondPermission`. ⚑ **Nothing new is
-   * written.** {@link UserDecisionEvent.by} has carried the caller since `477`; the fold reads it
-   * now, through `whoCancelledIt`, and `491`'s *a cancel writes no ask* is still true.
-   *
-   * ⚠️ **It reaches every door at once and that is structural rather than lucky.** Three adapters
-   * stop a turn three different ways — a `turn/interrupt` frame on a Codex agent-tool card,
-   * `{decision:'cancel'}` on a Codex command or file approval, `interrupt: true` on Claude's
-   * `canUseTool` — and all three are answered through ONE host door that writes ONE row. ⛔ There
-   * is no second place for a fourth adapter to forget.
-   *
-   * ⛔ **THREE reachable nulls remain and none of them is a failure to write:** a turn nobody asked
-   * to stop (a window closing a conversation mid-turn, or a turn that simply ended), a decision
-   * written before `477`, and a cause that is not a turn's at all.
+   * Who asked the turn it stalled in to stop; not necessarily who ended it, since a provider may
+   * finish the turn anyway. `null` when nobody did or no row says.
    */
   readonly stalledBy: StopAsker | null
   /**
-   * 🔴 **A question this conversation had asked was still unanswered when the app went
-   * away** (400, HO-018 §2.4 · criterion 14).
-   *
-   * ## ⛔ The criterion the PO rewrote, and the mechanism it stopped asking for
-   *
-   * ⚠️ **HO-007 asked for *"the pending question rebuilt from the ledger"*.** HO-018 §2.4 withdrew
-   * that: *"what I asked for specified a mechanism the design deliberately prevents"* — `396`'s
-   * launch sweep closes every open routed request precisely because the provider holding it is gone,
-   * and rebuilding one would offer a parent a question whose answer could reach nothing.
-   *
-   * ⚑ **The property it wanted is that the question is not SILENTLY lost**, and this is it: the
-   * request closes, and the work that was in flight carries the fact that it happened. The parent
-   * can re-ask by message, which is the door that was always there.
-   *
-   * ## ⛔ Only a question the PARENT could have answered
-   *
-   * ⚠️ **A permission-shaped routing never travelled** — `394` recorded it with
-   * `RoutedRequest.because` set precisely so the refusal stays visible — so it was never the parent's
-   * to answer and *"the parent can re-answer by message"* is false of it. ⛔ Counting it here would
-   * make this flag true for nearly every crash, because a child parked on a permission card is the
-   * ordinary way a turn waits: a field that is almost always true is a field nobody reads.
-   *
-   * ⚑ **So the fold tracks which routings TRAVELLED** and matches the stranding against those. ⚠️
-   * That is two event types answering one question rather than one, which is why `request_routed`
-   * is in the narrow read beside `request_stranded` — and why the census in
-   * `a-task-you-can-see.test.ts` §7 has both.
-   *
-   * ## ⚠️ Two vocabularies touching, and which one owns the fact
-   *
-   * ⛔ **The REQUEST owns what happened to the request** — `RequestState.stranded`, written by
-   * `settleStrandedRequests`, unchanged by this dispatch and asserted to be unchanged. ⚑ **This
-   * field only REPORTS it**, on the row a parent is already reading, so a parent looking at its
-   * work does not have to know that questions are a separate derivation to find out that one was
-   * lost underneath it.
-   *
-   * ⚠️ **It is a latch and it survives the ending**, unlike {@link stalledBecause}: *a question was
-   * lost here* stays true about what happened even after the work is answered, and a parent
-   * reviewing a finished task is exactly who would want to know that the child had been asking
-   * something.
+   * A question this piece's holder had put to its giver was still unanswered when the app went away.
+   * Permission cards do not count. It stays set after the work is answered.
    */
   readonly questionLostAtRestart: boolean
   /**
-   * 🔴 **D-013 · what is still running in the background for it** (plan §3.7) — present while a
-   * drive has ended with this work open AND with background work its provider will wake it for (a
-   * backgrounded command, a scheduled wake-up). ⚑ The row reads `working` meanwhile, and a giver
-   * reads *working in the background* and WHAT — so a build can be told from a server that never
-   * ends. ⛔ Absent otherwise: it is never an empty list. ⚑ **D-016c · a stop takes the backgrounded
-   * commands with it and leaves the schedule**, so after one only a scheduled wake-up is listed.
+   * What is still running in the background while a drive has ended with this work open; the row reads
+   * `working` meanwhile. Never an empty list.
    */
   readonly inTheBackground?: readonly string[]
   /**
@@ -356,119 +190,41 @@ export interface PieceRow {
    */
   readonly queueStalledAt?: number
   /**
-   * 🔴 **What was running in the background for it when its conversation ended** — present on a
-   * `stalled` row whose stop took that work with it: {@link TaskStallCause} `background_stopped`, or
-   * `app_restarted` after a crash, which leaves no ending in the ledger. ⚑ Each entry is what the
-   * provider called the work (a command's description), or a scheduled wake-up. ⛔ **Read only while
-   * the row is `stalled`**: {@link derivePieces}' `stall` is its one writer, and writes or drops it at
-   * every stall — ⚠️ but a row driven again keeps it, unread, until its next stall.
+   * What was running in the background when its conversation ended. Read only while `stalled`: a row
+   * driven again keeps it, unread, until its next stall.
    */
   readonly stoppedInTheBackground?: readonly string[]
-  /**
-   * 🔴 **F074 — the usage limit its turn ended on** — present on a `stalled` row whose cause is
-   * `provider_limited`: whose limit, and when the provider said it resets (epoch ms; absent when it
-   * did not say). ⛔ **Read only while the row is `stalled`**, {@link stoppedInTheBackground}'s
-   * rule: {@link derivePieces}' `stall` writes or drops it at every stall.
-   */
+  /** Set at a `provider_limited` stall. Read only while `stalled`. */
   readonly stoppedOnALimit?: StoppedOnALimit
-  /**
-   * 🔴 **F076 — its turn failed because Claude refused the login it was started with** — present on a `stalled`
-   * row whose cause is `login_refused`, saying whether this app has reopened the conversation on the
-   * current login since (a `reopened` row because the sign-in was renewed). ⛔ **Read only while the
-   * row is `stalled`**, {@link stoppedOnALimit}'s rule.
-   */
+  /** Set at a `login_refused` stall. Read only while `stalled`. */
   readonly stoppedOnALogin?: StoppedOnALogin
   /**
-   * ⚑ **F075 — a turn may still go back to it** — present on a `stalled` row an interrupt cut, while
-   * the turn that interrupt made room for has not started yet, or is open and has not gone back to
-   * it ({@link derivePieces}' go-back). ⚑ Cut by a turn its provider ended `interrupted`, or by one a
-   * stop was asked of that it ended otherwise, short of a usage limit or a refused login (F075).
-   * ⛔ Read only while the row is
-   * `stalled`; never stored, so a row never carries it past that turn. ⚑ Its giver's notice waits
-   * for that turn (`RuntimeHost`).
+   * Set on a `stalled` row an interrupt cut while the next turn may still go back to it; the giver's
+   * notice waits for that turn. Never stored.
    */
   readonly aTurnMayGoBackToIt?: true
   /**
-   * ⚑ **F097 — when the turn that answered a person who wrote to it ended, with this piece open**
-   * (epoch ms): how long the person has owed it their next words. ⚑ Written at the end of
-   * {@link derivePieces}' read on every row it leaves `waiting-on-the-person-who-wrote`, and on no
-   * other; never stored. ⛔ **Read only while the row is in that state**,
-   * {@link stoppedInTheBackground}'s rule: a row {@link composeWhatEachPieceIsWaitingOn} writes a
-   * more specific wait over keeps it, unread.
+   * On a row `waiting-on-the-person-who-wrote`: when the turn that answered them ended. Never stored.
    */
   readonly answeredAPersonAt?: number
-  /**
-   * 🔴 **The resources the reply handed in** — `work_resource` ids, off {@link WorkRepliedEvent},
-   * empty until a reply lands and when it handed in none (510 as one document; D-016).
-   *
-   * ⚠️ **Ids, never paths** (380): the id is what every door takes. ⚑ Two readers, two doors, and
-   * the id is what they share: an agent quotes it to `read_document`, and a person's window opens it
-   * through main's own door — both read under this app's own resources folder and re-check the hash.
-   */
+  /** Ids of what the reply handed in, never paths. Empty until a reply lands. */
   readonly resources: readonly string[]
   readonly resultDocument?: string
   /** The owner's report from its reply, without an app attestation of a saved file. */
   readonly savedMethod?: string
   /**
-   * 🔴 **719 · the reply's own words — its summary — or null when no reply has landed** (PM ruling
-   * R70, from `711` F-2: *"The pointer leads to the words"*).
-   *
-   * ⚑ **Why the row carries them**: an answer that never reached its giver is read there — until
-   * `719` that door showed `answered` and the outcome but not the words, which were in the child's
-   * ledger only. ⚑ Now `list_tasks` shows them — ⚠️ **since `724` (R84) only on a row whose words
-   * reached nobody** ({@link answerReachedNobody}): the fold holds them for every answer, and the
-   * door hands them on where this app RECORDED them lost (`reply_undelivered`) — ⚑ since `729`
-   * (R89) by any road: not delivered (D-030: its giver's record would not take them, and the
-   * replier is told its answer stays here), or held for its giver and then lost
-   * ({@link AN_ANSWER_HELD_THEN_LOST}).
-   *
-   * ⛔ **Never cut here**: a summary past `INLINE_TEXT_CHARS` is kept whole as a resource and the
-   * row holds its start and a pointer to it (`WorkRepliedEvent.summary`'s *"no silent truncation
-   * anywhere on this path"*); {@link resources} names it.
+   * The reply's summary, or null until one lands. A long one is kept whole as a resource and this
+   * holds its start and a pointer. `list_tasks` shows it only when {@link answerReachedNobody}.
    */
   readonly summary: string | null
   /**
-   * 🔴 **724 · whether this app RECORDED that the answer reached no conversation** — a
-   * `reply_undelivered` row about this piece in the holder's own ledger
-   * ({@link ReplyUndeliveredEvent}, `415`), after its reply.
-   *
-   * ⚑ **PM ruling R84 (`719` F-5, amending R70):** *"An answered task's row carries the answer's
-   * summary only when that answer was NOT delivered (`reply_undelivered` in the child's ledger).
-   * Every other answered row stays as it was before R70."* ⚠️ `719` F-5 measured the cost it
-   * answers: up to 1,280 units per answered row, on every `list_tasks` call, with no cap on rows.
-   *
-   * ⛔ **`false` is *no row says so*, never *it landed***. ⚑ It is written on
-   * `!REPLY_LANDED[delivered]`, the answer that tells the replier its words stay on the piece, where
-   * the giver can read them with `list_tasks` — so that answer and the row that shows the words are
-   * one fact.
-   *
-   * 🔴 **729 · R89 — and a reply HELD for a busy giver that never reached it is written the same
-   * way** (`724` F-1): *"Lost is lost, whatever lost it."* ⚑ `REPLY_LANDED` still counts `held` as
-   * landed when the reply is queued — the words ARE in the giver's mailbox then, or in its ledger
-   * for a `kept` one (D-030) — and when that held message ends without being sent (a stop that cut
-   * its handover, a Cancel at its door — no control offers one — or, at the next
-   * launch, a crash), `RuntimeHost` writes this row into the replier's ledger with
-   * {@link AN_ANSWER_HELD_THEN_LOST}, and the crash repair does the same. ⚠️ **Written, not joined
-   * at read time**: one record, so the child's transcript — whose card read *delivered* — and
-   * `list_tasks` cannot come to disagree about one answer.
+   * A `reply_undelivered` row in the holder's ledger says the answer reached no conversation, whether
+   * it was refused or held and then lost. `false` means no row says so, not that it arrived.
    */
   readonly answerReachedNobody: boolean
-  /**
-   * ⛔ **Whether the agent said a PERSON has to move before anything else can** (393).
-   *
-   * ⚠️ **False is the answer when there is no reply**, and that is not a claim that nothing is
-   * needed — it is the absence of an agent having said so. The state carries that difference:
-   * `stalled` with `needsUserAction: false` is *nobody has said*, `answered` with the same is *the
-   * agent said no*.
-   */
+  /** The agent said a person has to move first. `false` without a reply means nobody has said. */
   readonly needsUserAction: boolean
-  /**
-   * 🔴 **D-016 · the piece's current status line** — the newest `work_status_set` about it, or its
-   * reply's summary said by its owner, whichever came last; `null` while nobody has set one.
-   *
-   * ⚑ **The newest line stands**, whoever wrote it — its owner, its giver, or (from a later verb) a
-   * person — and {@link StatusLine.by} says who.
-   */
+  /** The newest `work_status_set` about it or its reply's summary, whichever came last. */
   readonly statusLine: StatusLine | null
   /**
    * On a piece read as `waiting-on-purpose`, the state the fold sees under the mark: what a
@@ -476,19 +232,14 @@ export interface PieceRow {
    */
   readonly parkedOver?: TaskState
   /**
-   * 🔴 **W4.189 · the folder its give named, as this app used it** — {@link
-   * WorkGivenEvent.givenFolder}, copied: a `grant` lets its holder also work there while the piece
-   * is open. ⛔ Absent on a give that named none, and on every give recorded before this build.
+   * The folder the give named. A `grant` lets the holder also work there while the piece is open.
    */
   readonly givenFolder?: GivenFolder
   /** The model and effort its give asked for ({@link WorkGivenEvent.asked}); absent: none. */
   readonly asked?: ModelAndEffort
   /**
-   * 🔴 **W4.189 · whether its brief has been handed over** — `true` when the give went straight
-   * out, or its held message was unqueued as `sent`. ⛔ **Absent while it waits, and for good when
-   * it was abandoned** (`message_never_sent`): a grant rides only the turn that carries its brief, so
-   * a brief never handed over grants nothing. ⚠️ Not the fold's `state`, which a restart's first turn
-   * can read `working` while the give still waits behind it.
+   * `true` once the give went straight out or its held message was `sent`. A folder grant rides only
+   * the turn that carries the brief. Not the same as `state`.
    */
   readonly briefHandedOver?: true
 }
@@ -496,139 +247,53 @@ export interface PieceRow {
 /** The few fields of a piece the work reads give back. */
 export type StateWork = Pick<PieceRow, 'piece' | 'parent' | 'owner' | 'state' | 'givenAt'>
 
-/**
- * A piece waiting on the person who wrote to its holder, with the moment that wait began:
- * {@link derivePieces} stamps {@link PieceRow.answeredAPersonAt} on every row it leaves in that
- * state, so a row in it always carries one.
- */
+/** {@link derivePieces} stamps `answeredAPersonAt` on every row it leaves in that state. */
 export type PieceWaitingOnWhoWrote = PieceRow & { readonly answeredAPersonAt: number }
 
 /**
- * 🔴 **What ONE conversation is waiting on, as the three facts its own ledger and its gives hold**
- * (609, HO-088 §5.1) — the source BOTH projections of it are handed.
- *
- * ## ⛔ One source, three facts — because it is one mechanism and not three
- *
- * ⚑ **`HO-088` §5.1 in its own words: *one mechanism, three sources — NOT three mechanisms*.**
- * ⚠️ A second `compose…` function beside the first is how two surfaces come to two answers, which
- * is the whole of `400` and `HO-086`; a second SOURCE beside the first would move the same problem
- * one layer down, because each caller would then decide the precedence for itself.
- *
- * ⛔ **So the PRECEDENCE lives in {@link whichWait} and the READS live here.** ⚑ Every call site
- * across two layers builds one of these per conversation; none of them decides anything.
- *
- * 🔴 **621 · there are TWO readers**: {@link composeWhatEachPieceIsWaitingOn} projects it onto a
- * piece ROW and {@link theWaitAConversationIsIn} onto the CONVERSATION. ⛔ **Both go through one
- * ladder**, and the two answer different questions on purpose (`621` §4.4).
- *
- * ## ⚠️ Two of the three are keyed by piece, and one cannot be
- *
- * 🔴 **{@link answers} and {@link childrenOpen} are sets of pieces**: `ask_question` names a piece,
- * and every piece names the piece it was given under. ⛔ A permission names none —
- * {@link RaisedQuestion.piece} is `null` for a provider-raised question for ever (`430`) — so
- * {@link aPerson} is the conversation's, and a set there would be a join invented here
- * (`a-derivation-cannot-answer-what-its-ledger-does-not-contain`).
+ * What one conversation is waiting on, read once and used for both a piece row
+ * ({@link composeWhatEachPieceIsWaitingOn}) and the conversation ({@link theWaitAConversationIsIn}),
+ * which share one precedence.
  */
 export interface WhatAConversationIsWaitingOn {
-  /**
-   * ⛔ **The pieces this conversation has an unanswered question about** — `openQuestionsByWork`'s
-   * keys, asked of {@link PieceRow.owner}. ⚠️ A question about no piece holds no piece (D-016).
-   */
+  /** Pieces it has an unanswered question about, asked of {@link PieceRow.owner}. */
   readonly answers: ReadonlySet<string>
-  /**
-   * ⚑ **It raised something only a person can settle, and nobody has.**
-   * ⚠️ Conversation-wide, because a permission carries no piece.
-   */
+  /** It raised something only a person can settle. A permission names no piece. */
   readonly aPerson: boolean
-  /**
-   * 🔴 **D-016 · the pieces with an OPEN piece given under them** — the `parent` of every piece this
-   * conversation gave that {@link TASK_IS_OPEN} calls open. ⛔ **The HAND-OVER rows and never a
-   * child's state**, read off the raw fold of what it gave (the composition this feeds would compose
-   * inside its own source).
-   */
+  /** Pieces with an open piece given under them, read from what this conversation gave. */
   readonly childrenOpen: ReadonlySet<string>
 }
 
 /**
- * 🔴 **D-006 · F018 — where the work a conversation HOLDS stands**, for a surface that draws the
- * conversation idle.
- *
- * Conversation status reports whether a turn is running, not whether held work is answered or stalled. Keep that work state separately so idle agents are not all read as stuck.
- *
- * ⚑ **Only the two facts nothing else draws.** A wait is said by the host's verdicts on the same
- * row ({@link ConversationWaiting.needsYou}, `.waitingOnTheAnswerOf`, `.waitingOnTheWorkOf`), and
- * work being driven shows as the conversation's own turn. Work taken back or closed leaves nothing
- * to say: the conversation holds nothing open, which is what *idle* already says.
+ * Where the work a conversation holds stands, for a surface that draws it idle: idle alone does not
+ * say whether that work is answered or stalled.
  */
 export type HeldWork =
   | { readonly state: 'stalled' }
   | { readonly state: 'answered'; readonly outcome: TaskOutcome | null }
 
-/**
- * 🔴 **One conversation, and the one wait it is in** (621) — the row
- * {@link WhatEachConversationIsWaitingOn} carries.
- *
- * ⛔ **Both ids and no name.** `agentName(identity, identities)` is the app's one naming function
- * (`449`), and a display name computed on this row would be a second answer to *what is this
- * identity called* — {@link ConversationAtWork}'s own rule, one reading over, kept rather than
- * restated.
- */
+/** One conversation and the wait it is in. Ids only: `agentName` does the naming. */
 export interface ConversationWaiting {
   /** The conversation's own id — what every other door on this wire calls `sessionId`. */
   readonly conversation: string
-  /**
-   * ⚑ **The identity this conversation runs as** — `HostedSession.profileId`, the slug resolved
-   * once at launch. ⛔ It is here so a surface keyed by IDENTITY rather than by conversation can
-   * ask its own question without a second read, which is exactly why
-   * {@link ConversationAtWork.identity} exists.
-   */
+  /** The identity this conversation runs as. */
   readonly identity: string
   /**
-   * 🔴 **The one wait this conversation is in, or `null` for none** — see
-   * {@link theWaitAConversationIsIn}, which holds the precedence.
-   *
-   * ⛔ **`null` is *nothing recorded is outstanding*, never *nobody looked***: every row in this
-   * reading was built from three narrow ledger reads taken at {@link
-   * WhatEachConversationIsWaitingOn.readAt}. ⚠️ **676 · *recorded and readable*** — when
-   * {@link WhatEachConversationIsWaitingOn.rowsUnread} is above `0`, a `null` here may be a wait
-   * whose row could not be read, and a surface that says *nothing is outstanding* must say that too.
-   *
-   * ⛔ **D-016 · commit 6 · never the wait a piece a person gave reads**: that one is the piece's
-   * (plan ruling 9), so this is a {@link ConversationWait}.
-   *
-   * ⚠️ **D-036 · read by no window off a row the host built** — see
-   * {@link theWaitAConversationIsIn}: a window reads {@link needsYou}, {@link waitingOnTheAnswerOf}
-   * and {@link waitingOnTheWorkOf}, and falls back to this only when a reading carries none of them.
+   * `null` means nothing recorded and readable is outstanding (see
+   * {@link WhatEachConversationIsWaitingOn.rowsUnread}). The window reads `needsYou`,
+   * `waitingOnTheAnswerOf` and `waitingOnTheWorkOf`, and this only when a reading has none of them.
    */
   readonly waiting: ConversationWait | null
-  /**
-   * 🔴 **D-006 · where the work it holds stands** — {@link whereTheWorkItHoldsStands} over its own
-   * composed rows, or `null` for nothing to say. ⚑ On this row because it is the same population and
-   * the same clock (a ledger write) as the waits, and the rail and the plates read it beside them.
-   */
+  /** {@link whereTheWorkItHoldsStands} over its composed rows. */
   readonly work: HeldWork | null
-  /**
-   * ⚑ **D-017 · R11 · R19 — a person's answer or approval is waiting in it**: a question asked of a
-   * person or passed up to one, a decision, an ask against its rules, or a card that went to
-   * nobody but a person — the host's one reading (`RuntimeHost.whoOwesIt`), the same `list_agents`
-   * says *needs you* from, so the window draws it rather than working it out.
-   *
-   * ⚠️ Optional only for a reading built without it (a test's hand-made one): absent is *not read*.
-   */
+  /** A person's answer or approval is waiting in it (`RuntimeHost.whoOwesIt`). Absent: not read. */
   readonly needsYou?: boolean
-  /**
-   * ⚑ **D-017 · R19 — what to call the conversation a question it asked went to** — its parent, or
-   * the agent it named, named by the piece it owns (D-016 · commit 7 · R3) — or `null` when none: the
-   * same reading, the same words (*"waiting on an answer from <name>"*).
-   */
+  /** What to call the conversation its question went to, or `null`. */
   readonly waitingOnTheAnswerOf?: string | null
   /** When it asked that question, epoch ms, or `null`; absent is *not read*, as above. */
   readonly waitingOnTheAnswerSince?: number | null
   /**
-   * ⚑ **D-036 · what to call each conversation holding open work it gave** — each once, named by the
-   * piece it owns, in the order of its oldest open give — or none: the same reading, the same words
-   * (*"waiting on <name>"*). ⚠️ Optional only for a reading built without it, as {@link needsYou}
-   * is: absent is *not read*.
+   * What to call each conversation holding open work it gave, oldest give first. Absent: not read.
    */
   readonly waitingOnTheWorkOf?: readonly string[]
   /** When it gave out the oldest of that open work, epoch ms, or `null`; absent is *not read*. */
@@ -660,183 +325,28 @@ interface StoppedWork {
 }
 
 /**
- * 🔴 **What every conversation this app is RUNNING is waiting on, as of ONE stated moment** (621,
- * `HO-095` §5.1 · `EXT-014` §5).
- *
- * ## ⛔ Its own door rather than a field on {@link WhatIsBeingDone}, and the reason is that
- * reading's own sentence
- *
- * ⚠️ **`whatIsBeingDone`'s docblock says *"No store read of any kind"* and argues it** — *"what is
- * it doing right now is a live fact and a ledger holds durable ones"* (`421`'s split). ⛔ **Every
- * fact here is a LEDGER fact**, so putting it on that row would have falsified the paragraph that
- * justifies its cost, which is `a-description-hardens-into-a-ruling-in-the-docblock-it-leaves`
- * arriving as a design choice rather than as a comment.
- *
- * ⚑ **And the two move on different clocks.** `told` moves when a provider frame arrives —
- * seconds — and a wait moves when somebody writes a ledger row. ⛔ A caller that needs both takes
- * them in ONE `Promise.all` and stamps its own instant, which is `588`'s rule stated where it
- * belongs: the pairing is the CALLER's, never a reading pretending to be two.
- *
- * ## ⛔ COMPLETE, for {@link WhatIsBeingDone.conversations}' reason exactly
- *
- * ⚑ **Every running conversation appears, `waiting: null` included.** ⚠️ A reading that listed
- * only the waiting rows would make *this conversation is waiting on nothing* and *this reading
- * does not cover it* one absence, and a surface cannot tell those apart — which is
- * `an-unenumerated-state-counts-as-success` with the enumeration on the wire.
- *
- * ⛔ **A conversation this app is NOT running is absent**, and that is the same gate
- * `whatIsBeingDone` uses: it draws no live state anywhere, so a wait about it would be a fact with
- * no surface and a ledger read with no reader.
+ * What every running conversation is waiting on, as of one moment. Separate from
+ * {@link WhatIsBeingDone}, which reads no store: these are ledger facts. Every running conversation
+ * appears, `waiting: null` included, so "waiting on nothing" differs from "not covered".
  */
 export interface WhatEachConversationIsWaitingOn {
-  /**
-   * ⛔ **The one moment every row below had been read by** — `WorkspaceReading.readAt`'s and
-   * {@link WhatIsBeingDone}'s rule, and the same argument: `better-sqlite3` executes on this
-   * thread and nothing here awaits, so no conversation can move between two of these rows and land
-   * in one of them.
-   *
-   * ⚠️ **It is not a claim about NOW.** ⚑ It moves on ledger writes rather than on a clock, so it
-   * ages far more slowly than a doing line — but a surface that draws it beside an age should draw
-   * THIS one and not the neighbouring reading's.
-   */
+  /** The moment every row below had been read by. */
   readonly readAt: number
-  /** ⛔ **Every conversation this app was running at {@link readAt}, and no others.** */
   readonly conversations: readonly ConversationWaiting[]
   /**
-   * 🔴 **676 · F1 — how many ledger rows this answer's wait reads could not read**, counted ONCE
-   * however many conversations' reads met the same row — `LedgerWalk.rowsUnread`'s meaning and its
-   * rule: a count, never a cause.
-   *
-   * ⛔ **Until `676` a torn row here was skipped with a warning and nothing else**, so a
-   * conversation whose question row was torn read *waiting on nothing* on the Team plate and the
-   * rail, with no sign that anything had been missed. ⚠️ **Above `0`, any `waiting` below may be
-   * narrower than the truth** — a torn row cannot say whose wait it was, so the count is the
-   * answer's and never a conversation's.
+   * Ledger rows these reads could not read. Above `0`, a `waiting` below may be narrower than the
+   * truth.
    */
   readonly rowsUnread: number
-  /**
-   * 🔴 **D-017 · R8 — how many conversations' records a read here skipped WHOLE**, present only
-   * when there were some. ⚠️ Above `0`, a conversation below may be waiting without saying so.
-   */
+  /** Conversations whose records were skipped whole; present only when there were some. */
   readonly ledgersSkipped?: number
 }
 
 /**
- * 🔴 **Piece rows, DERIVED — and the module that could not store one if it wanted to** (379 as
- * tasks, HO-007 S1 + criterion 2; pieces of work since D-016).
- *
- * ## ⛔ Criterion 2 is a property of this file's imports, not of a test
- *
- * HO-007 criterion 2 is *"task state is derived, never stored — drop the index, rebuild from the
- * ledger, identical rows."* ⚑ **D-016 kept it for pieces**: the `work` table holds what a piece IS —
- * its parent, number, owner, giver, title and brief as given — written once, in the same transaction
- * as the {@link WorkGivenEvent} that opens it, and never updated. ⛔ **Everything that HAPPENS to a
- * piece is a row in its OWNER's ledger**, and its state is folded from those rows here and stored
- * nowhere: there is no state column.
- *
- * ⛔ **This module imports types and nothing else.** It cannot reach a database, a host, a clock or
- * a filesystem, so *"the rows are a function of the ledger"* is checked by the compiler on every
- * build rather than by a test that has to remember to drop something.
- *
- * ## ⚑ What `393` added, and what it did NOT
- *
- * ⛔ **{@link PieceRow.outcome} exists, and only `reply_to_parent` fills it.** `379` left it out
- * because *"a nullable field that no code path can fill would be an option with no acceptance
- * case"*; S2 is the code path, so the field arrived with the thing that produces it and with
- * `answered` as the state it puts work into. ⚑ **Still no state column**: the outcome is on
- * {@link WorkRepliedEvent}, a ledger row like the give.
- *
- * ## ⛔ A root is never a row here (D-016 · R1)
- *
- * ⚑ **A conversation with no parent owns a root, and no give opens it**, so no `work_given` names it
- * and {@link derivePieces} can never open one. ⛔ A root's state is its conversation's; its title
- * and status line are read off its rows by the store, and its children are its own pieces' rows.
- *
- * ⚑ **D-016 · commit 6 · what a root's owner takes on for the person IS a row** — a piece under the
- * root, given by the person ({@link PieceRow.giver} `null`), opened by its own `work_given`
- * (`take_on_work`). ⛔ When its owner's turn ends with it open it waits on the person who asked
- * (`waiting-on-the-person-who-asked`), and never stalls on that turn: nobody is owed word of it.
- *
- * ## 🔴 One word for *nothing is driving this*, and the two it replaced (400, HO-018 §2)
- *
- * ⛔ **HO-018 amended criterion 4 to a property — *nobody waits forever in silence* — and withdrew
- * criterion 5 outright.** Between them those two rulings left `393`'s `silent` and `398`'s `stalled`
- * describing one observation, so one of them had to go.
- *
- * ⚠️ **They really were one observation, and the retraction is what made them one.** `393`'s
- * `silent` fired when a turn ended with the task still open; `398`'s `stalled` fired when a silence
- * window passed with no ending at all. ⛔ **HO-018 §2.2 took the window away** — *"an idle timeout on
- * a working child is the guess, and your measurement says we cannot pick the number honestly"* — so
- * the only surviving producer of *nothing is driving this work* is the turn ending, which is exactly
- * what `silent` already was. ⚑ Two words, one producer, is the vocabulary rot `395` spent a dispatch
- * undoing and `397` refused to extend.
- *
- * 🔴 **{@link TaskState.stalled} survives and `silent` is retired**, and the reason is not that the
- * PO named it:
- *
- *  - **`silent` is a claim about the CHILD'S MANNERS** — *it reached an ending and said nothing.*
- *    ⛔ That is false about two of the three things that now produce this state. A child whose turn
- *    somebody STOPPED was not silent; it was cut off. A child whose app was KILLED was not silent
- *    either, and it never even got the chance.
- *  - **`stalled` is a claim about the WORK** — *nothing is driving this* — which is true of all
- *    three, and it is the fact a parent acts on. ⚑ HO-018's own principle is that the parent
- *    decides; the word it decides from should describe the thing it decides about.
- *  - ⚠️ **And the reason it was ever two words is now written down**: {@link PieceRow.stalledBecause}
- *    carries the observation, so *which* of the three happened is a field rather than a second state
- *    name — `397`'s ruling (the actor on a neighbouring row, never inside the word) pointed at a
- *    cause instead of an actor.
- *
- * ## ⛔ Nothing here becomes terminal that the engine did not watch finish
- *
- * ⚑ **HO-018 §2's principle, and it is the thing to check a diff against.** ⛔ **Every state that
- * closes a piece is somebody DECIDING**: `answered`, the agent saying how it went; `withdrawn`, the
- * parent taking the work back; and `closed`, the parent ending the work without a reply (D-016).
- * ⚠️ **`abandoned` is gone from this vocabulary altogether** — it was reached by a quit and by a
- * conversation ending, and HO-018 §2.3 says neither of those tells us anything about the work.
- * ⛔ **The REQUEST vocabulary keeps its own `abandoned`, untouched and asserted to be untouched**,
- * which is `398` §3's measurement honoured rather than repeated: two vocabularies, one word, two
- * meanings, and only one of them moved.
- *
- * ## ⛔ The only way back to `working` is a row that says the work was HANDED OVER
- *
- * ⚠️ **`398` had another, because a TIMER can be wrong**: a provider that was merely slow came back,
- * and a `work_quiet: 'ended'` row undid a stall the clock had guessed at. ⛔ **Nothing here is a
- * guess any more**, so there is nothing of that kind to undo: every stall is an event the app
- * watched, and none of them un-happens.
- *
- * ⚑ **And the signal that would have done it does not say what it would need to say.** *This
- * conversation has started a turn* (`status: working`) is a fact about the CONVERSATION; *this task
- * is being worked on again* is a fact about one of possibly several tasks it holds, and the ledger
- * does not contain it. ⚠️ Using the first to assert the second is one word answering two questions,
- * which is `395`'s ruling — and it is measurable: a child given a SECOND piece of work would have
- * had the first one silently reported as driven again by the turn that started on the second.
- *
- * ⚠️ **648 · this heading said *there is no way back to `working`* and the fold has one.**
- * ⛔ `message_unqueued: 'sent'` moves an open task to `working` and clears its cause, and it is
- * right to: that row names ONE message, the message names ONE task, and *this task was handed over*
- * is precisely the fact the paragraph above says the ledger does not contain — except on that row,
- * where it does. ⚑ **The rule survives the correction and is sharper for it**: a task leaves
- * `stalled` only on a row about THAT TASK, never because a condition around it changed.
- *
- * ⚠️ **D-005 added a row that starts its OWNER's turn** — the owner already holds the work, and the
- * turn it runs is what drives it ({@link ITS_OWNER_RUNNING_AGAIN_DRIVES_IT}). 🔴 **D-016 · commit 6 ·
- * R4 — and that row drives only the piece it names where it names one**: a brief, a new brief or
- * any other words about a piece drive that piece — or, for words about work under it, the piece of
- * the owner's that work hangs under — and no other, so a turn started on a second piece never
- * reports the first as driven. ⚑ A delivery that names none (a person's words, a note about nothing)
- * drives every open piece, because nothing on it says which; so does a `status: working` whose
- * turn's row has not come yet, until it comes — a wake has none.
- *
- * ## ⚠️ And it still reads no clock
- *
- * ⛔ **Every transition below comes from an event the engine OBSERVED**: a turn ending, a launch
- * running, a message being taken back, a request being closed. ⚑ `396` §4's ruling is kept rather
- * than worked around — what it forbids is a fold that infers failure from silence, and there is now
- * nothing anywhere in the app that infers anything from silence about a working child.
- *
- * ⚑ **D-016c · a stop and a start say nothing about a piece** (`05`: an agent is never dead). A
- * conversation's process stopping is no cause of its own — it ends the drive it cut, as an
- * interrupted turn does — and a reopen moves nothing.
+ * Piece rows are derived and never stored. The `work` table holds what a piece is (parent, number,
+ * owner, giver, title and brief as given); everything that happens to it is a row in its owner's
+ * ledger, folded by {@link derivePieces}, so there is no state column. A piece closes only when somebody decides it:
+ * `answered`, `withdrawn` or `closed`. The fold reads no clock.
  */
 
 export {
