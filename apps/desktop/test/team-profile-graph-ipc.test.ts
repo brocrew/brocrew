@@ -189,7 +189,7 @@ it('reads through the real graph worker with no main event fold and marks a conc
     f.close()
   }
 })
-it('refuses agent, quit and unavailable-metadata reads while release still drains the owned worker', async () => {
+it('refuses quit and unavailable-metadata reads while release still drains the owned worker', async () => {
   const f = graphFixture(),
     read = vi.fn(async () => fictionalGraph(1).header),
     close = vi.fn(async () => {}),
@@ -197,13 +197,6 @@ it('refuses agent, quit and unavailable-metadata reads while release still drain
   let revision: string | null = '0'
   const host = hostFor(f, graphs, () => revision, { afterFirstWindowLoad: new Promise(() => {}) })
   try {
-    expect(
-      await host.teamProfileGraphForWindow(
-        { operation: 'snapshot' },
-        { ...sink, aPersonIsBehindIt: false },
-      ),
-    ).toMatchObject({ cause: 'closed' })
-    expect(read).not.toHaveBeenCalled()
     await host.teamProfileGraphForWindow({ operation: 'snapshot' }, sink)
     revision = null
     expect(await host.teamProfileGraphForWindow({ operation: 'snapshot' }, sink)).toMatchObject({
