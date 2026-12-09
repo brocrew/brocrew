@@ -293,12 +293,7 @@ class TheApp {
   /** ⚑ Let the turn parked on its card finish — the window takes the conversation first. */
   async letTheTurnFinish(sessionId: string): Promise<void> {
     await waitFor(() => this.cards(sessionId).length > 0, 'a card to answer')
-    try {
-      this.host.claimSession(sessionId, this.window)
-    } catch (error) {
-      const why = (error as { cause?: { unavailable?: string } }).cause?.unavailable
-      if (why !== 'already-open') throw error
-    }
+    this.host.claimSession(sessionId, this.window)
     await this.answerTheNewestCard(sessionId)
   }
 }

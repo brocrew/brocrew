@@ -1,3 +1,4 @@
+import { claimAndAllowNewestCard } from './lib/claim-and-allow-card'
 import { waitFor } from './lib/f093-host'
 import { wholeReply } from './lib/full-reply'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -108,21 +109,8 @@ describe('F080 · a giver reads its child’s wake', () => {
     ledger(sessionId).filter((event) => event.type === 'turn').length
 
   /** ⚑ Let the brief's turn, parked on its card in `ask`, finish. */
-  const letTheTurnFinish = async (sessionId: string): Promise<void> => {
-    await waitFor(() => cards(sessionId).length > 0, 'a card to answer')
-    try {
-      host.claimSession(sessionId, window)
-    } catch (error) {
-      const why = (error as { cause?: { unavailable?: string } }).cause?.unavailable
-      if (why !== 'already-open') throw error
-    }
-    await host.respondPermission(
-      sessionId,
-      cards(sessionId).at(-1) as string,
-      { outcome: 'allow' },
-      window,
-    )
-  }
+  const letTheTurnFinish = (sessionId: string) =>
+    claimAndAllowNewestCard(host, window, sessionId, () => cards(sessionId))
 
   /** ⚑ A row planted by hand at the end of a ledger — the way the machine and the host write it. */
   const plant = (sessionId: string, event: TranscriptEvent): void => {

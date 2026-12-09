@@ -1,3 +1,4 @@
+import { claimAndAllowNewestCard } from './lib/claim-and-allow-card'
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -150,16 +151,8 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
     ledger(sessionId).flatMap((event) => (event.type === 'permission_request' ? [event.id] : []))
 
   /** Let the turn parked on its card finish, so what is held behind it goes. */
-  const letTheTurnFinish = async (sessionId: string): Promise<void> => {
-    await waitFor(() => cards(sessionId).length > 0, 'a card to answer')
-    host.claimSession(sessionId, window)
-    await host.respondPermission(
-      sessionId,
-      cards(sessionId).at(-1) as string,
-      { outcome: 'allow' },
-      window,
-    )
-  }
+  const letTheTurnFinish = (sessionId: string) =>
+    claimAndAllowNewestCard(host, window, sessionId, () => cards(sessionId))
 
   /**
    * D-022 · R4 - let the worker's turns run out, the held brief's included: its second piece has

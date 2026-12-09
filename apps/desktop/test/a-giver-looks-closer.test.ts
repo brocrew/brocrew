@@ -106,18 +106,13 @@ describe('D-012 · a giver looks closer', () => {
 
   /**
    * ⚑ Let the turn parked on its card finish. ⚠️ The window claims the conversation first, and
-   * claims it AGAIN when a message from its parent has taken it back since — `already-open` is the
-   * one refusal that means it is ours already.
+   * claims it AGAIN when a message from its parent has taken it back since — a claim of what it
+   * already holds stays attached.
    */
   const claimed = new Set<string>()
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     await waitFor(() => cards(sessionId).length > 0, 'a card to answer')
-    try {
-      host.claimSession(sessionId, window)
-    } catch (error) {
-      const why = (error as { cause?: { unavailable?: string } }).cause?.unavailable
-      if (why !== 'already-open') throw error
-    }
+    host.claimSession(sessionId, window)
     claimed.add(sessionId)
     await host.respondPermission(
       sessionId,

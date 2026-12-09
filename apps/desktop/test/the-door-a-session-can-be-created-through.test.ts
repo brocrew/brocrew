@@ -316,12 +316,10 @@ describe('336 · a session created through a door no renderer opened', () => {
       expect(() => host.claimSession(sessionId, two)).toThrow()
     })
 
-    it('tells the current owner that the conversation is already open', async () => {
+    it('hands the live conversation back to its current owner on a repeat claim', async () => {
       const sessionId = await openUnclaimed()
       host.claimSession(sessionId, one)
-      expect(await refusalOf(() => host.claimSession(sessionId, one))).toBe(
-        describeUnavailable('already-open'),
-      )
+      expect(host.claimSession(sessionId, one)).toMatchObject({ sessionId, handover: 'attached' })
     })
 
     it('⛔ a RESUME does not quietly become a claim', async () => {
