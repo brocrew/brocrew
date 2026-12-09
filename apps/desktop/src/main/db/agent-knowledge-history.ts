@@ -310,7 +310,6 @@ export function createAgentKnowledgeHistory(
       if (memoryRecoveryStore.hasPending(rowId)) return null
       const linked = said.act === 'restored' || said.sourceId !== undefined
       if (linked) {
-        if (typeof said.sourceId !== 'string' || !Number.isSafeInteger(at) || at < 0) return null
         const raw = memoryAmendmentSql().newestForEntry.get(rowId, said.provider, said.entry) as
           MemoryAmendmentRow | undefined
         if (raw === undefined || raw.id !== said.sourceId) return null
