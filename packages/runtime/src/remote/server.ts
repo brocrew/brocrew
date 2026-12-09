@@ -229,16 +229,15 @@ export function turnOperations(deps: {
         const session = sessions.get(key)
         if (!session) return statusOf(key)
         if (!session.handle) return { ...turnStatus(session), released: session.released }
-        if (session.bridge.current?.link !== link) {
+        // Client registrations can be gone even when the shared link stays open.
+        detach(session)
+        if (session.approvals.size) await session.handle.interrupt()
+        if (sessions.get(key) !== session) return turnStatus(undefined)
+        if (!session.handle) return { ...turnStatus(session), released: session.released }
+        const next = toolLink(link, key, session.offered)
+        if (!next.closed.signal.aborted) {
           detach(session)
-          if (session.approvals.size) await session.handle.interrupt()
-          if (sessions.get(key) !== session) return turnStatus(undefined)
-          if (!session.handle) return { ...turnStatus(session), released: session.released }
-          const next = toolLink(link, key, session.offered)
-          if (!next.closed.signal.aborted) {
-            detach(session)
-            session.bridge.current = next
-          }
+          session.bridge.current = next
         }
         return { ...turnStatus(session), state: sessionState(session.handle) }
       })

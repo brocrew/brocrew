@@ -225,8 +225,9 @@ it('interrupts an unseen approval when a disposed client reconnects on the same 
     await vi.waitFor(() =>
       expect(packets.some((packet) => packet.includes('unseen-after-dispose'))).toBe(true),
     )
-    expect(await runtime.reconnect(remote.serverSessionKey, undefined, '/fictional-work'))
-      .toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
+    expect(
+      await runtime.reconnect(remote.serverSessionKey, undefined, '/fictional-work'),
+    ).toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
     expect(await permission).toMatchObject({ outcome: 'deny' })
     expect(answered).not.toHaveBeenCalled()
   } finally {
