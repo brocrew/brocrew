@@ -259,6 +259,51 @@ it('legacy listing callers share admission, warm reads and failures at the same 
   }
 })
 
+it('reuses the person’s queue after an activity-only write between looks', async () => {
+  const world = aServiceWorld()
+  const sessionId = 'own-root'
+  world.store.create({
+    id: sessionId,
+    provider: 'codex',
+    profileId: 'brobot',
+    cwd: world.folder,
+    approvalMode: 'ask',
+  })
+  const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
+  const read = vi.fn(async (query: WindowReadQuery) => engine.read(query))
+  const host = aWorkerHost(world, engine, read)
+  try {
+    const first = await host.personsQueue()
+    if ('refused' in first) throw new Error(first.refused)
+    expect(read).toHaveBeenCalledOnce()
+
+    world.store.append(
+      sessionId,
+      world.store.nextOrdinal(sessionId),
+      { type: 'activity', phase: 'thinking' },
+      world.clock++,
+    )
+    const afterActivity = await host.personsQueue()
+    expect(read).toHaveBeenCalledOnce()
+    expect(afterActivity).toMatchObject({
+      questions: first.questions,
+      decisions: first.decisions,
+    })
+
+    world.store.append(
+      sessionId,
+      world.store.nextOrdinal(sessionId),
+      { type: 'status', state: 'idle' },
+      world.clock++,
+    )
+    expect(await host.personsQueue()).not.toHaveProperty('refused')
+    expect(read).toHaveBeenCalledTimes(2)
+  } finally {
+    await host.closeAll()
+    await world.cleanUp()
+  }
+})
+
 it('carries the last worker fold token across listing and routing reads', async () => {
   const world = aServiceWorld()
   for (const id of ['alpha', 'beta'])

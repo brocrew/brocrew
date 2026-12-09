@@ -211,15 +211,19 @@ class WindowReadCache {
           : query.kind === 'listing'
             ? this.windowListingKept
             : this.windowRoutesKept
+      const sameAnswer =
+        query.kind === 'incidents' && before.queueRevision !== undefined
+          ? sameForTheQueue
+          : sameWindowWriter
       if (
         reusable &&
         kept !== undefined &&
-        sameWindowWriter(kept.stamp, before) &&
+        sameAnswer(kept.stamp, before) &&
         (query.kind !== 'listing' || kept.floor?.seq === this.host.publicationSeq())
       ) {
         this.host.checkCommitted()
         if (
-          sameWindowWriter(before, this.sample(query)) &&
+          sameAnswer(before, this.sample(query)) &&
           (query.kind !== 'listing' || kept.floor?.seq === this.host.publicationSeq())
         )
           return compose(kept.result, kept.floor)
