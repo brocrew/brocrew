@@ -8,7 +8,7 @@ import { turnOperations } from '../src/remote/server'
 import { createRemoteRuntime } from '../src/remote/runtime'
 import type { RemoteEvent } from '../src/remote/state'
 import type { StartOptions } from '../src/runtime'
-import { FakeLaunchGate, FakeRuntime } from './fake-runtime'
+import { FakeLaunchGate, FakeProcessExit, FakeRuntime } from './fake-runtime'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -31,8 +31,7 @@ function peer(turns: ReturnType<typeof turnOperations>) {
   return { client, server, events, close }
 }
 
-function fixture() {
-  const runtime = new FakeRuntime('codex')
+function fixture(runtime = new FakeRuntime('codex')) {
   const start = vi.spyOn(runtime, 'start')
   const turns = turnOperations({ runtimeFor: () => runtime })
   return { turns, start, first: peer(turns) }
@@ -196,8 +195,8 @@ it('settles a tool call from a dropped link and sends a new call through the new
   expect(await tool.call({ path: 'away' })).toMatchObject({ text: /interrupted/i })
 
   const next = peer(turns)
-  offerTools(next.client, key, offered)
-  await next.client.ask('turn.reconnect', { key })
+  const reconnected = await createRemoteRuntime('codex', next.client).reconnect(key, offered)
+  expect(reconnected.session).toBeDefined()
   await expect(tool.call({ path: 'new' })).resolves.toEqual({ text: 'the new call completed' })
   expect(callback.mock.calls).toEqual([[{ path: 'old' }], [{ path: 'new' }]])
   await (await start.mock.results[0]!.value).close()
@@ -207,7 +206,8 @@ it.each([
   { scenario: 'app quit', reason: 'app-quit', running: 1 },
   { scenario: 'explicit close', reason: undefined, running: 0 },
 ] as const)('handles a running server turn on $scenario', async ({ reason, running }) => {
-  const { turns, start, first } = fixture()
+  const exit = new FakeProcessExit()
+  const { turns, start, first } = fixture(new FakeRuntime('codex', { exit }))
   const session = await createRemoteRuntime('codex', first.client).start({
     cwd: '/fictional-work',
     providerHome: '/fictional-home',
@@ -217,15 +217,73 @@ it.each([
     handle.holdNextTurn()
     await session.send('Keep working on the server')
     expect(turns.running()).toBe(1)
+    expect(session.awaitProcessExit?.()).toBeInstanceOf(Promise)
 
     await session.close(reason)
 
     expect(turns.running()).toBe(running)
     if (reason === 'app-quit') {
+      expect(session.awaitProcessExit?.()).toBeUndefined()
+      expect(exit.isConfirmed).toBe(false)
       await expect(status(first.client)).rejects.toThrow('The server link was interrupted.')
     } else {
+      exit.confirm()
+      await expect(session.awaitProcessExit?.()).resolves.toBeUndefined()
       await expect(status(first.client)).resolves.toEqual({ status: 'gone' })
     }
+  } finally {
+    exit.confirm()
+    await handle.close()
+  }
+})
+
+it('probes a detached turn and reconnects to future events without resending or replaying', async () => {
+  const { turns, start, first } = fixture()
+  const session = await createRemoteRuntime('codex', first.client).start({
+    cwd: '/fictional-work',
+    providerHome: '/fictional-home',
+    approvalMode: 'auto',
+  })
+  const handle = await start.mock.results[0]!.value
+  const sent = vi.spyOn(handle, 'send')
+  try {
+    const serverKey = session.serverSessionKey
+    expect(serverKey).not.toBe(session.ref?.sessionId)
+    handle.holdNextTurn()
+    await session.send('sent before the link dropped')
+    first.close()
+
+    const next = peer(turns)
+    const runtime = createRemoteRuntime('codex', next.client)
+    await expect(runtime.checkStatus(serverKey)).resolves.toEqual({ status: 'working' })
+    await expect(
+      next.client.ask('turn.call', { key: serverKey, method: 'interrupt', args: [] }),
+    ).rejects.toThrow()
+    await handle.interrupt()
+    const finished = { status: 'finished', ending: { type: 'turn', state: 'interrupted' } }
+    await vi.waitFor(async () => {
+      await expect(runtime.checkStatus(serverKey)).resolves.toMatchObject(finished)
+    })
+    await expect(runtime.checkStatus(serverKey)).resolves.toMatchObject(finished)
+
+    const connected = await runtime.reconnect(serverKey)
+    expect(connected).toMatchObject(finished)
+    expect(sent).toHaveBeenCalledTimes(1)
+    const recovered = connected.session!
+    await recovered.send('the next turn')
+    const events: unknown[] = []
+    for await (const event of recovered.events()) {
+      events.push(event)
+      if (event.type === 'turn') break
+    }
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'assistant_message', text: 'echo: the next turn' }),
+    )
+    expect(events.at(-1)).toMatchObject({ type: 'turn', state: 'completed' })
+    expect(sent).toHaveBeenCalledTimes(2)
+
+    await recovered.close()
+    await expect(runtime.checkStatus(serverKey)).resolves.toEqual({ status: 'gone' })
   } finally {
     await handle.close()
   }
