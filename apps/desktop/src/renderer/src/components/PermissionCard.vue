@@ -117,15 +117,8 @@ const mcpCall = computed(() => props.item.request.mcpToolCall)
  */
 const serversAsk = computed(() => serversAskOf(props.item.request))
 
-/**
- * Copy is offered only for a plain http(s) address of at most 4,096 characters with no
- * whitespace, control or format characters.
- */
-const serverLink = computed(() => {
-  const url = props.item.request.mcpServerAsks?.url
-  if (url === undefined || url.length > 4096) return null
-  return /^https?:\/\/[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u.test(url) ? url : null
-})
+/** The link an MCP server asks the person to open, as the server sent it. */
+const serverLink = computed(() => props.item.request.mcpServerAsks?.url || null)
 const linkCopied = ref<'copied' | 'refused' | null>(null)
 
 async function copyServerLink(): Promise<void> {
