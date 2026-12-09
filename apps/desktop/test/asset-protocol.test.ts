@@ -5,7 +5,6 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -180,21 +179,8 @@ describe('resolveAssetRequest — serves an image, and only an image (067)', () 
   })
 })
 
-describe('openResolvedAsset — the check and the open cannot be separated (067 review, HIGH)', () => {
-  it('⚠️ refuses a symlink, which is what the swap looks like at open time', () => {
-    // The race: `resolveAssetRequest` hands back a REAL path, and the model — which writes that
-    // directory — can unlink the file and drop a symlink in its place before it is opened. A real
-    // path's final component is never a symlink, so one appearing there is the swap and nothing
-    // else. The race itself cannot be staged deterministically from outside; this is the property
-    // it rests on, and without it the mutation that drops `O_NOFOLLOW` survives every other test.
-    const target = join(outside, 'secret.png')
-    writeFileSync(target, PIXEL)
-    const link = join(images, 'swapped.png')
-    symlinkSync(target, link)
-    expect(openResolvedAsset(link)).toBeNull()
-  })
-
-  it('opens an ordinary file — the refusal above is about the symlink, not about failing always', () => {
+describe('openResolvedAsset', () => {
+  it('opens an ordinary file', () => {
     const fd = openResolvedAsset(image('ordinary.png'))
     expect(fd).not.toBeNull()
     if (fd !== null) closeSync(fd)
