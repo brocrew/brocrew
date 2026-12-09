@@ -282,9 +282,6 @@ describe('679 · a question is known by who asked it', () => {
       expect(refused, JSON.stringify(refused)).toMatchObject({
         outcome: 'refused',
         rail: 'more-than-one-question-has-that-id',
-        permanence: 'permanent',
-        retryable: false,
-        remedy: null,
         detail: { question: a.id, askers: [older.id, newer.id] },
       })
       // ⚑ **The act is in the sentence**, before anything that explains it (`675`'s cut).
@@ -413,9 +410,6 @@ describe('679 · a question is known by who asked it', () => {
         expect(refused, askedBy).toMatchObject({
           outcome: 'refused',
           rail: 'that-conversation-did-not-ask-that',
-          permanence: 'permanent',
-          retryable: false,
-          remedy: null,
           // ⛔ **Only the caller's own askers**, which `list_questions` already names to it.
           detail: { question: a.id, askers: [mine.older.id] },
         })

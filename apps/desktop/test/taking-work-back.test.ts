@@ -472,8 +472,6 @@ describe('429 · taking work back', () => {
       expect(refused).toMatchObject({
         outcome: 'refused',
         rail: 'no-piece-by-that-name',
-        permanence: 'permanent',
-        remedy: null,
       })
       for (const [agent, kind] of [
         [other, 'note'],
@@ -653,10 +651,10 @@ describe('429 · taking work back', () => {
       expect(refused.rail).toBe('that-work-is-being-sent')
       // 🔴 **710 · `707` F-1** — the piece it names, by its label (⚑ D-016: where it was the number).
       expect(refused.detail).toMatchObject({ label: given.label })
-      expect(refused.permanence).toBe('while-this-holds')
-      expect(refused.retryable).toBe(true)
+      expect(refused).not.toHaveProperty('permanence')
+      expect(refused).not.toHaveProperty('retryable')
       // 🔴 **The one rail `429` adds that carries an act, and the biconditional is why it must.**
-      expect(refused.remedy).toBe('make-the-same-call-when-this-settles')
+      expect(refused).not.toHaveProperty('remedy')
       // ⚠️ **Nothing was recorded** — the piece is still open and still holds its message.
       expect(piecesOf(worker).find((one) => one.piece === waiting.piece)?.state).toBe('waiting')
 

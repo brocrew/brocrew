@@ -122,9 +122,6 @@ describe('two sentences that name a door', () => {
       })
       const payload = refused.structured as {
         rail: string
-        permanence: string
-        retryable: boolean
-        remedy: string | null
         reason: string
       }
 
@@ -132,11 +129,9 @@ describe('two sentences that name a door', () => {
       expect(payload.reason).toContain('list_profiles names every agent this app holds')
 
       expect(payload.reason).not.toContain(ghost)
-      expect([payload.permanence, payload.retryable, payload.remedy]).toEqual([
-        'permanent',
-        false,
-        null,
-      ])
+      expect(payload).not.toHaveProperty('permanence')
+      expect(payload).not.toHaveProperty('retryable')
+      expect(payload).not.toHaveProperty('remedy')
 
       expect(payload.reason).toContain(
         'no conversation available to this call goes by that id or piece label, so nothing was done.',

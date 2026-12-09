@@ -474,9 +474,6 @@ describe('a person moves the stored request', () => {
       expect(early.structured).toMatchObject({
         outcome: 'refused',
         rail: 'move-offer-is-held',
-        permanence: 'while-this-holds',
-        retryable: true,
-        remedy: 'make-the-same-call-when-this-settles',
       })
       expect(world.store.questionsRaisedIn(source).size).toBe(0)
       expect(targetWords()).toHaveLength(0)
@@ -821,9 +818,6 @@ describe('a person moves the stored request', () => {
     expect(answered.structured).toEqual({
       outcome: 'refused',
       rail,
-      permanence,
-      retryable,
-      remedy,
       reason: `Not sent: ${reason}`,
       detail: {},
     })

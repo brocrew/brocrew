@@ -334,7 +334,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
       const refused = await callOn(pm.tools, 'create_agent', { profile_slug: 'worker' })
       expect(refused.outcome, JSON.stringify(refused)).toBe('refused')
       expect(refused.rail).toBe('agent-name-taken')
-      expect(refused.permanence).toBe('permanent')
+      expect(refused).not.toHaveProperty('permanence')
       expect(host.sessionIds.length).toBe(sessionsBefore)
       expect(order.length).toBe(launchesBefore)
       expect(store.childrenOf(pmRoot.piece)).toEqual([])

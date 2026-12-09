@@ -961,10 +961,10 @@ describe('437 · a question a worker can ask its parent', () => {
       })
       expect(invented.outcome, JSON.stringify(invented)).toBe('refused')
       expect(invented.rail).toBe('no-open-work-by-that-name')
-      expect(invented.permanence).toBe('permanent')
-      expect(invented.retryable).toBe(false)
+      expect(invented).not.toHaveProperty('permanence')
+      expect(invented).not.toHaveProperty('retryable')
       // ⚑ **No remedy, and it is asserted rather than assumed** — see the rail's own note.
-      expect(invented.remedy).toBeNull()
+      expect(invented).not.toHaveProperty('remedy')
 
       // ⛔ **Cause 2 — work this worker was never given.** The id is real; it belongs to nobody here.
       // ⚠️ The PM holds no piece given to it, so the id below is given in a THIRD conversation, which

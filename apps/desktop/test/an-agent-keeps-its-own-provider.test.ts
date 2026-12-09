@@ -366,8 +366,6 @@ describe('through the host: a give never changes an agent’s provider', () => {
       expect(refused).toMatchObject({
         outcome: 'refused',
         rail: 'its-provider-is-not-chosen',
-        permanence: 'until-a-person-changes-it',
-        retryable: false,
         detail: { profileId: 'ana', startedOn: { claude: 2, codex: 1 } },
       })
       expect(String(refused['reason'])).toContain('Ask a person to choose a provider for “ana”')

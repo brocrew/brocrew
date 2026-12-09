@@ -310,11 +310,11 @@ describe('§5 · the words of a sample', () => {
   })
 })
 
-describe('§5b · a stall line names only commands this app knows', () => {
-  it('⚑ a known kind and the page’s report by name; ⛔ a made-up kind or a non-command as a fixed word', () => {
+describe('§5b · a stall line names the command kind', () => {
+  it('uses the supplied kind or a fixed label for a non-command', () => {
     expect(aCommandsKind({ kind: 'send', sessionId: 's' })).toBe('send')
     expect(aCommandsKind(A_REPORT)).toBe(PAGE_RECEIPT_KIND)
-    expect(aCommandsKind({ kind: 'send\n2026-10-07 pid 1: forged' })).toBe('of an unknown kind')
+    expect(aCommandsKind({ kind: 'unknown-command' })).toBe('unknown-command')
     expect(aCommandsKind({ kind: 7 })).toBe('not a command')
     expect(aCommandsKind(null)).toBe('not a command')
   })

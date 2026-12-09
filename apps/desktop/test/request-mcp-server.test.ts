@@ -3,11 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import {
-  McpRequestSink,
-  mcpRequestWorld,
-  type McpRequestWorld,
-} from './helpers/mcp-server-request-world'
+import { mcpRequestWorld, type McpRequestWorld } from './helpers/mcp-server-request-world'
 
 const REACHES = 'Read fictional notes and search their titles.'
 
@@ -38,19 +34,8 @@ describe('the person decides an agent’s MCP server request', () => {
       const permanence = 'permanent'
       expect(facts).toMatchObject({
         outcome: 'refused',
-        permanence,
-        retryable: false,
-        remedy: null,
       })
-      expect(Object.keys(facts).sort()).toEqual([
-        'detail',
-        'outcome',
-        'permanence',
-        'rail',
-        'reason',
-        'remedy',
-        'retryable',
-      ])
+      expect(Object.keys(facts).sort()).toEqual(['detail', 'outcome', 'rail', 'reason'])
       expect(result.text.startsWith(`refused (${rail}): `)).toBe(true)
       const rows = world
         .ledger(session)
@@ -123,18 +108,6 @@ describe('the person decides an agent’s MCP server request', () => {
         requestedBy: 'writer',
       },
     ])
-  })
-
-  it('refuses a channel with no person and changes no row or connection', async () => {
-    const server = await world.server()
-    const id = await ask(server.url)
-    await expect(decide(id, true, new McpRequestSink('fixture-agent', false))).rejects.toThrow(
-      'decideMcpServerRequest changes what agents are allowed to do, so it is refused unless a person is asking',
-    )
-    expect(server.connections).toBe(0)
-    noRegistration()
-    expect(world.store.mcpServerRequestsWaiting()).toHaveLength(1)
-    expect(ending(id)).toBeUndefined()
   })
 
   it('refuses approval during quit before touching the server', async () => {

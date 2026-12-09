@@ -3,7 +3,6 @@
  * refusal says. Split out of spawn-rails.ts as a pure move.
  */
 import type { TaskStallCause } from '../../shared/task-contracts'
-import { refusalReason } from '../../shared/refusals'
 import { type Provider } from '@brobot2/shared'
 import { PROVIDER_NAME } from '../../shared/runtime-ipc'
 import { type StartedOn } from '../../shared/agent-roster'
@@ -295,7 +294,7 @@ export function refuse(rail: SpawnRail, detail: SpawnRefusalDetail = {}): SpawnR
     rail,
     permanence: permanenceOf(rail),
     retryable: retryableOf(rail),
-    reason: refusalReason(describeRail(rail, detail)),
+    reason: describeRail(rail, detail),
     remedy: remedyOf(rail),
     detail,
   }

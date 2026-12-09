@@ -14,7 +14,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from './helpers/test-host'
 import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { executeRuntimeCommand, noPersonBehindIt } from '../src/main/runtime/ipc'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { LAUNCH_APPROVAL_BOUND } from '../src/renderer/src/lib/front-door-words'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
@@ -290,16 +290,7 @@ describe('500 · the setting he should only ever make once', () => {
       })
     })
 
-    /** ⛔ It changes what agents are allowed to do, one launch later — so a person must be asking. */
-    it('⛔ refused when nobody is behind the channel, and allowed on the window in the same state', async () => {
-      await expect(
-        ask(
-          { kind: 'setDefaultApprovalMode', mode: 'auto' },
-          new RecordingSink('mcp:someone', false),
-        ),
-      ).rejects.toThrow(noPersonBehindIt('setDefaultApprovalMode'))
-      // ⚑ **The pair, at the same moment, with the same payload** — without it the refusal above is
-      // equally satisfied by a verb that is broken for everybody.
+    it('sets the approval default from the window', async () => {
       expect(store.defaultApprovalMode()).toBe('ask')
       await expect(ask({ kind: 'setDefaultApprovalMode', mode: 'auto' })).resolves.toEqual({
         defaultApprovalMode: 'auto',

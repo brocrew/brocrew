@@ -198,9 +198,6 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
             path: args.result_document,
             resultDocumentProblem: args.result_document === absent ? 'not-listed' : 'not-document',
           },
-          permanence: 'permanent',
-          retryable: false,
-          remedy: null,
         })
         const cause = args.result_document === absent ? 'not listed' : 'not Markdown or a page'
         expect(answered.text).toBe(`${reason} ${args.result_document} is ${cause}.`)
@@ -269,8 +266,6 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
         expect(refused).toMatchObject({
           outcome: 'refused',
           rail: 'result-document-not-returned',
-          permanence: 'permanent',
-          retryable: false,
           reason:
             'Not sent: The main result document must be a Markdown file or page listed in resources. Nothing was recorded.',
         })

@@ -333,8 +333,8 @@ describe('393 · a reply, and its absence', () => {
       // may be given some in the next minute"* — which is about a DIFFERENT id. A piece id is
       // `work_<uuid4>`, minted by this app, so the one in this call never becomes this
       // conversation's; what the caller must change is the call, and `list_tasks` is how.
-      expect(refused.permanence).toBe('permanent')
-      expect(refused.retryable).toBe(false)
+      expect(refused).not.toHaveProperty('permanence')
+      expect(refused).not.toHaveProperty('retryable')
 
       // ⛔ **The same call one fact over.** Nothing about the arguments changed except the id, and
       // the fact that moved is *"this conversation has been given work"*.
@@ -387,8 +387,8 @@ describe('393 · a reply, and its absence', () => {
       )
       const again = await reply(worker, { piece: task, outcome: 'failed', summary: 'twice' })
       expect(again.rail).toBe('piece-already-ended')
-      expect(again.permanence).toBe('permanent')
-      expect(again.retryable).toBe(false)
+      expect(again).not.toHaveProperty('permanence')
+      expect(again).not.toHaveProperty('retryable')
       expect((again.detail as { state?: string }).state).toBe('answered')
       expect(again.reason).toContain('You already replied')
       expect(again.reason).toContain('no further reply is owed')
@@ -494,7 +494,7 @@ describe('393 · a reply, and its absence', () => {
         })
         expect(refused.outcome, aimed).toBe('refused')
         expect(refused.rail, aimed).toBe('malformed-request')
-        expect(refused.permanence, aimed).toBe('permanent')
+        expect(refused).not.toHaveProperty('permanence')
         // ⛔ **The refusal NAMES the key**, so a model learns which argument it must drop rather
         // than being told its call was malformed and guessing.
         expect(JSON.stringify(refused.detail), aimed).toContain(aimed)
@@ -915,22 +915,9 @@ describe('393 · a reply, and its absence', () => {
       // ⚑ **D-016 · door-neutral words**: three doors keep a file (a reply, a give's inputs and
       // `update_work`), and each records nothing when one is refused — so the sentence says so.
       expect(refused.reason).toContain('nothing was kept and nothing was recorded')
-      // ⛔ **`341`'s shape, whichever vocabulary built it** — a model meets one grammar everywhere.
-      // ⚑ **The complete payload shape is pinned below as data.** `425` added `remedy` to every
-      // registered vocabulary at once for exactly this reason.
-      expect(Object.keys(refused).sort()).toEqual([
-        'detail',
-        'outcome',
-        'permanence',
-        'rail',
-        'reason',
-        'remedy',
-        'retryable',
-      ])
-      // 🔴 **425 · and this rail is one of the four whose remedy was written from nothing.** The
-      // model is told the act in prose AND handed the word, which is what makes the durable row able
-      // to say it without a second spelling of the sentence.
-      expect(refused.remedy).toBe('offer-a-workspace-markdown-file-that-reads')
+      expect(Object.keys(refused).sort()).toEqual(['detail', 'outcome', 'rail', 'reason'])
+      // The sentence retains the recovery step.
+      expect(refused).not.toHaveProperty('remedy')
       expect(refused.reason).toContain('offer that path instead')
     })
 

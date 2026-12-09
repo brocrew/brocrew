@@ -474,8 +474,8 @@ describe('618 · creation carries instructions', () => {
       })
       expect(again['outcome']).toBe('refused')
       expect(again['rail']).toBe('agent-name-taken')
-      expect(again['permanence']).toBe('permanent')
-      expect(again['retryable']).toBe(false)
+      expect(again).not.toHaveProperty('permanence')
+      expect(again).not.toHaveProperty('retryable')
       // ⛔ **Nothing was written and nothing was replaced** — one version, and it is the first one.
       expect(store.ownInstructionsOf('archivist').versions.map((v) => v.text)).toEqual([
         'The first rules.',
@@ -562,8 +562,8 @@ describe('618 · creation carries instructions', () => {
       // ⛔ **A RAIL word and a permanence, never a transport error** (`307`): a model can tell
       // *this call can never work* from *the world is busy*.
       expect(refused['rail']).toBe('malformed-request')
-      expect(refused['permanence']).toBe('permanent')
-      expect(refused['retryable']).toBe(false)
+      expect(refused).not.toHaveProperty('permanence')
+      expect(refused).not.toHaveProperty('retryable')
       const problems = problemsOf(refused)
       expect(problems).toHaveLength(1)
       expect(problems[0]).toContain('rules')

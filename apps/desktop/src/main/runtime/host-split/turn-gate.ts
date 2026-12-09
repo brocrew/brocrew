@@ -1,11 +1,6 @@
 import type { HostedSession } from './hosted-session'
 import type { WhatTheGateIsAsked, WhatTheGateDecided } from './whose-words'
-import {
-  hasSomethingToSend,
-  NOTHING_TO_SEND,
-  PROVIDER_NAME,
-  type ProvidersChangedMessage,
-} from '../../../shared/runtime-ipc'
+import { PROVIDER_NAME, type ProvidersChangedMessage } from '../../../shared/runtime-ipc'
 import {
   aPersonsCompaction,
   ACommandTakesNoAttachments,
@@ -99,42 +94,12 @@ export class TurnGate {
    * to `security`; it used to do so synchronously, on the main process, from the command path, with
    * no timeout — a locked Keychain froze the whole app, including the close and reopen the amber
    * remedy asks the user to press. The bounded, non-blocking read is behind this await.
-   *
-   * ## ⛔ And it owns the CONTENT rule now (234 §3, from `228` L1)
-   *
-   * ⚠️ **These methods trusted their callers.** `hasSomethingToSend` was enforced at the wire and in
-   * the composer, and `220`/`221` are the two dispatches about what one rule in two places costs —
-   * but the host is a THIRD place and it held the rule nowhere: `messageWithHandedPaths` returns
-   * the raw text when there are no paths and `SessionHandle.send` accepts any string, so
-   * `host.queueMessage(id, '', by)` stored and flushed a blank turn and `host.sendInterrupting(id,
-   * '  ', by)` would destroy a running turn to send spaces.
-   *
-   * ⛔ **Latent rather than reachable, and taken here because that is when it is cheap.** Every
-   * shipping call arrives through validated IPC, so nothing today can build one; the endgame's MCP
-   * spawn tools are a main-process door that would not. ⚑ **Here rather than at each entry point**
-   * for the reason 148 H2 gives about the sign-in check: five doors, and the sixth is the one that
-   * forgets. This is the gate a turn passes, an empty message is not a turn, and the same shared
-   * predicate the other two layers ask is what answers.
-   *
-   * ⚑ **First, above the session guards**, because it is a fact about the REQUEST rather than about
-   * the session — true whichever conversation it was aimed at — and because
-   * {@link assertSignInCurrent} publishes before it throws, which is work a malformed command has no
-   * business causing.
-   *
-   * ⚠️ **What that precedence costs, named rather than discovered** (review): a blank message aimed
-   * at a CLOSING session is now answered *"that message has no words…"* rather than *"…is still
-   * closing"* — the less useful of two true sentences — and a blank one on a superseded sign-in no
-   * longer trips {@link assertSignInCurrent}'s deliberate publish, so that probe does not put the
-   * amber Reopen bar on screen. ⛔ Unreachable from the renderer, which refuses blank text at the
-   * wire for all four verbs; reachable only through the main-process door this rule exists for, and
-   * there a caller that sent nothing wants to hear about the nothing first.
    */
   async assertCanTakeTurn(
     session: HostedSession,
     verb: 'send' | 'queue',
     content: WhatTheGateIsAsked,
   ): Promise<WhatTheGateDecided> {
-    if (!hasSomethingToSend(content.text, content.attached)) throw new Error(NOTHING_TO_SEND)
     this.assertAcceptsMessages(session, verb)
     if (session.nextConnectionPick() === undefined) await this.assertSignInCurrent(session, verb)
     if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()

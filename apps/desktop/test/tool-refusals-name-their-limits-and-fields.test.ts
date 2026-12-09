@@ -200,7 +200,6 @@ describe('tool refusals name their limits and fields without keeping caller text
       expect(no.structured).toMatchObject({
         outcome: 'refused',
         rail: 'malformed-request',
-        retryable: false,
       })
       const detail = no.structured?.detail as { problems: string[] }
       expect(detail.problems).toContain(one.expected)

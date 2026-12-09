@@ -146,8 +146,6 @@ describe('W4.154 · F089–F091 · a piece you hold, or yourself, said word for 
     expect(said.structured, what).toMatchObject({
       outcome: 'refused',
       rail,
-      permanence: 'permanent',
-      retryable: false,
       reason,
     })
     // The rail's sentence as it was, then only the permanence the answer adds.

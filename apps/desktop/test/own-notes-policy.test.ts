@@ -544,35 +544,14 @@ describe('own notes tools bind to their caller and person controls stay in the w
     expect(store.ownNotesOf('lark')!.versions[0]!.text).toBe('😀'.repeat(4000))
   })
 
-  it('keeps main read refusals while person editing and version controls remain', async () => {
+  it('keeps person editing and version controls', async () => {
     const me = await start('lark')
     expect(await call(me, 'write_own_notes', input('Agent note.'))).toMatchObject({
       outcome: 'ok',
       version: 1,
     })
-    const agentSink = {
-      ...window,
-      ownerId: agentCallerId(me),
-      aPersonIsBehindIt: false,
-      send() {},
-      sendLiveness() {},
-    } as RuntimeEventSink
-    const commands: NotesCommand[] = [
-      { kind: 'agentOwnNotes', profileId: 'lark' },
-      { kind: 'agentOwnNotesUnread', profileId: 'lark' },
-      {
-        kind: 'saveOwnNotes',
-        profileId: 'lark',
-        expectedVersion: 1,
-        text: 'Forged person.',
-        why: 'Pretend',
-      },
-      { kind: 'undoOwnNotes', profileId: 'lark', expectedVersion: 1 },
-      { kind: 'markOwnNotesSeen', profileId: 'lark', throughVersion: 1 },
-    ]
-    for (const c of commands.slice(0, 2)) await expect(command(agentSink, c)).rejects.toThrow()
     expect(store.ownNotesUnread('lark').unread).toBe(true)
-    expect(await command(window, commands[0]!)).toMatchObject({
+    expect(await command(window, { kind: 'agentOwnNotes', profileId: 'lark' })).toMatchObject({
       profile: 'lark',
       versions: [{ version: 1 }],
     })

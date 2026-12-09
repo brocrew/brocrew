@@ -51,9 +51,6 @@ describe('personal work requires its own recorded request', () => {
     expect(no.structured).toEqual({
       outcome: 'refused',
       rail: 'no-work-of-your-own',
-      permanence: 'permanent',
-      retryable: false,
-      remedy: null,
       reason,
       detail: {},
     })
@@ -91,8 +88,6 @@ describe('personal work requires its own recorded request', () => {
     expect(no.structured).toMatchObject({
       outcome: 'refused',
       rail: 'malformed-request',
-      permanence: 'permanent',
-      retryable: false,
     })
     expect(no.text).toContain(
       'definition_of_done is required: say what done means and how to check it.',
@@ -102,9 +97,6 @@ describe('personal work requires its own recorded request', () => {
     expect(no.structured).toEqual({
       outcome: 'refused',
       rail: 'malformed-request',
-      permanence: 'permanent',
-      retryable: false,
-      remedy: null,
       reason,
       detail: {
         problems: ['definition_of_done is required: say what done means and how to check it.'],
@@ -159,7 +151,6 @@ describe('personal work requires its own recorded request', () => {
     expect(refused.structured).toMatchObject({
       outcome: 'refused',
       rail: 'no-work-of-your-own',
-      retryable: false,
     })
     expect(world.store.piecesOwnedBy(given.owner)).toHaveLength(before)
     host.claimSession(given.owner, world.window)

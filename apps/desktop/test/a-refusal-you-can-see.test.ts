@@ -314,10 +314,9 @@ describe('405 · a refusal you can see', () => {
       // passing after somebody changed the rail's mind about it.
       expect(row.permanence).toBe(permanenceOf('no-such-profile'))
       expect(row.retryable).toBe(retryableOf('no-such-profile'))
-      // ⚑ **And the row agrees with what the MODEL was told**, which is the whole claim: the
-      // transcript and the payload are the same refusal.
-      expect(row.permanence).toBe(refused.permanence)
-      expect(row.retryable).toBe(refused.retryable)
+      expect(refused).not.toHaveProperty('permanence')
+      expect(refused).not.toHaveProperty('retryable')
+      expect(refused).not.toHaveProperty('remedy')
     })
 
     it('⚑ the paired positive — one identity over, the identical call is admitted and writes NO row', async () => {

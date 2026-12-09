@@ -166,13 +166,20 @@ export function agentToolsFor(
       // **AFTER the call and never around it.** A row written before the door answered would say
       // a rule refused something no rule had looked at yet, and a `try`/`finally` would write one
       // for a handler that threw — which is a BROKEN TOOL and deliberately not a refusal (307).
-      const said = answerInWords(answered, {
+      let said = answerInWords(answered, {
         me,
         addressOf: (conversation) => host.addressOf(conversation),
         readAt: Date.now(),
       })
       const refused = refusalIn(one.name, answered.structured, said.text)
-      if (refused !== null) host.noteRefusal(me, one.name, refused)
+      if (refused !== null) {
+        host.noteRefusal(me, one.name, refused)
+        const structured = { ...said.structured }
+        delete structured.permanence
+        delete structured.retryable
+        delete structured.remedy
+        said = { ...said, structured }
+      }
       return shortenedIfLong(one.name, said, shortFormOf(answered))
     },
   })

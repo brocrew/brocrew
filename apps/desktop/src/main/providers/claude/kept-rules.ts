@@ -55,5 +55,5 @@ export const keptRules: KeptRulePolicy = {
     [...new Set([...homes.map(persistedRulesFile), ...projectFiles])].flatMap(
       (file) => claudeRulesIn(file) ?? [],
     ),
-  remove: (file, kept, platform) => rewrite(file, (text) => withoutAllowRule(text, kept), platform),
+  remove: (file, kept) => rewrite(file, (text) => withoutAllowRule(text, kept)),
 }

@@ -58,20 +58,16 @@ export const keptRules: KeptRulePolicy = {
         (one): one is KeptRulesFile => one !== null,
       ),
     ),
-  remove: (file, kept, platform) => {
+  remove: (file, kept) => {
     if (file === keptToolApprovalsFile(dirname(file))) {
       forgetToolApproval(dirname(file), JSON.parse(kept) as KeptToolApproval)
     } else {
-      rewrite(
-        file,
-        (text) => {
-          const lines = text.split('\n')
-          const left = lines.filter((line) => withoutCr(line) !== kept)
-          if (left.length === lines.length) throw new Error(NO_LONGER_KEPT)
-          return left.join('\n')
-        },
-        platform,
-      )
+      rewrite(file, (text) => {
+        const lines = text.split('\n')
+        const left = lines.filter((line) => withoutCr(line) !== kept)
+        if (left.length === lines.length) throw new Error(NO_LONGER_KEPT)
+        return left.join('\n')
+      })
     }
   },
 }

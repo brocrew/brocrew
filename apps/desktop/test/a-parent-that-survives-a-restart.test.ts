@@ -726,9 +726,15 @@ describe('373 · a parent that survives a restart', () => {
       })
       const addressed = host.theConversationAddressed(piece, caller, peer, 'interrupting')
       expect(addressed).toBe(worker)
-      await expect(host.sendInterrupting(addressed, ' ', caller)).rejects.toThrow(
-        /nothing to send/i,
-      )
+      const blank = await callOn(toolset, 'message_agent', {
+        agent: piece,
+        text: ' ',
+        interrupt: true,
+      })
+      expect(blank).toMatchObject({ outcome: 'refused', rail: 'malformed-request' })
+      expect(blank.detail).toMatchObject({
+        problems: [expect.stringMatching(/non-blank text message/i)],
+      })
       expect(ledger(worker).filter((event) => event.type === 'work_interrupted')).toEqual(before)
       await host.close(worker, caller)
       expect(host.sessionIds).not.toContain(worker)

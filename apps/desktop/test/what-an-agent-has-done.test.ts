@@ -817,8 +817,6 @@ describe('F009 · what an agent has done, read on demand', () => {
       expect(refused.structured).toMatchObject({
         outcome: 'refused',
         rail: 'no-agent-by-that-name',
-        permanence: 'permanent',
-        retryable: false,
         detail: { profile: 'nobody-by-this-name' },
       })
       expect(refused.structured.reason).toContain('list_profiles')

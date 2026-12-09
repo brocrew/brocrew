@@ -345,8 +345,8 @@ describe('496 · the card a third party was holding', () => {
       // ⛔ **A person reading the transcript and a model reading the answer are told the same
       // thing**, because the text is composed from the same bytes rather than written beside them.
       expect(structured.rail).toBe('a-person-is-being-asked')
-      expect(structured.permanence).toBe('until-a-person-changes-it')
-      expect(structured.retryable).toBe(false)
+      expect(structured).not.toHaveProperty('permanence')
+      expect(structured).not.toHaveProperty('retryable')
       expect(String(structured.reason)).toMatch(/^Not stopped: conversation .+\.$/)
       expect(said).toBe(structured.reason)
     })

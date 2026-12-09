@@ -954,43 +954,6 @@ describe('347 · the five tools', () => {
       // inventory is exactly this list", which a tool called `assign_work`, `delegate`, `hand_off`
       // or `enqueue_task` would break just as loudly as one called `dispatch`.
       expect(offered).toEqual([...TOOL_NAMES])
-      // ⚠️ **THIRTEEN since `429` added `withdraw_task`, and this file keeps its name.** The count is
-      // the only line here that has ever had to move — every other assertion is derived from
-      // `TOOL_NAMES`, which is what `347` built the constant for. ⛔ Renaming the file would cost
-      // five dispatches' citations and the mutation tables' anchors to restate an arithmetic fact
-      // the line above already states better than a title can. ⚑ **It is not decoration**: without
-      // it, `toEqual([...TOOL_NAMES])` would pass against an empty inventory.
-      // ⚑ **Fourteen since `437` published `ask_parent`** — and the module docblock's *"the five
-      // tools"* and this file's own name are both stale, which is a finding rather than a rename:
-      // the names are how every census in the repo addresses this suite. ⛔ **No arithmetic here**,
-      // because the assertion on the next line is the only number worth stating.
-      // ⚑ **Fifteen since `439` published `list_projects`.** ⚠️ **And it is the first member whose
-      // subject is not a conversation, a document, a task or a question** — see `SUBJECT` below,
-      // which gained a seventh value rather than stretching one of the six.
-      // ⚑ **`488` published a member whose subject is an IDENTITY** — the first that is not a
-      // conversation, a document, a task, a question or a project. See `SUBJECT` below, where it was
-      // `'nothing at all'` because it took no argument at all; ⚑ since F009 it names an agent, by
-      // its profile, whose record to read.
-      //
-      // ⛔ **The number below is the ONLY place this file states one, and it is an assertion rather
-      // than prose** (`488 relay 1`, `458`'s standing rule). ⚑ It owns exactly one rule, stated four
-      // comments up: without it, `toEqual([...TOOL_NAMES])` would pass against an empty inventory.
-      // ⚠️ **So it moves with the roster and no sentence beside it names a count.**
-      // ⚑ **Twenty since `611` published `pass_question_up`** (HO-088 §3.2) — and `ask_parent`
-      // was RENAMED rather than added, so this number moved by one rather than two.
-      // ⚑ **Twenty-one since `663` published `resume_agent`** (`HO-018` §2.3's *ask the child to
-      // continue*).
-      // ⚑ **Twenty-two since D-009 published `withdraw_question`** (F012 ruling 5).
-      // ⚑ **Twenty-three since D-012 published `read_transcript`** (proposal §6.5).
-      // ⚑ **Twenty-one since D-017 withdrew `end_agent` and `resume_agent`** — nothing ends a
-      // conversation, and a message starts a stopped one.
-      // ⚑ **Nineteen since D-016 withdrew `list_projects` and `create_project`** — projects went.
-      // ⚑ **Twenty since D-016 · commit 6 published `take_on_work`** — a request the person makes,
-      // taken on as a piece under the caller's own root.
-      // ⚑ **Twenty-one since D-037 published `find_files`** — the files kept on the caller's tree
-      // or everywhere.
-      // ⚑ `request_mcp_server` asks the person to register an outside MCP server.
-      // ⚑ `request_action` asks the person to do something, as a to-do.
       expect(offered).toHaveLength(33)
       expect(offered.at(-2)).toBe('compact_agent')
       expect(offered.at(-1)).toBe('rename_conversation')
@@ -1406,6 +1369,14 @@ describe('347 · the five tools', () => {
         'admitGive',
         // The person's identity doors stay off this one.
         'agentIdentities',
+        'respondPermission',
+        'respondUserInput',
+        'setApprovalMode',
+        'decideInstruction',
+        'instructAgent',
+        'undoAgentRules',
+        'decideMcpServerRequest',
+        'setDefaultApprovalMode',
       ]) {
         expect(code).not.toContain(forbidden)
       }
@@ -1414,6 +1385,7 @@ describe('347 · the five tools', () => {
       expect(code).toContain('host.queueMessage')
       // ⚑ **D-017** — `host.endAgent` went with `end_agent`; `interrupt_agent`'s door stands in.
       expect(code).toContain('host.interruptAgent')
+      expect(code).toContain('host.writeAgentRules')
     })
 
     it('⛔ the tools never hand a claiming sink to anything (340`s census, answered)', () => {

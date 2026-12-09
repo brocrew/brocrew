@@ -419,8 +419,6 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(refused).toMatchObject({
       outcome: 'refused',
       rail: 'no-piece-by-that-name',
-      permanence: 'permanent',
-      remedy: null,
       detail: { piece: 'W99.99' },
     })
     expect(wordsIn(worker)).toHaveLength(wordsBefore)
@@ -533,7 +531,6 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(refused).toMatchObject({
       outcome: 'refused',
       rail: 'no-piece-by-that-name',
-      permanence: 'permanent',
       detail: { piece: 'W99.99' },
     })
     expect(sentBy(worker)).toHaveLength(receiptsBefore + 1)
@@ -880,7 +877,6 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
       expect(refused.structured, named).toMatchObject({
         outcome: 'refused',
         rail,
-        permanence: 'permanent',
         detail: { piece: named, label: named, state, at },
       })
       expect(refused.text).toContain(`has ended (${state === 'answered' ? 'done' : state})`)
@@ -1028,8 +1024,8 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     })
     expect(refused.outcome, JSON.stringify(refused)).toBe('refused')
     expect(refused.rail).toBe('name-the-piece-you-ask-about')
-    expect(refused.permanence).toBe('permanent')
-    expect(refused.remedy).toBeNull()
+    expect(refused).not.toHaveProperty('permanence')
+    expect(refused).not.toHaveProperty('remedy')
     const held = (refused.detail as { held?: string[] }).held
     expect([...(held ?? [])].sort()).toEqual([label, second.label].sort())
     // Nothing was asked, and nothing routed. The routings are counted, not looked for: the worker's
@@ -1065,8 +1061,8 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(refused.outcome, JSON.stringify(refused)).toBe('refused')
     expect(refused.rail).toBe('no-piece-to-ask-about')
     expect(refused.rail).not.toBe('name-the-piece-you-ask-about')
-    expect(refused.permanence).toBe('permanent')
-    expect(refused.remedy).toBeNull()
+    expect(refused).not.toHaveProperty('permanence')
+    expect(refused).not.toHaveProperty('remedy')
     expect((refused.detail as { held?: unknown } | undefined)?.held).toBeUndefined()
     expect(askedIn(worker)).toHaveLength(askedBefore)
 

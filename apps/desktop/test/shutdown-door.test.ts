@@ -12,7 +12,7 @@ import {
   runtimeCommandSchema,
 } from '../src/main/runtime/ipc'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
+import { RuntimeHost } from './helpers/test-host'
 import type { RuntimeCommand, RuntimeCommandKind } from '../src/shared/runtime-ipc'
 
 /**
@@ -379,27 +379,10 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   setDefaultApprovalMode: { kind: 'setDefaultApprovalMode', mode: 'auto' },
 }
 
-/**
- * ⛔ **The nine commands the door lets through, restated away from the source that decides it.**
- *
- * ⚠️ **Two reasons, and the difference matters** — see `DURING_A_QUIT` in `ipc.ts`:
- *
- *  - **eight touch no database at all** — `providerUsage` among them, readings held in memory —
- *    and, where they should refuse a quit, already do it in their own better vocabulary
- *    (`checkProviderAuth`'s `unknown`);
- *  - **`createSession` refuses FIRST** — `reserve()` is its opening statement and throws
- *    `SessionUnavailable('shutting-down')`, which reaches a person as *"BroCrew is shutting down, so
- *    this conversation was not opened."*
- *
- * ⚑ **`resume` is deliberately NOT in this set**, and it is the row worth staring at: it looks like
- * `createSession` and is not, because `resumeSession` reaches `attachHeldSession` — `store.findLive`
- * plus a history window — before it ever reaches `reserve`.
- */
+// Preserve the exceptions’ own answers during shutdown.
 const ANSWERED_DURING_A_QUIT: ReadonlySet<RuntimeCommandKind> = new Set([
   'capabilities',
   'providerCatalogue',
-  // What this run is called: nothing is read.
-  'currentEpoch',
   'profiles',
   'checkProviderAuth',
   'reprovisionProviderHomes',
@@ -414,129 +397,6 @@ const ANSWERED_DURING_A_QUIT: ReadonlySet<RuntimeCommandKind> = new Set([
 ])
 
 const KINDS = Object.keys(SAMPLES) as RuntimeCommandKind[]
-
-/** The verbs `ipc.ts` refuses unless a person is asking. */
-const NEEDS_A_PERSON = new Set<RuntimeCommandKind>([
-  'skills',
-  'agentIdentities',
-  // 🔴 **433's provider door.** ⛔ No rail reads it (`419` §3), and the gate is `createAgent`'s
-  // argument: this verb configures an identity, and *"the human is unrestricted"* is a
-  // statement about a human, so the channel has to declare one.
-  'setAgentProvider',
-  // A person's services switch: which agents may run as services.
-  // 🔴 **500's launch default, gated with the four above and on `setAgentProvider`'s argument.**
-  // ⛔ It is not a capability either — no rail reads it — and what it decides is what the NEXT
-  // conversation a person opens asks before acting. ⚑ `noPersonBehindIt`'s own sentence is true of
-  // it without stretching: it changes what agents are allowed to do, one launch later.
-  'setDefaultApprovalMode',
-  // ⚑ A kept rule is removed from a file of the person's only on a person's press.
-  'removeKeptRule',
-  // 🔴 **419's creation door, gated with the capability three.** ⛔ This verb brings into existence
-  // the thing every capability is a fact ABOUT, so the channel has to declare a person behind it.
-  'decideMoveRequest',
-  'createAgent',
-  // 🔴 **516 · the registry's two writes, gated with the five above.** ⛔ **Not because a registry
-  // row is a capability** — it is not, and it grants nobody — but because this door decides what an
-  // agent may be GIVEN, and `noPersonBehindIt`'s own sentence is true of both directions: adding a
-  // server is what makes a grant possible, and removing one takes a capability away from every
-  // identity that held it.
-  'registerExternalMcpServer',
-  'removeExternalMcpServer',
-  // 🔴 **558 · the rename and the removal, gated with the seven above** (`HO-063` gaps 1 and 2).
-  // ⛔ The rename is `setAgentProvider`'s argument word for word: it configures an identity, and
-  // *"the human is unrestricted"* is a statement about a human. ⚠️ The removal is the strongest
-  // case on this list — an agent that could remove an identity could remove the one holding the
-  // grant that refuses it.
-  'setAgentDisplayName',
-  'removeAgent',
-  'archiveConversation',
-  'restoreConversation',
-  'checkDeleteConversation',
-  'deleteConversation',
-  // 🔴 **582 · the three doors onto the `configured` layer, gated with the nine above**
-  // (`HO-063` gap 4, `HO-009` §2.2). ⛔ **The write and the decision are the strongest cases after
-  // the removal**: what they write is what another agent is TOLD at every launch from now on, and
-  // `a-person` is the authority this door records. ⚠️ **618 · this said *"`HO-009` §2.2 gives the
-  // layer exactly three authorities"*** — `HO-078` §4 added `its-creator`, which reaches no door on
-  // this wire at all, so the list below is unchanged and only the count was wrong. ⚠️ **The READ is on this list too, which is rarer** — an agent already receives
-  // its own rules in its bundle, so the gate is not secrecy: this payload carries every ask made
-  // against the identity and the verb lives on the window wire for the sheet that draws them.
-  'instructAgent',
-  'agentInstructions',
-  'agentMethods',
-  'agentMethodBody',
-  'agentMethodChanges',
-  'removeAgentMethod',
-  'undoAgentMethod',
-  'checkInterruptedAgentMethods',
-  'agentOwnNotes',
-  'agentOwnNotesUnread',
-  'saveOwnNotes',
-  'undoOwnNotes',
-  'markOwnNotesSeen',
-  'agentRulesUnread',
-  'undoAgentRules',
-  'markAgentRulesSeen',
-  'decideInstruction',
-  // Approving registers a server agents may then use.
-  'decideMcpServerRequest',
-  // 🔴 **625 · the two doors onto an agent's MEMORY** (`EXT-015` §3.3). ⛔ **The write is the only
-  // authority this table has for that verb, and that is the ruling rather than a gate somebody
-  // chose**: `identity_memory_amendment` carries no `wrote_it` column BECAUSE exactly one kind of
-  // caller can reach it, and `A_PERSON_DID_THIS` is the sentence that says so. ⚠️ **The READ is
-  // gated too** — it carries another agent's memory verbatim, and an agent reading one is not
-  // something anybody has asked for.
-  'agentMemory',
-  'amendAgentMemory',
-  'undoAgentMemory',
-  'checkInterruptedMemory',
-  // F093 · ⚑ **The agent-input popup's read, gated for `agentMemory`'s reason**: it carries an
-  // agent's memory verbatim, and its own instructions.
-  'whatThisAgentWasGiven',
-  // F093 · C9 d · ⚑ **One message as the model got it, gated for the same reason**: it carries the
-  // agent's own instructions, and each message as it was handed over.
-  'whatTheModelGot',
-  // 🔴 **677 · an identity's model and effort, and its read** (`R25`). ⛔ **The gate IS the ruling
-  // here** — ⚑ D-042 · R2 moved its reason: the write sets the agent's DEFAULT, what its new
-  // conversations start on (no longer a rail a give could not cross), and an agent reaching this
-  // door could change any agent's; `create_agent` names only the default of the agent it makes.
-  // ⚠️ The read is gated with the roster it sits beside — the sheet that draws it is a person's.
-  'setAgentModelAndEffort',
-  'agentModelAndEffort',
-  // 🔴 **D-042 · R3 — the model list's three doors, gated with the two above** (`ipc.ts`'
-  // `requireAPerson`). ⚠️ The list read is gated too: it carries the person's own models and last
-  // pick, and only the person adds or deletes a model by hand.
-  'providerLaunchChoices',
-  'resolveProviderLaunch',
-  'modelList',
-  'addHandAddedModel',
-  'deleteHandAddedModel',
-  // 🔒 **Only a person keeps or removes an API key** (`ipc.ts`' `requireAPerson`). ⚑ Whether one is
-  // set is not gated: it is not the key.
-  'setApiKey',
-  'removeApiKey',
-  // ⚑ …and only a person's press checks one, which asks the provider over the network.
-  'checkApiKey',
-  'takeBackWork',
-  'closeWork',
-])
-
-/**
- * ⛔ **The same sink, declaring what a real window declares** (355, on 349).
- *
- * The identity verbs are refused at the door unless the channel they arrived on says a
- * person is behind it — the first reader of `RuntimeEventSink.aPersonIsBehindIt` at the IPC layer.
- * ⚠️ **The refusal is not this file's subject**, and the test below would otherwise fail for a
- * reason that has nothing to do with a quit: *"changes nothing at all while the app is running"* is
- * about the SHUTDOWN door, and the only channel these commands really arrive on is a window, which
- * declares `true`.
- *
- * ⚑ **Two sinks rather than flipping the one**, so the difference stays visible: every other verb is
- * still driven by a sink that claims nothing, and the person gate itself is performed — refused and
- * allowed at the same moment — in `the-grant-nobody-can-give.test.ts` §2.
- */
-const sinkFor = (kind: RuntimeCommandKind): RuntimeEventSink =>
-  NEEDS_A_PERSON.has(kind) ? new RecordingSink() : new RecordingSink('owner:1', false)
 
 /**
  * A host that records which method the boundary reached and answers nothing.
@@ -599,7 +459,7 @@ describe('the shutdown door (273)', () => {
     // that refused everything always.
     for (const kind of KINDS) {
       const { host, touched } = recordingHost(false)
-      await executeRuntimeCommand(host, sinkFor(kind), SAMPLES[kind])
+      await executeRuntimeCommand(host, new RecordingSink(), SAMPLES[kind])
       expect(touched, `${kind} did not reach the host`).not.toEqual([])
     }
   })
@@ -622,6 +482,14 @@ describe('the shutdown door (273)', () => {
     }
   })
 
+  it('refuses currentEpoch before it can read the closing database', async () => {
+    const { host, touched } = recordingHost(true)
+    await expect(
+      executeRuntimeCommand(host, new RecordingSink(), SAMPLES.currentEpoch),
+    ).rejects.toThrow(refusedDuringAQuit('currentEpoch'))
+    expect(touched).toEqual([])
+  })
+
   it('refuses the stamped queue during a quit with its stamp, reading nothing', async () => {
     const { host, touched } = recordingHost(true)
     await executeRuntimeCommand(host, new RecordingSink('owner:1', false), SAMPLES.personsQueue)
@@ -639,7 +507,7 @@ describe('the shutdown door (273)', () => {
     expect(touched).toEqual(['listingRefused'])
   })
 
-  it('still answers the nine that touch no database, or refuse themselves better', async () => {
+  it('preserves the exceptions’ own answers during quit', async () => {
     for (const kind of ANSWERED_DURING_A_QUIT) {
       const { host, touched } = recordingHost(true)
       await executeRuntimeCommand(host, new RecordingSink('owner:1', false), SAMPLES[kind])

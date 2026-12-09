@@ -1,4 +1,3 @@
-import { refusalReason } from '../../shared/refusals'
 import type { SessionStatus } from '@brobot2/shared'
 import type { RailPermanence } from '../../shared/refusals'
 // ⚑ **425 · from `shared/refusals.ts` and not through `spawn-rails.ts`'s re-export.** That
@@ -263,7 +262,7 @@ export function refuseInterrupt(
     rail,
     permanence: interruptPermanenceOf(rail),
     retryable: interruptRetryableOf(rail),
-    reason: refusalReason(INTERRUPT_SENTENCES[rail]),
+    reason: INTERRUPT_SENTENCES[rail],
     remedy: interruptRemedyOf(rail),
     detail,
   }

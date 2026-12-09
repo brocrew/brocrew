@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { noPersonBehindIt } from '../src/main/runtime/ipc'
 import { USAGE_NEARS_ITS_LIMIT_AT, wallsFromUsage } from '../src/shared/provider-limit'
 import type { ProviderUsageReading } from '../src/shared/runtime-ipc'
 
@@ -75,24 +74,5 @@ describe('F096 · the usage warning at its edges', () => {
         .map((one) => one.provider)
         .sort(),
     ).toEqual(['claude', 'codex'])
-  })
-})
-
-describe('28085e11 · a person’s verb refused says what that verb does', () => {
-  const GENERIC = 'changes what agents are allowed to do'
-
-  it('describes only the actual approval and rule-write gates as person-only', () => {
-    expect(noPersonBehindIt('undoAgentRules')).toBe(
-      'undoAgentRules undoes the latest standing-rule change, so it is refused unless a person is asking',
-    )
-    for (const kind of ['undoAgentRules', 'instructAgent', 'decideInstruction'] as const) {
-      expect(noPersonBehindIt(kind), kind).not.toContain(GENERIC)
-    }
-  })
-
-  it('keeps the generic sentence for the actual default-approval gate', () => {
-    expect(noPersonBehindIt('setDefaultApprovalMode')).toBe(
-      `setDefaultApprovalMode ${GENERIC}, so it is refused unless a person is asking`,
-    )
   })
 })

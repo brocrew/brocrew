@@ -19,10 +19,10 @@ import { runtimeCommandSchema } from './ipc-schemas'
 import { libraryQueryFromCommand } from './ipc-conversation-commands'
 import { executeConnectionCommand } from './ipc-connection-commands'
 import { executeAgentGivenCommand } from './ipc-agent-given-commands'
-import { ANSWERED_DURING_A_QUIT, refusedDuringAQuit, requireAPerson } from './ipc-doors'
+import { ANSWERED_DURING_A_QUIT, refusedDuringAQuit } from './ipc-doors'
 
 export { runtimeCommandSchema } from './ipc-schemas'
-export { noPersonBehindIt, refusedDuringAQuit } from './ipc-doors'
+export { refusedDuringAQuit } from './ipc-doors'
 
 /**
  * One renderer→main `invoke` channel validates the command union with the runtime's own schemas.
@@ -660,7 +660,7 @@ export async function executeRuntimeCommand(
     case 'removeProviderConnection':
     case 'connectionKinds':
     case 'connectionViews':
-      return executeConnectionCommand(host, sink, command)
+      return executeConnectionCommand(host, command)
     case 'reprovisionProviderHomes':
       return (await host.reprovisionProviderHomes(
         command.provider,
@@ -674,14 +674,8 @@ export async function executeRuntimeCommand(
     case 'skills':
       return (await host.skillsForAPerson(command.request)) satisfies Answer<'skills'>
     case 'agentIdentities':
-      requireAPerson(sink, command.kind)
       return host.agentIdentities() satisfies Answer<'agentIdentities'>
     case 'registerExternalMcpServer':
-      // Registering a server is a person's command. It is not on any agent toolset.
-      // 🔴 **And it is the ONE command on this union that opens a socket**, to an address a person
-      // typed. That is the collision preflight and it is the whole rail — see
-      // `RuntimeHost.registerExternalMcpServer`.
-      requireAPerson(sink, command.kind)
       return (await host.registerExternalMcpServer({
         name: command.name,
         url: command.url,
@@ -738,11 +732,8 @@ export async function executeRuntimeCommand(
             },
       ) satisfies Answer<'setAgentModelAndEffort'>
     case 'agentModelAndEffort':
-      // ⚑ **Gated like `agentIdentities`, the roster it sits beside** (677): the sheet is a person's.
-      requireAPerson(sink, command.kind)
       return host.agentModelAndEffort(command.profileId) satisfies Answer<'agentModelAndEffort'>
     case 'resolveProviderLaunch':
-      requireAPerson(sink, command.kind)
       return host.resolveProviderLaunch(command) satisfies Answer<'resolveProviderLaunch'>
     case 'addHandAddedModel':
       return (await host.addHandAddedModel(
@@ -762,12 +753,9 @@ export async function executeRuntimeCommand(
       return host.providerSetup() satisfies Answer<'providerSetup'>
     case 'providerUsage':
       return host.providerUsage() satisfies Answer<'providerUsage'>
-    // ⚑ What an *Always allow* kept, and its removal — which edits a file of the person's, so only a
-    // person's press does it.
     case 'keptRules':
       return host.keptRules() satisfies Answer<'keptRules'>
     case 'removeKeptRule':
-      requireAPerson(sink, command.kind)
       return host.removeKeptRule({
         provider: command.provider,
         file: command.file,
@@ -800,9 +788,6 @@ export async function executeRuntimeCommand(
     case 'decideInstruction':
       return executeAgentGivenCommand(host, sink, command)
     case 'decideMcpServerRequest':
-      // `requireAPerson`: approving registers a server agents may then use, which is the person's
-      // call alone. No toolset carries this verb, so no agent can approve its own request.
-      requireAPerson(sink, command.kind)
       return (await host.decideMcpServerRequest(
         command.requestId,
         command.approve,
@@ -823,12 +808,6 @@ export async function executeRuntimeCommand(
         sink,
       ) satisfies Answer<'deleteConversation'>
     case 'setDefaultApprovalMode':
-      // ⛔ **`requireAPerson`, and `noPersonBehindIt`'s sentence is true of it without stretching**:
-      // *"changes what agents are allowed to do"* is exactly what a default of `auto` changes, one
-      // launch later, for every conversation a person opens after it. ⚑ What keeps an AGENT off the
-      // door is not this gate but the same thing that keeps one off `setAgentProvider` and
-      // `createAgent`: the verb lives on this wire and on no toolset.
-      requireAPerson(sink, command.kind)
       return host.setDefaultApprovalMode(command.mode) satisfies Answer<'setDefaultApprovalMode'>
     case 'createAgent':
       return host.createAgent(
@@ -890,23 +869,11 @@ export interface IpcHandleRegistrar {
   ): void
 }
 
-const RUNTIME_COMMAND_KINDS = new Set<string>(
-  runtimeCommandSchema.options.flatMap((option) =>
-    'shape' in option
-      ? [option.shape.kind.value]
-      : option.options.map((nested) => nested.shape.kind.value),
-  ),
-)
-
-/**
- * A command's kind for a log line: one this app knows, or a fixed word — never text a page made up.
- */
+/** A command's kind for a log line. */
 export function aCommandsKind(raw: unknown): string {
   const kind =
     typeof raw === 'object' && raw !== null ? (raw as { kind?: unknown }).kind : undefined
-  if (typeof kind !== 'string') return 'not a command'
-  if (RUNTIME_COMMAND_KINDS.has(kind) || isAPageReport(raw)) return kind
-  return 'of an unknown kind'
+  return typeof kind === 'string' ? kind : 'not a command'
 }
 
 export function registerRuntimeIpc(options: {

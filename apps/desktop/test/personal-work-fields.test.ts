@@ -357,7 +357,6 @@ describe('personal work fields and their existing ownership boundaries', () => {
     expect(no.structured).toMatchObject({
       outcome: 'refused',
       rail: 'work-record-unavailable',
-      retryable: true,
     })
     expect(no.text).toContain('Your current work could not be read. Try again in a moment.')
     expect(

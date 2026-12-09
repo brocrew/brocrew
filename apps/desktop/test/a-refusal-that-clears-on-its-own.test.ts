@@ -425,8 +425,6 @@ describe('650 · a refusal that clears on its own', () => {
     expect(interrupted).toMatchObject({
       outcome: 'refused',
       rail: 'that-conversation-has-not-started',
-      permanence: 'while-this-holds',
-      remedy: 'make-the-same-call-when-this-settles',
     })
 
     // ⛔ **Now a person Closes it before its provider arrives.** It has no session either, and this

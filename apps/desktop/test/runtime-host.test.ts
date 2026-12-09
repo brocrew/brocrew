@@ -14,6 +14,7 @@ import type { Provider, SessionStatus } from '@brobot2/shared'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from './helpers/test-host'
 import { NOTHING_TO_SEND } from '../src/shared/runtime-ipc'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { waitFor } from './lib/runtime-host-sink-fixture'
 
 /**
@@ -410,19 +411,7 @@ describe('RuntimeHost', () => {
   })
 })
 
-/**
- * # ⛔ The host owns the content rule now (234 §3, from `228` L1)
- *
- * ⚠️ **These methods trusted their callers.** `hasSomethingToSend` was enforced at the wire and in
- * the composer and NOWHERE in between — `messageWithHandedPaths` returns the raw text when there
- * are no paths and `SessionHandle.send` accepts any string — so a main-process caller could queue a
- * blank turn or destroy a running one to send spaces. ⚑ Latent rather than reachable today: every
- * shipping call arrives through validated IPC. The endgame's MCP spawn tools are the door that
- * would not.
- *
- * ⛔ **Driven through the PUBLIC methods**, because the claim is about the boundary rather than
- * about `assertCanTakeTurn` — a gate one entry point forgets to call is exactly 148 H2.
- */
+/** Empty messages are refused at the window's command boundary before the host acts. */
 describe('RuntimeHost — an empty message is not a turn (234 §3)', () => {
   let userData: string
   let host: RuntimeHost
@@ -461,9 +450,11 @@ describe('RuntimeHost — an empty message is not a turn (234 §3)', () => {
     const created = await host.createSession({ provider: 'claude' }, sink)
     const id = created.sessionId
     for (const text of blank) {
-      await expect(host.send(id, text, sink)).rejects.toThrow(NOTHING_TO_SEND)
-      await expect(host.sendInterrupting(id, text, sink)).rejects.toThrow(NOTHING_TO_SEND)
-      await expect(host.queueMessage(id, text, sink)).rejects.toThrow(NOTHING_TO_SEND)
+      for (const kind of ['send', 'sendInterrupting', 'queueMessage'] as const) {
+        await expect(
+          executeRuntimeCommand(host, sink, { kind, sessionId: id, text }),
+        ).rejects.toThrow(NOTHING_TO_SEND)
+      }
     }
     // ⛔ …and nothing was recorded on the way to refusing. `sendInterrupting` is the one that could
     // have cost something: it writes 085's breadcrumb and then kills the running turn.
@@ -474,7 +465,13 @@ describe('RuntimeHost — an empty message is not a turn (234 §3)', () => {
 
   it('🔴 the go-ahead refuses one too, and plan mode is still ON afterwards', async () => {
     const created = await host.createSession({ provider: 'claude', planMode: true }, sink)
-    await expect(host.endPlanMode(created.sessionId, sink, '   ')).rejects.toThrow(NOTHING_TO_SEND)
+    await expect(
+      executeRuntimeCommand(host, sink, {
+        kind: 'endPlanMode',
+        sessionId: created.sessionId,
+        text: '   ',
+      }),
+    ).rejects.toThrow(NOTHING_TO_SEND)
     // ⛔ **The half that makes this worth refusing at all** (060's own ordering): the release is
     // persisted and published BEFORE the send, so a go-ahead refused late would leave a conversation
     // durably out of plan mode for a turn that never happened.

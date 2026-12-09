@@ -975,7 +975,7 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
       expect(tookBackDuring.rail, JSON.stringify(tookBackDuring)).toBe(
         'that-conversation-has-not-started',
       )
-      expect(tookBackDuring.retryable).toBe(true)
+      expect(tookBackDuring).not.toHaveProperty('retryable')
       namesTheStalledPiece(answer, [label])
       // ⚑ The same take-back, now the start has landed, ends the piece; a give then leaves it out.
       const tookBack = await callOn(pmLaunch.toolset, 'withdraw_task', { piece: label })

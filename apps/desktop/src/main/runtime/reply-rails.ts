@@ -11,7 +11,6 @@ import type {
 } from '../../shared/task-contracts'
 import type { RequestState } from '../../shared/question-contracts'
 import { DEFAULT_IDENTITY_PROVIDER, providerDescriptor } from '@brobot2/shared'
-import { refusalReason } from '../../shared/refusals'
 import { TASK_IS_OPEN, A_PERSON_MUST_ACT_SENTENCE } from '../../shared/work-report-contracts'
 import { undrivenSentence } from '../../shared/stalled-work'
 import type { ResourceRefusal } from '../resources/resources'
@@ -312,9 +311,7 @@ export function refuseReply(rail: ReplyRail, detail: ReplyRefusalDetail = {}): R
     rail,
     permanence,
     retryable: permanence === 'while-this-holds',
-    reason: refusalReason(
-      rail === 'piece-already-ended' ? endedPieceSentence(detail) : REPLY_SENTENCES[rail],
-    ),
+    reason: rail === 'piece-already-ended' ? endedPieceSentence(detail) : REPLY_SENTENCES[rail],
     remedy: replyRemedyOf(rail),
     detail,
   }

@@ -937,7 +937,6 @@ describe('657 · hold the second message instead of refusing it', () => {
     expect(during).toMatchObject({
       outcome: 'refused',
       rail: 'that-conversation-has-not-started',
-      permanence: 'while-this-holds',
       detail: { piece, label: piece },
     })
     // ⚠️ **The control, one fact over**: a piece this caller never gave is still the old word —

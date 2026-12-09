@@ -345,8 +345,8 @@ describe('D-016 · commit 6 · take_on_work — the host', () => {
     })
     expect(refused.outcome, JSON.stringify(refused)).toBe('refused')
     expect(refused.rail).toBe('no-work-of-your-own')
-    expect(refused.permanence).toBe('permanent')
-    expect(refused.remedy).toBeNull()
+    expect(refused).not.toHaveProperty('permanence')
+    expect(refused).not.toHaveProperty('remedy')
     // It wrote nothing: the worker still holds only the piece it was given.
     expect(store.piecesOwnedBy(worker).map((one) => one.piece)).toEqual([piece])
 

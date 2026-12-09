@@ -3,13 +3,6 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { RecordingSink } from './lib/host-fixture'
 
-// Each arm of the memory read has its own person check, so both are asked.
-class Sink extends RecordingSink {
-  constructor(aPersonIsBehindIt: boolean) {
-    super('owner:1', aPersonIsBehindIt)
-  }
-}
-
 /** A host that only records which read it was asked for — nothing else is reachable here. */
 function aRecordingHost(): { host: RuntimeHost; asked: string[] } {
   const asked: string[] = []
@@ -29,20 +22,14 @@ function aRecordingHost(): { host: RuntimeHost; asked: string[] } {
 const FIRST_PAGE = { kind: 'agentMemory', profileId: 'pm' }
 const A_PAGE = { kind: 'agentMemory', profileId: 'pm', after: 'topic-19.md', limit: 20 }
 
-describe('the memory read asks for a person on both arms', () => {
+describe('the memory read chooses the requested page', () => {
   for (const [arm, command, read] of [
     ['the first page', FIRST_PAGE, 'first-page:pm'],
     ['a page named', A_PAGE, 'page:pm:topic-19.md:20'],
   ] as const) {
-    it(`${arm}: refused when no person is behind the sink, and the host is never read`, async () => {
+    it(`${arm}: the window reads it`, async () => {
       const { host, asked } = aRecordingHost()
-      await expect(executeRuntimeCommand(host, new Sink(false), command)).rejects.toThrow()
-      expect(asked).toEqual([])
-    })
-
-    it(`${arm}: the same command from a person reads it`, async () => {
-      const { host, asked } = aRecordingHost()
-      await executeRuntimeCommand(host, new Sink(true), command)
+      await executeRuntimeCommand(host, new RecordingSink('owner:1', true), command)
       expect(asked).toEqual([read])
     })
   }

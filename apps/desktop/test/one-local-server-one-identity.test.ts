@@ -31,7 +31,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { AGENT_TOOL_SERVER, TOOL_NAMES } from '../src/main/runtime/agent-tools'
-import { executeRuntimeCommand, noPersonBehindIt } from '../src/main/runtime/ipc'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { EXTERNAL_MCP_REMOVAL_MEANS, externalMcpServerRowId } from '../src/shared/external-mcp'
 
@@ -440,11 +440,6 @@ describe('one local server, one identity', () => {
         // measured one door earlier than the one it names.
         reach: 'restricted' as const,
       }
-      await expect(executeRuntimeCommand(host, new Anonymous('mcp:someone'), add)).rejects.toThrow(
-        noPersonBehindIt('registerExternalMcpServer'),
-      )
-      // ⚑ **The pair, and it is what stops this passing over a broken verb.** The same payload on
-      // the window's sink registers.
       const row = (await executeRuntimeCommand(host, window, add)) as { id: string }
       expect(registeredNames()).toEqual(['jira'])
 

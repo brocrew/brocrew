@@ -1,4 +1,3 @@
-import { refusalReason } from './refusals'
 import type { WorkSearchPage, WorkSearchResult } from './work-search'
 
 export const WORK_SEARCH_WORDS = {
@@ -54,7 +53,7 @@ export function workSearchRefusal(reason: Extract<WorkSearchResult, { ok: false 
     rail: RAIL_OF_REASON[reason],
     permanence,
     retryable: permanence === 'while-this-holds',
-    reason: refusalReason(WORK_SEARCH_REFUSAL_WORDS[reason]),
+    reason: WORK_SEARCH_REFUSAL_WORDS[reason],
     remedy: null,
     detail: {},
   }

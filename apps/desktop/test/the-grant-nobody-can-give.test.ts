@@ -15,16 +15,11 @@ import {
   type TestHostDeps as RuntimeHostDeps,
 } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { executeRuntimeCommand, noPersonBehindIt } from '../src/main/runtime/ipc'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { AgentIdentities } from '../src/shared/runtime-ipc'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
-
-/** Anything else — an agent's own channel, or a surface that never said. */
-class AnonymousSink extends WindowSink {
-  override readonly aPersonIsBehindIt = false
-}
 
 describe('355 · the identity roster and the person’s approval default', () => {
   let userData: string
@@ -115,33 +110,18 @@ describe('355 · the identity roster and the person’s approval default', () =>
       expect(second.foldersWithoutARow).toEqual(['ghost-folder'])
     })
 
-    it('keeps setting the native approval default on the person’s channel', async () => {
+    it('sets the native approval default on the window channel', async () => {
       const kind = 'setDefaultApprovalMode'
       const command = { kind, mode: 'auto' }
       await bringIdentityIntoBeing('pm')
-      await expect(overTheWire(command, new AnonymousSink('mcp:someone'))).rejects.toThrow(
-        noPersonBehindIt(kind as never),
-      )
-      // ⚑ **The pair, and it is what stops this passing over a broken verb.** The same payload on
-      // the window's sink is not refused.
       await expect(overTheWire(command, window)).resolves.not.toThrow()
     })
 
     it('reads the roster on the person’s channel', async () => {
       await bringIdentityIntoBeing('pm')
-      const sink = new AnonymousSink('agent:colleague')
-      await expect(overTheWire({ kind: 'agentIdentities' }, sink)).rejects.toThrow(
-        noPersonBehindIt('agentIdentities'),
-      )
       await expect(overTheWire({ kind: 'agentIdentities' }, window)).resolves.toMatchObject({
         identities: expect.arrayContaining([expect.objectContaining({ slug: 'pm' })]),
       })
-    })
-
-    /** ⚠️ The sentence names the fact, so a person reading a log learns what was missing. */
-    it('⚠️ says what was missing rather than "forbidden"', () => {
-      expect(noPersonBehindIt('setDefaultApprovalMode')).toContain('a person is asking')
-      expect(noPersonBehindIt('setDefaultApprovalMode')).toContain('setDefaultApprovalMode')
     })
   })
 

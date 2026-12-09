@@ -158,7 +158,6 @@ describe('theme tools use the workspace store and carry their facts once', () =>
     expect(refused.structured).toMatchObject({
       outcome: 'refused',
       rail: 'theme-invalid',
-      retryable: true,
     })
     expect(refused.text).toMatch(/^refused \(theme-invalid\): /)
     expect(refused.text).toContain('assets/bad.svg:')
@@ -185,11 +184,7 @@ describe('theme tools use the workspace store and carry their facts once', () =>
   it('distinguishes built-in, exists and unknown refusals with the same actionable prose', async () => {
     const { call } = tools()
     const built = await call('save_theme', { theme: childTheme('defined'), replace: true })
-    expect(built.structured).toMatchObject({
-      rail: 'theme-is-built-in',
-      retryable: false,
-      remedy: null,
-    })
+    expect(built.structured).toHaveProperty('rail', 'theme-is-built-in')
     expect(built.text).toContain('Save it under a new id.')
     expect(built.text).toContain('This exact call can never succeed.')
     await call('save_theme', { theme: childTheme('mine') })
@@ -210,11 +205,11 @@ describe('theme tools use the workspace store and carry their facts once', () =>
       theme: childTheme('bad'),
       assets: [{ name: '../bad.png', path: file }],
     })
-    for (const answer of [exists, unknown, tooLarge, invalid])
-      expect(answer.structured).toMatchObject({
-        retryable: true,
-        remedy: 'change-what-you-sent-and-call-again',
-      })
+    for (const answer of [exists, unknown, tooLarge, invalid]) {
+      expect(answer.structured).not.toHaveProperty('permanence')
+      expect(answer.structured).not.toHaveProperty('retryable')
+      expect(answer.structured).not.toHaveProperty('remedy')
+    }
   })
 
   it('malformed calls carry problems in words and perform no store mutation', async () => {
@@ -236,7 +231,12 @@ describe('theme tools use the workspace store and carry their facts once', () =>
       expect(refused.text).toContain(problemAt)
       const table = refuseTool('malformed-request', detail)
       const reason = name === 'message_agent' ? `Not sent: ${table.reason}` : table.reason
-      expect(refused.structured).toEqual({ ...table, reason })
+      expect(refused.structured).toEqual({
+        outcome: 'refused',
+        rail: 'malformed-request',
+        reason,
+        detail,
+      })
       const introduction =
         name === 'message_agent' ? reason : `refused (malformed-request): ${reason}`
       expect(refused.text).toBe(

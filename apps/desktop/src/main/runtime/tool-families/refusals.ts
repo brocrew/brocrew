@@ -1,38 +1,15 @@
-import {
-  type InterruptRefusal,
-  interruptPermanenceOf,
-  interruptRemedyOf,
-  interruptRetryableOf,
-} from '../interrupt-rails'
-import {
-  type QuestionRefusal,
-  questionPermanenceOf,
-  questionRemedyOf,
-  questionRetryableOf,
-} from '../question-rails'
-import {
-  type RailPermanence,
-  type SpawnRefusal,
-  permanenceOf,
-  problemsInItsOwnWords,
-  remedyOf,
-  retryableOf,
-} from '../spawn-rails'
+import type { InterruptRefusal } from '../interrupt-rails'
+import type { QuestionRefusal } from '../question-rails'
+import { type RailPermanence, type SpawnRefusal, problemsInItsOwnWords } from '../spawn-rails'
 import {
   type RefusalRemedy,
   type RefusalFacts,
   type ToolRefusal,
   isRailPermanence,
   isRefusalRemedy,
-  refusalReason,
   refusalToldOf,
 } from '../../../shared/refusals'
-import {
-  type ReplyRefusal,
-  replyPermanenceOf,
-  replyRemedyOf,
-  replyRetryableOf,
-} from '../reply-rails'
+import type { ReplyRefusal } from '../reply-rails'
 import { type ResourceRefusal } from '../../resources/resources'
 import { THEME_TOOL_REASONS } from '../../themes/tool-words'
 import { appOnlyRefusalQuote } from '../agent-tool-answer-words'
@@ -354,13 +331,12 @@ export function refuseTool(
     rail,
     permanence,
     retryable: permanence === 'while-this-holds',
-    reason: refusalReason(TOOL_SENTENCES[rail]),
+    reason: TOOL_SENTENCES[rail],
     remedy: toolRemedyOf(rail),
     detail,
   }
 }
 
-/** A spawn rail's refusal, carried over MCP **unchanged** — see the module note. */
 export function refusalSaid(reason: string): string {
   if (reason.startsWith('Not sent:')) return reason
   const words = reason.replace(/,? so nothing was sent(?=[.;]|$)/u, '')
@@ -368,72 +344,19 @@ export function refusalSaid(reason: string): string {
 }
 
 export function carryRailRefusal(refusal: SpawnRefusal): PublishedRefusal {
-  return {
-    outcome: 'refused',
-    rail: refusal.rail,
-    // **Re-derived from the rail rather than copied off the payload**, so a refusal that somehow
-    // arrived with a permanence its rail does not have is corrected here rather than published.
-    permanence: permanenceOf(refusal.rail),
-    retryable: retryableOf(refusal.rail),
-    reason: refusal.reason,
-    // **425 · re-derived from the rail for the permanence's reason one line up.** A payload that
-    // arrived promising an act its rail does not offer is corrected here rather than published.
-    remedy: remedyOf(refusal.rail),
-    detail: refusal.detail,
-  }
+  return { outcome: 'refused', ...refusal }
 }
 
-/**
- * **Carry reply and resource refusals over MCP** — `carryRailRefusal`'s shape.
- *
- * **Permanence is RE-DERIVED from the rail rather than copied off the incoming payload**, which
- * is what the remaining carriers do and for their reason: a payload that arrived with the fields
- * disagreeing would be carried out disagreeing. **A `ResourceRefusal` already carries `outcome`
- * and is already `341`-shaped**, so it is spread unchanged — `read_document`'s handling, and its
- * sentences were written for this caller.
- */
 export function carryReplyRefusal(refusal: ReplyRefusal | ResourceRefusal): PublishedRefusal {
-  if ('outcome' in refusal) return { ...refusal }
-  return {
-    outcome: 'refused',
-    rail: refusal.rail,
-    permanence: replyPermanenceOf(refusal.rail),
-    retryable: replyRetryableOf(refusal.rail),
-    reason: refusal.reason,
-    remedy: replyRemedyOf(refusal.rail),
-    detail: refusal.detail,
-  }
+  return { outcome: 'refused', ...refusal }
 }
 
-/**
- * **Carry an interrupt refusal over MCP** — `carryRailRefusal`'s shape for `INTERRUPT_RAILS`.
- *
- * **Permanence is RE-DERIVED from the rail rather than copied off the incoming payload**, which
- * every other carrier in this file does and for their reason: a payload that arrived with the two
- * disagreeing would be carried out disagreeing.
- */
 export function carryInterruptRefusal(refusal: InterruptRefusal): PublishedRefusal {
-  return {
-    outcome: 'refused',
-    rail: refusal.rail,
-    permanence: interruptPermanenceOf(refusal.rail),
-    retryable: interruptRetryableOf(refusal.rail),
-    reason: refusal.reason,
-    remedy: interruptRemedyOf(refusal.rail),
-    detail: refusal.detail,
-  }
+  return { outcome: 'refused', ...refusal }
 }
 
 export function carryQuestionRefusal(refusal: QuestionRefusal): PublishedRefusal {
-  return {
-    outcome: 'refused',
-    rail: refusal.rail,
-    permanence: questionPermanenceOf(refusal.rail),
-    retryable: questionRetryableOf(refusal.rail),
-    reason: refusal.reason,
-    remedy: questionRemedyOf(refusal.rail),
-    detail: refusal.detail,
-  }
+  return { outcome: 'refused', ...refusal }
 }
 
 /**

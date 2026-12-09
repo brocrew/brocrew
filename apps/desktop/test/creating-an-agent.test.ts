@@ -244,8 +244,8 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       expect(again.structured?.['rail']).toBe('agent-name-taken')
       expect(again.structured?.['detail']).toEqual({ agent: 'worker' })
       // ⛔ **Permanent, because it is a fact about the CALL rather than about the world.**
-      expect(again.structured?.['permanence']).toBe('permanent')
-      expect(again.structured?.['retryable']).toBe(false)
+      expect(again.structured).not.toHaveProperty('permanence')
+      expect(again.structured).not.toHaveProperty('retryable')
 
       // ⚑ **One letter over, and it is allowed** — so the refusal is about the name and not about
       // creating.

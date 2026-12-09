@@ -471,8 +471,8 @@ describe('D-025 · §3-§6 · a refused reply through the real host', () => {
     const closer = host.whatToCallTheConversation(pm)
     expect(refused.outcome).toBe('refused')
     expect(refused.rail).toBe('piece-already-ended')
-    expect(refused.permanence).toBe('permanent')
-    expect(refused.retryable).toBe(false)
+    expect(refused).not.toHaveProperty('permanence')
+    expect(refused).not.toHaveProperty('retryable')
     expect(refused.detail).toEqual({
       piece: task,
       label,
@@ -538,7 +538,7 @@ describe('D-025 · §3-§6 · a refused reply through the real host', () => {
 
     const again = await reply(worker, { piece: task, outcome: 'failed', summary: 'twice' })
     expect(again.rail).toBe('piece-already-ended')
-    expect(again.permanence).toBe('permanent')
+    expect(again).not.toHaveProperty('permanence')
     // The first reply's recorded moment, not a later tick: the second reply moved the clock on.
     expect(again.detail).toEqual({ piece: task, label, state: 'answered', at })
     expect(again.detail).not.toHaveProperty('called')

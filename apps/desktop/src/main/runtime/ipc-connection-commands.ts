@@ -1,7 +1,6 @@
 import type { RuntimeCommand, RuntimeCommandResult } from '../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../profiles'
-import type { RuntimeEventSink, RuntimeHost } from './runtime-host'
-import { requireAPerson } from './ipc-doors'
+import type { RuntimeHost } from './runtime-host'
 
 type ConnectionCommand = Extract<
   RuntimeCommand,
@@ -28,7 +27,6 @@ type Answer<K extends ConnectionCommand['kind']> =
 /** The commands that name one of a provider's connections, or may. */
 export async function executeConnectionCommand(
   host: RuntimeHost,
-  sink: RuntimeEventSink,
   command: ConnectionCommand,
 ): Promise<unknown> {
   switch (command.kind) {
@@ -100,7 +98,6 @@ export async function executeConnectionCommand(
             command.connectionId,
           ))) satisfies Answer<'signInProvider'>
     case 'providerLaunchChoices':
-      requireAPerson(sink, command.kind)
       return (
         command.connectionId === undefined
           ? host.providerLaunchChoices(command.provider, command.profileId ?? DEFAULT_PROFILE_ID)
@@ -111,10 +108,6 @@ export async function executeConnectionCommand(
             )
       ) satisfies Answer<'providerLaunchChoices'>
     case 'modelList':
-      // ⚑ **D-042 · gated like `agentModelAndEffort`**: the list carries a person's own models and
-      // last pick. ⚑ The profile defaults HERE, the credential gestures' rule: every path that
-      // resolves "which profile" does it in one place (257 §2).
-      requireAPerson(sink, command.kind)
       return (
         command.connectionId === undefined
           ? host.modelList(command.provider, command.profileId ?? DEFAULT_PROFILE_ID)

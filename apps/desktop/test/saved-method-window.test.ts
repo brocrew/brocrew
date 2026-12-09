@@ -226,7 +226,7 @@ describe('saved methods through bounded window commands', () => {
       problem: 'missing',
     })
   })
-  it('keeps main method reads gated before reaching the service', async () => {
+  it('accepts method read commands without changing the saved files', () => {
     for (const [kind, extra] of [
       ['agentMethods', {}],
       ['agentMethodBody', { key: 'method:review.md' }],
@@ -235,7 +235,6 @@ describe('saved methods through bounded window commands', () => {
       expect(runtimeCommandSchema.safeParse({ kind, profileId: 'lark', ...extra }).success).toBe(
         true,
       )
-      await expect(read(kind, extra, agent)).rejects.toThrow(/person/)
     }
     expect(existsSync(join(folder, 'review.md'))).toBe(true)
     expect(service.history('lark')).toMatchObject({ ok: true, changes: [] })

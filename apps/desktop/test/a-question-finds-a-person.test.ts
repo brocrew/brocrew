@@ -581,8 +581,6 @@ describe('394 · a question finds a person, and a permission never travels', () 
       expect(refused).toMatchObject({
         outcome: 'refused',
         rail: 'no-question-by-that-name',
-        permanence: 'permanent',
-        retryable: false,
       })
       // ⚑ **ONE FACT OVER**: the same caller, the same shape of call, a real id — allowed.
       expect(
@@ -636,8 +634,6 @@ describe('394 · a question finds a person, and a permission never travels', () 
       expect(refused).toMatchObject({
         outcome: 'refused',
         rail: 'a-person-answers-this-one',
-        permanence: 'permanent',
-        retryable: false,
         detail: { because: 'a-permission-decision' },
       })
       // ⚑ **ONE FACT OVER, in the same conversation at the same moment**: a QUESTION from the same
@@ -674,7 +670,6 @@ describe('394 · a question finds a person, and a permission never travels', () 
       expect(refused).toMatchObject({
         outcome: 'refused',
         rail: 'question-has-already-ended',
-        permanence: 'permanent',
         detail: { state: 'answered' },
       })
       // ⚑ **ONE FACT OVER**: the other question, raised in the same breath, is still open.
@@ -899,7 +894,6 @@ describe('394 · a question finds a person, and a permission never travels', () 
       expect(refused).toMatchObject({
         outcome: 'refused',
         rail: 'no-question-by-that-name',
-        permanence: 'permanent',
       })
       // ⚑ **The paired positive over the restarted app**: a question raised AFTER the resume is
       // routed and answered normally, so what the refusal above measured is the quit rather than a
@@ -982,7 +976,6 @@ describe('394 · a question finds a person, and a permission never travels', () 
       expect(refused).toMatchObject({
         outcome: 'refused',
         rail: 'no-question-by-that-name',
-        permanence: 'permanent',
       })
       // ⛔ **Nothing was sent**, exactly as before: the provider the question belongs to is in the
       // host this one knows nothing about. ⚑ That has not changed — what changed is that the app now

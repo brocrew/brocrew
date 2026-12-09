@@ -7,7 +7,6 @@ import type {
   QuestionRecipient,
   RoutedRequest,
 } from '../../shared/question-contracts'
-import { refusalReason } from '../../shared/refusals'
 import type { ChannelRefusal } from '@brobot2/runtime'
 import type { UserInputQuestion } from '@brobot2/runtime'
 import { REQUEST_IS_OPEN } from '../../shared/questions'
@@ -573,11 +572,10 @@ export function refuseQuestion(
     rail,
     permanence,
     retryable: permanence === 'while-this-holds',
-    reason: refusalReason(
+    reason:
       rail === 'no-open-question-you-asked-by-that-name'
         ? aQuestionThatEndedSentence(detail)
         : QUESTION_SENTENCES[rail],
-    ),
     remedy: questionRemedyOf(rail),
     detail,
   }

@@ -238,7 +238,6 @@ describe('681 · a starting child is already in its project', () => {
       expect(said).toMatchObject({
         outcome: 'refused',
         rail: 'that-conversation-has-not-started',
-        retryable: true,
       })
     })
   })
@@ -258,9 +257,8 @@ describe('681 · a starting child is already in its project', () => {
       const toStarting = payload(
         await call('interrupt_agent', { agent: grandchild.id, reason: 'x' }),
       )
-      expect({ rail: toStarting.rail, retryable: toStarting.retryable }).toEqual({
+      expect({ rail: toStarting.rail }).toEqual({
         rail: 'that-conversation-has-not-started',
-        retryable: true,
       })
       // ⚑ **The control, one fact over — the same grandchild once it runs** is reached.
       grandchild.held.release()

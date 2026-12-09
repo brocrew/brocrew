@@ -2,12 +2,7 @@ import { hasDirectRefusalOpening } from '../../shared/tool-outcome'
 import { CHANNEL_REFUSAL_SENTENCES, type AgentToolAnswer } from '@brobot2/runtime'
 import { clockTimeFrom } from '../../shared/clock'
 import type { HowWorkStopped } from '../../shared/how-work-stopped'
-import {
-  PERMANENCE_SAID,
-  isRailPermanence,
-  refusalReason,
-  type RailPermanence,
-} from '../../shared/refusals'
+import { PERMANENCE_SAID, isRailPermanence, type RailPermanence } from '../../shared/refusals'
 
 /**
  * The words agent tools answer with, and the formatter that puts a refusal's permanence and
@@ -398,7 +393,6 @@ export function answerInWords(
   if (answered.structured?.['outcome'] === 'refused') {
     const reason = answered.structured['reason']
     if (typeof reason === 'string') {
-      refusalReason(reason)
       if (
         answered.text === reason &&
         (reason.startsWith('Not changed:') || isTaskChoice(answered.structured, reason))
@@ -453,7 +447,6 @@ export function appOnlyRefusalQuote(
   const reason = structured?.['reason']
   if (typeof reason !== 'string' || reason === '') return undefined
   if (finalText === undefined) return reason
-  refusalReason(reason)
   const rail = aText(structured?.['rail'])
   if (
     rail === 'a-person-is-being-asked' &&

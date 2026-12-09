@@ -385,13 +385,13 @@ const OVERRIDES: readonly {
   {
     key: 'WORK_SEARCH_RAILS|work-search-invalid/past-work',
     rail: 'work-search-invalid',
-    spreadAs: 'refusalReason',
+    spreadAs: 'reason',
     sentence: pastWorkSearchRefusal('invalid').reason,
   },
   {
     key: 'WORK_SEARCH_RAILS|work-search-unavailable/past-work',
     rail: 'work-search-unavailable',
-    spreadAs: 'refusalReason',
+    spreadAs: 'reason',
     sentence: pastWorkSearchRefusal('unavailable').reason,
   },
   // The longest fixed file-kind wording retains the summary action inside the cut.

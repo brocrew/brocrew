@@ -40,7 +40,7 @@ import {
   RESOURCE_RAILS,
 } from '../src/main/resources/resources'
 import { clockTimeFrom } from '../src/shared/clock'
-import { MAX_REFUSAL_TOLD, PERMANENCE_SAID, refusalReason } from '../src/shared/refusals'
+import { MAX_REFUSAL_TOLD, PERMANENCE_SAID } from '../src/shared/refusals'
 
 /**
  * A refusal's permanence and actionable detail reach the model in its one text answer, while
@@ -130,7 +130,6 @@ describe('fresh refusal reasons and their composed prefixes', () => {
       const refusals = construct()
       expect(refusals.length).toBeGreaterThan(0)
       for (const one of refusals) {
-        expect(refusalReason(one.reason), one.rail).toBe(one.reason)
         expect(one.reason.trim(), one.rail).toBe(one.reason)
         const before = answered(one)
         const composed = answerInWords(before, context)
@@ -143,16 +142,6 @@ describe('fresh refusal reasons and their composed prefixes', () => {
       }
     })
   }
-
-  it.each(['\tA fictional reason.\n', 'A fictional reason.\n', '\tA fictional reason.', ''])(
-    'refuses an invalid reason without trimming it: %j',
-    (reason) => {
-      expect(() => refusalReason(reason)).toThrow('nonempty and have no boundary whitespace')
-      expect(() =>
-        answerInWords(answered({ ...refuseTool('no-such-agent'), reason }), context),
-      ).toThrow()
-    },
-  )
 })
 
 describe('the ledger quote adds only the reviewed app clauses', () => {
@@ -165,13 +154,6 @@ describe('the ledger quote adds only the reviewed app clauses', () => {
         text: reason,
         dropped: 0,
       })
-      expect(() => answerInWords(before, context)).toThrow('boundary whitespace')
-      expect(() => appOnlyRefusalQuote(before.structured, before.text)).toThrow(
-        'boundary whitespace',
-      )
-      expect(() => refusalIn('message_agent', before.structured, before.text)).toThrow(
-        'boundary whitespace',
-      )
     },
   )
 

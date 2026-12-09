@@ -149,8 +149,6 @@ describe('396 · nothing waits on somebody looking', () => {
     ).toMatchObject({
       outcome: 'refused',
       rail: 'no-question-by-that-name',
-      permanence: 'permanent',
-      retryable: false,
     })
   }
 

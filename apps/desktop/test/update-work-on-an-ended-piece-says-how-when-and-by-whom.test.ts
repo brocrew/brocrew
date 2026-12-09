@@ -256,7 +256,7 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
     const refused = await callOn(caller, 'update_work', args)
     expect(refused.outcome, JSON.stringify(refused)).toBe('refused')
     expect(refused.rail).toBe('that-piece-has-ended')
-    expect(refused.retryable).toBe(false)
+    expect(refused).not.toHaveProperty('retryable')
     return {
       reason: String(refused.reason),
       detail: refused.detail as Record<string, unknown>,

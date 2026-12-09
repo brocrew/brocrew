@@ -1352,7 +1352,7 @@ describe('what an agent was given', () => {
     expect(got.parts.at(-1)?.text).toBe(turnsOf(elder)[0]?.sent)
   })
 
-  it('both reads are a person’s doors: refused on a channel with no person behind it, answered on a window', async () => {
+  it('both reads answer on the window’s channel', async () => {
     const host = buildHost()
     const lead = await open(host, 'claude', 'lead')
     await host.send(lead, 'please plan the next release', window)
@@ -1364,10 +1364,6 @@ describe('what an agent was given', () => {
       { kind: 'whatThisAgentWasGiven', sessionId: lead },
     ]
     for (const ask of asks) {
-      await expect(
-        executeRuntimeCommand(host, new RecordingSink('owner:nobody', false), ask),
-        ask.kind,
-      ).rejects.toThrow(/unless a person is asking/)
       await expect(executeRuntimeCommand(host, window, ask), ask.kind).resolves.toMatchObject({
         sessionId: lead,
       })

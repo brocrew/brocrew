@@ -7,7 +7,6 @@ import { brobotWorkspace } from '../src/main/runtime/workspace'
 import { sizeOf, type WhatThisAgentWasGiven } from '../src/shared/what-this-agent-was-given'
 import { F093World, waitFor } from './lib/f093-host'
 import { legacyWorkspaceFiles } from './helpers/legacy-workspace-files'
-import { RecordingSink } from './lib/host-fixture'
 
 /**
  * # the one read (`bridge.whatThisAgentWasGiven`) — who wrote each part, and how the tools are handed
@@ -23,8 +22,7 @@ import { RecordingSink } from './lib/host-fixture'
  * it), `found-by-search` (core and external tools on Codex) — with what each does to
  * the total.
  *
- * **The window's door**: through `executeRuntimeCommand`, a person's read; a channel no person is
- * behind is refused.
+ * **The window's door**: a person's read through `executeRuntimeCommand`.
  */
 
 describe('the one read: origins, deferrals, and its door', () => {
@@ -286,7 +284,7 @@ describe('the one read: origins, deferrals, and its door', () => {
     expect(read.externalServers[0]?.deferral.says).toMatch(/tool search/)
   })
 
-  it('the window’s door: a person’s read answers; a channel no person is behind is refused; an unknown id is refused', async () => {
+  it('the window’s read answers and an unknown id is refused', async () => {
     const host = world.buildHost()
     const lead = await world.open(host, 'claude', 'lead')
     const answer = (await executeRuntimeCommand(host, world.window, {
@@ -297,10 +295,6 @@ describe('the one read: origins, deferrals, and its door', () => {
     expect(answer.profileId).toBe('lead')
     expect(answer.files[0]?.kind).toBe('profile-instructions')
 
-    const noPerson = new RecordingSink('webContents:9', false)
-    await expect(
-      executeRuntimeCommand(host, noPerson, { kind: 'whatThisAgentWasGiven', sessionId: lead }),
-    ).rejects.toThrow(/whatThisAgentWasGiven .*refused unless a person is asking/)
     await expect(
       executeRuntimeCommand(host, world.window, {
         kind: 'whatThisAgentWasGiven',

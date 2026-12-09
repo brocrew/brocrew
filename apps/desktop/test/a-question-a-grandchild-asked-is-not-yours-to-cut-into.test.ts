@@ -130,8 +130,8 @@ describe('D-017 · R19 · a question a grandchild asked is not yours to cut into
     })
     expect(refused.outcome, JSON.stringify(refused)).toBe('refused')
     expect(refused.rail).toBe('a-person-is-being-asked')
-    expect(refused.permanence).toBe('until-a-person-changes-it')
-    expect(refused.retryable).toBe(false)
+    expect(refused).not.toHaveProperty('permanence')
+    expect(refused).not.toHaveProperty('retryable')
     // The native question remains with the person even when the caller is an ancestor.
     const reason = refused.reason as string
     expect(reason).toContain('person')

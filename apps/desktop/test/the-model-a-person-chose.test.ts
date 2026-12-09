@@ -17,7 +17,7 @@ import {
   type SessionStore,
 } from '../src/main/db/session-store'
 import { RuntimeHost, type CallerIdentity } from './helpers/test-host'
-import { executeRuntimeCommand, noPersonBehindIt } from '../src/main/runtime/ipc'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import {
   admitGive,
   type AdmittedSpawn,
@@ -691,9 +691,6 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
       model: 'opus',
       effort: 'high',
     })
-    await expect(
-      executeRuntimeCommand(host, sink, { kind: 'agentModelAndEffort', profileId: 'worker' }),
-    ).rejects.toThrow(noPersonBehindIt('agentModelAndEffort'))
     expect(
       await executeRuntimeCommand(host, window, {
         kind: 'agentModelAndEffort',

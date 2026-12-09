@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { pieceLine } from './piece-called'
-import { refusalReason } from './refusals'
 import { WORK_SEARCH_WORDS, workSearchRefusal } from './work-search-words'
 
 export const PAST_WORK_TRANSCRIPT_INPUT = {
@@ -283,11 +282,10 @@ export const PAST_WORK_SEARCH_DESCRIPTION =
 export function pastWorkSearchRefusal(reason: 'invalid' | 'unavailable') {
   return {
     ...workSearchRefusal(reason),
-    reason: refusalReason(
+    reason:
       reason === 'invalid'
         ? 'Use one to 20 search words, at most 200 characters. Use an ordered UTC date range. Keep words and filters the same when continuing.'
         : 'Past-work search could not read the records. Try again.',
-    ),
   }
 }
 

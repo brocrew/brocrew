@@ -58,12 +58,6 @@ export function isRefusalRemedy(said: unknown): said is RefusalRemedy {
   return typeof said === 'string' && (REFUSAL_REMEDIES as readonly string[]).includes(said)
 }
 
-export function refusalReason(reason: string): string {
-  if (reason === '' || reason.trim() !== reason)
-    throw new Error('A refusal reason must be nonempty and have no boundary whitespace.')
-  return reason
-}
-
 /** How much of a refusal's sentence its row keeps, in code points. */
 export const MAX_REFUSAL_TOLD = 4_000
 

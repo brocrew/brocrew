@@ -514,8 +514,8 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // second half of this test performs — and there is nothing the caller can do to bring that
       // about: `answer_question` deliberately cannot answer a permission, and waiting is not an act
       // a model can perform. ⚠️ So the payload no longer tells it to come back.
-      expect(refused.permanence).toBe('until-a-person-changes-it')
-      expect(refused.retryable).toBe(false)
+      expect(refused).not.toHaveProperty('permanence')
+      expect(refused).not.toHaveProperty('retryable')
       // ⛔ **The withdrawn clause, pinned by the words it used to be** — *"Wait for the person to
       // answer, then ask again if it is still working"*. ⚑ Waiting is not an act a model can
       // perform, so that sentence asked for a loop; what it says now is who ends this.

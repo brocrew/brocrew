@@ -1,6 +1,5 @@
 import { writeAtomicallySync } from '@brobot2/runtime/atomic-write'
 import { isInside as within } from '@brobot2/shared/paths'
-import { refusalReason } from '../../shared/refusals'
 import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import {
@@ -185,7 +184,7 @@ export function refuseResource(
     rail,
     permanence,
     retryable: permanence === 'while-this-holds',
-    reason: refusalReason(RESOURCE_SENTENCES[rail]),
+    reason: RESOURCE_SENTENCES[rail],
     remedy: resourceRemedyOf(rail),
     detail,
   }

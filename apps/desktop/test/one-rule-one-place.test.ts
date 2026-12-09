@@ -184,9 +184,9 @@ describe('one placement rule for kept resources, at both doors', () => {
 
       expect(answered.outcome).toBe('refused')
       expect(answered.rail).toBe('resource-bytes-unreadable')
-      expect(answered.permanence).toBe('until-a-person-changes-it')
-      expect(answered.retryable).toBe(false)
-      expect(answered.remedy).toBe(null)
+      expect(answered).not.toHaveProperty('permanence')
+      expect(answered).not.toHaveProperty('retryable')
+      expect(answered).not.toHaveProperty('remedy')
       expect(answered.detail).toEqual({ resource: escaping.resource })
 
       const whole = JSON.stringify(answered)

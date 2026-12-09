@@ -1,5 +1,4 @@
 import type { ListedModel, ModelAndEffort, ModelList } from '../../shared/model-choice-contracts'
-import { refusalReason } from '../../shared/refusals'
 import type { Provider } from '@brobot2/shared'
 import {
   theEffortLadder,
@@ -111,7 +110,7 @@ export function refuseModel(rail: ModelRail, detail: ModelRefusalDetail = {}): M
     rail,
     permanence,
     retryable: permanence === 'while-this-holds',
-    reason: refusalReason(describeModelRail(rail, detail)),
+    reason: describeModelRail(rail, detail),
     remedy: REMEDY[rail],
     detail,
   }

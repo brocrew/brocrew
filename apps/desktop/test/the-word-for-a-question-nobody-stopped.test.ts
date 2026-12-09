@@ -488,7 +488,7 @@ describe('397 · the word for a question nobody stopped', () => {
         answers: [{ part: 'q0', answer: ['main'] }],
       })
       expect(said.rail).toBe('no-question-by-that-name')
-      expect(said.permanence).toBe('permanent')
+      expect(said).not.toHaveProperty('permanence')
       expect(rowFor(worker, asked.id).state).toBe('interrupted')
       expect(pm).toBeTruthy()
     })

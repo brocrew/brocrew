@@ -699,7 +699,6 @@ describe('what a close does that a reopen never undoes', () => {
       expect(early).toMatchObject({
         outcome: 'refused',
         rail: 'no-question-by-that-name',
-        permanence: 'permanent',
       })
       await host.resumeSession(worker, window)
       expect((await answerTo(pm, raised.id)).rail).toBe('no-question-by-that-name')

@@ -17,12 +17,6 @@ import { archivedConversationsIn } from '../../src/main/archived-file'
 import { RuntimeHost } from './test-host'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 
-export class McpRequestSink extends RecordingSink {
-  constructor(ownerId = 'webContents:fixture', aPersonIsBehindIt = true) {
-    super(ownerId, aPersonIsBehindIt)
-  }
-}
-
 export function deferred() {
   let release!: () => void
   const promise = new Promise<void>((resolve) => {
@@ -110,7 +104,7 @@ export function mcpRequestWorld() {
   }[] = []
   const sent: { profile: string; text: string }[] = []
   const handles = new Map<string, FakeSessionHandle>()
-  const window = new McpRequestSink()
+  const window = new RecordingSink('webContents:fixture')
   const world = {
     folder,
     work,

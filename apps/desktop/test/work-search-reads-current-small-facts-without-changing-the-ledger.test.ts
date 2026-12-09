@@ -409,9 +409,6 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
           rail: `work-search-${one.kind}`,
           reason: one.reason,
           detail: {},
-          permanence: one.permanence,
-          retryable: one.kind === 'unavailable',
-          remedy: null,
         })
         expect(answered.text).toBe(`refused (work-search-${one.kind}): ${told}`)
         const carriers = ledger(worker)
