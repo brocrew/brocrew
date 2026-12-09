@@ -526,6 +526,9 @@ export function sweepDrafts(
   const held = reactive(new Map<string, number>())
   // ⚑ Conversations whose reopen was refused after the close — held until they are open again.
   const untilOpen = reactive(new Set<string>())
+  const holdUntilOpen = (sessionIds: readonly string[]): void => {
+    for (const sessionId of sessionIds) untilOpen.add(sessionId)
+  }
   // ⚑ **A conversation the list stops naming is archived or deleted, and nothing here knows which
   // yet**: the words it holds wait, as an archive's do, and a delete drops them when it is known.
   let wasListed = new Set(listed())
@@ -544,12 +547,12 @@ export function sweepDrafts(
       for (const sessionId of wasListed) {
         if (!listedNow.has(sessionId) && !liveIds.has(sessionId) && wordsFor.has(sessionId)) {
           untilOpen.add(sessionId)
-          waiting = [...waiting, sessionId]
+          waiting.push(sessionId)
         }
       }
       wasListed = listedNow
       for (const sessionId of waiting) {
-        if (live.some((each) => each.sessionId === sessionId)) untilOpen.delete(sessionId)
+        if (liveIds.has(sessionId)) untilOpen.delete(sessionId)
       }
       drafts.keepOnly([
         ...liveDraftSlots(live, shown),
@@ -578,12 +581,8 @@ export function sweepDrafts(
         else held.set(sessionId, left)
       }
     },
-    holdRestored(sessionIds) {
-      for (const sessionId of sessionIds) untilOpen.add(sessionId)
-    },
-    holdArchived(sessionIds) {
-      for (const sessionId of sessionIds) untilOpen.add(sessionId)
-    },
+    holdRestored: holdUntilOpen,
+    holdArchived: holdUntilOpen,
     stop,
   }
 }
@@ -664,23 +663,9 @@ export function createDraftBook(): DraftBook {
       // true at once and can both be honoured: what is staged now stays exactly where it is, and
       // the paths that came back join it.
       const now = paths.read(key)
-      const merged = [...now]
-      let refused = 0
-      for (const handed of attachments) {
-        // Already there — the same message being handed back over itself is the ordinary case.
-        if (merged.some((each) => each.path === handed.path)) continue
-        // ⛔ **The ceiling still binds, and what did not fit is COUNTED rather than dropped in
-        // silence** (106). A restore that pushed the list past the ceiling would leave Send lit
-        // over a message the wire refuses — the shape 223 exists to end — so the number goes back
-        // to the caller, which is the only thing here with a surface to say it on.
-        if (merged.length >= MAX_HANDED_PATHS) {
-          refused += 1
-          continue
-        }
-        merged.push(handed)
-      }
-      if (merged.length !== now.length) paths.write(key, merged)
-      return refused
+      const { staged, didNotFit } = withTheseToo(now, attachments)
+      if (staged.length !== now.length) paths.write(key, staged)
+      return didNotFit
     },
   }
   return book
