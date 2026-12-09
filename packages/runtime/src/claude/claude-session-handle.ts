@@ -1,8 +1,6 @@
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import { observeManagedPlugins, type ManagedPluginObserver } from '../managed-plugin-observation'
 import { randomUUID } from 'node:crypto'
-import { BUILT_IN_SKILLS_FAILURE } from '../built-in-skills'
-import { verifyClaudeBuiltInSkills } from './built-in-skills'
 import { boundInventory, parametersOf, qualifyWith, type DeclaredToolset } from '../tool-inventory'
 import { CLAUDE_TOOL_NAMING } from './tool-naming'
 import { publishedServerForDisplay } from './inventory-display'
@@ -52,7 +50,6 @@ import {
   type UserInputResponse,
 } from '../permission'
 import {
-  type BuiltInSkillsContext,
   type AgentInfo,
   type ApprovalMode,
   isAutoApprove,
@@ -450,18 +447,6 @@ export class ClaudeSessionHandle implements SessionHandle {
   private withSharedSkills(folders: readonly string[]): readonly string[] {
     return this.sharedSkillsRoot ? [...new Set([...folders, this.sharedSkillsRoot])] : folders
   }
-  private builtInSkills?: BuiltInSkillsContext
-  private skillCatalogueConfirmed = false
-
-  noteBuiltInSkills(context: BuiltInSkillsContext | undefined): void {
-    this.builtInSkills = context
-    this.skillCatalogueConfirmed = false
-  }
-
-  builtInSkillsConfirmed(): boolean {
-    return this.skillCatalogueConfirmed
-  }
-
   private initRead = false
 
   private resetPending: { readonly from: string } | null = null
@@ -1049,11 +1034,6 @@ export class ClaudeSessionHandle implements SessionHandle {
         }
 
         if (message.type === 'system' && message.subtype === 'init') {
-          this.skillCatalogueConfirmed = false
-          if (this.builtInSkills) {
-            verifyClaudeBuiltInSkills(message, this.builtInSkills)
-            this.skillCatalogueConfirmed = true
-          }
           this.publishToolInventory(message)
         }
         const candidate = claudeSessionRef(message, this.cwd, this.rotation)
@@ -1323,9 +1303,8 @@ export class ClaudeSessionHandle implements SessionHandle {
     const turnId = this.machine.activeTurnId
     try {
       if (this.sharedSkillsRoot) {
-        if (!this.query?.reloadPlugins) throw new Error(BUILT_IN_SKILLS_FAILURE)
         // No clock (card 197): a slow reload is waited for, and the SDK rejects it if the CLI exits.
-        await this.query.reloadPlugins()
+        await this.query?.reloadPlugins?.()
       }
 
       // Each setting adopts the value it sent: a choice made while Claude acknowledges stays pending.

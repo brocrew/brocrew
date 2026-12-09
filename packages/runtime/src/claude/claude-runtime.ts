@@ -575,7 +575,6 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.managedPluginMcp,
       opts.startedByAgent,
     )
-    handle.noteBuiltInSkills(opts.builtInSkills)
     handle.noteSharedSkills(opts.sharedSkillsRoot)
 
     if (opts.ultracode === true) {
@@ -771,7 +770,6 @@ export class ClaudeRuntime implements AgentRuntime {
         options.managedPluginMcp,
         options.startedByAgent,
       )
-      handle.noteBuiltInSkills(options.builtInSkills)
       handle.noteSharedSkills(options.sharedSkillsRoot)
 
       child = this.spawnWitness(ref.sessionId)

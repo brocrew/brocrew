@@ -268,4 +268,27 @@ describe('shared skills at a Claude turn boundary', () => {
       await consumer
     }
   })
+
+  // Claude Code answers a plugin it cannot load as data, not as a rejection (probed on 0.3.322).
+  it('a reload that could not load the skills still sends the message', async () => {
+    const fq = new FakeQuery()
+    Object.assign(fq, {
+      reloadPlugins: vi.fn(async () => ({ error_count: 1, plugins: [], commands: [] })),
+    })
+    const sent: SDKUserMessage[] = []
+    const { handle, events, consumer } = await openedWithReload(fq, 'sess_reload_empty', (one) => {
+      sent.push(one)
+    })
+    try {
+      await handle.send('Go on without the recipe.')
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+      expect(JSON.stringify(sent[0])).toContain('Go on without the recipe.')
+      expect(events.filter((event) => event.type === 'turn' && event.state === 'failed')).toEqual(
+        [],
+      )
+    } finally {
+      await handle.close()
+      await consumer
+    }
+  })
 })

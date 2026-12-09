@@ -509,6 +509,7 @@ const claudeDriver: Driver = {
     gaps: {
       awaitManagedPlugins:
         'Claude never waits on managed servers before a turn, so there is no set to narrow',
+      builtInSkillsConfirmed: 'No adapter checks the skill catalogue the provider reports',
       instructionSources:
         'Claude has no provider-reported instruction list — this app does that reading itself, ' +
         'through `StartOptions.systemHint` (158)',
@@ -672,8 +673,7 @@ const fakeDriver: Driver = {
         'The base Fake never waits on managed servers before a turn; wrapper tests inject the set',
       managedPluginHealth:
         'The base Fake has no provider MCP connection to observe; wrapper tests inject public health facts',
-      builtInSkillsConfirmed:
-        'The base Fake receives no SDK init; receipt tests supply their own method',
+      builtInSkillsConfirmed: 'No adapter checks the skill catalogue the provider reports',
       launchedAs: 'the Fake confirms its ref at construction — there is no pre-init window (722)',
       agentInfo:
         'the Fake runs no model, so it has nothing a provider reported; `agent-rows.test.ts` ' +

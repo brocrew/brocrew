@@ -279,7 +279,7 @@ const codexDriver: Driver = {
         'Codex has no adapter-initiated closing interval before a terminal status; host-initiated closes carry the host closing state',
       refreshManagedPlugins:
         'Codex has no per-thread MCP configuration update; the managed wrapper reopens between turns',
-      builtInSkillsConfirmed: 'Codex does not use the Claude SDK skill catalogue confirmation',
+      builtInSkillsConfirmed: 'No adapter checks the skill catalogue the provider reports',
       // ⚑ **722 · a gap by design**: the thread id is in `thread/start`'s own answer, so a Codex
       // launch has its ref before `start()` resolves and there is no window for this to cover.
       launchedAs:

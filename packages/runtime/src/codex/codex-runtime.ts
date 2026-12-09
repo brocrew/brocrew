@@ -127,8 +127,7 @@ import { elicitationCard } from './runtime-parts/request-cards'
 import { nativeAccountTag } from './account-identity'
 import { sameManagedRoute, type ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import type { ManagedPluginObserver } from '../managed-plugin-observation'
-import { BUILT_IN_SKILLS_FAILURE } from '../built-in-skills'
-import { prepareCodexSkills, registerCodexBuiltInSkills } from './built-in-skills'
+import { loadCodexBuiltInSkills } from './built-in-skills'
 import type { SessionStatus } from '@brobot2/shared'
 import type { AgentToolset } from '../agent-tools'
 import type { ExternalMcpReach } from '../external-mcp'
@@ -462,18 +461,14 @@ export class CodexSessionHandle implements SessionHandle {
     await this.assertCredentialUsable()
     await trustHooksInProfileHome(this.transport, this.providerHome, this.cwd)
     if (this.builtInSkills) {
-      try {
-        await prepareCodexSkills(this.beforeSkillDiscovery, this.transport.closedSignal)
-        await registerCodexBuiltInSkills(
-          this.builtInSkills,
-          this.cwd,
-          (method, params) => this.transport.request(method, params),
-          this.sharedSkillsRoot,
-        )
-      } catch (cause) {
-        this.transport.closedSignal?.throwIfAborted()
-        throw new Error(BUILT_IN_SKILLS_FAILURE, { cause })
-      }
+      await loadCodexBuiltInSkills(
+        this.builtInSkills,
+        this.cwd,
+        (method, params) => this.transport.request(method, params),
+        this.sharedSkillsRoot,
+        this.beforeSkillDiscovery,
+        this.transport.closedSignal,
+      )
       this.startPhase('skills-registered')
     }
     const kept = keptToolApprovals(this.providerHome)
