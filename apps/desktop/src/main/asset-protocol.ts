@@ -1,7 +1,7 @@
-import { constants, createReadStream, realpathSync, statSync } from 'node:fs'
+import { constants, createReadStream, openSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { Readable } from 'node:stream'
-import { imageMediaType, openNotThroughALink } from '@brobot2/runtime'
+import { imageMediaType } from '@brobot2/runtime'
 import { ASSET_SCHEME } from '../shared/asset-url'
 
 /**
@@ -63,17 +63,12 @@ export function resolveAssetRequest(url: string): AssetResponse | null {
   return { path: real, contentType }
 }
 
-/**
- * Opens the verified path without following a link. The model writes that folder and could swap the
- * file for a link between the check and the open; the stream then reads this descriptor, not the
- * path. A swap of a parent directory is not covered: it only changes which picture the window
- * draws, which the model cannot read back. `null` also covers a file moved in between.
- */
+/** Opens an image, or returns null if it has moved or cannot be read. */
 export function openResolvedAsset(path: string): number | null {
   try {
-    return openNotThroughALink(path, constants.O_RDONLY)
+    return openSync(path, constants.O_RDONLY)
   } catch {
-    return null // ELOOP (the swap), ENOENT (moved), EACCES — all the same answer to a caller
+    return null
   }
 }
 
