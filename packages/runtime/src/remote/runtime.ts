@@ -19,7 +19,7 @@ import type { PermissionDecision, UserInputResponse } from '../permission'
 import type { SessionRef } from '../session-ref'
 import type { RemoteEvent, RemoteSessionState } from './state'
 import { offerTools, type AroundToolCall } from './tools'
-import { localFailure } from './errors'
+import { localFailure, RemoteSessionDisconnected } from './errors'
 
 /** Only launch selections and paths prepared on the server cross the link. */
 function launchOptions(
@@ -53,17 +53,19 @@ function launchOptions(
   }
 }
 
-interface RemoteTurnStatus {
+export interface RemoteTurnStatus {
   readonly status: 'working' | 'finished' | 'gone'
   readonly answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
   readonly ending?: Extract<RuntimeEvent, { type: 'turn' }>
+  readonly ref?: SessionRef | null
 }
 
 interface RemoteSessionHandle extends SessionHandle {
   readonly serverSessionKey: string
+  readonly released: boolean
 }
 
-interface RemoteRuntime extends AgentRuntime {
+export interface RemoteRuntime extends AgentRuntime {
   start(options: StartOptions): Promise<RemoteSessionHandle>
   resume(ref: SessionRef, options: ResumeOptions): Promise<RemoteSessionHandle>
   checkStatus(key: string): Promise<RemoteTurnStatus>
@@ -79,6 +81,7 @@ class RemoteSession implements RemoteSessionHandle {
   private readonly accepted = new Map<string, () => void>()
   private state!: RemoteSessionState
   private detachedForQuit = false
+  private releasedOnServer = false
   private readonly removeEvents: () => void
   private readonly removeClosed: () => void
   private removeTools: () => void = () => {}
@@ -100,7 +103,9 @@ class RemoteSession implements RemoteSessionHandle {
       if (message.error) this.queue.fail(new Error(message.error))
       if (message.ended) this.queue.close()
     })
-    this.removeClosed = link.onClose((error) => this.queue.fail(error))
+    this.removeClosed = link.onClose((error) =>
+      this.queue.fail(new RemoteSessionDisconnected(error)),
+    )
   }
 
   adopt(state: RemoteSessionState, removeTools: () => void): void {
@@ -127,6 +132,16 @@ class RemoteSession implements RemoteSessionHandle {
       })
       void exited.catch(() => {})
     }
+  }
+
+  adoptReleased(state: RemoteSessionState): void {
+    this.releasedOnServer = true
+    this.state = state
+    this.dispose()
+  }
+
+  get released(): boolean {
+    return this.releasedOnServer
   }
 
   get serverSessionKey(): string {
@@ -254,6 +269,7 @@ class RemoteSession implements RemoteSessionHandle {
     }
   }
   async close(reason?: 'app-quit'): Promise<void> {
+    if (this.released) return
     if (reason === 'app-quit') {
       this.detachedForQuit = true
       this.dispose()
@@ -327,9 +343,13 @@ export function createRemoteRuntime(
     const session = new RemoteSession(link, key, provider)
     let attached = false
     try {
-      const { state, ...status } = await link.ask<
-        RemoteTurnStatus & { state?: RemoteSessionState }
+      const { state, released, ...status } = await link.ask<
+        RemoteTurnStatus & { state?: RemoteSessionState; released?: RemoteSessionState }
       >('turn.reconnect', { key })
+      if (released !== undefined) {
+        session.adoptReleased(released)
+        return { ...status, session }
+      }
       if (state === undefined) return status
       session.adopt(state, tools.dispose)
       attached = true

@@ -1,0 +1,209 @@
+import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
+import type { ResumedSession } from '../../../shared/runtime-ipc'
+import { REQUEST_IS_OPEN } from '../../../shared/questions'
+import { DEFAULT_PROFILE_ID } from '../../profiles'
+import { agentCallerId } from '../agent-tools'
+import type { RuntimeEventSink } from '../conversation-caller'
+import {
+  NO_PROVIDER_CONFIG,
+  recordedServerLaunch,
+  serverStopIsPending,
+  whichServerStarted,
+} from '../host-connections'
+import type { RuntimeHostDeps } from '../host-dependencies'
+import type { SessionEnding } from '../session-disclosures'
+import { livenessFor, type HostedSession } from './hosted-session'
+import type { Launching } from './launching'
+import type { RegistrationAndLedger } from './registration-and-ledger'
+import type { SessionSlot } from './session-slot'
+
+interface ConversationHost {
+  slot(id: string): SessionSlot | undefined
+  now(): number
+  quitting(): boolean
+  assertMayControl(slot: SessionSlot, sink: RuntimeEventSink): void
+  reserve(id: string, held: Parameters<Launching['reserve']>[1]): SessionSlot
+  finishReservation(slot: SessionSlot): Promise<void>
+  register: RegistrationAndLedger['register']
+  tools(id: string): AgentToolset
+  pump(session: HostedSession): Promise<void>
+  deliver(session: HostedSession, event: RuntimeEvent): void
+  interruptRequest(session: HostedSession, requestId: string): void
+  finalize(session: HostedSession, ending: SessionEnding): Promise<void>
+  terminate(id: string): Promise<boolean>
+  look(id: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession>
+  recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
+}
+
+export class ServerConversationRecovery {
+  private readonly checking = new Set<string>()
+
+  constructor(
+    private readonly readDeps: () => Pick<RuntimeHostDeps, 'store' | 'door'>,
+    private readonly host: ConversationHost,
+  ) {}
+
+  private get deps(): Pick<RuntimeHostDeps, 'store' | 'door'> {
+    return this.readDeps()
+  }
+
+  async checkStatus(sessionId: string, sink: RuntimeEventSink): Promise<ResumedSession> {
+    const store = this.deps.store
+    const row = store.recordedOne(sessionId)
+    const launch = recordedServerLaunch(store, sessionId)
+    const slot = this.host.slot(sessionId)
+    const live = slot?.session
+    if (!row || !launch || row.status === 'ended' || row.status === 'errored')
+      return this.host.look(sessionId, sink, false)
+    if (this.checking.has(sessionId) || (slot && live?.liveness.current.state !== 'disconnected'))
+      return this.host.look(sessionId, sink, false)
+    if (slot) this.host.assertMayControl(slot, sink)
+
+    const parent = store.parentOf(sessionId)
+    const profileId = row.profileId ?? DEFAULT_PROFILE_ID
+    const held =
+      slot ??
+      this.host.reserve(sessionId, {
+        ownerId: sink.ownerId,
+        ownerIsAPerson: sink.aPersonIsBehindIt,
+        commandedBy: parent === null ? null : agentCallerId(parent),
+        spawnedBy: parent,
+        anAgentAskedForIt: parent !== null,
+        profileId,
+        provider: row.provider,
+        connectionId: launch.connectionId,
+      })
+    this.checking.add(sessionId)
+    try {
+      const result = await (async () => {
+        const server = this.deps.door.serverFor?.(row.provider, launch.connectionId)
+        if (!server) return null
+        const status = await server.runtime.checkStatus(launch.serverSessionKey)
+        if (status.status === 'gone' || held.launch.signal.aborted || this.host.quitting())
+          return { status, server, session: undefined }
+        const connected = await server.runtime.reconnect(
+          launch.serverSessionKey,
+          this.host.tools(sessionId),
+          row.cwd,
+        )
+        return { status: connected, server, session: connected.session }
+      })().catch(() => null)
+      if (
+        this.host.slot(sessionId) !== held ||
+        held.launch.signal.aborted ||
+        this.host.quitting()
+      ) {
+        await result?.session?.close('app-quit')
+        return this.host.recordedHandover(sessionId, sink)
+      }
+      if (result?.status.status === 'gone') {
+        if (live) {
+          live.stopping = Promise.resolve(false)
+          await this.host.finalize(live, 'stream-ended')
+        } else await this.host.terminate(sessionId)
+        const handover = this.host.recordedHandover(sessionId, sink)
+        return {
+          ...handover,
+          liveness: { ...handover.liveness, detail: 'Server session is gone.' },
+        }
+      }
+      if (!result?.session) return this.host.look(sessionId, sink, false)
+      const handle = result.session
+      const start = store.nextOrdinal(sessionId)
+      const session =
+        live ??
+        this.host.register(held, {
+          id: sessionId,
+          provider: row.provider,
+          connection: result.server.connection,
+          profileId,
+          cwd: row.cwd,
+          providerHome: '',
+          configNow: () => NO_PROVIDER_CONFIG,
+          memoryNotes: { dir: null, names: new Set() },
+          handedOnTheServer: result.server.files,
+          createdApprovalMode: store.findLive(sessionId)?.approvalMode ?? 'ask',
+          handle,
+          sink,
+          startingOrdinal: start,
+          continuesARecording: true,
+        })
+      if (live) {
+        live.handle = handle
+        if (!handle.released) live.pump = this.host.pump(live)
+      }
+      this.refreshStop(session)
+      const turn = store.theOpenTurn(sessionId)
+      const { status } = result
+      if (turn && status.status === 'finished') {
+        const opening = store.recordedTurnMessage(sessionId, turn.id)
+        const last = store.newestOfType?.(
+          sessionId,
+          'assistant_message',
+          start,
+          opening?.ordinal,
+        )?.event
+        if (
+          status.answer &&
+          (last?.type !== 'assistant_message' ||
+            (status.answer.messageId === undefined
+              ? last.text !== status.answer.text
+              : last.messageId !== status.answer.messageId))
+        )
+          this.host.deliver(session, status.answer)
+        if (status.ending?.state === 'interrupted') {
+          const raised = store.questionsRaisedIn(sessionId)
+          for (const request of store.routedRequestsOf(sessionId)) {
+            if (
+              REQUEST_IS_OPEN[request.state] &&
+              raised.get(request.requestId)?.raisedBy === 'the-provider'
+            )
+              this.host.interruptRequest(session, request.requestId)
+          }
+        }
+        if (status.ending) this.host.deliver(session, status.ending)
+      }
+      if (handle.released) {
+        if (handle.ref && store.findLive(sessionId)?.ref?.sessionId !== handle.ref.sessionId) {
+          this.host.deliver(session, { type: 'session', state: 'started', ref: handle.ref })
+        }
+        await this.host.finalize(session, 'stream-ended')
+        return this.host.recordedHandover(sessionId, sink)
+      }
+      const providerStatus = handle.status()
+      const checkedStatus = { type: 'status', state: providerStatus } as const
+      if (providerStatus !== row.status) this.host.deliver(session, checkedStatus)
+      else session.liveness.observe(checkedStatus)
+      if (providerStatus === 'ended' || providerStatus === 'errored')
+        await this.host.finalize(
+          session,
+          providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
+        )
+      return this.host.look(sessionId, sink, true)
+    } finally {
+      this.checking.delete(sessionId)
+      if (!slot) {
+        if (held.session === null) await this.host.finishReservation(held)
+        held.settle()
+      }
+    }
+  }
+
+  needsStatus(sessionId: string): boolean {
+    const slot = this.host.slot(sessionId)
+    if (slot) return slot.session?.liveness.current.state === 'disconnected'
+    const launch = recordedServerLaunch(this.deps.store, sessionId)
+    if (!launch) return false
+    const row = this.deps.store.recordedOne(sessionId)
+    return row !== null && row.status !== 'ended' && row.status !== 'errored'
+  }
+
+  refreshStop(session: HostedSession): void {
+    if (!whichServerStarted(session.connection, session.handle).onServer) return
+    const requested = serverStopIsPending(this.deps.store, session.id)
+    if (requested === (session.serverStopRequested ?? false)) return
+    session.serverStopRequested = requested
+    if (session.sink.alive)
+      session.sink.sendLiveness({ sessionId: session.id, liveness: livenessFor(session) })
+  }
+}

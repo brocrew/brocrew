@@ -130,6 +130,13 @@ export class LivenessTracker {
     this.clear()
   }
 
+  disconnect(): void {
+    if (!this.frozen) {
+      this.clear()
+      this.set({ state: 'disconnected', since: this.now() })
+    }
+  }
+
   private activity(): void {
     this.clear()
     if (this.state.state !== 'live') this.set({ state: 'live', since: this.now() })

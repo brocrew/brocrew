@@ -3,6 +3,48 @@ import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { SessionSettingsDisclosure } from '../../shared/model-choice-contracts'
 import type { CatalogueConnections } from '../models/catalogues'
 import type { RuntimeHostDeps } from './host-dependencies'
+import type { SessionHandle } from '@brobot2/runtime'
+import type { LaunchedEvent } from '../../shared/conversation-events'
+import type { ProviderConfigInfo } from '../../shared/runtime-ipc'
+import type { SessionStore } from '../db/session-store'
+
+export const NO_PROVIDER_CONFIG: ProviderConfigInfo = {
+  home: '',
+  homeEnv: '',
+  model: '',
+  authNote: null,
+  files: [],
+}
+
+export function recordedServerLaunch(
+  store: Pick<SessionStore, 'newestOfType'>,
+  sessionId: string,
+): LaunchedEvent['onServer'] {
+  const latest = store.newestOfType?.(sessionId, 'launched')?.event
+  return latest?.type === 'launched' ? latest.onServer : undefined
+}
+
+export function serverStopIsPending(
+  store: Pick<SessionStore, 'theOpenTurn' | 'howATurnEnded'>,
+  sessionId: string,
+): boolean {
+  const turn = store.theOpenTurn(sessionId)
+  return turn !== null && store.howATurnEnded(sessionId, turn.id)?.stopAsked === true
+}
+
+export function whichServerStarted(
+  connection: ProviderConnection,
+  handle: SessionHandle,
+): Pick<LaunchedEvent, 'onServer'> {
+  if (
+    onAServer(connection) &&
+    'serverSessionKey' in handle &&
+    typeof handle.serverSessionKey === 'string'
+  ) {
+    return { onServer: { connectionId: connection.id, serverSessionKey: handle.serverSessionKey } }
+  }
+  return {}
+}
 
 /** Return declared metadata only, without invoking a provider or credential operation. */
 export function providerConnections(

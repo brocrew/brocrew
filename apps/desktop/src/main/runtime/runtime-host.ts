@@ -2,6 +2,7 @@ import type { ConnectionView } from '../../shared/connection-views'
 import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
 import type { AddedProviderConnection } from '../../shared/provider-connection-edit'
 import { type AskHandoffInput, type AskLedgerReference } from '../../shared/ask-delivery-contracts'
+import { ServerConversationRecovery } from './host-split/server-conversation-recovery'
 import { RecordWriteFailed } from './record-write'
 import { InstructionDecisions } from './host-split/instruction-decisions'
 import { WorkspaceAnswers } from './host-split/workspace-answers'
@@ -90,7 +91,7 @@ export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
 import { ModelCatalogues } from '../models/catalogues'
 import { ModelProbe } from './host-split/model-probe'
-import { catalogueConnections } from './host-connections'
+import { catalogueConnections, recordedServerLaunch, whichServerStarted } from './host-connections'
 import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
 import { AgentKnowledge } from './host-split/agent-knowledge'
 import { AgentInputReads } from './host-split/agent-input-reads'
@@ -2055,7 +2056,11 @@ export class RuntimeHost implements LiveHost {
       )
     }
     // Read crash evidence before any repair closes its turn.
-    const leftRunning = this.whatACrashLeftRunning(elsewhere)
+    const store = this.deps.store
+    const remoteStillOpen = new Set(
+      store.startupRepairOwners('runs').filter((id) => recordedServerLaunch(store, id)),
+    )
+    const leftRunning = this.whatACrashLeftRunning(new Set([...elsewhere, ...remoteStillOpen]))
     let orphans = 0
     let stranded = 0
     const quitClosed = this.deps.store.whatTheQuitClosed()
@@ -2088,7 +2093,8 @@ export class RuntimeHost implements LiveHost {
       ReturnType<SessionStore['backgroundTheRestartStopped']>[number]
     > = []
     const continuing = new Set<string>()
-    const runningNow = (): Set<string> => new Set([...elsewhere, ...workRunningElsewhere(this)])
+    const runningNow = (): Set<string> =>
+      new Set([...elsewhere, ...remoteStillOpen, ...workRunningElsewhere(this)])
     const openNow = (): Set<string> => new Set([...stillOpen, ...runningNow()])
     const repairTime = (): number => (deps.deferStartupUntilFirstList ? launchedAt : this.now())
     const woken = new Set<string>()
@@ -7534,6 +7540,7 @@ export class RuntimeHost implements LiveHost {
         // ⚑ **D-017 · R4** — this life's questions outlive a stop ({@link LaunchedEvent}).
         this.publishOurs(registered, {
           type: 'launched',
+          ...whichServerStarted(connection, handle),
           ...this.renewalNotice(registered.provider, loginRenewed),
         })
         if (recorded) {
@@ -8182,7 +8189,8 @@ export class RuntimeHost implements LiveHost {
     personalHandover?: number,
     askReceipt?: AcceptedAskReceipt,
   ): void {
-    return this.sendBlock.publishOurs(session, event, at, moveHandoff, personalHandover, askReceipt)
+    this.sendBlock.publishOurs(session, event, at, moveHandoff, personalHandover, askReceipt)
+    if (event.type === 'work_interrupted') this.serverConversations.refreshStop(session)
   }
 
   private readonly pendingAskRecording = new WeakMap<
@@ -11297,6 +11305,7 @@ export class RuntimeHost implements LiveHost {
   private readonly sessionLives: SessionLives = asyncSessionLives(() => this.deps.store)
 
   private readonly finalizeAndArchive = new FinalizeAndArchive(() => this.deps, {
+    quitRecorded: () => this.quitRecorded,
     aServiceMayTakeItsNext: (conversation) => this.aServiceMayTakeItsNext(conversation),
     tellAskersTheirAnswererWasArchived: (answerers) =>
       this.tellAskersTheirAnswererWasArchived(answerers),
@@ -11828,6 +11837,7 @@ export class RuntimeHost implements LiveHost {
   private runsOnAServer(sessionId: string): boolean {
     const live = this.slots.get(sessionId)?.session?.connection
     if (live !== undefined) return onAServer(live)
+    if (recordedServerLaunch(this.deps.store, sessionId)) return true
     const id = this.deps.store.connectionOf(sessionId)
     const provider = this.theProviderOfConversation(sessionId)
     return onAServer(
@@ -12696,6 +12706,16 @@ export class RuntimeHost implements LiveHost {
     attachments: readonly HandedPath[] = [],
     launchKey: string | null = null,
   ): Promise<FirstMessageAnswer> {
+    if (this.serverConversations.needsStatus(sessionId)) {
+      return Promise.resolve({
+        notSent: {
+          refusedBy: 'before-the-start',
+          said: 'Check status before sending.',
+          launch: null,
+          running: null,
+        },
+      })
+    }
     return this.firstMessageStarts.startAndSend(sessionId, text, sink, attachments, launchKey)
   }
 
@@ -12734,6 +12754,8 @@ export class RuntimeHost implements LiveHost {
     page: 'handed-on' | 'not-read' = 'handed-on',
     restoreArchive = false,
   ): Promise<ResumedSession> {
+    if (this.serverConversations.needsStatus(sessionId))
+      return Promise.reject(new Error('Check status before reopening.'))
     return this.resuming.resumeSession(sessionId, sink, launchKey, because, page, restoreArchive)
   }
 
@@ -12859,6 +12881,29 @@ export class RuntimeHost implements LiveHost {
 
   look(sessionId: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession> {
     return this.windowLooksAndClaims.look(sessionId, sink, claim)
+  }
+
+  private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
+    slot: (id) => this.slots.get(id),
+    now: () => this.now(),
+    quitting: () => this.quitRecorded,
+    assertMayControl: (slot, sink) => this.assertMayControl(slot, sink),
+    reserve: (id, held) => this.reserve(id, held, null),
+    finishReservation: (slot) => this.cleanUpAFailedStart(slot),
+    register: (slot, options) => this.register(slot, options),
+    tools: (id) => this.agentToolsForSession(id),
+    pump: (session) => this.pumpEvents(session),
+    deliver: (session, event) => this.deliver(session, event),
+    interruptRequest: (session, requestId) =>
+      this.publishOurs(session, { type: 'request_interrupted', requestId }),
+    finalize: (session, ending) => this.finalize(session, ending),
+    terminate: (id) => this.sessionLives.terminate(id, 'ended', 'unknown', this.now(), null),
+    look: (id, sink, claim) => this.look(id, sink, claim),
+    recordedHandover: (id, sink) => this.recordedHandover(id, sink),
+  })
+
+  checkServerStatus(sessionId: string, sink: RuntimeEventSink): Promise<ResumedSession> {
+    return this.serverConversations.checkStatus(sessionId, sink)
   }
 
   stopLooking(sessionId: string, ownerId: string): void {
@@ -13013,7 +13058,11 @@ export class RuntimeHost implements LiveHost {
     try {
       this.sessionSettings.keepThePendingPicks()
       const closing = this.whatTheQuitCloses()
-      this.keepTheTurnsTheQuitCuts(closing)
+      this.keepTheTurnsTheQuitCuts(
+        closing.filter(
+          (session) => !whichServerStarted(session.connection, session.handle).onServer,
+        ),
+      )
       this.quitClosedRecorded = this.recordWhatTheQuitClosed(closing)
       this.keepTheUsage()
     } finally {
@@ -13251,73 +13300,8 @@ export class RuntimeHost implements LiveHost {
     return this.callerGates.aPersonsAnswerComesTooLate(sessionId, requestId, by)
   }
 
-  /**
-   * Forward one session's stream until it ends. A stream that *fails* (rather than
-   * closing) is reported as a fatal `error` event: the UI must learn the session is
-   * dead, and an unhandled rejection would tell nobody.
-   *
-   * Telling the UI is not the same as ending the session, and 051 is the difference: the fatal
-   * event goes out here, and {@link finalize} below stops the provider that may still be producing
-   * it. An `AsyncQueue` overflow arrives on exactly this path — the queue fails ITSELF when a
-   * producer outruns the consumer, so nothing has told the adapter anything, and the provider is
-   * still running.
-   */
-  private async pumpEvents(session: HostedSession): Promise<void> {
-    let ending: SessionEnding = 'stream-ended'
-    try {
-      for await (const event of session.handle.events()) {
-        // ⛔ **`break`, not `continue`** (293 §3). A pump that has stopped being this conversation's
-        // pump has nothing left to do, and leaving the `for await` is also the only way this code
-        // can ask the adapter to let its iterator go: the protocol calls `return()` on the way out.
-        // ⚠️ `ending` is left where it was on purpose — {@link finalize} is memoized and the
-        // finalization that outran this loop has already named the ending. The value only matters
-        // on a path where nothing finalized, and there `stream-ended` is the honest word.
-        if (!this.isCurrentLife(session)) {
-          this.noteStaleEvent(session)
-          break
-        }
-        const schedulingFrame =
-          event.type === 'scheduled_work' || event.type === 'conversation_reset'
-        if (schedulingFrame) {
-          const pending = this.scheduleAttemptBook.pendingSaveFor(session.id)
-          if (pending !== undefined) {
-            await pending
-            if (!this.isCurrentLife(session)) {
-              this.noteStaleEvent(session)
-              break
-            }
-          }
-        }
-        try {
-          this.deliver(session, event)
-        } catch (error) {
-          if (!(error instanceof RecordWriteFailed)) throw error
-        }
-        // Keep allocation and publication of the frame's ordinals together. Its ordinary
-        // save can settle after publication, before this pump takes another frame.
-        if (schedulingFrame) {
-          const pending = this.scheduleAttemptBook.pendingSaveFor(session.id)
-          if (pending !== undefined) await pending
-        }
-      }
-    } catch (error) {
-      ending = 'stream-failed'
-      this.itsStreamBroke.add(session)
-      this.deliver(session, {
-        type: 'error',
-        message: `event stream failed: ${errorMessage(error)}`,
-        fatal: true,
-      })
-    } finally {
-      // NOT awaited, and the reason is a deadlock that would only appear in production: `close()`
-      // waits on THIS promise to learn the stream has drained, while the finalizer's first act is to
-      // close the provider. An adapter whose `close()` waited on its own consumer would then have
-      // the drain waiting on the teardown that is waiting on the drain. Every path that needs to
-      // know finalization is done awaits `finalize()` itself, which joins this one.
-      // ⚑ **D-004 · and only then is a reopen on a renewed sign-in considered** — see
-      // {@link reopenOnARenewedSignIn}, which never throws.
-      void this.finalize(session, ending).then(() => this.reopenOnARenewedSignIn(session))
-    }
+  private pumpEvents(session: HostedSession): Promise<void> {
+    return this.eventDelivery.pump(session)
   }
 
   /** What a conversation's turn was for, as its reopen tells it ({@link aRefusedLoginStoppedText}). */
@@ -14073,6 +14057,15 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly eventDelivery = new EventDelivery(() => this.deps, {
+    scheduleSave: (id) => this.scheduleAttemptBook.pendingSaveFor(id),
+    isClosing: () => this.launches.closed,
+    stateMayHaveMoved: (id) => this.stateMayHaveMoved(id),
+    streamBroke: (session) => {
+      this.itsStreamBroke.add(session)
+    },
+    finishStream: (session, ending) =>
+      this.finalize(session, ending).then(() => this.reopenOnARenewedSignIn(session)),
+    confirmedTurn: (session) => this.serverConversations.refreshStop(session),
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
     aTurnWentIn: () => this.aTurnWentIn,
     deliveryFailures: () => this.deliveryFailures,

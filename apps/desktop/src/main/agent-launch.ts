@@ -1,5 +1,11 @@
 import type { AgentRuntime, ProviderRuntimeContext } from '@brobot2/runtime'
-import { onAServer, type Provider, type ServerTarget } from '@brobot2/shared'
+import type { RemoteRuntime } from '@brobot2/runtime/remote'
+import {
+  onAServer,
+  type Provider,
+  type ProviderConnection,
+  type ServerTarget,
+} from '@brobot2/shared'
 import type { ProviderConfigInfo } from '../shared/runtime-ipc'
 import type { DoorOfTheHost } from './providers'
 import type { InstructionContext } from './runtime/factory-text'
@@ -93,6 +99,11 @@ export interface LaunchedAgent {
 /** The door the host takes: connections, and starting an agent on one. */
 export type AgentDoor = DoorOfTheHost & {
   launchAgent(agent: AgentToLaunch): Promise<LaunchedAgent>
+  serverFor?(
+    provider: Provider,
+    connectionId: string,
+  ):
+    { connection: ProviderConnection; runtime: RemoteRuntime; files: HandedOnTheServer } | undefined
   /**
    * The folder a conversation runs in, which a start asks about first: a folder named that is not
    * there is refused, and none named is the profile's own home. On a server the text typed is the
@@ -125,6 +136,19 @@ export function withAgentLaunch(
 ): AgentDoor {
   return {
     ...door,
+    serverFor(provider, connectionId) {
+      const connection = door
+        .recorded()
+        .find(
+          (record) => record.id === connectionId && record.provider === provider && record.enabled,
+        )
+      if (!servers || !connection || !onAServer(connection)) return undefined
+      const target = { host: connection.sshHost!, connection: connection.id, provider }
+      const runtime = servers.runtime(target, () => {})
+      if ('checkStatus' in runtime && 'reconnect' in runtime) {
+        return { connection, runtime: runtime as RemoteRuntime, files: servers.files(target) }
+      }
+    },
     workingFolder: (profileId, asked, connectionId) =>
       onAServer(door.recorded().find((one) => one.id === connectionId))
         ? (asked ?? '').trim()

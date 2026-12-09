@@ -245,7 +245,12 @@ export const conversationCommands = [
   z.object({ kind: z.literal('resume'), sessionId, launchKey: launchKey.optional() }),
   // ⚑ **D-017b** · draw one conversation in this window and start nothing. ⚠️ Who is looking comes
   // from the channel, as the claim's owner does; `claim` is only whether a person pressed.
-  z.object({ kind: z.literal('look'), sessionId, claim: z.boolean().optional() }),
+  z.object({
+    kind: z.literal('look'),
+    sessionId,
+    claim: z.boolean().optional(),
+    checkStatus: z.literal(true).optional(),
+  }),
   // ⚑ The window that stops looking comes from the channel, as the one that looks does.
   z.object({ kind: z.literal('stopLooking'), sessionId }),
   // Optional on the launches, required here: a cancel with nothing to name is a cancel of whatever

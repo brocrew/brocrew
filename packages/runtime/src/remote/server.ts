@@ -10,7 +10,7 @@ import type {
   TurnProvenance,
 } from '../runtime'
 import type { SessionRef } from '../session-ref'
-import { remoteMethods, sessionState } from './state'
+import { remoteMethods, sessionState, type RemoteSessionState } from './state'
 import { TOOL_INTERRUPTED, toolsOnServer, type RemoteTools } from './tools'
 import { remoteFailure } from './errors'
 
@@ -30,14 +30,15 @@ interface ToolLink {
 }
 
 interface Session {
-  handle: SessionHandle
+  handle?: SessionHandle
+  released?: RemoteSessionState
+  awaitingEnding: boolean
   bridge: { current?: ToolLink }
   offered: RemoteTools | undefined
   approvals: Set<string>
   waits: Map<string, () => void>
   answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
   ending?: Extract<RuntimeEvent, { type: 'turn' }>
-  reconnecting?: Promise<void>
 }
 
 function toolLink(link: RemoteLink, key: string, offered: RemoteTools | undefined): ToolLink {
@@ -88,8 +89,19 @@ function detach(session: Session): void {
 }
 
 function isWorking(session: Session): boolean {
-  const status = session.handle.status()
+  const status = session.handle?.status()
+  if (status === undefined) return false
   return status !== 'idle' && status !== 'ended' && status !== 'errored'
+}
+
+function releaseIfIdle(session: Session): void {
+  const handle = session.handle
+  if (!handle || session.bridge.current || session.awaitingEnding || isWorking(session)) return
+  session.released = { ...sessionState(handle), methods: [], status: 'ended' }
+  session.handle = undefined
+  void handle.close().catch((error: unknown) => {
+    console.warn('Could not release the detached server conversation.', error)
+  })
 }
 
 function recordEvent(session: Session, event: RuntimeEvent): void {
@@ -100,6 +112,7 @@ function recordEvent(session: Session, event: RuntimeEvent): void {
   } else if (event.type === 'turn') {
     session.approvals.clear()
     session.ending = event
+    session.awaitingEnding = false
   } else if (
     event.type === 'assistant_message' &&
     event.phase !== 'commentary' &&
@@ -112,7 +125,12 @@ function recordEvent(session: Session, event: RuntimeEvent): void {
 function turnStatus(session: Session | undefined) {
   if (!session) return { status: 'gone' as const }
   if (isWorking(session)) return { status: 'working' as const }
-  return { status: 'finished' as const, answer: session.answer, ending: session.ending }
+  return {
+    status: 'finished' as const,
+    answer: session.answer,
+    ending: session.ending,
+    ...(session.released && { ref: session.released.ref }),
+  }
 }
 
 /** Live handles and the most recent result belong to the service, not a bridge. */
@@ -129,7 +147,9 @@ export function turnOperations(deps: {
     bind(link: RemoteLink): void {
       link.onClose(() => {
         for (const session of sessions.values()) {
-          if (session.bridge.current?.link === link) detach(session)
+          if (session.bridge.current?.link !== link) continue
+          detach(session)
+          releaseIfIdle(session)
         }
       })
       const operation = (name: string, run: RemoteOperation) =>
@@ -142,10 +162,10 @@ export function turnOperations(deps: {
         })
       const attached = (key: string) => {
         const session = sessions.get(key)
-        if (!session) throw new Error('The server conversation is gone.')
+        if (!session?.handle) throw new Error('The server conversation is gone.')
         if (session.bridge.current?.link !== link)
           throw new Error('The server link was interrupted.')
-        return session
+        return { session, handle: session.handle }
       }
       const launch = async (raw: unknown, resume: boolean) => {
         const { key, provider, options, ref, tools } = raw as TurnRequest
@@ -171,6 +191,7 @@ export function turnOperations(deps: {
         }
         const session: Session = {
           handle,
+          awaitingEnding: false,
           bridge,
           offered: tools,
           approvals: new Set(),
@@ -185,13 +206,19 @@ export function turnOperations(deps: {
             for await (const event of handle.events()) {
               recordEvent(session, event)
               tell({ event })
+              if (event.type === 'turn' || event.type === 'status') releaseIfIdle(session)
             }
             tell({ ended: true })
           } catch (error) {
             if (error instanceof Error) tell({ error: error.message })
+          } finally {
+            session.awaitingEnding = false
+            releaseIfIdle(session)
           }
         })()
-        return { state: sessionState(handle), facts: deps.afterStart?.(provider, options) }
+        const state = sessionState(handle)
+        releaseIfIdle(session)
+        return { state, facts: deps.afterStart?.(provider, options) }
       }
       operation('turn.start', (raw) => launch(raw, false))
       operation('turn.resume', (raw) => launch(raw, true))
@@ -201,15 +228,12 @@ export function turnOperations(deps: {
         const { key } = raw as { key: string }
         const session = sessions.get(key)
         if (!session) return statusOf(key)
+        if (!session.handle) return { ...turnStatus(session), released: session.released }
         if (session.bridge.current?.link !== link) {
           detach(session)
-          if (session.approvals.size && !session.reconnecting) {
-            session.reconnecting = session.handle.interrupt().finally(() => {
-              session.reconnecting = undefined
-            })
-          }
-          await session.reconnecting
+          if (session.approvals.size) await session.handle.interrupt()
           if (sessions.get(key) !== session) return turnStatus(undefined)
+          if (!session.handle) return { ...turnStatus(session), released: session.released }
           const next = toolLink(link, key, session.offered)
           if (!next.closed.signal.aborted) {
             detach(session)
@@ -220,9 +244,9 @@ export function turnOperations(deps: {
       })
       operation('turn.wait', (raw) => {
         const { key, wait, waiting } = raw as { key: string; wait: string; waiting: boolean }
-        const session = attached(key)
+        const { session, handle } = attached(key)
         if (waiting) {
-          if (!session.waits.has(wait)) session.waits.set(wait, session.handle.waitForAPerson())
+          if (!session.waits.has(wait)) session.waits.set(wait, handle.waitForAPerson())
         } else {
           session.waits.get(wait)?.()
           session.waits.delete(wait)
@@ -234,8 +258,7 @@ export function turnOperations(deps: {
           method: (typeof remoteMethods)[number]
           args: unknown[]
         }
-        const session = attached(key)
-        const { handle } = session
+        const { session, handle } = attached(key)
         if (!remoteMethods.includes(method) || typeof handle[method] !== 'function')
           throw new Error(`No such session operation: ${method}`)
         let value: unknown
@@ -244,6 +267,7 @@ export function turnOperations(deps: {
             args[0] as string,
             (args[1] as TurnProvenance | null) ?? undefined,
             () => {
+              session.awaitingEnding = true
               session.answer = undefined
               session.ending = undefined
               link.tell(`event:${key}`, { state: sessionState(handle), accepted: args[2] })

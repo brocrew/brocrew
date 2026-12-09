@@ -6,6 +6,14 @@ import { TurnInProgress } from '../turn-in-progress'
 import type { Provider } from '@brobot2/shared'
 import type { SessionRef } from '../session-ref'
 
+/** The client lost delivery while the session may still be running on its server. */
+export class RemoteSessionDisconnected extends Error {
+  constructor(cause: Error) {
+    super(cause.message, { cause })
+    this.name = 'RemoteSessionDisconnected'
+  }
+}
+
 /** Retain the distinctions the host already uses, without serializing arbitrary error fields. */
 export function remoteFailure(error: unknown): RemoteCallError {
   const details: Record<string, unknown> = {}

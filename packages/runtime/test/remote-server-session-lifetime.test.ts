@@ -6,6 +6,7 @@ import { beyondItsRailsOf, type AgentToolset } from '../src/agent-tools'
 import { offerTools } from '../src/remote/tools'
 import { turnOperations } from '../src/remote/server'
 import { createRemoteRuntime } from '../src/remote/runtime'
+import { RemoteSessionDisconnected } from '../src/remote/errors'
 import type { RemoteEvent } from '../src/remote/state'
 import type { StartOptions } from '../src/runtime'
 import { FakeLaunchGate, FakeProcessExit, FakeRuntime } from './fake-runtime'
@@ -104,31 +105,60 @@ it('reports an in-flight launch as working after its reply link drops', async ()
     expect(await status(next.client)).toMatchObject({ status: 'finished' }),
   )
   expect(gate.arrived).toBe(1)
-  await next.client.ask('turn.reconnect', { key })
-  await next.client.ask('turn.call', { key, method: 'close', args: [] })
+  const reconnect = await next.client.ask('turn.reconnect', { key })
+  expect(reconnect).toHaveProperty('released')
+  expect(reconnect).not.toHaveProperty('state')
 })
 
-it('returns the answer of a finished turn even if its client is gone', async () => {
-  const { turns, start, first } = fixture()
-  await launch(first.client, undefined, { approvalMode: 'auto' })
-  const handle = await start.mock.results[0]!.value
-  const accepted = send(first.client, 'kept answer')
-  await accepted
-  first.close()
-  const next = peer(turns)
-  await vi.waitFor(async () =>
-    expect(await status(next.client)).toMatchObject({
-      status: 'finished',
-      answer: { type: 'assistant_message', text: 'echo: kept answer' },
-      ending: { type: 'turn', state: 'completed' },
-    }),
-  )
-  expect(next.events).toEqual([])
-  await next.client.ask('turn.reconnect', { key })
-  await next.client.ask('turn.call', { key, method: 'close', args: [] })
-  expect(await status(next.client)).toEqual({ status: 'gone' })
-  expect(handle.origins).toEqual([undefined])
-})
+it.each(['idle', 'finished before quit', 'finished after quit'] as const)(
+  'releases the provider handle and retains its snapshot when %s',
+  async (timing) => {
+    const { turns, start, first } = fixture()
+    const session = await createRemoteRuntime('codex', first.client).start({
+      cwd: '/fictional-work',
+      providerHome: '/fictional-home',
+      approvalMode: 'auto',
+    })
+    const handle = await start.mock.results[0]!.value
+    const closed = vi.spyOn(handle, 'close')
+    const ref = handle.ref
+    const held = timing === 'finished after quit'
+    if (held) handle.holdNextTurn()
+    if (timing !== 'idle') await session.send('kept answer')
+    if (timing === 'finished before quit') {
+      await vi.waitFor(async () =>
+        expect(await createRemoteRuntime('codex', first.client).checkStatus(session.serverSessionKey))
+          .toMatchObject({ status: 'finished', ending: { state: 'completed' } }),
+      )
+    }
+
+    await session.close('app-quit')
+    const next = peer(turns)
+    const runtime = createRemoteRuntime('codex', next.client)
+    if (held) {
+      await expect(runtime.checkStatus(session.serverSessionKey)).resolves.toEqual({
+        status: 'working',
+      })
+      expect(closed).not.toHaveBeenCalled()
+      await handle.interrupt()
+    }
+    const finished = { status: 'finished', ref }
+    await vi.waitFor(async () => {
+      expect(closed).toHaveBeenCalledOnce()
+      await expect(runtime.checkStatus(session.serverSessionKey)).resolves.toMatchObject(finished)
+    })
+    const snapshot = await runtime.reconnect(session.serverSessionKey, undefined, '/fictional-work')
+    expect(snapshot).toMatchObject(finished)
+    expect(snapshot.session).toMatchObject({ released: true, ref })
+    if (timing === 'finished before quit')
+      expect(snapshot).toMatchObject({
+        answer: { type: 'assistant_message', text: 'echo: kept answer' },
+        ending: { state: 'completed' },
+      })
+    if (held) expect(snapshot.ending?.state).toBe('interrupted')
+    expect(handle.origins).toEqual(timing === 'idle' ? [] : [undefined])
+  },
+)
 
 it('interrupts a detached approval on reconnect without granting it', async () => {
   const { turns, start, first } = fixture()
@@ -216,6 +246,9 @@ it('settles a tool call from a dropped link and sends a new call through the new
   }
   await launch(first.client, offerTools(first.client, key, offered).offered)
   const tool = start.mock.calls[0]![0].agentTools!.tools[0]!
+  const handle = await start.mock.results[0]!.value
+  handle.holdNextTurn()
+  await send(first.client, 'Keep working.')
   const outstanding = tool.call({ path: 'old' })
   const interrupted = expect(outstanding).resolves.toMatchObject({ text: /interrupted/i })
   await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1))
@@ -240,7 +273,7 @@ it('settles a tool call from a dropped link and sends a new call through the new
   )
   await expect(tool.call({ path: 'new' })).resolves.toEqual({ text: 'the new call completed' })
   expect(callback.mock.calls).toEqual([[{ path: 'old' }], [{ path: 'wrapped on the new link' }]])
-  await (await start.mock.results[0]!.value).close()
+  await handle.close()
 })
 
 it.each([
@@ -293,6 +326,12 @@ it('checks detached work and reconnects without replaying or resending', async (
     handle.holdNextTurn()
     await session.send('sent before the link dropped')
     first.close()
+    await expect(async () => {
+      const events = session.events()[Symbol.asyncIterator]()
+      while (!(await events.next()).done) {
+        // Drain frames that reached the client before the link closed.
+      }
+    }).rejects.toBeInstanceOf(RemoteSessionDisconnected)
 
     const next = peer(turns)
     const runtime = createRemoteRuntime('codex', next.client)
@@ -300,17 +339,18 @@ it('checks detached work and reconnects without replaying or resending', async (
     await expect(
       next.client.ask('turn.call', { key: serverKey, method: 'interrupt', args: [] }),
     ).rejects.toThrow()
-    await handle.interrupt()
-    const finished = { status: 'finished', ending: { type: 'turn', state: 'interrupted' } }
-    await vi.waitFor(async () => {
-      await expect(runtime.checkStatus(serverKey)).resolves.toMatchObject(finished)
-    })
-    await expect(runtime.checkStatus(serverKey)).resolves.toMatchObject(finished)
-
     const connected = await runtime.reconnect(serverKey, undefined, '/fictional-work')
-    expect(connected).toMatchObject(finished)
+    expect(connected.status).toBe('working')
     expect(sent).toHaveBeenCalledTimes(1)
     const recovered = connected.session!
+    expect(recovered.released).toBe(false)
+    await handle.interrupt()
+    const stream = recovered.events()[Symbol.asyncIterator]()
+    for (;;) {
+      const { value } = await stream.next()
+      if (value?.type === 'turn') break
+    }
+
     await recovered.send('the next turn')
     const events: unknown[] = []
     for await (const event of recovered.events()) {

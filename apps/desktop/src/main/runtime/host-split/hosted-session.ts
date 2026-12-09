@@ -168,7 +168,8 @@ interface HostedSession extends LiveHistoryState {
    * ADAPTER settles with no card — the model's own `EnterPlanMode` — is written down once.
    */
   planAsRecorded: boolean
-  readonly handle: SessionHandle
+  handle: SessionHandle
+  serverStopRequested?: boolean
   /**
    * The launch that produced this session's provider, still owned (070).
    *
@@ -792,7 +793,11 @@ function livenessFor(
   session: HostedSession,
   disclosures = sessionDisclosures(session),
 ): SessionLiveness {
-  return { ...session.liveness.current, ...disclosures }
+  return {
+    ...session.liveness.current,
+    ...disclosures,
+    ...(session.serverStopRequested ? { stopRequested: true } : {}),
+  }
 }
 
 /**

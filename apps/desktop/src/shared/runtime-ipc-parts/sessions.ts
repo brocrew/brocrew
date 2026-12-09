@@ -536,6 +536,7 @@ export type ResumeInput = SessionInput & Partial<LaunchInput>
  */
 export interface LookInput extends SessionInput {
   claim?: boolean
+  checkStatus?: true
 }
 
 /**

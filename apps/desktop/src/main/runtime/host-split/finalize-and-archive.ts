@@ -23,6 +23,7 @@ import type { LaunchRegistry } from '../launch-registry'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionStore } from '../../db/session-store'
 import type { SessionLives } from '../../database/session-lives'
+import { whichServerStarted } from '../host-connections'
 
 /** What FinalizeAndArchive reaches in RuntimeHost, each read only when called. */
 interface FinalizeAndArchiveHost {
@@ -30,6 +31,7 @@ interface FinalizeAndArchiveHost {
   bringingBack(): Map<string, BringingBack>
   heldAtAStop(): Map<string, QueuedMessage[]>
   launches(): LaunchRegistry
+  quitRecorded(): boolean
   linkAnswers(): LinkAnswers
   owedAsLastRead(): Map<string, readonly OwedQuestion[]>
   reopeningForApprovedTools(): Set<string>
@@ -148,6 +150,12 @@ export class FinalizeAndArchive {
       await this.host.recordCommand(
         session,
         async () => {
+          // Dropping the app's link does not end the turn running on the server.
+          if (
+            this.host.quitRecorded() &&
+            whichServerStarted(session.connection, session.handle).onServer
+          )
+            return
           const abandoned = await this.host.sessionLives().terminate(
             session.id,
             terminalFor(ending),

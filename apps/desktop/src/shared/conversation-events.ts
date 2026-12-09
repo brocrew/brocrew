@@ -257,6 +257,8 @@ export interface RestoredFromTheArchiveEvent {
  */
 export interface LaunchedEvent {
   type: 'launched'
+  /** Which running server session this life can reconnect to. */
+  onServer?: { readonly connectionId: string; readonly serverSessionKey: string }
   promptStart?: KeptPromptStart
   /**
    * What this launch gave its agent, every text in full ({@link WhatALaunchGave}). Absent on older

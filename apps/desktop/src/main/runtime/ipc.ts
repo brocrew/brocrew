@@ -358,6 +358,8 @@ export async function executeRuntimeCommand(
         command.launchKey ?? null,
       )) satisfies Answer<'resume'>
     case 'look':
+      if (command.checkStatus)
+        return (await host.checkServerStatus(command.sessionId, sink)) satisfies Answer<'look'>
       // ⚑ **D-017b** — the owner and the sink change in one block when a press takes a conversation,
       // and the page is read in the same block; only a life whose provider has said it is over is
       // waited out first (`RuntimeHost.look`).

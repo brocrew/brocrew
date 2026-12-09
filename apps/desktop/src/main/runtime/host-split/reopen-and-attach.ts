@@ -32,6 +32,7 @@ import {
 import { type HostedSession, livenessFor } from './hosted-session'
 import type { ConversationAtWork } from '../../../shared/what-is-being-done'
 import type { ReopenAndAttachHost } from './reopen-and-attach-host'
+import { recordedServerLaunch, whichServerStarted } from '../host-connections'
 
 export class ReopenAndAttach {
   constructor(private readonly host: ReopenAndAttachHost) {}
@@ -136,7 +137,8 @@ export class ReopenAndAttach {
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
     const connection = this.host.deps.door.chosen(
       row.provider,
-      this.host.deps.store.connectionOf(sessionId),
+      recordedServerLaunch(this.host.deps.store, sessionId)?.connectionId ??
+        this.host.deps.store.connectionOf(sessionId),
     )
     // Everything in the agent's folders for this reopen, as at a start: the sign-in, the skills and
     // the instruction files, which a reopen reads again (158).
@@ -485,6 +487,7 @@ export class ReopenAndAttach {
     // ⚑ **D-017 · R4** — this life's questions outlive a stop ({@link LaunchedEvent}).
     this.host.publishOurs(session, {
       type: 'launched',
+      ...whichServerStarted(connection, handle),
       ...this.host.renewalNotice(session.provider, loginRenewed),
     })
     if (session.compactionWhenIdle !== undefined) {
@@ -636,7 +639,9 @@ export class ReopenAndAttach {
       mayHandItBack: boolean
     },
   ): ResumedSession {
-    const connectionId = this.host.deps.store.connectionOf(session.id)
+    const connectionId =
+      whichServerStarted(session.connection, session.handle).onServer?.connectionId ??
+      this.host.deps.store.connectionOf(session.id)
     return {
       sessionId: session.id,
       provider: session.provider,
