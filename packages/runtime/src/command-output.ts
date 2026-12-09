@@ -1,56 +1,28 @@
-/**
- * Keep command output deltas in a bounded adapter buffer for on-demand reads. The tool_result
- * holds the durable output, so individual deltas do not need ledger rows or replay.
- */
+/** Live command output, held per session for on-demand reads. */
 
-/** Bound each command’s live tail and count any discarded output. */
+/** Per-command tail length, in code points. */
 export const MAX_COMMAND_TAIL = 8_000
 
 /** Evict by last write so reading an old tail cannot move it ahead of active output. */
 export const MAX_COMMAND_TAILS = 32
 
-/** An empty tail has held no output. A null read means no tail was retained for that command. */
+/** A null read means no tail is held for that command; it says nothing about what it printed. */
 export interface CommandTail {
-  /** The last {@link MAX_COMMAND_TAIL} characters the command printed, oldest first. */
+  /** At most the last MAX_COMMAND_TAIL code points received, oldest first. */
   readonly text: string
-  /**
-   * Characters this ring has already discarded off the front. `0` normally.
-   *
-   * ⛔ **A COUNT, never an ellipsis** (092, and `background-work.ts`'s `cutNote` one surface over):
-   * a `…` the renderer draws cannot be told from one the command printed, and says nothing about how
-   * much is behind it.
-   */
+  /** Code points cut off the front: a count, so the renderer can say how much is missing. */
   readonly dropped: number
   /**
-   * ⛔ **The provider has said this command is over**, so the tail will not grow again.
-   *
-   * ⚠️ It is set by the adapter that owns the ring and never inferred from silence. A command that
-   * prints nothing for a minute is not finished; it is a command printing nothing.
+   * Set when the provider reports the command ended, not inferred from silence; a later write
+   * clears it.
    */
   readonly closed: boolean
 }
 
-/**
- * **One session's live command tails** — a bounded ring per command, held by the adapter.
- *
- * ⚠️ **A class rather than a `Map`, because two of the three rules are about eviction** and a bare
- * map would leave each caller to remember them. It holds no provider state and touches no wire: it
- * is a buffer with a written-down ceiling.
- */
 export class CommandTails {
-  /**
-   * Insertion order is the eviction order, which is what `Map` already promises — and `set` after
-   * `delete` is how a re-written key moves to the back. See {@link MAX_COMMAND_TAILS}.
-   */
   private readonly tails = new Map<string, { text: string; dropped: number; closed: boolean }>()
 
-  /**
-   * Add what a command just printed.
-   *
-   * ⚠️ **Sliced by CODE POINT**, not by UTF-16 unit: a tail cut mid-surrogate renders `�` on
-   * the one surface whose whole job is showing what a command really printed. `251` learned this on
-   * the registry row and the rule is the same here.
-   */
+  /** Sliced by code point so the cut cannot split a surrogate pair. */
   write(id: string, delta: string): void {
     if (id === '' || delta === '') return
     const held = this.tails.get(id)
@@ -62,29 +34,19 @@ export class CommandTails {
     this.tails.set(id, {
       text: over === 0 ? joined : points.slice(over).join(''),
       dropped: (held?.dropped ?? 0) + over,
-      // A delta for a command we were told had ended reopens it: the provider is still producing, so
-      // "closed" was wrong. Nothing observed does this; leaving it latched would be a claim.
+      // A delta after close reopens the tail: the provider is still producing.
       closed: false,
     })
     this.evict()
   }
 
-  /**
-   * ⛔ **The provider says this command is over.** Kept rather than dropped: the tail is the last
-   * thing a person saw and a card that emptied the moment the work ended would take the answer away
-   * at exactly the moment it was wanted.
-   *
-   * ⚠️ **It does not CREATE a ring.** An ending for a command that never streamed leaves nothing
-   * behind, so `read` goes on answering `null` — *"this app is not holding a tail"* — instead of
-   * inventing an empty one that would read as *"it printed nothing"*.
-   */
+  /** Keeps the tail readable after the end. Creates nothing for a command that never streamed. */
   close(id: string): void {
     const held = this.tails.get(id)
     if (held === undefined) return
     held.closed = true
   }
 
-  /** What this app is holding for that command, or `null` — see {@link CommandTail}. */
   read(id: string): CommandTail | null {
     const held = this.tails.get(id)
     return held === undefined
@@ -92,12 +54,11 @@ export class CommandTails {
       : { text: held.text, dropped: held.dropped, closed: held.closed }
   }
 
-  /** Let a session's buffers go at teardown. */
   clear(): void {
     this.tails.clear()
   }
 
-  /** How many commands are held — for a test, and for a bound that can be asserted. */
+  /** Read by tests. */
   get size(): number {
     return this.tails.size
   }

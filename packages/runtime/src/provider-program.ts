@@ -1,14 +1,11 @@
 /**
- * A provider's program as this computer runs it: what the program prints for `--version`, never a
- * constant, or `version: null` with a sentence when it cannot be said. `program` says which program
- * a launch runs and where it comes from — one a person installed (Claude Code) or the copy this app
- * carries (Codex).
+ * version is parsed from the program's --version output. When it is null, reason is a sentence for
+ * a person.
  */
 export type ProviderVersion =
   | { readonly version: string; readonly program: ProviderProgram }
   | { readonly version: null; readonly reason: string; readonly program?: ProviderProgram }
 
-/** Where a provider's program came from, in the order the app looks. */
 export type ProviderProgramFrom =
   /** The launch was given it (`--brobot-claude-code=<path>`). */
   | 'given'
@@ -18,76 +15,59 @@ export type ProviderProgramFrom =
   | 'native-installer'
   | 'homebrew'
   | 'winget'
-  /** npm's global folder. */
+  /** Installed with npm. */
   | 'npm'
-  /** A folder on `PATH`, installed some other way. */
+  /** Found in a searched folder, installed some other way. */
   | 'path'
   /** The copy this app carries, in a download and in a source checkout alike. */
   | 'carried'
 
-/**
- * How a program stands against the versions this build was tested with. Outside them it still
- * runs, and nothing refuses it. A copy this app carries is the one it was built with, so it is
- * `tested`. Which of them a person is warned about is {@link A_STANDING_WARNS}.
- */
+/** A carried copy that reports its version is tested: it is the one this build was built with. */
 export type ProviderProgramStanding =
   | 'tested'
   | 'older-than-tested'
   | 'newer-than-tested'
-  /** Not on this computer: no conversation with that provider can start. */
+  /** No program to run was found. */
   | 'missing'
-  /** Found, but it did not say its version. */
+  /** Found, but its version could not be read. */
   | 'unreadable'
 
 /** Another copy of a program on this computer, which a launch does not run. */
 export interface ProviderProgramCopy {
   readonly from: ProviderProgramFrom
   readonly path: string
-  /** What it printed for `--version`, or `null` when it did not say. */
   readonly version: string | null
   /** One plain line the main process wrote: its version, where it came from, and its path. */
   readonly said: string
 }
 
-/** One command a person runs to update a provider's program. */
 export interface ProviderProgramUpdate {
   readonly command: string
 }
 
-/** The program a launch runs, with its reported provenance and version facts. */
 export interface ProviderProgram {
   readonly standing: ProviderProgramStanding
   /** `null` while `missing`. */
   readonly from: ProviderProgramFrom | null
-  /** The provider's installer name; absent in older program observations. */
+  /** The installer's name in words, read when from is native-installer. */
   readonly installerLabel?: string
-  /** The path every launch passes, `null` while `missing`. */
+  /** null while missing. */
   readonly path: string | null
-  /** What it printed for `--version`, `null` while `missing` or `unreadable`. */
+  /** Its parsed version, null while missing or unreadable. */
   readonly version: string | null
-  /**
-   * The oldest and newest version this build was tested with, or `null` where no range applies: a
-   * copy this app carries is the one it was built with.
-   */
+  /** null where this build has no tested range, such as a carried copy. */
   readonly tested: { readonly oldest: string; readonly newest: string } | null
   readonly said: string
-  /** Where to install or update it, or `null` where there is nothing to install: a carried copy. */
+  /** null where there is nothing for a person to install. */
   readonly help: { readonly label: string; readonly url: string } | null
-  /**
-   * The command that updates this copy, as the docs for the way it was installed give it, or `null`
-   * where BroBot cannot say how it was installed (given to the launch, a checkout's own, or found on
-   * `PATH`) or there is nothing to update (a carried copy, or none found).
-   */
+  /** null where the app has no update command for how it was installed. */
   readonly update: ProviderProgramUpdate | null
   /**
-   * The other copies installed on this computer, which a launch does not run, in the order they are
-   * looked for — so a person can see why updating one of them changed nothing here.
+   * Other runnable copies found, in search order, so a person can see why updating one changed
+   * nothing.
    */
   readonly others: readonly ProviderProgramCopy[]
-  /**
-   * The version it ran before it last changed while this app ran, or `null` — so an update a person
-   * made is seen to land, until the next one.
-   */
+  /** The version before the last change seen while this app ran, or null. */
   readonly updatedFrom: string | null
 }
 
