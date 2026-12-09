@@ -55,6 +55,8 @@ it('opens New conversation after saving the key before typing the existing draft
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
   const document = {
     querySelector(selector) {
+      // The launch check has opened Providers by the time the rehearsal looks.
+      if (selector === '[data-cy="providers-screen"]') return {}
       const isNew = selector === '[data-cy="new-conversation"]'
       if (!isNew) {
         assert.equal(selector, '[data-cy="prompt-input"]')
