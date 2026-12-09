@@ -89,10 +89,9 @@ export interface WorkspaceReading {
 }
 
 /**
- * 🔴 **The populations only a PERSON can settle** (567; the third D-017 · R19, the fourth F097) —
+ * 🔴 **The populations only a PERSON can settle** (567; the third D-017 · R19) —
  * the two of `persons-queue.ts`' `PersonsQueueKind` as VALUES, so the main side can key a record by
- * them, and the two *Waiting on you* draws beside that queue: the instruction asks, and the work
- * whose agent answered a person.
+ * them, and what *Waiting on you* draws beside that queue: the instruction asks.
  *
  * ## ⛔ Spelled here rather than imported, and the test is what makes that safe
  *
@@ -100,8 +99,8 @@ export interface WorkspaceReading {
  * one vocabulary is two chances to disagree, so `two-counts-and-one-moment.test.ts` §2 pins them
  * against each other **by type** — a `satisfies` in both directions — which is
  * `a-value-import-from-shared-costs-the-renderer-135kb`'s own prescription: *"spell it in each place
- * and pin the spellings against each other in a test."* ⚑ **`an-instruction-ask` and `a-reply` are
- * the two members that are not queue kinds**, so they are the two that pin must leave out.
+ * and pin the spellings against each other in a test."* ⚑ **`an-instruction-ask` is not a queue
+ * kind**, so that pin must leave it out.
  *
  * ## ⚠️ The queue's two
  *
@@ -117,18 +116,6 @@ export interface WorkspaceReading {
  * beside the queue and the rail's badge counts them, so a count without them would be smaller than
  * the destination it summarises — `460` F1's shape again. ⚠️ **A LIST and not a walk**: that read
  * says nothing about which ledgers it opened — see {@link countedTogether}.
- *
- * ## ⚑ F097 — the fourth: work whose agent answered a person
- *
- * ⛔ **A piece a conversation gave, whose holder's latest turn a person's own words opened and that
- * ended with it open, waits on that person** (`piecesWaitingOnWhoWrote`): its giver is told nothing,
- * and the next move is the person's words. ⚑ *Waiting on you* draws it beside the queue and the
- * rail's badge counts it — `460` F1's shape a third time. ⚠️ **Inside, where stalled work is
- * outside, because the stall's grounds below do not hold of it**: its answer is the person's own
- * words, in the conversation they wrote to, and it leaves the count when the piece itself moves —
- * above all by those words, otherwise by its giver or its holder moving it on (a follow-up, a
- * take-back, a reply), the way an agent withdrawing its question takes that one off. ⛔ **Never
- * because somebody else was told about it**: no notice carries it anywhere.
  *
  * ## ⛔ The two that are deliberately OUTSIDE it
  *
@@ -151,7 +138,6 @@ export type WhatNeedsAPerson =
   | 'a-question'
   | 'a-decision'
   | 'an-instruction-ask'
-  | 'a-reply'
   // An agent's request to register an MCP server: nothing is registered until a person approves.
   | 'a-server-request'
 

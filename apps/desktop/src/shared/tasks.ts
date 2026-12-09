@@ -3,7 +3,6 @@ import type { ActedBy } from './who-did-it'
 import type { PersistedEventInfo, TranscriptEvent } from './conversation-events'
 import type {
   PieceRow,
-  PieceWaitingOnWhoWrote,
   StoppedOnALimit,
   StoppedOnALogin,
   TaskStallCause,
@@ -36,9 +35,6 @@ import {
   withoutTheWait,
 } from './piece-waiting-on-purpose'
 export { theStateAsRead } from './piece-waiting-on-purpose'
-
-export const waitsOnWhoWrote = (row: PieceRow): row is PieceWaitingOnWhoWrote =>
-  row.state === 'waiting-on-the-person-who-wrote'
 
 /**
  * Event types about one piece. Keep in step with the events_work_idx partial index in
@@ -1251,12 +1247,6 @@ export function derivePieces(
     const held = open.get(piece)
     if (held?.row.state !== 'stalled' || held.row.stalledAt !== cutAt) continue
     rows[held.index] = { ...held.row, aTurnMayGoBackToIt: true }
-  }
-
-  for (const [piece, { at }] of waitsOnWhoWroteSince) {
-    const held = open.get(piece)
-    if (held?.row.state !== 'waiting-on-the-person-who-wrote') continue
-    rows[held.index] = { ...held.row, answeredAPersonAt: at }
   }
 
   // A piece its status line marks as waiting reads so ({@link theStateAsRead}), but only over the

@@ -141,7 +141,7 @@ describe('stable identities in the published person queue', () => {
     expect(new Map([row, renamed, other].map((one) => [key(one), one])).size).toBe(2)
   })
 
-  it('holds stalled, stopped, waiting and incident rows by piece rather than their captions', () => {
+  it('holds stalled, stopped and incident rows by piece rather than their captions', () => {
     assertPieceIdentity(PERSONS_ROW_KEY.stalled, {
       ...piece,
       ...owner,
@@ -151,11 +151,6 @@ describe('stable identities in the published person queue', () => {
       stalledAt: 1_000,
     })
     assertPieceIdentity(PERSONS_ROW_KEY.stopped, { ...piece, ...holder, ...giver, at: 1_000 })
-    assertPieceIdentity(PERSONS_ROW_KEY.waitingOnWhoWrote, {
-      ...piece,
-      ...owner,
-      answeredAt: 1_000,
-    })
     assertPieceIdentity(PERSONS_ROW_KEY.incidents, {
       ...piece,
       ...holder,

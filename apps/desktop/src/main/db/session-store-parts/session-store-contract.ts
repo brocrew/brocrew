@@ -36,7 +36,6 @@ import type {
 } from '../../../shared/human-answer-contracts'
 import type {
   PieceRow,
-  PieceWaitingOnWhoWrote,
   StatusLine,
   WorkGivenEvent,
   WorkGivenOut,
@@ -454,10 +453,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     noOpenPieces?: (owner: string) => boolean,
     work?: WindowOpenWork,
   ): LedgerWalk<PieceRow>
-  piecesWaitingOnWhoWrote(
-    unread?: RowsUnread,
-    work?: WindowOpenWork,
-  ): LedgerWalk<PieceWaitingOnWhoWrote>
   providerLimitsSeen(
     now: number,
     signInChangedAt?: ReadonlyMap<Provider, number>,

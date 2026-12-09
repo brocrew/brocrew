@@ -10,7 +10,6 @@ import type {
 import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
 import type { StalledWork } from '../../../shared/stalled-work'
 import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
-import type { WaitingOnWhoWrote } from '../../../shared/waiting-on-who-wrote'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { AnswerAck, UserInputResponse } from '../../../shared/runtime-ipc'
 import type { ProviderLimitSeen } from '../../../shared/provider-limit'
@@ -29,7 +28,6 @@ import type {
   StalledWorkView,
   StoppedWorkRow,
   StoppedWorkView,
-  WaitingOnWhoWroteView,
 } from './persons-queue-beside'
 import type { CornerHead } from './persons-queue-corner'
 
@@ -151,8 +149,6 @@ export interface PersonsQueue {
   readonly mayBeShort: ComputedRef<boolean>
   /** The asks against an identity's rules, or `null` while nobody has looked. */
   readonly asks: ComputedRef<InstructionAsksView | null>
-  /** Work waiting on the person's reply, or `null` while nobody has looked. */
-  readonly waitingOnWhoWrote: ComputedRef<WaitingOnWhoWroteView | null>
   /** The agents' requests to register an MCP server, or `null` while nobody has looked. */
   readonly serverRequests: ComputedRef<McpServerRequestsView | null>
   readonly corner: ComputedRef<CornerHead | null>
@@ -266,11 +262,6 @@ export interface PersonsQueue {
       readonly walked: readonly InstructionAskWaiting[] | null
       readonly lastLookAnswered: boolean
       readonly nameOf: (slug: string) => string
-    },
-    /** Work waiting on the person's reply; absent means nobody has looked. */
-    waitingOnWhoWrote?: {
-      readonly walked: LedgerWalk<WaitingOnWhoWrote> | null
-      readonly lastLookAnswered: boolean
     },
     /** The agents' requests to register an MCP server, in the same call; absent is nobody has looked. */
     serverRequests?: {

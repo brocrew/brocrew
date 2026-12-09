@@ -40,7 +40,7 @@ function assertQueue(answer: PersonsQueueAnswer, questions: string[], workLabel:
   expect(answer.mcpServerRequests!.rows.map((one) => one.requested.requestId)).toEqual([
     'semantic-server',
   ])
-  for (const part of ['stalled', 'stopped', 'waitingOnWhoWrote', 'incidents'] as const)
+  for (const part of ['stalled', 'stopped', 'incidents'] as const)
     expect(answer[part]!.rows, part).toEqual([])
 }
 

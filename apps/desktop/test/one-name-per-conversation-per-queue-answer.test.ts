@@ -3,8 +3,7 @@ import { aGiverAndHelper, type AServiceWorld } from './helpers/a-service-world'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 
 /**
- * Card 91 · the stalled, stopped and waiting-on-who-wrote rows name each conversation once per
- * answer, and a rename shows in the next answer.
+ * Card 91 · the stalled and stopped rows name each conversation once per answer, and a rename shows in the next answer.
  */
 describe('each queue answer names a conversation once', () => {
   let world: AServiceWorld
@@ -14,7 +13,6 @@ describe('each queue answer names a conversation once', () => {
     return [
       fresh.stalledWorkForAPersonComposed!.call(host).rows,
       fresh.stoppedWorkForAPersonComposed!.call(host).rows,
-      fresh.waitingOnWhoWroteForAPersonComposed!.call(host).rows,
     ]
   }
 
@@ -32,18 +30,10 @@ describe('each queue answer names a conversation once', () => {
       stalledBy: null,
       stalledAt: 1,
     }))
-    const waiting = ['p1', 'p2'].map((piece) => ({
-      piece,
-      label: piece,
-      title: null,
-      owner: 'worker',
-      answeredAPersonAt: 1,
-    }))
     vi.spyOn(world.store, 'stalledWorkNobodyWasToldAbout').mockReturnValue(walk(stalled) as never)
     vi.spyOn(world.store, 'stalledWorkItsGiverWasToldAbout').mockReturnValue(walk(stalled) as never)
     vi.spyOn(world.store, 'lastAskToStop').mockReturnValue({ by: 'a-person', at: 1 } as never)
     vi.spyOn(world.store, 'whenAPersonLastWrote').mockReturnValue(null)
-    vi.spyOn(world.store, 'piecesWaitingOnWhoWrote').mockReturnValue(walk(waiting) as never)
     const stopped = host as unknown as { itsHolderIsStopped: () => boolean }
     vi.spyOn(stopped, 'itsHolderIsStopped').mockReturnValue(true)
   })
@@ -54,7 +44,7 @@ describe('each queue answer names a conversation once', () => {
 
   it('names each conversation once in each answer', () => {
     const named = vi.spyOn(host, 'whatToCallTheConversation').mockImplementation((id) => `N-${id}`)
-    const [stalled, stopped, waiting] = composed()
+    const [stalled, stopped] = composed()
     expect(stalled!.map((row) => [row.ownerName, row.giverName])).toEqual([
       ['N-worker', 'N-boss'],
       ['N-worker', 'N-boss'],
@@ -63,24 +53,16 @@ describe('each queue answer names a conversation once', () => {
       ['N-worker', 'N-boss'],
       ['N-worker', 'N-boss'],
     ])
-    expect(waiting!.map((row) => row.ownerName)).toEqual(['N-worker', 'N-worker'])
-    // Two for the stalled answer, two for the stopped one, one for the waiting one.
-    expect(named.mock.calls.map(([id]) => id)).toEqual([
-      'worker',
-      'boss',
-      'worker',
-      'boss',
-      'worker',
-    ])
+    // Two for the stalled answer, two for the stopped one.
+    expect(named.mock.calls.map(([id]) => id)).toEqual(['worker', 'boss', 'worker', 'boss'])
   })
 
   it('a rename shows in the next answer', () => {
     const name = vi.spyOn(host, 'whatToCallTheConversation').mockReturnValue('Ana')
     composed()
     name.mockReturnValue('Bea')
-    const [stalled, stopped, waiting] = composed()
+    const [stalled, stopped] = composed()
     expect(stalled![0]!.ownerName).toBe('Bea')
     expect(stopped![0]!.holderName).toBe('Bea')
-    expect(waiting![0]!.ownerName).toBe('Bea')
   })
 })

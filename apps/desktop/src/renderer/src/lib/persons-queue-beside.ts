@@ -5,7 +5,6 @@ import { clockTime } from '../../../shared/clock'
 import { stalledWorkKey, stalledWorkSaid } from '../../../shared/stalled-work'
 import { unreadSays } from './rows-unread'
 import type { StalledWork } from '../../../shared/stalled-work'
-import { waitingOnWhoWroteKey, type WaitingOnWhoWrote } from '../../../shared/waiting-on-who-wrote'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import { providerConditions } from '../../../shared/provider-limit'
 import type { ProviderCondition, ProviderLimitSeen } from '../../../shared/provider-limit'
@@ -189,75 +188,6 @@ export function instructionAsksView(
     })),
     partial: instructionAsksForAPerson === null,
     stale: !lastLookAnswered,
-  }
-}
-
-/** One piece whose agent answered a person, as Waiting on you and the overlay corner draw it. */
-export interface WaitingOnWhoWroteRow {
-  readonly key: string
-  /**
-   * ⛔ **The conversation HOLDING the work, which is where the button goes** — the one the person
-   * wrote to, and the one their next words go to.
-   */
-  readonly sessionId: string
-  /** What the agent holding it is called — named main-side (`WaitingOnWhoWrote.ownerName`). */
-  readonly agent: string
-  /** The piece's label, the one a person says out loud. */
-  readonly label: string
-  /** ⚑ **The piece's title, whole**, so a person can tell two rows apart without opening either. */
-  readonly what: string
-  readonly since: string
-  /** When its turn answered the person, epoch ms. Waiting on you orders by it. */
-  readonly at: number
-  /** Whether this window already runs the holder's conversation. */
-  readonly held: boolean
-  readonly action: string
-}
-
-/**
- * Work whose agent answered a person, beside the queue's rows, not as a PersonsQueueKind. The
- * person owes the next words, so it is counted with the rows (cornerHead). The button only
- * opens the conversation.
- */
-export interface WaitingOnWhoWroteView {
-  readonly rows: readonly WaitingOnWhoWroteRow[]
-  /**
-   * 🔴 **The most recent look for this work did not answer, so the list may be short** —
-   * {@link StalledWorkView.unread}'s fact, for this list.
-   */
-  readonly unread: boolean
-  /**
-   * 🔴 **The walk answered, and could not read some of its rows** — {@link StalledWorkView.short}'s
-   * sentence, for this list; `null` when there is nothing to say. ⚑ Absent where nothing looked.
-   */
-  readonly short?: string | null
-}
-
-/**
- * `null` until a look has landed. A failed look before any landed gives an empty list, so it
- * does not read as an all-clear.
- */
-export function waitingOnWhoWroteView(
-  walked: LedgerWalk<WaitingOnWhoWrote> | null,
-  lastLookAnswered: boolean,
-  now: number,
-  held: ReadonlySet<string>,
-): WaitingOnWhoWroteView | null {
-  if (walked === null) return lastLookAnswered ? null : { rows: [], unread: true }
-  return {
-    unread: !lastLookAnswered,
-    short: unreadSays(walked.rowsUnread, walked.ledgersSkipped),
-    rows: walked.rows.map((one) => ({
-      key: waitingOnWhoWroteKey(one),
-      sessionId: one.owner,
-      agent: one.ownerName,
-      label: one.label,
-      what: one.title,
-      since: agoWords(one.answeredAt, now),
-      at: one.answeredAt,
-      held: held.has(one.owner),
-      action: OPEN_THE_CONVERSATION,
-    })),
   }
 }
 

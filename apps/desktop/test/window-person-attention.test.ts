@@ -87,18 +87,12 @@ it('actual person requests determine attention in direct and window snapshot rea
       const card = reading.agentCard('beta', THE_APP_ITSELF, null)
       expect(card).not.toBeNull()
       return {
-        replies: reading.waitingOnWhoWroteForAPerson().rows,
         count: reading.readWorkspace().needsYou,
         needsYou: card!.state.is === 'needs-you',
       }
     }
-    const expected = { replies: [], count: { counted: 'in-full', count: 0 }, needsYou: false }
+    const expected = { count: { counted: 'in-full', count: 0 }, needsYou: false }
     const directAttention = attention(direct)
-    const snapshot = engine.read({ kind: 'routes' })
-    if (snapshot.kind !== 'routes') throw new Error('wrong result')
-    expect(
-      snapshot.work?.owners.find((one) => one.id === 'beta')?.waitsOnWhoWrote.value,
-    ).toHaveLength(1)
     const windowAttention = await host.readForWindow(() => attention(host))
     expect({ direct: directAttention, window: windowAttention }).toEqual({
       direct: expected,

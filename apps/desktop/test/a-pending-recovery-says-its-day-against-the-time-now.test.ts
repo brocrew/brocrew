@@ -78,7 +78,6 @@ function aScreen(somethingElseWaits: boolean) {
       undefined,
       undefined,
       undefined,
-      undefined,
       { incidents: [RECOVERY], lastLookAnswered: true },
     )
   const says = (): string | undefined => persons.workWaits.value.recoveries.rows[0]?.says

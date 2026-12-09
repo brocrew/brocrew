@@ -236,9 +236,6 @@ export class WorkspaceReads {
    * rail's badge needs the number and none of that, and this read runs beside a queue that is
    * already paying for it. ⚑ **D-017 · R19 — the third is `instructionAsksWaiting`**, which
    * {@link instructionAsksForAPerson} hands over unmapped, so there is no cheaper read of it to take.
-   * ⚑ **F097 — the fourth is `piecesWaitingOnWhoWrote`**, the walk
-   * {@link waitingOnWhoWroteForAPerson} names each row's holder over: the badge needs the number and
-   * none of the names.
    *
    * ## 🔴 What it does NOT read, and each absence is argued
    *
@@ -288,8 +285,6 @@ export class WorkspaceReads {
       'an-instruction-ask': this.host.instructionAsksNow(),
       // The agents' requests to register an MCP server, the read *Waiting on you* draws.
       'a-server-request': this.host.mcpServerRequestsNow(),
-      // Keep the legacy reply-list contract aligned with the page; answered turns add no asks.
-      'a-reply': this.shown(waiting.waitingOnWhoWrote, (row) => row.owner),
     }
     return {
       needsYou: countedTogether(Object.values(needsAPerson)),

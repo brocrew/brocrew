@@ -124,8 +124,7 @@ export const NOTHING_IT_WAITS_ON: WhatAConversationIsWaitingOn = {
  * a row whose giver is a person; a turn a person's words opened ending), so {@link derivePieces}
  * writes them and this composition does not. ⚠️ **It reads over them all the same**: an answer
  * owed, a card a person owes or an open child of the piece is the more specific wait, and is said
- * instead — and F097's moment is then read by nobody ({@link PieceRow.answeredAPersonAt}); with
- * none, the folded wait stands.
+ * instead; with none, the folded wait stands.
  *
  * ## ⛔ Every OPEN state, and no exception for any of them
  *

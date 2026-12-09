@@ -181,7 +181,6 @@ function supply(
     stalled === undefined ? undefined : { walked: stalled, lastLookAnswered: true },
     undefined,
     undefined,
-    undefined,
     stopped === undefined ? undefined : { walked: stopped, lastLookAnswered: true },
     {
       incidents: waits.incidents ?? null,
@@ -607,9 +606,6 @@ describe('picking work back up', () => {
       expect(m.all('waiting-list-short'), pill).toHaveLength(1)
       expect(visible(m.q('waiting-list-short')), pill).toBe(true)
     }
-    m.q('waiting-pill-reply').click()
-    await settle()
-    expect(m.all('waiting-list-short')).toHaveLength(0)
   })
 
   it('a piece a person gave offers Look only, and says so', async () => {
