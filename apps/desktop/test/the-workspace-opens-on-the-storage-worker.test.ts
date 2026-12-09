@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { openDatabase, openReadOnlyDatabase, type AppDatabase } from '../src/main/db/connection'
 import { counted, NewerDatabaseError, UnreadableDatabaseError } from '../src/main/db/newer-database'
 import { OPEN_IN_0_2_18_FIRST } from '../src/main/database/sqlite/workspace/side-file-import'
 import {
@@ -77,6 +78,30 @@ const recorded = (db: AppDatabase): number | null => {
   const record = migrationsRecordedIn(db)
   return record.kind === 'recorded' ? record.migrations.length : null
 }
+const routingIndexes = (db: AppDatabase): number =>
+  (
+    db
+      .prepare(
+        "SELECT count(*) AS n FROM sqlite_master WHERE name IN ('events_request_parent_idx', 'events_request_routed_to_idx')",
+      )
+      .get() as { n: number }
+  ).n
+/** A stand-in for the opening worker, driven message by message. */
+const aStandInOpening = () => {
+  const worker = new EventEmitter()
+  const runner = workspaceOpening(() => worker as unknown as Worker)
+  return { worker, runner }
+}
+/** Whether `promise` has settled after the given wait. */
+const settledWithin = async (promise: Promise<unknown>, ms: number): Promise<boolean> => {
+  let settled = false
+  void promise.then(
+    () => (settled = true),
+    () => (settled = true),
+  )
+  await new Promise((resolve) => setTimeout(resolve, ms))
+  return settled
+}
 
 it('a new workspace is migrated on the worker; main opens it ready', async () => {
   const folder = aFolder()
@@ -89,6 +114,54 @@ it('a new workspace is migrated on the worker; main opens it ready', async () =>
   const db = openDatabase(join(folder, 'brobot2.sqlite'), { fileMustExist: true })
   open.push(db)
   expect(recorded(db)).toBe(build.length)
+  // Main's first write comes after the open, so it never meets the index build's write lock.
+  expect(routingIndexes(db)).toBe(2)
+})
+
+it('the migrations end before the routing indexes build, so the start can say it is updating', () => {
+  const folder = aFolder()
+  let builtWhenMigrated: number | null = null
+  const db = openWorkspaceDatabase({
+    ...request(folder),
+    migrate: (apply) => {
+      apply()
+      const reader = openReadOnlyDatabase(join(folder, 'brobot2.sqlite'), 1000)
+      builtWhenMigrated = routingIndexes(reader)
+      reader.close()
+    },
+  })
+  open.push(db)
+  expect(builtWhenMigrated).toBe(0)
+  expect(routingIndexes(db)).toBe(2)
+})
+
+it('the open is answered only once the worker has exited, after the migrations end', async () => {
+  const { worker, runner } = aStandInOpening()
+  const { said, migration } = steps()
+  const opened = runner.open(request(aFolder()), migration)
+  worker.emit('message', { migrating: true })
+  worker.emit('message', { migrated: true })
+  expect(said).toEqual(['begun', 'ended'])
+  expect(await settledWithin(opened, 50)).toBe(false)
+  worker.emit('message', { ok: true, value: null })
+  worker.emit('exit', 0)
+  await expect(opened).resolves.toBeUndefined()
+})
+
+it('a quit waits for the migrations, but not for the index build after them', async () => {
+  const migrating = aStandInOpening()
+  void migrating.runner.open(request(aFolder()), steps().migration).catch(() => undefined)
+  migrating.worker.emit('message', { migrating: true })
+  const waiting = migrating.runner.stop()
+  expect(await settledWithin(waiting, 50)).toBe(false)
+  migrating.worker.emit('exit', 0)
+  await expect(waiting).resolves.toBeUndefined()
+
+  const building = aStandInOpening()
+  void building.runner.open(request(aFolder()), steps().migration).catch(() => undefined)
+  building.worker.emit('message', { migrating: true })
+  building.worker.emit('message', { migrated: true })
+  expect(await settledWithin(building.runner.stop(), 50)).toBe(true)
 })
 
 it('an index the worker could not create is said on main, and the workspace still opens', async () => {

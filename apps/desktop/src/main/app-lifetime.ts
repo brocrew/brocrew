@@ -64,7 +64,7 @@ const IMPATIENT_EXIT_MS = 20_000
  * of ours has finished by then, so only Chromium's caches are at stake. A quit to process gone
  * measured about half a second.
  */
-const ELECTRON_EXIT_GRACE_MS = 2_000
+export const ELECTRON_EXIT_GRACE_MS = 2_000
 
 /** A shutdown slower than this is logged as a warning. */
 const SLOW_TEARDOWN_MS = 3_000

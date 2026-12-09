@@ -75,7 +75,7 @@ import type { NativeImage, OpenDialogOptions, WebContents } from 'electron'
 import { appInfoSchema, type AppInfo } from '@brobot2/shared'
 import { APP_CLOSING_CHANNEL, RUNTIME_CHANGED_CHANNEL } from '../shared/runtime-ipc'
 import { buildBranches, buildIdentity, shownVersion } from './build-identity'
-import { createAppLifetime } from './app-lifetime'
+import { createAppLifetime, ELECTRON_EXIT_GRACE_MS } from './app-lifetime'
 import { armLastResortExit } from './last-resort-exit'
 import { runAsSoleInstance } from './single-instance'
 import {
@@ -384,9 +384,14 @@ async function theLastDraftSaves(): Promise<void> {
   if (outcome === 'failed') throw new Error('the last unsent drafts could not be written to disk')
 }
 
+/** Set while the storage worker builds the routing indexes after the migrations. */
+let theIndexesAreBuilding = false
+
 /**
  * Open, refuse a newer database, migrate and import the side files on the storage worker, so the
- * window's main thread does none of it; main then opens the database that is ready.
+ * window's main thread does none of it; main then opens the database that is ready. While the
+ * indexes build after the migrations, the recovery window says the data is updating, and nothing
+ * on main writes: the build holds SQLite's write lock.
  */
 async function openTheDatabaseOffMain(): Promise<void> {
   const existing = workspaceStartup(app)
@@ -406,14 +411,44 @@ async function openTheDatabaseOffMain(): Promise<void> {
         begun: () => {
           migration.finish = pluginStartupTrace.begin('database-migration', 'startup')
         },
-        ended: () => migration.finish?.(),
+        ended: () => {
+          migration.finish?.()
+          theIndexesAreBuilding = true
+          checkingTheData = true
+          sayWorkingIfItTakesLong('update')
+        },
       },
     )
   } catch (error) {
     if (error instanceof MigrationFailed) migration.finish?.(error)
     if (error instanceof WorkspaceUnavailable) existing?.assertDatabase()
     throw error
+  } finally {
+    theIndexesAreBuilding = false
+    checkingTheData = false
+    if (workingTimer !== null) clearTimeout(workingTimer)
+    workingTimer = null
+    workingOnNow = null
   }
+}
+
+function armTheLastResort(withinMs: number): void {
+  armLastResortExit(
+    {
+      spawn,
+      now: () => Date.now(),
+      execPath: process.execPath,
+      pid: process.pid,
+      env: process.env,
+    },
+    withinMs,
+  )
+}
+
+/** Exiting joins the storage worker, so one still building the indexes would hold the exit. */
+function exitDuringTheStart(code: number): void {
+  if (theIndexesAreBuilding) armTheLastResort(ELECTRON_EXIT_GRACE_MS)
+  app.exit(code)
 }
 
 function initDatabase(): AppDatabase {
@@ -1217,7 +1252,7 @@ async function letGoOfOldCopies(): Promise<void> {
 function endTheProcess(code: number): void {
   if (host === null && db === null) {
     void stopRecoveryWork()
-      .then(() => app.exit(code))
+      .then(() => exitDuringTheStart(code))
       .catch((error: unknown) => {
         sayAtOnce(`BroCrew could not finish its recovery work before closing: ${inspect(error)}`)
       })
@@ -1477,7 +1512,7 @@ function start(ownership: HostGateVerdict): void {
         }
       })
       await openTheDatabaseOffMain()
-      if (memoryJournal.closing) return
+      if (memoryJournal.closing || closedWhileCheckingSaid) return
       const database = initDatabase()
       const drafts = createSqliteDraftStorage(database)
       host = await createRuntimeHost(database, drafts)
@@ -1736,23 +1771,13 @@ const lifetime = createAppLifetime({
   quit: () => app.quit(),
   quitAfterShutdown: () => {
     if (!theDataOpened || startFailed) {
-      app.exit(1)
+      exitDuringTheStart(1)
       return
     }
     if (!updates?.finishQuit()) app.quit()
   },
   exit: (code) => app.exit(code),
-  armLastResort: (withinMs) =>
-    armLastResortExit(
-      {
-        spawn,
-        now: () => Date.now(),
-        execPath: process.execPath,
-        pid: process.pid,
-        env: process.env,
-      },
-      withinMs,
-    ),
+  armLastResort: armTheLastResort,
   log: (message, error) => {
     sayAtOnce(error === undefined ? message : `${message} ${inspect(error)}`)
   },
