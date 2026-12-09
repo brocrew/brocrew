@@ -78,11 +78,6 @@ export function memoryObservation(value: unknown): MemoryObservation | null {
 /** The same connection owns intent allocation, removal protection and the one observation. */
 export function createMemoryRecoveryStore(db: AppDatabase, now: () => number = Date.now) {
   const hasPending = (identity: string): boolean => {
-    // Old upgrade fixtures may remove an identity before the recovery columns exist.
-    const columns = db.prepare('PRAGMA table_info(identity_memory_amendment)').all() as {
-      name: string
-    }[]
-    if (!columns.some((one) => one.name === 'outcome')) return false
     return (
       db
         .prepare(
