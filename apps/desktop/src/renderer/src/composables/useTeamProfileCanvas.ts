@@ -1,8 +1,7 @@
 import { onMounted, onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { GraphView, GraphControls, Point } from '../lib/team-profile-graph'
 import { GraphBins, labelBudget, matchesAgent, graphWords } from '../lib/team-profile-graph'
-import type { LayoutCommand } from '../lib/team-profile-layout'
-import { parseLayoutReply } from '../lib/team-profile-layout-replies'
+import type { LayoutCommand, LayoutReply } from '../lib/team-profile-layout'
 import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 
 export function useTeamProfileCanvas(options: {
@@ -456,37 +455,19 @@ export function useTeamProfileCanvas(options: {
         stop()
         terminate()
       }
-      worker.onmessage = (event: MessageEvent<unknown>) => {
-        const value = parseLayoutReply(event.data)
-        if (value === null) {
-          failed.value = true
-          stop()
-          terminate()
-          return
-        }
+      worker.onmessage = (event: MessageEvent<LayoutReply>) => {
+        const value = event.data
         if (value.generation !== generation) return
         if (value.type === 'positions') {
-          if (
-            !(value.positions instanceof Float64Array) ||
-            value.positions.length !== points.length * 2 ||
-            value.positions.some((n) => !Number.isFinite(n) || Math.abs(n) > 1e8)
-          ) {
-            failed.value = true
-            terminate()
-            return
-          }
           if (paused.value || !options.active() || document.hidden) {
             post({ type: 'ack', generation })
             return
           }
           pending = value.positions
           requestDraw()
-        } else if (value.type === 'paused') {
+        } else {
           paused.value = true
           requestDraw()
-        } else {
-          failed.value = true
-          terminate()
         }
       }
       post({

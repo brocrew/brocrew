@@ -2,7 +2,6 @@ import { inject, onScopeDispose, provide, shallowRef, watch, type InjectionKey }
 import {
   TEAM_PROFILE_GRAPH_BOUNDS as B,
   graphUnavailable,
-  teamProfileGraphResult,
   type GraphNode,
   type GraphEdge,
   type GraphUnavailable,
@@ -11,6 +10,7 @@ import {
 } from '../../../shared/team-profile-graph'
 
 type GraphHeader = Extract<TeamProfileGraphResult, { type: 'snapshot' }>
+type GraphPage = Extract<TeamProfileGraphResult, { type: 'nodes' | 'edges' }>
 export type GraphReading = {
   header: GraphHeader
   nodes: readonly GraphNode[]
@@ -26,7 +26,7 @@ export function useTeamProfileGraph(): TeamProfileGraphController | undefined {
 export type TeamProfileGraphController = ReturnType<typeof createTeamProfileGraph>
 
 export function createTeamProfileGraph(options: {
-  read: (request: TeamProfileGraphRequest) => Promise<unknown>
+  read: (request: TeamProfileGraphRequest) => Promise<TeamProfileGraphResult>
   workspace: () => string | null
 }) {
   const reading = shallowRef<GraphReading | null>(null)
@@ -42,7 +42,6 @@ export function createTeamProfileGraph(options: {
   let expiry: ReturnType<typeof setTimeout> | undefined
   let cooldown: ReturnType<typeof setTimeout> | undefined
   let releases: Promise<unknown> = Promise.resolve()
-  const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length
   const release = (): void => {
     releases = releases.then(() => options.read({ operation: 'release' })).catch(() => undefined)
   }
@@ -72,99 +71,43 @@ export function createTeamProfileGraph(options: {
       current()
       const read = async (request: TeamProfileGraphRequest): Promise<TeamProfileGraphResult> => {
         current()
-        const raw = await options.read(request)
+        const result = await options.read(request)
         current()
-        if (bytes(raw) > B.replyBytes) throw graphUnavailable('metadata')
-        const parsed = teamProfileGraphResult.safeParse(raw)
-        if (!parsed.success) throw graphUnavailable('metadata')
-        if (parsed.data.type === 'unavailable') throw parsed.data
-        return parsed.data
+        if (result.type === 'unavailable') throw result
+        return result
       }
-      const header = await read({ operation: 'snapshot' })
+      const header = (await read({ operation: 'snapshot' })) as GraphHeader
       const completedAt = performance.now()
-      // The cutoff precedes the build; the worker's expiry starts at completion.
-      if (
-        header.type !== 'snapshot' ||
-        header.expiresAt < header.readAt ||
-        header.todaySince > header.readAt ||
-        header.recentSince > header.readAt
-      )
-        throw graphUnavailable('metadata')
       const nodes: GraphNode[] = [],
         edges: GraphEdge[] = []
-      const ids = new Set<string>(),
-        pairs = new Set<string>()
       let isStale = header.stale
       for (const operation of ['nodes', 'edges'] as const) {
         let cursor: string | undefined
-        const cursors = new Set<string>()
         do {
-          const page = await read({
+          const page = (await read({
             operation,
             snapshot: header.snapshot,
             ...(cursor ? { cursor } : {}),
-          })
-          if (
-            page.type !== operation ||
-            page.snapshot !== header.snapshot ||
-            page.readAt !== header.readAt ||
-            page.expiresAt !== header.expiresAt
-          )
-            throw graphUnavailable('metadata', 'page')
+          })) as GraphPage
           isStale ||= page.stale
-          if (page.type === 'nodes') {
-            for (const node of page.nodes) {
-              if (ids.has(node.id) || node.createdAt > header.readAt)
-                throw graphUnavailable('metadata', 'page')
-              ids.add(node.id)
-              nodes.push(node)
-            }
-            if (nodes.length > header.nodeCount || (page.next !== null && page.nodes.length === 0))
-              throw graphUnavailable('metadata', 'page')
-          } else {
-            for (const edge of page.edges) {
-              const pair = JSON.stringify([edge.source, edge.target])
-              if (!ids.has(edge.source) || !ids.has(edge.target) || pairs.has(pair))
-                throw graphUnavailable('metadata', 'page')
-              pairs.add(pair)
-              edges.push(edge)
-            }
-            if (edges.length > header.edgeCount || (page.next !== null && page.edges.length === 0))
-              throw graphUnavailable('metadata', 'page')
-          }
+          if (page.type === 'nodes') nodes.push(...page.nodes)
+          else edges.push(...page.edges)
           cursor = page.next ?? undefined
-          if (cursor && cursors.has(cursor)) throw graphUnavailable('invalid-cursor', 'page')
-          if (cursor) cursors.add(cursor)
           // Yield between pages so an explicit cancel can discard staged data.
           await new Promise<void>((resolve) => setTimeout(resolve, 0))
           current()
         } while (cursor)
       }
-      if (nodes.length !== header.nodeCount || edges.length !== header.edgeCount)
-        throw graphUnavailable('metadata', 'page')
-      for (const node of nodes) {
-        Object.freeze(node.configured)
-        Object.freeze(node)
-      }
-      for (const edge of edges) Object.freeze(edge)
-      Object.freeze(header.coverage)
-      Object.freeze(header.metrics)
-      Object.freeze(header)
-      reading.value = Object.freeze({
-        header,
-        nodes: Object.freeze(nodes),
-        edges: Object.freeze(edges),
-      })
+      reading.value = { header, nodes, edges }
       stale.value = isStale || mutation !== revision + 1
       clearTimeout(expiry)
       expiry = setTimeout(markStale, Math.max(0, B.ttlMs - (performance.now() - completedAt)))
       release()
     } catch (failure) {
       if (serial !== generation) return
-      const parsed = teamProfileGraphResult.safeParse(failure)
       error.value =
-        parsed.success && parsed.data.type === 'unavailable'
-          ? parsed.data
+        (failure as Partial<GraphUnavailable> | null)?.type === 'unavailable'
+          ? (failure as GraphUnavailable)
           : graphUnavailable('worker')
       const delay = error.value.retryAfterMs ?? 0
       if (delay > 0) {

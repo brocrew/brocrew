@@ -10,7 +10,7 @@ import {
   provideTeamProfileGraph,
 } from '../../src/renderer/src/composables/useTeamProfileGraph'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
-import { layoutCommand } from '../../src/renderer/src/lib/team-profile-layout'
+import type { LayoutCommand } from '../../src/renderer/src/lib/team-profile-layout'
 import { GraphBins } from '../../src/renderer/src/lib/team-profile-graph'
 import { fictionalGraph, fictionalGraphWire } from '../fixtures/team-profile-graph-view'
 import { mount, unmountAll } from './harness'
@@ -138,8 +138,6 @@ it('runs the actual same-origin numeric worker, preserves pause through force co
   await vi.waitFor(() =>
     expect(responses.some((r) => (r as { type?: string }).type === 'positions')).toBe(true),
   )
-  for (const [command] of messages.mock.calls)
-    expect(layoutCommand.safeParse(command).success).toBe(true)
   // A fast layout can settle before the first observed frame.
   await nextTick()
   if (s.mounted.host.textContent?.includes('Layout paused')) {
@@ -153,10 +151,10 @@ it('runs the actual same-origin numeric worker, preserves pause through force co
   range.dispatchEvent(new Event('input', { bubbles: true }))
   await nextTick()
   const init = messages.mock.calls
-    .map(([c]) => layoutCommand.safeParse(c))
-    .filter((p) => p.success && p.data.type === 'init')
+    .map(([c]) => c as LayoutCommand)
+    .filter((c) => c.type === 'init')
     .at(-1)!
-  expect(init.success && init.data.type === 'init' && init.data.running).toBe(false)
+  expect(init.type === 'init' && init.running).toBe(false)
   expect(s.mounted.host.textContent).toContain('Layout paused')
   const beforeResume = messages.mock.calls.length
   s.button('Resume').click()
@@ -192,52 +190,35 @@ it('keeps refresh focus during staging and shows the earlier reading after an un
   expect(s.mounted.host.textContent).toContain('earlier reading is still shown')
   expect(s.mounted.host.querySelectorAll('[data-graph-agent]')).toHaveLength(50)
 })
-it.each(['null', 'discriminator', 'array', 'nan', 'length'] as const)(
-  'terminates a %s layout reply and keeps the entire list/card fallback',
-  async (fault) => {
-    let terminated = 0
-    class ControlledWorker {
-      onmessage: ((event: MessageEvent<unknown>) => void) | null = null
-      onerror: ((event: Event) => void) | null = null
-      postMessage(raw: unknown) {
-        const command = layoutCommand.parse(raw)
-        if (command.type !== 'init') return
-        const generation = command.generation
-        const value =
-          fault === 'null'
-            ? null
-            : fault === 'discriminator'
-              ? { type: 'wrong', generation }
-              : fault === 'array'
-                ? { type: 'positions', generation, positions: [1, 2] }
-                : {
-                    type: 'positions',
-                    generation,
-                    positions: fault === 'nan' ? new Float64Array([NaN, 0]) : new Float64Array(2),
-                  }
-        queueMicrotask(() => this.onmessage?.(new MessageEvent('message', { data: value })))
-      }
-      terminate() {
-        terminated++
-      }
+it('terminates a failed layout worker and keeps the entire list/card fallback', async () => {
+  let terminated = 0
+  class ControlledWorker {
+    onmessage: ((event: MessageEvent<unknown>) => void) | null = null
+    onerror: ((event: Event) => void) | null = null
+    postMessage(raw: unknown) {
+      if ((raw as LayoutCommand).type !== 'init') return
+      queueMicrotask(() => this.onerror?.(new Event('error')))
     }
-    vi.stubGlobal('Worker', ControlledWorker)
-    const s = setup(100)
-    await vi.waitFor(() => expect(s.mounted.host.textContent).toContain('Graph unavailable'))
-    expect(terminated).toBe(1)
-    expect(s.mounted.host.querySelectorAll('[data-graph-agent]')).toHaveLength(50)
-    s.mounted.host.querySelector<HTMLButtonElement>('[data-graph-agent]')!.click()
-    await nextTick()
-    expect(s.mounted.host.querySelector('aside')?.textContent).toContain('Agent 00001')
-  },
-)
+    terminate() {
+      terminated++
+    }
+  }
+  vi.stubGlobal('Worker', ControlledWorker)
+  const s = setup(100)
+  await vi.waitFor(() => expect(s.mounted.host.textContent).toContain('Graph unavailable'))
+  expect(terminated).toBe(1)
+  expect(s.mounted.host.querySelectorAll('[data-graph-agent]')).toHaveLength(50)
+  s.mounted.host.querySelector<HTMLButtonElement>('[data-graph-agent]')!.click()
+  await nextTick()
+  expect(s.mounted.host.querySelector('aside')?.textContent).toContain('Agent 00001')
+})
 it('ignores a well-formed stale frame and announces nonzero count changes politely', async () => {
   let terminated = 0
   class ControlledWorker {
     onmessage: ((event: MessageEvent<unknown>) => void) | null = null
     onerror: ((event: Event) => void) | null = null
     postMessage(raw: unknown) {
-      const command = layoutCommand.parse(raw)
+      const command = raw as LayoutCommand
       if (command.type === 'init')
         queueMicrotask(() =>
           this.onmessage?.(
@@ -302,7 +283,7 @@ it('latches reduced motion across all controls and preference changes until expl
   motion.dispatchEvent(new Event('change'))
   await nextTick()
   const inits = messages.mock.calls
-    .map(([command]) => layoutCommand.parse(command))
+    .map(([command]) => command as LayoutCommand)
     .filter((c) => c.type === 'init')
   expect(inits.length).toBeGreaterThan(1)
   expect(inits.every((c) => !c.running)).toBe(true)
