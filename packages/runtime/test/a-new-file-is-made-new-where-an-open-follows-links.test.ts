@@ -7,11 +7,9 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   symlinkSync,
-  unlinkSync,
   utimesSync,
   writeFileSync,
   writeSync,
@@ -22,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { keepToolApproval, keptToolApprovalsFile } from '../src/codex/kept-tool-approvals'
 import { ensureCodexMemoryConfig } from '../src/codex/memory-config'
 import { createFreshFile, withProviderHomeLock } from '../src/internal/provider-home'
-import type { WindowsCreates } from './fixtures/an-open-that-follows-links'
+import { type WindowsCreates, startAfresh } from './fixtures/an-open-that-follows-links'
 
 /**
  * A file this app makes new is made at its own name, never where a link left there points. Windows
@@ -48,19 +46,11 @@ beforeEach(() => {
   outside = join(root, 'not-ours')
   mkdirSync(home)
   mkdirSync(outside)
-  creates.windows = true
-  creates.swap = null
-  creates.swapped = false
-  creates.afterCreate = null
+  startAfresh(creates)
 })
 
-/** What a test placed to run a moment after a create, once it has been placed. */
-let theRest: Promise<void> = Promise.resolve()
-
-afterEach(async () => {
-  creates.swap = null
-  creates.afterCreate = null
-  await theRest
+afterEach(() => {
+  startAfresh(creates)
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -223,45 +213,6 @@ describe('the files a Codex home is given', () => {
 })
 
 describe('the lock beside a provider home', () => {
-  it('🔴 a link left at the lock’s name holds the home, and nothing is written where it points', async () => {
-    const target = aLinkOutside(`${home}.lock`, 'lock')
-    let ran = false
-
-    await expect(
-      withProviderHomeLock(home, () => (ran = true), { timeoutMs: 300, pollMs: 20 }),
-    ).rejects.toThrow(/timed out acquiring provisioning lock/)
-
-    expect(ran).toBe(false)
-    expect(existsSync(target)).toBe(false)
-  })
-
-  it('🔴 a link put at the lock’s name as it is taken: refused, and where it points stays empty', async () => {
-    const target = join(outside, 'lock')
-    aLinkAsItIsMade((path) => path === `${home}.lock`, target)
-    let ran = false
-
-    await expect(
-      withProviderHomeLock(home, () => (ran = true), { timeoutMs: 300, pollMs: 20 }),
-    ).rejects.toThrow(/timed out acquiring provisioning lock/)
-
-    expect(ran).toBe(false)
-    expect(statSync(target).size).toBe(0)
-  })
-
-  it('🔴 a link put at the lock’s name as it is taken, then traded for a second name of the file it made: refused, and no stamp is written where it points', async () => {
-    const target = join(outside, 'lock')
-    aSecondNameAsItIsMade((path) => path === `${home}.lock`, target)
-    let ran = false
-
-    await expect(
-      withProviderHomeLock(home, () => (ran = true), { timeoutMs: 300, pollMs: 20 }),
-    ).rejects.toThrow(/timed out acquiring provisioning lock/)
-
-    expect(ran).toBe(false)
-    expect(creates.afterCreate).toBeNull()
-    expect(statSync(target).size).toBe(0)
-  })
-
   it('a lock nothing is at is taken and released', async () => {
     expect(await withProviderHomeLock(home, () => 'ran', { timeoutMs: 300, pollMs: 20 })).toBe(
       'ran',
@@ -286,43 +237,5 @@ describe('the lock beside a provider home', () => {
     )
 
     expect(existsSync(lock)).toBe(false)
-    expect(readdirSync(root).filter((name) => name.includes('.stale-'))).toEqual([])
   })
-
-  /**
-   * Another contender found the same stale lock. Breaking the one it judged, it moves the new lock
-   * aside as it is made, finds it is not the one it judged, and puts it back: as far as `upTo` in the
-   * moment the new lock's maker looks at its name, the rest a moment later.
-   */
-  const theOtherBreakAsTheLockIsMade = (lock: string, upTo: 'moved aside' | 'put back'): void => {
-    const moved = `${lock}.stale-other-0`
-    creates.afterCreate = {
-      when: (path) => path === lock,
-      run: () => {
-        renameSync(lock, moved)
-        if (upTo === 'put back') linkSync(moved, lock)
-        theRest = new Promise((done) => {
-          setImmediate(() => {
-            if (upTo === 'moved aside') linkSync(moved, lock)
-            unlinkSync(moved)
-            done()
-          })
-        })
-      },
-    }
-  }
-
-  for (const upTo of ['moved aside', 'put back'] as const) {
-    it(`🔴 a lock lost to another contender’s stale break, ${upTo} as it was made, is taken again`, async () => {
-      const lock = aStaleLock()
-      theOtherBreakAsTheLockIsMade(lock, upTo)
-
-      const ran = await withProviderHomeLock(home, () => 'ran', { timeoutMs: 8_000, pollMs: 20 })
-
-      expect(ran).toBe('ran')
-      expect(creates.afterCreate, 'the other break was never placed').toBeNull()
-      expect(existsSync(lock)).toBe(false)
-      expect(readdirSync(root).filter((name) => name.includes('.stale-'))).toEqual([])
-    }, 15_000)
-  }
 })

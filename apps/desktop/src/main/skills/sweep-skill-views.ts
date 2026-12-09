@@ -15,10 +15,10 @@ import {
 } from 'node:fs'
 import { hostname } from 'node:os'
 import { readdir } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { setImmediate } from 'node:timers/promises'
-import { withProviderHomeLock, trustProviderHomeAncestry } from '@brobot2/runtime/provider-home'
+import { requireUnderManagedRoot, withProviderHomeLock } from '@brobot2/runtime/provider-home'
 
 const VIEW_NAME = /^brobot-skills-[a-f0-9]{64}-[A-Za-z0-9]{6}$/
 const OWNER = '.brobot-skills-owner.json'
@@ -101,125 +101,94 @@ interface Entry {
 }
 const same = (a: Stats, b: Stats) => a.dev === b.dev && a.ino === b.ino
 
-function* removeView(managedRoot: string, root: string, rootStat: Stats): Generator<void> {
+function* removeView(root: string, rootStat: Stats): Generator<void> {
   const entries: Entry[] = []
   if (!same(rootStat, lstatSync(root))) throw new Error('Old skill view was replaced.')
   const collect = function* (path: string, relative: string): Generator<void> {
-    const pin = trustProviderHomeAncestry(managedRoot, path, { includeLeaf: true })
+    const directory = lstatSync(path)
+    if (directory.dev !== rootStat.dev) throw new Error('Mounted skill directory.')
+    // Read one directory entry at a time: a large selected-skills folder must not become one
+    // unbounded synchronous readdir/collection step. At most the whitelisted depth stays open.
+    const directoryEntries = opendirSync(path, { bufferSize: 1 })
     try {
-      pin.verify()
-      const directory = lstatSync(path)
-      if (directory.dev !== rootStat.dev) throw new Error('Mounted skill directory.')
-      // Read one directory entry at a time: a large selected-skills folder must not become one
-      // unbounded synchronous readdir/collection step. At most the whitelisted depth stays open.
-      const directoryEntries = opendirSync(path, { bufferSize: 1 })
-      try {
-        yield
-        for (;;) {
-          pin.verify()
-          const entry = directoryEntries.readSync()
-          if (!entry) break
-          const child = join(path, entry.name)
-          const local = relative ? `${relative}/${entry.name}` : entry.name
-          const stat = lstatSync(child)
-          if (stat.isDirectory() && installedEntry(local, 'directory')) yield* collect(child, local)
-          else if (stat.isFile() && stat.nlink === 1 && installedEntry(local, 'file')) {
-            entries.push({ path: child, stat })
-            yield
-          } else throw new Error('Unexpected object in old skill view.')
-        }
-      } finally {
-        directoryEntries.closeSync()
+      yield
+      for (;;) {
+        const entry = directoryEntries.readSync()
+        if (!entry) break
+        const child = join(path, entry.name)
+        const local = relative ? `${relative}/${entry.name}` : entry.name
+        const stat = lstatSync(child)
+        if (stat.isDirectory() && installedEntry(local, 'directory')) yield* collect(child, local)
+        else if (stat.isFile() && stat.nlink === 1 && installedEntry(local, 'file')) {
+          entries.push({ path: child, stat })
+          yield
+        } else throw new Error('Unexpected object in old skill view.')
       }
-      pin.verify()
-      entries.push({ path, stat: directory }) // children before their parent
     } finally {
-      pin.release()
+      directoryEntries.closeSync()
     }
+    entries.push({ path, stat: directory }) // children before their parent
   }
   yield* collect(root, '')
-  // No recursive rm: each parent is pinned and rechecked, and every removal addresses the exact
-  // snapshotted entry. A linked directory is never traversed or adopted as an old installation.
+  // No recursive rm: every removal addresses the exact snapshotted entry. A linked directory is
+  // never traversed or adopted as an old installation.
   for (const entry of entries) {
-    const pin = trustProviderHomeAncestry(managedRoot, dirname(entry.path), { includeLeaf: true })
-    try {
-      pin.verify()
-      const now = lstatSync(entry.path)
-      if (!same(now, entry.stat)) throw new Error('Old skill view was replaced.')
-      if (now.isDirectory()) rmdirSync(entry.path)
-      else unlinkSync(entry.path)
-    } finally {
-      pin.release()
-    }
+    const now = lstatSync(entry.path)
+    if (!same(now, entry.stat)) throw new Error('Old skill view was replaced.')
+    if (now.isDirectory()) rmdirSync(entry.path)
+    else unlinkSync(entry.path)
     if (entry.path !== root) yield
   }
   leases.delete(root)
 }
 
 async function sweep(managedRoot: string, home: string, current: string): Promise<void> {
-  const pin = trustProviderHomeAncestry(managedRoot, home, { includeLeaf: true })
-  try {
-    pin.verify()
-    const homeDevice = lstatSync(home).dev
-    // The home listing runs off-thread and is finite even while launches add fresh views.
-    const names = await readdir(home)
-    for (const name of names) {
-      await setImmediate()
-      if (!VIEW_NAME.test(name)) continue
-      const root = join(home, name)
-      if (root === current) continue
-      let removal: Generator<void> | undefined
-      let viewPin: ReturnType<typeof trustProviderHomeAncestry> | undefined
-      let stat: Stats | undefined
-      let done = false
-      try {
-        while (!done) {
-          await withProviderHomeLock(
-            home,
-            () => {
-              const started = performance.now()
-              pin.verify()
-              if (!stat) {
-                stat = lstatSync(root)
-                if (!stat.isDirectory() || stat.dev !== homeDevice) {
-                  done = true
-                  return
-                }
-                viewPin = trustProviderHomeAncestry(managedRoot, root, { includeLeaf: true })
-                removal = removeView(managedRoot, root, stat)
-              }
-              viewPin!.verify()
-              // A yield also releases the home lock. Recheck ownership and the original view's
-              // identity on every reacquisition before continuing its scan or deleting anything.
-              if (stillUsed(root, stat)) {
-                done = true
-                return
-              }
-              for (let step = 0; step < SLICE_STEPS; step++) {
-                if (step > 0 && performance.now() - started >= SLICE_MS) break
-                if (removal!.next().done) {
-                  done = true
-                  break
-                }
-              }
-            },
-            { verify: () => pin.verify() },
-          )
-          // Never hold the home lock across a yield: another launch can publish between slices.
-          if (!done) await setImmediate()
-        }
-      } catch {
-        // Cleanup is best effort. A replacement or uncertain tree must not block a new launch.
-      } finally {
-        try {
-          removal?.return(undefined)
-        } finally {
-          viewPin?.release()
-        }
+  requireUnderManagedRoot(managedRoot, home)
+  const homeDevice = lstatSync(home).dev
+  // The home listing runs off-thread and is finite even while launches add fresh views.
+  const names = await readdir(home)
+  for (const name of names) {
+    await setImmediate()
+    if (!VIEW_NAME.test(name)) continue
+    const root = join(home, name)
+    if (root === current) continue
+    let removal: Generator<void> | undefined
+    let stat: Stats | undefined
+    let done = false
+    try {
+      while (!done) {
+        await withProviderHomeLock(home, () => {
+          const started = performance.now()
+          if (!stat) {
+            stat = lstatSync(root)
+            if (!stat.isDirectory() || stat.dev !== homeDevice) {
+              done = true
+              return
+            }
+            removal = removeView(root, stat)
+          }
+          // A yield also releases the home lock. Recheck ownership and the original view's
+          // identity on every reacquisition before continuing its scan or deleting anything.
+          if (stillUsed(root, stat)) {
+            done = true
+            return
+          }
+          for (let step = 0; step < SLICE_STEPS; step++) {
+            if (step > 0 && performance.now() - started >= SLICE_MS) break
+            if (removal!.next().done) {
+              done = true
+              break
+            }
+          }
+        })
+        // Never hold the home lock across a yield: another launch can publish between slices.
+        if (!done) await setImmediate()
       }
+    } catch {
+      // Cleanup is best effort. A replacement or uncertain tree must not block a new launch.
+    } finally {
+      removal?.return(undefined)
     }
-  } finally {
-    pin.release()
   }
 }
 

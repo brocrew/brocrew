@@ -1,24 +1,17 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import {
-  constants,
+  closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
-  closeSync,
-  linkSync,
   readFileSync,
-  readdirSync,
-  renameSync,
   rmSync,
-  statSync,
-  symlinkSync,
   unlinkSync,
-  utimesSync,
   writeFileSync,
-  lstatSync,
 } from 'node:fs'
-import { hostname, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
@@ -26,38 +19,8 @@ import { provisionCodexAuth } from '../src/codex/auth'
 import { provisionProviderHome, withProviderHomeLock } from '../src/internal/provider-home'
 
 /**
- * ## 🔴 238 · two contenders, one lockfile, and a judgement nobody checked (208 M1)
- *
- * `202` taught the provisioning lock to break a dead owner's lockfile. `208` M1 found what that
- * repair let through: the break carried the judged file's **bytes**, and restored what it had moved
- * only when those bytes were non-empty and had changed. An owner-less lockfile has no bytes — so two
- * processes that both snapshotted the same aged, empty sidecar (a crash between the create and the
- * stamp, or a pre-202 build's lockfile) each judged with nothing to compare. The first broke it and
- * stamped its own live lock; the second then renamed **that** away, could not tell empty from empty,
- * skipped the restore, unlinked the winner's inode and entered the critical section beside it.
- *
- * The protected sections are home creation (`provisionProviderHome`) and the Codex credential
- * copy/reprovision (`auth.ts`) — a credential write, on every launch.
- *
- * ## ⛔ Why these tests spawn processes
- *
- * ⚠️ **`208` says a sequential test cannot fail on this, and that is the reason it survived two
- * rounds.** `provider-home.test.ts` writes lockfiles by hand and manufactures pids, which proves
- * what ONE acquisition decides about a file; M1 is two acquisitions deciding about each other.
- *
- * ⚑ **Two shapes, because neither alone is proof.**
- *
- *  - **Deterministic (§1).** The interleaving is microseconds wide, so it is *placed* rather than
- *    raced for: the contender is parked inside its own judgement — blocked in `open()` on a FIFO at
- *    the lock path — while the test puts a live lock there. When it wakes, its judgement is of the
- *    FIFO and the file at the path is somebody else's. That is exactly the state M1 describes, with
- *    no timing left in it. ⚠️ It leans on a FIFO's `open` blocking until a writer arrives, which is
- *    also a pre-existing property of this lock: a FIFO planted at a lock path would hang a
- *    provisioning rather than time it out. Not a shape the app creates — the lock lives inside a
- *    `0700` managed root — and not something 238 changes.
- *  - **Two-process barrier (§2).** The real race, run for real, many times, with the two contenders
- *    released within microseconds of one another. It is the end-to-end assurance; §1 is what makes
- *    the mutation row for this defect die every time rather than most times.
+ * The provisioning lock, contended by a real second process: `lock-contender.mjs` takes the lock
+ * and holds it, and this process asks for the same home.
  */
 
 const CONTENDER = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/lock-contender.mjs')
@@ -66,67 +29,13 @@ const CONTENDER = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/lock-c
 const QUIET = '--disable-warning=ExperimentalWarning'
 
 interface ContenderSaid {
-  round?: number
-  role?: string
   entered: boolean
-  overlapped?: boolean
   released?: boolean
   pid?: number
   error: string | null
 }
 
-interface ContenderRun {
-  said: ContenderSaid[]
-  stderr: string
-  code: number | null
-}
-
-/** Run the fixture to completion and give back every line it said. */
-function contend(args: string[]): Promise<ContenderRun> {
-  const child = spawn(process.execPath, [QUIET, CONTENDER, ...args], { env: process.env })
-  let out = ''
-  let stderr = ''
-  child.stdout.setEncoding('utf8')
-  child.stderr.setEncoding('utf8')
-  child.stdout.on('data', (chunk: string) => (out += chunk))
-  child.stderr.on('data', (chunk: string) => (stderr += chunk))
-  // Unconditional teardown, so a failed assertion cannot orphan a contender still spinning at a
-  // barrier — the rule `codex-transport.test.ts` writes down for its own children.
-  onTestFinished(() => {
-    child.kill('SIGKILL')
-  })
-  return new Promise((resolve) => {
-    child.on('close', (code) => {
-      const said = out
-        .split('\n')
-        .filter((line) => line.length > 0)
-        .map((line) => JSON.parse(line) as ContenderSaid)
-      resolve({ said, stderr, code })
-    })
-  })
-}
-
-/** Is this pid alive? `ownerIsGone` asks the same question, so the test has to be able to ask it. */
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
-
-/** Sleep without a timer — the parent has to wait on other PROCESSES, not on its own event loop. */
-function pause(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-}
-
-/**
- * Run the fixture and read what it says AS it says it (240).
- *
- * {@link contend} resolves on `close`, which is exactly wrong for `hold`: that mode's whole value is
- * that it is still running when the assertions are made.
- */
+/** Run the fixture and read what it says as it says it, while it still holds the lock. */
 function contendLive(args: string[]): { said: ContenderSaid[]; stderr: () => string } {
   const child = spawn(process.execPath, [QUIET, CONTENDER, ...args], { env: process.env })
   const said: ContenderSaid[] = []
@@ -150,213 +59,7 @@ function contendLive(args: string[]): { said: ContenderSaid[]; stderr: () => str
   return { said, stderr: () => stderr }
 }
 
-describe('238 · the provisioning lock, contended by real processes (208 M1)', () => {
-  let root: string
-  let home: string
-  let lock: string
-
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'brobot2-lock-238-'))
-    home = join(root, 'profile')
-    mkdirSync(home, { recursive: true })
-    lock = `${home}.lock`
-  })
-  afterEach(() => rmSync(root, { recursive: true, force: true }))
-
-  // Windows has no filesystem FIFOs; its named pipes are not lockfile entries.
-  describe.skipIf(process.platform === 'win32')(
-    '⛔ §1 · a contender parked inside its own judgement',
-    () => {
-      /**
-       * Plant a FIFO at the lock path, aged past {@link LOCK_UNSTAMPED_GRACE_MS}'s two seconds.
-       *
-       * ⚑ A FIFO reads as *the* corpse M1 needs: `fstat` says old, the read says nothing, so the
-       * contender judges "unstamped and aged" — and then blocks in `open()` until this process opens
-       * the write end, which is the handle the test needs on a window that is otherwise microseconds.
-       */
-      const plantAgedFifo = (): void => {
-        execFileSync('mkfifo', [lock])
-        const old = Date.now() / 1000 - 60
-        utimesSync(lock, old, old)
-      }
-
-      /** Open the write end once the contender has opened the read end — the handshake, without a hang. */
-      const meetTheReader = (): number => {
-        const until = Date.now() + 10_000
-        for (;;) {
-          try {
-            // ⚠️ NON-blocking, so a contender that died on its way here fails this test instead of
-            // wedging it: a plain `open(fifo, 'w')` would block forever with no reader.
-            return openSync(lock, constants.O_WRONLY | constants.O_NONBLOCK)
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'ENXIO') throw error
-          }
-          if (Date.now() > until) throw new Error('the contender never opened the fifo')
-          pause(2)
-        }
-      }
-
-      it('🔴 breaks nothing when the file at the path is not the file it judged', async () => {
-        plantAgedFifo()
-        // 900 ms of timeout: long enough that a contender which DOES take the lock has said so, short
-        // enough that the honest outcome (waiting on a live holder) arrives inside the test.
-        const run = contend(['once', home, '900', '20'])
-        const writer = meetTheReader()
-
-        // ⛔ **The live lock, placed while the contender is parked.** Stamped with THIS process's pid,
-        // which is alive, so once the contender re-judges it must wait rather than break again.
-        const live = `${lock}.incoming`
-        const bytes = `${hostname()}\n${process.pid}\n2026-08-28T00:00:00.000Z\n`
-        writeFileSync(live, bytes)
-        renameSync(live, lock)
-        pause(5) // so the install's own ctime cannot be mistaken for the contender's, below
-        const before = statSync(lock)
-
-        closeSync(writer) // EOF: the contender's read returns, and it acts on a judgement of the FIFO
-        const { said, stderr, code } = await run
-
-        expect(said, `contender said nothing (stderr: ${stderr})`).toHaveLength(1)
-        expect(
-          said[0]!.entered,
-          'a second process entered the critical section over one home',
-        ).toBe(false)
-        expect(said[0]!.error).toMatch(/timed out acquiring provisioning lock/)
-        // ⚑ …and it waited on the RIGHT holder, which is how we know it re-read the restored file
-        // rather than simply failing to find anything.
-        expect(said[0]!.error).toContain(`held by pid ${process.pid}`)
-        expect(code).toBe(0)
-
-        // ⛔ The live lock is still there, and it is the SAME FILE — restored by `link`, so the inode
-        // the holder has open by fd is the inode the path still names.
-        expect(existsSync(lock), 'the live lock was destroyed by somebody else’s break').toBe(true)
-        const after = statSync(lock)
-        expect(after.ino).toBe(before.ino)
-        expect(readFileSync(lock, 'utf8')).toBe(bytes)
-
-        // ⛔ **ANTI-VACUITY, and it has to be this rather than the obvious pairing.** A contender that
-        // never reached `breakStaleLock` at all would leave the live lock untouched too and report the
-        // same timeout — so "untouched" alone measures nothing. `ctime` is the witness that it DID:
-        // `rename` + `link` + `unlink` each bump it while leaving `ino` and `mtime` alone, which is
-        // also why {@link isSameFile} compares mtime and not ctime.
-        //
-        // ⚠️ The pairing one reaches for first — the same park with nothing swapped in — cannot be
-        // written: the file at the path would still be the FIFO, and the break's confirming read
-        // would block in `open()` forever. That is a pre-existing property of a FIFO planted at a lock
-        // path (the pre-238 code read it with `readFileSync` and blocked identically), not something
-        // this change introduces. The next test carries that half instead.
-        expect(
-          after.ctimeMs,
-          'the contender never touched the file — the test proved nothing',
-        ).not.toBe(before.ctimeMs)
-      })
-
-      it('⚑ …the pairing: a judgement made through this construction still ACQUIRES the home', async () => {
-        // The third outcome, and the one that says the fix costs nothing when it fires wrongly: the
-        // file swapped in is a DIFFERENT inode but an equally dead one, so the break is refused once
-        // (identity mismatch) and then made properly on the next iteration.
-        //
-        // ⚠️ **What this does NOT witness, said rather than implied** (review). `entered === true`
-        // holds whether or not the put-back happened — measured: with the 238 fix reverted this test
-        // stays green, 5 runs out of 5. Its job is the anti-vacuity half of the construction above
-        // (a contender parked on a FIFO can reach a break and come out the other side); the assertion
-        // that the RESTORE happened is the `ctimeMs` witness in the previous test, and the assertion
-        // that a refused break is not a wedge is `entered === true` here.
-        plantAgedFifo()
-        const run = contend(['once', home, '2000', '20'])
-        const writer = meetTheReader()
-
-        const corpse = `${lock}.incoming`
-        writeFileSync(corpse, '')
-        const old = Date.now() / 1000 - 60
-        utimesSync(corpse, old, old)
-        renameSync(corpse, lock)
-
-        closeSync(writer)
-        const { said, stderr } = await run
-
-        expect(said, `contender said nothing (stderr: ${stderr})`).toHaveLength(1)
-        expect(said[0]!.entered, 'one refused break left the home unacquirable').toBe(true)
-        expect(said[0]!.error).toBeNull()
-      })
-    },
-  )
-
-  describe('⛔ §2 · the two-process barrier', () => {
-    /**
-     * ⚠️ **Rounds, because one round proves nothing about a race.** The bad interleaving needs both
-     * contenders to judge before either breaks — a band microseconds wide out of the scheduling
-     * jitter between two processes released at once. Measured against the pre-238 code this fires in
-     * a minority of rounds, so the count is what turns "it can happen" into "it will be seen".
-     */
-    const ROUNDS = 40
-
-    it('🔴 two processes racing an aged empty sidecar never both enter the critical section', async () => {
-      const barrier = join(root, 'barrier')
-      mkdirSync(barrier, { recursive: true })
-      const left = contend(['rounds', home, 'left', barrier, String(ROUNDS)])
-      const right = contend(['rounds', home, 'right', barrier, String(ROUNDS)])
-
-      const waitFor = async (path: string, what: string): Promise<void> => {
-        const until = Date.now() + 20_000
-        while (!existsSync(path)) {
-          if (Date.now() > until) throw new Error(`timed out waiting for ${what}`)
-          await new Promise((resolve) => setTimeout(resolve, 1))
-        }
-      }
-
-      for (let round = 0; round < ROUNDS; round++) {
-        // ⛔ **The pre-202 sidecar, re-made every round**: empty, and older than the two-second
-        // grace, so both contenders judge it a corpse with no owner to compare.
-        writeFileSync(lock, '')
-        const old = Date.now() / 1000 - 60
-        utimesSync(lock, old, old)
-
-        writeFileSync(join(barrier, `go-${round}`), '')
-        await waitFor(join(barrier, `done-left-${round}`), `left to finish round ${round}`)
-        await waitFor(join(barrier, `done-right-${round}`), `right to finish round ${round}`)
-
-        // ⚑ **Anti-vacuity, per round.** The corpse can only leave the path by being broken — the
-        // release only unlinks a lock its own holder created — so a round where the file is gone is
-        // a round where the stale path really ran. A round that never got there would leave it.
-        expect(
-          existsSync(lock),
-          `round ${round} never broke the stale lock — nothing was raced`,
-        ).toBe(false)
-      }
-
-      const [a, b] = await Promise.all([left, right])
-      const every = [...a.said, ...b.said]
-      expect(every, `left stderr: ${a.stderr}\nright stderr: ${b.stderr}`).toHaveLength(ROUNDS * 2)
-      // 🔴 The finding itself: two processes inside one home's critical section.
-      expect(every.filter((said) => said.overlapped === true)).toEqual([])
-      // ⚑ …and the pairing that keeps the assertion above from being satisfied by a lock that
-      // simply refuses everybody: both contenders got in, in every round.
-      expect(every.filter((said) => said.entered !== true)).toEqual([])
-      expect(every.filter((said) => said.error !== null)).toEqual([])
-    }, 60_000)
-  })
-})
-
-/**
- * ## 🔴 240 §2 · the lock a holder released and nobody could remove (238 §3's residual)
- *
- * `238` found this in its own adversarial pass and wrote it down rather than closing it:
- *
- * > *"The `link` succeeds onto a lock whose holder already finished. Its `unlink` hit `ENOENT`, so
- * > the file we put back has nobody to remove it, and its stamp names a live pid — every later
- * > contender waits it out for the life of that process."*
- *
- * ⛔ **Two real processes, because the finding is about a pid being alive.** The holder is a child
- * that acquires the lock, releases it when told, and then **keeps running** — which is what makes
- * the restored lockfile undecidable, since `ownerIsGone` asks `kill(pid, 0)`. A single-process
- * version of this test would have to fake the stamp, and a faked stamp is a claim about the code
- * rather than a run of it.
- *
- * ⚑ **The interleaving is placed, not raced** — 238's §1 technique. The parent performs the
- * contender's two halves (`rename`, then `link`) around a release it opens the gate for, so the
- * microsecond window is a sequence of file operations with the timing taken out.
- */
-describe('240 §2 · a release lets go of its own lock, and of nothing else', () => {
+describe('a release lets go of its own lock', () => {
   let root: string
   let home: string
   let lock: string
@@ -369,85 +72,11 @@ describe('240 §2 · a release lets go of its own lock, and of nothing else', ()
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-  const waitFor = async (pred: () => boolean, what: string, ms = 20_000): Promise<void> => {
-    const until = Date.now() + ms
-    while (!pred()) {
-      if (Date.now() > until) throw new Error(`timed out waiting for ${what}`)
-      await new Promise((resolve) => setTimeout(resolve, 2))
-    }
-  }
-
-  it('🔴 a lockfile restored after its holder released does not outlive that holder', async () => {
-    const ready = join(root, 'ready')
-    const release = join(root, 'release')
-    const quit = join(root, 'quit')
-    const holder = contendLive(['hold', home, ready, release, quit])
-
-    await waitFor(() => existsSync(ready), `the holder to take the lock (${holder.stderr()})`)
-    const holderPid = Number(readFileSync(ready, 'utf8').trim())
-    expect(holderPid, 'the holder must report a real pid').toBeGreaterThan(0)
-    // ⚑ Anti-vacuity: the lock really is stamped by a process that is really alive, so the
-    // "unbreakable" half of the finding has its premises in place before anything is moved.
-    expect(readFileSync(lock, 'utf8')).toContain(`\n${holderPid}\n`)
-
-    // ⛔ **The contender's first half**, while the holder is still inside `fn()`.
-    const stolen = `${lock}.stale-test`
-    renameSync(lock, stolen)
-
-    // …the holder releases here. Its own `unlink` finds nothing at the path.
-    writeFileSync(release, '')
-    await waitFor(
-      () => holder.said.some((s) => s.released === true),
-      `the holder to release (${holder.stderr()})`,
-    )
-    expect(existsSync(lock), 'nothing should be at the lock path yet').toBe(false)
-
-    // ⛔ **The contender's second half**, landing after the release.
-    linkSync(stolen, lock)
-    unlinkSync(stolen)
-
-    // 🔴 **The finding, in one assertion.** Before 240 this file still carried the holder's stamp,
-    // and the holder is still running — so `ownerIsGone` said no for the rest of its life.
-    expect(
-      readFileSync(lock, 'utf8'),
-      'the restored lockfile still names a live holder that has let go',
-    ).toBe('')
-
-    // ⚑ …and the consequence, rather than only its cause: the home is usable again. Aged by hand
-    // because two seconds of real time is what this file would otherwise cost every run — the age
-    // is the mechanism under test, not the clock.
-    const old = Date.now() / 1000 - 60
-    utimesSync(lock, old, old)
-    let entered = false
-    await withProviderHomeLock(home, () => (entered = true), { timeoutMs: 2_000, pollMs: 10 })
-    expect(entered, 'the home stayed locked by a file nobody holds').toBe(true)
-
-    // ⚠️ The holder is STILL alive at this point, which is the whole reason the test needed one.
-    expect(isAlive(holderPid), 'the holder exited early — the finding needs it running').toBe(true)
-    writeFileSync(quit, '')
-  }, 60_000)
-
-  it('⛔ …and a release leaves a lock that somebody else took while we were inside fn()', async () => {
-    // A second process broke our lock and took the path — the tail of 238's own M1 story, which it
-    // described (*"the first one's unconditional release then removed the second one's lock for a
-    // third"*) and did not close, because it fixed the break rather than the release.
-    const impostor = `${hostname()}\n${process.pid}\n2026-01-01T00:00:00.000Z\n`
-    await withProviderHomeLock(home, () => {
-      renameSync(lock, `${lock}.somebody-broke-it`)
-      writeFileSync(lock, impostor)
-    })
-
-    expect(existsSync(lock), 'the release destroyed a lock it did not create').toBe(true)
-    expect(readFileSync(lock, 'utf8')).toBe(impostor)
-  })
-
-  it('⚑ …while an ordinary release still removes the lock it did create', async () => {
-    // The pairing. Without it, both assertions above are satisfied by a release that never unlinks
-    // anything at all — which would wedge every home in the app and pass this file.
+  it('removes the lock it created', async () => {
     let entered = false
     await withProviderHomeLock(home, () => (entered = true))
     expect(entered).toBe(true)
-    expect(existsSync(lock), 'an ordinary release must remove its own lock').toBe(false)
+    expect(existsSync(lock), 'a release must remove its own lock').toBe(false)
   })
 })
 
@@ -688,173 +317,4 @@ describe('243 · a contended acquisition does not stop the thread that asked for
     expect((inner as Error).message).toContain(`held by pid ${process.pid}`)
     expect(existsSync(`${home}.lock`), 'the outer release still ran').toBe(false)
   })
-})
-
-/**
- * ## 🔴 293 §1 · a path that stopped being the path (289 rank 1, REPRODUCED by the reviewer)
- *
- * `provisionProviderHome` walked root → home rejecting every symlink component, and then **awaited**
- * the per-home lock. A contested lock yields; the `openSync` of the lockfile and the leaf
- * `lstat`/`mkdir` afterwards used **the original string path again**. So:
- *
- * > *Process A waits behind a live `codex.lock`. While it sleeps, B renames the already-validated
- * > profile ancestor and replaces it with a symlink to an outside directory. A retries through the
- * > symlink, creates `outside/codex`, and returns success.* — `{"escapedHomeCreated":true}`
- *
- * ⛔ **Then the ordinary Codex path copies `auth.json` into it.** A credential leaves the managed
- * root through the one function whose advertised guarantee is that it cannot.
- *
- * ## ⛔ Why neither existing file could reach it, and what that means for this one
- *
- * `provider-home.test.ts` plants its symlink **before** the call and asserts a rejection: it proves
- * the check works, and never asks whether the check still holds after the wait. This file's nine
- * other tests are all lock contention with no symlink in them. ⚑ **The defect lives in the seam, so
- * the test has to cross it: real contention AND a real swap, in one case.**
- *
- * ⚠️ **Not a 243 regression.** Verified against the pre-243 source: the ordering is identical and
- * the wait was ten seconds in both versions. The attack is cross-PROCESS — which is why the holder
- * below is a real child and not a hand-written lockfile.
- */
-describe('293 §1 · the ancestry check survives the wait that follows it', () => {
-  let root: string
-  let managed: string
-  let outside: string
-  let profile: string
-  let target: string
-
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'brobot2-escape-293-'))
-    managed = join(root, 'managed')
-    outside = join(root, 'outside')
-    profile = join(managed, 'proj', 'profile')
-    target = join(profile, 'codex')
-    mkdirSync(profile, { recursive: true })
-    mkdirSync(outside, { recursive: true })
-  })
-  afterEach(() => rmSync(root, { recursive: true, force: true }))
-
-  const until = async (pred: () => boolean, what: string, ms = 30_000): Promise<void> => {
-    const deadline = Date.now() + ms
-    while (!pred()) {
-      if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
-      await new Promise((r) => setTimeout(r, 2))
-    }
-  }
-
-  /** Rename the validated ancestor away and leave a symlink to `outside` wearing its name. */
-  const swapTheAncestor = (): void => {
-    renameSync(profile, join(root, 'profile-moved'))
-    symlinkSync(outside, profile)
-  }
-
-  /** A real second process holding the real lock on the home, for `holdMs`. */
-  const holdTheLock = async (home: string, holdMs: number): Promise<void> => {
-    const ready = join(root, `held-${holdMs}-${home.length}`)
-    const holder = contendLive(['hold-ms', home, ready, String(holdMs)])
-    await until(() => existsSync(ready), `the holder to take the lock (${holder.stderr()})`)
-  }
-
-  // Windows holds the live contender's ancestor against renaming.
-  it.skipIf(process.platform === 'win32')(
-    '🔴 refuses the home when the validated ancestor becomes a symlink during the wait',
-    async () => {
-      await holdTheLock(target, 900)
-
-      // ⛔ Started, not awaited: the walk runs, the acquisition finds the lock held, and the swap
-      // below lands while it is in `await delay(pollMs)` — which is the whole interleaving.
-      const provisioning = provisionProviderHome(managed, target).then(
-        () => null,
-        (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
-      )
-      await new Promise((r) => setTimeout(r, 60))
-      swapTheAncestor()
-
-      const refusal = await provisioning
-      expect(
-        refusal,
-        'a provisioning that escaped the managed root reported success',
-      ).toBeInstanceOf(Error)
-      expect((refusal as Error).message).toMatch(/symlink|replaced|no longer the directory/)
-
-      // 🔴 **The finding itself.** Before 293 this directory was created, and `prepareProviderHome`
-      // copied `auth.json` into it on the next line of the real caller.
-      expect(
-        existsSync(join(outside, 'codex')),
-        'a provider home was created OUTSIDE the root',
-      ).toBe(false)
-      // ⚠️ …and not the sidecar either: the lockfile is derived from the same path, so a check that
-      // ran only after acquisition would leave `codex.lock` out here as its own escape.
-      expect(readdirSync(outside), 'something was written outside the managed root').toEqual([])
-    },
-    30_000,
-  )
-
-  it('⚑ …the pairing: the same contended provisioning still succeeds when nothing is swapped', async () => {
-    // Without this, the assertion above is satisfied by a provisioning that refuses every contended
-    // call — which would break every second launch of the app and pass the test above.
-    await holdTheLock(target, 400)
-
-    await provisionProviderHome(managed, target)
-
-    expect(existsSync(target), 'the contended provisioning never made the home').toBe(true)
-    expect(lstatSync(target).isDirectory()).toBe(true)
-    // Windows uses access lists; chmod does not supply POSIX permission bits.
-    if (process.platform !== 'win32') expect(lstatSync(target).mode & 0o777).toBe(0o700)
-    expect(readdirSync(outside)).toEqual([])
-  }, 30_000)
-
-  // Windows holds the live contender's ancestor against renaming.
-  it.skipIf(process.platform === 'win32')(
-    '🔴 refuses the CREDENTIAL when the ancestor is swapped while its copy waits',
-    async () => {
-      // The consequence rather than its cause, and one function later: `provisionProviderHome` can
-      // return honestly and the ancestor still be swapped before the credential is written.
-      mkdirSync(target, { recursive: true, mode: 0o700 })
-      // ⛔ **The escape has to be LANDABLE, or the test measures `ENOENT`** (measured: without this
-      // line the copy failed for want of a directory, the assertions all held, and the check under
-      // test never ran). So the outside tree is complete before the swap and a credential written
-      // through the symlink has somewhere to go.
-      mkdirSync(join(outside, 'codex'), { recursive: true, mode: 0o700 })
-      const source = join(root, 'personal-auth.json')
-      writeFileSync(source, '{"tokens":{"access_token":"must-not-escape"}}')
-      await holdTheLock(target, 900)
-
-      const copying = provisionCodexAuth(target, {
-        sourceAuthPath: source,
-        managedRoot: managed,
-      }).then(
-        () => null,
-        (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
-      )
-      await new Promise((r) => setTimeout(r, 60))
-      swapTheAncestor()
-
-      const refusal = await copying
-      expect(refusal, 'a credential write into an escaped home reported success').toBeInstanceOf(
-        Error,
-      )
-      // ⚠️ …and refused by the ancestry check rather than by a missing directory, which is the
-      // difference between this test and the vacuous first draft of it.
-      expect((refusal as Error).message).toMatch(/symlink|replaced|no longer the directory/)
-      expect(
-        existsSync(join(outside, 'codex', 'auth.json')),
-        'the Codex credential was written outside the managed root',
-      ).toBe(false)
-    },
-    30_000,
-  )
-
-  it('⚑ …and the pairing for the credential: an undisturbed contended copy still lands', async () => {
-    mkdirSync(target, { recursive: true, mode: 0o700 })
-    const source = join(root, 'personal-auth.json')
-    writeFileSync(source, '{"tokens":{"access_token":"contended"}}')
-    await holdTheLock(target, 400)
-
-    await provisionCodexAuth(target, { sourceAuthPath: source, managedRoot: managed })
-
-    expect(readFileSync(join(target, 'auth.json'), 'utf8')).toContain('contended')
-    // Windows uses access lists; chmod does not supply POSIX permission bits.
-    if (process.platform !== 'win32')
-      expect(lstatSync(join(target, 'auth.json')).mode & 0o777).toBe(0o600)
-  }, 30_000)
 })

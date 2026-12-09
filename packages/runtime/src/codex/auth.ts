@@ -5,10 +5,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { AuthUnavailableError, type AuthHealth, type ReprovisionOutcome } from '../internal/auth'
 import {
-  type TrustedAncestry,
   exactLstatOrNull,
   isTheSameFile,
-  trustProviderHomeAncestry,
+  requireUnderManagedRoot,
   withProviderHomeLock,
 } from '../internal/provider-home'
 import { transientSetupFailureOf } from '../runtime'
@@ -107,18 +106,8 @@ export async function provisionCodexAuth(
   } = {},
 ): Promise<void> {
   const source = opts.sourceAuthPath ?? personalCodexAuthPath()
-  // This writes the credential to disk, so it re-proves the home's ancestry even though
-  // `provisionProviderHome` already did; the ancestor could be swapped in between. Callers without a
-  // managed root (tests, `reprovisionCodexAuth`) skip it.
-  const ancestry =
-    opts.managedRoot === undefined
-      ? null
-      : trustProviderHomeAncestry(opts.managedRoot, providerHome, { includeLeaf: true })
-  try {
-    await provisionCodexAuthLocked(providerHome, source, ancestry, opts.fallbackAuthPath)
-  } finally {
-    ancestry?.release()
-  }
+  if (opts.managedRoot !== undefined) requireUnderManagedRoot(opts.managedRoot, providerHome)
+  await provisionCodexAuthLocked(providerHome, source, opts.fallbackAuthPath)
 }
 
 /** Read a fallback sign-in as a plain file, retrying an in-place rewrite. */
@@ -173,57 +162,46 @@ function theSignInToCopy(source: string, fallback: string | undefined): Buffer {
 async function provisionCodexAuthLocked(
   providerHome: string,
   source: string,
-  ancestry: TrustedAncestry | null,
   fallback: string | undefined,
 ): Promise<void> {
   // Serialize concurrent provisioning and auth writes for this home.
-  await withProviderHomeLock(
-    providerHome,
-    () => {
-      ancestry?.verify()
-      const dest = join(providerHome, CODEX_AUTH_FILE)
+  await withProviderHomeLock(providerHome, () => {
+    const dest = join(providerHome, CODEX_AUTH_FILE)
 
-      // Existing copies can have rotated independently; provisioning leaves them alone.
-      const destStat = statOrNull(dest)
-      // A link that leads nowhere is no sign-in: it goes, and a fresh copy takes its place.
-      if (destStat === null && lstatOrNull(dest)?.isSymbolicLink()) unlinkSync(dest)
-      if (destStat) {
-        if (!destStat.isFile()) {
-          throw new AuthUnavailableError(
-            'codex',
-            `profile auth.json is not a regular file: ${dest}`,
-          )
-        }
-        return
+    // Existing copies can have rotated independently; provisioning leaves them alone.
+    const destStat = statOrNull(dest)
+    // A link that leads nowhere is no sign-in: it goes, and a fresh copy takes its place.
+    if (destStat === null && lstatOrNull(dest)?.isSymbolicLink()) unlinkSync(dest)
+    if (destStat) {
+      if (!destStat.isFile()) {
+        throw new AuthUnavailableError('codex', `profile auth.json is not a regular file: ${dest}`)
       }
+      return
+    }
 
-      let data: Buffer
-      try {
-        // Read the CONTENT; the profile is never symlinked to it.
-        data = theSignInToCopy(source, fallback)
-      } catch (error) {
-        // BroBot's own sign-in was there and could not be used: said as it came.
-        if (error instanceof AuthUnavailableError) throw error
-        // A file that is not there, and no sign-in of BroBot's own to copy instead, is a computer
-        // with no Codex sign-in; one that is there and could not be read is a sign-in that could
-        // not be used, which the lines below say.
-        if (isRecord(error) && error['code'] === 'ENOENT') {
-          throw new NoCodexSignInOnThisComputerError(
-            `personal Codex auth.json not found at ${source}` +
-              (fallback === undefined ? '' : `, and BroBot's own has none at ${fallback}`),
-          )
-        }
-        // A machine out of resources (e.g. `EMFILE`) is not a missing file; it is rethrown as it
-        // came so the caller can word it.
-        if (transientSetupFailureOf(error) !== null) throw error
-        throw new AuthUnavailableError('codex', `personal Codex auth.json not found at ${source}`)
+    let data: Buffer
+    try {
+      // Read the CONTENT; the profile is never symlinked to it.
+      data = theSignInToCopy(source, fallback)
+    } catch (error) {
+      // BroBot's own sign-in was there and could not be used: said as it came.
+      if (error instanceof AuthUnavailableError) throw error
+      // A file that is not there, and no sign-in of BroBot's own to copy instead, is a computer
+      // with no Codex sign-in; one that is there and could not be read is a sign-in that could
+      // not be used, which the lines below say.
+      if (isRecord(error) && error['code'] === 'ENOENT') {
+        throw new NoCodexSignInOnThisComputerError(
+          `personal Codex auth.json not found at ${source}` +
+            (fallback === undefined ? '' : `, and BroBot's own has none at ${fallback}`),
+        )
       }
-      // Last point that can still refuse before the credential reaches disk.
-      ancestry?.verify()
-      writeAtomicallySync(dest, data, { exclusive: true })
-    },
-    { verify: ancestry?.verify },
-  )
+      // A machine out of resources (e.g. `EMFILE`) is not a missing file; it is rethrown as it
+      // came so the caller can word it.
+      if (transientSetupFailureOf(error) !== null) throw error
+      throw new AuthUnavailableError('codex', `personal Codex auth.json not found at ${source}`)
+    }
+    writeAtomicallySync(dest, data, { exclusive: true })
+  })
 }
 
 /** A profile home's copy of a Codex sign-in as it stands now, by what tells it apart; null where it holds none. */

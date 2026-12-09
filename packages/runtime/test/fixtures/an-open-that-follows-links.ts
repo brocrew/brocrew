@@ -19,6 +19,14 @@ export interface WindowsCreates {
   afterCreate?: null | { readonly when: (path: string) => boolean; run(path: string): void }
 }
 
+/** Back to the start: behave as Windows does, with nothing placed to run. */
+export function startAfresh(state: WindowsCreates): void {
+  state.windows = true
+  state.swap = null
+  state.swapped = false
+  state.afterCreate = null
+}
+
 export function asWindowsCreates(fs: typeof Fs, state: WindowsCreates): typeof Fs {
   const real = fs.constants
   const simulating = (): boolean => state.windows && process.platform !== 'win32'

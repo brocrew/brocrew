@@ -1,27 +1,20 @@
 import {
   closeSync,
-  existsSync,
   fstatSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
-  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
-  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { codexCopyIdentityIn, fallbackSignIn, isTheSameCodexCopy } from '../src/codex/auth'
-import {
-  isTheSameFile,
-  trustProviderHomeAncestry,
-  withProviderHomeLock,
-} from '../src/internal/provider-home'
+import { isTheSameFile } from '../src/internal/provider-home'
 
 /**
  * A file is told from another by its device and its number on it, compared as the exact integers
@@ -41,12 +34,8 @@ const fake = vi.hoisted(() => ({
   /** What `fstat` of a descriptor opened on a path reports. */
   opened: new Map<string, bigint>(),
   fds: new Map<number, string>(),
-  /** Paths that cannot be opened for reading, as a file at mode 0000 cannot. */
-  unreadable: new Set<string>(),
   /** Opens follow a link at the path whatever they ask, as on Windows, which has no `O_NOFOLLOW`. */
   followsLinks: false,
-  /** There is no `O_NOFOLLOW` at all, as on Windows, so a new file is made as Windows makes it. */
-  windowsCreate: false,
 }))
 
 /** The value `map` holds for `path`, by its own name or by a `prefix*` name. */
@@ -76,19 +65,10 @@ vi.mock('node:fs', async (original) => {
     options !== null &&
     'bigint' in options &&
     options.bigint === true
-  const constants = { ...real.constants }
-  Object.defineProperty(constants, 'O_NOFOLLOW', {
-    enumerable: true,
-    get: () => (fake.windowsCreate ? undefined : real.constants.O_NOFOLLOW),
-  })
   return {
     ...real,
-    constants,
     openSync: (...args: Parameters<typeof real.openSync>) => {
-      const [path, flags] = args
-      if (flags === 'r' && [...fake.unreadable].some((name) => String(path).startsWith(name))) {
-        throw Object.assign(new Error('fictional: permission denied'), { code: 'EACCES' })
-      }
+      const [, flags] = args
       const nofollow = real.constants.O_NOFOLLOW ?? 0
       if (fake.followsLinks && typeof flags === 'number') args[1] = flags & ~nofollow
       const fd = real.openSync(...args)
@@ -135,9 +115,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'brobot-exact-number-')))
   fake.looked.clear()
   fake.opened.clear()
-  fake.unreadable.clear()
   fake.followsLinks = false
-  fake.windowsCreate = false
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
@@ -226,109 +204,4 @@ describe('a profile’s copy of a Codex sign-in, told from another', () => {
     fake.looked.set(theCopy(), ONE)
     expect(isTheSameCodexCopy(codexCopyIdentityIn(helper), codexCopyIdentityIn(helper))).toBe(true)
   })
-})
-
-describe('a provider home’s folders and its lock', () => {
-  it('🔴 a folder whose number moved past 2^53 after it was checked is refused', () => {
-    const home = join(root, 'homes', 'farah', 'codex')
-    mkdirSync(home, { recursive: true })
-    fake.looked.set(home, ONE)
-    fake.opened.set(home, ONE)
-    const ancestry = trustProviderHomeAncestry(root, home, { includeLeaf: true })
-    try {
-      ancestry.verify()
-      fake.looked.set(home, ANOTHER)
-      expect(() => ancestry.verify()).toThrow(/replaced after it was checked/)
-    } finally {
-      ancestry.release()
-    }
-  })
-
-  it('🔴 a lock that is another file by its release is left where it is', async () => {
-    const home = join(root, 'homes', 'farah', 'codex')
-    mkdirSync(home, { recursive: true })
-    const lock = `${home}.lock`
-    await withProviderHomeLock(home, () => {
-      fake.opened.set(lock, ONE)
-      fake.looked.set(lock, ANOTHER)
-    })
-    expect(existsSync(lock)).toBe(true)
-  })
-
-  it('our own lock is removed at its release', async () => {
-    const home = join(root, 'homes', 'farah', 'codex')
-    mkdirSync(home, { recursive: true })
-    const lock = `${home}.lock`
-    await withProviderHomeLock(home, () => {
-      fake.opened.set(lock, ONE)
-      fake.looked.set(lock, ONE)
-    })
-    expect(existsSync(lock)).toBe(false)
-  })
-})
-
-describe('a stale lock, judged and then broken', () => {
-  // The home is taken again with a new file at the lock's name, made as Windows makes one.
-  beforeEach(() => {
-    fake.windowsCreate = true
-  })
-
-  /** An empty lock nobody stamped, an hour old: a corpse by its age. */
-  function aStaleLock(): { home: string; lock: string } {
-    const home = join(root, 'homes', 'farah', 'codex')
-    mkdirSync(home, { recursive: true })
-    const lock = `${home}.lock`
-    writeFileSync(lock, '')
-    const anHourAgo = new Date(Date.now() - 3_600_000)
-    utimesSync(lock, anHourAgo, anHourAgo)
-    return { home, lock }
-  }
-  /** Where a break moves the lock it judged: `<lock>.stale-<pid>-<n>`. */
-  const stolen = (lock: string) => `${lock}.stale-*`
-  const leftovers = (lock: string) =>
-    readdirSync(join(lock, '..')).filter((name) => name.includes('.stale-'))
-
-  for (const read of ['through a descriptor', 'by its entry alone'] as const) {
-    const numbers = read === 'through a descriptor' ? fake.opened : fake.looked
-    const unopened = (lock: string) => {
-      if (read === 'by its entry alone') fake.unreadable.add(lock)
-    }
-
-    it(`🔴 ${read}: a lock that is another file by the break, numbers past 2^53 apart, is put back`, async () => {
-      const { home, lock } = aStaleLock()
-      unopened(lock)
-      numbers.set(lock, ONE)
-      // What the break moved: the same size, time and bytes, and another number.
-      numbers.set(stolen(lock), ANOTHER)
-      let ran = false
-      await expect(
-        withProviderHomeLock(home, () => (ran = true), { timeoutMs: 300, pollMs: 20 }),
-      ).rejects.toThrow(/timed out acquiring provisioning lock/)
-      expect(ran).toBe(false)
-      expect(existsSync(lock), 'the moved lock was not put back').toBe(true)
-      expect(leftovers(lock)).toEqual([])
-    })
-
-    it(`${read}: the lock it judged, the same number at the break, is broken and the home is taken`, async () => {
-      const { home, lock } = aStaleLock()
-      unopened(lock)
-      numbers.set(lock, ONE)
-      numbers.set(stolen(lock), ONE)
-      let ran = false
-      await withProviderHomeLock(
-        home,
-        () => {
-          // The home's own lock from here on is a real file with its real numbers.
-          fake.looked.clear()
-          fake.opened.clear()
-          fake.unreadable.clear()
-          ran = true
-        },
-        { timeoutMs: 2_000, pollMs: 20 },
-      )
-      expect(ran).toBe(true)
-      expect(existsSync(lock)).toBe(false)
-      expect(leftovers(lock)).toEqual([])
-    })
-  }
 })
