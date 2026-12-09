@@ -40,10 +40,6 @@ export interface AgentNotes {
  */
 export type InTheSameWrite = () => () => void
 
-/**
- * What an agent's standing rules write, as awaited commands (card 327). A rules change and the
- * asks it ends are one write: each command runs its step inside it.
- */
 export interface AgentRulesBook {
   /** The version written with the asks the step ends, or `null` when it was not written. */
   writeRulesEndingAsks(
@@ -64,10 +60,7 @@ export interface AgentRulesBook {
   markInstructionsSeen(profileSlug: string, version: number, by: ActedBy): Promise<boolean>
 }
 
-/**
- * What bringing an agent into existence writes, as awaited commands (card 327). Its name and its
- * first rules are two commands, as they were two writes: a name stays if its rules fail.
- */
+/** agent-creation.ts tries to take the new identity back if a later step throws. */
 export interface AgentCreationBook {
   /** The new identity, or `null` when the name is already one. */
   createAgentIdentity(said: NewAgent, by: IdentityCreator | null): Promise<AgentIdentity | null>

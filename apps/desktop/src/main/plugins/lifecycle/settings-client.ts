@@ -73,7 +73,6 @@ const Cards = z
     }),
   )
   .max(200)
-/** Electron-main adapter for the exact app-admitted repo list. */
 export async function connectPluginSettings(options: {
   path: string
   personKey: string
@@ -85,7 +84,7 @@ export async function connectPluginSettings(options: {
   propose(publicProposal: unknown, revision: number): void
   lost?(): void
   signal?: AbortSignal
-  /** Inert unit-test transport; production uses the bounded admitted archive transport. */
+  /** Tests supply this. Without it, downloadPluginBytes fetches the archive. */
   download?(
     release: Readonly<PluginRelease>,
     signal: AbortSignal,
@@ -223,7 +222,7 @@ export async function connectPluginSettings(options: {
       },
       () => undefined,
     )
-    // Older owners reject this request without losing the person channel. Keep their old format.
+    // An older owner rejects this request; the old ledger format is kept.
     await channel.call({ kind: 'configure-ledger', format: 2 }).then(
       (reply) => {
         try {
@@ -498,7 +497,8 @@ export async function connectPluginSettings(options: {
       consents.set(id, { ...consent, action })
       return consent
     } catch (error) {
-      // The review caller owns teardown; aborting it here would hide the owner's real failure.
+      // invalidateConsent here would abort the review, and the owner's error would turn into
+      // policy-refused.
       if (!transfer) invalidateConsent()
       if (error instanceof PluginSupervisorError && error.code === 'source-mismatch')
         blocked = 'source-mismatch'
@@ -507,8 +507,8 @@ export async function connectPluginSettings(options: {
   }
   await negotiate()
   async function readCatalogue(display = false) {
-    // A catalogue switch refuses owner checks while it runs. A list waits for the switch and
-    // reads its outcome, so the switch is never reported as the plugin service failing.
+    // checkOwner refuses while a catalogue switch runs; wait and retry so it isn't reported as the
+    // plugin service failing.
     for (;;) {
       while (switching) await catalogueRefresh
       const ticket = generation
@@ -824,7 +824,7 @@ export async function connectPluginSettings(options: {
       await mutate('install', pluginId, consent)
     },
     async uninstall(pluginId) {
-      // The caller's UI is denied immediately too; other workspace consumers get a reverse revoke.
+      // The owner revokes it in other workspaces.
       const closing = invalidate(pluginId)
       const removing = channel.call({
         kind: features.includes('removal-results-v1') ? 'uninstall-result-v1' : 'uninstall',
@@ -911,7 +911,7 @@ export async function connectPluginSettings(options: {
                 const value = await read()
                 if (!stopped && !signal.aborted) emit(value)
               } catch {
-                /* RPC admission fails closed. */
+                /* A failed read emits nothing. The 3 s interval tries again. */
               }
             }
             await update()
@@ -933,7 +933,6 @@ export async function connectPluginSettings(options: {
               throw new PluginSupervisorError('unavailable')
             applying = true
             try {
-              // The person's package-screen button press is confirmation; no second dialog.
               await channel.call({
                 kind: 'apply',
                 pluginId,
@@ -957,7 +956,6 @@ export async function connectPluginSettings(options: {
       invalidateConsent()
       generation++
       try {
-        // Quit waits for this answer, and detaching starts or stops nothing.
         await channel.call({ kind: 'detach' }, 30_000)
       } finally {
         alive = false

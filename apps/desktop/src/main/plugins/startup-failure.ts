@@ -15,11 +15,6 @@ const code = (value: number) => String.fromCharCode(value)
 const ESC = code(0x1b),
   BEL = code(0x07),
   ST = code(0x9c)
-/**
- * Terminal control sequences a program prints for a terminal: CSI (colours, cursor moves, hiding
- * the cursor), string sequences such as a window title (OSC, DCS, PM, APC, SOS) up to their bell,
- * string terminator or the line's end, and two-character escapes. None of it is the program's words.
- */
 const TERMINAL_CODES = new RegExp(
   [
     `(?:${ESC}\\[|${code(0x9b)})[0-?]*[ -/]*[@-~]`,
@@ -30,11 +25,10 @@ const TERMINAL_CODES = new RegExp(
 )
 const UNREADABLE = /[\p{Cc}\p{Cs}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu
 
-/** A cause the launch line may name: fixed-vocabulary words, never an error body. */
+/** settings.ts and instructions.ts repeat this pattern, so change them together. */
 const TOOLS_CAUSE = /^[a-z][a-z0-9-]{0,63}(?:: [a-z][a-z0-9-]{0,63})?$/
 export const toolsCause = (value: unknown): value is string =>
   typeof value === 'string' && TOOLS_CAUSE.test(value)
-/** The first line of a plugin's stderr that still says something once terminal codes are gone. */
 export function pluginStartupStderr(text: string): string | null {
   const line =
     text
@@ -60,7 +54,6 @@ export function pluginStartupOutput(text: string): string {
     .trim()
 }
 
-/** One bounded cause chain for local diagnostic logs: each error's real message, plus its stage. */
 export function pluginFailureCause(error: unknown, seen = new Set<unknown>()): string {
   const lines: string[] = []
   for (let depth = 0; depth < 6 && error != null && !seen.has(error); depth++) {
@@ -87,7 +80,6 @@ export function pluginFailureCause(error: unknown, seen = new Set<unknown>()): s
         )
         if (line) lines.push(line)
       }
-      // An aggregate names each of its failures; then the chain continues through its cause.
       if (error instanceof AggregateError)
         for (const one of error.errors.slice(0, 4)) {
           const each = seen.has(one) ? '' : pluginFailureCause(one, seen)
@@ -132,7 +124,7 @@ export function pluginStartupDiagnostic(error: unknown): PluginStartupDiagnostic
   }
   return undefined
 }
-/** Keep the stderr tail and its real error line without keeping Electron alive. */
+/** The stream is unref'd so it does not keep Electron alive. */
 export function observePluginSupervisorLaunch(child: ChildProcess) {
   let stderr = ''
   let firstLine: string | undefined
@@ -188,7 +180,6 @@ export function observePluginSupervisorLaunch(child: ChildProcess) {
   })
 }
 
-/** A failed startup phase; no launch configuration or provider data is part of its message. */
 export type PluginOwnerCheckStage =
   | 'owner-local-state'
   | 'owner-features'
@@ -310,7 +301,6 @@ export function recordPluginReviewFailure(
 ): void {
   logWarn('plugin-review', `${action} ${stage}`, { code, cause })
 }
-/** Log one readable failure, with the plugin's own stderr when it printed any. */
 export function recordPluginStartupFailure(reason: PluginUnavailableReason, error?: unknown): void {
   const diagnostic = pluginStartupDiagnostic(error)
   let stderrOutput: string | undefined

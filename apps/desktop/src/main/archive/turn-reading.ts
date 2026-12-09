@@ -4,10 +4,7 @@ export type { TurnAsked } from '../../shared/turn-as-sent'
 import type { TurnAsked } from '../../shared/turn-as-sent'
 import { isPlainRecord } from '@brobot2/runtime/wire-values'
 
-/**
- * ⚑ **What a reading may ask of this build**: whether a Claude model, as a turn's answer names it,
- * takes a context message — `true`, `false`, or `null`: this build holds no snapshot of it.
- */
+/** hasAContextMessage is null when this build has no snapshot of that model. */
 export type { TurnReadingOptions } from '@brobot2/runtime/provider-module'
 import type { TurnReading as PortableTurnReading } from '@brobot2/runtime/provider-module'
 import type { DesktopProviderValues } from '../providers/desktop-values'
@@ -34,7 +31,6 @@ interface Block {
 
 const TEXT_BLOCKS = new Set(['text', 'input_text', 'output_text'])
 
-/** A message's content, block by block, as sent. */
 export function blocksIn(content: unknown): Block[] {
   if (typeof content === 'string') return [{ text: content, isText: true }]
   if (!Array.isArray(content)) return []
@@ -47,13 +43,8 @@ export function blocksIn(content: unknown): Block[] {
   })
 }
 
-/** The blocks of a message's content, one text per block; an image named, never read. */
 export const blocksOf = (content: unknown): string[] => blocksIn(content).map((block) => block.text)
 
-/**
- * 🔴 **The text a message carried, to match against what BroBot handed over** — its text blocks
- * alone, joined as they are rendered; an image beside them is no part of it.
- */
 export function textOf(content: unknown): string {
   return blocksIn(content)
     .filter((block) => block.isText)
@@ -61,7 +52,6 @@ export function textOf(content: unknown): string {
     .join('\n\n')
 }
 
-/** One line of a provider's file, parsed — or kept as text when it is not JSON. */
 export function parsed(text: string): Json | { readonly unreadable: string } {
   try {
     const value = JSON.parse(text) as unknown
@@ -71,10 +61,6 @@ export function parsed(text: string): Json | { readonly unreadable: string } {
   }
 }
 
-/**
- * ⚑ What a reading holds none of: a system prompt where it read none, and what came after the
- * model's first answer, where every reading stops.
- */
 export function whatItLeavesOut(standing: readonly AsSentPart[]): WhatTheRecordLeavesOut[] {
   return [
     ...(standing.length === 0 ? ['the-system-prompt' as const] : []),

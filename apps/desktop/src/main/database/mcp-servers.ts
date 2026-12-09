@@ -4,9 +4,8 @@ import type { McpServerRequestSettledEvent } from '../../shared/conversation-eve
 import type { ActedBy } from '../../shared/who-did-it'
 
 /**
- * What the host knows about the conversation that asked, read just before a command that may
- * append to its ledger. `starting`: a start under way holds its first ordinal, so nothing is
- * appended. `runsFrom`: the running session's next ordinal, which the append never goes below.
+ * `starting`: a start under way holds the first ordinal, so nothing is appended.
+ * `runsFrom`: the running session's next ordinal; the append never goes below it.
  */
 export interface TheAsker {
   readonly conversation: string
@@ -14,7 +13,6 @@ export interface TheAsker {
   readonly runsFrom: number | null
 }
 
-/** A request's settled row as it was appended, for the host to show once the command has resolved. */
 export interface SettledRowAppended {
   readonly ordinal: number
   readonly at: number
@@ -22,10 +20,7 @@ export interface SettledRowAppended {
 }
 
 /**
- * The host's own step for a settled row, run synchronously once its transaction has committed and
- * before the command resolves, so nothing the host does next can take the row's ordinal first: it
- * moves the running session's counter past the row and shows it. Once the writer runs on its own
- * worker, this runs as the reply is handled, before its promise resolves.
+ * Runs after the commit and before the command resolves, so nothing else takes that ordinal first.
  */
 type Appended = (appended: SettledRowAppended) => void
 
@@ -37,7 +32,6 @@ interface ApproveARequest {
   readonly by: ActedBy
   readonly at: number
   readonly asker: TheAsker
-  /** Called once the settled row has committed, before the command resolves: see {@link Appended}. */
   readonly onAppended: Appended
 }
 
@@ -77,8 +71,8 @@ type RequestSettling =
   | { readonly is: 'starting' }
 
 /**
- * The workspace's external MCP servers and the requests to register one, as awaited named
- * commands (card 327). Each command is one transaction: what it reads to decide runs inside it.
+ * The workspace's external MCP servers and the requests to register one. Approving or
+ * settling reads what it decides on inside its own transaction.
  */
 export interface McpServerBook {
   /** Register a server a person added; `null` when that name is taken. */

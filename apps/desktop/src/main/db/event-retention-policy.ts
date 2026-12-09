@@ -1,17 +1,15 @@
 import { MESSAGE_SHAPES, RESUMED_INVENTORY_SOURCES } from '../providers/kept-chatter'
 
-/** A quoted SQL literal. */
 const literal = (value: string): string => `'${value.replaceAll("'", "''")}'`
 /** `='a'` for one value, ` IN ('a','b')` for several, as the statements below spell them. */
 const oneOf = (values: readonly string[]): string =>
   values.length === 1 ? `=${literal(values[0]!)}` : ` IN (${values.map(literal).join(',')})`
 
 /**
- * The only event types history trimming ever removes; every other type is kept. Of `error`, only
- * the repeating warnings `repeatingWarning` names are ever removed, down to the newest of each.
- * Every `launched` row stays: the question fold reads a conversation's first launch to keep this
- * app's questions open across a stop. A streamed piece (`assistant_delta`) goes only once its
- * turn's message has replaced it ({@link streamedPieceReplacedSQL}).
+ * `launched` must stay off this list: a launch row makes the question fold keep this app's
+ * questions open across a stop. An `assistant_delta` goes only after its turn's message replaced
+ * it ({@link streamedPieceReplacedSQL}). window-writer-stamp's triggers ignore deletes of these
+ * types, other than fold types.
  */
 export const HISTORY_TYPES = [
   'provider_commands',
@@ -36,17 +34,16 @@ export const HISTORY_TYPES = [
   'error',
 ] as const
 
-/** Types kept to their newest row (and the rows readers anchor on), however recent the others. */
 export const NEWEST_ONLY: ReadonlySet<string> = new Set(['provider_commands', 'tool_inventory'])
 
-/** How many of a type's newest rows of one kind are always kept. */
+/** Newest rows of one kind kept, for rows no kept-chatter rule covers. */
 export const keptNewest = (type: string): number =>
   NEWEST_ONLY.has(type) ? 1 : type === 'unknown' ? 100 : 1000
 
 /**
- * Where the recovery of a refused first turn starts reading a conversation's active generation: its
- * newest input, or the newest give before it when that give is close enough to be read too. A
- * kind's own rule removes nothing from there on, so the stretch recovery reads stays unbroken.
+ * Where the recovery of a refused first turn starts reading: the newest user_turn, or the newest
+ * work_given before it within @window; -1 when there is no user_turn. Kept-chatter rules remove
+ * nothing from there on.
  */
 export const recoveryReadsFromSQL = `SELECT CASE
     WHEN given.o IS NOT NULL AND given.o < opened.o AND opened.o - given.o <= @window THEN given.o
@@ -57,10 +54,8 @@ export const recoveryReadsFromSQL = `SELECT CASE
       WHERE type='work_given' AND session_id=@session AND generation=@generation) AS given`
 
 /**
- * Whether a streamed piece was replaced by its turn's message, as the transcript draws it (769): a
- * top-level `assistant_message` follows it before the turn ends or the next input, and no newer
- * streamed block starts in between. A turn stopped mid-stream has no such message, so its streamed
- * text is the answer the person saw and stays.
+ * A turn stopped mid-stream has no replacing assistant_message, so its streamed text is the answer
+ * the person saw and stays.
  */
 export const streamedPieceReplacedSQL = `SELECT 1 FROM (SELECT ordinal AS o FROM events INDEXED BY events_kind_owner_idx
     WHERE type='assistant_message' AND session_id=@session AND generation=@generation AND ordinal>@ordinal
@@ -79,20 +74,19 @@ export const streamedPieceReplacedSQL = `SELECT 1 FROM (SELECT ordinal AS o FROM
 export const rawPayloadSQL = `SELECT json_extract(payload,'$.raw') AS raw FROM events WHERE id=?`
 
 /**
- * The conversation's stored input for one turn, which an echo must equal exactly to go: one seek on
- * the opening index, never a read of the turn's other rows.
+ * A turn's stored input, which an echoed row must equal to be removed; read through the
+ * turn-opening index, not by scanning the turn's rows.
  */
 export const turnInputSQL = `SELECT json_extract(payload,'$.sent') AS sent, json_extract(payload,'$.text') AS text
   FROM events INDEXED BY events_turn_opening_idx
   WHERE session_id=@session AND generation=@generation AND turn_id=@turn AND type='user_turn'`
 
-/** One conversation's active and building generation. */
 export const conversationHeadSQL = `SELECT coalesce(d.active,0) AS active, d.building AS building
   FROM provider_session s LEFT JOIN derived_generation d ON d.session_id=s.id WHERE s.id=?`
 
 /**
- * The readers start from the newest well-formed command list and inventory in the active
- * generation, and from the newest well-formed inventory that is not a resume (its declaration).
+ * Found in the active generation: the newest well-formed command list or inventory, and the newest
+ * well-formed inventory not from a resume (its declaration).
  */
 export const ANCHORS: Readonly<Record<string, readonly string[]>> = {
   provider_commands: ['command'],
@@ -100,10 +94,8 @@ export const ANCHORS: Readonly<Record<string, readonly string[]>> = {
 }
 
 /**
- * What decides a row: its kind (only an `unknown` row has one); whether it is protected — not
- * well-formed, or an `unknown` that carries a message; whether it is malformed (protected however
- * its kind is kept); its turn; and whether an inventory came from a resume. The message shapes and resume
- * sources are each provider's own, declared beside its kept chatter.
+ * `protected`: not well-formed, or an `unknown` row that may carry a message. `malformed` rows are
+ * kept even when a kept-chatter rule covers their kind.
  */
 const ROW = `e.id AS id, e.generation AS g, e.ordinal AS o, e.created_at AS at, e.turn_id AS t,
     CASE WHEN e.type='unknown' AND json_valid(e.payload) THEN json_array(
@@ -134,10 +126,8 @@ const ROW = `e.id AS id, e.generation AS g, e.ordinal AS o, e.created_at AS at, 
     CASE WHEN e.type='error' AND json_valid(e.payload) THEN coalesce(json_type(e.payload,'$.fatal'),'missing')!='false' ELSE 1 END AS fatal`
 
 /**
- * One step through a conversation's rows of one type, newest first: the active generation, then
- * the newer generations, then the older ones. Each step is one range of the type index and reads
- * at most `@limit` rows. The older generations have the cursor as their only bound: their walk
- * starts at the active generation's lowest ordinal.
+ * Three walks, newest first: the active generation, then newer generations, then older ones. The
+ * older walk is bounded only by its cursor, which starts at (active generation, lowest ordinal).
  */
 export const historyStepsSQL = [
   `SELECT ${ROW} FROM events e INDEXED BY events_kind_owner_idx

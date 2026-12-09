@@ -1,27 +1,15 @@
 import type Database from 'better-sqlite3'
 
 /**
- * How each profile runs its work, kept across a restart: one `profile_execution` row per identity.
- *
- * A profile is `normal` (each giver's work in its own conversation) or a `service`: one
- * conversation, shared by every caller in this workspace, that runs their pieces one at a time. A
- * profile with no entry is normal.
- *
- * Entries are keyed by identity and its creation time, and retired before their identity goes: an
- * identity's id is derived from its name, so a name deleted and made again can have the same id.
- * A service's conversation, and a normal worker's, is reserved before it is made and completed
- * after; {@link reconcileProfileExecution} settles what a restart finds in between.
- *
- * With no `profile_execution_state` row, nothing has been written yet: every profile is normal only
- * while the database holds no service's conversation or worker registration.
- *
- * Only the one app running on this data changes it (the one-host gate's `sole`).
+ * Identity ids come from the profile name, so each entry stores the identity's creation time: an
+ * entry whose time differs belongs to an earlier identity with that name.
+ * reconcileProfileExecution settles what a restart finds between a conversation's reservation and
+ * its being made.
  */
 
-/** A profile's kind. */
 export type ProfileKind = 'normal' | 'service'
 
-/** A delivery whose acceptance is not yet proved; a restart must not replay its brief. */
+/** A piece handed to the worker that is not yet shown as accepted. */
 export interface NormalWorkerAssignment {
   readonly piece: string
   readonly giver: string
@@ -32,59 +20,52 @@ export interface NormalWorkerBinding {
   readonly number: number
   readonly conversation: string
   readonly phase: 'reserved' | 'bound'
-  /** Keeps the worker unavailable until durable work acceptance is proved. */
   readonly assignment?: NormalWorkerAssignment
 }
 
-/** One giver's workers, retaining the next extra number across failed starts. */
 export interface NormalWorkerPool {
   readonly giver: string
   readonly nextNumber: number
   readonly workers: readonly NormalWorkerBinding[]
-  /** The primary's reservation was dropped only after proving no recorded birth. */
+  /**
+   * Set when reconcile dropped worker 1's reservation: no conversation recorded, no registration.
+   */
   readonly primaryNeverBorn?: true
   /** Written before deleting the giver's conversation tree. */
   readonly removing?: true
 }
 
-/** One profile's entry. */
 export interface ProfileExecution {
   readonly kind: ProfileKind
   /** When the identity this entry belongs to was made, epoch ms: its `agent_identity.created_at`. */
   readonly identityCreatedAt: number
-  /** Only normal profiles have worker pools, separated by giver lineage. */
   readonly workerPools?: readonly NormalWorkerPool[]
   /** A service's one conversation, once it is made. */
   readonly serviceConversation?: string
   /** The conversation id reserved for a service before it is made, while that is in progress. */
   readonly reserved?: string
-  /** The service's conversation, while a person's delete of it is in progress. */
   readonly removing?: string
-  /** Its identity is being removed: the entry outlives no identity. */
+  /** Set before the identity's row is deleted; kindOf answers unknown until it is settled. */
   readonly retired?: true
 }
 
-/** What is kept, by identity id. */
 export interface KeptProfileExecution {
   readonly profiles: Readonly<Record<string, ProfileExecution>>
-  /** Retired switch value retained in storage through the compatibility release. */
+  /** Written back unchanged so the stored services_off value is kept. */
   readonly servicesOff?: true
 }
 
-/** What a read found: the entries, or why they cannot be known. */
 export type ProfileExecutionRead =
   | {
       readonly readable: true
       readonly kept: KeptProfileExecution
-      /** Nothing was written yet, so nothing is kept unless the database says otherwise. */
+      /** No profile_execution_state row: nothing was written yet. */
       readonly absent?: true
     }
   | { readonly readable: false; readonly why: string }
 
-/** Nothing kept: every profile is normal. */
 export const NO_PROFILE_EXECUTION: KeptProfileExecution = { profiles: {} }
 
-/** `entry` with `field` left out. */
 export function entryWithout(
   entry: ProfileExecution,
   field: 'reserved' | 'removing',
@@ -94,7 +75,6 @@ export function entryWithout(
   return copy
 }
 
-/** What `database` keeps; the graph worker reads it in its own snapshot. */
 export function readProfileExecution(database: Database.Database): ProfileExecutionRead {
   const state = database
     .prepare('SELECT services_off AS off FROM profile_execution_state WHERE id = 1')
@@ -110,7 +90,6 @@ export function readProfileExecution(database: Database.Database): ProfileExecut
   return { readable: true, kept: state.off === 1 ? { servicesOff: true, profiles } : { profiles } }
 }
 
-/** Keep `kept`, replacing what was kept, in one transaction. */
 export function writeProfileExecution(
   database: Database.Database,
   kept: KeptProfileExecution,
@@ -132,16 +111,17 @@ function replaceProfileExecution(database: Database.Database, kept: KeptProfileE
     .run(kept.servicesOff === true ? 1 : 0)
 }
 
-/** Independent service birth evidence, including the legacy parentless rootless record. */
+/**
+ * A conversation counted as a service's: first row service_registered, or no parent and no root
+ * piece.
+ */
 export interface ServiceBorn {
   readonly conversation: string
-  /** The identity it runs as, by id. */
   readonly identity: string | null
   readonly identityCreatedAt?: number
   readonly conflicted?: true
 }
 
-/** The exact registration fact committed with a normal worker's conversation. */
 export interface WorkerBorn {
   readonly identity: string
   readonly identityCreatedAt: number
@@ -154,34 +134,34 @@ export interface WorkerBorn {
 export interface WhatTheDatabaseHolds {
   /** The identity's creation time, or `null` when no identity has that id. */
   identityCreatedAt(identity: string): number | null
-  /** Whether a conversation with that id is recorded. */
   hasConversation(conversation: string): boolean
-  /** Every conversation the database holds that only a service's start makes. */
   readonly servicesBorn: readonly ServiceBorn[]
-  /** Optional for legacy callers; the host supplies complete evidence, at most 8192 facts. */
+  /** Optional; without it, a removing pool whose giver is gone stays in conflict. */
   readonly workersBorn?: readonly WorkerBorn[]
-  /** The actual worker's identity, incarnation, provider and parent lineage agree with the fact. */
+  /**
+   * Whether the worker's conversation row agrees with the fact; counts as matching when not
+   * supplied.
+   */
   workerMatches?(fact: WorkerBorn): boolean
-  /** Exact identity and giver-lineage proof for an existing, unregistered legacy primary only. */
+  /** Asked only for a recorded worker 1 with no registration. */
   legacyPrimaryMatches?(fact: WorkerBorn): boolean
-  /** True only when the matching work acceptance is durable; no evidence keeps the hold. */
+  /** Reconcile keeps the assignment unless this answers true. */
   assignmentWasAccepted?(worker: WorkerBorn, assignment: NormalWorkerAssignment): boolean
 }
 
-/** What a reconcile found, and what it changed. */
 export interface Reconciled {
   readonly kept: KeptProfileExecution
-  /** Whether {@link kept} differs from what was read, so it is to be written. */
+  /** Whether `kept` differs from what was read; the host writes it back only then. */
   readonly changed: boolean
   /** The identities whose entries {@link kept} changes. */
   readonly moved: readonly string[]
-  /** Entries that cannot be settled from the evidence: their profiles' kinds stay unknown. */
+  /** Identities the evidence cannot settle; kindOf answers unknown for them. */
   readonly conflicts: readonly string[]
 }
 
 /**
- * What a read means once the database's evidence is in: ⛔ a missing file is not "nothing kept"
- * while the database holds a service's conversation.
+ * An absent read becomes unreadable when the database holds a service conversation or a worker
+ * registration.
  */
 export function readAgainstTheDatabase(
   read: ProfileExecutionRead,
@@ -199,7 +179,7 @@ export function readAgainstTheDatabase(
   return read
 }
 
-/** Recover only registrations proved by both stores; a conflict leaves the whole entry intact. */
+/** A conflict anywhere in the entry returns it unchanged. */
 function settleNormalWorkers(
   identity: string,
   entry: ProfileExecution,
@@ -278,7 +258,8 @@ function settleNormalWorkers(
     })
   }
   if (registrations.some((fact) => !named.has(fact.conversation))) return { entry, conflict: true }
-  // All bindings must be known before any delivery hold can be settled for this entry.
+  // Assignments are cleared only after every worker in the entry is settled and no registration
+  // is left unnamed.
   const settledPools = pools.map((pool) => ({
     ...pool,
     workers: pool.workers.map((worker) => {
@@ -311,17 +292,8 @@ function settleNormalWorkers(
 }
 
 /**
- * Settle what the file holds against the database, as the host starts.
- * - An entry whose identity is gone, or was made again since, is dropped: it was another profile's.
- * - A reservation whose conversation is recorded is completed; one whose conversation is not is
- *   dropped, since that conversation was never made.
- * - A removal whose conversation is still recorded did not happen, and is dropped; one whose
- *   conversation is gone is done, and the service has no conversation.
- * - ⛔ A service whose made conversation is not recorded, or whose made conversation and a
- *   different reservation are both recorded, cannot be settled: it is listed in `conflicts`, never
- *   repaired by making another conversation.
- * - ⛔ A retired entry whose identity has its creation time, and a service's conversation in the
- *   database that its identity's entry does not name, cannot be settled either.
+ * Settles the kept entries against the database as the host starts. What the evidence cannot
+ * settle is listed in `conflicts`, never repaired by making another conversation.
  */
 export function reconcileProfileExecution(
   kept: KeptProfileExecution,
@@ -448,8 +420,9 @@ export function reconcileProfileExecution(
 }
 
 /**
- * A profile's kind as kept: `normal` where nothing is kept for it, or what is kept is another
- * identity's of the same name; `unknown` where the file cannot be read or its entry is in conflict.
+ * normal where nothing is kept for the identity, or the kept entry belongs to an earlier
+ * identity of the same name. unknown when the read is unreadable, the identity is in conflicts,
+ * or its entry is retired.
  */
 export function kindOf(
   read: ProfileExecutionRead,

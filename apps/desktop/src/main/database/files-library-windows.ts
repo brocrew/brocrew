@@ -10,23 +10,17 @@ import { changesWhatIsRead, committedRevision } from '../db/committed-revision'
 import type { AppDatabase } from '../db/connection'
 
 /**
- * What a Files reading reads. A conversation's own row is left out: Files reads only its id and
- * identity, both written when the row is made (the session store's `writeIdentityOnSession`), and
- * its removal is a whole `deleted` change. Every ordinary append rewrites that row's status.
+ * provider_session is left out: Files reads only id and agent identity, set when the row
+ * is made, and a removal is a whole `deleted` change. Status writes would move it for nothing.
  */
 const changesWhatFilesRead = changesWhatIsRead(
   new Set(['work', 'work_resource', 'agent_identity', 'derived_generation']),
   new Set(['work_retitled', 'replaced_by']),
 )
 
-/**
- * A revision that moves when what Files reads changed, or when another connection commits.
- * `moved` is told after each commit here that changed what Files reads.
- */
 export const filesLibraryRevision = (db: AppDatabase, canRead: () => boolean, moved?: () => void) =>
   committedRevision(db, canRead, changesWhatFilesRead, moved)
 
-/** Dedicated caches and native permits belong to one window in this workspace. */
 export class FilesLibraryWindows {
   private readonly workspace = randomUUID()
   private readonly windows = new Map<
@@ -35,7 +29,7 @@ export class FilesLibraryWindows {
   >()
   private closed = false
   private nextAdmission = 0
-  /** Each window's current reads, by ticket: a read stays current until one replaces it. */
+  /** Admitting a read drops the ones it replaces. */
   private readonly admissions = new Map<string, Map<number, FilesLibraryRequest['operation']>>()
   constructor(private readonly start: () => FilesLibraryReader) {}
 

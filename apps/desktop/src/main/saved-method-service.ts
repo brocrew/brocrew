@@ -44,12 +44,10 @@ interface Identity {
 }
 export interface SavedMethodServiceInputs {
   readonly homesRoot: string
-  /** Main derives this from a validated known identity, never from a window path. */
   readonly folderOf: (slug: string) => string
   readonly identities: () => readonly Identity[]
   readonly changes: MethodChangeStore & MethodChangeReconciler
   readonly now: () => number
-  /** Main binds the existing private memory writer; no caller can choose a staging implementation. */
   readonly stage: typeof stageKnowledgeFile
   readonly sweep: typeof sweepKnowledgeStages
   readonly changed?: (slug: string) => void
@@ -80,7 +78,9 @@ async function locked<T>(key: string, run: () => Promise<T>): Promise<T> {
   }
 }
 const content = (bytes: Buffer): string => bytes.toString('base64')
-/** Only a complete observation of unchanged bytes and permissions can be skipped for Undo. */
+/**
+ * A settled change whose files still match their before state changed nothing, so Undo skips it.
+ */
 function noEffect(row: MethodChangeRecord): boolean {
   if (row.outcome === 'pending' || row.actual === null) return false
   return row.files.every((file) => {
@@ -144,7 +144,7 @@ function failed(reason: string): SavedMethodResult {
   return { ok: false, reason }
 }
 
-/** Awaited boot observation completes before main can expose any mutation or removal door. */
+/** Boot recovery runs before the service is returned. */
 export async function createSavedMethodService(deps: SavedMethodServiceInputs) {
   const identity = (slug: string) =>
     isPathSegment(slug) ? deps.identities().find((one) => one.slug === slug) : undefined
@@ -157,7 +157,7 @@ export async function createSavedMethodService(deps: SavedMethodServiceInputs) {
     try {
       deps.changed?.(slug)
     } catch {
-      /* A closed view does not undo a durable change. */
+      /* A failing change listener must not fail the change. */
     }
   }
   const latest = (id: string) => deps.changes.list(id, 0, 1)[0]
@@ -185,12 +185,12 @@ export async function createSavedMethodService(deps: SavedMethodServiceInputs) {
             throw new Error('Recovery observation was not saved')
           announce(one.slug)
         }
-        // Cleanup is separate from the observation-only ledger door and ignores live stages.
+        // sweepStaged skips stages still being written.
         const inputs = inputsOf(one.slug)
         try {
           deps.sweep(inputs.folder, captureMethodFileGuard(inputs))
         } catch {
-          /* Missing homes are never provisioned. */
+          /* A folder that is missing or fails the guard is skipped, not created. */
         }
       } catch (error) {
         console.warn(`Saved methods ${one.slug}: ${String(error)}`)
@@ -204,7 +204,7 @@ export async function createSavedMethodService(deps: SavedMethodServiceInputs) {
     identityId: string,
   ): string | null | undefined {
     if (file.afterBase64 !== undefined) return file.afterBase64
-    // A historical digest is not bytes. Reconstruct only a completed ordinary operation.
+    // Without recorded after bytes, rebuild the result only for a done change.
     if (row.outcome !== 'done') return undefined
     if (row.operation === 'undo') {
       const original = row.sourceId === null ? null : deps.changes.read(identityId, row.sourceId)
@@ -250,7 +250,7 @@ export async function createSavedMethodService(deps: SavedMethodServiceInputs) {
       const current = before?.bytes.toString('base64') ?? null
       const currentMode = before?.mode ?? null
       if (actual.base64 === undefined) {
-        // A completed old operation can be undone only when a fresh ordinary read matches its result.
+        // Without observed bytes, the file must still read as the planned result.
         if (row.outcome !== 'done' || current !== after || currentMode !== afterMode)
           throw new Error('The file changed after this operation')
       } else {
@@ -451,7 +451,6 @@ export async function createSavedMethodService(deps: SavedMethodServiceInputs) {
     })
   }
   return {
-    /** The host uses this same fact for its removal door and the roster's disabled control. */
     hasPending(slug: string): boolean {
       const one = identity(slug)
       return one !== undefined && deps.changes.hasPending(one.id)

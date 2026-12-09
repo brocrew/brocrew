@@ -23,8 +23,8 @@ const BATCH_ROWS = 200
 const ROWS_PER_SWEEP = 100_000
 const BETWEEN_BATCHES_MS = 100
 /**
- * Rows per read. Each row can be a page read of its own: on a 22 GB workspace with a cold cache a
- * read of 1,000 took 2.8 s, so a quit, which waits for the read under way, waits a quarter of that.
+ * Kept small: a quit waits for the read under way, and on a cold cache each row can cost a page
+ * read.
  */
 const ROWS_PER_READ = 250
 
@@ -41,9 +41,8 @@ export interface EventTrimResult {
   readonly budgetReached: boolean
   readonly interrupted: boolean
   readonly deferredConversations: number
-  /** Selections made, each after a check for a stop: how far a stopped sweep got (404). */
+  /** Reads made: how far a stopped sweep got. */
   readonly reads: number
-  /** Rows selected under a kind's own rule ({@link keptChatter}), by provider and label. */
   readonly chatterSelected: Readonly<Record<string, number>>
 }
 
@@ -61,18 +60,16 @@ export interface EventTrimWrite {
   readonly durationMs: number
 }
 
-/** Apply the worker's bounded selection on the connection that records ordinary commits. */
+/** Runs on main's connection so committed changes record it; `changed` is null when stale. */
 export function eventTrimWriter(db: AppDatabase): (batch: EventTrimBatch) => EventTrimWrite {
   const committed = committedChangesOf(db)
   const unchanged = `EXISTS (SELECT 1 FROM provider_session s
     LEFT JOIN derived_generation g ON g.session_id = s.id
     WHERE s.id = @session AND coalesce(g.active, 0) = @active AND g.building IS NULL)`
   const current = db.prepare(`SELECT ${unchanged} AS current`).pluck()
-  // The unary plus keeps the conversation check off the indexes: the delete then seeks each id by
-  // the primary key, instead of reading every row of the conversation through `session_id`.
-  // ⚑ One statement on its own, not inside a transaction (card 397): in one, SQLite also copies
-  // every page the delete changes to a statement journal in a temp file, as many bytes again as
-  // the WAL. The generation check is part of the delete, so it holds when the rows go.
+  // The unary plus keeps the session check off the indexes, so each id is found by primary key.
+  // Run as a single statement outside a transaction: inside one, SQLite also keeps a statement
+  // journal of every page it changes.
   const remove = db.prepare(`DELETE FROM events
     WHERE +session_id = @session AND id IN (SELECT value FROM json_each(@ids))
       AND (created_at < @before OR type IN ('provider_commands','tool_inventory')
@@ -147,10 +144,7 @@ function chatterKindOf(k: string, known: Map<string, ChatterKind>): ChatterKind 
 }
 
 /**
- * Trim known history, retaining human/final records and the state/input anchors they use. A stopped
- * turn's streamed text is its final record (769). Each conversation is read in steps of
- * {@link ROWS_PER_READ} rows, newest first, and the worker looks at its messages before every read,
- * so a stop is seen within one read.
+ * The worker sees its messages before each read, so a stop is seen within one read.
  */
 export async function trimOldEvents(
   file: string,
@@ -228,7 +222,7 @@ export async function trimOldEvents(
           }[],
       )
       if (inputs === null) return null
-      // What was sent is the input; the displayed words stand in only when nothing else was kept.
+      // The displayed text stands in when no sent text is stored.
       return inputs.some((input) =>
         typeof input.sent === 'string' ? input.sent === text : input.text === text,
       )
@@ -254,7 +248,6 @@ export async function trimOldEvents(
       let found = 0
       let ids: string[] = []
       let atAnyAgeIds: string[] = []
-      /** The last streamed piece checked: the one just after it in its generation shares its block. */
       let piece: { g: number; o: number; gone: boolean } | null = null
       /** Applies the rows found so far; false when this conversation is to be left as it is. */
       const apply = async (): Promise<boolean | 'stop'> => {
@@ -285,7 +278,10 @@ export async function trimOldEvents(
         const newer = new Map<string, number>()
         /** The same, counting only the rows a kind's own rule covers. */
         const ruled = new Map<string, number>()
-        /** The anchors of this type not yet met: the first well-formed row in the active generation. */
+        /**
+         * The newest well-formed row of the active generation meets an anchor; for inventories
+         * the newest one not from a resume is the declaration.
+         */
         const unmet = new Set(ANCHORS[type])
         for (const [index, step] of steps.entries()) {
           const active = index === 0
@@ -326,8 +322,7 @@ export async function trimOldEvents(
                     ? chatterKindOf(row.k, kinds)
                     : null
               if (kind?.rule) {
-                // Only rows the rule covers count toward its newest: an unlabelled or malformed row
-                // of the same key never stands in for the newest reading, and is kept anyway.
+                // A malformed row is kept and does not count toward the rule's newest.
                 if (row.malformed) continue
                 const nthOfRule = (ruled.get(key) ?? 0) + 1
                 ruled.set(key, nthOfRule)

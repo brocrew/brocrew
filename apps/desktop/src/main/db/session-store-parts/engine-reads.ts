@@ -1,10 +1,7 @@
 /**
- * Reads the engine makes as one question, each answering what one of its functions needs in a single
- * synchronous block, asked of the store the caller holds in the order the function asked it.
- *
- * ⛔ **Functions of that store, never members of it.** The host wraps its store in readers that
- * answer some members from a window's pinned snapshot and hand every other member the store
- * underneath, so a read added as a member would run past them.
+ * Plain functions over the store, not store members: window readers wrap the store in a Proxy
+ * that answers some members from a snapshot and binds the rest to the store underneath, so
+ * calls made inside a member would bypass the wrapper.
  */
 import type { ChildWorkInput } from '../../../shared/runtime-ipc'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
@@ -15,12 +12,6 @@ import type { KeptFilesAsked } from './session-store-rows'
 import type { WorkRow } from '../work-ledger-read'
 import type { SessionStore } from './session-store-contract'
 
-/**
- * ⚑ **The piece a conversation's starter started it from** — `whoStartedIt`'s rule: the starter's
- * own piece above the piece the conversation was started with (what its first words gave), else —
- * started with no piece, by a message — a root owner's root, else none. ⛔ Never the starter's work
- * now.
- */
 export function pieceItWasStartedFrom(
   store: Pick<SessionStore, 'pieceItWasStartedWith' | 'pieceOfItsChainHeldBy' | 'rootOf'>,
   conversation: string,
@@ -35,10 +26,7 @@ export function pieceItWasStartedFrom(
   )
 }
 
-/**
- * The latest route of a question this app raised in `asker`'s ledger and has not passed up; with
- * `mayAsk`, only when whoever gave its piece passes.
- */
+/** Only a question the app itself raised, not one carrying another conversation's question. */
 export function lastRouteOfItsAppQuestion(
   store: Pick<SessionStore, 'questionsRaisedIn' | 'workById' | 'routedRequestsOf'>,
   asker: string,
@@ -79,7 +67,6 @@ export function pieceAsItsOwnerHoldsIt(
   }
 }
 
-/** The questions of its own that the stop of its last turn ended, none of them open again. */
 export function questionsItsLastStopEnded(
   store: Pick<
     SessionStore,
@@ -111,17 +98,8 @@ export function questionsItsLastStopEnded(
 }
 
 /**
- * Which agents this session is ALLOWED to open for this request, and the run they belong to (112).
- *
- * `null` is the allowlist saying no: an agent, or a run, no readable row of this session's own
- * ledger reported — the rows it could not read are counted into `unread` (697).
- *
- * ⚠️ **A journal and a script are properties of the RUN, so they may not be keyed on one agent.**
- * The first version asked the renderer for `agents[0]`, and review found the hole: `agents[0]` is
- * whichever agent the provider announced FIRST, which for a pipeline is routinely one that is
- * still `queued` and has therefore written no file at all — so both footer buttons refused `gone`
- * while the journal sat in the directory beside it. Which of them has a file is settled by the
- * caller, against the filesystem; this returns every candidate the ledger allows.
+ * Every candidate is returned: a journal belongs to the run, and the first agent announced may
+ * not have written a file yet.
  */
 export function childWorkCandidates(
   store: Pick<SessionStore, 'workflowAgentTask' | 'reportedSubAgent' | 'workflowAgentIds'>,
@@ -132,11 +110,7 @@ export function childWorkCandidates(
   if (input.part === 'transcript') {
     const taskId = store.workflowAgentTask(sessionId, input.agentId, unread)
     if (taskId !== null) return { agents: [input.agentId], taskId }
-    // ⚑ **The other children (115).** A plain `Task` child and a Codex child thread are in no
-    // run, so no roster names either of them — their whole announcement is a `sub_agent` event.
-    // The boundary does not move: it is still "an agent THIS session's own ledger recorded",
-    // asked of the same table. `taskId` is null because there genuinely is no run, and inventing
-    // one would be a name for an absence (086/104).
+    // A plain Task child or a Codex child thread is in no run, so `taskId` is null.
     return store.reportedSubAgent(sessionId, input.agentId, unread)
       ? { agents: [input.agentId], taskId: null }
       : null

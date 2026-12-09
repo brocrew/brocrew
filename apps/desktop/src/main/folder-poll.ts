@@ -5,9 +5,8 @@ import { join } from 'node:path'
 const FOLDER_POLL_MS = 1000
 
 /**
- * What a folder holds, as one string: each entry's name, kind and, for a file, size and change time, in name order,
- * and the entries of its sub-folders when `recursive`. A folder that cannot be read is its own mark,
- * so one that appears or goes away changes the string too. `only` limits it to those names.
+ * A folder that cannot be read is written as `!`, so one that appears or goes away changes
+ * the string. `only` filters the top-level names.
  */
 async function whatItHolds(
   path: string,
@@ -31,7 +30,6 @@ async function whatItHolds(
       } catch {
         continue
       }
-      // A folder is only its name: what is inside it is looked at, or left alone, as asked.
       rows.push(
         stats.isDirectory()
           ? `${prefix}${name}:d`
@@ -45,11 +43,8 @@ async function whatItHolds(
 }
 
 /**
- * Tells `changed` when a folder's contents change, by looking at it every `everyMs`, and returns the
- * function that stops it. It holds nothing in the operating system, so there is nothing to close
- * that can make the app wait: on macOS 26 closing a file-event watcher blocks the main thread for up
- * to ten seconds, which is what made Quit slow. A change shows within one look; the first look only
- * records what is there. Looks never overlap, and a look that ends after the stop says nothing.
+ * Polling holds no OS watcher, because closing a file-event watcher on macOS can block the main
+ * thread for seconds. The first look only records; a look that ends after stop reports nothing.
  */
 export function pollFolder(
   path: string,

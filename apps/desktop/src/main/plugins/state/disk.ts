@@ -17,16 +17,13 @@ import { readJournal } from './journal'
 import { decodeStateFile, encodeStateFile, newLifecycle, type LifecycleState } from './machine'
 
 export interface PluginDiskOptions {
-  /** Explicit global plugin root. There is deliberately no workspace/live-root fallback. */
   root: string
   workspaceRoots: readonly string[]
-  /** Fault seam for fictional-root tests: the new state is written but not yet in place, or in place. */
   fault?: (point: 'staged' | 'published') => void
 }
 /**
- * Written next to the old journal once its migration is done. Older builds refuse any name in
- * this folder that is not an operation id, so an older app stops with "Plugin recovery is
- * required" instead of acting on the journal as it was on the day of the migration.
+ * Older builds refuse names they do not expect here, so they stop instead of acting on the stale
+ * journal.
  */
 export const MOVED_MARKER = 'moved-to-plugin-state'
 
@@ -36,7 +33,7 @@ const stageName = /^plugin-state\.\d{12}\.json\.[0-9a-f]{12}\.tmp$/
 function unsafe(error: unknown): PluginStateError {
   return error instanceof PluginStateError ? error : new PluginStateError('unsafe-path')
 }
-/** The state stays out of every workspace, so no workspace backup or restore carries it. */
+/** So the plugin state does not travel with a workspace backup or restore. */
 function checkedRoot(options: PluginDiskOptions, create: boolean): string {
   if (!isAbsolute(options.root)) refuseState('unsafe-path')
   const root = resolve(options.root),
@@ -87,7 +84,6 @@ export class PluginStateDisk {
       file.write(newLifecycle(randomUUID(), randomUUID())),
     )
   }
-  /** Reads the state file, or migrates the old journal once when there is none yet. */
   static open(options: PluginDiskOptions): PluginStateDisk {
     let root: string
     try {
@@ -116,7 +112,6 @@ export class PluginStateDisk {
       throw error
     }
   }
-  /** The current state file: the one with the highest sequence. */
   private onDisk(): LifecycleState | undefined {
     const current = stateFilesIn(readdirSync(this.root))[0]
     if (!current) return undefined
@@ -124,8 +119,8 @@ export class PluginStateDisk {
   }
   /**
    * Older state files go once a newer one is in place, and so does a half-written one a crash
-   * left: only this writer stages them, under its lock, so none is still being written. A file a
-   * reader still holds stays for a later write.
+   * left: only this writer stages them, under its lock, so none is still being written. One that
+   * cannot be removed now goes at a later write.
    */
   private sweep(): void {
     const current = this.#state?.sequence
@@ -168,7 +163,6 @@ export class PluginStateDisk {
       )
     }
   }
-  /** Under the writer fence. A copy that changed the file since this one read it wins. */
   private write(next: LifecycleState): void {
     const bytes = encodeStateFile(next)
     if (this.#state && this.onDisk()?.sequence !== this.#state.sequence) refuseState('conflict')

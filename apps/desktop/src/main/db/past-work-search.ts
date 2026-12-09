@@ -31,10 +31,8 @@ const CAPACITY_BATCH = 256
 const PROFILE_LIMIT = 1
 const PAST_WORK_MESSAGE_LIMIT = 4096
 /**
- * What the index reads of a recorded message: only the fields it uses, with each text cut to the
- * most it indexes. A row of any size reads as small as the cut, so one long reply cannot fail the
- * search. Fields that are only tested for presence read as `1`; a `parts` list keeps its first
- * {@link MAX_TURN_PARTS} entries. Absent fields stay absent.
+ * Each text is cut in SQL, so a long text is not carried into JavaScript whole. Fields only
+ * tested for presence (work, relayedFrom) read as `1`.
  */
 const MESSAGE_FIELDS = `'text', 'parentToolCallId', 'attribution', 'appNotice', 'work', 'relayedFrom'`
 const aMessageField = (each: string) => `json(CASE
@@ -670,9 +668,8 @@ export class ProfilePastWorkSearch {
         if (error === PREVIEW_DEADLINE && count > 0) return { count, unread, position }
         if (!indexIsFull(error)) throw error
         if (size === 1) {
-          // The cursor returned by the last commit identifies the first unread
-          // document. For a new conversation, locate it without any FTS writes.
-          // The walk counts the records it could not read before that document.
+          // Full even for one document: with no position yet, a walk with limit 0 finds it
+          // without writing, and counts the records it could not read.
           if (position === undefined) {
             const located = this.indexConversation(index, store, session, stopAt, 0)
             position = located.position
@@ -701,7 +698,7 @@ export class ProfilePastWorkSearch {
       'INSERT INTO document_sources(document, conversation) VALUES (?, ?)',
     )
     let count = 0
-    // A record that cannot be read is counted and passed over, so one bad row never fails the search.
+    // Counted and passed over rather than failing the search.
     let unread = 0
     const add = (
       piece: string | null,

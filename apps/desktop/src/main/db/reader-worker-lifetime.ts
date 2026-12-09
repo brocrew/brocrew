@@ -9,7 +9,7 @@ export interface ReaderWorker {
   terminate: Worker['terminate']
 }
 
-/** What one reader decides; the lifetime below decides nothing about results. */
+/** Every result the lifetime gives is built by these rules. */
 export interface ReaderRules<Request, Result> {
   readonly bounds: {
     readonly restarts: number
@@ -21,7 +21,9 @@ export interface ReaderRules<Request, Result> {
   replaces?(newer: Request, older: Request): boolean
   /** The reply's result when it answers the request, or undefined when the worker misbehaved. */
   accept(result: unknown, request: Request): Result | undefined
-  /** Milliseconds to wait before a new worker may start; 0 starts it now. */
+  /**
+   * Milliseconds before a new worker may start; above 0 the read answers busy with that retry time.
+   */
   admission?(): number
   /** Called once when a worker fails while the reader is open. */
   failure?(): void
@@ -50,10 +52,8 @@ type Owned = {
 }
 
 /**
- * One native job at a time, and the reads waiting behind it in order. A read cancels the active
- * job, and drops a waiting read, only when it replaces it ({@link ReaderRules.replaces}), so the
- * line holds at most one read of each kind the rules keep apart. A native permit lasts until reply
- * or verified exit.
+ * A newer read cancels the active job, and drops a waiting read, when it replaces it
+ * (ReaderRules.replaces). After a failure the next job waits for the worker's exit.
  */
 export class ReaderWorkerLifetime<Request, Context, Result> {
   private owned: Owned | undefined

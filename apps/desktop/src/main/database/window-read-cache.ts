@@ -30,10 +30,6 @@ type ListingReadFloor = {
   readonly read: number
 }
 
-/**
- * What the host supplies that this cache does not own: the worker reader, the writer's stamps, its
- * commit check, whether it has closed, its clock and its publication.
- */
 interface WindowReadHost {
   windowReader(): WindowStoreReader | undefined
   windowWriterStamp():
@@ -62,10 +58,8 @@ interface WindowReadHost {
 }
 
 /**
- * The window reads the worker serves, as this app keeps them: one shared read in flight per kind,
- * the last answer per kind under the writer stamp it was read at, the fold token a next read may
- * reuse, and a failed read remembered for a while at its stamp. A kept answer is reused only while
- * the writer has not moved. Moved out of RuntimeHost unchanged: the same answers at the same stamps.
+ * Routes, listing and incidents each share one read in flight and keep their last answer under
+ * the writer stamp it was read at, reused only while the writer has not moved.
  */
 class WindowReadCache {
   constructor(private readonly host: WindowReadHost) {}
@@ -78,16 +72,14 @@ class WindowReadCache {
     reject: (error: WindowReadUnavailable) => void
   }> = []
   /**
-   * While a window answer is composed from a worker snapshot a writer overtook, the writer stamp it
-   * was asked for at: its facts are older than the current versions, so nothing kept at those
-   * versions is read or written.
+   * The stamp an overtaken snapshot was asked at, set only while it is composed; keptUntilItMoves
+   * neither reuses nor keeps answers while it is set.
    */
   overtakenFrom: WindowWriterStamp | undefined
   get overtaken(): boolean {
     return this.overtakenFrom !== undefined
   }
   private windowFoldKept: { readonly stamp: WindowWriterStamp; readonly token: string } | undefined
-  /** When the last incidents read was asked: the worker's kept readings are as of then or later. */
   private windowIncidentsAskedAt: WindowWriterStamp | undefined
   private windowListingRead = 0
   private windowRoutesPending:
@@ -179,7 +171,6 @@ class WindowReadCache {
       if (this.host.closed()) throw new WindowReadUnavailable()
       return await read()
     } finally {
-      // Hand over the slot before a new caller can take it.
       const next = this.waiters.shift()
       if (next === undefined) this.callers--
       else next.resolve()
@@ -198,7 +189,6 @@ class WindowReadCache {
   ): Promise<T> {
     const reader = this.host.windowReader()
     if (reader === undefined) throw new WindowReadMissed('worker-gone')
-    // Set when an attempt's reused folds were overtaken by a rewrite; Work and Files then read cold.
     let rewriteSeen = false
     for (let attempt = 0; attempt < 2; attempt++) {
       const first = this.theFirstFoldsBeingRead(query.kind)
@@ -346,7 +336,6 @@ class WindowReadCache {
       if (folded?.kind === 'routes' || folded?.kind === 'listing')
         this.windowFoldKept =
           folded.cacheToken === undefined ? undefined : { stamp: origin, token: folded.cacheToken }
-      // The same writer and schema throughout: a consistent snapshot, at most one read behind.
       const oneWriter =
         after !== null &&
         origin.writer === before.writer &&
@@ -360,8 +349,8 @@ class WindowReadCache {
         Number.isFinite(after.at) &&
         origin.at <= before.at &&
         before.at <= after.at
-      // A worker that reused its kept folds answers an owner rewritten after `origin` from them, so
-      // its overtaken snapshot is composed only when the writer appended and rewrote no owner.
+      // A worker reusing kept folds may answer a changed owner from stale folds, so the overtaken
+      // answer is refused when changedOwners reports a change or null.
       const changedOwners = this.host.windowWriterStamp()?.changedOwners
       const rewritten =
         reused &&
@@ -375,9 +364,8 @@ class WindowReadCache {
         return compose(result, floor, !sameWindowWriter(origin, after))
       }
       const current = sameWindowWriter(origin, before) && sameWindowWriter(origin, after)
-      // A writer that moves during every read still gets the last snapshot, kept under its origin
-      // so the next read asks again; a refused publication would ask again at once. Leads alone
-      // stay refused: a thread reopened from them must not miss a row, and reopens without them.
+      // An overtaken snapshot is kept under its origin stamp so the next read asks again. Leads
+      // are answered only from a current snapshot.
       if (rewritten) rewriteSeen = true
       // Only rows the queue never reads landed meanwhile: an incidents reading answers as current,
       // and is kept under its origin, since other readings of the same snapshot do read them.
@@ -406,8 +394,8 @@ class WindowReadCache {
   }
 
   /**
-   * A read posted with no fold token drops every fold the worker holds. While another kind is still
-   * reading the first folds, a read that would drop them waits for it and reuses them.
+   * A read posted without a fold token makes the worker drop every fold it holds, so while
+   * another read is reading the first folds, this one waits for it and reuses them.
    */
   private theFirstFoldsBeingRead(kind: WindowReadQuery['kind']) {
     if (this.windowFoldKept !== undefined) return undefined
@@ -424,8 +412,9 @@ class WindowReadCache {
   }
 
   /**
-   * Remembers a shared read the worker failed at `stamp`, so callers at that
-   * stamp receive the same error until its wait passes, and the next asks again.
+   * Remembers a shared read the worker failed at `stamp`, for misses in
+   * REMEMBERED_WINDOW_READ_MISSES only. Callers at that stamp get the same error until the wait
+   * passes.
    */
   private rememberAFailedWindowRead(
     kind: 'routes' | 'listing' | 'incidents',
@@ -476,10 +465,7 @@ class WindowReadCache {
   }
 
   /**
-   * Keeps the window reader's folds, so the next start folds only the ledgers that moved since. The
-   * worker gives the folds it kept under the current token; a ledger rewritten while it answered is
-   * left out, and its fold is kept next time. A checkpoint not kept costs one full fold at start.
-   * A failure is the caller's to report.
+   * Rows for ledgers whose folds changed since the read are left out. Errors reach the caller.
    */
   async keepCheckpoint(): Promise<void> {
     const reader = this.host.windowReader()
@@ -534,9 +520,9 @@ class WindowReadCache {
   }
 
   /**
-   * One read at the writer stamp it starts at, and `unmoved`: whether the writer is still there,
-   * after any commit the caller made is heard. `undefined` when the writer cannot be sampled, there
-   * is no reader, the host has closed, or the read was refused.
+   * `unmoved`: after checking for other connections' commits, whether the writer stamp still
+   * matches the one sampled before the read. Undefined when the writer cannot be sampled, there is
+   * no reader, the host has closed, or the read throws WindowReadUnavailable.
    */
   async readAtStamp(
     query: WindowReadQuery,
@@ -566,7 +552,6 @@ class WindowReadCache {
     }
   }
 
-  /** Reads the recent activity between two instants off the worker. */
   async readActivity(input: { from: number; to: number }): Promise<WindowReadResult> {
     const reader = this.host.windowReader()
     if (reader === undefined || this.host.closed()) throw new WindowReadUnavailable()
@@ -581,7 +566,6 @@ class WindowReadCache {
     this.windowFoldKept = undefined
   }
 
-  /** Whether a shared incidents read is in flight. */
   incidentsPending(): boolean {
     return this.windowIncidentsPending !== undefined
   }

@@ -37,18 +37,18 @@ const generationTriggers = operations.map((operation) => `window_read_generation
 const foldTriggers = operations.map((operation) => `window_read_fold_${operation}`)
 const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"'
 const transcriptOnlyTypes = ['assistant_delta', 'thinking', 'text', 'tool_call', 'tool_result']
-// No reading of the person's queue selects these: what an agent is doing now, its context size, and
-// rows this build does not know. A running agent writes them all the time.
+// Not read by the person's queue; a running agent writes them often.
 const queueSkippedTypes = ['activity', 'context_reading', 'unknown']
-// History trimming deletes only rows no window reading reads; a deleted fold row still counts.
+// Deletes of these types fire no event trigger below; fold types are left out, so a deleted fold
+// row still counts.
 const deletedUnread = [
   ...new Set([
     ...transcriptOnlyTypes,
     ...HISTORY_TYPES.filter((type) => !FOLD_EVENT_TYPES.includes(type)),
   ]),
 ]
-// Kept folds read fold rows, generations and, of a conversation's own row, only its provider. A new
-// row has no ledger yet, so only a changed provider or a deleted row marks its conversation.
+// Kept folds read only id and provider of a provider_session row. An insert marks no owner (no
+// ledger yet); an update marks it only when id or provider changes; a delete always does.
 const PROVIDER_ROW_READ = ['id', 'provider']
 const integer = (value: unknown): value is bigint => typeof value === 'bigint' && value >= 0n
 
@@ -104,7 +104,10 @@ const watchers = new WeakMap<
   }
 >()
 
-/** Transactional counters on the writer connection; unrelated content never changes them. */
+/**
+ * Change counters of the writer connection, mostly kept in temp tables by temp triggers; the
+ * sampler returns null when it cannot take a stamp.
+ */
 export function windowWriterSampler(
   db: Database.Database,
   noRetainedCursor: () => boolean,
@@ -243,8 +246,8 @@ export function windowWriterSampler(
             WHERE (id = 0 AND (${rows.map(candidate).join(' OR ')}))
                OR (${rows.map((row) => `session = ${row}.session_id`).join(' OR ')});
         END;`)
-      // A fold row appended after every other fold row of its ledger is carried forward from the
-      // kept fold, as the main thread's folds are; any other fold write is the whole fold's again.
+      // An insert after every other fold row of its session and generation is taken in by the kept
+      // fold as an append; any other fold write marks the owner, so its whole fold is read again.
       const rewritten =
         operation === 'INSERT'
           ? `WHERE EXISTS (SELECT 1 FROM main.events

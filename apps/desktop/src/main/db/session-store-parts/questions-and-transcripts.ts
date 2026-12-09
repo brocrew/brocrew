@@ -171,9 +171,8 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
                         ORDER BY ordinal DESC LIMIT 1)
       ORDER BY ordinal`,
   )
-  // The unary plus keeps the conversation off the indexes, so the turn's own rows are found by
-  // its turn even where the hint is dropped (read-only workers): through the conversation's
-  // ordinal index a long conversation is read whole for one turn.
+  // The unary pluses keep session_id and generation off the indexes, so the turn's rows are found
+  // through events_turn_idx where `withOptionalIndexes` strips the INDEXED BY hint (read-only).
   const selectProviderFailureTurnEnd = db.prepare(
     `SELECT type, ordinal, payload, created_at FROM events INDEXED BY events_turn_idx
        WHERE +session_id = ? AND +generation = ? AND turn_id = ?
@@ -518,7 +517,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       noteUnreadRow(sessionId, row.ordinal, undefined)
       return { unreadable: true }
     }
-    // ⚠️ Cast to `unknown`-shaped and CHECKED — a ledger written by another build can hold anything.
+    // Another build may have written this row.
     const said = JSON.parse(row.payload) as { text?: unknown }
     return capped(typeof said.text === 'string' ? said.text : '', cap)
   }
@@ -573,7 +572,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     return { at: first.ordinal, recordedAt, received: receivedOn(sessionId, first), said: words }
   }
 
-  /** A turn's opening row: its place, its kind and when it was recorded. */
   interface StartRow {
     readonly ordinal: number
     readonly type: string
@@ -738,7 +736,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       ) as Iterable<{ payload: string | null; at: number }>
       for (const row of turns) {
         if (row.payload === null) continue
-        // ⚠️ Checked, not trusted: a ledger written by another build can hold anything.
         const turn = JSON.parse(row.payload) as UserTurnEvent
         if (theMessagesOf(turn).some(aPersonsOwnWords)) return row.at
       }

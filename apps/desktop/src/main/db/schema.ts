@@ -29,22 +29,21 @@ function retiredChoiceCheck(column: AnySQLiteColumn, words: readonly string[]): 
 export const agentIdentity = sqliteTable(
   'agent_identity',
   {
-    /** `aid:<folded slug>` — derived. See the table comment. */
+    /** `aid:<folded slug>`, from `agentIdentityRowId` (shared/identity.ts). */
     id: text('id').primaryKey(),
     slug: text('slug').notNull(),
     displayName: text('display_name'),
-    /** Retired columns: kept as stored, never read or written. */
+    /** `maxDepth` through `canWriteRules` are retired: no code reads or writes them. */
     maxDepth: integer('max_depth'),
     canMessage: text('can_message'),
     canAssignWork: text('can_assign_work'),
     canCreateAgents: text('can_create_agents'),
     canWriteRules: text('can_write_rules'),
     provider: text('provider'),
-    /** Null retains the legacy dynamic provider/key selection for future starts. */
+    /** Null: a fresh start uses the connection it is asked for, else the provider's chosen one. */
     connectionId: text('connection_id').references(() => providerConnection.id),
     modelChoice: text('model_choice'),
     createdBy: text('created_by'),
-    /** When this identity first existed. */
     createdAt: integer('created_at').notNull(),
   },
   (t) => [
@@ -73,11 +72,11 @@ export const agentIdentity = sqliteTable(
 export const externalMcpServer = sqliteTable(
   'external_mcp_server',
   {
-    /** `ems:<folded name>` — derived. See {@link agentIdentity.id} for why nothing here is generated. */
+    /** `ems:<folded name>`, from `externalMcpServerRowId` (shared/external-mcp.ts). */
     id: text('id').primaryKey(),
     name: text('name').notNull(),
     url: text('url').notNull(),
-    /** When a person added it — durable audit, and the order the registry is drawn in. */
+    /** Also the order the registry is listed in (ORDER BY registered_at, name). */
     registeredAt: integer('registered_at').notNull(),
     reach: text('reach').notNull().default('everyone'),
   },
@@ -90,7 +89,7 @@ export const externalMcpServer = sqliteTable(
 export const externalMcpServerGrant = sqliteTable(
   'external_mcp_server_grant',
   {
-    /** `emg:<folded identity slug>:<folded server name>` — derived, like every id in this schema. */
+    /** Rows from earlier versions: read by `grantedServerIds`; no code writes this table. */
     id: text('id').primaryKey(),
     identityId: text('identity_id')
       .notNull()
@@ -109,35 +108,33 @@ export const externalMcpServerGrant = sqliteTable(
 export const appPolicy = sqliteTable(
   'app_policy',
   {
-    /** Always the literal `policy` — see the CHECK below, which is what enforces it. */
     id: text('id').primaryKey(),
     spawningEnabled: integer('spawning_enabled').notNull().default(1),
     defaultApprovalMode: text('default_approval_mode'),
-    /** When the switch was last thrown, so a person can tell a fresh install from a decision. */
     updatedAt: integer('updated_at').notNull(),
   },
   (t) => [check('app_policy_singleton_ck', sql`${t.id} = 'policy'`)],
 )
 
 export const providerModelSetting = sqliteTable('provider_model_setting', {
-  /** The provider these facts are about — `claude` or `codex`. */
   provider: text('provider').primaryKey(),
   handAdded: text('hand_added'),
   lastModel: text('last_model'),
-  /** Its effort — NULL beside a model, when that model offers none. */
   lastEffort: text('last_effort'),
   updatedAt: integer('updated_at').notNull(),
 })
 
 export const providerApiKey = sqliteTable('provider_api_key', {
-  /** The provider the key is for — `claude` or `codex`. */
   provider: text('provider').primaryKey(),
-  /** Keys earlier versions sealed with `safeStorage`. Nothing reads them: keys live in api-keys.json. */
+  /**
+   * Sealed by earlier versions; never read, only checked for and deleted. Keys live in
+   * api-keys.json.
+   */
   sealed: text('sealed').notNull(),
   updatedAt: integer('updated_at').notNull(),
 })
 
-/** Connection metadata references existing credential services; no credential bytes live here. */
+/** Connection metadata only; no credential is stored in this table. */
 export const providerConnection = sqliteTable(
   'provider_connection',
   {
@@ -168,9 +165,8 @@ export const providerSession = sqliteTable(
   {
     id: text('id').primaryKey(),
     provider: text('provider').notNull(),
-    /** Null preserves the original provider/profile binding on older conversations. */
+    /** Null when no connection was recorded; `linkUnrecordedConversations` fills these in later. */
     connectionId: text('connection_id').references(() => providerConnection.id),
-    // Provider thread/session ref used to resume; unknown until the session starts.
     externalRef: text('external_ref'),
     sourceSessionIds: text('source_session_ids'),
     launchedAs: text('launched_as'),
@@ -220,7 +216,7 @@ export const turn = sqliteTable(
     sessionId: text('session_id')
       .notNull()
       .references(() => providerSession.id, { onDelete: 'cascade' }),
-    /** Nth turn in this session, from 0 — the same counting the ledger's ordinals use. */
+    /** From 0: the count of existing turns at insert. */
     ordinal: integer('ordinal').notNull(),
     prompt: text('prompt').notNull(),
     openedAt: integer('opened_at').notNull(),
@@ -248,10 +244,8 @@ export const events = sqliteTable(
     sessionId: text('session_id')
       .notNull()
       .references(() => providerSession.id, { onDelete: 'cascade' }),
-    // Per-session monotonic ordinal — preserves order for persist-before-publish.
     ordinal: integer('ordinal').notNull(),
     type: text('type').notNull(),
-    // Normalized-event payload as JSON text; validated by zod in the runtime layer.
     payload: text('payload', { mode: 'json' })
       .notNull()
       .default(sql`'{}'`),
@@ -317,7 +311,6 @@ export const derivedGeneration = sqliteTable('derived_generation', {
   sessionId: text('session_id')
     .primaryKey()
     .references(() => providerSession.id, { onDelete: 'cascade' }),
-  /** The generation every read of this session's ledger and turns is scoped to. */
   active: integer('active').notNull(),
   normalizerVersion: integer('normalizer_version').notNull(),
   /** How many of the provider's lines the active generation was read from. */
@@ -343,7 +336,9 @@ export const work = sqliteTable(
       .notNull()
       .references(() => providerSession.id),
     givenBySessionId: text('given_by_session_id').references(() => providerSession.id),
-    /** As given. NULL only on a root, whose title lives in its `work_retitled` rows. */
+    /**
+     * Required on a piece (CHECK), possibly NULL on a root; later titles are `work_retitled` rows.
+     */
     title: text('title'),
     /** As given. NULL only on a root. */
     brief: text('brief'),
@@ -399,7 +394,7 @@ export const workResource = sqliteTable(
     title: text('title'),
     /** What the one who added it said it holds, or NULL when nothing was said. */
     summary: text('summary'),
-    /** The file's own name as it was handed in — the last segment of its path here. */
+    /** The file's name: the last segment of its kept path `<sha256>/<name>` (`keptFilePath`). */
     name: text('name').notNull(),
     /** Lower-case hex of the bytes as they were kept. */
     sha256: text('sha256').notNull(),
@@ -422,7 +417,7 @@ export const workResource = sqliteTable(
 export const identityInstruction = sqliteTable(
   'identity_instruction',
   {
-    /** `ins:<folded slug>:<version>` — derived. See the table comment. */
+    /** `ins:<folded slug>:<version>`, from `ownInstructionsRowId` (shared/identity.ts). */
     id: text('id').primaryKey(),
     identityId: text('identity_id')
       .notNull()
@@ -486,7 +481,7 @@ export const identityMemoryAmendment = sqliteTable(
     seq: integer('seq').notNull(),
     provider: text('provider').notNull(),
     entry: text('entry').notNull(),
-    /** One of `MEMORY_AMENDMENT`, and the CHECK below is what closes it. */
+    /** One of `MEMORY_AMENDMENT`; the CHECK below repeats that list by hand. */
     act: text('act').notNull(),
     by: text('by', { mode: 'json' }).notNull(),
     textBefore: text('text_before'),
@@ -558,7 +553,7 @@ export const identityMemoryAmendment = sqliteTable(
   ],
 )
 
-/** The holder ledger boundary captured once when ordinary stalls adopt holder-first reminders. */
+/** Filled once, when the table was created; read by `legacyOrdinaryStallWasReported`. */
 export const workLegacyStallCut = sqliteTable('work_legacy_stall_cut', {
   sessionId: text('session_id')
     .primaryKey()
@@ -568,7 +563,7 @@ export const workLegacyStallCut = sqliteTable('work_legacy_stall_cut', {
   throughOrdinal: integer('through_ordinal').notNull(),
 })
 
-/** Immutable source versions; provider-home views are derived from these bytes later. */
+/** Immutable: triggers refuse updates and deletes. */
 export const skillVersion = sqliteTable(
   'skill_version',
   {
@@ -604,7 +599,6 @@ export const skillVersion = sqliteTable(
   ],
 )
 
-/** One current version per source-qualified skill, without changing prior versions. */
 export const skillCurrent = sqliteTable(
   'skill_current',
   {
@@ -623,7 +617,6 @@ export const skillCurrent = sqliteTable(
   ],
 )
 
-/** A person's saved next-start choice, attached to an identity rather than its display name. */
 export const skillSelection = sqliteTable(
   'skill_selection',
   {
@@ -642,7 +635,6 @@ export const skillSelection = sqliteTable(
   ],
 )
 
-/** Compare-and-swap revision for catalogue edits and selections in one transaction. */
 export const skillCatalogueState = sqliteTable(
   'skill_catalogue_state',
   {
@@ -657,7 +649,6 @@ export const skillCatalogueState = sqliteTable(
   ],
 )
 
-/** Exact recovery bytes stay in main; window history receives metadata only. */
 export const identityMethodChange = sqliteTable(
   'identity_method_change',
   {
@@ -698,7 +689,7 @@ export const identityMethodChange = sqliteTable(
   ],
 )
 
-/** Separate from standing rules: every version records an agent's own page or a person's edit. */
+/** An identity's own notes, kept apart from its standing rules (`identityInstruction`). */
 export const identityOwnNotes = sqliteTable(
   'identity_own_notes',
   {
@@ -751,7 +742,7 @@ export const identityOwnNotesSeen = sqliteTable(
   (t) => [check('identity_own_notes_seen_ck', sql`${t.seenThrough} >= 0`)],
 )
 
-/** A side file 0.2.18 or later imported; a start reads these marks (`side-file-import.ts`). */
+/** Its existence tells a start that a 0.2.18-or-later build already tried the side-file import. */
 export const importedSideFile = sqliteTable('imported_side_file', {
   name: text('name').primaryKey(),
 })

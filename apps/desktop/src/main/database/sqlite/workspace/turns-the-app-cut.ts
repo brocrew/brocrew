@@ -3,21 +3,9 @@ import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../../../db/connection'
 
 /**
- * The turns that were cut while they ran — by this app's own quit, a crash, the provider's program
- * stopping, or a usage limit — and what this app did about each.
- *
- * A cut turn is continued at most once, and only on the account it ran on. So the cut is recorded
- * with the account its life ran on, frozen, and each step taken about it is committed before the
- * step is taken: a crash at any moment leaves a record the next launch reads as "not done", "maybe
- * done" or "done", and never one that lets it start or send twice.
- *
- * `lives` names the account of each conversation's latest life, once known, with that life's own
- * `launched` row: a crash's cut takes it at the next launch only if that row is the newest launch
- * before the cut turn, so that very life opened it. A cut's own `expected` never changes after it is
- * written.
- *
- * Accounts use existing account record IDs or confirmed native account IDs. Historical credential
- * tags remain readable but cannot prove a match to a newly confirmed account.
+ * A cut's state is written before each step is taken, so a later launch reads "maybe done" and
+ * does not repeat the step. A crash's cut takes a life's account only when that life's `launched`
+ * row is the newest launch before the cut turn's first row.
  */
 
 /** Why a cut was not, or will not be, continued. */
@@ -31,13 +19,13 @@ export type NotContinuedBecause =
   | 'elsewhere'
   | 'not-startable'
   | 'kept-stopped'
-  // A service's that is no longer on the piece it was cut on: that piece stalls, and its caller is told.
+  // A service's cut turn with no piece to go on with.
   | 'a-service'
-  // The account.
+  // The account it ran on is unknown or differs from the current one.
   | 'account-not-known'
   | 'not-same-account'
   | 'not-same-account-cohort'
-  // Something else took the conversation first.
+  // Newer work came first, or the conversation or its life was stopped.
   | 'overtaken'
   | 'stopped'
   // Its provider's usage limit holds: the words would wait past the moment they are true for.
@@ -46,16 +34,16 @@ export type NotContinuedBecause =
   | 'no-reset'
   | 'reset-too-far'
   | 'credits-required'
-  // A step that may or may not have happened, which is never taken again.
+  // The continuation's start or handover failed, or a later launch could not confirm it.
   | 'start-failed'
   | 'start-uncertain'
   | 'never-queued'
   | 'handover-uncertain'
 
 /**
- * Where a cut stands. Each moves only forward: `pending` → `starting` → `queued` → `sent`, or to an
- * ending. ⚑ `starting` is written before this app's own start, and `queued` before the words are
- * held: found at a later launch, each says that step may have happened, so it is never taken again.
+ * Where a cut stands: `pending` → `starting` → `queued` → `sent`, or to an ending.
+ * `starting` is written before this app starts a life for the cut, `queued` before the words
+ * are held.
  */
 export type CutState =
   'pending' | 'starting' | 'queued' | 'sent' | { readonly ended: NotContinuedBecause }
@@ -69,8 +57,8 @@ export interface CutRecord {
   readonly generation: number
   readonly kind: CutKind
   /**
-   * When it was cut: the quit's moment, the program's or the limit's; for a crash, the
-   * conversation's last recorded activity before it, since a crash leaves no moment of its own.
+   * When it was cut. For a crash, the conversation's last recorded activity, or the turn's
+   * opening when there is none.
    */
   readonly cutAt: number
   /** A limit's: when its provider said it resets, epoch ms. */
@@ -107,13 +95,12 @@ export interface KeptCuts {
   readonly cuts: Readonly<Record<string, CutRecord>>
 }
 
-/** Nothing kept. */
 export const NO_CUTS_KEPT: KeptCuts = { lives: {}, cuts: {} }
 
-/** The most conversations each part holds; past it, the ones changed longest ago go. */
+/** Rows kept per table: cuts trimmed by last change, lives by when the life began. */
 const MAX_CUT_CONVERSATIONS = 500
 
-/** How long an ended or sent cut is kept, for a person to be told of later: a week. */
+/** How long an ended or sent cut is kept after its last change. */
 const CUT_KEPT_FOR_MS = 7 * 24 * 60 * 60_000
 
 /** A new id for the words a cut's continuation is held under: a held message's own shape. */

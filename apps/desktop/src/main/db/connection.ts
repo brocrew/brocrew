@@ -10,9 +10,8 @@ export type AppStatement = Database.Statement
 export const WAL_SIZE_LIMIT_BYTES = 8 * 1024 * 1024
 
 /**
- * How many log pages a commit may leave before SQLite checkpoints on it. SQLite's 1000 left commits
- * on Windows pausing 200–360 ms while they checkpointed; 250 checkpoints a quarter as much at a time,
- * more often (cards 852 and 359's trim, W4.1430.294.24).
+ * SQLite's default of 1000 made commits on Windows pause while they checkpointed; a smaller
+ * threshold checkpoints less at a time, more often.
  */
 const WAL_AUTOCHECKPOINT_PAGES = 250
 
@@ -29,18 +28,16 @@ export function openDatabase(
   file: string,
   options?: { readonly fileMustExist: boolean },
 ): AppDatabase {
-  // Keep better-sqlite3's 5 s busy wait for the main-thread writer. A longer synchronous wait would
-  // block the window longer. The transaction retry shares this budget. Revisit the wait when the
-  // writer moves off main.
+  // A longer synchronous wait on the main-thread writer would block the window longer.
+  // retryBusyWrite spends what is left of the same busy_timeout.
   const db = new Database(file, options)
   if (Number(db.pragma('page_count', { simple: true })) === 0) {
     db.pragma('auto_vacuum = INCREMENTAL')
   }
   db.pragma('journal_mode = WAL')
   db.pragma(`journal_size_limit = ${WAL_SIZE_LIMIT_BYTES}`)
-  // The limit applies only when a later checkpoint resets the log, so a log left large by a crash
-  // would keep its size; the read above has recovered it, and this cuts it back once. A cut that
-  // fails, as on a full disk, leaves every frame in the log, so the database opens without it.
+  // journal_size_limit applies only when a checkpoint resets the log, so a log left large
+  // (for example by a crash) is cut back once here.
   try {
     if (walBytes(file) > WAL_SIZE_LIMIT_BYTES) db.pragma('wal_checkpoint(TRUNCATE)')
   } catch (error) {

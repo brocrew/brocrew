@@ -11,13 +11,12 @@ type TurnEndReason = TurnEnding
 export interface ResumableSession {
   sessionId: string
   provider: Provider
-  /** The parsed provider ref — a row without one is not returned at all. */
   ref: ReturnType<typeof parseSessionRef>
   cwd: string
   status: SessionStatus
-  /** Null only for rows written before the column existed; never guessed. */
+  /** Null when the stored value is not 'ask' or 'auto'. */
   approvalMode: 'ask' | 'auto' | null
-  /** Null for rows written before profiles could be chosen — they ran in the default one. */
+  /** An adopted conversation with no profile is one found in the person's own provider folder. */
   profileId: string | null
   reasoningEffort: string | null
   model: string | null
@@ -40,11 +39,11 @@ export interface ResumableSession {
 
 export interface LiveSessionRow {
   sessionId: string
-  /** Null for rows written before profiles could be chosen — they ran in the default one. */
+  /** An adopted conversation with no profile is one found in the person's own provider folder. */
   profileId: string | null
-  /** Null only for rows written before the column existed; never guessed. */
+  /** Null when the stored value is not 'ask' or 'auto'. */
   approvalMode: 'ask' | 'auto' | null
-  /** The parsed ref, or null while the provider has not named this conversation yet. */
+  /** Null when no ref is recorded yet or it cannot be parsed. */
   ref: ReturnType<typeof parseSessionRef> | null
   model: string | null
   reasoningEffort: string | null
@@ -62,7 +61,6 @@ export interface UnresumableSession {
   foundInUserHome: boolean
   restoredFromBundle: boolean
   lastEnding: TurnEndReason | null
-  /** Plain-language why, from the row itself — never a guess. */
   reason: string
 }
 
@@ -82,7 +80,9 @@ export interface RecordedSession {
   lastEnding: TurnEndReason | null
   createdAt: number
   updatedAt: number
-  /** Why it cannot be reopened, or null when it can — the same answer the reopen list gives. */
+  /**
+   * `whyNotResumable`, or `whyNoDirectInput` for a sub-agent conversation; null when it can reopen.
+   */
   unresumableReason: string | null
   neverStarted: boolean
   child: ChildDescent | null
@@ -108,7 +108,7 @@ interface SessionRow {
   child_descent: string | null
   has_events: number
   last_end_reason: string | null
-  /** All null for a session with no `derived_generation` row — one this app recorded rather than projected. */
+  /** These three are null when the session has no `derived_generation` row (LEFT JOIN). */
   normalizer_version: number | null
   building: number | null
   failure: string | null
@@ -116,7 +116,6 @@ interface SessionRow {
   updated_at: number
 }
 
-/** The generation columns of {@link SessionRow}, as the shape {@link derivedStateOf} reads. */
 function derivedStateOfRow(row: SessionRow): DerivedState | null {
   if (row.normalizer_version === null) return null
   return derivedStateOf(

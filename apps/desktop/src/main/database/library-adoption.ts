@@ -24,7 +24,6 @@ export interface DiscoveredRowTerms {
   mayName(id: string): boolean
   /** The id of the row a conversation not yet held is recorded under; asked only when it is. */
   newId(): string
-  /** The connection such a row records; absent where connections are not kept. */
   connectionIdFor(provider: Provider): string | undefined
 }
 
@@ -42,7 +41,6 @@ interface HomeAdoption {
   readonly connectionId?: string
 }
 
-/** One discovered conversation, recorded: looked up, named, refreshed or inserted. */
 export interface LibraryAdoption {
   recordDiscovered(
     session: DiscoveredSession,

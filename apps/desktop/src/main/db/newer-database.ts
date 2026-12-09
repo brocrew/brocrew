@@ -9,12 +9,10 @@ export interface Migrations {
   readonly latest: number
 }
 
-/** `migrations`, counted, with the latest one's time; a list with none is at time 0. */
 export function counted(migrations: readonly Migration[]): Migrations {
   return { count: migrations.length, latest: migrations.at(-1)?.createdAt ?? 0 }
 }
 
-/** Whether this build may open the database: it fits, a newer build migrated it, or it cannot tell. */
 export type DatabaseFit =
   | { readonly kind: 'fits' }
   | { readonly kind: 'newer'; readonly inTheDatabase: Migrations; readonly inTheBuild: Migrations }
@@ -49,7 +47,6 @@ export function howTheDatabaseFits(
   }
 }
 
-/** The facts alone: whose data, and how much newer. */
 function whatIsNewer(folder: string, fit: Extract<DatabaseFit, { kind: 'newer' }>): string {
   const what =
     fit.inTheDatabase.count > fit.inTheBuild.count
@@ -58,7 +55,6 @@ function whatIsNewer(folder: string, fit: Extract<DatabaseFit, { kind: 'newer' }
   return `A newer version of BroCrew has updated this workspace's data (${folder}) ${what}.`
 }
 
-/** What a person reads when this build does not open their workspace. */
 export function newerDatabaseSentence(
   folder: string,
   fit: Extract<DatabaseFit, { kind: 'newer' }>,
@@ -78,7 +74,7 @@ export function unreadableDatabaseSentence(folder: string, detail: string): stri
   )
 }
 
-/** The refusal, carried out of the database's opening to the one place that tells the person. */
+/** Thrown by openOrRefuse; the start tells the person. */
 export class NewerDatabaseError extends Error {
   constructor(
     readonly folder: string,
@@ -89,7 +85,6 @@ export class NewerDatabaseError extends Error {
   }
 }
 
-/** The refusal of a database whose migration record cannot be read, or that this build cannot lead to. */
 export class UnreadableDatabaseError extends Error {
   constructor(
     readonly folder: string,

@@ -4,24 +4,17 @@ import { FOLD_TERM, FOLD_TYPE_LIST } from './fold-index'
 import type { KeptFold, SnapshotFoldAnswers } from './ledger-fold-state'
 
 /**
- * The latest-state checkpoint of the window reader's folds: each conversation's fold kept as of its
- * newest fold row, so a restart folds only the ledgers that moved since, instead of every one.
- *
- * A kept fold is used only when it is proven current: made by this very build, for the ledger's
- * active generation, at its newest fold row, over the same number of fold rows, and no fold row of
- * that ledger rewritten in place since, which a trigger on `events` records by deleting its kept
- * folds, whichever connection wrote. An append, a row removed, a rewrite, a rebuild into a new
- * generation, a restored or imported workspace and a new build each fail that proof, and that
- * ledger is folded again.
- *
- * Derived: it holds nothing a person or an agent reads, and deleting it only costs one full fold.
+ * Each conversation's window folds kept at their head, so a restart refolds only ledgers that
+ * moved. A kept fold is used only if made by this build and matching generation, newest fold row
+ * and fold-row count; a trigger deletes a ledger's kept folds when a fold row is updated in place.
+ * Derived: deleting it costs one full fold.
  */
 const CHECKPOINT_TABLE = 'window_fold_checkpoint'
 
-/** Rows per write, so a first checkpoint never holds the main thread long. */
+/** Rows per checkpoint write; the writer yields between batches. */
 export const WINDOW_CHECKPOINT_ROWS_AT_ONCE = 100
 
-/** The folds a window's first list reads. */
+/** The only folds the checkpoint keeps; rows for any other fold are ignored. */
 const CHECKPOINT_FOLDS: readonly string[] = ['pieces', 'routes', 'question-states']
 
 const TABLE = `CREATE TABLE IF NOT EXISTS ${CHECKPOINT_TABLE} (
@@ -52,7 +45,10 @@ export interface CheckpointRow {
   readonly answer: string
 }
 
-/** This build, exactly: a committed, clean build only. Anything else keeps no checkpoint. */
+/**
+ * This build's commit, or undefined for an uncommitted or dirty build; callers then skip the
+ * checkpoint.
+ */
 export function checkpointMaker(): string | undefined {
   const build = buildIdentity()
   return build.commit === '' || build.dirty ? undefined : build.commit
@@ -86,7 +82,7 @@ const untagged = (_key: string, value: unknown): unknown => {
   return value
 }
 
-/** Every ledger's head at its active generation, in one pass over the fold index. */
+/** Every ledger's newest fold row and fold-row count at its active generation (0 when none). */
 export function foldHeads(db: AppDatabase): Map<string, FoldHead> {
   const active = new Map(
     (
@@ -112,8 +108,8 @@ export function foldHeads(db: AppDatabase): Map<string, FoldHead> {
 }
 
 /**
- * Seeds `answers` with each kept fold that is proven current against `heads`, read in the same
- * snapshot. A ledger with no fold rows has no head and nothing seeded: it folds at once.
+ * Seeds `answers` with kept folds made by `madeBy` whose head matches `heads`; skips unparsable
+ * rows.
  */
 export function seedFromCheckpoint(
   db: AppDatabase,
@@ -153,10 +149,8 @@ export function seedFromCheckpoint(
 }
 
 /**
- * The kept folds the checkpoint in this snapshot does not already hold at their head, each with the
- * head it was read at. `heads` must come from the snapshot every kept fold is current in, which a
- * reuse read guarantees. A batch the writer declined is not in the checkpoint, so it is offered
- * again.
+ * Kept folds matching `heads`, less those the checkpoint already holds at that head, so a declined
+ * batch is offered again. `heads` must come from the snapshot the kept folds were read in.
  */
 export function checkpointRowsOf(
   db: AppDatabase,

@@ -14,15 +14,12 @@ export interface CommittedRow {
   /** A routed question's parent and where it went. */
   readonly parent?: string
   readonly to?: string
-  /** The piece a work row is about. */
   readonly piece?: string
   /** The conversation a replacement row names. */
   readonly replacedBy?: string
-  /** A person's opening message that can name the conversation. */
   readonly opensItsConversation?: true
 }
 
-/** The facts of `event` a committed row carries. */
 export function committedRowOf(
   session: string,
   generation: number,
@@ -60,7 +57,7 @@ export interface CommittedWrite {
   readonly ms: number
 }
 
-/** One outermost commit that wrote something persistent. */
+/** An outermost transaction, or a write autocommitted outside one. */
 export interface CommittedChange {
   readonly commit: number
   readonly resync: false
@@ -71,16 +68,19 @@ export interface CommittedChange {
   readonly stagedRemovedSeen: ReadonlySet<string>
   /** Files kept on a piece. */
   readonly kept: readonly { readonly piece: string; readonly resource: string }[]
-  /** Turns closed by the commit, in a generation a reader sees. */
+  /** Turns the commit closed, outside staged and whole-change scopes. */
   readonly ended: readonly { readonly conversation: string; readonly ending: TurnEnding }[]
-  /** The persistent tables the commit wrote, whatever else it says: a setter's, a note's. */
+  /** The persistent tables the commit wrote, including those TRIGGER_WRITES lists for them. */
   readonly tables: ReadonlySet<string>
-  /** Those of {@link tables} written outside a staged scope, which a reader of what is shown sees. */
+  /** Tables written directly outside a staged scope, less derived tables. */
   readonly visibleTables: ReadonlySet<string>
   readonly write?: CommittedWrite
 }
 
-/** What was committed can't be told: every reader starts again. */
+/**
+ * A commit's contents cannot be known (SQLite ended a transaction early, or another connection
+ * committed).
+ */
 interface CommittedResync {
   readonly commit: number
   readonly resync: true
@@ -89,26 +89,25 @@ interface CommittedResync {
 export type Committed = CommittedChange | CommittedResync
 
 export interface CommittedChanges {
-  /** Calls `listener` once per outermost commit, in commit order, after the commit. */
   listen(listener: (change: Committed) => void): () => void
   /** Names only this synchronous call; promise continuations keep no writer scope. */
   withWriter<T>(component: string, write: () => T): T
-  /** The rows a store door appends, recorded into the change of the commit that holds them. */
+  /**
+   * Ignored outside a transaction and under asAWhole; under asStaged only its session is recorded.
+   */
   appended(row: CommittedRow): void
   whole(session: string, why: WholeChange): void
-  /**
-   * Runs one statement, recording its commit, if it changed rows, as a whole change of `session`.
-   * Outside a transaction it commits on its own, with no statement journal.
-   */
   wholeStatement<T>(session: string, why: WholeChange, write: () => T): T
   staged(session: string): void
   /** A staged write removed rows of `session` that a read over every generation sees. */
   stagedRemovedSeen(session: string): void
   kept(piece: string, resource: string): void
   ended(conversation: string, ending: TurnEnding): void
-  /** Runs `write` with its appends recorded as part of a whole change, not row by row. */
+  /**
+   * Its appended rows and ended turns are not recorded; the caller marks the session with `whole`.
+   */
   asAWhole<T>(write: () => T): T
-  /** Runs `write` with its appends recorded as staged: a generation nobody reads yet. */
+  /** Appends record only their session; tables are not visible and ended turns are dropped. */
   asStaged<T>(write: () => T): T
   check(): void
 }
@@ -149,7 +148,7 @@ const WRITES = /^(?:INSERT|REPLACE|UPDATE|DELETE|WITH)\b/i
 const TARGET =
   /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["`[]?([A-Za-z_][\w.]*)/i
 
-/** The derived table: written for readers' speed, holding nothing a person or an agent reads. */
+/** Kept to speed up reads, so a write to it is not counted as visible. */
 const DERIVED_TABLES: ReadonlySet<string> = new Set(['window_fold_checkpoint'])
 
 /** The persistent tables a write to a table may also change through its triggers. */
@@ -157,7 +156,7 @@ const TRIGGER_WRITES: ReadonlyMap<string, readonly string[]> = new Map([
   ['events', ['window_fold_checkpoint']],
 ])
 
-/** The persistent table a statement writes, or `null` for a read, DDL or a temp table. */
+/** Null when no table is found or the name is `temp.`-qualified. */
 function tableWrittenBy(sql: string): string | null {
   const text = sql.replace(/^(?:\s+|--[^\n]*\n|\/\*[\s\S]*?\*\/)*/, '')
   if (!WRITES.test(text)) return null
@@ -180,7 +179,6 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
   const nativePrepare = before('prepare')
 
   if (db.readonly) {
-    // A read-only connection never commits: nothing is patched, and nothing is published.
     const reader: CommittedChanges = {
       listen: () => () => undefined,
       withWriter: (_component, write) => write(),
@@ -281,7 +279,6 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
     into.affectedRows += done.affectedRows
   }
 
-  /** Runs one transaction call inside its frame. */
   const framed = <T>(call: () => T): T => {
     const own = frame()
     own.component = writer
@@ -292,7 +289,8 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
       result = call()
     } catch (error) {
       frames.pop()
-      // A savepoint SQLite itself ended took the whole transaction with it.
+      // No transaction after a nested throw: SQLite ended it, so outer frames cannot tell what
+      // committed.
       if (frames.length > 0 && !db.inTransaction) for (const outer of frames) outer.poisoned = true
       // Writes made after SQLite ended it committed on their own: what they were can't be told.
       if (frames.length === 0 && own.poisoned) publish(own)
@@ -334,7 +332,6 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
     writable: true,
   })
 
-  /** Whether a name a write statement targets is one of this connection's temp tables. */
   const isATempTable = (name: string): boolean =>
     nativePrepare
       .call(db, "SELECT 1 FROM temp.sqlite_master WHERE type = 'table' AND name = ?")
@@ -346,7 +343,6 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
       const statement = nativePrepare.call(this ?? db, sql)
       const table = tableWrittenBy(sql)
       if (table === null || isATempTable(table)) return statement
-      // What the table's triggers write is written too.
       const alsoWritten = TRIGGER_WRITES.get(table) ?? []
       const run = statement.run.bind(statement) as (...args: unknown[]) => { changes: number }
       Object.defineProperty(statement, 'run', {
@@ -358,7 +354,6 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
           const result = run(...args)
           if (result.changes === 0) return result
           const current = frames.at(-1)
-          // A derived table is never one a reader of what is shown sees.
           const visible = stagedDepth === 0 && !DERIVED_TABLES.has(table)
           const written = [table, ...alsoWritten]
           const whole = statementWhole

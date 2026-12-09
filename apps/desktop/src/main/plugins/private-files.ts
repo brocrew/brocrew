@@ -15,7 +15,6 @@ export function syncDirectory(fd: number, platform: Platform = process.platform)
   if (platform !== 'win32') fsyncSync(fd)
 }
 
-/** Makes the directory at `path` durable where the platform allows it. */
 export async function syncDirectoryAt(
   path: string,
   platform: Platform = process.platform,
@@ -62,7 +61,6 @@ export interface DirectoryPin {
   close(): void
 }
 
-/** Holds the directory at `path` open, never opened through a link at its name. */
 export function pinDirectory(path: string, platform: Platform = process.platform): DirectoryPin {
   const fd = openDirectoryNotThroughALink(path, platform)
   return {

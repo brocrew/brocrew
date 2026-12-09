@@ -37,7 +37,6 @@ import {
   type PluginScreenBounds,
   type PluginSettingsReply,
 } from '../../shared/plugin-settings'
-// Preserve the caught error message, stack and typed cause codes.
 function settingsFailureDetail(error: unknown): {
   detail: string
   stack: string
@@ -61,7 +60,6 @@ function settingsFailureDetail(error: unknown): {
     codes,
   }
 }
-/** Person-owned install/uninstall controller. Tests inject explicitly fictional fakes. */
 export interface PluginSettingsController {
   features?(): readonly string[]
   mutationStatus?(): PluginMutationBlocked | null
@@ -80,14 +78,13 @@ export interface PluginSettingsController {
   refreshFailed?(): boolean
   refreshCatalogue?(digest: string, source?: { bytes: Uint8Array }): Promise<void>
   update?(id: string, consent?: PluginMutationConsent): Promise<void>
-  /** Reattach person control only; no install or removal. */
+  /** Installs or removes nothing. */
   retry?(id: string): Promise<PluginCard[]>
   action?(id: string, actionId: string): Promise<void>
   install(id: string, consent?: PluginMutationConsent): Promise<void>
   uninstall(id: string): Promise<PluginRemovalOutcome | void>
   screen(id: string): Promise<PluginUiHostOptions>
 }
-/** A refusal's step and error code as closed words, never its message, which may name a path. */
 /** " after N ms, last <event>" for a plugin view's load, or "" when there is none. */
 function loadNote(value: unknown): string {
   const load = (value as { load?: { ms?: unknown; lastEvent?: unknown } } | null)?.load
@@ -95,6 +92,7 @@ function loadNote(value: unknown): string {
     ? ` after ${load.ms} ms, last ${load.lastEvent}`
     : ''
 }
+// The step and code (or the name) as short words, never the message, which may name a path.
 function errorCode(error: unknown): string {
   const { step, code, name } = (error ?? {}) as { step?: unknown; code?: unknown; name?: unknown }
   const word = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
@@ -143,7 +141,7 @@ export function registerPluginSettings(
     if (state.screen === previous) state.screen = undefined
     return generation
   }
-  // Intersect the requested screen with current content bounds.
+  // Null when invalid or smaller than 200x150 after clipping.
   function rectangle(value: unknown, owner: BrowserWindow): PluginScreenBounds | null {
     if (!plain(value) || !exact(value, ['x', 'y', 'width', 'height'])) return null
     const { x, y, width, height } = value
@@ -334,8 +332,8 @@ export function registerPluginSettings(
           state.screen.view.setBounds(shown)
           return { ok: true }
         }
-        // Answered at once: the attach can take minutes after an update, and Settings must not
-        // hide its Plugins tab meanwhile. The tab's own list waits for the attach.
+        // Answered without waiting for the plugin service to attach, so Settings keeps
+        // its Plugins tab while it does.
         if (input.kind === 'availability' && exact(input, ['kind']))
           return { ok: true, available: Boolean(controller && (controller.available?.() ?? true)) }
         if (input.kind === 'status' && exact(input, ['kind'])) {
@@ -425,7 +423,6 @@ export function registerPluginSettings(
         if (input.kind === 'retry') {
           state.reviews.clear()
           controller.cancelPreparations?.()
-          // Same catalogue/connect path as list; never an install/uninstall or new authority.
           const id = input.id
           const cards = await catalogue(() =>
             controller.retry ? controller.retry(id) : controller.catalogue(),
@@ -441,7 +438,7 @@ export function registerPluginSettings(
           }
           const closing = close(owner) // Invalidates the generation synchronously; neither failure skips the other.
           const [removed, closed] = await Promise.allSettled([removing, closing])
-          // The removal alone decides the answer. Closing already cut the page off.
+          // Only the removal decides the answer. A page that fails to close is only logged.
           if (closed.status === 'rejected')
             console.warn(
               `[plugins] uninstall of ${input.id}: a plugin page did not close`,
@@ -645,7 +642,6 @@ export function registerPluginSettings(
         return await done(`${input.kind} of ${card.id}`)
       } catch (error) {
         await created?.close().catch(() => {})
-        // Return the caught error and typed cause details.
         const classified = managedPluginFailure(error, 'plugin-settings')
         const failure = {
           ...refused,

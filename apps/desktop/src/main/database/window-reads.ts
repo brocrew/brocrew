@@ -1,13 +1,6 @@
 import { z } from 'zod'
 
-/**
- * What the engine may know of storage's window reads: the bounds a caller is held to and the
- * refusals a read can end in. Storage's window and limits readers import these from here.
- */
-
-/** The first checkpoint, once the first lists have been read. */
 export const WINDOW_CHECKPOINT_FIRST_MS = 2 * 60_000
-/** How often the checkpoint takes in the folds kept since. */
 export const WINDOW_CHECKPOINT_EVERY_MS = 10 * 60_000
 
 export const WINDOW_READ_BOUNDS = {
@@ -26,7 +19,7 @@ export const windowReadFailure = z.enum([
 ])
 export type WindowReadFailure = z.infer<typeof windowReadFailure>
 
-/** `busy`: all native permits are held; `failed`: the worker could not complete its read. */
+/** `busy`: the worker already has the most reads pending it allows; `failed`: its read failed. */
 export class WindowReadUnavailable extends Error {
   constructor(
     readonly why: 'unavailable' | 'failed' | 'restart' | 'busy' = 'unavailable',
@@ -43,10 +36,6 @@ export class WindowReadUnavailable extends Error {
   }
 }
 
-/**
- * Why the worker did not serve a window read: the writer moved under both tries, or could not be
- * sampled; the worker's read failed; the worker is gone; or it needs a restart. The failed read is reported to its caller.
- */
 type WindowReadMiss =
   | 'writer-moved'
   | 'writer-unsampled'
@@ -55,7 +44,6 @@ type WindowReadMiss =
   | 'worker-gone'
   | 'worker-needs-restart'
 
-/** A window read the worker did not serve, and why; any other refusal stands. */
 class WindowReadMissed extends WindowReadUnavailable {
   constructor(
     readonly missed: WindowReadMiss,
@@ -66,8 +54,7 @@ class WindowReadMissed extends WindowReadUnavailable {
 }
 
 /**
- * What a failed wait for the worker says: a miss, or the error itself when it is no refusal.
- * ⛔ A caller's own abort is no miss: it stands.
+ * A caller's own abort, or any other error, is returned unchanged: an abort is not a worker miss.
  */
 function whyTheWorkerMissed(error: unknown, signal: AbortSignal | undefined): unknown {
   if (signal?.aborted === true || !(error instanceof WindowReadUnavailable)) return error
@@ -88,8 +75,8 @@ const A_FAILED_WINDOW_READ_WAITS_MS = 1_000
 
 const A_FAILED_WINDOW_READ_WAITS_AT_MOST_MS = 30_000
 /**
- * The worker's misses remembered at a stamp: a read that failed there. A busy worker is asked
- * again by the next caller, and a gone one is its lifetime's to restart.
+ * Only a failed read is remembered at a writer stamp; a busy miss is not, so the next caller asks
+ * again.
  */
 const REMEMBERED_WINDOW_READ_MISSES: ReadonlySet<WindowReadMiss> = new Set<WindowReadMiss>([
   'worker-read-failed',

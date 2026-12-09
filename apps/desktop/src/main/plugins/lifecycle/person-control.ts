@@ -91,9 +91,6 @@ export const ConsumerCommand = z.discriminatedUnion('kind', [
     receipt: ProjectionReceipt.nullable(),
   }),
 ])
-/** Started inside the exclusively owned supervisor, using a distinct app/person capability.
- * Neither the key nor a lifecycle command is accepted by the workspace lease/broker protocol.
- */
 export async function servePersonPluginControl(options: {
   root: string
   key: string
@@ -153,7 +150,6 @@ export async function servePersonPluginControl(options: {
       return
     }
     const challenge = randomBytes(32).toString('hex')
-    // Each connection has its own challenge and counter.
     socket.write(challenge + '\n')
     let negotiatedRefusals = false
     const disconnected = new AbortController()
@@ -167,7 +163,7 @@ export async function servePersonPluginControl(options: {
         if (request.kind === 'attach') {
           if (session.handle || session.attaching || session.lost || session.failed)
             throw new PluginSupervisorError('unavailable')
-          // Snapshot actual source provenance, never today's IDs or caller-supplied metadata.
+          // legacyCatalogueIds finds the catalogue by digest among those kept for this owner.
           session.legacyIds =
             request.catalogueDigest === undefined
               ? undefined
@@ -265,7 +261,7 @@ export async function servePersonPluginControl(options: {
                 transfer,
               ),
             )
-            // Bounded, one outstanding consent per plugin and session; replacement revokes the old consent.
+            // One preparation per plugin per session: a new one replaces the older one.
             for (const [key, old] of session.preparations)
               if (old.pluginId === request.pluginId) session.preparations.delete(key)
             const preparation = randomUUID()
@@ -301,7 +297,8 @@ export async function servePersonPluginControl(options: {
                 ...(priorityClamped !== undefined ? { priorityClamped } : {}),
               }))
           case 'list-v2':
-            // Older clients strictly validate their reply. New health fields require negotiation.
+            // Clients of older list kinds validate their reply strictly, so newer fields are
+            // removed.
             return (await options.controller.status()).cards
               .filter((card) => visible(card.id))
               .map((card) => {
@@ -314,7 +311,6 @@ export async function servePersonPluginControl(options: {
                 return legacy
               })
           case 'list-tool-health':
-            // Its clients validate strictly; the cause needs its own negotiated list.
             return (await options.controller.status()).cards
               .filter((card) => visible(card.id))
               .map((card) => {
@@ -452,7 +448,7 @@ export async function servePersonPluginControl(options: {
               session.ledgerV2 === true,
             )
             const snapshot = await options.read(request.pluginId, await screen.connection)
-            // Recheck after the asynchronous read so uninstall never publishes a stale snapshot.
+            // Check again after the async read: an uninstall or profile change may have happened.
             if (!options.controller.admitted(handle, request.pluginId, request.installId))
               throw new PluginSupervisorError('unavailable')
             if (
@@ -477,7 +473,7 @@ export async function servePersonPluginControl(options: {
       },
       () => negotiatedRefusals,
     )
-    // Before authentication, silence holds a connection slot without identifying a consumer.
+    // Closed after 2 s without an attach request, so it can't hold one of the 64 slots.
     const authentication = setTimeout(() => channel.close(), 2000)
     type PersonSession = {
       channel: PersonChannel
@@ -509,7 +505,7 @@ export async function servePersonPluginControl(options: {
       session.lost = true
       for (const abort of session.transfers.values()) abort.abort()
       void channel.settled().then(() => channels.delete(channel))
-      // Unproved disconnect cleanup stays a lifecycle obligation, never a success acknowledgment.
+      // A session whose detach fails twice stays in `sessions`, so close() tries it again.
       if (!session.attaching)
         void detach(session)
           .catch(() => detach(session)) // An attempt begun while it was open is made again.
@@ -561,12 +557,10 @@ export async function servePersonPluginControl(options: {
     endConsumers,
     async close(options: { endConsumers?: boolean } = {}): Promise<void> {
       closing = true
-      // Ending the only person route also ends its consumer's authority when grace expires.
       if (options.endConsumers) endConsumers()
       await Promise.allSettled([...sessions].map(detach))
       for (const channel of channels) channel.close()
       await Promise.all([...channels].map((channel) => channel.settled()))
-      // A detach refused over an open channel, or still running, is settled once all are closed.
       const result = await Promise.allSettled(
         [...sessions]
           .filter((session) => session.failed || session.detaching)

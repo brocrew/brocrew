@@ -54,9 +54,9 @@ export interface PluginNodeReady {
   readonly serverPid: number
   readonly origin: string
   readonly completionReceipts?: boolean
-  /** Diagnostic snapshot of this authenticated owned server; never admission evidence. */
+  /** Null when unknown. Shown on the plugin's card. */
   readonly priorityClamped?: boolean | null
-  /** These capabilities stay with the supervisor/broker; JSON contains no credential. */
+  /** Credentials sit behind functions, so serialising this object leaves them out. */
   hooks?(): { url: string; headers: { Authorization: string } }
   mcp(): { url: string; headers: { Authorization: string } }
   admin(): { url: string; headers: { Authorization: string } }
@@ -68,7 +68,7 @@ export interface PluginNodeProcess {
   ready(): Promise<PluginNodeReady>
   stop(): Promise<PluginNodeExit>
   readonly exited: Promise<PluginNodeExit>
-  /** After guardian close, one census may replace a failed group proof with physical absence. */
+  /** Fallback when stop couldn't prove exit. Off Windows, after the guardian has closed. */
   proveEmptyGroups?(): Promise<boolean>
 }
 interface Deferred<T> {
@@ -156,7 +156,7 @@ async function authenticatedHealth(
   }
 }
 
-/** Dedicated hook credential and fixed route; no MCP or person-admin surface is fabricated. */
+/** Uses the hook token on /v1/hooks/healthz, with no MCP or admin check. */
 export async function authenticatedHookHealth(options: {
   origin: string
   hookToken: string
@@ -200,7 +200,6 @@ export async function authenticatedHookHealth(options: {
 /** The longest a Windows job keeper may take to open: its first start compiles the job code. */
 const KEEPER_OPEN_MS = 130_000
 
-/** One explicitly rooted host, called by the supervisor; it never discovers live app data. */
 export function createPluginNodeHost(options: {
   root: string
   runtime: PluginNodeRuntime
@@ -285,7 +284,6 @@ export function createPluginNodeHost(options: {
     const mcpToken = randomBytes(32).toString('hex'),
       adminToken = randomBytes(32).toString('hex'),
       hookToken = randomBytes(32).toString('hex')
-    // Published plugins require this bootstrap file to have no group or other mode bits.
     const authFile = await createFileNotThroughALink(join(run, 'auth.json'), 0o600)
     try {
       await authFile.writeFile(
@@ -315,7 +313,7 @@ export function createPluginNodeHost(options: {
     }
     const forkedAt = Date.now()
     let guardianEndedAt = 0
-    /** The guardian's last 16 KiB of stderr, the cause when it dies before its plugin is ready. */
+    /** The guardian's last 16 KiB of stderr, for the startup error when it exits. */
     let guardianStderr = ''
     let serverDiagnostic: PluginStartupDiagnostic | undefined
     const child: ChildProcess = fork(runtime.guardian, [join(run, 'launch.json')], {
@@ -323,7 +321,7 @@ export function createPluginNodeHost(options: {
       execArgv: [],
       cwd: home,
       detached: true,
-      // Guardian errors stay separate from the plugin server's diagnostic.
+      // The server's stderr arrives over IPC in server-closed.
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
       env: {
         ...process.env,
@@ -384,8 +382,8 @@ export function createPluginNodeHost(options: {
       ]).finally(() => clearTimeout(cap))
       return stopPromise
     }
-    // Windows must open the job keeper before it can report progress. First open compiles code.
-    // After that, a new receipt or probe response restarts the existing idle wait.
+    // Windows gets KEEPER_OPEN_MS for the first wait: the job keeper has to open before anything is
+    // reported.
     const readyTimer = (ms: number) => {
       const one = setTimeout(() => {
         void stop()
@@ -498,7 +496,7 @@ export function createPluginNodeHost(options: {
         checking = true
         probe.progress()
         const origin = `http://127.0.0.1:${value.port}`
-        // The server loaded its capabilities before announcing its listener.
+        // The server has read auth.json by the time it reports listening.
         void rm(join(run, 'auth.json'), { force: true })
           .then(async () => {
             probe.signal.throwIfAborted()
@@ -531,7 +529,8 @@ export function createPluginNodeHost(options: {
                 serverPid: Number(value.serverPid),
                 origin,
                 completionReceipts,
-                // On Windows the guardian reads it from the job, which also holds the browser.
+                // On Windows the guardian asks the job, which covers all the plugin's processes.
+                // Elsewhere it is read for the server pid (null off macOS).
                 priorityClamped: windows
                   ? typeof value.priorityClamped === 'boolean'
                     ? value.priorityClamped
@@ -595,7 +594,6 @@ export function createPluginNodeHost(options: {
                 ),
             }),
       )
-      // A guardian crash still requires cleanup of its admitted process groups.
       const clean =
         proof ||
         (windows
@@ -627,15 +625,12 @@ export function createPluginNodeHost(options: {
             exited: clean,
           })
         } catch {
-          /* Missing durable evidence fences later takeover. */
+          /* Without exit.json, recovery has to prove the run stopped some other way. */
         }
       }
       if (clean) starts.delete(manifest.id)
       exited.resolve({ exited: clean })
-      // This run's exit is recorded; it and every other recorded run need no folder any more.
-      // The app's host folder is <plugin root>/host, where the removal finds both the runs and the
-      // reboot certificates that keep some of them. A host folder named otherwise has no runs
-      // there, so nothing is removed rather than runs a certificate needs.
+      // Keeps runs a reboot proof names. The app's host root is <plugin root>/host.
       if (clean) void removeProvenRuns(dirname(root))
     }
     child.stderr?.setEncoding('utf8')
@@ -658,7 +653,8 @@ export function createPluginNodeHost(options: {
       exited: exited.promise,
       async proveEmptyGroups(): Promise<boolean> {
         if ((await exited.promise).exited) return true
-        // An error event alone is not guardian death; unknown groups and Windows stay blocked.
+        // guardianEndedAt is set only on close, not on an error event. Windows, and runs
+        // with no known groups, can't be proven this way.
         if (!guardianEndedAt || windows || !groups.size) return false
         try {
           for (const group of groups.keys())
@@ -683,7 +679,7 @@ export function createPluginNodeHost(options: {
             exited: true,
           })
         } catch {
-          // Physical absence is proven; a successor must prove it again if publication failed.
+          // The groups are gone either way. Without exit.json, recovery proves it again.
         }
         starts.delete(manifest.id)
         return true

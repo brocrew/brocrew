@@ -8,7 +8,7 @@ export interface WindowPlace {
   readonly height: number
 }
 
-/** The size a workspace's first window opens at; the system centres it. */
+/** Used when no valid place is kept; given no x/y, Electron centres the window. */
 export const FIRST_WINDOW_SIZE = { width: 1200, height: 840 } as const
 
 function isPlace(value: unknown): value is WindowPlace {
@@ -28,13 +28,11 @@ function keptWindows(settings: Record<string, unknown>): Record<string, unknown>
     : {}
 }
 
-/** Where this workspace's window last was, from the computer's settings file, or null. */
 function keptWindowPlace(file: string, workspace: string): WindowPlace | null {
   const kept = keptWindows(readSettingsObject(file))[workspace]
   return isPlace(kept) ? kept : null
 }
 
-/** Keeps where this workspace's window is now, beside every other workspace's window. */
 function keepWindowPlace(file: string, workspace: string, place: WindowPlace): void {
   const settings = readSettingsObject(file)
   const { x, y, width, height } = place
@@ -56,7 +54,6 @@ function fitOnScreen(place: WindowPlace, area: WindowPlace): WindowPlace {
   }
 }
 
-/** The window calls this place needs: its bounds now, and the moves and closes to follow. */
 interface PlacedWindow {
   getNormalBounds(): WindowPlace
   on(event: 'resized', listener: () => void): unknown
@@ -65,8 +62,8 @@ interface PlacedWindow {
 }
 
 /**
- * Where this workspace's window opens, and how it keeps its place: in the computer's settings file,
- * or a hidden launch's own, under the workspace's folder, so each workspace's window has its own.
+ * The place is kept in the shared settings file (a hidden launch's own update-settings.json
+ * under its workspace folder), keyed by workspace folder.
  */
 export function windowPlace(
   where: { readonly appData: string; readonly userData: string; readonly hidden: boolean },

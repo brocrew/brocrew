@@ -133,11 +133,9 @@ function stateWork({ piece, parent, owner, state, givenAt }: PieceRow): StateWor
 }
 
 /**
- * What a window read derives from whole tables, kept by the worker while those tables are unchanged
- * (card 359): every read used to scan all pieces and every routing again. This app only inserts or
- * deletes work and event rows, never updates them, so within one reuse lineage a table's row count,
- * its newest rowid and that row's id name its rows exactly. Another connection's commit makes the
- * next read cold, and a cold read forgets these.
+ * Kept by the worker while each table's stamp (row count, newest rowid, that row's id) is
+ * unchanged. Relies on work rows and request_routed event rows not being updated in place.
+ * A cold read forgets these.
  */
 export interface WholeTableReadings {
   work?: {
@@ -206,7 +204,6 @@ export function keptRouted(
   return (kept.routed = { stamp, routedTo: store.whoRoutedToWhom(), askers })
 }
 
-/** The state and naming projections need no task briefs, replies, or resource bodies. */
 export function readWindowWork(
   db: AppDatabase,
   store: SessionStore,
@@ -337,7 +334,8 @@ export function readWindowWork(
           servers: counted((unread) => store.mcpServerRequestsWaiting(unread)),
         }
   } finally {
-    // The proof belongs only to these two walks in this immutable snapshot.
+    // endedOwners is valid only for the stalls and stops walks of this read; cleared so nothing
+    // that kept `noOpenPieces` can use it afterwards.
     endedOwners.clear()
   }
   const instructionAskers =

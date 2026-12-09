@@ -6,10 +6,9 @@ import {
   type ForestScope,
 } from '../../shared/the-whole-forest'
 
-/** What the host knows that the database does not, for one forest listing. */
 export interface ForestListingAsked {
   readonly scope: ForestScope
-  /** The instant every window reaches back from. */
+  /** The instant the hour, day and week windows count back from. */
   readonly measuredFrom: number
   /** The conversations running a turn at {@link measuredFrom}. */
   readonly running: readonly string[]
@@ -29,16 +28,12 @@ export interface ForestListing {
   readonly behind: readonly string[]
 }
 
-// A conversation is in a reading when an agent of this app holds it and it is not archived.
+// A conversation can be in a reading when it has an agent identity and is not hidden.
 const PLACED = `provider_session ps JOIN agent_identity identity ON identity.id = ps.agent_identity_id`
 const VISIBLE = `ps.id NOT IN (SELECT value FROM json_each(@hidden))`
 const NOT_BEHIND = `ps.id NOT IN (SELECT value FROM json_each(@behind))`
 
-/**
- * Lists one forest reading with structural reads only: the counts in one conditional aggregate,
- * the matching conversations, and the ancestors that connect them, or one conversation's whole
- * top-level tree. No ledger is read.
- */
+/** Reads conversation rows and identities, no ledger. */
 export function forestListing(db: AppDatabase, asked: ForestListingAsked): ForestListing {
   const hidden = JSON.stringify(asked.hidden)
   const visibleAmong = db.prepare(
@@ -75,7 +70,6 @@ export function forestListing(db: AppDatabase, asked: ForestListingAsked): Fores
   const ordered = (ids: Iterable<string>): string[] =>
     (newestFirst.all({ ids: JSON.stringify([...ids]) }) as { id: string }[]).map((row) => row.id)
 
-  /** Every conversation the given ones descend from, at its place, that is in a reading. */
   const ancestorsUp = db.prepare(
     `WITH RECURSIVE up(id) AS (
        SELECT parent_session_id FROM provider_session
@@ -94,9 +88,8 @@ export function forestListing(db: AppDatabase, asked: ForestListingAsked): Fores
      )
      SELECT id FROM down`,
   )
-  // A walk follows the recorded parents, so a stand-in's line and each of its predecessors' lines
-  // are walked alike: the conversations a replaced one started hang on its stand-in, and only its
-  // own line reaches them. Each conversation reached is taken at its place.
+  // Also walks the conversations each one replaced: parent links recorded on a replaced one
+  // are reached only through it.
   const closure = (
     walk: ReturnType<AppDatabase['prepare']>,
     from: Iterable<string>,
@@ -134,8 +127,7 @@ export function forestListing(db: AppDatabase, asked: ForestListingAsked): Fores
     if (!eligible([at]).has(at)) {
       return { counts: null, root: null, total: 0, admitted: [], context: [], behind: [] }
     }
-    // Up the recorded parents to the top, one step at a time, so a hand-made loop ends where it
-    // closes. A parent that is the stand-in's own predecessor is the same place, and is climbed past.
+    // A parent that places to the current stand-in is climbed past.
     const climbed = new Set([route])
     for (;;) {
       const parent = (parentOf.get(route) as { parent: string | null } | undefined)?.parent ?? null

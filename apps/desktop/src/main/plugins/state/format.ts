@@ -6,7 +6,6 @@ import { strictPluginJson } from '../strict-json'
 export const STATE_LIMITS = {
   recordBytes: 128 * 1024,
   plugins: 200,
-  /** The state file holds at most 200 plugins and one operation each: a few hundred KB at worst. */
   stateBytes: 4 * 1024 * 1024,
 } as const
 const integer = z.number().int().nonnegative().safe()
@@ -48,7 +47,6 @@ export const OperationRequest = z.strictObject({
   operationId: uuid,
   consent: Consent,
   snapshot: ActivationSnapshot.nullable(),
-  /** Optional format-1 extension: empty workspace receipts resolve atomically with this operation. */
   workspaces: z.array(uuid).max(64).optional(),
 })
 export type OperationRequest = z.infer<typeof OperationRequest>
@@ -130,11 +128,7 @@ export function stateFilesIn(names: readonly string[]): { name: string; sequence
     .sort((left, right) => right.sequence - left.sequence)
 }
 const OperationStatus = z.enum(['prepared', 'completed', 'aborted'])
-/**
- * The whole plugin lifecycle state, one file. Every plugin ever installed keeps its entry, removed
- * ones too, so nothing can bring a removed plugin back. Each plugin keeps only its latest
- * operation, which is all that retries and recovery read.
- */
+/** Removed plugins keep their entry. */
 export const StateFile = z.strictObject({
   format: z.literal(2),
   rootId: uuid,

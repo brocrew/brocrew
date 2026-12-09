@@ -90,7 +90,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     `INSERT INTO turn (id, session_id, ordinal, prompt, opened_at, generation)
      VALUES (?, ?, ?, ?, ?, ?)`,
   )
-  /** The open turn, if any. At most one: a second `user_turn` cannot arrive while one is open. */
+  /** The open turn, if any; opening a turn closes any still open. */
   const selectOpenTurn = db.prepare(
     `SELECT id, blocked_at FROM turn WHERE session_id = ? AND generation = ? AND closed_at IS NULL
       ORDER BY ordinal DESC LIMIT 1`,
@@ -126,7 +126,6 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   const updateStatus = db.prepare(
     `UPDATE provider_session SET status = ?, updated_at = ? WHERE id = ?`,
   )
-  // Card 836 · a stop's own rows record the stop and leave the last activity where it was.
   const updateRefAtAStop = db.prepare(`UPDATE provider_session SET external_ref = ? WHERE id = ?`)
   const updateStatusAtAStop = db.prepare(`UPDATE provider_session SET status = ? WHERE id = ?`)
   const stampClosedByTheQuit = db.prepare(
@@ -146,9 +145,8 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       .filter((row) => row.at >= notBefore)
       .map((row) => row.id)
   }
-  // A quit ends each life it closes, so a life this app launched that is still not ended at the
-  // next launch is one a crash ended. It is dated by when that life last said what ran in the
-  // background: the crash came after it, and no startup repair writes such a row.
+  // A launched conversation not ended or errored at the next start was not closed cleanly; dated by
+  // its newest background_work row.
   const selectLeftOpen = db.prepare(
     `SELECT id, said FROM (
        SELECT p.id AS id,
@@ -177,7 +175,6 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     for (const id of sessionIds) stampClosedByTheQuit.run(at, id)
   })
   const SESSION_COLUMNS = `provider_session.id AS id, provider, external_ref, cwd, status, approval_mode, profile_id, reasoning_effort, model, plan_mode, plan_ended_at, model_or_effort_set_by_a_person_at, reported_model, reported_effort, adopted_at, restored_at, child_descent, provider_session.created_at AS created_at, provider_session.updated_at AS updated_at`
-  // Card 700: both probes answer from an index alone, so a cold list reads no event rows.
   const HAS_EVENTS_COLUMN = `EXISTS (SELECT 1 FROM events
                                        WHERE events.session_id = provider_session.id
                                          AND events.generation = coalesce(g.active, 0)
@@ -227,8 +224,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
                THEN json_extract(payload, '$.state') IN ('ended', 'errored')
                ELSE 1 END
           ELSE 1 END`
-  // Card 397: the sort keeps each row's id, not its payload. A sort of a long conversation's
-  // payloads outgrew SQLite's cache and was written to a temp file, 69 MB at startup on the seed.
+  // Sorts rowids, not payloads, so a long ledger's sort does not spill to a temp file.
   const selectRoutedRequestEvents = db.prepare(
     `SELECT rowid AS row, ordinal FROM events
         INDEXED BY events_kind_owner_idx
@@ -252,8 +248,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
                                                 AND type IN ('request_routed', 'question_asked'))))
       ORDER BY ordinal`,
   )
-  // What a routed-request read leaves out of each row, dropped in the parse rather than by SQLite's
-  // json_remove per row: card 801 measured the cold routes fold on 1,960 ledgers at 5.5 s, 4.3 s without.
+  // Dropped in the JS parse, which is faster than json_remove per row in SQL.
   const ROUTED_ROWS_WITHOUT = ['sent', 'given'] as const
   const selectRoutedRequestPayload = db.prepare(
     `SELECT payload, created_at FROM events WHERE rowid = ?`,
@@ -395,7 +390,8 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         turnFor(sessionId, event, open, generation),
         generation,
       )
-      // A rolled-back write still invalidates a live allocator; it never publishes a floor.
+      // Set inside the transaction so a rolled-back write still makes the live allocator re-read
+      // the next ordinal.
       ledgerWrites.set(sessionId, { ordinal, generation })
       const row = committedRowOf(sessionId, generation, ordinal, event, nth)
       const namesIt =
@@ -405,9 +401,8 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         firstPersonOpening(sessionId, generation)?.ordinal === ordinal
       committed.appended(namesIt ? { ...row, opensItsConversation: true } : row)
 
-      // ⚑ **Card 836 · a stop is not activity.** The provider's `session: ended` and `status: ended`
-      // close a run, whoever asked for it; the rail's order and "ago" and an agent's "last active"
-      // read `updated_at`, so these two rows leave it at the conversation's last real activity.
+      // A `session` or `status` row with state ended leaves updated_at alone: a stop is not
+      // activity.
       const aStop = (event.type === 'session' || event.type === 'status') && event.state === 'ended'
       if (event.type === 'session' || event.type === 'conversation_reset') {
         const previous = sessionCatalogueRead.recordedOne(sessionId)
@@ -455,7 +450,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   /** The requests one ledger routed, with what carries its fold forward. */
   interface RoutedRequestsKept {
     readonly answer: readonly RoutedRequest[]
-    /** The first routing or question this app asked: the fold reads the ledger from there on. */
+    /** Ordinal of the first request_routed or question_asked row, or null. */
     readonly floor: number | null
     readonly entries: readonly PersistedEvent[] | null
   }
@@ -513,7 +508,6 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   // Prepared on first use, once per store: a window read asks for every conversation's cut.
   let selectTurnEnding: AppStatement | undefined
   let selectTurnOwned: AppStatement | undefined
-  /** `null` is a foreign/old turn; `undefined` is a current turn with no terminal yet. */
   function reconciliationCut(owner: string, turn: string): number | null | undefined {
     const current = activeGeneration(owner)
     const ending = (selectTurnEnding ??= db.prepare(
@@ -553,7 +547,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     const generation = activeGeneration(sessionId)
     return readOrSkip(sessionId, noteSkip, { answer: [], floor: null, entries: [] }, () => {
       let floor: number | null = null
-      // A read-only snapshot keeps the answer, not provider/question bodies for append replay.
+      // Keeps only the answer, not the entries needed to carry the fold forward.
       let actedOn: PersistedEvent[] | null = oneSnapshot ? null : []
       function* entries() {
         const keys = selectRoutedRequestEvents.iterate({
@@ -604,7 +598,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       generation,
       after,
     }) as Iterable<EventRow & { readonly type: string; readonly readable: number }>
-    // A row the whole fold would count as unread, or a first routing, is the whole fold's to read.
+    // An unreadable or malformed row, or a first routing, needs a whole fold.
     let skipped = false
     const added: PersistedEvent[] = []
     for (const row of rows) {
@@ -723,8 +717,8 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     return open.blocked_at === null ? 'working' : 'waiting_permission'
   }
 
-  // Clear a missing thread only before its first turn. Adopted or restored rows keep their refs.
-  // Keep the event list in step with history-bearing event kinds so existing history keeps its ref.
+  // Not for adopted or restored rows, or once any turn or history-bearing row exists.
+  // Keep the type list in step with the history-bearing event kinds.
   const clearAThreadNoTurnWentInto = db.prepare(
     `UPDATE provider_session SET external_ref = NULL, launched_as = NULL
       WHERE id = @id AND external_ref IS NOT NULL AND adopted_at IS NULL AND restored_at IS NULL
@@ -742,7 +736,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       reason: TurnEndReason,
       at: number,
       terminal: 'ended' | 'errored' | null,
-      /** When the open turn ended, if earlier than `at`: the conversation is still updated at `at`. */
+      /** When the open turn ended, if earlier than `at`. */
       turnEndedAt: number = at,
     ): boolean => {
       const open = selectOpenTurnId.get(sessionId, activeGeneration(sessionId)) as
@@ -769,7 +763,8 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       return db.transaction(() =>
         committed.asStaged(() => {
           committed.staged(sessionId)
-          // A batch that may take out such a row moves their readers; any other stays quiet.
+          // Instruction and MCP request rows are read across every generation, so deleting them is
+          // reported to their readers.
           const seen = generationHoldsRowsReadInEvery.get(
             sessionId,
             generation,

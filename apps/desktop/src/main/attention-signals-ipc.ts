@@ -14,7 +14,6 @@ import {
   writeAttentionPreference,
 } from './update-settings'
 
-/** Where the person's choice lives, and the count of what waits on them, which main alone keeps. */
 export interface AttentionDriver {
   /** How much waits on the person changed: the badge, the bounce and every window follow. */
   counted(count: number, unread: number): void
@@ -22,15 +21,8 @@ export interface AttentionDriver {
   current(): number | null
 }
 
-/**
- * 731 · **One owner for how much waits on the person.** The host counts it
- * ({@link RuntimeHost.waitingOnAPerson}) and tells this; the Dock badge, the bounce and the Windows
- * overlay follow it with or without a window, and each window is sent the same number. ⚑ A new item
- * is the number going up: the first count of a run is the baseline, and bounces nothing.
- */
 let driver: AttentionDriver | null = null
 
-/** How much waits on the person changed: told by the host, before or after the signs started. */
 export function attentionCounted(count: number, unread: number): void {
   driver?.counted(count, unread)
 }

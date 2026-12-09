@@ -11,7 +11,6 @@ import { servePersonPluginControl } from './person-control'
 import type { LifecycleOptions } from './types'
 import { PluginSupervisorError } from '../supervisor/protocol'
 
-/** Called in the exclusive supervisor process, never in a workspace renderer or agent handler. */
 export async function createSupervisorLifecycle(options: {
   owner: PluginSupervisor
   host: ReturnType<typeof createPluginNodeHost>
@@ -37,7 +36,8 @@ export async function createSupervisorLifecycle(options: {
         start: (spec) => host.prepare(spec),
         removeCode: (id, digest) => options.host.removePackage(id, digest),
         removeData: (id) => options.host.removeData(id),
-        // PluginSupervisor.start refuses every unclean predecessor before it can issue this seam.
+        // PluginSupervisor.start refuses (cleanup-pending) unless an unclean predecessor is
+        // recovered first.
         previousOwnerClean: async () => true,
       },
     }),
@@ -63,7 +63,8 @@ export async function createSupervisorLifecycle(options: {
     exited = resolve
     failed = reject
   })
-  // close() may fail before the owner starts its own drain. Keep the negative witness observed.
+  // Mark the rejection as handled: close() can fail before the owner's drain
+  // awaits `exited`.
   void done.catch(() => undefined)
   const bridge = await servePersonPluginControl({
     root: options.lifecycle.root,
@@ -74,10 +75,11 @@ export async function createSupervisorLifecycle(options: {
   })
   function close(): Promise<void> {
     closing ??= (async () => {
-      // Intent precedes the concurrent host stops in the owner's child drain. Each exact run must
-      // still prove exit, and neither a failed consumer nor another child skips the remaining work.
+      // Start draining first, so the controller is already draining when agent routes and the
+      // person bridge close.
       const drained = controller.drain()
-      // Keep one grace budget across crash revocations and the final consumer detach.
+      // If the bridge close runs past 75% of the owner's remaining drain time, its consumers are
+      // ended.
       const personClosed = (async () => {
         const timer = setTimeout(
           () => bridge.endConsumers(),
@@ -91,7 +93,6 @@ export async function createSupervisorLifecycle(options: {
         }
       })()
       const results = await Promise.allSettled([agents.close(), personClosed, drained])
-      // Each part that failed is named, with its own error, so a refused shutdown says why.
       const parts = ['agent routes', 'Settings channels', 'plugin runs']
       const causes = results.flatMap((one, index) =>
         one.status === 'rejected'
@@ -109,14 +110,13 @@ export async function createSupervisorLifecycle(options: {
       closed = true
       exited()
     })().catch((error: unknown) => {
-      // A failed bridge stop is a negative exit witness, not a promise that can never settle.
-      // The owner retains its fence as blocked; it must never publish a false clean stop.
+      // Reject `done` so the owner counts this child as not proven stopped.
       failed(error)
       throw error
     })
     return closing
   }
-  // The owner waits for consumer/UI cleanup along with the real host children at last-lease drain.
+  // Registered as an in-process child, so the owner's drain stops it with the host children.
   try {
     await options.owner.startChild(async () => ({
       inProcess: true,

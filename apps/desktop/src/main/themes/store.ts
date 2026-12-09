@@ -62,9 +62,9 @@ export interface ThemeStoreOptions {
   readonly hiddenBases?: readonly string[]
   readonly forceDefault?: boolean
   readonly writesItsDefault?: boolean
-  /** The look a workspace with no choice file starts in; {@link defaultTheme} unless given. */
+  /** With writesItsDefault, tried as the choice file when none exists; defaults to defaultTheme. */
   readonly startingTheme?: string
-  /** Where a write the store could do without is reported: the app's log. */
+  /** Reports a write the store can carry on without (the starting choice file). */
   readonly warn?: (line: string) => void
   readonly loader: Omit<ThemeLoader, 'problem'>
   readonly problem: (kind: ThemeStoreProblem) => string
@@ -83,7 +83,7 @@ interface ThemeEntry {
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** A theme set aside by a save that could not finish: `.theme-<id>.<uuid>.previous`. */
+/** The old folder a save moves aside: `.theme-<id>.<uuid>.previous`. */
 const SET_ASIDE = /^\.theme-([a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?)\.[0-9a-f-]{36}\.previous$/
 
 const refused = (
@@ -862,8 +862,6 @@ export class ThemeStore implements ThemeAssetRegistry {
     }
   }
 
-  // A copy's id is its name as a slug of at most 30 characters, or "theme",
-  // followed by -2, -3, … until no saved or built-in theme has it.
   private freeId(name: string): string {
     const seed =
       name

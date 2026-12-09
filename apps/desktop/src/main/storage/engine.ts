@@ -21,17 +21,13 @@ import {
 
 export type { StorageRoots } from './accounting'
 /**
- * A size is never worth walking a whole tree: every entry visited is file-system work, and an
- * on-access scanner repeats it. Each part, or each row of an opened folder, takes at most
- * `entries` steps (about two for each file or folder it visits), and one request at most `total`.
- * A measure also holds back a tenth of `entries` for each root still to come, so a part listed
- * late is not left without a figure by the ones before it. A size cut short is reported as partial.
+ * Bounds file-system work, which an on-access scanner repeats. A measure keeps a tenth of
+ * `entries` back for each root still to come, so a late root still gets a figure.
  */
 const STORAGE_BOUNDS = { entries: 10_000, total: 50_000, depth: 64 } as const
-/** This engine runs in a disposable worker. It never reads file contents or follows links. */
+/** Does not read file contents; a link met below a root is refused, not followed. */
 export class StorageEngine {
   private visited = 0
-  /** The steps the root, or the row, being walked may take. */
   private allowance: number
   private spent = 0
   private canonicalData = ''
@@ -330,12 +326,12 @@ export class StorageEngine {
         let bytes = 0
         const state = this.coverage(id)
         try {
-          // A part of several roots names each by its group, as its disclosure does.
+          // A virtual part's roots are named by their group, as locationPath reads them.
           const roots = this.plan.virtual(id)
             ? this.plan.groupedPaths(id).map(({ name, path }) => ({ path, segments: [name] }))
             : this.plan.paths(id).map((path) => ({ path, segments: [] }))
           for (const { path, segments } of roots) {
-            // A large or slow root must not spend the budget of every later one.
+            // A large root cannot spend every later root's steps.
             this.visited = 0
             this.allowance = this.share(rootsLeft--)
             try {
@@ -460,7 +456,7 @@ export class StorageEngine {
         }
         return true
       }
-      // Each row gets the same budget, as each root of a part does in a measure.
+      // The request total still applies.
       if (this.plan.virtual(location.part) && location.segments.length === 0) {
         for (const entry of this.plan.groupedPaths(location.part)) {
           this.visited = 0

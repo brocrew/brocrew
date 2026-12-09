@@ -14,10 +14,8 @@ export type SnapshotFoldAnswers = Map<string, Map<string, KeptFold<unknown>>>
 type CarriedForward<T> = (sessionId: string, generation: number, after: number, held: T) => T | null
 
 /**
- * The most conversations whose folds are kept, per fold. Reconciliation reads every conversation
- * that ever held work, in the same order, every minute: with more conversations than this, each
- * read drops the one the next read needs and nothing is ever kept. So it stays well above the
- * number of conversations; a kept fold costs a few kilobytes.
+ * Reconciliation walks conversations in a fixed order, so with more of them than this each would
+ * be dropped before its next read.
  */
 export const KEPT_FOLDS_AT_MOST = 20_000
 
@@ -103,7 +101,7 @@ export function createLedgerFoldState(
   }
   watchTheFolds()
 
-  // The newest row a fold can read: the folds below read only the fold types, through their index.
+  // A kept answer stays current while this is unchanged.
   const selectNewestFoldRow = db.prepare(
     `SELECT max(ordinal) AS through FROM events
         INDEXED BY events_fold_idx
@@ -170,7 +168,8 @@ export function createLedgerFoldState(
         ? { answer: held.answer }
         : null
     })
-    // `unkept` answers in place of a fold this read would make and not keep, leaving all it keeps.
+    // Without `noteSkip` there is no telling whether the fold read every row, so such a read
+    // keeps nothing.
     const read = (sessionId: string, noteSkip?: SkipNote, unkept?: (sessionId: string) => T): T => {
       if (!theFoldsMayBeKept()) return fold(sessionId, noteSkip)
       const { generation, newest } = foldHead(sessionId)
@@ -185,7 +184,6 @@ export function createLedgerFoldState(
           try {
             answer = carriedForward(sessionId, generation, held.newest ?? -1, held.answer)
           } catch {
-            // A carry that failed is the whole fold's, read and counted as it would have been.
             answer = null
           }
           if (answer !== null) {
@@ -205,7 +203,6 @@ export function createLedgerFoldState(
         keep(sessionId, { generation, newest, answer })
       return answer
     }
-    // Drops one conversation's kept answer, so the next read folds and keeps it again.
     return Object.assign(read, { forget: (sessionId: string) => void folded.delete(sessionId) })
   }
 
@@ -220,9 +217,9 @@ export function createLedgerFoldState(
       return kept === null ? null : (kept.answer as T)
     }
   }
-  // The event types a ledger fold reads: a write of one forgets that conversation's kept folds.
+  // The event types a ledger fold reads.
   const A_FOLD_READS_IT: ReadonlySet<string> = new Set(FOLD_EVENT_TYPES)
-  /** Forgets one conversation's kept folds: all of them, or those a row written at `ordinal` is below. */
+  /** With `ordinal`, forgets only the folds whose newest row is at or after it. */
   function forgetTheKeptFoldsOf(sessionId: string, ordinal?: number): void {
     for (const kept of keptFolds) {
       const newest = kept.get(sessionId)?.newest

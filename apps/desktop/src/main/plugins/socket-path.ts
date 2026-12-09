@@ -13,13 +13,10 @@ const underRoot = (root: string) => [
   join(root, 'person-control', 'person.sock'),
 ]
 
-/** macOS's own layout for a user's temp folder: /var/folders/<two>/<unique>/T. */
 const MACOS_TEMP_FOLDER = /^(\/private)?\/var\/folders\/[^/]+\/[^/]+\/T$/
 
 /**
- * What the process already knows: macOS passes each app its temp folder as TMPDIR, beside the
- * user's cache folder (C). It counts only for macOS's own layout, so a custom TMPDIR never
- * stands in for the folder macOS names, and only if C is there.
+ * Only TMPDIR in macOS's own layout counts, and only if its sibling cache folder C is a directory.
  */
 function cacheBesideTemp(): string | undefined {
   const temp = tmpdir().replace(/\/$/, '')
@@ -32,14 +29,9 @@ function cacheBesideTemp(): string | undefined {
   }
 }
 
-/** Where this process found out, once: a failed or slow answer is remembered too. */
+/* Looked up once per process; a failed or timed-out lookup is cached too. */
 let userCache: { folder: string | undefined } | undefined
-/**
- * The user's cache folder: private to the user, short, not cleared by age and the same in every
- * process. It comes from what the process already has, and only otherwise from macOS itself, with
- * one bounded wait for the whole process. No answer means no short folder: the socket stays under
- * the root and the refusal says the path is too long.
- */
+/** Short, and not purged by age the way T is. With no answer, sockets stay under the root. */
 function darwinUserCache(): string | undefined {
   // /private/var and /var are one folder; the short spelling keeps the socket paths within the limit.
   userCache ??= { folder: (cacheBesideTemp() ?? askMacOs())?.replace(/^\/private(?=\/var\/)/, '') }
@@ -57,7 +49,6 @@ function askMacOs(): string | undefined {
   }
 }
 
-/** Whether both plugin sockets for this root have a place on this computer. */
 export function pluginSocketsPlaceable(
   root: string,
   platform: NodeJS.Platform = process.platform,
@@ -67,9 +58,8 @@ export function pluginSocketsPlaceable(
 }
 
 /**
- * Where one of the plugin service's socket files lives: under the plugin root when that path
- * fits, as every version expects, otherwise in a folder for this root in the user's cache folder,
- * so a long home path still works. The app and the service both derive it from the root alone.
+ * Under the root when that path fits. The app and the plugin service each compute it rather than
+ * pass it.
  */
 export function pluginSocketPath(
   root: string,
@@ -85,7 +75,10 @@ export function pluginSocketPath(
   return join(short, `brocrew-plugins-${id}`, name)
 }
 
-/** Creates the short socket folder when the socket is not under the root; its parent is private. */
+/**
+ * Only the cache-folder socket directory; folders under the root come from SupervisorStorage /
+ * privateChild.
+ */
 export function ensureSocketFolder(root: string, socket: string): void {
   const folder = dirname(socket)
   if (dirname(folder) === root) return

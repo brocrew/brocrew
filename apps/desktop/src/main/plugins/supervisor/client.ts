@@ -84,9 +84,8 @@ async function waitForLaunch(launch: Promise<void>, signal?: AbortSignal): Promi
   }
 }
 /**
- * A liveness probe or synchronous registration cannot depend on a stalled owner's timer.
- * A legacy renewal must retry a lost reply before expiry. Release cannot hold app quit.
- * Read a buffered answer before giving up.
+ * These give up after OWNER_LIMITS.request, so a stalled owner cannot hold them or app quit.
+ * The expiry runs on setImmediate, so an answer already buffered is read first.
  */
 function requestDeadline(expire: () => void) {
   const at = performance.now() + OWNER_LIMITS.request
@@ -144,7 +143,6 @@ function holdSupervisorConnection(
     })
   })
 }
-/** One command on the owner socket. */
 export function supervisorRequest(
   storage: SupervisorStorage,
   record: OwnerRecord,
@@ -222,7 +220,10 @@ export function supervisorRequest(
     })
   })
 }
-/** Stable projection identity for the canonical workspace path. */
+/**
+ * owner.ts rebuilds the same shape from the workspace hash and refuses agent-routes when they
+ * differ.
+ */
 export function pluginWorkspaceIdentity(workspaceRoot: string): string {
   const hash = createHash('sha256').update(realpathSync(workspaceRoot)).digest('hex')
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`
@@ -249,14 +250,12 @@ async function observeStoppedOwner(
   }
 }
 export interface SupervisorClientOptions {
-  /** No fallback, even in tests. All workspace copies must use this same global root. */
   root: string
   workspaceRoot: string
   generation: string
   build: string
   wire?: WireVersion
   requiredOwnerFeatures?: readonly string[]
-  /** Resolves once the launched owner has published readiness. */
   launch?: () => Promise<void>
   signal?: AbortSignal
   onLost?: () => void
@@ -270,7 +269,6 @@ export class PluginWorkspaceLease {
   private renewing: Promise<void> | undefined
   private ended = false
   private readonly requests = new AbortController()
-  /** Open while this app's registration lasts; when held, no heartbeat is sent. */
   private held: Socket | undefined
   readonly lease: string
   readonly minor: number
@@ -314,7 +312,7 @@ export class PluginWorkspaceLease {
       try {
         this.options.onLost?.()
       } catch {
-        /* Always return the approved typed refusal. */
+        /* A throwing onLost must not escape the close handler. */
       }
     })
   }
@@ -475,7 +473,7 @@ export class PluginWorkspaceLease {
             }
           }
           if (record?.epoch === previous.epoch && record.phase === 'draining') {
-            // Wait for the fenced stop record before launching a replacement.
+            // Wait for the draining owner's stop record before launching a replacement.
             record = await observeStoppedOwner(
               readOwner,
               previous.epoch,
@@ -673,7 +671,7 @@ export class PluginWorkspaceLease {
         try {
           this.options.onLost?.()
         } catch {
-          /* Always return the approved typed refusal. */
+          /* A throwing onLost must not replace the refusal below. */
         }
         refuse()
       } finally {
@@ -693,7 +691,7 @@ export class PluginWorkspaceLease {
     }
     return undefined
   }
-  /** Agent-only route metadata. The owner validates this lease again on every operation. */
+  /* The owner re-checks this lease, its generation and workspace on each agent-routes request. */
   async agentRoutes(input: {
     workspaceId: string
     incarnation: string
@@ -716,11 +714,13 @@ export class PluginWorkspaceLease {
     )
     return { format, value }
   }
-  /** False once the lease has ended here, for whatever reason. */
   standing(): boolean {
     return !this.ended
   }
-  /** Registration precedes bootstrap. The same accepting owner must publish lifecycle readiness. */
+  /**
+   * Refuses when that owner is replaced or stops accepting; a record without the flag counts as
+   * ready.
+   */
   async lifecycleReady(signal?: AbortSignal): Promise<void> {
     for (;;) {
       signal?.throwIfAborted()
@@ -729,7 +729,7 @@ export class PluginWorkspaceLease {
       try {
         record = this.storage.read()
       } catch {
-        // The owner's atomic rename can land inside one read; it has completed by now.
+        // A read can fail while the owner is replacing its record; read once more.
         record = this.storage.read()
       }
       if (record?.epoch !== this.epoch || record.phase !== 'accepting') refuse()
@@ -737,7 +737,7 @@ export class PluginWorkspaceLease {
       await delay(10, undefined, { signal })
     }
   }
-  /** For an owner that has stopped: there is nobody left to send a release to. */
+  /** No release is sent; for an owner that has stopped or been replaced. */
   abandon(): void {
     this.ended = true
     this.requests.abort()
@@ -753,7 +753,7 @@ export class PluginWorkspaceLease {
     clearInterval(this.timer)
     clearTimeout(this.retry)
     try {
-      // A renewal that got no answer leaves the lease standing, so it is still released.
+      // Let an in-flight renewal settle first; the release is sent whatever it returned.
       await this.renewing?.catch(() => undefined)
       const result = z.strictObject({ remaining: z.boolean() }).parse(
         await supervisorRequest(this.storage, this.record, {
@@ -763,8 +763,8 @@ export class PluginWorkspaceLease {
       )
       this.held?.destroy()
       if (result.remaining) return true
-      // Give the owner its drain wait plus one request window to publish the stop record.
-      // Quit may return while fenced cleanup continues; only the record confirms a clean stop.
+      // Wait the owner's drain time plus one request window for its stop record; true only when the
+      // record says stopped.
       const record = await observeStoppedOwner(
         () => this.storage.read(),
         this.record.epoch,
@@ -780,7 +780,7 @@ export class PluginWorkspaceLease {
   }
 }
 
-/** Nonblocking app lifetime adapter; unavailable plugins never block normal conversation startup. */
+/** Returns at once so app startup does not wait on the plugin service. */
 export class PluginSupervisorAttachment {
   private pending: Promise<PluginWorkspaceLease | null> | undefined
   private lease: PluginWorkspaceLease | undefined
@@ -812,7 +812,6 @@ export class PluginSupervisorAttachment {
       })
     return this.admitting
   }
-  /** Internal diagnostics only; raw causes are never sent through plugin IPC or logs. */
   get lastStartError(): unknown {
     return this.startError
   }
@@ -841,7 +840,7 @@ export class PluginSupervisorAttachment {
   supports(feature: string): boolean {
     return this.holdsLease() && Boolean(this.lease?.features.includes(feature))
   }
-  /** A successor still passes the ordinary fenced admission and complete run-proof checks. */
+  /** A replaced lease is abandoned without a release. */
   recover(): Promise<boolean> {
     this.recovering ??= (async () => {
       if (this.ended || !this.options) return false
@@ -934,12 +933,14 @@ export function defaultPluginRoot(appData: string): string {
   return join(appData, '@brobot2', 'plugins')
 }
 
-/** Hidden fixtures stay explicit; normal startup may select a paired workspace opt-in. */
+/**
+ * A hidden start uses only an explicit scratch root, which must be absolute and outside appData, or
+ * none.
+ */
 export function pluginSupervisorRoot(options: {
   appData: string
   hidden: boolean
   scratchRoot?: string
-  /** Effective userData after routing; required at runtime for every non-hidden start. */
   workspaceRoot?: string
 }): string | null {
   if (!options.hidden) {

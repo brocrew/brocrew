@@ -43,7 +43,6 @@ interface Route {
   route: ManagedPluginRoute
   current: (check?: (view: View) => boolean) => boolean
 }
-/** Lives only in the supervisor. Workspace callers receive scoped routes, never private ports. */
 export function createLifecycleAgentBridge(options: {
   owner: Pick<PluginSupervisor, 'valid' | 'hasLeases'>
   controller: Pick<
@@ -60,7 +59,7 @@ export function createLifecycleAgentBridge(options: {
   now?: () => number
   answerWithinMs?: number
   openRoute?: typeof openManagedPluginRoute
-  /** Owner-only: callback only after positive exit of view.runId and its descendants. */
+  /** `stopped` runs after the plugin's old run has stopped. */
   restartHost?: (id: string, runId: string | undefined, stopped: () => void) => Promise<void>
   idleHosts?: Pick<
     PluginLifecycleController['toolHosts'],
@@ -89,7 +88,7 @@ export function createLifecycleAgentBridge(options: {
       lease: lease.id,
       epoch: lease.epoch,
     })
-  // A turn takes a route snapshot after one second; shared warm-ups continue for later reads.
+  // Warm-ups a read started keep running for later reads.
   const answerWithin = options.answerWithinMs ?? 1000
   const openRoute = options.openRoute ?? openManagedPluginRoute
   type Warmup = {
@@ -142,7 +141,7 @@ export function createLifecycleAgentBridge(options: {
   const liveEntries = new Map<string, Entry>()
   const failedRoutes = new Map<string, string>()
   const failedAttachments = new Set<string>()
-  // The last known stage and cause behind each plugin's unavailable tools, in fixed words only.
+  // For toolsCause; at most 256 are kept.
   const lastCause = new Map<string, string>()
   const diagnostic = (
     id: string,
@@ -158,7 +157,7 @@ export function createLifecycleAgentBridge(options: {
           if (detail) options.diagnostic?.(id, reason, detail)
           else options.diagnostic?.(id, reason)
         } catch {
-          /* Observers grant no authority. */
+          /* A throwing diagnostic observer is ignored. */
         }
       },
       { pending },
@@ -251,7 +250,8 @@ export function createLifecycleAgentBridge(options: {
                 valid(route.lease) &&
                 !retired.has(`${route.lease.id}:${route.incarnation}`),
             )
-          // External install/revoke must not carry an old warning into its replacement.
+          // Only while this same install (id, incarnation, config revision) is still attached; a
+          // new install or a revoke starts clean.
           if (
             !usable &&
             options.controller
@@ -333,14 +333,13 @@ export function createLifecycleAgentBridge(options: {
     const known = liveEntries.get(id)
     if (known?.identity === identity && !known.broker.status().available) {
       if (!(await recoverEntry(known))) {
-        // Keep the failed broker and its proof barrier until positive completion.
+        // Keep the failed broker and its exit proof for a later recovery.
         if (cached) {
           routes.delete(key)
           await closeRoute(cached.route)
         }
         return
       }
-      // Re-read the new run/projection with this same caller after proven recovery.
       return
     }
     if (cached?.identity !== identity) {
@@ -482,7 +481,7 @@ export function createLifecycleAgentBridge(options: {
         if (![...failedRoutes.values()].includes(id)) lastCause.delete(id)
         if (liveEntries.get(id) === entry) rebuilding.delete(id)
       } catch (error) {
-        // A retired attempt may be diagnosed, but cannot degrade its replacement's health.
+        // A stale attempt is still reported, as route-stale, but does not mark the route failed.
         const current = live() && (versions.get(id) ?? 0) === version
         if (current) failedRoutes.set(key, id)
         const failure = managedPluginFailure(error, 'route-open')
@@ -501,7 +500,7 @@ export function createLifecycleAgentBridge(options: {
           if (options.refused) await options.refused()
           else console.warn('Some plugin tools were refused.')
         } catch {
-          /* Diagnostics cannot hide other plugins. */
+          /* A throwing refusal log does not change this result. */
         }
         return false as const
       }
@@ -542,7 +541,7 @@ export function createLifecycleAgentBridge(options: {
         if (warmups.get(key) === one && !routes.get(`${caller}:${id}`)?.current())
           warmups.delete(key)
       })
-    // A diagnostic or cleanup failure remains observed and cannot reject a sibling's answer.
+    // Keeps a rejected warm-up from becoming an unhandled rejection.
     void one.done.catch(() => undefined)
     opening.add(one.done)
     return one
@@ -658,15 +657,14 @@ export function createLifecycleAgentBridge(options: {
         })
       })
       const failedHere = new Set<string>()
-      // The last scope this read verified. Once it has one, running out of time answers with
-      // it; only a read that never got a scope answers unknown.
+      // When time runs out, the answer uses this instead of unknown.
       let known: readonly AgentScopeEntry[] | undefined
       for (;;) {
         if (!valid(lease) || retired.has(caller)) return empty
         if (performance.now() - asked >= answerWithin)
           return known ? snapshot(lease, request, known) : snapshot(lease, request, null)
         const woke = wake
-        // Plan without effects under one operation-local, byte-verified decision.
+        // No side effects inside this withAgentScope call.
         let plan: {
           scope: readonly AgentScopeEntry[]
           discard: Array<[string, Route]>
@@ -715,8 +713,8 @@ export function createLifecycleAgentBridge(options: {
           const opening = warm(lease, request, view)
           if (!opening.settled) warming.push(opening)
         }
-        // Effects and async warmup never inherit the planning snapshot. Answer using a
-        // new verified decision after those synchronous effects have been started.
+        // Answered from a second withAgentScope call, made after the discards and warm-ups have
+        // started.
         let scope: readonly AgentScopeEntry[], now: Answer
         try {
           const answer = options.controller.withAgentScope(
@@ -769,7 +767,7 @@ export function createLifecycleAgentBridge(options: {
     const caller = `${lease.id}:${request.incarnation}`
     sourceTrace(lease, request).emit(request.release ? 'release-received' : 'source-refresh')
     if (request.release && valid(lease)) {
-      // Release ends authority when requested, even behind a read or cleanup already in flight.
+      // A release retires the caller at once, not after the reads already queued for it.
       retired.add(caller)
       sourceTrace(lease, request).emit('source-retired')
       cancelWarmups((one) => one.caller === caller)
@@ -809,7 +807,10 @@ export function createLifecycleAgentBridge(options: {
     deny,
     revoke,
     lastLeaseGone: () => options.idleHosts?.stopIdlePluginTools(),
-    /** A run id is a non-authorizing wakeup, never a substitute for its retained proof. */
+    /**
+     * A run id that does not match the entry's is ignored; recovery still waits for its `exited`
+     * and exit proof.
+     */
     hostExited(id: string, runId: string): void {
       void (async () => {
         const entry = liveEntries.get(id) ?? (await stopping.get(id))

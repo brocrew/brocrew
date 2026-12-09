@@ -23,7 +23,7 @@ export class AttentionSignals {
   private lastSummonedAt = -Infinity
   private heard: number | null = null
   private unread = 0
-  /** Items that went when more rows became unreadable: reading them again is not new (892). */
+  /** Items lost from the count while rows became unreadable; not new when they come back. */
   private leftOut = 0
   private rises = 0
 
@@ -32,10 +32,7 @@ export class AttentionSignals {
     private readonly now: () => number = () => performance.now(),
   ) {}
 
-  /**
-   * 731 · how much waits on the person changed. ⚑ A new item is the number going up; the first count
-   * of a run is the baseline, so opening the app on a full list bounces nothing.
-   */
+  /** The first count is the baseline, so opening the app on a full list summons nothing. */
   counted(count: number, enabled: boolean, unread = 0): void {
     if (this.arrived(count, unread) > 0)
       this.rises = Math.min(this.rises + 1, MAX_ATTENTION_ARRIVAL)
@@ -45,9 +42,7 @@ export class AttentionSignals {
   }
 
   /**
-   * How many of the count's rise are new. When more rows become unreadable, what went with them is
-   * expected back; when fewer are, that many of the rise are those. Otherwise a rise is new, so a
-   * row that can never be read hides no later arrival.
+   * With unread unchanged, any rise is new, so a row that stays unreadable hides no later arrival.
    */
   private arrived(count: number, unread: number): number {
     if (this.heard === null) return 0

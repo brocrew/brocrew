@@ -319,8 +319,8 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   }
   const piecesKept = keptUntilItsLedgerGrows(foldPiecesKept, carryThePiecesForward(false), 'pieces')
   const piecesOfSession = (owner: string, noteSkip?: SkipNote) => piecesKept(owner, noteSkip).answer
-  // A given read without an unread counter keeps the folds it makes here, under their own key and
-  // fold: the shared keeper is read at hand for turn words, and a given read must not change them.
+  // Folds into its own 'pieces-given' keeper, not the shared one that `theKeptOnly` readers answer
+  // from.
   const piecesGivenKept = keptUntilItsLedgerGrows(
     (owner: string, noteSkip?: SkipNote) => foldPiecesKept(owner, noteSkip),
     carryThePiecesForward(false),
@@ -362,8 +362,6 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     'question-states',
   )
 
-  // Every conversation's messages are read for each window incident read: a window snapshot keeps
-  // them until the ledger grows.
   const messagesWaitingKept = keptUntilItsLedgerGrows(
     (sessionId, noteSkip) => foldMessagesWaitingIn(sessionId, noteSkip),
     // A ledger that grew by rows other than messages leaves what is waiting as it was.
@@ -374,10 +372,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
 
   type ReconciliationReading = ReturnType<SessionStore['reconciliationPieces']>
   type ReconciliationCutRead = number | null | undefined | 'unread'
-  /**
-   * One conversation's incident pieces, with the turn and cut they were read at and the pieces at
-   * that cut (`null` when unread there); what drove the turn is read from them on each use.
-   */
+  /** `driven` is computed on each use. */
   interface ReconciliationKept {
     readonly pieces: readonly PieceRow[]
     readonly newestTurn: string | null
@@ -433,10 +428,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     }
   }
 
-  /**
-   * Rows appended after the turn's cut leave the pieces at that cut as they were: while the newest
-   * turn and its cut stay, only the current pieces are read again, from their own kept fold.
-   */
+  /** While the turn is still open (cut `undefined`) the current pieces are the cut. */
   function carryTheReconciliationForward(
     owner: string,
     _generation: number,
@@ -454,8 +446,6 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     return { ...held, pieces, atTheCut: before === undefined ? pieces : held.atTheCut }
   }
 
-  // Each window incident read folds every conversation that ever held work: a window snapshot keeps
-  // it until the ledger grows, used only while its newest turn and cut are still the ones it read.
   const reconciliationPiecesKept = keptUntilItsLedgerGrows(
     foldReconciliationPieces,
     carryTheReconciliationForward,
@@ -565,8 +555,8 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
 
   function carryThePiecesForward(trackChanges: boolean) {
     return (owner: string, generation: number, after: number, held: PiecesKept) => {
-      // A row the whole fold would count as unread, a first piece given, or a read that fails is
-      // the whole fold's.
+      // Null, so the whole fold runs again: an unreadable appended row, a first `work_given` when
+      // nothing was folded, a fold that did not report where it stopped, or an error.
       try {
         const rows = selectPieceEvents.all(
           owner,

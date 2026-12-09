@@ -44,8 +44,8 @@ const certificateSchema = z.strictObject({
   marker: markerSchema,
   after: witnessSchema,
 })
-// Existing certificates stay immutable. A hash-bound enrollment supplies durable identities
-// for an older certificate without rewriting its original reboot evidence.
+// An enrollment adds volume identities to a legacy dev:ino certificate, bound by hash; it never
+// rewrites it.
 const enrollmentSchema = z.strictObject({
   format: z.literal(1),
   certificateDigest: z.string().regex(/^[a-f0-9]{64}$/),
@@ -154,7 +154,7 @@ async function snapshot(root: string, readVolume: VolumeReader) {
   const covered = await census(root, identify)
   const runtimeBinding = await binding(root, identity)
   const runtimeCensus = await census(root)
-  // Native volume observation may yield. Retain the original dev:ino race check.
+  // readVolume may yield; recheck each pinned path's dev:ino so a swap during it is caught.
   for (const [path, pin] of Object.entries(pins)) {
     const stat = await lstat(path, { bigint: true })
     if (pin !== `${stat.dev}:${stat.ino}`) throw new Error('Changed recovery identity')
@@ -167,7 +167,6 @@ async function snapshot(root: string, readVolume: VolumeReader) {
     pins: Object.fromEntries(Object.entries(pins).sort(([a], [b]) => a.localeCompare(b))),
   }
 }
-/** Reboot metadata has the same descriptor trust boundary as a guardian's exit proof. */
 async function readRebootProof(path: string): Promise<unknown> {
   const file = await openFileNotThroughALink(path, constants.O_RDONLY | constants.O_NONBLOCK)
   const accepted = (stat: Stats) =>
@@ -206,7 +205,9 @@ async function binding(root: string, identify = identity) {
     runsIdentity: await identify(join(root, 'host/runs')),
   }
 }
-/** The original fence excludes every legitimate publisher while these immutable proofs are made. */
+/**
+ * Callers hold the owner fence, so the exists check before rename does not race another publisher.
+ */
 async function publish(folder: string, name: string, value: unknown): Promise<void> {
   const target = join(folder, name)
   if (await exists(target)) throw new Error('Recovery proof already exists')
@@ -234,7 +235,7 @@ async function census(root: string, identify = identity): Promise<Census> {
   const entries = await readdir(runs, { withFileTypes: true })
   const result: Census = []
   for (const entry of entries) {
-    // Only runs count. A name no run has, such as Finder's .DS_Store, is no run to prove.
+    // Only UUID names are runs; other names (.DS_Store, .removing-*) are skipped.
     if (!z.uuid().safeParse(entry.name).success) continue
     if (!entry.isDirectory()) throw new Error('Invalid run history')
     const directory = await privateChild(runs, entry.name, false)
@@ -245,13 +246,16 @@ async function census(root: string, identify = identity): Promise<Census> {
 
 export interface RecoveryObservation {
   previous: OwnerRecord | null
-  /** The verified runtime folder whose `windows-job.ps1` recovers a recorded Windows job. */
+  /** Holds windows-job.ps1, which recovers a recorded Windows job. */
   jobScripts?: string
-  /** Trusted tests may substitute the native observation, never workspace or plugin input. */
+  /** Test seam for the native boot witness. */
   readBootWitness?: () => Promise<unknown>
-  /** Native identity seam for trusted fictional-volume tests; never a plugin setting. */
+  /** Test seam for native volume identity. */
   readVolumeIdentity?: VolumeReader
-  /** A verified pending reboot marker permits advice, never admission. */
+  /**
+   * Called when a reboot is needed before the runs can be proven stopped; this recovery still
+   * fails.
+   */
   onRebootRequired?: () => void
 }
 
@@ -274,7 +278,7 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** The guardian's record of its server, by pid and birth, written before the server is admitted. */
+/** Written before the guardian reports the group the host admits. */
 const processRecord = receipt.omit({ exited: true }).extend({
   groups: receipt.shape.groups.min(1),
 })
@@ -316,20 +320,10 @@ async function hasExitReceipt(root: string, runId: string): Promise<boolean> {
 }
 
 /**
- * A run with no positive exit receipt (its writer died, its file was held, or its guardian could
- * not prove its groups) is proven stopped here, under the original fence, or left unresolved.
- * - No process record: its server was never admitted, and no plugin code ran. The guardian writes
- *   process.json before it sends `group` (guardian.mjs:223–224), the host sends `admit` only after
- *   `group` (node-host.ts:408–420), and the server waits for `admitted` before evaluating any
- *   plugin code (server.mjs:70–80). That host lived in the previous owner, whose fence this start
- *   holds, so no admission can come; an unadmitted server exits on disconnect (server.mjs:56, :72)
- *   and its guardian on the host's (guardian.mjs:117). Nothing is written: no guardian pid is known,
- *   and the files prove it again the same way.
- * - A process record: every recorded group, by pid and birth, is stopped and found gone, as its
- *   guardian does, and the receipt is written so a later reuse of the pid can't unprove it. A group
- *   this user can't signal, or whose number now belongs to another process, leaves the run
- *   unresolved. On Windows job-ready.json records the job assigned before admission; recovery
- *   ends and observes that whole job rather than treating its server as a process tree.
+ * With no process.json the server was never admitted (the guardian writes it before the host
+ * can admit), so no plugin code ran, and none can: the host that admits belonged to the
+ * previous owner, whose fence this start holds. The exit receipt stops a reused pid from
+ * unproving the run.
  */
 async function proveRunStopped(
   root: string,
@@ -356,12 +350,15 @@ async function proveRunStopped(
   try {
     writeReceipt(run, 'exit.json', { ...record, writerPid: process.pid, exited: true })
   } catch {
-    // The stop above is the proof; a held file means the next start proves it again.
+    // The stop is the proof; without the receipt the next start proves the run again.
   }
   return true
 }
 
-/** A reboot certificate, or its enrollment, names these runs: every later recovery needs them. */
+/**
+ * Runs named by a certificate or enrollment must stay: later recoveries check that each
+ * certificate's runs still exist.
+ */
 async function runsNamedByRebootProofs(root: string): Promise<Set<string>> {
   const named = new Set<string>()
   for (const folder of ['certificates', 'volume-bindings']) {
@@ -387,14 +384,9 @@ export async function removalsSettled(): Promise<void> {
   await Promise.all(removals)
 }
 /**
- * Removes the folders of runs whose stop is recorded: an exit receipt, or (for a run recovery
- * proved, `proven`) no process record at all. So the run history keeps only runs still to prove.
- * Each folder first leaves the run namespace by a rename, so a crash mid-removal leaves either the
- * whole proven run or a name every census skips. A run a reboot certificate names stays, because
- * every later recovery requires it, and nothing goes while those proofs can't be read. Only the
- * fence holder calls this: the running owner after a proven exit, which waits for every removal
- * before it gives up the fence, or recovery once every earlier run is proven. So no removal falls
- * between a recorded census and its comparison.
+ * Runs a reboot proof names are kept, and nothing is removed when those proofs can't be read.
+ * A folder is renamed to .removing-* before removal, so a crash leaves a name the census
+ * skips. Callers hold the fence.
  */
 export function removeProvenRuns(root: string, proven?: ReadonlySet<string>): Promise<void> {
   const work = removeRuns(root, proven)
@@ -427,7 +419,7 @@ async function removeRuns(root: string, proven?: ReadonlySet<string>): Promise<v
         await rm(away, { recursive: true, force: true })
       }
     } catch {
-      // A held file keeps its folder for a later removal; its record still proves the run.
+      // A failed removal is retried by a later pass; the folder's files still prove the run.
     }
 }
 
@@ -443,7 +435,10 @@ function validMarker(marker: z.infer<typeof markerSchema>): boolean {
   )
 }
 
-/** Called only while the original owner fence remains held. Runs are created before every fork. */
+/**
+ * Call while holding the owner fence. The host creates each run folder before it starts the
+ * guardian, so the census covers every run that could have processes.
+ */
 export async function previousRunsProvenStopped(
   root: string,
   observation?: RecoveryObservation,
@@ -492,8 +487,8 @@ export async function previousRunsProvenStopped(
       let enrolled: z.infer<typeof enrollmentSchema> | undefined
       if (await exists(enrollmentPath)) {
         enrolled = enrollmentSchema.parse(await readRebootProof(enrollmentPath))
-        // Its link to the immutable certificate is exact; a different nonce, census or
-        // previously recorded volume cannot be laundered through a new enrollment.
+        // An enrollment must hash-match its certificate and match its binding and full census, so
+        // it cannot swap in different runs.
         if (
           enrolled.certificateDigest !== hash(certificate) ||
           enrolled.digest !== hash(enrolled.census) ||
@@ -543,8 +538,8 @@ export async function previousRunsProvenStopped(
       }
       for (const run of marker.census) unresolved.delete(run.id)
     }
-    // A completed certificate survives a crash between proof and owner publication. It never
-    // needs a second tick comparison and cannot cover a newly created run directory.
+    // Existing certificates cover these runs, for example after a crash between publishing a
+    // certificate and the owner record. A run they don't name stays unresolved.
     if (!unresolved.size) {
       await syncDirectoryAt(certificates)
       return unchanged()
@@ -609,9 +604,8 @@ export async function previousRunsProvenStopped(
       certificateSchema.parse({
         format: 1,
         method: 'post-marker-boot-boundary',
-        // The release decision accepts an anchorless same-path clone/restore with matching
-        // inodes. The changed boot proves old processes gone; enroll the current UUID
-        // now so every later volume change refuses. The pending marker stays intact.
+        // Record the current binding and census: the reboot proves old processes gone, and later
+        // recoveries compare against these.
         marker: { ...pending, binding: bound, census: covered, digest: hash(covered) },
         after: current,
       }),

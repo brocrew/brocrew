@@ -15,23 +15,26 @@ export interface LifecycleRun {
   startupDiagnostic?(): PluginStartupDiagnostic | undefined
   ready(): Promise<PluginNodeReady>
   readonly exited: Promise<void>
-  /** Resolves only after positive exit proof for this exact run; unknown rejects. */
+  /** Rejects when exit can't be proven (timeout included). */
   stop(): Promise<void>
 }
 export interface LifecycleRuntime {
   start(spec: PluginNodeStart): Promise<LifecycleRun>
   removeCode(pluginId: string, releaseDigest: string): Promise<void>
-  /** Deletes one plugin's private data folder, for a plugin whose adapter clears it on uninstall. */
+  /**
+   * Removal calls it when the manifest declares removal.data 'delete'; without it removal stays
+   * pending.
+   */
   removeData?(pluginId: string): Promise<void>
-  /** Only a newly fenced supervisor with a proven clean predecessor may return true. */
+  /** While false, unfinished operations stay pending instead of being recovered. */
   previousOwnerClean(): Promise<boolean>
 }
 export interface WorkspaceProjection {
   readonly workspaceId: string
-  /** Revoke running consumers/UI; false or rejection is not proof of quiescence. */
+  /** An answer other than true, or a rejection, is only logged. */
   revoke(pluginId: string, installId: string): Promise<boolean>
 }
-/** The app's side of a workspace: it still answers an older owner's applied/reconcile notices. */
+/** This owner sends only revoke; applied and reconcile are kept for older owners. */
 export interface PersonProjection extends WorkspaceProjection {
   applied(pluginId: string, receipt: ProjectionReceipt | null): Promise<void>
   reconcile(change: {
@@ -43,16 +46,17 @@ export interface PersonProjection extends WorkspaceProjection {
 export interface LifecycleOptions {
   root: string
   state: GlobalPluginState
-  /** App-admitted repo-list source digest. */
+  /** The repo list's parsed digest must match it too. */
   repoCatalogueSha256?: string
-  /** Raw list bound by trusted app launch input, used to derive older minimum-version views. */
+  /**
+   * Older catalogue views are retained, so a client with an older digest still resolves its plugin
+   * ids.
+   */
   repoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
   legacyRepoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
   target: PluginTarget
   catalogue: { bytes: Uint8Array }
-  /** Reviewed host-owned display names, never remote unreviewed text. */
   names: Readonly<Record<string, string>>
-  /** Re-read only the source fixed by trusted app launch code. */
   refreshCatalogue?: () => Promise<{
     catalogue: { bytes: Uint8Array }
     repoCatalogueSha256?: string
@@ -62,9 +66,9 @@ export interface LifecycleOptions {
   }>
   hasAppLease?: () => boolean
   runtime: LifecycleRuntime
-  /** Synchronous central broker/consumer admission revocation, before any await. */
+  /** Called synchronously when the plugin is blocked. */
   deny(pluginId: string): void
-  /** Owner-only wakeup. Receivers must still await the retained run's positive exit proof. */
+  /** Called only after a run's exit is proven, not for a drain's own stops; a throw is ignored. */
   onHostExit?(pluginId: string, runId: string): void
   download?: (
     release: Readonly<PluginRelease>,
@@ -72,13 +76,11 @@ export interface LifecycleOptions {
     onProgress?: (received: number) => void,
   ) => Promise<Uint8Array>
   now?: () => number
-  /** Live host-broker reachability, separate from the plugin process lifecycle. */
+  /** Separate from whether the process runs. */
   toolsUnavailable?: (pluginId: string) => boolean
-  /** Fixed-vocabulary `stage: cause` behind unavailable tools, when known. */
   toolsCause?: (pluginId: string) => string | undefined
-  /** Current inventory stage while a binding is starting or retrying. */
   toolsPending?: (pluginId: string) => string | undefined
-  /** Inert fault controls only; never a production launch option. */
+  /** Test hook; production does not set it. */
   fault?: (point: 'prepared' | 'staged' | 'ready' | 'activated') => void
 }
 declare const workspaceBrand: unique symbol
@@ -89,11 +91,9 @@ export type { Installation }
 
 export interface ControllerWorkspace {
   sink: WorkspaceProjection
-  /** The installs this workspace was given, so its consumers hear of a detach, update or removal. */
   installs: Map<string, string>
   live: boolean
 }
-/** The journal's pending operation, including one whose writer is still working. */
 export interface Unfinished {
   install: Installation
   operationId: string

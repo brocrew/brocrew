@@ -26,13 +26,13 @@ import { parseSavedMethodLine, SAVED_METHODS_INDEX } from './saved-method-index'
 const INDEX_BYTES = 64 * 1024
 const METHOD_LIBRARY_SCAN_LIMIT = 5000
 
-/** Paths are derived in main; reading never provisions a missing profile home. */
+/** folder must be below homesRoot; reading never creates it. */
 export interface MethodLibraryInputs {
   readonly folder: string
   readonly homesRoot: string
 }
 
-/** Filesystem interleavings for the guarded reader's regression fixtures. */
+/** Test hooks. */
 export interface MethodReadSeams {
   readonly platform?: NodeJS.Platform
   readonly beforeOpen?: (name: string) => void
@@ -54,7 +54,7 @@ class Refused extends Error {
   }
 }
 
-/** What is at `path`, following a link the person made to keep a folder or a file elsewhere. */
+/** Null when the path or its link target is missing. */
 function at(path: string): BigIntStats | null {
   try {
     const entry = lstatSync(path, { bigint: true })
@@ -65,7 +65,7 @@ function at(path: string): BigIntStats | null {
   }
 }
 
-/** The methods folder, followed through any link the person made below the managed root. */
+/** The folder's spelling must be below homesRoot; statSync then follows any link. */
 function folderAt(inputs: MethodLibraryInputs): BigIntStats {
   const root = resolve(inputs.homesRoot)
   const folder = resolve(inputs.folder)
@@ -88,7 +88,9 @@ function keyOf(name: string, indexName: string): string {
   return name === indexName ? 'index' : `method:${hash(name)}`
 }
 
-/** Read a stable plain file without following its final link or waiting on a pipe. */
+/**
+ * O_NONBLOCK so opening a FIFO does not block; reads one byte past the limit to detect too-large.
+ */
 function image(
   inputs: MethodLibraryInputs,
   name: string,
@@ -130,7 +132,7 @@ interface Catalog {
   readonly truncated: boolean
 }
 
-/** Resolve a differently cased spelling only when it names the exact same file. */
+/** For a case-insensitive disk: the name isn't listed but exists. */
 function actualName(inputs: MethodLibraryInputs, found: ReadonlySet<string>, name: string): string {
   if (found.has(name)) return name
   let expected: BigIntStats | null
@@ -335,7 +337,6 @@ export function readSavedMethodBody(
   }
 }
 
-/** Exact images remain in main; neither file paths nor recovery bytes belong on the wire. */
 export interface MethodDeletionPlan {
   readonly target: string
   readonly files: readonly {
@@ -343,11 +344,13 @@ export interface MethodDeletionPlan {
     readonly before: FileImage | null
     readonly after: Buffer | null
   }[]
-  /** Recheck after awaited staging and immediately before any file mutation. */
   check(): void
 }
 
-/** Resolve a confirmed fresh inventory selection and preserve every unrelated index byte. */
+/**
+ * Other index lines keep their exact bytes. Refuses if the index has a problem or the listing was
+ * truncated.
+ */
 export function captureSavedMethodDeletion(
   inputs: MethodLibraryInputs,
   selection: MethodDeleteSelection,
@@ -388,7 +391,8 @@ export function captureSavedMethodDeletion(
     if (!after.equals(read.index.bytes))
       files.push({ name: read.indexName, before: read.index, after })
   }
-  // A missing target is retained as an absent no-op: recreating it must conflict with Undo.
+  // A missing target stays in the plan with before and after null, so Undo refuses if the
+  // file is recreated.
   files.push({ name, before, after: null })
   if (!files.some((file) => file.before !== null || file.after !== null))
     throw new Refused('missing')
@@ -411,7 +415,7 @@ export function safeMethodFileName(name: string): boolean {
   )
 }
 
-/** Main-only exact image read; no caller-supplied relative path is ever joined. */
+/** The name must pass safeMethodFileName before it is joined to the folder. */
 export function readMethodFileCapture(
   inputs: MethodLibraryInputs,
   name: string,
@@ -425,7 +429,7 @@ export function readMethodFileCapture(
   )
 }
 
-/** Main-only whole memory image; the ordinary saved-method body cap stays unchanged. */
+/** Reads a memory file with the index's 64 KiB cap instead of the method body cap. */
 export function readKnowledgeFileCapture(
   inputs: MethodLibraryInputs,
   name: string,
@@ -434,7 +438,7 @@ export function readKnowledgeFileCapture(
   return image(inputs, name, INDEX_BYTES, {})
 }
 
-/** Pin the namespace once, then let a locked operation track only its own completed phases. */
+/** Returns a check that the methods folder is still below homesRoot and a directory. */
 export function captureMethodFileGuard(inputs: MethodLibraryInputs): () => void {
   return () => {
     folderAt(inputs)

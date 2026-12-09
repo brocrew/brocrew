@@ -1,7 +1,6 @@
 /**
- * Where each folder's Claude local settings are kept, as last found. Finding one runs git, so it is
- * found off the main thread (`local-settings-locator.worker.ts`) and kept here: a read of the kept
- * rules waits for a refresh without blocking the window, and a removal reads what is kept.
+ * Where each folder's Claude local settings file was last found. Finding one runs git, so it
+ * runs in a worker (local-settings-locator.worker.ts).
  */
 export interface SettingsLocations {
   /** The files found so far for these folders, each once; a folder not found yet is left out. */
@@ -9,9 +8,8 @@ export interface SettingsLocations {
   /** The folders among these whose file has never been found. */
   unfound(folders: readonly string[]): string[]
   /**
-   * Find these folders' files again. One refresh runs at a time: a call for folders the running one
-   * covers waits for it, and any other waits for it and then runs its own. A refresh that fails
-   * keeps what was known.
+   * One locate runs at a time: a call whose folders it covers shares it; any other waits, then
+   * tries again. A failed locate keeps what was known.
    */
   refresh(folders: readonly string[]): Promise<void>
 }

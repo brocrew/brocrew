@@ -33,7 +33,6 @@ export function newLifecycle(rootId: string, epoch: string): LifecycleState {
     pending: null,
   }
 }
-/** Replayed operations keep their original allocation; retries never mint another install. */
 export function planOperation(
   state: LifecycleState,
   request: OperationRequest,
@@ -152,7 +151,7 @@ function resolvedSnapshot(state: LifecycleState, success: boolean): ActivationSn
   )
   return { format: 1, rootId: state.rootId, epoch, entries }
 }
-/** The operation becomes pending: its plugin's guard already names the next state. */
+/** A global restore names no plugin, so no guard becomes the next state. */
 export function admitOperation(state: LifecycleState, operation: Operation): void {
   state.pending = operation
   state.operations.set(operation.request.operationId, { operation, status: 'prepared' })
@@ -173,14 +172,7 @@ export function resolveOperation(state: LifecycleState, success: boolean): void 
     status: success ? 'completed' : 'aborted',
   })
 }
-/**
- * Only each plugin's latest operation is kept; retrying an earlier id is refused as a conflict.
- * Recovery loses nothing: a new operation starts only when nothing is pending, the controller
- * settles an operation's effect before completing it, and an aborted install leaves the plugin
- * removed, so the next operation is a fresh install whose new installId recovery never confuses
- * with the old. An aborted update leaves the release it replaced; its effect, marked aborted
- * before the abort, keeps recovery from finishing it.
- */
+/* The latest global restore is kept under '*'. */
 export function keepLatestPerPlugin(state: LifecycleState): void {
   const latest = new Map<string, string>()
   for (const [id, { operation }] of state.operations)

@@ -18,8 +18,7 @@ export function conversationTree(db: AppDatabase, root: string): string[] {
 }
 
 /**
- * Every piece a conversation outside `tree` holds below the tree's work, at any depth, deepest
- * first. A delete takes each back for its holder, then removes it with the tree.
+ * Pieces owned outside `tree` below the tree's work, at any depth, deepest first.
  */
 export function piecesHeldOutsideBelow(db: AppDatabase, tree: readonly string[]): string[] {
   const rows = db
@@ -47,7 +46,6 @@ interface KeptFileName {
   readonly name: string
 }
 
-/** What deleting a tree removed beyond its rows. */
 export interface TreeDeleted {
   /** Files kept for its pieces that no remaining piece named at the commit: their bytes may go too. */
   readonly filesNoOneNames: readonly KeptFileName[]
@@ -59,11 +57,9 @@ export interface TreeDeleted {
 }
 
 /**
- * Moves each file of `pieces` that `senders` sent to another conversation onto a piece of one that
- * was sent it, as that conversation's input: a file handed over is part of it too, and goes when it
- * is deleted. Who was sent one is read from the senders' own rows (whom they wrote to or asked, and
- * who wrote to them, whom they may have answered), leaving out the `gone`, so one sender can be
- * another's receiver; that it was, from the receiver's rows, which name the file.
+ * Moves a file of `pieces` onto a piece of a conversation outside `gone` that received it, so the
+ * file outlives the deleted pieces. Receivers come from the senders' message_sent `to`,
+ * request_routed `parent` and relayedFrom fields; one that owns no piece keeps nothing.
  */
 function keepWithWhoWasSentThem(
   db: AppDatabase,
@@ -105,7 +101,6 @@ function keepWithWhoWasSentThem(
       WHERE session_id = ? AND type IN ('user_turn', 'message_queued')
         AND instr(payload, 'res_') > 0`,
   )
-  // Its own work first, before a piece it was given.
   const pieceOf = db.prepare(
     `SELECT id FROM work WHERE owner_session_id = ? ORDER BY parent_id IS NOT NULL, rowid LIMIT 1`,
   )
@@ -182,7 +177,7 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
           AND NOT EXISTS (SELECT 1 FROM work AS below WHERE below.parent_id = work.id)`,
     )
     while (leaves.run(pieces).changes > 0) {
-      // Each round removes the pieces nothing is below, until none of them is left.
+      // A piece cannot go while one is below it, so each round removes the leaves.
     }
     db.prepare(
       `DELETE FROM starred_conversation

@@ -23,7 +23,9 @@ interface WorkToTakeOn {
 }
 
 interface WorkTakenOn {
-  /** The piece it was taken under: the one named, or the root written for it. */
+  /**
+   * The piece it was taken under: the one named, or the owner's root, written only if it had none.
+   */
   readonly under: WorkRow
   readonly number: number
   readonly label: string

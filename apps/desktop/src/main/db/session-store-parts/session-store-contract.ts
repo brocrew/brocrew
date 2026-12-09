@@ -136,9 +136,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   starredLibraryIds(): ReadonlySet<string>
   setStarredLibraryId(libraryId: string, starred: boolean, previousId?: string): boolean
   /**
-   * Indexed candidate pages; the caller folds owners within its turn-block budget. `ended` is true
-   * when the owner's active ledger already holds the piece's reply, close or withdrawal, so the
-   * caller need not fold that owner to learn it ended.
+   * `ended`: the owner's active ledger already has a reply, close, withdrawal or cancelled brief
+   * after the give.
    */
   turnBlockCandidates(
     giver: string,
@@ -149,16 +148,17 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     conversation: string,
     unread: RowsUnread,
   ): readonly InstructionAskWaiting[] | null
-  /** The last completed person reply ended in '?' and opened no person request. */
+  /** Newest closed turn's id when it ended in '?' and raised no request for a person; else null. */
   replyQuestionWithoutARequest(conversation: string): string | null
-  /** Whether the writer has no retained native cursor from one of this store's iterator reads. */
+  /** True when none of this store's tracked iterating statements is still mid-read. */
   canReadFreshSnapshot?(): boolean
   create(record: NewSessionRecord): void
-  /** A recorded binding only; reading an older row never chooses or writes a default. */
+  /** The recorded connection, or null; no default is chosen here. */
   connectionOf(sessionId: string): string | null
   /**
-   * Link every conversation of this provider that recorded no connection: to the key, those that
-   * completed a turn in a run started on it since `since`; the rest to `connectionId`.
+   * Those with a `launched` row since `onTheKey.since` followed by a completed turn get
+   * `onTheKey.connectionId`, the rest `connectionId`. Throws unless each connection belongs to this
+   * provider.
    */
   linkUnrecordedConversations(
     provider: Provider,
@@ -178,9 +178,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
    */
   forgetALaunchThatWroteNothing(sessionId: string, launchedAs: string): void
   /**
-   * Lets go of the thread ref of a conversation no turn ever went into, once its provider has said
-   * it no longer has it, so the next start is a first start. Returns whether it did; an adopted or
-   * restored row, and any conversation with history, keep their ref.
+   * Clears the thread ref and launched_as of a conversation with no turn row or history-bearing
+   * row, unless adopted or restored.
    */
   forgetAThreadNoTurnWentInto(sessionId: string): boolean
   adopt(record: AdoptedSessionRecord): void
@@ -197,7 +196,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     readonly identities: readonly Pick<AgentIdentity, 'id' | 'slug' | 'displayName' | 'createdAt'>[]
     readonly count: number
   }
-  /** The naming columns of one identity. */
   agentIdentityNameById(id: string): AgentIdentityName | null
   reconciliationNames(
     conversations: readonly string[],
@@ -220,8 +218,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     said: OwnInstructionsWrite,
     at: number,
     /**
-     * Runs in the rules' own write: what it records is kept with them or not at all. What it
-     * answers runs once that write is kept, before this call returns.
+     * Runs inside the rules' transaction; its returned function runs after it, before this call
+     * returns.
      */
     inTheSameWrite: (commit: OwnInstructionsCommit) => () => void,
   ): Promise<OwnInstructionsCommit | null>
@@ -249,7 +247,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   settleInstructionAsk(askId: string, ending: InstructionEnding, by: ActedBy, at: number): boolean
   /** Every MCP server request no ending names yet, oldest first, across every conversation. */
   mcpServerRequestsWaiting(unread?: RowsUnread): readonly McpServerRequestWaiting[]
-  /** The request by this id, if one was ever made, waiting or settled: its name, and how it ended. */
+  /** The request's name and ending (null while waiting); null when no readable row made it. */
   mcpServerRequestMade(requestId: string): MadeMcpServerRequest | null
   externalMcpServers(): readonly ExternalMcpServerRow[]
   registerExternalMcpServer(said: {
@@ -293,7 +291,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   whatItRunsOn(sessionId: string): {
     readonly model: string | null
     readonly reasoningEffort: string | null
-    /** When a person last changed its model or effort, or null — `R31c`'s stamp. */
+    /** When a person last changed its model or effort, or null. */
     readonly aPersonChoseItAt: number | null
     readonly reportedModel: string | null
     readonly reportedEffort: string | null
@@ -304,9 +302,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   nameItsLaunch(sessionId: string, ref: ReturnType<typeof parseSessionRef>): boolean
   append(sessionId: string, ordinal: number, event: TranscriptEvent, at: number): void
   /**
-   * Sets a conversation's title: one `titled` entry in its own ledger, at `ordinal`. Throws, writing
-   * nothing, unless the title is one line of 1 to 200 characters. Inside `atomically`, it commits or
-   * rolls back with the rest of that write.
+   * Throws, writing nothing, unless the trimmed title is one line of 1 to 200 characters and the
+   * author is valid.
    */
   titleConversation(
     conversation: string,
@@ -328,7 +325,10 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   onCommitted(listener: (change: Committed) => void): () => void
   /** Asks whether another connection has committed since the last look; one resync if so. */
   checkCommitted(): void
-  /** Sessions with a ref to resume from, most recently touched first. */
+  /**
+   * Sessions with a readable ref, excluding those found in the user home or restored from a
+   * bundle.
+   */
   resumable(): ResumableSession[]
   /** The recorded sessions that cannot be reopened, each with the reason it cannot. */
   unresumable(): UnresumableSession[]
@@ -343,7 +343,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     transcript?: PastWorkTranscriptScope,
   ): PastWorkSearchResult
   closePastWorkSearch(): void
-  /** Whether a profile of this name exists: the lookup a search by profile asks before it reads. */
+  /** Whether an agent identity has this slug, case-folded. */
   knowsProfile(name: string): boolean
   pastWorkSearchSource(
     caller: string,
@@ -365,7 +365,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   lastStatusAt(sessionId: string): number | null
   find(sessionId: string): ResumableSession | null
   findLive(sessionId: string): LiveSessionRow | null
-  /** One session's ledger in order: the transcript a reopened chat is rebuilt from. */
   workflowOutputPath(sessionId: string, taskId: string, unread?: RowsUnread): string | null
   workflowAgentTask(sessionId: string, agentId: string, unread?: RowsUnread): string | null
   workflowAgentIds(sessionId: string, taskId: string, unread?: RowsUnread): string[]
@@ -393,7 +392,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     budget: number,
   ): AncestryContext
   turnWindow(sessionId: string, options: LedgerWindowQuery): LedgerWindow
-  /** Bounded indexed context, independent of how many app turns follow the human turn. */
   latestHumanAnswers(sessionId: string): HumanAnswers
   humanFinalsInWindow(
     sessionId: string,
@@ -482,7 +480,10 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
 
   numberUnder(parent: string): number
   recordGive(given: GivenPiece, ordinal: number, event: WorkGivenEvent, at: number): void
-  /** Every saved work row, including roots, for incident reconciliation. */
+  /**
+   * Roots included; with the flag, also conversations holding a provider-turn-failed reconciliation
+   * row.
+   */
   reconciliationOwners(includeProviderFailureNotices?: boolean): readonly string[]
   reconciliationWork(holders?: ReadonlySet<string>, unread?: RowsUnread): readonly WorkRow[]
   reconciliationReceiptsForOwner(owner: string): readonly HolderReconciliationReceipt[]
@@ -509,19 +510,17 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     target: string,
     messageId: string,
   ): 'pending' | 'running' | 'turn-ended' | 'not-delivered'
-  /** Canonical labels and current titles, with one retitle walk per owner. */
+  /** Reads each owner's retitles once; null when a piece cannot be read. */
   activityWorkNames(
     pieces: readonly string[],
   ): ReadonlyMap<string, { readonly label: string; readonly title: string | null } | null>
   workByLabel(label: string): WorkRow | null
   /**
-   * The first task recorded in this conversation, in the order tasks were stored (never by clock
-   * time), root or not, ended or open; `null` while it has none. Its label is the conversation's
-   * address, and it never changes.
+   * First by insertion order (rowid, not clock time), root or not; its label is the conversation's
+   * address.
    */
   firstTaskOf(conversation: string): { readonly piece: string; readonly label: string } | null
   defaultConversationTitle(conversation: string, includeOpening?: boolean): string | null
-  /** The root this conversation owns, or `null`: a conversation another one started owns none. */
   rootOf(conversation: string): WorkRow | null
   /**
    * The conversations a person started, whichever agent runs them: each owns a root, no other
@@ -529,17 +528,20 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
    */
   startedByAPerson(): ReadonlySet<string>
   /**
-   * Keeps the window reader's folds, so the next start folds only what moved: only if no other
-   * connection committed since `seenAt`, this connection's data version when the caller looked.
+   * Writes the kept folds unless another connection committed since `seenAt` (data_version when the
+   * caller looked); returns whether it wrote.
    */
   keepWindowFoldCheckpoint(madeBy: string, rows: readonly CheckpointRow[], seenAt: bigint): boolean
   serviceBorn(conversation: string): boolean
   servicesBorn(): readonly ServiceBorn[]
-  /** Bounded indexed birth evidence; malformed or oversized evidence throws. */
+  /**
+   * worker_registered at generation 0, ordinal 0; throws on a row over 4096 characters, unreadable,
+   * or not matching its identity.
+   */
   workersBorn(): readonly WorkerBorn[]
-  /** Complete, bounded replacement evidence for the giver of a worker binding. */
+  /** Throws when the replacement chain cannot be read in full. */
   workerGiverContains(giver: string, conversation: string): boolean
-  /** The current worker, from a complete bounded replacement chain. */
+  /** The last conversation in its replacement chain; throws as workerGiverContains does. */
   workerInItsPlace(conversation: string): string
   workerLineage(conversation: string): readonly string[]
   rootLines(root: string): { readonly title: string | null; readonly statusLine: StatusLine | null }
@@ -556,7 +558,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   }
   workThatNamesUnder(
     conversation: string,
-    /** The piece the sentence is about, by id. */
     piece: string,
     unread?: RowsUnread,
   ): WorkThatNamesIt | null
@@ -592,7 +593,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   ): {
     /** The newest it could read, newest given first. */
     readonly rows: readonly PieceHeld[]
-    /** How many of the newest `work` named — `rows`, and those it could not read. */
+    /** How many of the newest work rows were selected, read or not. */
     readonly newest: number
     /** How many those conversations hold in all. */
     readonly total: number
@@ -614,7 +615,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   ): readonly ResourceRow[]
   countResourcesAfter(piece: string, after: ResourcePosition | null): number
   filesKept(asked: KeptFilesAsked): readonly KeptFileRow[]
-  /** Both opening lists, named in one pass over their union. */
+  /** The tree's files and the holder's added files, named in one pass over their union. */
   filesKeptTogether(asked: Extract<KeptFilesAsked, { scope: 'tree' }>): {
     readonly tree: readonly KeptFileRow[]
     readonly added: readonly KeptFileRow[]
@@ -628,14 +629,16 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     page: KeptFilesFrom,
   ): {
     readonly rows: readonly KeptFileRow[]
-    /** Each row read, by file id, and where it stands: a position stays with the row in hand. */
+    /**
+     * Position of every row read, by file id, including rows left out of `rows` because their piece
+     * is gone.
+     */
     readonly positions: ReadonlyMap<string, number>
     readonly through: number | null
   }
   keptFilesBefore(asked: KeptFilesPaged, olderThan: number, cap: number): number
   /** Where a kept file stands in the order files were kept, or `null`: no file is kept under that id. */
   keptPosition(id: string): number | null
-  /** One resource by its id, or `null`. */
   resource(id: string): ResourceRow | null
   untitledResources(limit: number): readonly ResourceRow[]
   titleResource(id: string, title: string): boolean
@@ -646,7 +649,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   ): readonly { readonly at: number; readonly row: ResourceRow }[]
   retitleResource(id: string, was: string, title: string): boolean
   digestWindow(from: number, to: number): LedgerWalk<DigestRow>
-  /** The same vocabulary, materialized only inside this exact window and never cached. */
+  /** Like digestWindow, but read fresh for exactly this window, keeping nothing. */
   activityWindow(from: number, to: number): LedgerWalk<DigestRow>
   conversationsHeldByNoAgent(): number
   piecesGivenBy(sessionId: string, unread?: RowsUnread): readonly PieceRow[]
@@ -659,13 +662,16 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   piecesHeldOutsideBelow(tree: readonly string[]): string[]
   /** Every provider session a conversation had, by the ids its provider's files are named by. */
   providerSessionsOf(conversation: string): ProviderSessionOf[]
-  /** Deletes every row of a tree's conversations, in one transaction (`conversation-tree.ts`). */
+  /** Also deletes pieces held outside below it, in one transaction (`conversation-tree.ts`). */
   deleteTheTree(tree: readonly string[]): TreeDeleted
   conversationBinding(sessionId: string): ConversationBinding | null
   workThisOneGaveOut(sessionId: string): LedgerWalk<WorkEdge>
   workThisOneWasGiven(sessionId: string): LedgerWalk<WorkEdge>
   workReportedTo(sessionId: string): ReadonlySet<string>
-  /** A pre-upgrade ordinary stall covered by a standing notice in its giver lineage. */
+  /**
+   * Stall at or before the owner's legacy stall cut and told to the giver's replacement chain;
+   * false on any unread row.
+   */
   legacyOrdinaryStallWasReported(owner: string, piece: string, giver: string): boolean
   routedRequestsOf(sessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
   questionsRoutedTo(parentSessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
@@ -735,7 +741,10 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   closedByTheQuit(sessionIds: readonly string[], at: number): void
   whatTheQuitClosed(): readonly string[]
   whatTheNewestQuitClosed(notBefore: number): readonly string[]
-  /** Conversations whose life a crash ended: still not ended or failed, active since `notBefore`. */
+  /**
+   * Launched conversations not in `running`, status not ended or errored, newest background_work
+   * row at or after `notBefore`.
+   */
   whatTheCrashLeftOpen(notBefore: number, running: ReadonlySet<string>): readonly string[]
   restartedWorkLate(conversation: string, pieces: readonly string[], at: number): void
   backgroundTheRestartStopped(

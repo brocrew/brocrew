@@ -1,10 +1,4 @@
 /**
- * 🔴 **A BroBot started by BroBot is built, never copied** (A2's rule): its arguments are named one
- * by one — the folder, and nothing of this launch's own (`--remote-debugging-port`, a test's
- * switches) — and so is its environment.
- */
-
-/**
  * The environment a BroBot this one starts runs in: this one, without what only this launch was
  * given — BroBot's own switches (`BROBOT_…`), Electron's (`ELECTRON_…`) and Node's (`NODE_OPTIONS`).
  */

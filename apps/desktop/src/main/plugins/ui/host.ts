@@ -47,15 +47,17 @@ export interface PluginUiHostOptions {
   binding: Readonly<PluginUiBinding>
   peer: PluginUiPeer
   current(binding: Readonly<PluginUiBinding>): boolean
-  /** Controller wires lease loss, uninstall, upgrade and restore to this revoker. */
+  /**
+   * The caller runs revoke when this plugin's screen is invalidated; the returned function
+   * unregisters it.
+   */
   onInvalidate(revoke: () => void | Promise<void>): () => void
-  /** BroCrew-owned Apply flow; proposing never commits configuration. */
   propose(publicProposal: unknown, revision: number): void
   detached?(): void
-  /** Aborted when the person closes the screen while it is still loading. */
+  /** Aborting it while the view loads closes the view and refuses the open. */
   signal?: AbortSignal
 }
-/** How long the page took to load and the last load event it reached. */
+/** Time until the load settled or was refused, and the last load event seen. */
 interface PluginViewLoad {
   ms: number
   lastEvent: string
@@ -66,7 +68,7 @@ export interface PluginConfigurationView {
   readonly load: PluginViewLoad
   close(): Promise<void>
 }
-/** A failed open's refusal, with the closed step that refused it and the cause's code. */
+/** Refusal error carrying the step that failed and the cause's error code. */
 const refusal = (step: string, cause?: unknown) =>
   Object.assign(new Error(PLUGIN_UI_UNAVAILABLE), {
     step,
@@ -133,7 +135,7 @@ export async function openPluginConfigurationView(
     loaded = false,
     mainRequested = false,
     cleanup: Promise<void> | undefined,
-    /** What closed the view while it was loading, for the refusal. */
+    /** The first reason the view closed. It names the refusal step when an open fails. */
     closedBy: string | undefined
   const closeFor = (why: string) => {
     closedBy ??= why
@@ -307,9 +309,8 @@ export async function openPluginConfigurationView(
     })
     if (closed) lifecycle.stop()
     if (closed) throw refusal('revoked')
-    // The load ends on the view's own signals: the page finished or failed loading, its renderer
-    // went away, the view closed or was revoked, or the person closed the screen. A renderer that
-    // is slow to start on a busy computer is still on its way, so there is no flat deadline here.
+    // No fixed deadline: a renderer slow to start on a busy machine is still loading. The wait
+    // ends when loadURL settles or the view closes.
     for (const name of LOAD_EVENTS)
       contents.on(name as 'dom-ready', () => {
         load.lastEvent = name

@@ -22,7 +22,7 @@ export interface ReadingInUse {
   readonly unconfirmed?: true
 }
 
-/** How a life's account is written on the limits it recorded. */
+/** The account id written on a recorded limit: `<provider>:<account|sign-in>:<id>`. */
 export function limitIdentity(provider: Provider, kind: 'account' | 'sign-in', id: string): string {
   return `${provider}:${kind}:${id}`
 }
@@ -37,7 +37,6 @@ function readingAccountOf(provider: Provider, identity: string | undefined): str
   return undefined
 }
 
-/** A reading as far as the account in use is concerned. */
 interface ReadOnAnAccount {
   readonly window: string
   readonly at: number
@@ -61,8 +60,8 @@ export function accountInUse(
 }
 
 /**
- * A provider's readings of the account in use, with those of no known account: the one projection
- * the title bar's numbers and the limit notices both read, so they never describe two accounts.
+ * Readings of the account in use plus those of no known account, or all when none is in use.
+ * The shown usage and the limit notices both filter through this.
  */
 export function readingsOfTheAccountInUse<Reading extends ReadOnAnAccount>(
   provider: Provider,
@@ -74,13 +73,9 @@ export function readingsOfTheAccountInUse<Reading extends ReadOnAnAccount>(
 }
 
 /**
- * The limits a person is told of describe the account in use ({@link readingsOfTheAccountInUse}).
- * Readings kept by an earlier run warn of nothing. A limit another account reached is not told. A
- * warning gives way to a newer reading of the same window that warns itself, so the figure told is
- * the current one: a known account's only to its own reading, and a warning of no known account to
- * any, and to a newer lower figure as well. Without a reading of a known account, every recorded
- * limit is told, and an account that cannot be read counts as unknown. What holds work is decided
- * elsewhere.
+ * Drops a limit recorded on another account, and an about-to-stop warning a newer counted
+ * reading of its window supersedes (for a known account, only its own reading). Unconfirmed
+ * readings are not counted.
  */
 export function limitsOfTheAccountInUse(
   walk: LedgerWalk<ProviderLimitSeen>,
@@ -95,7 +90,7 @@ export function limitsOfTheAccountInUse(
       (one) => one.unconfirmed !== true,
     ),
   )
-  // Every counted reading that speaks for its window now, at any figure, by the warnings' own rules.
+  // Chosen by the warnings' own rules, at any figure.
   const speaking = usageWarnings(counted, [], now, warningWindow, 0)
   const outdated = (wall: ProviderLimitSeen, account: string | undefined): boolean => {
     if (wall.standing !== 'about-to-stop') return false

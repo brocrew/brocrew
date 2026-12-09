@@ -27,11 +27,10 @@ export interface TurnAsItEnded {
   readonly generation: number
   /** Whether its ending is this app's word, not its provider's. */
   readonly theAppsWord: boolean
-  /** Whether a stop was asked of it, by a person or an agent. */
+  /** Whether a stop was asked of it. */
   readonly stopAsked: boolean
   /** Whether this app's continuation of a cut turn opened it. */
   readonly aContinuation: boolean
-  /** Whether a person's own words opened it. */
   readonly aPersonStartedIt: boolean
   /** Whether its ending names its provider's usage limit. */
   readonly endedOnALimit: boolean

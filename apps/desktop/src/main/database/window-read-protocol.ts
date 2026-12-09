@@ -13,8 +13,9 @@ import type { CheckpointRow } from '../db/window-fold-checkpoint'
 const conversationId = z.string().min(1).max(512)
 const conversationIds = z.array(conversationId)
 /**
- * `changed` names the ledgers whose folds moved since the token's read. `touched`, when given,
- * names every conversation whose incident reading a write may have changed since then.
+ * `changed` names the ledgers whose folds changed since the token's read. `touched`, when
+ * given, names the conversations writes touched since the last answered incidents read was
+ * asked.
  */
 const foldReuse = z
   .object({ token: z.string(), changed: conversationIds, touched: conversationIds.optional() })
@@ -62,7 +63,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       kind: z.literal('reconciliation-folds'),
       holders: conversationIds,
       reuse: foldReuse.optional(),
-      /** Each holder whose unsent cut the host recovers, with the cut turn. */
+      /** Holders with an unsent cut, each with its cut turn. */
       cuts: z.array(z.tuple([conversationId, z.string()])).optional(),
     })
     .strict(),

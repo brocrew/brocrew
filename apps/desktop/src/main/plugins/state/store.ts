@@ -17,7 +17,6 @@ import {
   type LifecycleState,
 } from './machine'
 
-/** Storage only. The later person-command controller owns authentication and consent collection. */
 export class GlobalPluginState {
   private constructor(private readonly disk: PluginStateDisk) {}
   static create(options: PluginDiskOptions): GlobalPluginState {
@@ -44,7 +43,10 @@ export class GlobalPluginState {
       operations: [...state.operations.values()],
     })
   }
-  /** Persist exact structured consent and stable identity allocation before any installer effect. */
+  /**
+   * Repeating a still-recorded operation id returns the stored operation when identical, a conflict
+   * otherwise.
+   */
   prepare(input: unknown): Readonly<Operation> {
     const request = stateInput(input, OperationRequest)
     const state = this.disk.load()
@@ -62,11 +64,11 @@ export class GlobalPluginState {
     this.disk.update(state, next)
     return frozen(operation)
   }
-  /** Caller must finish required readiness/drain work first. This starts/stops no consumer. */
+  /* Only records the outcome; the caller settles the operation's effects first. */
   complete(operationId: string): void {
     this.resolve(operationId, true)
   }
-  /** An aborted update keeps the release it was replacing; any other abort leaves its plugin removed. */
+  /** An aborted update keeps the release it was replacing. */
   abort(operationId: string): void {
     this.resolve(operationId, false)
   }
@@ -87,11 +89,11 @@ export class GlobalPluginState {
     if (state.pending !== null) refuseState('busy')
     return committed(state)
   }
-  /** Back up only this data. The plugin state is explicitly excluded from every restore set. */
+  /* Refused as busy while an operation is pending. */
   exportActivation(): Readonly<ActivationSnapshot> {
     return frozen(this.active(this.disk.load()))
   }
-  /** What agents and the Plugins page may read while another plugin's operation is pending. */
+  /** Unlike exportActivation, readable while an operation is pending. */
   committedActivation(): Readonly<ActivationSnapshot> {
     return frozen(committed(this.disk.load()))
   }
@@ -103,11 +105,11 @@ export class GlobalPluginState {
       pending: state.pending?.request.consent.pluginId ?? null,
     }
   }
-  /** One state snapshot for a synchronous workspace admission decision. Never retain it. */
+  /* It can go stale once the call returns. */
   readWorkspaceAdmission() {
     return this.withWorkspaceAdmission((read) => read)
   }
-  /** Authority exists only within this synchronous computation; validate again before return. */
+  /** decide must be synchronous; a changed root or sequence afterwards is refused as a conflict. */
   withWorkspaceAdmission<T>(
     decide: (read: WorkspaceAdmission) => T extends PromiseLike<unknown> ? never : T,
   ): T {
@@ -136,9 +138,8 @@ export interface WorkspaceAdmission {
   readonly installations: readonly ActivationSnapshot['entries'][number][]
 }
 /**
- * Whether an unfinished operation still changes this plugin: its own, or a global restore. It
- * reads the owner's state without the writer lock, because a failed change asks after releasing
- * it and the next queued writer may already hold it. Unreadable state counts as pending.
+ * It reads without the writer lock, so it can be asked after a failed change while another
+ * writer holds the lock. A read that throws counts as pending.
  */
 export function pendingOn(
   state: Pick<GlobalPluginState, 'readWorkspaceAdmission'>,
@@ -155,11 +156,6 @@ export function pendingOn(
 function pendingPlugin(state: LifecycleState): string | null {
   return state.pending ? (state.pending.request.consent.pluginId ?? '*') : null
 }
-/**
- * The admitted plugins, less what a pending operation is changing: its plugin, whose guard already
- * names the next state, or every plugin for one that names none (a global restore). Every other
- * plugin is exactly as committed until the operation resolves.
- */
 function committed(state: LifecycleState): ActivationSnapshot {
   const changing = pendingPlugin(state)
   const entries = [...state.admitted.values()].filter(

@@ -8,7 +8,6 @@ import { NewerDatabaseError, openOrRefuse, UnreadableDatabaseError } from './new
 export class MigrationFailed extends Error {}
 
 export interface WorkspaceDatabaseOpening {
-  /** The workspace database file. */
   readonly file: string
   /** The workspace's data folder: where its side files are and what a refusal names. */
   readonly folder: string
@@ -16,16 +15,15 @@ export interface WorkspaceDatabaseOpening {
   readonly existing: boolean
   readonly migrationsFolder: string
   readonly build: readonly BuildMigration[]
-  /** Called when the open fails, before its error is said; it may throw its own. */
+  /** Not called on a refusal or failed migration; it may throw its own error. */
   readonly openFailed?: () => void
-  /** Runs the migrations, so the caller can trace and time them. */
+  /** Lets the caller report the migrations as they run. */
   readonly migrate?: (apply: () => void) => void
 }
 
 /**
- * The workspace database as a start opens it, in order: open (with the WAL cut), refuse a database
- * a newer build migrated, stop on a workspace that skipped 0.2.18, then apply this build's
- * migrations. A failed migration closes the database and says so.
+ * Refuses (openOrRefuse, refuseSideFilesBefore0218) before migrating. A failed migration closes
+ * the database and throws MigrationFailed.
  */
 export function openWorkspaceDatabase(opening: WorkspaceDatabaseOpening): AppDatabase {
   const database = (() => {
@@ -47,7 +45,7 @@ export function openWorkspaceDatabase(opening: WorkspaceDatabaseOpening): AppDat
     try {
       database.close()
     } catch {
-      // Closed as the process ends.
+      // A failed close must not hide the migration error.
     }
     throw new MigrationFailed(
       `BroCrew could not update this workspace's data: ${error instanceof Error ? error.message : String(error)}`,
@@ -57,7 +55,7 @@ export function openWorkspaceDatabase(opening: WorkspaceDatabaseOpening): AppDat
   return database
 }
 
-/** A failed open as it crosses from the worker that opened it: plain data, kind first. */
+/** A failed open as plain data, so the storage worker can post it to main. */
 export type OpenFailure =
   | { readonly kind: 'migration'; readonly message: string; readonly cause: string }
   | { readonly kind: 'newer'; readonly folder: string; readonly fit: NewerDatabaseError['fit'] }
@@ -78,7 +76,6 @@ export function describeOpenFailure(error: unknown, file: string): OpenFailure {
   return { kind: 'other', message: said(error) }
 }
 
-/** The same error the open would have thrown on main. */
 export function openFailureFrom(failure: OpenFailure): Error {
   switch (failure.kind) {
     case 'migration':

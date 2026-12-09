@@ -32,10 +32,9 @@ import {
 } from '../database/window-read-protocol'
 import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../database/window-reads'
 
-/** How many of its capabilities an engine still honours. */
+/** A read with an older or unknown token is cold. */
 const TOKENS_KEPT = 256
 
-/** Incident reads carry no brief text: no incident composition reads it. */
 function withoutBrief<T extends { brief: unknown }>({ brief: _brief, ...row }: T) {
   void _brief
   return row
@@ -78,10 +77,7 @@ function reconciliationWorkFromOpenPieces(
 }
 
 /**
- * The store reads the host makes for one reconciliation group beyond its piece folds — each
- * holder's provider-failure episode, receipts and notice progress, what its waits name, and the
- * pieces its unsent cut's turn drove — made in the same snapshot. A read that fails here is left
- * out, so the host makes it itself.
+ * A read that throws is left out of `all`, and the host makes it itself.
  */
 function recordReconciliationReads(store: SessionStore, checkCancelled: () => void) {
   const all: RecordedRead[] = []
@@ -122,10 +118,8 @@ function recordReconciliationReads(store: SessionStore, checkCancelled: () => vo
       work: ReturnType<SessionStore['reconciliationWork']>,
       cutTurn: string | undefined,
     ): void {
-      // Read from the incident fold the snapshot keeps (kept only when told of unread rows), so a
-      // later sweep does not fold it again; offered only for the newest turn, read at its cut. An
-      // open turn is left to the host: its direct read keeps main's own piece fold, which the turn
-      // words read when at hand.
+      // Only when `cutTurn` is the holder's newest turn with a driven set; otherwise left to the
+      // host.
       if (cutTurn !== undefined)
         record(['reconciliationDrivenByTurn', sessionId, cutTurn], () => {
           if (typeof store.reconciliationCut(sessionId, cutTurn) !== 'number')
@@ -187,25 +181,25 @@ const scalarRow = (row: unknown): row is Record<string, string | number | null> 
     (value) => value === null || typeof value === 'string' || typeof value === 'number',
   )
 
-/** Canonical folds over one read-only WAL snapshot, consuming SQLite iterators incrementally. */
 export class WindowReadEngine {
   private readonly db: Database.Database
   private readonly answers: SnapshotFoldAnswers = windowFoldCache()
   private cacheToken: string | undefined
   /**
-   * Every capability this engine gave, newest last. Each was given after a snapshot older than every
-   * answer kept since, so the owners changed since its read cover those answers too: a read queued
-   * behind a newer lineage keeps them.
+   * Every fold kept since was read at or after a token's snapshot, so the caller's `changed` list
+   * covers them.
    */
   private readonly tokensGiven = new Set<string>()
-  /** The last read's whole-table readings, used again while their tables are unchanged. */
-  private readonly wholeTables: WholeTableReadings = {}
   /**
-   * Each conversation's incident reading, kept under the same token as the folds with every
-   * conversation and piece it read, and read again once a write touches any of them.
+   * Kept while each table's stamp is unchanged; cold reads and failures drop them.
    */
+  private readonly wholeTables: WholeTableReadings = {}
   /** While one conversation's incident reading is made, the ids its statements are bound to. */
   private asking: Set<string> | undefined
+  /**
+   * An incidents read drops one when `touched` or `changed` names a bound string; a cold read drops
+   * all.
+   */
   private readonly readings = new Map<
     string,
     {
@@ -215,7 +209,10 @@ export class WindowReadEngine {
     }
   >()
 
-  /** `madeBy` names this build exactly; without it the checkpoint is neither read nor written. */
+  /**
+   * Without `madeBy` a cold read seeds nothing from the checkpoint, and a checkpoint read returns
+   * no rows.
+   */
   constructor(
     file: string,
     private readonly madeBy?: string,
@@ -234,7 +231,7 @@ export class WindowReadEngine {
   }
 
   read(input: WindowReadQuery, abandoned: () => boolean = () => false): WindowReadResult {
-    // A reading a failed read left half made notes nothing more.
+    // A read that threw part way can leave `asking` set; clear it.
     this.asking = undefined
     const query = windowReadQuery.parse(input)
     const keepsFolds =
@@ -255,13 +252,12 @@ export class WindowReadEngine {
         this.answers.clear()
         this.cacheToken = undefined
         this.readings.clear()
-        // A cold read is the one after another connection's commit too: read the tables again.
         this.forgetWholeTables()
         cold = true
       } else {
         for (const answers of this.answers.values())
           for (const owner of query.reuse.changed) answers.delete(owner)
-        // Only an incidents read says what touched the readings since the last incidents read.
+        // Only an incidents read applies `touched` to the kept readings.
         const touched = query.reuse.touched
         if (query.kind !== 'incidents') {
           // Kept as they are, for the next incidents read to judge.
@@ -280,10 +276,8 @@ export class WindowReadEngine {
       refused = new WindowReadUnavailable('failed', 'cancelled')
       throw refused
     }
-    // One read is one snapshot on a read-only connection: a row read once answers the same
-    // statement asked again with the same text values (card 359: each read looked up every
-    // piece's row and every owner's root again, about 44,000 times). Only text values and rows of
-    // text and numbers are kept; anything else is read natively. Each ask still notes what it read.
+    // One snapshot: a repeated `get` with the same SQL and all-string arguments reuses the row;
+    // noteRead still runs on every call.
     const rowsRead = new Map<string, Record<string, string | number | null> | undefined>()
     const cancellable = new Proxy(this.db, {
       get: (database, key) => {
@@ -341,10 +335,9 @@ export class WindowReadEngine {
     this.db.exec('BEGIN')
     try {
       this.db.prepare("SELECT rootpage FROM sqlite_schema WHERE name = 'events'").get()
-      // A cold read starts from the checkpoint, each kept fold proven current in this snapshot.
+      // Seeded only from checkpoint rows matching this snapshot's fold heads.
       if (cold && query.kind !== 'checkpoint' && this.madeBy !== undefined)
         seedFromCheckpoint(this.db, this.madeBy, foldHeads(this.db), this.answers)
-      // Made for this snapshot alone, so a fold that read every row is not read again.
       const store = createSessionStore(
         cancellable,
         Date.now,
@@ -480,7 +473,6 @@ export class WindowReadEngine {
                 )
             continue
           }
-          // Every conversation and piece id its statements are bound to: a write to any reads it again.
           const asked = new Set<string>([sessionId])
           this.asking = asked
           let unread = false
@@ -567,7 +559,6 @@ export class WindowReadEngine {
           readings.push(reading)
           // A fact that could not be read this time, or a read bound to no id, is read again next time.
           if (unread || asked.has(UNBOUND)) continue
-          // Its ledgers by conversation id, its pieces' rows by piece id: a write marks either.
           this.readings.set(sessionId, { reading, projected: pieceProjection, deps: asked })
         }
         const listed = new Set(owners)

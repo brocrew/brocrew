@@ -13,13 +13,10 @@ import {
 import { providerKnowledge } from './providers/index'
 
 /**
- * 🔴 **W4.164 · F093 R3 — the bundled providers' own parts, as shipped with this build**: what
- * `pnpm run snapshots:providers` captured from the bundled Claude Code and Codex, per model (see
- * `shared/provider-snapshots.ts`). ⚑ Read from the files the build carries, never from a provider
- * at run time: no program is started and nothing of a person's is read to answer.
+ * Read from the bundled captures (?raw JSON imports); no provider program is started.
  */
 
-/** The snapshot files this build carries, by the platform they were captured on. */
+/** Getters, so a platform's capture is decoded only when read. */
 function lazyFilesFor(platform: NodeJS.Platform): Readonly<Record<Provider, ProviderSnapshotFile>> {
   const files = {} as Record<Provider, ProviderSnapshotFile>
   for (const provider of SUPPORTED_PROVIDERS) {
@@ -36,9 +33,7 @@ export const SNAPSHOT_FILES_BY_PLATFORM = {
 }
 
 /**
- * The platform whose capture a build shows: Linux's own on Linux, and macOS's on macOS and on every
- * platform with no capture of its own, Windows among them. A capture says in its own notes where it
- * was made, so one shown on another platform is never called that platform's.
+ * Every platform other than Linux shows the macOS capture.
  */
 export function capturedOnFor(platform: NodeJS.Platform): 'linux' | 'macos' {
   return platform === 'linux' ? 'linux' : 'macos'
@@ -50,10 +45,9 @@ export function snapshotFilesFor(
   return SNAPSHOT_FILES_BY_PLATFORM[capturedOnFor(platform)]
 }
 
-/** The snapshot files for the platform this build runs on, one per provider. */
 export const SNAPSHOT_FILES = snapshotFilesFor(process.platform)
 
-/** A kept part made whole again: its text, its tools' texts, and their sizes. */
+/** A part with tools takes its text from its tools' texts joined. */
 function partOf(kept: KeptPart, texts: Readonly<Record<string, string>>): SnapshotPart {
   const tools = kept.tools?.map((tool) => {
     const text = texts[tool.text] ?? ''
@@ -74,10 +68,7 @@ function partOf(kept: KeptPart, texts: Readonly<Record<string, string>>): Snapsh
 }
 
 /**
- * 🔴 **The snapshot for a provider and a model**: the model as the conversation names it — the id a
- * menu offered (`opus`, `gpt-5.5`) or the one the provider told its model (`claude-opus-5-5`) — or
- * the provider's default for none. ⚑ A model this build did not capture is said so, with the ones
- * it did: never another model's parts in its place.
+ * An uncaptured model answers not found with the captured list, never another model's parts.
  */
 export function snapshotFor(
   provider: Provider,
@@ -108,7 +99,8 @@ export function snapshotFor(
   }
   const [id, one] = entry
   const parts = one.parts.map((kept) => partOf(kept, file.texts))
-  // ⚑ What is in front of the model before it asks for anything: a tool loaded on demand is not.
+  // What is in front of the model before it asks for anything: a tool loaded on demand is
+  // not.
   const whole = sizeOf(
     parts
       .filter((part) => part.when !== 'when-loaded')
@@ -128,7 +120,6 @@ export function snapshotFor(
   return { found: true, snapshot }
 }
 
-/** What this build carries, per provider: for a window that names the version and lists models. */
 export function snapshotCatalogue(
   files: Readonly<Record<Provider, ProviderSnapshotFile>> = SNAPSHOT_FILES,
 ): SnapshotCatalogue[] {
@@ -149,7 +140,6 @@ export function snapshotCatalogue(
   })
 }
 
-/** The window's asks: what this build carries, and one provider's parts for one model. */
 export function startProviderSnapshots(): void {
   ipcMain.handle(PROVIDER_SNAPSHOTS_CHANNELS.list, (): SnapshotCatalogue[] => snapshotCatalogue())
   ipcMain.handle(

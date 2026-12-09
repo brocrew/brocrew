@@ -21,9 +21,7 @@ interface MoveToRecord {
 type RecordedMove =
   | {
       readonly kind: 'recorded'
-      /** The ordinal each row took, in order. */
       readonly ordinals: readonly number[]
-      /** Whether the destination left the archive with it. */
       readonly removedFromTheArchive: boolean
     }
   /** A person already decided this turn's Move: nothing was written. */

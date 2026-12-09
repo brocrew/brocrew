@@ -37,36 +37,43 @@ export interface WorkspaceLease {
   /** The renewal that set counter; only that one may come again. */
   renewal?: string
   renewedAt: number
-  /** The app holds a connection open; only its close ends this registration. */
+  /**
+   * A held registration is exempt from heartbeat expiry and released when its connection closes.
+   */
   held?: true
 }
-/** Supplied only by the trusted process host, never over workspace IPC. */
 export interface OwnedPluginChild {
-  /** Trusted in-process consumers only. Omitted means a physical process/descendant obligation. */
+  /** Bounded by the remaining drain time; a timeout counts as unproven. */
   readonly inProcess?: true
   stop(): void | Promise<void>
   exited: Promise<void>
   descendantsGone(): Promise<boolean>
-  /** Exact physical host only: prove recorded groups empty after its guardian has closed. */
+  /**
+   * Fallback when exit or descendant proof fails: recorded groups found empty after the guardian
+   * ended.
+   */
   proveEmptyGroups?(): Promise<boolean>
 }
 export interface OwnerOptions {
   root: string
   workspaceRoots: readonly string[]
   wire?: WireVersion
-  /** Standalone lifecycle bootstrap publishes readiness after its person server is adopted. */
+  /** Starts the record with lifecycleReady false until markLifecycleReady is called. */
   lifecycle?: boolean
   /** Must be monotonic, as performance.now is. */
   now?: () => number
-  /** Revokes broker/UI authority before waiting for child exit. */
+  /** Drain waits for these, within the drain time, before stopping children. */
   revoke?: (lease: Readonly<WorkspaceLease>) => Promise<void>
   idleGraceMs?: number
   drainWithin?: number
   tickEvery?: number
-  /** Trusted standalone bootstrap only. Runs inside the unchanged predecessor fence. */
+  /**
+   * Runs under the fence when the previous record is not stopped or a lock has no record; false
+   * refuses the start (cleanup-pending).
+   */
   recoverPrevious?: (previous: OwnerRecord | null) => Promise<boolean>
   traceDrain?: (event: DrainTrace) => void
-  /** Standalone bootstrap only: end the service; guardians and successor recovery own leftovers. */
+  /** Called after the owner blocks; it keeps its fence. */
   onBlocked?: () => void
 }
 declare global {
@@ -87,7 +94,7 @@ const bounded = async <T>(work: Promise<T>, within: number): Promise<T | undefin
   }
 }
 
-/** A stop attempt is not exit evidence, and no child can skip another child's cleanup. */
+/** A resolved stop proves nothing; proof needs exit and gone descendants, or proveEmptyGroups. */
 async function stopAndProveChild(
   child: OwnedPluginChild,
   failed: (stage: 'child-stop' | 'child-exit' | 'descendants', error: unknown) => void,
@@ -123,7 +130,6 @@ async function stopAndProveChild(
   return child.proveEmptyGroups ? (await child.proveEmptyGroups()) === true : false
 }
 
-/** Pause before trying the whole stopped-record write again if the drain has time left. */
 const HELD_RECORD_PAUSE_MS = 100
 function drainWriteErrno(error: unknown): string {
   try {
@@ -134,12 +140,12 @@ function drainWriteErrno(error: unknown): string {
     )
       return code
   } catch {
-    /* An error's custom properties are not diagnostic authority. */
+    /* Reading code can throw (a getter), so report UNKNOWN. */
   }
   return 'UNKNOWN'
 }
 
-/** Single process-tree owner. A successor proves every prior run under the same OS fence. */
+/** A start that finds an unstopped previous record must recover it first. */
 export class PluginSupervisor {
   private readonly leases = new Map<string, WorkspaceLease>()
   private readonly children = new Set<OwnedPluginChild>()
@@ -160,12 +166,11 @@ export class PluginSupervisor {
     revoke(lease: Readonly<WorkspaceLease>): void
     lastLeaseGone?(): void
   }
-  /** Only the trusted lifecycle bootstrap installs this agent-only command handler. */
   bindAgentBridge(bridge: NonNullable<PluginSupervisor['agentBridge']>): void {
     if (this.agentBridge) refuse()
     this.agentBridge = bridge
   }
-  /** Remaining wall-clock time in the owner's bounded cleanup, for trusted child teardown. */
+  /** Time left in the drain's cleanup budget (the full budget before drain starts). */
   remainingDrainMs(): number {
     return this.drainDeadline === undefined
       ? (this.options.drainWithin ?? OWNER_LIMITS.cleanup)
@@ -243,7 +248,7 @@ export class PluginSupervisor {
           try {
             storage.write({ ...previous, phase: 'stopped' })
           } catch (error) {
-            // A held or full disk: name it plainly; the next start tries again.
+            // The previous record stays unstopped, so the next start runs recovery again.
             throw new PluginSupervisorError('cleanup-pending', {
               cause: new Error(
                 `couldn't record the previous plugin service as stopped (${drainWriteErrno(error)})`,
@@ -362,7 +367,6 @@ export class PluginSupervisor {
           )
           return
         }
-        // Each app holds one connection until it exits.
         lease.held = true
         this.held.add(socket)
         socket.on('close', () => {
@@ -509,7 +513,7 @@ export class PluginSupervisor {
     if (!lease || lease.workspace !== command.workspace || lease.generation !== command.generation)
       refuse()
     if (command.kind === 'renew') {
-      // Retry the last renewal only when its challenge matches.
+      // A repeat of the last renewal (same counter and renewal id) is accepted as a retry.
       const retry =
         command.renewal !== undefined &&
         command.counter === lease.counter &&
@@ -571,11 +575,11 @@ export class PluginSupervisor {
       return
     }
     for (const lease of this.leases.values())
-      // A held registration ends only when its connection closes, never on a late heartbeat.
+      // Held registrations are exempt from heartbeat expiry.
       if (!lease.held && now - lease.renewedAt >= OWNER_LIMITS.expires)
         this.remove(lease, 'lease-expired')
   }
-  /** Consumers recheck this on dispatch; expiry never resurrects an old capability. */
+  /** A removed lease id never becomes valid again: each hello makes a new secret id. */
   valid(id: string, epoch: string): boolean {
     this.expire()
     return this.record.phase === 'accepting' && epoch === this.record.epoch && this.leases.has(id)
@@ -588,9 +592,8 @@ export class PluginSupervisor {
     this.expire()
     if (this.record.phase !== 'accepting' || this.leases.size === 0) refuse()
     this.children.add(child)
-    // Retain the witness until drain: parent exit alone is not descendant-exit proof.
+    // Kept until drain, which needs descendant proof as well as exit.
   }
-  /** Reserve the drain barrier before starting a child. */
   acceptsStarts(): boolean {
     this.expire()
     return this.record.phase === 'accepting' && this.leases.size > 0
@@ -675,8 +678,8 @@ export class PluginSupervisor {
       this.trace({ stage: 'server.close', state: 'waiting' })
       await new Promise<void>((resolve) => this.server!.close(() => resolve()))
       this.trace({ stage: 'server.close', state: 'complete' })
-      // A Windows reader can hold the record open. Atomic publication and whole-write retries
-      // share the remaining drain time. Recovery handles a record that stays unwritten.
+      // A reader (on Windows) can briefly hold the record: retry the whole write within the
+      // remaining drain time.
       for (let attempt = 1; ; attempt++) {
         try {
           this.trace({ stage: 'stopped-write', state: 'waiting', attempt })

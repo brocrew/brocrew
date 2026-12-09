@@ -72,18 +72,15 @@ const before = (one: Point, other: Point): boolean =>
 type Cursor = z.infer<typeof cursorSchema>
 type Search = z.output<typeof workSearchQuery>
 /**
- * ⛔ **Pages are cut by last activity, and a conversation that changes while the caller pages moves
- * above where the search began.** One last pass lists those, cut by creation time, which nothing
- * moves, so none is skipped. `at` is the time its pass is cut by; `active` is the last write.
- * This rests on a write only ever raising that last write, and on none landing in the same
- * millisecond as the search's starting place with a lower id.
+ * Pages are cut by last write, so a conversation written while the caller pages moves above
+ * the search's start; a last pass lists those by creation time, which writes do not change.
  */
 type Candidate = Point & {
   active: number
   profile: string | null
   provider: Provider | null
   archivedAt: number | null
-  /** The folder it works in, or `null` for a title match, which is a hit whatever its folder. */
+  /** `null` for a title match, so its folder name is not searched. */
   cwd: string | null
 }
 type MatchedTask = {
@@ -189,7 +186,7 @@ function titleStatusReader(db: Database.Database, now: () => number, budget: Wor
   const measure = workSearchMaterialization(budget)
   const bounded = measure.database(db)
   const store = createSessionStore(bounded, now)
-  // Replies and endings decide which line survives. The fold needs no turn or message bodies.
+  // work_given's brief and definition of done are stripped from the payload.
   const events = bounded.prepare(
     `SELECT ordinal, created_at,
             CASE WHEN type = 'work_given' AND json_valid(payload)
@@ -525,8 +522,7 @@ export class WorkSearchEngine {
               cap: WORK_SEARCH_BOUNDS.candidates + 1,
             }) as Candidate[])
     const scanMs = groups === null ? WORK_SEARCH_BOUNDS.pageMs : workerScanMs
-    // One store for the page, since building one costs tens of milliseconds. Its read limits are
-    // reset for each conversation.
+    // Its read limits are reset for each conversation.
     const measure = workSearchMaterialization(pageBudget)
     let read: { db: Database.Database; store: SessionStore } | undefined
     const scans: { candidate: Candidate; titleIndex?: number }[] = [
@@ -653,7 +649,6 @@ export class WorkSearchEngine {
     return result(!moreTitles && searched === candidates.length)
   }
 
-  /** Whether anything in scope was written, or begun, after the place the search started at. */
   private changedSince(params: object, high: Point): boolean {
     return (
       this.db
@@ -842,7 +837,6 @@ export class WorkSearchEngine {
               title,
               candidate.profile,
               latest?.text ?? null,
-              // The name of the folder it works in, as the conversation's row shows it.
               candidate.cwd === null ? null : pathTail(candidate.cwd),
             ],
       )

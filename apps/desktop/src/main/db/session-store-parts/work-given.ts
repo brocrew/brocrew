@@ -192,14 +192,13 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     scheduleLevelsSql('(? IS NULL OR session_id IN (SELECT value FROM json_each(?)))'),
   )
   const selectNewestScheduleLevel = db.prepare(scheduleLevelsSql('session_id = ?'))
-  // The newest status row of a conversation's newest generation: one walk back down the index.
   const selectLastStatusAt = db.prepare(
     `SELECT created_at AS at FROM events INDEXED BY events_fold_idx
       WHERE ${FOLD_TERM} AND session_id = ? AND type = 'status'
       ORDER BY generation DESC, ordinal DESC LIMIT 1`,
   )
-  // The walk keeps each row's kind, not its payload: SQLite writes a materialized walk to a temp file
-  // once it outgrows its cache, and 20,001 payloads, launch rows among them, made that ~100 MB a read.
+  // Keeps rowid and kind, not payload, so a long walk does not spill to a temp file; payloads are
+  // read by rowid.
   const selectScheduleEvidenceRows = db.prepare(
     `WITH walk AS MATERIALIZED (
        SELECT rowid AS row, ordinal, created_at, type, generation,
@@ -363,9 +362,8 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
   })
 
   const piecesKeptOnly = theKeptOnly(foldPiecesKept)
-  // A whole tree's Files read folds each owner once. A fold it kept would hold that owner's pieces,
-  // briefs and all, until the read ends, for every owner in the tree (card 345). It uses a fold kept
-  // already and keeps none of its own; the read itself keeps only what each reply handed in.
+  // Uses an owner's already kept fold, else folds without keeping one, so a whole-tree read does
+  // not keep every owner's pieces.
   const piecesFoldedOnce = (owner: string, noteSkip: SkipNote): readonly PieceRow[] =>
     piecesKeptOnly(owner)?.answer ?? foldPiecesOfSession(owner, noteSkip)
 

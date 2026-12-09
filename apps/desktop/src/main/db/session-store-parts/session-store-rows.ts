@@ -18,7 +18,6 @@ import { type ResourceRole } from '../../../shared/documents'
 export type SpawnedConversation = Omit<SpawnEdge, 'running'>
 
 export interface ConversationBinding {
-  /** Always present when this app holds the row — the column is `NOT NULL`. */
   readonly provider: Provider
   readonly identity: string | null
 }
@@ -33,7 +32,7 @@ export interface ResourceRow {
   readonly name: string
   readonly sha256: string
   readonly bytes: number
-  /** The conversation that handed it in, or `null`: a person. */
+  /** The conversation that kept it, or null when no conversation did. */
   readonly addedBy: string | null
   readonly createdAt: number
 }
@@ -46,7 +45,7 @@ export interface KeptFileRow {
   readonly resource: ResourceRow
   /** The label of the piece it was kept on, as that piece's chain spells it. */
   readonly label: string
-  /** The title that piece stands under now — `null`: a root nobody has titled. */
+  /** The title that piece stands under now, or null when untitled. */
   readonly pieceTitle: string | null
   readonly addedByIdentity: string | null
 }
@@ -66,7 +65,7 @@ export interface KeptFilesFrom {
 }
 
 export interface GivenPiece {
-  /** `work_<uuid>`, minted by the host (`newWorkId`) before it is sent or written. */
+  /** `work_<uuid>`, from `newWorkId`. */
   readonly piece: string
   readonly parent: string
   readonly number: number
@@ -80,14 +79,13 @@ export interface GivenPiece {
 }
 
 export interface NewSessionRecord {
-  /** The admitted connection for this successful launch; omitted legacy choices stay dynamic. */
+  /** Checked against the provider; omitted stores null. */
   connectionId?: string
   /** A normal worker's binding, written atomically at ordinal zero of its first life. */
   worker?: Omit<WorkerRegisteredEvent, 'type'>
   id: string
   provider: Provider
   cwd: string
-  /** Fixed at creation, and the one launch decision that cannot be re-derived later. */
   approvalMode: 'ask' | 'auto'
   /** The profile whose provider home it ran in — resume has to land in the same one. */
   profileId: string
@@ -96,12 +94,14 @@ export interface NewSessionRecord {
   planMode?: boolean
   parentSessionId?: string
   service?: true
-  /** New services record this root and their independent birth together. */
+  /**
+   * For a service: opens its root under this title and writes its service_registered row at ordinal
+   * 0.
+   */
   serviceStandingTitle?: string
   launchedAs?: string
 }
 
-/** A session that could be resumed: it has a provider ref to resume *from*. */
 export interface WaitingMessage {
   readonly messageId: string
   readonly kind: MailboxKind
@@ -136,7 +136,7 @@ export interface AdoptedSessionRecord {
   createdAt: number
   rotation?: number
   child?: ChildDescent
-  /** The connection an unchosen conversation runs on as it is taken in. */
+  /** Omitted stores null. */
   connectionId?: string
 }
 
@@ -223,7 +223,7 @@ export interface WorkDbRow {
   readonly folder: string | null
   readonly created_at: number
 }
-/** The columns every `work` read selects, so the SELECT and {@link WorkDbRow} cannot disagree. */
+/** Column list for work reads, so the SELECT and WorkDbRow agree. */
 export const WORK_COLUMNS =
   'id, parent_id, number, owner_session_id, given_by_session_id, title, brief, folder, created_at'
 
@@ -239,13 +239,12 @@ export interface ResourceDbRow {
   readonly added_by_session_id: string | null
   readonly created_at: number
 }
-/** The columns every `work_resource` read selects. */
 export const RESOURCE_COLUMNS =
   'id, work_id, role, title, summary, name, sha256, bytes, added_by_session_id, created_at'
 
 export interface KeptFileDbRow extends ResourceDbRow {
   readonly added_by_identity: string | null
-  /** Where the file stands in the order files were kept: its row number, which never changes. */
+  /** Its rowid: where it stands in the order files were kept. */
   readonly position: number
 }
 export const KEPT_FILE_COLUMNS = `${RESOURCE_COLUMNS},
@@ -296,7 +295,6 @@ export interface ScheduleEvidenceRow {
   readonly ordinal: number
   /** When it was appended, epoch ms. */
   readonly at: number
-  /** The row's type, as the ledger names it. */
   readonly rowType: string
   readonly payload: unknown
 }

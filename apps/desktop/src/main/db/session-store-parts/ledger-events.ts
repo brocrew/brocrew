@@ -158,7 +158,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
   const selectRoutedBy = db.prepare(
     `SELECT 1 AS yes FROM events WHERE session_id = ? AND type = 'request_routed' LIMIT 1`,
   )
-  /** The named conversations that routed a request, without reading every asker's rows. */
+  /** With owners given, one LIMIT 1 probe each. */
   const routedAmong = (owners: ReadonlySet<string> | undefined): { id: string }[] =>
     owners === undefined
       ? (selectSessionsThatRouted.all() as { id: string }[])
@@ -230,7 +230,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
         SET active = ?, normalizer_version = ?, derived_through = ?, building = NULL, failure = NULL, updated_at = ?
       WHERE session_id = ? AND building = ?`,
   )
-  /** Stop building. `failure` null is a cancellation, which is not a fault and is recorded as none. */
+  /** A null failure records no fault. */
   const stopBuilding = db.prepare(
     `UPDATE derived_generation SET building = NULL, failure = ?, updated_at = ?
       WHERE session_id = ? AND building = ?`,
@@ -296,7 +296,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     },
   )
 
-  /** The newest `titled` row of one generation; an unreadable one reads as none, and is logged. */
+  /** An unreadable newest row gives null (older rows are not tried) and `noteSkip` is told. */
   function newestConversationTitle(
     conversation: string,
     generation: number,
@@ -320,8 +320,8 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
   )
 
   /**
-   * A provider rebuild has no titles and no current rules. A copied ledger may already hold their
-   * ordered prefix.
+   * A rebuild from the provider's transcript does not recreate `titled` and `current_rules_set`
+   * rows.
    */
   function carryTitles(sessionId: string, from: number, to: number): void {
     if (from === to) return
@@ -426,9 +426,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
       const stranded = rows.filter(
         (row) => !running.has(row.id) && (owners === undefined || owners.has(row.id)),
       )
-      // A turn the crash cut ended when the app stopped: its conversation's last recorded moment,
-      // as the cut turn's words say (card 795), never later than now. The conversation itself is
-      // updated now, when it was repaired.
+      // Crash time unknown: a cut turn ends at its last recorded moment, never later than now.
       for (const row of stranded) {
         settleTx(row.id, 'unknown', at, null, Math.min(at, theLastMoment(row.id) ?? at))
       }
@@ -464,8 +462,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
       created_at: number
       generation: number
     }
-    // A lineage member can carry only an edge. Keep the last insertion of each target, in
-    // canonical order, before the inactive generations are collected.
+    // Copied into the incoming generation so the replacement lineage outlives the old generations.
     const edges = replacementEdges.all(sessionId) as Edge[]
     const ordered = new Map<string, Edge>()
     for (const edge of edges) {
@@ -493,7 +490,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
       }
     }
     if (!losesEvidence) return
-    // Native parsing cannot verify the original app handoff. Keep the gap after the old rows retire.
+    // A rebuild from the provider's transcript cannot recreate the app's ask-handoff rows.
     appendTx(
       sessionId,
       next,

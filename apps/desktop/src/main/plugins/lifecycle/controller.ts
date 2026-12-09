@@ -57,7 +57,6 @@ export type { PreparedPluginMutation } from './types'
 
 const idSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
 type WorkspaceAdmission = ReturnType<LifecycleOptions['state']['readWorkspaceAdmission']>
-/** The record of an operation's files, written before the operation touches anything else. */
 function preparedEffect(
   operationId: string,
   { pluginId, installId }: Pick<Installation, 'pluginId' | 'installId'>,
@@ -93,7 +92,6 @@ function refuseMutation(error: unknown): never {
     throw error
   return refuse()
 }
-/** One instance per exclusively owned supervisor. Settings/person authority is never an agent API. */
 export class PluginLifecycleController {
   private readonly workspaces = new Map<LifecycleWorkspace, Workspace>()
   private readonly blocks = new Map<string, symbol>()
@@ -111,10 +109,10 @@ export class PluginLifecycleController {
   private readonly localOperations = new Set<string>()
   private readonly admittedCatalogues = new AdmittedCatalogues(() => this.options.target)
   private readonly cleanup = new Set<string>()
-  /** Archive digests whose review shows something new; they wait for the person's Update. */
+  /** Release digests whose authors or permissions changed; automatic updates skip them. */
   private readonly reviewNeeded = new Set<string>()
   private readonly staging = new Set<string>()
-  /** Why an installed plugin could not start at attach, as `stage: cause`, until it next starts. */
+  /** `stage: code`; cleared by a later start or by removal. */
   private readonly startFailures = new Map<string, string>()
   private readonly startDiagnostics = new Map<string, PluginStartupDiagnostic>()
   private preparedMutationPolicy?: Readonly<{ revision: number; required: boolean }>
@@ -167,7 +165,7 @@ export class PluginLifecycleController {
   catalogueIdentity(): string {
     return pluginSha256(this.options.catalogue.bytes)
   }
-  /** Only sources actually verified and admitted by this owner identify a legacy client's IDs. */
+  /** An unknown digest is incompatible. */
   legacyCatalogueIds(digest: string): readonly string[] {
     const ids = this.admittedCatalogues.get(digest)
     if (!ids) throw new PluginSupervisorError('incompatible')
@@ -217,7 +215,6 @@ export class PluginLifecycleController {
       target: this.options.target,
     }).verifyCatalogue(this.options.catalogue.bytes)
   }
-  /** Verify author identity before revoking or changing any installation authority. */
   private async mutationPackage(id: string, transfer?: PluginArchiveTransfer) {
     const proof = this.options.catalogue,
       catalogue = this.catalogue()
@@ -266,11 +263,13 @@ export class PluginLifecycleController {
     if (!idSchema.safeParse(id).success || !z.uuid().safeParse(operationId).success) return refuse()
     return this.requiresPreparedMutations() ? this.mutationPackage(id, transfer) : undefined
   }
-  /** Policy is a normal refusal, never a storage exception. Leave real disk errors to the fence. */
+  /**
+   * When prepared mutations are required and `work` wrote nothing, a known refusal is rethrown as a
+   * PluginSupervisorError after the lock is released.
+   */
   private async mutationFence<T>(work: () => Promise<T>, id?: string): Promise<T> {
     const locked = () =>
       this.options.state.withExclusive(async () => {
-        // Preserve the existing storage-error path for the dormant v1 policy.
         if (!this.requiresPreparedMutations()) return { ok: true, value: await work() } as const
         const before = this.options.state.inspect()
         try {
@@ -451,7 +450,7 @@ export class PluginLifecycleController {
     if (!workspace?.live) return refuse()
     return workspace
   }
-  /** Another plugin's pending operation leaves this one as committed. */
+  /** Absent while a pending operation changes this plugin or all plugins (a global restore). */
   private current(id: string): Installation | undefined {
     return this.options.state
       .readWorkspaceAdmission()
@@ -553,9 +552,8 @@ export class PluginLifecycleController {
     this.retryLater(unfinished)
     return read
   }
-  // A removal or install that failed part way is finished as the next owner's start would finish
-  // it, after 5 s and then up to 60 s apart, so it needs neither a restart nor a second press.
-  // Retry failed stops before the state lock so they do not hold up lists, Install or attach.
+  // Retried from status() no sooner than 5 s after first seen, then at gaps doubling up to 60 s.
+  // An ended run is stopped before the state lock is taken, so a slow stop does not hold it.
   private retryLater(unfinished: Unfinished | undefined): void {
     if (!unfinished) {
       this.retryAt = 0
@@ -604,7 +602,7 @@ export class PluginLifecycleController {
     const workspace: Workspace = { sink, installs: new Map(), live: true }
     this.workspaces.set(handle, workspace)
     try {
-      // Only the update above writes; a plugin with a pending operation never starts its old release.
+      // The committed installations leave out a plugin with a pending operation.
       await Promise.all(
         this.options.state.readWorkspaceAdmission().installations.map((installed) =>
           this.withPlugin(installed.pluginId, async () => {
@@ -622,8 +620,7 @@ export class PluginLifecycleController {
               this.startFailures.delete(installed.pluginId)
               this.startDiagnostics.delete(installed.pluginId)
             } catch (error) {
-              // One plugin that cannot start never hides the others. Its stage and cause reach
-              // the agents' plugin line; the real message goes to the person's log.
+              // The plugin card gets `stage: code`; the full error goes to the log.
               const code = idSchema.safeParse((error as { code?: unknown } | null)?.code)
               const cause = code.success ? code.data : 'unknown'
               this.startFailures.set(installed.pluginId, `${stage}: ${cause}`)
@@ -701,7 +698,8 @@ export class PluginLifecycleController {
       running.ended = true
       const diagnostic = run.startupDiagnostic?.()
       if (diagnostic) this.startDiagnostics.set(install.pluginId, diagnostic)
-      // Intentional exits belong to the drain; unexpected exits must also revoke consumers.
+      // A proven exit during a drain is the drain's own stop; any other exit blocks the plugin
+      // and revokes its consumers.
       if (this.draining && proven) return
       const held = this.blocks.get(install.pluginId)
       const repairable = !held || held === this.toolRestartBlocks.get(install.pluginId)
@@ -713,7 +711,7 @@ export class PluginLifecycleController {
         try {
           this.options.onHostExit?.(install.pluginId, run.runId)
         } catch {
-          /* Wakeup is not authority. */
+          /* A throwing exit listener is ignored. */
         }
       }
       // Consumers are told; only the run's proven exit ends the cleanup, never their answers.
@@ -940,7 +938,7 @@ export class PluginLifecycleController {
       to: release.version,
     })
   }
-  /** Fetches and verifies a release into the vault without holding anything back; once at a time. */
+  /** One fetch per digest at a time. */
   private stageInBackground(release: Readonly<PluginRelease>): void {
     const digest = release.archive.sha256,
       proof = this.options.catalogue
@@ -1042,9 +1040,9 @@ export class PluginLifecycleController {
     }
   }
   private async finishUpdate(effect: Effect, install: Installation): Promise<void> {
-    // Never ready, now or before a quit: once it is stopped and the abort published, the old release runs again.
+    // Stop it, record the abort, and start the old release again.
     const goBack = async (error: unknown): Promise<never> => {
-      // A quit stopped the replacement: the update stays pending, and the next open goes back.
+      // During a quit the update stays pending for recovery on the next open.
       if (this.draining) return pending()
       await this.stop(install.pluginId, effect.operationId)
       await this.effects.write({ ...effect, phase: 'aborted' })
@@ -1059,7 +1057,7 @@ export class PluginLifecycleController {
     }
     if (effect.phase === 'aborted') return goBack(new PluginSupervisorError('unavailable'))
     const checked = await this.vault.load(this.descriptor(install))
-    // Revoke consumers and prove the old run stopped before starting the replacement. No logout or data removal.
+    // Unlike a removal, no before-remove hook runs and no data is removed.
     if (!(await this.stopAndRevoke(install, effect.operationId))) return pending()
     await this.ensureRunning(install, checked).catch(goBack)
     this.options.fault?.('ready')
@@ -1077,8 +1075,7 @@ export class PluginLifecycleController {
       if (one.live) one.installs.set(install.pluginId, install.installId)
     this.agentScopeChanged()
   }
-  /** Supervisor-only plugin repair. It does not mutate installations, profiles or other leases.
-   * The callback belongs to the retained broker for runId; it runs only after exact physical exit. */
+  /** `stopped` runs after the old run has stopped. */
   restartPluginTools(id: string, runId: string | undefined, stopped: () => void): Promise<void> {
     return this.toolHosts.restart(id, runId, stopped)
   }
@@ -1153,9 +1150,8 @@ export class PluginLifecycleController {
     if ((await this.options.runtime.previousOwnerClean()) !== true) return pending()
   }
   /**
-   * Tells every live workspace that this install is gone. It is a notice: a consumer that says
-   * it is still winding down, or never answers, is logged and never holds anything up. Only the
-   * run's proven exit (stop() or a proven crash) decides cleanup.
+   * A workspace that is still winding down, or does not answer within the bound, is logged, not
+   * treated as a failure.
    */
   private async revoke(install: Installation): Promise<void> {
     await Promise.all(
@@ -1245,8 +1241,8 @@ export class PluginLifecycleController {
     }
     await this.removeFiles(install, effect.operationId)
     const state = this.options.state.inspect()
-    // The effect is durable first. A crash here still has a pending journal resolution and
-    // recovery must finish it; a committed effect alone is never activation/exit authority.
+    // After a crash between the two, recover() still sees a prepared operation and finishes the
+    // removal again.
     await this.effects.write({ ...effect, phase: 'committed', offlineCleanup: true })
     if (state.pending?.request.operationId === effect.operationId) {
       try {
@@ -1305,8 +1301,8 @@ export class PluginLifecycleController {
             return refuse()
           }
           if (guard.phase === 'removed' && !state.pending && !this.cleanup.has(id)) return
-          // A new person retry may resume this same unfinished removal, including after reconnect.
-          // Never reuse a completed operation from an earlier installation for a new button press.
+          // A retry with a new operation id resumes this plugin's pending uninstall, if there is
+          // one.
           const pendingId =
             state.pending?.request.consent.action === 'uninstall' &&
             state.pending.next?.pluginId === id
@@ -1334,7 +1330,8 @@ export class PluginLifecycleController {
       this.agentScopeChanged()
       return outcome
     } catch {
-      // Only a removal that started leaves cleanup to prove; a refusal before it changed nothing.
+      // While an operation is still pending on this plugin, or the state cannot be read, the
+      // removal owes cleanup.
       if (!absent && pendingOn(this.options.state, id)) this.cleanup.add(id)
       if (absent || !this.cleanup.has(id)) {
         if (!this.cleanup.has(id) && this.blocks.get(id) === token) this.blocks.delete(id)
@@ -1395,7 +1392,8 @@ export class PluginLifecycleController {
           await this.finishUpdate(pendingEffect, next)
         } catch (error) {
           console.error(`[plugins] ${next.pluginId}: its unfinished update did not finish`, error)
-          // Never hiding the others: a still-pending update waits for a later list; any other is released below.
+          // If still pending it stays blocked for a later retry from status(); otherwise it falls
+          // through to the unblock check below.
           if (pendingOn(this.options.state, next.pluginId)) continue
         }
       } else await this.finishRemoval(pendingEffect, next)
@@ -1441,7 +1439,7 @@ export class PluginLifecycleController {
         return refuse()
       const connection = await screen.connection
       if (!this.admitted(handle, input.pluginId, input.installId)) return refuse()
-      // Consume even on an ambiguous HTTP failure; read actual state next time, never replay.
+      // Reserve the revision before applying, so a failed or ambiguous apply is never replayed.
       await new PluginProfileLedger(this.options.root).reserve(input.installId, input.revision)
       const abort = new AbortController()
       this.profileCalls.set(input.pluginId, abort)
@@ -1481,14 +1479,14 @@ export class PluginLifecycleController {
     void stopped.catch(() => undefined)
     this.drainStops.set(running, stopped)
   }
-  /** Trusted owner teardown only. Mark intent synchronously before any child can be stopped. */
+  /** Set before any run is stopped, so their proven exits count as the drain's own. */
   drain(): Promise<void> {
     this.draining = true
     for (const call of this.profileCalls.values()) call.abort()
-    // The supervisor bounds its caller's wait while retaining this exact cleanup barrier.
+    // Repeated calls share one drain.
     this.drainWork ??= (async () => {
       for (const [id, running] of this.runs) this.stopForDrain(id, running)
-      // Work already admitted may start another run. Stop it before waiting for its readiness.
+      // Queued plugin work may still start a run; ensureRunning stops it while draining.
       await this.pluginWork.settled()
       const results = await Promise.allSettled(this.drainStops.values())
       const failed = results.filter((one) => one.status === 'rejected')
@@ -1502,7 +1500,8 @@ export class PluginLifecycleController {
                   'plugin runs did not stop',
                 ),
         })
-      // Once nothing holds the state, a removal or install left unfinished stays in the journal.
+      // `drained` lets shutdownBlockers accept the one pending plugin operation; the next owner's
+      // recovery finishes it.
       await this.options.state.withExclusive(async () => {
         this.drained = true
       })
@@ -1515,12 +1514,8 @@ export class PluginLifecycleController {
     return this.drainWork
   }
   /**
-   * Never release supervisor ownership while a mutation or unproved consumer cleanup survives.
-   * After a drain, the journal's one unfinished removal or install is not one, even when one of
-   * its plugin's consumers never acknowledged the revoke: every run's exit is proven, the owner
-   * checks again only after closing every person channel and agent route, a consumer's only ways
-   * to reach the plugin, and the next owner's start finishes the operation. Any other plugin's
-   * cleanup still refuses.
+   * After a drain, the pending operation on one plugin, and that plugin's cleanup, do not block:
+   * every run's exit was proven and the next owner's recovery finishes it.
    */
   cleanForShutdown(): boolean {
     return this.shutdownBlockers().length === 0
@@ -1564,16 +1559,19 @@ export class PluginLifecycleController {
           try {
             listener(workspace.sink.workspaceId)
           } catch {
-            /* Wakeups grant no authority. */
+            /* A throwing listener does not stop the others. */
           }
         }
   }
-  /** Committed absence is distinct from a run still starting or an unreadable state. */
+  /** `off` means agents need not wait: not installed, failed to start, or serving no tools. */
   agentScope(workspaceId: string): { entries: readonly AgentScopeEntry[] } {
     if (this.draining) return pending()
     return this.withAgentScope(workspaceId, (scope) => scope)
   }
-  /** Internal synchronous route planning. The checker is revoked before this operation returns. */
+  /**
+   * `current` stops returning true once `decide` returns; the call throws if the state changed
+   * meanwhile.
+   */
   withAgentScope<T>(
     workspaceId: string,
     decide: (
@@ -1623,7 +1621,9 @@ export class PluginLifecycleController {
       }
     })
   }
-  /** Private supervisor view of this workspace's admitted plugin runs. No person authority. */
+  /**
+   * Empty when the workspace is gone or the state cannot be read.
+   */
   agentAttachments(workspaceId: string) {
     if (
       ![...this.workspaces.values()].some((one) => one.live && one.sink.workspaceId === workspaceId)
@@ -1679,7 +1679,6 @@ export class PluginLifecycleController {
       }
     })
   }
-  /** Owner-only contribution handle. Every use still proves installation, run and workspace liveness. */
   contributions(handle: LifecycleWorkspace, id: string, switchRevision = 0) {
     const view = this.screen(handle, id)
     const running = this.runs.get(id)!

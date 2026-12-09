@@ -5,7 +5,6 @@ import { isInside } from '@brobot2/shared/paths'
 import { PS_ARGS, PS_MAX_BUFFER_BYTES, parseProcessTable, spawnedDescendants } from './process-tree'
 import { WORKER_OUTPUT_DIRNAME } from '../shared/storage'
 
-/** A worker end owns its one output directory, never the shared workspace or its peers. */
 export function workerCommandFolder(userData: string, cwd: string): string | null {
   const root = join(realpathSync.native(userData), WORKER_OUTPUT_DIRNAME)
   const current = realpathSync.native(cwd)
@@ -68,10 +67,8 @@ export function stopOrphanedCommands(
 }
 
 /**
- * ⚑ **Waits for the command to exit** (card 197): `lsof` took 21 s on a loaded Mac, and a fixed
- * limit there only made the sweep give up and leave the orphans running. Each caller runs once per
- * close or quit, so reads cannot pile up. A quit waits for it until it is pressed again, which
- * leaves after `IMPATIENT_EXIT_MS` (app-lifetime.ts).
+ * No timeout here: lsof can take many seconds on a loaded machine, and a cutoff would leave
+ * orphans running.
  */
 function listing(command: string, args: readonly string[]): Promise<string> {
   return new Promise<string>((resolve, reject) => {
@@ -130,7 +127,6 @@ function signal(pid: number, value: NodeJS.Signals): void {
   }
 }
 
-/** One shutdown-only sweep for command children that escaped the provider's process group. */
 export async function stopCommandsInFolders(
   folders: readonly string[],
   maySweep: () => boolean = () => true,
@@ -149,7 +145,7 @@ export async function stopCommandsInFolders(
     })
     if (canonical.length === 0 && startedBelowTheApp.size === 0) return
     const seen = new Map<number, Orphan>()
-    // Re-scan only during shutdown: ending a shell can orphan the command it was waiting for.
+    // Re-scanned: ending a shell can orphan the command it was waiting for.
     for (let round = 0; round < 5; round++) {
       const current = await commandsInFolders(canonical, startedBelowTheApp)
       if (!maySweep()) return

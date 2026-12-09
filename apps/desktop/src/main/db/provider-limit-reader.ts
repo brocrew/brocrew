@@ -19,7 +19,6 @@ export interface SessionReadPhases {
   timed<T>(phase: string, read: () => T): T
 }
 
-/** A conversation's launch: where in its ledger and when. */
 interface Launch {
   readonly ordinal: number
   readonly created_at: number
@@ -34,7 +33,7 @@ interface WallRead {
   /** When the life that wrote it began, once asked. */
   life?: number | null
 }
-/** A clear whose payload was not JSON: counted where it is met, never read as a clear. */
+/** A clear whose payload is not valid JSON, so it is not read as a clear. */
 interface TornClear {
   readonly session_id: string
   readonly ordinal: number
@@ -76,13 +75,13 @@ interface AddedWallRow {
 }
 type SessionTakingWork = ProviderTakingWork & { readonly session_id: string }
 interface WallsRead {
-  /** What the watch had counted when it was read whole; `null` for a read that is not kept. */
+  /** What the watch had counted when this read began; `null` for a read that is not kept. */
   readonly stamp: WallWatchStamp | null
   /** The newest row of the watch's queue taken in. */
   added: number
   /** The oldest instant it holds the rows from. */
   since: number
-  /** Where its next slice begins, in the error index's order; `null` once it is read whole. */
+  /** In (created_at, rowid) order; `null` once it is read whole. */
   next: { readonly at: number; readonly row: number } | null
   /** By rowid. */
   readonly rows: Map<number, WallRead>
@@ -96,11 +95,10 @@ interface WallsRead {
   clearsNext: { readonly at: number; readonly row: number } | null
 }
 const wallsReadOn = new WeakMap<object, WallsRead>()
-/** How many error rows one slice of the walls read reads. */
 const WALLS_READ_AT_ONCE = 256
-/** How many turn rows one slice of the completed-turns fill reads. */
+/** A span of turn rowids, not a row count. */
 const TURNS_READ_AT_ONCE = 10_000
-/** How much further back than its lookback a kept walls read holds. */
+/** A read that starts up to this much earlier can still reuse a kept walls read. */
 const WALLS_KEPT_BEFORE_MS = 60 * 60 * 1000
 const WALL_QUEUE_EMPTIED_FROM = 1024
 /** How many launches of one conversation a kept walls read keeps. */
@@ -244,7 +242,7 @@ export function createProviderLimitReader(
         AND likelihood((e.created_at, e.rowid) > (@at, @row), 0.00001)
       ORDER BY e.created_at, e.rowid LIMIT ${WALLS_READ_AT_ONCE}`,
   )
-  // A clear row taken in: the newest of its provider and window, or a torn one, counted later.
+  // A torn clear is held to be counted later.
   function takeInAClear(
     read: WallsRead,
     row: TornClear & { row: number; provider: string; readable: number; window: string | null },
@@ -286,7 +284,6 @@ export function createProviderLimitReader(
     }
     return true
   }
-  // The newest completed turn of each provider after `oldest`.
   function completedTurnsSince(read: WallsRead, oldest: number): SessionTakingWork[] {
     const watch = read.stamp === null ? null : wallWatch()
     let rows: { session_id: string; provider: string; at: number }[]
@@ -342,7 +339,7 @@ export function createProviderLimitReader(
     if (relevant.length === 0) return []
     const oldest = Math.min(...relevant.map((one) => one.at))
     phase('read-clears', () => readTheClearsOn(read, Number.POSITIVE_INFINITY))
-    // The torn clears were read with the clears above; this counts them.
+    // Torn clears after `oldest` in the active generation count as unread rows.
     phase('read-torn-clears', () => {
       for (const torn of read.torn.values()) {
         if (torn.created_at > oldest && torn.generation === activeGeneration(torn.session_id))
@@ -358,7 +355,6 @@ export function createProviderLimitReader(
       (rows as { session_id: string; provider: Provider; window: string | null; at: number }[]).map(
         (row) => ({ ...row, window: row.window ?? '' }),
       )
-    // Read-only connections use one grouped scan; writable ones use the incremental summary.
     let turns = phase('read-completed-turns', () => completedTurnsSince(read, oldest))
     let cleared = [...read.clears.values()].filter((one) => one.at > oldest)
     const accountOf = accountLives === undefined ? undefined : providerLimitAccounts(accountLives)
@@ -449,7 +445,6 @@ export function createProviderLimitReader(
     }
     return wallWatchStatements
   }
-  // Put in place as the store is made, for the fold watch's reason.
   if (!connection.inTransaction && !db.readonly && db.pragma('query_only', { simple: true }) !== 1)
     wallWatch()
   function sampleTheWatch(watch: WallWatchStatements): {
@@ -585,14 +580,13 @@ export function createProviderLimitReader(
     return read
   }
 
-  // Lets go of what a kept read holds from before `since`, less its slack.
+  // Only once a kept read reaches back more than two slacks before `since`.
   function letTheOldGo(read: WallsRead, since: number): void {
     const floor = since - WALLS_KEPT_BEFORE_MS
     if (floor - read.since <= WALLS_KEPT_BEFORE_MS) return
     for (const [row, wall] of read.rows) if (wall.created_at < floor) read.rows.delete(row)
     for (const [row, torn] of read.torn) if (torn.created_at < floor) read.torn.delete(row)
     read.since = floor
-    // A conversation's launches are kept only while a wall of it is.
     const walled = new Set([...read.rows.values()].map((wall) => wall.session_id))
     for (const session of read.launches.keys())
       if (!walled.has(session)) read.launches.delete(session)

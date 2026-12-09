@@ -183,8 +183,8 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
         AND CASE WHEN json_valid(payload) THEN CASE WHEN json_type(payload, '$.piece') = 'text' AND length(CAST(json_extract(payload, '$.piece') AS BLOB)) BETWEEN 1 AND 512 THEN json_extract(payload, '$.piece') END END IS NULL
       LIMIT 1`,
   )
-  // RC3 can replan an explicit retraction. A newer unread queue row can supersede it.
-  // The fold index holds every queue row, so the newest-first walk skips the content rows.
+  // With needsDisposition, an unreadable row or one without an id also matches, so it is not
+  // skipped. The fold index holds every queue row.
   const selectReconciliationMessage = db.prepare(
     `SELECT generation, ordinal, payload FROM events INDEXED BY events_fold_idx
       WHERE ${FOLD_TERM} AND session_id = @target AND type IN ('message_queued', 'message_unqueued')
@@ -257,7 +257,6 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     return progress === 'retracted' ? 'not-delivered' : progress
   }
 
-  // Prefer the recent date range over a scan of every error, without requiring a named index.
   const { providerLimitsSeen, readAheadProviderWalls } = createProviderLimitReader(
     db,
     connection,
@@ -271,7 +270,8 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
   const selectOwnersOfGivenPieces = db.prepare(
     `SELECT DISTINCT owner_session_id AS id FROM work WHERE parent_id IS NOT NULL`,
   )
-  // A first-life birth remains evidence even when its payload cannot be read.
+  // A service: no parent and no root, or a service_registered row at generation 0, ordinal 0,
+  // readable or not.
   const legacyService = `s.parent_session_id IS NULL
     AND NOT EXISTS (
       SELECT 1 FROM work AS w WHERE w.owner_session_id = s.id AND w.parent_id IS NULL
@@ -476,7 +476,6 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     },
   )
 
-  /** {@link SessionStore.numberUnder}, in its own transaction. */
   const numberUnderTx = db.transaction((parent: string): number => bumpSequence(parent))
 
   const recordGiveTx = db.transaction(
@@ -594,7 +593,8 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     providerLimitsSeen,
     readAheadProviderWalls,
     messagesWaitingIn(sessionId, unread, maximumRows) {
-      // Kept on main too: the queue's passes ask every holder each look, and few ledgers moved.
+      // Uncapped reads use the kept fold outside snapshots too: many callers ask repeatedly, few
+      // ledgers change.
       return maximumRows === undefined
         ? messagesWaitingKept(sessionId, unread?.in(sessionId) ?? (() => {}))
         : foldMessagesWaitingIn(sessionId, unread?.in(sessionId), maximumRows)
