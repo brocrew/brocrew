@@ -16,141 +16,40 @@ import { namedBy, type FilesOnScreen } from '../lib/files-kept'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import FileRows from './FileRows.vue'
 
-/**
- * 🔴 **What came back from work this conversation gave out, drawn as a record and not as your
- * message** (406, HO-019 §2).
- *
- * ## ⛔ The two things wrong with this row before it existed
- *
- * ⚠️ **It was the person's own bubble.** `reply_to_parent` and the undriven-work notice both reach
- * a parent through `queueMessage`, which publishes a plain `user_turn` — so `UserMessage.vue` drew
- * a worker's answer under `<strong>You</strong>` with the user avatar beside it. ⛔ `214` removed
- * 12,646 messages that rendered injected material as *"You"*, and `278` built
- * `ContinuationEntry.vue` to stop the go-ahead being one more; these are two more, shipped after
- * both. ⚑ **Its own component, never `UserMessage.vue` with a badge** — `ContinuationEntry`'s own
- * ruling, quoted because it is the reason this file exists: *"a 'You' heading with a disclaimer
- * under it is that defect wearing a label."*
- *
- * ⚠️ **And the fact a decision hangs on was in the last paragraph of the prose.** HO-019 §2's
- * property is *"at a glance and WITHOUT READING"*; the mark below is the whole of it.
- *
- * ## 🔴 A pill may restate what the prose says. A second PROSE LINE may not.
- *
- * ⛔ **The photograph is what settled this, and two lines came out because of it.** A `.why`
- * paragraph under the body — `ContinuationEntry`'s, borrowed — was three identical grey sentences
- * on one screen, because reports arrive in runs where a go-ahead happens once; and a cause line
- * above the body printed *the app restarted while it was open* directly above
- * `undrivenWorkText`'s own first line saying the same words. ⚑ Both facts survive: the author is
- * in the meta row and the cause is in the pill. ⚠️ **46 assertions were green over both.**
- *
- * ## ⛔ Not `ContinuationEntry`, and the difference is the SUBJECT rather than the authorship
- *
- * ⚑ Both are `attribution: 'app_authored'` and both are BroBot's words. That entry says *you
- * pressed a button and I sent this for you*; this one says *work you gave out came back*. ⚠️
- * Drawing them as one would put a worker's answer under `sent for you` and the go-ahead's own
- * authorship line, which is false of every report — one word answering two questions (`395`).
- *
- * ## 🔴 The mark is NOT the attention treatment, and that is a ruling rather than a choice
- *
- * ⛔ **The status grammar: only a question and a permission may summon attention, and amber means
- * frozen, waiting for a human.** A finished task that raised a decision is neither — the work is
- * done and nothing is blocked on an answer. ⚑ So the mark is achromatic: it takes
- * `--line-strong` and `--text-soft`, spends none of the `--waiting` ramp, adds no row to `401`/`403`'s queue, adds
- * nothing to any count, and enters no live region. ⚠️ **It is also not a dashed grey mark** — solid
- * border, and `--text-soft` rather than `--faint`, because this is the realest thing on the row.
- *
- * ⚑ **The COLOUR on the row is the outcome's, through {@link StateBadge}**, which is the one place
- * a task outcome's colour is decided, so the difference this component adds is a second mark rather
- * than a different green.
- */
+/** Its own component, not UserMessage, so a worker's report is never drawn as "You". */
 const props = defineProps<{
   item: WorkReportItem & Pick<TranscriptItem, 'at' | 'ordinal'>
-  /**
-   * 🔴 **The conversations THIS WINDOW is running** (506) — `store.open`'s ids, the set
-   * `persons-queue.ts` is handed too.
-   *
-   * ⛔ **Absent is a real state and not a default worth guessing**: `ReadingPane` and
-   * `ChildWorkViewer` render this entry with no runtime behind them, so they pass nothing and the
-   * row offers no press — `TranscriptView`'s `canOpenStore` default, one prop over. See
-   * `where-the-work-is.ts`, which folds both absences into one `null`.
-   */
+  /** Conversations this window is running. Absent or null: no press to open the conversation. */
   held?: ReadonlySet<string> | null
-  /**
-   * 🔴 **Whether this surface can ask for a kept file's bytes** (510) — `TranscriptView`'s
-   * `canOpenDocument`, which is `canOpenStore`'s idiom and its ruling.
-   *
-   * ⛔ **Default absent, and the default is the ruling.** `ReadingPane` and `ChildWorkViewer`
-   * render the same row with no reader behind them; a press there would do nothing when pressed,
-   * which `106` forbids. ⚠️ Separate from {@link held} rather than folded into it: that one
-   * answers *what conversations is this window running*, and a file read needs no session at
-   * all — collapsing the two would be `506 M5`'s hazard with a third question in it.
-   */
+  /** Whether this surface can fetch a kept file. Absent means no, so no file press. */
   canOpenDocument?: boolean
-  /** ⚑ **658** — the roster, so a reply's sender is the name a person gave it. */
+  /** The roster, so a reply's sender shows the name a person gave it. */
   identities?: readonly AgentIdentity[] | null
-  /** ⚑ **658/667** — the recipient, or `null` for *this conversation*. See `RelayedEntry`'s `ownAgent`. */
+  /** The recipient's name, or null for THIS_CONVERSATION. */
   ownAgent: string | null
-  /**
-   * ⚑ **UI-002 · the files this conversation's tree has read** — a file the reply handed back that
-   * it names is drawn as a row under the words. ⛔ Absent or `null`: every file keeps its press.
-   */
+  /** Files this conversation's tree has read; a handed-back file found here is drawn as a row. */
   kept?: FilesOnScreen | null
 }>()
 
 const emit = defineEmits<{
-  /**
-   * ⛔ **Emitted, never performed**: a surface that performed either itself would be a second route
-   * into the routing `095` spent a dispatch collecting into one place. ⚑ The claim-if-needed and the navigation both live in
-   * `RuntimeScreen`, where `goToQuestion` already does exactly this for the person's queue.
-   */
+  /** Emitted, not performed: the containing screen does the opening. */
   openConversation: [sessionId: string]
-  /**
-   * ⛔ **510 · emitted, never performed**, for its neighbour's reason exactly. ⚑ The fetch and the
-   * panel both live in `ConversationPane`, where `openWorkflowOutput` already does this shape:
-   * this row holds no bridge, and a surface that read the bytes itself would be a second route
-   * into a door `095` spent a dispatch collecting into one place.
-   */
   openDocument: [resourceId: string]
 }>()
 
 const reading = computed(() => workReading(props.item.report))
 
-/**
- * 🔴 **658 · a REPLY is from outside; a STALL notice is not** — see `lib/from-outside.ts`.
- *
- * ⚑ A child's answer carries its relayer since `658` kept it in the fold, so it is shifted and headed
- * *"Ada to BroBot"*. ⚠️ A stall notice is the app's own words about a child that stopped — no relayer
- * on the event at all — so it is a piece in a card, in the conversation's column, not shifted.
- */
 const outside = computed(() => fromOutside(props.item))
 const carded = computed(() => inACard(props.item))
 const sender = computed(() => relayedSender(outside.value?.sender, props.identities ?? null))
 
-/**
- * ⚑ **Where the work is, and what a press on it would do** (506) — see `where-the-work-is.ts`.
- *
- * ⚠️ **`?? null` because the prop is OPTIONAL and `undefined` is the same answer as `null` here**:
- * this surface has no way to ask what the window holds. The lib takes one null so the two absences
- * cannot be told apart by accident at a call site.
- */
 const where = computed(() => workIsWith(props.item.report, props.held ?? null))
 
-/**
- * ⚑ **The files this row names, and whether there is anywhere to open them** (510; resources since
- * D-016) — see `the-document-a-report-names.ts`.
- *
- * ⚠️ **`?? false` because the prop is OPTIONAL and absent means the same as `false` here**: a
- * surface that did not say it has a reader does not have one. ⛔ The lib takes one boolean so the
- * two spellings cannot be told apart by accident at a call site.
- */
 const resources = computed(() =>
   theResourcesAReportNames(props.item.report, props.canOpenDocument ?? false),
 )
 
-/**
- * 🔴 **UI-002 · the files handed back, as rows** (`07` §2 item 1) — each one the tree has read,
- * under the words; ⛔ one it has not read yet keeps its press in the meta row, never a guessed row.
- */
+/** Asked with true so a read file still draws as a row where this surface cannot open it. */
 const handedBack = computed(() =>
   namedBy(theResourcesAReportNames(props.item.report, true), props.kept ?? null),
 )
@@ -158,11 +57,6 @@ const presses = computed(() =>
   resources.value.filter((resource) => handedBack.value.unread.includes(resource)),
 )
 
-/**
- * The card's one-line head, closed by default like a message card. A reply is headed by who wrote
- * to whom; the app's own report is headed by the piece and the mark. Either opens by itself when a
- * person has to act on it.
- */
 const exchange = computed(() => {
   // The head already names the piece, so a report's own leading "<label> · " is not said twice on
   // the line; the opened body keeps it.

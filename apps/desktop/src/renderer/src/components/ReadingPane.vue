@@ -30,108 +30,32 @@ import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
 import ChildWorkViewer from './ChildWorkViewer.vue'
 
 /**
- * A conversation being READ (047) — one we recorded, or one the sweep rescued out of a provider
- * home, folded through the same `applyEvent` a live session uses and rendered by the same components.
- *
- * ## Why this is a container and not a mode on ConversationPane
- *
- * ConversationPane takes a `SessionRecord`, and a recording has none: no `meta`, no handle, no
- * `sessionId` to send into. Threading a `readOnly` flag through it would have meant every control
- * inside growing a reason to be absent — and the failure mode of that shape is a control that
- * forgets, which here means a button that talks to a session that does not exist. Nothing in this
- * component can send anything, because there is nothing here to send with.
- *
- * ## How it is read-only
- *
- * Four ways, and they are independent so no single mistake removes all of them:
- *
- *  1. **No composer.** PromptComposer is not imported. There is no field to type in.
- *  2. **No approval controls.** TranscriptView is given no `@decide` or `@respond` listener, and the
- *     transcript is passed through {@link markReadOnly} first, so a request left unanswered when the
- *     session died renders as settled with a reason rather than as live buttons.
- *  3. **No resume.** Deliberately absent rather than disabled. 036 mapped what resuming an imported
- *     session would need and it is still out of scope; a Resume button that failed would read as
- *     data loss for a conversation whose bytes we are in fact holding.
- *  4. **It says so**, on its face, with the reason from the host rather than one composed here.
+ * A recorded conversation: TranscriptView gets no @decide/@respond listener, and markReadOnly
+ * settles any request left pending.
  */
 const props = defineProps<{
   entry: LibraryEntry
   /**
-   * 🔴 **667 · the identity roster, so a card in a recording names the OTHER agent as a person
-   * named it** — *"Ada"* rather than the slug `ada`. ⚠️ `null`/absent draws the slug.
-   *
-   * ⚑ **678 · and THIS side too** — `671` put {@link LibraryEntry.profileId} on the entry (`667`'s
-   * gap, closed), so a recording of ours names its own agent the way a live pane does
-   * ({@link ownAgent}). ⚠️ **This said *"a LibraryEntry carries no `profileId`"***, which was true
-   * until `671`. ⛔ **Still never borrowed from the rail's list** (`readRecorded`'s rule): the id is
-   * the recording's own read, and only the roster that turns it into a name is shared.
+   * Turns profile ids (other agents on cards, this recording's own profileId) into display names.
+   * Without it agentName falls back to the profile label.
    */
   identities?: readonly AgentIdentity[] | null
-  /**
-   * The loaded slice of the ledger, in order (054). Empty is a state this renders, not an error —
-   * and so is a slice with `hasOlder`, which is the ordinary case for a long recording.
-   *
-   * The SAME {@link WindowState} a live conversation uses, deliberately: a recording and a live
-   * session page back through the same ledger, and a second window type here would be a second set
-   * of rules about what a page is, free to drift from the one that gets exercised more.
-   */
   history: WindowState
 
-  /**
-   * Fetch and prepend the page before the one on screen (054). Absent for a caller that has no
-   * paging behind it — a render test, or a conversation held entirely in one page.
-   */
   onLoadOlder?: () => Promise<void>
-  /**
-   * Read a workflow run's output file (108). Same shape and same reason as `onLoadOlder`: a fetch
-   * this pane shows the result of and does not own the bridge for.
-   *
-   * ⚠️ **A recording's workflow output is readable, and that is not an accident of wiring.** The
-   * path lives in the ledger this app persisted, so the read is the same query for a live session
-   * and a recording — which is what makes "Open output →" mean the same thing on both. Left absent
-   * and the footer's button is a dead control, which is what the first version of this shipped
-   * (108 review).
-   */
   onReadWorkflowOutput?: (taskId: string) => Promise<WorkflowOutputResult>
   /**
-   * 🔴 **Read the resource a work report names** (510; a resource since D-016). Same shape and same
-   * reason as the line above, and the argument for wiring it HERE is stronger than that one's: the
-   * read takes no session at all — a resource id is a primary key in main's own table — so a
-   * recording answers it identically to a live conversation.
-   *
-   * ⛔ **Left absent, the row draws no press**, which is `118` rather than the dead control `108`'s
-   * review found. ⚑ But the answer exists, so the honest wiring is the one that offers it.
+   * Takes a resource id rather than a session, so a recording can open the resources its reports
+   * name.
    */
   onReadResource?: ResourceReader
-  /**
-   * 🔴 **D-032 · the doors that draw a kept picture or PDF, and show a kept file in Finder** — fetches,
-   * for {@link onReadResource}'s reason. ⛔ Absent, the file is told about and no button is drawn.
-   */
   onDrawResource?: ResourceDrawer
   onRevealResource?: ResourceRevealer
-  /**
-   * Read what one sub-agent did (112). Same shape and same reason as the line above — and the same
-   * argument for it being wired here at all: the child's file is found from the session's own
-   * provider home and the run this app's ledger recorded, both of which a recording still has.
-   */
   onReadChildWork?: (what: ChildWorkInput) => Promise<ChildWorkResult>
-  /**
-   * Ask about, and speak to, a child of the session being READ (296).
-   *
-   * ⚠️ **Wired here as well, and the answer it usually gives is a refusal — which is the point.** A
-   * recording has no app-server behind it, so `readChildState` returns `not-live` and the viewer
-   * prints a sentence saying which conversation to reopen. Leaving the props off instead would have
-   * produced a viewer with no composer and no explanation, which is the dead-control shape 108's
-   * review found on this exact pane.
-   */
   onReadChildState?: (agentId: string) => Promise<ChildStateResult>
   onSendToChild?: (agentId: string, text: string) => Promise<ChildSendResult>
 }>()
 
-/**
- * The workflow output being read (108) — the same overlay the live pane opens, so there is one
- * answer to "what does Open output do" whichever surface you are on.
- */
 const readingOutput = ref<{ workflow: string; result: WorkflowOutputResult } | null>(null)
 
 async function openWorkflowOutput(taskId: string, workflow: string): Promise<void> {
@@ -140,30 +64,14 @@ async function openWorkflowOutput(taskId: string, workflow: string): Promise<voi
   readingOutput.value = { workflow, result: await read(taskId) }
 }
 
-/**
- * ⚑ **510 · the resource a work report names, in a recording** — the same panel the live pane
- * opens, so there is one answer to *what does opening a kept file do* whichever surface you are
- * on. ⛔ **640 · and it is now literally the same component**,
- * {@link CanonicalDocumentOverlay}, rather than the same panel mounted a second time.
- *
- * ⚠️ **No `scope` here, unlike `ConversationPane`'s mount**: this pane draws exactly one recording
- * for its whole life and is keyed by the entry, so there is no second conversation for a panel to
- * float over.
- */
 const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
 
-/**
- * ⚑ **640 · may this surface open a document — ASKED, not decided here.**
- * {@link aSurfaceMayOpenADocument} holds the rule for the whole app; before the fold each of the
- * three surfaces spelled it out for itself, and the room spelled it four times in one element.
- */
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
 async function openResource(resourceId: string): Promise<void> {
   await documentOverlay.value?.open(resourceId)
 }
 
-/** What a sub-agent did (112) — the same overlay the live pane opens, for the same reason. */
 const readingChild = ref<{ label: string; agentId: string | null; result: ChildWorkResult } | null>(
   null,
 )
@@ -178,15 +86,6 @@ async function openChildWork(what: ChildWorkInput, label: string): Promise<void>
   }
 }
 
-/**
- * Re-read the open child's record (296) — the follow, on a RECORDING.
- *
- * ⚑ **It follows here too, and that is a deliberate answer rather than a copy.** A recording's
- * conversation is over; a CHILD of it may not be, because this pane also opens the library entry of
- * a session that is still running elsewhere, and because a file on disk is the only thing either
- * pane ever read. ⛔ What this pane cannot do is SPEAK — `readChildState` answers `not-live` without
- * a session behind it, and the viewer prints that sentence rather than a dark box.
- */
 async function refreshChildWork(): Promise<void> {
   const read = props.onReadChildWork
   const open = readingChild.value
@@ -201,34 +100,12 @@ const emit = defineEmits<{
   back: []
 }>()
 
-/**
- * The fold, run fresh whenever the history changes.
- *
- * A computed rather than a ref mutated on mount: reading a different conversation hands this
- * component a different `history`, and a state carried across that would show one transcript's
- * items under another's heading.
- */
-/**
- * 🔴 **678 · the agent this conversation ran as, named** (`671` G4a) — `null` where the entry names
- * nobody: a conversation found in the person's own provider home, or one restored from another
- * machine, which this app did not run as anybody (`LibraryEntry.profileId`'s own note).
- *
- * ⚑ **The live pane's derivation exactly** — {@link agentName} over the id and the roster, which
- * folds the directory spelling since `671` — so one agent is not named two ways by how its
- * conversation was opened. ⛔ `null` is drawn as *this conversation* on a card and as the provider
- * on a row, never as a name this pane made up.
- */
+/** Null when the entry has no profileId: this app did not run it as a profile. */
 const ownAgent = computed((): string | null =>
   props.entry.profileId === undefined
     ? null
     : agentName(props.entry.profileId, props.identities ?? null),
 )
-/**
- * ⚑ **678 · the heading over the agent's own replies** — `ConversationPane.who`'s shape: the name
- * where there is one, so a card and a reply cannot name one agent two ways. ⚠️ **The provider where
- * there is none** — a recording this app did not run as anybody has no identity to read, and the
- * provider is what this pane headed it with before (`two-rows-that-say-the-wrong-thing` §3).
- */
 const who = computed(() => ownAgent.value ?? props.entry.provider)
 
 const transcript = computed(() => {
@@ -237,50 +114,20 @@ const transcript = computed(() => {
   return state
 })
 
-/**
- * Fetch the page before the one on screen (054).
- *
- * Passed straight through from the screen, which owns `history` for the same reason it owns which
- * entry is being read: a pane that fetched into its own copy would let the two disagree about which
- * conversation is on screen.
- *
- * A PROP rather than an emit, deliberately. The natural-looking alternative — emit an event with a
- * `done` callback — resolves only if the parent remembers to call it, which is a latch: forget once
- * and the button says "Loading earlier messages…" for the rest of the session. That is the exact
- * defect 053's review found in the memory watchdog's in-flight guard, and it is not worth building
- * a second one.
- *
- * `undefined` when there is nothing older, so the control is absent rather than present and inert —
- * the rule 047 built this whole surface around.
- */
 const loadOlder = computed(() => (props.history.hasOlder ? props.onLoadOlder : undefined))
 
-/**
- * What a card that can no longer be answered says. One sentence, and it names why.
- *
- * 154 §2b · one noun. *"the session that asked"* was this repo's word for the thing the rest of
- * this pane calls a conversation, in the one sentence a reader meets on a card they cannot answer.
- */
 const READ_ONLY_NOTE = "Recording only. This question can't be answered here."
 
 const title = computed(() => props.entry.title || basenameOf(props.entry.cwd) || props.entry.cwd)
 
-/**
- * Why this cannot be carried on. The host's words, not ours — the store composes the reason a row
- * cannot be reopened, and re-phrasing it here would let two parts of the app explain the same row
- * differently.
- */
+/** The store gives its own reason; rephrasing it here would explain the same row two ways. */
 const why = computed(() => props.entry.unresumableReason)
 
-/** The note after "Read-only.": the host's reason as its own sentence, or the plain fallback. */
 const readOnlyNote = computed(() =>
   why.value ? why.value.charAt(0).toUpperCase() + why.value.slice(1) : 'Recorded conversation',
 )
 
-/**
- * Whether our reading of this recording is behind the bytes we hold (065, 061 finding 6), in the
- * words the library uses for the same fact. Null — and nothing rendered — when it is not.
- */
+/** Null unless the derived transcript is stale, rebuilding or failed; nothing renders then. */
 const behind = computed(() => describeDerived(props.entry.derived))
 
 const when = computed(() => fullTime(props.entry.updatedAt))

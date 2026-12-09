@@ -21,27 +21,14 @@ import MarkdownWords from './MarkdownWords.vue'
 import RunInput from './RunInput.vue'
 
 /**
- * One thing the agent did: a foldable row, with its output underneath when it lands.
- *
- * ⚑ **The one drawing of a tool call.** A call on its own is this row; a settled call inside a
- * `ToolRun` is this row opened in the run's panel; the whole-answer panel is this row opened with
- * the answer in its `answer` slot. See `tool-runs.ts` for which calls stand alone.
- *
- * ⚠️ **658 · and not a call of this app's two messaging tools** — `reply_to_parent` and
- * `message_agent` draw as `OutgoingEntry`'s card, routed before this one in `TranscriptView`.
+ * One tool call as a foldable row, also drawn opened in a ToolRun's panel and in answer views.
+ * Calls that draw as a card go to OutgoingEntry before this one.
  */
 const props = withDefaults(
   defineProps<{
     paths?: PathsHere | null
     item: ToolItem & Pick<TranscriptItem, 'at'>
-    /**
-     * ⛔ **What this command has printed, while it runs** (300) — supplied by whoever is FOLLOWING
-     * it, and `null` for every reason there could be one. See `command-tail.ts`.
-     *
-     * ⚠️ **A prop rather than a read of its own.** This component is rendered once per tool row in a
-     * virtualized list; a card that fetched for itself would be N pollers whose lifetimes are the
-     * scroller's, and `255` is the dispatch about what that costs. The pane owns the one timer.
-     */
+    /** Supplied by the pane, which runs one follow timer for all followed rows. */
     tail?: CommandTail | null
     /**
      * Whether this session's handle can be asked at all — `SessionLiveness.canReadCommandOutput`.
@@ -49,42 +36,22 @@ const props = withDefaults(
      */
     canWatch?: boolean
     /**
-     * This provider's `commandOutput` standing, so the card can say WHY there will never be a tail
-     * in the provider's own words rather than in a copy of them (039).
+     * The provider's commandOutput standing. When output cannot be read, an absent standing's
+     * reason is shown instead of the generic sentence.
      */
     outputCapability?: CapabilityStatus | null
-    /**
-     * This provider's `backgroundCommandOutput` standing — read instead of {@link outputCapability}
-     * once the command is background work, because the two halves have different answers on Claude
-     * (provider follow-ups 1).
-     */
+    /** Read instead of outputCapability once the call detached. */
     backgroundOutputCapability?: CapabilityStatus | null
-    /**
-     * ⛔ **Whether one command can be stopped without stopping the turn** —
-     * `SessionLiveness.canStopBackgroundWork`, the SAME gate the registry's own button reads.
-     *
-     * ⚠️ **One predicate, two surfaces, and that is 094's rule rather than a convenience.** Three
-     * stop affordances gated on `busy` one at a time is what 094 was written about; a card whose
-     * Stop survived a teardown the bar's Stop had already withdrawn would be the same shape.
-     */
+    /** The pane's canStopBackgroundWork, the same gate the background-work card's Stop reads. */
     canStop?: boolean
     /**
-     * A stop this card asked for is still in flight — the pane owns the latch, as the bar does,
-     * and keys it by this row's CALL id rather than by the provider's recyclable one.
+     * A stop this card asked for is in flight. The latch is keyed by call id because Codex recycles
+     * processId.
      */
     stopping?: boolean
     /**
-     * ⛔ **Whether this conversation can be asked what its tools answered** (462) —
-     * `SessionLiveness.canReadToolAnswer`.
-     *
-     * ⚠️ **A boolean rather than the answer itself, and that is `255` again.** This component is
-     * rendered once per tool row in a virtualized list; a row that fetched its own answer on mount
-     * would be N reads of a hold nobody has asked to see. The answer is read once, by the pane,
-     * when a person presses the button — see the `openAnswer` emit.
-     *
-     * ⚑ **`false` draws the gap rather than nothing**, which is `462` §2.2's instruction: a replayed
-     * conversation holds no answers at all, and a row that simply omitted the door would let a
-     * person believe the 200-character receipt was the whole of it.
+     * A flag, not the answer: nothing is read until the button is pressed.
+     * False shows the gap so the short receipt is not taken for the whole answer.
      */
     canReadAnswer?: boolean
     /**
@@ -94,7 +61,6 @@ const props = withDefaults(
     canOpenChild?: boolean
     /** Whether a workflow's output file has somewhere to open. Off, only its name is shown. */
     canOpenOutput?: boolean
-    /** Starts open: a run's selected call and the whole-answer panel draw the call this way. */
     opened?: boolean
   }>(),
   {
@@ -112,84 +78,33 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  /** A workflow's output file (108). Raised, never handled here — an overlay is the pane's state. */
+  /** A workflow's output file. The overlay that shows it belongs to the pane. */
   openOutput: [taskId: string, workflow: string]
-  /** What one sub-agent did (112). Raised for the same reason, and carries no path. */
+  /** A sub-agent's transcript, or a workflow's journal or script, named by id rather than path. */
   openChild: [what: ChildWorkInput, label: string]
-  /**
-   * ⛔ **This card wants to be followed, or has stopped wanting to** (300).
-   *
-   * ⚑ **Raised rather than polled here, for `openOutput`'s reason and one of its own**: a follow is
-   * a timer, and a timer belongs to the surface that outlives the row. It carries the CALL id
-   * because that is the handle the provider streams against — measured equal to its own `itemId`.
-   */
+  /** Raised for the pane's single follow timer, keyed by call id. */
   watch: [callId: string, on: boolean]
   /**
-   * Stop this command without stopping the whole turn.
-   *
-   * ⚠️ **BOTH ids, and the pair is the fix rather than convenience.** The provider's key is what a
-   * stop is SENT with; the call id is what the in-flight latch is KEYED by. They are different
-   * strings and only one of them is unique: Codex's `processId` is a counter it recycles, so a latch
-   * keyed on it cannot tell the command we asked about from the next one born wearing its number —
-   * which is `BackgroundBar`'s own note about a row that leaves and comes back, and the defect the
-   * first draft of this shipped. Handled by the pane, which owns the request and the latch.
+   * Both ids: the stop is sent with the provider's key, but the in-flight latch is keyed by call id
+   * because Codex recycles processId.
    */
   stop: [callId: string, key: string]
-  /**
-   * ⛔ **Show the whole of what this tool answered** (462).
-   *
-   * ⚑ **Raised rather than opened here, and the reason is already written above `openOutput`**: an
-   * overlay is the pane's state. ⚠️ It carries the CALL id, which is the key the adapter holds the
-   * answer under — the provider's own id for the row, never one this app derived — and the NAME,
-   * because the panel's heading is about this call and the pane has no row to read it off.
-   */
+  /** Handled by the pane, keyed by call id. `name` labels the panel. */
   openAnswer: [callId: string, name: string]
 }>()
 
 /** Folded by default — a turn can run a dozen of these, and the output is for when you ask. */
 const folded = ref(!props.opened)
 
-/**
- * ⛔ **What became of this call's DETACHED work, or null for the ordinary call** (248).
- *
- * Presence is the whole flag and it comes from `tool_result.backgrounded` alone — never from the
- * receipt's wording, and never from having a `backgroundId`, which Codex puts on every PTY-backed
- * command it runs. See `transcript.ts`'s `detachment()`.
- */
 const background = computed(() =>
   props.item.background ? backgroundState(props.item.background) : null,
 )
 
-/**
- * ⚠️ **`running` is a claim about NOW, so it may not be read off the absence of a result** (074,
- * from 069 §2.3).
- *
- * That absence has two causes and they are opposite facts: the call is in flight, or the thing that
- * was running it is gone and nothing will ever answer. This used to say `running` for both, so a
- * transcript replayed after the app was quit mid-`Bash` sat there with the accent dot lit,
- * indefinitely, about a dead process — the same false statement `markReopened` and `markReadOnly`
- * were written to correct everywhere else on the screen.
- *
- * The real result still wins wherever there is one: `unfinished` is only ever consulted after
- * `result` has been found missing, so a late `tool_result` renders as the result it is.
- *
- * ⛔ **And since 248 a DETACHMENT outranks the receipt, because the receipt answers the wrong
- * question.** `result.ok` says *"did the provider succeed at what it was asked"* — for a backgrounded
- * command it succeeded at LEAVING, which is true and is why `247` kept `ok` as it was. What the dot
- * says is whether this row is finished, and until the work ends the honest answer is no. `245`
- * measured 24.5 seconds of green on exactly this row.
- *
- * ⚑ **587 · the derivation itself moved to `tool-outcome.ts` and this READS it.** ⛔ **It was copied
- * nowhere**: a collapsed run has to say whether anything in it did not plainly succeed, and the one
- * place a second spelling would have been invisible is the line nobody expanded. `064`/`099`.
- */
 const status = computed(() => toolOutcome(props.item))
 
-/** The glance and the whole sentence, from the ONE vocabulary both surfaces read (222 §4). */
 const backgroundWord = computed(() =>
   background.value === null ? null : BACKGROUND_WORD[background.value],
 )
-/** The outcome's word on the row, for a settled call that did not plainly succeed. */
 const amiss = computed(() => {
   if (props.item.result === null || !didNotPlainlySucceed(props.item)) return null
   const word = TOOL_OUTCOME_WORD[status.value]
@@ -200,31 +115,8 @@ const backgroundNote = computed(() =>
   background.value === null ? undefined : BACKGROUND_SENTENCE[background.value],
 )
 
-/**
- * How long it took, measured between the two envelopes — the call's time and the result's. Absent
- * whenever either is missing (a result with no call, an item built without times), because the
- * alternative is a number that looks measured and is not.
- *
- * ⛔ **For detached work the far end is the ENDING, not the receipt** (248). The receipt is when the
- * command LEFT — `247` measured that at 6 102 ms for work that ran until 36 150 ms — so printing it
- * here would put "1.2 s" beside "still running", which is the same lie this row exists to stop, in
- * a smaller font. While the work is going there is no duration to state, and `endedAt` is absent, so
- * this is null by construction rather than by a branch.
- *
- * ⚑ **587 · moved to `tool-outcome.ts` with {@link status}, and for the same reason** — the run's
- * expanded panel states a duration too, and two of these would drift the day one of them was fixed.
- */
 const took = computed(() => toolTook(props.item, props.item.at))
 
-/**
- * ⛔ **Is this command going ON, right now** (300) — the one predicate both new affordances read.
- *
- * ⚠️ **`commandIsLive`, and NOT `status.value === 'running' || 'background'`, which is what the
- * first draft said.** The two agree on every input — `status` is derived from the same two fields —
- * and that is the problem: the pane has to ask the same question to retire an in-flight stop, and it
- * has no `status` to ask. Two derivations that match today are the shape `099` and `064` are about.
- * See `command-tail.ts`, where the one answer lives.
- */
 const live = computed(() => commandIsLive(props.item))
 
 const printed = computed(() => answerIsPrinted(props.item))
@@ -232,48 +124,17 @@ const printed = computed(() => answerIsPrinted(props.item))
 const printedFailure = ref<string | null>(null)
 
 /**
- * ⛔ **May this card offer to stop this command** (300) — and the gate is deliberately NOT just
- * "there is a key".
- *
- * ⚠️ **{@link live} is what keeps a recycled provider id unreachable.** Codex's `processId` is a
- * counter it reuses; a transcript row lives for ever. `stopOpenToolCalls` marks every open row
- * `unfinished` at each boundary that ends the thing running it, so a replayed conversation offers
- * nothing — and inside one live session, a number belonging to a process that is still alive cannot
- * yet have been handed to a second one. See `ToolItem.stopKey`.
+ * Gated on `live`, not just a key: Codex recycles processId, so a finished row's key may name
+ * another process.
  */
 const stoppable = computed(() => props.canStop && live.value && props.item.stopKey !== undefined)
 
-/**
- * ⛔ **This card is asking to be followed** — open, and about something still going.
- *
- * ⚑ **Folded counts as not asking**, which is what keeps the cost honest: a turn that ran a dozen
- * commands has a dozen rows and none of them is watched until somebody opens one. `275` §1's
- * *"an unnecessary request to a provider is a new failure mode"* is the rule, and this read is
- * cheaper than that — a buffer, not a wire — which is exactly why it must still not be made blindly.
- */
+/** Only an open row asks to be followed, so folded rows cost no reads. */
 const watching = computed(() => !folded.value && live.value)
 
 /**
- * 🔴 **What this card last TOLD the pane — not what it would say if asked now** (587, from the
- * adversarial pass over that dispatch's own diff).
- *
- * ## ⛔ The leak this closes, and `587` opened it
- *
- * ⚠️ **Before `587` a settled call kept its card**, so `watching` went `true → false` while the row
- * was still mounted and the watcher below raised the withdrawal. ⛔ **Since `587` the row is
- * REMOVED at the moment it settles** — it joins the quiet run beside it (`tool-runs.ts`) and this
- * instance unmounts in the same flush, which disposes the queued watcher job before it can run.
- *
- * 🔴 **And `onBeforeUnmount` then asked the wrong question.** It read `watching.value`, which
- * recomputes from `live` — already `false` by then — so an open, followed command withdrew nothing
- * on its way out. ⚠️ **The pane keeps the call id in `following` for ever and goes on issuing one
- * `readCommandOutput` per second for the rest of the conversation**, because `stopFollowing` only
- * fires when that set empties.
- *
- * ⚑ **A plain local, not a computed**, and that is the fix: the pane's bookkeeping is a record of
- * what was SENT, and only a record of what was sent can undo it. ⛔ It also subsumes the guard this
- * replaced — on the immediate run `on` and `told` are both `false`, so a folded card still raises
- * no withdrawal for a follow nobody asked for.
+ * What this card last raised, not what `watching` says now. A settling call can unmount before the
+ * watcher runs with `watching` already false, so unmount must undo what was sent.
  */
 let told = false
 watch(
@@ -286,34 +147,17 @@ watch(
   { immediate: true },
 )
 
-/**
- * ⛔ **A row scrolled out of the virtualizer withdraws its own follow** (300).
- *
- * ⚠️ **`onBeforeUnmount`, and `onUnmounted` would have been a silent leak.** Vue drops emissions
- * from an instance that is already unmounted — `292` paid for that lesson on a different component —
- * so a withdrawal raised there reaches nobody and the pane goes on reading a buffer for a card that
- * is gone. `255` virtualizes this list, so a long conversation unmounts rows constantly; this is the
- * ordinary path rather than a corner.
- *
- * ⚑ **`587` added a SECOND unmount path and it is the commoner one**: a call that settles stops
- * being a card at all. See {@link told} for why this reads a record rather than the live predicate.
- */
+/** onBeforeUnmount, not onUnmounted: Vue drops emits from an unmounted instance. Reads `told`. */
 onBeforeUnmount(() => {
   if (told) emit('watch', props.item.callId, false)
 })
 
-/**
- * ⚠️ **A function rather than `emit('stop', item.stopKey as string)` in the template**, found by the
- * adversarial pass. That cast asserts what {@link stoppable} already guarantees — which makes it
- * true and unchecked, and the compiler stops being the thing that keeps it true if the guard ever
- * changes. The narrowing here is real.
- */
+/** A function so the key is narrowed here rather than cast in the template. */
 function stopThis(): void {
   const key = props.item.stopKey
   if (key !== undefined) emit('stop', props.item.callId, key)
 }
 
-/** What the card says instead of a tail — see `command-tail.ts` for the four different silences. */
 const absence = computed(() =>
   tailAbsence(
     props.tail,
@@ -329,7 +173,6 @@ const droppedNote = computed(() =>
   props.tail && props.tail.dropped > 0 ? tailDroppedNote(props.tail.dropped) : null,
 )
 
-/** The live output keeps its newest line in view, as the transcript does, until the reader scrolls up. */
 const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?.text)
 </script>
 

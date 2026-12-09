@@ -19,86 +19,42 @@ import type { TranscriptState } from '../lib/transcript'
 import { isVisibleIn } from '../lib/transcript-mode'
 
 /**
- * **The context meter** — the Context popup's body (087, designed in 086).
- *
- * The card's context figure opens this complete reading in `ContextDialog`.
- *
- * A live gauge: how much of the model's context window this conversation is using, what the provider
- * actually said, every compaction so far, and — since `718` (`R60`) — a control that compacts it
- * after a confirm, or says why it cannot now. The
- * durable half of the feature is elsewhere — one boundary row per compaction, in the transcript,
- * where history is read (`CompactionEntry.vue`). They cross-reference: the rows here jump to the
- * boundaries, and the tally here IS the number of boundaries, because both read the same items.
- *
- * ⚠️ **Amber appears nowhere in this component, and that is the point rather than a detail.**
- * 063/080 built five attention traces so a waiting question can never hide; a full context window is
- * not a question, and if pressure lit the same channel the one signal that must never be ignored
- * would become the signal that is always on. Pressure is read as *how full the bar is*, plus a
- * `--danger` redline — a fuel-gauge reading, unmistakably not the amber summons. `context-tab.dom`
- * and `session-context.test.ts` assert that `--waiting` is absent and that no trace is raised.
+ * The Context popup's body: the meter, what the provider reported, the compactions, and the
+ * compact control. No amber: that is the waiting-on-you signal, so pressure is fill plus --danger.
  */
 const props = defineProps<{
-  /** The CONTROL projection (064) — the live meter, never the fold the reader is scrolled to. */
+  /**
+   * The control projection: the live meter and the full compaction count, not the fold on screen.
+   */
   state: TranscriptState
   /** The fold on screen, when it differs. Reachability of the jump targets only. */
   shown?: TranscriptState
 
-  /** The provider's display name, for the source line. */
   provider: string
-  /**
-   * `requestCompaction` (039), or null when the capabilities read has not arrived or failed.
-   *
-   * ⚠️ **It is one of the two things the control needs, and never the only one** — see
-   * `compaction-offer.ts`: `available` says the provider CAN be asked; {@link conversation} says
-   * whether THIS conversation can be sent to now.
-   */
+  /** The provider's requestCompaction capability; the offer also needs `conversation`. */
   capability: CapabilityStatus | null
-  /**
-   * 🔴 **718 · `R60` — the conversation's own send facts**, as its pane reads them for the composer
-   * ({@link CompactionFacts}). ⚠️ Optional, and absent means *no conversation behind this view*: a
-   * drawer mounted alone offers nothing, and says so.
-   */
+  /** The conversation's send facts; without them nothing is offered and the line says so. */
   conversation?: CompactionFacts | null
 }>()
 
 const emit = defineEmits<{
   navigate: [itemId: string]
-  /**
-   * 🔴 **718 · `R60` — the person answered the confirm: send their `/compact`**, now or after the
-   * running turn (`CompactionOffer.intent`). ⚑ The press is a MESSAGE (`713` §3), so it goes up to
-   * the screen's send door and nowhere else.
-   */
+  /** `queue` means after the running turn, as compactionOffer chose. */
   compactNow: [intent: 'now' | 'queue']
 }>()
 
 const reading = computed(() => props.state.meter.reading)
 
-/** The gauge's shape. Three, and `unknown` is one of them rather than the absence of the others. */
 const shape = computed(() => reading.value.kind)
 const limit = computed(() => isRedline(reading.value))
-/**
- * The fill width — **`null` for a `tokens` reading, and that null is review finding 2.**
- *
- * `barFraction` returns 0 without a window, so this used to bind `width: 0.00%` inline on every
- * Claude session. An inline style beats a class rule, so it silently overrode
- * `.meter.m-tokens .gauge-fill { width: 100% }` and the magnitude bar was **invisible for half the
- * app** — the dashed unbounded edge floating with nothing before it. The CSS owns the tokens case;
- * this owns the proportional one, and they no longer fight.
- */
+/** Null unless proportional: an inline width would override the CSS's full-width tokens bar. */
 const fill = computed(() =>
   reading.value.kind === 'proportional'
     ? `${(barFraction(reading.value) * 100).toFixed(2)}%`
     : null,
 )
 
-/**
- * The big number.
- *
- * ⚠️ **An em-dash when there is no reading — never a zero.** A fresh conversation, a resumed one
- * that has not spoken and an imported read-only session all land here, and `0%` would be a
- * measurement we do not have, stated as one. This is 081's `unknown` vocabulary reused verbatim
- * rather than a second way of saying "we don't know".
- */
+/** An em-dash, not 0%, when there is no reading. */
 const figure = computed(() => {
   const value = reading.value
   if (value.kind === 'unknown') return '—'
@@ -106,10 +62,8 @@ const figure = computed(() => {
   return percentText(value) ?? '—'
 })
 
-/** The unit beside the figure. `%` only where a percentage is real. */
 const unit = computed(() => (shape.value === 'proportional' ? '%' : ''))
 
-/** The caption at the right of the head — the exact numbers, spelled out, or what is missing. */
 const caption = computed(() => {
   const value = reading.value
   if (value.kind === 'unknown') return null
@@ -117,32 +71,11 @@ const caption = computed(() => {
   return { top: `${groupTokens(value.used)} of`, strong: `${groupTokens(value.window)} tokens` }
 })
 
-/**
- * Every compaction this session, in order — the same objects the transcript rows are built from.
- *
- * ⚠️ **Read off `state` (the control projection), NOT `shown`** — and review findings 15/16 are
- * right that the two can differ. When the reader pages back (054), `shown` is a window over old
- * history and may hold fewer boundaries than the session has. The tally stays the session's true
- * count on purpose: "3 compactions this session" is the fact worth knowing, and a number that
- * shrank as you scrolled would be a worse answer. What the divergence must never do is offer a jump
- * that goes nowhere — and it does not: `reachable` is computed from `shown`, so a row whose boundary
- * is off screen is disabled and says "off screen" rather than doing nothing when pressed.
- *
- * The related half — `TranscriptView`'s fade counting from the newest boundary IN `shown`, so a
- * reader paged back past every boundary sees no fade at all — is a real gap and is NOT fixed here;
- * it is named in the response, because closing it means giving that component the control
- * projection it deliberately does not have.
- */
+/** From `state`, not `shown`, so the tally is the full count; `reachable` checks `shown`. */
 const history = computed(() => compactions(props.state))
 const latest = computed(() => history.value.at(-1) ?? null)
 const reclaim = computed(() => (latest.value ? reclaimed(latest.value) : null))
 
-/**
- * The one-line reading, and it is written from the SHAPE rather than from the provider.
- *
- * The `tokens` line is not an apology. Claude never reports a window at our pin, so this is the
- * ordinary Claude sentence, and it says what we know and what we refuse to guess.
- */
 const line = computed(() => {
   const value = reading.value
   if (value.kind === 'unknown')
@@ -168,15 +101,6 @@ const line = computed(() => {
   return { icon: '#i-check', text: 'Context has room.' }
 })
 
-/**
- * The source line — **what the provider said, labelled**, rather than a tidy shared axis.
- *
- * ⚠️ `reports` shows the provider's own signal name (`thread/tokenUsage/updated`, `message_start`)
- * rather than 086's proposed "streamed vs on-result". That distinction was a guess about a wire
- * nobody had measured, and the measurement says BOTH providers stream: Codex on a notification,
- * Claude on the message frames. The signal name is strictly more informative and cannot go stale
- * against the adapter, because the adapter is what stamps it.
- */
 const source = computed(() => {
   const meter = props.state.meter
   const rows: { k: string; v: string }[] = [{ k: 'provider', v: props.provider }]
@@ -189,13 +113,7 @@ const source = computed(() => {
   return rows
 })
 
-/**
- * Which history rows a click could actually reach — the idiom `SessionPanel.vue` established.
- *
- * A row whose boundary is not in the rendered fold has nowhere to scroll to, and a control that
- * silently does nothing when pressed is the thing this codebase keeps deleting. So it is disabled
- * and says why, rather than looking live.
- */
+/** A boundary not in the shown fold has nowhere to scroll to, so its row is disabled. */
 const reachable = computed(() => {
   const found = new Set<string>()
   for (const item of (props.shown ?? props.state).items) {

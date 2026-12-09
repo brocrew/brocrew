@@ -7,14 +7,7 @@ import toolAvatar from '../assets/agents/tool.png'
 import workingAvatar from '../assets/agents/working.png'
 import type { Doing } from '../lib/agent-state'
 
-/**
- * The six illustrations, resolved once for the whole app.
- *
- * ⚠️ **Module scope, not `<script setup>`.** Everything in a setup block runs on every mount, and
- * this component is mounted once per rail row, once per Open-tab row, once per sub-agent card and
- * — since `593` — once per Team card —
- * a fresh six-key object each time, wrapping the same six module constants. Found in review.
- */
+/** Module scope, so the map is built once rather than on every mount. */
 const AVATAR: Record<Exclude<Doing, 'unknown'>, string> = {
   idle: idleAvatar,
   working: workingAvatar,
@@ -50,164 +43,35 @@ import {
 } from '../lib/agent-state'
 
 import { clockTime } from '../../../shared/clock'
-// ⚑ **645 · a TYPE only**, exactly as `lib/agent-state.ts` takes it — a conversation's waits are
-// `TASK_STATES`' own `waiting-on-` family, less the one said on a piece only (D-016 · commit 6),
-// and this component names none of them a second time.
-// ⛔ `import type` and not a value import: a value out of `shared` costs the renderer a bundle it
-// does not need (`a-value-import-from-shared-costs-the-renderer-135kb`), and this one erases.
 
 /**
- * One live agent, drawn (081/082).
- *
- * Render three independent, optional facets on a white plate: `doing` controls the avatar, `being` its underline and `needing` its corner badge. Keeping them separate lets an error and a pending permission appear together.
- *
- * ⚠️ **A sibling of `StateBadge.vue`, not a replacement.** That one draws a DOCUMENT — lifecycle,
- * condition, outcome. This one draws an agent, and the two look nothing alike on purpose: a row
- * should never suggest a document is thinking.
- *
- * Every rule worth asserting is in `lib/agent-state.ts` rather than in this template, because the
- * renderer tests here are SSR and a template full of `v-if` is exactly what SSR cannot check
- * properly (067 is still unbuilt). What is left here is markup.
+ * One agent's state. Not StateBadge.vue, which draws a document.
+ * Its rules belong in lib/agent-state.ts, where tests reach them.
  */
 const props = defineProps<{
   /** Absent ⇒ `unknown`: a faceless mark, never one of the six. */
   doing?: Doing
-  /** Absent ⇒ no underline is painted (the slot stays, so nothing reflows). */
+  /** Absent: no underline is painted. */
   being?: Being
-  /** Absent ⇒ no corner badge. */
   needing?: Needing
   /**
-   * ⛔ **The fourth facet (250) — it reaches the accessible NAME and draws nothing.**
-   *
-   * ⚠️ **Declared because it was already being passed and was going nowhere.** Every caller spreads
-   * the whole facets object (`v-bind="row.facets"`), so the moment `sessionFacets` began returning
-   * `detached: true` this component started receiving it as a fallthrough attribute — landing on the
-   * root element as a stray `detached="true"` and never reaching {@link accessibleName}. The
-   * screen-reader sentence 250 added was a branch no call site could produce, which is `222` §4's
-   * rule (*do not add a word nothing can produce*) broken by the fix for it. Found by an adversarial
-   * pass over 250's own diff.
-   *
-   * ⛔ **It is deliberately absent from {@link priorityDotToken}.** A dot can say ONE thing, and the
-   * facets that outrank it there — an open card, a terminal ending, the provider's liveness — are
-   * present in every state that can also carry this: work reaches the level set only through a live
-   * session, which always has a `being`. A branch for it would be a branch nothing can reach, which
-   * is the same rule from the other side.
+   * Declared, like the facets below, so a caller's v-bind of a whole facets object
+   * reaches accessibleName instead of falling through as a root attribute.
    */
   detached?: boolean
-  /**
-   * 🔴 **The fifth facet (258) — and it is the SAME defect 250 had to fix here, one facet along.**
-   *
-   * `sessionFacets` began returning `scheduled: true`, every caller spreads the whole object, and
-   * without this declaration the value landed on the root element as a stray attribute and never
-   * reached {@link accessibleName} — so the screen-reader sentence 258 added was a branch no call
-   * site could produce. ⚑ Found by the sweep in `agent-state.render.test.ts`, which only reaches
-   * this state because a SURVIVING mutation row said its axis was missing.
-   *
-   * ⛔ Absent from {@link priorityDotToken} for the reason {@link detached} is.
-   */
   scheduled?: boolean
-  /**
-   * ⛔ **The sixth facet (636/645) — and it is 250's defect for the THIRD time, one facet along.**
-   *
-   * `636` added `waiting` to `AgentFacets`, taught {@link accessibleName} to say it, and did
-   * not declare it here. Every caller spreads the whole facets object, so the value landed on the
-   * root element as a stray `waiting="waiting-on-a-worker"` and never reached the sentence — which
-   * makes the clause `636` wrote **a branch no call site could produce**, `222` §4's rule broken by
-   * the fix for it exactly as {@link detached} records it being broken at `250` and
-   * {@link scheduled} at `258`.
-   *
-   * ⚠️ **It was worse than the two above, and the difference is the instruments.** `250` and `258`
-   * were each caught by a sweep; this one was caught by a person reading the file at `641`.
-   * ⛔ **Not because the WORD was untested** — `three-surfaces-read-the-new-field.test.ts` pins
-   * `accessibleName`'s sentence for every wait, and has since `636`. 🔴 **Because a pure-function
-   * pin is not a surface**: both facet cross-products hard-coded their AXES, so a sixth facet
-   * joined `AgentFacets` and no census widened, and the FUNCTION stayed green while the WIRING
-   * never existed.
-   *
-   * ⚑ **The floor those files carry guards the MEMBERS of a vocabulary, never the SET OF AXES** —
-   * so `645` gave both cross-products an axis registry exhaustive over `keyof AgentFacets`, which
-   * refuses to compile when a seventh facet lands.
-   *
-   * ## ⛔ Deliberately absent from {@link priorityDotToken}, and this is the recorded reason
-   *
-   * ⚠️ **NOT {@link detached}'s reason, which does not hold here.** That one is outranked in every
-   * state that can carry it. This is not: `waitSummonsAPerson` raises the `waiting` STANDING in
-   * `standingOf` over a bare `idle` with no `being` and no `needing`, and the dot in that
-   * state would answer `--ready`.
-   *
-   * ⚑ **The reason it is absent is {@link priorityDotToken}'s OWN rule, the half of it that is
-   * about what a dot may leave out:** *"A dot can say exactly one thing, so it says the most
-   * important one and the row's own text carries the word"* (`081` §4). ⛔ **No dot draws this
-   * facet**: a plate large enough for a face marks a wait on another agent with the corner's
-   * hourglass, and below that the only thing that shows a sighted person a wait is a STANDING WORD. 🔴 **A dot is therefore safe exactly where it
-   * REPEATS a subject whose own row says that word, or where its plate is never handed one and the
-   * wait the surface does know is said on the dot's own line.**
-   *
-   * ⛔ **`645` stated this ruling wrongly and `651` corrected it.** It said the forest's task line
-   * *"draws `forest-says` beside the mark"*; it did not — `forest-says` was on the CONVERSATION row.
-   * ⚑ **668 · the forest's task line has no dot at all now**: it sits on its holder's card, under the
-   * holder's plate at `compact` and its STANDING in words — `standingOf`, whose precedence is what
-   * places the wait. WorkingTogether's dots are a cast card's own `facets`, and no plate on the band is ever handed a
-   * wait — ⚠️ but a task's own state CAN be one, and it is said by the line's status mark: its word on
-   * `title` and `aria-label`, and to the eye the ○ — its word beside it on the current piece alone;
-   * `654`'s tint for a person's wait went with the given-out lines, the only ones it could fire on
-   * (PM ruling, 2026-10-01). That is `631`'s ruled line grammar, and the weakest place a dot stands
-   * here.
-   *
-   * 🔴 **What would overturn this: a dot whose subject can be in a wait and whose word is nowhere.**
-   * ⛔ Then the dot would fall back to a DOING colour while a person is blocked — the one thing
-   * {@link priorityDotToken}'s docblock forbids — and the branch would be `waitSummonsAPerson` only,
-   * at `needing`'s rank, mirroring `standingOf`. ⚠️ **The other two waits would still get nothing**:
-   * `621` §5.2 ruled they ask nobody, `STANDING_TONE.elsewhere` is blank by argument, and amber on
-   * them is a count he cannot clear.
-   *
-   * ⚑ **Pinned rather than asserted here** ([[a-line-no-mutation-can-kill-is-not-carrying-its-rule]]),
-   * in three places:
-   *
-   * | half | held by |
-   * |---|---|
-   * | the dot ignores this facet | `agent-state.test.ts`, over the whole cross-product |
-   * | **every dot in the app is DECLARED**, with what it repeats and where its word is | `a-dot-says-one-thing.render.test.ts` — the parser reads every `<AgentState>`, and a new dot is red until declared, a size it cannot read red until it is made readable (`651`) |
-   * | each declaration is TRUE | the same file's §3: the forest's task line draws no plate and sits in the card whose word says its holder's standing (`668`); the band's plates are wait-free with every task wait planted, and its mark says the task's wait |
-   *
-   * ⚠️ **Reachability is deliberately not the ruling.** The tags that can receive this facet today
-   * all draw at or above `PLATE_FLOOR` — the rail's open rows and the header at `compact`, the
-   * drawer's bot at 77 — but that is one template edit from false, and a ruling resting on a call
-   * site's spelling is a description ([[a-description-hardens-into-a-ruling-in-the-docblock-it-leaves]]).
-   * ⛔ Named as a set, never counted: a number here would be the next stale one.
-   */
   waiting?: ConversationWait
-  /**
-   * 🔴 **D-006 · the SEVENTH facet: where the work it holds stands** — see
-   * {@link AgentFacets.work}. ⚑ It reaches the accessible name and nothing else, on
-   * {@link waiting}'s ruling: the dot keeps its DOING colour (`STANDING_TONE.stalled` and
-   * `.answered` are blank by argument), and the word is on the row beside it.
-   */
   work?: HeldWork
-  /**
-   * 🔴 **F036 · the EIGHTH facet: who waits on an answer from it** — see {@link AgentFacets.owes}. ⚑ It
-   * reaches the accessible name and nothing else, on {@link waiting}'s ruling.
-   */
   owes?: readonly [string, ...string[]]
-  /** The one state, where the caller holds it: it names who a wait is on, for the corner's mark. */
+  /** Names who a wait is on or an answer is owed to, for the corner's description. */
   state?: OneState
-  /**
-   * Absent ⇒ the dense default, decided by `platePx` rather than by a default here. One place
-   * chooses it, and that place is the one the tests can reach.
-   */
+  /** Absent: platePx's default. */
   size?: SizeName | number
-  /** Drawn on top. Optional, scales with the plate, inherits the surface's ink. */
   title?: string
-  /** Drawn below the line. Same rules. */
   subtitle?: string
-  /**
-   * ⚠️ **Given, never counted.** The header already ticks this off `liveness.since` once a second;
-   * a second clock in here would be a second answer to the same question, which is the class of
-   * defect 074 removed six places of. It reaches the accessible name and nothing else — the visible
-   * number, when a caller wants one, is that caller's own `subtitle`.
-   */
+  /** The caller owns the clock; used only in the accessible name. */
   silentSeconds?: number
-  /** The accessible name's subject. Renames the agent; never re-hues it (mirrors StateBadge). */
+  /** The accessible name's subject. */
   label?: string
 }>()
 
@@ -218,19 +82,12 @@ const avatar = computed(() =>
   props.doing && props.doing !== 'unknown' ? AVATAR[props.doing] : null,
 )
 const condition = computed(() => beingCondition(props.being))
-/**
- * ⚑ **F023 · a mark for the work it left behind** — a clock for a scheduled wake-up, a terminal for
- * a command running in the background, read off the same two facets the standing word is and ranked
- * by the same one order (`workLeftBehind`). ⚠️ Visual only: the words are the row's and the
- * plate's, and the sentence a screen reader hears already names both, so the mark is hidden from it.
- */
+/** The work mark is aria-hidden: accessibleName already says work is running or scheduled. */
 const workLeft = computed(() => workLeftBehind(props))
 const WORK_MARK = { background: '#i-terminal', scheduled: '#i-clock' } as const
 const workMark = computed(() => (workLeft.value === null ? null : WORK_MARK[workLeft.value]))
 const underline = computed(() => (props.being ? underlineFor(props.being) : null))
-/** What the attention corner draws: see `needsMarkOf`. */
 const needsMark = computed(() => needsMarkOf(facets.value))
-/** The mark's own words, for its hover: the kind where it is known, else that it needs a person. */
 const needsSays = computed(() =>
   props.needing ? NEEDING_WORD[props.needing] : needsMark.value ? NEEDS_YOU : undefined,
 )
@@ -239,9 +96,6 @@ const facets = computed<AgentFacets>(() => ({
   ...(props.doing ? { doing: props.doing } : {}),
   ...(props.being ? { being: props.being } : {}),
   ...(props.needing ? { needing: props.needing } : {}),
-  // ⛔ **The one place these three props go** (250, 258, 645) — see their declarations for why
-  // they go nowhere else, and {@link waiting}'s for the dot decision that keeps it off the line
-  // above.
   ...(props.detached ? { detached: true } : {}),
   ...(props.scheduled ? { scheduled: true } : {}),
   ...(props.waiting !== undefined ? { waiting: props.waiting } : {}),
@@ -263,12 +117,7 @@ function namesWords(names: readonly string[]): string {
     : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
 }
 
-/**
- * An hourglass in the corner while the standing is waiting on another agent (`elsewhere`, ranked by
- * the one order, so it takes the corner exactly when the word under the plate says the wait). Its
- * description names who, from the one state when the caller holds it, and since when where the
- * host gave the wait's start.
- */
+/** Hourglass text while standingOf is 'elsewhere'; names who, and since when, from `state`. */
 const waitSays = computed<string | null>(() => {
   if (standingOf(facets.value) !== 'elsewhere') return null
   const state = props.state
@@ -282,10 +131,8 @@ const waitSays = computed<string | null>(() => {
     : 'Waiting on another agent.'
 })
 /**
- * A speech bubble in the same corner while the standing is *owes an answer*: another agent asked
- * it something it hasn't answered. One corner, one mark: the one order picks it, as it picks the
- * word under the plate, so a plate that also waits on an answer wears the hourglass (that wait
- * ranks first) and one that also waits on a worker, or left work running, wears this.
+ * Speech-bubble text while standingOf is 'owes'; an answer wait ranks above it,
+ * a worker wait or background/scheduled work below.
  */
 const owesSays = computed<string | null>(() => {
   if (standingOf(facets.value) !== 'owes') return null

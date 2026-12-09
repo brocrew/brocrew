@@ -4,35 +4,21 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { SendIntent } from '../lib/session-store'
 import { hasSomethingToSend, nothingToSendYet } from '../../../shared/runtime-ipc'
 
-/**
- * The composer's state is DERIVED from the session, never set by hand: a composer that could be
- * told it was idle while a permission was pending would let you type a message that answers
- * nothing, which is precisely the confusion the frozen state exists to prevent.
- */
 export type ComposerState =
-  /** Ready. Enter breaks the line; the button or ⌘/Ctrl-Enter sends. */
   | 'idle'
-  /**
-   * The provider is running, including provider-initiated background turns.
-   * Typing queues behind it; interrupt-and-send waits for it to stop or returns the words
-   * at the host bound. The stop button also joins an unanswered stop request.
-   * The placeholder describes queueing, regardless of who started the turn.
-   */
+  /** A turn is running, whoever started it; a send can queue behind it. */
   | 'busy'
   /**
-   * The conversation is being opened and nothing runs yet: not busy, since there is no turn to queue
-   * behind or stop. The box locks, and Cancel in the foot is the way out.
+   * Opening the conversation: no turn yet to queue behind or stop.
+   * The box locks; the foot's Cancel stops the launch.
    */
   | 'starting'
   /** A permission or a question is waiting on you — a message will not answer it. */
   | 'frozen'
 
 /**
- * Whether a composer keydown means SEND — the WHOLE decision, IME clause included, so a future
- * caller cannot get a version of it that fires mid-composition. Enter alone does not send — it
- * breaks the line, because a message is multi-line prose now and losing half-typed
- * paragraphs to a reflexive Enter is the exact bug this replaced. Sending is deliberate: the
- * button, or Enter with ⌘/Ctrl held. An Enter that commits an IME composition is neither.
+ * Plain Enter breaks the line because messages are multi-line.
+ * An Enter that commits an IME composition does not send.
  */
 export function isSendShortcut(
   event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'isComposing'>,
@@ -40,16 +26,11 @@ export function isSendShortcut(
   return event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing
 }
 
-/** The label for the interrupting chord, in the modifier this platform actually has. */
 export function interruptKeyLabel(platform: string): string {
   return /mac/i.test(platform) ? '⇧⌘↵' : 'Shift+Ctrl↵'
 }
 
-/**
- * Whether this text may be sent from this state; both send paths (the button and the shortcut) ask
- * this. A message may go while the agent works. A card waiting on an answer, a launch still
- * opening, and a block the caller names all refuse it.
- */
+/** One rule for the button, the shortcut and whether the button is lit. */
 export function canSend(
   text: string,
   state: ComposerState,
@@ -63,20 +44,14 @@ export function canSend(
 }
 
 /**
- * What pressing send MEANS, from the state and whether Shift was held.
- *
- * The ordinary shortcut queues; Shift interrupts. Queueing preserves the running turn and sends afterward. An interruption can discard in-flight thinking if honored, though the provider may finish first, so require the deliberate modifier.
- *
- * Both are offered as BUTTONS as well, so neither outcome is reachable only by knowing a shortcut —
- * the dispatch's *"make the choice obvious at the moment of pressing, not a setting buried
- * elsewhere"*.
+ * Outside a running turn a send goes now. Interrupting needs a deliberate
+ * press because it can discard the running turn's work.
  */
 export function sendIntentFor(state: ComposerState, interrupting: boolean): SendIntent {
   if (state !== 'busy') return 'now'
   return interrupting ? 'interrupt' : 'queue'
 }
 
-/** The shortcut as the hint spells it — the modifier this platform actually has. */
 export function sendKeyLabel(platform: string): string {
   return /mac/i.test(platform) ? '⌘↵' : 'Ctrl↵'
 }
@@ -99,31 +74,20 @@ import AttachmentChips from './AttachmentChips.vue'
 import { useComposerHanding } from '../composables/useComposerHanding'
 import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
 
-/** The one place a conversation is spoken to — and the place that says why you cannot speak. */
 const props = withDefaults(
   defineProps<{
     state: ComposerState
-    /**
-     * What is typed here — owned by the CALLER, keyed by conversation. This component is
-     * handed a different conversation rather than being rebuilt for each one, so text it owned
-     * itself followed you between threads and could be sent to the wrong agent.
-     *
-     * REQUIRED on purpose. Optional, it was the one-line path back to that bug: a call site that
-     * forgot `:draft` still compiled and still rendered a normal-looking field, whose displayed
-     * text was then whatever the DOM happened to be holding — the previous conversation's.
-     */
+    /** Owned by the caller's draft book, keyed by conversation. */
     draft: string
     awaitingSend?: boolean
-    /** The draft owner clears only after runtime acceptance. */
+    /** When given, clearing the box and chips is left to the caller. */
     submit?: (text: string, intent: SendIntent, attachments: HandedPath[]) => Promise<void>
     /**
      * Takes over a press still waiting for a file when this composer closes, bound to the
      * conversation it was made in. Absent: the press ends with the composer.
      */
     sendAway?: (intent: SendIntent) => void
-    /** What the box invites you to type — a new thread asks a different question. */
     placeholder?: string
-    /** Who is working, when a turn is running. */
     who?: string
     /** Whether a running turn can be stopped. Starting a conversation has its own cancel state. */
     interruptible?: boolean
@@ -132,17 +96,10 @@ const props = withDefaults(
      * cannot stop anything, so Stop and send, and its chord, would be a stop in disguise.
      */
     stopAndSend?: boolean
-    /** Whether a message is already waiting to be sent. */
     hasQueued?: boolean
-    /**
-     * R83: while busy, the stop press joins an unanswered ask. A press on a frozen turn settles
-     * the card, and Stop and send asks again, so neither uses the standing-ask words.
-     */
+    /** Words for the busy Stop button and hint when a stop joins an unanswered ask. */
     stopUnanswered?: string | null
-    /**
-     * Why a send can't happen now, in the caller's words, most important first. Typing stays open;
-     * the reason is shown where the press would have been.
-     */
+    /** Why a send can't go now, most important first. Typing stays open. */
     blocked?: readonly SendBlock[]
     /**
      * The draft's attachments and the work that adds to them, owned by the caller and kept per
@@ -150,7 +107,6 @@ const props = withDefaults(
      * without a draft book get a private one.
      */
     handing?: DraftHanding
-    /** This conversation's working directory, so the picker can say when a path is outside it. */
     cwd?: string
     /** Whether this mount offers the paperclip; off unless the caller can keep what is staged. */
     canAttach?: boolean
@@ -163,7 +119,6 @@ const props = withDefaults(
     hasQueued: false,
     stopUnanswered: null,
     blocked: () => [],
-    // A factory gives each mount its own attachment book when the caller provides none.
     handing: () => createAttachmentBook().handing('composer'),
     cwd: '',
     canAttach: false,
@@ -173,27 +128,18 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** Text, send intent and attachments travel together so a send cannot drop the paths. */
   send: [text: string, intent: SendIntent, attachments: HandedPath[]]
-  /**
-   * Stop what is running: the turn while `busy`/`frozen`, the LAUNCH while `starting`.
-   *
-   * One event for both because the caller is the only thing that knows which it has — and it does,
-   * because it is the caller that put this composer in that state.
-   */
+  /** Stops the turn when busy or frozen, the launch when starting. */
   interrupt: []
   'update:draft': [text: string]
 }>()
 
-/** Reads the caller's draft, writes straight back to it — no second copy to drift out of sync. */
 const text = computed({
   // `?? ''` for the runtime only: the prop is required, but a missing prop is a dev warning rather
   // than a stop, and a field bound to `undefined` is worse than one bound to empty.
   get: () => props.draft ?? '',
   set: (value: string) => emit('update:draft', value),
 })
-/**
- * Typing is open while the agent works, so a next message can be ready. A card waiting on an answer
- * and a launch still opening lock the box: there is nothing to type into yet.
- */
+/** Open while busy so the next message can be ready. */
 const canType = computed(() => props.state === 'idle' || props.state === 'busy')
 const composer = useClientApi().composer
 const voiceBridge = composer?.voice
@@ -207,43 +153,25 @@ const voiceActive = voice.active
 const voicePhase = voice.phase
 const voiceError = voice.error
 const voiceSettingsPane = voice.settingsPane
-/** The reason Send can't go, the first of the caller's, or `null` when it can. */
 const blockedWords = computed(() => props.blocked[0]?.words ?? null)
 
-/** The staged list: the draft's own, read synchronously, so two drops never overwrite each other. */
 const staged = computed<readonly HandedPath[]>(() => props.handing.staged)
 
-/**
- * Work in flight that will add attachments to this draft (a picker open, a drop or paste being
- * classified). A send waits for it, so a message never leaves without the file it refers to and a
- * late file never lands in the next one.
- */
+/** Attachment work in flight (picker, drop or paste); a send waits for it. */
 const acquiringNow = computed(() => props.handing.acquiring)
 
-/**
- * ⛔ **Reserve the slot BEFORE the first await, then stage what comes back** — in the DRAFT rather
- * than in this component. See {@link DraftHanding.acquire}.
- */
 async function acquire(
   work: () => Promise<readonly DraftAttachmentVerdict[] | null>,
 ): Promise<void> {
   await props.handing.acquire(work)
 }
 
-/**
- * Whether the send button is lit: the same canSend both send paths ask, so an empty box with
- * nothing attached is dark and an attachment alone is enough.
- */
 const canSendNow = computed(
   () =>
     !voiceActive.value && canSend(text.value, props.state, blockedWords.value, staged.value.length),
 )
 
-/**
- * Why the send button is dark, or null while it is lit: derived from {@link canSendNow}, so a dark
- * button always says why. The order is canSend's own: what blocks the send, then the state, then
- * the empty box.
- */
+/** Non-null exactly when the button is dark, so a dark button says why. */
 const sendRefusal = computed<string | null>(() => {
   if (voiceActive.value) return 'Finish dictating and review the text before sending'
   if (canSendNow.value) return null
@@ -257,10 +185,6 @@ const platform = typeof navigator === 'undefined' ? '' : navigator.platform
 const sendKey = sendKeyLabel(platform)
 const interruptKey = interruptKeyLabel(platform)
 
-/**
- * Whether Queue and Interrupt-and-send are offered while a turn runs: whenever there is something
- * to send, words or a staged file alone.
- */
 const busyChoices = computed(
   () => props.state === 'busy' && !props.awaitingSend && canSendNow.value,
 )
@@ -271,18 +195,12 @@ const busyChoices = computed(
  */
 const frozenLook = computed(() => props.state === 'frozen' && blockedWords.value === null)
 
-/**
- * Whether the turn can be stopped, frozen included: a turn waiting on a card will not end on its
- * own. Stopping does not answer the card; the interrupt settles it.
- */
+/** Frozen included: a turn waiting on a card will not end on its own. */
 const canInterrupt = computed(
   () => (props.state === 'busy' || props.state === 'frozen') && props.interruptible,
 )
 
-/**
- * Whether the box holds only a word asking the agent to stop, while the turn can be stopped. Then
- * Stop now is the primary choice: it stops the turn and keeps the word in the box, unsent.
- */
+/** Then Stop now leads, and the word stays in the box unsent. */
 const stopWordOnly = computed(
   () =>
     busyChoices.value &&
@@ -292,18 +210,14 @@ const stopWordOnly = computed(
 )
 
 /**
- * Coalesce presses while attachment acquisition is pending. An unmounted composer does not submit
- * after acquisition: it hands the waiting press on ({@link sendAway}). Once submitted, the draft book owns pending acceptance across remounts.
- * A later interrupting press updates the pending gesture's intent. Once that gesture has gone as a
- * Queue, the composer still offers Stop and send, so that press runs after the Queue settles (745),
- * on the words it was pressed on. A refused Queue puts its words back into the box, so then nothing
- * is sent and the person presses again on what the box now holds.
+ * Presses join a pending send until it goes as a Queue; then Stop and send runs once it
+ * settles, if the box still holds those words. Unmounting while a press waits for a file
+ * hands it to sendAway.
  */
 let mounted = true
 onBeforeUnmount(() => {
   mounted = false
   const waiting = sending.value
-  // A press not yet sent is waiting for a file: Send was the person's intent, so it still goes.
   if (waiting?.chosen === null && acquiringNow.value)
     props.sendAway?.(
       sendIntentFor(props.state, waiting.interrupting && props.interruptible && props.stopAndSend),
@@ -328,8 +242,7 @@ function send(interrupting = false): Promise<void> {
     const next = () => (text.value === pressedOn ? send(true) : undefined)
     return (already.after ??= already.run.then(next, next))
   }
-  // Another Queue after one has gone is a new message: it goes to the draft book, which queues
-  // its words once the earlier Queue settles.
+  // A second Queue is a new message, not a join on the first.
   if (already?.chosen === 'queue') return startSending(false)
   if (already !== null) {
     // A new dictation invalidates the old gesture. Within one version, keep a deliberate interrupt.
@@ -377,10 +290,8 @@ async function emitOnce(latch: SendLatch): Promise<void> {
     latch.interrupting && props.interruptible && props.stopAndSend,
   )
   latch.chosen = intent
-  // D-010 and D-027: queued messages go in order, together unless a command needs its own turn.
-  // trimEnd, not trim: a message that opens with indented code keeps its indentation — with a
-  // multi-line field the leading whitespace is content, only the trailing newline is noise.
-  // ⛔ Read BEFORE the clear below, and passed with the send — see the emit's own note.
+  // trimEnd, not trim: leading whitespace can be indented code.
+  // Attachments are copied before the clear below.
   const handed = [...staged.value]
   if (props.submit) {
     await props.submit(text.value.trimEnd(), intent, handed)
@@ -473,35 +384,18 @@ watch(
 )
 const shownNotices = computed(() => (noticesOpen.value ? notices.value : notices.value.slice(0, 1)))
 
-/**
- * The box itself — held for {@link focus} and for nothing else.
- *
- * ⚠️ **Not a second channel for the text.** `v-model="text"` is still the only thing that writes
- * it; this handle exists so the surface that mounted this composer can put the CARET here without
- * reaching into another component's DOM by `data-cy`, which is what the alternative looked like.
- */
 const box = ref<HTMLTextAreaElement | null>(null)
 
 function onEnter(event: KeyboardEvent): void {
   if (isSendShortcut(event)) {
     event.preventDefault()
-    // Shift picks the destructive one. Read off the same event that decided this was a send, so
-    // the chord and the outcome cannot come from two different readings of the keyboard.
-    // ⚠️ `void`, because {@link send} may now WAIT for this draft's attachments — the
-    // keydown handler has nothing to do with the answer and returning a promise into it would make
-    // Vue report an unhandled rejection for a send that was simply refused.
+    // Shift asks for Stop and send, read off the event that made this a send.
     void send(event.shiftKey)
   }
   // Plain Enter falls through to the textarea's default: a newline, focus kept.
 }
 
-// No `fill()` expose any more: putting text in the box is writing the conversation's draft, which
-// the caller now owns. A second way in would be a second place for the text to live.
-
-/**
- * Puts the caret in the box. Exposed rather than done on mount, because only the launcher wants it;
- * the box is absent until the first paint, hence the optional chain.
- */
+/** Exposed rather than done on mount so the mounting view picks when the caret lands. */
 defineExpose({
   focus(): void {
     box.value?.focus()

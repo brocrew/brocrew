@@ -34,23 +34,17 @@ import { keptInThisConversation } from '../lib/standing-grants'
 import SessionPanel, { type PanelFromThePane } from './SessionPanel.vue'
 import SessionWork from './SessionWork.vue'
 
-/**
- * One drawer beside the conversation, with tabs (079/080).
- *
- * Use one drawer with one width and one close toggle for the conversation's auxiliary views, rather than independent columns that can be opened together.
- *
- * The drawer shares the conversation body's light scope so adjacent panels, overlays and image chrome use a coherent surface. Documents inside a tab retain their own paper body and Markdown/Raw views.
- */
+/** One drawer, one width and one close toggle for the conversation's side views. */
 const props = defineProps<{
   /** ⚑ What the pane knows for the Open tab, handed on whole — see {@link PanelFromThePane}. */
   fromPane?: PanelFromThePane | undefined
   session: CreatedSession
-  /** What is OPEN — the session's control projection (064), never the fold on screen. */
+  /** The control projection, not the scrolled fold. */
   state: TranscriptState
 
   sessionRef: SessionRef | null
   status: SessionStatus | null
-  /** Every provider's declaration (039). Null while the read has not arrived, or if it failed. */
+  /** Null until the read arrives, and after it fails. */
   capabilities: ProviderCapabilityMap | null
   /** How many things are blocked on the user — the same count the toggle's badge carries. */
   waiting: number
@@ -58,63 +52,35 @@ const props = defineProps<{
 
   /** How the column sits in the width it was given. `overlay` floats it over the transcript. */
   fit: DrawerFit
-  /** Show one of this session's paths in the file manager (356 §1). Optional for the same reason. */
   onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
-  /** 🔴 733 · read one config file onto the app's paper — the Info panel's Open. Optional likewise. */
+  /** The Info panel's Open on a config file. */
   onReadConfigFile?: (name: string) => Promise<ConfigFileResult>
-  /**
-   * 🔴 **The work this conversation gave out** (508) — the Work tab's whole input.
-   *
-   * ⛔ **Polled by `RuntimeScreen` and handed down, like every other read that feeds a surface it
-   * mounts.** ⚠️ The cadence is not here and must not be: `RuntimeScreen` owns the queue's, the
-   * digest's, the roster's and now this one, keeps the last good answer on a refusal, and hands
-   * the result down — a second poller inside a drawer that remounts on every tab change would ask
-   * again on every click.
-   *
-   * ⚑ **`null` is *nothing has been read for this conversation yet*** and is not an empty list.
-   */
+  /** Read by the screen and handed down. null means not read yet, not an empty list. */
   work: WorkGivenOutReading | null
-  /**
-   * ⚑ **The identity roster, so a Work row can say WHO the work went to** (449's `agentName`).
-   *
-   * ⚠️ `null` before the read lands is a real state: every row then reads as `profileLabel` does,
-   * which is less rather than something else.
-   */
   identities: readonly AgentIdentity[] | null
 }>()
 
 const emit = defineEmits<{
   'update:tab': [tab: DrawerTab]
   navigate: [itemId: string]
-  /** ⚑ **718 · `R60`** — the Open tab's confirmed press, passed straight up to the pane. */
   compactNow: [intent: 'now' | 'queue']
   openAsset: [asset: PanelAsset]
   refreshConfig: []
-  /**
-   * ⚑ **Passed straight up** (`527` §3.3). The Info tab's index entry opens the agent's side wide,
-   * and the layer it opens on is `ConversationPane`'s — see `SessionInfo`'s own note on why the
-   * host is not raised here.
-   */
   openInstructions: []
-  /** ⚑ **F093 · open "What this agent receives"** — raised by the pane, like the sheet above. */
   openInputs: []
   openBook: [profileSlug: string]
   setApprovalMode: [mode: 'ask' | 'auto']
   setSessionSetting: [body: SetSessionSettingInput['body']]
-  /** ⚑ **UI-002 · show this file** — passed straight up to the pane's viewer. */
   openDocument: [resourceId: string]
 }>()
 
 const tabs = computed(() => DRAWER_TABS)
-/** 🔴 739 · `736` F-1 — the grants *Always allow* kept in this conversation, for Info's own row. */
 const kept = computed(() => keptInThisConversation(props.state.items))
 const reserved = RESERVED_TABS
 
 /**
- * The attention signals this component owns — the per-tab dot and the cross-tab bar (079 §5).
- *
- * The other two live OUTSIDE it, on the top bar, and that is the entire design: a drawer can hide
- * the LIST of what is waiting; it must never be able to hide the FACT. See `lib/drawer.ts`.
+ * Only the tab dot and cross-tab bar are drawn here; the toggle badge and
+ * top-bar pill sit outside, so a drawer cannot hide that something waits.
  */
 const traces = computed(() =>
   attentionTraces({
@@ -126,55 +92,12 @@ const traces = computed(() =>
 )
 
 /**
- * ⚠️ **079 §2's label-dropping is GONE, and this is where it was** (088).
- *
- * Draw text only for the active tab and icons for the rest. The single active label fits at the drawer's narrow minimum width, so a second breakpoint-based label-hiding mechanism is unnecessary.
- *
- * `fit` still reaches this component and still matters — it is what makes the drawer float instead
- * of crushing the transcript. It just no longer has an opinion about labels.
- */
-
-/**
- * The Changes tab's quiet count — the ONE thing 092 §2 lets that feature put on the strip.
- *
- * ⚠️ **A file changing is not a question**, so this is not an attention trace and is deliberately
- * not in {@link attentionTraces} either: 063/080 built five traces for *"something is waiting on
- * you"*, and a diff is never that. It is `--muted`, never amber, never animated, and it is
- * `null` — absent, not `0` — when nothing has changed (081's rule).
+ * Not an attention trace: a changed file is not waiting on you, so it stays muted.
+ * null, not 0, when nothing changed.
  */
 const changed = computed(() => tabCount(changeSet(props.state)))
 
-/**
- * 🔴 **The Work tab's quiet count — the ONE thing 508 lets that tab put on the strip** (092 §2's
- * rule, inherited one tab over).
- *
- * ⚠️ **Work being open is not a question**, so this is not an attention trace and is deliberately
- * not in {@link attentionTraces}: 063/080 built five traces for *"something is waiting on you"*,
- * and a piece of work an agent is getting on with is never that. It is `--muted`, never amber,
- * never animated, and it is **absent, not `0`**, when nothing is open — `081`'s rule, and the
- * fourth rule of `scheduled-work.ts` read on a strip that has no room for a caveat.
- *
- * ⛔ **Read off the fold and not recomputed here** — see `WorkGivenOutView.openCount`.
- */
-/**
- * ⛔ **The fold, read ONCE for the two things the drawer itself asks of it** (508) — the tally on
- * the strip and the boolean the Open tab reads.
- *
- * ⚑ **The READING's own instant, and it costs nothing here.** Neither answer this component takes
- * off the view has an age in it — {@link WorkGivenOutView.openCount} and `rows.length` — and the
- * TAB BODY runs its own minute clock for the ages it draws. ⛔ A clock on the strip would re-render
- * seven buttons a minute to change nothing.
- *
- * ⚠️ **`reading.at` and not `0`, and the first draft was `0`.** Every age the fold computes is
- * `now - at`, so a zero instant makes them all negative — `agoWords` floors at `0s ago`, so nothing
- * throws and nothing is drawn, which is exactly the kind of value that is wrong for a year. ⚑ Read
- * *as of the read*, the ages this component discards are at least true.
- *
- * ⚠️ **`SessionWork` folds again rather than being handed this**, and that is deliberate: the two
- * calls are pure over the same reading, so they cannot disagree, and the tab body is then testable
- * with no drawer around it. ⛔ What must never be duplicated is the WORDS, and those are
- * `work-given-out.ts`'s either way.
- */
+/** now is the reading's own time, not a clock: only openCount is used here. */
 const workView = computed(() =>
   workGivenOutView({
     reading: props.work,
@@ -184,44 +107,13 @@ const workView = computed(() =>
   }),
 )
 
-/**
- * 🔴 **537 · WHO this conversation is, for the plate at the top of the Open tab.**
- *
- * ⛔ **It was `session.provider`, so the plate read `claude`** while the rail row, the PROFILE
- * field and the AGENTS list eight rows below it all read `project-manager` — the second of the two
- * surfaces `537` corrects, and the same correction. ⚑ {@link agentName} is the app's one naming
- * function (`449`) and this component already holds the roster it needs, for the Work tab.
- *
- * ⚠️ **No null to fold here.** This drawer is mounted only behind `props.record.meta`, so unlike
- * `ConversationPane.who` there is no un-answered record to name — and the provider stays legible
- * on this same screen in `SessionHeader`'s chip.
- */
-// ⚑ **667 · in the one spelling** the pane that mounts this drawer uses — `agentName`'s own fold
-// since `671`.
-// ⚑ **D-017b · {@link whoIsIn}** — a conversation this app ran as nobody is its provider's.
+// A conversation run as nobody is named after its provider.
 const who = computed(() => whoIsIn(props.session, props.identities))
 
-/**
- * 🔴 **547 · who called whom — the window's one answer, read here rather than handed down.**
- *
- * ⛔ **Every other reading this drawer draws arrives as a PROP**, and this one would too if it
- * could: the poll is `RuntimeScreen`'s, beside the queue's, the digest's, the roster's and the Work
- * tab's. ⚠️ **What is missing is the hop.** `ConversationPane.vue` is the only file between that
- * screen and this component, and `547` §1.1 puts it out of bounds while `545` is in flight on the
- * rows inside it — so the value travels through a window-level ref instead of through three lines
- * of that file. ⚑ **547 F5**, and it is a transport rather than a second authority: nothing here
- * asks anybody anything.
- *
- * ⚠️ **`goTo` is `null` in every render test**, because no screen mounted the drawer — so the band
- * draws its cards and offers no press, which is `118`'s rule rather than a test affordance.
- */
+/** Read from a window-level ref the screen writes, not a prop; nothing here polls. */
 const cast = useWhoCalledWhom()
 
-/**
- * ⚑ **UI-002 · the files of the agent the card draws** — the screen reads them for the conversation
- * on screen, the selected agent (`TheCast.cardFiles`). ⛔ Only while they are ITS files: a read
- * taken for the last one, or not taken yet, draws nothing.
- */
+/** Only a files read taken for this conversation; a stale read draws nothing. */
 const cardFilesRead = computed(() => {
   const read = cast.cardFiles.value
   return read !== null && read.conversation === props.session.sessionId ? read : null
@@ -238,7 +130,7 @@ const idBase = useId()
 const panelId = `${idBase}-panel`
 const tabDomId = (id: DrawerTab): string => `${idBase}-tab-${id}`
 
-/** The tab that holds the strip's one Tab stop: the selected one, or the first when it is hidden. */
+/** The strip's one Tab stop: the selected tab. */
 const stop = computed<DrawerTab | null>(
   () => tabs.value.find((entry) => entry.id === props.tab)?.id ?? tabs.value[0]?.id ?? null,
 )
@@ -255,10 +147,7 @@ function tabName(id: DrawerTab, label: string): string {
 
 const strip = ref<HTMLElement | null>(null)
 
-/**
- * The tab an arrow, Home or End key moves to, with focus moved to it; `null` for any other key.
- * The template raises the change, so only a person's gesture ever selects a tab.
- */
+/** The tab an arrow, Home or End key moves to, focusing it; null for any other key. */
 function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   const to = tabDestination(event.key, at, tabs.value.length, 'edge')
   const next = to === null ? undefined : tabs.value[to]

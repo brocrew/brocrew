@@ -18,60 +18,11 @@ import { REGISTER_WORDS } from '../lib/digest'
 import type { ToolRegistry } from '../lib/transcript'
 
 /**
- * Explore the tool inventory reported by the provider rather than infer installed tools from configuration.
- *
- * ⛔ **There is no file behind this sheet.** He asked where the MCP tools were and was right that
- * they are not in `config.toml`; they are in-process on both providers — an in-process MCP server
- * on Claude, a `dynamicTools` namespace on Codex — and BroBot writes nothing into any config file.
- * What this reads is the child's own opening frame, joined to the toolset this session was built
- * with. See `lib/tool-inventory.ts` for the join and for why the two halves stay apart.
- *
- * ## ⚑ What `392` changed, and it is not only the layout
- *
- * **The shape** is v2.5.1's: a list/detail browser with a search box and a standing filter, in a
- * sheet wide enough for a description and an argument table side by side. `388` cleared it: *"the
- * product already computes the needed reading and standing model."* ⛔ The detail pane describes
- * the selected tool and never runs it.
- *
- * Chips distinguish `confirmed`, `not listed` and `unconfirmable`; the vocabulary key also shows
- * each formal standing. An unpublished inventory must never look like a missing declared tool.
- *
- * ## ⛔ Four things this surface must not do (392 §3)
- *
- * 1. ⛔ **No enable, disable, inject or execute control.** Not a settings page: what is injected is
- *    BroBot's decision. `session-tools.dom.test.ts` §6 holds a CLOSED vocabulary of the nine
- *    affordances this sheet may draw, walks every INTERACTIVE element rather than every `<button>`,
- *    and names the catalogue rows from the fixture's own reading — so a control added tomorrow is
- *    red however it is spelled and whatever class it wears.
- * 2. ⛔ **No `origin`.** `382` measured that the field never crosses into this app, and v2.5.1
- *    renders, searches AND filters on it. A slot for a fact that can never arrive is worse than no
- *    slot — {@link filterCatalogue} names the two fields it searches and no third.
- * 3. ⛔ **No child selector.** There is no child `ToolRegistry` and no read-inventory command; the
- *    scope line says so rather than drawing a picker with one entry, and a child's tools are never
- *    borrowed from its parent's.
- * 4. ⛔ **No invented time or report source, and the time is no longer invented** (444 relay 1).
- *    ⚠️ **This rule read *"`382` measured `tools.at` as a hole… the time half is omitted rather
- *    than printed as `Time not reported` forever"*, and `444` filled the hole** — not with a new
- *    durable field but by reading the moment the ledger row already carried: `RuntimeHost` stamps
- *    `events.created_at` and puts the same number on the wire, and the fold simply never read it.
- *    ⛔ **What survives of the rule is the half that was always the point**: a reading with no
- *    moment draws NO line, never *"Time not reported"* and never a zero. ⚑ The report SOURCE is
- *    still a hole and still omitted — see {@link inventoryAsOf} for what may and may not be said.
- *
- * ## ⚠️ The scheme is inherited, never declared
- *
- * No `data-chat-theme` here. `OverlayHost` carries it (344/346) and `chat-theme.test.ts` asserts
- * that every hosted panel declares none. Class names are copied as DECLARATIONS rather than
- * borrowed: every style block in this app is `<style scoped>`, so `.icon-button` from a sibling
- * matches nothing here and would render as a bare button that looks plausible in a screenshot.
+ * Read-only view of the tools the provider reported, joined to what BroCrew declared.
+ * It draws no control that changes or runs a tool. No data-chat-theme: OverlayHost sets it.
  */
 const props = defineProps<{
-  /**
-   * The fold's registry, with its three states.
-   *
-   * ⛔ **This component is never told which provider it is drawing**, and that is `039`: how a tool
-   * name is spelled rides the registry as data, so nothing here recognises a provider to read one.
-   */
+  /** No provider prop: tool-name spelling arrives with the registry as data. */
   tools: ToolRegistry
 }>()
 
@@ -79,30 +30,18 @@ const emit = defineEmits<{ close: [] }>()
 
 const reading = computed(() => readInventory(props.tools))
 const summary = computed(() => inventorySummary(reading.value))
-/**
- * ⛔ **`null` when nothing stated one** — and then the line below is not drawn at all, which is
- * rule 4 in this file's docblock: an absent moment is silence, never *"Time not reported"*.
- */
+/** When null, no line is drawn, never a placeholder time. */
 const asOf = computed(() => inventoryAsOf(reading.value))
 const entries = computed(() => catalogue(reading.value))
 
 /* ── the two controls ──────────────────────────────────────────────────────────────────────── */
 
 const query = ref('')
-/** ⛔ `'all'` is not a standing and never joins one — see `CatalogFilter`. */
 const standing = ref<ToolStanding | 'all'>('all')
 
-/**
- * ⚑ **Only the standings this reading can produce get a chip.** Offering `confirmed` on a Codex
- * conversation would be a filter that can only ever empty the list, and it would imply the provider
- * might confirm something. Derived from `readInventory` by {@link standingChoices}, not listed here.
- */
+/** The standings this kind of reading can produce; a chip may still match no row. */
 const choices = computed(() =>
-  // ⛔ **And nothing at all when there is no declaration to join to** — review found the gap:
-  // `353`'s negative control (a launch with the toolset detached) is a `published` reading with
-  // `declared === null`, in which every row has no standing, and `standingChoices` would still
-  // have offered two chips that can only ever empty the list. The vocabulary is a fact about the
-  // reading; whether this conversation has anything WITH a standing is a second question.
+  // No declaration means no row has a standing, so no chips.
   reading.value.own === null ? [] : standingChoices(reading.value.kind),
 )
 
@@ -118,10 +57,8 @@ function clearFilters(): void {
 }
 
 /**
- * ⚠️ **A standing this reading cannot produce is dropped rather than left showing an empty list.**
- * The registry is replaced whole on every frame, so a conversation can go from `unpublished` to
- * `published` under an open sheet — and a filter set to `unconfirmable` would then hide everything
- * with no visible cause.
+ * A standing the new reading cannot produce resets to 'all', or the list would empty with no
+ * visible cause.
  */
 watch(choices, (next) => {
   if (standing.value !== 'all' && !next.includes(standing.value)) standing.value = 'all'
@@ -131,22 +68,12 @@ watch(choices, (next) => {
 
 const selectedKey = ref<string | null>(null)
 
-/**
- * ⛔ **Resolved against what is SHOWN, so a selection the filter hid cannot keep the detail pane.**
- * A pane describing a row that is no longer in the list is the shape `279` calls a name for an
- * absence: everything on screen agrees except the thing it is about.
- */
+/** Resolved against shown rows, so a selection the filter hid falls back to the first shown row. */
 const selected = computed<CatalogEntry | null>(
   () => shown.value.find((entry) => entry.key === selectedKey.value) ?? shown.value[0] ?? null,
 )
 
-/**
- * Whether the NARROW layout is showing the detail rather than the list.
- *
- * ⚑ **Inert above the breakpoint**, where both panes are on screen at once — the class is always
- * written and the media query decides whether it means anything, which is the mock's own approach
- * and keeps one selection model rather than two.
- */
+/** Narrow layout only: the class takes effect only inside the CSS media query. */
 const detailOpen = ref(false)
 
 function select(entry: CatalogEntry): void {
@@ -154,20 +81,11 @@ function select(entry: CatalogEntry): void {
   detailOpen.value = true
 }
 
-/* ── the two vocabularies, kept apart ──────────────────────────────────────────────────────── */
+/* ── the vocabularies ── */
 
 /**
- * What a row's standing MEANS: the word a person reads, the FORMAL word it is, and a sentence.
- *
- * ⛔ **A `Record` over the union rather than a lookup with a default**, so the compiler asks for
- * every standing and a new one cannot inherit a plausible word. A fourth standing does not compile
- * until somebody decides what it says.
- *
- * ⚠️ **`label` and `formal` differ on two of the three and that is deliberate.** The chip is what a
- * person reads at a glance; `formal` is the word the code, the tests and `388` use. Printing only
- * the formal one would put `offered` — which reads benign — on the row that is this sheet's whole
- * reason to exist; printing only the plain one is what let `unconfirmable` wear another standing's
- * name for a whole dispatch.
+ * A Record over the union so a new standing must be given words. `label` is what a person reads;
+ * `formal` is the code's word.
  */
 const STANDING: Record<
   ToolStanding,
@@ -193,10 +111,7 @@ const STANDING: Record<
   },
 }
 
-/**
- * What the SCOPE's reading means — the other vocabulary, and a property of the whole inventory
- * rather than of a row, which is why it sits in the header and never in the filter bar.
- */
+/** The reading is about the whole inventory, not a row, so it is not a filter. */
 const READING: Record<InventoryReading['kind'], { label: string; hint: string }> = {
   untold: {
     label: 'not reported',
@@ -212,21 +127,10 @@ const READING: Record<InventoryReading['kind'], { label: string; hint: string }>
   },
 }
 
-/**
- * Where a row came from — the THIRD axis (392), beside the reading and the standing.
- *
- * ⛔ **It is never absent, and the standing is the one that is.** A row always came from somewhere;
- * whether BroBot declared it is the question that can have no answer.
- */
+/** Every row has a source. Only declared rows have a standing. */
 const SOURCE: Record<EntrySource, string> = {
   brobot: 'BroCrew’s own toolset',
   unclaimed: 'Reported by the agent; not declared by BroCrew.',
-  // 🔴 **516 · it said *"An MCP server the agent configured itself"*, and that was never a thing
-  // this app could know.** ⛔ It is now positively false half the time: a person registers an
-  // external server in the rail, grants it to an identity, and `claudeMcpServersFor` puts it in the
-  // launch — so the commonest server in this group is one THE PERSON configured and the agent was
-  // handed. ⚠️ The honest reading of this row is what the child reported and BroBot did not declare;
-  // WHO set it up is a question the inventory cannot answer, so the sentence stops claiming to.
   server: 'An MCP server this conversation connected to, beside BroCrew’s own',
   builtin: 'The agent’s own built-in tools',
 }
@@ -238,27 +142,14 @@ interface Group {
   readonly label: string
   readonly note: string
   /**
-   * ⛔ **`'none'` is not `null`, and the built-ins are why.** A server whose status is `null` gets a
-   * sentence — *"the agent did not list this server"* — and the provider's own built-ins are not a
-   * server at all, so asking about their connection is a question with no subject. The first draft
-   * drew that sentence over thirty-two built-in tools.
+   * 'none' marks the built-ins, which are not a server. null is a server with no reported status.
    */
   readonly status: string | null | 'none'
   readonly connectionKind?: string
   readonly entries: readonly CatalogEntry[]
 }
 
-/**
- * ⛔ **`358`'s three stacked sections, kept, plus the fourth `392` had to add.** It is the one
- * grouping this sheet must get right — `358`'s `M23` is the row that sweeps BroBot's tools into the
- * provider's built-in list — and a flat relevance-ordered list would lose it the first time
- * somebody typed a letter. ⚠️ The fourth is what the child named under BroBot's own server that the
- * declaration does not carry: review found it filed with the declared rows, under a heading saying
- * the opposite of what its own detail pane said.
- *
- * ⚑ **Built from what is SHOWN**, so a group whose every row was filtered out disappears rather
- * than standing as an empty heading that reads like *"this server has no tools"*.
- */
+/** Built from the shown rows, so a heading whose rows the filter hid disappears. */
 const groups = computed<readonly Group[]>(() => {
   const own = reading.value.own
   const out: Group[] = []
@@ -275,9 +166,7 @@ const groups = computed<readonly Group[]>(() => {
         connectionKind: own.connectionKind,
         entries: rows,
       })
-    // 🔴 **Its own group, under the same server, and review is why** — filed with the declared
-    // rows it sat under a heading saying *"declared by BroBot"* beside a detail cell saying the
-    // opposite. This is the state `unclaimed` exists to make visible, so it gets its own heading.
+    // Its own heading: listed under BroCrew's server but not declared by it.
     const strangers = under((entry) => entry.source === 'unclaimed')
     if (strangers.length > 0)
       out.push({
@@ -291,22 +180,12 @@ const groups = computed<readonly Group[]>(() => {
   }
   for (const server of reading.value.foreign) {
     const rows = under((entry) => entry.source === 'server' && entry.server === server.name)
-    // ⛔ **A server the child named with a STATUS and no tools is a real reading and must appear**
-    // — `readInventory`'s own comment says both halves must — and the first cut lost it, because
-    // the catalogue has a row per TOOL and that server has none. ⚠️ Only while nothing is filtered:
-    // a heading whose rows the filter hid is a claim about the server rather than about the search.
+    // A server reported with no tools still gets a heading, but not while filtering.
     const empty = server.tools.length === 0 && !filtered.value
     if (rows.length > 0 || empty)
       out.push({
         key: `server:${server.name}`,
         label: server.name,
-        // 🔴 **516 · it said *"The agent's own configuration, outside BroBot"*, and that was never a
-        // thing this surface could know.** ⛔ It is now positively false half the time: a person
-        // registers an external server in the rail, grants it to an identity, and
-        // `claudeMcpServersFor` puts it in the launch — so the commonest server in this group is one
-        // the PERSON configured and the agent was handed. ⚠️ What this app really knows is that the
-        // child reported it and BroBot's own declaration does not carry it; WHO set it up is a
-        // question the inventory cannot answer, so the sentence stops claiming to.
         note: empty
           ? 'The agent named this server and listed no tool under it.'
           : 'External MCP server. Names only.',
@@ -327,14 +206,7 @@ const groups = computed<readonly Group[]>(() => {
   return out
 })
 
-/**
- * ⛔ **Why the list is empty, when it is** — three different sentences, and a person must be able to
- * tell them apart (392 §4). `null` ⇒ there is a list to draw.
- *
- * ⚠️ **`published` with nothing in it is a real state and is NOT `unpublished`.** The child answered
- * and named no tool at all; the provider that never answers is the row above it. `353`'s negative
- * control — a launch with the toolset detached — is exactly this reading with `declared` gone too.
- */
+/** A different sentence for each way the catalogue is empty; null when there are rows. */
 const emptiness = computed<string | null>(() => {
   // Untold has no source line above the list, so this is the one place it is said.
   if (reading.value.kind === 'untold') return 'Tool list not reported.'

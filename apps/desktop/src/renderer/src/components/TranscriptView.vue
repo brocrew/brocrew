@@ -38,7 +38,6 @@ import UserMessage from './UserMessage.vue'
 import QueuedMessage from './QueuedMessage.vue'
 import { filesOnScreen } from '../lib/files-kept'
 
-/** Render folded items using the workspace's Debug setting for visibility. */
 const props = withDefaults(defineProps<TranscriptViewProps>(), {
   who: 'Assistant',
   footprint: '',
@@ -74,14 +73,9 @@ const props = withDefaults(defineProps<TranscriptViewProps>(), {
 const logging = useLogging()
 const shown = computed(() => visibleItems(props.items, logging.state.value?.debug ?? false))
 
-/** The quiet line at the end while a turn runs ({@link workingLine}). */
 const working = computed(() => workingLine(props.turnRunning, shown.value))
 
-/**
- * 🔴 **the taken-back go-aheads that may still say *carry on*** — over `props.items`, every
- * item and not the mode's list, for {@link heldIds}' neighbour's reason: what came after a row is a
- * fact about the conversation, and flipping the transcript mode must not change it.
- */
+/** Over every item, not the mode's list, so flipping the transcript mode does not change it. */
 const mayCarryOn = computed(() =>
   takenBackGoAheadsThatMayCarryOn(props.items, props.canTakeAMessage),
 )
@@ -92,59 +86,29 @@ const mayCarryOn = computed(() =>
  */
 const rows = computed<readonly TranscriptRow[]>(() => transcriptRows(shown.value))
 
-/**
- * ⚑ **Assistant messages a person has already replied after** (provider follow-ups 1) — a message of
- * theirs, sent or held, follows it. Read from the TRANSCRIPT rather than kept on the card, so a
- * re-render, a switch away and back, or a reopen cannot offer a question's choices again
- * (no submitted state in a component ref). See {@link repliedAfter}.
- */
+/** From the transcript, not component state, which a re-render or reopen would reset. */
 const answeredAssistantIds = computed(() => repliedAfter(shown.value))
 
-/**
- * ⚑ **the held ids as a set, built once per fold rather than once per row.**
- *
- * ⛔ **`null` and not an empty set when the prop is absent**, because the two answer different
- * questions — see {@link held}. `where-the-work-is.ts` is the one place that difference is read.
- */
 const queueById = computed(
   () => new Map((props.queuedDisclosures ?? []).map((one) => [one.id, one])),
 )
+// null, not an empty set: absent means this surface cannot say what the window runs, so no press.
 const heldIds = computed<ReadonlySet<string> | null>(() =>
   props.held === undefined ? null : new Set(props.held),
 )
 
-/**
- * 🔴 **every document this transcript was HANDED, so a sentence naming one can open it** —
- * see `the-document-a-report-names.ts`, where the roster and the work report's own press are the
- * same predicate.
- *
- * ## ⛔ `props.items` and NOT {@link shown}, which is the mode's list
- *
- * ⚠️ **`visibleItems` hides rows in `normal`**, and a roster built from it would make a control in
- * a reply appear and disappear as a person flips the transcript mode — a fact about a document
- * answered by a display setting. ⛔ The window is the bound that belongs here and it is stated
- * where the roster is built.
- */
-/** ⚑ **UI-002 · the tree's files, looked up by the cards** — `null` while nothing has been read. */
 const kept = computed(() => filesOnScreen(props.files ?? null))
 
+/**
+ * Over every item, not `shown`, so a reply's document press ignores the transcript mode.
+ */
 const documentsNamed = computed<readonly string[]>(() =>
   everyResourceAReportNames(props.items, props.canOpenDocument),
 )
 
 /**
- * How many rows sit above the newest compaction boundary — the **summarised-out** region.
- *
- * Everything before the last boundary is context the model no longer sees verbatim, and it reads
- * that way: `--faint` and reduced opacity. Quiet rather than struck through, because those turns
- * still happened and are still worth reading; they are just no longer in the agent's head.
- *
- * ⚠️ **Computed over `shown`, not `items`.** The class lands on rendered rows, so the boundary it
- * counts from has to be a rendered one. Using `items` would put the fade on the wrong rows the
- * moment normal mode hid anything between them — and `compaction` is exempt from that filter
- * (`transcript-mode.ts`), so the newest boundary is always in `shown` when it is in `items`.
- *
- * `-1` when there is none, which makes every `index < faded` false and costs no second branch.
+ * Index in `shown` of the newest compaction, or -1. Rows above it are faded.
+ * Uses `shown` because the class lands on rendered rows.
  */
 const faded = computed(() => {
   for (let index = shown.value.length - 1; index >= 0; index -= 1) {
@@ -176,19 +140,9 @@ const answerAvailable = (callId: string): boolean =>
 
 defineEmits<TranscriptViewEmits>()
 
-// Follow both a new item and a growing streamed one, without watching the whole list deeply — a
-// turn can push hundreds of deltas through here. Keyed off what is actually SHOWN, so in `normal`
-// a burst of hidden chatter does not yank the view.
-//
-// Switching mode also re-anchors to the newest item, deliberately: the list the user was
-// positioned in no longer exists, and holding a stale offset into a different list is more
-// disorienting than landing on the latest content. Scrolling up still releases the follow.
-//
-// `footprint` is in the signal because the activity pill is a SIBLING of this scroll container, not
-// a child: when it appears, this element loses ~28px of height while `scrollTop` stays put, and a
-// reader pinned to the bottom silently loses the last line to the fold. No item changed, so nothing
-// else here would fire. Claude's `requesting` status arrives as an activity event with no content
-// beside it, so that gap lasts until the first delta rather than a frame.
+// Follows what is shown, plus the last item's text length so a streaming reply keeps the follow.
+// `footprint` is in it because the activity pill is a sibling: when it appears the box shrinks
+// and no item changes.
 const {
   el,
   onScroll: followBottom,
@@ -201,11 +155,7 @@ const {
 })
 
 /**
- * Paging backwards (054), on the SAME element the follow uses.
- *
- * The two are opposite ends of one gesture and there is exactly one scroll listener, so they are
- * composed here rather than each binding their own: two `@scroll` handlers on one element would run
- * in declaration order and the ordering would be invisible in the template.
+ * Shares the follow's element and its single @scroll handler, so the order of the two is explicit.
  */
 const older = useOlderHistory({
   el,
@@ -220,29 +170,11 @@ const older = useOlderHistory({
 
 function onScroll(): void {
   followBottom()
-  // Only when a container actually gave us something to call. A transcript with no paging behind
-  // it — a live session that has never been reopened — must not run a fetch that does nothing.
-  //
-  // 🔴 **UI-010 (F053) · and never for a reader whose newest line is on screen.** The fetch band is
-  // the top 400px, and `scroll` also fires for the follow's OWN write: in a conversation whose drawn
-  // content overflows the box by less than the band — a page of mostly thinking deltas and status
-  // events draws a few rows — every line the follow pinned asked for older history. On a busy
-  // conversation one page back passes the window's cap (a full page, the live events since, and
-  // another page), the cap releases the newest end, and the window let go of the tail with nobody
-  // having scrolled: the reply it was cut in stayed drawn as *streaming*, frozen, under the bar.
-  // ⚑ A reader at the end is not asking for the beginning; *Load earlier messages* still is.
+  // Not without a loader, and not while the end is in view: the follow's own scrollTop writes
+  // fire scroll too, and on short content they land in the fetch band.
   if (props.loadOlder && !endInView.value) older.onScroll()
 }
 
-/**
- * Jump to the newest page, then its bottom. The normal follow only moves a reader already there.
- * Older paging releases the follow before restoring an anchor. Focus scrolling lets the scroll
- * event release it, and the follow avoids same-value writes that could cancel that smooth scroll.
- *
- * Jumping and the follow both want the bottom. The resulting scroll event rearms the follow on the
- * next frame. A zero-to-zero scroll on a page that fits does not fire that event. No content is
- * hidden in that case, so keep one owner of the follow state.
- */
 const jumping = ref(false)
 
 async function jumpBack(): Promise<void> {
@@ -263,18 +195,6 @@ async function jumpBack(): Promise<void> {
   }
 }
 
-/**
- * Bring one entry into view and mark which one it was — how the session panel gets you back
- * to the thing it is telling you about.
- *
- * Returns whether it found it, and the caller is expected to care. The panel only ever asks for
- * items it can see in this same list, so `false` means the view moved underneath it (a mode change,
- * a page released) between the render and the click — and scrolling somewhere arbitrary would be
- * worse than not moving.
- *
- * The item ids this matches on are the fold's own `prefix_N`, so they need no escaping inside a
- * quoted attribute selector; nothing user-supplied ever reaches here.
- */
 function focusAnsweredQuestion(itemId: string): void {
   // Start the jump after opening the notice has changed the stream's layout.
   releaseFollow()
@@ -299,11 +219,8 @@ function focusItem(itemId: string, behavior: ScrollBehavior = 'smooth'): boolean
   // is removed on a timer rather than left to the next click, so it never accumulates.
   window.clearTimeout(flashTimer)
   el.value?.querySelectorAll('.entry.flash').forEach((marked) => marked.classList.remove('flash'))
-  // Reading a layout property between the remove and the add is what makes the animation RESTART
-  // when the same row is pressed twice. Without it the browser coalesces both class changes into
-  // one style recalculation, sees no transition of the animation-name, and lets the ring carry on
-  // fading from wherever it had got to — so the second press looks like nothing happened, on the
-  // one control whose whole job is to answer "which one".
+  // Forces a reflow between the remove and the add, so pressing the same row again restarts the
+  // animation.
   void node.offsetWidth
   node.classList.add('flash')
   flashTimer = window.setTimeout(() => node.classList.remove('flash'), 1600)

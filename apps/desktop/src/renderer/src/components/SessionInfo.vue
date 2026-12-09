@@ -27,138 +27,34 @@ import {
 import { SUBJECT_WORDS } from '../lib/what-survives-the-conversation'
 
 /**
- * Where this conversation actually lives: the paths, the config as it is ON DISK, and the ref.
- *
- * Show conversation diagnostics, including cwd, in this drawer tab. Moving them out of the header changes two things:
- *
- * 1. **It is no longer behind the debug toggle.** It used to render only in debug, because debug
- *    meant "show me the machinery" and this was some of it. Since 079 that toggle means one thing —
- *    lifecycle notices inline in the conversation — and gating a tab on it would have made a tab
- *    that is sometimes not there. You open it by opening it.
- * 2. **It no longer collapses.** The disclosure existed because the strip sat across the top of the
- *    conversation and had to be able to get out of the way; a tab is already the getting out of the
- *    way, and a collapse inside it would be a second one.
- *
- * ⚠️ **`pid` lands here too** (079 §1 #5). The liveness pill up top keeps the state — live, silent,
- * errored — because that is a glance-state; which process is serving it is debug, and reading it
- * off a pill nobody can select was never the point.
- *
- * ## 🔴 356 — a path is data, an explanation is documentation
- *
- * Show each row's label, path and reveal action first. Keep the concept explanation behind a collapsed disclosure so unfamiliar paths can be explained without crowding the panel.
- *
- * ⚑ **Two affordances, and the panel says which is which.** *Finder* reveals the file where it
- * lives; *Open* reads a document onto the app's own paper. They are different acts and 356 §1 asks
- * that they never be spelled as one. ⛔ **Neither is a path this component chose** — it names the
- * ROW, and the main process looks the string up in the session it launched. Every file door in this
- * app refuses a renderer-supplied path by construction, and these two do not become the exception.
- *
- * ⛔ **Rows deliberately left alone**: `model`, `reasoning`, `process` and `ref` carry a VALUE and
- * no explanation, so there was nothing to move. 356 §1 asks for that inventory rather than a
- * uniform rewrite, and the answer is that four of the eight rows needed nothing.
- *
- * ## 🔴 527 — this is an INDEX now, and the grouping is `HO-050` §1.1
- *
- * ⚑ **The test a person can apply without being taught it:** *close the conversation; what goes
- * with it was the session's, what remains was the agent's.* ⛔ **This panel had the two piles in
- * one `<dl>`** — the working directory four rows above the agent's memory — and the PO's reading
- * of that is the reason the obvious move was forbidden: *"a surface that shows them together
- * teaches the wrong model."*
- *
- * ⚠️ **What changed is the SHAPE, not the rows.** Every row above is still here, still says the
- * same words, and still opens the same folds; they sit in two headed groups whose second line
- * states the lifetime, and the agent's instructions — the 253-character launch scope, the layer
- * list and four `DocumentBody` mounts — moved behind an index entry that opens a wide sheet.
- * `525` measured why that material could not stay: 8.5 px prose in a 368 px column, at 2.1 screens.
- *
- * ⛔ **What did NOT change, and both are rulings somebody else owns.** Nothing here reads
- * `AgentIdentity`, which still carries neither home nor folder (`525` F2) — the home on this panel
- * is `ProviderConfigInfo.home`, the isolated per-profile one, exactly as it always was. And no
- * control moved to or from the Controls tab: `HO-050` §1.2 is `529`'s.
- *
- * ## 🔴 529 — two things that are read, not pressed, and both are the CONVERSATION's
- *
- * ⚑ **`HO-050` §1.2**: *"Controls are things you press. Info is things you read."* ⛔ The blanket
- * grants and the commander disclosure were in the Approvals group and neither is pressable —
- * the drawer's controls said so themselves, *"listed, not managed"* and *"it states and does not offer"*.
- * Their words are `lib/standing-grants.ts`'s; this file renders them and spells neither.
- *
- * ⛔ **They are in the CONVERSATION group, and §1.1's own test is why**: a blanket grant is a set
- * inside the adapter that dies with the session — its own sentence ends *"they end when the
- * conversation is closed"* — and a commander is `SessionSlot.commandedBy`, fixed at reservation
- * and gone when the slot is. **Close the conversation and both go with it.**
- *
- * ⚠️ **They arrived as a block ABOVE the `<dl>` and `527` was merged underneath them**, which is
- * the PM's dispatching error rather than either agent's. ⚑ Re-landed as two ROWS in the index's
- * own idiom: a `<dt>`, a value, and the sentence behind a *what this is* — `356 §1`'s rule, and
- * the only shape that keeps this surface an index. ⛔ **They wear `527`'s roles, not `529`'s**:
- * one surface, one register, and `what-survives-the-conversation.ts` classifies them like every
- * other fact here.
+ * The drawer's Info tab: what ends with this conversation, and what the agent keeps on disk.
+ * Reveal and Open send a row target or a file name, never a path; main looks the path up.
  */
 const props = defineProps<{
   session: CreatedSession
-  /** The provider ref once announced; Claude has none until its first turn's init. */
+  /** Null until the provider announces it. */
   sessionRef: SessionRef | null
-  /** Show one of this session's paths in the file manager (356 §1). Optional for the same reason. */
   onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
-  /**
-   * 🔴 **733 · read one config file onto the app's own paper** — the row's *Open* (`731` F-2, R92).
-   * By the NAME the config gave the file; main looks the path up. Optional, and absent draws no
-   * button, for the reason every door on this panel gives.
-   */
   onReadConfigFile?: (name: string) => Promise<ConfigFileResult>
-  /**
-   * 🔴 **714 · R41 (`712` F-4) — the roster, so the home's line NAMES whose it is** (`agentName`).
-   * ⚑ Optional and `null` until the read lands; the line then reads the slug, which is
-   * `agentName`'s own answer for a roster it cannot look in.
-   */
   identities?: readonly AgentIdentity[] | null
   /**
-   * 🔴 **739 · `736` F-1 — the grants *Always allow* kept in this conversation**
-   * (`keptInThisConversation`, off the drawer's control projection), drawn in the AGENT's group:
-   * they are still there after it closes. Absent or empty draws no row.
+   * Always-allow grants kept in this conversation; drawn in the agent's group because they outlive
+   * it.
    */
   kept?: readonly KeptHere[]
 }>()
 
 const emit = defineEmits<{
   refreshConfig: []
-  /**
-   * 🔴 **Open the agent's side wide** (`527` §3.3, `HO-050` §1.1).
-   *
-   * ⛔ **An EVENT, not a local `ref` and not an `OverlayHost` of its own.** The layer is
-   * `position: fixed; inset: 0` and it draws the emergency stop for every sheet in the app
-   * (`390`), so raising one here would put a second modal host inside a scrolling drawer body.
-   * ⚑ `ConversationPane` already raises six and owns the *"which conversation is this sheet
-   * about"* guard that `067` and `358` both needed; this travels the same two hops
-   * `refreshConfig` above already travels.
-   */
+  /** ConversationPane hosts the sheet (overlays.inputsFor), so this is an event, not an overlay. */
   openInstructions: []
 }>()
 
 const config = computed(() => props.session.config)
-/**
- * ⚑ **The tools this session stopped asking about, on one line** (`031`: *a user must be able to
- * SEE what they granted*).
- *
- * ⛔ **Joined rather than a `<ul>`, and that is about the census as much as the layout.** A list
- * puts the text in `<li>`s that carry no hook, so the only classified element would be a wrapper
- * that owns no words — and `what-survives-the-conversation.ts`'s walk would wave the real text
- * through. One element, one hook, one fact.
- */
-/** 🔴 739 · {@link props.kept}, or none. */
 const kept = computed(() => props.kept ?? [])
 const grants = computed(() => notKeptHere(props.session.blanketGrants, kept.value).join(' · '))
-/** What the provider reports it is RUNNING (081) — label/value rows composed host-side. */
 const agentRows = computed(() => props.session.liveness.agent ?? [])
 
-/**
- * Which rows have their explanation open. Collapsed by default — 356 §1: *"The default state is
- * collapsed."*
- *
- * ⚠️ **A Set replaced rather than mutated**, the same shape `SessionInstructions` uses for its file
- * rows: Vue does not track a `Set`'s own mutations, so `add` alone would open nothing on screen.
- */
 const open = ref<Set<string>>(new Set())
 
 function toggle(row: string): void {
@@ -167,13 +63,6 @@ function toggle(row: string): void {
   open.value = next
 }
 
-/**
- * The last reveal that could not happen, and which row asked.
- *
- * ⛔ **A refusal has to land ON the row that was pressed**, not as a toast and not silently: `gone`
- * means the file was removed after the session read it, which is a real thing to learn from this
- * panel and the only place a person would look for it.
- */
 type RevealRefusal = Extract<RevealResult, { ok: false }>['reason']
 
 const revealRefusal = ref<{ row: string; reason: RevealRefusal } | null>(null)
@@ -184,16 +73,8 @@ const REVEAL_WORDS: Record<string, string> = {
 }
 
 /**
- * 🔴 **Everything above belongs to ONE conversation, and this component outlives one.**
- *
- * ⛔ **Found reviewing this dispatch's own diff.** `RuntimeScreen` mounts `ConversationPane` with no
- * `:key`, the pane mounts `SessionDrawer` with none, and the drawer mounts this component with none
- * — so switching conversations changes `props.session` and re-renders in place. Without this,
- * a refusal earned by conversation A's home path stays on screen under conversation B's, and the
- * folds a person opened in one conversation are open in the next.
- *
- * ⚠️ **Keyed on the session ID rather than on the whole object**, because the object is republished
- * on every liveness message — resetting on that would close a fold while somebody was reading it.
+ * No :key up the mount chain, so this component is reused across conversations; reset on a
+ * session change. Keyed on the id because the session object is replaced on every liveness message.
  */
 watch(
   () => props.session.sessionId,
@@ -201,14 +82,12 @@ watch(
     open.value = new Set()
     revealRefusal.value = null
     reading.value = null
-    // ⛔ **…and a read still in flight is forgotten too** (`733` review): without this the answer
-    // to a press made in conversation A lands under B's row of the same name.
+    // Also drop reads and reveals still in flight, so A's answer cannot land under B's row.
     pressed += 1
     revealed += 1
   },
 )
 
-/** Which folder press is the current one, as {@link pressed} is for the file reads. */
 let revealed = 0
 
 async function reveal(row: string, target: SessionPathTarget): Promise<void> {
@@ -221,20 +100,13 @@ async function reveal(row: string, target: SessionPathTarget): Promise<void> {
   if (!said.ok && mine === revealed) revealRefusal.value = { row, reason: said.reason }
 }
 
-/**
- * 🔴 **733 · the config file open on the paper, and what it read** — keyed by the file's NAME,
- * which is also the address the read takes. One at a time, as on the provider rows.
- */
 const reading = ref<{ name: string; result: ConfigFileResult } | null>(null)
 
 /** Which press is the current one — see {@link readConfig}. Not reactive; nothing renders it. */
 let pressed = 0
 
 /**
- * 🔴 **A paper under a file that has gone** (`733` review): *re-read* can report a file absent
- * that was open — its Open button goes with it, so the paper would stay with nothing to close it.
- * ⚠️ Watched on the files' names and existence, never on the config OBJECT, which is republished
- * with the session on every liveness message.
+ * A re-read can drop the open file, and its Open button with it; close the paper and drop the read.
  */
 watch(
   () => config.value.files.map((file) => `${file.name}:${file.exists}`).join('\n'),
@@ -251,13 +123,12 @@ watch(
 async function readConfig(name: string): Promise<void> {
   const ask = props.onReadConfigFile
   if (!ask) return
-  // A second press on the open row closes it — the provider rows' gesture.
   if (reading.value?.name === name) {
     reading.value = null
     return
   }
   reading.value = null
-  // ⛔ **The row PRESSED last wins, not the read that resolves last** — the provider rows' token.
+  // The row pressed last wins, not the read that resolves last.
   const token = (pressed += 1)
   const result = await ask(name)
   if (token === pressed) reading.value = { name, result }

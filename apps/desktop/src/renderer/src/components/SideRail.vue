@@ -55,11 +55,6 @@ import {
   type RailSectionRow,
 } from '../composables/useRailSections'
 
-/**
- * The rail holds destinations, the conversation list, one live signal and the stop switch.
- * Tools, agents and projects keep their counts and actions on their own pages.
- * Conversations are split by whether they need you; the stop switch stays in reach.
- */
 const client = useClientApi()
 const nameOfProvider = useProviderNames(client)
 const conversationsHeld = computed(() => allConversationsHolds(nameOfProvider))
@@ -70,78 +65,25 @@ const props = withDefaults(
     open: readonly Readonly<SessionRecord>[]
     providerBlocks?: ProviderBlockStore
     activeId: string | null
-    /**
-     * ⚑ **D-017b · the record the screen is drawing**, or `null` — a recorded one is held only while
-     * it is on screen, so it is handed in beside {@link open}: the palette asks it what its agent
-     * answers to, and its row says it is opening. ⛔ Its row is the host's: a recorded record is
-     * never drawn as a row of its own, so a conversation the list does not name (one found in a
-     * person's own folder, or restored from a bundle) never reaches the rail by being on screen.
-     */
+    /** The record on screen, which `open` may not hold; paletteAgent reads it. */
     onScreen?: SessionRecord | null
     /** Which non-conversation destination is showing: a place, or null. */
     place: string | null
-    /**
-     * ⛔ **How many things need the user** — the number the main process counts (731), the one the
-     * Dock shows, and with it what *Waiting on you* lists (305 §1).
-     *
-     * Passed in rather than derived here, for the reason 099 made expensive: this rail already
-     * computes one `facets` call per conversation, and a second derivation of the same fact two
-     * components apart is how the rail and the pane came to disagree about one session.
-     */
+    /** The main process's waiting count, which the Dock also shows; passed in, not derived here. */
     needsYou?: number
     needsYouPartial?: boolean
     queueLooked?: boolean
-    /**
-     * 🔴 **The agent identities** (355) — **and since `570` this rail draws no list of them.**
-     *
-     * ⛔ **Rows.** These are the `agent_identity` rows a grant can name and a give can be refused
-     * against; the launcher's profile menu is a `readdir` and is a different list.
-     *
-     * ## ⚠️ Why the prop stays after `EXT-008` §4.4 took the AGENTS section out
-     *
-     * Keep the roster prop for conversation naming through `who()` and for `conversation-list.ts`, which the palette also reads. Removing the old roster section must not revert conversation names to cwd basenames; `the-screen-nothing-reaches.test.ts` covers both readers.
-     *
-     * ⚠️ **Null before the read lands and on a host with no database.** ⛔ That state is SPOKEN
-     * now by `TeamWorkspace`'s *Reading identities…* line rather than by a rail section drawing
-     * nothing; here it only means the rows fall back to `profileLabel`.
-     */
+    /** Names each row's agent and worker; `null` until read. */
     agents?: AgentIdentities | null
-    /**
-     * 🔴 **A0 · the workspace this window runs on** (`AppInfo.workspace`): its name, drawn in the
-     * footer with its first letter as the avatar, and its folder, on hover. ⛔ Never a person's name.
-     * `null` until the app has said.
-     */
+    /** `AppInfo.workspace`, drawn in the footer; `null` until the app info arrives. */
     workspaceFolder?: AppInfo['workspace'] | null
-    /** ⚑ B2 · this BroBot's version (`AppInfo.version`), for the menu before updates answer. */
+    /** `AppInfo.version`, for the menu before updates answer. */
     appVersion?: string | null
     /** The same provider limits view the Waiting on you page draws. */
     limits?: ProviderLimitsView | null
     /**
-     * 🔴 **What every conversation this app is RUNNING is waiting on** (636, `621` §5.1 ·
-     * `HO-095` §5.1 · `HO-096` §4) — `store.whatEachConversationIsWaitingOn()`, the door `621`
-     * built and left with no reader.
-     *
-     * ## ⛔ Why the rail cannot derive it and a poll has to hand it over
-     *
-     * ⚠️ **`recordFacets` reads five facets off `record.control`, which is THIS window's fold of
-     * each conversation's own ledger.** ⛔ A child's `work_replied` is written into the CHILD's
-     * ledger, so — `RuntimeScreen`'s own note — *"the conversation that gave the work is told
-     * nothing at all when the work moves."* ⚑ **No window can derive this from its own stream**,
-     * which is `621` §4's measurement and the reason this is a reading rather than a fold.
-     *
-     * ## ⚑ Passed IN, exactly like {@link SideRail.workspace} and {@link SideRail.limits}
-     *
-     * ⛔ **`617`'s shape, copied rather than re-invented** (the brief's own instruction): the
-     * cadence lives in `RuntimeScreen` beside the queue's and the live signal's, and reaching for
-     * a store here would make the rail unmountable without one — which is the constraint
-     * `the-counts-nobody-can-see.dom.test.ts` measures this column at 208px under.
-     *
-     * ## ⚠️ `null` is *nobody has looked*, and it is NOT *nothing is waiting*
-     *
-     * ⛔ **Three absences reach a row and {@link theWaitIn} is the only place they are collapsed**
-     * — see {@link WaitReading}. ⚑ A row whose wait was not read draws the word its five live
-     * facets were already producing; **the absence never becomes `idle`**, because `idle` is what
-     * the DOING says and the DOING is a fact this app holds.
+     * Handed in from the screen: a child's work moves are written to the child's ledger,
+     * so this window's records cannot derive the wait. `null` means not read yet.
      */
     waiting?: WhatEachConversationIsWaitingOn | null
     /** Collapsed to its icons, and each conversation to its avatar and work label. */
@@ -169,10 +111,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  /**
-   * ⚑ **D-017b · open a conversation in its one full view** — every row's press, whatever the
-   * conversation is doing. The screen owns which surface is showing, so it owns the look too.
-   */
+  /** Open a conversation; the screen decides which surface shows it. */
   select: [sessionId: string]
   readStarred: [entry: LibraryEntry]
   revealLibraryEntry: [entryId: string]
@@ -180,46 +119,17 @@ const emit = defineEmits<{
   /** Show the new-conversation surface. Starting it happens there, where the thread begins. */
   newConversation: []
   /**
-   * ⛔ **A destination the rail names, as a literal union and not `string`** — so a third one
-   * cannot arrive without this line, `useSurface.RESERVED_PLACES` and `command-palette.ts`'s own
-   * arm all moving together. The palette still names Tools and Providers; the screen opens their
-   * tabs inside Settings.
-   *
-   * ⚠️ **The dependency runs one way.** `command-palette.ts`'s own `place` union must be a SUBSET
-   * of this one — {@link fromPalette} hands its value straight to this emit — so widening the
-   * palette without widening this line is a type error and the reverse merely compiles.
+   * The palette's `place` union must stay a subset: fromPalette passes it straight to this emit.
    */
   go: [place: 'waiting' | 'away' | 'sessions' | 'tools' | 'team' | 'providers' | 'settings']
   /** A person pressed the toggle that collapses or expands the menu. */
   fold: []
 }>()
 
-/**
- * ⚑ **The number is the one the main process counts (731)**, which the Dock shows too, from the same
- * populations *Waiting on you* draws, so the badge and the screen it opens count one thing.
- */
 const waitingBadge = computed(() => {
   if (props.needsYouPartial) return props.needsYou > 0 ? `${String(props.needsYou)}*` : '*'
   return props.needsYou > 0 ? String(props.needsYou) : ''
 })
-
-/**
- * 🔴 **606 · why there is no second count here, written down so it is a decision and not an
- * omission.**
- *
- * ⛔ **`EXT-008` §5:** ⚑ ***"Destinations only… No counts, no `+`, no lists, no explanatory
- * sentences."*** ⚠️ **The mockup is more specific still** — it badges *Waiting on you* and draws
- * nothing at all on *While you were away*.
- *
- * ⚑ **The windowed count IS drawn**, as the *Changed* stat inside `WhileYouWereAway` itself.
- * 🔴 **Which makes `HO-025` §2 structural rather than a convention**: the COMPLETE count and the
- * WINDOWED count are never on one surface, so nothing can sum them by accident — and `304`'s
- * shape has one fewer place to happen rather than one more.
- *
- * ⛔ **And it is what keeps the digest's poll gated to its own screen.** A badge here is drawn
- * wherever a person is, so it would have to be FRESH wherever a person is — one synchronous store
- * walk every thirty seconds, for somebody reading a conversation.
- */
 
 const railMinute = useMinuteClock()
 const {
@@ -257,10 +167,6 @@ const {
   rows,
   waitsShort,
 } = useRailRows(props, client, railMinute)
-
-/* ---------------------------------------------------------------------------
-   The command palette (249) — hosted HERE, and the reason is the constraint.
-   --------------------------------------------------------------------------- */
 
 const palette = ref<InstanceType<typeof CommandPalette> | null>(null)
 /** Only a conversation surface has an on-screen identity; destinations keep activeId too. */
@@ -343,18 +249,13 @@ const paletteAgent = computed<PaletteAgent | null>(() => {
   }
 })
 
-/** The rows and the host's rows `says` was last built from, so a move builds only its entries. */
+/** What `says` was last built from, so a move can reuse unchanged entries. */
 let saysFrom: { rows: readonly RailRow[]; resumable: typeof hostResumable.value } | null = null
-/**
- * ⚑ **UI-001 · each row's plate and word, by conversation** — what the right panel draws for an
- * agent under the strip, so a card and its row here cannot say two things.
- */
 const says = computed((was?: ReadonlyMap<string, RailSays>): ReadonlyMap<string, RailSays> => {
   const now = rows.value
   const resumable = hostResumable.value
   const last = saysFrom
   saysFrom = { rows: now, resumable }
-  // ⚑ W4.162 · and the model and effort the host's row names, for the agent panel's cards.
   let host: Map<string, (typeof resumable)[number]> | null = null
   const sayOf = (row: RailRow): RailSays => {
     host ??= new Map(resumable.map((one) => [one.sessionId, one]))
@@ -386,7 +287,6 @@ const says = computed((was?: ReadonlyMap<string, RailSays>): ReadonlyMap<string,
   return keptIfSame(was, new Map(now.map((row) => [row.sessionId, sayOf(row)])))
 })
 
-/** The palette uses the same navigation events as the rail. */
 function fromPalette(action: PaletteNavigation): void {
   if (action.kind === 'select') return emit('select', action.sessionId)
   if (action.kind === 'read-conversation') return emit('readConversation', action.sessionId)
@@ -395,43 +295,18 @@ function fromPalette(action: PaletteNavigation): void {
 }
 
 defineExpose({
-  /**
-   * 🔴 **Ask the list again** (151) — and since `534` the screen calls this because the HOST said
-   * something moved, not only because this window did something. ⚑ D-017b · resolves once the list
-   * has answered, so the screen can ask whether the conversation it is drawing moved.
-   */
   refreshResumable: (): Promise<void> => refreshListed(),
-  /**
-   * 🔴 **D-019 · what main says an agent is doing, the moment it moves** — see {@link hearStates}.
-   * ⚑ The screen owns the subscription, as it owns `runtime:changed`'s; the rail folds the message.
-   */
+  /** The screen subscribes to runtime:states and hands each message here. */
   hearStates,
-  /**
-   * ⚑ **D-017b · every conversation the one list names** — the screen keeps their drafts
-   * (`sweepDrafts`): a stop ends nothing, so a conversation's words last as long as it is listed.
-   */
+  /** The rail's row ids; the screen keeps drafts for each (sweepDrafts). */
   listedIds: computed(() => rows.value.map((row) => row.sessionId)),
-  /**
-   * ⚑ **D-017b · the host's row for one conversation**, or `null` when it lists none — when it last
-   * moved, whether another window has it open, and its one state: what the screen compares a
-   * recorded view against, and the state that view's plate draws, so the view and its row here say
-   * one thing. ⚑ **D-016 · commit 7 · R2** — and the work that names it, which the header titles
-   * the conversation with, as its row here does.
-   */
+  /** The host's row for one conversation, or `null`; the screen reads its state and `named`. */
   listedOf: (sessionId: string): ListedConversation | null =>
     listed.value.find((row) => row.sessionId === sessionId) ?? null,
-  /**
-   * ⚑ **D-016 · every conversation the host lists, or `null` before the list has answered** — the
-   * Team page draws each agent's conversations from it, so an agent's shelf and this rail are one
-   * list. ⛔ `null` is *not read yet*, never *none*.
-   */
+  /** `null` until a list read succeeds: not read yet, not empty. */
   theOneList: computed(() => (looked.value ? listed.value : null)),
-  /** Why the list could not be read, or `null`: what tells a failed first read from one on its way. */
   listError: computed(() => listError.value),
-  /**
-   * ⚑ **UI-001 · each row's plate and word, by conversation** — what the right panel draws for an
-   * agent under the strip, so a card and its row here cannot say two things.
-   */
+  /** Each row's facets, word, model and effort by conversation, for the agent panel's cards. */
   says,
 })
 

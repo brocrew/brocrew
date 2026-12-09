@@ -8,72 +8,19 @@ import type { TranscriptState } from '../lib/transcript'
 import DiffBody from './DiffBody.vue'
 
 /**
- * **What this conversation did to your working tree** (096, designed in 092) — the last reserved
- * drawer slot, and the largest capability the app simply did not have.
- *
- * ## Lazy is the whole design (092 §4)
- *
- * 054 measured the transcript fold going quadratic — 2,646 ms and ~1 GB at 1,600 turns — and 092
- * called this pane *"that hazard with file contents attached."* So:
- *
- * - **closed tab** → nothing; the drawer mounts one tab body at a time.
- * - **collapsed** → the file list only: path, status and counts, bounded by DISTINCT FILES rather
- *   than by turns. No diff body is read, and `expanded` starts null.
- * - **expand** → exactly one body, an accordion: opening a second closes the first, so at most one
- *   `DiffBody` is ever mounted. That is enforced by `expanded` being a single value rather than a
- *   set — the accordion is structural here, not a click handler that remembers to clean up.
- *
- * ## Nothing is invented (092 §3)
- *
- * Every blank has a drawing, and each one is a different fact:
- * - **nothing changed** → 081's faceless dashed ring, never a `0`.
- * - **content not reported** → the file change we were allowed to make and not told the contents
- *   of. No path, no count, not expandable.
- * - **net unchanged** → written and put back. Shown, because the write happened.
- * - **no diff reported** → Claude tells us the file, not the change. The row says so and does not
- *   expand onto an empty box.
- *
- * ## 🔴 What a person can READ here (541)
- *
- * ⛔ **Every size in this stylesheet names a ROLE** (`lib/text-roles.ts`, `526`'s vocabulary), and
- * `CHANGES_TEXT` in `test/lib/drawer-tab-roles.ts` says which role each text has. ⚑ The bridge is
- * {@link ROLE_PROPERTIES} on this section's root, so changing a line in that module moves this tab
- * and nothing here has to be edited to agree. ⚠️ The one exception is the file count — a heading on
- * `--text-lg`, listed in `CHANGES_OFF_THE_SCALE` with the reason.
- *
- * 🔴 **The defect `525` measured was the deferred foot.** 416 characters of *what a rewind will do
- * to your files* at **8 px** — the longest string on the tab, at the size `tokens.css` §9 reserves
- * for micro-labels. ⛔ `HO-050` §1.2 rules that a rewind is a PRESS, so its disclosure stays beside
- * it (§2's own exception); `514` F1 is why the size matters: *a caveat placed where the reader
- * cannot take it in is a caveat that was not given*.
- *
- * ⚠️ **And the paths were NOT already right, which is the half the size measurement could not
- * see.** `531`'s ink sensor, on the shipped `--drawer-w` of 380 px, found a file NAME cut by
- * 85.59 px with nothing to recover it — **the only cut text in the whole drawer** — and at
- * `--drawer-w-narrow` (320 px) the third grid track collapses a path column to **0 px** when the
- * row's tag is long. ⛔ The row carries `:title="row.path"` now, which is `531`'s own ruling for a
- * string whose LENGTH a person controls: a cut without a title is a sentence nobody can get to; a
- * cut with one is a layout decision. ⚑ The collapse itself is a layout question this dispatch
- * measured and did not take.
+ * Files this conversation changed. Rows carry no diff text; the open row's diff is read on expand.
  */
 const props = defineProps<{
-  /** The live control projection — the same one the meter reads, never the scroll position. */
   state: TranscriptState
-  /** `rewind` for this session's provider. Supplies the deferred foot's reason; never enables it. */
+  /** Supplies the revert note; the revert button is disabled regardless. */
   capability: CapabilityStatus | null
 }>()
 
 const scope = ref<'turn' | 'conversation'>('conversation')
-/** The ONE expanded path, or null. A single value IS the accordion — see the header comment. */
+/** One path, not a set, so opening a row closes the other. */
 const expanded = ref<string | null>(null)
 
-/**
- * ⚠️ **Changing scope closes the diff, and it has to** (review). `expanded` held a PATH, and a path
- * that leaves the scope simply stopped rendering: the diff vanished with no cue, and came back on its
- * own when the reader switched scope again. Both halves are wrong — a surface that closes without
- * saying so, and one that opens without being asked (the same defect 095 fixed one field over).
- * Closing on the switch is the honest version: the reader changed what they were looking at.
- */
+/** Clears expanded: a path outside the new scope would hide its diff, then reopen it unasked. */
 function setScope(next: 'turn' | 'conversation'): void {
   if (scope.value === next) return
   scope.value = next
@@ -83,41 +30,17 @@ function setScope(next: 'turn' | 'conversation'): void {
 const set = computed(() => changeSet(props.state))
 const rows = computed(() => scoped(set.value, scope.value))
 const sum = computed(() => totals(rows.value))
-/**
- * Whether the under-disclosed row belongs in the CURRENT scope.
- *
- * ⚠️ It is a count of approvals across the conversation, not a per-turn fact, so it is shown on the
- * whole-conversation scope only. Review found the empty state could otherwise hide it: on This turn
- * with no rows, `empty` was false because the count was non-zero, so the pane drew a list containing
- * exactly one faceless row and no explanation of why the turn looked bare.
- */
+/** A conversation-wide count of approvals, so it is not shown on This turn. */
 const showUndisclosed = computed(
   () => scope.value === 'conversation' && set.value.underDisclosed > 0,
 )
-/**
- * ⛔ **"1 file change WERE approved"** (181 §2) — a singular subject with a plural verb, on a line a
- * user reads at the exact moment they are being told something is unknown.
- *
- * ⚠️ **Both counts are composed here, and that is the fix rather than a tidy-up.** The template
- * pluralised the NOUN inline (`file change{{ n === 1 ? '' : 's' }}`) and then hard-coded `were`
- * beside it, so the agreement was half-done in one place and absent in the other. One expression
- * that owns the whole clause cannot disagree with itself, and it is what the test can assert at 1
- * and at 2 — a fix that only reads right at one count is the same bug at the other (151/162's
- * register for this app's prose).
- */
 const undisclosedLine = computed(() =>
   set.value.underDisclosed === 1
     ? '1 file change was approved'
     : `${set.value.underDisclosed} file changes were approved`,
 )
-/**
- * ⚠️ **The empty state is about the SCOPE, and the pane never shows an empty scope silently.** A
- * conversation with changes in turn 1 and none in turn 4 is not "no file changes in this
- * conversation" — it is "nothing this turn", which is a different sentence and a different offer.
- */
 const blank = computed(() => rows.value.length === 0 && !showUndisclosed.value)
 
-/** Only a row we actually hold a diff for opens. Everything else states why it does not. */
 function expandable(row: ChangeRow): boolean {
   return row.bodyReportId !== null
 }
@@ -127,13 +50,7 @@ function toggle(row: ChangeRow): void {
   expanded.value = expanded.value === row.path ? null : row.path
 }
 
-/**
- * Read the one open diff. Called for a single row, and only while it is open.
- *
- * ⚠️ Null when the body is no longer held — a report whose diff text was released to bound memory
- * (see `MAX_HELD_DIFF_REPORTS`). The template keys its `.open` class off THIS rather than off
- * `expanded`, so a row can never sit visually open with nothing underneath it (review).
- */
+/** Null when the report's diff text was released (MAX_HELD_DIFF_REPORTS); the body then hides. */
 const openDiff = computed(() => {
   const row = rows.value.find((entry) => entry.path === expanded.value)
   if (!row) return null
@@ -141,7 +58,6 @@ const openDiff = computed(() => {
   return source === null ? null : { row, source }
 })
 
-/** `A`/`M`/`D`/`R`/`W` — neutral chrome. The hue lives in the counts, never in the letter. */
 const LETTER = {
   added: 'A',
   modified: 'M',
@@ -150,15 +66,7 @@ const LETTER = {
   touched: 'W',
 } as const
 
-/**
- * The directory prefix, so a long path ellipsises on its directory and keeps its name.
- *
- * ⚠️ The NAME half is `basenameOf` from `lib/paths.ts` rather than a second `lastIndexOf` (review):
- * the local copy differed from the shared one on a trailing slash — `basenameOf('src/foo/')` is
- * `'foo'`, the local `nameOf('src/foo/')` was `''` — so a row for such a path rendered a blank
- * filename here while the rail and the header rendered it correctly. That is drift that had already
- * happened, not drift that might.
- */
+/** Split off so a long path ellipsises on its directory and keeps its name. */
 function dirOf(path: string): string {
   const name = basenameOf(path)
   const cut = path.lastIndexOf(name)
@@ -166,12 +74,8 @@ function dirOf(path: string): string {
 }
 
 /**
- * Why a row cannot be opened — stated on the row, never left as a chevron that does nothing.
- *
- * ⚠️ Three different sentences, because they are three different facts (review found two of them
- * collapsed): the file's own diff was too big; the diff would have fit but the report was long and
- * the budget went to the files ahead of it; or the provider never sent a diff at all, which is every
- * Claude row.
+ * Separate reasons: this file's diff was too big, the report's diff budget went to earlier files,
+ * or no diff is held.
  */
 function whyClosed(row: ChangeRow): string {
   if (row.oversize) return 'large diff — open in editor'
@@ -180,20 +84,8 @@ function whyClosed(row: ChangeRow): string {
 }
 
 /**
- * 🔴 **Everything this row says, on the row, because the row is where a pointer lands** (541).
- *
- * ⛔ **`531`'s ruling for a string whose LENGTH a person does not control:** a cut WITHOUT a title
- * is a sentence nobody can get to; a cut WITH one is a layout decision. ⚠️ The sensor measured
- * this pane as the only surface in the drawer drawing text that is cut and recoverable nowhere —
- * a file NAME short by 85.59 px at the shipped `--drawer-w`, and a path column squeezed to 0 px at
- * `--drawer-w-narrow` when the row's tag is long.
- *
- * ⚑ **The tag is in here as well as the path**, because the tag is `nowrap` in the same squeezed
- * row and says the one thing a person cannot otherwise find out: why this row will not open.
- * ⛔ **It is composed from the same three helpers the template branches on** — `row.status`,
- * {@link isNetUnchanged}, {@link whyClosed} — and a dom test asserts, per row kind, that the title
- * contains exactly what the row DREW. ⚠️ That test is the only thing binding them; without it this
- * is a second decision about what a row says.
+ * The tag goes in the title too, as it is nowrap in a row that can squeeze it. Keep it in step
+ * with the template's tag; a dom test compares them.
  */
 function rowTitle(row: ChangeRow): string {
   const tag =
@@ -207,7 +99,6 @@ function rowTitle(row: ChangeRow): string {
   return tag === null ? row.path : `${row.path} — ${tag}`
 }
 
-/** The banner over an expanded diff, for the two §3 cases that need one. */
 const banner = computed(() => {
   const row = openDiff.value?.row
   if (!row) return { text: '', level: 'quiet' as const }
@@ -224,19 +115,12 @@ const banner = computed(() => {
   return { text: '', level: 'quiet' as const }
 })
 
-/** The deferred foot's reason, from the capability rather than from prose written here. */
 const why = computed(() => {
   const capability = props.capability
   if (!capability) return 'Reverting changes isn’t available in BroCrew.'
   return capability.state === 'available' ? (capability.note ?? '') : capability.reason
 })
 
-/**
- * Proportion of the diffstat bar that is additions, per row. Absent counts draw no bar at all.
- *
- * ⚠️ A Map built once per render rather than a function the template calls twice per row (review) —
- * the second call was recomputing the same number purely to derive `100 - it`.
- */
 const bars = computed(() => {
   const out = new Map<string, number>()
   for (const row of rows.value) {
