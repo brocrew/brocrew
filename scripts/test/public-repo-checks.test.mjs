@@ -190,7 +190,7 @@ describe('the workflows · run on a public repository, whatever it is named, and
     },
   )
 
-  it.each(['claude-code.yml', 'download-counts.yml'])(
+  it.each(['provider-versions.yml', 'download-counts.yml'])(
     '%s keeps scheduled checkouts on the triggering default branch',
     (name) => {
       const workflow = read(`.github/workflows/${name}`)
@@ -202,6 +202,13 @@ describe('the workflows · run on a public repository, whatever it is named, and
       }
     },
   )
+
+  it('qualifies the standalone Claude CLI on push and manual dispatch', () => {
+    const workflow = read('.github/workflows/claude-code.yml')
+    expect(workflow).toMatch(/^ {2}push:/m)
+    expect(workflow).toMatch(/^ {2}workflow_dispatch:/m)
+    expect(workflow).not.toMatch(/^ {2}schedule:/m)
+  })
 
   it('the private-name check runs in the public checks, and publication waits for it', () => {
     expect(checks).toContain('run: node scripts/leak-check.mjs "$REVISIONS"\n')

@@ -12,12 +12,12 @@ import { execFileSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bundledCodexBinary } from './lib/bundled-codex.mjs'
+import { protocolCodexBinary } from './lib/bundled-codex.mjs'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const out = join(repoRoot, 'packages/runtime/src/codex/protocol')
 
-const codex = bundledCodexBinary()
+const codex = protocolCodexBinary(process.argv.slice(2))
 const version = execFileSync(codex, ['--version'], { encoding: 'utf8' }).trim()
 // `generate-ts` writes over what is there and deletes nothing, so a type the new version dropped
 // would stay behind (0.160.0 dropped `ThreadRollback*`). Start from an empty directory.

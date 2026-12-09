@@ -1,0 +1,37 @@
+name: Bundled provider versions
+
+on:
+  schedule:
+    - cron: '43 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+
+      - name: Prepare and typecheck newer providers
+        run: node scripts/provider-versions.mjs "$RUNNER_TEMP/provider-updates"
+
+      - name: Keep candidate patches and their results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: provider-updates
+          path: ${{ runner.temp }}/provider-updates
+          if-no-files-found: warn
+          retention-days: 7
