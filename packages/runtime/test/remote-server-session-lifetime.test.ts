@@ -29,7 +29,7 @@ function peer(turns: ReturnType<typeof turnOperations>) {
     server.close()
   }
   cleanups.push(close)
-  return { client, server, events, close }
+  return { client, server, events, close, toClient }
 }
 
 function fixture(runtime = new FakeRuntime('codex')) {
@@ -199,6 +199,40 @@ it('interrupts a detached approval on reconnect without granting it', async () =
     }),
   ).rejects.toThrow()
   await handle.close()
+})
+
+it('interrupts an unseen approval when a disposed client reconnects on the same link', async () => {
+  const { start, first } = fixture()
+  const runtime = createRemoteRuntime('codex', first.client)
+  const remote = await runtime.start({
+    cwd: '/fictional-work',
+    providerHome: '/fictional-home',
+    approvalMode: 'ask',
+  })
+  const handle = await start.mock.results[0]!.value
+  const answered = vi.spyOn(handle, 'respondPermission')
+  const packets: string[] = []
+  first.toClient.on('data', (chunk) => packets.push(String(chunk)))
+  try {
+    handle.holdNextTurn()
+    await remote.send('Keep working.')
+    remote.dispose()
+    const permission = handle.simulatePermission('unseen-after-dispose', {
+      action: 'Fictional command',
+      detail: 'No action will be executed.',
+      availableDecisions: ['allow', 'deny', 'cancel'],
+    })
+    await vi.waitFor(() =>
+      expect(packets.some((packet) => packet.includes('unseen-after-dispose'))).toBe(true),
+    )
+    expect(await runtime.reconnect(remote.serverSessionKey, undefined, '/fictional-work'))
+      .toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
+    expect(await permission).toMatchObject({ outcome: 'deny' })
+    expect(answered).not.toHaveBeenCalled()
+  } finally {
+    await handle.interrupt()
+    await handle.close()
+  }
 })
 
 it('classifies a static tool locally while its client is disconnected', async () => {
