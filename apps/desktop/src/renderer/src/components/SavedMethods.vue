@@ -75,8 +75,6 @@ const refusals: Record<string, string> = {
   'history-unreadable': 'Can’t read the change history. Try again.',
   'no-interrupted-change': 'There is no interrupted change to check.',
   'settlement-pending': "The observation couldn't be recorded. Try again.",
-  'confirmation-required': 'Confirm the preview before making this change.',
-  'person-required': 'Only a person can make this change.',
   'no-such-agent': 'This agent is no longer available.',
   'unsafe-name': "This file can't be changed here.",
   'change-not-started': "The change couldn't be started. Try again.",
@@ -238,7 +236,6 @@ function previewDelete(): void {
     name: one.item.name,
     itemKind: one.item.kind,
     selection: {
-      confirmed: true,
       key: one.item.key,
     },
   }
@@ -292,7 +289,6 @@ async function confirm(): Promise<void> {
     else
       result = await api.checkInterruptedAgentMethods({
         profileId: captured.profileId,
-        confirmed: true,
       })
     if (generation !== epoch) return
     if (!result.ok) {

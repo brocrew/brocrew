@@ -28,7 +28,6 @@ function selection(name = 'review.md'): MethodDeleteSelection {
   const item = listed.items.find((item: MethodLibraryItem) => item.name === name)!
   expect(item).toBeDefined()
   return {
-    confirmed: true,
     key: item.key,
   }
 }

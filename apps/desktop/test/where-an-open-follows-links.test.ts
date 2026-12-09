@@ -158,7 +158,6 @@ describe('a kept rule removed where an open follows links (Windows)', () => {
     removeKeptRule(
       { projectFiles: { claude: [file], codex: [] }, homes: [], personsOwn: [] },
       { provider: 'claude', file, kept: RULE },
-      'win32',
     )
 
   it('🔴 a settings file that is a link has the rule removed from the file it leads to, and stays a link', () => {

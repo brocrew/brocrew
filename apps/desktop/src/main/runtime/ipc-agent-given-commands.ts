@@ -61,20 +61,17 @@ export function executeAgentGivenCommand(
         command.profileId,
         command.offset ?? 0,
         command.limit ?? 50,
-        sink,
       ) satisfies Answer<'agentMethods'>
     case 'agentMethodBody':
       return host.agentMethodBody(
         command.profileId,
         command.key,
-        sink,
       ) satisfies Answer<'agentMethodBody'>
     case 'agentMethodChanges':
       return host.agentMethodChanges(
         command.profileId,
         command.offset ?? 0,
         command.limit ?? 50,
-        sink,
       ) satisfies Answer<'agentMethodChanges'>
     case 'removeAgentMethod':
       return host.removeAgentMethod(
@@ -91,7 +88,6 @@ export function executeAgentGivenCommand(
     case 'checkInterruptedAgentMethods':
       return host.checkInterruptedAgentMethods(
         command.profileId,
-        command.confirmed,
         sink,
       ) satisfies Answer<'checkInterruptedAgentMethods'>
     case 'agentOwnNotes':

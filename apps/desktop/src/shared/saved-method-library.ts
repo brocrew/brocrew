@@ -45,7 +45,6 @@ export type MethodBody =
 
 /** The confirmed item and index state the window displayed; main resolves the key afresh. */
 export interface MethodDeleteSelection {
-  readonly confirmed: boolean
   readonly key: string
 }
 

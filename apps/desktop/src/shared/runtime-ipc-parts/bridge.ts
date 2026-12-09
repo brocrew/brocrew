@@ -778,10 +778,7 @@ export interface RuntimeBridge {
     selection: MethodDeleteSelection
   }): Promise<MethodChangeResult>
   undoAgentMethod(input: { profileId: string; changeId: string }): Promise<MethodChangeResult>
-  checkInterruptedAgentMethods(input: {
-    profileId: string
-    confirmed: boolean
-  }): Promise<MethodChangeResult>
+  checkInterruptedAgentMethods(input: { profileId: string }): Promise<MethodChangeResult>
   agentOwnNotes(input: { profileId: string }): Promise<OwnNotesReading | null>
   agentOwnNotesUnread(input: { profileId: string }): Promise<OwnNotesUnread>
   saveOwnNotes(input: { profileId: string } & OwnNotesWrite): Promise<OwnNotesReading | null>

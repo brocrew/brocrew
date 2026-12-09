@@ -42,7 +42,7 @@ interface Service {
   list(slug: string, offset?: number, limit?: number): MethodLibrary
   remove(slug: string, selection: MethodDeleteSelection, by: ActedBy): Promise<Result>
   undo(slug: string, id: string, by: ActedBy): Promise<Result>
-  checkInterrupted(slug: string, confirmed: boolean, by: ActedBy): Promise<Result>
+  checkInterrupted(slug: string, by: ActedBy): Promise<Result>
   history(
     slug: string,
     offset?: number,
@@ -99,7 +99,6 @@ function selection(api: Service, name = 'review.md', slug = 'lark'): MethodDelet
   const item = listed.items.find((item) => item.name === name)!
   expect(item).toBeDefined()
   return {
-    confirmed: true,
     key: item.key,
   }
 }
@@ -139,7 +138,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-describe('saved methods change only through a confirmed, recoverable profile operation', () => {
+describe('saved methods change only through a recoverable profile operation', () => {
   it('deletes, restarts, restores exact binary/index bytes and can undo the Undo', async () => {
     const api = await service()
     const index = readFileSync(path('index.md'))
@@ -161,11 +160,10 @@ describe('saved methods change only through a confirmed, recoverable profile ope
     expect(existsSync(path('review.md'))).toBe(false)
   })
   it.each([person, app, agent, { who: 'a-caller-this-app-cannot-name' } as const])(
-    'requires primary confirmation and records the ordinary caller $who',
+    'records the ordinary caller $who',
     async (by) => {
       const api = await service()
       const shown = selection(api)
-      expect((await api.remove('lark', { ...shown, confirmed: false }, person)).ok).toBe(false)
       writeFileSync(path('index.md'), 'external index')
       const removed = await api.remove('lark', shown, by)
       expect(removed).toMatchObject({ ok: true, change: { by, settlement: { by } } })
@@ -378,7 +376,7 @@ describe('saved methods change only through a confirmed, recoverable profile ope
       },
     })
     const row = pending()
-    expect(await api.checkInterrupted('lark', true, person)).toMatchObject({
+    expect(await api.checkInterrupted('lark', person)).toMatchObject({
       ok: false,
       cause: expect.stringContaining(cause),
     })
@@ -442,10 +440,9 @@ describe('saved methods change only through a confirmed, recoverable profile ope
     })
     const removed = await api.remove('lark', selection(api), person)
     expect(removed).toMatchObject({ ok: false, change: { outcome: 'pending' } })
-    expect((await api.checkInterrupted('lark', true, agent)).ok).toBe(false)
-    expect((await api.checkInterrupted('lark', false, person)).ok).toBe(false)
+    expect((await api.checkInterrupted('lark', agent)).ok).toBe(false)
     settle = true
-    const checked = await api.checkInterrupted('lark', true, person)
+    const checked = await api.checkInterrupted('lark', person)
     expect(checked).toMatchObject({
       ok: true,
       change: { outcome: 'done', by: person, settlement: { by: person } },

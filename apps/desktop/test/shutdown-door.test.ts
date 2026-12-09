@@ -310,7 +310,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     kind: 'removeAgentMethod',
     profileId: 'lark',
     selection: {
-      confirmed: true,
       key: 'method:review.md',
     },
   },
@@ -318,7 +317,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   checkInterruptedAgentMethods: {
     kind: 'checkInterruptedAgentMethods',
     profileId: 'lark',
-    confirmed: true,
   },
   agentOwnNotes: { kind: 'agentOwnNotes', profileId: 'pm' },
   agentOwnNotesUnread: { kind: 'agentOwnNotesUnread', profileId: 'pm' },

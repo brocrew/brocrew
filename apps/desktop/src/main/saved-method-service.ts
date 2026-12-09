@@ -490,7 +490,6 @@ export async function createSavedMethodService(deps: SavedMethodServiceInputs) {
       selection: MethodDeleteSelection,
       by: ActedBy,
     ): Promise<SavedMethodResult> {
-      if (selection.confirmed !== true) return Promise.resolve(failed('confirmation-required'))
       return mutate(slug, async (one, inputs) => {
         const plan = captureSavedMethodDeletion(inputs, selection)
         const files = plan.files.map((file) => ({
@@ -509,12 +508,7 @@ export async function createSavedMethodService(deps: SavedMethodServiceInputs) {
         return apply(one, inputs, files, row.target, row, by)
       })
     },
-    async checkInterrupted(
-      slug: string,
-      confirmed: boolean,
-      by: ActedBy,
-    ): Promise<SavedMethodResult> {
-      if (confirmed !== true) return failed('confirmation-required')
+    async checkInterrupted(slug: string, by: ActedBy): Promise<SavedMethodResult> {
       if (identity(slug) === undefined) return failed('no-such-agent')
       return locked(keyOf(slug), async () => {
         try {

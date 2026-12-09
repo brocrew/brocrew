@@ -105,7 +105,6 @@ function fernModule(): ProviderModule<FernValues> {
       },
       counts: () => ({ total: 0, nextAfter: null }),
       readPage: () => ({ entries: [], next: null }),
-      select: () => undefined,
       noteDirectory: () => null,
     },
     skills: {

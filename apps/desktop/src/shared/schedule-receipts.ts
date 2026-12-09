@@ -116,7 +116,6 @@ export type ReceiptSchedulePlan = {
   unresolvedReceipts: readonly { eventId: string; reason: 'incomplete-creation-receipt' }[]
   currentListing: {
     revision: number
-    publishable: boolean
     count: number
     dropped: number
     jobs: readonly {
@@ -484,7 +483,6 @@ export function planReceiptSchedule(
     notices,
     currentListing: {
       revision: ledger.revision,
-      publishable: true,
       count: jobs.length,
       dropped,
       jobs: jobs.map((job) => {

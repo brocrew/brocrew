@@ -212,7 +212,6 @@ describe('saved methods in the book', () => {
       expect(bridge.removeAgentMethod).toHaveBeenCalledExactlyOnceWith({
         profileId: 'quill',
         selection: {
-          confirmed: true,
           key: 'method:review.md',
         },
       }),
@@ -229,7 +228,6 @@ describe('saved methods in the book', () => {
     view.q('method-confirm').click()
     await vi.waitFor(() => expect(view.q('methods-message').textContent).toContain('Files changed'))
     expect(bridge.removeAgentMethod.mock.calls[0]![0].selection).toEqual({
-      confirmed: true,
       key: 'method:review.md',
     })
     expect(view.q('method-body').textContent).toContain('Read the diff.')
@@ -410,7 +408,6 @@ describe('saved methods in the book', () => {
     await vi.waitFor(() =>
       expect(bridge.checkInterruptedAgentMethods).toHaveBeenCalledExactlyOnceWith({
         profileId: 'quill',
-        confirmed: true,
       }),
     )
   })

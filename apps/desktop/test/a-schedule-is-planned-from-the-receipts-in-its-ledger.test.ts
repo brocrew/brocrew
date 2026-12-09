@@ -144,7 +144,7 @@ describe('the evidence a ledger holds', () => {
     // Woken before the minute, never after it.
     expect(plan.wake.startAt).toBeLessThan(Date.UTC(2026, 9, 7, 10, 30))
     expect(plan.wake.startAt).toBeGreaterThan(T0 + 5 * MINUTE)
-    expect(plan.currentListing).toMatchObject({ publishable: true, count: 1 })
+    expect(plan.currentListing).toMatchObject({ count: 1 })
   })
 
   it('⛔ a job known only from a level has no time: one guarded start, now', () => {

@@ -439,7 +439,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       profileId: profileId.unwrap(),
       selection: z
         .object({
-          confirmed: z.boolean(),
           key: z.string().min(1).max(1024),
         })
         .strict(),
@@ -456,7 +455,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('checkInterruptedAgentMethods'),
       profileId: profileId.unwrap(),
-      confirmed: z.boolean(),
     })
     .strict(),
   z.object({ kind: z.literal('agentOwnNotes'), profileId: profileId.unwrap() }).strict(),

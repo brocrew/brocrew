@@ -604,7 +604,6 @@ const runtime: RuntimeBridge = Object.freeze({
       kind: 'removeAgentMethod',
       profileId: input.profileId,
       selection: {
-        confirmed: input.selection.confirmed,
         key: input.selection.key,
       },
     }),
@@ -620,7 +619,6 @@ const runtime: RuntimeBridge = Object.freeze({
     command({
       kind: 'checkInterruptedAgentMethods',
       profileId: input.profileId,
-      confirmed: input.confirmed,
     }),
   agentOwnNotes: (input: { profileId: string }) => command({ kind: 'agentOwnNotes', ...input }),
   agentOwnNotesUnread: (input: { profileId: string }) =>

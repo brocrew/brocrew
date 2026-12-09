@@ -12525,23 +12525,15 @@ export class RuntimeHost implements LiveHost {
     return this.instructionDecisions.decideInstruction(askId, approve, by)
   }
 
-  agentMethods(profile: string, offset: number, limit: number, by: Caller): MethodLibrary | null {
-    if (whoDidIt(by).who !== 'a-person') return null
+  agentMethods(profile: string, offset: number, limit: number): MethodLibrary | null {
     return this.deps.savedMethods?.list(foldProfileName(profile), offset, limit) ?? null
   }
 
-  agentMethodBody(profile: string, key: string, by: Caller): MethodBody | null {
-    if (whoDidIt(by).who !== 'a-person') return null
+  agentMethodBody(profile: string, key: string): MethodBody | null {
     return this.deps.savedMethods?.body(foldProfileName(profile), key) ?? null
   }
 
-  agentMethodChanges(
-    profile: string,
-    offset: number,
-    limit: number,
-    by: Caller,
-  ): MethodHistoryResult {
-    if (whoDidIt(by).who !== 'a-person') return { ok: false, reason: 'person-required' }
+  agentMethodChanges(profile: string, offset: number, limit: number): MethodHistoryResult {
     return (
       this.deps.savedMethods?.history(foldProfileName(profile), offset, limit) ?? {
         ok: false,
@@ -12572,14 +12564,10 @@ export class RuntimeHost implements LiveHost {
     return this.trackAgentKnowledge(methods.undo(foldProfileName(profile), changeId, actor))
   }
 
-  async checkInterruptedAgentMethods(
-    profile: string,
-    confirmed: boolean,
-    by: Caller,
-  ): Promise<MethodChangeResult> {
+  async checkInterruptedAgentMethods(profile: string, by: Caller): Promise<MethodChangeResult> {
     const actor = whoDidIt(by)
     return (
-      this.deps.savedMethods?.checkInterrupted(foldProfileName(profile), confirmed, actor) ?? {
+      this.deps.savedMethods?.checkInterrupted(foldProfileName(profile), actor) ?? {
         ok: false,
         reason: 'source-unavailable',
       }
@@ -13908,7 +13896,7 @@ export class RuntimeHost implements LiveHost {
     // lists less than there may be, and the level this life holds stands.
     const evidence = plan === null ? null : this.itsEvidence(session.id)
     const partOnly = evidence !== null && evidence.historyIsCut && !evidence.readALevel
-    if (plan === null || !plan.currentListing.publishable || partOnly) {
+    if (plan === null || partOnly) {
       // ⚑ With no plan, what its provider stated stands.
       if (stated !== null) {
         session.scheduled = stated

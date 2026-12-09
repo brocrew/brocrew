@@ -174,7 +174,6 @@ export interface MemoryPolicy<H extends ProviderHostValues> {
   readonly layout: MemoryStoreLayout
   counts(home: string): { readonly total: number; readonly nextAfter: string | null }
   readPage(home: string, after: string | null, limit: number): H['memoryPage']
-  select(home: string, entry: string): H['instruction'] | undefined
   noteDirectory(home: string): string | null
 }
 interface MemoryEntryRevision {
@@ -233,5 +232,5 @@ export interface KeptRulePolicy {
     records: readonly { readonly provider: Provider; readonly cwd: string }[],
   ): string[]
   files(homes: readonly string[], projectFiles: readonly string[]): KeptRulesFile[]
-  remove(file: string, kept: string, platform: NodeJS.Platform): void
+  remove(file: string, kept: string): void
 }

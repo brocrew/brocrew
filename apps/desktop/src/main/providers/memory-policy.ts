@@ -137,16 +137,5 @@ export function createMemoryPolicy(
             : null,
       }
     },
-    select(providerHome, entry) {
-      const fixed = layout.fixedFiles(providerHome)
-      if (fixed.includes(entry))
-        return readPage(providerHome, null, 1).memory.find((item) => item.path === entry)
-      const folder = layout.notesFolder(providerHome)
-      // The entry is found by its own name in the read's listing; the first one is read on page one.
-      return readFrom(providerHome, 1, (names) => {
-        const at = names.findIndex((name) => join(folder, name) === entry)
-        return { at, pageOne: at === 0 }
-      }).memory.find((item) => item.path === entry)
-    },
   }
 }

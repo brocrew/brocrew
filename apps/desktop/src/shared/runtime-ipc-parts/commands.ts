@@ -586,7 +586,7 @@ export type RuntimeCommand =
   | { kind: 'agentMethodChanges'; profileId: string; offset?: number; limit?: number }
   | { kind: 'removeAgentMethod'; profileId: string; selection: MethodDeleteSelection }
   | { kind: 'undoAgentMethod'; profileId: string; changeId: string }
-  | { kind: 'checkInterruptedAgentMethods'; profileId: string; confirmed: boolean }
+  | { kind: 'checkInterruptedAgentMethods'; profileId: string }
   | { kind: 'agentOwnNotes'; profileId: string }
   | { kind: 'agentOwnNotesUnread'; profileId: string }
   | ({ kind: 'saveOwnNotes'; profileId: string } & OwnNotesWrite)

@@ -55,7 +55,6 @@ function realOrResolved(path: string): string {
 export function removeKeptRule(
   where: WhereRulesAreKept,
   input: { readonly provider: Provider; readonly file: string; readonly kept: string },
-  platform: NodeJS.Platform = process.platform,
 ): KeptRuleRemoved {
   const listed = readKeptRules(where)[input.provider].find((one) => one.file === input.file)
   if (listed === undefined || !listed.rules.some((one) => one.kept === input.kept)) {
@@ -63,7 +62,7 @@ export function removeKeptRule(
   }
   if (listed.notEditedHere !== undefined) return { removed: false, why: listed.notEditedHere }
   try {
-    providerKnowledge[input.provider].keptRules.remove(input.file, input.kept, platform)
+    providerKnowledge[input.provider].keptRules.remove(input.file, input.kept)
     return { removed: true }
   } catch (error) {
     return { removed: false, why: error instanceof Error ? error.message : String(error) }

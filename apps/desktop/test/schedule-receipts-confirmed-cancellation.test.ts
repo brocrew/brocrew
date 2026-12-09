@@ -37,7 +37,6 @@ describe('confirmed cancellation projection (spec16/A16)', () => {
       const after = plan(ledger)
       expect(after.currentListing).toMatchObject({
         revision: ledger.revision,
-        publishable: true,
         count: 1,
       })
       expect(after.currentListing.jobs.map((row) => row.job.id)).toEqual(['other'])
@@ -70,7 +69,7 @@ describe('confirmed cancellation projection (spec16/A16)', () => {
     expect(pending.wake.kept.jobs[0]!.evidence!.receiptRevision).toBe(originalRevision)
     const unsaved = record(ledger, result)
     ledger = unsaved
-    expect(plan(ledger).currentListing).toMatchObject({ count: 0, jobs: [], publishable: true })
+    expect(plan(ledger).currentListing).toMatchObject({ count: 0, jobs: [] })
     expect(plan(ledger).wake.startAt).toBeNull()
   })
   it.each(['failed', 'interrupted', 'cancelled', 'unknown'] as const)(

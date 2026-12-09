@@ -66,7 +66,6 @@ async function selection(): Promise<MethodDeleteSelection> {
   const listed = (await read('agentMethods')) as MethodLibrary
   const item = listed.items.find((item) => item.name === 'review.md')!
   return {
-    confirmed: true,
     key: item.key,
   }
 }
@@ -248,9 +247,6 @@ describe('saved methods through bounded window commands', () => {
       text: '# Review\nkept text',
     })
     expect(await read('agentMethodChanges')).toMatchObject({ ok: true, changes: [] })
-    expect(
-      await read('removeAgentMethod', { selection: { ...selected, confirmed: false } }, agent),
-    ).toMatchObject({ reason: 'confirmation-required' })
     const removed = (await read('removeAgentMethod', { selection: selected }, agent)) as {
       ok: boolean
       change: { id: string; by: unknown }
@@ -262,15 +258,12 @@ describe('saved methods through bounded window commands', () => {
       change: { by: { who: 'an-agent', agent: 'wren' } },
     })
     expect(readFileSync(join(folder, 'review.md'), 'utf8')).toBe('# Review\nkept text')
-    expect(await read('checkInterruptedAgentMethods', { confirmed: true }, agent)).toMatchObject({
+    expect(await read('checkInterruptedAgentMethods', {}, agent)).toMatchObject({
       reason: 'no-interrupted-change',
     })
   })
-  it('requires confirmation and records a reversible named change', async () => {
+  it('records a reversible named change', async () => {
     const selected = await selection()
-    expect(
-      await read('removeAgentMethod', { selection: { ...selected, confirmed: false } }),
-    ).toMatchObject({ ok: false })
     const removed = (await read('removeAgentMethod', { selection: selected })) as {
       ok: boolean
       change: { id: string }
@@ -289,12 +282,6 @@ describe('saved methods through bounded window commands', () => {
     })
     expect(readFileSync(join(folder, 'review.md'), 'utf8')).toBe('# Review\nkept text')
   })
-  it('keeps primary confirmation on interruption checks', async () => {
-    expect(await read('checkInterruptedAgentMethods', { confirmed: false })).toMatchObject({
-      ok: false,
-      reason: 'confirmation-required',
-    })
-  })
   it('bounds every window field and refuses caller-supplied filesystem authority', () => {
     for (const packet of [
       { kind: 'agentMethods', offset: -1 },
@@ -302,7 +289,6 @@ describe('saved methods through bounded window commands', () => {
       { kind: 'agentMethodChanges', offset: 1_000_001 },
       { kind: 'agentMethodBody', key: 'x'.repeat(1025) },
       { kind: 'undoAgentMethod', changeId: '' },
-      { kind: 'checkInterruptedAgentMethods' },
       { kind: 'agentMethodBody', key: 'method:review.md', path: '/outside.md' },
     ])
       expect(
@@ -310,18 +296,11 @@ describe('saved methods through bounded window commands', () => {
         JSON.stringify(packet),
       ).toBe(false)
   })
-  it('keeps the host read refusal and real mutation confirmation without IPC', async () => {
+  it('reads methods without IPC', () => {
     const list = Reflect.get(host, 'agentMethods') as (...args: unknown[]) => unknown
-    const remove = Reflect.get(host, 'removeAgentMethod') as (...args: unknown[]) => unknown
     expect(list).toBeTypeOf('function')
-    expect(remove).toBeTypeOf('function')
-    expect(list.call(host, 'lark', 0, 50, agent)).toBeNull()
     expect(
-      (list.call(host, 'lark', 0, 50, person) as MethodLibrary).items.map((item) => item.name),
+      (list.call(host, 'lark', 0, 50) as MethodLibrary).items.map((item) => item.name),
     ).toContain('review.md')
-    expect(await remove.call(host, 'lark', { confirmed: false }, agent)).toMatchObject({
-      ok: false,
-      reason: 'confirmation-required',
-    })
   })
 })
