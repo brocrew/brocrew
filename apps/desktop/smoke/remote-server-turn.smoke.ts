@@ -129,8 +129,14 @@ async function approvalAfterDrop(options: StartOptions) {
       options.cwd!,
     )
     expect(attached).toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
-    await expect(attached.session!.respondPermission(id!, { outcome: 'allow' })).rejects.toThrow()
-    await attached.session!.close()
+    expect(attached.session).toBeUndefined()
+    await expect(
+      next.bridge.ask('turn.call', {
+        key: session.serverSessionKey,
+        method: 'respondPermission',
+        args: [id, { outcome: 'allow' }],
+      }),
+    ).rejects.toThrow()
   } finally {
     next.bridge.close()
   }
