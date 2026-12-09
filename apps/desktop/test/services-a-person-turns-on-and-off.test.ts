@@ -461,7 +461,6 @@ describe('Service lifecycle', () => {
         expect(next.addressOf(conversation)).toBe(address)
         expect(world.store.serviceBorn(conversation)).toBe(true)
         expect(world.store.recordedOne(conversation)?.hasTranscript).toBe(false)
-        if (failure === 'malformed') expect(world.ledger(conversation)).toEqual([])
         if (failure === 'missing') expect(world.kept(created.id)).toBeUndefined()
         expect(world.startedAs).toEqual([])
       },

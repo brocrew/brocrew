@@ -275,8 +275,7 @@ export function isAnId(value: unknown): value is string {
 
 /**
  * ⚑ **688 · a piece's label, as a replayed or live field actually is** — a string `pieceCalled`
- * spells, the store's own replay bound (`boundPieceNamed`) asked again here, because a LIVE row
- * reaches the fold without passing through the store. ⛔ Never *W0*, never *W1.02*.
+ * spells. ⛔ Never *W0*, never *W1.02*.
  */
 export function isALabel(value: unknown): value is string {
   return typeof value === 'string' && pieceNumbersOf(value) !== null
@@ -749,10 +748,8 @@ export function rememberTheGiver(
  * ⛔ **Did another conversation write these words?** (413) — asked of the stored value, not of the
  * type.
  *
- * ⚠️ **`isAWorkReport` one field over states the reason and this inherits it**: a replayed event is
- * broadly cast after `JSON.parse`, `boundStoredEvent` has no arm for this key, and a row written by
- * a later build — or edited — can carry anything here. ⛔ A truthiness check would let `{}` or `0`
- * decide which entry a person reads.
+ * ⚠️ A replayed event is broadly cast after `JSON.parse`, so a truthiness check would let `{}` or
+ * `0` decide which entry a person reads.
  *
  * The navigation id is separately bounded by {@link relayNavigation}; this check decides authorship.
  */
@@ -782,9 +779,6 @@ export function carriesANotice(appNotice: unknown): appNotice is string {
  *
  * ⚠️ **Replay is a trust boundary**, so this reads a non-empty STRING rather than anything truthy:
  * a row edited on disk must not be able to put an object where a person reads a heading.
- * ⚑ **The LENGTH is the store's question and not this one** — `boundRelayedIdentity` drops a slug
- * that is not one — so this stays the same two-line shape as its neighbour rather than becoming a
- * second opinion about a format `runtime-ipc.ts` owns.
  *
  * ⛔ **`undefined` is *this app cannot name the relayer*** and the surface has a word for it; it is
  * never spelled as an empty string, which would be a heading nobody can read.

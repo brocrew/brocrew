@@ -29,7 +29,6 @@ import {
   RAIL_PERMANENCES,
   isRailPermanence,
   refusalToldOf,
-  storedRefusalTold,
 } from '../src/shared/refusals'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
@@ -865,53 +864,6 @@ describe('405 · a refusal you can see', () => {
       // draws a row that has it exactly as it draws one that has not.
       const withIt: ToolRefusedEvent = { ...AN_OLDER_ROW, told: refusalToldOf('a sentence') }
       expect(theNoticeFor(withIt).text).toBe(theNoticeFor(AN_OLDER_ROW).text)
-    })
-
-    it('⛔ a stored sentence this app could not have written is not handed on, and one over the bound is cut again and counted', async () => {
-      const pm = await personOpens('pm')
-      await host.close(pm, window)
-      const over = 'é'.repeat(MAX_REFUSAL_TOLD + 7)
-      const rows = stored(pm, [
-        { ...AN_OLDER_ROW, told: 'a bare string' },
-        { ...AN_OLDER_ROW, told: { text: 42, dropped: 0 } },
-        { ...AN_OLDER_ROW, told: { text: 'said', dropped: -1 } },
-        { ...AN_OLDER_ROW, told: { text: 'said', dropped: 1.5 } },
-        { ...AN_OLDER_ROW, told: { text: '', dropped: 0 } },
-        { ...AN_OLDER_ROW, told: ['said'] },
-        // ⚑ The positive: a sentence as this app writes it comes back as it is.
-        { ...AN_OLDER_ROW, told: { text: 'said', dropped: 3 } },
-        { ...AN_OLDER_ROW, told: { text: over, dropped: 2 } },
-      ])
-      expect(rows).toHaveLength(8)
-      for (const dropped of rows.slice(0, 6)) expect(dropped).toEqual(AN_OLDER_ROW)
-      expect(rows[6]?.told).toEqual({ text: 'said', dropped: 3 })
-      expect(rows[7]?.told).toEqual({ text: 'é'.repeat(MAX_REFUSAL_TOLD), dropped: 9 })
-    })
-
-    it('⛔ a stored count that would no longer be a whole safe number once the cut is added drops the sentence and keeps the row; one that reaches the bound exactly is kept', async () => {
-      const pm = await personOpens('pm')
-      await host.close(pm, window)
-      const oneOver = 'x'.repeat(MAX_REFUSAL_TOLD + 1)
-      const rows = stored(pm, [
-        { ...AN_OLDER_ROW, told: { text: oneOver, dropped: Number.MAX_SAFE_INTEGER } },
-        { ...AN_OLDER_ROW, told: { text: oneOver, dropped: Number.MAX_SAFE_INTEGER - 1 } },
-      ])
-      expect(rows).toHaveLength(2)
-      // ⛔ One more than the bound: no sentence, and every other field as it was written.
-      expect(rows[0]).toEqual(AN_OLDER_ROW)
-      // ⚑ Exactly the bound: kept, cut, and counted.
-      expect(rows[1]?.told).toEqual({
-        text: 'x'.repeat(MAX_REFUSAL_TOLD),
-        dropped: Number.MAX_SAFE_INTEGER,
-      })
-      expect({ ...rows[1], told: undefined }).toEqual({ ...AN_OLDER_ROW, told: undefined })
-      // ⚑ The read's own check, met directly: the store bounds a row on its way in as well as on
-      // its way out, so the path above reaches the read with a count already cut once.
-      expect(storedRefusalTold({ text: oneOver, dropped: Number.MAX_SAFE_INTEGER })).toBeUndefined()
-      expect(storedRefusalTold({ text: oneOver, dropped: Number.MAX_SAFE_INTEGER - 1 })).toEqual({
-        text: 'x'.repeat(MAX_REFUSAL_TOLD),
-        dropped: Number.MAX_SAFE_INTEGER,
-      })
     })
 
     it('⚑ a sentence past the bound is cut by whole characters, and the row says how many were cut', () => {

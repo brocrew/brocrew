@@ -730,27 +730,6 @@ export const TURN_AUTHORSHIP_KEYS_ARE_EXHAUSTIVE: [
 export const MAX_TURN_PARTS = 64
 
 /**
- * ⚑ **D-027 · a part's keys, as a value** — for the replay bound, which BUILDS each part from these
- * and never spreads a stored object (`boundHandedPaths`' rule).
- */
-export const USER_TURN_PART_KEYS = [
-  'text',
-  'attachments',
-  ...TURN_AUTHORSHIP_KEYS,
-  'piece',
-  'label',
-  'drives',
-  'originalOpening',
-] as const satisfies readonly (keyof UserTurnPart)[]
-
-/** ⛔ Compiles only while {@link USER_TURN_PART_KEYS} names every key of {@link UserTurnPart}. */
-export const USER_TURN_PART_KEYS_ARE_EXHAUSTIVE: [
-  Exclude<keyof UserTurnPart, (typeof USER_TURN_PART_KEYS)[number]>,
-] extends [never]
-  ? true
-  : never = true
-
-/**
  * 🔴 **D-027 · the messages one delivered turn carried, oldest first** — its {@link
  * UserTurnEvent.parts} that read (an object with words, at most {@link MAX_TURN_PARTS}), or the turn
  * itself when it carried no `parts`. ⚑ Read off a live or a replayed row alike.

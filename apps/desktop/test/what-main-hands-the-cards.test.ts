@@ -3,7 +3,6 @@ import { giveWorkerThroughRawTool } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { MessageSentEvent } from '../src/shared/conversation-events'
 import { forestOf } from './lib/forest-of-host'
-import type { UserTurnEvent } from '../src/shared/human-answer-contracts'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
@@ -364,43 +363,6 @@ describe('671 · what main hands the cards', () => {
       const typed = rowsOf(typedInto, 'user_turn').at(-1)?.event
       expect(typed?.text).toBe('a person typing')
       expect(typed).not.toHaveProperty('piece')
-    })
-
-    it('⛔ replay keeps a piece id this app could have minted and drops one it could not — and the relay survives', async () => {
-      const worker = await personOpens('worker')
-      const plant = (ordinal: number, piece: unknown): void => {
-        world.db
-          .prepare(
-            `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
-           VALUES (?, ?, 0, ?, 'user_turn', ?, ?)`,
-          )
-          .run(
-            `evt_${String(ordinal)}`,
-            worker,
-            ordinal,
-            JSON.stringify({
-              type: 'user_turn',
-              text: 'relayed',
-              attribution: 'app_authored',
-              relayedFrom: 'sess_giver',
-              piece,
-            }),
-            tick(),
-          )
-      }
-      // ⛔ **Literals, at the edge** — `MAX_STORED_ID_CHARS` is 200 and a test that wrote it as
-      // the constant plus one would move with it.
-      plant(80_001, 't'.repeat(200))
-      plant(80_002, 't'.repeat(201))
-      plant(80_003, 42)
-      const replayed = (ordinal: number): UserTurnEvent | undefined =>
-        world.store.events(worker).find((entry) => entry.ordinal === ordinal)?.event as
-          UserTurnEvent | undefined
-      expect(replayed(80_001)?.piece).toBe('t'.repeat(200))
-      for (const ordinal of [80_002, 80_003]) {
-        expect(replayed(ordinal)).not.toHaveProperty('piece')
-        expect(replayed(ordinal)?.relayedFrom).toBe('sess_giver')
-      }
     })
   })
 

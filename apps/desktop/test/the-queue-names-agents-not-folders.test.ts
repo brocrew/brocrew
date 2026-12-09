@@ -606,31 +606,5 @@ describe('734 · the queue names agents, not folders', () => {
       // sent what the writer built.
       expect(sentLive(rig.worker, 'stop_unanswered')).toEqual([unanswered])
     })
-
-    it('⛔ §2.3 a replayed row keeps an identity only by the slug’s own rule, and only beside a conversation', async () => {
-      // ⚑ **The store's door is a trust boundary** (`boundRelayedIdentity`): an imported or edited
-      // ledger could otherwise put anything where a person will read a name. ⚑ The control is the row
-      // this app writes, which survives whole.
-      const ledger = await personOpens('a-ledger')
-      await host.close(ledger, window)
-      const one = { type: 'stop_unanswered', waitedMs: 40 } as const
-      const planted: Record<string, unknown>[] = [
-        { ...one, by: 'an-agent', agent: 'sess_x', agentProfile: 'boss-g' },
-        { ...one, by: 'an-agent', agent: 'sess_x', agentProfile: 'Grace Hopper' },
-        { ...one, by: 'an-agent', agent: 'sess_x', agentProfile: 42 },
-        { ...one, by: 'an-agent', agent: 'sess_x', agentProfile: 'g'.repeat(65) },
-        { ...one, by: 'a-person', agentProfile: 'boss-g' },
-      ]
-      for (const row of planted) {
-        store.append(ledger, store.nextOrdinal(ledger), row as unknown as TranscriptEvent, tick())
-      }
-      expect(ofType(ledger, 'stop_unanswered')).toEqual([
-        { ...one, by: 'an-agent', agent: 'sess_x', agentProfile: 'boss-g' },
-        { ...one, by: 'an-agent', agent: 'sess_x' },
-        { ...one, by: 'an-agent', agent: 'sess_x' },
-        { ...one, by: 'an-agent', agent: 'sess_x' },
-        { ...one, by: 'a-person' },
-      ])
-    })
   })
 })

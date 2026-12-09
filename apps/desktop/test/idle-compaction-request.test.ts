@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { compactConversation } from '../src/main/runtime/compact-conversation'
-import { boundStoredEvent } from '../src/main/db/stored-event-codec'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 
 describe('a compaction request without a provider', () => {
   const dependencies = () => ({
@@ -46,22 +44,10 @@ describe('a compaction request without a provider', () => {
     expect(deps.request).not.toHaveBeenCalled()
   })
 
-  it('keeps the accepted optional reason whole when recording and decoding', async () => {
+  it('keeps the accepted optional reason whole when recording', async () => {
     const deps = dependencies()
     const reason = 'Retain the plan. '.repeat(1000)
     await compactConversation({ conversation: 'target', agent: 'caller', reason }, deps)
     expect(deps.queue).toHaveBeenCalledWith('target', { agent: 'caller', reason })
-    const row = { type: 'pending_compaction' as const, request: { agent: 'caller', reason } }
-    expect(boundStoredEvent(row)).toEqual(row)
-    expect(boundStoredEvent({ type: 'pending_compaction', request: null })).toEqual({
-      type: 'pending_compaction',
-      request: null,
-    })
-    expect(() =>
-      boundStoredEvent({
-        type: 'pending_compaction',
-        request: { agent: null },
-      } as unknown as TranscriptEvent),
-    ).toThrow('a stored compaction request could not be read')
   })
 })

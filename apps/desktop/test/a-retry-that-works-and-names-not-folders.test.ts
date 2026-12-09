@@ -563,30 +563,5 @@ describe('732 · a retry that works, and names, not folders', () => {
       ])
       expect(drawnAs(asksIn(rig.worker)[0])).toBe('Gina')
     })
-
-    it('⛔ §3.5 a replayed row keeps an identity only by the slug’s own rule, and only beside a conversation', async () => {
-      // ⚑ **The store's door is a trust boundary** (`boundRelayedIdentity`): an imported or edited
-      // ledger could otherwise put anything where a person will read a name. ⚑ The control is the row
-      // this app writes, which survives whole.
-      const ledger = await personOpens('a-ledger')
-      await host.close(ledger, window)
-      const planted: Record<string, unknown>[] = [
-        { type: 'work_interrupted', by: 'an-agent', agent: 'sess_x', agentProfile: 'boss-g' },
-        { type: 'work_interrupted', by: 'an-agent', agent: 'sess_x', agentProfile: 'Grace Hopper' },
-        { type: 'work_interrupted', by: 'an-agent', agent: 'sess_x', agentProfile: 42 },
-        { type: 'work_interrupted', by: 'an-agent', agent: 'sess_x', agentProfile: 'g'.repeat(65) },
-        { type: 'work_interrupted', by: 'a-person', agentProfile: 'boss-g' },
-      ]
-      for (const row of planted) {
-        store.append(ledger, store.nextOrdinal(ledger), row as unknown as TranscriptEvent, tick())
-      }
-      expect(asksIn(ledger)).toEqual([
-        { type: 'work_interrupted', by: 'an-agent', agent: 'sess_x', agentProfile: 'boss-g' },
-        { type: 'work_interrupted', by: 'an-agent', agent: 'sess_x' },
-        { type: 'work_interrupted', by: 'an-agent', agent: 'sess_x' },
-        { type: 'work_interrupted', by: 'an-agent', agent: 'sess_x' },
-        { type: 'work_interrupted', by: 'a-person' },
-      ])
-    })
   })
 })

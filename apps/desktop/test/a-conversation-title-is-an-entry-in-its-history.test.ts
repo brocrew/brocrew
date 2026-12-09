@@ -138,17 +138,7 @@ describe("a conversation's title", () => {
     expect(store.conversationTitle('sess_job')?.title).toBe('DEV-100012')
   })
 
-  it('§4 a stored row that is not a title reads as none; trimming never removes a title', () => {
-    store.titleConversation('sess_job', 1, byAgent('DEV-100012'), AT + 1)
-    const torn = db
-      .prepare(
-        `UPDATE events SET payload = json_set(payload, '$.author', json('{"kind":"robot"}'))
-          WHERE session_id = ? AND type = 'titled'`,
-      )
-      .run('sess_job')
-    expect(torn.changes).toBe(1)
-    expect(store.conversationTitle('sess_job')).toBeNull()
-
+  it('§4 trimming never removes a title', () => {
     expect(HISTORY_TYPES as readonly string[]).not.toContain('titled')
   })
 

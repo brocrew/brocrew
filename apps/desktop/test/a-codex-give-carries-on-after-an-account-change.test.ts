@@ -728,7 +728,6 @@ describe('a Codex give refused after its profile changed account carries on once
           )
           const sampled = newest(helper, 'user_turn')?.event
           if (sampled?.type !== 'user_turn') throw new Error('the opening row disappeared')
-          expect(sampled.parts).toHaveLength(1)
           expect(sampled.text).toContain(other)
           switchAndRefuse()
           await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)))

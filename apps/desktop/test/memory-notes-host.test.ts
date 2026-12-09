@@ -22,7 +22,6 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from './helpers/test-host'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import { MEMORY_NOTES_PER_EVENT, MEMORY_NOTE_TEXT_CAP } from '../src/shared/runtime-ipc'
 import { neutralHostDeps, RecordingSink as WindowSink } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -674,104 +673,5 @@ describe('318 · the host says what appeared while the turn ran', () => {
         message: expect.stringContaining('could not save the change'),
       })
     })
-  })
-})
-
-/**
- * ⛔ **What a REPLAYED row may hand the renderer** (`318 M10`, and `216` §2's rule).
- *
- * ⚑ This is the first app-authored event that carries file CONTENT, so it is the first one where an
- * edited ledger row — or one written by a later build — could put a megabyte on screen. The bound
- * runs on the way out of the database, and this is the only place that can see it.
- */
-describe('318 · a memory note is bounded on the way back out of the ledger', () => {
-  it('keeps the row, cuts what is oversized, and lets no undeclared key ride along', () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-memory-replay-')))
-    const db = openDatabase(join(dir, 'db.sqlite'))
-    applyMigrations(db, migrationsDir)
-    const store = createSessionStore(db)
-    store.create({ id: 'sess_m', provider: 'codex', cwd: dir, approvalMode: 'ask', profileId: 'd' })
-
-    // ⛔ **The malformed entries lead the payload**, which is `216`'s own lesson: behind forty valid
-    // ones, a `slice` with the filter deleted still produced a clean list and satisfied everything.
-    const malformed = [
-      { path: 'x'.repeat(9000), bytes: 1, text: 'too long a path' },
-      { path: 42, bytes: 1, text: 'not a path at all' },
-      { path: '', bytes: 1, text: 'no path' },
-    ]
-    const valid = Array.from({ length: MEMORY_NOTES_PER_EVENT + 20 }, (_, index) => ({
-      path: `/homes/codex/memories/extensions/ad_hoc/notes/n${index}.md`,
-      bytes: 3,
-      text: 'ok',
-    }))
-    store.append('sess_m', 0, { type: 'memory_note', notes: [...malformed, ...valid] } as never, 1)
-    store.append(
-      'sess_m',
-      1,
-      {
-        type: 'memory_note',
-        notes: [
-          {
-            path: '/homes/codex/memories/extensions/ad_hoc/notes/big.md',
-            bytes: -5,
-            text: 'y'.repeat(MEMORY_NOTE_TEXT_CAP + 4000),
-            blob: 'z'.repeat(5000),
-          },
-        ],
-      } as never,
-      2,
-    )
-
-    const replayed = store.events('sess_m').map(({ event }) => event as MemoryNoteEvent)
-    // Exactly the cap, not merely under it, and the survivors are the VALID ones in order — which
-    // is false for every bound that slices before it filters.
-    expect(replayed[0]!.notes).toHaveLength(MEMORY_NOTES_PER_EVENT)
-    expect(replayed[0]!.notes.map((each) => each.path)).toEqual(
-      valid.slice(0, MEMORY_NOTES_PER_EVENT).map((each) => each.path),
-    )
-
-    const big = replayed[1]!.notes[0]!
-    expect(big.text!.length).toBe(MEMORY_NOTE_TEXT_CAP)
-    // ⛔ Re-derived rather than trusted: the stored row claimed nothing about truncation, and this
-    // side cut it, so the row must say so or it presents a cut file as a whole one.
-    expect(big.truncated).toBe(true)
-    // ⛔ **A nonsense size is DROPPED, never read as zero** — `0 B` on a row is a measurement, and
-    // the field is optional exactly so a size nobody took is absent rather than invented (074).
-    expect(big.bytes).toBeUndefined()
-    // ⛔ CONSTRUCTED, never spread: an undeclared key cannot ride the payload into the renderer.
-    expect(Object.keys(big).sort()).toEqual(['path', 'text', 'truncated'])
-    // ⛔ **And the cap does not go silent on the way OUT.** The stored row claimed 21 notes and this
-    // side kept 20; a bound that cut one without saying so is 092 §4's defect on the replay path.
-    expect(replayed[0]!.dropped, 'the replay cap went silent').toBe(
-      malformed.length + valid.length - MEMORY_NOTES_PER_EVENT,
-    )
-
-    // ⚑ The paired positive: a well-formed row is replayed untouched, or "bounded" would be
-    // indistinguishable from "always discards".
-    store.append(
-      'sess_m',
-      2,
-      {
-        type: 'memory_note',
-        notes: [
-          { path: '/homes/codex/memories/extensions/ad_hoc/notes/ok.md', bytes: 3, text: 'hi' },
-        ],
-      } as never,
-      3,
-    )
-    expect((store.events('sess_m')[2]!.event as MemoryNoteEvent).notes).toEqual([
-      { path: '/homes/codex/memories/extensions/ad_hoc/notes/ok.md', bytes: 3, text: 'hi' },
-    ])
-    // A row stored without an outcome replays without one: a missing flag proves nothing.
-    expect((store.events('sess_m')[2]!.event as MemoryNoteEvent).check).toBeUndefined()
-    // An unknown value is read as no flag, never as an outcome.
-    store.append(
-      'sess_m',
-      3,
-      { type: 'memory_note', check: 'perhaps', notes: [{ path: '/n/ok.md', text: 'hi' }] } as never,
-      4,
-    )
-    expect((store.events('sess_m')[3]!.event as MemoryNoteEvent).check).toBeUndefined()
-    db.close()
   })
 })

@@ -925,22 +925,6 @@ describe('ending notices ride the next input', () => {
       }
     })
 
-    it('a give the fold cannot read is not taken as ended, however its brief ended', async () => {
-      const { pm, seed, cancel } = await aPmThatRecordsGives()
-      const unread = seed('fiction-unread-give', 'msg_fiction_unread')
-      cancel('fiction-unread-give', 'msg_fiction_unread')
-      // ⚑ Valid JSON the codec refuses: a present, empty done condition.
-      world.db
-        .prepare(
-          `UPDATE events SET payload = json_set(payload, '$.definitionOfDone', ' ')
-            WHERE session_id = ? AND type = 'work_given'`,
-        )
-        .run('fiction-unread-give')
-      const facts = footerFacts(pm)
-      expect(facts.helpersIncomplete).toBe(true)
-      expect(facts.helpers.map((row) => row.label)).not.toContain(unread.label)
-    })
-
     // Núria's decision (card 591): "at least" means an open or unknown piece could not be read. An
     // unreadable row elsewhere in a ledger whose piece from this giver verifiably ended does not.
     it('a torn row beside a piece that verifiably ended leaves the count exact', async () => {

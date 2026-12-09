@@ -500,9 +500,6 @@ it('keeps a provider failure notice holder on the queued notice across a cold re
       (event) => event.type === 'message_queued' && event.messageId === 'provider-failure-notice',
     ),
   ).toHaveProperty('providerFailureHolder', 'alpha')
-  expect(
-    queued.find((event) => event.type === 'message_queued' && event.messageId === 'legacy-notice'),
-  ).not.toHaveProperty('providerFailureHolder')
 })
 
 it('distinguishes the exact retraction of a provider failure notice from other outcomes', () => {

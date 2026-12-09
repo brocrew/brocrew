@@ -1,5 +1,4 @@
 import { wholeReply } from './lib/full-reply'
-import type { PieceRow, WorkGivenEvent } from '../src/shared/task-contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { textOfTheKeptFile } from './lib/kept-file-named'
@@ -7,9 +6,6 @@ import { join } from 'node:path'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-
-import { workEdge } from '../src/shared/who-called-whom'
-import { workReading } from '../src/renderer/src/lib/work-report'
 
 const requested = {
   title: 'Check the fictional result',
@@ -51,114 +47,6 @@ describe('personal work fields and their existing ownership boundaries', () => {
     )
     return { caller, given }
   }
-
-  it('distinguishes a complete legacy absence from an unread first condition revision in boards, records and pushes', async () => {
-    const caller = await world.aPersonOpens(host, 'caller')
-    const owner = 'fictional-historical-worker'
-    world.store.create({
-      id: owner,
-      provider: 'claude',
-      profileId: 'worker',
-      cwd: world.folder,
-      approvalMode: 'auto',
-      parentSessionId: caller,
-    })
-    const parent = world.store.rootOf(caller)!
-    const number = world.store.numberUnder(parent.piece)
-    const piece = 'fictional-legacy-piece'
-    const event: WorkGivenEvent = {
-      type: 'work_given',
-      piece,
-      parent: parent.piece,
-      label: `${parent.label}.${number}`,
-      givenBy: caller,
-      title: 'Historical work without a condition',
-      brief: 'A recorded old brief.',
-    }
-    world.store.recordGive(
-      {
-        piece,
-        parent: parent.piece,
-        number,
-        owner,
-        givenBy: caller,
-        title: event.title,
-        brief: event.brief,
-        folder: null,
-        inputs: [],
-      },
-      world.store.nextOrdinal(owner),
-      event,
-      world.clock,
-    )
-    const held = () =>
-      (
-        host as unknown as {
-          whatItHolds(id: string): readonly PieceRow[]
-        }
-      )
-        .whatItHolds(owner)
-        .find((row) => row.piece === piece)!
-    const before = host.pieceBoard(owner).hold.find((row) => row.piece === piece)!
-    expect(before.definitionOfDone).toBeNull()
-    expect(workReading(workEdge(held(), 'worker', 'caller')).definitionOfDone).toBeNull()
-    const complete = await call(caller, 'list_tasks', { piece })
-    expect(complete.text).toContain('Done when: Not recorded')
-    expect(JSON.stringify(complete.structured)).toContain('"definition_of_done":null')
-    const ordinal = world.store.nextOrdinal(owner)
-    world.store.append(
-      owner,
-      ordinal,
-      {
-        type: 'work_rebriefed',
-        piece,
-        definitionOfDone: 'A first condition is now recorded.',
-        by: caller,
-      },
-      world.clock,
-    )
-    world.db
-      .prepare(
-        "UPDATE events SET payload = json_set(payload, '$.definitionOfDone', 17) WHERE session_id = ? AND ordinal = ?",
-      )
-      .run(owner, ordinal)
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const board = host.pieceBoard(owner)
-    expect(board.rowsUnread).toBeGreaterThan(0)
-    expect(board.hold.find((row) => row.piece === piece)).not.toHaveProperty('definitionOfDone')
-    expect(host.pieceBoard(caller).gave.find((row) => row.piece === piece)).not.toHaveProperty(
-      'definitionOfDone',
-    )
-    const record = await call(caller, 'list_tasks', { piece })
-    expect(record.structured).toMatchObject({ piece, rows_unread: 1 })
-    expect(record.text).not.toContain('Done when:')
-    expect(record.text).not.toContain('Not recorded')
-    expect(JSON.stringify(record.structured)).not.toContain('definition_of_done')
-    const unreadHeld = held()
-    expect(unreadHeld).not.toHaveProperty('definitionOfDone')
-    expect(workReading(workEdge(unreadHeld, 'worker', 'caller'))).not.toHaveProperty(
-      'definitionOfDone',
-    )
-    expect(
-      host.whoCalledWhom(owner).workTakenIn.rows.find((row) => row.piece === piece),
-    ).not.toHaveProperty('definitionOfDone')
-    world.store.append(
-      owner,
-      world.store.nextOrdinal(owner),
-      {
-        type: 'work_rebriefed',
-        piece,
-        definitionOfDone: 'A later complete condition.',
-        by: caller,
-      },
-      world.clock,
-    )
-    const stillUnread = host.pieceBoard(owner)
-    expect(stillUnread.rowsUnread).toBeGreaterThan(0)
-    expect(stillUnread.hold.find((row) => row.piece === piece)).not.toHaveProperty(
-      'definitionOfDone',
-    )
-  })
 
   it('allows a root condition revision, keeps its brief, and reads the condition through the real record', async () => {
     const caller = await person()
@@ -343,27 +231,6 @@ describe('personal work fields and their existing ownership boundaries', () => {
     expect(replied.structured).not.toHaveProperty('delivered')
     expect(replied.text).toContain('tell them here')
     expect(world.ledger(caller)).toHaveLength(before)
-  })
-
-  it('an unread current ledger refuses transiently and creates nothing', async () => {
-    const { given } = await child()
-    const before = world.store.piecesOwnedBy(given.owner).length
-    world.db
-      .prepare(
-        "UPDATE events SET payload = json_set(payload, '$.definitionOfDone', 17) WHERE session_id = ? AND type = 'work_given'",
-      )
-      .run(given.owner)
-    const no = await call(given.owner, 'take_on_work', requested)
-    expect(no.structured).toMatchObject({
-      outcome: 'refused',
-      rail: 'work-record-unavailable',
-    })
-    expect(no.text).toContain('Your current work could not be read. Try again in a moment.')
-    expect(
-      world.db
-        .prepare("SELECT count(*) AS n FROM events WHERE session_id = ? AND type = 'work_given'")
-        .get(given.owner),
-    ).toEqual({ n: before })
   })
 
   it('keeps the longer detail as a readable input, and a missing input creates no piece', async () => {

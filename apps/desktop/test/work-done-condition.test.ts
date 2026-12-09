@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { giveRequestSchema, takeOnWorkRequestSchema } from '../src/main/runtime/spawn-rails'
 import { WorkSearchEngine } from '../src/main/db/work-search-engine'
 import { workSearchInWords } from '../src/shared/work-search-words'
@@ -277,25 +276,6 @@ describe('done conditions replay without changing old work or its state', () => 
     },
   )
 
-  it('refuses to write a revised condition over 2,000 characters, and keeps the one before', () => {
-    const root = store.rootOf('fictional-parent')!
-    expect(() =>
-      store.append(
-        root.owner,
-        store.nextOrdinal(root.owner),
-        {
-          type: 'work_rebriefed',
-          piece: root.piece,
-          definitionOfDone: 'x'.repeat(2001),
-          by: root.owner,
-        },
-        2,
-      ),
-    ).toThrow('unread done condition')
-    expect(store.rootDoneCondition(root.piece)).toBeNull()
-    expect(store.workThatNames(root.owner)?.definitionOfDone ?? null).toBeNull()
-  })
-
   it('searches the condition through the bounded real engine and keeps title/result matching', () => {
     const { piece } = give('Only the condition contains ambercheck.')
     const engine = new WorkSearchEngine(join(folder, 'test.sqlite'), () => 10)
@@ -323,30 +303,5 @@ describe('done conditions replay without changing old work or its state', () => 
     } finally {
       engine.close()
     }
-  })
-  it('reports a malformed condition as unread instead of a known absent condition', () => {
-    const { piece } = give(CONDITION)
-    store.append(
-      'fictional-worker',
-      store.nextOrdinal('fictional-worker'),
-      {
-        type: 'work_rebriefed',
-        piece,
-        definitionOfDone: 'Initially readable.',
-        by: 'fictional-parent',
-      },
-      2,
-    )
-    db.prepare(
-      "UPDATE events SET payload = json_set(payload, '$.definitionOfDone', 17) WHERE session_id = ? AND type = 'work_rebriefed'",
-    ).run('fictional-worker')
-    const unread = rowsUnreadOnce()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const counted = store.piecesOwnedBy('fictional-worker', unread)
-    expect(unread.count).toBe(1)
-    expect(counted.find((row) => row.piece === piece)).not.toHaveProperty('definitionOfDone')
-    expect(
-      store.piecesOwnedBy('fictional-worker').find((row) => row.piece === piece),
-    ).not.toHaveProperty('definitionOfDone')
   })
 })

@@ -83,18 +83,6 @@ export function refusalToldOf(sentence: string): RefusalTold {
     : { text: points.slice(0, MAX_REFUSAL_TOLD).join(''), dropped: over }
 }
 
-/** A stored row's `told`, with its shape checked and the bound met again, or `undefined`. */
-export function storedRefusalTold(stored: unknown): RefusalTold | undefined {
-  if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return undefined
-  const { text, dropped } = stored as { text?: unknown; dropped?: unknown }
-  if (typeof text !== 'string' || text === '') return undefined
-  if (typeof dropped !== 'number' || !Number.isSafeInteger(dropped) || dropped < 0) return undefined
-  const kept = refusalToldOf(text)
-  const counted = kept.dropped + dropped
-  if (!Number.isSafeInteger(counted)) return undefined
-  return { text: kept.text, dropped: counted }
-}
-
 /**
  * Tool refusals stay separate from spawn rails and share their payload grammar.
  * Historical ledger rows retain their original refusal strings.
