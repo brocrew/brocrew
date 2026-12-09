@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
-import type { ProviderSetupBridge, ProviderSetupState } from '../../../shared/provider-setup'
+import type { ProviderSetupState } from '../../../shared/provider-setup'
 import { readableError } from '../lib/session-record'
 import { useClientProviders } from '../client-provider/injection'
 
@@ -14,7 +14,6 @@ export function useProviderSetup(
   const state = shallowRef<ProviderSetupState | null>(null)
   const failure = ref<string | null>(null)
   const admitting = ref(false)
-  let bridge: ProviderSetupBridge | undefined
   let unsubscribe: (() => void) | undefined
   let alive = true
   let read = 0
@@ -52,9 +51,8 @@ export function useProviderSetup(
     state.value = null
     failure.value = null
     admitting.value = false
-    if (!bridge) return
     try {
-      const next = await bridge.state(id)
+      const next = await api.setup.state(id)
       if (alive && ours === read && before === events) accept(next, false)
     } catch (error) {
       if (alive && ours === read) failure.value = readableError(error)
@@ -63,16 +61,12 @@ export function useProviderSetup(
   async function run(operation: Operation, after?: () => void): Promise<void> {
     if (busy.value) return
     failure.value = null
-    if (!bridge) {
-      failure.value = 'Setup could not start. Close Settings and try again.'
-      return
-    }
     intent = { operation, completed: after }
     admitting.value = true
     const ours = read
     const id = provider()
     try {
-      const result = await bridge[operation](id)
+      const result = await api.setup[operation](id)
       if (!alive || ours !== read) return
       if (!result.ok) {
         intent = null
@@ -93,26 +87,25 @@ export function useProviderSetup(
   async function cancel(): Promise<void> {
     intent = null
     try {
-      await bridge?.cancel(provider())
+      await api.setup.cancel(provider())
     } catch (error) {
       if (alive) failure.value = readableError(error)
     }
   }
   watch(provider, (_next, before) => {
-    if (intent !== null) void bridge?.cancel(before).catch(() => {})
+    if (intent !== null) void api.setup.cancel(before).catch(() => {})
     intent = null
     void refresh()
   })
   onMounted(() => {
-    bridge = api.setup
-    unsubscribe = bridge?.onState((next) => accept(next, true))
+    unsubscribe = api.setup.onState((next) => accept(next, true))
     void refresh()
   })
   onBeforeUnmount(() => {
     alive = false
     read++
     unsubscribe?.()
-    if (intent !== null) void bridge?.cancel(provider()).catch(() => {})
+    if (intent !== null) void api.setup.cancel(provider()).catch(() => {})
     intent = null
   })
   return {

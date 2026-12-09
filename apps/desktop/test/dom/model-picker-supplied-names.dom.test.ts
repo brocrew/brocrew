@@ -51,6 +51,7 @@ function picker(
       () => undefined,
     ),
     providerCatalogue: catalogue,
+    onProvidersChanged: () => () => {},
     providerLaunchChoices: async ({ provider }: { provider: Provider }) => ({
       ...launchFacts(list(provider)),
       ready: true,

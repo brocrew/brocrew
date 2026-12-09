@@ -46,7 +46,7 @@ type ProviderTransport = Pick<
 /** Resolve the transport on each call so construction performs no reads or subscriptions. */
 export function createDesktopProviderApi(
   runtime: () => ProviderTransport,
-  setup: () => ProviderSetupBridge | undefined,
+  setup: () => ProviderSetupBridge,
   recoveryCopies: () => RecoveryRetentionClient,
   sessions: () => ClientSessionApi,
   composer: () => ClientComposerApi,

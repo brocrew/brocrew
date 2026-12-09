@@ -26,11 +26,7 @@ const failures = ref(0)
 
 async function read(): Promise<void> {
   try {
-    const sessions = client.sessions
-    const readRules = sessions?.keptRules
-    if (readRules === undefined)
-      throw new Error('The client does not provide session reads and intents')
-    kept.value = await readRules.call(sessions)
+    kept.value = await client.sessions.keptRules()
     unread.value = null
   } catch (error) {
     unread.value = readableError(error)
@@ -42,11 +38,7 @@ async function remove(provider: Provider, file: string, rule: string): Promise<v
   removing.value = true
   refused.value = null
   try {
-    const sessions = client.sessions
-    const removeRule = sessions?.removeKeptRule
-    if (removeRule === undefined)
-      throw new Error('The client does not provide session reads and intents')
-    const done = await removeRule.call(sessions, { provider, file, kept: rule })
+    const done = await client.sessions.removeKeptRule({ provider, file, kept: rule })
     if (!done.removed) {
       refused.value = done.why
       failures.value += 1

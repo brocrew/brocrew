@@ -1,6 +1,7 @@
 import type { execFileSync } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import AppTitleBar from '../src/renderer/src/components/AppTitleBar.vue'
 import { buildBranches } from '../src/main/build-identity'
@@ -276,7 +277,7 @@ async function chip(
 ): Promise<{ line: string; title: string; amber: boolean }> {
   const info = { ...INFO, build: { ...INFO.build, branches } }
   const html = await renderToString(
-    createSSRApp({ render: () => h(AppTitleBar as never, { info, error: null }) }),
+    ssrApp({ render: () => h(AppTitleBar as never, { info, error: null }) }),
   )
   const span = /<span\b([^>]*)data-cy="build-line"([^>]*)>([\s\S]*?)<\/span>/.exec(html)
   expect(span, 'the chip is not in the markup').not.toBeNull()

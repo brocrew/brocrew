@@ -74,6 +74,7 @@ function fixture(names = ['Fern', 'Birch'], held: Choice | null = null) {
     ),
     agents,
     providerCatalogue,
+    onProvidersChanged: () => () => {},
   }
   const rawCatalogue = vi.fn(async () =>
     (['claude', 'codex'] as const).map((id) => providerDescriptor(id)),

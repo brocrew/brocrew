@@ -75,5 +75,5 @@ export interface ClientProviderApi {
   signInProvider(input: ProviderProfileInput): Promise<ProviderSignInResult>
   cancelProviderSignIn(input: ProviderProfileInput): Promise<void>
   onProvidersChanged(listener: (message: ProvidersChangedMessage) => void): () => void
-  readonly setup: ProviderSetupBridge | undefined
+  readonly setup: ProviderSetupBridge
 }

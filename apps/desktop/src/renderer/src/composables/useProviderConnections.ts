@@ -22,15 +22,11 @@ export function useProviderConnections() {
   })
   onMounted(() => {
     void read()
-    try {
-      stopListening = client.onProvidersChanged((message) => {
-        if (message.what !== 'connections') return
-        asked++
-        void read()
-      })
-    } catch {
-      // Clients without notices still show the first metadata read.
-    }
+    stopListening = client.onProvidersChanged((message) => {
+      if (message.what !== 'connections') return
+      asked++
+      void read()
+    })
   })
   onBeforeUnmount(() => {
     open = false

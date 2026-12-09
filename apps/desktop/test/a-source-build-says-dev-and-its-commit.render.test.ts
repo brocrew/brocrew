@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import AppTitleBar from '../src/renderer/src/components/AppTitleBar.vue'
 import { shownVersion } from '../src/main/build-identity'
@@ -53,7 +54,7 @@ describe('the build chip’s hover', () => {
       db: { migrationsApplied: 7, providerSessionCount: 0 },
     }
     const html = await renderToString(
-      createSSRApp({ render: () => h(AppTitleBar as never, { info, error: null }) }),
+      ssrApp({ render: () => h(AppTitleBar as never, { info, error: null }) }),
     )
     const span = /<span\b([^>]*)data-cy="build-line"([^>]*)>/.exec(html)
     expect(span, 'the chip is not in the markup').not.toBeNull()

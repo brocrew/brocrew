@@ -1,3 +1,4 @@
+import type { ProviderSetupBridge } from '../../src/shared/provider-setup'
 import type { UpdatesBridge } from '../../src/shared/updates'
 import type { VoiceBridge } from '../../src/shared/voice'
 
@@ -39,6 +40,15 @@ export const inertDesktop = {
   attentionPreference: { read: never, write: never },
 }
 
+/** Provider setup, read as a Providers card mounts. */
+export const inertSetup: ProviderSetupBridge = {
+  state: never,
+  onState: quiet,
+  install: never,
+  signIn: never,
+  cancel: never,
+}
+
 /** The composer member read at mount. */
 export const inertComposer = { voice: inertVoice }
 
@@ -55,14 +65,20 @@ export const inertRuntime = {
 }
 
 /** A window's api with only what a mount reads. */
-export const inertWindowApi = { ...inertDesktop, ...inertComposer, runtime: inertRuntime }
+export const inertWindowApi = {
+  ...inertDesktop,
+  ...inertComposer,
+  runtime: inertRuntime,
+  providerSetup: inertSetup,
+}
 
 /** A plain test double inherits from `inert` whatever it leaves out; it is returned as given. */
 export function withInert<T>(given: T, inert: object): T {
   if (
     given !== null &&
     typeof given === 'object' &&
-    Object.getPrototypeOf(given) === Object.prototype
+    Object.getPrototypeOf(given) === Object.prototype &&
+    given !== inert
   )
     Object.setPrototypeOf(given, inert)
   return given

@@ -481,7 +481,6 @@ for (const provider of ['claude', 'codex'] as const) {
         itsProvider: provider,
         store: out.store,
         lists: out.lists,
-        capabilities: null,
       },
       out.api,
     )

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import AppTitleBar from '../src/renderer/src/components/AppTitleBar.vue'
 import { windowTitleFor } from '../src/main/launch-presentation'
@@ -30,7 +31,7 @@ describe('695 §1.4 · the bar a person would see on a window brought forward', 
     db: { migrationsApplied: 1, providerSessionCount: 0 },
   }
   const render = (info: unknown): Promise<string> =>
-    renderToString(createSSRApp({ render: () => h(AppTitleBar as never, { info, error: null }) }))
+    renderToString(ssrApp({ render: () => h(AppTitleBar as never, { info, error: null }) }))
   const drawn = (html: string): string | null =>
     /data-cy="window-title"[\s\S]*?<strong[^>]*>([^<]*)<\/strong>/.exec(html)?.[1] ?? null
 

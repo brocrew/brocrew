@@ -55,6 +55,7 @@ function picker() {
       () => undefined,
     ),
     providerCatalogue: async () => PROVIDER_DESCRIPTORS,
+    onProvidersChanged: () => () => {},
   }
   const lists = createModelLists(() => host)
   const Owner = defineComponent({

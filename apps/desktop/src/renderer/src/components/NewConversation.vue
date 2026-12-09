@@ -695,7 +695,6 @@ watch(
                     take-words="Start on this"
                     :take="startOn"
                     :reaches="() => startsOnSays"
-                    :capabilities="props.capabilities"
                     :lists="lists"
                   />
                 </div>

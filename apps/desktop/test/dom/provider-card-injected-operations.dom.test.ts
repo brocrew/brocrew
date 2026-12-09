@@ -1,5 +1,6 @@
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { asClient } from '../lib/desktop-client'
+import { inertSetup } from '../lib/inert-window-api'
 import { afterEach, expect, it, vi } from 'vitest'
 import { settleTicks } from '../helpers/test-timing'
 import { defineComponent, h, nextTick, provide, reactive } from 'vue'
@@ -112,7 +113,7 @@ function card(models: ModelList['models'] = []) {
     }),
     cancelProviderSignIn: async () => {},
     onProvidersChanged: () => () => {},
-    setup: undefined,
+    setup: inertSetup,
   }
   const forbidden = vi.fn(() => {
     throw new Error('ProviderCard reached the global operation')

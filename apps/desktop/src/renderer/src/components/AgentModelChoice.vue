@@ -2,7 +2,7 @@
 import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 
 import { computed, onMounted, ref, watch } from 'vue'
-import type { Provider, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
+import type { Provider } from '../../../shared/runtime-ipc'
 import {
   aChoiceInWords,
   aChoiceIsInForce,
@@ -60,15 +60,13 @@ const props = withDefaults(
      * which provider the menus are for ({@link menusFor}).
      */
     itsProvider?: Provider | null
-    /** Read only for a refused list's remedy, in the picker (`model-field.ts`). */
-    capabilities?: ProviderCapabilityMap | null
     /** Injectable for tests; the window's one store otherwise. */
     store?: AgentStore
     /** Injectable for tests; the window's one holder of the model lists otherwise. */
     lists?: ModelLists
     names?: Readonly<Partial<Record<Provider, string>>>
   }>(),
-  { store: undefined, itsProvider: null, capabilities: null, lists: undefined },
+  { store: undefined, itsProvider: null, lists: undefined },
 )
 
 const emit = defineEmits<{
@@ -246,7 +244,6 @@ async function clear(): Promise<void> {
             :take="save"
             :reaches="aPickReaches"
             :note="standInSays"
-            :capabilities="props.capabilities"
             :lists="modelLists"
           />
           <!-- 🔴 **`696` · a choice for ANOTHER provider, and where it stands** (`688` §1b) — not

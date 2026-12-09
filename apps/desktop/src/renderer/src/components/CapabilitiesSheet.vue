@@ -456,7 +456,6 @@ const settingsReady = computed(
               :profile-slug="profileSlug"
               :runs-on="props.runsOn"
               :its-provider="runsOnNow?.provider ?? null"
-              :capabilities="props.capabilities"
               :store="props.store"
               :lists="props.lists"
               :names="names"

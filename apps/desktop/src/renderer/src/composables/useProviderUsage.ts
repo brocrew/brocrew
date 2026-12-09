@@ -38,14 +38,9 @@ function createUsage(api: ClientProviderApi) {
         if (lifetime === lifecycle) await readUsage()
       })
       void refresh()
-      try {
-        stopListening = api.onProvidersChanged((message) => {
-          if (message.what === 'usage' || message.what === 'login') void refresh()
-        })
-      } catch {
-        // A window without the bridge shows the readings as not read yet.
-        stopListening = undefined
-      }
+      stopListening = api.onProvidersChanged((message) => {
+        if (message.what === 'usage' || message.what === 'login') void refresh()
+      })
     }
     onScopeDispose(() => {
       users -= 1

@@ -1,5 +1,5 @@
 import type { ProviderConnection } from '@brobot2/shared'
-import type { Provider, ProviderCapabilityMap, ProviderProgram } from '../../../shared/runtime-ipc'
+import type { Provider, ProviderProgram } from '../../../shared/runtime-ipc'
 import type { ModelList, ReportedModel } from '../../../shared/model-choice-contracts'
 import type { OfferedConnection } from '../../../shared/provider-launch'
 import { MODEL_CHOICE_SAID, sameModel, theListedRow } from '../../../shared/model-choice'
@@ -41,7 +41,6 @@ export interface ModelPickerProps {
   readOnly?: boolean
   /** Faceless hosts supply opener buttons that name this panel and receive focus back. */
   faceless?: boolean
-  capabilities?: ProviderCapabilityMap | null
   lists?: ModelLists
 }
 
@@ -63,7 +62,6 @@ export const modelPickerDefaults = {
   fixed: false,
   readOnly: false,
   faceless: false,
-  capabilities: null,
   lists: undefined,
 }
 

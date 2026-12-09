@@ -360,7 +360,6 @@ it('keeps throwing setup suppliers and operation getters inside the guide reader
   Object.defineProperty(transport, 'providerSetup', { get: getter, configurable: true })
   await expect(readProviderSetup(api)).resolves.toBeNull()
   expect(getter).toHaveBeenCalledExactlyOnceWith()
-  expect(api.setup).toBeUndefined()
 })
 
 it('forwards metadata edits with the original promise and exact selected identity', async () => {
