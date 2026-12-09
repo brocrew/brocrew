@@ -14,8 +14,21 @@ export interface ProviderConnection {
   readonly description?: string | null
   readonly authMethod: ConnectionAuthMethod
   readonly credentialSource: ConnectionCredentialSource
+  /** The SSH host its agents run on; absent: this Mac. */
+  readonly sshHost?: string | null
   readonly enabled: boolean
 }
+
+/** The server a connection runs on. `connection` names its service there: one per connection. */
+export interface ServerTarget {
+  readonly host: string
+  readonly connection: string
+  readonly provider: Provider
+}
+
+/** Whether a recorded connection runs on a server. */
+export const onAServer = (record: Pick<ProviderConnection, 'sshHost'> | undefined): boolean =>
+  record?.sshHost != null
 
 /** A connection that is not there to be used: none recorded under that id, or one of another provider. */
 export class ProviderConnectionUnavailable extends Error {

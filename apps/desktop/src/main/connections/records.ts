@@ -47,6 +47,7 @@ function connectionOf(
     description: row.description,
     authMethod: method,
     credentialSource: source,
+    ...(row.ssh_host === null ? {} : { sshHost: row.ssh_host }),
     enabled: row.enabled === 1,
   }
 }
@@ -156,6 +157,33 @@ export function addProviderConnection(
     auth_method: 'api-key',
     credential_source: 'provider-api-key',
     base_url: null,
+    enabled: 1,
+    contract_version: 1,
+  })
+  if (!added) throw nameTaken()
+  return enabledRecord(db, input.provider, id)!
+}
+
+/**
+ * Add a server: a sign-in connection that runs on an SSH host. It signs in on that server, so this
+ * Mac's own sign-in is not part of it.
+ */
+export function addServerConnection(
+  db: AppDatabase,
+  input: { readonly provider: Provider; readonly name: string; readonly host: string },
+): ProviderConnection {
+  const host = input.host.trim()
+  if (!host) throw new Error('Give this server an SSH host.')
+  const id = randomUUID()
+  const added = insertConnectionRow(db, {
+    id,
+    provider: input.provider,
+    name: givenName(input.name),
+    description: null,
+    auth_method: 'sign-in',
+    credential_source: 'provider-sign-in',
+    base_url: null,
+    ssh_host: host,
     enabled: 1,
     contract_version: 1,
   })

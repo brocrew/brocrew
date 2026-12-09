@@ -96,6 +96,10 @@ extraResources:
   # a local-only theme never sits there (`the-themes-the-app-ships-are-valid.test.ts`).
   - from: resources/themes
     to: themes
+  # The server program, which this app installs on a server over ssh (`scripts/build-server-program.mjs`).
+  - from: resources/brocrew-server
+    to: brocrew-server
+    filter: ['**/*.mjs']
 mac:
   binaries:
     - Contents/Helpers/brocrew-voice

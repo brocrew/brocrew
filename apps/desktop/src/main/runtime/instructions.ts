@@ -1,5 +1,5 @@
 import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
-import { providerKnowledge } from '../providers/index'
+import { providerKnowledge } from '../providers/provider-table'
 import type { MemoryStoreLayout } from '@brobot2/runtime/provider-module'
 import type { InstructionInputs, SessionLaunchRead } from '../../shared/instruction-types'
 export * from '../../shared/instruction-types'

@@ -42,6 +42,22 @@ export function connectionKindFixtures(provider: Provider): ConnectionKindView[]
   ]
 }
 
+/** The remote server kind as the host sends it: drawn on its rows, offered to add once `shown`. */
+export function serverKindFixture(provider: Provider, shown = false): ConnectionKindView {
+  return {
+    ...(shown ? {} : { offered: false as const }),
+    id: `${provider}-server`,
+    label: 'Remote server',
+    fields: [
+      { name: 'host', label: 'Server', secret: false, placeholder: 'build-box or you@host' },
+    ],
+    note: 'First run `ssh <server>` once in Terminal.',
+    signIn: false,
+    actions: ['check', 'rename', 'remove'],
+    attention: { absent: 'Needs attention', stale: 'Needs attention' },
+  }
+}
+
 interface Records {
   providerConnections(): Promise<readonly ProviderConnection[]>
   apiKeyStatus(input: { provider: Provider }): Promise<ApiKeyStatus>

@@ -46,7 +46,7 @@ interface DeleteAndArchiveHost {
   pieceNamed(spelled: string): WorkRow | null
   providerHomeFor(
     row: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
-  ): string
+  ): string | null
   settleBeforeUse(owner: string): Promise<void>
   settlePieceBeforeUse(spelled: string): Promise<void>
   settledForAPersonsWrite(conversation: string): Promise<void>
@@ -215,6 +215,11 @@ export class DeleteAndArchive {
         continue
       }
       const home = this.host.providerHomeFor(row)
+      if (home === null) {
+        // Its transcript and notes are on the server, and removing a conversation deletes nothing there.
+        stays.push(`${name(conversation)}’s files on the server: BroCrew deletes nothing there.`)
+        continue
+      }
       const sessions = this.deps.store.providerSessionsOf(conversation)
       const files = providerFilesOf(row.provider, home, sessions)
       if (files.length > 0) {
@@ -453,6 +458,7 @@ export class DeleteAndArchive {
         const row = this.deps.store.recordedOne(part.conversation)
         if (row === null) continue
         const home = this.host.providerHomeFor(row)
+        if (home === null) continue
         const leftHere = await removeFromHome(home, part.paths)
         left.push(...leftHere)
         if (leftHere.length === 0) removed.push(id)

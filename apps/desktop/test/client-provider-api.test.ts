@@ -53,6 +53,7 @@ function fixture() {
     connectionViews: vi.fn<ClientProviderApi['connectionViews']>(),
     updateProviderConnection: vi.fn<ClientProviderApi['updateProviderConnection']>(),
     addProviderConnection: vi.fn<ClientProviderApi['addProviderConnection']>(),
+    addServerConnection: vi.fn<ClientProviderApi['addServerConnection']>(),
     removeProviderConnection: vi.fn<ClientProviderApi['removeProviderConnection']>(),
     setApiKey: vi.fn<ClientProviderApi['setApiKey']>(),
     removeApiKey: vi.fn<ClientProviderApi['removeApiKey']>(),

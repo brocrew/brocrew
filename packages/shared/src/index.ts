@@ -24,12 +24,14 @@ export {
   compatibilityConnectionId,
   additionalConnectionId,
   ProviderConnectionUnavailable,
+  onAServer,
 } from './provider-connections'
 export type {
   ConnectionAuthMethod,
   ConnectionCredentialSource,
   ProviderConnection,
   ProviderConnectionCapabilities,
+  ServerTarget,
 } from './provider-connections'
 export { isAvailable } from './provider-capabilities'
 export type {

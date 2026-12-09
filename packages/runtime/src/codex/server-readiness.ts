@@ -1,0 +1,186 @@
+import { execFile } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { lastLineOf, type ServerState } from '@brobot2/shared/remote-server'
+import type { AuthState } from '../auth-state'
+import type { AgentRuntime, ModelChoice } from '../runtime'
+import { withProviderHomeLock } from '../internal/provider-home'
+import { probeCodexAuthInHome } from './codex-login'
+import { CodexRuntime, createSpawnTransportFactory } from './codex-runtime'
+import { CODEX_PROTOCOL_VERSION } from './protocol-version'
+
+/** What Codex needs from the server it runs on, as seams so the steps can be tried without one. */
+export interface CodexServerSeams {
+  /** BroCrew's folder on the server. Codex, its npm cache and its sign-in live in it. */
+  readonly root: string
+  /** The folder with the server program's own `node` and `npm`. */
+  readonly nodeFolder: string
+  readonly arch: string
+  /** What Ubuntu's switch on unprivileged namespaces says, where the server has one. */
+  readonly sysctl: () => string | null
+  readonly run: (
+    file: string,
+    args: readonly string[],
+    env: Readonly<Record<string, string | undefined>>,
+  ) => Promise<{ code: number; output: string }>
+  readonly signIn: (binary: string, home: string) => Promise<AuthState>
+}
+
+const PACKAGES: Readonly<Record<string, { name: string; triple: string }>> = {
+  arm64: { name: 'codex-linux-arm64', triple: 'aarch64-unknown-linux-musl' },
+  x64: { name: 'codex-linux-x64', triple: 'x86_64-unknown-linux-musl' },
+}
+
+/** Ubuntu 24.04 lets a program make a user namespace only under a profile that allows it. */
+const SANDBOX_RULE =
+  "sudo apt-get install -y bubblewrap && printf '%s\\n' 'abi <abi/4.0>,' 'include <tunables/global>' " +
+  "'profile bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' '  include if exists <local/bwrap>' '}' " +
+  '| sudo tee /etc/apparmor.d/bwrap >/dev/null && sudo apparmor_parser -r /etc/apparmor.d/bwrap'
+
+function placesOf(seams: CodexServerSeams) {
+  // The server program runs only on x64 and arm64: its Node download refuses the rest.
+  const platform = PACKAGES[seams.arch]!
+  const prefix = join(seams.root, 'codex', CODEX_PROTOCOL_VERSION)
+  return {
+    prefix,
+    // Every Codex call runs in BroCrew's own folder, so the account's `~/.codex` is never touched.
+    home: join(seams.root, 'codex-home'),
+    binary: join(
+      prefix,
+      'node_modules/@openai',
+      platform.name,
+      'vendor',
+      platform.triple,
+      'bin/codex',
+    ),
+  }
+}
+
+/** Gets the pinned Codex onto the server and says whether it can run a turn there. */
+export async function codexServerReadiness(seams: CodexServerSeams): Promise<ServerState> {
+  const { prefix, home, binary } = placesOf(seams)
+  mkdirSync(home, { recursive: true })
+  if (!existsSync(binary)) {
+    const install = await seams.run(
+      join(seams.nodeFolder, 'npm'),
+      [
+        'install',
+        '--prefix',
+        prefix,
+        '--cache',
+        join(seams.root, 'npm-cache'),
+        '--no-audit',
+        '--no-fund',
+        '--loglevel=error',
+        `@openai/codex@${CODEX_PROTOCOL_VERSION}`,
+      ],
+      { PATH: `${seams.nodeFolder}:${process.env['PATH'] ?? ''}` },
+    )
+    if (install.code !== 0) {
+      return {
+        state: 'cannot-connect',
+        reason: `Codex did not install: ${lastLineOf(install.output)}`,
+      }
+    }
+  }
+  const sandbox = await seams.run(binary, ['sandbox', '--', 'true'], { CODEX_HOME: home })
+  if (sandbox.code !== 0) {
+    return seams.sysctl() === '1'
+      ? { state: 'needs-admin', reason: 'Ubuntu blocks the Codex sandbox.', command: SANDBOX_RULE }
+      : { state: 'cannot-connect', reason: `Codex sandbox: ${lastLineOf(sandbox.output)}` }
+  }
+  const signedIn = await seams.signIn(binary, home)
+  if (signedIn.state === 'usable') return { state: 'ready', reason: 'Codex is signed in.' }
+  return {
+    state: signedIn.state === 'unknown' ? 'cannot-connect' : 'not-signed-in',
+    reason: signedIn.reason,
+  }
+}
+
+function run(
+  file: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<{ code: number; output: string }> {
+  return new Promise((resolve) =>
+    execFile(
+      file,
+      [...args],
+      { env: { ...process.env, ...env }, timeout: 900_000 },
+      (error, stdout, stderr) =>
+        resolve({
+          code: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,
+          output: `${stdout}${stderr}${error !== null && stdout + stderr === '' ? error.message : ''}`,
+        }),
+    ),
+  )
+}
+
+/**
+ * Each profile keeps its own state while Codex reads this server's one sign-in. The local
+ * shareCodexSignIn skips API keys; this server link shares both modes. Renewal through it: not tried.
+ */
+export function bindCodexServerRuntime(runtime: AgentRuntime, sharedHome: string): AgentRuntime {
+  async function prepare(home: string): Promise<void> {
+    await withProviderHomeLock(home, () => {
+      mkdirSync(home, { recursive: true, mode: 0o700 })
+      const target = join(home, 'auth.json')
+      const staged = join(home, 'auth.json.link')
+      try {
+        unlinkSync(staged)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+      symlinkSync(join(sharedHome, 'auth.json'), staged)
+      renameSync(staged, target)
+    })
+  }
+  return {
+    provider: runtime.provider,
+    canRecreateMissingUnusedSession: runtime.canRecreateMissingUnusedSession,
+    async start(options) {
+      await prepare(options.providerHome)
+      return runtime.start(options)
+    },
+    async resume(ref, options) {
+      await prepare(options.providerHome)
+      return runtime.resume(ref, options)
+    },
+    async listModels(context) {
+      await prepare(context.providerHome)
+      return runtime.listModels(context)
+    },
+  }
+}
+
+/** Codex on this server, as the server program offers it. */
+export function codexServer(root: string, nodeFolder: string) {
+  const seams: CodexServerSeams = {
+    root,
+    nodeFolder,
+    arch: process.arch,
+    sysctl: () => {
+      try {
+        return readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim()
+      } catch {
+        return null
+      }
+    },
+    run,
+    signIn: (binary, home) => probeCodexAuthInHome(createSpawnTransportFactory(binary), home, home),
+  }
+  return {
+    readiness: () => codexServerReadiness(seams),
+    runtime: (): AgentRuntime => {
+      const { binary, home } = placesOf(seams)
+      return bindCodexServerRuntime(new CodexRuntime(createSpawnTransportFactory(binary)), home)
+    },
+    models: async (): Promise<ModelChoice[]> => {
+      const { binary, home } = placesOf(seams)
+      if (!existsSync(binary)) throw new Error('Codex is not installed.')
+      return new CodexRuntime(createSpawnTransportFactory(binary)).listModels({
+        providerHome: home,
+      })
+    },
+  }
+}

@@ -322,6 +322,15 @@ h2 {
   font-size: var(--type-caption);
 }
 
+.es-head + .launcher-folder {
+  margin-top: var(--space-7);
+}
+
+.launcher-folder input {
+  min-width: 0;
+  flex: 1;
+}
+
 .launcher-folder span {
   min-width: 0;
   flex: 1;

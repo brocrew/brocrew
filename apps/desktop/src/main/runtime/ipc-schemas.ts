@@ -59,6 +59,14 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     .strict(),
   z
     .object({
+      kind: z.literal('addServerConnection'),
+      provider: providerSchema,
+      name: z.string().max(200),
+      host: z.string().max(255),
+    })
+    .strict(),
+  z
+    .object({
       kind: z.literal('removeProviderConnection'),
       provider: providerSchema,
       connectionId: z.string().min(1),

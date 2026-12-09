@@ -97,7 +97,7 @@ type InspectionDeps = Pick<
 interface InspectionOperations {
   providerHomeFor(
     row: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
-  ): string
+  ): string | null
   liveSessionForHistory(sessionId: string): LiveHistoryState | null | undefined
   freshWindowQuery<T>(
     query: WindowReadQuery,
@@ -241,6 +241,13 @@ export class ConversationInspection {
     const home = this.ops.providerHomeFor(row)
     // ⚑ The file of the provider conversation the turn was in: an earlier one keeps its own.
     const ref = of.life === null ? row.ref : { ...row.ref, sessionId: of.life }
+    // A conversation on a server keeps the provider's record there, which this app does not read.
+    if (home === null) {
+      return {
+        found: false,
+        why: 'The provider’s own record of this message is on the server, which this app does not read.',
+      }
+    }
     let path: string | null
     try {
       const found = this.deps.nativeTranscriptPath(row.provider, home, ref)
@@ -285,13 +292,16 @@ export class ConversationInspection {
     const found = childWorkCandidates(this.deps.store, sessionId, input, unread)
     if (found === null) return { ok: false, reason: 'unknown-agent' }
 
+    const home = this.ops.providerHomeFor(session)
+    // A conversation on a server keeps its sub-agents' files there, which this app does not read.
+    if (home === null) return { ok: false, reason: 'unsupported' }
     return providerDefinitions[session.provider].transcripts.readChild({
       ref: session.ref,
       updatedAt: session.updatedAt,
       part: input.part,
       agents: found.agents,
       taskId: found.taskId,
-      home: () => this.ops.providerHomeFor(session),
+      home: () => home,
       pathForChild: (home, ref) => this.deps.nativeTranscriptPath(session.provider, home, ref),
     })
   }

@@ -62,7 +62,11 @@ describe('a database the Connections build made opens with each conversation’s
     const journal = JSON.parse(readFileSync(join(before, 'meta/_journal.json'), 'utf8')) as {
       entries: { tag: string }[]
     }
-    journal.entries = journal.entries.filter((one) => one.tag !== MAINS_OWN)
+    // …and none after it, which that build never carried either.
+    journal.entries = journal.entries.slice(
+      0,
+      journal.entries.findIndex((one) => one.tag === MAINS_OWN),
+    )
     expect(journal.entries.at(-1)?.tag).toBe('0037_pretty_queen_noir')
     writeFileSync(join(before, 'meta/_journal.json'), JSON.stringify(journal))
 
@@ -105,7 +109,10 @@ describe('a database the Connections build made opens with each conversation’s
          WHERE s.connection_id IS NOT NULL AND (c.id IS NULL OR c.provider <> s.provider)`,
       ),
     ).toEqual([])
-    expect(all(upgraded, 'SELECT * FROM provider_connection ORDER BY id')).toEqual(keptConnections)
+    // The same rows, with an empty host for every local connection.
+    expect(all(upgraded, 'SELECT * FROM provider_connection ORDER BY id')).toEqual(
+      keptConnections.map((row) => ({ ...(row as object), ssh_host: null })),
+    )
     expect(all(upgraded, 'SELECT * FROM provider_usage_reading ORDER BY provider')).toEqual(
       keptReadings,
     )

@@ -1,3 +1,4 @@
+import type { ConnectionView } from '../../../shared/connection-views'
 import {
   type Provider,
   type ProviderConnection,
@@ -232,6 +233,16 @@ export class ProviderCredentials {
     const added = await this.deps.door.keys.add(input)
     if ('refused' in added) return added
     this.theKeyChanged(input.provider, added.connection.id)
+    this.host.providersMoved({ what: 'connections', provider: input.provider })
+    return added
+  }
+
+  addServer(input: {
+    readonly provider: Provider
+    readonly name: string
+    readonly host: string
+  }): ConnectionView {
+    const added = this.deps.door.connections.addServer(input)
     this.host.providersMoved({ what: 'connections', provider: input.provider })
     return added
   }

@@ -24,7 +24,7 @@ export interface WorkspaceReadsHost {
   settingRows(): SessionSettingRows
   providerHomeFor(
     session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
-  ): string
+  ): string | null
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   contextAsLastRead(): Map<
     string,

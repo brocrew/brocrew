@@ -10,7 +10,7 @@ import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import { NEWER_WORDS_AFTER_THE_ARCHIVE } from './wakes-and-restarts'
 import type { ItsLedger } from '../work-records'
 import type { NotStartedBecause } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
+import { onAServer, type Provider } from '@brobot2/shared'
 import type { ArchivedConversations } from '../../archived-file'
 import type { ReopenQueue } from '../reopen-queue'
 import type { RuntimeChangeMessage, RuntimeEventMessage } from '../../../shared/runtime-ipc'
@@ -128,11 +128,16 @@ export class FinalizeAndArchive {
     }
 
     try {
+      // The commands of a conversation on a server run there, and a folder of the server's is not
+      // one of this Mac's, to stop commands in or to keep others out of.
+      const here = (one: HostedSession) => !onAServer(one.connection)
       const occupied = () =>
         [...this.host.slots().values()].flatMap((slot) =>
-          slot.session !== null && slot.session !== session ? [slot.session.cwd] : [],
+          slot.session !== null && slot.session !== session && here(slot.session)
+            ? [slot.session.cwd]
+            : [],
         )
-      await this.deps.stopWorkerCommands?.(session.cwd, occupied)
+      if (here(session)) await this.deps.stopWorkerCommands?.(session.cwd, occupied)
     } catch (error) {
       console.warn(`runtime session ${session.id}: command cleanup failed:`, error)
     }

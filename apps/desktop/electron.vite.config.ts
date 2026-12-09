@@ -5,6 +5,7 @@ import vue from '@vitejs/plugin-vue'
 import { cspMetaTag } from './src/shared/content-security-policy'
 import { describeBuild, readBuildBranches } from './src/main/build-stamp'
 import { buildPluginSupervisor } from '../../scripts/build-plugin-supervisor.mjs'
+import { buildServerProgram } from '../../scripts/build-server-program.mjs'
 
 const workspacePackages = ['@brobot2/shared', '@brobot2/runtime']
 
@@ -71,6 +72,7 @@ export default defineConfig(({ command }) => {
         copyMigrations(),
         stampReachedTheBundle(build.id),
         { name: 'brocrew:plugin-supervisor', closeBundle: () => buildPluginSupervisor() },
+        { name: 'brocrew:server-program', closeBundle: () => buildServerProgram() },
       ],
     },
     preload: {

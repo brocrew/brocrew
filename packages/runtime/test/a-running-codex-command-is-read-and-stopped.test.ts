@@ -300,8 +300,8 @@ describe('CodexSessionHandle — the whole of what a tool answered (462)', () =>
     const { transport, handle, events, consumer } = await startCodexInTurn()
     const turnId = transport.lastTurnId
     transport.notification('item/completed', completed(turnId))
-    await vi.waitFor(() => expect(handle.toolAnswer?.(ITEM)?.parts).toHaveLength(2))
-    expect(handle.toolAnswer?.(ITEM)?.parts.map((p) => p.text)).toEqual([
+    await vi.waitFor(async () => expect((await handle.toolAnswer?.(ITEM))?.parts).toHaveLength(2))
+    expect((await handle.toolAnswer?.(ITEM))?.parts.map((p) => p.text)).toEqual([
       'Six projects, and you may send work into all of them.',
       '{"outcome":"ok","count":6}',
     ])
@@ -319,7 +319,7 @@ describe('CodexSessionHandle — the whole of what a tool answered (462)', () =>
 
     // ⚠️ **The paired negative**: an id nothing answered is `null`, not an empty answer. Two
     // different sentences on the panel, and `074`'s rule is that they stay apart.
-    expect(handle.toolAnswer?.('exec-nobody'), 'an id we hold nothing for').toBeNull()
+    expect(await handle.toolAnswer?.('exec-nobody'), 'an id we hold nothing for').toBeNull()
     await handle.close()
     await consumer
   })
@@ -330,8 +330,8 @@ describe('CodexSessionHandle — the whole of what a tool answered (462)', () =>
     transport.notification('item/completed', { ...completed(turnId), threadId: 'th_someone_else' })
     // ⚑ The control, on the same call, one field different: our own thread lands.
     transport.notification('item/completed', completed(turnId))
-    await vi.waitFor(() => expect(handle.toolAnswer?.(ITEM)).not.toBeNull())
-    expect(handle.toolAnswer?.(ITEM)?.parts).toHaveLength(2)
+    await vi.waitFor(async () => expect(await handle.toolAnswer?.(ITEM)).not.toBeNull())
+    expect((await handle.toolAnswer?.(ITEM))?.parts).toHaveLength(2)
     await handle.close()
     await consumer
   })
@@ -347,9 +347,9 @@ describe('CodexSessionHandle — the whole of what a tool answered (462)', () =>
     // ⛔ …and the control that makes the negative mean something: a tool answer on the same
     // transport, in the same turn, IS held.
     transport.notification('item/completed', completed(turnId))
-    await vi.waitFor(() => expect(handle.toolAnswer?.(ITEM)).not.toBeNull())
+    await vi.waitFor(async () => expect(await handle.toolAnswer?.(ITEM)).not.toBeNull())
     expect(
-      handle.toolAnswer?.('exec-cmd'),
+      await handle.toolAnswer?.('exec-cmd'),
       'a command’s output was held as a tool answer',
     ).toBeNull()
     await handle.close()
@@ -395,7 +395,9 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
     transport.notification('item/started', started(turnId))
     transport.notification('item/commandExecution/outputDelta', delta(turnId, 'tick-1\n'))
     transport.notification('item/commandExecution/outputDelta', delta(turnId, 'tick-2\n'))
-    await vi.waitFor(() => expect(handle.commandOutput?.(ITEM)?.text).toBe('tick-1\ntick-2\n'))
+    await vi.waitFor(async () =>
+      expect((await handle.commandOutput?.(ITEM))?.text).toBe('tick-1\ntick-2\n'),
+    )
 
     // ⛔ **The correlation the whole design rests on**, asserted rather than assumed — `275` had to
     // measure the equivalent for `backgroundId` before a Stop could be drawn from it.
@@ -405,7 +407,7 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
 
     // ⚠️ **The paired negative**: an id nothing streamed is `null`, not an empty tail. Those are two
     // different sentences on the card and `074`'s rule is that they must stay apart.
-    expect(handle.commandOutput?.('exec-nobody'), 'an id we hold nothing for').toBeNull()
+    expect(await handle.commandOutput?.('exec-nobody'), 'an id we hold nothing for').toBeNull()
     await handle.close()
     await consumer
   })
@@ -415,7 +417,9 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
     const turnId = transport.lastTurnId
     transport.notification('item/started', started(turnId))
     transport.notification('item/commandExecution/outputDelta', delta(turnId, 'bgtick-1\n'))
-    await vi.waitFor(() => expect(handle.commandOutput?.(ITEM)?.text).toBe('bgtick-1\n'))
+    await vi.waitFor(async () =>
+      expect((await handle.commandOutput?.(ITEM))?.text).toBe('bgtick-1\n'),
+    )
 
     // ⛔ **No `item/completed` — this is the Codex shape, and §5's gate.** The turn ends over a
     // command that is still running, which is `247`'s definition of the subject.
@@ -430,8 +434,8 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
     // `TURN_SCOPED_METHODS` — correctly — and every one must still reach the tail.
     transport.notification('item/commandExecution/outputDelta', delta(turnId, 'bgtick-2\n'))
     transport.notification('item/commandExecution/outputDelta', delta(turnId, 'bgtick-3\n'))
-    await vi.waitFor(() =>
-      expect(handle.commandOutput?.(ITEM)?.text).toBe('bgtick-1\nbgtick-2\nbgtick-3\n'),
+    await vi.waitFor(async () =>
+      expect((await handle.commandOutput?.(ITEM))?.text).toBe('bgtick-1\nbgtick-2\nbgtick-3\n'),
     )
 
     // ⚠️ **The paired negative, and it is the reason the gate stays.** Not one of those frames may
@@ -449,7 +453,7 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
     const turnId = transport.lastTurnId
     transport.notification('item/started', started(turnId))
     transport.notification('item/commandExecution/outputDelta', delta(turnId, 'ours\n'))
-    await vi.waitFor(() => expect(handle.commandOutput?.(ITEM)?.text).toBe('ours\n'))
+    await vi.waitFor(async () => expect((await handle.commandOutput?.(ITEM))?.text).toBe('ours\n'))
     const before = events.length
 
     // ⚑ **The thread gate is ABOVE the tail feed**, which is what keeps *"ungated by turn"* from
@@ -462,7 +466,7 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
       delta: 'FOREIGN\n',
     })
     await new Promise((resolve) => setTimeout(resolve, 25))
-    expect(handle.commandOutput?.(ITEM)?.text, 'a foreign thread wrote into our tail').toBe(
+    expect((await handle.commandOutput?.(ITEM))?.text, 'a foreign thread wrote into our tail').toBe(
       'ours\n',
     )
     expect(events.length).toBe(before)
@@ -475,7 +479,7 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
     const turnId = transport.lastTurnId
     transport.notification('item/started', started(turnId))
     transport.notification('item/commandExecution/outputDelta', delta(turnId, 'done\n'))
-    await vi.waitFor(() => expect(handle.commandOutput?.(ITEM)?.closed).toBe(false))
+    await vi.waitFor(async () => expect((await handle.commandOutput?.(ITEM))?.closed).toBe(false))
     transport.notification('item/completed', {
       threadId: 'th_1',
       turnId,
@@ -483,8 +487,8 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
     })
     // ⚠️ **The text SURVIVES the close.** A card that emptied the moment the work ended would take
     // the answer away at exactly the moment it was wanted.
-    await vi.waitFor(() =>
-      expect(handle.commandOutput?.(ITEM)).toEqual({
+    await vi.waitFor(async () =>
+      expect(await handle.commandOutput?.(ITEM)).toEqual({
         text: 'done\n',
         dropped: 0,
         closed: true,
@@ -499,7 +503,7 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
     const turnId = transport.lastTurnId
     transport.notification('item/started', started(turnId))
     transport.notification('item/commandExecution/outputDelta', delta(turnId, 'detached\n'))
-    await vi.waitFor(() => expect(handle.commandOutput?.(ITEM)?.closed).toBe(false))
+    await vi.waitFor(async () => expect((await handle.commandOutput?.(ITEM))?.closed).toBe(false))
 
     // ⛔ **No `item/completed` on this path, ever** (275, measured). The level is what ends it: one
     // list naming the row, then one that does not.
@@ -517,10 +521,10 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
       ),
     )
     transport.onRequest('thread/backgroundTerminals/list', () => ({ data: [], nextCursor: null }))
-    await vi.waitFor(() => expect(handle.commandOutput?.(ITEM)?.closed).toBe(true), {
+    await vi.waitFor(async () => expect((await handle.commandOutput?.(ITEM))?.closed).toBe(true), {
       timeout: 4_000,
     })
-    expect(handle.commandOutput?.(ITEM)?.text, 'and what it printed is still there').toBe(
+    expect((await handle.commandOutput?.(ITEM))?.text, 'and what it printed is still there').toBe(
       'detached\n',
     )
     await handle.close()
@@ -532,11 +536,11 @@ describe('CodexSessionHandle — a running command’s output (300)', () => {
     const turnId = transport.lastTurnId
     transport.notification('item/started', started(turnId))
     transport.notification('item/commandExecution/outputDelta', delta(turnId, 'held\n'))
-    await vi.waitFor(() => expect(handle.commandOutput?.(ITEM)?.text).toBe('held\n'))
+    await vi.waitFor(async () => expect((await handle.commandOutput?.(ITEM))?.text).toBe('held\n'))
     await handle.close()
     await consumer
     // ⚠️ **`null`, which is "we hold nothing" and NOT an empty tail** — a closed conversation reads
     // `unfinished` off the transcript's own sweep, not off a buffer we kept holding (074).
-    expect(handle.commandOutput?.(ITEM)).toBeNull()
+    expect(await handle.commandOutput?.(ITEM)).toBeNull()
   })
 })

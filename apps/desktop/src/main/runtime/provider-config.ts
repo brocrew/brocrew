@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Provider } from '@brobot2/shared'
-import { providerDefinitions } from '../providers'
+import { providerDefinitions } from '../providers/provider-table'
 import type { ProviderConfigInfo } from '../../shared/runtime-ipc'
 
 /**

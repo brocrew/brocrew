@@ -2,7 +2,7 @@
 import { useFocusKept } from '../composables/useFocusKept'
 import type { useProviderKey } from '../composables/useProviderKey'
 import ErrorDetails from './ErrorDetails.vue'
-import ProviderKeySheet from './ProviderKeySheet.vue'
+import ConnectionSheet from './ConnectionSheet.vue'
 
 /** A key connection's actions: check, replace and remove, and what is said of its key. */
 const props = defineProps<{
@@ -99,7 +99,7 @@ function focusLeft(event: FocusEvent, part: HTMLElement | null): void {
         :detail="keySaid.text"
       />
     </div>
-    <ProviderKeySheet
+    <ConnectionSheet
       v-if="keyEditing"
       title="Replace key"
       :subtitle="`${name} · ${connectionName}`"
@@ -107,7 +107,7 @@ function focusLeft(event: FocusEvent, part: HTMLElement | null): void {
       :check-spends="checkSpends"
       :busy="keyBusy"
       :said="keySaid?.tone === 'warn' ? keySaid : null"
-      @save="({ key }) => saveAndCheck(key)"
+      @save="({ values }) => saveAndCheck(values.key ?? '')"
       @close="cancelKeyEdit"
     />
   </section>

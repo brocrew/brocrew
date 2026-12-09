@@ -61,7 +61,7 @@ interface LibraryImportHost {
   status(sessionId: string): LedgerStatus
   providerHomeFor(
     session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider' | 'sessionId'>,
-  ): string
+  ): string | null
   now(): number
 }
 
@@ -313,6 +313,8 @@ export class LibraryImport {
     // transcript file this app already holds needs no credential: `prepareProviderHome` probes
     // Claude's login or key and throws without one. A home that was never made holds no transcript.
     const providerHome = this.host.providerHomeFor(session)
+    // A conversation on a server keeps its transcript there; this Mac has no file to read.
+    if (providerHome === null) return 'skipped'
     const path = this.deps.nativeTranscriptPath(session.provider, providerHome, session.ref)
     if (path === null) return 'skipped'
     return await this.importTranscript(session.sessionId, session.provider, path, cancelled)
@@ -679,14 +681,11 @@ export class LibraryImport {
     // ⚑ **The provider's file, wherever this row's home is** — the person's own for a conversation
     // imported from it. ⛔ `find` and not `recordedOne`: a row with no provider id has no file.
     const withRef = this.deps.store.find(sessionId)
+    const home = withRef === null ? null : this.host.providerHomeFor(withRef)
     const path =
-      withRef === null
+      withRef === null || home === null
         ? null
-        : this.deps.nativeTranscriptPath(
-            row.provider,
-            this.host.providerHomeFor(withRef),
-            withRef.ref,
-          )
+        : this.deps.nativeTranscriptPath(row.provider, home, withRef.ref)
     if (path === null) return { outcome: 'gone', status: before }
     // ONCE, into a local. Calling it inside the spread as well as in the test would build the
     // resolver twice per rebuild — the same shape `importTranscript` already avoids (review, LOW).
@@ -804,7 +803,7 @@ export class LibraryImport {
     provider: Provider,
     threadId: string,
     profileId: string | null,
-    recordedHome?: () => string,
+    recordedHome?: () => string | null,
   ): ResolveImagePath | undefined {
     return providerDefinitions[provider].transcripts.imageResolver?.(
       threadId,

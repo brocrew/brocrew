@@ -79,7 +79,7 @@ const PENDING: CapabilityStatus = {
 }
 
 export function modelPickerSection(
-  lists: ModelLists,
+  lists: Pick<ModelLists, 'held' | 'choices'>,
   provider: Provider,
   profileId: string | undefined,
   ready: boolean | null,
@@ -108,10 +108,20 @@ export function modelPickerSection(
     recorded?.state === 'answered'
       ? recorded.connections?.find((row) => row.id === recordedConnectionId)
       : undefined
-  const connections =
+  const allConnections =
     own !== undefined && !suppliedConnections.some((row) => row.id === own.id)
       ? [...suppliedConnections, own]
       : suppliedConnections
+  const recordedChoices =
+    recordedConnectionId === undefined
+      ? null
+      : lists.choices(provider, profileId, recordedConnectionId)
+  const connections =
+    recordedConnectionId === undefined
+      ? allConnections
+      : recordedChoices === null
+        ? []
+        : (recordedChoices.conversationConnections ?? allConnections)
   const failure =
     held?.state === 'unread' || (held?.state === 'answered' && !held.refreshing)
       ? held.why

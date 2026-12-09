@@ -79,6 +79,7 @@ describe('the registered kinds', () => {
       ['claude-api-key', false, 'claude:api-key'],
       ['codex-subscription', true, 'codex:sign-in'],
       ['codex-api-key', false, 'codex:api-key'],
+      ['codex-server', false, undefined],
     ])
   })
 })

@@ -21,6 +21,8 @@ export interface ConnectionView {
   readonly name: string
   readonly description?: string | null
   readonly status: ConnectionStatus
+  /** A server's connection: the SSH host its agents run on. */
+  readonly host?: string
   /** When a key connection's key was saved. */
   readonly savedAt?: number
   /** What a start with nothing picked runs on; one of a provider's connections at most. */
@@ -43,6 +45,8 @@ export interface AttentionWords {
 export interface KindField {
   readonly name: string
   readonly label: string
+  /** What an empty field shows. */
+  readonly placeholder?: string
   /** Typed hidden, and never sent back to a screen. */
   readonly secret: boolean
 }
@@ -61,6 +65,10 @@ export interface ConnectionKindView {
   readonly connectionId?: string
   /** What its connections offer, in the order a screen draws them. */
   readonly actions: readonly ConnectionAction[]
+  /** A line under the form that adds one. */
+  readonly note?: string
+  /** Not offered to add yet: its connections are drawn, but the Add menu leaves it out. */
+  readonly offered?: false
   /** Its own status words. "Ready", "Couldn't check" and "Not checked" are every kind's. */
   readonly attention: AttentionWords
 }

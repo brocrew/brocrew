@@ -75,16 +75,20 @@ export { ClaudeSessionHandle, type ClaudeQuery }
 
 function railsAreTheWholeGate(
   toolset: AgentToolset | undefined,
-): (toolName: string, toolInput: unknown) => boolean {
+): (toolName: string, toolInput: unknown) => boolean | Promise<boolean> {
   if (toolset === undefined) return () => false
   const byName = new Map(
     toolset.tools.map((one) => [qualifyWith(CLAUDE_TOOL_NAMING, toolset.server, one.name), one]),
   )
-  return (toolName, toolInput) => {
+  return async (toolName, toolInput) => {
     const tool = byName.get(toolName)
-    return (
-      tool !== undefined && beyondItsRailsOf(tool, toolInput) === 'nothing-its-rails-do-not-cover'
-    )
+    if (tool === undefined) return false
+    try {
+      return (await beyondItsRailsOf(tool, toolInput)) === 'nothing-its-rails-do-not-cover'
+    } catch {
+      // An unavailable classifier leaves the provider's approval floor in force.
+      return false
+    }
   }
 }
 
@@ -224,7 +228,7 @@ function schedulingReceiptHooks(
 function promptGuardHooks(
   effectiveMode: () => ApprovalMode,
 
-  railsGateThis: (toolName: string, toolInput: unknown) => boolean,
+  railsGateThis: (toolName: string, toolInput: unknown) => boolean | Promise<boolean>,
 ): { PreToolUse: NonNullable<NonNullable<Options['hooks']>['PreToolUse']> } {
   return {
     PreToolUse: [
@@ -237,7 +241,7 @@ function promptGuardHooks(
               return askFor('questions')
             }
 
-            if (railsGateThis(input.tool_name, input.tool_input)) {
+            if (await railsGateThis(input.tool_name, input.tool_input)) {
               return allowFor('BroCrew gates its own tools with rails, not with a card')
             }
 

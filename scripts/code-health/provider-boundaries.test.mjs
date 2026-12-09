@@ -104,6 +104,12 @@ for (const [name, importer, target, rule] of [
     null,
   ],
   [
+    "the preparation reads the adapters' facts",
+    'apps/desktop/src/main/agent-folders.ts',
+    'apps/desktop/src/main/providers/provider-table.ts',
+    null,
+  ],
+  [
     'own adapter',
     'apps/desktop/src/main/providers/codex/native.ts',
     'packages/runtime/src/codex.ts',

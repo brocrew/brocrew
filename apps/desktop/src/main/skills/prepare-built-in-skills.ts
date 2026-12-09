@@ -1,4 +1,4 @@
-import { providerKnowledge } from '../providers/index'
+import { providerKnowledge } from '../providers/provider-table'
 import {
   constants,
   closeSync,

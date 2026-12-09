@@ -248,21 +248,23 @@ describe('the existing runtime transport supplies launch decisions', () => {
       profileId: 'fern',
     })
     const answer = await executeRuntimeCommand(host, new RecordingSink('fern'), command)
+    const connections = [
+      {
+        id: 'codex:sign-in',
+        provider: 'codex',
+        name: 'subscription',
+        authMethod: 'sign-in',
+        credentialSource: 'provider-sign-in',
+        enabled: true,
+        kind: 'codex-subscription',
+        auth: unknown,
+      },
+    ]
     expect(answer).toEqual({
       ...providerLaunchChoices(held, unknown),
-      connections: [
-        {
-          id: 'codex:sign-in',
-          provider: 'codex',
-          name: 'subscription',
-          authMethod: 'sign-in',
-          credentialSource: 'provider-sign-in',
-          enabled: true,
-          kind: 'codex-subscription',
-          auth: unknown,
-        },
-      ],
+      connections,
       defaultConnectionId: 'codex:sign-in',
+      conversationConnections: connections,
     })
     expect(modelRead).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
     expect(authRead).toHaveBeenCalledExactlyOnceWith('codex', 'fern')

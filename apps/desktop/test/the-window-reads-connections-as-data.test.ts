@@ -68,6 +68,18 @@ it('answers a provider’s kinds with their fields and sign-in', async () => {
       actions: ['check', 'replace-key', 'rename', 'remove'],
       attention: { absent: 'API key needs attention', stale: 'Key refused' },
     },
+    {
+      id: 'codex-server',
+      label: 'Remote server',
+      fields: [
+        { name: 'host', label: 'Server', secret: false, placeholder: 'build-box or you@host' },
+      ],
+      note: 'First run `ssh <server>` once in Terminal.',
+      offered: false,
+      signIn: false,
+      actions: ['check', 'rename', 'remove'],
+      attention: { absent: 'Needs attention', stale: 'Needs attention' },
+    },
   ])
 })
 

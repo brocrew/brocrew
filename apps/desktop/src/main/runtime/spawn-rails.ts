@@ -217,7 +217,11 @@ export interface GiveFacts {
   readonly serviceModels?: () => readonly string[]
   /** 🔴 **The TARGET identity's default model and effort, or null** (677; D-042 · R2). */
   readonly modelChoiceOf: (profileSlug: string) => AgentModelChoice | null
-  readonly checkFolder: (path: string) => { ok: true; path: string } | { ok: false; reason: string }
+  /** On a server connection the folder is read there, not on this Mac's disk. */
+  readonly checkFolder: (
+    path: string,
+    connectionId?: string,
+  ) => { ok: true; path: string } | { ok: false; reason: string }
 }
 
 /** A conversation a give's `to` addressed. */
@@ -517,7 +521,17 @@ export function admitGive(
     if (badConnection !== null) return { ok: false, refusal: badConnection }
     // The folder a give names is the piece's to work in, granted when it is used.
     const named = asked.folder?.trim() ?? ''
-    const checked = named === '' ? null : facts.checkFolder(placedFrom(named, giving.cwd))
+    const checked =
+      named === ''
+        ? null
+        : facts.checkFolder(
+            placedFrom(named, giving.cwd),
+            facts.freshConnectionId?.(
+              service.provider ?? giving.provider,
+              asked.profile,
+              asked.connectionId,
+            ),
+          )
     const grant = checked?.ok === true ? checked.path : null
     const notGranted = checked !== null && !checked.ok ? checked.reason : null
     return {
@@ -617,7 +631,10 @@ export function admitGive(
   // `~` is left to `checkSessionCwd`.
   let cwd: string | null = null
   if (asked.folder !== undefined && asked.folder.trim() !== '') {
-    const folder = facts.checkFolder(placedFrom(asked.folder, giving.cwd))
+    const folder = facts.checkFolder(
+      placedFrom(asked.folder, giving.cwd),
+      facts.freshConnectionId?.(provider, asked.profile, asked.connectionId),
+    )
     if (!folder.ok) return no('folder-unusable', { folderReason: folder.reason })
     cwd = folder.path
   }

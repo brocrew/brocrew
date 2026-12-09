@@ -1,7 +1,9 @@
 import type { AuthState } from '@brobot2/runtime'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import type { Provider, ProviderConnection, ServerTarget } from '@brobot2/shared'
 import type { ApiKeyStatus } from '../../shared/runtime-ipc'
 import type { KeyRefusals } from './key-refusals'
+import type { ServerState } from '@brobot2/shared/remote-server'
+import type { ServerLink } from './server-link'
 
 /** Where a connection stands by what Connections itself knows, and whether a picker offers it. */
 export interface OwnStanding {
@@ -20,10 +22,16 @@ export interface SavedKeys {
  * saved and what was refused; `null` for any other, which the program's check answers.
  */
 export function ownStandingOf(
-  connection: Pick<ProviderConnection, 'id' | 'provider' | 'authMethod'> | undefined,
+  connection: Pick<ProviderConnection, 'id' | 'provider' | 'authMethod' | 'sshHost'> | undefined,
   keys: SavedKeys | undefined,
   refusals: KeyRefusals,
+  servers?: { readonly link: ServerLink | undefined },
 ): Promise<OwnStanding> | null {
+  if (connection?.sshHost != null)
+    return serverStandingOf(
+      { host: connection.sshHost, connection: connection.id, provider: connection.provider },
+      servers?.link,
+    )
   if (connection?.authMethod !== 'api-key') return null
   return standingOfItsKey(connection.provider, connection.id, keys, refusals)
 }
@@ -47,4 +55,22 @@ function stateOf(key: ApiKeyStatus, held: ReturnType<KeyRefusals['against']>): A
   if (held.unpaidAt !== undefined)
     return { state: 'absent', reason: 'Add credit or replace the API key.' }
   return { state: 'usable', login: 'api-key', expiresAt: null }
+}
+
+/** How a server connection stands, in the terms every connection's status uses. */
+async function serverStandingOf(
+  of: ServerTarget,
+  link: ServerLink | undefined,
+): Promise<OwnStanding> {
+  const answer: ServerState =
+    link === undefined
+      ? { state: 'cannot-connect', reason: 'This build cannot reach servers.' }
+      : await link.check(of)
+  const { state, reason, command } = answer
+  const said = command === undefined ? {} : { command }
+  if (state === 'ready')
+    return { offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } }
+  if (state === 'cannot-connect')
+    return { offered: false, auth: { state: 'unknown', reason, server: state, ...said } }
+  return { offered: false, auth: { state: 'absent', reason, server: state, ...said } }
 }

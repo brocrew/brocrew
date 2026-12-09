@@ -4,8 +4,13 @@ import { NOTHING_IN_THE_BACKGROUND, NOTHING_SCHEDULED } from '../../../shared/ag
 import type { LeadInFront } from '../../../shared/human-answer-contracts'
 import type { KeptPromptStart, SessionInstructions } from '../../../shared/instruction-contracts'
 import type { ReportedModel } from '../../../shared/model-choice-contracts'
-import type { RuntimeChangeMessage, RuntimeEventMessage } from '../../../shared/runtime-ipc'
+import type {
+  ProviderConfigInfo,
+  RuntimeChangeMessage,
+  RuntimeEventMessage,
+} from '../../../shared/runtime-ipc'
 import type { WhatALaunchGave } from '../../../shared/what-this-agent-was-given'
+import type { HandedOnTheServer } from '../../remote-server/files'
 import type { PreparedBuiltInSkills } from '../../skills/prepare-built-in-skills'
 import { BeingDoneTracker } from '../being-done'
 import { THE_APP_ITSELF, type RuntimeEventSink, type Caller } from '../conversation-caller'
@@ -101,8 +106,12 @@ export class RegistrationAndLedger {
       profileId: string
       /** The provider's notes folder and what it held as this life began. */
       memoryNotes: ReturnType<LaunchedAgent['afterStart']>['memoryNotes']
+      /** For a conversation on a server: its folders' last reading, there. */
+      configNow?: () => ProviderConfigInfo
       connection: ProviderConnection
       renewal?: HostedSession['renewal']
+      /** Present when the program runs on a server ({@link HostedSession.handedOnTheServer}). */
+      handedOnTheServer?: HandedOnTheServer
       createdApprovalMode: 'ask' | 'auto'
       handle: SessionHandle
       sink: RuntimeEventSink
@@ -169,12 +178,16 @@ export class RegistrationAndLedger {
     const wakeUp = this.host.wakeUps().get(id)
     const woken = wakeUp?.level ?? null
     const session: HostedSession = {
+      ...(options.handedOnTheServer === undefined
+        ? {}
+        : { handedOnTheServer: options.handedOnTheServer }),
       currentProviderLimits: () => this.host.providerLimitDisclosures(session),
       nextConnectionPick: () => nextConnectionPick(this.deps, id, session.connection),
       id,
       provider,
       cwd: options.cwd,
       providerHome: options.providerHome,
+      ...(options.configNow ? { configNow: options.configNow } : {}),
       profileId: options.profileId,
       connection: options.connection,
       renewal: options.renewal,

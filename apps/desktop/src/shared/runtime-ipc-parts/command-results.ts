@@ -373,6 +373,7 @@ export interface RuntimeCommandResults {
   connectionViews: readonly ConnectionView[]
   updateProviderConnection: ProviderConnection
   addProviderConnection: AddedProviderConnection
+  addServerConnection: ConnectionView
   removeProviderConnection: void
   /**
    * Every profile that exists, {@link DEFAULT_PROFILE_ID} first (167).

@@ -14,6 +14,7 @@ import { connectionKeys, type ConnectionKeys } from './keys'
 import { isSetUp, kindIdOf, kindViews, secretField, type RegisteredKind } from './kinds'
 import {
   addProviderConnection,
+  addServerConnection,
   listProviderConnections,
   removeProviderConnection,
   updateProviderConnection,
@@ -29,6 +30,12 @@ interface Connections {
   list(provider?: Provider): readonly ConnectionView[]
   /** What "Add connection" offers under a provider; each kind names its fields as data. */
   kinds(provider: Provider): readonly ConnectionKindView[]
+  /** Adds a connection that runs on an SSH host, called directly until "Remote server" is offered. */
+  addServer(input: {
+    readonly provider: Provider
+    readonly name: string
+    readonly host: string
+  }): ConnectionView
   update(
     id: string,
     change: {
@@ -70,6 +77,7 @@ export { weighedSignInCheck } from './sign-in-check'
 export type { ProviderAuthOps } from './auth-operations'
 export { claimedProgramLogin, type AdmittedSignIn, type ProgramLogin } from './sign-in-claims'
 export { ownStandingOf, type SavedKeys, type OwnStanding } from './saved-key-standing'
+export { aServerRuntime, type ServerLink } from './server-link'
 export { codexStartOnTheFolder } from './codex/subscription'
 export { ProviderConnectionUnavailable }
 export {
@@ -152,6 +160,7 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
     name: record.name,
     ...(record.description === undefined ? {} : { description: record.description }),
     status: statusNow(record),
+    ...(record.sshHost == null ? {} : { host: record.sshHost }),
   })
   const statusNow = (record: ProviderConnection): ConnectionStatus => {
     const key = keyStatus(record)
@@ -190,6 +199,7 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
         .map(view)
     },
     kinds: (provider): readonly ConnectionKindView[] => kindViews(inputs.kinds, provider),
+    addServer: (input) => view(addServerConnection(db, input)),
     async update(id, change) {
       let record = found(id, change.provider)
       const registered = kindOf(record)

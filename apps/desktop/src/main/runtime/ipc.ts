@@ -539,18 +539,18 @@ export async function executeRuntimeCommand(
       // 300. No sink either, and no file: this reads a buffer the live handle has been filling off
       // its own stream. A session that is not live has none, which is the `null` the card renders as
       // "this app is not holding it" rather than as "it printed nothing".
-      return host.readCommandOutput(
+      return (await host.readCommandOutput(
         command.sessionId,
         command.toolCallId,
-      ) satisfies Answer<'readCommandOutput'>
+      )) satisfies Answer<'readCommandOutput'>
     case 'readToolAnswer':
       // 462. No sink and no file, exactly as above: this reads a bounded hold the live handle filled
       // off its own stream. A replayed conversation has no handle at all, which is the `null` the
       // panel renders as "this app is not holding it" rather than as "the tool said nothing".
-      return host.readToolAnswer(
+      return (await host.readToolAnswer(
         command.sessionId,
         command.toolCallId,
-      ) satisfies Answer<'readToolAnswer'>
+      )) satisfies Answer<'readToolAnswer'>
     case 'readResource':
       // 🔴 **510 · no sink, no session and no path.** ⛔ The renderer names a resource ID — a row in
       // this app's own table — and the host finds the file from the row, inside `resourcesRoot`.
@@ -657,6 +657,7 @@ export async function executeRuntimeCommand(
     case 'removeApiKey':
     case 'checkApiKey':
     case 'addProviderConnection':
+    case 'addServerConnection':
     case 'removeProviderConnection':
     case 'connectionKinds':
     case 'connectionViews':

@@ -2,7 +2,7 @@ import type { BundlePublish } from '../../shared/instruction-types'
 import { lstatSync, openSync, readSync, closeSync } from 'node:fs'
 import { join } from 'node:path'
 import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
-import { providerKnowledge } from '../providers/index'
+import { providerKnowledge } from '../providers/provider-table'
 import { BUNDLE_MARKER } from './factory-text'
 import { publishOwnFile } from './workspace'
 

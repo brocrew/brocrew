@@ -201,6 +201,7 @@ export function aDoor(
       kinds: aSignInKind,
       update: notInThisTest('update'),
       remove: notInThisTest('remove'),
+      addServer: notInThisTest('addServer'),
     },
     ...overrides,
   }
@@ -308,6 +309,7 @@ export function withADoor(
           status: { state: 'unknown', reason: 'Not checked yet.' },
         }
       },
+      addServer: notInThisTest('addServer'),
       remove: async (connectionId, meant) => {
         const provider = meant!
         await (removeConnection ?? notInThisTest('remove'))({ provider, connectionId })

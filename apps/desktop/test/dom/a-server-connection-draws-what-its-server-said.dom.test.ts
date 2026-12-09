@@ -1,0 +1,224 @@
+import { expect, it, vi } from 'vitest'
+import { h } from 'vue'
+import type { ConnectionView } from '../../src/shared/connection-views'
+import type { AuthState } from '../../src/shared/runtime-ipc'
+import { connectionKindFixtures, serverKindFixture } from '../../look/fixtures/connection-reads'
+import { providersBridge } from '../../look/fixtures/providers'
+import { connectionsCardCleanUp, mountConnections, settle } from './connections-card.fixture'
+
+connectionsCardCleanUp()
+
+const SERVER: ConnectionView = {
+  id: 'codex:fictional-server',
+  provider: 'codex',
+  kind: 'codex-server',
+  name: 'Build box',
+  host: 'build-box',
+  status: { state: 'unknown', reason: 'Not checked.' },
+}
+const SUBSCRIPTION: ConnectionView = {
+  id: 'codex:sign-in',
+  provider: 'codex',
+  kind: 'codex-subscription',
+  name: 'Subscription',
+  status: { state: 'usable', expiresAt: null },
+  isDefault: true,
+}
+
+/**
+ * A Codex page with the subscription and one server, whose checks answer `answer`. What a check
+ * learns is the window's, so a server never checked yet needs an id of its own.
+ */
+function serverPage(answer: () => Promise<AuthState>, server = SERVER) {
+  providersBridge()
+  const checks = vi.fn(async (input: { connectionId?: string }) =>
+    input.connectionId === server.id
+      ? answer()
+      : ({ state: 'usable', login: 'account', expiresAt: null } as const),
+  )
+  const removed = vi.fn(async () => undefined)
+  Object.assign(window.api.runtime, {
+    connectionKinds: async () => [...connectionKindFixtures('codex'), serverKindFixture('codex')],
+    connectionViews: async () => [SUBSCRIPTION, server],
+    checkProviderAuth: checks,
+    removeProviderConnection: removed,
+    onProvidersChanged: () => () => {},
+  })
+  const m = mountConnections(
+    'codex',
+    {},
+    { 'sign-in': () => h('button', { 'data-cy': 'mac-sign-in' }) },
+  )
+  const pane = () =>
+    m.all('provider-connection').find((one) => one.getAttribute('data-connection') === server.id)!
+  const inPane = (cy: string) => pane().querySelector<HTMLElement>(`[data-cy=${cy}]`)
+  return { m, checks, removed, pane, inPane }
+}
+
+const said = (element: Element | null) => element?.textContent?.trim()
+
+it.each([
+  {
+    state: 'not signed in',
+    answer: {
+      state: 'absent',
+      server: 'not-signed-in',
+      reason: 'Not signed in on the server.',
+      command: "ssh -t build-box 'codex login --device-auth'",
+    },
+    pill: 'Needs attention',
+  },
+  {
+    state: 'needs an admin command',
+    answer: {
+      state: 'absent',
+      server: 'needs-admin',
+      reason: 'The server needs one admin command.',
+      command: 'sudo loginctl enable-linger fern',
+    },
+    pill: 'Needs attention',
+  },
+  {
+    state: 'cannot connect',
+    answer: {
+      state: 'unknown',
+      server: 'cannot-connect',
+      reason: "Can't reach the server.",
+      command: 'ssh build-box',
+    },
+    pill: "Couldn't check",
+  },
+  {
+    state: 'setup failed',
+    answer: {
+      state: 'unknown',
+      server: 'cannot-connect',
+      reason: 'Setup failed: no internet on the server',
+    },
+    pill: "Couldn't check",
+  },
+  { state: 'ready', answer: { state: 'usable', login: 'account', expiresAt: null }, pill: 'Ready' },
+] as const)(
+  'a server that is $state says its line, its command to copy, and what the host offers',
+  async ({ answer, pill }) => {
+    const { inPane, pane } = serverPage(async () => answer as AuthState)
+    await settle()
+
+    expect(said(inPane('connection-status'))).toBe(pill)
+    const line = 'reason' in answer ? answer.reason : undefined
+    expect(said(inPane('server-line'))).toBe(line)
+    const command = 'command' in answer ? answer.command : undefined
+    expect(said(inPane('server-command'))).toBe(command)
+    expect(inPane('server-copy') !== null).toBe(command !== undefined)
+    expect(said(inPane('server-check'))).toBe('Check again')
+    expect(said(inPane('connection-edit'))).toBe('Rename')
+    expect(said(inPane('server-remove'))).toBe('Remove')
+    for (const mac of ['mac-sign-in', 'provider-key-replace', 'provider-key']) {
+      expect(inPane(mac), `a server row has no ${mac}`).toBeNull()
+    }
+    expect(pane().textContent).not.toContain('Sign out')
+  },
+)
+
+it('the first check of a server says it is setting up, with nothing to press until it answers', async () => {
+  let answer: (said: AuthState) => void = () => {}
+  const { inPane } = serverPage(() => new Promise((resolve) => (answer = resolve)), {
+    ...SERVER,
+    id: 'codex:fictional-server-just-added',
+  })
+  await settle()
+  expect(said(inPane('server-line'))).toBe('Setting up on the server…')
+  for (const action of ['server-check', 'connection-edit', 'server-remove']) {
+    expect(inPane(action), `${action} while setting up`).toBeNull()
+  }
+
+  answer({ state: 'usable', login: 'account', expiresAt: null })
+  await settle()
+  expect(inPane('server-line')).toBeNull()
+  expect(said(inPane('connection-status'))).toBe('Ready')
+  expect(said(inPane('connection-edit'))).toBe('Rename')
+})
+
+it('a check that fails says so in one line, with why behind Details, and can be asked again', async () => {
+  const { inPane } = serverPage(
+    async () => {
+      throw new Error('fictional failure on the way to the host')
+    },
+    { ...SERVER, id: 'codex:fictional-server-check-fails' },
+  )
+  await settle()
+  expect(said(inPane('connection-status'))).toBe("Couldn't check")
+  expect(said(inPane('server-line'))).toBe("Couldn't check the server. Try again.")
+  expect(inPane('error-details-text')?.textContent).toContain('fictional failure on the way')
+  expect(said(inPane('server-check'))).toBe('Check again')
+})
+
+it('Check again asks the host about that server, as a press', async () => {
+  const { checks, inPane } = serverPage(async () => ({
+    state: 'unknown',
+    server: 'cannot-connect',
+    reason: "Can't reach the server.",
+    command: 'ssh build-box',
+  }))
+  await settle()
+  checks.mockClear()
+  inPane('server-check')!.click()
+  await settle()
+  expect(checks).toHaveBeenCalledWith(
+    expect.objectContaining({ provider: 'codex', connectionId: SERVER.id, probe: true }),
+  )
+})
+
+it('Remove asks first, in the server words, and removes it the way any connection goes', async () => {
+  const { removed, inPane } = serverPage(async () => ({
+    state: 'usable',
+    login: 'account',
+    expiresAt: null,
+  }))
+  await settle()
+  inPane('server-remove')!.click()
+  await settle()
+  expect(said(inPane('server-remove-confirmation'))).toContain(
+    'Remove this server? Nothing on the server is deleted.',
+  )
+  inPane('server-remove-cancel')!.click()
+  await settle()
+  expect(removed).not.toHaveBeenCalled()
+  expect(inPane('server-remove-confirmation')).toBeNull()
+
+  inPane('server-remove')!.click()
+  await settle()
+  inPane('server-remove-confirm')!.click()
+  await settle()
+  expect(removed).toHaveBeenCalledWith({ provider: 'codex', connectionId: SERVER.id })
+})
+
+it('a remove that fails says so in one line, with why behind Details', async () => {
+  const { removed, inPane } = serverPage(async () => ({
+    state: 'usable',
+    login: 'account',
+    expiresAt: null,
+  }))
+  removed.mockRejectedValueOnce(new Error('fictional refusal from the host'))
+  await settle()
+  inPane('server-remove')!.click()
+  await settle()
+  inPane('server-remove-confirm')!.click()
+  await settle()
+  expect(said(inPane('server-remove-said'))).toBe("Couldn't remove the server. Try again.")
+  expect(inPane('error-details-text')?.textContent).toContain('fictional refusal from the host')
+})
+
+it('Add connection leaves out a kind the host has not offered yet, whose rows still draw', async () => {
+  const { m, inPane } = serverPage(async () => ({
+    state: 'usable',
+    login: 'account',
+    expiresAt: null,
+  }))
+  await settle()
+  expect(said(inPane('server-check'))).toBe('Check again')
+  m.q('connection-add').click()
+  await settle()
+  expect(document.querySelector('[data-cy=connection-add-codex-server]')).toBeNull()
+  expect(document.querySelector('[data-cy=connection-add-api-key]')).not.toBeNull()
+})

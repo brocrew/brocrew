@@ -13,6 +13,7 @@ import {
   type ProviderDescriptor,
   SUPPORTED_PROVIDERS,
   compatibilityConnectionId,
+  onAServer,
 } from '@brobot2/shared'
 import { createClaudeModule, type ClaudeProgramSeams } from './claude'
 import {
@@ -33,7 +34,9 @@ import {
   reachedByTheProgramLogin,
   runsOnAKeyOver,
   ownStandingOf,
+  aServerRuntime,
   type SavedKeys,
+  type ServerLink,
   type OwnStanding,
   type ClaudeAuthSeams,
   type ClaudeConnectionDesktopSeams,
@@ -57,6 +60,7 @@ import {
   type ProviderConnectionOperations,
 } from '../connections'
 import { prepareStateHome } from './home'
+import { providerDefinitions } from './provider-table'
 import { createCodexModule, writeCodexSettings, type CodexRuntimeSeams } from './codex'
 import { claudeDesktopInputs, type ClaudeProgramDesktopSeams } from './claude/desktop'
 import { codexDesktopInputs, type CodexDesktopSeams } from './codex/desktop'
@@ -81,7 +85,10 @@ export type { KeyAnswer }
  * sign-ins changed; and the metadata update.
  */
 export type HostDoor = {
-  readonly connections: Pick<ComposedConnections, 'list' | 'kinds' | 'update' | 'remove'>
+  readonly connections: Pick<
+    ComposedConnections,
+    'list' | 'kinds' | 'update' | 'remove' | 'addServer'
+  >
   launch(
     connectionId: string,
     profileId: string,
@@ -139,7 +146,10 @@ export type DoorOfTheHost = Pick<
   | 'unrecorded'
   | 'keys'
 > & {
-  readonly connections: Pick<HostDoor['connections'], 'list' | 'kinds' | 'update' | 'remove'>
+  readonly connections: Pick<
+    HostDoor['connections'],
+    'list' | 'kinds' | 'update' | 'remove' | 'addServer'
+  >
   /**
    * A start on one connection. With `owned`, a login that needs renewing is renewed first, inside a
    * launch the caller owns so a quit reaches it; without it nothing is renewed.
@@ -182,11 +192,13 @@ export function doorOverModules(
     kinds,
     update,
     remove,
+    addServer,
     keys: keyCommands,
   }: DoorOfTheHost['connections'] & { readonly keys: ConnectionKeys },
   removed: (provider: Provider, connectionId: string) => ProviderConnection | undefined,
   revision: (provider: Provider, connectionId: string) => number,
   keys: SavedKeys,
+  servers?: ServerLink,
 ): DoorOfTheHost {
   const bound = (provider: Provider) => {
     const connections = access[provider].connections
@@ -218,6 +230,7 @@ export function doorOverModules(
       kinds,
       update,
       remove,
+      addServer,
     },
     keys: keyCommands,
     ownStanding: (connectionId) =>
@@ -226,6 +239,7 @@ export function doorOverModules(
           SUPPORTED_PROVIDERS.map((provider) => removed(provider, connectionId)).find(Boolean),
         keys,
         keyCommands.refusals,
+        { link: servers },
       ),
     reachedByTheProgramLogin: (provider) => reachedByTheProgramLogin(bound(provider).list()),
     chosen: (provider, connectionId) => {
@@ -236,7 +250,9 @@ export function doorOverModules(
     removed,
     recorded,
     kindOf: kindIdOf,
-    runsOnTheProgramLogin: (_provider, connectionId) => runsOnAKey(connectionId) !== true,
+    runsOnTheProgramLogin: (_provider, connectionId) =>
+      runsOnAKey(connectionId) !== true &&
+      !onAServer(recorded().find((one) => one.id === connectionId)),
     programLogin: programLoginOver(providerAuthFromModules(access)),
     unrecorded: (provider) =>
       unrecordedRanOn(
@@ -249,6 +265,12 @@ export function doorOverModules(
       if (!record) throw new ProviderConnectionUnavailable()
       const connection = bound(record.provider).resolve(connectionId)
       const at = revision(record.provider, connectionId)
+      // A server's program runs there: nothing of this Mac's folder or sign-in is prepared for it.
+      if (onAServer(record)) {
+        if (servers === undefined) throw new Error('This build cannot reach servers.')
+        const of = { host: record.sshHost!, connection: record.id, provider: record.provider }
+        return { runtime: aServerRuntime(of, servers), folder: '', revision: at }
+      }
       const one = access[record.provider]
       let runtime: AgentRuntime | undefined
       const renewal = runsOnAKey(connectionId) ? undefined : one.auth.renewal
@@ -436,17 +458,7 @@ export function providerVersionsFromModules(
 import { claudeFacts } from './claude/registration'
 import { codexFacts } from './codex/registration'
 import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
-import type { ProviderFacts, ProviderKnowledge } from './provider-facts'
-import type { ProviderDefinition } from './transcript-policy'
-
-/** Each adapter's one object of facts. The tables below are views of it; its bound module reads it. */
-const providerFacts: Readonly<Record<Provider, ProviderFacts>> = {
-  claude: claudeFacts,
-  codex: codexFacts,
-}
-export const providerDefinitions: Readonly<Record<Provider, ProviderDefinition>> = providerFacts
-/** Instruction and memory readers supplied by each registered adapter. */
-export const providerKnowledge: Readonly<Record<Provider, ProviderKnowledge>> = providerFacts
+export { providerDefinitions, providerKnowledge } from './provider-table'
 /** Legacy recorded keys stay readable independently of the selected provider. */
 export const legacyLaunchSettingKeys = [...CLAUDE_LAUNCH_SETTING_KEYS, ...CODEX_LAUNCH_SETTING_KEYS]
 

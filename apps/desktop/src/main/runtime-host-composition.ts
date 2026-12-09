@@ -10,8 +10,8 @@ import { convertSharedSkills } from './skills/shared-conversion'
 import { SharedSkillLibrary, type ProviderHomePath } from './skills/shared-library'
 import { keepTranscriptsForever } from './transcript-retention'
 import { stopWorkerCommands } from './command-cleanup'
-import { keptShippedSkills, prepareBuiltInSkills } from './skills/prepare-built-in-skills'
-import { factoryTextOf, readTextPack } from './skills/text-pack'
+import { keptShippedSkills } from './skills/prepare-built-in-skills'
+import { readTextPack } from './skills/text-pack'
 import { createDatabaseWriteLog, logInfo } from './logging/log'
 import { broadcastRuntime } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
@@ -53,8 +53,9 @@ import { createSessionStore } from './db/session-store'
 import { createSqliteMemoryAmendmentJournal } from './database/sqlite/agents/knowledge'
 import { committedChangesOf } from './database/committed-changes'
 import { DEFAULT_SILENCE_WINDOW_MS } from './runtime/liveness'
-import { readProviderConfig } from './runtime/provider-config'
-import { withAgentLaunch, type AgentFolderOps } from './agent-launch'
+import { agentFoldersOver } from './agent-folders'
+import { withAgentLaunch } from './agent-launch'
+import { serverLinkOver } from './remote-server/link'
 import {
   listProfileIds,
   listProviderHomes,
@@ -68,7 +69,6 @@ import {
   providerVersionsFromModules,
   providerProgramPathsFromModules,
 } from './providers'
-import { readSavedMethods } from './saved-methods'
 import { createSavedMethodService } from './saved-method-service'
 import { createMethodChangeStore } from './database/sqlite/agents/method-changes'
 import {
@@ -106,11 +106,6 @@ import { pastedImagesRoot, sweepPastedImages } from './runtime/pasted-image'
 import type { DraftStorage } from './database/drafts'
 import { keepDraftedPastes } from './drafts-file'
 import { resourcesRoot } from './resources/resources'
-import { readSessionInstructions } from './runtime/instructions'
-import { profileBundleSpans, thisConversationSpans } from './runtime/factory-text'
-import { toolsToldInTextFor } from './runtime/agent-tools'
-import { profileBundleAt, publishProfileBundle } from './runtime/profile-bundle'
-import { brobotWorkspace, workspaceOwnFilesIn } from './runtime/workspace'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
 
@@ -131,6 +126,14 @@ export interface RuntimeHostWiring {
   acquiredHost?: (host: RuntimeHost) => void
   keepMemoryJournal?: (database: AppDatabase, close: CloseMemoryJournal) => void
   keepDraftLookups: (lookups: Pick<RestoreSavedDraftsDeps, 'exists' | 'openRequests'>) => void
+}
+
+function serverProgramFile(): string {
+  return join(
+    app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'),
+    'brocrew-server',
+    'server.mjs',
+  )
 }
 
 function builtInSkillsResources(): string {
@@ -309,62 +312,20 @@ export async function composeRuntimeHost(
   })
   announceTurnEndings(database, (change) => windowChangeNotices.announce(change))
   // What a start reads and writes in an agent's folders, on this Mac.
-  const agentFolders: AgentFolderOps = {
+  const agentFolders = agentFoldersOver({
+    root: userData,
+    providerHomes: providerHomesRoot(userData),
+    savedMethodsFolder: (profile) => savedMethodsFolder(userData, profile),
     resolveCwd: (profileId, requested) => resolveSessionCwd(userData, profileId, requested),
-    sharedSkillsRoot: () => sharedDiscovery.root(),
-    prepareSharedSkills: () => sharedDiscovery.prepareLaunch(),
-    beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
-    prepareBuiltInSkills: ({ pack, ...input }) =>
-      prepareBuiltInSkills({
-        ...input,
-        managedRoot: providerHomesRoot(userData),
-        shipped: shippedSkills,
-        ...(pack?.kind === 'read' ? { skills: pack.pack.skills } : {}),
-      }),
-    readProviderConfig,
-    readSavedMethodsFor: (profile, at) =>
-      readSavedMethods(savedMethodsFolder(userData, profile), at),
-    readInstructions: (provider, cwd, providerHome, context, launchPack, use) => {
-      const pack = launchPack ?? readTextPack(process.env, app.isPackaged, shippedVersion)
-      const composed = profileBundleSpans(
-        pack.kind === 'read' ? { ...context, factoryText: factoryTextOf(pack.pack) } : context,
-        provider,
-      )
-      const bundle =
-        use === 'a-launch'
-          ? publishProfileBundle(provider, providerHome, composed.text)
-          : profileBundleAt(provider, providerHome, composed.text)
-      const read = readSessionInstructions({
-        provider,
-        identity: { profileSlug: context.profileSlug, displayName: context.displayName },
-        cwd,
-        providerHome,
-        bundle,
-        bundleComposed: composed,
-        thisConversation: thisConversationSpans(context, toolsToldInTextFor(provider), provider),
-        workspaceFile: providerKnowledge[provider].instructions.workspaceFile?.(
-          brobotWorkspace(userData),
-        ),
-        workspaceOwnFiles: workspaceOwnFilesIn(userData),
-      })
-      return {
-        instructions: read.instructions,
-        systemHint: read.systemHint ?? undefined,
-        ...(read.firstTurnLead === null ? {} : { firstTurnLead: read.firstTurnLead }),
-        memoryLoaded: read.memoryLoaded,
-        profileFile: read.profileFile,
-        ...(pack.kind === 'none'
-          ? {}
-          : {
-              textPack:
-                pack.kind === 'read'
-                  ? { folder: pack.pack.folder, refused: null }
-                  : { folder: pack.folder, refused: pack.refusal },
-            }),
-        context,
-      }
+    shipped: shippedSkills,
+    readTextPack: () => readTextPack(process.env, app.isPackaged, shippedVersion),
+    shared: {
+      sharedSkillsRoot: () => sharedDiscovery.root(),
+      prepareSharedSkills: () => sharedDiscovery.prepareLaunch(),
+      beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
     },
-  }
+  })
+  const serverLink = serverLinkOver(serverProgramFile())
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
     pluginAttachments: {
@@ -426,8 +387,10 @@ export async function composeRuntimeHost(
         (provider, connectionId) => removedProviderConnection(database, provider, connectionId),
         (provider, connectionId) => apiKeys.revision(provider, connectionId),
         apiKeys,
+        serverLink,
       ),
       agentFolders,
+      serverLink,
     ),
     readTextPack: () => readTextPack(process.env, app.isPackaged, shippedVersion),
     recordStartAttempt: (line) => logInfo('launch', line.stage, { ...line }),

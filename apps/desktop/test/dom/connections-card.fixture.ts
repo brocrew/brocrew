@@ -1,4 +1,4 @@
-import { defineComponent, h, nextTick, ref, type Component } from 'vue'
+import { defineComponent, h, nextTick, ref, type Component, type VNode } from 'vue'
 import { afterEach, vi } from 'vitest'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import ProviderConnections from '../../src/renderer/src/components/ProviderConnections.vue'
@@ -26,23 +26,31 @@ export function fictionalAddedKey(provider: Provider): ProviderConnection {
 }
 
 /** The provider's connections on their own, with no key saved unless a case says otherwise. */
-export function mountConnections(provider: Provider, props: Record<string, unknown> = {}) {
+export function mountConnections(
+  provider: Provider,
+  props: Record<string, unknown> = {},
+  slots: Record<string, () => VNode> = {},
+) {
   const component: Component = ProviderConnections
   return mount(
     defineComponent(
       () => () =>
-        h(component, {
-          provider,
-          name: 'Fern',
-          keyAuth: null,
-          // The add sheet asks the built-in key what a check sends.
-          apiKey: { checkSpends: ref(undefined), keySaid: ref(null) },
-          signInAuth: { state: 'usable', login: 'account', expiresAt: null },
-          keyStatus: { provider, set: false, setAt: null, inUse: false },
-          loginMoved: 0,
-          modelsKnown: false,
-          ...props,
-        }),
+        h(
+          component,
+          {
+            provider,
+            name: 'Fern',
+            keyAuth: null,
+            // The add sheet asks the built-in key what a check sends.
+            apiKey: { checkSpends: ref(undefined), keySaid: ref(null) },
+            signInAuth: { state: 'usable', login: 'account', expiresAt: null },
+            keyStatus: { provider, set: false, setAt: null, inUse: false },
+            loginMoved: 0,
+            modelsKnown: false,
+            ...props,
+          },
+          slots,
+        ),
     ),
     {},
   )

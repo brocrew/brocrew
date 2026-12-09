@@ -25,6 +25,7 @@ type ProviderTransport = Pick<
   | 'connectionViews'
   | 'updateProviderConnection'
   | 'addProviderConnection'
+  | 'addServerConnection'
   | 'removeProviderConnection'
   | 'providerLaunchChoices'
   | 'resolveProviderLaunch'
@@ -70,6 +71,7 @@ export function createDesktopProviderApi(
     connectionViews: (provider) => runtime().connectionViews(provider),
     updateProviderConnection: (input) => runtime().updateProviderConnection(input),
     addProviderConnection: (input) => runtime().addProviderConnection(input),
+    addServerConnection: (input) => runtime().addServerConnection(input),
     removeProviderConnection: (input) => runtime().removeProviderConnection(input),
     providerLaunchChoices: (input) => runtime().providerLaunchChoices(input),
     resolveProviderLaunch: (input) => runtime().resolveProviderLaunch(input),

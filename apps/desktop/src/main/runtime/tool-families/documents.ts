@@ -352,7 +352,7 @@ function foundFileLine(found: FoundFile, readAt: number): string {
 }
 
 /** Card 483: a path with a control character or line separator is JSON-quoted, \u-escaped. */
-const pathSaid = (path: string): string =>
+export const pathSaid = (path: string): string =>
   /[\p{Cc}\u2028\u2029]/u.test(path)
     ? JSON.stringify(path).replace(
         /[\u2028\u2029]/gu,

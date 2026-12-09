@@ -266,7 +266,10 @@ export class ListingReads {
    * id that names nothing in it answers `null`, and there is no directory, path or process for a
    * guessed string to reach.
    */
-  readCommandOutput(sessionId: string, toolCallId: string): CommandTail | null {
+  readCommandOutput(
+    sessionId: string,
+    toolCallId: string,
+  ): CommandTail | null | Promise<CommandTail | null> {
     const session = this.host.slots().get(sessionId)?.session
     // ⚠️ **Bound to the handle, not extracted from it** — `stopBackgroundWork`'s own note two
     // thousand lines down records why: an adapter method reads `this`.
@@ -286,7 +289,10 @@ export class ListingReads {
    * adapter keyed by ids the PROVIDER minted, and there is no directory, path or process for a
    * guessed string to reach.
    */
-  readToolAnswer(sessionId: string, toolCallId: string): ToolAnswer | null {
+  readToolAnswer(
+    sessionId: string,
+    toolCallId: string,
+  ): ToolAnswer | null | Promise<ToolAnswer | null> {
     const session = this.host.slots().get(sessionId)?.session
     // ⚠️ **Bound to the handle for the reason one method up states**: an adapter method reads `this`.
     return session?.handle.toolAnswer?.(toolCallId) ?? null

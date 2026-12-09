@@ -51,7 +51,7 @@ interface AgentInputReadsHost {
   providerVersions(): Promise<Readonly<Record<Provider, ProviderVersion>>>
   providerHomeFor(
     session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
-  ): string
+  ): string | null
   memoryInputs(profileId: string): AgentMemoryInputs
   instructionContext: LaunchInstructionFacts['instructionContext']
   contextOfConversation(sessionId: string, live?: HostedSession | null): ContextReading | null
@@ -225,7 +225,9 @@ export class AgentInputReads {
     }
     const provider = row.provider
     const profileSlug = row.profileId === null ? null : foldProfileName(row.profileId)
-    const providerHome = live?.providerHome ?? this.host.providerHomeFor(row)
+    // A conversation on a server keeps its folders there; none is read on this Mac.
+    const homeHere = this.host.providerHomeFor(row)
+    const providerHome = homeHere === null ? null : (live?.providerHome ?? homeHere)
     // ⛔ **A record is trusted only off a launch this app made**: an imported ledger (a bundle, a
     // person's own provider home) could name any file, and the read would open it.
     const imported = row.restoredFromBundle || row.foundInUserHome
@@ -255,16 +257,17 @@ export class AgentInputReads {
         this.deps.store.parentOf(sessionId),
         sessionId,
       )
-      const read = this.composesInItsOwnHome(providerHome)
-        ? this.deps.readInstructions?.(
-            provider,
-            row.cwd,
-            providerHome,
-            context,
-            undefined,
-            'a-look',
-          )
-        : undefined
+      const read =
+        providerHome !== null && this.composesInItsOwnHome(providerHome)
+          ? this.deps.readInstructions?.(
+              provider,
+              row.cwd,
+              providerHome,
+              context,
+              undefined,
+              'a-look',
+            )
+          : undefined
       record = this.whatALaunchGave(
         provider,
         sessionId,

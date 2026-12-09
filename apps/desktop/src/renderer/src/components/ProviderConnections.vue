@@ -12,9 +12,8 @@ import {
   useId,
   watch,
 } from 'vue'
-import SheetShell from './SheetShell.vue'
-import OverlayHost from './OverlayHost.vue'
-import type { Provider } from '@brobot2/shared'
+import ConnectionEditor from './ConnectionEditor.vue'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
 import { statusSaid, takesAKey } from '../lib/connection-kinds'
@@ -22,8 +21,10 @@ import { localFormat } from '../../../shared/local-time'
 import type { ApiKeyStatus, AuthState } from '../../../shared/runtime-ipc'
 import LoadingCards from './LoadingCards.vue'
 import ProviderKeyPart from './ProviderKeyPart.vue'
-import ProviderKeySheet from './ProviderKeySheet.vue'
+import ServerConnectionPart from './ServerConnectionPart.vue'
+import ConnectionSheet from './ConnectionSheet.vue'
 import { useKeyConnections } from '../composables/useKeyConnections'
+import { useServerConnections } from '../composables/useServerConnections'
 import type { useProviderKey } from '../composables/useProviderKey'
 import { readableError } from '../lib/session-record'
 import { useConnectionUsage } from '../composables/useConnectionUsage'
@@ -61,51 +62,18 @@ let ticket = 0
 let open = true
 let stopListening: (() => void) | undefined
 const editing = shallowRef<ConnectionView | null>(null)
-const nameDraft = ref('')
-const descriptionDraft = ref('')
-const saving = ref(false)
-const saveError = ref<string | null>(null)
-const formId = useId()
-const nameField = useId()
-const descriptionField = useId()
 
-function edit(row: ConnectionView): void {
-  editing.value = row
-  nameDraft.value = row.name
-  descriptionDraft.value = row.description ?? ''
-  saveError.value = null
-}
-function cancel(): void {
-  if (!saving.value) editing.value = null
-}
-async function save(): Promise<void> {
-  const selected = editing.value
-  if (!selected || saving.value || !nameDraft.value.trim()) return
-  saving.value = true
-  saveError.value = null
-  try {
-    const changed = await client.updateProviderConnection({
-      provider: selected.provider,
-      connectionId: selected.id,
-      name: nameDraft.value.trim(),
-      description: descriptionDraft.value.trim() || null,
-    })
-    if (open && editing.value === selected) {
-      reading.value =
-        reading.value?.map((row) =>
-          row.id === changed.id
-            ? { ...row, name: changed.name, description: changed.description }
-            : row,
-        ) ?? null
-      editing.value = null
-      ticket++
-      pending.value = false
-    }
-  } catch (error) {
-    if (open && editing.value === selected) saveError.value = readableError(error)
-  } finally {
-    if (open && (editing.value === selected || editing.value === null)) saving.value = false
-  }
+/** The list keeps what a rename saved, without reading it again. */
+function renamed(changed: ProviderConnection): void {
+  reading.value =
+    reading.value?.map((row) =>
+      row.id === changed.id
+        ? { ...row, name: changed.name, description: changed.description }
+        : row,
+    ) ?? null
+  editing.value = null
+  ticket++
+  pending.value = false
 }
 
 async function readOnce(): Promise<void> {
@@ -143,7 +111,6 @@ watch(
     if (before?.[0] !== next[0]) {
       reading.value = null
       editing.value = null
-      saving.value = false
     } else if (!keeping.value) {
       reading.value = null
     }
@@ -181,6 +148,7 @@ const keys = useKeyConnections(client, {
   builtInKey: () => props.apiKey,
   loginMoved: () => props.loginMoved,
 })
+const servers = useServerConnections(client, () => props.provider)
 /** A drawer of one of the rows is open. */
 const drawerOpen = ref(false)
 /** Whether the list stays as it is: the card asks, or a person is using one of its rows. */
@@ -212,20 +180,27 @@ const known = computed(
 watch(
   rows,
   (listed) => {
-    for (const row of listed) if (!signsIn(row)) keys.of(row.id)
+    for (const row of listed)
+      if (row.host !== undefined) servers.of(row.id)
+      else if (!signsIn(row)) keys.of(row.id)
   },
   { immediate: true },
 )
+/** The kinds a person may add; one the host has not offered yet is only drawn on its rows. */
+const offered = computed(() => kinds.value.filter((kind) => kind.offered !== false))
 /** A kind that signs in is offered until it is set up; a key can be added again and again. */
 const addable = computed(() =>
-  kinds.value.filter(
+  offered.value.filter(
     (kind) => takesAKey(kind) || !rows.value.some((row) => row.id === kind.connectionId),
   ),
 )
+/** A kind with no fields is set up by the program's own sign-in; the others by a form of them. */
+const signsInToAdd = (kind: ConnectionKindView) => kind.fields.length === 0
 /** The marks a kind's controls carry, and what its first-run tile says. */
-const kindMark = (kind: ConnectionKindView) => (takesAKey(kind) ? 'api-key' : 'sign-in')
+const kindMark = (kind: ConnectionKindView) =>
+  signsInToAdd(kind) ? 'sign-in' : takesAKey(kind) ? 'api-key' : kind.id
 const kindSays = (kind: ConnectionKindView) =>
-  takesAKey(kind) ? 'Paste a key.' : 'Sign in with your account.'
+  signsInToAdd(kind) ? 'Sign in with your account.' : takesAKey(kind) ? 'Paste a key.' : null
 const keyKind = computed(() => kinds.value.find(takesAKey))
 const menuOpen = ref(false)
 const menuRoot = ref<HTMLElement | null>(null)
@@ -248,24 +223,56 @@ function add(kind: ConnectionKindView): void {
   // The sheet gives focus back to what had it: this button outlasts the menu.
   menuRoot.value?.querySelector('button')?.focus()
   menuOpen.value = false
-  if (takesAKey(kind)) openKeySheet()
-  else emit('signIn')
+  if (signsInToAdd(kind)) emit('signIn')
+  else openSheet(kind)
 }
 
 /** The name the add sheet offers, `null` while it is closed. */
 const addingAs = ref<string | null>(null)
+/** The kind the add sheet is of; the key's while it is not known. */
+const addingKind = shallowRef<ConnectionKindView | undefined>(undefined)
 const addBusy = ref(false)
 const addSaid = ref<{ text: string; summary?: string } | null>(null)
 /** Whether the built-in key has no key yet, so the next one added is its. */
 const builtInFree = computed(() => props.keyStatus?.set === false)
 function openKeySheet(): void {
+  openSheet(keyKind.value)
+}
+function openSheet(kind: ConnectionKindView | undefined): void {
   // A suggestion only: saving checks the name against every record.
   const taken = new Set((reading.value ?? []).map((row) => row.name.toLowerCase()))
-  const label = keyKind.value?.label ?? 'API key'
+  const label = kind?.label ?? 'API key'
   let name = label
   for (let number = 2; taken.has(name.toLowerCase()); number++) name = `${label} ${number}`
   addSaid.value = null
+  addingKind.value = kind
   addingAs.value = name
+}
+function saveNew({ name, values }: { name: string; values: Record<string, string> }): void {
+  const kind = addingKind.value
+  if (kind === undefined || takesAKey(kind)) {
+    const secret = kind?.fields.find((field) => field.secret)?.name ?? 'key'
+    void saveNewKey({ name, key: values[secret] ?? '' })
+  } else void saveNewServer(name, values.host ?? '')
+}
+/** Adds a server; its first check, which sets it up, starts as the list shows it. */
+async function saveNewServer(name: string, host: string): Promise<void> {
+  if (addBusy.value) return
+  addBusy.value = true
+  addSaid.value = null
+  try {
+    const added = await client.addServerConnection({ provider: props.provider, name, host })
+    if (!open) return
+    addingAs.value = null
+    await readOnce()
+    chosenId.value = added.id
+    await nextTick()
+    if (document.activeElement === document.body) focusAdd()
+  } catch (error) {
+    addSaid.value = { text: readableError(error), summary: "Couldn't save. Try again." }
+  } finally {
+    addBusy.value = false
+  }
 }
 const couldntSave = (text: string) => ({ text, summary: "Couldn't save the key. Try again." })
 /** Saves the key as the built-in connection while that has none, else as a new connection. */
@@ -426,6 +433,7 @@ function title(row: { readonly name: string }): string {
 /** What is known about a connection; a line the app doesn't report is left out. */
 function facts(row: ConnectionView): [string, string][] {
   const said: [string, string][] = [['Kind', kindName(row)]]
+  if (row.host !== undefined) return [...said, ['Server', row.host]]
   const read = props.signInAuth?.state === 'unknown' ? props.signInLastUsable : props.signInAuth
   if (!signsIn(row)) {
     const at = keys.of(row.id).apiKey.keyStatus.value?.setAt
@@ -446,6 +454,12 @@ function summary(row: ConnectionView): string {
 }
 function status(row: ConnectionView): string {
   const attention = kindOf(row)?.attention
+  if (row.host !== undefined) {
+    const server = servers.of(row.id)
+    return server.authBusy.value === 'checking'
+      ? 'Checking…'
+      : statusSaid(attention, server.auth.value)
+  }
   if (signsIn(row)) return statusSaid(attention, props.signInAuth)
   const connection = keys.of(row.id)
   const key = connection.apiKey.keyStatus.value
@@ -582,12 +596,28 @@ function status(row: ConnectionView): string {
                 type="button"
                 class="bb-button"
                 data-cy="connection-edit"
-                :disabled="props.renameOff || saving"
-                @click="edit(row)"
+                :disabled="props.renameOff"
+                @click="editing = row"
               >
                 Rename
               </button>
             </template>
+            <ServerConnectionPart
+              v-else-if="row.host !== undefined"
+              :connection="row"
+              :actions="kindOf(row)?.actions ?? []"
+              :access="servers.of(row.id)"
+            >
+              <button
+                v-if="offers(row, 'rename')"
+                type="button"
+                data-cy="connection-edit"
+                :disabled="props.renameOff"
+                @click="editing = row"
+              >
+                Rename
+              </button>
+            </ServerConnectionPart>
             <ProviderKeyPart
               v-else-if="offers(row, 'replace-key') && !props.missing"
               class="key-controls"
@@ -599,8 +629,8 @@ function status(row: ConnectionView): string {
                 v-if="offers(row, 'rename')"
                 type="button"
                 data-cy="connection-edit"
-                :disabled="props.renameOff || saving"
-                @click="edit(row)"
+                :disabled="props.renameOff"
+                @click="editing = row"
               >
                 Rename
               </button>
@@ -620,7 +650,7 @@ function status(row: ConnectionView): string {
       </p>
       <div class="choices">
         <button
-          v-for="kind in kinds"
+          v-for="kind in offered"
           :key="kind.id"
           type="button"
           class="choice"
@@ -629,7 +659,7 @@ function status(row: ConnectionView): string {
           @click="add(kind)"
         >
           <strong>+ {{ kind.label }}</strong>
-          <span>{{ kindSays(kind) }}</span>
+          <span v-if="kindSays(kind)">{{ kindSays(kind) }}</span>
         </button>
         <button type="button" class="choice" disabled>
           <strong>Local address</strong>
@@ -637,76 +667,36 @@ function status(row: ConnectionView): string {
         </button>
       </div>
     </div>
-    <ProviderKeySheet
+    <ConnectionSheet
       v-if="addingAs !== null"
       title="Add connection"
-      :subtitle="`${props.name} · ${keyKind?.label ?? ''}`"
+      :subtitle="`${props.name} · ${addingKind?.label ?? ''}`"
       :name="props.name"
+      :fields="addingKind?.fields"
+      :note="addingKind?.note"
       :suggested-name="addingAs"
-      :check-spends="props.apiKey.checkSpends.value"
+      :check-spends="
+        addingKind === undefined || takesAKey(addingKind)
+          ? props.apiKey.checkSpends.value
+          : undefined
+      "
       :busy="addBusy"
       :said="addSaid"
-      @save="saveNewKey"
+      @save="saveNew"
       @close="addingAs = null"
     />
-    <OverlayHost v-if="editing" label="Edit connection" @close="cancel">
-      <SheetShell glyph="C" data-cy="connection-editor" @close="cancel">
-        <template #header
-          ><strong>Edit connection</strong
-          ><small>{{ props.name }} · {{ editing.name }}</small></template
-        >
-        <template #body>
-          <form :id="formId" @submit.prevent="save" @keydown.esc.prevent="cancel">
-            <label :for="nameField">Name</label>
-            <input
-              :id="nameField"
-              v-model="nameDraft"
-              data-cy="connection-name"
-              :disabled="saving"
-              autocomplete="off"
-            />
-            <label :for="descriptionField">Description</label>
-            <textarea
-              :id="descriptionField"
-              v-model="descriptionDraft"
-              data-cy="connection-description"
-              :disabled="saving"
-              rows="3"
-            />
-            <p class="note">{{ kindName(editing) }} · Standard address</p>
-            <p v-if="saveError" class="note" role="alert" data-cy="connection-error">
-              {{ saveError }}
-            </p>
-          </form>
-        </template>
-        <template #actions>
-          <button type="button" data-cy="connection-cancel" :disabled="saving" @click="cancel">
-            Cancel
-          </button>
-          <button
-            type="submit"
-            :form="formId"
-            data-cy="connection-save"
-            :disabled="saving || !nameDraft.trim()"
-          >
-            {{ saving ? 'Saving…' : 'Save' }}
-          </button>
-        </template>
-      </SheetShell>
-    </OverlayHost>
+    <ConnectionEditor
+      v-if="editing"
+      :connection="editing"
+      :provider-name="props.name"
+      :kind-name="kindName(editing)"
+      @saved="renamed"
+      @close="editing = null"
+    />
   </section>
 </template>
 
 <style scoped>
-form {
-  display: grid;
-  gap: var(--space-3);
-}
-input,
-textarea {
-  width: 100%;
-  box-sizing: border-box;
-}
 .connections {
   color: var(--text);
 }

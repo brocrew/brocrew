@@ -1678,6 +1678,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": 1
+        },
+        "ssh_host": {
+          "name": "ssh_host",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {

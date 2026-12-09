@@ -12,6 +12,7 @@
   },
   "include": [
     "src/main/**/*.ts",
+    "src/server/**/*.ts",
     "src/preload/**/*.ts",
     "src/shared/**/*.ts",
     "test/**/*.ts",

@@ -470,7 +470,7 @@ export class TurnHandover {
   ): string {
     return messageNamingThePiece(
       messageNamingItsSender(
-        messageWithHandedPaths(message.words, message.paths),
+        messageWithHandedPaths(message.words, this.asTheProviderReadsThem(session, message.paths)),
         message.origin,
         (sender) =>
           this.host.whereTheSenderStands(
@@ -486,6 +486,16 @@ export class TurnHandover {
       ),
       message.handing,
     )
+  }
+
+  /** On a server, the copies there: a path of this Mac is never in the words its program reads. */
+  private asTheProviderReadsThem(
+    session: HostedSession,
+    paths: readonly HandedPath[],
+  ): readonly HandedPath[] {
+    const onTheServer = session.handedOnTheServer
+    if (onTheServer === undefined) return paths
+    return paths.map((one) => ({ ...one, path: onTheServer.pathOf(one.path), outsideCwd: true }))
   }
 
   /**

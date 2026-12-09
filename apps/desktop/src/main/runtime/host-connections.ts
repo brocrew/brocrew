@@ -1,4 +1,4 @@
-import { additionalConnectionId, compatibilityConnectionId } from '@brobot2/shared'
+import { additionalConnectionId, compatibilityConnectionId, onAServer } from '@brobot2/shared'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { SessionSettingsDisclosure } from '../../shared/model-choice-contracts'
 import type { CatalogueConnections } from '../models/catalogues'
@@ -15,17 +15,27 @@ export function providerConnections(
     ...(row.description === undefined ? {} : { description: row.description }),
     authMethod: row.authMethod,
     credentialSource: row.credentialSource,
+    ...(row.sshHost == null ? {} : { sshHost: row.sshHost }),
     enabled: row.enabled,
   }))
 }
 
 export function freshConnectionId(
-  deps: { readonly store: Pick<RuntimeHostDeps['store'], 'modelChoiceOf'> },
+  deps: Pick<RuntimeHostDeps, 'door'> & {
+    readonly store: Pick<RuntimeHostDeps['store'], 'modelChoiceOf' | 'connectionOf'>
+  },
   provider: Provider,
   profileId: string,
   requested?: string,
+  /** The conversation giving the work: a helper runs where the one that gave it runs. */
+  giver?: string,
 ): string | undefined {
   if (requested !== undefined) return requested
+  const giversConnection = giver === undefined ? null : deps.store.connectionOf(giver)
+  const giversServer = deps.door
+    .recorded()
+    .find((one) => one.id === giversConnection && one.provider === provider && onAServer(one))
+  if (giversServer !== undefined) return giversServer.id
   const choice = deps.store.modelChoiceOf(profileId)
   return choice?.provider === provider ? choice.connectionId : undefined
 }
@@ -69,4 +79,12 @@ export function catalogueConnections(
     // list takes.
     revision: (provider, connectionId) => deps().door.keys.revision(provider, connectionId),
   }
+}
+
+/** Native conversation state is kept on its original machine and server connection. */
+export function staysOnItsMachine(
+  current: ProviderConnection | undefined,
+  next: ProviderConnection,
+): boolean {
+  return current?.id === next.id || (!onAServer(current) && !onAServer(next))
 }

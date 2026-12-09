@@ -104,6 +104,9 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
       kinds: () => [],
       update: () => Promise.reject(new Error('This test renames nothing')),
       remove: () => Promise.reject(new Error('This test removes nothing')),
+      addServer: () => {
+        throw new Error('This test adds no server')
+      },
       keys: keysOver(
         () => (['claude', 'codex'] as const).flatMap((p) => listProviderConnections(world.db, p)),
         { apiKeys: { status: (provider, id) => keys!.status(provider, id) } },

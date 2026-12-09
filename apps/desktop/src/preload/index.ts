@@ -532,6 +532,8 @@ const runtime: RuntimeBridge = Object.freeze({
   checkApiKey: (input: KeyOfConnection) => command({ kind: 'checkApiKey', ...input }),
   addProviderConnection: (input: { provider: Provider; name: string; key: string }) =>
     command({ kind: 'addProviderConnection', ...input }),
+  addServerConnection: (input: { provider: Provider; name: string; host: string }) =>
+    command({ kind: 'addServerConnection', ...input }),
   removeProviderConnection: (input: { provider: Provider; connectionId: string }) =>
     command({ kind: 'removeProviderConnection', ...input }),
   providerVersions: () => command({ kind: 'providerVersions' }),

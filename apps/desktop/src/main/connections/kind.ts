@@ -17,6 +17,10 @@ export interface ConnectionKind<Start> {
   readonly provider: Provider
   readonly label: string
   readonly fields: readonly KindField[]
+  /** A line under the form that adds one. */
+  readonly note?: string
+  /** Its connections run on an SSH host, not on this Mac. */
+  readonly onAServer?: true
   prepare(connection: OwnedConnection): Promise<Start>
   signIn?(connection: OwnedConnection, signal?: AbortSignal): Promise<ProviderSignIn>
 }

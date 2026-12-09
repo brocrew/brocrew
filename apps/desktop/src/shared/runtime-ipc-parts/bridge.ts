@@ -587,6 +587,11 @@ export interface RuntimeBridge {
     name: string
     key: string
   }): Promise<AddedProviderConnection>
+  addServerConnection(input: {
+    provider: Provider
+    name: string
+    host: string
+  }): Promise<ConnectionView>
   removeProviderConnection(input: { provider: Provider; connectionId: string }): Promise<void>
   /**
    * 🔴 **D-042 · R3 — the one list a person picks from** ({@link ModelList}): one provider's rows and

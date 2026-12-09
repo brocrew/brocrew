@@ -1,3 +1,4 @@
+import { onAServer } from '@brobot2/shared'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import { type RuntimeEventSink, mayHandBack, mayClaim, mayControl } from '../conversation-caller'
 import type { ReopenedEvent } from '../../../shared/conversation-events'
@@ -380,6 +381,10 @@ export class ReopenAndAttach {
     const { config, memoryNotes } = agent.afterStart()
     const session = this.host.register(slot, {
       memoryNotes,
+      ...(agent.handedOnTheServer === undefined
+        ? {}
+        : { handedOnTheServer: agent.handedOnTheServer }),
+      ...(onAServer(connection) ? { configNow: () => agent.afterStart().config } : {}),
       id: sessionId,
       provider: row.provider,
       cwd: row.cwd,
@@ -645,7 +650,9 @@ export class ReopenAndAttach {
       profileId: row.profileId ?? DEFAULT_PROFILE_ID,
       ref: session.handle.ref ?? row.ref,
       config:
-        options.config ?? this.host.deps.readProviderConfig(session.provider, session.providerHome),
+        options.config ??
+        session.configNow?.() ??
+        this.host.deps.readProviderConfig(session.provider, session.providerHome),
       // ⚠️ Off the SESSION, so a re-attach and a reopen answer identically (158): a reopen read the
       // files a moment ago, a re-attach reports what the running session was launched with, and
       // neither re-reads to fill this in.

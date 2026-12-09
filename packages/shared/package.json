@@ -19,6 +19,14 @@
       "types": "./src/provider-connections.ts",
       "default": "./src/provider-connections.ts"
     },
+    "./remote-server": {
+      "types": "./src/remote-server.ts",
+      "default": "./src/remote-server.ts"
+    },
+    "./remote-link": {
+      "types": "./src/remote-link.ts",
+      "default": "./src/remote-link.ts"
+    },
     "./paths": {
       "types": "./src/paths.ts",
       "default": "./src/paths.ts"

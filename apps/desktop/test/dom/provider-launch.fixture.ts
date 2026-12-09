@@ -2,11 +2,14 @@ import { afterEach, beforeEach } from 'vitest'
 import type { ProviderConnection } from '@brobot2/shared'
 import type { OfferedConnection } from '../../src/shared/provider-launch'
 import { kindFixtureOf } from '../../look/fixtures/connection-reads'
-import { computed, nextTick } from 'vue'
+import { computed, defineComponent, h, nextTick, provide, type Ref } from 'vue'
 import { compatibilityConnectionId, providerRecord, type Provider } from '@brobot2/shared'
 import type { RunningConversation } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { providerConnectionFixtures, providersBridge } from '../../look/fixtures/providers'
-import { unmountAll } from './harness'
+import { mount, unmountAll, type Mounted } from './harness'
+import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
+import type { LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
+import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import { createModelLists, launchFacts } from '../lib/provider-launch-fixture'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
@@ -118,4 +121,36 @@ export function attributedUsageFixtures(
       connectionId: compatibilityConnectionId(provider, 'sign-in'),
     })),
   )
+}
+
+/** The new-conversation page over a provider api, with the props a test names on top of the choices. */
+export function mountNewConversation(
+  api: ClientProviderApi,
+  choices: Ref<LaunchChoices>,
+  props: Record<string, unknown>,
+  size: { width: number; height: number },
+): Mounted {
+  return mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, api)
+        return () =>
+          h(NewConversation, {
+            choices: choices.value,
+            'onUpdate:choices': (next: LaunchChoices) => (choices.value = next),
+            ...props,
+          } as never)
+      },
+    }),
+    {},
+    size,
+  )
+}
+
+/** Types into one of the page's fields, as a person does. */
+export async function typeInto(m: Mounted, cy: string, value: string): Promise<void> {
+  const field = m.q(cy) as HTMLInputElement
+  field.value = value
+  field.dispatchEvent(new Event('input'))
+  await nextTick()
 }

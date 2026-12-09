@@ -1,3 +1,4 @@
+import type { ConnectionView } from '../../shared/connection-views'
 import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
 import type { AddedProviderConnection } from '../../shared/provider-connection-edit'
 import { type AskHandoffInput, type AskLedgerReference } from '../../shared/ask-delivery-contracts'
@@ -334,6 +335,7 @@ import {
   type LaunchSetting,
 } from '@brobot2/runtime'
 import {
+  onAServer,
   providerDescriptor,
   providerRecord,
   type Provider,
@@ -1743,7 +1745,7 @@ export class RuntimeHost implements LiveHost {
       theServiceAtAGive: (profile) => this.theServiceAtAGive(profile),
       theServiceStartAGiveMeets: (input) => this.theServiceStartAGiveMeets(input),
       itsProvider: (profileSlug) => this.itsProvider(profileSlug),
-      checkCwd: (path) => this.checkCwd(path),
+      checkCwd: (path, connectionId) => this.checkCwd(path, connectionId),
       addressOf: (conversation) => canonicalAddressOf(this.deps.store, conversation),
       resolveConversationAddress: (address) => resolveConversationAddress(address, this.deps.store),
       isAConversation: (conversation) =>
@@ -1751,8 +1753,8 @@ export class RuntimeHost implements LiveHost {
       profileOf: (conversation) =>
         this.profileOf(conversation) ?? this.slots.get(conversation)?.profileId ?? null,
       connectionIdOf: (...asked) => this.agentBookAndModels.theConnectionIdNamed(...asked),
-      freshConnectionId: (provider, profile, requested) =>
-        this.freshConnectionId(provider, profile, requested),
+      freshConnectionId: (provider, profile, requested, giver) =>
+        this.freshConnectionId(provider, profile, requested, giver),
       connectionOf: (conversation) =>
         this.slots.get(conversation)?.session?.connection.id ??
         this.deps.store.connectionOf(conversation),
@@ -1846,6 +1848,7 @@ export class RuntimeHost implements LiveHost {
       this.deps,
       (sessionId) => this.slots.get(sessionId)?.session,
       (row) => this.providerHomeFor(row),
+      (sessionId) => this.runsOnAServer(sessionId),
     )
     this.signInReopens = new ReopenQueue(deps.mainThreadWork)
     if (deps.mainThreadWork !== undefined) {
@@ -4006,8 +4009,8 @@ export class RuntimeHost implements LiveHost {
     const id = this.deps.newSessionId()
     const recordingGive = firstGive !== undefined && spawn !== null
     if (recordingGive) {
-      const cwd = this.deps.door.workingFolder(spawn.profileId, input.cwd)
       const selected = this.freshConnectionId(input.provider, spawn.profileId, input.connectionId)
+      const cwd = this.deps.door.workingFolder(spawn.profileId, input.cwd, selected)
       const connection = this.deps.door.chosen(input.provider, selected)
       const conversation: NewSessionRecord = {
         id,
@@ -7278,17 +7281,15 @@ export class RuntimeHost implements LiveHost {
     const id = slot.id
     const parent = recorded ? slot.spawnedBy : (spawn?.parentSessionId ?? null)
     const instructionConversation = recorded ? id : null
-    // The folder is asked about first, as it always was: a wrong one is refused before the
-    // connection is chosen, before any sign-in copy is waited for and before anything is written.
-    // A folder a person or the give named, else the profile's own home.
-    const cwd = this.deps.door.workingFolder(profileId, input.cwd)
-    const connectionId = recorded
-      ? undefined
+    // The connection it runs on is named from the store alone, so the folder can still be asked
+    // about first, as it always was: a wrong one is refused before the connection is chosen,
+    // before any sign-in copy is waited for and before anything is written. A folder a person or
+    // the give named, else the profile's own home, or on a server the text typed.
+    const runsOn = recorded
+      ? this.deps.store.connectionOf(id)
       : this.freshConnectionId(input.provider, profileId, input.connectionId)
-    const connection = this.deps.door.chosen(
-      input.provider,
-      recorded ? this.deps.store.connectionOf(id) : connectionId,
-    )
+    const folder = this.deps.door.workingFolder(profileId, input.cwd, runsOn ?? undefined)
+    const connection = this.deps.door.chosen(input.provider, runsOn)
     slot.connectionId = connection.id
     const removals = this.providerCredentials.removalsOf(connection.id)
     // Everything else in the agent's folders for this start: the sign-in, the skills and the
@@ -7297,12 +7298,13 @@ export class RuntimeHost implements LiveHost {
       provider: input.provider,
       connectionId: connection.id,
       profileId,
-      folder: cwd,
-      context: () => this.instructionContext(profileId, cwd, parent, id),
+      folder,
+      // The folder as asked; the launch answers with the one it runs in, which differs on a server.
+      context: () => this.instructionContext(profileId, folder, parent, id),
       // One reading of a text pack for the whole launch: its skills and its core are the same one's.
       pack: this.deps.readTextPack?.(),
     })
-    const { providerHome, loginRenewed, renewal, builtInSkills, instructions } = agent
+    const { cwd, providerHome, loginRenewed, renewal, builtInSkills, instructions } = agent
     // ⛔ **Asked again now the home exists, because the first answer was about a different disk**
     // (265 §4). The claim above covers every creation in THIS host; a variant laid down while we
     // waited — another BroBot tree over the same `userData`, or a person making the directory — is
@@ -7441,6 +7443,10 @@ export class RuntimeHost implements LiveHost {
     const { config, memoryNotes } = agent.afterStart()
     const session = this.register(slot, {
       memoryNotes,
+      ...(agent.handedOnTheServer === undefined
+        ? {}
+        : { handedOnTheServer: agent.handedOnTheServer }),
+      ...(onAServer(connection) ? { configNow: () => agent.afterStart().config } : {}),
       id,
       provider: input.provider,
       cwd,
@@ -10931,6 +10937,10 @@ export class RuntimeHost implements LiveHost {
     return this.providerCredentials.addConnection(input)
   }
 
+  addServerConnection(input: { provider: Provider; name: string; host: string }): ConnectionView {
+    return this.providerCredentials.addServer(input)
+  }
+
   removeProviderConnection(input: { provider: Provider; connectionId: string }): Promise<void> {
     return this.providerCredentials.removeConnection(input)
   }
@@ -11772,11 +11782,17 @@ export class RuntimeHost implements LiveHost {
     return this.listingReads.readConfigFile(sessionId, name)
   }
 
-  readCommandOutput(sessionId: string, toolCallId: string): CommandTail | null {
+  readCommandOutput(
+    sessionId: string,
+    toolCallId: string,
+  ): CommandTail | null | Promise<CommandTail | null> {
     return this.listingReads.readCommandOutput(sessionId, toolCallId)
   }
 
-  readToolAnswer(sessionId: string, toolCallId: string): ToolAnswer | null {
+  readToolAnswer(
+    sessionId: string,
+    toolCallId: string,
+  ): ToolAnswer | null | Promise<ToolAnswer | null> {
     return this.listingReads.readToolAnswer(sessionId, toolCallId)
   }
 
@@ -11804,9 +11820,26 @@ export class RuntimeHost implements LiveHost {
    * alone keeps the existing managed-profile fallback. Managed rows use their stored route,
    * while a legacy null route keeps the original provider family.
    */
+  /**
+   * Whether a conversation's program runs on a server: the connection it is live on, else the one
+   * recorded for it. What it keeps in folders is then on that machine, not on this Mac's disk.
+   */
+  private runsOnAServer(sessionId: string): boolean {
+    const live = this.slots.get(sessionId)?.session?.connection
+    if (live !== undefined) return onAServer(live)
+    const id = this.deps.store.connectionOf(sessionId)
+    const provider = this.theProviderOfConversation(sessionId)
+    return onAServer(
+      this.deps.door.recorded().find((one) => one.id === id) ??
+        (id === null || provider === null ? undefined : this.deps.door.removed(provider, id)),
+    )
+  }
+
+  /** Where this Mac keeps the provider home of a conversation, or `null` for one on a server. */
   private providerHomeFor(
     session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
-  ): string {
+  ): string | null {
+    if (this.runsOnAServer(session.sessionId)) return null
     if (session.adoptedAt !== null && session.profileId === null) {
       return userProviderHomePath(session.provider)
     }
@@ -11884,8 +11917,8 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.profiles(provider)
   }
 
-  checkCwd(path: string): CwdVerdict {
-    return this.agentBookAndModels.checkCwd(path)
+  checkCwd(path: string, connectionId?: string): CwdVerdict {
+    return this.agentBookAndModels.checkCwd(path, connectionId)
   }
 
   createAgent(said: NewAgent, by?: Caller): Promise<AgentIdentity> {
@@ -12242,8 +12275,9 @@ export class RuntimeHost implements LiveHost {
     provider: Provider,
     profileId: string,
     requested?: string,
+    giver?: string,
   ): string | undefined {
-    return this.agentBookAndModels.freshConnectionId(provider, profileId, requested)
+    return this.agentBookAndModels.freshConnectionId(provider, profileId, requested, giver)
   }
 
   providerLaunchChoices(

@@ -9,6 +9,7 @@ export interface ConnectionRow {
   auth_method: string
   credential_source: string
   base_url: string | null
+  ssh_host: string | null
   enabled: number
   contract_version: number
 }
@@ -17,7 +18,7 @@ export interface ConnectionRow {
 export function connectionRowOf(db: AppDatabase, id: string): ConnectionRow | undefined {
   return db
     .prepare(
-      `SELECT id, provider, name, description, auth_method, credential_source, base_url, enabled, contract_version
+      `SELECT id, provider, name, description, auth_method, credential_source, base_url, ssh_host, enabled, contract_version
      FROM provider_connection WHERE id = ?`,
     )
     .get(id) as ConnectionRow | undefined
@@ -59,7 +60,7 @@ export function nameConnectionRow(
 export function enabledConnectionRows(db: AppDatabase, provider?: string): ConnectionRow[] {
   return db
     .prepare(
-      `SELECT id, provider, name, description, auth_method, credential_source, base_url, enabled, contract_version
+      `SELECT id, provider, name, description, auth_method, credential_source, base_url, ssh_host, enabled, contract_version
        FROM provider_connection
        WHERE enabled = 1 AND (provider = @provider OR @provider IS NULL)
        ORDER BY id NOT IN (provider || ':sign-in', provider || ':api-key'),
@@ -69,15 +70,18 @@ export function enabledConnectionRows(db: AppDatabase, provider?: string): Conne
 }
 
 /** Store a new row; `false` when the provider already has one by this name. */
-export function insertConnectionRow(db: AppDatabase, row: ConnectionRow): boolean {
+export function insertConnectionRow(
+  db: AppDatabase,
+  row: Omit<ConnectionRow, 'ssh_host'> & { ssh_host?: string | null },
+): boolean {
   return unlessTheNameIsTaken(() =>
     db
       .prepare(
         `INSERT INTO provider_connection
-           (id, provider, name, description, auth_method, credential_source, base_url, enabled, contract_version)
-         VALUES (@id, @provider, @name, @description, @auth_method, @credential_source, @base_url, @enabled, @contract_version)`,
+           (id, provider, name, description, auth_method, credential_source, base_url, ssh_host, enabled, contract_version)
+         VALUES (@id, @provider, @name, @description, @auth_method, @credential_source, @base_url, @ssh_host, @enabled, @contract_version)`,
       )
-      .run(row),
+      .run({ ssh_host: null, ...row }),
   )
 }
 

@@ -18,6 +18,7 @@ import type {
 import { resolveReasoningEffort, theDefaultByName } from '@brobot2/runtime'
 import type { TheListAsked } from '../../models/model-rails'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
+import { staysOnItsMachine } from '../host-connections'
 import {
   theListedRow,
   theEffortsOf,
@@ -479,11 +480,22 @@ export class SessionSettings {
     const row = live === null ? this.deps.store.recordedOne(sessionId) : null
     const provider = live?.provider ?? row?.provider
     if (provider === undefined) throw new Error('there is no record of this conversation here')
-    const requestedConnection =
+    const requested =
       change.kind === 'model' && change.connectionId !== undefined
-        ? this.deps.door.chosen(provider, change.connectionId).id
+        ? this.deps.door.chosen(provider, change.connectionId)
         : undefined
-    const connectionId = requestedConnection ?? this.deps.store.connectionOf(sessionId)
+    const recorded = this.deps.store.connectionOf(sessionId)
+    if (requested !== undefined) {
+      const current =
+        live?.connection ??
+        this.deps.door.recorded().find((one) => one.id === recorded) ??
+        (recorded === null ? undefined : this.deps.door.removed(provider, recorded))
+      if (!staysOnItsMachine(current, requested)) {
+        throw new Error('That conversation stays on its machine.')
+      }
+    }
+    const requestedConnection = requested?.id
+    const connectionId = requestedConnection ?? recorded
     const scope: [] | [string] = connectionId == null ? [] : [connectionId]
     const list = await this.host
       .modelCatalogues()
@@ -667,6 +679,9 @@ export class SessionSettings {
    */
   refreshConfig(sessionId: string, by: Caller): ProviderConfigInfo {
     const session = this.host.require(sessionId, by)
-    return this.deps.readProviderConfig(session.provider, session.providerHome)
+    // A conversation on a server answers with what that machine last read, never this Mac's disk.
+    return (
+      session.configNow?.() ?? this.deps.readProviderConfig(session.provider, session.providerHome)
+    )
   }
 }

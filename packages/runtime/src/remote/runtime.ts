@@ -1,0 +1,296 @@
+import { randomUUID } from 'node:crypto'
+import type { Provider } from '@brobot2/shared'
+import type { RemoteLink } from '@brobot2/shared/remote-link'
+import { AsyncQueue } from '../internal/async-queue'
+import type { RuntimeEvent } from '../events'
+import {
+  type AgentRuntime,
+  type ApprovalMode,
+  type CompactResult,
+  type ModelChoice,
+  type ProviderRuntimeContext,
+  type ResumeOptions,
+  type SessionHandle,
+  type StartOptions,
+  type TurnProvenance,
+} from '../runtime'
+import type { PermissionDecision, UserInputResponse } from '../permission'
+import type { SessionRef } from '../session-ref'
+import type { RemoteEvent, RemoteSessionState } from './state'
+import { offerTools, type AroundToolCall } from './tools'
+import { localFailure } from './errors'
+
+/** Only launch selections and paths prepared on the server cross the link. */
+function launchOptions(
+  options: ProviderRuntimeContext & { cwd?: string; systemHint?: string; ultracode?: boolean },
+) {
+  const {
+    providerHome,
+    cwd,
+    startedByAgent,
+    approvalMode,
+    reasoningEffort,
+    model,
+    planMode,
+    planModeEnded,
+    systemHint,
+    ultracode,
+    builtInSkills,
+  } = options
+  return {
+    providerHome,
+    cwd,
+    startedByAgent,
+    approvalMode,
+    reasoningEffort,
+    model,
+    planMode,
+    planModeEnded,
+    systemHint,
+    ultracode,
+    builtInSkills,
+  }
+}
+
+class RemoteSession implements SessionHandle {
+  private readonly queue = new AsyncQueue<RuntimeEvent>()
+  private readonly accepted = new Map<string, () => void>()
+  private state!: RemoteSessionState
+  private readonly removeEvents: () => void
+  private readonly removeClosed: () => void
+  private removeTools: () => void = () => {}
+
+  constructor(
+    private readonly link: RemoteLink,
+    private readonly key: string,
+    private readonly provider: Provider,
+  ) {
+    this.removeEvents = link.handle(`event:${key}`, (raw) => {
+      const message = raw as RemoteEvent
+      this.state = message.state
+      if (message.accepted) {
+        const accepted = this.accepted.get(message.accepted)
+        this.accepted.delete(message.accepted)
+        accepted?.()
+      }
+      if (message.event) this.queue.push(message.event)
+      if (message.error) this.queue.fail(new Error(message.error))
+      if (message.ended) this.queue.close()
+    })
+    this.removeClosed = link.onClose((error) => this.queue.fail(error))
+  }
+
+  adopt(state: RemoteSessionState, removeTools: () => void): void {
+    this.state = state
+    this.removeTools = removeTools
+    for (const name of [
+      'backgroundWork',
+      'stopBackgroundWork',
+      'childState',
+      'childInput',
+      'carryOn',
+      'providerCommands',
+      'commandOutput',
+      'toolAnswer',
+    ] as const) {
+      if (state.methods.includes(name))
+        Object.assign(this, { [name]: (...args: unknown[]) => this.call(name, args) })
+    }
+    if (state.methods.includes('awaitProcessExit')) {
+      const exited = this.call<void>('awaitProcessExit')
+      // A host may ask after close, when the server has released its session entry.
+      Object.assign(this, { awaitProcessExit: () => exited })
+      void exited.catch(() => {})
+    }
+  }
+
+  get ref() {
+    return this.state.ref
+  }
+  get launchedAs() {
+    return this.state.launchedAs
+  }
+  get agentInfo() {
+    return this.state.agentInfo
+  }
+  get instructionSources() {
+    return this.state.instructionSources
+  }
+  get launchSettings() {
+    return this.state.launchSettings
+  }
+  get approval() {
+    return this.state.approval
+  }
+  get blanketGrants() {
+    return this.state.blanketGrants
+  }
+  get settings() {
+    return this.state.settings
+  }
+  get workFolders() {
+    return this.state.workFolders
+  }
+  get planNeedsGoAhead() {
+    return this.state.planNeedsGoAhead
+  }
+  isRetiring() {
+    return this.state.retiring
+  }
+  builtInSkillsConfirmed() {
+    return this.state.builtInSkillsConfirmed === true
+  }
+  signInTag() {
+    return this.state.signInTag ?? null
+  }
+  account() {
+    return this.state.account
+  }
+  status() {
+    return this.state.status
+  }
+  events() {
+    return this.queue
+  }
+
+  private async call<T>(method: string, args: unknown[] = []): Promise<T> {
+    try {
+      const reply = await this.link.ask<{ value: T; state: RemoteSessionState }>('turn.call', {
+        key: this.key,
+        method,
+        args,
+      })
+      this.state = reply.state
+      return reply.value
+    } catch (error) {
+      throw localFailure(error, this.provider)
+    }
+  }
+
+  async send(text: string, origin?: TurnProvenance, onInputAccepted?: () => void): Promise<void> {
+    const accepted = randomUUID()
+    if (onInputAccepted) this.accepted.set(accepted, onInputAccepted)
+    try {
+      await this.call('send', [text, origin, accepted])
+    } catch (error) {
+      this.accepted.delete(accepted)
+      throw error
+    }
+  }
+  compact(instructions?: string) {
+    return this.call<CompactResult>('compact', [instructions])
+  }
+  respondPermission(id: string, decision: PermissionDecision) {
+    return this.call<void>('respondPermission', [id, decision])
+  }
+  respondUserInput(id: string, response: UserInputResponse) {
+    return this.call<void>('respondUserInput', [id, response])
+  }
+  setApprovalMode(mode: ApprovalMode) {
+    return this.call<void>('setApprovalMode', [mode])
+  }
+  setModel(model: string | undefined) {
+    return this.call<void>('setModel', [model])
+  }
+  setReasoningEffort(effort: string | undefined) {
+    return this.call<void>('setReasoningEffort', [effort])
+  }
+  setPlanMode(on: boolean) {
+    return this.call<void>('setPlanMode', [on])
+  }
+  setWorkFolders(): void {
+    // Host work-folder grants name folders on the client machine.
+  }
+
+  interrupt() {
+    return this.call<void>('interrupt')
+  }
+  endEverythingTheTurnStarted() {
+    if (this.state.methods.includes('endEverythingTheTurnStarted')) {
+      void this.call('endEverythingTheTurnStarted').catch((error) => this.queue.fail(error))
+    }
+  }
+  waitForAPerson(): () => void {
+    const wait = randomUUID()
+    void this.link
+      .ask('turn.wait', { key: this.key, wait, waiting: true })
+      .catch((error) => this.queue.fail(error))
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      void this.link
+        .ask('turn.wait', { key: this.key, wait, waiting: false })
+        .catch((error) => this.queue.fail(error))
+    }
+  }
+  async close(reason?: 'app-quit'): Promise<void> {
+    try {
+      await this.call('close', [reason])
+    } finally {
+      this.dispose()
+    }
+  }
+  dispose(): void {
+    this.removeEvents()
+    this.removeTools()
+    this.removeClosed()
+    this.accepted.clear()
+    this.queue.close()
+  }
+}
+
+export function createRemoteRuntime(
+  provider: Provider,
+  link: RemoteLink,
+  callbacks: {
+    onStarted?(facts: unknown): void
+    /** How a BroCrew tool call from the server runs, given the folder the conversation is in. */
+    toolCalls?(cwd: string): AroundToolCall
+  } = {},
+): AgentRuntime {
+  const launch = async (options: StartOptions | ResumeOptions, ref?: SessionRef) => {
+    options.signal?.throwIfAborted()
+    const key = randomUUID()
+    const session = new RemoteSession(link, key, provider)
+    const cwd = ref?.cwd ?? ('cwd' in options ? options.cwd : undefined)
+    const tools = offerTools(
+      link,
+      key,
+      options.agentTools,
+      cwd === undefined ? undefined : callbacks.toolCalls?.(cwd),
+    )
+    const cancel = () => {
+      void link.ask('turn.cancel', { key }).catch(() => {})
+    }
+    options.signal?.addEventListener('abort', cancel, { once: true })
+    try {
+      const { state, facts } = await link.ask<{ state: RemoteSessionState; facts?: unknown }>(
+        ref ? 'turn.resume' : 'turn.start',
+        {
+          key,
+          provider,
+          options: launchOptions(options),
+          ref,
+          tools: tools.offered,
+        },
+      )
+      session.adopt(state, tools.dispose)
+      callbacks.onStarted?.(facts)
+      options.onSessionCreated?.(session)
+      return session
+    } catch (error) {
+      tools.dispose()
+      session.dispose()
+      throw localFailure(error, provider)
+    } finally {
+      options.signal?.removeEventListener('abort', cancel)
+    }
+  }
+  return {
+    provider,
+    start: (options) => launch(options),
+    resume: (ref, options) => launch(options, ref),
+    listModels: () => link.ask<ModelChoice[]>('models', { provider }),
+  }
+}

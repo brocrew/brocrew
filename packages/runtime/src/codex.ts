@@ -24,6 +24,8 @@ export {
   type CodexLaunchContext,
 } from './codex/codex-runtime'
 
+export { codexServer } from './codex/server-readiness'
+
 export type { CodexTransport, CodexIncoming } from './codex/codex-transport'
 
 export { CODEX_EXEC_POLICY_RULES } from './codex/codex-runtime'

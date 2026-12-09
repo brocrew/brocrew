@@ -43,7 +43,12 @@ export class LocationAccess {
     private readonly liveSession: (sessionId: string) => LiveLocation | null | undefined,
     private readonly providerHomeFor: (
       row: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider' | 'sessionId'>,
-    ) => string,
+    ) => string | null,
+    /**
+     * Whether a conversation's folders are on a server. Those are not this Mac's to look at, show
+     * or open: a path of theirs asked of this disk would answer about a different machine's.
+     */
+    private readonly runsOnAServer: (sessionId: string) => boolean,
   ) {}
 
   /**
@@ -61,6 +66,7 @@ export class LocationAccess {
    * deleted after the session read it.
    */
   revealPath(sessionId: string, target: SessionPathTarget): RevealResult {
+    if (this.runsOnAServer(sessionId)) return { ok: false, reason: 'no-path' }
     // 🔴 **736 · `733` F-5 — an ENDED conversation is revealed from its ledger row**, as its Open
     // reads from it ({@link readConfigFile}): the panel still draws its folder, its home and its
     // config files, and until `736` each Finder press answered *"this session has no such path"*.
@@ -104,6 +110,9 @@ export class LocationAccess {
 
   /** What each path-like text in one message names now ({@link resolveMessagePaths}). */
   resolveMessagePaths(ask: MessagePathAsk): Promise<MessagePath[]> {
+    if (ask.sessionId !== null && this.runsOnAServer(ask.sessionId)) {
+      return Promise.resolve(ask.texts.map((text) => ({ text, found: false as const })))
+    }
     return resolveMessagePaths(
       ask.texts,
       this.messageFolderOf(ask.sessionId),
@@ -114,6 +123,9 @@ export class LocationAccess {
 
   /** A press on a message's path: opened if it is a document on the allowlist, else shown. */
   openMessagePath(target: MessagePathTarget): Promise<OpenMessagePathResult> {
+    if (target.sessionId !== null && this.runsOnAServer(target.sessionId)) {
+      return Promise.resolve({ ok: false, reason: 'no-path' })
+    }
     return openMessagePath(
       target.text,
       this.messageFolderOf(target.sessionId),
@@ -124,6 +136,9 @@ export class LocationAccess {
 
   /** A message's path shown in the file manager, never opened. */
   revealMessagePath(target: MessagePathTarget): Promise<RevealResult> {
+    if (target.sessionId !== null && this.runsOnAServer(target.sessionId)) {
+      return Promise.resolve({ ok: false, reason: 'no-path' })
+    }
     return revealMessagePath(
       target.text,
       this.messageFolderOf(target.sessionId),
@@ -142,8 +157,9 @@ export class LocationAccess {
     sessionId: string,
   ): { provider: Provider; cwd: string; providerHome: string; handle?: undefined } | null {
     const row = this.deps.store.find(sessionId)
-    if (row === null) return null
-    return { provider: row.provider, cwd: row.cwd, providerHome: this.providerHomeFor(row) }
+    const providerHome = row === null ? null : this.providerHomeFor(row)
+    if (row === null || providerHome === null) return null
+    return { provider: row.provider, cwd: row.cwd, providerHome }
   }
 
   /**
@@ -160,6 +176,8 @@ export class LocationAccess {
    * an id this app has no record of answers `no-path`.
    */
   readConfigFile(sessionId: string, name: string): ConfigFileResult {
+    // A file of a server's is not read through this Mac's disk, and reading it there is not built.
+    if (this.runsOnAServer(sessionId)) return { ok: false, reason: 'not-readable' }
     const live = this.liveSession(sessionId)
     if (live) {
       return readConfigFile(
@@ -170,6 +188,7 @@ export class LocationAccess {
     const row = this.deps.store.find(sessionId)
     if (row === null) return { ok: false, reason: 'no-path' }
     const home = this.providerHomeFor(row)
+    if (home === null) return { ok: false, reason: 'not-readable' }
     return readConfigFile(this.deps.readProviderConfig(row.provider, home).files, name)
   }
 }

@@ -145,6 +145,8 @@ export const providerConnection = sqliteTable(
     authMethod: text('auth_method').notNull(),
     credentialSource: text('credential_source').notNull(),
     baseUrl: text('base_url'),
+    /** The SSH host the connection's agents run on; none: this Mac. */
+    sshHost: text('ssh_host'),
     enabled: integer('enabled').notNull().default(1),
     contractVersion: integer('contract_version').notNull().default(1),
   },

@@ -9,6 +9,7 @@ import {
 } from '../session-disclosures'
 import { type RuntimeEventSink, type Caller } from '../conversation-caller'
 import type { PreparedBuiltInSkills } from '../../skills/prepare-built-in-skills'
+import type { HandedOnTheServer } from '../../remote-server/files'
 import type { ContextReading, ProviderCommandAnswer, SessionHandle } from '@brobot2/runtime'
 import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { type Provider, type ProviderConnection, type SessionStatus } from '@brobot2/shared'
@@ -17,7 +18,7 @@ import type {
   SessionSettingsDisclosure,
 } from '../../../shared/model-choice-contracts'
 import { type Launch } from '../launch-registry'
-import { type SessionLiveness } from '../../../shared/runtime-ipc'
+import { type ProviderConfigInfo, type SessionLiveness } from '../../../shared/runtime-ipc'
 import type { LeadInFront, PromptUpdateBaseline } from '../../../shared/human-answer-contracts'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { KeptPromptStart, SessionInstructions } from '../../../shared/instruction-contracts'
@@ -92,6 +93,11 @@ export interface LiveHistoryState {
 }
 
 interface HostedSession extends LiveHistoryState {
+  /**
+   * Present when this conversation's program runs on a server: the files attached to a turn are
+   * copied there before it, and the words it reads name the copies.
+   */
+  handedOnTheServer?: HandedOnTheServer
   readonly connection: ProviderConnection
   /** Where the conversation is recorded now, once that moved from {@link connection} while open. */
   recordedOn?: string
@@ -121,6 +127,11 @@ interface HostedSession extends LiveHistoryState {
   readonly builtInSkills?: PreparedBuiltInSkills
   readonly cwd: string
   readonly providerHome: string
+  /**
+   * What the provider's folders held, as the machine they are on last said. Only a conversation on
+   * a server has it: its folders are not on this Mac, so they are never read from this disk.
+   */
+  readonly configNow?: () => ProviderConfigInfo
   /**
    * ⚑ **The identity this session is RUNNING as** (341) — the profile slug, resolved once at launch
    * and never re-derived.

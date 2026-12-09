@@ -23,7 +23,7 @@ import {
   type ProviderConnection,
   type Provider,
 } from '@brobot2/shared'
-import { freshConnectionId, providerConnections } from '../host-connections'
+import { freshConnectionId, providerConnections, staysOnItsMachine } from '../host-connections'
 import { theConnectionsSaid } from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
@@ -241,10 +241,10 @@ export class AgentKnowledgeAndSettings {
    * the app offering a gesture it already knows cannot work — 106/118's rule — and not what makes
    * the launch safe. That is the ordering in `startSession`, which refuses before it provisions.
    */
-  checkCwd(path: string): CwdVerdict {
+  checkCwd(path: string, connectionId?: string): CwdVerdict {
     if (path.trim() === '') return { ok: true, path: '' }
     try {
-      return { ok: true, path: this.deps.door.workingFolder(CHECKING_A_FOLDER, path) }
+      return { ok: true, path: this.deps.door.workingFolder(CHECKING_A_FOLDER, path, connectionId) }
     } catch (error) {
       return { ok: false, reason: errorMessage(error) }
     }
@@ -385,8 +385,13 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().modelList(provider, profileId, selected)
   }
 
-  freshConnectionId(provider: Provider, profileId: string, requested?: string): string | undefined {
-    return freshConnectionId(this.deps, provider, profileId, requested)
+  freshConnectionId(
+    provider: Provider,
+    profileId: string,
+    requested?: string,
+    giver?: string,
+  ): string | undefined {
+    return freshConnectionId(this.deps, provider, profileId, requested, giver)
   }
 
   /**
@@ -449,11 +454,22 @@ export class AgentKnowledgeAndSettings {
   }
 
   /** What a removed connection offers: no model, and the connections still there to pick. */
+  private choicesForConversation(
+    current: ProviderConnection,
+    offered: readonly OfferedConnection[],
+  ): readonly OfferedConnection[] {
+    const records = this.deps.door.recorded()
+    return offered.filter((row) =>
+      staysOnItsMachine(current, records.find((one) => one.id === row.id) ?? row),
+    )
+  }
+
   private async choicesOnARemovedConnection(
     provider: Provider,
     profileId: string,
-    connectionId: string,
+    connection: ProviderConnection,
   ): Promise<ProviderLaunchChoices> {
+    const connectionId = connection.id
     const list: ModelList = {
       provider,
       notAsked: { ok: false, reason: 'refused', detail: REMOVED.reason },
@@ -462,13 +478,15 @@ export class AgentKnowledgeAndSettings {
       lastPicked: null,
       startsOn: null,
     }
+    const connections = await this.setUpConnections(provider, profileId, {
+      connectionId,
+      answers: connectionId,
+      auth: REMOVED,
+    })
     return {
       ...launchChoicesFor(list, REMOVED),
-      connections: await this.setUpConnections(provider, profileId, {
-        connectionId,
-        answers: connectionId,
-        auth: REMOVED,
-      }),
+      connections,
+      conversationConnections: this.choicesForConversation(connection, connections),
       defaultConnectionId: connectionId,
     }
   }
@@ -479,8 +497,8 @@ export class AgentKnowledgeAndSettings {
     connectionId?: string,
   ): Promise<ProviderLaunchChoices> {
     const named = connectionId ?? this.freshConnectionId(provider, profileId)
-    if (named !== undefined && this.deps.door.removed(provider, named) !== undefined)
-      return this.choicesOnARemovedConnection(provider, profileId, named)
+    const removed = named === undefined ? undefined : this.deps.door.removed(provider, named)
+    if (removed !== undefined) return this.choicesOnARemovedConnection(provider, profileId, removed)
     const explicit =
       connectionId === undefined ? undefined : this.deps.door.chosen(provider, connectionId)
     const selected = explicit?.id
@@ -505,7 +523,12 @@ export class AgentKnowledgeAndSettings {
     })
     const preferred = this.freshConnectionId(provider, profileId, selected)
     const connection = explicit ?? this.deps.door.chosen(provider, preferred)
-    return { ...choices, connections, defaultConnectionId: connection.id }
+    return {
+      ...choices,
+      connections,
+      conversationConnections: this.choicesForConversation(connection, connections),
+      defaultConnectionId: connection.id,
+    }
   }
 
   resolveProviderLaunch(input: ResolveProviderLaunchInput): ResolvedProviderLaunch {

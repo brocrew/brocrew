@@ -340,6 +340,8 @@ export class SendBlock {
         from: this.host.originOf(by),
       })
       handed = await recheckHandedPaths(attachments, session.cwd)
+      // A program on a server reads copies there: a file that cannot be copied stops the send.
+      if (!('refusal' in handed)) await session.handedOnTheServer?.copy(handed.paths)
     } catch (error) {
       if (
         how.onAStop === 'start-it-again' &&

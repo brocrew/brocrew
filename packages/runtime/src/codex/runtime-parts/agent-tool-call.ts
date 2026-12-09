@@ -76,11 +76,22 @@ export async function handleAgentToolCall(
     (call.tool === 'give_work' ||
       call.tool === 'interrupt_agent' ||
       (call.tool === 'message_agent' && readField(call.arguments, 'interrupt') === true))
-  if (
-    offered !== undefined &&
-    (appCoordination ||
-      beyondItsRailsOf(offered, call.arguments) === 'nothing-its-rails-do-not-cover')
-  ) {
+  let railsGateIt = appCoordination
+  if (offered !== undefined && !railsGateIt) {
+    try {
+      const classified = beyondItsRailsOf(offered, call.arguments)
+      const classification = typeof classified === 'string' ? classified : await classified
+      railsGateIt = classification === 'nothing-its-rails-do-not-cover'
+    } catch {
+      // An unavailable classifier leaves the provider's approval floor in force.
+      railsGateIt = false
+    }
+    if (context.isShuttingDown() || signal?.aborted || context.turn() !== turn) {
+      reply(safeRefusal({ kind: 'agentTool' }))
+      return
+    }
+  }
+  if (offered !== undefined && railsGateIt) {
     reply(await execute(context.tools, call, completed))
     return
   }

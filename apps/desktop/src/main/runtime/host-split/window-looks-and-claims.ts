@@ -52,7 +52,7 @@ interface WindowLooksAndClaimsHost {
   refusalTranslated(error: unknown, refused?: string): unknown
   providerHomeFor(
     session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
-  ): string
+  ): string | null
   composesInItsOwnHome(providerHome: string): boolean
   instructionContext: LaunchInstructionFacts['instructionContext']
   canFirstStartAsANormalConversation(row: RecordedSession): boolean
@@ -261,23 +261,26 @@ export class WindowLooksAndClaims {
     const heldElsewhere = running && slot.ownerId !== null && !mayControl(slot, sink)
     const parent = this.deps.store.parentOf(sessionId)
     const connectionId = this.deps.store.connectionOf(sessionId)
-    const providerHome = this.host.providerHomeFor(row)
+    // A conversation on a server has its folders there, and this Mac holds nothing of them.
+    const homeHere = this.host.providerHomeFor(row)
+    const providerHome = homeHere ?? ''
     const recordedMode = launch?.approvalMode ?? null
     const approvalMode = recordedMode ?? 'ask'
     const described = describeApprovalMode(row.provider, approvalMode)
     // ⛔ **F093 · never for a home this app does not manage** ({@link composesInItsOwnHome}): an
     // imported conversation's is the person's own, and BroBot's rules are not what it reads. A look
     // writes nothing into the home either way: only a start publishes the profile's bundle there.
-    const instructions = this.host.composesInItsOwnHome(providerHome)
-      ? this.deps.readInstructions?.(
-          row.provider,
-          row.cwd,
-          providerHome,
-          this.host.instructionContext(row.profileId, row.cwd, parent, sessionId),
-          undefined,
-          'a-look',
-        )
-      : undefined
+    const instructions =
+      homeHere !== null && this.host.composesInItsOwnHome(providerHome)
+        ? this.deps.readInstructions?.(
+            row.provider,
+            row.cwd,
+            providerHome,
+            this.host.instructionContext(row.profileId, row.cwd, parent, sessionId),
+            undefined,
+            'a-look',
+          )
+        : undefined
     const ranAsNobody = row.restoredFromBundle ? 'bundle' : row.foundInUserHome ? 'user-home' : null
     const canFirstStart = this.host.canFirstStartAsANormalConversation(row)
     this.host.prepareInitialProviderLimitFacts()
@@ -291,7 +294,10 @@ export class WindowLooksAndClaims {
       profileId: row.profileId ?? DEFAULT_PROFILE_ID,
       ...(ranAsNobody === null ? {} : { ranAsNobody }),
       ref: launch?.ref ?? null,
-      config: this.deps.readProviderConfig(row.provider, providerHome),
+      config:
+        homeHere === null
+          ? { home: '', homeEnv: '', model: '', authNote: null, files: [] }
+          : this.deps.readProviderConfig(row.provider, homeHere),
       instructions: instructions?.instructions ?? NO_INSTRUCTIONS,
       approvalMode,
       pendingApprovalMode: null,

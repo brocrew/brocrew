@@ -100,6 +100,10 @@ export type AuthState =
       readonly reason: string
       /** Which absence it is, for a surface that words it itself. Absent when the provider does not say. */
       readonly why?: LoginAbsence
+      /** On a server's connection, which of its two absences this is. */
+      readonly server?: 'not-signed-in' | 'needs-admin'
+      /** What to copy and run to end it, where there is one. */
+      readonly command?: string
     }
   | {
       readonly state: 'stale'
@@ -123,6 +127,10 @@ export type AuthState =
        * offers only to ask again.
        */
       readonly timedOut?: true
+      /** On a server's connection: it could not be reached or set up. */
+      readonly server?: 'cannot-connect'
+      /** What to copy and run to see why, where there is one. */
+      readonly command?: string
     }
 
 /** Whether this credential can be used to run a turn. The one question every surface asks. */

@@ -594,6 +594,9 @@ function fakeBridge() {
     addProviderConnection: async () => {
       throw new Error('No connection is added by this store test')
     },
+    addServerConnection: async () => {
+      throw new Error('No server is added by this store test')
+    },
     removeProviderConnection: async () => {
       throw new Error('No connection is removed by this store test')
     },

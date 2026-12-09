@@ -451,6 +451,7 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
     note: 'The editor captures provider/id and copies primitive name/description fields into a fresh literal; preload builds the command literal.',
   },
   addProviderConnection: { how: 'plain-by-construction' },
+  addServerConnection: { how: 'plain-by-construction' },
   removeProviderConnection: { how: 'plain-by-construction' },
   profiles: { how: 'nothing' },
   checkProviderAuth: { how: 'plain-by-construction' },

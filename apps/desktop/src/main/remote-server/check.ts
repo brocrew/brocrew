@@ -1,0 +1,79 @@
+import type { ModelChoice } from '@brobot2/runtime'
+import { programVersion, type ServerState, type ServerStatus } from '@brobot2/shared/remote-server'
+import { askServer, NoAnswer, SshFailed } from './ask'
+import { installServer } from './install'
+import type { SshSeams } from './ssh'
+
+/** The server program as this build of the app carries it. */
+interface ServerProgram {
+  readonly bytes: Uint8Array
+  readonly version: string
+}
+
+export const serverProgramFrom = (bytes: Uint8Array): ServerProgram => ({
+  bytes,
+  version: programVersion(bytes),
+})
+
+/** Which server, which connection of ours it is for, and which provider is asking about it. */
+interface ServerTarget {
+  readonly host: string
+  readonly connection: string
+  readonly provider: string
+}
+
+interface ServerOptions {
+  readonly ssh?: SshSeams
+  readonly signal?: AbortSignal
+  /** How long to wait, in seconds, for a program that was just installed to start. */
+  readonly startWait?: number
+}
+
+/** Installs or replaces the program when this build's is not the one running, then asks it. */
+export async function checkServer(
+  target: ServerTarget,
+  program: ServerProgram,
+  options: ServerOptions = {},
+): Promise<ServerState> {
+  const { host, connection, provider } = target
+  const ssh = options.ssh ?? {}
+  const ask = <T>(op: string, args?: unknown) =>
+    askServer<T>(host, connection, op, args, ssh, options.signal)
+  try {
+    const running = await ask<ServerStatus>('status').catch((error) => {
+      if (error instanceof NoAnswer) return null
+      throw error
+    })
+    if (running?.version !== program.version) {
+      if (running !== null && running.running > 0) {
+        return {
+          state: 'cannot-connect',
+          reason: 'An older version of the server program is still running a turn.',
+        }
+      }
+      await installServer(host, connection, program.bytes, ssh, options)
+    }
+    return await ask<ServerState>('readiness', { provider })
+  } catch (error) {
+    if (options.signal?.aborted) throw error
+    const reason = (error as Error).message
+    return error instanceof SshFailed
+      ? { state: 'cannot-connect', reason, command: `ssh ${host}` }
+      : { state: 'cannot-connect', reason }
+  }
+}
+
+/** The model list the server's provider reads, without installing anything. */
+export async function serverModels(
+  target: ServerTarget,
+  options: ServerOptions = {},
+): Promise<ModelChoice[]> {
+  return askServer<ModelChoice[]>(
+    target.host,
+    target.connection,
+    'models',
+    { provider: target.provider },
+    options.ssh ?? {},
+    options.signal,
+  )
+}

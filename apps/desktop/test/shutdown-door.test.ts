@@ -215,6 +215,12 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     name: 'Fictional added connection',
     key: 'fictional-key',
   },
+  addServerConnection: {
+    kind: 'addServerConnection',
+    provider: 'codex',
+    name: 'Fictional server',
+    host: 'fictional-host',
+  },
   removeProviderConnection: {
     kind: 'removeProviderConnection',
     provider: 'claude',

@@ -176,3 +176,35 @@ it('a database opened again after the start needs no migration and fits this bui
   expect(() => openOrRefuse(again, build, { folder: copy })).not.toThrow()
   expect(again.pragma('locking_mode', { simple: true })).toBe('normal')
 })
+
+it('the server host is additive and persists without changing the numbered lineage', () => {
+  const folder = aFolder()
+  const first = opened(opening(folder))
+  const lineage = first.prepare('SELECT * FROM __drizzle_migrations').all()
+  expect(lineage).toHaveLength(build.length)
+  // An older workspace has the same numbered lineage but no server-host column.
+  first.exec('ALTER TABLE provider_connection DROP COLUMN ssh_host')
+  first.close()
+
+  const upgraded = opened(opening(folder, { existing: true }))
+  expect(upgraded.prepare('SELECT * FROM __drizzle_migrations').all()).toEqual(lineage)
+  expect(
+    upgraded.prepare("SELECT ssh_host FROM provider_connection WHERE id = 'codex:sign-in'").get(),
+  ).toEqual({ ssh_host: null })
+  upgraded
+    .prepare("UPDATE provider_connection SET ssh_host = ? WHERE id = 'codex:sign-in'")
+    .run('fictional-host')
+  upgraded.close()
+
+  const again = opened(opening(folder, { existing: true }))
+  expect(again.prepare('SELECT * FROM __drizzle_migrations').all()).toEqual(lineage)
+  expect(
+    again.prepare("SELECT ssh_host FROM provider_connection WHERE id = 'codex:sign-in'").get(),
+  ).toEqual({ ssh_host: 'fictional-host' })
+  // The released readers name their columns; an extra nullable column is ignored.
+  expect(
+    again
+      .prepare("SELECT provider, auth_method FROM provider_connection WHERE id = 'codex:sign-in'")
+      .get(),
+  ).toEqual({ provider: 'codex', auth_method: 'sign-in' })
+})

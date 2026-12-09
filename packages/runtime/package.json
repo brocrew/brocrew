@@ -55,6 +55,10 @@
       "types": "./src/codex.ts",
       "default": "./src/codex.ts"
     },
+    "./remote": {
+      "types": "./src/remote.ts",
+      "default": "./src/remote.ts"
+    },
     "./testing": {
       "types": "./test/fake-runtime.ts",
       "default": "./test/fake-runtime.ts"

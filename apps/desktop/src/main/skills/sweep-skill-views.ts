@@ -1,4 +1,4 @@
-import { providerKnowledge } from '../providers'
+import { providerKnowledge } from '../providers/provider-table'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import {
   closeSync,

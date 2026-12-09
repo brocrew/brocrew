@@ -347,6 +347,7 @@ export type RuntimeCommand =
   | { kind: 'connectionViews'; provider?: Provider }
   | ({ kind: 'updateProviderConnection' } & UpdateProviderConnectionInput)
   | { kind: 'addProviderConnection'; provider: Provider; name: string; key: string }
+  | { kind: 'addServerConnection'; provider: Provider; name: string; host: string }
   | { kind: 'removeProviderConnection'; provider: Provider; connectionId: string }
   /**
    * 🔴 **D-042 · R3 — the one list a person picks from**, for one provider and one agent

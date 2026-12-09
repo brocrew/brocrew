@@ -1,14 +1,25 @@
-import { providerDescriptor } from '@brobot2/shared'
+import { onAServer, providerDescriptor } from '@brobot2/shared'
 import type { SessionStore } from '../../db/session-store'
 import type { ThePieceATurnCarries } from '../message-records'
 import { filesystemSpelling } from '../scratch-cwd'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HeldGrant } from '../session-disclosures'
 import type { HostedSession } from './hosted-session'
+import type { AgentDoor } from '../../agent-launch'
 
 /** What the folder-grant reads need of RuntimeHost's deps. */
 type FolderGrantDeps = {
-  readonly store: Pick<SessionStore, 'openPiecesOf' | 'find'>
+  readonly store: Pick<SessionStore, 'openPiecesOf' | 'find' | 'connectionOf'>
+  readonly door: Pick<AgentDoor, 'recorded'>
+}
+
+/**
+ * Whether a conversation's program runs on a server. A grant names a folder of this Mac, so none
+ * is handed to a program there.
+ */
+function runsOnAServer(deps: FolderGrantDeps, conversation: string): boolean {
+  const connection = deps.store.connectionOf(conversation)
+  return onAServer(deps.door.recorded().find((one) => one.id === connection))
 }
 
 /**
@@ -59,6 +70,7 @@ export function theWorkFoldersFor(
   carrying: readonly ThePieceATurnCarries[],
 ): string[] {
   session.grants = grantsOf(deps, session.id)
+  if (runsOnAServer(deps, session.id)) return []
   const carried = new Set(carrying.map(({ piece }) => piece))
   const folders = [
     ...session.grants
@@ -77,6 +89,7 @@ export function theWorkFoldersALaunchCarries(
   deps: FolderGrantDeps,
   conversation: string,
 ): string[] {
+  if (runsOnAServer(deps, conversation)) return []
   const folders = grantsOf(deps, conversation)
     .filter((grant) => grant.delivered)
     .map((grant) => grant.reaches)

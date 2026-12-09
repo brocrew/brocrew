@@ -1,0 +1,136 @@
+import type { Readable, Writable } from 'node:stream'
+import { encodeLine, LineReader, parseReply, parseRequest } from './remote-server'
+
+export type RemoteOperation = (args: unknown, link: RemoteLink) => unknown
+
+export class RemoteCallError extends Error {
+  constructor(
+    message: string,
+    readonly details?: Record<string, unknown>,
+  ) {
+    super(message)
+  }
+}
+
+/** The existing request/reply envelope, in both directions on one bridge. */
+export class RemoteLink {
+  private nextId = 0
+  private readonly pending = new Map<
+    number,
+    {
+      resolve(value: unknown): void
+      reject(error: Error): void
+    }
+  >()
+  private readonly operations = new Map<string, RemoteOperation>()
+  private failure: Error | undefined
+  private readonly closing = new Set<(error: Error) => void>()
+  private closedResolve!: (error: Error) => void
+  readonly closed = new Promise<Error>((resolve) => {
+    this.closedResolve = resolve
+  })
+
+  constructor(
+    input: Readable,
+    private readonly output: Writable,
+  ) {
+    const lines = new LineReader()
+    input.setEncoding('utf8')
+    input.on('data', (chunk: string) => {
+      for (const line of lines.push(chunk)) this.receive(line)
+    })
+    input.once('end', () => this.close())
+    input.once('error', (error) => this.close(error))
+    output.once('error', (error) => this.close(error))
+  }
+
+  handle(op: string, operation: RemoteOperation): () => void {
+    this.operations.set(op, operation)
+    return () => {
+      this.operations.delete(op)
+    }
+  }
+
+  onClose(listener: (error: Error) => void): () => void {
+    if (this.failure) listener(this.failure)
+    else this.closing.add(listener)
+    return () => {
+      this.closing.delete(listener)
+    }
+  }
+
+  ask<T = unknown>(op: string, args?: unknown): Promise<T> {
+    if (this.failure) return Promise.reject(this.failure)
+    const id = ++this.nextId
+    return new Promise<T>((resolve, reject) => {
+      this.pending.set(id, {
+        resolve: (value) => {
+          resolve(value as T)
+        },
+        reject: (error) => {
+          reject(error)
+        },
+      })
+      this.output.write(encodeLine({ id, op, args }), (error) => {
+        if (error) this.close(error)
+      })
+    })
+  }
+
+  /** Events need no waiter; their replies carry no result to retain. */
+  tell(op: string, args?: unknown): void {
+    if (!this.failure) this.output.write(encodeLine({ id: ++this.nextId, op, args }))
+  }
+
+  close(error = new Error('The server link was interrupted.')): void {
+    if (this.failure) return
+    this.failure = error
+    for (const waiting of this.pending.values()) waiting.reject(error)
+    this.pending.clear()
+    for (const listener of this.closing) listener(error)
+    this.closing.clear()
+    this.closedResolve(error)
+    this.output.end()
+  }
+
+  private receive(line: string): void {
+    let message: ReturnType<typeof parseRequest> | ReturnType<typeof parseReply>
+    try {
+      const value: unknown = JSON.parse(line)
+      message =
+        value !== null && typeof value === 'object' && 'op' in value
+          ? parseRequest(line)
+          : parseReply(line)
+    } catch {
+      return // SSH login scripts may write a greeting before the bridge starts.
+    }
+    if ('op' in message) {
+      const { id, op, args } = message
+      void Promise.resolve()
+        .then(() => {
+          const operation = this.operations.get(op)
+          if (!operation) throw new Error(`no such operation: ${op}`)
+          return operation(args, this)
+        })
+        .then(
+          (value) => this.write({ id, ok: true, value }),
+          (error: unknown) =>
+            this.write({
+              id,
+              ok: false,
+              error: error instanceof Error ? error.message : String(error),
+              details: error instanceof RemoteCallError ? error.details : undefined,
+            }),
+        )
+    } else {
+      const waiting = this.pending.get(message.id)
+      this.pending.delete(message.id)
+      if (message.ok) waiting?.resolve(message.value)
+      else waiting?.reject(new RemoteCallError(message.error, message.details))
+    }
+  }
+
+  private write(message: Parameters<typeof encodeLine>[0]): void {
+    if (!this.failure) this.output.write(encodeLine(message))
+  }
+}

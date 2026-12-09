@@ -65,7 +65,11 @@ describe('dropping the question copies leaves a workspace as it was', () => {
     const journal = JSON.parse(readFileSync(join(before, 'meta/_journal.json'), 'utf8')) as {
       entries: { tag: string }[]
     }
-    journal.entries = journal.entries.filter((one) => one.tag !== DROPPING)
+    // Nor any later one: a migration applied after the dropping one would end its turn.
+    journal.entries = journal.entries.slice(
+      0,
+      journal.entries.findIndex((one) => one.tag === DROPPING),
+    )
     writeFileSync(join(before, 'meta/_journal.json'), JSON.stringify(journal))
     applyMigrations(db, before)
     const store = createSessionStore(db)

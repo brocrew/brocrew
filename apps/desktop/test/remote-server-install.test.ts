@@ -1,0 +1,267 @@
+import { spawn } from 'node:child_process'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir, userInfo } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  encodeLine,
+  LineReader,
+  parseReply,
+  programVersion,
+  serverFolder,
+  serviceName,
+  type ServerState,
+} from '@brobot2/shared/remote-server'
+import { buildServerProgram } from '../../../scripts/build-server-program.mjs'
+import { checkServer, serverModels, serverProgramFrom } from '../src/main/remote-server/check'
+import { NODE_VERSION } from '../src/main/remote-server/install'
+
+/**
+ * The server program is installed and started over `ssh`. Here the "server" is a folder: a stand-in
+ * `ssh` runs the command in it, with the account's home inside, and a stand-in `systemctl` starts
+ * the program the unit names. The real ssh, systemd, Node download and Codex run in the container
+ * check (apps/desktop/smoke/remote-server-container.smoke.ts).
+ */
+
+const CONNECTION = 'c1'
+const TARGET = { host: 'build-box', connection: CONNECTION, provider: 'codex' }
+
+let work: string
+let program: ReturnType<typeof serverProgramFrom>
+let server: string
+let home: string
+
+const SSH = (root: string) => `#!/bin/sh
+while [ "$1" != "--" ]; do shift; done; shift
+host="$1"; shift
+if [ "$host" = unreachable ]; then
+  echo "ssh: Could not resolve hostname unreachable: Name or service not known" >&2; exit 255
+fi
+[ -f "${root}/noise" ] && echo "Welcome to the server"
+echo "$*" >> "${root}/ssh.log"
+HOME="${root}/h" PATH="${root}/bin:$PATH" exec sh -c "$*"
+`
+
+const SYSTEMCTL = (root: string) => `#!/bin/sh
+echo "systemctl $*" >> "${root}/systemctl.log"
+verb="$2"; unit="$3"
+if [ "$verb" = restart ] && [ ! -f "${root}/no-start" ]; then
+  [ -f "${root}/pid" ] && kill "$(cat "${root}/pid")" 2>/dev/null
+  line=$(sed -n 's/^ExecStart=//p' "$HOME/.config/systemd/user/$unit.service")
+  nohup sh -c "echo \\$\\$ > '${root}/pid'; exec $line" >/dev/null 2>&1 &
+fi
+`
+
+function aServer(): void {
+  server = mkdtempSync(join(tmpdir(), 'r-'))
+  home = join(server, 'h')
+  mkdirSync(join(server, 'bin'))
+  mkdirSync(home)
+  writeFileSync(join(server, 'ssh'), SSH(server), { mode: 0o755 })
+  writeFileSync(join(server, 'bin', 'systemctl'), SYSTEMCTL(server), { mode: 0o755 })
+  // Node is already there, so no download.
+  const node = join(home, `.brocrew/node/${NODE_VERSION}/bin`)
+  mkdirSync(node, { recursive: true })
+  symlinkSync(process.execPath, join(node, 'node'))
+}
+
+const options = (extra = {}) => ({ ssh: { program: join(server, 'ssh') }, startWait: 3, ...extra })
+const say = (name: string, text: string) => writeFileSync(join(server, name), text)
+const calls = (file: string, what: string): number =>
+  existsSync(join(server, file))
+    ? readFileSync(join(server, file), 'utf8')
+        .split('\n')
+        .filter((line) => line.includes(what)).length
+    : 0
+const installed = () => readFileSync(join(serverFolder(home, CONNECTION), 'server.mjs'))
+
+beforeAll(async () => {
+  work = mkdtempSync(join(tmpdir(), 'rsb-'))
+  const out = join(work, 'server.mjs')
+  await buildServerProgram({
+    entry: join(import.meta.dirname, 'lib/remote-server-entry.ts'),
+    out,
+  })
+  program = serverProgramFrom(readFileSync(out))
+})
+afterAll(() => rmSync(work, { recursive: true, force: true }))
+
+beforeEach(aServer)
+afterEach(() => {
+  try {
+    process.kill(Number(readFileSync(join(server, 'pid'), 'utf8')))
+  } catch {
+    // nothing was started
+  }
+  rmSync(server, { recursive: true, force: true })
+})
+
+describe.skipIf(process.platform === 'win32')(
+  'BroCrew installs its server program over ssh',
+  () => {
+    it('installs and starts the program on the first check, then reports what it says', async () => {
+      say('linger', 'yes')
+      expect(await checkServer(TARGET, program, options())).toEqual({
+        state: 'ready',
+        reason: 'Stand-in is ready.',
+      })
+      expect(installed().equals(program.bytes)).toBe(true)
+      const unit = readFileSync(
+        join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`),
+        'utf8',
+      )
+      expect(unit).toContain(
+        `ExecStart=${home}/.brocrew/node/${NODE_VERSION}/bin/node ${serverFolder(home, CONNECTION)}/server.mjs serve`,
+      )
+      expect(unit).toContain('WantedBy=default.target')
+      expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(1)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('reads past what a login prints before the program answers', async () => {
+      say('linger', 'yes')
+      say('noise', '')
+      expect((await checkServer(TARGET, program, options())).state).toBe('ready')
+    })
+
+    it('leaves a program of the same build alone', async () => {
+      say('linger', 'yes')
+      await checkServer(TARGET, program, options())
+      expect((await checkServer(TARGET, program, options())).state).toBe('ready')
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('replaces an older program when no turn is running', async () => {
+      say('linger', 'yes')
+      await checkServer(TARGET, program, options())
+      const newer = serverProgramFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      expect((await checkServer(TARGET, newer, options())).state).toBe('ready')
+      expect(installed().equals(newer.bytes)).toBe(true)
+      expect(calls('systemctl.log', 'restart')).toBe(2)
+    })
+
+    it('leaves an older program that is running a turn, and says so', async () => {
+      say('linger', 'yes')
+      await checkServer(TARGET, program, options())
+      say('running', '1')
+      const newer = serverProgramFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      const answer = await checkServer(TARGET, newer, options())
+      expect(answer.state).toBe('cannot-connect')
+      expect(answer.reason).toMatch(/turn/)
+      expect(answer.command).toBeUndefined()
+      expect(installed().equals(program.bytes)).toBe(true)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('asks for the admin command when the service would stop at logout', async () => {
+      const answer = await checkServer(TARGET, program, options())
+      expect(answer.state).toBe('needs-admin')
+      expect(answer.command).toBe(`sudo loginctl enable-linger ${userInfo().username}`)
+    })
+
+    it('passes on what the provider says on the server, such as not signed in', async () => {
+      say('linger', 'yes')
+      const said: ServerState = { state: 'not-signed-in', reason: 'Codex is not signed in.' }
+      say('readiness', JSON.stringify(said))
+      expect(await checkServer(TARGET, program, options())).toEqual(said)
+    })
+
+    it("gives ssh's own error and the command to try when the server cannot be reached", async () => {
+      expect(await checkServer({ ...TARGET, host: 'unreachable' }, program, options())).toEqual({
+        state: 'cannot-connect',
+        reason: 'ssh: Could not resolve hostname unreachable: Name or service not known',
+        command: 'ssh unreachable',
+      })
+    })
+
+    it('says why the install failed', async () => {
+      rmSync(join(home, '.brocrew'), { recursive: true })
+      writeFileSync(
+        join(server, 'bin', 'curl'),
+        '#!/bin/sh\necho "curl: (6) Could not resolve host: nodejs.org" >&2\nexit 6\n',
+      )
+      chmodSync(join(server, 'bin', 'curl'), 0o755)
+      const answer = await checkServer(TARGET, program, options())
+      expect(answer.state).toBe('cannot-connect')
+      expect(answer.reason).toMatch(/^Install failed: .*Could not resolve host: nodejs.org/)
+      expect(answer.command).toBeUndefined()
+    })
+
+    it('says so when the program was installed and did not start', async () => {
+      say('no-start', '')
+      const answer = await checkServer(TARGET, program, options({ startWait: 1 }))
+      expect(answer.state).toBe('cannot-connect')
+      expect(answer.reason).toMatch(/did not start/)
+    })
+
+    it("never touches the account's Codex folder", async () => {
+      say('linger', 'yes')
+      mkdirSync(join(home, '.codex'))
+      writeFileSync(join(home, '.codex/auth.json'), '{"theirs":true}')
+      await checkServer(TARGET, program, options())
+      expect(readdirSync(join(home, '.codex'))).toEqual(['auth.json'])
+      expect(readFileSync(join(home, '.codex/auth.json'), 'utf8')).toBe('{"theirs":true}')
+    })
+
+    it('reads the server model list from the program, and installs nothing to do it', async () => {
+      say('linger', 'yes')
+      await expect(serverModels(TARGET, options())).rejects.toThrow(/did not answer/)
+      expect(existsSync(join(home, '.brocrew/c'))).toBe(false)
+      await checkServer(TARGET, program, options())
+      expect(await serverModels(TARGET, options())).toEqual(['stand-in-model'])
+      await expect(serverModels({ ...TARGET, provider: 'nobody' }, options())).rejects.toThrow(
+        /nobody/,
+      )
+    })
+  },
+)
+
+describe.skipIf(process.platform === 'win32')(
+  'the server program as built from the real source',
+  () => {
+    it('serves and answers its status through the bridge, as the build it is', async () => {
+      const out = join(work, 'real.mjs')
+      await buildServerProgram({ out })
+      const bytes = readFileSync(out)
+      const folder = mkdtempSync(join(tmpdir(), 'rsr-'))
+      const own = join(folder, 'real.mjs')
+      writeFileSync(own, bytes)
+      const env = { ...process.env, HOME: folder }
+      const serving = spawn(process.execPath, [own, 'serve'], { env, stdio: 'ignore' })
+      try {
+        for (let waited = 0; !existsSync(join(folder, 'server.sock')); waited += 1) {
+          if (waited > 100) throw new Error('the program did not start')
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        const bridge = spawn(process.execPath, [own, 'bridge'], { env })
+        const reader = new LineReader()
+        const line = new Promise<string>((resolve) =>
+          bridge.stdout.on('data', (chunk) => {
+            const [first] = reader.push(chunk.toString())
+            if (first !== undefined) resolve(first)
+          }),
+        )
+        bridge.stdin.write(encodeLine({ id: 1, op: 'status' }))
+        expect(parseReply(await line)).toEqual({
+          id: 1,
+          ok: true,
+          value: { version: programVersion(bytes), running: 0 },
+        })
+        bridge.stdin.end()
+      } finally {
+        serving.kill()
+        rmSync(folder, { recursive: true, force: true })
+      }
+    })
+  },
+)

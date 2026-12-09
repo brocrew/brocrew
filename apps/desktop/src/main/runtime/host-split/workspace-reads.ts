@@ -120,9 +120,11 @@ export class WorkspaceReads {
       if (runsOn === null || runsOn.reportedModel !== null || runsOn.model !== null) continue
       const row = this.host.deps().store.find(one.sessionId)
       if (row === null || this.host.slots().has(one.sessionId)) continue
+      // A conversation on a server keeps its transcript there, so none of it is read on this Mac.
+      const home = this.host.providerHomeFor(row)
+      if (home === null) continue
       const model = ((): string | null => {
         try {
-          const home = this.host.providerHomeFor(row)
           const found = this.host.deps().nativeTranscriptPath(one.provider, home, row.ref)
           return found !== null ? readEarlierModel(home, found) : null
         } catch {

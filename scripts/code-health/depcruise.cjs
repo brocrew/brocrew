@@ -15,8 +15,9 @@ module.exports = {
       from: {
         path: '^(apps/desktop/src/|packages/shared/src/)',
         // A connection folder may reach its own provider's runtime; the rules below keep it there.
+        // The server program's one composition file names its providers.
         pathNot:
-          '^apps/desktop/src/main/(providers/(index\\.ts$|worker-safe\\.ts$|workspace-layout\\.mjs$|claude/|codex/)|connections/(claude|codex)/)',
+          '^apps/desktop/src/(main/(providers/(index\\.ts$|provider-table\\.ts$|worker-safe\\.ts$|workspace-layout\\.mjs$|claude/|codex/)|connections/(claude|codex)/)|server/main\\.ts$)',
       },
       to: {
         path: '^(apps/desktop/src/main/providers/(claude|codex)/|packages/runtime/src/(claude|codex)(/|\\.ts$))',
@@ -117,8 +118,9 @@ module.exports = {
         dependencyTypes: ['type-only'],
       },
     },
-    // The provider layer's folder is reached through its two entries, `providers/index.ts` and
-    // `providers/worker-safe.ts`: every other import of its files from outside is in the
+    // The provider layer's folder is reached through its three entries, `providers/index.ts`,
+    // `providers/worker-safe.ts` and `providers/provider-table.ts` (the adapters' facts, which an
+    // agent's preparation reads on a server too, where the rest of the door is not): every other import of its files from outside is in the
     // baseline, and the count can only go down. Values and types are counted apart.
     ...[
       ['by-value', { dependencyTypesNot: ['type-only'] }],
@@ -129,7 +131,7 @@ module.exports = {
       from: { path: '^apps/desktop/src/', pathNot: '^apps/desktop/src/main/providers/' },
       to: {
         path: '^apps/desktop/src/main/providers/',
-        pathNot: '^apps/desktop/src/main/providers/(index|worker-safe)\\.ts$',
+        pathNot: '^apps/desktop/src/main/providers/(index|provider-table|worker-safe)\\.ts$',
         ...kind,
       },
     })),
@@ -163,6 +165,14 @@ module.exports = {
     layer('preload-not-to-main-or-renderer', 'preload', 'main|renderer'),
     layer('renderer-not-to-main-or-preload', 'renderer', 'main|preload'),
     layer('shared-not-to-app-layers', 'shared', 'main|preload|renderer'),
+    // Both machines bind the same portable folder preparation; no app lifecycle or windows.
+    {
+      ...layer('server-not-to-app-layers', 'server', 'main|preload|renderer'),
+      to: {
+        path: '^apps/desktop/src/(main|preload|renderer)/',
+        pathNot: '^apps/desktop/src/main/(prepare-agent|agent-folders)\\.ts$',
+      },
+    },
     layer('storage-not-to-engine', 'main/(db|database)', 'main/runtime'),
     {
       name: 'packages-not-to-apps-or-plugins',

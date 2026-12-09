@@ -159,7 +159,10 @@ for (const provider of ['claude', 'codex'] as const) {
       )
       const connections = db.prepare('SELECT * FROM provider_connection ORDER BY id').all()
       applyMigrations(db, migrations)
-      expect(db.prepare('SELECT * FROM provider_connection ORDER BY id').all()).toEqual(connections)
+      // The same rows, none on a server: the migration after it adds one empty column.
+      expect(db.prepare('SELECT * FROM provider_connection ORDER BY id').all()).toEqual(
+        connections.map((row) => ({ ...(row as object), ssh_host: null })),
+      )
       expect(db.prepare('SELECT connection_id FROM provider_usage_reading').all()).toEqual([
         { connection_id: null },
       ])
@@ -195,7 +198,7 @@ it('a blank database upgrades once and reopens without replaying migrations', ()
   try {
     applyMigrations(db, migrations)
     applied = db.prepare('SELECT * FROM __drizzle_migrations ORDER BY id').all()
-    expect(applied).toHaveLength(39)
+    expect(applied).toHaveLength(journal.entries.length)
     expect(db.prepare('SELECT COUNT(*) AS n FROM provider_connection').get()).toEqual({ n: 4 })
   } finally {
     db.close()

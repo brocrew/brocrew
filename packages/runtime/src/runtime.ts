@@ -357,11 +357,11 @@ export interface SessionHandle {
   /** Send only to an idle child; return known refusal states and preserve transport failures as errors. */
   childInput?(childId: string, text: string): Promise<ChildInputOutcome>
 
-  /** Read an already-held command tail synchronously; null is unheld, while empty text is held without output. */
-  commandOutput?(toolCallId: string): CommandTail | null
+  /** Read the held command tail; a remote handle asks its service. Null is unheld. */
+  commandOutput?(toolCallId: string): CommandTail | null | Promise<CommandTail | null>
 
-  /** Read the held answer synchronously; null is unheld, while empty parts mean a real answer with no content. */
-  toolAnswer?(toolCallId: string): ToolAnswer | null
+  /** Read the held answer; a remote handle asks its service. Empty parts are a real empty answer. */
+  toolAnswer?(toolCallId: string): ToolAnswer | null | Promise<ToolAnswer | null>
 
   /** The current cached status (does not re-query the provider). */
   status(): SessionStatus

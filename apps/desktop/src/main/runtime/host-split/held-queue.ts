@@ -562,7 +562,16 @@ export class HeldQueue {
     //
     // ⚑ Ahead of the sign-in gate deliberately: this one cannot be retried, so there is nothing to
     // be gained by discovering it second, and it does not throw — a refusal is a value here.
-    const handed = await recheckHandedPaths(queued.attachments, session.cwd)
+    let handed = await recheckHandedPaths(queued.attachments, session.cwd)
+    // A program on a server reads copies there; a file that cannot be copied ends the message
+    // unsent with the reason, as a file that is gone does.
+    if (!('refusal' in handed) && session.handedOnTheServer !== undefined) {
+      try {
+        await session.handedOnTheServer.copy(handed.paths)
+      } catch (error) {
+        handed = { refusal: errorMessage(error) }
+      }
+    }
     // ⛔ **The queue may have moved while we were asking the filesystem** (found reviewing this
     // diff — the re-check became an AWAIT in 232 §3). ⚠️ **`handOnWhatItHeld` can land inside that
     // window** — a Close, a quit, or a stream that ends — and it publishes `abandoned` and nulls the

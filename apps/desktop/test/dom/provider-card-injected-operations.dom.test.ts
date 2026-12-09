@@ -61,6 +61,9 @@ function card(models: ModelList['models'] = []) {
     addProviderConnection: async () => {
       throw new Error('No connection is added by this card')
     },
+    addServerConnection: async () => {
+      throw new Error('No server is added by this card')
+    },
     removeProviderConnection: async () => {
       throw new Error('No connection is removed by this card')
     },

@@ -41,7 +41,7 @@ interface SessionBundlesHost {
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   providerHomeFor(
     session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
-  ): string
+  ): string | null
   announceStarredRecordsChanged(recordIds: Iterable<string>): void
 }
 
@@ -94,11 +94,11 @@ export class SessionBundles {
 
     // ⚑ The provider's own file, wherever this row's home is — the person's own for a conversation
     // imported from it. Read a window at a time, never held whole.
-    const path = this.deps.nativeTranscriptPath(
-      row.provider,
-      this.host.providerHomeFor(row),
-      row.ref,
-    )
+    const home = this.host.providerHomeFor(row)
+    if (home === null) {
+      throw new Error('This conversation ran on a server, so there is nothing to export here.')
+    }
+    const path = this.deps.nativeTranscriptPath(row.provider, home, row.ref)
     if (path === null) {
       throw new Error(
         `${providerName(row.provider)}'s file for this conversation is gone, so there is nothing to export.`,

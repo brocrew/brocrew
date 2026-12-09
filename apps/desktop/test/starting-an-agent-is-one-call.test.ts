@@ -5,11 +5,12 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToLaunch, AgentDoor, LaunchedAgent } from '../src/main/agent-launch'
+import type { AgentToLaunch, AgentDoor } from '../src/main/agent-launch'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { aDoor } from './helpers/a-door'
+import { anAgentElsewhere } from './lib/an-agent-elsewhere'
 import { RuntimeHost } from './helpers/test-host'
 import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
 
@@ -31,6 +32,8 @@ let started: StartOptions[]
 let folderIsRight = true
 /** What the host asked the door, in order. */
 let order: string[]
+/** The connection the host named when it asked about the folder. */
+let folderAskedOn: (string | undefined)[]
 let resumed: ResumeOptions[]
 
 const native = new FakeProviderSessions()
@@ -46,39 +49,6 @@ class Recording extends FakeRuntime {
   }
 }
 
-function anAgentElsewhere(agent: AgentToLaunch): LaunchedAgent {
-  const cwd = agent.folder
-  return {
-    runtime: new Recording(agent.provider, { sessions: native }),
-    providerHome: HOME,
-    cwd,
-    loginRenewed: false,
-    renewal: undefined,
-    instructions: {
-      instructions: {
-        injected: [],
-        agentMemory: [],
-        provider: [],
-        refused: [],
-        note: 'read where the program runs',
-        recallsReported: false,
-        writesReported: true,
-        composed: 'Work carefully.',
-      },
-      systemHint: 'Work carefully.',
-      context: agent.context(),
-    },
-    builtInSkills: undefined,
-    folderOptions: { providerHome: HOME },
-    afterStart: () => ({
-      config: { home: HOME, homeEnv: 'ELSEWHERE', model: 'm', authNote: null, files: [] },
-      memoryNotes: { dir: null, names: new Set() },
-    }),
-    readSavedMethods: () => undefined,
-    folderIsGone: () => false,
-  }
-}
-
 const notHere = (what: string) => (): never => {
   throw new Error(`the host asked this machine for ${what}`)
 }
@@ -90,6 +60,7 @@ beforeEach(() => {
   asked = []
   folderIsRight = true
   order = []
+  folderAskedOn = []
   started = []
   resumed = []
   const base = aDoor(() => userData)
@@ -101,10 +72,11 @@ beforeEach(() => {
     },
     launchAgent: async (agent) => {
       asked.push(agent)
-      return anAgentElsewhere(agent)
+      return anAgentElsewhere(agent, new Recording(agent.provider, { sessions: native }), HOME)
     },
-    workingFolder: () => {
+    workingFolder: (_profile, _asked, connectionId) => {
       order.push('folder')
+      folderAskedOn.push(connectionId)
       if (!folderIsRight) throw new Error('cwd does not exist: /not/there')
       return FOLDER
     },
@@ -132,6 +104,8 @@ it('starts and reopens an agent with what its one launch call answers', async ()
   const created = await host.createSession({ provider: 'codex' }, sink)
 
   expect(asked).toHaveLength(1)
+  // The folder is asked about on the connection the start will run on.
+  expect(folderAskedOn).toEqual([undefined])
   expect(created).toMatchObject({
     cwd: FOLDER,
     providerHome: HOME,

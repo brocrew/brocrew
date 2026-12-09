@@ -21,6 +21,8 @@ export interface ProviderLaunchChoices {
   /** The sign-in answer readiness was judged on; the window keeps it for every surface. */
   readonly auth: AuthState
   readonly connections?: readonly OfferedConnection[]
+  /** Choices for an existing conversation on the connection this reading names. */
+  readonly conversationConnections?: readonly OfferedConnection[]
   readonly defaultConnectionId?: string
   /** Settled knowledge; null is unknown readiness, not an outstanding read. */
   readonly ready: boolean | null

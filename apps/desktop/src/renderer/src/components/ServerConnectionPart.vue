@@ -1,0 +1,151 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
+import { useClientProviders } from '../client-provider/injection'
+import type { ProviderAccess } from '../lib/provider-access'
+import { readableError } from '../lib/session-record'
+import ErrorDetails from './ErrorDetails.vue'
+
+/**
+ * A server connection's actions: the line and command its server reported, and what the host
+ * offers on it. Nothing of this Mac's sign-in or keys is here.
+ */
+const props = defineProps<{
+  connection: ConnectionView
+  /** What the host says its kind offers. */
+  actions: ConnectionKindView['actions']
+  /** The connection's own reading and its check. */
+  access: ProviderAccess
+}>()
+
+const client = useClientProviders()
+const offers = (action: ConnectionKindView['actions'][number]) => props.actions.includes(action)
+const auth = computed(() => props.access.auth.value)
+const checking = computed(() => props.access.authBusy.value === 'checking')
+/** The first check after the server is added also sets it up. */
+const settingUp = computed(() => checking.value && auth.value === null)
+const line = computed(() => {
+  if (settingUp.value) return 'Setting up on the server…'
+  const said = auth.value
+  // Ready needs no line: the status label says it.
+  if (said?.state === 'usable') return null
+  if ((said?.state === 'absent' || said?.state === 'unknown') && said.server) return said.reason
+  // The check itself failed, so the server said nothing; why is behind Details.
+  if (said?.state === 'unknown') return "Couldn't check the server. Try again."
+  return null
+})
+const failed = computed(() => {
+  const said = auth.value
+  return said?.state === 'unknown' && !said.server ? said.reason : null
+})
+const command = computed(() => {
+  const said = auth.value
+  return said?.state === 'absent' || said?.state === 'unknown' ? said.command : undefined
+})
+
+const copySays = ref<string | null>(null)
+async function copy(): Promise<void> {
+  if (command.value === undefined) return
+  try {
+    await navigator.clipboard.writeText(command.value)
+    copySays.value = 'Copied.'
+  } catch {
+    copySays.value = 'Could not copy. Select the command and copy it yourself.'
+  }
+}
+
+const confirming = ref(false)
+const removing = ref(false)
+/** Why the last remove failed, in the words the app was given. */
+const removeFailed = ref<string | null>(null)
+async function remove(): Promise<void> {
+  if (removing.value) return
+  removing.value = true
+  removeFailed.value = null
+  try {
+    await client.removeProviderConnection({
+      provider: props.connection.provider,
+      connectionId: props.connection.id,
+    })
+  } catch (error) {
+    removeFailed.value = readableError(error)
+  } finally {
+    removing.value = false
+    confirming.value = false
+  }
+}
+</script>
+
+<template>
+  <section class="connection-details" data-cy="server-connection">
+    <div class="part-body">
+      <p v-if="line" class="line" data-cy="server-line">{{ line }}</p>
+      <ErrorDetails v-if="failed" :detail="failed" />
+      <div v-if="command" class="setup-command">
+        <code data-cy="server-command">{{ command }}</code>
+      </div>
+      <div v-if="confirming" class="actions" data-cy="server-remove-confirmation">
+        <p class="line">Remove this server? Nothing on the server is deleted.</p>
+        <button
+          type="button"
+          class="danger"
+          data-cy="server-remove-confirm"
+          :disabled="removing"
+          @click="remove"
+        >
+          Remove
+        </button>
+        <button
+          type="button"
+          data-cy="server-remove-cancel"
+          :disabled="removing"
+          @click="confirming = false"
+        >
+          Cancel
+        </button>
+      </div>
+      <div v-else-if="!settingUp" class="actions">
+        <button v-if="command" type="button" data-cy="server-copy" @click="copy">
+          Copy command
+        </button>
+        <button
+          v-if="offers('check')"
+          type="button"
+          data-cy="server-check"
+          :disabled="checking"
+          @click="props.access.check(true)"
+        >
+          {{ checking ? 'Checking…' : 'Check again' }}
+        </button>
+        <slot />
+        <button
+          v-if="offers('remove')"
+          type="button"
+          class="danger last"
+          data-cy="server-remove"
+          @click="confirming = true"
+        >
+          Remove
+        </button>
+      </div>
+      <p v-if="copySays" class="line quiet" role="status">{{ copySays }}</p>
+      <template v-if="removeFailed">
+        <p class="line warn" role="alert" data-cy="server-remove-said">
+          Couldn't remove the server. Try again.
+        </p>
+        <ErrorDetails :detail="removeFailed" />
+      </template>
+    </div>
+  </section>
+</template>
+
+<style scoped src="./ProviderCard.css"></style>
+<style scoped>
+.part-body {
+  display: grid;
+  gap: var(--space-4);
+}
+.actions .last {
+  margin-left: auto;
+}
+</style>

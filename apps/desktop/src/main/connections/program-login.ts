@@ -1,5 +1,6 @@
 import {
   compatibilityConnectionId,
+  onAServer,
   SUPPORTED_PROVIDERS,
   type Provider,
   type ProviderConnection,
@@ -9,7 +10,11 @@ import {
 export function reachedByTheProgramLogin(
   connections: readonly ProviderConnection[],
 ): ReadonlySet<string> {
-  return new Set(connections.filter((one) => one.authMethod === 'sign-in').map((one) => one.id))
+  return new Set(
+    connections
+      .filter((one) => one.authMethod === 'sign-in' && !onAServer(one))
+      .map((one) => one.id),
+  )
 }
 
 /**

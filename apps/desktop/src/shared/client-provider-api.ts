@@ -48,6 +48,11 @@ export interface ClientProviderApi {
     name: string
     key: string
   }): Promise<AddedProviderConnection>
+  addServerConnection(input: {
+    provider: Provider
+    name: string
+    host: string
+  }): Promise<ConnectionView>
   removeProviderConnection(input: { provider: Provider; connectionId: string }): Promise<void>
   providerLaunchChoices(input: ProviderModelReadInput): Promise<ProviderLaunchChoices>
   resolveProviderLaunch(input: ResolveProviderLaunchInput): Promise<ResolvedProviderLaunch>

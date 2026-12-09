@@ -85,6 +85,9 @@ async function chooseFolder(): Promise<void> {
   if (chosen.refusal === undefined) folder.value = chosen.path
 }
 
+/** The folder typed for a server's conversation; kept apart from the Mac folder chosen above. */
+const serverFolder = ref('')
+
 function useAgentHome(): void {
   folder.value = null
   folderRefusal.value = null
@@ -438,11 +441,22 @@ const launchBlocked = computed<SendBlock[]>(() =>
 
 const recentHeadingId = useId()
 
+/** Whether the connection this starts on runs on a server, where the folder is typed. */
+const onAServer = computed(
+  () =>
+    launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)?.sshHost !=
+    null,
+)
+/** A server's folder exactly as typed, none for its home; else the Mac folder chosen, if any. */
+const cwdToSend = computed(() =>
+  onAServer.value ? (serverFolder.value.trim() === '' ? null : serverFolder.value) : folder.value,
+)
+
 const settings = computed<CreateSessionInput & { profileId: string }>(() => ({
   provider: props.defaultProvider,
   profileId: profileId.value,
   approvalMode: launchMode.value ?? 'ask',
-  ...(folder.value === null ? {} : { cwd: folder.value }),
+  ...(cwdToSend.value === null ? {} : { cwd: cwdToSend.value }),
   ...(sends.value === null ? {} : { model: sends.value.model }),
   ...(connectionToSend.value === undefined ? {} : { connectionId: connectionToSend.value }),
   ...(sends.value?.effort == null ? {} : { reasoningEffort: sends.value.effort }),
@@ -533,7 +547,20 @@ watch(
             <h2 class="bb-title">What should we work through?</h2>
           </div>
 
-          <div v-if="props.team" class="launcher-folder">
+          <div v-if="onAServer" class="launcher-folder">
+            <label for="launcher-server-folder">Folder on the server</label>
+            <input
+              id="launcher-server-folder"
+              v-model="serverFolder"
+              class="bb-input"
+              data-cy="server-folder"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Empty: home folder"
+              :disabled="props.busy"
+            />
+          </div>
+          <div v-else-if="props.team" class="launcher-folder">
             <span v-if="folder" :title="folder" data-cy="start-as-agent-folder">{{ folder }}</span>
             <span v-else data-cy="start-as-agent-no-folder">Agent home</span>
             <button
@@ -554,7 +581,11 @@ watch(
               Use agent home
             </button>
           </div>
-          <p v-if="folderRefusal" class="note" data-cy="start-as-agent-folder-refused">
+          <p
+            v-if="folderRefusal && !onAServer"
+            class="note"
+            data-cy="start-as-agent-folder-refused"
+          >
             {{ folderRefusal }}
           </p>
 

@@ -1,0 +1,42 @@
+import type { ServerState } from '@brobot2/shared/remote-server'
+import type { AgentRuntime } from '@brobot2/runtime'
+
+/** What one provider does on a server: gets itself ready, and says whether it can work. */
+export interface ServerProvider {
+  readiness(): Promise<ServerState>
+  models(): Promise<unknown>
+  runtime?(): AgentRuntime
+}
+
+export interface ServerFacts {
+  readonly user: string
+  /** Whether systemd keeps this account's services running after it logs out. */
+  readonly lingerOn: (user: string) => Promise<boolean>
+}
+
+/**
+ * What the server is: the provider's own answer, with the one thing the service itself needs.
+ * Every admin step is joined into one reason and one command.
+ */
+export async function serverReadiness(
+  provider: ServerProvider,
+  { user, lingerOn }: ServerFacts,
+): Promise<ServerState> {
+  const lingers = await lingerOn(user)
+  const answer = await provider.readiness()
+  if (answer.state === 'cannot-connect') return answer
+  const steps: ServerState[] = answer.state === 'needs-admin' ? [answer] : []
+  if (!lingers) {
+    steps.unshift({
+      state: 'needs-admin',
+      reason: 'The service stops when you log out.',
+      command: `sudo loginctl enable-linger ${user}`,
+    })
+  }
+  if (steps.length === 0) return answer
+  return {
+    state: 'needs-admin',
+    reason: steps.map((step) => step.reason).join(' '),
+    command: steps.map((step) => step.command).join(' && '),
+  }
+}

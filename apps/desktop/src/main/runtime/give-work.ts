@@ -47,7 +47,7 @@ export interface GiveWorkHost {
   readonly theServiceAtAGive: (profile: string) => ServiceAtAGive
   readonly theServiceStartAGiveMeets: (input: unknown) => Promise<void> | null
   readonly itsProvider: (profileSlug: string) => ItsProvider
-  readonly checkCwd: (path: string) => CwdVerdict
+  readonly checkCwd: (path: string, connectionId?: string) => CwdVerdict
   readonly addressOf: (conversation: string) => string
   readonly resolveConversationAddress: (address: string) => string
   readonly isAConversation: (conversation: string) => boolean
@@ -57,6 +57,7 @@ export interface GiveWorkHost {
     provider: Provider,
     profile: string,
     requested?: string,
+    giver?: string,
   ) => string | undefined
   readonly connectionOf: (conversation: string) => string | null
   readonly theProviderOfConversation: (conversation: string) => Provider | null
@@ -176,7 +177,7 @@ export class GiveWork {
     )
     if (!admission.ok) return admission
     const { asked, under, goes } = admission
-    const chosen = this.theChoiceOfAGive(asked, goes, choosing)
+    const chosen = this.theChoiceOfAGive(asked, goes, choosing, admission.giver)
     if (chosen !== null && !chosen.ok) return { ok: false, refusal: chosen.refusal }
     // The files it hands over are the last rail: kept before anything is written or sent, and kept
     // again with the give's rows.
@@ -362,7 +363,12 @@ export class GiveWork {
       asked.provider === undefined &&
       asked.model === undefined &&
       h.itsProvider(asked.profile).provider === start.provider
-    const connectionId = h.freshConnectionId(start.provider, start.profileId, asked.connectionId)
+    const connectionId = h.freshConnectionId(
+      start.provider,
+      start.profileId,
+      asked.connectionId,
+      admission.giver,
+    )
     // A key connection judges an inherited effort against its list, which the launch reads.
     const resolved = h.modelCatalogues().keepsToItsOwnList(start.provider, connectionId)
       ? null
@@ -468,7 +474,10 @@ export class GiveWork {
       try {
         connectionId =
           existing == null
-            ? h.connectionIdOf(provider, h.freshConnectionId(provider, home, asked.connectionId))
+            ? h.connectionIdOf(
+                provider,
+                h.freshConnectionId(provider, home, asked.connectionId, giving.sessionId),
+              )
             : h.connectionOf(existing)
       } catch (error) {
         if (!(error instanceof ProviderConnectionUnavailable)) throw error
@@ -529,7 +538,8 @@ export class GiveWork {
       agentExists: (profileSlug) => h.store().agentIdentityOf(profileSlug) !== null,
       conversationAt: (address) => this.conversationAt(address),
       connectionIdOf: h.connectionIdOf,
-      freshConnectionId: h.freshConnectionId,
+      freshConnectionId: (provider, profile, requested) =>
+        h.freshConnectionId(provider, profile, requested, giving.sessionId),
       recentWith: (profileSlug) => {
         const recent = h
           .store()
@@ -547,7 +557,7 @@ export class GiveWork {
       theNamedModelsProvider: () => theNamedModels,
       serviceModels: () => models.map(({ id }) => id),
       modelChoiceOf: (profileSlug) => h.store().modelChoiceOf(profileSlug),
-      checkFolder: (path) => h.checkCwd(path),
+      checkFolder: (path, connectionId) => h.checkCwd(path, connectionId),
     }
   }
 
@@ -556,6 +566,7 @@ export class GiveWork {
     asked: Extract<GiveAdmission, { ok: true }>['asked'],
     goes: Extract<GiveAdmission, { ok: true }>['goes'],
     choosing: { readonly provider: Provider; readonly list: TheListAsked } | null,
+    giver: string,
   ): ReturnType<typeof judgeAnAgentsChoice> | null {
     if (choosing === null) return null
     const h = this.host
@@ -581,7 +592,7 @@ export class GiveWork {
     const profile = 'made' in at ? at.made.profile : h.profileOf(at.existing)
     const connectionId =
       'made' in at
-        ? h.freshConnectionId(provider, at.made.profile, asked.connectionId)
+        ? h.freshConnectionId(provider, at.made.profile, asked.connectionId, giver)
         : (h.connectionOf(at.existing) ?? undefined)
     const otherwise =
       ('existing' in at ? h.thePairItRunsOn(at.existing) : null) ??

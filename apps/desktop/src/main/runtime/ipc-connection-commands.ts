@@ -16,6 +16,7 @@ type ConnectionCommand = Extract<
       | 'removeApiKey'
       | 'checkApiKey'
       | 'addProviderConnection'
+      | 'addServerConnection'
       | 'removeProviderConnection'
       | 'connectionKinds'
       | 'connectionViews'
@@ -62,6 +63,8 @@ export async function executeConnectionCommand(
       ) satisfies Answer<'checkApiKey'>
     case 'addProviderConnection':
       return host.addProviderConnection(command) satisfies Answer<'addProviderConnection'>
+    case 'addServerConnection':
+      return host.addServerConnection(command) satisfies Answer<'addServerConnection'>
     case 'removeProviderConnection':
       return host.removeProviderConnection(command) satisfies Answer<'removeProviderConnection'>
     // 098. The profile defaults HERE rather than in the host, so that every credential path resolves

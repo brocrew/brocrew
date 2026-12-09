@@ -90,6 +90,8 @@
       "entry": ["gate.mjs", "gate.test.mjs"]
     },
     "apps/desktop": {
+      // The server program asks the server's own systemd; the program is not in this repository.
+      "ignoreBinaries": ["loginctl"],
       "vitest": {
         "config": [
           "vitest{,.*}.config.{js,mjs,ts,cjs,mts,cts}",
@@ -102,6 +104,7 @@
         "src/main/index.ts",
         "src/main/plugins/supervisor/entry.ts",
         "src/main/plugins/supervisor/sqlite-adapter.ts",
+        "src/server/main.ts",
         "src/preload/index.ts",
         "src/preload/recovery.ts",
         "src/preload/plugin-ui.ts",
@@ -120,6 +123,8 @@
         "test/**/*.worker.ts",
         "test/helpers/plugin-disclosure-reader-worker.ts",
         "test/helpers/measured-window-worker.ts",
+        "test/lib/remote-server-entry.ts",
+        "test/lib/remote-turn-entry.ts",
         "test/fixtures/give-ends-with-main.child.ts",
         "test/fixtures/quit-active-sqlite.child.ts",
         "test/fixtures/owner-lock-supervisor.child.ts",
