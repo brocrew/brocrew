@@ -1,7 +1,12 @@
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import { observeManagedPlugins, type ManagedPluginObserver } from '../managed-plugin-observation'
 import { randomUUID } from 'node:crypto'
-import { boundInventory, parametersOf, qualifyWith, type DeclaredToolset } from '../tool-inventory'
+import {
+  boundInventory,
+  declaredToolsetOf,
+  qualifyWith,
+  type DeclaredToolset,
+} from '../tool-inventory'
 import { CLAUDE_TOOL_NAMING } from './tool-naming'
 import { publishedServerForDisplay } from './inventory-display'
 import type { AgentToolset } from '../agent-tools'
@@ -537,18 +542,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     this.messageReceipts = toolset?.tools.some((tool) => tool.name === 'message_agent')
       ? new ClaudeMessageReceipts(qualifyWith(CLAUDE_TOOL_NAMING, toolset.server, 'message_agent'))
       : undefined
-    this.declaredToolset =
-      toolset === undefined
-        ? null
-        : {
-            server: toolset.server,
-            ...(toolset.instructions === undefined ? {} : { instructions: toolset.instructions }),
-            tools: toolset.tools.map((one) => ({
-              name: one.name,
-              description: one.description,
-              parameters: parametersOf(one.input),
-            })),
-          }
+    this.declaredToolset = declaredToolsetOf(toolset)
   }
 
   private publishToolInventory(

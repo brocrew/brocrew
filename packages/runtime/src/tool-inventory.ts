@@ -1,5 +1,6 @@
 import { z, type ZodRawShape } from 'zod'
 import type { ToolNaming } from '@brobot2/shared/tool-naming'
+import type { AgentToolset } from './agent-tools'
 import { isPlainRecord, clip } from './wire-values'
 
 export { qualify as qualifyWith, splitQualified } from '@brobot2/shared/tool-naming'
@@ -184,6 +185,21 @@ export function parametersOf(shape: ZodRawShape): ToolParameter[] {
       ? { description: schema['description'] }
       : {}),
   }))
+}
+
+/** What the app declared to an agent, as both adapters publish it; `null` when it declared none. */
+export function declaredToolsetOf(toolset: AgentToolset | undefined): DeclaredToolset | null {
+  return toolset === undefined
+    ? null
+    : {
+        server: toolset.server,
+        ...(toolset.instructions === undefined ? {} : { instructions: toolset.instructions }),
+        tools: toolset.tools.map((one) => ({
+          name: one.name,
+          description: one.description,
+          parameters: parametersOf(one.input),
+        })),
+      }
 }
 
 function typeWordOf(schema: unknown): string {

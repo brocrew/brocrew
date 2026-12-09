@@ -18,7 +18,7 @@ import { CHILD_STATE_UNKNOWN, childStatusOf, type ChildThreadState } from '../..
 
 import { CODEX_PROTOCOL_VERSION, codexVersionFromUserAgent } from '../protocol-version'
 
-import { boundInventory, parametersOf } from '../../tool-inventory'
+import { boundInventory, declaredToolsetOf } from '../../tool-inventory'
 import { CODEX_TOOL_NAMING } from '../tool-naming'
 
 // The declaration is current on start and resume; MCP discovery is a separate provider observation.
@@ -28,20 +28,7 @@ export function toolInventoryFor(
 ): RuntimeEvent {
   const bounded = boundInventory({
     naming: CODEX_TOOL_NAMING,
-    declared:
-      agentTools === undefined
-        ? null
-        : {
-            server: agentTools.server,
-            ...(agentTools.instructions === undefined
-              ? {}
-              : { instructions: agentTools.instructions }),
-            tools: agentTools.tools.map((one) => ({
-              name: one.name,
-              description: one.description,
-              parameters: parametersOf(one.input),
-            })),
-          },
+    declared: declaredToolsetOf(agentTools),
     published: null,
   })
   return {
