@@ -104,10 +104,7 @@ export type ReceiptPlacement = {
 export type ScheduleEvidenceLedger = {
   schemaVersion: 1
   revision: number
-  persistedRevision: number
-  storageReference?: string
   observations: readonly ScheduleObservation[]
-  conflicts: readonly string[]
   placements: readonly ReceiptPlacement[]
 }
 export type ReceiptGeneration = {
@@ -379,51 +376,7 @@ export function emptyScheduleEvidence(): ScheduleEvidenceLedger {
   return {
     schemaVersion: 1,
     revision: 0,
-    persistedRevision: 0,
     observations: [],
-    conflicts: [],
     placements: [],
   }
-}
-export function recordScheduleObservation(
-  ledger: ScheduleEvidenceLedger,
-  value: unknown,
-): { ledger: ScheduleEvidenceLedger; accepted: boolean; reason?: string } {
-  const validated = validateScheduleObservation(value)
-  if (validated.kind !== 'valid') return { ledger, accepted: false, reason: validated.reason }
-  const event = validated.observation
-  const before = ledger.observations.find(
-    (row) => row.eventId === event.eventId && scopeKey(row.scope) === scopeKey(event.scope),
-  )
-  if (before) {
-    if (stable(before) === stable(event)) return { ledger, accepted: true }
-    const key = stable([scopeKey(event.scope), event.eventId])
-    if (ledger.conflicts.includes(key))
-      return { ledger, accepted: false, reason: 'conflicting observation' }
-    return {
-      ledger: { ...ledger, revision: ledger.revision + 1, conflicts: [...ledger.conflicts, key] },
-      accepted: false,
-      reason: 'conflicting observation',
-    }
-  }
-  return {
-    ledger: {
-      ...ledger,
-      revision: ledger.revision + 1,
-      observations: [...ledger.observations, event],
-    },
-    accepted: true,
-  }
-}
-export function confirmSchedulePersistence(
-  ledger: ScheduleEvidenceLedger,
-  acknowledgment: { revision: number; storageReference: string },
-): ScheduleEvidenceLedger {
-  return acknowledgment.revision === ledger.revision && text(acknowledgment.storageReference)
-    ? {
-        ...ledger,
-        persistedRevision: ledger.revision,
-        storageReference: acknowledgment.storageReference,
-      }
-    : ledger
 }
