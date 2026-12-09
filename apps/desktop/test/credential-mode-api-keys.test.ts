@@ -1,13 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  ApiKeys,
-  API_KEYS_FILE,
-  ApiKeyUnreadableError,
-  whyNotAKey,
-} from '../src/main/connections/secrets'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { ApiKeys, API_KEYS_FILE, whyNotAKey } from '../src/main/connections/secrets'
 
 let folder: string
 beforeEach(() => {
@@ -39,19 +34,3 @@ it.each([undefined, null, 'a previous day'])(
     expect(await keys.current('claude')).toEqual({ key, setAt: null })
   },
 )
-
-it('reports a sealed row as unreadable without opening or deleting it', async () => {
-  const forgetSealedApiKey = vi.fn()
-  const keys = await ApiKeys.open(folder, () => 1234, {
-    hasSealedApiKey: () => true,
-    forgetSealedApiKey,
-  })
-  await expect(keys.current('claude')).rejects.toThrow(ApiKeyUnreadableError)
-  expect(await keys.refreshStatus('claude')).toMatchObject({
-    set: true,
-    inUse: false,
-    setAt: null,
-    readState: 'unreadable',
-  })
-  expect(forgetSealedApiKey).not.toHaveBeenCalled()
-})

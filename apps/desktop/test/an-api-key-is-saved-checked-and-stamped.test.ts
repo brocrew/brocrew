@@ -179,33 +179,6 @@ it.skipIf(process.platform === 'win32')(
   },
 )
 
-it('a sealed row stays unreadable until a new key is saved or the row is removed', async () => {
-  const sealed = new Set(['claude', 'codex'])
-  const store = {
-    hasSealedApiKey: (provider: string) => sealed.has(provider),
-    forgetSealedApiKey: async (provider: string) => void sealed.delete(provider),
-  }
-  const keys = await ApiKeys.open(userData, () => 5, store)
-  for (const provider of ['claude', 'codex'] as const) {
-    expect(keys.status(provider)).toMatchObject(CANT_BE_USED)
-    await expect(keys.read(provider)).rejects.toThrow(ApiKeyUnreadableError)
-  }
-  expect(await keys.set('claude', KEY)).toBeNull()
-  expect(await keys.read('claude')).toBe(KEY)
-  expect(await keys.remove('codex')).toBe(true)
-  expect(await keys.read('codex')).toBeNull()
-  expect(keys.status('codex')).toMatchObject({ set: false, inUse: false })
-  expect(sealed.size).toBe(0)
-})
-
-it('a key saved again outranks a sealed row the save did not get to clear', async () => {
-  const store = { hasSealedApiKey: () => true, forgetSealedApiKey: async () => {} }
-  const keys = await ApiKeys.open(userData, () => 5, store)
-  expect(await keys.set('codex', KEY)).toBeNull()
-  expect(keys.status('codex')).toMatchObject({ set: true, inUse: true })
-  expect(await keys.read('codex')).toBe(KEY)
-})
-
 describe('the provider’s key check', () => {
   const answering = (status: number) =>
     vi.fn(async () => ({ status }) as Response) as unknown as typeof fetch &

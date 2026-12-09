@@ -3,7 +3,6 @@
   "database-internals-not-imported-as-types|apps/desktop/src/main/archive/import-from-home.ts|apps/desktop/src/main/database/ledger-generations.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/archive/import-from-home.ts|apps/desktop/src/main/database/library-adoption.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/connections/records.ts|apps/desktop/src/main/db/connection.ts",
-  "database-internals-not-imported-as-types|apps/desktop/src/main/connections/secrets.ts|apps/desktop/src/main/database/sealed-api-keys.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/conversation-files.ts|apps/desktop/src/main/db/conversation-tree.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/drafts-file.ts|apps/desktop/src/main/database/drafts.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/logging/log.ts|apps/desktop/src/main/database/committed-changes.ts",

@@ -128,8 +128,6 @@ type AgentIdentitiesMethods = Pick<
   | 'addHandAddedModel'
   | 'deleteHandAddedModel'
   | 'lastPicked'
-  | 'hasSealedApiKey'
-  | 'forgetSealedApiKey'
   | 'aPersonPicked'
   | 'conversationsPerIdentity'
   | 'removeAgentIdentity'
@@ -841,14 +839,6 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     },
     lastPicked(provider) {
       return modelListOf(provider).lastPicked
-    },
-    hasSealedApiKey(provider) {
-      return (
-        db.prepare('SELECT 1 FROM provider_api_key WHERE provider = ?').get(provider) !== undefined
-      )
-    },
-    forgetSealedApiKey(provider) {
-      db.prepare('DELETE FROM provider_api_key WHERE provider = ?').run(provider)
     },
     aPersonPicked(provider, pair, at) {
       writeTheList(provider, (held) => ({ ...held, lastPicked: pair }), at)

@@ -88,7 +88,6 @@ import {
   removedProviderConnection,
   resolveProviderConnection,
 } from './connections'
-import { asyncSealedApiKeys } from './database/sqlite/sealed-api-keys'
 import { listProcesses, memoryOf } from './runtime/process-listing'
 import { usageKeptIn } from './provider-usage-file'
 import { scheduleAttemptsIn } from './schedule-attempts-file'
@@ -236,9 +235,7 @@ export async function composeRuntimeHost(
       personsOwn: SUPPORTED_PROVIDERS.map((provider) => userProviderHomePath(provider)),
     }
   }
-  const apiKeys = await ApiKeys.open(userData, Date.now, asyncSealedApiKeys(store), () =>
-    keyConnectionIds(database),
-  )
+  const apiKeys = await ApiKeys.open(userData, Date.now, () => keyConnectionIds(database))
   wiring.assertStarting?.(database)
   const stopProviderServices = new AbortController()
   app.once('will-quit', () => stopProviderServices.abort())

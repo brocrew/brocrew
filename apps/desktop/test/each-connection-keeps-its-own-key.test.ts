@@ -85,7 +85,6 @@ describe('each connection keeps its own key', () => {
     const keys = await ApiKeys.open(
       userData,
       () => 1000,
-      undefined,
       () => ['claude:api-key', 'codex:api-key', FOUR],
     )
     expect(keys.status('codex', FOUR).readState).toBe('unreadable')

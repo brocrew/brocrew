@@ -116,13 +116,3 @@ it('a fresh result is returned even when a later refresh is still pending', asyn
   second.release('{"keys":{}}')
   expect(await later).toMatchObject({ set: false })
 })
-
-it('event metadata never rereads a legacy key row', async () => {
-  const hasSealedApiKey = vi.fn(() => true)
-  const forgetSealedApiKey = vi.fn()
-  const keys = await ApiKeys.open(folder, () => 5, { hasSealedApiKey, forgetSealedApiKey })
-  hasSealedApiKey.mockClear()
-  for (let count = 0; count < 100; count++)
-    expect(keys.status('codex')).toMatchObject({ readState: 'unreadable' })
-  expect(hasSealedApiKey).not.toHaveBeenCalled()
-})

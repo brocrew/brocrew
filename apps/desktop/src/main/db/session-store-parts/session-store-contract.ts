@@ -268,8 +268,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   addHandAddedModel(provider: Provider, model: string, at: number): readonly string[]
   deleteHandAddedModel(provider: Provider, model: string, at: number): readonly string[]
   lastPicked(provider: Provider): ModelAndEffort | null
-  hasSealedApiKey(provider: Provider): boolean
-  forgetSealedApiKey(provider: Provider): void
   aPersonPicked(provider: Provider, pair: ModelAndEffort, at: number): void
   conversationsPerIdentity(): readonly IdentityHistory[]
   removeAgentIdentity(profileSlug: string): boolean

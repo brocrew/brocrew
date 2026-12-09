@@ -126,10 +126,7 @@ export const providerModelSetting = sqliteTable('provider_model_setting', {
 
 export const providerApiKey = sqliteTable('provider_api_key', {
   provider: text('provider').primaryKey(),
-  /**
-   * Sealed by earlier versions; never read, only checked for and deleted. Keys live in
-   * api-keys.json.
-   */
+  /** Retained for existing databases. Current keys live in api-keys.json. */
   sealed: text('sealed').notNull(),
   updatedAt: integer('updated_at').notNull(),
 })

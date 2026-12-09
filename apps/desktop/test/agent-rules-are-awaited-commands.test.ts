@@ -1,21 +1,14 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { ApiKeys } from '../src/main/connections/secrets'
+import { describe, expect, it } from 'vitest'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { rulesWritesATurnLater } from './lib/rules-writes-a-turn-later'
 
 /**
- * Card 327 W5b: rules marked seen, and a sealed key's forget, are written by the time the door
- * answers. Every expectation reads the store the moment the caller answers. The second run makes
- * each command start a turn later, as it will once the writer runs on its own worker, so a caller
- * that does not await one answers before its write.
+ * Read the store as soon as the call answers. The second run delays the command by a turn
+ * so a caller that returns before the write fails the test.
  */
 const scratch = hostsOverAScratchDatabase('fictional-agent-rules-')
-const later = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
   it('rules marked seen, before the roster is told', async () => {
@@ -49,23 +42,4 @@ describe('an agent’s rules marked seen are written when the door answers', () 
 
 describe('…when the write starts a turn later', () => {
   theCases(rulesWritesATurnLater)
-})
-
-describe('a key an earlier version sealed', () => {
-  const folders: string[] = []
-  afterEach(() => folders.splice(0).forEach((one) => rmSync(one, { recursive: true, force: true })))
-
-  it('is forgotten by the time a save or a removal answers, even a turn later', async () => {
-    const folder = mkdtempSync(join(tmpdir(), 'fictional-sealed-keys-'))
-    folders.push(folder)
-    const sealed = new Set(['claude', 'codex'])
-    const keys = await ApiKeys.open(folder, () => 5, {
-      hasSealedApiKey: (provider) => sealed.has(provider),
-      forgetSealedApiKey: async (provider) => (await later(), void sealed.delete(provider)),
-    })
-    expect(await keys.set('claude', 'fictional-sealed-key-0000000000')).toBeNull()
-    expect(sealed.has('claude')).toBe(false)
-    expect(await keys.remove('codex')).toBe(true)
-    expect(sealed.has('codex')).toBe(false)
-  })
 })

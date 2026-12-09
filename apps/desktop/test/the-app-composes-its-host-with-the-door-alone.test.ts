@@ -87,6 +87,30 @@ it('the app hands its host a door over its own connections, and no launch on no 
 })
 
 for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: Settings treats a sealed-only key as missing and leaves the old row alone`, async () => {
+    const row = { provider, sealed: 'fictional-sealed-key', updated_at: 1 }
+    app.database
+      .prepare('INSERT INTO provider_api_key (provider, sealed, updated_at) VALUES (?, ?, ?)')
+      .run(row.provider, row.sealed, row.updated_at)
+    const { host, door } = await composedApp()
+    const missing = { set: false, inUse: false, setAt: null }
+    try {
+      const status = await host.apiKeyStatus(provider)
+      expect(status).toMatchObject(missing)
+      expect(status).not.toHaveProperty('unreadableReason')
+
+      const saved = await door.keys.set(provider, 'sk-fictional-built-in-key-0000')
+      expect(saved).not.toHaveProperty('refused')
+      expect(saved.status).toMatchObject({ set: true, inUse: true })
+      expect((await door.keys.forget(provider)).status).toMatchObject(missing)
+      expect(
+        app.database.prepare('SELECT * FROM provider_api_key WHERE provider = ?').get(provider),
+      ).toEqual(row)
+    } finally {
+      await host.closeAll()
+    }
+  })
+
   it(`${provider}: with a saved key and no sign-in, the app's door picks the key connection`, async () => {
     const { host, door } = await composedApp()
     expect(door.chosen(provider).id).toBe(`${provider}:sign-in`)

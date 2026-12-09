@@ -7,7 +7,6 @@ import {
   type Provider,
 } from '@brobot2/shared'
 import type { ApiKeyStatus } from '../../shared/runtime-ipc'
-import type { SealedApiKeys } from '../database/sealed-api-keys'
 import { writeAtomically } from '../recovery/files'
 import { ApiKeyUnreadableError, SAVED_KEY_UNREADABLE } from '../../shared/api-key-error'
 import type { SavedProviderKey } from '../../shared/saved-provider-key'
@@ -52,33 +51,23 @@ export class ApiKeys {
   private writes: Promise<unknown> = Promise.resolve()
   /** The last file read or written; `null` when it can't be read. */
   private seen: KeysFile | null = { keys: {} }
-  private readonly legacy = new Set<Provider>()
   private reading = 0
 
   private constructor(
     userData: string,
     private readonly clock: () => number = Date.now,
-    /** A key an earlier version sealed: it is never opened, and can't be used until saved again. */
-    private readonly sealed: SealedApiKeys = {
-      hasSealedApiKey: () => false,
-      forgetSealedApiKey: async () => {},
-    },
     /** Every connection that takes a key: whose key an unreadable file may have held. */
     private readonly keyConnections: () => readonly string[] = everyBuiltIn,
   ) {
     this.path = join(userData, API_KEYS_FILE)
-    for (const provider of SUPPORTED_PROVIDERS) {
-      if (sealed.hasSealedApiKey(provider)) this.legacy.add(provider)
-    }
   }
 
   static async open(
     userData: string,
     clock: () => number = Date.now,
-    sealed?: SealedApiKeys,
     keyConnections?: () => readonly string[],
   ): Promise<ApiKeys> {
-    const keys = new ApiKeys(userData, clock, sealed, keyConnections)
+    const keys = new ApiKeys(userData, clock, keyConnections)
     await keys.observe()
     return keys
   }
@@ -163,13 +152,12 @@ export class ApiKeys {
     } catch {
       return 'Couldn’t save the key. Try again.'
     }
-    await this.forgetSealed(provider, connectionId)
     return null
   }
 
   async remove(provider: Provider, connectionId = builtIn(provider)): Promise<boolean> {
     this.changed(connectionId)
-    let had = this.sealedBefore(provider, connectionId)
+    let had = false
     const name = recordName(connectionId)
     await this.change((file) => {
       const setAt = file.keys[name]?.setAt
@@ -180,30 +168,14 @@ export class ApiKeys {
       had = true
       return true
     })
-    await this.forgetSealed(provider, connectionId)
     return had
   }
 
-  /** A sealed key is the built-in key connection's. */
-  private sealedBefore(provider: Provider, connectionId: string): boolean {
-    return connectionId === builtIn(provider) && this.legacy.has(provider)
-  }
-
-  private async forgetSealed(provider: Provider, connectionId: string): Promise<void> {
-    if (connectionId !== builtIn(provider)) return
-    await this.sealed.forgetSealedApiKey(provider)
-    this.legacy.delete(provider)
-  }
-
-  /** Saved, but sealed by an earlier version or in a file that couldn't be read. */
+  /** Saved in a file that couldn't be read. */
   private cantBeUsed(provider: Provider, connectionId: string, file: KeysFile | null): boolean {
     // The program's own sign-in takes no key, so no key of its can be unreadable.
     if (connectionId === compatibilityConnectionId(provider, 'sign-in')) return false
-    return (
-      file === null ||
-      file.cantRead?.includes(recordName(connectionId)) === true ||
-      this.sealedBefore(provider, connectionId)
-    )
+    return file === null || file.cantRead?.includes(recordName(connectionId)) === true
   }
 
   private changed(connectionId: string): void {
