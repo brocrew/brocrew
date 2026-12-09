@@ -1,0 +1,22 @@
+diff --git a/templates/nsis/include/extractAppPackage.nsh b/templates/nsis/include/extractAppPackage.nsh
+--- a/templates/nsis/include/extractAppPackage.nsh
++++ b/templates/nsis/include/extractAppPackage.nsh
+@@ -90,6 +90,12 @@
+ !macroend
+ 
+ !macro extractUsing7za FILE
++  # BroCrew: where no app is left in the install folder (an update, once the old version's
++  # uninstaller has run), unpack straight into it, so the disk never holds a second copy.
++  ${if} ${isUpdated}
++  ${andIfNot} ${FileExists} "$appExe"
++    Nsis7z::Extract "${FILE}"
++  ${else}
+   Push $OUTDIR
+   CreateDirectory "$PLUGINSDIR\7z-out"
+   ClearErrors
+@@ -135,4 +141,5 @@
+     Goto LoopExtract7za
+ 
+   DoneExtract7za:
++  ${endIf}
+ !macroend

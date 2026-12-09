@@ -16,3 +16,7 @@ onlyBuiltDependencies:
   - better-sqlite3
   - electron
   - esbuild
+
+# The Windows installer unpacks an update straight into the emptied install folder.
+patchedDependencies:
+  app-builder-lib@26.15.3: patches/app-builder-lib@26.15.3.patch
