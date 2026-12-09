@@ -698,9 +698,12 @@ describe('exporting a session', () => {
         ['missing.json', '', 'there is no file at'],
         ['empty.brobot-session.json', '', 'that file is empty'],
         ['notes.txt', 'just some notes I was sent', 'not even JSON'],
-        // ⛔ Valid JSON, wrong document — the shape a person most plausibly picks by mistake.
+        [
+          'truncated.brobot-session.json',
+          '{"bundleVersion":2,"meta":',
+          'that is not a BroCrew session bundle — it is not even JSON',
+        ],
         ['other.json', JSON.stringify({ hello: 'world' }), 'not a BroCrew session bundle'],
-        // A bundle missing one required field. The refusal names WHERE, so it is actionable.
         [
           'half.brobot-session.json',
           JSON.stringify({ bundleVersion: 2, raw: { format: 'x', frames: [] }, ledger: [] }),
@@ -716,9 +719,6 @@ describe('exporting a session', () => {
         if (result.ok) continue
         expect(result.reason, name).toContain(expected)
       }
-
-      // ⛔ **Nothing was half-imported.** Five refusals, zero rows — the failure `194` M2 warns
-      // about is a file that is understood just well enough to leave a conversation behind.
       expect(away.store.recorded()).toEqual([])
     })
 

@@ -1,7 +1,8 @@
-import { openSync, readSync, closeSync, statSync } from 'node:fs'
+import { openSync, closeSync, statSync } from 'node:fs'
 import { z } from 'zod'
 import { providerSchema, sessionStatusSchema } from '@brobot2/shared'
 import { sessionRefSchema } from '@brobot2/runtime'
+import { readSizedUtf8Sync } from '@brobot2/runtime/sized-read'
 import { isPathSegment, PATH_SEGMENT_RULE, BUNDLE_SUFFIX } from '../../shared/runtime-ipc'
 import type { SessionBundle } from './export-session'
 
@@ -111,15 +112,7 @@ export function readBundleFile(path: string): BundleRead {
     // check cannot exceed the ceiling.
     const fd = openSync(path, 'r')
     try {
-      const buffer = Buffer.allocUnsafe(size)
-      let read = 0
-      while (read < size) {
-        const got = readSync(fd, buffer, read, size - read, read)
-        // A short read on a regular file means it shrank underneath us; stop rather than spin.
-        if (got === 0) break
-        read += got
-      }
-      text = buffer.subarray(0, read).toString('utf8')
+      text = readSizedUtf8Sync(fd, size)
     } finally {
       closeSync(fd)
     }
@@ -167,9 +160,9 @@ export function readBundleFile(path: string): BundleRead {
 function headerDisagreesWithLedger(bundle: SessionBundle): string | null {
   let last: string | null = null
   for (const entry of bundle.ledger) {
-    const event = entry.event as { type?: string; ref?: { sessionId?: unknown } }
+    const event = entry.event
     if (event.type !== 'session' && event.type !== 'conversation_reset') continue
-    if (typeof event.ref?.sessionId === 'string') last = event.ref.sessionId
+    last = event.ref.sessionId
   }
   // ⚠️ A bundle whose ledger names no conversation at all is not a disagreement — an adopted or
   // derived session has no `session` event of ours, and refusing those would refuse most of them.
