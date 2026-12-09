@@ -85,6 +85,11 @@ export function lastLineOf(text: string): string {
   return lines.at(-1) ?? 'no reason given'
 }
 
+/** One word for a POSIX shell, taken literally whatever it holds; plain words stay as they are. */
+export function shellQuoted(text: string): string {
+  return /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`
+}
+
 /** Where BroCrew keeps its files on a server, under the account's home. A socket's path must stay short. */
 export const SERVER_ROOT = '.brocrew'
 

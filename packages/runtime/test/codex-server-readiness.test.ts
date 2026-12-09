@@ -1,7 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { shellQuoted } from '@brobot2/shared/remote-server'
 import type { AuthState } from '../src/auth-state'
 import { CODEX_PROTOCOL_VERSION } from '../src/codex/protocol-version'
 import { codexServerReadiness, type CodexServerSeams } from '../src/codex/server-readiness'
@@ -132,10 +134,31 @@ it('is not signed in when Codex has no sign-in or its sign-in is stale', async (
   for (const state of ['absent', 'stale'] as const) {
     signIn = { state, reason: 'This profile has no Codex sign-in yet.' }
     const answer = await codexServerReadiness(seams())
-    expect(answer.state).toBe('not-signed-in')
-    expect(answer.reason).toBe('This profile has no Codex sign-in yet.')
+    expect(answer).toEqual({
+      state: 'not-signed-in',
+      reason: 'Not signed in on the server.',
+      // The pinned program (the ARM one here) in BroCrew's own sign-in folder, not plain `codex login`.
+      command: `CODEX_HOME=${shellQuoted(join(root, 'codex-home'))} ${shellQuoted(join(root, ARM_BINARY))} login --device-auth`,
+    })
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'names the folders as they are in the sign-in command, whatever their characters',
+  async () => {
+    const base = root
+    root = join(base, "O'Brien $team `x` \\")
+    withTheProgram()
+    signIn = { state: 'absent', reason: 'This profile has no Codex sign-in yet.' }
+    const answer = await codexServerReadiness(seams())
+    writeFileSync(join(root, ARM_BINARY), '#!/bin/sh\nprintf "%s|%s" "$CODEX_HOME" "$*"\n')
+    chmodSync(join(root, ARM_BINARY), 0o755)
+    const run = spawnSync('sh', ['-c', answer.command!], { encoding: 'utf8' })
+    expect(run.status).toBe(0)
+    expect(run.stdout).toBe(`${join(root, 'codex-home')}|login --device-auth`)
+    root = base
+  },
+)
 
 it('says so when Codex does not say whether it is signed in', async () => {
   withTheProgram()

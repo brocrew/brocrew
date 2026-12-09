@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -174,6 +174,25 @@ describe.skipIf(process.platform === 'win32')(
       const said: ServerState = { state: 'not-signed-in', reason: 'Codex is not signed in.' }
       say('readiness', JSON.stringify(said))
       expect(await checkServer(TARGET, program, options())).toEqual(said)
+    })
+
+    it('offers a sign-in the person pastes in Terminal: over ssh -t, whatever the server command holds', async () => {
+      say('linger', 'yes')
+      const command = `printf %s "it's $HOME"`
+      say(
+        'readiness',
+        JSON.stringify({ state: 'not-signed-in', reason: 'Not signed in on the server.', command }),
+      )
+      const answer = await checkServer({ ...TARGET, host: 'build$team' }, program, options())
+      expect(answer).toMatchObject({
+        state: 'not-signed-in',
+        reason: 'Not signed in on the server.',
+      })
+      // Pasted into a shell whose ssh gets the destination and the command exactly as written.
+      const ssh = 'ssh() { printf "%s|" "$2"; HOME=/far sh -c "$3"; }'
+      const pasted = spawnSync('sh', ['-c', `${ssh}; ${answer.command}`], { encoding: 'utf8' })
+      expect(pasted.status).toBe(0)
+      expect(pasted.stdout).toBe("build$team|it's /far")
     })
 
     it("gives ssh's own error and the command to try when the server cannot be reached", async () => {
