@@ -94,6 +94,12 @@ function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
       store: world.store,
       door,
       listProfiles: () => ['brobot'],
+      pluginAttachments: {
+        agent: () => ({
+          read: async () => ({ revision: '', servers: [] }),
+          close: async () => {},
+        }),
+      },
       readProviderConfig: () => {
         throw new Error('A server conversation must not read config from this Mac.')
       },
@@ -137,14 +143,6 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
     })
     expect(created).toHaveProperty('sessionId')
     const { sessionId } = created as { sessionId: string }
-    const launched = world.store.newestOfType?.(sessionId, 'launched')?.event
-    expect(launched).toMatchObject({
-      type: 'launched',
-      onServer: { connectionId: connection.id, serverSessionKey: expect.any(String) },
-    })
-    if (launched?.type !== 'launched' || !launched.onServer)
-      throw new Error('Missing server launch.')
-    const { serverSessionKey } = launched.onServer
     await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Keep working.' })
     await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).not.toBeNull())
     const handle = await start.mock.results[0]!.value
@@ -161,6 +159,14 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
       client.close()
       await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
     }
+    const launched = world.store.newestOfType?.(sessionId, 'launched')?.event
+    expect(launched).toMatchObject({
+      type: 'launched',
+      onServer: { connectionId: connection.id, serverSessionKey: expect.any(String) },
+    })
+    if (launched?.type !== 'launched' || !launched.onServer)
+      throw new Error('Missing server launch.')
+    const { serverSessionKey } = launched.onServer
     expect(world.store.theOpenTurn(sessionId)).not.toBeNull()
     expect(turns.running()).toBe(1)
     expect(start).toHaveBeenCalledOnce()
@@ -249,6 +255,14 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
       })
       expect(resume).toHaveBeenCalledOnce()
       expect(sent).not.toHaveBeenCalled()
+      const reopened = world.store.newestOfType?.(sessionId, 'launched')?.event
+      expect(reopened).toMatchObject({
+        type: 'launched',
+        onServer: { connectionId: connection.id, serverSessionKey: expect.any(String) },
+      })
+      expect(reopened?.type === 'launched' && reopened.onServer?.serverSessionKey).not.toBe(
+        serverSessionKey,
+      )
     }
     if (how === 'drop') {
       nextLink(true)
