@@ -108,7 +108,6 @@ async function measure() {
   }
 }
 async function open(next: StorageLocation) {
-  if (acting.value) return
   const mine = ++request
   location.value = { part: next.part, segments: [...next.segments] }
   directory.value = null
