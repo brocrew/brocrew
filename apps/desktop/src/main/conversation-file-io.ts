@@ -2,37 +2,21 @@ import { lstatSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { retrying } from './recovery/files'
-/**
- * The provider's own files for one conversation, found in its agent's provider home and nowhere
- * else, and removed only after each is checked again to be inside that home.
- *
- * Claude Code keeps, per session id: its transcript, a folder of the same name beside it (tool
- * results, its own sub-agents' transcripts, workflow runs), and folders named by the id under the
- * home (`file-history`, `tasks`, `session-env`) and a debug log. Codex keeps a rollout file the
- * thread index names, and a folder of the pictures it generated. Each is listed only when it is
- * there; a link where one is expected is never followed or listed.
- *
- * A person's own Claude Code or Codex folder is never reached here: the home is always the app's
- * provider home for the conversation's agent.
- */
 
-/** A provider's file or folder for a conversation. */
 export interface ProviderFile {
   readonly path: string
   readonly kind: 'file' | 'folder'
   readonly bytes: number
 }
 
-/** A memory note an agent's conversation created, by the provider's own stamp in the note. */
 export interface MemoryNote {
   readonly path: string
-  /** Its `name` front-matter, else the file's name. */
+  /** Its `name` front-matter, else the file name without `.md`. */
   readonly name: string
   readonly description: string | null
   readonly bytes: number
 }
 
-/** The fields of a note's front-matter this reads: its name, description and origin session. */
 export function frontMatterOf(text: string): {
   readonly name: string | null
   readonly description: string | null
@@ -139,7 +123,7 @@ export function entryAt(home: string, path: string): ProviderFile | null {
     : { path: lexical, kind: 'folder', bytes: bytesIn(lexical) }
 }
 
-/** The bytes of every file in `folder`, following no link. */
+/** Links are not followed. */
 function bytesIn(folder: string): number {
   let total = 0
   let names: string[]
@@ -155,7 +139,7 @@ function bytesIn(folder: string): number {
       if (stats.isFile()) total += stats.size
       else if (stats.isDirectory()) total += bytesIn(path)
     } catch {
-      // Gone since the folder was listed.
+      // Skip an entry that cannot be stat'ed, such as one removed since the listing.
     }
   }
   return total

@@ -9,19 +9,22 @@ import { savedDraftsFrom } from './saved-drafts'
 
 export interface DraftWriter {
   /**
-   * Keep the slots a save names, and remove the ones it clears. A slot it does not name is left as
-   * it is. A card's slot a save closes is retired. A book marked `last` answers the quit's request.
+   * Merges a save into the stored drafts: named slots are written and unnamed ones left
+   * alone. Cleared and closed slots are removed except once the quit has begun. Closed
+   * card slots are retired so no later save writes them. A `last` save from an expected
+   * frame settles that frame's quit request.
    */
   write(raw: unknown, frame?: string): Promise<void>
   /**
-   * Remove slots nothing may write again, a window's later save included: the cards of requests that
-   * are over, whose ids are never reused.
+   * Stops later saves, a window's included, from writing these slots, and removes
+   * them as a cleared save would. The restore hands it the card slots of requests that are over.
    */
   retire(slots: readonly string[]): Promise<void>
   expectQuitSaves(frames: readonly string[]): void
   forgetQuitSave(frame: string): void
   /**
-   * Resolve once every requested last book has arrived and its write has finished.
+   * Resolves once no expected frame is still owed (each answered or forgotten) and no
+   * write is in flight.
    */
   quitSaves(): Promise<'saved' | 'failed'>
 }
@@ -49,7 +52,8 @@ export function createDraftWriter(storage: DraftStorage): DraftWriter {
         return Promise.resolve()
       accepted += 1
       const packet = raw as SavedDrafts
-      // A window names every card it has closed; only a card's slot can be closed.
+      // Only card slots can be closed; a closed slot is retired so a later save cannot bring
+      // it back.
       const closing = (Array.isArray(packet.retired) ? packet.retired : []).filter(
         (slot) => typeof slot === 'string' && cardOfSlot(slot) !== null && !retired.has(slot),
       )
@@ -196,13 +200,10 @@ export async function requestLastDraftSaves(
 }
 
 /**
- * Keep the pictures a kept draft names from ageing out, before the start-up sweep reads their age:
- * the sweep deletes a pasted picture a week after it was last written, and a draft now outlives
- * its run. Only this app's own pictures are touched — a pasted picture's name inside the
- * pasted-images folder beside this userData — and with `lutimes`, so a link is never followed.
- * Synchronous, before the sweep starts; never fatal.
- *
- * @returns how many pictures were kept.
+ * Touches the mtime of pasted images a kept draft attaches, so the start-up sweep (which
+ * deletes pasted images whose mtime is older than PASTED_IMAGE_TTL_MS) keeps them. It
+ * touches only direct children of the real pasted-images root, using lutimes so a link's
+ * target is not changed. Call it before the sweep. @returns how many were touched.
  */
 export function keepDraftedPastes(
   storage: Pick<DraftStorage, 'read'>,
@@ -226,7 +227,7 @@ export function keepDraftedPastes(
         lutimesSync(handed.path, when, when)
         kept += 1
       } catch {
-        // Gone already — the restore will say so on its chip.
+        // Gone or not writable: skip it and keep the rest.
       }
     }
   }

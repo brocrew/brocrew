@@ -4,64 +4,33 @@ import type { LocalZone, RuleDay, ZoneChange, ZoneRule } from '../shared/local-t
 import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /**
- * # 🔴 D-031 · R1 — the Mac's time zone, read off the file its own clock reads
- *
- * ⚑ **One read, in `main`, and every other reader asks `shared/local-time.ts`**, which this hands
- * the zone to. The file is the zone file `/etc/localtime` links to — macOS's own data, from the same
- * release as the ICU the Claude CLI links (`/var/db/timezone/tz/<release>/`) — parsed for its
- * changes and for the rule that governs every instant after the last of them (RFC 8536). ⛔ Not
- * this runtime's own zone data, which can be older than the Mac's (`local-time.ts` says why).
- *
- * ⚑ **`TZ` is read only as a zone NAME** (`Europe/Paris`, `:Europe/Paris`, `EST5EDT`): the file of
- * that name under `/usr/share/zoneinfo`, and an empty name is UTC — the forms the system's clock and
- * macOS's own ICU, which the Claude CLI links, read alike. A `TZ` this app was launched with is
- * passed on to the provider's process. ⛔ **A POSIX rule that names no zone file, or a path, is
- * refused**: the two read it differently (that ICU keeps the Mac's zone for a rule, and says UTC
- * for a path).
- *
- * ⛔ **Read-only, and refused rather than guessed**: such a `TZ`, or a file this reader does not
- * know whole — not a zone file, version 1, leap seconds, a rule with a day form the Mac's files
- * never use — is not read, and times are then said in this runtime's own zone data, which `main`'s
- * log says once.
+ * The Mac's time zone, read in main from the zone file the system clock uses and handed to
+ * shared/local-time.ts. Not this runtime's own zone data, which can be older than the Mac's.
+ * TZ, when set, is read as a zone name under /usr/share/zoneinfo (a leading ':' dropped,
+ * empty means UTC); an absolute path or a name with a '..' segment is refused, and a name
+ * with no file fails to read.
+ * A file this parser does not accept throws.
  */
 
-/**
- * ⚑ The link the system's clock reads — a change of the Mac's zone, by hand or as it travels,
- * re-points it.
- */
+/** The link the system clock reads; changing the Mac's zone re-points it. */
 const THE_SYSTEMS_ZONE = '/etc/localtime'
 
-/** ⚑ How often the zone is read again. */
 const LOOK_AT_THE_ZONE_MS = 30_000
 
-/** ⚑ Where a zone NAME is a file — the system's own zone files. */
 const ZONE_FILES = '/usr/share/zoneinfo'
 
-/** ⚑ A TZif header: the magic, the version and six counts. */
+/** TZif header size: magic, version, 15 reserved bytes, six 32-bit counts. */
 const HEADER_BYTES = 44
 
-/** ⚑ UTC — what an empty `TZ`, or a bare `:`, names. */
+/** What an empty TZ, or a bare ':', names. */
 const UTC: LocalZone = { before: 0, changes: [], rule: { standard: 0, daylight: null } }
 
 /**
- * 🔴 **Read the Mac's zone now, and again whenever it may have moved** — the reader of the zone
- * held, for `readLocalTimeFrom`, and `moved` after each re-read that found another zone.
- *
- * ⚑ **The trigger is a look every {@link LOOK_AT_THE_ZONE_MS}**: the zone is read again, and a
- * zone that has not moved says nothing. That finds a change of the zone's link — a person's and the
- * Mac's own both re-point it — and an update of the zone data while this app runs (`TZ`, when set,
- * is the process's environment's, so only the data can move it).
- *
- * ⛔ **No file-event watcher, and the look is not ref'd.** A watcher that is open at exit makes
- * Node's cleanup wait on it, and on macOS 26 that wait was up to ten seconds, so Quit was forced
- * out after two. A look is a timer, which closes at no cost and holds nothing open. Reading a
- * zone file is a few kilobytes every half minute.
- *
- * ⚠️ **Not read: `null`, and times are said in this runtime's own zone data** — said once in the
- * log, never to an agent or on screen. ⚑ A re-read that fails keeps the zone held, and says so once
- * until one succeeds.
- *
- * ⛔ **Called after `ready`, from `start()`**, so a refused second launch reads and looks at nothing.
+ * Reads the zone now and every LOOK_AT_THE_ZONE_MS, calling `moved` when a read finds a
+ * different zone; returns a getter for the zone held.
+ * Uses an unref'd timer instead of a file watcher because an open watcher delays quit.
+ * A failed read warns once until a read succeeds; a failed first read leaves null, a failed
+ * later read keeps the zone held.
  */
 export function keepTheSystemZone(moved: (zone: LocalZone) => void): () => LocalZone | null {
   let held: LocalZone | null = null
@@ -106,17 +75,13 @@ export function readTheSystemZoneNow(): LocalZone | null {
   }
 }
 
-/**
- * ⚑ Two reads of one zone — a look finds the zone it already holds on every look but the one after
- * a move, and a new release of the data mostly leaves the Mac's zone as it was.
- */
 function sameZone(a: LocalZone, b: LocalZone): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
 /**
- * ⚑ The zone the system's clock reads — `TZ`'s NAME, else the link's. Throws why not: a name that
- * is no zone file under {@link ZONE_FILES}, and ⛔ a path — absolute, or one that climbs out of it.
+ * TZ's name (leading ':' dropped) under ZONE_FILES, else /etc/localtime; refuses an
+ * absolute TZ or one with a '..' segment.
  */
 function readTheSystemZone(): LocalZone {
   const tz = process.env.TZ
@@ -129,7 +94,6 @@ function readTheSystemZone(): LocalZone {
   return zoneOfFile(readFileSync(join(ZONE_FILES, name)))
 }
 
-/** ⚑ The six counts a TZif header carries. */
 interface Counts {
   readonly utc: number
   readonly std: number
@@ -139,7 +103,6 @@ interface Counts {
   readonly chars: number
 }
 
-/** ⚑ The TZif header at `at`. Throws when there is none. */
 function countsAt(bytes: Buffer, at: number): Counts {
   if (bytes.length < at + HEADER_BYTES || bytes.toString('latin1', at, at + 4) !== 'TZif') {
     throw new Error('not a zone file')
@@ -155,8 +118,9 @@ function countsAt(bytes: Buffer, at: number): Counts {
 }
 
 /**
- * ⚑ **A TZif file of version 2 or 3** (RFC 8536): its 64-bit block's changes, each with the offset
- * of the type it selects, type 0's offset before the first, and its footer's rule after the last.
+ * A TZif file of version 2 or 3 (RFC 8536): its 64-bit block's changes, each with the
+ * offset of the type it selects, type 0's offset before the first, and its footer's rule
+ * after the last (null for an empty footer). Leap seconds are refused.
  */
 function zoneOfFile(bytes: Buffer): LocalZone {
   const first = countsAt(bytes, 0)
@@ -199,10 +163,10 @@ function zoneOfFile(bytes: Buffer): LocalZone {
 }
 
 /**
- * ⚑ **A zone file's footer, a POSIX zone rule** — `std offset [dst [offset],start[/time],end[/time]]`, its names plain
- * (`CET`) or quoted (`<+00>`), with TZif's own widening of the times to ±167 hours. ⚠️ POSIX counts
- * an offset WEST of UTC; this answers east. ⛔ Only the `Mm.w.d` day form — the one the Mac's zone
- * files use — and a daylight time with no rule of its own is refused, not guessed.
+ * A zone file's footer, a POSIX rule `std offset [dst [offset],start[/time],end[/time]]`,
+ * names plain or quoted (`<+00>`), rule times up to +-167 hours (TZif's extension).
+ * POSIX offsets count west of UTC; this returns east. Only the `Mm.w.d` day form is read,
+ * and a daylight name with no rules is refused.
  */
 function ruleOf(text: string): ZoneRule {
   let at = 0

@@ -23,20 +23,22 @@ export interface FoundUpdate {
 
 export interface UpdatesDeps {
   readonly updateNow?: boolean
-  /** This BroBot's version. */
   readonly version: string
   /** Why this build never checks, or null when it does. */
   readonly notHere: 'a-development-build' | 'no-release-feed' | null
   readonly settings: { read(): UpdateSettings; write(settings: UpdateSettings): void }
-  /** Ask the release feed: the newer full release, or null when this is the newest. */
+  /** Ask the release feed for a newer release, or null when there is none. */
   check(): Promise<FoundUpdate | null>
   /** Download the update the feed offered. */
   download(found: FoundUpdate, onPercent: (percent: number) => void): Promise<void>
-  /** Quit and install the update, then start BroCrew again. */
+  /** Quit the app so the downloaded update installs. */
   install(): void
   /** The conversations of this app a restart would stop now — read with no `await`. */
   conversationsARestartWouldStop(): readonly WhatARestartWouldStopIn[]
-  /** How many other BroBot workspaces run on this computer, or null when that cannot be read. */
+  /**
+   * How many other BroCrew workspaces run on this computer, or null when the process list
+   * cannot be read.
+   */
   otherWorkspacesRunning(): Promise<number | null>
   now(): number
   /** Run `run` after `ms`; answers how to cancel it. */
@@ -45,13 +47,16 @@ export interface UpdatesDeps {
   log(line: string): void
 }
 
-/** The first check comes this long after launch, so it never slows a start. */
+/** Delay before the first automatic check after start, and after a settings change. */
 export const FIRST_CHECK_AFTER_MS = 30_000
 /** Then once a day. */
 export const CHECK_EVERY_MS = 24 * 60 * 60 * 1000
 /** How often a restart that waits looks again. */
 export const QUIET_LOOK_EVERY_MS = 10_000
-/** The longest reason a failure gives, so a server's whole answer never lands in the window. */
+/**
+ * Cap on a failure's first line, which goes to the log and, for a failed restart, into the
+ * message the window shows.
+ */
 const LONGEST_REASON = 200
 
 /** What the window may ask to change, read at the wire: anything else is refused. */
@@ -99,8 +104,8 @@ const UNREACHABLE = new Set([
 ])
 
 /**
- * What kind of failure an update error is, read from its type: electron-updater's code, Node's
- * code, or Chromium's network error, which carries no code and is named `net::ERR_*` instead.
+ * Classify an update error by electron-updater's code, Node's network code, or, when there
+ * is no string code, a Chromium `net::ERR_*` message.
  */
 function failureOf(error: unknown): 'no-release' | 'damaged' | 'unreachable' | 'other' {
   const { code, message } =
@@ -112,7 +117,7 @@ function failureOf(error: unknown): 'no-release' | 'damaged' | 'unreachable' | '
     code === 'ERR_UPDATER_NO_PUBLISHED_VERSIONS'
   )
     return 'no-release'
-  // The file that came is not the one released: its checksum, or on Windows its signature.
+  // The downloaded file failed its checksum or signature check.
   if (code === 'ERR_CHECKSUM_MISMATCH' || code === 'ERR_UPDATER_INVALID_SIGNATURE') return 'damaged'
   const network =
     typeof code === 'string'
@@ -186,7 +191,10 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   let cancelLook: (() => void) | null = null
   /** Each choice to restart, and each cancel, starts a new one: a look from an older one stops. */
   let restartChoice = 0
-  /** A choice to restart stands — from the click, before its first look has answered. */
+  /**
+   * Set by the restart choice, so cancelRestart works before the first look has set
+   * waiting-to-restart.
+   */
   let restartChosen = false
   /** The app is quitting: nothing more is armed, and nothing installs. */
   let stopped = false
@@ -263,7 +271,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
       return snapshot()
     }
     const offered = refreshed
-    // Told once per whole percent: a download's chunks are thousands, the window needs a hundred.
+    // Publish once per whole percent, not once per progress event.
     let told = -1
     const progress = (percent: number): void => {
       const now = Math.round(percent)
@@ -321,8 +329,8 @@ export function createUpdates(deps: UpdatesDeps): Updates {
           deps.log('updates: other BroCrew windows could not be counted; restarting anyway')
           otherWorkspaces = 0
         }
-        // Read again after that wait, and install in the same turn: a turn that started
-        // while the process list was read is seen here, and none can start after this read.
+        // Read the conversations again after the await and install in the same synchronous turn, so
+        // a conversation that started during the process-list read is caught.
         const stops = { conversations: deps.conversationsARestartWouldStop(), otherWorkspaces }
         if (!nothingWouldStop(stops)) {
           wait(stops)

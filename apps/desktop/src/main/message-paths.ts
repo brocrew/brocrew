@@ -10,18 +10,15 @@ import {
 import { afterTheHome } from '../shared/home-spelling'
 
 /**
- * Paths written in a message, for the window to draw as links: what each names, and what a press on
- * it may do. The renderer names a conversation and the text as written; the path is resolved here,
- * again on every press, and a press opens only a document on the allowlist. Anything else (a
- * folder, a program, a script, an app bundle) is only shown in the file manager. Nothing is run.
+ * Paths written in a message, drawn as links. The renderer sends the text as written; main
+ * resolves the path, again on each press, and decides whether a press opens it or only
+ * shows it.
  */
 
-/** Where a path is read from: the computer's home and platform, and its file system. */
 export interface MessagePathPlace {
   readonly home: string
   readonly platform: NodeJS.Platform
   readonly fs: {
-    /** Does not follow a link, like `fs.lstat`. */
     lstat(at: string): Promise<{ isFile(): boolean; isDirectory(): boolean; mode: number }>
     realpath(at: string): Promise<string>
   }
@@ -66,19 +63,14 @@ export const OPENS_IN_ITS_APP: ReadonlySet<string> = new Set([
   'key',
 ])
 
-/** A Windows path from a drive's root: `C:\…` or `C:/…`. */
 const WINDOWS_DRIVE_ROOT = /^[A-Za-z]:[\\/]/
-/** Execute permission, for its owner, group or anyone. */
 const ANY_EXECUTE_BIT = 0o111
 
 /**
- * The absolute path a message's text names, or `null` when it names none: an absolute path, `~/…`
- * from the home, or a path relative to the conversation's working folder (`null` reads none).
- *
- * On Windows, only a drive's root (`C:\…`). A share, a device or a `\\?\` path is no path here:
- * reading it to draw a message would reach out to the network, or to a pipe, before any press. A
- * path without its drive's root (`\x`, `C:x`) names no folder of the conversation's, and a colon
- * after the drive names a stream, not a file.
+ * The path the text names, or null: an absolute path, one written from the home (`~`), or
+ * one relative to the working folder. On Windows an absolute path must start at a drive
+ * root. Paths starting `\\` or `//` (shares, devices, `\\?\`) are refused so that drawing a
+ * message does not open a UNC share or a pipe, and a colon after the drive (a stream) is refused.
  */
 export function messagePathOf(
   text: string,
@@ -108,7 +100,6 @@ export function messagePathOf(
   return paths.resolve(workingFolder, said)
 }
 
-/** What is at a path now: file or folder, where its links lead, and whether a press opens it. */
 interface WhatIsThere {
   readonly kind: 'file' | 'folder'
   /** The path with every link followed: what a press would open. */
@@ -120,7 +111,6 @@ async function whatIsAt(absolute: string, place: MessagePathPlace): Promise<What
   let real: string
   let info: { isFile(): boolean; isDirectory(): boolean; mode: number }
   try {
-    // One lookup for both questions: where the links lead, then what is there, unfollowed.
     real = await place.fs.realpath(absolute)
     info = await place.fs.lstat(real)
   } catch {
@@ -128,16 +118,15 @@ async function whatIsAt(absolute: string, place: MessagePathPlace): Promise<What
   }
   const kind = info.isDirectory() ? 'folder' : info.isFile() ? 'file' : null
   if (kind === null) return null
-  // Judged by where its links lead: a link named like a document may point at a program. An app
-  // bundle is a folder on disk, so it is never opened. On macOS and Linux a file someone may run
-  // is only shown, whatever its name: the app that opens a file can be set on the file itself.
+  // Judge the link's target, not its name: a link named like a document may point at a
+  // program. A folder (an app bundle included) is never opened, and outside Windows neither
+  // is a file with any execute bit.
   const paths = place.platform === 'win32' ? path.win32 : path.posix
   const type = paths.extname(real).slice(1).toLowerCase()
   const runnable = place.platform !== 'win32' && (info.mode & ANY_EXECUTE_BIT) !== 0
   return { kind, real, opens: kind === 'file' && !runnable && OPENS_IN_ITS_APP.has(type) }
 }
 
-/** One answer per text, in order. `opens` is `false` everywhere a press may only show. */
 export async function resolveMessagePaths(
   texts: readonly string[],
   workingFolder: string | null,
@@ -162,10 +151,7 @@ export async function resolveMessagePaths(
   )
 }
 
-/**
- * A press on a path: resolved and checked again now, then opened if it is still a document on the
- * allowlist, else shown in the file manager.
- */
+/** A press resolves and judges the path again now rather than trusting what was drawn. */
 export async function openMessagePath(
   text: string,
   workingFolder: string | null,
@@ -186,7 +172,7 @@ export async function openMessagePath(
   return { ok: true, did: 'shown' }
 }
 
-/** A press on "show": the path as written, shown in the file manager, never opened. */
+/** Shows the resolved path, links unfollowed, in the file manager; never opens it. */
 export async function revealMessagePath(
   text: string,
   workingFolder: string | null,

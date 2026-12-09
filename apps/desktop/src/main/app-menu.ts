@@ -1,66 +1,19 @@
 import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron'
 
 /**
- * **The application menu, because Electron's default one ends every conversation** (203, from
- * 195 H2).
- *
- * ## What was there before this file
- *
- * Nothing. `Menu` was not imported anywhere in `src/main`, `setApplicationMenu` had no hits in the
- * repository, no accelerator was registered, and no `before-input-event` listener existed — so this
- * app shipped Electron's default darwin menu, untouched, for the whole of Slice 2. That menu has a
- * **View → Reload (⌘R)** and a **View → Force Reload (⇧⌘R)**.
- *
- * ⛔ **In this app a reload is not a refresh, it is an ending.** `webContents.reload()` commits a
- * navigation, `did-navigate` fires, and {@link installSessionRelease} calls
- * `closeSessionsForOwner` — every live conversation this window STARTED, closed, with no
- * confirmation and no undo. ⚠️ **It said *every live conversation in the window* until `523`**, and
- * `336` had already made that a universal this loop does not perform: one the window merely took
- * over is released back to nobody and keeps running. 🔴 The argument below is unchanged — half of
- * this loss is still permanent, and a keystroke is still no place for it. 094 measured exactly that row (*"`webContents.reload()` (⌘R, devtools, menu)"* — the one
- * gesture in its table that reaches `did-navigate`), and pinned it as the case the release exists
- * FOR. What nobody noticed is that a menu this app never authored puts it one keystroke away.
- *
- * ## Why the affordance is REMOVED rather than confirmed or disclosed
- *
- * ⚑ **Because the app already refuses the same gesture through the other door, silently.** A
- * renderer-initiated `location.reload()` raises `will-frame-navigate`, the navigation guard prevents
- * it, and nothing is destroyed — 074 made that call deliberately and argued it: *"our own document,
- * reached by a GESTURE — refused, and this is data loss if it is not."* ⛔ **A confirm dialog on ⌘R
- * would be a SECOND answer to that same question**, one door apart, and the friendlier of two
- * statements of one rule drifting is the defect shape this repository keeps paying for (076 §3,
- * 187 §1). One rule: **this window does not re-navigate to its own document.**
- *
- * ⚠️ **And a confirm asks a question with only one good answer.** A reload gives a user of this app
- * nothing — the renderer's state is not a page of fetched data, it is the host's sessions, arriving
- * over IPC — so "reload anyway?" is a prompt whose Yes is always the wrong button. 106/118's rule is
- * about controls that cannot act; this is its sibling — a control that can only harm.
- *
- * ⚠️ **What removal costs, said out loud:** every other View item comes with it unless it is
- * re-declared here, which is why this template restates the standard roles rather than deleting the
- * menu. `Menu.setApplicationMenu(null)` on darwin would take Copy, Paste, Quit and Minimise with it
- * — the accelerators on macOS are menu items, so an app with no menu is an app you cannot ⌘C in.
- *
- * ## The residual, named rather than implied
- *
- * ⛔ **DevTools has its own ⌘R and it is out of this menu's reach.** It drives the inspected page's
- * `webContents.reload()` from a different WebContents, so no template can remove it. The item is
- * therefore offered only when the app is NOT packaged: in a shipped build there is no menu route to
- * DevTools and so none to its reload; in a development build a developer has it, and a developer is
- * the person who knows what it costs. That is a narrowing, not a closure, and it is the honest
- * description of what this file can do.
+ * The app's own menu, replacing Electron's default, which has View > Reload and Force Reload.
+ * A reload commits a navigation, and did-navigate makes installSessionRelease end conversations.
+ * A menu is kept rather than removed because on macOS the edit, quit and window shortcuts
+ * are menu items.
+ * DevTools has its own reload that no template can remove, so the DevTools item is offered
+ * only when the caller asks (index.ts: unpackaged builds).
  */
 
 /**
- * Build the template. **Pure**, and in this file rather than in `index.ts`, for the reason 202
- * recorded about that file: it imports `electron` as a VALUE, so nothing in the gate can load it and
- * no mutation can reach it. `single-instance.ts` is the shape being followed — the policy is here
- * and testable; the two lines that hand it to Electron are there.
- *
- * @param appName the name a person reads — *BroBot* — in the first menu and its About, Hide and Quit
- *   items. ⛔ Never `app.getName()`: that is the technical name, which also places the data folder,
- *   and it stays as it is (W4.80).
- * @param devTools whether to offer the DevTools item — false in a packaged build (see above)
+ * Build the template with no Electron value import, so tests can load it; index.ts builds
+ * and sets the menu.
+ * appName is the name shown in the app menu and its About, Hide and Quit items.
+ * devTools: whether to offer the DevTools item (index.ts passes !app.isPackaged).
  */
 export function appMenuTemplate(options: {
   appName: string
@@ -69,9 +22,8 @@ export function appMenuTemplate(options: {
 }): MenuItemConstructorOptions[] {
   const { appName, devTools } = options
   return [
-    // The application menu. On darwin the FIRST submenu is this one whatever it is called, and
-    // `role: 'appMenu'` would rebuild the default — including nothing we object to — but naming it
-    // explicitly is what lets the test below read one template rather than trust a role expansion.
+    // On macOS the first submenu is the app menu whatever its label; it is spelled out rather
+    // than role 'appMenu' so tests can see its roles.
     {
       label: appName,
       submenu: [
@@ -83,8 +35,6 @@ export function appMenuTemplate(options: {
         { role: 'hideOthers' },
         { role: 'unhide' },
         { type: 'separator' },
-        // ⚠️ Quit is `app.quit()`, which is what `before-quit` hangs off — the bounded `closeAll`
-        // that 202 measured. It is the ONE menu item that ends conversations and is meant to.
         { role: 'quit', label: `Quit ${appName}` },
       ],
     },
@@ -101,8 +51,7 @@ export function appMenuTemplate(options: {
       ],
     },
     {
-      // ⛔ **View, minus Reload and Force Reload.** Everything here is a change of how the one
-      // document is displayed; nothing here replaces it.
+      // No Reload or Force Reload: a reload can end conversations.
       label: 'View',
       submenu: [
         ...(options.defaultLook ? [{ label: 'Default look', click: options.defaultLook }] : []),
@@ -121,7 +70,7 @@ export function appMenuTemplate(options: {
   ]
 }
 
-/** Every role in a template, flattened — the walk both the app and its test need. */
+/** Every role in a template, flattened, for tests. */
 export function rolesIn(template: readonly MenuItemConstructorOptions[]): string[] {
   return template.flatMap((item) => [
     ...(item.role === undefined ? [] : [item.role as string]),

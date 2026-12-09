@@ -8,15 +8,9 @@ export interface LineChunk {
   /** True once the file has been read to its end. */
   done: boolean
   /**
-   * **The last line came with no newline after it** (070, from 068 finding 3).
-   *
-   * Only ever true alongside {@link done} — a mid-file pull always cuts on a newline. It is the one
-   * fact that distinguishes *"this file ends here"* from *"this file has not finished being written"*,
-   * and the two are indistinguishable from the bytes alone: a JSONL writer appends the object and
-   * then the newline, so a reader that arrives between the two sees a truncated object that looks
-   * exactly like a final line.
-   *
-   * A derive leaves it unread (`deriveLedger`), so a ledger never records half a record.
+   * True when the last returned line had no newline after it (set only on the final pull).
+   * Such a line may be a record still being written: deriveLedger abandons the import as
+   * 'still-writing'.
    */
   partial: boolean
   /**
@@ -27,19 +21,13 @@ export interface LineChunk {
 }
 
 /**
- * Read AT MOST `maxLines` starting at a byte offset (046), so a caller can yield to the event loop
- * between pulls: over a 1.53 GB rollout a single synchronous read is a multi-minute freeze of the
- * process that paints the window.
- *
- * EVERY line is emitted, blank ones included, minus the empty piece a trailing newline leaves
- * behind: `"a\nb\n"` and `"a\nb"` both give `["a", "b"]`, and `"a\n\nb\n"` gives `["a", "", "b"]`.
- * That rule is what makes `frames.join('\n') + '\n'` give the file back byte for byte. The offset is
- * counted in BYTES of the file, never of the decoded text, so it is exact whatever the bytes are, and
- * a multi-byte character is only ever decoded whole, inside its own line.
+ * Read at most `maxLines` lines starting at byte offset `from`, so callers can yield to the
+ * event loop between pulls. Blank lines are kept, and a trailing newline adds no empty
+ * line: "a\nb\n" and "a\nb" both give ["a", "b"].
  */
 export function readLines(path: string, from: number, maxLines: number): LineChunk {
-  // A pull of nothing would return `{lines: [], done: false}` forever, and every caller here loops
-  // until `done`. Refused loudly rather than hanging.
+  // A budget of zero or less would return no lines with done: false, so a caller that loops
+  // until done would hang.
   if (maxLines <= 0) throw new Error(`readLines needs a positive line budget, got ${maxLines}`)
   const fd = openSync(path, 'r')
   try {
@@ -60,9 +48,8 @@ export function readLines(path: string, from: number, maxLines: number): LineChu
       // A copy, because `chunk` is reused by the next read.
       if (!end) pending = Buffer.concat([pending, chunk.subarray(0, read)])
 
-      // The bytes are split and counted as bytes, and only each finished line is decoded, so the
-      // offset is where the next line starts in the file whatever the bytes are: a damaged byte
-      // decodes to a three-byte replacement character, and its length is never the file's.
+      // Split and count raw bytes, and decode only finished lines, so the offset stays a byte
+      // position whatever multi-byte or invalid UTF-8 a line holds.
       let start = 0
       for (let at = pending.indexOf(0x0a, start); at !== -1; at = pending.indexOf(0x0a, start)) {
         lines.push(pending.toString('utf8', start, at))
@@ -76,8 +63,7 @@ export function readLines(path: string, from: number, maxLines: number): LineChu
       pending = pending.subarray(start)
 
       if (end) {
-        // A final line with no newline after it is still a line — and consumed one byte less. It is
-        // also the only line this function cannot vouch for, which is what `partial` says (070).
+        // A last line with no newline after it is still returned; `partial` flags it.
         if (pending.length > 0) {
           lines.push(pending.toString('utf8'))
           consumed += pending.length
@@ -91,15 +77,9 @@ export function readLines(path: string, from: number, maxLines: number): LineChu
 }
 
 /**
- * Bytes available on the volume holding `path` — for the recovery copy and the launch compaction.
- *
- * `bavail` and not `bfree`: the two differ by the blocks the filesystem reserves for root, and the
- * app runs as the user. On this machine that gap is real — `bfree` agreed with `df` at 175.3 GB
- * while `bavail` reported 169.2 GB — and a floor built on space we cannot actually have is not a
- * floor. The conservative number is the correct one here.
- *
- * `null`, not 0, when the volume cannot be interrogated. Only one of them is a claim about the disk: reporting 0 for a probe that
- * failed would put "0 bytes free" in a log that a person — or a monitor — would read as a full disk.
+ * Bytes the user can use on the volume holding `path`: bavail, not bfree, because bfree also
+ * counts blocks reserved for root. Returns null when statfs fails, so checkFreeSpace reports
+ * that it could not determine the space instead of reporting a full disk.
  */
 export function freeBytesOn(path: string): number | null {
   try {

@@ -46,18 +46,16 @@ import { DEFAULT_THEME_ID } from './themes/defaults'
 import { writeActiveTheme } from './themes/state'
 
 /**
- * 🔴 **W4.131 · A2 — workspaces, wired to Electron**: the list is kept up to date by every person's
- * launch, and the window lists, opens, makes, renames and removes through the channels below. Every
- * rule is `workspaces.ts`'s.
- *
- * ⛔ **Nothing here chooses this launch's folder**, and nothing here is waited on by the launch: it
- * runs once the app does, on the folder Electron already has (the pinned default, or its own
- * `--user-data-dir`).
+ * Registers the workspace IPC handlers on the folder Electron already uses. Called after the
+ * database opens and does not pick this launch's folder; returns openOn, which index.ts uses
+ * to reopen workspaces after an update.
  */
 export function startWorkspaces(options: {
-  /** Electron's `app`, handed in: only `index.ts` may hold it (it pins the data folder first). */
   readonly app: App
-  /** A hidden launch (every test and smoke): its own list, never added to, and hidden workspaces. */
+  /**
+   * A hidden launch (--brobot-hidden): it keeps its own list inside its data folder, does not
+   * add itself to it, and may act only on folders beside its own (outOfReach).
+   */
   readonly hidden: boolean
   /** The folder picker, on the window that asked (a hidden launch answers cancelled). */
   readonly pickFolder: (event: IpcMainInvokeEvent) => Promise<string | null>
@@ -72,17 +70,15 @@ export function startWorkspaces(options: {
     packaged: app.isPackaged,
   })
   const defaultFolder = defaultDataFolder(app.getPath('appData'))
-  /** The account's home: Electron's is the account's, whatever a test's environment says. */
   const home = app.getPath('home')
   /**
-   * Where new workspaces are offered: `~/BroBot workspaces/`. ⛔ **A hidden launch — a test — offers
-   * them beside its own data folder**, never in a person's home (measured on the live check, which
-   * made one there).
+   * Where new workspaces are suggested: `<home>/BroBot workspaces/`, or for a hidden launch the
+   * same folder name next to its data folder, so a test does not write into the person's home.
    */
   const newWorkspacesHome = options.hidden ? dirname(userData) : home
 
-  // 🔴 **A person's launch adds its own folder** — so one started from a script appears too. ⛔ A
-  // list that cannot be written is said in the log and changes nothing about this launch.
+  // A person's launch lists its own folder, so one started from a script appears too.
+  // A failed list write is logged and does not stop the launch.
   if (!options.hidden) {
     try {
       rememberWorkspace(listFile, userData, Date.now())
@@ -102,9 +98,7 @@ export function startWorkspaces(options: {
       .map((one) => one.path)
       .filter((folder) => buildRefusal(folder) === null)
   /**
-   * The list's own spelling of `folder`, when it lists it: the one its BroBot was started with.
-   * ⚑ By spelling — as asked, and as BroBot is started on it — so no listed folder is read: one on a
-   * share that is gone cannot hold the window up.
+   * The list's spelling of `folder` or of its real path (asStartedOn), compared by samePath.
    */
   const listedAs = (folder: string): string | null => {
     const started = asStartedOn(folder)
@@ -117,9 +111,8 @@ export function startWorkspaces(options: {
       : checkWorkspaceFolder(folder, { toMake, listed: listed(), platform: process.platform })
   }
   /**
-   * ⛔ **A hidden launch — a test — starts, makes, renames and deletes only folders beside its own**,
-   * and never the default one: a test's window can ask for any path, and none of a person's is a
-   * test's.
+   * A hidden launch may open, make, rename or delete only folders beside its own data
+   * folder, and never the default folder, whatever path its window sends.
    */
   const outOfReach = (folder: string, toMake = false): string | null =>
     buildRefusal(folder, toMake) ??
@@ -127,11 +120,10 @@ export function startWorkspaces(options: {
       ? `A hidden copy of BroCrew works only on the folders beside its own: ${folder}`
       : null)
   /**
-   * What a delete is checked against (`delete-workspace.ts`), read when it is asked. ⛔ **A hidden
-   * launch — a test — guards the home its own environment names** (`HOME`, Node's `homedir`) and no
-   * redirected provider folder, so no test reads the account's `~/.claude`, `~/.codex` or an agent's
-   * own provider folder, even to compare: it can delete only beside its own folder anyway. ⚑ A
-   * folder this window started a BroBot on moments ago counts as open: it has no gate yet.
+   * Built per request. A hidden launch passes Node's homedir() and an empty env, so
+   * delete-workspace's anchor checks use the test's environment, not the account's
+   * provider folders. A folder this window just started a BroBot on answers 'open' while
+   * it has no gate yet.
    */
   const deleting = (): DeleteContext => ({
     listed: listed(),
@@ -145,9 +137,8 @@ export function startWorkspaces(options: {
     outOfReach,
   })
   /**
-   * The folders this window started a BroBot on that has not answered at its gate yet: watched
-   * until it does, for half a minute at most — one starting has no gate, and one that started and
-   * quit is closed again.
+   * Folders this window started a BroBot on, kept until whoIsOn answers 'open' or
+   * 30 s pass, so a delete in between treats them as open.
    */
   const starting = new Set<string>()
   const STARTING_MS = 30_000
@@ -165,7 +156,10 @@ export function startWorkspaces(options: {
   }
   const startingHere = (folder: string): boolean =>
     [...starting].some((one) => samePath(one, folder) || samePath(one, asStartedOn(folder)))
-  /** The folder being deleted now, if one is: nothing else is started on it, renamed or deleted. */
+  /**
+   * The folder being deleted, if any: open and rename refuse it (beingDeleted) while the
+   * delete runs.
+   */
   let deletingNow: string | null = null
   const beingDeleted = (folder: string): string | null =>
     deletingNow !== null &&
@@ -174,11 +168,10 @@ export function startWorkspaces(options: {
       : null
 
   /**
-   * Start BroBot on `folder`, nobody's child so it outlives this one (`howToStart`), and put it first
-   * in this launch's list — so the chooser shows it at once, before it has started. ⚑ A folder a
-   * BroBot already runs on is brought forward by that BroBot: the new one finds it holding the
-   * folder, tells it, and leaves (`single-instance.ts`). ⚑ A development build passes its renderer's
-   * address on, or the new window would have no page.
+   * Start a detached BroBot on `folder` (it outlives this process) and list it at once.
+   * If one already holds that folder, Electron's single-instance lock makes the new one
+   * bring it forward and exit. A development build passes ELECTRON_RENDERER_URL through
+   * so the new window has a page.
    */
   const openOn = async (folder: string): Promise<string | null> => {
     const refusal = buildRefusal(folder)
@@ -276,8 +269,8 @@ export function startWorkspaces(options: {
       }
       try {
         await makeWorkspaceFolder(verdict.path, name)
-        // A new workspace starts in the new look. Kept before any first database is made, which
-        // would otherwise read as data from an earlier version.
+        // Written before createFirstWorkspaceDatabase: a folder with a database and no theme
+        // choice starts in the classic look (themeDefaultsFor).
         await writeActiveTheme(verdict.path, DEFAULT_THEME_ID).catch((error: unknown) => {
           console.warn(
             `BroCrew made ${verdict.path}, but could not keep its starting look: ${(error as Error).message}`,
@@ -373,7 +366,7 @@ export function startWorkspaces(options: {
     },
   )
 
-  /** ⛔ **The Trash, never `rm`**: the system's, so a person can put the folder back. */
+  /** Deleted folders go to the system Trash (shell.trashItem) so they can be restored. */
   ipcMain.handle(
     WORKSPACES_CHANNELS.delete,
     async (_event, path: unknown): Promise<WorkspaceDeleted> => {
@@ -400,8 +393,8 @@ export function startWorkspaces(options: {
 }
 
 /**
- * A path from the window: a non-empty string of a sane length, or null. A typed `~` is the home
- * folder, as for every other hand-typed folder (`expandHome`).
+ * A path from the window: a non-blank string of at most 4096 characters, with a
+ * leading ~ expanded (expandHome), or null.
  */
 function aPath(said: unknown): string | null {
   return typeof said === 'string' && said.trim() !== '' && said.length <= 4096
@@ -409,7 +402,6 @@ function aPath(said: unknown): string | null {
     : null
 }
 
-/** Whether `path` is a folder there now. */
 function isAFolder(path: string): boolean {
   try {
     return statSync(path).isDirectory()

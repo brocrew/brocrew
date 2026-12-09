@@ -3,23 +3,17 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 /**
- * 🔴 **W4.109 · B1 — how a computer's BroBot looks for updates**: whether it checks by itself. One
- * per computer, not per workspace: `<appData>/@brobot2/settings.json`, beside the default data
- * folder, never inside one.
- *
- * ⚑ **A hidden launch keeps its own** (`<userData>/update-settings.json`): every test, smoke and
- * probe is one, and none of them may change what a person chose for this computer. ⛔ It checks
- * only when asked, or when its own file says so, so no test reaches GitHub by running long.
+ * Update settings are per computer (`<appData>/@brobot2/settings.json`), not per workspace.
+ * A hidden launch uses its own file in its data folder, with automatic checks off by
+ * default, so it cannot change the person's choice.
  */
 export interface UpdateSettings {
   readonly checkAutomatically: boolean
 }
 
 export const UPDATE_DEFAULTS: UpdateSettings = { checkAutomatically: true }
-/** What a hidden launch starts with: checks off. */
 export const HIDDEN_UPDATE_DEFAULTS: UpdateSettings = { checkAutomatically: false }
 
-/** Where the settings live, and what they are until the file says otherwise. */
 export function updateSettingsOf(where: {
   readonly appData: string
   readonly userData: string
@@ -66,8 +60,8 @@ const asObject = (said: unknown): Record<string, unknown> =>
     : {}
 
 /**
- * 731 · whether the Dock, taskbar and badge say when something needs the person: on until the
- * person turns it off. The one home for the choice, so it holds with no window open.
+ * Whether the Dock, taskbar and badge show that something needs the person; on unless the
+ * file sets it off.
  */
 export function readAttentionPreference(file: string): boolean {
   const said = readSettingsObject(file).attention
@@ -92,14 +86,17 @@ function parseSettingsFile(file: string): unknown {
   }
 }
 
-/** What a reader makes of the file: anything it cannot read or parse is an empty object. */
+/**
+ * A file that cannot be read or parsed, or that is not a JSON object, reads as an empty
+ * object.
+ */
 export function readSettingsObject(file: string): Record<string, unknown> {
   return asObject(parseSettingsFile(file))
 }
 
 /**
- * The settings a save keeps. Only a file that is absent, or that is not JSON, starts empty. A file
- * that is there and cannot be read fails the save, so what it holds is never replaced unread.
+ * Any read failure other than a missing file throws, so a save does not replace a file it
+ * could not read. A file that is not JSON starts empty.
  */
 function settingsToKeep(file: string): Record<string, unknown> {
   const text = readSettingsText(file)
@@ -132,7 +129,10 @@ export function forgetUpdateWorkspaces(file: string): void {
   writeSettingsObject(file, settings)
 }
 
-/** Only the installed target version reopens the captured workspace set. */
+/**
+ * The set is returned only to the executable and version it was recorded for, and only if
+ * its folders are strings.
+ */
 export function updateWorkspacesToReopen(
   file: string,
   executable: string,
@@ -150,9 +150,9 @@ export function updateWorkspacesToReopen(
 }
 
 /**
- * Whether this launch is the new version an update started after the person quit every workspace:
- * it closes again once, by clearing that empty set. A set that cannot be cleared now is left for a
- * later launch, and this one opens as any launch does, so no launch is closed more than once.
+ * True when the recorded set is empty (the person quit every workspace before the update)
+ * and clearing it succeeded; the caller then exits. If clearing fails, this launch opens
+ * normally. The caller checks the version first.
  */
 export function closesAfterAnUpdateThatOpensNone(file: string): boolean {
   const reopen = readSettingsObject(file).updateReopen as UpdateReopen | undefined
@@ -166,7 +166,7 @@ export function closesAfterAnUpdateThatOpensNone(file: string): boolean {
   }
 }
 
-/** The primary workspace holds Electron's single-instance lock before consuming this set. */
+/** Only the launch on the set's first folder takes the set, and it tries to clear it. */
 export function takeUpdateWorkspaces(
   file: string,
   executable: string,
@@ -175,8 +175,7 @@ export function takeUpdateWorkspaces(
 ): readonly string[] {
   const reopen = updateWorkspacesToReopen(file, executable, version)
   if (reopen === null || reopen.folders[0] !== primary) return []
-  // Clearing the list is housekeeping: a file that cannot be read now is left as it is, and the
-  // launch still reopens what it found. The entry goes at the next launch that can read it.
+  // A failure to clear the list does not stop this launch reopening what it found.
   try {
     forgetUpdateWorkspaces(file)
   } catch (error) {

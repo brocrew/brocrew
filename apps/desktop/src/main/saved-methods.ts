@@ -20,21 +20,19 @@ export { listSavedMethodLibrary, readSavedMethodBody } from './saved-method-libr
 /** The most `index.md` may hold to be read at all; the index sent is bounded far lower. */
 const MOST_INDEX_FILE_BYTES = 64 * 1024
 
-/** The one form an index line may take; anything else in `index.md` is not sent. */
+/** The line form the help text tells agents to write; readSavedMethodLine parses the same form. */
 export const SAVED_METHOD_LINE_FORM =
   '- Title | When it applies | verified YYYY-MM-DD | file-name.md'
 
-/** One method the index names, as its line gave it. */
 export interface SavedMethod {
   readonly title: string
   readonly when: string
   readonly verified: string
-  /** Its file, in the profile's saved-methods folder. */
+  /** The full path: the folder joined with the file name on the line. */
   readonly path: string
   readonly modifiedAt: number
 }
 
-/** A profile's saved methods as one launch read them. */
 export type SavedMethodsReading =
   | { readonly kind: 'none'; readonly folder: string; readonly readAt: number }
   | {
@@ -47,7 +45,10 @@ export type SavedMethodsReading =
       readonly leftOut: number
       readonly leftOutReasons?: SavedMethodsLeftOut
       readonly leftOutEntries?: ReadonlyMap<string, readonly SavedMethodLeftOutReason[]>
-      /** The index as it is sent: its folder once, then one line per method. */
+      /**
+       * The index as sent: a heading naming the folder, then one line per kept method; empty
+       * when no method was kept.
+       */
       readonly index: string
     }
   | {
@@ -74,8 +75,8 @@ function entryAt(path: string): Stats | null {
 }
 
 /**
- * `index.md`'s bounded text. Opened without waiting so a pipe cannot hold the launch, and read
- * only when the opened descriptor holds a regular file.
+ * Opened with O_NONBLOCK so a FIFO swapped in after the stat cannot block the open;
+ * refused unless the descriptor is a regular file within MOST_INDEX_FILE_BYTES.
  */
 function indexText(path: string): string {
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0))
@@ -93,10 +94,10 @@ function indexText(path: string): string {
 }
 
 /**
- * The saved methods in `folder`, read for one launch. Only index lines in
- * {@link SAVED_METHOD_LINE_FORM} that name a method file of at most 16 KiB in the folder itself are
- * kept; the index sent is rebuilt from their fields, never `index.md`'s own text. An index over
- * 4 KiB means no index at all. A missing folder means there are none.
+ * Keeps list lines that parse and name an existing regular file within
+ * SAVED_METHODS_MOST_METHOD_BYTES. The index sent is rebuilt from the parsed fields, and
+ * the reading is refused when it exceeds SAVED_METHODS_MOST_INDEX_BYTES. A missing folder
+ * reads as none.
  */
 export function readSavedMethods(folder: string, now: number): SavedMethodsReading {
   try {
@@ -116,7 +117,7 @@ export function readSavedMethods(folder: string, now: number): SavedMethodsReadi
         index: '',
       }
     }
-    // A pipe or device would wait for a writer on open; only a plain file is read at all.
+    // Refuse a FIFO or device before opening it; indexText checks the opened descriptor again.
     if (!index.isFile()) throw new Refused({ kind: 'not-a-file', what: 'the-index' })
     const methods: SavedMethod[] = []
     let leftOut = 0
@@ -134,7 +135,7 @@ export function readSavedMethods(folder: string, now: number): SavedMethodsReadi
     }
     for (const raw of indexText(indexPath).split(/\r?\n/)) {
       const line = raw.trimEnd()
-      // Only list items are entries; headings and prose around them are not.
+      // Non-list lines are skipped without counting as left out.
       if (!/^\s*[-*] /.test(line)) continue
       const parsed = readSavedMethodLine(line)
       if ('reason' in parsed) {
@@ -171,7 +172,6 @@ export function readSavedMethods(folder: string, now: number): SavedMethodsReadi
   }
 }
 
-/** What a launch kept of its reading. */
 export function savedMethodsUseOf(reading: SavedMethodsReading): SavedMethodsUse {
   switch (reading.kind) {
     case 'none':
@@ -213,7 +213,6 @@ const howToSave = (folder: string): string =>
 const lineNaming = (method: SavedMethod, file: string): string =>
   `- ${method.title} — ${method.when} — verified ${method.verified} — ${file}`
 
-/** What a block of method lines is headed with: their folder, said once for all of them. */
 export const savedMethodsHeading = (folder: string): string => `Saved methods in ${folder}`
 
 export function savedMethodLine(method: SavedMethod): string {
@@ -221,8 +220,8 @@ export function savedMethodLine(method: SavedMethod): string {
 }
 
 /**
- * What a change to a method is told by: its line with the whole path, as lines were once sent, so a
- * conversation already given a method is not sent it again.
+ * Hashed with modifiedAt into a method's prompt revision in turn-words.ts; it keeps the
+ * full path so revisions already recorded still match and an unchanged method is not sent again.
  */
 export function savedMethodRevisionLine(method: SavedMethod): string {
   return lineNaming(method, method.path)

@@ -1,22 +1,8 @@
 /**
- * WHICH COMMIT IS THIS BUILD (331) — the RUNTIME half.
- *
- * ⚑ Reads what {@link ./build-stamp} baked into this bundle at build time. Three constants, three
- * `define`s, and no I/O: there is no file to find, no repository to be missing and nothing to
- * parse.
- *
- * ⛔ **This function may never throw, and that is a REQUIREMENT rather than a nicety.** Its answer
- * goes into the same `AppInfo` as the schema count, and the chip renders all of it behind one
- * `v-if` — so a build stamp that could fail would take the database schema number down with it.
- * `RuntimeScreen.vue`'s comment above that span is about exactly this failure shape (039): the app
- * has already been shipped once with a read that blanked its neighbour. Every path below returns a
- * string.
- *
- * ⚠️ **`typeof` is what makes the fallbacks reachable.** In a real build Vite has replaced these
- * identifiers with literals before this file is JavaScript. In vitest nothing replaces them, so
- * they are ordinary undeclared globals — which `typeof` may read and a bare reference may not.
- * That is also how the tests drive both paths: setting `globalThis.__BUILD_ID__` is
- * indistinguishable, here, from Vite having stamped one.
+ * Reads the build facts that electron.vite.config.ts defines at build time, with no I/O. It
+ * must not throw: its result goes into AppInfo, so a failure would lose that whole answer.
+ * Under vitest nothing replaces these names, so they are read with `typeof`, which does not
+ * throw for an undeclared global the way a bare reference does.
  */
 import { BUILD_IS_UNRECORDED } from '@brobot2/shared'
 import type { BuildBranch, BuildStamp } from './build-stamp'
@@ -26,10 +12,8 @@ declare const __BUILD_COMMIT__: string | undefined
 declare const __BUILD_DIRTY__: boolean | undefined
 
 /**
- * ⚠️ **The word a build with no stamp shows.** Not `''` and not `v0.0.0`: an empty chip reads as a
- * rendering bug and a fixed number reads as an answer. `unknown` is the only one of the three that
- * is true, and it is what an unstamped bundle — a `vite build` run outside a checkout, a future
- * entry point that forgets the `define` — will say on screen instead of pretending.
+ * Shown when no build id was stamped: 'unknown', rather than an empty chip or a made-up
+ * version.
  */
 const NO_STAMP = BUILD_IS_UNRECORDED
 
@@ -37,17 +21,16 @@ export function buildIdentity(): BuildStamp {
   const id = typeof __BUILD_ID__ === 'string' && __BUILD_ID__.length > 0 ? __BUILD_ID__ : NO_STAMP
   return {
     id,
-    // ⛔ Tied to `id`, not read independently. A commit without the short sha that names it would
-    // let the chip and its tooltip disagree about the same build.
+    // Empty unless an id was stamped, so the chip (id) and its tooltip (commit) in AppTitleBar
+    // describe the same build.
     commit: id === NO_STAMP || typeof __BUILD_COMMIT__ !== 'string' ? '' : __BUILD_COMMIT__,
     dirty: typeof __BUILD_DIRTY__ === 'boolean' ? __BUILD_DIRTY__ : false,
   }
 }
 
 /**
- * The version a person reads in About, the updates menu and the title bar. A release says the
- * number it was packaged with. A source build's `package.json` holds a placeholder (`0.0.0`), so
- * it says `dev` and the commit it was built from instead, or only `dev` when no commit describes it.
+ * A packaged app shows its app version. An unpackaged build shows 'dev' plus its stamped
+ * short commit id ('-dirty' added for a dirty tree), or just 'dev' when no commit was stamped.
  */
 export function shownVersion(
   appVersion: string,
@@ -81,9 +64,8 @@ function isBuildBranch(value: unknown): value is BuildBranch {
 }
 
 /**
- * ⚑ **F077 · the branches a combined build holds and leaves out**, as `build-stamp.ts`'s
- * `readBuildBranches` baked them in — `null` for a build that is not a combination, or that recorded
- * nothing. No I/O, never throws.
+ * The branches a combined build holds and leaves out, as stamped at build time, or null when
+ * none were stamped or the stamp is malformed.
  */
 export function buildBranches(): readonly BuildBranch[] | null {
   const said = typeof __BUILD_BRANCHES__ === 'undefined' ? null : __BUILD_BRANCHES__

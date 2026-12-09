@@ -5,18 +5,12 @@ import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
 /**
- * Keep the default data folder at <appData>/@brobot2/desktop while the bundle and installers are
- * named BroCrew. Electron otherwise derives userData from the app's product or package name, so
- * a display-name change could make existing conversations, keys and settings appear to vanish.
- *
- * The package name remains @brobot2/desktop. Its macOS Keychain entry is still
- * "@brobot2/desktop Safe Storage"; changing the product's displayed name must not rename it.
- * Packaged Finder launches can reopen their last workspace. Explicit folders are kept only when
- * the workspace routing policy permits this build to open them.
+ * Default data folder under appData. It is pinned because Electron's default userData follows
+ * the app's name, so renaming the app would otherwise move existing conversations, keys and
+ * settings out of reach.
  */
 export const DATA_FOLDER = ['@brobot2', 'desktop'] as const
 
-/** The app's data folder when no `--user-data-dir` names another. */
 export function defaultDataFolder(appData: string): string {
   return join(appData, ...DATA_FOLDER)
 }
@@ -36,7 +30,10 @@ export function workspaceStartup(app: PinnableApp): ExistingWorkspace | undefine
   return existingWorkspaces.get(app)
 }
 
-/** Select and fence the workspace before Chromium's lock or any database access. */
+/**
+ * Choose the userData folder and refuse one the workspace routing policy forbids. Call it
+ * before the single-instance lock or any database access, since both use userData.
+ */
 export function pinTheDataFolder(app: PinnableApp, reopen?: string): void {
   existingWorkspaces.delete(app)
   const explicit = app.commandLine.hasSwitch('user-data-dir')
@@ -85,16 +82,14 @@ export function pinTheDataFolder(app: PinnableApp, reopen?: string): void {
 }
 
 /**
- * 🔴 **The app's id, which the OS knows it by** — `appId` in `electron-builder.yml`, the bundle id on
- * macOS and the id the installer's shortcuts carry on Windows (W4.90).
+ * Must match `appId` in electron-builder.yml: it is the macOS bundle id and the id the
+ * Windows installer's shortcuts carry.
  */
 export const APP_ID = 'com.brobot2.desktop'
 
 /**
- * ⚑ **On Windows, the running app is the app its shortcuts start**: the taskbar groups a window
- * with the Start menu and desktop shortcuts by this id, and a pin made from the window survives a
- * new name for the executable. ⚠️ Electron's own default is not the id the shortcuts carry, and it
- * follows the executable's name, which the rename to BroBot changed. No data is keyed by it.
+ * On Windows, use the id the installer's shortcuts carry, so the taskbar groups the running
+ * window with those shortcuts and their pins. No data is keyed by it.
  */
 export function nameTheAppToWindows(
   app: {
@@ -106,15 +101,15 @@ export function nameTheAppToWindows(
 }
 
 /**
- * 🔴 **W4.105 · A0 — the file a workspace keeps its own name in**: `<folder>/workspace.json`,
- * `{"name": "Research"}`. ⚑ In the folder, so the name travels with it when it moves.
+ * The workspace's name file inside its folder ({"name": "Research"}), so the name moves with
+ * the folder.
  */
 export const WORKSPACE_FILE = 'workspace.json'
 
 /** What the default folder is called when it names nothing itself. */
 export const DEFAULT_WORKSPACE_NAME = 'Default'
 
-/** How long a workspace's name may be, in code points — a footer's line, not a paragraph. */
+/** Longest workspace name, in code points. */
 export const WORKSPACE_NAME_MAX = 64
 
 /** A name as it may be shown: trimmed, no control or format characters, at most 64 code points. */
@@ -132,23 +127,20 @@ function namedIn(folder: string): string | null {
     const shown = shownName(name)
     return shown === '' ? null : shown
   } catch {
-    // ⚑ No file, an unreadable one, or not JSON: the folder names nothing, and that is no fault.
+    // Missing, unreadable or malformed: the folder names nothing.
     return null
   }
 }
 
 /**
- * 🔴 **W4.105 · A0 — the workspace a window runs on** (`AppInfo.workspace`): the folder, what to
- * call it, and whether it is the default one {@link pinTheDataFolder} pins.
- *
- * ⚑ The name: the folder's own `workspace.json`, else `Default` for the default folder, else the
- * folder's last segment — and never a person's name.
+ * The workspace a window runs on (AppInfo.workspace). Its name comes from the folder's
+ * workspace.json, else 'Default' for the default folder, else the folder's last segment.
  */
 export function workspaceOf(
   userData: string,
   isDefault: boolean,
 ): { readonly name: string; readonly path: string; readonly isDefault: boolean } {
-  // ⚠️ A folder whose last segment names nothing (a root) is called by its path, never `Default`.
+  // A non-default folder whose last segment shows as empty (a root) is named by its full path.
   const segment = shownName(basename(resolve(userData)))
   const fallback = isDefault ? DEFAULT_WORKSPACE_NAME : segment === '' ? userData : segment
   return { name: namedIn(userData) ?? fallback, path: userData, isDefault }

@@ -10,12 +10,6 @@ import {
 } from 'node:fs'
 import { isAbsolute } from 'node:path'
 
-/**
- * Shared bounded text reads for document viewers. Callers resolve the source path and choose the
- * byte limit; this reader handles file kind, content decoding and reported truncation without
- * requiring a particular filename or extension.
- */
-
 /** What a successful read yields. `bytes` is the file's real size, so a cut can say what it left. */
 export interface TextFile {
   text: string
@@ -24,26 +18,20 @@ export interface TextFile {
   bytes: number
 }
 
-/**
- * Distinguish a missing file, one that cannot be shown as text, and one that could not be read so
- * the viewer can explain the actual result.
- */
 export type ReadRefusal = 'gone' | 'not-readable' | 'unreadable'
 
 /**
- * Resolve separately so callers can use the target path for a title or a sibling sidecar.
- * The tagged result keeps failure words distinct from filenames; `string | ReadRefusal` would
- * collapse to `string`.
+ * Resolved separately so callers can use the real path, for example to find a sidecar
+ * beside it. Tagged so that a failure word cannot pass for a path: `string | ReadRefusal`
+ * collapses to `string`.
  */
 export type RealPath = { ok: true; path: string } | { ok: false; reason: ReadRefusal }
 
 export function realPathOf(path: string): RealPath {
-  // Reject embedded NULs rather than changing the requested filename.
+  // realpath throws on a NUL, which would read as 'gone'.
   if (path.includes('\0')) return { ok: false, reason: 'not-readable' }
   if (!isAbsolute(path)) return { ok: false, reason: 'not-readable' }
   try {
-    // Consumers check this result and read from it, so retain filesystem identity rather than the
-    // caller's case/Unicode alias.
     return { ok: true, path: realpathSync.native(path) }
   } catch {
     return { ok: false, reason: 'gone' }
@@ -51,9 +39,9 @@ export function realPathOf(path: string): RealPath {
 }
 
 /**
- * Classify a failed open by the filesystem entry, since platform error codes for sockets differ.
- * `ELOOP` means the path cannot be followed; `lstat` distinguishes a directory entry. An existing
- * regular file is unreadable, another file kind is not readable as text, and a missing entry is gone.
+ * Classify by what is at the path, since platforms report a socket with different error codes.
+ * Apart from a link loop (ELOOP): a regular file is 'unreadable', any other kind
+ * 'not-readable', and a path that cannot be stat'ed 'gone'.
  */
 function whyItDidNotOpen(realPath: string, error: unknown): ReadRefusal {
   try {
@@ -66,13 +54,9 @@ function whyItDidNotOpen(realPath: string, error: unknown): ReadRefusal {
 }
 
 /**
- * Read at most `max` bytes of the caller-resolved path.
- *
- * `O_NONBLOCK` keeps a fifo with no writer from hanging before the file-kind check.
- * Checking and reading the same descriptor keeps a rename from changing the file being read.
- *
- * A NUL in the sampled head makes the content not readable here, including common UTF-16 text.
- * Content without a NUL in that head is decoded as UTF-8, even if it is not actually text.
+ * O_NONBLOCK keeps a fifo with no writer from hanging the open before the file-kind check.
+ * Checking and reading one descriptor keeps a rename from swapping the file. A NUL anywhere
+ * in the bytes read makes it 'not-readable'; otherwise it is decoded as UTF-8.
  */
 export function readTextFile(realPath: string, max: number): TextFile | ReadRefusal {
   let fd: number
@@ -83,7 +67,6 @@ export function readTextFile(realPath: string, max: number): TextFile | ReadRefu
   }
   try {
     const stat = fstatSync(fd)
-    // Neither a fifo nor a device nor a directory is a document.
     if (!stat.isFile()) return 'not-readable'
     const bytes = stat.size
     const take = Math.min(bytes, max)
@@ -101,7 +84,6 @@ export function readTextFile(realPath: string, max: number): TextFile | ReadRefu
   } catch {
     return 'unreadable'
   } finally {
-    // A leaked descriptor in the main process is a leak for the life of the app.
     closeSync(fd)
   }
 }

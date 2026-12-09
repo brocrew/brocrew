@@ -1,30 +1,24 @@
 import { performance, PerformanceObserver } from 'node:perf_hooks'
 
 /**
- * Records when the main thread stops answering, and what it was doing.
- *
- * On macOS the window's events are handled on the main process's JavaScript thread, so any
- * synchronous work there longer than a second or two shows as the spinning wheel. A timer checks
- * every {@link STALL_TICK_MS} how late it fired; a lateness of {@link STALL_FLOOR_MS} or more is
- * logged. The timer only fires after the work that blocked it ended, so the work itself is timed as
- * it runs ({@link MainThreadWork}) and the line names what ran since the previous tick.
- *
- * A late tick that used the CPU is a stall. One that used little CPU is a wait — a child process,
- * a file or a lock the thread sat on — unless the computer slept or the window was out of sight
- * for most of it, when the system may have paused the timer (App Nap) and nobody saw a wheel
- * ({@link WhatTheAppWasDoing}). Those are only counted. Ticks each late by less than the floor, back to back, are one run, logged
- * when they add up to the floor: blocks of work just under it, one after another, freeze the window
- * as one long one does. Nothing is written while the thread keeps up, so a separate health line
- * ({@link startWatchHealth}) says the watch is still running.
+ * Logs when the main thread falls behind and what timed work ran meanwhile.
+ * A 100 ms interval measures how late each tick fired. The timer can only fire after the
+ * blocking work ends, so work is timed as it runs (MainThreadWork).
+ * A tick late by STALL_FLOOR_MS or more is reported, and so is a run of back-to-back ticks
+ * each late by at least RUN_STEP_MS whose lateness adds up to the floor.
+ * A report that used CPU for at least half its lateness is a stall. Otherwise it is a wait,
+ * unless the computer slept or the window was out of sight for most of it (the system may
+ * have paused the timer), in which case it is only counted.
+ * A separate health line (startWatchHealth) shows the watch is still running when nothing
+ * is logged.
  */
 
-/** How often the watch checks how late it is. */
 const STALL_TICK_MS = 100
 
-/** The lateness that counts as a stall. */
+/** Lateness at or above which a tick is reported. */
 const STALL_FLOOR_MS = 500
 
-/** How many kinds of work a stall's line names, longest first. */
+/** How many kinds of timed work a line names, longest total first. */
 const NAMED_AT_MOST = 6
 
 /** How far back collections are kept, for the line of a long stall or run. */
@@ -33,7 +27,6 @@ const GC_HORIZON_MS = 30_000
 /** A tick late by this much or more, under the floor, joins a run of late ticks. */
 const RUN_STEP_MS = 100
 
-/** How often the health line is written. */
 const HEALTH_EVERY_MS = 10 * 60_000
 
 /** Write a line; a log that throws loses the line, never the watch. */
@@ -42,7 +35,7 @@ function sayingTo(log: (line: string) => void): (line: string) => void {
     try {
       log(line)
     } catch {
-      // The next line is tried as this one was.
+      // The line is lost; the watch keeps running.
     }
   }
 }
@@ -53,7 +46,7 @@ interface Tally {
   longest: number
 }
 
-/** What the main thread did since the last tick, totalled by name. */
+/** Synchronous main-thread work, totalled by name until the watch takes or clears it. */
 export class MainThreadWork {
   private tallies = new Map<string, Tally>()
   private readonly now: () => number
@@ -72,7 +65,10 @@ export class MainThreadWork {
     }
   }
 
-  /** Finish a synchronous span before yielding to a promise or timer. */
+  /**
+   * Start timing `what`. The returned function records the span once, so a caller can end it
+   * before yielding to a promise or timer.
+   */
   start(what: string): () => void {
     const started = this.now()
     let finished = false
@@ -93,12 +89,11 @@ export class MainThreadWork {
     }
   }
 
-  /** Forget what was recorded. */
   clear(): void {
     if (this.tallies.size > 0) this.tallies = new Map()
   }
 
-  /** Everything recorded since the last call, longest total first; starts afresh. */
+  /** Everything recorded, longest total first, then starts afresh. */
   take(): { what: string; count: number; ms: number; longest: number }[] {
     const taken = [...this.tallies].map(([what, tally]) => ({ what, ...tally }))
     this.tallies = new Map()
@@ -106,7 +101,6 @@ export class MainThreadWork {
   }
 }
 
-/** A stall's line: how long, and the longest work since the previous tick. */
 export function aStallSays(
   blockedMs: number,
   during: readonly { what: string; count: number; ms: number; longest: number }[],
@@ -115,7 +109,6 @@ export function aStallSays(
   return `main thread blocked for up to ${Math.round(blockedMs)} ms; frozen; ${whatRanInIt(blockedMs, during, gcMs)}`
 }
 
-/** A wait's line: how long, how little CPU, and the work since the previous tick. */
 export function aWaitSays(
   waitedMs: number,
   cpuMs: number,
@@ -128,7 +121,6 @@ export function aWaitSays(
   )
 }
 
-/** A run's line: late ticks back to back, how late in all, and the work since the run began. */
 export function aRunSays(
   spanMs: number,
   ticks: number,
@@ -170,17 +162,20 @@ function whatRanInIt(
   )
 }
 
-/** Why a late timer is no wait a person saw, or `null` when it is one. */
+/** Why a late tick was not a wait anyone saw. */
 export type QuietBecause = 'asleep' | 'out-of-sight'
 
 /**
- * Whether the computer slept and whether the window was in sight — shown, in front and not covered —
- * as the system says it: a timer late while either held may have been paused by the system (sleep,
- * App Nap, which never applies to the app in front), and nobody was looking at the window. Fed by
- * main from the power monitor, the window's own events and the page's visibility.
+ * Tracks the latest sleep and the latest time out of sight, so a late timer then can be told
+ * apart from a wait someone saw (the system may pause timers then).
+ * main feeds it from powerMonitor suspend/resume and from window state: in sight means
+ * visible, not minimised, focused, the page visible and the screen unlocked.
  */
 export class WhatTheAppWasDoing {
-  /** The latest sleep and the latest time out of sight, each with its end, or `null` while it lasts. */
+  /**
+   * The latest sleep and time out of sight; `to` is null while it lasts, and the field is
+   * null when there has been none.
+   */
   private slept: { from: number; to: number | null } | null = null
   private hidden: { from: number; to: number | null } | null
   private readonly now: () => number
@@ -235,19 +230,17 @@ export interface WatchCounts {
   readonly lastTickAt: number | null
 }
 
-/** A running watch: stop it, or take what it counted since the last take. */
 export interface StallWatch {
   stop(): void
   takeCounts(): WatchCounts
 }
 
 /**
- * Start the watch.
- *
- * A late tick that used the CPU for at least half its lateness is a stall. One that used less is a
- * wait, unless {@link WhatTheAppWasDoing} says the computer slept or the window was out of sight
- * for most of it. The line is written on the next turn of the event loop, once the runtime has
- * delivered its garbage-collection entries, which the line counts when they started inside it.
+ * Start the watch. A report whose CPU time is at least half its lateness is a stall;
+ * otherwise it is a wait unless lifecycle says the computer slept or the window was out of
+ * sight for most of it.
+ * The line is written a turn later (setImmediate by default) so garbage collections that
+ * started inside the span can be counted.
  */
 export function startStallWatch(options: {
   readonly work: MainThreadWork
@@ -289,8 +282,8 @@ export function startStallWatch(options: {
     longestLateMs: 0,
     lastTickAt: null as number | null,
   }
-  // Ticks each late by less than the floor, back to back: one block of work after another, which
-  // the person sees as one freeze.
+  // Back-to-back ticks each late by at least RUN_STEP_MS but under the floor: one block of
+  // work after another, which looks like a single freeze.
   let run: { from: number; cpuFrom: number; lateMs: number; ticks: number } | null = null
   const report = (span: {
     from: number
@@ -357,7 +350,8 @@ export function startStallWatch(options: {
       run.ticks += 1
       return
     }
-    // A tick on time ends a run, and what ran in a run that never added up is nobody's.
+    // A tick late by less than RUN_STEP_MS ends a run; the recorded work is dropped unless the
+    // run reached the floor.
     if (run !== null && run.lateMs >= floorMs) {
       report({
         from: run.from,
@@ -410,7 +404,7 @@ export function startStallWatch(options: {
   }
 }
 
-/** The health line: what the watch counted in the last period, so a quiet log means no stalls. */
+/** The health line: what the watch counted in the period, or that it did not tick. */
 export function watchHealthSays(counts: WatchCounts, periodMs: number, at: number): string {
   const minutes = Math.round(periodMs / 60_000)
   if (counts.ticks === 0) {
@@ -460,8 +454,8 @@ export function startWatchHealth(options: {
 }
 
 /**
- * The same object, each method timed under `<name>.<method>` — for the session store, whose
- * synchronous SQLite work is most of what the main thread does. One wrapper per method, made once.
+ * The same object, with each string-keyed method timed under `<name>.<method>` inside
+ * `around`; one wrapper per method, cached.
  */
 export function timedMethods<T extends object>(
   target: T,

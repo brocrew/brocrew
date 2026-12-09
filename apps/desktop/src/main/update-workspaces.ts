@@ -9,7 +9,10 @@ export interface UpdateWorkspace extends UpdateWorkspaceId {
   readonly startedAt: number
   readonly ready: boolean
   readonly owner: UpdateWorkspaceId | null
-  /** The person asked this workspace to quit while an update held that quit back; absent at startup. */
+  /**
+   * The person asked this workspace to quit while an update held that quit back; false at
+   * startup.
+   */
   readonly quitHeld?: boolean
 }
 
@@ -31,9 +34,12 @@ interface WorkspaceUpdateDeps {
   prepare(): Promise<void>
   /** Start this workspace again on the version it runs, once preparation has closed it down. */
   reopen(): void
-  /** Tell the person this workspace stopped its agents for an update another workspace ended. */
+  /**
+   * Tell the person this workspace stopped its agents for an update that did not happen
+   * and that it did not ask for itself.
+   */
   stayStopped(): void
-  /** Whether the person's own quit of this workspace is under way. */
+  /** Whether any quit of this workspace is under way, including one the update started. */
   quitting(): boolean
   remember(version: string, folders: readonly string[]): void
   /** Take back what {@link remember} wrote, for an update that did not happen. */
@@ -46,7 +52,6 @@ interface WorkspaceUpdateDeps {
 const same = (a: UpdateWorkspaceId, b: UpdateWorkspaceId): boolean =>
   a.folder === b.folder && a.pid === b.pid
 
-/** All workspace requests use the existing presence connection and normal quit preparation. */
 export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
   let owner: UpdateWorkspaceId | null = null
   let operation: Promise<void> | null = null
@@ -55,13 +60,21 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
   let installed = false
   let quitChosen = false
   let installRequested = false
-  /** Preparation began here: its teardown closes sessions and the database for good. */
+  /**
+   * Set before preparation runs and never cleared, since its teardown is not undone in this
+   * process.
+   */
   let stopped = false
-  /** Updates the person asked for here and not yet answered: each reports its own failure. */
+  /**
+   * Restarts asked for here and still running: their IPC caller reports the failure itself,
+   * so a cancel meanwhile does not also call stayStopped.
+   */
   let asking = 0
-  /** The person asked this workspace to quit while an update held that quit back. */
   let quitHeld = false
-  /** This workspace accepted an install and wrote its reopen set; the install is carried out by the quit that follows the others'. */
+  /**
+   * Set once an install request is accepted and its reopen set written. The next quit
+   * request turns it into installChosen, and a cancel forgets the set.
+   */
   let accepted = false
 
   const quit = (): void => {
@@ -116,8 +129,8 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
         deps.quit()
         return
       }
-      // The person is quitting this workspace, so it is neither reopened nor kept open. A quit the
-      // update itself asked for does not count: that workspace reopens like any other it stopped.
+      // A quit the update did not start is under way: neither reopen nor warn. A quit the
+      // update started (quitChosen) goes on to the checks below.
       if (deps.quitting() && !quitChosen) return
       // A workspace with the update ready installs it as it exits, so it cannot reopen.
       if (stopped && !deps.ready()) deps.reopen()
@@ -134,9 +147,8 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
     if (request.kind === 'prepare') return
     if (request.kind === 'install') {
       if (!deps.ready()) throw new Error('The chosen workspace no longer has the update ready')
-      // Accepted and written, not acted on: the others are told to quit only once this answer has
-      // come back, so a refusal or a failed write still finds every one of them running to hear
-      // the cancel.
+      // Only record acceptance here: perform() tells the others to quit after this returns,
+      // so a refusal or failed write leaves them all running to hear the cancel.
       deps.remember(request.version, request.folders)
       accepted = true
       return
@@ -166,9 +178,8 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
       ]) {
         await Promise.all(group.map((peer) => call(peer, { kind: 'prepare', owner: deps.self })))
       }
-      // Read once more now that every workspace is stopped: one the person quit meanwhile is carried
-      // out as their quit and not reopened, as a cancelled update does. The new version opens the
-      // first one still wanted, and none at all when the person quit every one.
+      // Read again once every workspace is stopped: one the person asked to quit meanwhile is
+      // left out of the reopen set.
       const theyQuit = new Set(
         (await participants()).filter((peer) => peer.quitHeld).map((peer) => peer.folder),
       )
@@ -217,7 +228,6 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
       if (held) quitHeld = true
       return held
     },
-    /** Whether this workspace stopped its agents for an update that did not happen. */
     stoppedWithoutUpdate: () => stopped && owner === null && !quitChosen,
     receive,
     plan: participants,

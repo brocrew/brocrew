@@ -12,37 +12,23 @@ import { classifyHandedPath } from './runtime/handed-path'
 import { MAX_HANDED_PATHS, MAX_PATH_CHARS } from '../shared/text-budgets'
 
 /**
- * # 🔴 744 · R100 — what the kept drafts SAY, as they go back into their slots
- *
- * ⚑ **This module touches no file** — `drafts-file.ts` reads and writes `<userData>/drafts.json` and
- * hands this module the parsed JSON. ⚠️ **And it is on the handed-path route**
- * (`no-byte-authority.test.ts`): it makes the `HandedPath` records a restored chip is drawn from, and
- * a module that makes them is a module somebody could later "improve" by reading the file one names.
- * Its only filesystem question is the one classifier's, `classifyHandedPath`.
- *
- * ⚠️ **The file is BroBot's own, but it is read as untrusted input**: it outlives the build that wrote
- * it, and anything a reader cannot recognise is dropped rather than guessed at — a draft that comes
- * back as something else is worse than one that does not come back.
+ * Parses the kept draft book and restores it for the window. The book is treated as
+ * untrusted: anything not recognised is dropped. The only filesystem question asked
+ * is classifyHandedPath's.
  */
 
 /**
- * ⚠️ **How long one path's *"is it still there?"* may take before the restore stops waiting for it.**
- * A draft may name a path on a network volume that has stalled, and the window waits for the restore
- * before it draws — so a path that does not answer in time is restored WITHOUT a mark rather than
- * holding every other draft back. ⚑ The send still re-checks it by name (`recheckHandedPaths`).
- *
- * ⛔ **And the questions are asked ONE AT A TIME, and the first that does not answer ends them**
- * (744 review, round two): a stat that stalls is abandoned, not cancelled — it keeps one of the main
- * process's four filesystem workers until the volume answers — so asking every path at once could
- * leave every worker stuck and the drafts' own writes queued behind them. One stuck question at most.
+ * Per-path budget for the "is it gone?" check; a path that does not answer in time is
+ * restored unmarked (the send re-checks via recheckHandedPaths). Checks run one at a
+ * time and stop after the first timeout, because an abandoned stat keeps a libuv
+ * threadpool worker until it returns.
  */
 const STILL_THERE_WITHIN_MS = 1_000
 
 /**
- * ⛔ **…and how long ALL of them may take together** (744 review, round three). Asked one at a time,
- * several slow-but-answering paths would add up past the window's own wait for the restore
- * (`SAVED_DRAFTS_WITHIN_MS`, 3 s) — and a window that stopped waiting draws with nothing restored
- * and keeps nothing that run. ⚑ Well under it: past this, the rest are restored unmarked.
+ * Budget for all path checks together, kept under the window's SAVED_DRAFTS_WITHIN_MS
+ * (3 s) so the drafts usually arrive before it draws; once spent, the remaining paths
+ * are restored unmarked.
  */
 const RESTORE_WITHIN_MS = 1_500
 
@@ -55,9 +41,8 @@ function pastedFrom(raw: unknown): PastedImage | undefined {
 }
 
 /**
- * ⛔ **One attached path, only if it is what the wire itself would accept** — absolute, bounded and
- * with a `kind` and an `outsideCwd` (`ipc.ts`' `attachments`, from the same shared constants). ⚠️ **`missing` is never read from the file**: it is a fact about the filesystem
- * NOW, so {@link restoreSavedDrafts} decides it afresh on every launch.
+ * One attached path: absolute, at most MAX_PATH_CHARS, with a kind and outsideCwd.
+ * `missing` is not carried over; restoreSavedDrafts sets it afresh.
  */
 function handedFrom(raw: unknown): HandedPath | null {
   if (typeof raw !== 'object' || raw === null) return null
@@ -71,10 +56,9 @@ function handedFrom(raw: unknown): HandedPath | null {
 }
 
 /**
- * ⚑ **What a reader can recognise of a saved book — from the file, or from the renderer handing one
- * over.** A slot outside the launcher, new-agent and conversation key spaces is dropped; a slot holding
- * nothing is dropped (an empty draft is the absence of one, `drafts.ts`' own rule); a slot met twice
- * keeps its first. ⛔ At most {@link MAX_HANDED_PATHS} paths a slot, the ceiling a message has.
+ * Parse a draft book from storage or from a window's save. Entries it cannot read, empty
+ * drafts and repeated slots are dropped (the first kept one wins); at most MAX_HANDED_PATHS
+ * paths are kept per slot.
  */
 export function savedDraftsFrom(raw: unknown): SavedDrafts {
   const listed =
@@ -100,9 +84,8 @@ export function savedDraftsFrom(raw: unknown): SavedDrafts {
 }
 
 /**
- * ⚑ **Whether a path is GONE — the one classifier's own answer** (`classifyHandedPath`'s `gone`), so
- * *"missing"* on a restored chip means exactly what *"it has been moved or deleted"* means at the
- * send.
+ * Uses classifyHandedPath's `gone`, so a restored chip's missing mark matches the
+ * send's refusal.
  */
 async function goneByTheClassifier(path: string): Promise<boolean> {
   const verdict = await classifyHandedPath(path, '')
@@ -144,23 +127,18 @@ export interface RestoreSavedDraftsDeps {
   openRequests?: () => ReadonlySet<string> | null
   /** Takes the card slots of requests that are over out of what is kept. */
   drop?: (slots: string[]) => void
-  /** The one classifier's *"is it gone?"*, unless a test says otherwise. */
   isGone?: (path: string) => Promise<boolean>
-  /** {@link STILL_THERE_WITHIN_MS}, unless a test says otherwise. */
   stillThereWithinMs?: number
-  /** {@link RESTORE_WITHIN_MS}, unless a test says otherwise. */
   restoreWithinMs?: number
   /** The clock the overall bound is read from. */
   now?: () => number
 }
 
 /**
- * ⛔ **The drafts the last run left, as they go back into their slots** (R100) — from the file's
- * parsed JSON (`null` for no file).
- *
- * ⚑ **A conversation that no longer exists takes its draft with it, HERE** — never restored under an
- * id nothing answers to (`019`: never the wrong agent). ⚑ **A path that is gone comes back marked
- * `missing`**, not silently dropped.
+ * Restore the stored draft book (null when there is none). Drops conversation drafts whose id
+ * exists() rejects and card drafts whose request openRequests() leaves out (handing those
+ * slots to drop); marks attached paths found gone as `missing` when the check answers within
+ * the budgets.
  */
 export async function restoreSavedDrafts(
   raw: unknown,
