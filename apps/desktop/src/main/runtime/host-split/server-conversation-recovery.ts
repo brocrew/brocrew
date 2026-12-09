@@ -136,11 +136,9 @@ export class ServerConversationRecovery {
       this.refreshStop(session)
       const raised = store.questionsRaisedIn(sessionId)
       for (const request of store.routedRequestsOf(sessionId)) {
-        if (
-          REQUEST_IS_OPEN[request.state] &&
-          raised.get(request.requestId)?.raisedBy === 'the-provider'
-        )
-          this.host.interruptRequest(session, request.requestId)
+        if (!REQUEST_IS_OPEN[request.state] || raised.get(request.requestId)?.raisedBy === 'this-app')
+          continue
+        this.host.interruptRequest(session, request.requestId)
       }
       const turn = store.theOpenTurn(sessionId)
       const { status } = result
