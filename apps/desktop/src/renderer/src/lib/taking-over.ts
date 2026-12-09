@@ -12,7 +12,7 @@ export function refusedToOpen(reason: string | null): string {
 }
 
 /** What a check of a server conversation says when it could not be made and the host gave no reason. */
-export const COULD_NOT_CHECK = "Couldn't check. Try again."
+const COULD_NOT_CHECK = "Couldn't check. Try again."
 
 /** What a check that failed says: the host's own words, or {@link COULD_NOT_CHECK}. */
 export function couldNotCheck(reason: string | null): string {
