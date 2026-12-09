@@ -211,10 +211,10 @@ class WindowReadCache {
           : query.kind === 'listing'
             ? this.windowListingKept
             : this.windowRoutesKept
+      // The standalone routes read is the same routing snapshot the incidents answer embeds.
+      const readsQueue = query.kind === 'incidents' || query.kind === 'routes'
       const sameAnswer =
-        query.kind === 'incidents' && before.queueRevision !== undefined
-          ? sameForTheQueue
-          : sameWindowWriter
+        readsQueue && before.queueRevision !== undefined ? sameForTheQueue : sameWindowWriter
       if (
         reusable &&
         kept !== undefined &&
@@ -371,11 +371,10 @@ class WindowReadCache {
       // An overtaken snapshot is kept under its origin stamp so the next read asks again. Leads
       // are answered only from a current snapshot.
       if (rewritten) rewriteSeen = true
-      // Only rows the queue never reads landed meanwhile: an incidents reading answers as current,
-      // and is kept under its origin, since other readings of the same snapshot do read them.
+      // When only rows the queue skips landed meanwhile, the answer is current for these reads.
+      // Keep the original stamp for readers that still compare the broader revision.
       const answers =
-        current ||
-        (query.kind === 'incidents' && oneWriter && !rewritten && sameForTheQueue(origin, after))
+        current || (readsQueue && oneWriter && !rewritten && sameForTheQueue(origin, after))
       if (answers || (query.kind !== 'leads' && oneWriter && !rewritten && attempt === 1)) {
         const stamp = current ? after! : origin
         if (query.kind === 'routes') this.windowRoutesKept = { stamp, result }

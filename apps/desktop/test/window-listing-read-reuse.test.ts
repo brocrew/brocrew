@@ -304,6 +304,54 @@ it('reuses the person’s queue after an activity-only write between looks', asy
   }
 })
 
+it('keeps a routes answer through activity writes during and after its read', async () => {
+  const world = aServiceWorld()
+  const sessionId = 'own-root'
+  world.store.create({
+    id: sessionId,
+    provider: 'codex',
+    profileId: 'brobot',
+    cwd: world.folder,
+    approvalMode: 'ask',
+  })
+  const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
+  const writeActivity = () =>
+    world.store.append(
+      sessionId,
+      world.store.nextOrdinal(sessionId),
+      { type: 'activity', phase: 'thinking' },
+      world.clock++,
+    )
+  const read = vi.fn(async (query: WindowReadQuery) => engine.read(query))
+  read.mockImplementationOnce(async (query) => {
+    const result = engine.read(query)
+    writeActivity()
+    return result
+  })
+  const host = aWorkerHost(world, engine, read)
+  const questions = () => host.readForWindow(() => host.questionsForAPerson())
+  try {
+    expect((await questions()).rows).toEqual([])
+    expect(read).toHaveBeenCalledOnce()
+
+    writeActivity()
+    expect((await questions()).rows).toEqual([])
+    expect(read).toHaveBeenCalledOnce()
+
+    world.store.append(
+      sessionId,
+      world.store.nextOrdinal(sessionId),
+      { type: 'status', state: 'idle' },
+      world.clock++,
+    )
+    expect((await questions()).rows).toEqual([])
+    expect(read).toHaveBeenCalledTimes(2)
+  } finally {
+    await host.closeAll()
+    await world.cleanUp()
+  }
+})
+
 it('carries the last worker fold token across listing and routing reads', async () => {
   const world = aServiceWorld()
   for (const id of ['alpha', 'beta'])
