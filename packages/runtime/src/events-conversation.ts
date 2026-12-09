@@ -5,11 +5,8 @@ import { MAX_FILE_DIFF_BYTES } from './file-change'
 import { MAX_BACKGROUND_ID } from './background-work'
 
 /**
- * A coalesced chunk of streamed assistant text. Adapters coalesce raw token deltas, then emit one
- * authoritative `assistant_message`.
- *
- * It has no `parentToolCallId` on purpose: measured stream frames never carry a non-null parent,
- * so a child's prose arrives only as the authoritative message.
+ * Streamed assistant text; the authoritative text follows as `assistant_message`. No
+ * parentToolCallId: a child's text is attributed on its assistant_message.
  */
 export const assistantDeltaSchema = z.object({
   type: z.literal('assistant_delta'),
@@ -23,7 +20,7 @@ export const assistantDeltaSchema = z.object({
 export const assistantMessageSchema = z.object({
   type: z.literal('assistant_message'),
   text: z.string(),
-  /** The provider explicitly marked this message's role. Absent on older recordings. */
+  /** The provider's own commentary/final marking, when it gave one. */
   phase: z.enum(['commentary', 'final']).optional(),
   /** Correlates confirmations of the same provider message without matching its text. */
   messageId: z.string().optional(),
@@ -33,9 +30,8 @@ export const assistantMessageSchema = z.object({
    */
   parentToolCallId: z.string().optional(),
   /**
-   * Questions the agent asked without waiting for the answer (Codex async user input). The `text`
-   * already carries them; this lets a surface draw the options. Nothing waits on them, and an
-   * answer is an ordinary reply. Bounded by {@link ASKED_QUESTION_LIMITS}.
+   * Questions asked without waiting (already in `text`), so a surface can draw options; a reply is
+   * an ordinary message. The adapter caps them with ASKED_QUESTION_LIMITS.
    */
   questions: z
     .array(z.object({ title: z.string(), options: z.array(z.string()).optional() }))
@@ -53,24 +49,19 @@ export const ASKED_QUESTION_LIMITS = {
   optionChars: 500,
 } as const
 
-/**
- * Longest memory target a row may carry. Much shorter than a model-written path limit because this
- * one is derived by the app, is a filename inside one directory, and the full path stays in `summary`.
- */
+/** Shorter than other path caps: this path is app-derived and relative to the memory store. */
 export const MAX_MEMORY_PATH = 512
 
-/** The agent invoked a tool. `id` correlates with the matching `tool_result`. */
 export const toolCallSchema = z.object({
   type: z.literal('tool_call'),
   run: nativeRunSchema.optional(),
   /** Claude tool_use id / Codex itemId — correlates to `tool_result`. */
   id: z.string(),
   name: z.string(),
-  /** Presentation only; absent on older calls, whose recorded name remains the label. */
+  /** Display only; when absent, `name` is the label. */
   displayName: z.string().optional(),
   summary: z.string(),
-  /** The sub-agent's dispatch tool-use id; absent for the main agent. Forwarded child calls
-   * must stay on their own card instead of appearing as the parent's work. */
+  /** The dispatching tool-use id for a sub-agent's call; absent for the main agent. */
   parentToolCallId: z.string().optional(),
   /**
    * The id this provider accepts to list or stop the work this call started. Presence is not a
@@ -78,9 +69,8 @@ export const toolCallSchema = z.object({
    */
   backgroundId: z.string().max(MAX_BACKGROUND_ID).optional(),
   /**
-   * This call's target inside the profile's memory store, relative to it, read only off a declared
-   * path field (never from a shell command string). It does not claim the call succeeded, and
-   * `summary` keeps the full path. Absent means nothing said the target was in the store.
+   * Target relative to the profile's memory store, read off a declared path field rather than a
+   * shell command. It does not say the call succeeded.
    */
   memoryPath: z.string().max(MAX_MEMORY_PATH).optional(),
 })
@@ -99,9 +89,8 @@ export const toolResultSchema = z.object({
    *  depending on its call having been seen first. */
   parentToolCallId: z.string().optional(),
   /**
-   * This receipt is a detachment, not a completion: the work is still running. `ok` stays true
-   * because detaching succeeded. Read this flag, not the receipt wording, which is the provider's
-   * and can change. Absent means not backgrounded as far as the provider has said.
+   * A detachment, not a completion: the work still runs. Read this flag, not the provider's
+   * wording.
    */
   backgrounded: z.boolean().optional(),
   /**
@@ -111,26 +100,19 @@ export const toolResultSchema = z.object({
    */
   backgroundId: z.string().max(MAX_BACKGROUND_ID).optional(),
   /**
-   * How long the tool took, in milliseconds, as the provider measured it. Prefer it over a
-   * duration derived from delivery stamps, and show only one. Zero is a value. Absent for a
-   * detached call and for providers that do not report it, which never means instantaneous.
+   * As the provider measured it; prefer over delivery-stamp durations. Absence does not mean
+   * instantaneous.
    */
   durationMs: z.number().finite().nonnegative().optional(),
 })
 
 /**
- * The model's own reasoning. The text is usually not ours to show: Claude reports only a token
- * estimate (so `tokens` and `redacted` are set and `text` is absent), and Codex delivers a summary
- * only when the turn asks for one, never the raw chain of thought.
- *
- * `text` absent with `redacted: true` means it thought and we cannot show what; the UI must not
- * treat that as "did not think".
+ * `text` is often absent (Claude gives only a token estimate; Codex gives a summary when asked).
+ * `redacted` without text means it thought; do not show it as not thinking.
  */
 export const thinkingEventSchema = z.object({
   type: z.literal('thinking'),
-  /** `delta` while it accumulates; `complete` when the block is closed. */
   phase: z.enum(['delta', 'complete']),
-  /** The reasoning text, when the provider actually supplies words. Absent is normal. */
   text: z.string().optional(),
   /** True when reasoning happened but its text was withheld — never inferred from silence. */
   redacted: z.boolean().optional(),
@@ -139,47 +121,30 @@ export const thinkingEventSchema = z.object({
 })
 
 /**
- * What the agent is doing right now: one pill, replaced as the phase changes and cleared by the
- * `turn` event. A `compaction` event also ends a `compacting` phase.
- *
- * Both providers raise `compacting` while a compaction is under way; nothing raises it for a
- * boundary already crossed. No turn id here: stale notifications are dropped by the adapters
- * before normalization.
+ * The current phase pill, replaced as it changes and cleared by `turn`; a main-thread
+ * `compaction` also ends `compacting`.
  */
 export const activityEventSchema = z.object({
   type: z.literal('activity'),
   phase: z.enum(['thinking', 'tool', 'waiting', 'compacting']),
-  /** A short human-readable qualifier (a tool name, say). Optional by design. */
   detail: z.string().optional(),
 })
 
 /**
- * An image the agent produced, carried as a file path, never as bytes, so nothing large crosses IPC.
- *
- * `path` is checked by the adapter and absent when no file was found, for example because the
- * model moved it into the workspace. A consumer without a `path` should say the image is not there.
+ * Carried as a file path, not bytes, so nothing large crosses IPC. Without `path`, say the
+ * image is missing.
  */
 export const imageEventSchema = z.object({
   type: z.literal('image'),
   /** The provider's own id for the item. Codex names the file after it. */
   imageId: z.string(),
-  /**
-   * Absolute path to the image on disk, resolved and checked by the adapter. Absent when the
-   * file could not be found where the provider said it was.
-   */
+  /** Absolute path checked by the adapter; absent when the file was not found. */
   path: z.string().optional(),
-  /**
-   * The prompt the image was actually generated from, used for a caption and `alt`. Capped here as
-   * well as in the adapter because an imported bundle reaches the ledger without passing an adapter.
-   */
+  /** Capped here as well as in the adapter: imported bundles skip the adapter. */
   prompt: z.string().max(4096).optional(),
 })
 
-/**
- * One line of the agent's checklist. Provider statuses map onto these three one-for-one. Claude's
- * `deleted` is not here: a deleted task is removed from {@link planUpdateEventSchema}'s `steps`,
- * because showing it as done would be false.
- */
+/** Claude's `deleted` has no status: a deleted task is removed from `steps`, not shown as done. */
 const planStepSchema = z.object({
   text: z.string(),
   status: z.enum(['pending', 'active', 'done']),
@@ -188,12 +153,8 @@ const planStepSchema = z.object({
 export type PlanStep = z.infer<typeof planStepSchema>
 
 /**
- * The agent's working checklist. `steps` replaces the list and never appends; the Claude adapter
- * keeps its incremental todo list and restates it in full.
- *
- * `note` is a sentence about the plan, never a step. `body` is a plan document, unpopulated today.
- * `supersedes` lists the todo tool-call ids this event absorbed (only those it absorbed itself),
- * so they are not shown twice. No turn id, as for {@link activityEventSchema}.
+ * `steps` replaces the list, never appends. `supersedes` lists the todo tool-call ids this
+ * event absorbed, so they are not shown twice.
  */
 export const planUpdateEventSchema = z.object({
   type: z.literal('plan_update'),
@@ -205,16 +166,8 @@ export const planUpdateEventSchema = z.object({
 })
 
 /**
- * The agent dispatched an agent of its own: one card per sub-agent, from `started` through
- * `progress` to `ended`. Both providers dispatch sub-agents.
- *
- * `agentId` is the identity every phase carries and the fold correlates on. `parentToolCallId`
- * nests the card under the dispatching tool row; it is optional because `task_updated` omits it,
- * and a card with no matching row stays top-level until one appears.
- *
- * `outcome` is set only from a status the provider reported. A sub-agent that ends without one is
- * shown as ended with no outcome, which is different from succeeded; `interrupted` is its own
- * answer and is never rounded to `failed`. No turn id, as for {@link activityEventSchema}.
+ * One card per sub-agent, correlated on `agentId`. `outcome` comes only from a provider status;
+ * ended without one is not success, and `interrupted` is not `failed`.
  */
 export const subAgentEventSchema = z.object({
   type: z.literal('sub_agent'),
@@ -222,28 +175,26 @@ export const subAgentEventSchema = z.object({
   /** Claude's `task_id`, Codex's `agentThreadId`. Stable across every phase — the correlation key. */
   agentId: z.string(),
   /**
-   * What kind of identifier `agentId` is: `task` (Claude: work inside the parent's process, nothing
-   * to open) or `thread` (Codex: a real thread with its own rollout). On the wire so a renderer
-   * never decides this from a provider name. Absent on events persisted before it existed.
+   * `task` (Claude, nothing to open) or `thread` (Codex, its own rollout); on the wire so
+   * renderers need not infer it from the provider.
    */
   idKind: z.enum(['task', 'thread']).optional(),
   phase: z.enum(['started', 'progress', 'ended']),
-  /** The dispatch tool-use id, for nesting. Optional because `task_updated` omits it. Codex always
-   *  carries one — no ROW has ever borne that id, so the card stays top-level until one does. */
+  /**
+   * Dispatch tool-use id for nesting; absent on `task_updated`. A card without a matching row
+   * stays top-level.
+   */
   parentToolCallId: z.string().optional(),
   /** What kind of agent: Claude's `subagent_type` (`general-purpose`, `Explore`, …), or Codex's
    *  `agentPath` — a name the model coined for this one child (`workspace_mapper`). */
   kind: z.string().optional(),
   /**
-   * How this agent became known: `announced` (its dispatcher told us) or `observed` (only its own
-   * thread's status did). `observed` means the parent is unknown and must be shown as such, never
-   * guessed, and such a card is limited to status only. Absent means not stated and reads as
-   * announced.
+   * `announced` (its dispatcher told us) or `observed` (seen only through its own thread status;
+   * the parent is unknown, so do not guess it).
    */
   origin: z.enum(['announced', 'observed']).optional(),
   /** The dispatch's `description`: what this sub-agent was asked to do. */
   title: z.string().optional(),
-  /** The tool it most recently ran, while it works. */
   lastTool: z.string().optional(),
   usage: z
     .object({
@@ -257,11 +208,7 @@ export const subAgentEventSchema = z.object({
   summary: z.string().optional(),
 })
 
-/**
- * Context tokens and, when known, their window. The window must be positive to form a share.
- * `source` identifies the provider event; `windowSource` identifies where its denominator came
- * from. Older proportional readings have a valid window and may lack that provenance.
- */
+/** `windowSource` says where a proportional window came from; older readings may lack it. */
 export const contextReadingSchema = z.object({
   type: z.literal('context_reading'),
   reading: z.discriminatedUnion('kind', [
@@ -283,10 +230,8 @@ export const contextReadingSchema = z.object({
 })
 
 /**
- * Context was dropped: a compaction, kept as a durable transcript row and never filtered.
- *
- * Every magnitude is optional because Codex reports none; a row without numbers says only that a
- * compaction happened. `compactionId` is the dedup key, since Codex reports its item twice.
+ * Magnitudes are optional because Codex reports none. `compactionId` dedupes Codex's doubled
+ * item.
  */
 export const compactionEventSchema = z.object({
   type: z.literal('compaction'),
@@ -297,23 +242,15 @@ export const compactionEventSchema = z.object({
   before: z.number().finite().nonnegative().optional(),
   /** Tokens in context AFTER, when the provider said. Claude's `post_tokens`, itself optional. */
   after: z.number().finite().nonnegative().optional(),
-  /**
-   * Whether a human asked for it. Claude reports this; Codex does not, except for a compaction
-   * BroBot itself requested, which its adapter marks `manual`.
-   */
+  /** Claude reports it; for Codex, only a compaction this app requested is marked `manual`. */
   trigger: z.enum(['manual', 'auto']).optional(),
   /** The provider's own signal name — `compact_boundary`, `contextCompaction`. */
   source: z.string().max(120),
 })
 
 /**
- * The agent changed files. One event per report, carrying every file it named, as a replacement
- * and not a delta: the fold keeps the latest record per path.
- *
- * `changes` may be empty when `underDisclosed` is set (a change happened, contents unknown); no
- * path or count is invented for it. `dropped` counts files beyond {@link MAX_CHANGED_FILES} so a cap
- * is never silent. `source` is the provider's own signal name (`turn/diff/updated` for Codex, the
- * tool name for Claude).
+ * A replacement, not a delta: the fold keeps the latest record per path. `changes` may be empty
+ * with `underDisclosed`. `source` is the Codex method or the Claude tool name.
  */
 export const fileChangeEventSchema = z.object({
   type: z.literal('file_change'),
@@ -337,12 +274,11 @@ export const fileChangeEventSchema = z.object({
   ),
   /** True when a change is known to have happened and the provider did not say which files. */
   underDisclosed: z.boolean().optional(),
-  /** Files the report named beyond the cap. Absent or 0 normally. */
+  /** Files named beyond MAX_CHANGED_FILES. */
   dropped: z.number().int().nonnegative().optional(),
   source: z.string().max(120),
 })
 
-/** A provider-reported published change, mapped into a neutral transcript fact. */
 export const codeChangePublishedSchema = z.object({
   type: z.literal('code_change_published'),
   provider: z.string().regex(/\S/),

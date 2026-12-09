@@ -9,29 +9,11 @@ import { endingMarksOf, type RefusedLoginSaid, type TrackedTurn } from './turn-r
 export type { RefusedLoginSaid }
 
 /**
- * The single session/turn state machine shared by Fake and both adapters; the sole authority on lifecycle ordering.
- *
- *  - `working` is emitted for every accepted turn that nothing is waiting on the user for; a turn
- *    accepted while a card is open stays `waiting_permission` and reaches `working` when it is answered.
- *  - a non-interrupted terminal `turn` is immediately followed by `idle`, unless a card is still
- *    open; then `idle` arrives when the card is answered.
- *  - a recoverable turn failure is ordered `error -> turn:'failed' -> status:'idle'`.
- *  - interrupt state is per turn, so overlapping sends cannot clear or misclassify another turn.
- *    It does not reclassify the provider's own terminal; it only decides the word of endings this
- *    machine writes itself, which are marked `wordOf: 'this-app'`.
- *  - after `closed` or `errored` the machine is frozen: late provider signals cannot mutate it.
- *
- * Content events are emitted by the handles; this machine owns `session`, `turn` and every `status`.
- *
- * Status is derived from three facts (session state, a turn open, anything waiting on the user)
- * with one writer: separate wait leases or stored statuses can latch `working` after the activity
- * ended, and a dropped provider terminal must not strand it.
- *
- * A terminal belongs to the work that earned it: attributing every provider terminal to whatever
- * turn is open would charge an interrupted turn's late result to its replacement. So the machine
- * tracks three kinds of provider work, each ended by exactly one terminal: a held turn, an unbidden
- * burst, and work it ended itself and is still owed a terminal for. {@link completeTurn} pays them
- * in that order.
+ * Session/turn state machine shared by the fake runtime and both adapters.
+ * Handles emit content; this machine writes `session`, `turn` and `status`.
+ * Status is derived from the session state, the open turn or burst, and the wait count.
+ * A provider terminal is charged to the work that earned it, not to whatever turn is
+ * open, which would give a stopped turn's late result to its replacement.
  */
 export type SessionState = 'unstarted' | 'starting' | 'active' | 'closing' | 'closed' | 'errored'
 
@@ -49,22 +31,18 @@ export class SessionMachine {
   private stopAskedOfTheBurst = false
   /** Commands a stop of the burst ended; said on its ending, or taken by a turn that joins it. */
   private readonly burstEndedCommands: string[] = []
-  /** This session ended because its provider refused the login it was launched with. */
   private endedOnARefusedLogin = false
-  /** ...and that login was an API key a person saved. */
+  /** The refused login was a saved API key. */
   private endedOnARefusedKey = false
   /**
-   * We ended provider work ourselves and the provider still owes it a terminal, with no turn open to charge it to.
-   * Attribution only: the next turn takes it, an unsent turn returns it, the provider's terminal retires it.
+   * Provider work we ended ourselves still owes a terminal, and no turn is open to charge it to.
+   * The next turn takes it, an unsent turn returns it, the provider's terminal retires it.
    */
   private foreignTerminal = false
   /** The last `status` actually emitted — so a derivation that has not changed says nothing. */
   private published: SessionStatus | null = null
 
-  /**
-   * True while this machine is delivering an event of its own; see {@link say}. It cannot be
-   * removed as "defensive".
-   */
+  /** True while this machine delivers its own event; see {@link say}. */
   private speaking = false
 
   constructor(private readonly emit: (event: RuntimeEvent) => void) {}
@@ -124,21 +102,17 @@ export class SessionMachine {
     return this.turn?.id ?? null
   }
 
-  /** How many requests are waiting on the user. For tests and diagnostics. */
   get waiting(): number {
     return this.waits
   }
 
-  /** `start()`/`resume()` was called; the provider handshake is in flight. */
   markStarting(): void {
     if (this._state === 'unstarted') this._state = 'starting'
   }
 
   /**
-   * The provider confirmed the session. Emits the `session` event and then syncs.
-   *
-   * A turn opened before the handshake already published `working`, so `session` may follow a
-   * status; sync republishes nothing unchanged. A ready session with no turn gets its `idle` here.
+   * A turn or card opened during the handshake has already published a status, so `session`
+   * can follow one.
    */
   sessionStarted(ref: SessionRef, opening: 'started' | 'resumed'): void {
     if (this.isTerminal || this._state === 'active') return
@@ -153,14 +127,9 @@ export class SessionMachine {
   }
 
   /**
-   * Why {@link beginTurn} just answered `null`, as a thrown value.
-   *
-   * Ask it in the same synchronous statement as the `null`. The state is asked first: a closing
-   * session may still hold its turn but will not take this send, and calling it busy would make
-   * callers retry against a conversation that is going away.
-   *
-   * @returns {@link TurnInProgress} when the session takes turns and one is already held; otherwise
-   *   a plain `Error` carrying the same {@link TURN_REFUSED} text every adapter has always thrown.
+   * Why beginTurn just returned null; call it right after. State is checked first: a closing
+   * session can still hold its turn, and calling it busy would make callers retry against a
+   * conversation that is going away.
    */
   refusedTurn(): Error {
     if (!this.acceptsTurns) return new Error(TURN_REFUSED)
@@ -169,13 +138,9 @@ export class SessionMachine {
   }
 
   /**
-   * Accept a new turn. Returns its id, or `null` if it must be rejected
-   * (session closing/closed/errored, or a turn is already active — one tracked
-   * turn at this layer, so overlapping sends are rejected). {@link refusedTurn} says which.
-   *
-   * Publishes `working` when nothing is waiting on the user, even when this turn triggered the
-   * handshake. Publishes nothing when a card is open: `waiting_permission` is still what the
-   * session is doing, and `working` over it would disarm the stall watchdog.
+   * Returns null when the session does not take turns or one is already held.
+   * Publishes nothing new while a card is open: `working` over `waiting_permission`
+   * would arm the stall watchdog while the user is the one being waited on.
    */
   beginTurn(): number | null {
     if (!this.acceptsTurns) return null
@@ -190,7 +155,6 @@ export class SessionMachine {
       interruptRequested: this.stopAskedOfTheBurst,
       absorbsForeignTerminal: this.foreignTerminal || this.unbidden,
       joinedABurst,
-      // What a stop of the burst it joins ended is this turn's to say.
       endedCommands: joinedABurst ? this.burstEndedCommands.splice(0) : [],
     }
     this.foreignTerminal = false
@@ -202,19 +166,10 @@ export class SessionMachine {
   }
 
   /**
-   * The MAIN agent produced content (a delta, message, thought or tool call); adapters call this
-   * for the events that prove its model is running.
-   *
-   * A sub-agent's content is not the main agent's: its events carry `parentToolCallId` and never
-   * reach here, because it writes no `result` of its own to the parent's stream and the burst
-   * would never end. `activity` is deliberately not provider work: it often arrives with no turn
-   * open and has no ending of its own, so latching a status on it would leave a stale `working`.
-   *
-   * A burst ends with one provider terminal, like a turn; {@link completeTurn} unlatches it.
-   *
-   *
-   * @param kind the event that proved it. Only `tool_result` is read; omitted, the content is
-   *   treated as the model's own output.
+   * The main agent produced content, so its model is running. isProviderWork leaves out
+   * sub-agent events (`parentToolCallId`): a sub-agent writes no `result` to the parent's
+   * stream, so its burst would never end. `activity` is left out too: it has no ending of
+   * its own and would leave a stale `working`. @param kind only `tool_result` is read.
    */
   noteProviderWork(kind?: RuntimeEvent['type']): void {
     if (this.isTerminal || this._state === 'closing') return
@@ -237,18 +192,15 @@ export class SessionMachine {
     if (this.foreignTerminal) return
     if (this.unbidden) return
     this.unbidden = true
-    // The burst is a turn started by the provider, written before its first content so that content
-    // lands in it; every path that ends it writes a `turn` row marked `startedBy`.
+    // Written before the burst's first content so that content lands in it.
     this.say({ type: 'provider_turn' })
     this.sync()
   }
 
   /**
-   * Mark the active turn interrupt-requested (interrupt(), or a `cancel` decision).
-   *
-   * Every Cancel door latches, so "Cancel, then the stream dies" reads `interrupted`, not `failed`.
-   * The latch does not rename the provider's word; it only decides the word of endings this machine
-   * writes itself ({@link failTurn}, a fatal error). {@link forceEnd} sets it itself.
+   * Latches a stop on the open turn or burst. It does not change the provider's word; it
+   * picks the word of endings this machine writes (failTurn, fatal errors), so a stop
+   * followed by a dying stream reads `interrupted`, not `failed`.
    */
   requestInterrupt(): void {
     if (this.turn) this.turn.interruptRequested = true
@@ -274,7 +226,6 @@ export class SessionMachine {
     }
   }
 
-  /** The id of the open turn, for an adapter noting what its stop ended. */
   get openTurnId(): number | null {
     return this.turn?.id ?? null
   }
@@ -293,16 +244,9 @@ export class SessionMachine {
   }
 
   /**
-   * Terminalize the active turn in the provider's own word and emit the ordered terminal events.
-   * No-op once frozen.
-   *
-   * `interrupted` here means the provider said so; an interrupt ask is recorded beside the turn by
-   * whoever asked, never by rewriting a completed turn.
-   *
-   * A provider result with no active turn (a background workflow can have closed it) is handled in
-   * silence, without `sync()`: no turn means no boundary to announce, and a `sync()` could publish
-   * `idle` during teardown, after {@link abandonWait} moved the count without publishing. Status is
-   * derived, so the dropped terminal leaves nothing stale.
+   * Records the provider's own word; an interrupt ask never rewrites it. A terminal with no
+   * turn or burst open is dropped without `sync()`, which could otherwise publish `idle`
+   * during teardown after {@link abandonWait} moved the count silently.
    */
   completeTurn(
     providerOutcome: TurnOutcome,
@@ -310,19 +254,15 @@ export class SessionMachine {
     /** The usage limit a `failed` turn ended on, when its provider said so. */
     limit?: TurnLimit,
     /**
-     * Whose ending this terminal is, when the adapter can tell (Claude's `result` echoes the uuid
-     * of the message it answers).
-     *  - `'the-open-turn'` - it answers the open turn's own message: that turn ends, whatever debt stood.
-     *  - `'not-the-open-turn'` - it answers no message of the open turn's: it pays a debt or ends a
-     *    burst and never ends the open turn (a resumed CLI first ends a loop of its own with an
-     *    empty result, which must not end our turn before the model ran).
-     *  - absent - this machine's own attribution, as for Codex and the double.
+     * Whose ending this is, when the adapter can tell (Claude matches the message uuid the
+     * `result` echoes). `'the-open-turn'` ends the open turn whatever debt stood;
+     * `'not-the-open-turn'` can pay a debt or end a burst but never ends the open turn;
+     * absent leaves attribution to this machine.
      */
     whose?: 'the-open-turn' | 'not-the-open-turn',
     /**
-     * A `failed` turn the provider failed on the login it was launched with, said on the turn's own
-     * terminal (Codex's `unauthorized`), or because it would not bill the account. Claude's arrives
-     * as a fatal error instead ({@link fatalAfterReportedError}).
+     * Login or billing refusal, or a content block, the provider reported on this ending;
+     * see providerTurnEnding.
      */
     refused?: RefusedLoginSaid,
     providerFailure?: ProviderTurnFailure,
@@ -330,14 +270,10 @@ export class SessionMachine {
     if (this.isTerminal) return false
     if (whose === 'the-open-turn' && this.turn) this.turn.absorbsForeignTerminal = false
     if (whose === 'not-the-open-turn' && this.turn && !this.turn.absorbsForeignTerminal) {
-      // A loop the provider ran for itself inside our turn: its ending is not this turn's, and our
-      // message is answered next.
+      // A loop the provider ran for itself inside our turn; its ending is not this turn's.
       return false
     }
-    // Oldest obligation first: each of the three ends with one terminal, and this order stops one
-    // piece of work's ending being spent on another's.
     if (this.unbidden) {
-      // The burst's own ending, as a `turn` row marked `startedBy`.
       this.endBurst()
       for (const event of providerTurnEnding(
         providerOutcome,
@@ -352,7 +288,7 @@ export class SessionMachine {
       return true
     }
     if (!this.turn) {
-      // Silent, and it retires a debt with nothing left to protect: the aborted work's terminal landed.
+      // If a debt stood, this is its terminal.
       this.foreignTerminal = false
       return false
     }
@@ -377,29 +313,20 @@ export class SessionMachine {
   }
 
   /**
-   * Fail the active turn because WE could not run it (a refused queued setting, a rejected `turn/start`).
-   *
-   * It is not {@link completeTurn}, which is about the provider's terminal: a turn opened by
-   * `sendInterrupting` inherits the stopped turn's debt, so routing a turn the provider never began
-   * through it would absorb its own terminal and leave it open forever with the composer locked.
-   *
-   * A turn that was never sent returns any outstanding ending it inherited from older work.
+   * Fail the open turn because this app could not run it. Not completeTurn: a turn carrying
+   * a stopped turn's debt would absorb this ending as the debt's and stay open. A never-sent
+   * turn hands back the debt it inherited.
    */
   failTurn(
     message: string,
-    /**
-     * The message never left this app (Claude's settings, applied before the push), so a burst it
-     * was to join runs on. Only the caller knows: Codex answers `turn/start` after the host recorded
-     * the message as sent.
-     */
+    /** The message never left this app, so a burst it was to join keeps running. */
     said: { readonly neverSent?: true; readonly providerFailure?: ProviderTurnFailure } = {},
   ): void {
     if (this.isTerminal || !this.turn) return
     const interrupted = this.turn.interruptRequested
     const ended = this.takeTurn()
     if (ended?.joinedABurst === true && !interrupted && said.neverSent === true) {
-      // The message never reached the provider and the burst it was to join runs on: the reason is
-      // said, and the burst is the provider's again, its row still open.
+      // The burst is the provider's again; its row is still open.
       this.say({ type: 'error', message, fatal: false })
       this.unbidden = true
       this.burstEndedCommands.push(...ended.endedCommands)
@@ -430,18 +357,9 @@ export class SessionMachine {
   }
 
   /**
-   * End what the provider is doing, ahead of the provider: a turn, or work no turn was opened for.
-   * Used by `interrupt()` and `close()`.
-   *
-   * The provider's terminal is still on its way and is already spent, so the debt absorbs it unread;
-   * `wordOf: 'this-app'` is then the only record of who ended the work. A burst ends as an
-   * `interrupted` turn marked `startedBy`. It returns nothing: `hasProviderWork` says whether there
-   * is anything to end, and adapters ask it first.
-   *
-   * @param expectTerminal whether the provider was actually asked to stop and so still owes a
-   * terminal. Codex passes `false` for work outside a thread turn, which has no address on its
-   * protocol so no RPC is sent; recording a debt nobody was asked to pay would mute
-   * {@link noteProviderWork} until the user's next message.
+   * End the open turn or burst ahead of the provider, as `interrupted` marked
+   * `wordOf: 'this-app'`. @param expectTerminal whether the provider still owes a
+   * terminal for it; a debt nobody was asked to pay would mute {@link noteProviderWork}.
    */
   forceEnd(expectTerminal = true): void {
     if (this.isTerminal) return
@@ -466,22 +384,16 @@ export class SessionMachine {
   }
 
   /**
-   * A fatal, session-terminating error (e.g. the provider process died). Emits
-   * `error{fatal:true}`, then — if a turn was active (including one blocked on a
-   * permission/user-input wait) — **exactly one terminal `turn`** so the active
-   * turn is never left dangling, then
-   * `status:'errored'` and freezes the machine. The terminal turn is `interrupted`
-   * if an interrupt was requested, else `failed`, and marked `wordOf: 'this-app'`: the
-   * provider died rather than ending the turn. Distinct from a recoverable turn failure
-   * ({@link completeTurn}).
+   * A session-ending error (e.g. the provider process died): the error, at most one
+   * terminal `turn` for the open turn or burst, then `errored`.
    */
   fatalError(message: string, endedByItsAdapter = false): void {
     if (this.isTerminal) return
     // The freeze is taken before the error is emitted: `emit` is caller-supplied, and a caller
     // re-entering from it would otherwise get a second fatal error past an open guard.
     this._state = 'errored'
-    // The turn is cleared before the error is emitted: otherwise `hasActiveTurn` would be true while
-    // the fatal error is delivered, and the event that ends the turn would re-arm the stall watchdog.
+    // Detached before the error is emitted: with the turn still held, the stall watchdog
+    // would count the fatal error as provider progress.
     const endedTurn = this.takeTurn()
     this.say({
       type: 'error',
@@ -493,15 +405,9 @@ export class SessionMachine {
   }
 
   /**
-   * The same terminalization {@link fatalError} performs, for a fatal error the caller has already emitted.
-   *
-   * Routing it back through {@link fatalError} would put the same failure in the transcript twice,
-   * as the provider said it and as we paraphrased it. Otherwise identical: exactly one terminal
-   * `turn` for an active turn, `failed` rather than `completed` (the SDK sends `result: success`
-   * after an authentication failure).
-   *
-   * `loginRefused`: the reported error was the provider refusing the login this session was
-   * launched with, and the turn it ends says so; `onAKey` says that login was a saved API key.
+   * fatalError's terminalization for a fatal error the caller already emitted, so the
+   * transcript does not carry it twice. `loginRefused`/`onAKey` mark the `errored` status
+   * and a `failed` ending.
    */
   fatalAfterReportedError(said: RefusedLoginSaid = {}): void {
     if (this.isTerminal) return
@@ -512,11 +418,8 @@ export class SessionMachine {
   }
 
   /**
-   * Note a request that is about to await the user.
-   *
-   * ONE count across every broker an adapter holds: two open cards and one answered is still a
-   * session waiting on the user, so the status publishes on the 0 → 1 and 1 → 0 EDGES rather than
-   * on every call.
+   * One count across every broker an adapter holds, so two open cards with one answered
+   * still read `waiting_permission`.
    */
   beginWait(): void {
     this.waits += 1
@@ -524,11 +427,8 @@ export class SessionMachine {
   }
 
   /**
-   * Note a request that has been answered.
-   *
-   * Below zero is a no-op rather than an error: an adapter that released twice would be a bug, but
-   * a negative count would make the NEXT card fail to publish `waiting_permission` — trading a
-   * duplicated status for a silently unblocked one, which is the worse of the two.
+   * Releasing below zero is ignored: a negative count would stop the next card
+   * publishing `waiting_permission`.
    */
   endWait(): void {
     if (this.waits === 0) return
@@ -537,25 +437,14 @@ export class SessionMachine {
   }
 
   /**
-   * Give the slot back without re-publishing: the exit taken when the session is shutting down
-   * under an open card.
-   *
-   * Not publishing is the point; the decrement is bookkeeping so `waiting` stays accurate. Do not
-   * "fix" it with {@link endWait}: a `working` on the way out would re-arm the stall watchdog and
-   * rewrite the durable status of an ending session.
+   * Gives the slot back without publishing, for shutdown under an open card: a status
+   * published here would land on an ending session.
    */
   abandonWait(): void {
     if (this.waits > 0) this.waits -= 1
   }
 
-  /**
-   * Detach the active turn so nothing can read it as still live.
-   *
-   * It deliberately does NOT clear the wait count: clearing it would publish `idle` while a card is
-   * still unanswered, and the host flushes the queued message on that event, sending it past the open
-   * card. A card open at a terminal keeps the session on `waiting_permission`; `idle` arrives when it
-   * is answered.
-   */
+  /** Leaves the wait count alone: clearing it would publish `idle` while a card is still open. */
   private takeTurn(): TrackedTurn | null {
     const turn = this.turn
     this.turn = null
@@ -601,10 +490,6 @@ export class SessionMachine {
     this.sync()
   }
 
-  /**
-   * Enter `closing`: new sends/turns are rejected from here. Returns false if the
-   * machine is already closing/terminal. This only sets the state; teardown is not done here.
-   */
   beginClose(): boolean {
     if (this.isTerminal || this._state === 'closing') return false
     this._state = 'closing'
@@ -612,13 +497,8 @@ export class SessionMachine {
   }
 
   /**
-   * Emit the sole terminal `session:'ended'` + `status:'ended'` and freeze.
-   * No-op if already `closed`; an `errored` session stays errored (no `ended`).
-   *
-   * `ref` is `null` when the session never reached a validated provider ref (closing before
-   * Claude's first-turn init, or a Codex handshake that never confirmed). Then NO `session:'ended'`
-   * is emitted, as there is no honest ref to carry; only `status:'ended'` + freeze. A Claude launch
-   * closed before its init passes the id it launched with, which the CLI's own transcript names.
+   * No-op once closed or errored. With a null `ref` only `status:'ended'` is emitted,
+   * since there is no ref to carry.
    */
   closeSession(ref: SessionRef | null): void {
     if (this._state === 'closed' || this._state === 'errored') return
@@ -629,36 +509,23 @@ export class SessionMachine {
   }
 
   /**
-   * The status these facts add up to, or `null` when there is nothing honest to say yet.
-   *
-   * The order of the questions is the contract: a terminal session outranks everything, and a wait
-   * outranks a turn, so a session blocked on an answer is told apart from one merely working.
-   *
-   * `working` means the provider's MAIN agent is doing something: wider than "a turn is open" (an
-   * unbidden burst counts, or Idle would show beside a visibly working agent) and narrower than
-   * "the provider is doing something" (a background sub-agent is not). It does not imply the user
-   * started it, only that something runs and can be stopped, which holds because {@link forceEnd}
-   * makes Stop work outside a turn.
+   * Order matters: a terminal state outranks a wait, and a wait outranks a turn or burst.
+   * `working` covers an unbidden burst (so Idle does not show beside a working agent) but
+   * not a background sub-agent.
    */
   private derive(): SessionStatus | null {
     if (this._state === 'errored') return 'errored'
     if (this._state === 'closed') return 'ended'
-    // A wait is announced even before the handshake: an open card is a fact about the user, not the
-    // provider ref, and hiding it would leave a session silently blocked on a question.
-    //
-    // Except once teardown has begun: open cards are safe-declined then, and counting them would hold
-    // a closing session on `waiting_permission` through its own terminal, losing the middle of
-    // `turn -> idle -> ended`. It checks `_state`, not the count, whose continuations arrive later.
+    // A wait shows even before the handshake, but not once closing: open cards are
+    // safe-declined then, and counting them would hold the session on `waiting_permission`
+    // through `turn -> idle -> ended`.
     if (this.waits > 0 && this._state !== 'closing') return 'waiting_permission'
     if (this._state === 'unstarted') return null
-    // A turn this machine holds is `working`, handshake or not: deferring it would publish `working`
-    // after the work. `activity` is still not evidence: a stale one must not promote an idle session.
+    // Before the handshake too: deferring it would publish `working` after the work began.
     if (this.turn || this.unbidden) return 'working'
-    // A burst a close cut ends on its own `turn` row ({@link forceEnd}), keeping `turn -> idle -> ended`.
     return 'idle'
   }
 
-  /** Publish the derived status, and only when it is not the one already out there. */
   private sync(): void {
     const next = this.derive()
     if (next === null || next === this.published) return
@@ -666,7 +533,6 @@ export class SessionMachine {
     this.say({
       type: 'status',
       state: next,
-      // The terminal status of a session a refused login ended says so.
       ...(next === 'errored' && this.endedOnARefusedLogin ? { loginRefused: true } : {}),
       ...(next === 'errored' && this.endedOnARefusedKey ? { onAKey: true } : {}),
     })
