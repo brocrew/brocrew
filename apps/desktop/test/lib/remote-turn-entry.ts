@@ -2,6 +2,7 @@ import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { StartOptions, ResumeOptions, SessionRef } from '@brobot2/runtime'
 import { runServer, systemDeps } from '../../src/server/command'
 import { dirname } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { serverAgentFolders } from '../../src/server/agent-folders'
 
 // The real service and transport with a scripted model; no account or credential is used.
@@ -11,8 +12,30 @@ const wrap = async (options: StartOptions | ResumeOptions, ref?: SessionRef) => 
     ? await runtime.resume(ref, options)
     : await runtime.start(options as StartOptions)
   const send = handle.send.bind(handle)
+  const events = handle.events.bind(handle)
+  const interrupt = handle.interrupt.bind(handle)
+  let slowStop = false
+  handle.events = async function* () {
+    for await (const event of events()) {
+      if (event.type === 'assistant_message' && event.text === 'echo: result after quit')
+        await delay(500)
+      yield event
+    }
+  }
+  handle.interrupt = async () => {
+    if (slowStop) await delay(500)
+    await interrupt()
+  }
   handle.send = async (text, origin, accepted) => {
-    if (text === 'hold') handle.holdNextTurn()
+    if (text === 'hold' || text === 'hold-stop') handle.holdNextTurn()
+    slowStop = text === 'hold-stop'
+    if (text === 'brocrew-sleep') {
+      accepted?.()
+      accepted = undefined
+      await delay(1000)
+      const answer = await options.agentTools!.tools[0]!.call({ from: 'sleeping-client' })
+      text = answer.text
+    }
     if (text === 'brocrew-tool') {
       const answer = await options.agentTools!.tools[0]!.call({ from: 'server' })
       text = answer.text
