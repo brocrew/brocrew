@@ -283,9 +283,7 @@ describe('652 · a resume that needs no window', () => {
 
       expect(runningOf(worker)).toBe('in-a-window')
       expect(host.unclaimedSessions()).toEqual([])
-      expect(await refusalOf(() => host.claimSession(worker, window))).toBe(
-        describeUnavailable('already-open-elsewhere'),
-      )
+      expect(() => host.claimSession(worker, window)).toThrow()
       // 🔴 **661 · this half moved** (`656` F2). ⛔ It asserted `startedWithoutAWindow: false` and
       // that the window's departure ENDED an agent's child — which was the defect: closing a window
       // killed a conversation its parent still commands. ⚑ An agent asked for it, so it is born

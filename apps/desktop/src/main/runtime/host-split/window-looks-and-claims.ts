@@ -380,39 +380,17 @@ export class WindowLooksAndClaims {
     )
   }
 
-  /**
-   * ⚠️ **A diagnosis, not a second gate** (336 §2.5).
-   *
-   * ⛔ **It runs only after {@link attachHeldSession} has already refused, and it can grant
-   * nothing** — it returns a refusal on every path, so no ordering between it and the gate could let
-   * a claim through that the gate would not. What it decides is which SENTENCE the person reads,
-   * which is 100's split: one place refuses, and the reasons are told apart rather than flattened
-   * into one word.
-   *
-   * ⚠️ **It cannot disagree with the gate either**, because nothing is awaited between them: the
-   * slot it reads is the same object in the same state the gate read.
-   */
+  /** Explain why the live session could not be attached. */
   private whyNotClaimed(sessionId: string, sink: RuntimeEventSink): SessionUnavailable {
     const slot = this.host.slots().get(sessionId)
-    if (slot === undefined) {
-      return new SessionUnavailable(
-        'not-running',
-        `session ${sessionId} was not taken over: this host is not running it`,
-      )
-    }
-    // 🔴 **716 · on its way out FIRST, in {@link reserve}'s order** (found mapping `710` F-5). ⛔ This
-    // asked `session === null` first, so a reservation a person CLOSED before its provider arrived
-    // was told *"still opening"* here and *"still closing"* at a reopen — and it is not starting:
-    // whatever arrives is handed back ({@link SessionStillStarting}'s note). ⚑ `onItsWayOut` asks
-    // the phase for a session-less slot, so this one line covers both.
-    if (onItsWayOut(slot)) {
+    // A closing reservation still has no provider, but it is no longer opening.
+    if (slot !== undefined && onItsWayOut(slot)) {
       return new SessionUnavailable(
         'still-closing',
         `session ${sessionId} was not taken over: it is on its way out`,
       )
     }
-    const session = slot.session
-    if (session === null) {
+    if (slot?.session === null) {
       const openingForMs = this.host.now() - slot.since
       return new SessionUnavailable(
         'still-opening',
@@ -421,24 +399,15 @@ export class WindowLooksAndClaims {
         { openingForMs },
       )
     }
-    if (slot.ownerId !== null) {
-      // ⚠️ **Told apart, because the two are different things to be told.** A window asking to claim
-      // a conversation it already owns is not being refused an owner — it has one, and what it
-      // wanted is `attachOpen`. A window asking for somebody else's is 062's loser, and its sentence
-      // sends it to the window that has it.
+    if (slot?.ownerId === sink.ownerId) {
       return new SessionUnavailable(
-        slot.ownerId === sink.ownerId ? 'already-open' : 'already-open-elsewhere',
-        `session ${sessionId} was not taken over: it is held for ${ownerName(slot.ownerId)}, and ` +
-          `${sink.ownerId} asked to take it over`,
+        'already-open',
+        `session ${sessionId} was not taken over: ${sink.ownerId} already holds it`,
       )
     }
-    // ⛔ **Everything above is a state; this is the one impossibility left.** `attachHeldSession`
-    // refused an unowned, registered, not-closing session, so the only door it can have left by is
-    // `findLive` finding no row — which it declines to invent (172). Reported as what it is rather
-    // than as a fifth guess.
     return new SessionUnavailable(
-      'not-recorded',
-      `session ${sessionId} was not taken over: it is running and has no recorded row`,
+      'not-running',
+      `session ${sessionId} was not available to take over`,
     )
   }
 

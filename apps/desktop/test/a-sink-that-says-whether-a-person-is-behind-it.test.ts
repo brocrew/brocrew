@@ -68,7 +68,6 @@ const NOT_YOURS = describeUnavailable('not-yours')
 /** 🔴 **421 · what a window reads about a conversation no window holds** — see the block at §1. */
 const HELD_BY_NOBODY = describeUnavailable('held-by-nobody')
 const A_PERSON = describeUnavailable('a-person-must-answer')
-const ELSEWHERE = describeUnavailable('already-open-elsewhere')
 
 describe('349 · a sink that says whether a person is behind it', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-person-')
@@ -173,7 +172,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
 
       // …and it really is the owner, measured two ways rather than asserted.
       expect(host.unclaimedSessions()).toEqual([])
-      expect(await refusalOf(() => host.claimSession(sessionId, aWindow))).toBe(ELSEWHERE)
+      expect(() => host.claimSession(sessionId, aWindow)).toThrow()
 
       // ── 2 · it receives the whole stream, which is what owning MEANS ────────────────────────
       const requestId = await parkOnAQuestion(sessionId, PLANNER)

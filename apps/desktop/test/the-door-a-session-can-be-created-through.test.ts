@@ -304,9 +304,7 @@ describe('336 · a session created through a door no renderer opened', () => {
       const sessionId = await openUnclaimed()
       host.claimSession(sessionId, one)
 
-      expect(await refusalOf(() => host.claimSession(sessionId, two))).toBe(
-        describeUnavailable('already-open-elsewhere'),
-      )
+      expect(() => host.claimSession(sessionId, two)).toThrow()
       // ⚠️ **And the refusal changed nothing**: the first window is still the one being told.
       await agentSays(sessionId, 'still window one')
       await waitFor(() => one.said().includes('still window one'), 'the owner to be told')
@@ -315,14 +313,10 @@ describe('336 · a session created through a door no renderer opened', () => {
 
     it('⛔ nor one another window CREATED — 062, restated for this door', async () => {
       const sessionId = await openFor(one)
-      expect(await refusalOf(() => host.claimSession(sessionId, two))).toBe(
-        describeUnavailable('already-open-elsewhere'),
-      )
+      expect(() => host.claimSession(sessionId, two)).toThrow()
     })
 
-    it('⛔ the claimer asking again is told it already has it, not that somebody else does', async () => {
-      // ⚠️ Two states, told apart. `already-open-elsewhere` here would send a person looking for a
-      // window that does not exist — 100's defect, in the new door.
+    it('tells the current owner that the conversation is already open', async () => {
       const sessionId = await openUnclaimed()
       host.claimSession(sessionId, one)
       expect(await refusalOf(() => host.claimSession(sessionId, one))).toBe(

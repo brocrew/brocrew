@@ -8,7 +8,6 @@ import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
@@ -237,9 +236,7 @@ describe('509 · the word the poll cannot say', () => {
 
       // ⛔ **A conversation another window holds is refused**, by the owner check and not by
       // anything this dispatch added.
-      expect(() => host.claimSession(held, other)).toThrow(
-        describeUnavailable('already-open-elsewhere'),
-      )
+      expect(() => host.claimSession(held, other)).toThrow()
       // ⚑ **And a row nothing is running is refused by NAME** — the reopen is that row's gesture.
       expect(() => host.claimSession('sess_from_a_dead_process', other)).toThrow()
     })

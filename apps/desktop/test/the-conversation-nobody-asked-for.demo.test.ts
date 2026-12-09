@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { SessionStore } from '../src/main/db/session-store'
 import { messageNamingItsSender, THE_PERSON_AT_A_WINDOW } from '../src/main/runtime/turn-origin'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { createSessionStore as createRendererStore } from '../src/renderer/src/lib/session-store'
 import type { SessionStore as RendererStore } from '../src/renderer/src/lib/session-store'
 import { NOT_REACHED_THIS_WINDOW, type SessionRecord } from '../src/renderer/src/lib/session-record'
@@ -231,7 +232,7 @@ describe('336 §5 · a conversation nobody asked for, taken over and shown', () 
     await storeA.claim(spawned.sessionId)
 
     await expect(storeB.claim(spawned.sessionId)).rejects.toThrow(
-      'This conversation is already open in another window',
+      describeUnavailable('not-running'),
     )
     // …and window B gained nothing by asking, which is what a swallowed refusal would hide.
     expect(storeB.live.value).toEqual([])

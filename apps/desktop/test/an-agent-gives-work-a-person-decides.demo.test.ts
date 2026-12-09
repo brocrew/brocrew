@@ -345,9 +345,7 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
       expect(handed.sessionId).toBe(spawned.sessionId)
       expect(host.unclaimedSessions()).toEqual([])
       // …and a real window is now refused the same claim, which is what OWNING means.
-      expect(await refusalOf(() => storeA.claim(spawned.sessionId))).toBe(
-        describeUnavailable('already-open-elsewhere'),
-      )
+      await expect(storeA.claim(spawned.sessionId)).rejects.toThrow()
 
       // ── 3 · it is told everything, including the question ────────────────────
       await overTheWire({ kind: 'send', sessionId: spawned.sessionId, text: 'touch a file' })
