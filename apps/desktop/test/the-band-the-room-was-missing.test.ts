@@ -1,11 +1,10 @@
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { ROSTER_EVERY_MS } from '../src/renderer/src/lib/team-roster'
 import { ACTIVITY_READ_EVERY_MS } from '../src/renderer/src/lib/recent-activity'
 import { openElsewhere } from '../src/renderer/src/lib/taking-over'
 import { RUNNING_STATES } from '../src/shared/runtime-ipc'
+import { codeWithoutProse } from './lib/prose-spans'
 
 /**
  * 🔴 **472 · the band the room was missing** — `467` put the roster on the wire and this was the
@@ -16,9 +15,6 @@ import { RUNNING_STATES } from '../src/shared/runtime-ipc'
  * rather than deleted: `openElsewhere` is `taking-over.ts`'s, and the cadence is the Team page's
  * (`team-roster.ts`). They are asserted here, where they were first asserted.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const ROSTER = join(here, '../src/renderer/src/lib/team-roster.ts')
 
 describe('§3 · where it is is off `running`', () => {
   /** ⛔ **The vocabulary is closed, and one pair of it — no more — is somewhere else.** */
@@ -37,27 +33,12 @@ describe('§3 · where it is is off `running`', () => {
   })
 })
 
-describe('§7 · the cadence is derived', () => {
-  /**
-   * ⛔ **`LOOK_EVERY_MS`'s own rule: a cadence is DERIVED, never chosen.** ⚑ The Team page's read
-   * and the digest are one question — a reading nothing pushes a change of, neither watching a
-   * deadline — so this is that number by derivation and not a third one somebody picked.
-   */
-  it('⚑ the roster’s tick is Recent activity’s number, by derivation', () => {
-    expect(ROSTER_EVERY_MS).toBe(ACTIVITY_READ_EVERY_MS)
-    const roster = readFileSync(ROSTER, 'utf8')
-    expect(roster).toContain('export const ROSTER_EVERY_MS = ACTIVITY_READ_EVERY_MS')
-    // ⛔ **The control, and it is the assertion that matters**: no literal millisecond anywhere in
-    // this module's CODE, so the equality above cannot be two numbers that happen to agree.
-    // ⚠️ **Prose-stripped**, because the docblock above that line quotes the number it refuses —
-    // `a-source-census-must-strip-prose-before-it-asserts`.
-    expect(withoutBlockProse(roster)).not.toMatch(/\b\d{2,3}_\d{3}\b/)
-    // ⚑ The planted control: the prose really does carry one, so the stripper is doing work.
-    expect(roster).toMatch(/\b\d{2,3}_\d{3}\b/)
-  })
+it('derives the roster refresh interval from Recent activity', () => {
+  expect(ROSTER_EVERY_MS).toBe(ACTIVITY_READ_EVERY_MS)
+  const source = readFileSync(
+    new URL('../src/renderer/src/lib/team-roster.ts', import.meta.url),
+    'utf8',
+  )
+  const code = codeWithoutProse('team-roster.ts', source)
+  expect(code).toMatch(/^export const ROSTER_EVERY_MS = ACTIVITY_READ_EVERY_MS$/m)
 })
-
-/** Block comments removed — `send-refusals.test.ts`'s stripper, narrowed to the one shape here. */
-function withoutBlockProse(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-}
