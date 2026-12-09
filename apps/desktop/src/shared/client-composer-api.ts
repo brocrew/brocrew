@@ -7,5 +7,5 @@ export interface ClientComposerApi {
   pathForDroppedFile(file: File): string
   handDroppedPaths(input: { paths: string[]; cwd?: string }): Promise<DroppedPathVerdict[]>
   pasteImage(input?: { cwd?: string }): Promise<DroppedPathVerdict>
-  readonly voice?: VoiceBridge
+  readonly voice: VoiceBridge
 }

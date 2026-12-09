@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
@@ -36,26 +37,28 @@ afterEach(async () => {
 })
 
 async function rail(collapsed: boolean, width = RAIL_W_COLLAPSED): Promise<Mounted> {
+  const listed = async () =>
+    CONVERSATIONS.map((one, index) => ({
+      sessionId: one.id,
+      provider: 'claude',
+      cwd: '/work',
+      status: 'idle',
+      state: { is: one.needsYou ? 'needs-you' : 'idle' },
+      label: one.label,
+      profileId: 'default',
+      named:
+        one.title === null
+          ? null
+          : { label: one.title.split(' · ')[0], title: one.title.split(' · ')[1] },
+      updatedAt: Date.now() - index * 60_000,
+      createdAt: Date.now() - 3_600_000,
+      running: 'unwatched',
+      inAnotherWindow: false,
+    }))
   window.api = {
     runtime: {
-      listResumable: async () =>
-        CONVERSATIONS.map((one, index) => ({
-          sessionId: one.id,
-          provider: 'claude',
-          cwd: '/work',
-          status: 'idle',
-          state: { is: one.needsYou ? 'needs-you' : 'idle' },
-          label: one.label,
-          profileId: 'default',
-          named:
-            one.title === null
-              ? null
-              : { label: one.title.split(' · ')[0], title: one.title.split(' · ')[1] },
-          updatedAt: Date.now() - index * 60_000,
-          createdAt: Date.now() - 3_600_000,
-          running: 'unwatched',
-          inAnotherWindow: false,
-        })),
+      listConversations: listingOf(listed as never),
+      listResumable: listed,
       listUnresumable: async () => [],
     },
   } as never

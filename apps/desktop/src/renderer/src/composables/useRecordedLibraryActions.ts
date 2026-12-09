@@ -10,7 +10,7 @@ import { appClosing } from '../lib/app-closing'
 import { readableError } from '../lib/session-record'
 
 export function useRecordedLibraryActions(
-  readSessions: () => ClientSessionApi | undefined,
+  readSessions: () => ClientSessionApi,
   refreshLibrary: () => Promise<void>,
 ) {
   const recordings = shallowRef(new Map<string, ResumableSessionInfo>())
@@ -28,10 +28,9 @@ export function useRecordedLibraryActions(
     const mine = ++issued
     try {
       const sessions = readSessions()
-      if (!sessions?.listResumable) return
       const [list, closed] = await Promise.all([
         sessions.listResumable(),
-        sessions.listUnresumable?.() ?? [],
+        sessions.listUnresumable(),
       ])
       if (mine !== issued) return
       recordings.value = new Map(list.map((recording) => [recording.sessionId, recording]))
@@ -47,8 +46,6 @@ export function useRecordedLibraryActions(
     exporting.value[sessionId] = true
     try {
       const sessions = readSessions()
-      if (!sessions?.exportSession)
-        throw new Error('Session export is not available in this window.')
       exports.value[sessionId] = await sessions.exportSession({ sessionId, exportKind })
     } catch (cause) {
       exports.value[sessionId] = readableError(cause)
@@ -62,9 +59,6 @@ export function useRecordedLibraryActions(
     importing.value[sessionId] = true
     try {
       const sessions = readSessions()
-      if (!sessions?.importRecordedSession) {
-        throw new Error('Importing recorded messages is not available in this window.')
-      }
       const result = await sessions.importRecordedSession({ sessionId })
       imports.value[sessionId] = result
       if (result.readable) await refreshLibrary()

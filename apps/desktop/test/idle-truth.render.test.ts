@@ -3,7 +3,8 @@ import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { answerTheCatalogue } from './dom/answered-catalogue'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import SessionPanel from '../src/renderer/src/components/SessionPanel.vue'
@@ -95,7 +96,7 @@ function record(events: TranscriptEvent[]): SessionRecord {
 
 const pane = (events: TranscriptEvent[]): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(ConversationPane as never, {
           record: record(events),
@@ -111,7 +112,7 @@ const pane = (events: TranscriptEvent[]): Promise<string> =>
 
 const rail = (events: TranscriptEvent[]): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(SideRail as never, {
           open: [record(events)],
@@ -186,7 +187,7 @@ describe('250 · the header pill', () => {
     )
 
     const html = await renderToString(
-      createSSRApp({
+      ssrApp({
         render: () =>
           h(ConversationPane as never, {
             record: r,
@@ -261,7 +262,7 @@ describe('250 · the rail row', () => {
     // running”; the plate word must reconcile these facts instead of contradicting the
     // paragraph.
     const html = await renderToString(
-      createSSRApp({
+      ssrApp({
         render: () =>
           h(
             SessionPanel as never,
@@ -284,7 +285,7 @@ describe('250 · the rail row', () => {
   it('…and the drawer’s bot keeps the plain DOING word in every other state', async () => {
     // The pairing that keeps the change scoped to one standing: nothing else about this surface moved.
     const html = await renderToString(
-      createSSRApp({
+      ssrApp({
         render: () =>
           h(
             SessionPanel as never,
@@ -422,7 +423,7 @@ describe('258 · the header pill and the bar it points at', () => {
     expect(live.schedule.jobs, 'and the control fold really is holding the job').toHaveLength(1)
 
     const html = await renderToString(
-      createSSRApp({
+      ssrApp({
         render: () =>
           h(ConversationPane as never, {
             record: r,
@@ -446,7 +447,7 @@ describe('258 · the drawer’s bot, which went stale a SECOND time', () => {
     // printing `idle` above a paragraph saying a job will wake the conversation. `plateWord`
     // provides the shared rule for both facets.
     const html = await renderToString(
-      createSSRApp({
+      ssrApp({
         render: () =>
           h(
             SessionPanel as never,

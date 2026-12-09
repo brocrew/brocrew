@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, shallowReactive } from 'vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
@@ -88,7 +89,7 @@ describe('Sub agents', () => {
 describe('the rail', () => {
   const rail = async (agents: AgentIdentities, rows: ResumableSessionInfo[] = workerRows()) => {
     window.api = {
-      runtime: { listResumable: async () => rows, listUnresumable: async () => [] },
+      runtime: { listConversations: listingOf(async () => rows) },
     } as never
     const m = mount(
       SideRail,

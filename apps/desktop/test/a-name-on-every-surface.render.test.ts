@@ -1,8 +1,9 @@
 import { aWorkingOpenDrawer } from './lib/working-drawer'
 import { createdSession } from './lib/created-session'
-import { shown as visible } from './helpers/rendered-markup'
+import { shown as visible } from './helpers/rendered-markup.render.fixture'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import SessionDrawer from '../src/renderer/src/components/SessionDrawer.vue'
@@ -151,7 +152,7 @@ function cell(markup: string, cy: string): string {
  */
 const teamMarkup = (names: AgentIdentities): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(TeamWorkspace as never, {
           agents: names,
@@ -169,7 +170,7 @@ const teamMarkup = (names: AgentIdentities): Promise<string> =>
 
 const railMarkup = (names: AgentIdentities, spelling: string): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(SideRail as never, {
           open: [record(spelling)],
@@ -182,7 +183,7 @@ const railMarkup = (names: AgentIdentities, spelling: string): Promise<string> =
 
 const paneMarkup = (names: AgentIdentities, spelling: string): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(ConversationPane as never, {
           record: record(spelling),
@@ -199,7 +200,7 @@ const paneMarkup = (names: AgentIdentities, spelling: string): Promise<string> =
 
 const drawerMarkup = (names: AgentIdentities, spelling: string): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(
           SessionDrawer as never,

@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
@@ -67,6 +68,7 @@ function pane(over: Record<string, unknown> = {}, usage: Usage = NO_USAGE): Moun
     runtime: {
       listResumable: () => Promise.resolve([]),
       listUnresumable: () => Promise.resolve([]),
+      listConversations: listingOf(async () => []),
       providerUsage: () => Promise.resolve(usage),
       onProvidersChanged: () => () => {},
     },
@@ -193,6 +195,7 @@ describe('§2 · the usage cells, and each one answers for itself', () => {
       runtime: {
         listResumable: () => Promise.resolve([]),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(async () => []),
       },
     }
     const m = mount(ConversationPane, props, { width: 1200, height: 808 })
@@ -258,6 +261,7 @@ describe('§3 · NOW is separate from pending human attention (389 §3)', () => 
       runtime: {
         listResumable: () => Promise.resolve([]),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(async () => []),
       },
     }
     const m = mount(ConversationPane, props, { width: 1200, height: 808 })

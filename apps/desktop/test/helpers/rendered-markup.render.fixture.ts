@@ -1,9 +1,10 @@
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { ssrApp } from './ssr-app.render.fixture'
 
 /** Server-renders a component with these props to its markup. */
 export function render(component: unknown, props: Record<string, unknown>): Promise<string> {
-  return renderToString(createSSRApp({ render: () => h(component as never, props) }))
+  return renderToString(ssrApp({ render: () => h(component as never, props) }))
 }
 
 /** What a person reads: the markup without the comments the templates carry. */

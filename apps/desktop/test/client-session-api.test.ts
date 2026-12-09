@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { ExportedSession } from '../src/shared/runtime-ipc'
 import type { ClientSessionApi } from '../src/shared/client-session-api'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 
 it('exposes the session capability lazily with its receiver, promise, rejection and disposer intact', async () => {
   const failure = new Error('Fictional session is owned elsewhere')
@@ -20,7 +20,7 @@ it('exposes the session capability lazily with its receiver, promise, rejection 
   const provider = vi.fn((): never => {
     throw new Error('No provider read expected')
   })
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     provider,
     () => undefined,
     () => undefined,
@@ -57,7 +57,7 @@ it('keeps the original export promise and receiver for native and bundle payload
       return pending
     }),
   }
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider read expected')
     },

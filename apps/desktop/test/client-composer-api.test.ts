@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { ClientComposerApi } from '../src/shared/client-composer-api'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
+import { inertVoice } from './lib/inert-window-api'
 
 it('retains the composer receiver, original promises, refusal and rejection without eager transport reads', async () => {
   const failure = new Error('Fictional picker failed')
@@ -20,9 +21,10 @@ it('retains the composer receiver, original promises, refusal and rejection with
       expect(this).toBe(composer)
       return refused
     },
+    voice: inertVoice,
   }
   const resolve = vi.fn(() => composer)
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider transport read expected')
     },

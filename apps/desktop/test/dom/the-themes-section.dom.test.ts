@@ -1,6 +1,6 @@
 import { defineComponent, h, nextTick, provide, shallowRef } from 'vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ThemesSection from '../../src/renderer/src/components/ThemesSection.vue'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
@@ -179,7 +179,7 @@ function injectedThemes(initial?: ThemesBridge, explicit?: ThemesBridge) {
     },
   })
   const supplier = vi.fn(() => current)
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     raw,
     () => undefined,
     undefined,
@@ -261,18 +261,6 @@ describe('injected Themes capability', () => {
     expect(replacement.openFolder).toHaveBeenCalledTimes(1)
     expect(replacement.list).toHaveBeenCalledTimes(1)
     expect(injected.list).not.toHaveBeenCalled()
-    expect(raw).not.toHaveBeenCalled()
-  })
-
-  it('keeps absent injected themes absent, including the existing loading state', async () => {
-    const { m, raw } = injectedThemes()
-    await settle()
-    expect(m.all('themes-loading')).toHaveLength(1)
-    expect(m.all('theme-card')).toHaveLength(0)
-    m.q('themes-open-folder').click()
-    await settle()
-    expect(m.all('themes-loading')).toHaveLength(1)
-    expect(m.all('themes-refused')).toHaveLength(0)
     expect(raw).not.toHaveBeenCalled()
   })
 

@@ -9,7 +9,7 @@ import { mount, unmountAll } from './harness'
 import { throughTheClient } from './through-the-client'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { providersBridge } from '../../look/fixtures/providers'
 
 const entry = {
@@ -135,7 +135,7 @@ async function open(value = initial()) {
     }
   })()
   const client = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       () => transport,
       () => undefined,
     ),
@@ -373,7 +373,7 @@ async function selectedMemory(name = 'Fern', late = false) {
       return late ? pending : descriptors
     }),
   }
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     () => transport,
     () => undefined,
     undefined,

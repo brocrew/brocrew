@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import type { ModelList } from '../src/shared/model-choice-contracts'
 import type { ClientProviderApi } from '../src/shared/client-provider-api'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 import { providerCatalogue } from '../src/renderer/src/client-provider/catalogue'
 import { readProviderSetup } from '../src/renderer/src/lib/provider-setup'
 import { modelListsForClient } from '../src/renderer/src/client-provider/model-lists'
@@ -69,7 +69,7 @@ function fixture() {
     onProvidersChanged: vi.fn<ClientProviderApi['onProvidersChanged']>(() => off),
   }
   const runtime = vi.fn(() => transport)
-  const api = createDesktopProviderApi(runtime, () => undefined)
+  const api = desktopClient(runtime, () => undefined)
   return { transport, runtime, api, off, list }
 }
 

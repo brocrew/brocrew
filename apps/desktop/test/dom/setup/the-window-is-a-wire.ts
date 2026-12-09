@@ -22,12 +22,16 @@
  *  - `delete window.api` removes the own accessor and falls back to the getter below, which is
  *    exactly the pre-assignment state — and the trap is still here for the next assignment.
  *
+ * A window no test has given an api reads {@link inertWindowApi}: only what a mount reads, and
+ * none of it answers. A plain assigned stub, and its plain `runtime`, inherit what they leave out.
+ *
  * ⚑ **The one visible change: `'api' in window` is now always true.** It was false before any stub
  * was installed. One test read it (`launcher-layout.dom.test.ts`, to decide whether to clean up),
  * and it now always cleans up, which is what it wanted in the first place.
  */
 
 import { everythingOverTheWire } from '../../lib/the-wire'
+import { inertRuntime, inertWindowApi, withInert } from '../../lib/inert-window-api'
 
 /** ⚑ Exported so a test can assert the trap is ARMED rather than assert against a wire that is not. */
 export const THE_WIRE_IS_ARMED = 'window.api is wrapped by test/dom/setup/the-window-is-a-wire.ts'
@@ -39,6 +43,15 @@ declare global {
   }
 }
 
+const INERT = everythingOverTheWire(inertWindowApi)
+
+/** After the wire has wrapped it, so the wrapping still sees a plain object. */
+function withDefaults(stub: unknown): unknown {
+  const runtime = (stub as { runtime?: unknown } | null)?.runtime
+  withInert(runtime, inertRuntime)
+  return withInert(stub, inertWindowApi)
+}
+
 const surface = window as unknown as { __theWire?: string }
 surface.__theWire = THE_WIRE_IS_ARMED
 
@@ -46,16 +59,16 @@ Object.defineProperty(Object.getPrototypeOf(window) as object, 'api', {
   configurable: true,
   enumerable: false,
   get(): unknown {
-    return undefined
+    return INERT
   },
   set(this: object, stub: unknown): void {
-    let held = everythingOverTheWire(stub)
+    let held = withDefaults(everythingOverTheWire(stub))
     Object.defineProperty(this, 'api', {
       configurable: true,
       enumerable: true,
       get: (): unknown => held,
       set: (next: unknown): void => {
-        held = everythingOverTheWire(next)
+        held = withDefaults(everythingOverTheWire(next))
       },
     })
   },

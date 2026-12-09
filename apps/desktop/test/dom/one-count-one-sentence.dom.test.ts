@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import SessionWork from '../../src/renderer/src/components/SessionWork.vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
@@ -100,7 +100,7 @@ const work = (rowsUnread: number, rows: readonly WorkGivenOut[] = []) =>
       setup() {
         provide(
           CLIENT_PROVIDERS,
-          createDesktopProviderApi(
+          desktopClient(
             (): never => {
               throw new Error('No provider read expected')
             },

@@ -11,7 +11,7 @@ import type {
 } from '../../src/shared/provider-launch'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import { createModelLists } from '../lib/model-lists-fixture'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import ModelPicker from '../../src/renderer/src/components/ModelPicker.vue'
@@ -59,7 +59,7 @@ function fixture() {
   )
   const resolve = vi.fn<ClientProviderApi['resolveProviderLaunch']>(async () => fableSelection())
   const api: ClientProviderApi = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       () => window.api.runtime,
       () => undefined,
     ),
@@ -76,7 +76,7 @@ function picker(
 ) {
   const host = defineComponent({
     setup() {
-      provide(CLIENT_PROVIDERS, out.api)
+      provide(CLIENT_PROVIDERS, asClient(out.api))
       return () =>
         h(ModelPicker, {
           providers: [FERN, FABLE],
@@ -152,7 +152,7 @@ function frontDoor(
   const handing = createAttachmentBook().handing(draftKey('fictional-new-conversation'))
   const host = defineComponent({
     setup() {
-      provide(CLIENT_PROVIDERS, out.api)
+      provide(CLIENT_PROVIDERS, asClient(out.api))
       return () =>
         h(NewConversation, {
           busy: false,
@@ -288,7 +288,7 @@ it('projects a reactive programme into a plain DTO through the actual desktop wi
     ...window.api,
     runtime: { ...window.api.runtime, resolveProviderLaunch: out.resolve },
   }
-  out.api.resolveProviderLaunch = createDesktopProviderApi(
+  out.api.resolveProviderLaunch = desktopClient(
     () => window.api.runtime,
     () => undefined,
   ).resolveProviderLaunch

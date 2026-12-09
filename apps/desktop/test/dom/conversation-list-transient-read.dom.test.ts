@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 import type { ListedConversation } from '../../src/renderer/src/lib/conversation-list'
@@ -22,6 +23,10 @@ function open(read = vi.fn(async () => rows)) {
   providersBridge()
   window.api.runtime.listResumable = read
   window.api.runtime.listUnresumable = vi.fn(async () => [])
+  window.api.runtime.listConversations = listingOf(
+    () => window.api.runtime.listResumable(),
+    () => window.api.runtime.listUnresumable(),
+  )
   vi.useFakeTimers()
   const workspace = reactive({ path: '/fictional/first', name: 'First', isDefault: false })
   const rail = ref<{

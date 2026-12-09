@@ -9,7 +9,7 @@ import {
 } from '../../../shared/voice'
 
 export function useVoiceInput(options: {
-  bridge: VoiceBridge | undefined
+  bridge: VoiceBridge
   draft: Ref<string>
   identity: () => object
   allowed: () => boolean
@@ -27,11 +27,11 @@ export function useVoiceInput(options: {
     current = undefined
     phase.value = 'idle'
     request?.release()
-    if (request) void options.bridge?.cancel(request.id).catch(() => undefined)
+    if (request) void options.bridge.cancel(request.id).catch(() => undefined)
   }
   const start = async (): Promise<void> => {
     const bridge = options.bridge
-    if (!bridge?.supported || active.value || !options.allowed()) return
+    if (!bridge.supported || active.value || !options.allowed()) return
     version.value += 1
     failure.value = null
     phase.value = 'permission'
@@ -67,7 +67,7 @@ export function useVoiceInput(options: {
   function stop(): void {
     if (!current || phase.value !== 'listening') return
     phase.value = 'transcribing'
-    void options.bridge?.stop(current.id).catch(() => cancel())
+    void options.bridge.stop(current.id).catch(() => cancel())
   }
   function dismiss(): void {
     failure.value = null
@@ -75,7 +75,7 @@ export function useVoiceInput(options: {
   }
   function openSettings(): void {
     const pane = settingsPane.value
-    if (pane) void options.bridge?.openSettings(pane).catch(() => undefined)
+    if (pane) void options.bridge.openSettings(pane).catch(() => undefined)
   }
   watch(
     [options.identity, options.allowed],

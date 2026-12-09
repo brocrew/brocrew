@@ -3,7 +3,7 @@ import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import SettingsScreen from '../src/renderer/src/components/SettingsScreen.vue'
 import { CLIENT_PROVIDERS } from '../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 
 // These separate Settings features still use browser defaults on this exact base.
 vi.mock('../src/renderer/src/composables/useDockLabel', () => ({ useDockLabel: () => ({}) }))
@@ -17,7 +17,7 @@ it('captures the injected client without reading plugin availability during serv
     throw new Error('No browser reads during Settings server rendering')
   }
   const plugins = vi.fn(unused)
-  const client = createDesktopProviderApi(unused, unused, undefined, undefined, undefined, plugins)
+  const client = desktopClient(unused, unused, undefined, undefined, undefined, plugins)
   const app = createSSRApp(SettingsScreen, {
     tab: 'tools',
     capabilities: null,

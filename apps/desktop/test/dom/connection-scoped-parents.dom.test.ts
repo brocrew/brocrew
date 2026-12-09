@@ -6,7 +6,7 @@ import type { ProviderLaunchChoices } from '../../src/shared/provider-launch'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { theList } from '../../src/shared/model-choice'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import { createModelLists } from '../lib/model-lists-fixture'
 import { connectionKindsOf } from '../../src/renderer/src/lib/connection-kinds'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
@@ -49,7 +49,7 @@ async function fixture(
 ) {
   let defaultEndpoint: 'a' | 'b' = 'a'
   const runtime = window.api.runtime
-  const local = createDesktopProviderApi(
+  const local = desktopClient(
     () => runtime,
     () => undefined,
   )
@@ -153,7 +153,7 @@ function withProviders(
   return mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () => h(component, props)
       },
     }),

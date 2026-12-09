@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { routedProviderQuestion } from '../helpers/queue-fixtures'
 import { settleTicks } from '../helpers/test-timing'
 import type {
@@ -156,6 +157,10 @@ const roster = (): AgentIdentities => ({
   runtime: {
     listResumable: () => Promise.resolve(hostRows.resumable),
     listUnresumable: () => Promise.resolve(hostRows.unresumable),
+    listConversations: listingOf(
+      () => Promise.resolve(hostRows.resumable),
+      () => Promise.resolve(hostRows.unresumable),
+    ),
     agentIdentities: async () => roster(),
   },
 }

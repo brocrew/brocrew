@@ -1,4 +1,5 @@
 import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
+import { listingOf } from '../lib/listing-of'
 import { expect, vi } from 'vitest'
 import type { LedgerWalk, PersonsQuestion } from '../../src/shared/question-contracts'
 import type { WorkIncident } from '../../src/shared/work-incidents'
@@ -171,6 +172,12 @@ export const runtime = {
   interrupt: vi.fn<RuntimeBridge['interrupt']>(async () => {}),
   listResumable: vi.fn(async () => []),
   listUnresumable: vi.fn(async () => []),
+  listConversations: vi.fn<RuntimeBridge['listConversations']>(
+    listingOf(
+      () => window.api.runtime.listResumable(),
+      () => window.api.runtime.listUnresumable(),
+    ),
+  ),
   agentIdentities: vi.fn(async () => agents),
   profiles: vi.fn<RuntimeBridge['profiles']>(async () => [DEFAULT_PROFILE_ID]),
   capabilities: vi.fn(async () => ({})),

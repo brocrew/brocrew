@@ -12,7 +12,7 @@ import type { AuthState, Provider } from '../../src/shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
@@ -95,7 +95,7 @@ function selected(name = 'Fern', state: AuthState = absent) {
       readiness: [],
     })),
   }
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     () => transport,
     () => undefined,
   )
@@ -107,7 +107,7 @@ function ancestor(component: Component, props: Record<string, unknown>, api: Cli
   return mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () => h(component, props)
       },
     }),

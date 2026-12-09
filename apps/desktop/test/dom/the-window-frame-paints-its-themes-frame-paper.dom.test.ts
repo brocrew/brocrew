@@ -1,3 +1,5 @@
+import type { ListingAnswer } from '../../src/shared/listing-published'
+import { listingOf } from '../lib/listing-of'
 import { nextTick } from 'vue'
 import { afterEach, describe, expect, it } from 'vitest'
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
@@ -45,14 +47,16 @@ const INFO = {
 } as never
 
 type RailApi = {
-  runtime: { listResumable: () => Promise<never[]>; listUnresumable: () => Promise<never[]> }
+  runtime: { listConversations: () => Promise<ListingAnswer> }
 }
 const stubbed = (): { api?: RailApi } => window as unknown as { api?: RailApi }
 
 /** The mounted title bar and left menu, and what each one paints. */
 async function frame(): Promise<{ bar: Element; rail: Element }> {
   stubbed().api = {
-    runtime: { listResumable: async () => [], listUnresumable: async () => [] },
+    runtime: {
+      listConversations: listingOf(async () => []),
+    },
   }
   const bar = mount(AppTitleBar, { info: INFO, error: null }, { width: 1180, height: 32 })
   const rail = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })

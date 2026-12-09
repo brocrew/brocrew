@@ -1,3 +1,4 @@
+import { inertDesktop } from '../lib/inert-window-api'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
@@ -64,6 +65,7 @@ async function draw(
         ? { ...roster, identities: [] }
         : roster
   vi.stubGlobal('api', {
+    ...inertDesktop,
     runtime: {
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
       listConversations: async () => ({

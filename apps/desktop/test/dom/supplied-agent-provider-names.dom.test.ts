@@ -6,7 +6,7 @@ import type { ClientAgentApi } from '../../src/shared/client-agent-api'
 import type { AgentModelChoice as Choice } from '../../src/shared/model-choice-contracts'
 import type { AgentIdentities, AgentIdentity, Provider } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { agentStoreForClient } from '../../src/renderer/src/client-provider/agent-store'
 import AgentModelChoice from '../../src/renderer/src/components/AgentModelChoice.vue'
 import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
@@ -66,7 +66,7 @@ function fixture(names = ['Fern', 'Birch'], held: Choice | null = null) {
   } as unknown as ClientAgentApi
   const providerCatalogue = vi.fn(async () => catalogue)
   const client: ClientApi = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       (): never => {
         throw new Error('Unexpected provider operation')
       },

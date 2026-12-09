@@ -76,11 +76,6 @@ const trail = computed(() =>
   location.value ? [STORAGE_PARTS[location.value.part].name, ...location.value.segments] : [],
 )
 async function measure() {
-  if (!storage) {
-    loading.value = false
-    message.value = storageError('unavailable')
-    return
-  }
   const mine = ++request
   location.value = null
   directory.value = null
@@ -113,7 +108,7 @@ async function measure() {
   }
 }
 async function open(next: StorageLocation) {
-  if (acting.value || !storage) return
+  if (acting.value) return
   const mine = ++request
   location.value = { part: next.part, segments: [...next.segments] }
   directory.value = null
@@ -135,7 +130,6 @@ async function open(next: StorageLocation) {
   }
 }
 async function reveal(next?: StorageLocation) {
-  if (!storage) return
   cacheMessage.value = ''
   try {
     const result = await storage.reveal(next)
@@ -180,7 +174,6 @@ async function cacheCompleted(id: number) {
     message.value = 'Cache cleared.'
 }
 async function clearCache() {
-  if (!storage) return
   actionBusy.value = true
   cacheMessage.value = ''
   try {
@@ -195,7 +188,6 @@ async function clearCache() {
   }
 }
 async function pruneBackups() {
-  if (!storage) return
   actionBusy.value = true
   cacheMessage.value = ''
   const before = overview.value?.partial ? null : partBytes('backups')
@@ -221,12 +213,7 @@ async function pruneBackups() {
   }
 }
 async function showFolders(event: Event) {
-  if (
-    !storage ||
-    !(event.target as HTMLDetailsElement).open ||
-    workspaceFolders.value ||
-    foldersLoading.value
-  )
+  if (!(event.target as HTMLDetailsElement).open || workspaceFolders.value || foldersLoading.value)
     return
   const mine = ++folderRequest
   foldersLoading.value = true
@@ -260,7 +247,7 @@ function root(part: StoragePartId): StorageLocation {
 }
 onMounted(() => {
   void measure()
-  stopCacheWatch = storage?.watchCacheClear(acceptCacheClear, (error) => {
+  stopCacheWatch = storage.watchCacheClear(acceptCacheClear, (error) => {
     if (live) message.value = readableError(error)
   })
 })

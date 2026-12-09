@@ -21,10 +21,7 @@ const emit = defineEmits<{
 
 type Bridge = WorkspacesClient
 const client = useClientApi()
-const bridge = (): Bridge | null => client.workspaces ?? null
-
-/** ⚑ No bridge carries workspaces (a test, a window built before A2): the section is not drawn. */
-const hasBridge = bridge() !== null
+const bridge = (): Bridge => client.workspaces
 const rows = ref<WorkspaceRow[] | null>(null)
 /** ⚑ What the last act said — a refusal, or a warning on something done. */
 const said = ref<{ text: string; warn: boolean } | null>(null)
@@ -62,12 +59,7 @@ function closeActions(): void {
 }
 async function revealWorkspace(): Promise<void> {
   try {
-    const storage = client.storage
-    if (storage === undefined) {
-      said.value = { text: storageError('unavailable'), warn: true }
-      return
-    }
-    const result = await storage.reveal()
+    const result = await client.storage.reveal()
     if (!result.ok) said.value = { text: storageError(result.error), warn: true }
   } catch (error) {
     said.value = { text: readableError(error), warn: true }
@@ -85,7 +77,6 @@ const thisOne = computed(() => rows.value?.find((row) => row.isThisOne) ?? null)
 
 async function refresh(): Promise<void> {
   const b = bridge()
-  if (b === null) return
   try {
     rows.value = await b.list()
   } catch (error) {
@@ -100,7 +91,7 @@ async function act(
   run: (b: Bridge) => Promise<string | null | { warn: string }>,
 ): Promise<boolean> {
   const b = bridge()
-  if (b === null || busy.value) return false
+  if (busy.value) return false
   busy.value = true
   said.value = null
   let ok = false
@@ -144,7 +135,7 @@ const deleting = ref<{ row: WorkspaceRow; verdict: ToTrash } | null>(null)
 
 async function askToDelete(row: WorkspaceRow): Promise<void> {
   const b = bridge()
-  if (b === null || busy.value) return
+  if (busy.value) return
   busy.value = true
   said.value = null
   try {
@@ -255,7 +246,7 @@ const checkFailed = ref<string | null>(null)
 let named = 0
 watch(newName, async (name) => {
   const b = bridge()
-  if (b === null || pathEdited.value) return
+  if (pathEdited.value) return
   const asked = ++named
   naming.value = name.trim() !== ''
   try {
@@ -292,7 +283,7 @@ watch(newPath, async (path) => {
 
 async function chooseNewFolder(): Promise<void> {
   const b = bridge()
-  if (b === null || busy.value) return
+  if (busy.value) return
   busy.value = true
   try {
     const path = await b.chooseFolder()
@@ -366,13 +357,7 @@ const bin = binWord(platformHere())
 </script>
 
 <template>
-  <section
-    v-if="hasBridge"
-    ref="section"
-    class="workspaces"
-    aria-label="Workspaces"
-    data-cy="workspaces"
-  >
+  <section ref="section" class="workspaces" aria-label="Workspaces" data-cy="workspaces">
     <h3 class="head">Workspaces</h3>
 
     <ul v-if="rows" class="rows" data-cy="workspaces-list">

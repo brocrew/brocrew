@@ -37,14 +37,14 @@ export function useRuntimeAttention({
   persons,
   rail,
   agentHeadingFor,
-  desktopIfAny,
+  desktop,
 }: {
   store: SessionStore
   agentStore: AgentStore
   persons: PersonsQueue
   rail: Ref<InstanceType<typeof SideRail> | null>
   agentHeadingFor: (profileSlug: string) => string
-  desktopIfAny: () => ClientDesktopApi | undefined
+  desktop: ClientDesktopApi
 }) {
   /** `null` means not read yet. */
   const conversationWaits = ref<WhatEachConversationIsWaitingOn | null>(null)
@@ -81,7 +81,7 @@ export function useRuntimeAttention({
    * The main process's count: the rail badge and the page header total use it; rows use local
    * reads.
    */
-  const waitingCount = useWaitingCount(desktopIfAny()?.waitingCount)
+  const waitingCount = useWaitingCount(desktop.waitingCount)
 
   /**
    * Built as WaitingOnYou builds it when not handed one. Pass every input: all but `requests`

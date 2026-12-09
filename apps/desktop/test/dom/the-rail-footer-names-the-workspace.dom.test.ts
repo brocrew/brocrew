@@ -1,3 +1,5 @@
+import type { ListingAnswer } from '../../src/shared/listing-published'
+import { listingOf } from '../lib/listing-of'
 import { nextTick } from 'vue'
 import { afterEach, describe, expect, it } from 'vitest'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
@@ -13,7 +15,11 @@ import { mount, unmountAll } from './harness'
  */
 
 type Api = {
-  runtime: { listResumable: () => Promise<never[]>; listUnresumable: () => Promise<never[]> }
+  runtime: {
+    listConversations: () => Promise<ListingAnswer>
+    listResumable: () => Promise<never[]>
+    listUnresumable: () => Promise<never[]>
+  }
 }
 const stubbed = (): { api?: Api } => window as unknown as { api?: Api }
 
@@ -27,6 +33,7 @@ const railWith = async (workspaceFolder: unknown) => {
     runtime: {
       listResumable: () => Promise.resolve([]),
       listUnresumable: () => Promise.resolve([]),
+      listConversations: listingOf(async () => []),
     },
   }
   const rail = mount(

@@ -3,7 +3,7 @@ import type {
   RecoveryRetentionClient,
   RetainedRecoveryCopy,
 } from '../src/shared/recovery-retention'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 
 describe('recovery reads and intents on the existing desktop client adapter', () => {
   it('is lazy and preserves the original recovery receiver, promises and rejection', async () => {
@@ -25,7 +25,7 @@ describe('recovery reads and intents on the existing desktop client adapter', ()
     const runtime = vi.fn((): never => {
       throw new Error('Recovery must not read provider transport')
     })
-    const api = createDesktopProviderApi(runtime, () => undefined, native)
+    const api = desktopClient(runtime, () => undefined, native)
     expect(native).not.toHaveBeenCalled()
     expect(runtime).not.toHaveBeenCalled()
     expect(api.recoveryCopies).toBe(recovery)
@@ -39,7 +39,7 @@ describe('recovery reads and intents on the existing desktop client adapter', ()
 
   it('retains an unavailable recovery capability without a desktop fallback', () => {
     const unavailable = vi.fn(() => undefined)
-    const api = createDesktopProviderApi(
+    const api = desktopClient(
       (): never => {
         throw new Error('No provider read expected')
       },

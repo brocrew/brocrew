@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, expect, it, vi } from 'vitest'
 import { settleTicks } from '../helpers/test-timing'
 import { nextTick } from 'vue'
@@ -52,7 +53,11 @@ function setup(state: UpdateState) {
     updates: update,
     workspaces,
     storage,
-    runtime: { listResumable: async () => [], listUnresumable: async () => [] },
+    runtime: {
+      listConversations: listingOf(async () => []),
+      listResumable: async () => [],
+      listUnresumable: async () => [],
+    },
   })
   return { update, workspaces, storage, tell: (next: UpdateState) => listener?.(snapshot(next)) }
 }

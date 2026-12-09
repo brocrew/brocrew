@@ -1,3 +1,4 @@
+import { inertDesktop, inertRuntime } from '../lib/inert-window-api'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cdp } from 'vitest/browser'
 import type {} from '@vitest/browser-playwright'
@@ -84,9 +85,11 @@ async function rail(
 ) {
   const selected: string[] = []
   const api = {
+    ...inertDesktop,
     runtime: {
+      ...inertRuntime,
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
-      listRecentConversations: first === undefined ? undefined : async () => first.rows,
+      ...(first === undefined ? {} : { listRecentConversations: async () => first.rows }),
       listConversations: async (): Promise<ListingAnswer> => {
         if (first !== undefined) await first.until
         return {
@@ -386,7 +389,9 @@ const shown = (element: HTMLElement): boolean =>
 
 it('a folded rail still shows that the conversations could not be read', async () => {
   vi.stubGlobal('api', {
+    ...inertDesktop,
     runtime: {
+      ...inertRuntime,
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
       listConversations: () => Promise.reject(new Error('the database is locked')),
     },

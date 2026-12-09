@@ -1,10 +1,11 @@
 import { aWorkingOpenDrawer } from './lib/working-drawer'
 import { createdSession } from './lib/created-session'
-import { shown as visible } from './helpers/rendered-markup'
+import { shown as visible } from './helpers/rendered-markup.render.fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { MOVE_SEND_UNCONFIRMED } from '../src/shared/move-request'
 import { describe, expect, it, vi } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import type { AgentIdentity, CreatedSession } from '../src/shared/runtime-ipc'
 import { MAILBOX_ENDINGS } from '../src/shared/mailbox'
@@ -84,7 +85,7 @@ const heldRow = (state: TranscriptState): (QueuedItem & { at: number }) | undefi
   state.items.find((item) => item.kind === 'queued') as (QueuedItem & { at: number }) | undefined
 
 const renderRow = (item: QueuedItem & { at: number }): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(QueuedMessage as never, { item }) }))
+  renderToString(ssrApp({ render: () => h(QueuedMessage as never, { item }) }))
 
 /** The row's own words, taken from the element that carries them and nothing else. */
 const stateWords = (markup: string): string => {
@@ -231,7 +232,7 @@ function record(events: TranscriptEvent[], meta: CreatedSession | null = META): 
 
 const pane = (over: Record<string, unknown> = {}): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(ConversationPane as never, {
           record: record([
@@ -301,7 +302,7 @@ describe('who is speaking in this conversation', () => {
 
   it('the drawer derives that name from the identity and not from the provider', async () => {
     const markup = await renderToString(
-      createSSRApp({
+      ssrApp({
         render: () =>
           h(
             SessionDrawer as never,

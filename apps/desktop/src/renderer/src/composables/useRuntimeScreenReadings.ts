@@ -777,12 +777,10 @@ export function useRuntimeScreenReadings({
   let stopHearingStates: (() => void) | null = null
   let stopHearingIdentityEvents: (() => void) | null = null
   onMounted(() => {
-    const hearProviders = runtime().onProvidersChanged
-    if (typeof hearProviders === 'function')
-      stopProviderFacts = hearProviders((message) => {
-        if (message.what === 'login' || message.what === 'key')
-          authChangedFor(DEFAULT_PROFILE_ID, message.provider)
-      })
+    stopProviderFacts = runtime().onProvidersChanged((message) => {
+      if (message.what === 'login' || message.what === 'key')
+        authChangedFor(DEFAULT_PROFILE_ID, message.provider)
+    })
     stopHearingIdentityEvents = runtime().onEvent((message) => {
       if (message.event.type !== 'user_turn' || firstHumanMessageOf(message.event) === null) return
       if (selectedForIdentity.value?.sessionId === message.sessionId) void rereadSelectedIdentity()

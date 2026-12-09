@@ -9,7 +9,7 @@ import { userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide, reactive, type Component } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import type { PickedModel } from '../../src/renderer/src/lib/model-lists'
 import { theList } from '../../src/shared/model-choice'
 import type { ModelChoice, Provider } from '../../src/shared/runtime-ipc'
@@ -132,7 +132,7 @@ function thePane(
   catalogue: ReturnType<typeof installBridge>
 } {
   const catalogue = installBridge(over.selectedDefault)
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     () => window.api.runtime,
     () => window.api?.providerSetup,
     () => window.api?.recoveryRetention,

@@ -4,7 +4,7 @@ import { defineComponent, h, provide } from 'vue'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { LibraryQuery, RebuiltLedger } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import SessionLibrary, { originChipOf } from '../../src/renderer/src/components/SessionLibrary.vue'
 import { holdTheCatalogue } from '../lib/answered-catalogue'
 import { providersBridge } from '../../look/fixtures/providers'
@@ -83,7 +83,7 @@ async function library(name = 'Fern', late = false, otherName = 'Birch') {
       }
     }),
   }
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     () => selected,
     () => undefined,
     () => undefined,

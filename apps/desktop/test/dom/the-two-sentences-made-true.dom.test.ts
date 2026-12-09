@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -176,6 +177,7 @@ describe('§3 · F6 · the conversation the notice is about is there to open', (
       runtime: {
         listResumable: () => Promise.resolve([stale]),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(() => Promise.resolve([stale])),
       },
     }
     const pressed: string[] = []

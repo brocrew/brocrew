@@ -18,15 +18,15 @@ import type { ClientScreenApi } from './client-screen-api'
 export interface ClientDesktopApi {
   chooseBundle(): Promise<string | null>
   chooseCwd(): Promise<ChosenCwd>
-  onClosing?(listener: () => void): () => void
-  readonly updates?: UpdatesBridge
+  onClosing(listener: () => void): () => void
+  readonly updates: UpdatesBridge
   getAppInfo(): Promise<AppInfo>
-  onNavigate?(listener: (direction: 'back' | 'forward') => void): () => void
-  readonly waitingCount?: {
+  onNavigate(listener: (direction: 'back' | 'forward') => void): () => void
+  readonly waitingCount: {
     read(): Promise<number | null>
     onWaitingCount(listener: (count: number) => void): () => void
   }
-  readonly attentionPreference?: {
+  readonly attentionPreference: {
     read(): Promise<boolean>
     write(signals: boolean): Promise<boolean>
   }
@@ -37,16 +37,16 @@ export interface ClientDesktopApi {
 
 /** Client reads and intents composed at the existing injected application boundary. */
 export interface ClientApi extends ClientProviderApi {
-  readonly composer?: ClientComposerApi
-  readonly sessions?: ClientSessionApi
-  readonly recoveryCopies?: RecoveryRetentionClient
-  readonly plugins?: PluginsClient
+  readonly composer: ClientComposerApi
+  readonly sessions: ClientSessionApi
+  readonly recoveryCopies: RecoveryRetentionClient
+  readonly plugins: PluginsClient
   readonly logging?: LoggingClient
-  readonly dockLabel?: DockLabelClient
-  readonly agents?: ClientAgentApi
-  readonly storage?: StorageBridge
-  readonly workspaces?: WorkspacesClient
-  readonly themes?: ThemesBridge
-  readonly desktop?: ClientDesktopApi
-  readonly screen?: ClientScreenApi
+  readonly dockLabel: DockLabelClient
+  readonly agents: ClientAgentApi
+  readonly storage: StorageBridge
+  readonly workspaces: WorkspacesClient
+  readonly themes: ThemesBridge
+  readonly desktop: ClientDesktopApi
+  readonly screen: ClientScreenApi
 }

@@ -34,22 +34,14 @@ export interface PathsHere {
   press(text: string, kindHint?: 'file' | 'folder'): Promise<string | null>
 }
 
-/** Bind the captured client's calls; an absent capability leaves paths plain. */
+/** The captured client's path calls. */
 export function runtimePathCalls(
-  runtime:
-    | Pick<ClientSessionApi, 'resolveMessagePaths' | 'revealMessagePath' | 'openMessagePath'>
-    | undefined,
-): PathCalls | null {
-  if (
-    typeof runtime?.resolveMessagePaths !== 'function' ||
-    typeof runtime.revealMessagePath !== 'function'
-  )
-    return null
+  runtime: Pick<ClientSessionApi, 'resolveMessagePaths' | 'revealMessagePath' | 'openMessagePath'>,
+): PathCalls {
   return {
-    resolve: runtime.resolveMessagePaths.bind(runtime),
-    reveal: runtime.revealMessagePath.bind(runtime),
-    open:
-      typeof runtime.openMessagePath === 'function' ? runtime.openMessagePath.bind(runtime) : null,
+    resolve: (input) => runtime.resolveMessagePaths(input),
+    reveal: (input) => runtime.revealMessagePath(input),
+    open: (input) => runtime.openMessagePath(input),
   }
 }
 
@@ -59,7 +51,7 @@ export function useClientMessagePaths(
   enabled: () => boolean = () => true,
 ): ComputedRef<PathsHere | null> {
   const client = useClientApi()
-  let calls: PathCalls | null | undefined
+  let calls: PathCalls | undefined
   if (enabled()) calls = runtimePathCalls(client.sessions)
   return useMessagePaths(sessionId, () => {
     if (!enabled()) return null

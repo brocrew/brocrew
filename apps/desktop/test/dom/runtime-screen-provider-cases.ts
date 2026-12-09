@@ -6,7 +6,7 @@ import type { ResolvedProviderLaunch } from '../../src/shared/provider-launch'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import { PROVIDER_DESCRIPTORS, type ProviderDescriptor } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import { createSessionStore } from '../../src/renderer/src/lib/session-store'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import { useProfileSignIn } from '../../src/renderer/src/composables/useProfileSignIn'
@@ -23,6 +23,26 @@ import {
   replaceFixtureSessionStore,
   replaceFixtureModelLists,
 } from './runtime-screen-fixture'
+
+/** The desktop client over this window's own api, as the app builds it. */
+function windowClient() {
+  return desktopClient(
+    () => window.api.runtime,
+    () => undefined,
+    undefined,
+    () => window.api.runtime as never,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => window.api as never,
+    () => window.api.runtime as never,
+  )
+}
 
 export function registerRootProviderCases(RuntimeScreen: Component) {
   it('opens Providers from the unavailable-provider launcher and sets up Codex after its catalogue answers', async () => {
@@ -54,10 +74,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
         why: 'no-login',
         reason: 'No fictional login.',
       }
-    const api = createDesktopProviderApi(
-      () => window.api.runtime,
-      () => undefined,
-    )
+    const api = windowClient()
     const host = defineComponent({
       setup() {
         provide(CLIENT_PROVIDERS, api)
@@ -126,10 +143,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
         }),
       },
     }
-    const api = createDesktopProviderApi(
-      () => window.api.runtime,
-      () => undefined,
-    )
+    const api = windowClient()
     replaceFixtureModelLists(suppliedModelLists(() => api))
     const host = defineComponent({
       setup() {
@@ -184,10 +198,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     replaceFixtureSessionStore(createSessionStore(window.api.runtime))
     replaceFixtureAgentStore(createAgentStore(window.api.runtime))
     const api: ClientProviderApi = {
-      ...createDesktopProviderApi(
-        () => window.api.runtime,
-        () => undefined,
-      ),
+      ...windowClient(),
       resolveProviderLaunch: (input) =>
         input.profileId === DEFAULT_PROFILE_ID || input.providers.length > 0
           ? providerRuntime.resolveProviderLaunch(input)
@@ -196,7 +207,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     replaceFixtureModelLists(suppliedModelLists(() => api))
     const host = defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () => h(RuntimeScreen)
       },
     })
@@ -370,10 +381,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       resolveProviderLaunch(input, identity),
     )
     const api: ClientProviderApi = {
-      ...createDesktopProviderApi(
-        () => window.api.runtime,
-        () => undefined,
-      ),
+      ...windowClient(),
       resolveProviderLaunch: resolve,
       providerLaunchChoices: async ({ provider }) => ({
         auth: { state: 'usable', login: 'account', expiresAt: null },
@@ -400,7 +408,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     replaceFixtureModelLists(lists)
     const host = defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () => h(RuntimeScreen)
       },
     })

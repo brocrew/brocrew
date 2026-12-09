@@ -50,7 +50,7 @@ const emit = defineEmits<{
   addServer: []
 }>()
 
-const pluginClient = props.plugins ? undefined : useClientApi()
+const client = useClientApi()
 const pluginEnabled = ref(Boolean(props.plugins))
 let live = true
 onUnmounted(() => {
@@ -59,7 +59,7 @@ onUnmounted(() => {
 onMounted(async () => {
   if (props.plugins) return
   try {
-    const answer = await pluginClient?.plugins?.request({ kind: 'availability' })
+    const answer = await client.plugins.request({ kind: 'availability' })
     if (live) pluginEnabled.value = Boolean(answer?.ok && answer.available)
   } catch {
     /* keep the unavailable feature hidden */
@@ -78,7 +78,7 @@ const allTabs: readonly { id: SettingsTab; label: string }[] = [
   { id: 'storage', label: 'Storage' },
 ]
 const tabs = computed(() => allTabs.filter((tab) => tab.id !== 'plugins' || pluginEnabled.value))
-const attentionSignals = useAttentionSignals(useClientApi().desktop?.attentionPreference)
+const attentionSignals = useAttentionSignals(client.desktop.attentionPreference)
 const logging = useLogging()
 const approvalSaving = ref(false)
 const approvalError = ref<string | null>(null)

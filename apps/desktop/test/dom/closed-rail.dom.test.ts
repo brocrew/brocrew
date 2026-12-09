@@ -365,7 +365,7 @@ describe('one row per conversation, and the count is the rows (090, D-017b)', ()
     // The paired positive: the others are still here, so one row was merged and not the list.
     expect(m.all('open-session-sess_child')).toHaveLength(1)
     expect(m.all('open-session-sess_lostref')).toHaveLength(1)
-    expect(m.q('rail-count-recent').textContent).toBe('3 shown')
+    expect(m.q('rail-count-recent').textContent).toBe('3 of 3')
   })
 
   it('⚠️ …and it reaches the UNRESUMABLE half too', async () => {
@@ -375,7 +375,7 @@ describe('one row per conversation, and the count is the rows (090, D-017b)', ()
     )
     expect(m.all('open-session-sess_lostref')).toHaveLength(1)
     expect(m.all('open-session-sess_refless')).toHaveLength(1)
-    expect(m.q('rail-count-recent').textContent).toBe('2 shown')
+    expect(m.q('rail-count-recent').textContent).toBe('2 of 2')
     // ⚑ **Drawn from its RECORD, not the host's row** (`151 M28`, landing D-017b): the held record's
     // folder is its own, so a host row that took its place would read `thing` instead.
     expect(row(m, 'sess_lostref').textContent).toContain('held-here')
@@ -386,8 +386,7 @@ describe('one row per conversation, and the count is the rows (090, D-017b)', ()
   it('a list that could not be READ says so, in the error’s own words', async () => {
     stubbed().api = {
       runtime: {
-        listResumable: () => Promise.reject(new Error('the database is locked')),
-        listUnresumable: () => Promise.resolve([]),
+        listConversations: () => Promise.reject(new Error('the database is locked')),
       },
     }
     const broken = mount(
@@ -485,6 +484,7 @@ it('keeps recorded controls and the existing search on the one Library row', asy
     runtime: {
       listLibrary: async () => recordingPage([READABLE, USER_HOME]),
       listResumable: async () => [READABLE],
+      listUnresumable: async () => [],
     },
   }
   const m = mount(SessionLibrary, {}, { width: 1100, height: 900 })
@@ -594,7 +594,7 @@ describe('a conversation from the user’s own folder is not on the rail (154 §
     // …and the adopted row, in the same rail, still is not.
     expect(m.all('open-session-sess_userhome')).toHaveLength(0)
     // The Recent count uses the displayed rows and excludes the adopted row.
-    expect(m.q('rail-count-recent').textContent).toBe('1 shown')
+    expect(m.q('rail-count-recent').textContent).toBe('1 of 1')
     // ⚠️ **571 · RE-AIMED, not stripped** (standing rule 26). ⛔ This read
     // `expect(m.all('no-open-sessions')).toHaveLength(0)`, and `571` deleted that element: the
     // empty sentence *"Nothing running. Start one above, or reopen one below."* was this rail's
@@ -619,7 +619,7 @@ describe('a conversation from the user’s own folder is not on the rail (154 §
     const m = await rail({ resumable: [OPENABLE], unresumable: [LOST_REF, USER_HOME] })
     // Three rows in, two out. A count still taken from the two host lists would promise a row
     // this list will not draw — `086`, and the failure `119` fixed on the scan button.
-    expect(m.q('rail-count-recent').textContent).toBe('2 shown')
+    expect(m.q('rail-count-recent').textContent).toBe('2 of 2')
   })
 
   /**
@@ -643,7 +643,7 @@ describe('a conversation from the user’s own folder is not on the rail (154 §
     const said = section.textContent ?? ''
     expect(said).toContain('Recent')
     expect(ours.q('open-session-sess_lostref').textContent).toContain('recipe-worker')
-    expect(ours.q('rail-count-recent').textContent).toBe('1 shown')
+    expect(ours.q('rail-count-recent').textContent).toBe('1 of 1')
     // Keep adopted conversations visible only in the Sessions UI. The rail adds no hint,
     // badge, count, or other reference to the excluded rows.
     expect(said).not.toContain('Sessions')
@@ -711,6 +711,7 @@ it('keeps distinct turn endings on Open with hover and accessible descriptions',
     runtime: {
       listLibrary: async () => recordingPage(rows),
       listResumable: async () => rows.slice(0, 3),
+      listUnresumable: async () => [],
     },
   }
   const view = mount(SessionLibrary, {}, { width: 1100 })

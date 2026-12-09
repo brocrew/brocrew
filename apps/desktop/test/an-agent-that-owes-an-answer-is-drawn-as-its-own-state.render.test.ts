@@ -2,7 +2,7 @@ import { createdSession } from './lib/created-session'
 import type { AgentState } from '../src/shared/agent-state-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { render as markup, shown as visible } from './helpers/rendered-markup'
+import { render as markup, shown as visible } from './helpers/rendered-markup.render.fixture'
 import AgentCard from '../src/renderer/src/components/AgentCard.vue'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import {

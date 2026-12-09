@@ -299,6 +299,8 @@ describe('the tab-flow table describes the drawer this app actually renders', ()
     const button = mount(
       throughTheClient(AgentBookButton, {
         agentRulesUnread: async () => ({ seenThrough: 0, newestDirectVersion: 1, unread: true }),
+        agentOwnNotesUnread: async () => ({ unread: false, seenThrough: 0, newestAgentVersion: 0 }),
+        onChanged: () => () => {},
       }),
       {
         profileSlug: 'quill',

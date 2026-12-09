@@ -3,7 +3,7 @@ import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import ThemesSection from '../src/renderer/src/components/ThemesSection.vue'
 import { CLIENT_PROVIDERS } from '../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 
 it('renders theme loading without a browser window or native calls', async () => {
   expect(typeof window).toBe('undefined')
@@ -16,7 +16,7 @@ it('keeps theme construction and server setup lazy', async () => {
     throw new Error('No native calls during rendering')
   }
   const themes = vi.fn(() => undefined)
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     unused,
     unused,
     unused,

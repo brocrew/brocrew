@@ -3,7 +3,7 @@ import { defineComponent, h, provide } from 'vue'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { SessionStore } from '../../src/renderer/src/lib/session-store'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { useSessionStore } from '../../src/renderer/src/composables/useSessionStore'
 import { mount, unmountAll } from './harness'
 
@@ -65,7 +65,7 @@ function fictionalSessions() {
 function screen(sessions?: ClientSessionApi) {
   let store!: SessionStore
   let descendant!: SessionStore
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider read expected')
     },
@@ -140,8 +140,4 @@ it('keeps concurrent roots and a remounted root independent', () => {
   expect(one.transport.attachOpen).toHaveBeenCalledTimes(2)
   expect(one.transport.onEvent).toHaveBeenCalledTimes(2)
   expect(two.transport.attachOpen).toHaveBeenCalledTimes(1)
-})
-
-it('does not fall back to window when an injected client has no session capability', () => {
-  expect(() => screen()).toThrow('The client does not provide session reads and intents')
 })

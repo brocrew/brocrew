@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
@@ -263,6 +264,7 @@ const STATES: readonly [string, () => Promise<Element>][] = [
           ) => resolveProviderLaunch(input, null),
           listResumable: async () => [],
           listUnresumable: async () => [],
+          listConversations: listingOf(async () => []),
         },
       }
       const r = record([{ type: 'assistant_message', text: 'hello' } as never])
@@ -437,7 +439,7 @@ const PROOF: Record<string, Proof> = {
     read: ['[data-cy="permission-detail"]'],
   },
   'Waiting on you, markdown to-dos': {
-    read: ['.todo-lead strong', '.todo-text a', '.todo-text code'],
+    read: ['.todo-lead strong', '.todo-text [data-cy="message-link-text"]', '.todo-text code'],
   },
   'Waiting on you, with usage and requests, each request’s details open': {
     read: [

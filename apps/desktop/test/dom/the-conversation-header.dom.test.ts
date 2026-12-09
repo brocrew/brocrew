@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -78,6 +79,7 @@ function pane(meta: typeof META, width: number, status = 'idle'): Mounted {
     runtime: {
       listResumable: () => Promise.resolve([]),
       listUnresumable: () => Promise.resolve([]),
+      listConversations: listingOf(async () => []),
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
     },
   }
@@ -614,6 +616,7 @@ function carrying(what: Carries, width: number): Mounted {
     runtime: {
       listResumable: () => Promise.resolve([]),
       listUnresumable: () => Promise.resolve([]),
+      listConversations: listingOf(async () => []),
     },
   }
   const held = record([...what.events, { type: 'status', state: what.status } as never])
@@ -801,6 +804,7 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
       runtime: {
         listResumable: () => Promise.resolve([]),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(async () => []),
       },
     }
     const held = record([{ type: 'status', state: 'idle' } as never])

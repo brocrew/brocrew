@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { render } from './helpers/rendered-markup'
+import { render } from './helpers/rendered-markup.render.fixture'
 import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import SubAgentEntry from '../src/renderer/src/components/SubAgentEntry.vue'
 import type {

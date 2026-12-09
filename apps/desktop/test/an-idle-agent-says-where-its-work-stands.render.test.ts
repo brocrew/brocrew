@@ -6,7 +6,8 @@ import type {
 } from '../src/shared/task-contracts'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { answerTheCatalogue } from './dom/answered-catalogue'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import SideRail from '../src/renderer/src/components/SideRail.vue'
@@ -175,7 +176,7 @@ describe('which of two true things the one slot says', () => {
 describe('the rail and the header draw it', () => {
   const rail = (reading: WhatEachConversationIsWaitingOn | null): Promise<string> =>
     renderToString(
-      createSSRApp({
+      ssrApp({
         render: () =>
           h(SideRail as never, {
             open: ['sess_ayo', 'sess_bo', 'sess_cam'].map(idleConversation),
@@ -202,7 +203,7 @@ describe('the rail and the header draw it', () => {
 
   const pane = (heldWork?: HeldWork): Promise<string> =>
     renderToString(
-      createSSRApp({
+      ssrApp({
         render: () =>
           h(ConversationPane as never, {
             record: idleConversation('sess_bo'),

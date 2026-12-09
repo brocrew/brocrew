@@ -19,7 +19,6 @@ const restored: ImportedBundle = {
 
 function open() {
   stub()
-  let available = true
   let lookupFailure: Error | undefined
   const raw = vi.fn(async (): Promise<ImportedBundle> => ({ ok: false, reason: 'raw opposite' }))
   window.api.runtime.importBundleFile = raw
@@ -40,7 +39,7 @@ function open() {
     CLIENT_PROVIDERS,
     () => {
       if (lookupFailure) throw lookupFailure
-      return available ? sessions : undefined
+      return sessions
     },
     () => () => h(SessionLibrary),
   )
@@ -50,9 +49,6 @@ function open() {
     sessions,
     list,
     raw,
-    unavailable() {
-      available = false
-    },
     failLookup() {
       lookupFailure = new Error('fictional session getter failed')
     },
@@ -157,18 +153,12 @@ it('shows the supplied refusal without refreshing and retries the current path',
 })
 
 it.each([
-  ['missing capability', 'Session library is unavailable'],
-  ['missing method', 'Session library is unavailable'],
   ['throwing session getter', 'fictional session getter failed'],
   ['throwing method getter', 'fictional method getter failed'],
   ['rejected operation', 'fictional import failed'],
 ])('reports %s inside the restore outcome and releases busy', async (failure, sentence) => {
-  const { view, sessions, list, raw, unavailable, failLookup } = open()
+  const { view, sessions, list, raw, failLookup } = open()
   await ready()
-  if (failure === 'missing capability') unavailable()
-  if (failure === 'missing method') {
-    Object.defineProperty(sessions, 'importBundleFile', { value: undefined })
-  }
   if (failure === 'throwing session getter') failLookup()
   if (failure === 'throwing method getter') {
     Object.defineProperty(sessions, 'importBundleFile', {

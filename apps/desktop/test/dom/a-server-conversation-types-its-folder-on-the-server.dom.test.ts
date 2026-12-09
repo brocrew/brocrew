@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import type { ProviderConnection } from '@brobot2/shared'
-import type { ClientProviderApi } from '../../src/shared/client-provider-api'
+import type { ClientApi } from '../../src/shared/client-api'
 import type { ProviderLaunchChoices } from '../../src/shared/provider-launch'
 import type { Mounted } from './harness'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { createModelLists } from '../lib/model-lists-fixture'
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
@@ -54,8 +54,8 @@ function answer(): ProviderLaunchChoices {
 
 async function frontDoor(held: string) {
   const runtime = window.api.runtime
-  const api: ClientProviderApi = {
-    ...createDesktopProviderApi(
+  const api: ClientApi = {
+    ...desktopClient(
       () => runtime,
       () => undefined,
     ),

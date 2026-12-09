@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, type Component } from 'vue'
@@ -165,6 +166,7 @@ describe('words in the second accent, on their fills', () => {
         listLibrary: async () => page,
         listResumable: async () => [],
         listUnresumable: async () => [],
+        listConversations: listingOf(async () => []),
       },
     }
     const m = mount(SessionLibrary, {}, { width: 1100, height: 800 })

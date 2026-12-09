@@ -12,6 +12,7 @@ import type { LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import { createModelLists, launchFacts } from '../lib/provider-launch-fixture'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
+import type { ClientApi } from '../../src/shared/client-api'
 import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
 import { useModelLists } from '../../src/renderer/src/composables/useModelLists'
 import type { ProviderUsageReading } from '../../src/shared/runtime-ipc'
@@ -125,7 +126,7 @@ export function attributedUsageFixtures(
 
 /** The new-conversation page over a provider api, with the props a test names on top of the choices. */
 export function mountNewConversation(
-  api: ClientProviderApi,
+  api: ClientApi,
   choices: Ref<LaunchChoices>,
   props: Record<string, unknown>,
   size: { width: number; height: number },

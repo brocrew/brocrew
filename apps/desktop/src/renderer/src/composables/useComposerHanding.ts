@@ -34,12 +34,12 @@ export function useComposerHanding(input: {
   })
 
   /** Whether this composer takes files at all. A full one still takes the gesture, to say why not. */
-  const canTake = computed(() => !!composer && canAttach() && canType.value)
+  const canTake = computed(() => canAttach() && canType.value)
   /** Whether anything can be staged here: the paperclip and the drop's invitation ask this. */
   const canStage = computed(() => canTake.value && staged.value.length < MAX_HANDED_PATHS)
 
   async function attach(): Promise<void> {
-    if (!composer || !canStage.value) return
+    if (!canStage.value) return
     await acquire(async () => {
       const chosen = await composer.chooseAttachment({ cwd: cwd() })
       // A cancelled picker changes nothing, not even a refusal already on screen.
@@ -106,7 +106,7 @@ export function useComposerHanding(input: {
     const paths: string[] = []
     let pathless = 0
     for (const file of files) {
-      const path = composer ? composer.pathForDroppedFile(file) : ''
+      const path = composer.pathForDroppedFile(file)
       if (path === '') {
         pathless += 1
         continue
@@ -118,7 +118,7 @@ export function useComposerHanding(input: {
 
   /** What main says these paths are. */
   async function classify(paths: readonly string[]): Promise<DroppedPathVerdict[]> {
-    return !composer || paths.length === 0
+    return paths.length === 0
       ? []
       : await composer.handDroppedPaths({ paths: [...paths], cwd: cwd() })
   }
@@ -129,7 +129,7 @@ export function useComposerHanding(input: {
    */
   async function onPaste(event: ClipboardEvent): Promise<void> {
     // Not canStage: at the limit a pasted picture still gets its "no room" sentence below.
-    if (!composer || !canTake.value) return
+    if (!canTake.value) return
     const pasted = Array.from(event.clipboardData?.files ?? [])
     // Text wins: a copied table carries a picture of itself too, and the person meant words.
     const carriesText = (event.clipboardData?.getData('text/plain') ?? '').trim() !== ''

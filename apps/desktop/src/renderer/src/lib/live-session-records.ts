@@ -43,8 +43,6 @@ export function createLiveSessionRecords(bridge: ClientSessionApi) {
   }
 
   async function readAgentStates(): Promise<void> {
-    if (typeof bridge.currentEpoch !== 'function' || typeof bridge.listConversations !== 'function')
-      return
     const mine = ++stateRead
     stateReading = true
     stateEpoch = null
@@ -81,8 +79,6 @@ export function createLiveSessionRecords(bridge: ClientSessionApi) {
   }
 
   function seedAgentState(record: SessionRecord): void {
-    if (typeof bridge.currentEpoch !== 'function' || typeof bridge.listConversations !== 'function')
-      return
     if (record.agentState === undefined) record.agentState = null
     if (stateEpoch === null) {
       if (!stateReading) void readAgentStates()

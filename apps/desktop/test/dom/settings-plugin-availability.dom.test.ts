@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import type { PluginsClient, PluginSettingsReply } from '../../src/shared/plugin-settings'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { settingsWindow } from '../../look/fixtures/settings-window'
 import { fictionalPlugins } from '../../look/fixtures/plugins'
 import { mount, unmountAll } from './harness'
@@ -26,7 +26,7 @@ function availability(
   }
   window.api = { ...window.api, plugins: raw }
   const controller = request ? { request, onClosed: () => () => {} } : undefined
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     () => window.api.runtime,
     () => undefined,
     undefined,

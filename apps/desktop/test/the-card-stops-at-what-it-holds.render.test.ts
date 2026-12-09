@@ -2,7 +2,8 @@ import { withPaneFacts } from './lib/pane-facts'
 import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import type { AgentFacets } from '../src/renderer/src/lib/agent-state'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
@@ -53,7 +54,7 @@ function tag(html: string, cy: string): string {
 describe('the card stops at what it holds (bb5ab496)', () => {
   it("SessionBot puts the agent's whole name on its own wrapper's title, not just on the plate's own (clipping) title", async () => {
     const bot = (props: { facets: AgentFacets; who?: string }): Promise<string> =>
-      renderToString(createSSRApp({ render: () => h(SessionBot, props) }))
+      renderToString(ssrApp({ render: () => h(SessionBot, props) }))
 
     const longName = 'a name long enough to clip at the big plate width'
     const named = await bot({ facets: { doing: 'idle' }, who: longName })
@@ -72,7 +73,7 @@ describe('the card stops at what it holds (bb5ab496)', () => {
   it('the card marks its context reading as over the redline, and only over it', async () => {
     const render = (state: TranscriptState, over: Record<string, unknown> = {}): Promise<string> =>
       renderToString(
-        createSSRApp({
+        ssrApp({
           render: () => h(SessionPanel as never, withPaneFacts({ state, ...over })),
         }),
       )
@@ -152,7 +153,7 @@ describe('the card stops at what it holds (bb5ab496)', () => {
 
     const pane = (drawerOpen: boolean): Promise<string> =>
       renderToString(
-        createSSRApp({
+        ssrApp({
           render: () =>
             h(ConversationPane as never, {
               record: record(TURN_OVER),

@@ -59,7 +59,7 @@ async function open(view: ReturnType<typeof screen>['view']) {
   await nextTick()
 }
 
-it('captures the ancestor capability and receiver once while reading the current conversation on each search', async () => {
+it('captures the ancestor capability once and keeps the receiver while reading the current conversation on each search', async () => {
   const transport = {
     marker: 'fern',
     searchWork: vi.fn<ClientSessionApi['searchWork']>(function (this: { marker: string }) {
@@ -71,9 +71,6 @@ it('captures the ancestor capability and receiver once while reading the current
   const mounted = screen(transport)
   expect(mounted.capability).toHaveBeenCalledTimes(1)
   expect(original).not.toHaveBeenCalled()
-  const replacement = vi.fn<ClientSessionApi['searchWork']>()
-  transport.searchWork = replacement
-  mounted.select({ searchWork: replacement })
   await open(mounted.view)
   mounted.view.q('work-search-submit').click()
   await vi.waitFor(() => expect(mounted.view.all('work-search-empty')).toHaveLength(1))
@@ -89,7 +86,6 @@ it('captures the ancestor capability and receiver once while reading the current
   mounted.view.q('work-search-submit').click()
   await vi.waitFor(() => expect(original).toHaveBeenCalledTimes(2))
   expect(original.mock.calls[1]?.[0].conversation).toBe('fern-two')
-  expect(replacement).not.toHaveBeenCalled()
   expect(mounted.capability).toHaveBeenCalledTimes(1)
 })
 
@@ -108,20 +104,6 @@ it('rejects an invalid query before calling the captured operation', async () =>
   )
   expect(searchWork).not.toHaveBeenCalled()
 })
-
-it.each([undefined, {}])(
-  'keeps an absent session or older missing operation readable as unavailable: %s',
-  async (sessions) => {
-    const { view } = screen(sessions)
-    await open(view)
-    view.q('work-search-submit').click()
-    await vi.waitFor(() => expect(view.all('work-search-failure')).toHaveLength(1))
-    expect(view.q('work-search-failure').textContent).toBe(
-      'Work search failed to read the work. Try again.',
-    )
-    expect(view.q('work-search-submit').hasAttribute('disabled')).toBe(false)
-  },
-)
 
 it.each(['throw', 'reject'] as const)(
   'keeps the existing dialog failure behavior for a captured %s',

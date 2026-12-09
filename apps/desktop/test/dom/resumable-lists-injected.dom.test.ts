@@ -1,8 +1,10 @@
+import { inertRuntime } from '../lib/inert-window-api'
+import { listingOf } from '../lib/listing-of'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import type { ResumableSessionInfo, UnresumableSessionInfo } from '../../src/shared/runtime-ipc'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { mount, unmountAll } from './harness'
@@ -79,6 +81,13 @@ function screen() {
       return pending.closed.promise
     }),
   }
+  Object.assign(selected, {
+    listRecentConversations: inertRuntime.listRecentConversations,
+    listConversations: listingOf(
+      () => selected.listResumable(),
+      () => selected.listUnresumable(),
+    ),
+  })
   let capability: typeof selected | undefined = selected
   let getterFailure: Error | undefined
   const getSessions = vi.fn(() => {
@@ -86,7 +95,7 @@ function screen() {
     return capability
   })
   const client = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       () => window.api.runtime,
       () => undefined,
     ),
@@ -99,7 +108,7 @@ function screen() {
   const m = mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, client)
+        provide(CLIENT_PROVIDERS, asClient(client))
         return () =>
           h(SideRail, {
             open: [],
@@ -167,24 +176,6 @@ it('the rail reads one selected snapshot concurrently with receiver and refresh/
   closing.value = true
   await out.refresh()
   expect(out.getSessions.mock.calls.length).toBe(6)
-  expect(out.raw.listResumable).not.toHaveBeenCalled()
-  expect(out.raw.listUnresumable).not.toHaveBeenCalled()
-})
-
-it('the rail reports missing capability or method through its existing list notice', async () => {
-  const out = screen()
-  out.pending.open.resolve([])
-  out.pending.closed.resolve([])
-  await settle()
-  Reflect.deleteProperty(out.selected, 'listUnresumable')
-  await out.refresh()
-  await vi.waitFor(
-    () => expect(out.error()).toContain('The client does not provide session reads and intents'),
-    { timeout: 3_000 },
-  )
-  out.omit()
-  await out.refresh()
-  expect(out.error()).toContain('The client does not provide session reads and intents')
   expect(out.raw.listResumable).not.toHaveBeenCalled()
   expect(out.raw.listUnresumable).not.toHaveBeenCalled()
 })

@@ -17,7 +17,9 @@ export type ClientScreenApi = Pick<
   | 'onEvent'
   | 'onLimitsDisplayChanged'
   | 'onStates'
+  | 'onProvidersChanged'
   | 'profiles'
+  | 'providerVersions'
   | 'readAllConversationTasks'
   | 'readConversationIdentities'
   | 'readConversationIdentity'
@@ -28,6 +30,4 @@ export type ClientScreenApi = Pick<
   | 'searchWork'
   | 'takeBackWork'
   | 'teamProfileGraph'
-> &
-  /** An older preload may lack these; the screen tests for them before it calls. */
-  Partial<Pick<RuntimeBridge, 'onProvidersChanged' | 'providerVersions'>>
+>

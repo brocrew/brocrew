@@ -8,7 +8,7 @@ import {
   agentStoreForClient,
   forgetClientAgentStores,
 } from '../src/renderer/src/client-provider/agent-store'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../src/renderer/src/client-provider/injection'
 import { useAgentStore } from '../src/renderer/src/composables/useAgentStore'
 import TeamWorkspace from '../src/renderer/src/components/TeamWorkspace.vue'
@@ -52,7 +52,7 @@ function fixture() {
     removeExternalMcpServer: unused,
     setDefaultApprovalMode: write,
   }
-  const api: ClientApi = { ...createDesktopProviderApi(unused, () => undefined), agents }
+  const api: ClientApi = { ...desktopClient(unused, () => undefined), agents }
   return { api, agents, read, write, list }
 }
 
@@ -71,7 +71,7 @@ describe('the agent store belongs to its injected client', () => {
     }
     let current = transport
     const supplier = vi.fn(() => current)
-    const api = createDesktopProviderApi(
+    const api = desktopClient(
       () => {
         throw new Error('Unexpected provider operation')
       },
@@ -122,18 +122,6 @@ describe('the agent store belongs to its injected client', () => {
     expect(await a.setApprovalDefault('auto')).toBeNull()
     expect(a.identities.value?.defaultApprovalMode).toBe('auto')
     expect(b.identities.value?.defaultApprovalMode).toBe('ask')
-  })
-
-  it('does not poison a client cache when its capability was absent', () => {
-    const { api, agents } = fixture()
-    const supplied: ClientApi = { ...api, agents: undefined }
-    expect(() => agentStoreForClient(supplied)).toThrow(
-      'The client does not provide agent reads and intents',
-    )
-    Object.assign(supplied, { agents })
-    const available = agentStoreForClient(supplied)
-    expect(agentStoreForClient(supplied)).toBe(available)
-    expect(available.loaded.value).toBe(false)
   })
 
   it('the hot-reload reset forgets holders without loading their replacements', async () => {

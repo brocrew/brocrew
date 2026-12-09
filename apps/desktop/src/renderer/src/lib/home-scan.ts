@@ -23,8 +23,7 @@ export interface HomeScan {
 type HomeScanClient = Pick<ClientSessionApi, 'adoptSessions'>
 const inFlight = new WeakMap<HomeScanClient, Promise<AdoptionReport>>()
 
-export function useHomeScan(sessions: HomeScanClient | undefined): HomeScan {
-  const adoptSessions = sessions?.adoptSessions
+export function useHomeScan(sessions: HomeScanClient): HomeScan {
   const scanning = ref(false)
   const lastScan = ref<AdoptionReport | null>(null)
   const scannedAt = ref<number | null>(null)
@@ -36,10 +35,9 @@ export function useHomeScan(sessions: HomeScanClient | undefined): HomeScan {
     if (scanning.value) return null
     scanning.value = true
     try {
-      if (!sessions || !adoptSessions) throw new Error('Session adoption is unavailable')
       let mine = inFlight.get(sessions)
       if (!mine) {
-        mine = adoptSessions.call(sessions)
+        mine = sessions.adoptSessions()
         inFlight.set(sessions, mine)
       }
       try {

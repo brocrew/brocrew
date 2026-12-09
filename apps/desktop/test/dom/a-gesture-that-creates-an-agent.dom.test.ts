@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref, type Ref } from 'vue'
 import { SUPPORTED_PROVIDERS, providerDescriptor } from '@brobot2/shared'
@@ -93,6 +94,7 @@ let answers: Answers
     },
     listResumable: () => Promise.resolve([]),
     listUnresumable: () => Promise.resolve([]),
+    listConversations: listingOf(async () => []),
   },
 }
 

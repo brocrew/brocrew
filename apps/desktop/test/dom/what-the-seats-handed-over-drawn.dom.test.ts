@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -117,6 +118,7 @@ const roster = (): AgentIdentities =>
   runtime: {
     listResumable: () => Promise.resolve(hostRows.resumable),
     listUnresumable: () => Promise.resolve([]),
+    listConversations: listingOf(() => Promise.resolve(hostRows.resumable)),
     agentIdentities: async () => roster(),
   },
 }

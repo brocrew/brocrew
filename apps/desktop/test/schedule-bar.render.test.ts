@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { decode, shown } from './helpers/rendered-markup'
+import { decode, shown } from './helpers/rendered-markup.render.fixture'
 import ScheduleBar from '../src/renderer/src/components/ScheduleBar.vue'
 import { SCHEDULED } from '../src/shared/agent-state'
 import { droppedScheduleNote } from '../src/renderer/src/lib/scheduled-work'

@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
@@ -86,6 +87,7 @@ const answering = (resumable: ResumableSessionInfo[]): RailApi => ({
   runtime: {
     listResumable: () => Promise.resolve(resumable),
     listUnresumable: () => Promise.resolve([]),
+    listConversations: listingOf(() => Promise.resolve(resumable)),
     providerCatalogue: async () => PROVIDER_DESCRIPTORS,
   },
 })
@@ -261,7 +263,7 @@ describe('the rail draws what main pushed over the list it read', () => {
       release = resolve
     })
     stubbed().api = {
-      runtime: { listResumable: () => answer, listUnresumable: () => Promise.resolve([]) },
+      runtime: { listConversations: listingOf(() => answer) },
     }
     const inFlight = readAgain(m)
 
@@ -303,8 +305,7 @@ describe('the rail draws what main pushed over the list it read', () => {
     // The database remains locked through the quiet retry interval.
     stubbed().api = {
       runtime: {
-        listResumable: () => Promise.reject(new Error('the database is locked')),
-        listUnresumable: () => Promise.resolve([]),
+        listConversations: () => Promise.reject(new Error('the database is locked')),
       },
     }
     await readAgain(m)
@@ -351,7 +352,7 @@ describe('the rail draws what main pushed over the list it read', () => {
       release = resolve
     })
     stubbed().api = {
-      runtime: { listResumable: () => answer, listUnresumable: () => Promise.resolve([]) },
+      runtime: { listConversations: listingOf(() => answer) },
     }
     const inFlight = readAgain(m)
 

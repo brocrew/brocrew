@@ -1,7 +1,7 @@
 import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { decode, escapeRegExp, render, shown } from './helpers/rendered-markup'
+import { decode, escapeRegExp, render, shown } from './helpers/rendered-markup.render.fixture'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import NoticeEntry from '../src/renderer/src/components/NoticeEntry.vue'
 import PromptComposer from '../src/renderer/src/components/PromptComposer.vue'

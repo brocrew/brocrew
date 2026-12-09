@@ -11,11 +11,8 @@ export interface WaitingCountBridge {
  * and every window: this window keeps no count of its own. `null` until main has said, which the rail
  * draws as no badge and the page answers with its own sum, never as a claim that nothing waits.
  */
-export function useWaitingCount(
-  bridge: WaitingCountBridge | undefined,
-): Readonly<Ref<number | null>> {
+export function useWaitingCount(bridge: WaitingCountBridge): Readonly<Ref<number | null>> {
   const count = ref<number | null>(null)
-  if (bridge === undefined) return count
   let told = false
   const stop = bridge.onWaitingCount((next) => {
     told = true

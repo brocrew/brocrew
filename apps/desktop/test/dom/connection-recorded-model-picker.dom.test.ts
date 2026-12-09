@@ -10,7 +10,7 @@ import type {
 } from '../../src/shared/model-choice-contracts'
 import { theList } from '../../src/shared/model-choice'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { createModelLists } from '../lib/model-lists-fixture'
 import { type PickedModel } from '../../src/renderer/src/lib/model-lists'
 import { useConversationModelPick } from '../../src/renderer/src/composables/useConversationModelPick'
@@ -39,7 +39,7 @@ async function fixture(
   /** Whether endpoint A takes a key, rather than signing in. */
   keyed = false,
 ) {
-  const local = createDesktopProviderApi(
+  const local = desktopClient(
     () => window.api.runtime,
     () => undefined,
   )

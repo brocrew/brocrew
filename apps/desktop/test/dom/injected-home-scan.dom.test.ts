@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick, provide } from 'vue'
 import type { AdoptionReport, LibraryQuery } from '../../src/shared/runtime-ipc'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import SessionLibrary from '../../src/renderer/src/components/SessionLibrary.vue'
 import { mount, unmountAll } from './harness'
 import { page, REPORT, stub, stubbed } from './library-filter-fixture'
@@ -62,7 +62,7 @@ it('the Library scans through the injected capability and waits for both reads',
       return Promise.resolve(page())
     },
   }
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     () => {
       throw new Error('no provider read expected')
     },
@@ -82,8 +82,7 @@ it('the Library scans through the injected capability and waits for both reads',
   const m = mount(root, {}, { width: 1100, height: 900 })
   await nextTick()
   await nextTick()
-  const captured = adoptionCaptures
-  expect(captured).toBe(1)
+  expect(adoptionCaptures).toBe(0)
   expect(listReads).toEqual({ open: 1, closed: 1 })
   expect(libraryReads).toHaveLength(1)
   expect(reads).toBe(3)
@@ -97,7 +96,7 @@ it('the Library scans through the injected capability and waits for both reads',
   await nextTick()
   await nextTick()
   expect(m.q('library-scan-note').textContent).toContain('8 descents recorded')
-  expect(adoptionCaptures).toBe(captured)
+  expect(adoptionCaptures).toBe(1)
   expect(calls).toBe(1)
   expect(listReads).toEqual({ open: 2, closed: 2 })
   expect(reads).toBe(5)

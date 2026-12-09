@@ -1,7 +1,8 @@
 import { createdSession } from './lib/created-session'
 import type { TaskWait } from '../src/shared/task-contracts'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import { STANDING_LABEL } from '../src/renderer/src/lib/agent-state'
@@ -49,7 +50,7 @@ function pane(waiting?: TaskWait): Record<string, unknown> {
 }
 
 const render = (props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(ConversationPane as never, props) }))
+  renderToString(ssrApp({ render: () => h(ConversationPane as never, props) }))
 
 describe('636 · the pane hands the wait to the object its three surfaces are drawn from', () => {
   it('🔴 the header says another agent owes the next move — and without the prop it says Idle', async () => {

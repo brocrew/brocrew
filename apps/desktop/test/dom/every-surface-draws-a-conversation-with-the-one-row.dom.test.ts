@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { PROVIDER_DESCRIPTORS, type Provider } from '@brobot2/shared'
 import { settleTicks } from '../helpers/test-timing'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -139,6 +140,7 @@ async function library(): Promise<HTMLElement> {
     listLibrary: async () => PAGE,
     listResumable: async () => [],
     listUnresumable: async () => [],
+    listConversations: listingOf(async () => []),
   })
   const m = mount(SessionLibrary, {})
   await expect.poll(() => m.all(`library-row-${ENTRY.id}`).length).toBe(1)
@@ -247,6 +249,10 @@ const SURFACES: { name: string; draw: () => Promise<Drawn> }[] = [
       window.api = api({
         listResumable: async () => [recorded('sess_rail', 'claude')],
         listUnresumable: async () => [],
+        listConversations: listingOf(
+          async () => [recorded('sess_rail', 'claude')],
+          async () => [],
+        ),
       })
       // The shipped rail width.
       const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })

@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { settleTicks } from '../helpers/test-timing'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
@@ -149,6 +150,10 @@ async function windowWith(
       providerConnections: async () => providerConnectionFixtures(),
       listResumable: () => reply(),
       listUnresumable: async () => unreadable,
+      listConversations: listingOf(
+        () => reply(),
+        async () => unreadable,
+      ),
       providerUsage: async () => usage,
       providerLaunchChoices: launchReadNaming(signInConnections()),
       onProvidersChanged: () => () => {},

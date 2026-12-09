@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import type { ClientApi } from '../../src/shared/client-api'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { visibleProviderDescriptors } from '@brobot2/shared'
 import SettingsScreen, {
   type SettingsTab,
@@ -178,7 +178,7 @@ it('shows the saved choice and the full log path, and saves a change', async () 
       servicePath: null,
     })),
   }
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     () => window.api.runtime,
     () => undefined,
     undefined,

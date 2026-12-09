@@ -1,5 +1,5 @@
 import { holdTheCatalogue } from './lib/answered-catalogue'
-import { permissionAnswers } from './helpers/rendered-markup'
+import { permissionAnswers } from './helpers/rendered-markup.render.fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'

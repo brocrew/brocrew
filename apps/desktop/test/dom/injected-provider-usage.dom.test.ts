@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { asClient } from '../lib/desktop-client'
 import { defineComponent, h, nextTick, provide, type ShallowRef } from 'vue'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -47,7 +48,7 @@ function surface(api: ClientProviderApi) {
   const m = mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () => h(child)
       },
     }),

@@ -1,12 +1,13 @@
 import { createdSession } from './lib/created-session'
-import { shown as visible } from './helpers/rendered-markup'
+import { shown as visible } from './helpers/rendered-markup.render.fixture'
 import { normalizeNotification } from '../../../packages/runtime/src/codex/normalize'
 import { normalizeMessage } from '../../../packages/runtime/src/claude/normalize'
 import { runtimeEventSchema } from '../../../packages/runtime/src/events'
 import { CODEX_TOOL_NAMING } from '../../../packages/runtime/src/codex/tool-naming'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import TranscriptView from '../src/renderer/src/components/TranscriptView.vue'
 import { carryForward, foldWindow } from '../src/renderer/src/lib/transcript-window'
@@ -41,7 +42,7 @@ function record(events: TranscriptEvent[]): SessionRecord {
 
 const pane = (events: TranscriptEvent[]): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(ConversationPane as never, {
           record: record(events),
@@ -155,7 +156,7 @@ describe('a turn at work says so at the end of the conversation', () => {
     const rebuilt = foldWindow(retained, null, carryForward(record(events).transcript, retained))
     expect(workingLine(true, rebuilt.items)).toEqual({ tool: expected })
     const markup = await renderToString(
-      createSSRApp({
+      ssrApp({
         render: () => h(TranscriptView as never, { items: rebuilt.items, turnRunning: true }),
       }),
     )

@@ -97,19 +97,4 @@ describe('subscribing to the announcement', () => {
     stop()
     expect(state.offs).toBe(1)
   })
-
-  it('is a no-op with no preload at all, and does not throw', () => {
-    ;(globalThis as unknown as { window?: unknown }).window = {}
-    // ⚠️ Every SSR and dom test in this repo mounts components with no preload, so this is the
-    // ordinary case there rather than a defensive corner — and a throw here would take the whole
-    // app down at mount for the sake of a message only a real window can receive.
-    expect(() => watchClosing(() => {})()).not.toThrow()
-  })
-
-  it('is a no-op against a preload too old to have the channel', () => {
-    bridge({ getAppInfo: () => Promise.resolve({}) })
-    // A build that shipped an older preload beside a newer renderer. The renderer must degrade to
-    // "no shade", which is what the app did for its whole life before 271 — not to a blank window.
-    expect(() => watchClosing(() => {})()).not.toThrow()
-  })
 })

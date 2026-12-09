@@ -74,7 +74,6 @@ const props = defineProps<{
  * would make a row that was just re-read look older than the reading it came from.
  */
 const sessions = useClientApi().sessions
-const search = sessions?.searchWork?.bind(sessions)
 const minute = useMinuteClock()
 const searchOpen = ref(false)
 const cast = useWhoCalledWhom()
@@ -87,8 +86,7 @@ watch(
 function searchWork(query: WorkSearchQuery) {
   const parsed = workSearchQuery.safeParse(query)
   return parsed.success
-    ? (search?.({ conversation: props.conversation, query: parsed.data }) ??
-        Promise.resolve({ ok: false as const, reason: 'unavailable' as const }))
+    ? sessions.searchWork({ conversation: props.conversation, query: parsed.data })
     : Promise.resolve({ ok: false as const, reason: 'invalid' as const })
 }
 

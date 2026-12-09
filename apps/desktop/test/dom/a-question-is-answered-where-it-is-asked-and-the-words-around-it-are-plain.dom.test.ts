@@ -1,3 +1,5 @@
+import type { ListingAnswer } from '../../src/shared/listing-published'
+import { listingOf } from '../lib/listing-of'
 import { registerQuestionScrollCases } from './question-scroll-cases'
 import { settleTicks } from '../helpers/test-timing'
 import { memoryStorage } from './memory-storage'
@@ -37,11 +39,7 @@ import {
 import { usageSays } from '../../src/renderer/src/lib/usage-limit'
 import type { ProviderCondition, ProviderLimitMeaning } from '../../src/shared/provider-limit'
 // Ordinary rows here run as a non-BroBot agent.
-import type {
-  ResumableSessionInfo,
-  UnresumableSessionInfo,
-  UserInputResponse,
-} from '../../src/shared/runtime-ipc'
+import type { ResumableSessionInfo, UserInputResponse } from '../../src/shared/runtime-ipc'
 import { drawnReady, inkRects, lineCount } from './drawn'
 import { mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
@@ -166,17 +164,12 @@ const BRO_NEW = hostRow('sess_bro_new', 'recipe-worker', 1)
 const BRO_TYPED = hostRow('sess_bro_typed', 'BroBot', 3, { is: 'needs-you' })
 const REVIEWER = hostRow('sess_rev', 'reviewer', 2, { is: 'needs-you' })
 
-type RailApi = {
-  runtime: {
-    listResumable: () => Promise<ResumableSessionInfo[]>
-    listUnresumable: () => Promise<UnresumableSessionInfo[]>
-  }
-}
+type RailApi = { runtime: { listConversations: () => Promise<ListingAnswer> } }
 
-/** The rail over what the host answers to *list resumable*, at the width it ships at. */
+/** The rail over what the host lists, at the width it ships at. */
 async function rail(read: () => Promise<ResumableSessionInfo[]>): Promise<Mounted> {
   ;(window as unknown as { api?: RailApi }).api = {
-    runtime: { listResumable: read, listUnresumable: () => Promise.resolve([]) },
+    runtime: { listConversations: listingOf(read) },
   }
   const m = mount(
     SideRail,

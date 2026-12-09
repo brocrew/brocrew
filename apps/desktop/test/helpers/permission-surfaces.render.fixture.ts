@@ -18,7 +18,7 @@ import {
 import type { SessionRecord } from '../../src/renderer/src/lib/session-record'
 import type { LedgerWalk, PersonsDecision } from '../../src/shared/question-contracts'
 import { decisionReading, readingSentence } from '../../src/shared/questions'
-import { decode, escapeRegExp, shown } from './rendered-markup'
+import { decode, escapeRegExp, shown } from './rendered-markup.render.fixture'
 
 /** The moment these tests' cards are raised at. */
 export const AT = 1_700_000_000_000

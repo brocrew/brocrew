@@ -5,6 +5,8 @@ import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import type { ResumableSessionInfo, UnresumableSessionInfo } from '../../src/shared/runtime-ipc'
 import { createSessionRecord } from '../../src/renderer/src/lib/session-record'
 import { mount, type Mounted } from './harness'
+import { listingOf } from '../lib/listing-of'
+import type { ListingAnswer } from '../../src/shared/listing-published'
 
 /** What every ordinary host row shares: an idle, finished conversation of a non-BroBot agent. */
 export const ordinaryRowBase = {
@@ -46,8 +48,9 @@ export const heldRecord = (
 
 export type RailApi = {
   runtime: {
-    listResumable: () => Promise<ResumableSessionInfo[]>
-    listUnresumable: () => Promise<UnresumableSessionInfo[]>
+    listConversations?: () => Promise<ListingAnswer>
+    listResumable?: () => Promise<ResumableSessionInfo[]>
+    listUnresumable?: () => Promise<UnresumableSessionInfo[]>
     providerCatalogue?: () => Promise<readonly ProviderDescriptor[]>
   }
 }
@@ -90,6 +93,10 @@ export async function railOver(
 ): Promise<Mounted> {
   stubbed().api = {
     runtime: {
+      listConversations: listingOf(
+        async () => rows.resumable ?? [],
+        async () => rows.unresumable ?? [],
+      ),
       listResumable: () => Promise.resolve([...(rows.resumable ?? [])]),
       listUnresumable: () => Promise.resolve([...(rows.unresumable ?? [])]),
       ...(rows.providerCatalogue ? { providerCatalogue: rows.providerCatalogue } : {}),

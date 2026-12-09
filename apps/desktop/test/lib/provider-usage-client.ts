@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { ProvidersChangedMessage } from '../../src/shared/runtime-ipc'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './desktop-client'
 
 export function usageClient() {
   const listeners = new Set<(message: ProvidersChangedMessage) => void>()
@@ -15,7 +15,7 @@ export function usageClient() {
     }
   })
   const api = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       (): never => {
         throw new Error('Unexpected provider door')
       },

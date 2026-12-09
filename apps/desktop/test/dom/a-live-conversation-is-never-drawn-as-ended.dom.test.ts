@@ -133,7 +133,7 @@ describe('the rail draws a running conversation as a conversation, never as ende
     const list = m.q('rail-section-recent')
     expect(visible(list)).toBe(true)
     expect(list.textContent).toContain('Recent')
-    expect(m.q('rail-count-recent').textContent).toBe('2 shown')
+    expect(m.q('rail-count-recent').textContent).toBe('2 of 2')
     // ⚑ **Both rows, in the same list** — the positive the negatives below stand on.
     expect(m.all(`open-session-${UNWATCHED.sessionId}`)).toHaveLength(1)
     expect(m.all(`open-session-${STOPPED.sessionId}`)).toHaveLength(1)

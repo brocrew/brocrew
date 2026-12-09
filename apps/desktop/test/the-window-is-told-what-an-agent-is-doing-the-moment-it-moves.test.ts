@@ -567,17 +567,17 @@ function raceGuardBroken(fn: string, whole: string): string[] {
   const broken: string[] = []
   const numbers = fn.indexOf('++readsAsked')
   const asked = fn.indexOf('const asked = ++readsAsked')
-  const listsResumable = fn.indexOf('sessionsApi.listResumable()')
+  const asks = fn.indexOf('sessionsApi.listConversations()')
   if (numbers < 0) broken.push('the read never numbers itself')
   if (asked < 0) broken.push('the read never takes its own number')
-  if (listsResumable < 0) broken.push('the read never asks the host')
+  if (asks < 0) broken.push('the read never asks the host')
   if (numbers >= 0 && asked >= 0 && numbers !== asked + 'const asked = '.length)
     broken.push('it does not take the number it counts')
-  if (asked >= 0 && listsResumable >= 0 && asked > listsResumable)
+  if (asked >= 0 && asks >= 0 && asked > asks)
     broken.push('it asks the host before it takes its number')
 
   const filter =
-    /said\.value = new Map\(\s*\[\.\.\.said\.value\]\.filter\(\(\[id, (\w+)\]\) => \{\s*if \(answer === undefined \|\| \1\.published === undefined\) return \1\.after >= asked/g
+    /said\.value = new Map\(\s*\[\.\.\.said\.value\]\.filter\(\(\[id, (\w+)\]\) => \{\s*if \(\1\.published === undefined\) return \1\.after >= asked/g
   const statements = fn.match(filter) ?? []
   if (statements.length !== 1) {
     broken.push(`the filter with the comparison \`>=\` is here ${String(statements.length)} times`)
@@ -612,9 +612,8 @@ describe('D-019 · a list read numbers itself before it is asked', () => {
   const real = functionOf('async function refreshListed(): Promise<void> {', file, whole)
 
   it('a read numbers itself before it is asked, and only a push heard after that number outlives its answer', () => {
-    // The control: the body was found, and it is the read that asks both halves of the host.
-    expect(real).toContain('sessionsApi.listResumable()')
-    expect(real).toContain('sessionsApi.listUnresumable()')
+    // The control: the body was found, and it is the read that asks the host for the listing.
+    expect(real).toContain('sessionsApi.listConversations()')
     expect(raceGuardBroken(real, whole)).toEqual([])
 
     // A read that landed LATER than the push keeps a push heard while it was in flight, so the

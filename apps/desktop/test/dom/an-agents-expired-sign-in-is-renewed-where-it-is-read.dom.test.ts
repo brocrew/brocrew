@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { answerTheCatalogue } from './answered-catalogue'
@@ -41,6 +42,7 @@ function theBridge() {
     cancelProviderSignIn: vi.fn(async () => undefined),
     listResumable: async () => [],
     listUnresumable: async () => [],
+    listConversations: listingOf(async () => []),
   }
   ;(window as unknown as { api: unknown }).api = { runtime }
   return runtime

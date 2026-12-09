@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import { SUPPORTED_PROVIDERS, providerDescriptor } from '@brobot2/shared'
@@ -152,6 +153,10 @@ async function screens() {
     attachOpen: async () => [descriptor(current)],
     listResumable: () => listReply(),
     listUnresumable: async () => [],
+    listConversations: listingOf(
+      () => listReply(),
+      async () => [],
+    ),
     createSession: forbidden,
     resume: forbidden,
     send: forbidden,

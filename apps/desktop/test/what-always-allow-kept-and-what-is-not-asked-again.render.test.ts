@@ -1,7 +1,7 @@
 import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { decode, render, shown } from './helpers/rendered-markup'
+import { decode, render, shown } from './helpers/rendered-markup.render.fixture'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { toWireEvent } from '../src/main/runtime/event-wire'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'

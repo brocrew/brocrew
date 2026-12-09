@@ -1,14 +1,14 @@
 import { defineComponent, provide, type InjectionKey, type VNode } from 'vue'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { ClientApi } from '../../src/shared/client-api'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './desktop-client'
 
 export function sessionClientView(
   key: InjectionKey<ClientApi>,
   sessions: () => ClientSessionApi | undefined,
   renderInSetup: () => () => VNode,
 ) {
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider read expected')
     },

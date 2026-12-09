@@ -25,7 +25,7 @@ import { useClientApi } from '../client-provider/injection'
  */
 const props = defineProps<{ themes?: ThemesBridge }>()
 const client = useClientApi()
-const bridge = (): ThemesBridge | undefined => props.themes ?? client.themes
+const bridge = (): ThemesBridge => props.themes ?? client.themes
 
 const snapshot = shallowRef<ThemeSnapshot | null>(null)
 const unread = ref<string | null>(null)
@@ -46,7 +46,7 @@ const isRefusal = (answer: unknown): answer is ThemeRefused =>
 let latest = 0
 async function read(): Promise<void> {
   const themes = bridge()
-  if (!themes || disposed) return
+  if (disposed) return
   observer?.disconnect()
   observer = null
   const mine = ++latest
@@ -114,7 +114,7 @@ async function read(): Promise<void> {
 /** Runs one action; a refusal is said on the section in the host's own words. */
 async function act(action: (themes: ThemesBridge) => Promise<unknown>): Promise<unknown> {
   const themes = bridge()
-  if (!themes || disposed) return null
+  if (disposed) return null
   busy.value = true
   refused.value = null
   try {

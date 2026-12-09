@@ -1,6 +1,7 @@
-import { shown as visible } from './helpers/rendered-markup'
+import { shown as visible } from './helpers/rendered-markup.render.fixture'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import {
   allProviderCapabilities,
@@ -17,7 +18,7 @@ import { NO_LAUNCH_CHOICES } from '../src/renderer/src/lib/launch-choices'
 
 const render = (props: Record<string, unknown>): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(NewConversation as never, {
           handing: createAttachmentBook().handing(NEW_CONVERSATION),

@@ -3,7 +3,7 @@ import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import StorageSection from '../src/renderer/src/components/StorageSection.vue'
 import { CLIENT_PROVIDERS } from '../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 
 it('renders storage without a browser window or native reads', async () => {
   expect(typeof window).toBe('undefined')
@@ -17,7 +17,7 @@ it('resolves the injected storage supplier only when the component captures it',
     throw new Error('No native storage calls while server rendering')
   }
   const storage = vi.fn(() => undefined)
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     unused,
     unused,
     undefined,

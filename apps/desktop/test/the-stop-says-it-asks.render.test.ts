@@ -10,7 +10,7 @@ import { useConversationControls } from '../src/renderer/src/composables/useConv
 import { stopJoinsThatAsk } from '../src/renderer/src/lib/stop-unanswered'
 import { ASKED_TO_STOP } from '../src/shared/how-work-stopped'
 import { DEFAULT_PROFILE_ID, type CreatedSession } from '../src/shared/runtime-ipc'
-import { decode, escapeRegExp, render, shown } from './helpers/rendered-markup'
+import { decode, escapeRegExp, render, shown } from './helpers/rendered-markup.render.fixture'
 
 /**
  * # 🔴 737 · Draw 3 — the Stop says what a press does: *the turn is asked to stop* (`730` F-3)

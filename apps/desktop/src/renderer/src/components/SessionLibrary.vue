@@ -189,7 +189,6 @@ async function load(): Promise<void> {
   const words = query.value
   try {
     const sessions = selectedClientApi.sessions
-    if (!sessions) throw new Error('Session library is unavailable')
     // Query and filters count matches across the whole library before the page is sliced.
     const result = await sessions.listLibrary({
       query: words,

@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
@@ -29,6 +30,10 @@ describe('Worker titles in a large conversation rail', () => {
       runtime: {
         listResumable: async () => rows,
         listUnresumable: async () => [],
+        listConversations: listingOf(
+          async () => rows,
+          async () => [],
+        ),
       },
     })
     let visits = 0
@@ -109,7 +114,14 @@ describe('Worker titles in a large conversation rail', () => {
     rows[0] = { ...rows[0]!, named: { ...rows[0]!.named!, more: 2 } }
     rows[1] = { ...rows[1]!, named: { ...rows[1]!.named!, more: 2, ended: 'answered' } }
     Reflect.set(window, 'api', {
-      runtime: { listResumable: async () => rows, listUnresumable: async () => [] },
+      runtime: {
+        listConversations: listingOf(
+          async () => rows,
+          async () => [],
+        ),
+        listResumable: async () => rows,
+        listUnresumable: async () => [],
+      },
     })
     screenFacts().update({ forest: null })
     const view = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })

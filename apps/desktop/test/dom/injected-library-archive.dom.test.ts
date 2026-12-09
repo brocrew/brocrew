@@ -5,7 +5,7 @@ import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { ArchiveOutcome } from '../../src/shared/conversation-archive'
 import type { LibraryPage } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import SessionLibrary from '../../src/renderer/src/components/SessionLibrary.vue'
 import { mount, unmountAll } from './harness'
 import { entry, page, stub, stubbed } from './library-filter-fixture'
@@ -41,13 +41,12 @@ function open(gesture: Gesture, rawAnswer: ArchiveOutcome) {
     return Promise.resolve(success)
   })
   const sessions = { listLibrary: raw.listLibrary, [gesture.operation]: operation }
-  let available = true
   let lookupFailure: Error | undefined
   const lookup = vi.fn(() => {
     if (lookupFailure) throw lookupFailure
-    return available ? (sessions as unknown as ClientSessionApi) : undefined
+    return sessions as unknown as ClientSessionApi
   })
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     () => {
       throw new Error('Unexpected provider call')
     },
@@ -77,9 +76,6 @@ function open(gesture: Gesture, rawAnswer: ArchiveOutcome) {
     raw,
     archived,
     read,
-    setAvailable(value: boolean) {
-      available = value
-    },
     failLookup(cause?: Error) {
       lookupFailure = cause
     },
@@ -159,13 +155,12 @@ for (const gesture of gestures) {
       expect(state.raw.restoreConversation).not.toHaveBeenCalled()
     })
 
-    for (const failure of ['host refusal', 'throw', 'rejection', 'absent', 'getter'] as const) {
+    for (const failure of ['host refusal', 'throw', 'rejection', 'getter'] as const) {
       it(`shows ${failure} on its row without refresh, then allows a retry`, async () => {
         const state = open(gesture, success)
         await ready()
         const lookupsBefore = state.lookup.mock.calls.length
-        const message =
-          failure === 'absent' ? 'Session library is unavailable' : 'Fictional failure.'
+        const message = 'Fictional failure.'
         if (failure === 'host refusal') {
           state.operation.mockResolvedValueOnce({ done: false, refusal: message })
         } else if (failure === 'throw') {
@@ -174,8 +169,6 @@ for (const gesture of gestures) {
           })
         } else if (failure === 'rejection') {
           state.operation.mockRejectedValueOnce(new Error(message))
-        } else if (failure === 'absent') {
-          state.setAvailable(false)
         } else {
           state.failLookup(new Error(message))
         }
@@ -189,12 +182,11 @@ for (const gesture of gestures) {
         expect(state.read).not.toHaveBeenCalled()
         expect(state.raw.archiveConversation).not.toHaveBeenCalled()
         expect(state.raw.restoreConversation).not.toHaveBeenCalled()
-        if (failure === 'absent' || failure === 'getter') {
+        if (failure === 'getter') {
           expect(state.operation).not.toHaveBeenCalled()
         } else {
           expect(state.operation.mock.calls).toEqual([[{ sessionId: 'fictional-record' }]])
         }
-        state.setAvailable(true)
         state.failLookup()
         const pending = deferred<ArchiveOutcome>()
         state.operation.mockReturnValueOnce(pending.promise)

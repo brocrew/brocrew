@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -320,6 +321,7 @@ describe('the rail names each conversation it draws, with what the row itself dr
       runtime: {
         listResumable: () => Promise.resolve(rows(ACTIVE)),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(() => Promise.resolve(rows(ACTIVE))),
       },
     }
     await (m.vm.refreshResumable as () => Promise<void>)()

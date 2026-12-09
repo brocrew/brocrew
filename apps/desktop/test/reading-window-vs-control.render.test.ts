@@ -1,7 +1,8 @@
 import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import type { CreatedSession } from '../src/shared/runtime-ipc'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
@@ -80,9 +81,7 @@ function fold(padding: number, ...events: TranscriptEvent[]): TranscriptItem[] {
 }
 
 async function render(items: TranscriptItem[], draftFor: (id: string) => RequestDraft) {
-  return await renderToString(
-    createSSRApp({ render: () => h(TranscriptView, { items, draftFor }) }),
-  )
+  return await renderToString(ssrApp({ render: () => h(TranscriptView, { items, draftFor }) }))
 }
 
 /**
@@ -128,7 +127,7 @@ function openRecord(): SessionRecord {
 }
 
 const renderPane = (record: SessionRecord): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(ConversationPane as never, paneProps(record)) }))
+  renderToString(ssrApp({ render: () => h(ConversationPane as never, paneProps(record)) }))
 
 describe('a card renders from the record, not from itself', () => {
   it('shows a typed answer against two different folds of the same request', async () => {
@@ -226,7 +225,7 @@ describe('a card renders from the record, not from itself', () => {
 
   it('works with no draft owner at all, which is what the read-only pane hands it', async () => {
     const html = await renderToString(
-      createSSRApp({
+      ssrApp({
         render: () => h(TranscriptView, { items: fold(0, permissionRequest('req_ro')) }),
       }),
     )

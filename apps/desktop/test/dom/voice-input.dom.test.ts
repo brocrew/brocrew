@@ -5,7 +5,7 @@ import { createAttachmentBook } from '../../src/renderer/src/lib/drafts'
 import type { VoiceBridge, VoiceResult, VoiceState } from '../../src/shared/voice'
 import { mount, unmountAll } from './harness'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import type { ClientComposerApi } from '../../src/shared/client-composer-api'
 
 afterEach(() => {
@@ -48,7 +48,7 @@ function composer(supported = true) {
     handDroppedPaths: unused,
     pasteImage: unused,
   }
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     unused,
     () => undefined,
     undefined,

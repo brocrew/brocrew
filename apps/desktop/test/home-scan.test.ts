@@ -18,34 +18,23 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('captures adoption once, preserves its receiver, and never reads the global bridge', async () => {
+it('preserves its receiver and never reads the global bridge', async () => {
   vi.stubGlobal('window', {
     get api() {
       throw new Error('global bridge read')
     },
   })
-  const adopt = vi.fn(function (this: typeof client) {
-    expect(this).toBe(client)
-    return Promise.resolve(report)
-  })
-  const read = vi.fn(() => adopt)
   const client = {
-    get adoptSessions() {
-      return read()
-    },
+    adoptSessions: vi.fn(function (this: unknown) {
+      expect(this).toBe(client)
+      return Promise.resolve(report)
+    }),
   }
   const scan = useHomeScan(client)
-  expect(read).toHaveBeenCalledTimes(1)
-  expect(adopt).not.toHaveBeenCalled()
-  read.mockReturnValue(
-    vi.fn(() => {
-      throw new Error('replacement must not be read')
-    }),
-  )
+  expect(client.adoptSessions).not.toHaveBeenCalled()
   await expect(scan.scan()).resolves.toEqual({ report })
   await expect(scan.scan()).resolves.toEqual({ report })
-  expect(read).toHaveBeenCalledTimes(1)
-  expect(adopt).toHaveBeenCalledTimes(2)
+  expect(client.adoptSessions).toHaveBeenCalledTimes(2)
 })
 
 it('coalesces a shared client while each surface keeps its own busy follow-up and report', async () => {
@@ -144,17 +133,6 @@ it('reports synchronous and follow-up failures without losing a completed adopti
   expect(second.scanning.value).toBe(false)
   expect(second.lastScan.value).toEqual(report)
   expect(second.scannedAt.value).toEqual(expect.any(Number))
-})
-
-it('keeps an absent capability absent without falling back to a global client', async () => {
-  const globalAdopt = vi.fn(() => Promise.resolve(report))
-  vi.stubGlobal('window', { api: { runtime: { adoptSessions: globalAdopt } } })
-  const scan = useHomeScan(undefined)
-  expect(await scan.scan()).toEqual({ error: 'Session adoption is unavailable' })
-  expect(globalAdopt).not.toHaveBeenCalled()
-  expect(scan.scanning.value).toBe(false)
-  expect(scan.lastScan.value).toBeNull()
-  expect(scan.scannedAt.value).toBeNull()
 })
 
 it('does not retire a newer run when an older surface finishes its follow-up', async () => {

@@ -1,4 +1,5 @@
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
+import { asClient } from '../lib/desktop-client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { settleTicks } from '../helpers/test-timing'
 import { defineComponent, h, nextTick, provide, reactive } from 'vue'
@@ -159,7 +160,7 @@ function card(models: ModelList['models'] = []) {
   const m = mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () => h(ProviderCard, props)
       },
     }),
@@ -283,7 +284,7 @@ it('one refreshed provider catalogue feeds the drawer, the agent picker and the 
   const picker = mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, out.api)
+        provide(CLIENT_PROVIDERS, asClient(out.api))
         return () =>
           h(ModelPicker, {
             providers: ['claude'],

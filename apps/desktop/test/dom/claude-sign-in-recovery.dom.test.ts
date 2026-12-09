@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { signInObservation } from '../../src/main/providers/claude/sign-in-observation'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -51,6 +52,7 @@ function bridge(auth: AuthState) {
     checkProviderAuth: vi.fn(async () => auth),
     listResumable: async () => [],
     listUnresumable: async () => [],
+    listConversations: listingOf(async () => []),
   }
   let listener: (state: ProviderSetupState) => void = () => {}
   const providerSetup = {

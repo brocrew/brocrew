@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { readingOf } from './forest-fixture'
 import { connectionViewFixtures } from '../../look/fixtures/connection-reads'
 import { offered } from './provider-launch.fixture'
@@ -227,6 +228,10 @@ function fixture(
       attachOpen: async () => [],
       listResumable: async () => running,
       listUnresumable: async () => [],
+      listConversations: listingOf(
+        async () => running,
+        async () => [],
+      ),
       agentIdentities: async () => identities,
       profiles: async () => [DEFAULT_PROFILE_ID],
       capabilities: async () => CAPABILITY_FIXTURE,

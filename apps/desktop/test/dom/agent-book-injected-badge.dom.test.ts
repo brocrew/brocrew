@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick, onErrorCaptured, provide, reactive, shall
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { InstructionUnread } from '../../src/shared/own-instructions'
 import type { RuntimeBridge, RuntimeChangeMessage } from '../../src/shared/runtime-ipc'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.vue'
 import { mount, unmountAll } from './harness'
@@ -16,10 +16,11 @@ const rules = (unread: boolean): InstructionUnread => ({
   seenThrough: 0,
   newestDirectVersion: 1,
 })
+const noNotes = async () => ({ unread: false, seenThrough: 0, newestAgentVersion: 1 })
 const settle = async () => {
   for (let i = 0; i < 8; i++) await nextTick()
 }
-function badge(over: { sessions?: BookBridge; absent?: boolean; noNotes?: boolean } = {}) {
+function badge(over: { sessions?: BookBridge } = {}) {
   let listener: Parameters<ClientSessionApi['onChanged']>[0] | undefined
   const stop = vi.fn(() => {
     listener = undefined
@@ -44,16 +45,12 @@ function badge(over: { sessions?: BookBridge; absent?: boolean; noNotes?: boolea
       onChanged: vi.fn(() => vi.fn()),
     },
   })
-  const capability = over.absent
-    ? undefined
-    : over.noNotes
-      ? { agentRulesUnread: transport.agentRulesUnread }
-      : transport
+  const capability = transport
   const current = shallowRef<BookBridge | undefined>(over.sessions)
   const supplier = vi.fn(
     () => (current.value ?? capability) as unknown as ClientSessionApi | undefined,
   )
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider reads expected')
     },
@@ -156,6 +153,7 @@ it('ignores late reads for an older profile and after unmount', async () => {
       .fn<ClientSessionApi['agentRulesUnread']>()
       .mockReturnValueOnce(pending.promise)
       .mockResolvedValue(rules(false)),
+    agentOwnNotesUnread: noNotes,
   }
   const out = badge({ sessions: override })
   out.props.profileSlug = 'cedar'
@@ -174,20 +172,6 @@ it('ignores late reads for an older profile and after unmount', async () => {
   expect(out.view.host.isConnected).toBe(false)
   expect(out.wrong).not.toHaveBeenCalled()
 })
-it.each([true, false])(
-  'distinguishes absent capability from optional notes absence (absent: %s)',
-  async (absent) => {
-    const out = badge({ absent, noNotes: true })
-    await settle()
-    expect(out.view.all('agent-book-unread')).toHaveLength(0)
-    expect(out.view.q('agent-book-button').getAttribute('aria-label')).toBe(
-      absent ? "Open agent knowledge · couldn't check for changes" : 'Open agent knowledge',
-    )
-    expect(out.transport.agentOwnNotesUnread).not.toHaveBeenCalled()
-    expect(out.transport.onChanged).not.toHaveBeenCalled()
-    expect(out.wrong).not.toHaveBeenCalled()
-  },
-)
 it('keeps synchronous read errors on the existing unknown-state path', async () => {
   const override = {
     agentRulesUnread: vi.fn<ClientSessionApi['agentRulesUnread']>(() => {
@@ -206,6 +190,7 @@ it('preserves the mounted-hook escape path for a present subscription getter err
   const failure = new Error('Supplied subscription getter failed')
   const override: BookBridge = {
     agentRulesUnread: async () => rules(false),
+    agentOwnNotesUnread: noNotes,
     get onChanged(): ClientSessionApi['onChanged'] {
       throw failure
     },

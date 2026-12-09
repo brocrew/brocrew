@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 // The approved plain words replace the former labels; the state and gesture checks remain.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
@@ -120,6 +121,7 @@ async function rail(width: number, displayName: string | null = null): Promise<M
     runtime: {
       listResumable: () => Promise.resolve(RECORDED),
       listUnresumable: () => Promise.resolve([]),
+      listConversations: listingOf(() => Promise.resolve(RECORDED) as never),
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
     },
   }
