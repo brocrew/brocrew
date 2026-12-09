@@ -174,6 +174,8 @@ export class ServerConversationRecovery {
         if (handle.ref && store.findLive(sessionId)?.ref?.sessionId !== handle.ref.sessionId) {
           this.host.deliver(session, { type: 'session', state: 'started', ref: handle.ref })
         }
+        // The open window folds the terminal event before it can take a recorded handover.
+        if (live) this.host.deliver(session, { type: 'status', state: 'ended' })
         await this.host.finalize(session, 'stream-ended')
         return this.host.recordedHandover(sessionId, sink)
       }
