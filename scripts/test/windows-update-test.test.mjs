@@ -86,6 +86,28 @@ describe('§2 · the installer starts only after the app has shut down', () => {
     expect(order.lines).toHaveLength(4)
   })
 
+  it("🔴 the installer is started by the app's own shutdown, before Electron reaches its quit", () => {
+    const willQuit = "BroCrew reached Electron's will-quit at +60ms"
+    const quit = "BroCrew reached Electron's quit at +61ms"
+    expect(
+      theRestartsOrder([chose, shutDown, install, executing, willQuit, quit].join('\n'), VERSION_B)
+        .problems,
+    ).toEqual([])
+    expect(
+      theRestartsOrder([chose, shutDown, willQuit, quit, install, executing].join('\n'), VERSION_B)
+        .problems,
+    ).toEqual([
+      "the installer was started only after Electron's quit, not by BroCrew's own shutdown",
+    ])
+    // One marker before the quit and the other after it is still a late installer.
+    expect(
+      theRestartsOrder([chose, shutDown, install, willQuit, quit, executing].join('\n'), VERSION_B)
+        .problems,
+    ).toEqual([
+      "the installer was started only after Electron's quit, not by BroCrew's own shutdown",
+    ])
+  })
+
   it('⛔ an installer started before the teardown reported, or a line missing, is a failure', () => {
     expect(
       theRestartsOrder([chose, install, executing, shutDown].join('\n'), VERSION_B).problems,
