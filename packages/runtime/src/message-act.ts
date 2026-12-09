@@ -58,8 +58,7 @@ export class MessageActCalls {
   }
 
   remember(id: string, call: MessageCall | undefined, structured: unknown): void {
-    if (!this.open || call === undefined || this.calls.get(id) !== call || call.spent || !call.own)
-      return
+    if (call === undefined || this.calls.get(id) !== call || call.spent || !call.own) return
     const act = messageActFromStructured(structured)
     if (act !== undefined) call.act = act
   }
@@ -70,7 +69,7 @@ export class MessageActCalls {
     decode: (call: MessageCall) => string | undefined,
   ): string | undefined {
     const call = this.calls.get(id)
-    if (!this.open || call === undefined || call.context !== context) return undefined
+    if (call === undefined || call.context !== context) return undefined
     this.calls.delete(id)
     return call.spent || !call.own ? undefined : decode(call)
   }
