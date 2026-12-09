@@ -78,9 +78,9 @@ async function serverStandingOf(
     reached.add(of.connection)
     return { offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } }
   }
-  // A check that fails on a server that answered ready is a dropped link; on one never reached it
-  // is only a server that cannot be reached.
-  if (state === 'cannot-connect' && reached.has(of.connection))
+  // A link that fails on a server that answered ready is a dropped link; what a reachable server
+  // answered (an update to wait for, a setup failure) keeps its own reason, as on one never reached.
+  if (state === 'cannot-connect' && answer.linkFailed && reached.has(of.connection))
     return {
       offered: false,
       auth: { state: 'unknown', reason: 'Disconnected.', server: 'disconnected' },
