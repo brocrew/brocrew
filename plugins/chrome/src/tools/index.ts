@@ -249,9 +249,14 @@ export function buildToolDefs(): ToolDef[] {
         required: ['tabId'],
       },
       async run(a, deps) {
-        const { notes } = await onTab(deps, a, async ({ page }) => {
+        const { value: emptied, notes } = await onTab(deps, a, async ({ tab, page }) => {
           await page.close()
+          return deps.tabs.list(generationOf(deps), tab.profile).length === 0
+            ? tab.profile
+            : undefined
         })
+        // The agent closed the profile's last tab: end its Chrome so no idle icon stays behind.
+        if (emptied) await deps.browser.requestClose(emptied, AbortSignal.timeout(5000), true)
         return withNotes({ ok: true }, notes)
       },
     },

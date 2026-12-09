@@ -789,7 +789,7 @@ export class ChromeBrowser implements ProfileBrowser {
       else this.releaseLease(e)
     })
   }
-  async requestClose(profile: string, signal: AbortSignal): Promise<void> {
+  async requestClose(profile: string, signal: AbortSignal, onlyWithoutTabs = false): Promise<void> {
     signal.throwIfAborted()
     const existing = this.entries.get(profile)
     if (existing?.closeQueued) return
@@ -801,7 +801,7 @@ export class ChromeBrowser implements ProfileBrowser {
         existing.lease ||
         existing.lifePending)
     const quit = this.opts.requestForeignQuit
-    const target = quit ? this.opts.foreignCloseTarget?.(profile) : undefined
+    const target = quit && !onlyWithoutTabs ? this.opts.foreignCloseTarget?.(profile) : undefined
     if (!browserWork && !target && !this.serializer.hasPending(profile)) return
     const e = existing ?? this.entry(profile)
     if (e.closing && !e.closing.graceful) throw new Error('Chrome is already closing.')
@@ -819,6 +819,7 @@ export class ChromeBrowser implements ProfileBrowser {
             return
           }
           const ctx = e.closing?.ctx ?? e.ctx
+          if (onlyWithoutTabs && (!ctx || ctx.pages().length > 0)) return
           if (ctx || (e.closing && !e.closing.foreign) || e.lease) this.beginClose(e, ctx, true)
         }),
       ),

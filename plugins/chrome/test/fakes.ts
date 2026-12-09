@@ -317,8 +317,10 @@ export class FakeBrowser implements ProfileBrowser {
     this.pages.delete(profile)
     for (const cb of this.closedListeners.get(profile) ?? []) cb(cur.generation)
   }
-  requestClose(profile: string, signal: AbortSignal): Promise<void> {
+  requestClose(profile: string, signal: AbortSignal, onlyWithoutTabs = false): Promise<void> {
     signal.throwIfAborted()
+    if (onlyWithoutTabs && this.pages.get(profile)?.some((p) => !p.isClosed()))
+      return Promise.resolve()
     return this.close(profile)
   }
   captures: string[] = []
