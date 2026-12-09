@@ -27,3 +27,10 @@ export function bundledCodexBinary() {
   }
   return realpathSync(join(dirname(packageJson), 'vendor', 'aarch64-apple-darwin', 'bin', 'codex'))
 }
+
+/** An explicit executable for the offline protocol tools; the app bundle is the default. */
+export function protocolCodexBinary(args) {
+  if (args.length === 0) return bundledCodexBinary()
+  if (args.length === 2 && args[0] === '--binary') return realpathSync(args[1])
+  throw new Error('Expected --binary <path> or no arguments')
+}

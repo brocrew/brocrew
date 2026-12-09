@@ -1,0 +1,48 @@
+[
+  {
+    "id": "claude-code",
+    "package": "@anthropic-ai/claude-agent-sdk",
+    "pins": [
+      {
+        "file": "apps/desktop/package.json",
+        "section": "dependencies",
+        "name": "@anthropic-ai/claude-agent-sdk",
+        "spec": "{version}"
+      },
+      {
+        "file": "packages/runtime/package.json",
+        "section": "dependencies",
+        "name": "@anthropic-ai/claude-agent-sdk",
+        "spec": "{version}"
+      }
+    ]
+  },
+  {
+    "id": "codex",
+    "package": "@openai/codex",
+    "pins": [
+      {
+        "file": "apps/desktop/package.json",
+        "section": "optionalDependencies",
+        "name": "@openai/codex-darwin-arm64",
+        "spec": "npm:@openai/codex@{version}-darwin-arm64"
+      },
+      {
+        "file": "apps/desktop/package.json",
+        "section": "optionalDependencies",
+        "name": "@openai/codex-win32-x64",
+        "spec": "npm:@openai/codex@{version}-win32-x64"
+      }
+    ],
+    "protocol": {
+      "package": "@openai/codex@{version}-linux-x64",
+      "binary": "node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex",
+      "homeVariable": "CODEX_HOME",
+      "versionOutput": "codex-cli {version}",
+      "file": "packages/runtime/src/codex/protocol-version.ts",
+      "line": "export const CODEX_PROTOCOL_VERSION = '{version}'",
+      "generate": "protocol:generate",
+      "check": "protocol:check"
+    }
+  }
+]

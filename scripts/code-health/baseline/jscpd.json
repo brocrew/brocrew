@@ -112,7 +112,6 @@
   "typescript|apps/desktop/src/main/providers/claude/import-transcript.ts|packages/runtime/src/claude/normalize.ts",
   "typescript|apps/desktop/src/main/providers/claude/native-record.ts|apps/desktop/src/main/providers/codex/native-record.ts",
   "typescript|apps/desktop/src/main/providers/claude/program-versions.ts|apps/desktop/src/main/providers/codex/program-versions.ts",
-  "typescript|apps/desktop/src/main/providers/claude/program-versions.ts|scripts/claude-code-newest.mjs",
   "typescript|apps/desktop/src/main/providers/kept-rule-io.ts|packages/runtime/src/claude/persisted-rules.ts",
   "typescript|apps/desktop/src/main/runtime/agent-memory.ts|apps/desktop/src/main/runtime/agent-memory.ts",
   "typescript|apps/desktop/src/main/runtime/agent-tools.ts|apps/desktop/src/main/runtime/agent-tools.ts",

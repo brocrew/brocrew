@@ -29,20 +29,22 @@ import {
   theProgramStillSays,
   theSentenceCodexRefusesASignInWith,
 } from './lib/a-sentence-codex-says.mjs'
-import { bundledCodexBinary } from './lib/bundled-codex.mjs'
+import { protocolCodexBinary } from './lib/bundled-codex.mjs'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const vendored = join(repoRoot, 'packages/runtime/src/codex/protocol')
 
 let codex
 try {
-  codex = bundledCodexBinary()
+  codex = protocolCodexBinary(process.argv.slice(2))
 } catch (error) {
+  if (process.argv.length > 2) throw error
   console.log(`SKIP protocol:check — ${error.message}`)
   process.exit(0)
 }
 const probe = spawnSync(codex, ['--version'], { encoding: 'utf8' })
 if (probe.error || probe.status !== 0) {
+  if (process.argv.length > 2) throw new Error(`Explicit Codex binary did not run: ${codex}`)
   console.log(`SKIP protocol:check — bundled codex at ${codex} did not run.`)
   process.exit(0)
 }

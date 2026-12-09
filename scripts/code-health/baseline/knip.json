@@ -131,7 +131,6 @@
   "exports|plugins/whatsapp/src/tools/index.ts|MARK",
   "exports|plugins/whatsapp/test/fakes.ts|ALTOS_TWO",
   "exports|plugins/whatsapp/test/fakes.ts|TOMAS",
-  "exports|scripts/claude-code-newest.mjs|versionOrder",
   "exports|scripts/db-generate.mjs|readJournal",
   "exports|scripts/gates/plugin-packaged/contract.mjs|contract.safeCleanup",
   "exports|scripts/gates/plugin-packaged/owner.mjs|clean",
