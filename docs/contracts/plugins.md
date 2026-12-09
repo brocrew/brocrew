@@ -64,11 +64,11 @@ Nothing performs a global restore today. Workspace restore/reset/delete never re
 
 ## 6 Person-visible words
 
-The host’s words live in `shared/plugin-settings.ts` and the Plugins screen; the main fixed ones are below; the review’s words are `PLUGIN_DISCLOSURE_WORDS`. The review is one line in the plugin’s card (version, authors and, for an update, whether access changed) plus one line per resource, then the button; a new install then opens the plugin’s own page. Plugin names, reviewed capability/resource labels, workspace names and counts are escaped bounded substitutions. Each curated package must submit its complete UI/catalogue text inventory for separate approval; no remote/unreviewed copy. Existing unchanged BroCrew strings may be reused.
+The host’s words live in `shared/plugin-settings.ts` and the Plugins screen; the main fixed ones are below; the review’s words are `PLUGIN_DISCLOSURE_WORDS`. The review is one line in the plugin’s card (version, authors and, for an update, whether access changed) plus one line per resource, then the button; a new install then opens the plugin’s own page. An update whose authors and permissions are unchanged (and whose installed details are known) installs on its first click without showing the review; the saved consent record is the same either way and never says the details were shown. Plugin names, reviewed capability/resource labels, workspace names and counts are escaped bounded substitutions. Each curated package must submit its complete UI/catalogue text inventory for separate approval; no remote/unreviewed copy. Existing unchanged BroCrew strings may be reused.
 
 | Use | Exact approved strings/templates |
 | --- | --- |
-| Labels/actions | “Plugins”; “Search plugins”; “Install”; “Update”; “Uninstall”; “Configure”; “Cancel”; “Done”; “Installing…”. |
+| Labels/actions | “Plugins”; “Search plugins”; “Install”; “Update”; “Uninstall”; “Configure”; “Cancel”; “Done”; “Installing…”; “Updating…”. |
 | States | “Available”; “Installed”; “Running”; “Needs setup”; “Unavailable”; “Update available”. |
 | Global effects | “Uninstall {plugin} from all workspaces. Its data will be kept.”; “Uninstall {plugin} from all workspaces and delete its local data.” |
 | Failures/login | “{plugin} can't start right now.”; “Try again”; “Restart BroCrew if this keeps happening.”; “Plugin unavailable. Try again.”; “Plugin busy. Try again.”; “Plugin recovery is required. Open Plugins.” |

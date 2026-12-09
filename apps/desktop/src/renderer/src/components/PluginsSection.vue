@@ -38,6 +38,7 @@ const reviews = ref(new Map<string, PluginWindowReview>())
 let stopReviews = () => {}
 interface ReviewPreparation {
   id: string
+  action: 'install' | 'update'
   requestId: string
   generation: number
   stop: () => void
@@ -45,6 +46,7 @@ interface ReviewPreparation {
 const preparation = shallowRef<ReviewPreparation | null>(null)
 const reviewProgress = ref<PluginReviewProgress | null>(null)
 const progressLabel = computed(() => {
+  if (preparation.value?.action === 'update') return 'Updating…'
   const phase = reviewProgress.value?.phase
   return phase === 'checking' ? 'Checking…' : phase ? 'Downloading…' : 'Preparing…'
 })
@@ -318,6 +320,7 @@ async function preview(action: 'install' | 'update', card: PluginCard) {
   retirePreparation(true)
   const own: ReviewPreparation = {
     id: card.id,
+    action,
     requestId: crypto.randomUUID(),
     generation: ++generation,
     stop: () => {},
@@ -340,9 +343,15 @@ async function preview(action: 'install' | 'update', card: PluginCard) {
   if (!currentPreparation(own)) return
   retirePreparation()
   const parsed = answer.ok ? PluginWindowReviewSchema.safeParse(answer.review) : null
-  if (parsed?.success && parsed.data.id === card.id && parsed.data.action === action)
-    reviews.value.set(card.id, parsed.data)
-  else error.value = actionFailure(`review ${action} of ${card.name}`, answer)
+  if (!parsed?.success || parsed.data.id !== card.id || parsed.data.action !== action) {
+    error.value = actionFailure(`review ${action} of ${card.name}`, answer)
+    return
+  }
+  reviews.value.set(card.id, parsed.data)
+  // An update that asks for nothing new installs on the same click.
+  const { installed, changes } = parsed.data
+  if (action === 'update' && installed && !changes.authors && !changes.permissions)
+    await change('update', card)
 }
 async function cancelReview() {
   retirePreparation(true)
@@ -382,7 +391,7 @@ async function change(kind: 'install' | 'update' | 'uninstall', card: PluginCard
       return
     }
   }
-  if (kind === 'install') starting.value = card.id
+  if (kind !== 'uninstall') starting.value = card.id
   const input: PluginSettingsRequest =
     kind === 'uninstall'
       ? { kind, id: card.id }
@@ -599,8 +608,12 @@ onUnmounted(() => {
           role="status"
           data-cy="plugin-starting"
         >
-          <p>Installing…</p>
-          <ProgressBar phase="checking" :received="0" aria-label="Installing" />
+          <p>{{ card.installed ? 'Updating…' : 'Installing…' }}</p>
+          <ProgressBar
+            phase="checking"
+            :received="0"
+            :aria-label="card.installed ? 'Updating' : 'Installing'"
+          />
         </div>
         <div
           v-else-if="preparation?.id === card.id"

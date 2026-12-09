@@ -105,7 +105,9 @@ it.each([false, true])(
     expect(bar.value).toBe(25)
     expect(bar.max).toBe(100)
     expect(bar.getAttribute('aria-labelledby')).toBe(m.q('plugin-review-progress-label').id)
-    expect(m.q('plugin-review-progress-label').textContent?.trim()).toBe('Downloading…')
+    expect(m.q('plugin-review-progress-label').textContent?.trim()).toBe(
+      update ? 'Updating…' : 'Downloading…',
+    )
     expect(m.host.querySelector('[data-plugin="fictional-maps"] progress')).toBeNull()
     expect(m.all('plugin-review-details')).toHaveLength(0)
     expect(f.calls.some((c) => c.kind === 'install' || c.kind === 'update')).toBe(false)
@@ -115,11 +117,15 @@ it.each([false, true])(
     f.progress(0, { totalBytes: undefined, receivedBytes: 30 })
     await nextTick()
     expect(bar.hasAttribute('value')).toBe(false)
-    expect(m.q('plugin-review-progress-label').textContent?.trim()).toBe('Downloading…')
+    expect(m.q('plugin-review-progress-label').textContent?.trim()).toBe(
+      update ? 'Updating…' : 'Downloading…',
+    )
     f.progress(0, { phase: 'checking', receivedBytes: 100 })
     await nextTick()
     expect(bar.hasAttribute('value')).toBe(false)
-    expect(m.q('plugin-review-progress-label').textContent?.trim()).toBe('Checking…')
+    expect(m.q('plugin-review-progress-label').textContent?.trim()).toBe(
+      update ? 'Updating…' : 'Checking…',
+    )
     f.progress(0, { phase: 'downloading', receivedBytes: 2, totalBytes: 20 })
     await nextTick()
     expect(bar.value).toBe(2)

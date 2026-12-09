@@ -5,7 +5,7 @@ import { everythingOverTheWire } from '../lib/the-wire'
 import { mount, unmountAll } from './harness'
 import type { PluginSettingsReply } from '../../src/shared/plugin-settings'
 afterEach(() => unmountAll())
-function setup(update = false) {
+function setup(update = false, unchanged = false) {
   let cards = [
     {
       id: 'chrome',
@@ -35,9 +35,11 @@ function setup(update = false) {
         resources: [{ id: 'recipes', label: 'Fictional recipes', read: true, write: false }],
       },
     },
-    installed: null,
-    changes: { authors: true, permissions: true },
+    installed: null as unknown,
+    changes: { authors: !unchanged, permissions: !unchanged },
   }
+  // The installed version's details are known and the same as the new one's.
+  if (unchanged) review.installed = { ...review.details, version: '1.0.1' }
   const invalidations = new Set<() => void>()
   let fail: string | undefined
   const request = vi.fn(async (input: unknown): Promise<PluginSettingsReply> => {
@@ -166,3 +168,20 @@ it.each(['policy-refused', 'source-mismatch', 'network'])(
     expect(m.all('plugin-review-details')).toHaveLength(0)
   },
 )
+
+it('updates on one click when the new version asks for nothing new', async () => {
+  const f = setup(true, true),
+    m = mount(PluginsSection, { client: f.client })
+  await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(1))
+  m.q('plugin-review-update').click()
+  await vi.waitFor(() =>
+    expect(f.request.mock.calls.some(([x]) => (x as { kind: string }).kind === 'update')).toBe(
+      true,
+    ),
+  )
+  const calls = f.request.mock.calls.map(([x]) => x as Record<string, unknown>)
+  expect(calls.find((x) => x.kind === 'update')!.consent).toEqual(f.consent)
+  expect(calls.filter((x) => x.kind === 'prepare')).toHaveLength(1)
+  await vi.waitFor(() => expect(m.q('plugin-state').textContent).toBe('Running'))
+  expect(m.all('plugin-review-details')).toHaveLength(0)
+})
