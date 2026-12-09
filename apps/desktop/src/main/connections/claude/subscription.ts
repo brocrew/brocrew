@@ -199,6 +199,5 @@ export function claudeSubscription(seams: ClaudeSignInSeams): ConnectionKind<Cla
         whyNoLogin: whyNoLoginFor(seams),
       }
     },
-    check: () => checkClaudeLogin(seams),
   }
 }

@@ -71,8 +71,6 @@ export interface ConnectionKeysInputs {
   /** How the provider is asked about a saved key of this connection's kind. */
   checkKey(record: ProviderConnection): RegisteredKind['checkKey']
   revision(provider: Provider, connectionId: string): number
-  /** A connection's key was saved or removed. */
-  keyMoved?(connectionId: string): void
   /** The clock a refusal is dated by. */
   readonly now?: () => number
 }
@@ -88,7 +86,6 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
   const keepKey = async (record: ProviderConnection, key: string) => {
     const refused = await apiKeys.set(record.provider, key, record.id)
     if (refused !== null) return refused
-    inputs.keyMoved?.(record.id)
     refusals.forget(record.id)
     return null
   }
@@ -173,7 +170,6 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
       const first = record.id === compatibilityConnectionId(provider, 'api-key')
       if (first) await inputs.remove(provider, record.id)
       else await apiKeys.remove(provider, record.id)
-      inputs.keyMoved?.(record.id)
       refusals.forget(record.id)
       const left = await changed(record)
       return first ? { ...left, movedItsRecords: true } : left

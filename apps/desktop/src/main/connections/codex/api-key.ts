@@ -63,8 +63,5 @@ export function codexApiKey(): ConnectionKind<CodexStart> {
         throw new AuthUnavailableError('codex', 'The selected API key is unavailable')
       return { apiKey: key, authHealth: codexAuthHealth, signIn: codexSignInAsRead }
     },
-    async check() {
-      return NOT_A_CODEX_SIGN_IN
-    },
   }
 }

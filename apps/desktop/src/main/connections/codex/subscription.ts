@@ -166,7 +166,6 @@ export function codexSubscription(
       await putOnTheSignIn(seams, connection.folder, connection.record !== undefined)
       return codexStartOnTheFolder
     },
-    check: (connection, signal) => checkCodexSignIn(seams, connection.folder, signal),
     signIn: (connection, signal) =>
       signInThere(seams, connection.folder, connection.record !== undefined, signal),
   }

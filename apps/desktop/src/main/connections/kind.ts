@@ -1,9 +1,9 @@
 import type { ApiKeyCheck, ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { ProviderConnection, Provider } from '@brobot2/shared'
-import type { KindField, ConnectionStatus } from '../../shared/connection-views'
+import type { KindField } from '../../shared/connection-views'
 
 /** All a kind piece is given about the connection it works for. */
-export interface OwnedConnection {
+interface OwnedConnection {
   /** Absent for a launch no connection was recorded for. */
   readonly record?: ProviderConnection
   readonly folder: string
@@ -18,7 +18,6 @@ export interface ConnectionKind<Start> {
   readonly label: string
   readonly fields: readonly KindField[]
   prepare(connection: OwnedConnection): Promise<Start>
-  check(connection: OwnedConnection, signal?: AbortSignal): Promise<ConnectionStatus>
   signIn?(connection: OwnedConnection, signal?: AbortSignal): Promise<ProviderSignIn>
 }
 

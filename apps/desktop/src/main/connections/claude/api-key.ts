@@ -163,8 +163,5 @@ export function claudeApiKey(seams: ClaudeKeySeams): ConnectionKind<ClaudeStart>
         whyNoLogin: whyNoLoginFor(seams),
       }
     },
-    async check() {
-      return NOT_A_SIGN_IN
-    },
   }
 }

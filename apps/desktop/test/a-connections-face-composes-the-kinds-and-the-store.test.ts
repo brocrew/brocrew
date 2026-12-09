@@ -29,7 +29,6 @@ async function aFace(options: { held?: boolean; refusal?: string } = {}) {
         label: 'Subscription',
         fields: [],
         prepare: async () => ({ login: true }),
-        check: async () => usable,
         signIn: async () =>
           ({ url: 'fictional', completed: Promise.resolve({ state: usable }) }) as never,
       },
@@ -47,13 +46,10 @@ async function aFace(options: { held?: boolean; refusal?: string } = {}) {
           if (key === null) throw new Error('No key is saved.')
           return { key }
         },
-        check: async () => ({ state: 'unknown', reason: 'Fictional' }),
       },
     },
   ]
-  const makeFolder = vi.fn(
-    async (provider: Provider, profile: string) => `/made/${profile}/${provider}`,
-  )
+  const makeFolder = async (provider: Provider, profile: string) => `/made/${profile}/${provider}`
   const face = createConnections({
     db: world.db,
     apiKeys,
@@ -61,11 +57,11 @@ async function aFace(options: { held?: boolean; refusal?: string } = {}) {
     makeFolder,
     defaultProfile: 'brobot',
   })
-  return { face, apiKeys, makeFolder, folder: world.folder, close: () => world.cleanUp() }
+  return { face, apiKeys, folder: world.folder, close: () => world.cleanUp() }
 }
 
 const KEY = 'claude:api-key'
-const add = { provider: 'claude' as const, kind: 'claude-api-key', name: 'Second' }
+const add = { provider: 'claude' as const, name: 'Second' }
 
 describe('the one program folder', () => {
   it('is the profile’s provider folder, whichever connection runs there', () => {
@@ -108,52 +104,51 @@ describe('the Connections face', () => {
     expect(f.face.list('claude').map((one) => [one.id, one.kind, one.status.state])).toEqual([
       ['claude:sign-in', 'claude-subscription', 'unknown'],
     ])
-    expect(await f.face.check('claude:sign-in')).toEqual({ state: 'usable', expiresAt: null })
     await f.apiKeys.set('claude', 'sk-fictional')
     expect(
       f.face.list('claude').map((one) => [one.id, one.status.state, one.savedAt === undefined]),
     ).toEqual([
-      ['claude:sign-in', 'usable', true],
+      ['claude:sign-in', 'unknown', true],
       [KEY, 'unknown', false],
     ])
     expect((await opened({ held: false })).face.list('claude')).toEqual([])
   })
 
-  it('signs in a connection that is not set up, through the id its kind carries', async () => {
+  it('offers sign-in for a connection that is not set up, through the id its kind carries', async () => {
     const f = await opened({ held: false })
-    const [subscription] = f.face.kinds('claude')
-    expect(subscription).toMatchObject({ signIn: true, connectionId: 'claude:sign-in' })
-    const flow = await f.face.signIn(subscription!.connectionId!)
-    expect((await flow.completed).state).toEqual({ state: 'usable', expiresAt: null })
-    expect(f.makeFolder).toHaveBeenCalledWith('claude', 'brobot')
+    expect(f.face.kinds('claude')[0]).toMatchObject({
+      signIn: true,
+      connectionId: 'claude:sign-in',
+    })
     expect(f.face.kinds('codex')).toEqual([])
   })
 
   it('saves an added key without asking the provider, and removes it', async () => {
     const f = await opened({ refusal: 'Key refused.' })
-    const added = await f.face.add({ ...add, fields: { key: 'sk-fictional-second' } })
-    expect(f.face.list('claude').map((one) => one.id)).toContain(added.id)
-    await f.face.remove(added.id)
-    expect(f.face.list('claude').map((one) => one.id)).not.toContain(added.id)
+    const added = await f.face.keys.add({ ...add, key: 'sk-fictional-second' })
+    if ('refused' in added) throw new Error(added.refused)
+    const { id } = added.connection
+    expect(f.face.list('claude').map((one) => one.id)).toContain(id)
+    await f.face.remove(id)
+    expect(f.face.list('claude').map((one) => one.id)).not.toContain(id)
   })
 
-  it('keeps nothing of an added connection whose key is not saved, and adds keys only', async () => {
+  it('keeps nothing of an added connection whose key is not saved', async () => {
     const f = await opened()
     vi.spyOn(f.apiKeys, 'set').mockResolvedValue('Not saved.')
-    await expect(f.face.add({ ...add, fields: { key: 'sk-fictional' } })).rejects.toThrow(
-      'Not saved.',
-    )
+    expect(await f.face.keys.add({ ...add, key: 'sk-fictional' })).toEqual({
+      refused: 'Not saved.',
+    })
     expect(f.face.list('claude').map((one) => one.id)).toEqual(['claude:sign-in'])
-    await expect(f.face.add({ ...add, kind: 'claude-subscription', fields: {} })).rejects.toThrow(
-      'unavailable',
-    )
   })
 
   it('checks a key connection’s own saved key when asked, and says when it can’t be read', async () => {
     const f = await opened({ refusal: 'Key refused.' })
-    expect(await f.face.check(KEY)).toEqual({ state: 'absent', reason: 'No key is saved.' })
     await f.apiKeys.set('claude', 'sk-fictional')
-    expect(await f.face.check(KEY)).toEqual({ state: 'unknown', reason: 'Key refused.' })
+    expect((await f.face.keys.check('claude', KEY)).said).toEqual({
+      ok: false,
+      reason: 'Key refused.',
+    })
     const status = f.apiKeys.status('claude')
     vi.spyOn(f.apiKeys, 'status').mockReturnValue({
       ...status,
@@ -194,13 +189,8 @@ describe('the Connections face', () => {
     ])
   })
 
-  it('raises only its connection’s revision when a sign-in finishes', async () => {
+  it('raises only its connection’s revision when its key changes', async () => {
     const f = await opened()
-    await (
-      await f.face.signIn('claude:sign-in')
-    ).completed
-    await expect(f.face.signIn(KEY)).rejects.toThrow('unavailable')
-    expect(f.face.revision('claude', 'claude:sign-in')).toBe(1)
     // No connection named means the built-in key connection.
     expect(f.face.revision('claude')).toBe(0)
     await f.apiKeys.set('codex', 'sk-fictional-other')
