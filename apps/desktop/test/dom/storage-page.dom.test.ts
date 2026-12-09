@@ -460,6 +460,26 @@ it('keeps pending cache work busy and applies real completion once despite an ol
   expect(unsub).toHaveBeenCalledTimes(1)
 })
 
+it('opens a folder while a cache clear runs', async () => {
+  let update!: (state: CacheClearState | null) => void
+  const { m, bridge } = setup({
+    watchCacheClear: (listener) => {
+      update = listener
+      return () => {}
+    },
+    clearCache: vi.fn(() => new Promise<CacheClearReply>(() => {})),
+  })
+  await settle()
+  m.q('storage-clear-cache').click()
+  update({ id: 1, status: 'clearing' })
+  await settle()
+  expect(m.q('storage-message').textContent).toBe('Clearing cache…')
+  m.host.querySelector<HTMLButtonElement>('button[aria-label="Open Workspace"]')!.click()
+  await settle()
+  expect(bridge.children).toHaveBeenCalledWith({ part: 'workspace', segments: [] })
+  expect(m.all('storage-directory')).toHaveLength(1)
+})
+
 it('shows retained pending and late failure on reopening without applying events to an unmounted Settings page', async () => {
   const oldFree = deferred<number | null>()
   const oldOverview = deferred<StorageOverview>()
