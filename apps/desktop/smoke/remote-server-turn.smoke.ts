@@ -168,6 +168,30 @@ async function disposeOneReconnect(options: StartOptions) {
   }
 }
 
+async function unseenApprovalOnSameLink(options: StartOptions) {
+  const first = controlledBridge()
+  const session = await first.runtime.start({ ...options, approvalMode: 'ask' })
+  session.dispose()
+  let frames = ''
+  first.child.stdout!.on('data', (chunk) => {
+    frames += String(chunk)
+  })
+  try {
+    // Start the scripted turn with no client event registration to receive its card.
+    await first.bridge.ask('turn.call', {
+      key: session.serverSessionKey,
+      method: 'send',
+      args: ['an unseen approval'],
+    })
+    await expect.poll(() => frames).toContain('"type":"permission_request"')
+    expect(
+      await first.runtime.reconnect(session.serverSessionKey, options.agentTools, options.cwd!),
+    ).toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
+  } finally {
+    first.bridge.close()
+  }
+}
+
 async function killedLink(options: StartOptions) {
   const first = controlledBridge()
   const session = await first.runtime.start(options)
@@ -467,6 +491,7 @@ it.skipIf(config === undefined)(
     const unattended = { ...options, approvalMode: 'auto' as const }
     await unacceptedSend(unattended)
     await disposeOneReconnect(unattended)
+    await unseenApprovalOnSameLink(unattended)
     await killedLink(unattended)
     await approvalAfterDrop(unattended)
     await suspendedTransport(unattended)
@@ -476,7 +501,7 @@ it.skipIf(config === undefined)(
       `RESULT remote-turn ${process.arch}: two-starts stream approve deny stop resume BroCrew-tools sftp-tool-files busy-replacement PASS; stand-in model; no real sign-in`,
     )
     console.log(
-      `RESULT remote-lifetime ${process.arch}: unaccepted-send shared-link-disposal killed-link check-status reconnect interrupted-approval confirmed-stop app-quit reopen retained-result service-restart-gone suspended-SSH-call PASS; FakeRuntime; physical Mac sleep unproven`,
+      `RESULT remote-lifetime ${process.arch}: unaccepted-send shared-link-disposal same-link-unseen-approval killed-link check-status reconnect interrupted-approval confirmed-stop app-quit reopen retained-result service-restart-gone suspended-SSH-call PASS; FakeRuntime; physical Mac sleep unproven`,
     )
   },
   240_000,
