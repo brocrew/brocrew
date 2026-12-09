@@ -19,7 +19,6 @@ import type { SessionSlot } from './session-slot'
 
 interface ConversationHost {
   slot(id: string): SessionSlot | undefined
-  now(): number
   quitting(): boolean
   assertMayControl(slot: SessionSlot, sink: RuntimeEventSink): void
   reserve(id: string, held: Parameters<Launching['reserve']>[1]): SessionSlot

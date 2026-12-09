@@ -53,7 +53,7 @@ function launchOptions(
   }
 }
 
-export interface RemoteTurnStatus {
+interface RemoteTurnStatus {
   readonly status: 'working' | 'finished' | 'gone'
   readonly answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
   readonly ending?: Extract<RuntimeEvent, { type: 'turn' }>

@@ -12885,7 +12885,6 @@ export class RuntimeHost implements LiveHost {
 
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
     slot: (id) => this.slots.get(id),
-    now: () => this.now(),
     quitting: () => this.quitRecorded,
     assertMayControl: (slot, sink) => this.assertMayControl(slot, sink),
     reserve: (id, held) => this.reserve(id, held, null),
