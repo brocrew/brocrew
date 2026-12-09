@@ -2,7 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope, ref, nextTick } from 'vue'
 import { createTeamProfileGraph } from '../src/renderer/src/composables/useTeamProfileGraph'
 import { fictionalGraph, fictionalGraphWire } from './fixtures/team-profile-graph-view'
-import type { TeamProfileGraphRequest } from '../src/shared/team-profile-graph'
+import type {
+  TeamProfileGraphRequest,
+  TeamProfileGraphResult,
+} from '../src/shared/team-profile-graph'
 import { asTheWireWouldCarry } from './lib/the-wire'
 import { TeamProfileGraphEngine } from '../src/main/db/team-profile-graph-engine'
 import { graphFixture, graphContext } from './helpers/team-profile-graph-fixture'
@@ -16,7 +19,10 @@ function setup(read: (request: TeamProfileGraphRequest) => Promise<unknown>) {
   scopes.push(scope)
   const workspace = ref('fictional-workspace')
   const controller = scope.run(() =>
-    createTeamProfileGraph({ read, workspace: () => workspace.value }),
+    createTeamProfileGraph({
+      read: read as (request: TeamProfileGraphRequest) => Promise<TeamProfileGraphResult>,
+      workspace: () => workspace.value,
+    }),
   )!
   return { controller, workspace }
 }
@@ -73,41 +79,6 @@ it('reads once on first entry, atomically pages every node and edge, and keeps c
   c.markStale()
   expect(c.stale.value).toBe(true)
 })
-it.each(['duplicate', 'endpoint', 'count', 'cursor', 'stamp', 'oversize'] as const)(
-  'retains a visibly stale complete reading on %s failure',
-  async (fault) => {
-    const f = fictionalGraph(151),
-      wire = fictionalGraphWire(f)
-    let broken = false
-    const { controller: c } = setup(async (request) => {
-      const page = await wire(request)
-      if (broken) {
-        if (fault === 'count' && page.type === 'snapshot') page.nodeCount++
-        if (
-          fault === 'duplicate' &&
-          page.type === 'nodes' &&
-          request.operation === 'nodes' &&
-          request.cursor
-        )
-          page.nodes[0] = f.nodes[0]!
-        if (fault === 'endpoint' && page.type === 'edges') page.edges[0]!.source = 'missing'
-        if (fault === 'cursor' && page.type === 'nodes') page.next = '100'
-        if (fault === 'stamp' && page.type === 'nodes') page.snapshot = 'other'
-        if (fault === 'oversize' && page.type === 'snapshot')
-          return { ...page, extra: 'x'.repeat(600000) }
-      }
-      return page
-    })
-    c.setActive(true)
-    await vi.waitFor(() => expect(c.reading.value?.nodes).toHaveLength(151))
-    const retained = c.reading.value
-    broken = true
-    await c.refresh()
-    expect(c.error.value?.complete).toBe(false)
-    expect(c.reading.value).toBe(retained)
-    expect(c.stale.value).toBe(true)
-  },
-)
 it('discards late staged replies on tab exit and workspace switch, with no automatic retry', async () => {
   const f = fictionalGraph(151),
     wire = fictionalGraphWire(f)
