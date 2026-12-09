@@ -40,11 +40,6 @@ export interface SessionCommands {
   ): void
 }
 
-/**
- * ⚑ **D-017 · R6 — the words a person's answer came back with, or `null` when there are none**: the
- * host's refusal, or — ⚑ R1 — the sentence on an answer it took and closed but could not deliver
- * yet, because the conversation that asked could not be started (it is kept for its next start).
- */
 function whatAnAnswerAckSays(ack: ProviderAnswerAck): string | null {
   if (ack.outcome === 'refused') return ack.reason
   if (ack.outcome === 'taken') return ack.reason ?? null
@@ -62,41 +57,21 @@ export function createSessionCommands(
   SessionCommands,
   'forSession' | 'forSessionSaying' | 'noteFailure' | 'markSent' | 'sendAnswer' | 'noteAnswer'
 > & {
-  /**
-   * Put the mark of each answer still out back on this app's own questions that a page just read
-   * still shows open. Their ids are never reused, so it can only land on the question answered.
-   */
+  /** After a page is read, re-mark answers still awaiting a reply on questions it shows open. */
   keepAnswersOnTheirWay(record: SessionRecord): void
-  /** How many commands are still out for this record. */
   commandsOutFor(record: SessionRecord): number
-  /** Clears every bound still running. */
   dispose(): void
 } {
   /**
-   * 🔴 **737 · `730` F-7 — how many of {@link forSession}'s commands are out for each record**, so
-   * {@link SessionRecord.busy} is lowered by the LAST one to settle and never by the first — 🔴 or,
-   * since `739` (`737` F-6), by the bound of one that has had no answer ({@link A_COMMAND_IS_WAITED_ON_MS}).
-   *
-   * ⛔ **It was a boolean, and two commands for one conversation can be out at once.** A second Stop
-   * pressed while the first still waits is one: the host JOINS it to the standing ask
-   * (`RuntimeHost.interrupt`, R83), and each press waits on that ask under its own bound, so they
-   * settle apart. Whichever settled first lowered `busy` under the other, and the plan-leave button
-   * and the sign-in remedy (`canReopenSignIn`) came back lit while a command for the conversation
-   * was still out. ⚑ Keyed by the RECORD, so a record the store lets go takes its count with it.
+   * A count, not a flag: two commands for one record can be out at once (a second Stop), so
+   * busy drops only when the last settles or its bound passes.
    */
   const commandsInFlight = new WeakMap<SessionRecord, number>()
 
-  /**
-   * 🔴 **739 · every bound {@link forSession} has running** ({@link A_COMMAND_IS_WAITED_ON_MS}), so
-   * `dispose` can clear them — no bound fires into a record after `dispose` (a command still out then
-   * settles as it would have: its own late answer is its own).
-   */
+  /** Tracked so dispose can clear them. */
   const bounds = new Set<ReturnType<typeof setTimeout>>()
 
-  /**
-   * Each conversation's answers sent and not yet replied to. Held until the reply itself: the wait's
-   * bound passes first, and the record can be dropped and read again meanwhile.
-   */
+  /** Held until the reply itself, which can outlast the command's bound and the record. */
   const answersOut = new Map<string, Set<string>>()
 
   function keepAnswersOnTheirWay(record: SessionRecord): void {
@@ -126,9 +101,8 @@ export function createSessionCommands(
     record.busy = true
     record.error = null
     record.errorRefusedAs = null
-    // 🔴 **739 · `737` F-6 — counted until it answers or its bound passes, whichever is first**, and
-    // counted down exactly once: by the bound (then {@link SessionRecord.unanswered} says so until
-    // the late answer takes it back) or by the answer.
+    // Counted down once: by the bound, which marks the record unanswered until the late answer,
+    // or by the answer.
     let counted = true
     const countDown = (): void => {
       if (!counted) return
@@ -174,39 +148,23 @@ export function createSessionCommands(
     return { value, refused }
   }
 
-  /**
-   * **The one place a command's failure becomes the sentence beside its conversation** (148 L5).
-   *
-   * ⚠️ **Extracted rather than copied** (248). `stopBackgroundWork` needs this half of
-   * {@link forSession} and not the other half — it must not raise `busy`, because it leaves the
-   * conversation exactly as it was — and writing the line a second time would have put two
-   * independent copies of *"an unclassified fault reaches the banner"* in this file. `150` M28 is
-   * the row that guards it, and a second copy is precisely a guard that stops covering one of them.
-   */
+  /** Shared with stopBackgroundWork, which reports a failure without raising busy. */
   function noteFailure(record: SessionRecord, cause: unknown): void {
     record.error = readableError(cause)
     record.errorRefusedAs = null
   }
 
   /**
-   * Take the request off the table before anything is awaited (064).
-   *
-   * ⚠️ **The in-flight guard belongs to the SESSION, not to the card.** It used to be a `ref` inside
-   * `PermissionCard`/`UserInputCard`, so a re-fold that remounted the card handed back a fresh
-   * `false` and the buttons of an already-answered request became live again — 061 finding 8's
-   * *"can make an already-submitted permission decision clickable again"*. Set here, on the record,
-   * it survives the remount because it was never in the thing that gets remounted.
-   *
-   * Set BEFORE the first await, so a second click in a later tick already sees it.
+   * The guard lives on the record, not the card, so a remounted card stays sent. Set before
+   * any await so a second click sees it.
    */
   function markSent(sessionId: string, requestId: string): void {
     const record = sessions.get(sessionId)
     if (!record) return
     const draft = requestDraft(record, requestId)
     draft.sent = true
-    // 🔴 **468 · and the other half.** {@link RequestDraft.answered} says this window ACTED on this
-    // request; the line above is the in-flight guard, and the guard comes off on every refusal while
-    // this comes off only on one that leaves the card open (`noteAnswer`). One gesture, two questions.
+    // `sent` is the in-flight guard; `answered` says this window acted, and comes off only when
+    // noteAnswer leaves the card open.
     draft.answered = true
   }
 
@@ -226,8 +184,7 @@ export function createSessionCommands(
   ): Promise<string | null> {
     const out = answersOut.get(sessionId) ?? new Set<string>()
     answersOut.set(sessionId, out.add(requestId))
-    // This answer's own reply: it stops being out however it ends, even a call that throws at once.
-    // Heard beside the caller, who waits no step longer.
+    // It stops being out however the call ends, even one that throws at once.
     const replied = (): void => {
       out.delete(requestId)
       if (out.size === 0) answersOut.delete(sessionId)
@@ -263,53 +220,18 @@ export function createSessionCommands(
   }
 
   /**
-   * Put a refused answer on the card it belongs to, in the words the host used — **and settle the
-   * card only if the request is actually gone** (146, from 145 HIGH 1).
-   *
-   * ⛔ **Every refusal used to settle it, and that killed cards the provider was still waiting on.**
-   * Both adapters refuse an unusable answer BEFORE it takes the broker slot; `RuntimeHost` says the
-   * card is *"STILL LIVE"*; and this function then wrote a note, which is what
-   * {@link isAwaitingAnswer} reads to mean settled. Answer and Reject went, the waiting panel
-   * dropped it and the composer unfroze — on a question still on screen, with the runtime still
-   * blocked and Stop or close the only way out. Reachable by an ordinary click, on any provider
-   * option whose label is only whitespace.
-   *
-   * ⚠️ **Three cases, and the middle one is `146`'s.** A taken answer writes nothing (the stream
-   * says what happened). A refusal carries {@link AnswerAck.stillOpen}, decided by the host from
-   * the refusal it classified.
-   *
-   * ## 🔴 And a THROWN fault leaves the card LIVE — which reverses a `146` ruling (473, `469` F2)
-   *
-   * ⛔ **This paragraph used to say the opposite**, in as many words: *"a THROWN fault … still
-   * settles the card, because nobody knows whether the request was consumed and a card left live on
-   * a request that has gone is the same lie the other way up."* ⚠️ **The two lies are not the same
-   * size, and `469` measured the expensive one.** It drove the ordinary takeover-then-permission
-   * path — the population `403` built the queue for — pressed **Deny**, and the window drew the
-   * card as *Not answered* with actions, pending, panel and live all at zero while the child's
-   * ledger held zero `user_decision` rows and the provider sat on `waiting_permission`. *"That is
-   * an error projection, not a settlement."*
-   *
-   * 🔴 **The asymmetry is recoverability.** A card left live on a request that has gone costs one
-   * press: the host answers `not-pending`, {@link AnswerAck} classifies it, and this function
-   * settles the card in the host's own words. ⛔ **A card settled on a request that is still waiting
-   * costs the conversation** — nothing on the screen says the agent is frozen, and there is no
-   * gesture left that would tell it. `086`'s rule decides it: *settled* is a positive claim, and
-   * `!ok` is precisely the case where this window cannot back one.
-   *
-   * ⚑ **And the premise moved.** `146` wrote *"nobody knows whether the request was consumed"* when
-   * every fault here was the host's. The commonest one now is the BRIDGE refusing the payload
-   * before `ipcMain` exists — `473`'s own defect — where the request provably was not consumed.
+   * Settle the card only when the request is gone. A refusal the host says is still open, or no
+   * answer from the host (!ok), leaves it answerable: a live card on a gone request costs one
+   * more press, while a settled card on a waiting one freezes the agent unseen.
    */
   function noteAnswer(
     sessionId: string,
     requestId: string,
     ok: boolean,
-    // ⚑ **742 · `ProviderAnswerAck`** — the host may also answer `unacknowledged` (`739` F-6). ⚠️
-    // Taken here as `taken` is, and the card keeps its `sent` guard: the words for it are `743`'s.
+    // `unacknowledged` changes nothing, so the card stays marked sent.
     ack: ProviderAnswerAck | undefined,
   ): void {
-    // ⚑ **D-017 · R1 — taken and closed, but not delivered yet**: the card is settled, and says that
-    // the answer is kept for the asker's next start, and why it did not start now.
+    // A taken answer with a reason is settled with the host's sentence.
     if (ok && ack?.outcome === 'taken' && ack.reason !== undefined) {
       const kept = sessions.get(sessionId)
       if (!kept) return
@@ -321,21 +243,6 @@ export function createSessionCommands(
     const record = sessions.get(sessionId)
     if (!record) return
     const message = ack?.outcome === 'refused' ? ack.reason : ANSWER_NEVER_LEFT_THIS_WINDOW
-    // 🔴 **473 · a call that never reached the host leaves the card OPEN** (`469` F2).
-    //
-    // ⛔ **`!ok` is not a settlement and it never was.** `forSession` answers it when the bridge
-    // REJECTED — `ipcRenderer.invoke` refusing to clone the payload, the channel gone, the handler
-    // throwing — so nothing was written, the provider is still waiting, and `469` measured exactly
-    // that: zero `user_decision` rows in the child's ledger and a provider still on
-    // `waiting_permission`, under a window whose card read *Not answered* with every count at zero.
-    // ⚠️ **`markRequestFailed` was the wrong mark for it**: it writes `note`, `isAwaitingAnswer`
-    // goes false, and the request leaves the live queue, the panel, the count and *Waiting on you* — *"an error
-    // projection, not a settlement"*.
-    //
-    // ⚑ **The two ACK'd arms are untouched**, and they are the ones `146` reasoned about: the host
-    // says whether the request it refused is still pending, and `stillOpen` is the only thing that
-    // may answer that question when the host actually answered it. 🔴 This adds the third case —
-    // the host did not answer at all — and the honest reading of silence is *not settled*.
     const mark =
       !ok || (ack?.outcome === 'refused' && ack.stillOpen) ? markAnswerRefused : markRequestFailed
     // Both projections. They are the same object for every ordinary moment, and when they are not,
@@ -343,21 +250,9 @@ export function createSessionCommands(
     // control state still believes is open.
     mark(record.transcript, requestId, message)
     if (record.control !== record.transcript) mark(record.control, requestId, message)
-    // ⚠️ **And the request goes back ON the table (found by review).** Nothing is in flight any
-    // more — the host refused it — so the guard has to come off, or a re-fold that rebuilds this
-    // card without the note (the decision never reached the ledger, so nothing replays it) brings
-    // it back with every button permanently dead and no reason on it. Before 064 the guard was a
-    // component `ref` and a remount happened to clear it; making it durable made the failure
-    // durable too.
-    //
-    // ⚑ **It is what makes a `stillOpen` card answerable a second time**, and it was already here:
-    // 064 put the guard back on the table for a card that had merely been noted, which is the whole
-    // gesture this fix completes.
+    // Nothing is in flight now; clearing the guard lets a card left open be answered again.
     requestDraft(record, requestId).sent = false
-    // 🔴 **UI-009 · and a card that stays OPEN was not acted on** — see {@link
-    // RequestDraft.answered}. ⚠️ Left set, *Waiting on you* drew *answer sent* over a question the
-    // conversation's own card had just opened again. ⛔ A refusal that CLOSES the card keeps it:
-    // that request is over, and `468`'s *no-longer-waiting* reads it.
+    // A card left open was not acted on; one that closed keeps answered.
     if (mark === markAnswerRefused) requestDraft(record, requestId).answered = false
   }
 
