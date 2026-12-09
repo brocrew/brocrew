@@ -32,8 +32,6 @@ async function fixture() {
       claude: { platform: 'linux' },
       codex: { paths: homePathsForProvider(world.folder, 'codex') },
     }),
-    makeFolder: async (provider) => world.folder + provider,
-    defaultProfile: 'brobot',
   })
   host = new RuntimeHost({
     ...neutralHostDeps(() => world.folder),

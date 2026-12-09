@@ -2,7 +2,6 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuthState } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
 import { aServiceWorld } from './helpers/a-service-world'
 import { createConnections } from '../src/main/connections/index'
 import { deriveProviderHome } from '../src/main/connections/folders'
@@ -49,13 +48,10 @@ async function aFace(options: { held?: boolean; refusal?: string } = {}) {
       },
     },
   ]
-  const makeFolder = async (provider: Provider, profile: string) => `/made/${profile}/${provider}`
   const face = createConnections({
     db: world.db,
     apiKeys,
     kinds,
-    makeFolder,
-    defaultProfile: 'brobot',
   })
   return { face, apiKeys, folder: world.folder, close: () => world.cleanUp() }
 }

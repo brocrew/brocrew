@@ -359,20 +359,6 @@ export function bindCodexModule(paths: ProviderHomePaths, seams: CodexModuleSeam
   }
 }
 
-/**
- * A profile's program folder, made with the provider's own settings and nothing of a connection:
- * no login or key is read and no sign-in is shared into it.
- */
-export function providerFolders(
-  pathsFor: (provider: Provider) => ProviderHomePaths,
-  seams: ProviderModuleInputs,
-): Readonly<Record<Provider, (profileId: string) => Promise<string>>> {
-  return {
-    claude: claudeFolder(pathsFor('claude'), seams.claude.home.provisionHome),
-    codex: codexFolder(pathsFor('codex'), seams.codex.home.provisionHome),
-  }
-}
-
 /** Bind once; no runtime construction, program lookup, home or credential work happens here. */
 export function createProviderModules(
   pathsFor: (provider: Provider) => ProviderHomePaths,

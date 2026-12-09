@@ -97,10 +97,6 @@ export interface ConnectionsInputs {
   readonly db: Parameters<typeof listProviderConnections>[0]
   /** Each connection's own key. */
   readonly apiKeys: ApiKeys
-  /** That folder, made and holding the provider's own settings. */
-  readonly makeFolder: (provider: Provider, profileId: string) => Promise<string>
-  /** Where a sign-in and its check run: the workspace's own settings folder. */
-  readonly defaultProfile: string
   /** The clock a refusal is dated by. */
   readonly now?: () => number
 }

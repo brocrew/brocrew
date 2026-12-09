@@ -42,8 +42,6 @@ async function aFace() {
     db: world.db,
     apiKeys,
     kinds,
-    makeFolder: async (name, profile) => `/made/${profile}/${name}`,
-    defaultProfile: 'brobot',
     now: () => 7,
   })
   return { world, face, keys: face.keys, apiKeys, asked, provider }

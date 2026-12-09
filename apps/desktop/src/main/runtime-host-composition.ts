@@ -60,13 +60,11 @@ import {
   listProviderHomes,
   providerHomesRoot,
   savedMethodsFolder,
-  DEFAULT_PROFILE_ID,
 } from './profiles'
 import {
   createProviderModules,
   doorOverModules,
   desktopProviderInputs,
-  providerFolders,
   providerVersionsFromModules,
   providerProgramPathsFromModules,
 } from './providers'
@@ -301,10 +299,6 @@ export async function composeRuntimeHost(
         }),
     }),
   )
-  const folders = providerFolders(
-    (provider) => homePathsForProvider(userData, provider),
-    providerInputs,
-  )
   const connections = createConnections({
     db: database,
     apiKeys,
@@ -312,8 +306,6 @@ export async function composeRuntimeHost(
       claude: providerInputs.claude.auth,
       codex: { ...providerInputs.codex.auth, paths: homePathsForProvider(userData, 'codex') },
     }),
-    makeFolder: (provider, profileId) => folders[provider](profileId),
-    defaultProfile: DEFAULT_PROFILE_ID,
   })
   announceTurnEndings(database, (change) => windowChangeNotices.announce(change))
   // What a start reads and writes in an agent's folders, on this Mac.
