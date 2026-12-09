@@ -168,6 +168,31 @@ it('interrupts a detached approval on reconnect without granting it', async () =
   await handle.close()
 })
 
+it('classifies a static tool locally while its client is disconnected', async () => {
+  const { start, first } = fixture()
+  const offered: AgentToolset = {
+    server: 'brobot',
+    tools: [
+      {
+        name: 'read',
+        description: 'Read fictional data.',
+        input: { path: z.string() },
+        beyondItsRails: 'nothing-its-rails-do-not-cover',
+        call: async () => ({ text: 'read complete' }),
+      },
+    ],
+  }
+  await launch(first.client, offerTools(first.client, key, offered).offered)
+  const tool = start.mock.calls[0]![0].agentTools!.tools[0]!
+  first.close()
+  try {
+    expect(tool.beyondItsRailsWhen).toBeUndefined()
+    expect(beyondItsRailsOf(tool, { path: 'away' })).toBe('nothing-its-rails-do-not-cover')
+  } finally {
+    await (await start.mock.results[0]!.value).close()
+  }
+})
+
 it('settles a tool call from a dropped link and sends a new call through the new link', async () => {
   const { turns, start, first } = fixture()
   const callback = vi.fn<AgentToolset['tools'][number]['call']>()
@@ -181,6 +206,10 @@ it('settles a tool call from a dropped link and sends a new call through the new
         description: 'Read fictional data.',
         input: { path: z.string() },
         beyondItsRails: 'nothing-its-rails-do-not-cover',
+        beyondItsRailsWhen: ({ path }) =>
+          path === 'new'
+            ? 'it-starts-something-outside-this-app'
+            : 'nothing-its-rails-do-not-cover',
         call: callback,
       },
     ],
@@ -193,12 +222,13 @@ it('settles a tool call from a dropped link and sends a new call through the new
   first.close()
   await interrupted
   expect(await tool.call({ path: 'away' })).toMatchObject({ text: /interrupted/i })
-  expect(tool.beyondItsRailsWhen).toBeUndefined()
-  expect(beyondItsRailsOf(tool, { path: 'away' })).toBe('nothing-its-rails-do-not-cover')
 
   const next = peer(turns)
   const reconnected = await createRemoteRuntime('codex', next.client).reconnect(key, offered)
   expect(reconnected.session).toBeDefined()
+  await expect(beyondItsRailsOf(tool, { path: 'new' })).resolves.toBe(
+    'it-starts-something-outside-this-app',
+  )
   await expect(tool.call({ path: 'new' })).resolves.toEqual({ text: 'the new call completed' })
   expect(callback.mock.calls).toEqual([[{ path: 'old' }], [{ path: 'new' }]])
   await (await start.mock.results[0]!.value).close()
@@ -239,7 +269,7 @@ it.each([
   }
 })
 
-it('probes a detached turn and reconnects to future events without resending or replaying', async () => {
+it('checks detached work and reconnects without replaying or resending', async () => {
   const { turns, start, first } = fixture()
   const session = await createRemoteRuntime('codex', first.client).start({
     cwd: '/fictional-work',
