@@ -340,7 +340,7 @@ const records = useProviderConnections()
 const usage = useConnectionUsage(
   undefined,
   () => records.value,
-  (provider) => (provider === props.provider ? rows.value.map((row) => row.id) : []),
+  (provider) => (provider === props.provider ? rows.value : []),
 )
 /** A listed connection's agents and limits; none until the running list is read. */
 const activity = computed(
