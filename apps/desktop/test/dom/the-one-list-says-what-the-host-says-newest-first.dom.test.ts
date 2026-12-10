@@ -323,7 +323,7 @@ describe('a read of the list that fails after one that succeeded', () => {
 
 describe('the palette the rail hosts', () => {
   it('the palette in the rail is told whether the list has answered and what its failure said', async () => {
-    const couldNotRead = 'Search incomplete'
+    const couldNotRead = 'some not searched'
     // While the list is still being read the palette draws grey rows.
     const loading = (): number => document.querySelectorAll('[data-cy="loading-cards"]').length
 
@@ -339,7 +339,7 @@ describe('the palette the rail hosts', () => {
     await settleTheRail()
     await openPalette(waiting)
     const whileWaiting = palettesFoot()
-    expect(whileWaiting).toContain('Searched 0 conversations and')
+    expect(whileWaiting).toContain('0 conversations')
     expect(loading()).toBe(1)
     expect(whileWaiting).not.toContain(couldNotRead)
     unmountAll()
@@ -366,7 +366,7 @@ describe('the palette the rail hosts', () => {
     const answered = await rail({ resumable: [OPENABLE] })
     await openPalette(answered)
     const whenAnswered = palettesFoot()
-    expect(whenAnswered).toContain('Searched 1 conversation and')
+    expect(whenAnswered).toContain('1 conversation')
     expect(loading()).toBe(0)
     expect(whenAnswered).not.toContain(couldNotRead)
   })

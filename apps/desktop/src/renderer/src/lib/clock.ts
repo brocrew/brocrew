@@ -1,5 +1,5 @@
 import { MAX_INSTANT, dayAndClockFormat } from '../../../shared/clock'
-import { localFormat } from '../../../shared/local-time'
+import { localDayStartAt, localFormat } from '../../../shared/local-time'
 
 /**
  * How a recorded moment reads on screen.
@@ -107,4 +107,16 @@ export function agoWords(at: number, now: number = Date.now()): string {
   if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`
   if (seconds < 86_400) return `${Math.round(seconds / 3600)}h ago`
   return `${Math.round(seconds / 86_400)}d ago`
+}
+
+/** The instant a calendar day (`2026-12-09`) starts on the Mac's clock, as an ISO string. */
+export function localDayStart(day: string): string {
+  const [year, month, date] = day.split('-').map(Number)
+  return new Date(localDayStartAt(year!, month! - 1, date!)).toISOString()
+}
+
+/** The last millisecond of that day, as an ISO string. */
+export function localDayEnd(day: string): string {
+  const [year, month, date] = day.split('-').map(Number)
+  return new Date(localDayStartAt(year!, month! - 1, date! + 1) - 1).toISOString()
 }

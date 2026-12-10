@@ -350,12 +350,8 @@ export function searchedNote(counts: {
   /** What the list's read said when it failed, or `null`. */
   failed?: string | null
 }): string {
-  const searched = `${counts.conversations} ${counts.conversations === 1 ? 'conversation' : 'conversations'}`
-  const where = "this window's destinations — titles, folders, ids and provider names"
-  if (counts.failed && !counts.looked) {
-    return `Searched ${searched} and ${where}. Search incomplete; only visible conversations searched.`
-  }
-  return `Searched ${searched} and ${where}.`
+  const searched = `${counts.conversations.toLocaleString('en')} ${counts.conversations === 1 ? 'conversation' : 'conversations'}`
+  return counts.failed && !counts.looked ? `${searched} · some not searched` : searched
 }
 
 export function agentNote(agent: PaletteAgent | null | undefined): string | null {
@@ -369,11 +365,11 @@ export function agentNote(agent: PaletteAgent | null | undefined): string | null
   }
   const { commands, prefix } = agent.set
   if (commands.length === 0) {
-    return `${Named} reports no commands of its own for this conversation.`
+    return `${Named} has no commands here.`
   }
-  const short = agent.dropped > 0 ? ` ${agent.dropped} more not listed.` : ''
+  const short = agent.dropped > 0 ? ` · ${agent.dropped} not listed` : ''
   const many = commands.length === 1 ? 'command' : 'commands'
-  return `${commands.length} ${named} ${many}. Use ${prefix} plus the command name.${short}`
+  return `${commands.length} ${named} ${many} · type ${prefix}${short}`
 }
 
 export function noMatchHeading(query: string): string {

@@ -303,10 +303,8 @@ describe('249 · what is on it, and what Enter does', () => {
     open()
     cmdK()
     await nextTick()
-    expect(need('palette-band-this').textContent).toContain('This conversation')
+    expect(find('palette-band-this'), 'the export rows wait until something is typed').toBeNull()
     expect(rowIds()).toEqual([
-      'palette-row-this-export-native',
-      'palette-row-this-export-bundle',
       'palette-row-open-sess_a',
       'palette-row-open-sess_b',
       // ⚑ **D-017b · a conversation nothing runs is in the one band**, beside the others.
@@ -328,13 +326,19 @@ describe('249 · what is on it, and what Enter does', () => {
       'palette-row-go-team',
       'palette-row-go-providers',
     ])
+    await type('export')
+    expect(need('palette-band-this').textContent).toContain('This conversation')
+    expect(rowIds().slice(0, 2)).toEqual([
+      'palette-row-this-export-native',
+      'palette-row-this-export-bundle',
+    ])
   })
 
   it('⛔ typing narrows it, arrows walk it, and Enter runs the row under the cursor', async () => {
     const h = open()
     cmdK()
     await nextTick()
-    expect(currentRow()).toBe('palette-row-this-export-native')
+    expect(currentRow()).toBe('palette-row-open-sess_a')
 
     await type('place')
     expect(rowIds()).toEqual(['palette-row-open-sess_b'])
@@ -361,10 +365,10 @@ describe('249 · what is on it, and what Enter does', () => {
     ])
 
     await type('')
-    expect(currentRow()).toBe('palette-row-this-export-native')
+    expect(currentRow()).toBe('palette-row-open-sess_a')
     key({ key: 'ArrowDown' })
     await nextTick()
-    expect(currentRow()).toBe('palette-row-this-export-bundle')
+    expect(currentRow()).toBe('palette-row-open-sess_b')
     key({ key: 'ArrowUp' })
     key({ key: 'ArrowUp' })
     await nextTick()
@@ -516,8 +520,7 @@ describe('249 · the palette says what it searched', () => {
     cmdK()
     await nextTick()
     const said = need('palette-searched').textContent ?? ''
-    expect(said).toContain('3 conversations')
-    expect(said).toContain('ids')
+    expect(said).toBe('3 conversations')
     expect(document.querySelectorAll('[data-cy="loading-cards"]')).toHaveLength(0)
   })
 

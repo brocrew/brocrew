@@ -10,7 +10,7 @@ import type {
 } from '../../../shared/work-search'
 import { WORK_SEARCH_WORDS } from '../../../shared/work-search-words'
 import { appClosing } from '../lib/app-closing'
-import { fullTime } from '../lib/clock'
+import { fullTime, localDayEnd, localDayStart } from '../lib/clock'
 import { useProviderLabel } from './useProviderLabel'
 import type { PaletteCommand, PaletteOpenRow } from '../lib/command-palette'
 import { readableError } from '../lib/session-record'
@@ -89,8 +89,8 @@ export function usePaletteSearch(
         words: query.value.trim(),
         ...(profile.value ? { profile: profile.value } : {}),
         ...(grouped.value ? { grouped: true } : {}),
-        ...(from ? { from } : {}),
-        ...(to ? { to } : {}),
+        ...(from ? { from: localDayStart(from) } : {}),
+        ...(to ? { to: localDayEnd(to) } : {}),
         ...(cursor ? { cursor } : {}),
         limit: 20,
         includeConversationMetadata: true,

@@ -71,6 +71,11 @@ const before = (one: Point, other: Point): boolean =>
   one.at < other.at || (one.at === other.at && one.id < other.id)
 type Cursor = z.infer<typeof cursorSchema>
 type Search = z.output<typeof workSearchQuery>
+const isDay = (bound: string): boolean => bound.length === 10
+/** A day starts at its UTC midnight; an instant is itself. */
+const boundStart = (bound: string): number => Date.parse(bound)
+/** A day ends with its last UTC millisecond; an instant is itself. */
+const boundEnd = (bound: string): number => Date.parse(bound) + (isDay(bound) ? 86_399_999 : 0)
 /**
  * Pages are cut by last write, so a conversation written while the caller pages moves above
  * the search's start; a last pass lists those by creation time, which writes do not change.
@@ -250,8 +255,9 @@ export class WorkSearchEngine {
     const parsed = workSearchQuery.safeParse(input)
     if (!parsed.success) return { ok: false, reason: 'invalid' }
     const query = parsed.data
-    if (query.from !== undefined && query.to !== undefined && query.from > query.to)
-      return { ok: false, reason: 'invalid' }
+    const earliest = query.from === undefined ? Number.MIN_SAFE_INTEGER : boundStart(query.from)
+    const latest = query.to === undefined ? Number.MAX_SAFE_INTEGER : boundEnd(query.to)
+    if (earliest > latest) return { ok: false, reason: 'invalid' }
     const words = searchWords(query.words)
     const profile = query.profile?.toLocaleLowerCase('en') ?? null
     if (profile !== null && !profileIsKnown(this.db, profile))
@@ -328,8 +334,8 @@ export class WorkSearchEngine {
     if (identity === undefined) throw new Error('no caller')
     const params = {
       profile,
-      from: query.from === undefined ? Number.MIN_SAFE_INTEGER : Date.parse(query.from),
-      to: query.to === undefined ? Number.MAX_SAFE_INTEGER : Date.parse(query.to) + 86_399_999,
+      from: query.from === undefined ? Number.MIN_SAFE_INTEGER : boundStart(query.from),
+      to: query.to === undefined ? Number.MAX_SAFE_INTEGER : boundEnd(query.to),
     }
     const high =
       cursor?.high ??

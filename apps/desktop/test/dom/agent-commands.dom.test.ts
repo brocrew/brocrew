@@ -141,8 +141,8 @@ describe('279 · the band is on screen and says whose it is', () => {
   it('⛔ says how a person uses them — §3’s disclosure, on screen', async () => {
     await open(CLAUDE)
     const said = need('palette-agent-note').textContent ?? ''
-    expect(said).toContain('2 Claude commands.')
-    expect(said).toContain('plus the command name')
+    expect(said).toContain('2 Claude commands')
+    expect(said).toContain('type /')
     // …and the palette's own "what did I search" sentence is still beside it, unchanged — ⚑ D-017b:
     // it counts the one list.
     expect(need('palette-searched').textContent).toContain('2 conversations')
@@ -251,7 +251,7 @@ describe('279 · a session nobody has told us about (§2)', () => {
   it('⛔ a provider that answered with NOTHING reads differently from one that never answered', async () => {
     await open({ provider: 'claude', set: { prefix: '/', commands: [] }, dropped: 0 })
     const said = need('palette-agent-note').textContent ?? ''
-    expect(said).toContain('reports no commands of its own')
+    expect(said).toContain('has no commands here')
     expect(said).not.toContain('aren’t known yet')
     expect(find('palette-band-agent')).toBeNull()
   })
@@ -261,7 +261,7 @@ describe('279 · a session nobody has told us about (§2)', () => {
     expect(find('palette-agent-note')).toBeNull()
     expect(find('palette-band-agent')).toBeNull()
     // Paired: the palette is genuinely open and still doing its job.
-    expect(need('palette-searched').textContent).toContain('Searched')
+    expect(need('palette-searched').textContent).toContain('conversation')
     expect(rowIds()).toContain('palette-row-go-team')
   })
 })

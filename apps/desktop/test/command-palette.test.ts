@@ -236,12 +236,11 @@ describe('249 §2 · what Enter runs, and why that row is first', () => {
     expect(idsOf(filterCommands(rows, '   '))).toEqual(idsOf(rows))
   })
 
-  it('⚠️ a session id is matched but never drawn, which is why the note claims ids', () => {
+  it('⚠️ a session id is matched but never drawn', () => {
     const found = filterCommands(rows, 'sess_other')
     expect(idsOf(found)).toEqual(['open-sess_other'])
     expect(found[0]?.title).not.toContain('sess_other')
     expect(found[0]?.detail ?? '').not.toContain('sess_other')
-    expect(searchedNote({ conversations: 2, looked: true })).toContain('ids')
   })
 
   it('⛔ nothing matches is a real answer, and it is the only way to get an empty list', () => {
@@ -340,9 +339,7 @@ describe('249 §2 · the palette says what it searched', () => {
     // ⚑ **D-017b · one list, so one count** — the sentence counted open and closed apart until then.
     // While the list is still being read the palette draws grey rows; the note claims nothing.
     const looking = searchedNote({ conversations: 2, looked: false })
-    expect(looking).toBe(
-      "Searched 2 conversations and this window's destinations — titles, folders, ids and provider names.",
-    )
+    expect(looking).toBe('2 conversations')
     expect(looking).not.toMatch(/\b0 conversations/)
 
     const none = searchedNote({ conversations: 0, looked: true })
@@ -351,22 +348,20 @@ describe('249 §2 · the palette says what it searched', () => {
   })
 
   it('⚠️ it counts in the singular when there is one of a thing', () => {
-    expect(searchedNote({ conversations: 1, looked: true })).toContain('1 conversation and')
-    expect(searchedNote({ conversations: 3, looked: true })).toContain('3 conversations and')
+    expect(searchedNote({ conversations: 1, looked: true })).toBe('1 conversation')
+    expect(searchedNote({ conversations: 3, looked: true })).toBe('3 conversations')
   })
 
   it('⛔ a read that FAILED is its own sentence, not a promise of an answer that is coming', () => {
     // `looked` is set only on success, so without this state a rail whose two IPC reads threw said
     // "has not answered yet" for ever (found in `249`'s own review).
     const failed = searchedNote({ conversations: 1, looked: false, failed: 'EACCES' })
-    expect(failed).toContain('Search incomplete')
+    expect(failed).toContain('some not searched')
     expect(failed).not.toBe(searchedNote({ conversations: 1, looked: false, failed: null }))
     // …and it does not put the host's errno in this sentence: the rail already draws the reason.
     expect(failed).not.toContain('EACCES')
     // Paired: with no failure the plain count is what comes out.
-    expect(searchedNote({ conversations: 1, looked: false, failed: null })).toContain(
-      'Searched 1 conversation and',
-    )
+    expect(searchedNote({ conversations: 1, looked: false, failed: null })).toBe('1 conversation')
   })
 
   it('⛔ …but a failure with an EARLIER answer still reports the count', () => {
@@ -376,7 +371,7 @@ describe('249 §2 · the palette says what it searched', () => {
     // sentence exists to prevent, inverted.
     const stale = searchedNote({ conversations: 2, looked: true, failed: 'boom' })
     expect(stale).toContain('2 conversations')
-    expect(stale).not.toContain('Search incomplete')
+    expect(stale).not.toContain('not searched')
   })
 
   it('⛔ the miss quotes the query back, trimmed, and names the page that holds the rest', () => {

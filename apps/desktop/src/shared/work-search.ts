@@ -39,7 +39,11 @@ export const conversationSearchQuery = z
     cursor: z.string().max(2048).optional(),
   })
   .strict()
+/** A bound is a UTC day, or an exact instant: the window sends its person's local day as instants. */
+const searchBound = z.union([z.iso.date(), z.iso.datetime({ offset: true })])
 export const workSearchQuery = conversationSearchQuery.extend({
+  from: searchBound.optional(),
+  to: searchBound.optional(),
   scope: z.enum(WORK_SEARCH_SCOPES).optional(),
   state: z.enum(TASK_STATES).optional(),
   includeConversationMetadata: z.literal(true).optional(),
