@@ -222,7 +222,8 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
       }
       const { provider, name, kindId, fields } = input
       const registered = inputs.kinds.find(
-        ({ kind, offered }) => kind.provider === provider && kind.id === kindId && offered !== false,
+        ({ kind, offered }) =>
+          kind.provider === provider && kind.id === kindId && offered !== false,
       )
       const modelUrl = registered?.kind.modelUrl
       if (!registered || !modelUrl) throw new ProviderConnectionUnavailable()
