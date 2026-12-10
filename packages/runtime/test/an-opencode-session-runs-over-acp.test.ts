@@ -431,9 +431,9 @@ describe('an OpenCode permission request', () => {
     const card = await arrived('permission_request')
     expect(card).toMatchObject({ action: 'shell', detail: 'rm -rf build', kind: 'command' })
     expect(handle.status()).toBe('waiting_permission')
-    await expect(
-      handle.respondPermission(card.id, { outcome: 'allow_always' }),
-    ).rejects.toThrow('did not offer')
+    await expect(handle.respondPermission(card.id, { outcome: 'allow_always' })).rejects.toThrow(
+      'did not offer',
+    )
     await handle.respondPermission(card.id, { outcome: 'allow' })
     await vi.waitFor(() =>
       expect(acp.responses).toEqual([
