@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   createConnections,
   opencodeConnectionInputs,
-  prepareOpencodeLaunch,
+  opencodeConnectionLaunch,
 } from '../src/main/connections'
 import { registeredKinds } from '../src/main/connections/kinds'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
@@ -176,8 +176,19 @@ it('lists models for a key check and prepares each runtime with its own inputs',
   const keyFor = vi.fn(keys.keyFor)
   const prepareFolder = async () => 'fictional-shared-profile-folder'
   const runtimeFor = vi.fn(() => ({}) as AgentRuntime)
-  for (const { id } of [first, local, second])
-    await prepareOpencodeLaunch(prepareFolder, { keyFor }, runtimeFor, 'fern', resolve(id))
+  const launch = opencodeConnectionLaunch(
+    {
+      managedRoot: 'fictional-managed-root',
+      defaultProfile: 'fern',
+      homeOf: () => 'fictional-shared-profile-folder',
+      profiles: () => ['fern'],
+      assertMayOpen: () => {},
+    },
+    prepareFolder,
+    { keyFor },
+    runtimeFor,
+  )
+  for (const { id } of [first, local, second]) await launch('fern', resolve(id))
   expect(keyFor.mock.calls).toEqual([[first.id], [second.id]])
   expect(runtimeFor.mock.calls).toEqual([
     [
