@@ -59,6 +59,32 @@ export function serverKindFixture(provider: Provider, shown = false): Connection
   }
 }
 
+/** A kind that takes an address alone: nothing to sign in to and no key to keep. */
+export function localKindFixture(provider: Provider): ConnectionKindView {
+  return {
+    id: `${provider}-local`,
+    label: 'Local model',
+    fields: [{ name: 'baseUrl', label: 'Address', secret: false }],
+    signIn: false,
+    actions: ['check', 'rename', 'remove'],
+    attention: { absent: 'Needs attention', stale: 'Needs attention' },
+  }
+}
+
+/** A kind that takes an address and the person's own key for it. */
+export function endpointKindFixture(provider: Provider): ConnectionKindView {
+  return {
+    id: `${provider}-endpoint`,
+    label: 'Own key',
+    fields: [
+      { name: 'baseUrl', label: 'Address', secret: false },
+      { name: 'key', label: 'API key', secret: true },
+    ],
+    signIn: false,
+    ...offersFixture(true),
+  }
+}
+
 interface Records {
   providerConnections(): Promise<readonly ProviderConnection[]>
   apiKeyStatus(input: { provider: Provider }): Promise<ApiKeyStatus>

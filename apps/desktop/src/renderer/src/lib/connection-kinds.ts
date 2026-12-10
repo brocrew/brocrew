@@ -5,12 +5,19 @@ import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import type { AttentionWords, ConnectionKindView } from '../../../shared/connection-views'
 import type { AuthState } from '../../../shared/runtime-ipc'
 
-/**
- * Whether a kind is set up by a key a person types; the others run on the program's own sign-in,
- * whether or not this app can start that sign-in (`signIn`).
- */
+/** Whether a kind is set up by a key a person types. */
 export const takesAKey = (kind: ConnectionKindView): boolean =>
   kind.fields.some((field) => field.secret)
+
+/** Whether a kind asks for a key and nothing else. */
+export const takesAKeyAlone = (kind: ConnectionKindView): boolean =>
+  kind.fields.length === 1 && takesAKey(kind)
+
+/**
+ * Whether a kind runs on the program's own sign-in, whether or not this app can start that sign-in
+ * (`signIn`). A kind with no key need not: it may take an address alone.
+ */
+export const runsOnSignIn = (kind: ConnectionKindView): boolean => kind.actions.includes('sign-in')
 
 /** Where a connection stands, in the words its Providers row and every picker show. */
 export function statusSaid(
@@ -32,7 +39,10 @@ export interface ConnectionKinds {
   /** Reads them unless they are held; a read that failed is asked again. */
   read(provider: Provider): Promise<void>
   /** The built-in connection of the kind set up that way; `undefined` until known. */
-  builtIn(provider: Provider, method: ProviderConnection['authMethod']): string | undefined
+  builtIn(
+    provider: Provider,
+    method: Exclude<ProviderConnection['authMethod'], 'none'>,
+  ): string | undefined
   /** Whether this is a built-in connection of the provider, whichever kind; `false` until known. */
   isBuiltIn(provider: Provider, connectionId: string): boolean
   /** Whether this connection is set up by the program's sign-in; `undefined` until known. */
@@ -67,11 +77,11 @@ function kindsFor(client: KindsBridge): ConnectionKinds {
     read: ask,
     attention: (provider, id) => of(provider)?.find((kind) => kind.id === id)?.attention,
     builtIn: (provider, method) =>
-      of(provider)?.find((kind) => takesAKey(kind) === (method === 'api-key'))?.connectionId,
+      of(provider)?.find(method === 'api-key' ? takesAKey : runsOnSignIn)?.connectionId,
     isBuiltIn: (provider, connectionId) =>
       of(provider)?.some((kind) => kind.connectionId === connectionId) === true,
     signsIn: (provider, connectionId) =>
-      of(provider)?.some((kind) => !takesAKey(kind) && kind.connectionId === connectionId),
+      of(provider)?.some((kind) => runsOnSignIn(kind) && kind.connectionId === connectionId),
   }
 }
 

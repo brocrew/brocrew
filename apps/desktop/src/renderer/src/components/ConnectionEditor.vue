@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import type { ProviderConnection } from '@brobot2/shared'
 import type { ConnectionView } from '../../../shared/connection-views'
 import { useClientProviders } from '../client-provider/injection'
@@ -14,12 +14,19 @@ const props = defineProps<{
   providerName: string
   /** What its kind is called. */
   kindName: string
+  /** What its kind calls the address it saved; none where it has none to change. */
+  addressLabel?: string
 }>()
 const emit = defineEmits<{ saved: [changed: ProviderConnection]; close: [] }>()
 
 const client = useClientProviders()
 const nameDraft = ref(props.connection.name)
 const descriptionDraft = ref(props.connection.description ?? '')
+const addressDraft = ref(props.connection.fields?.baseUrl ?? '')
+const addressField = useId()
+const incomplete = computed(
+  () => !nameDraft.value.trim() || (Boolean(props.addressLabel) && !addressDraft.value.trim()),
+)
 const saving = ref(false)
 const saveError = ref<string | null>(null)
 const formId = useId()
@@ -30,15 +37,18 @@ function cancel(): void {
   if (!saving.value) emit('close')
 }
 async function save(): Promise<void> {
-  if (saving.value || !nameDraft.value.trim()) return
+  if (saving.value || incomplete.value) return
   saving.value = true
   saveError.value = null
+  const address = addressDraft.value.trim()
+  const addressMoved = Boolean(props.addressLabel) && address !== props.connection.fields?.baseUrl
   try {
     const changed = await client.updateProviderConnection({
       provider: props.connection.provider,
       connectionId: props.connection.id,
       name: nameDraft.value.trim(),
       description: descriptionDraft.value.trim() || null,
+      ...(addressMoved ? { fields: { baseUrl: address } } : {}),
     })
     emit('saved', changed)
   } catch (error) {
@@ -66,6 +76,17 @@ async function save(): Promise<void> {
             :disabled="saving"
             autocomplete="off"
           />
+          <template v-if="addressLabel">
+            <label :for="addressField">{{ addressLabel }}</label>
+            <input
+              :id="addressField"
+              v-model="addressDraft"
+              data-cy="connection-field-baseUrl"
+              :disabled="saving"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </template>
           <label :for="descriptionField">Description</label>
           <textarea
             :id="descriptionField"
@@ -74,7 +95,9 @@ async function save(): Promise<void> {
             :disabled="saving"
             rows="3"
           />
-          <p class="note">{{ kindName }} · {{ connection.host ?? 'Standard address' }}</p>
+          <p class="note">
+            {{ addressLabel ? kindName : `${kindName} · ${connection.host ?? 'Standard address'}` }}
+          </p>
           <p v-if="saveError" class="note" role="alert" data-cy="connection-error">
             {{ saveError }}
           </p>
@@ -88,7 +111,7 @@ async function save(): Promise<void> {
           type="submit"
           :form="formId"
           data-cy="connection-save"
-          :disabled="saving || !nameDraft.trim()"
+          :disabled="saving || incomplete"
         >
           {{ saving ? 'Saving…' : 'Save' }}
         </button>

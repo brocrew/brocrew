@@ -9,8 +9,8 @@ import ErrorDetails from './ErrorDetails.vue'
 import ServerCheckButton from './ServerCheckButton.vue'
 
 /**
- * A server connection's actions: the line and command its server reported, and what the host
- * offers on it. Nothing of this Mac's sign-in or keys is here.
+ * The actions of a connection checked on its own, such as a server's: the line and command its
+ * check reported, and what the host offers on it. Nothing of this Mac's sign-in or keys is here.
  */
 const props = defineProps<{
   connection: ConnectionView
@@ -23,11 +23,14 @@ const props = defineProps<{
 }>()
 
 const client = useClientProviders()
+/** Whether it runs on a server, which its words then name. */
+const onServer = computed(() => props.connection.host !== undefined)
+const named = computed(() => (onServer.value ? 'server' : 'connection'))
 const offers = (action: ConnectionKindView['actions'][number]) => props.actions.includes(action)
 const auth = computed(() => props.access.auth.value)
 const checking = computed(() => props.access.authBusy.value === 'checking')
-/** The first check after the server is added also sets it up. */
-const settingUp = computed(() => checking.value && auth.value === null)
+/** The first check after a server is added also sets it up. */
+const settingUp = computed(() => onServer.value && checking.value && auth.value === null)
 /** The last check's answer; none while a new check runs, so an old error isn't shown as current. */
 const answer = computed(() => (checking.value ? null : auth.value))
 const line = computed(() => {
@@ -37,7 +40,7 @@ const line = computed(() => {
   if (said?.state === 'usable') return null
   if ((said?.state === 'absent' || said?.state === 'unknown') && said.server) return said.reason
   // The check itself failed, so the server said nothing; why is behind Details.
-  if (said?.state === 'unknown') return "Couldn't check the server. Try again."
+  if (said?.state === 'unknown') return `Couldn't check the ${named.value}. Try again.`
   return null
 })
 const failed = computed(() => {
@@ -111,7 +114,13 @@ async function remove(): Promise<void> {
   <section v-else class="connection-details" data-cy="server-connection">
     <div class="part-body">
       <div v-if="confirming" class="actions" data-cy="server-remove-confirmation">
-        <p class="line">Remove this server? Nothing on the server is deleted.</p>
+        <p class="line">
+          {{
+            onServer
+              ? 'Remove this server? Nothing on the server is deleted.'
+              : 'Remove this connection?'
+          }}
+        </p>
         <button
           type="button"
           class="danger"
@@ -149,7 +158,7 @@ async function remove(): Promise<void> {
       </div>
       <template v-if="removeFailed">
         <p class="line warn" role="alert" data-cy="server-remove-said">
-          Couldn't remove the server. Try again.
+          Couldn't remove the {{ named }}. Try again.
         </p>
         <ErrorDetails :detail="removeFailed" />
       </template>

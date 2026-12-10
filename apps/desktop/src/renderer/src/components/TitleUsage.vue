@@ -89,7 +89,7 @@ function leave(go: () => void): void {
         </span>
         <WorkingCount class="pill-count" :count="group.working.length" compact />
         <span
-          v-if="!group.onServer || group.tightest || group.atItsLimit"
+          v-if="!(group.onServer || group.unmetered) || group.tightest || group.atItsLimit"
           class="pill-usage"
           :class="{
             historical:

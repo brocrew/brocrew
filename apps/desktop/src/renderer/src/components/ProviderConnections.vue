@@ -16,17 +16,17 @@ import ConnectionEditor from './ConnectionEditor.vue'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
-import { statusSaid, takesAKey } from '../lib/connection-kinds'
+import { runsOnSignIn, statusSaid, takesAKey, takesAKeyAlone } from '../lib/connection-kinds'
 import { localFormat } from '../../../shared/local-time'
 import type { ApiKeyStatus, AuthState } from '../../../shared/runtime-ipc'
 import LoadingCards from './LoadingCards.vue'
 import ProviderKeyPart from './ProviderKeyPart.vue'
 import ServerConnectionPart from './ServerConnectionPart.vue'
 import ConnectionSheet from './ConnectionSheet.vue'
+import { useAddConnection } from '../composables/useAddConnection'
 import { useKeyConnections } from '../composables/useKeyConnections'
 import { useServerConnections } from '../composables/useServerConnections'
 import type { useProviderKey } from '../composables/useProviderKey'
-import { readableError } from '../lib/session-record'
 import { useConnectionUsage } from '../composables/useConnectionUsage'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import ConnectionActivity from './ConnectionActivity.vue'
@@ -70,14 +70,26 @@ let open = true
 let stopListening: (() => void) | undefined
 const editing = shallowRef<ConnectionView | null>(null)
 
-/** The list keeps what a rename saved, without reading it again. */
+/** The list keeps what an edit saved, without reading it again. */
 function renamed(changed: ProviderConnection): void {
+  const { baseUrl } = changed
+  const moved = editing.value?.fields?.baseUrl !== baseUrl
   reading.value =
     reading.value?.map((row) =>
       row.id === changed.id
-        ? { ...row, name: changed.name, description: changed.description }
+        ? {
+            ...row,
+            name: changed.name,
+            description: changed.description,
+            ...(baseUrl === undefined ? {} : { fields: { ...row.fields, baseUrl } }),
+          }
         : row,
     ) ?? null
+  // What the last check said was of the old address.
+  if (moved && editing.value)
+    void (checkedAlone(editing.value)
+      ? servers.of(changed.id).check()
+      : keys.of(changed.id).apiKey.checkKey())
   editing.value = null
   ticket++
   pending.value = false
@@ -174,6 +186,9 @@ const kindOf = (row: ConnectionView): ConnectionKindView | undefined =>
 const offers = (row: ConnectionView, action: ConnectionKindView['actions'][number]): boolean =>
   kindOf(row)?.actions.includes(action) === true
 const signsIn = (row: ConnectionView): boolean => offers(row, 'sign-in')
+/** Checked on its own: no sign-in to run here and no key to replace, as on a server. */
+const checkedAlone = (row: ConnectionView): boolean =>
+  offers(row, 'check') && !signsIn(row) && !offers(row, 'replace-key')
 /**
  * The host lists the connections that are set up; their kinds say how each is drawn. A server's
  * runs its own program, so it is drawn whether or not this computer has one.
@@ -201,7 +216,7 @@ watch(
   rows,
   (listed) => {
     for (const row of listed)
-      if (row.host !== undefined) servers.of(row.id)
+      if (checkedAlone(row)) servers.of(row.id)
       else if (!signsIn(row)) keys.of(row.id)
   },
   { immediate: true },
@@ -210,19 +225,21 @@ watch(
 const offered = computed(() => kinds.value.filter((kind) => kind.offered !== false))
 /** No kind offered can be added while the program is missing, a server's included. */
 const everyKindNeedsTheProgram = computed(() => offered.value.every(needsTheProgram))
+/** The entry for a local address to come, until a kind on offer takes a model's address. */
+const localLater = computed(
+  () => !offered.value.some((kind) => kind.fields.some((field) => field.name === 'baseUrl')),
+)
 /** A kind that signs in is offered until it is set up; a key can be added again and again. */
 const addable = computed(() =>
   offered.value.filter(
     (kind) => takesAKey(kind) || !rows.value.some((row) => row.id === kind.connectionId),
   ),
 )
-/** A kind with no fields is set up by the program's own sign-in; the others by a form of them. */
-const signsInToAdd = (kind: ConnectionKindView) => kind.fields.length === 0
 /** The marks a kind's controls carry, and what its first-run tile says. */
 const kindMark = (kind: ConnectionKindView) =>
-  signsInToAdd(kind) ? 'sign-in' : takesAKey(kind) ? 'api-key' : kind.id
+  runsOnSignIn(kind) ? 'sign-in' : takesAKey(kind) ? 'api-key' : kind.id
 const kindSays = (kind: ConnectionKindView) =>
-  signsInToAdd(kind) ? 'Sign in with your account.' : takesAKey(kind) ? 'Paste a key.' : null
+  runsOnSignIn(kind) ? 'Sign in with your account.' : takesAKeyAlone(kind) ? 'Paste a key.' : null
 const keyKind = computed(() => kinds.value.find(takesAKey))
 const menuOpen = ref(false)
 const menuRoot = ref<HTMLElement | null>(null)
@@ -245,111 +262,34 @@ function add(kind: ConnectionKindView): void {
   // The sheet gives focus back to what had it: this button outlasts the menu.
   menuRoot.value?.querySelector('button')?.focus()
   menuOpen.value = false
-  if (signsInToAdd(kind)) emit('signIn')
+  if (runsOnSignIn(kind)) emit('signIn')
   else openSheet(kind)
 }
 
-/** The name the add sheet offers, `null` while it is closed. */
-const addingAs = ref<string | null>(null)
-/** The kind the add sheet is of; the key's while it is not known. */
-const addingKind = shallowRef<ConnectionKindView | undefined>(undefined)
-const addBusy = ref(false)
-const addSaid = ref<{ text: string; summary?: string } | null>(null)
-/** Whether the built-in key has no key yet, so the next one added is its. */
-const builtInFree = computed(() => props.keyStatus?.set === false)
+const { addingAs, addingKind, addBusy, addSaid, checksAKey, openSheet, saveNew } = useAddConnection(
+  client,
+  {
+    provider: () => props.provider,
+    listed: () => reading.value ?? [],
+    builtInKey: () => builtInKey.value,
+    builtInFree: () => props.keyStatus?.set === false,
+    apiKey: () => props.apiKey,
+    keyOf: (id) => keys.of(id).apiKey,
+    titleOf: title,
+    added: showAdded,
+    open: () => open,
+  },
+)
 function openKeySheet(): void {
   openSheet(keyKind.value)
 }
-function openSheet(kind: ConnectionKindView | undefined): void {
-  // A suggestion only: saving checks the name against every record.
-  const taken = new Set((reading.value ?? []).map((row) => row.name.toLowerCase()))
-  const label = kind?.label ?? 'API key'
-  let name = label
-  for (let number = 2; taken.has(name.toLowerCase()); number++) name = `${label} ${number}`
-  addSaid.value = null
-  addingKind.value = kind
-  addingAs.value = name
-}
-function saveNew({ name, values }: { name: string; values: Record<string, string> }): void {
-  const kind = addingKind.value
-  if (kind === undefined || takesAKey(kind)) {
-    const secret = kind?.fields.find((field) => field.secret)?.name ?? 'key'
-    void saveNewKey({ name, key: values[secret] ?? '' })
-  } else void saveNewServer(name, values.host ?? '')
-}
-/** Adds a server; its first check, which sets it up, starts as the list shows it. */
-async function saveNewServer(name: string, host: string): Promise<void> {
-  if (addBusy.value) return
-  addBusy.value = true
-  addSaid.value = null
-  try {
-    const added = await client.addServerConnection({ provider: props.provider, name, host })
-    addingAs.value = null
-    await readOnce()
-    chosenId.value = added.id
-    await nextTick()
-    if (document.activeElement === document.body) focusAdd()
-  } catch (error) {
-    addSaid.value = { text: readableError(error), summary: "Couldn't save. Try again." }
-  } finally {
-    addBusy.value = false
-  }
-}
-const couldntSave = (text: string) => ({ text, summary: "Couldn't save the key. Try again." })
-/** Saves the key as the built-in connection while that has none, else as a new connection. */
-async function saveNewKey({ name, key }: { name: string; key: string }): Promise<void> {
-  if (addBusy.value) return
-  addBusy.value = true
-  addSaid.value = null
-  const provider = props.provider
-  try {
-    // A row holds its name before it is set up, so the records say which names are taken.
-    const records = (await client.providerConnections()).filter((row) => row.provider === provider)
-    const builtIn = builtInFree.value
-      ? records.find((row) => row.id === builtInKey.value)
-      : undefined
-    // The built-in key is saved before it is renamed, so a taken name is refused before the key is.
-    const wanted = name.toLowerCase()
-    if (builtIn && records.some((row) => row !== builtIn && row.name.toLowerCase() === wanted)) {
-      addSaid.value = { text: 'A connection with this name already exists.' }
-      return
-    }
-    let id: string
-    if (builtIn) {
-      if (!(await props.apiKey.saveAndCheck(key))) {
-        addSaid.value = props.apiKey.keySaid.value
-        return
-      }
-      if (name !== title(builtIn))
-        await client.updateProviderConnection({
-          provider,
-          connectionId: builtIn.id,
-          name,
-          description: builtIn.description ?? null,
-        })
-      id = builtIn.id
-    } else {
-      const added = await client.addProviderConnection({ provider, name, key })
-      if ('refused' in added) {
-        addSaid.value = couldntSave(`The key wasn’t saved. ${added.refused}`)
-        return
-      }
-      id = added.connection.id
-    }
-    if (!open) return
-    addingAs.value = null
-    await readOnce()
-    chosenId.value = id
-    await nextTick()
-    // The tile that opened the sheet is gone once there is a connection.
-    if (document.activeElement === document.body) focusAdd()
-    // The built-in key was checked as it was saved.
-    if (!builtIn) await keys.of(id).apiKey.checkKey()
-  } catch (error) {
-    addSaid.value = couldntSave(readableError(error))
-  } finally {
-    addBusy.value = false
-  }
+/** Shows the connection just added, whose row the list's own first check starts from. */
+async function showAdded(id: string): Promise<void> {
+  await readOnce()
+  chosenId.value = id
+  await nextTick()
+  // The tile that opened the sheet is gone once there is a connection.
+  if (document.activeElement === document.body) focusAdd()
 }
 
 const root = ref<HTMLElement | null>(null)
@@ -439,6 +379,9 @@ function title(row: { readonly name: string }): string {
 function facts(row: ConnectionView): [string, string][] {
   const said: [string, string][] = [['Kind', kindName(row)]]
   if (row.host !== undefined) return [...said, ['Server', row.host]]
+  const address = row.fields?.baseUrl
+  if (address) said.push([addressLabel(row), address])
+  if (checkedAlone(row)) return said
   const read = props.signInAuth?.state === 'unknown' ? props.signInLastUsable : props.signInAuth
   if (!signsIn(row)) {
     const at = keys.of(row.id).apiKey.keyStatus.value?.setAt
@@ -456,7 +399,10 @@ function serverProgram(row: ConnectionView) {
   const said = row.host === undefined ? null : servers.of(row.id).auth.value
   return said?.state === 'usable' || said?.state === 'absent' ? said.serverProgram : undefined
 }
+const addressLabel = (row: ConnectionView): string =>
+  kindOf(row)?.fields.find((field) => field.name === 'baseUrl')?.label ?? 'Address'
 function summary(row: ConnectionView): string {
+  if (row.fields?.baseUrl) return `${kindName(row)} · ${row.fields.baseUrl}`
   const [, second] = facts(row)
   if (!second) return kindName(row)
   const [label, value] = second
@@ -464,11 +410,9 @@ function summary(row: ConnectionView): string {
 }
 function status(row: ConnectionView): string {
   const attention = kindOf(row)?.attention
-  if (row.host !== undefined) {
-    const server = servers.of(row.id)
-    return server.authBusy.value === 'checking'
-      ? 'Checking…'
-      : statusSaid(attention, server.auth.value)
+  if (checkedAlone(row)) {
+    const own = servers.of(row.id)
+    return own.authBusy.value === 'checking' ? 'Checking…' : statusSaid(attention, own.auth.value)
   }
   if (signsIn(row)) return statusSaid(attention, props.signInAuth)
   const connection = keys.of(row.id)
@@ -546,7 +490,9 @@ function status(row: ConnectionView): string {
             >
               {{ kind.label }}
             </button>
-            <button type="button" role="menuitem" disabled>Local address · later</button>
+            <button v-if="localLater" type="button" role="menuitem" disabled>
+              Local address · later
+            </button>
           </div>
         </li>
       </ul>
@@ -569,7 +515,7 @@ function status(row: ConnectionView): string {
             </div>
             <!-- Right under the status, so why and what to run show without scrolling. -->
             <ServerConnectionPart
-              v-if="row.host !== undefined"
+              v-if="checkedAlone(row)"
               :connection="row"
               :actions="kindOf(row)?.actions ?? []"
               :access="servers.of(row.id)"
@@ -626,7 +572,7 @@ function status(row: ConnectionView): string {
               </button>
             </template>
             <ServerConnectionPart
-              v-else-if="row.host !== undefined"
+              v-else-if="checkedAlone(row)"
               :connection="row"
               :actions="kindOf(row)?.actions ?? []"
               :access="servers.of(row.id)"
@@ -689,7 +635,7 @@ function status(row: ConnectionView): string {
           >
           <span v-else-if="kindSays(kind)">{{ kindSays(kind) }}</span>
         </button>
-        <button type="button" class="choice" disabled>
+        <button v-if="localLater" type="button" class="choice" disabled>
           <strong>Local address</strong>
           <span>Later.</span>
         </button>
@@ -704,11 +650,7 @@ function status(row: ConnectionView): string {
       :note="addingKind?.note"
       :help="addingKind?.help"
       :suggested-name="addingAs"
-      :check-spends="
-        addingKind === undefined || takesAKey(addingKind)
-          ? props.apiKey.checkSpends.value
-          : undefined
-      "
+      :check-spends="checksAKey ? props.apiKey.checkSpends.value : undefined"
       :busy="addBusy"
       :said="addSaid"
       @save="saveNew"
@@ -719,6 +661,7 @@ function status(row: ConnectionView): string {
       :connection="editing"
       :provider-name="props.name"
       :kind-name="kindName(editing)"
+      :address-label="editing.fields?.baseUrl ? addressLabel(editing) : undefined"
       @saved="renamed"
       @close="editing = null"
     />
