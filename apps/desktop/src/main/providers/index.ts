@@ -83,7 +83,7 @@ export type { KeyAnswer }
 export type HostDoor = {
   readonly connections: Pick<
     ComposedConnections,
-    'list' | 'kinds' | 'update' | 'remove' | 'addServer'
+    'list' | 'kinds' | 'add' | 'update' | 'remove' | 'addServer'
   >
   launch(
     connectionId: string,
@@ -134,7 +134,7 @@ export type DoorOfTheHost = Pick<
 > & {
   readonly connections: Pick<
     HostDoor['connections'],
-    'list' | 'kinds' | 'update' | 'remove' | 'addServer'
+    'list' | 'kinds' | 'add' | 'update' | 'remove' | 'addServer'
   >
   /** No login is renewed without `owned`; with it, a renewal runs inside the caller's run. */
   launch(
@@ -170,6 +170,7 @@ export function doorOverModules(
   {
     list,
     kinds,
+    add,
     update,
     remove,
     addServer,
@@ -209,6 +210,7 @@ export function doorOverModules(
         )
       },
       kinds,
+      add,
       update,
       remove,
       addServer,
@@ -236,7 +238,7 @@ export function doorOverModules(
     recorded,
     kindOf: kindIdOf,
     runsOnTheProgramLogin: (provider, connectionId) =>
-      hasProgramLogin(provider) &&
+      providerDescriptor(provider).connections.authMethods.includes('sign-in') &&
       runsOnAKey(connectionId) !== true &&
       !onAServer(recorded().find((one) => one.id === connectionId)),
     programLogin: programLoginOver(providerAuthFromModules(access)),
@@ -259,7 +261,7 @@ export function doorOverModules(
       }
       const one = access[record.provider]
       let runtime: AgentRuntime | undefined
-      const renewal = runsOnAKey(connectionId) ? undefined : one.auth.renewal
+      const renewal = connection.authMethod === 'sign-in' ? one.auth.renewal : undefined
       const { home, loginRenewed } = await preparedOnARenewedLogin(
         renewal,
         async () => {
@@ -273,10 +275,6 @@ export function doorOverModules(
     },
   }
 }
-
-/** Whether any of the provider's connections runs on the program's own sign-in. */
-const hasProgramLogin = (provider: Provider): boolean =>
-  providerDescriptor(provider).connections.authMethods.includes('sign-in')
 
 /** Declared registration facts only; listing never constructs or probes a provider. */
 export function providerCatalogue(): readonly ProviderDescriptor[] {

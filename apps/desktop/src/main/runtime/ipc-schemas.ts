@@ -26,6 +26,8 @@ import {
 } from './ipc-input'
 import { conversationCommands } from './ipc-conversation-commands'
 
+const connectionFields = z.record(z.string(), z.string().max(4096))
+
 export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   ...conversationCommands,
   z.object({ kind: z.literal('capabilities') }),
@@ -40,6 +42,7 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       connectionId: z.string().min(1),
       name: z.string(),
       description: z.string().nullable(),
+      fields: connectionFields.optional(),
     })
     .strict(),
   z
@@ -47,9 +50,19 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       kind: z.literal('addProviderConnection'),
       provider: providerSchema,
       name: z.string().max(200),
-      key: z.string().max(4096),
+      key: z.string().max(4096).optional(),
+      kindId: z.string().min(1).max(200).optional(),
+      fields: connectionFields.optional(),
     })
-    .strict(),
+    .strict()
+    .transform(({ kind, provider, name, key, kindId, fields }, context) => {
+      if (key !== undefined && kindId === undefined && fields === undefined)
+        return { kind, provider, name, key }
+      if (key === undefined && kindId !== undefined && fields !== undefined)
+        return { kind, provider, name, kindId, fields }
+      context.addIssue({ code: 'custom', message: 'Choose a connection kind and its fields.' })
+      return z.NEVER
+    }),
   z
     .object({
       kind: z.literal('addServerConnection'),

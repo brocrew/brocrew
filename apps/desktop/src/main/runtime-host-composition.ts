@@ -417,7 +417,7 @@ export async function composeRuntimeHost(
         providerAccess,
         connections,
         (provider, connectionId) => removedProviderConnection(database, provider, connectionId),
-        (provider, connectionId) => apiKeys.revision(provider, connectionId),
+        connections.revision,
         apiKeys,
         serverLink,
       ),

@@ -1,5 +1,8 @@
 import { command, subscription } from './runtime-command'
-import type { UpdateProviderConnectionInput } from '../shared/provider-connection-edit'
+import type {
+  AddProviderConnectionInput,
+  UpdateProviderConnectionInput,
+} from '../shared/provider-connection-edit'
 import { loggingClient } from '../shared/logging'
 import type { ResolveProviderLaunchInput, ProviderModelReadInput } from '../shared/provider-launch'
 import type { DecideMoveRequestInput, MoveRequestAck } from '../shared/move-contracts'
@@ -445,7 +448,7 @@ const runtime: RuntimeBridge = Object.freeze({
   setApiKey: (input: KeyOfConnection & { key: string }) => command({ kind: 'setApiKey', ...input }),
   removeApiKey: (input: KeyOfConnection) => command({ kind: 'removeApiKey', ...input }),
   checkApiKey: (input: KeyOfConnection) => command({ kind: 'checkApiKey', ...input }),
-  addProviderConnection: (input: { provider: Provider; name: string; key: string }) =>
+  addProviderConnection: (input: AddProviderConnectionInput) =>
     command({ kind: 'addProviderConnection', ...input }),
   addServerConnection: (input: { provider: Provider; name: string; host: string }) =>
     command({ kind: 'addServerConnection', ...input }),

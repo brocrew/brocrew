@@ -2,12 +2,13 @@ import type { ConnectionView } from '../../../shared/connection-views'
 import {
   type Provider,
   type ProviderConnection,
-  providerRecord,
   providerDescriptor,
+  providerRecord,
   SUPPORTED_PROVIDERS,
 } from '@brobot2/shared'
 import type {
   AddedProviderConnection,
+  AddProviderConnectionInput,
   UpdateProviderConnectionInput,
 } from '../../../shared/provider-connection-edit'
 import type { HostedSession } from './hosted-session'
@@ -214,15 +215,11 @@ export class ProviderCredentials {
     return removed.status
   }
 
-  /** A new key connection with its key; a key that is not kept leaves no connection behind. */
-  async addConnection(input: {
-    readonly provider: Provider
-    readonly name: string
-    readonly key: string
-  }): Promise<AddedProviderConnection> {
-    const added = await this.deps.door.keys.add(input)
+  async addConnection(input: AddProviderConnectionInput): Promise<AddedProviderConnection> {
+    const added = await this.deps.door.connections.add(input)
     if ('refused' in added) return added
-    this.theKeyChanged(input.provider, added.connection.id)
+    if (added.connection.authMethod === 'api-key')
+      this.theKeyChanged(input.provider, added.connection.id)
     this.host.providersMoved({ what: 'connections', provider: input.provider })
     return added
   }
@@ -249,14 +246,24 @@ export class ProviderCredentials {
   }
 
   async updateConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection> {
-    const { provider, connectionId, name, description } = input
+    const { provider, connectionId, name, description, fields } = input
+    const previousUrl =
+      fields?.baseUrl === undefined
+        ? undefined
+        : this.deps.door.recorded().find((one) => one.id === connectionId)?.baseUrl
     await this.deps.door.connections.update(connectionId, {
       provider,
       name,
       description: description ?? null,
+      ...(fields === undefined ? {} : { fields }),
     })
+    const record = this.deps.door.recorded().find((one) => one.id === connectionId)!
+    if (fields?.baseUrl !== undefined && record.baseUrl !== previousUrl)
+      this.host.modelCatalogues().forgetProviderModels(provider, connectionId)
+    if (record.authMethod === 'api-key' && fields?.key?.trim())
+      this.theKeyChanged(provider, connectionId)
     this.host.providersMoved({ what: 'connections', provider })
-    return this.deps.door.recorded().find((one) => one.id === connectionId)!
+    return record
   }
 
   linkOlderConversations(): void {
@@ -419,7 +426,8 @@ export class ProviderCredentials {
     const own = this.deps.door.ownStanding(connection.id)
     if (own) return own.then((standing) => standing.auth)
     if (!probe) return this.runProviderAuthCheck(provider, profileId, false, connection)
-    const key = JSON.stringify([provider, profileId, connection.id])
+    const revision = this.deps.door.keys.revision(provider, connection.id)
+    const key = JSON.stringify([provider, profileId, connection.id, revision])
     const held = this.manualAuthChecks.get(key)
     if (held !== undefined) return held
     const work = this.runProviderAuthCheck(provider, profileId, true, connection).finally(() => {
