@@ -631,6 +631,16 @@ describe('a run OpenCode starts by itself', () => {
     expect(seen('assistant_message').at(-1)!.text).toBe('The build finished.')
   })
 
+  it('does not swallow the answer to a prompt sent while it is going', async () => {
+    const { acp, handle, seen } = await woken()
+    await handle.send('and this')
+    acp.running = false
+    // The answer can arrive with nothing streamed before it, as a refusal does.
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    await vi.waitFor(() => expect(handle.status()).toBe('idle'))
+    expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' })
+  })
+
   it('is stopped by closing and resuming its session, and takes the next prompt', async () => {
     const { acp, handle, seen } = await woken()
     await handle.interrupt()
