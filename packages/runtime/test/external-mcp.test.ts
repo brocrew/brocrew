@@ -254,6 +254,7 @@ describe('516 §4 · what a launch is actually handed', () => {
       // for this launch.
       expect(options.strictMcpConfig, launch).toBe(true)
       expect(options.settingSources, launch).toEqual([])
+      expect(options.mcpServersDelivery, launch).toBe('argv')
       const externalTool = qualifyWith(CLAUDE_TOOL_NAMING, 'jira', 'spawn_agent')
       const internalTool = qualifyWith(CLAUDE_TOOL_NAMING, TOOLSET.server, 'spawn_agent')
       expect(externalTool).toBe('mcp__jira__spawn_agent')
