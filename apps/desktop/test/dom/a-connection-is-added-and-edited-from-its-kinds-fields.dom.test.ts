@@ -203,11 +203,14 @@ it('checks no key once the list is gone while the add is saving', async () => {
   inSheet('connection-key-save').click()
   await settle()
   m.unmount()
+  const warned = vi.spyOn(console, 'warn')
   finish()
   await settle()
 
   expect(added).toHaveBeenCalled()
   expect(keyChecks).not.toHaveBeenCalled()
+  // Nothing of the gone list is asked for the new connection.
+  expect(warned).not.toHaveBeenCalled()
 })
 
 it('sends no fields where only the name changed', async () => {
