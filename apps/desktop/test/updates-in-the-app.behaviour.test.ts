@@ -548,7 +548,7 @@ it('says what to free and does not close when Windows has too little room to ins
       isUpdateAvailable: true,
       updateInfo: { version: '0.2.0', files: [{ url: 'fictional.exe', sha512: 'fictional' }] },
     }
-    fake.free = 800_000_000
+    fake.free = 599_000_000
     start()
     await ask(UPDATES_CHANNELS.checkNow)
     await ask(UPDATES_CHANNELS.download)

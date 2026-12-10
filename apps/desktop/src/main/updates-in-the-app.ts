@@ -44,10 +44,10 @@ const STOPPED_FOR_NOTHING =
   'This workspace has stopped its agents. Quit BroCrew and open it again to start them.'
 
 /**
- * What the Windows installer needs free on the install drive: it wrote all 1010 MB of a build with
- * 1500 MB free, and failed silently below about 800 MB, once leaving a broken install with exit 0.
+ * What the Windows installer needs free on the install drive, with the download already there: it
+ * used 254 MB for a 1010 MB build, and at 200 MB left part of it uninstalled with exit 0.
  */
-const ROOM_TO_INSTALL = 1_500_000_000
+const ROOM_TO_INSTALL = 600_000_000
 
 const NOBODY_IN_PARTICULAR = { 'x-user-staging-id': '00000000-0000-0000-0000-000000000000' }
 
