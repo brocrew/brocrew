@@ -31,7 +31,13 @@ export function opencodeVersionReader(
       }
       return { version: null, reason: said, program: missing }
     }
-    const at = { ...facts, from: found.from, path: found.path, update: found.update }
+    const at = {
+      ...facts,
+      from: found.from,
+      path: found.path,
+      update: found.update,
+      installerLabel: found.from === 'native-installer' ? 'OpenCode’s installer' : undefined,
+    }
     let version: string | null = null
     try {
       version = /(\d+\.\d+\.\d+)/.exec(await printed(found.path))?.[1] ?? null
