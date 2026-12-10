@@ -14,21 +14,6 @@ import { cardHomes, isAwaitingAnswer, type PlanItem, type TranscriptState } from
 
 /** Project the open panel from the transcript so both views settle a card from the same event. */
 
-/**
- * Match panel priority: a permission outranks a question and ends the scan. For hot paths, use
- * TranscriptState.pending, which the fold maintains without rescanning the items.
- */
-export function pendingKind(state: TranscriptState): 'permission' | 'question' | null {
-  let question = false
-  for (let index = state.items.length - 1; index >= 0; index--) {
-    const item = state.items[index]!
-    if (!isAwaitingAnswer(item)) continue
-    if (item.kind === 'permission') return 'permission'
-    if (item.kind === 'userInput') question = true
-  }
-  return question ? 'question' : null
-}
-
 export interface PanelEntry {
   /** Distinct within its section — the list renders on this. */
   key: string

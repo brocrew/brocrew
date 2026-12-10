@@ -25,7 +25,7 @@ import {
   type SessionFacetInput,
 } from '../src/renderer/src/lib/agent-state'
 import { CONVERSATION_WAITS } from '../src/shared/task-wait-vocabulary'
-import { pendingKind, sessionPanel } from '../src/renderer/src/lib/session-panel'
+import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import {
   applyEvent,
   createTranscript,
@@ -109,22 +109,20 @@ function withPermission(): TranscriptState {
   })
 }
 
-describe('pendingKind agrees with the panel it short-circuits (082)', () => {
+describe('the folded waiting counts agree with the panel', () => {
   it('names a waiting permission, and the panel counts the same one', () => {
     const state = withPermission()
     expect(sessionPanel(state).waiting).toBe(1)
-    expect(pendingKind(state)).toBe('permission')
+    expect(state.pending).toEqual({ permissions: 1, questions: 0 })
   })
 
-  it('is null exactly when the panel counts nothing', () => {
+  it('counts nothing when the panel is empty', () => {
     const empty = createTranscript()
     expect(sessionPanel(empty).waiting).toBe(0)
-    expect(pendingKind(empty)).toBeNull()
+    expect(empty.pending).toEqual({ permissions: 0, questions: 0 })
   })
 
-  it('names a waiting QUESTION too — the branch that had no test at all', () => {
-    // Found in review: all three original tests used permissions, so `if (item.kind === 'userInput')
-    // return 'question'` could have been deleted and every one of them stayed green.
+  it('counts a waiting question', () => {
     const state = feed(createTranscript(), {
       type: 'user_input_request',
       id: 'ask_1',
@@ -139,14 +137,10 @@ describe('pendingKind agrees with the panel it short-circuits (082)', () => {
     })
     expect(sessionPanel(state).waiting).toBe(1)
     expect(sessionPanel(state).questions).toHaveLength(1)
-    expect(pendingKind(state)).toBe('question')
+    expect(state.pending).toEqual({ permissions: 0, questions: 1 })
   })
 
-  it('⚠️ and with BOTH open it names the one the panel would — priority, not position', () => {
-    // THE BUG THIS TEST EXISTS FOR. `pendingKind` scanned backwards and returned the first hit,
-    // which is the LAST card in transcript order. With an older permission and a newer question,
-    // the rail drew a `?` while the top bar drew a lock — about the same session, in the same
-    // window. Two answers to one question. Found in review.
+  it('gives an older permission precedence over a newer question', () => {
     const state = withPermission()
     feed(state, {
       type: 'user_input_request',
@@ -168,7 +162,7 @@ describe('pendingKind agrees with the panel it short-circuits (082)', () => {
       questions: panel.questions.length,
       planNeedsGoAhead: false,
     })
-    const viaRail = pendingKind(state)
+    const viaRail = needingFor({ ...state.pending, planNeedsGoAhead: false })
     expect(viaPanel).toBe('permission')
     expect(viaRail).toBe('permission')
     expect(viaRail).toBe(viaPanel)
@@ -178,7 +172,7 @@ describe('pendingKind agrees with the panel it short-circuits (082)', () => {
     const state = withPermission()
     feed(state, { type: 'user_decision', requestId: 'req_1', outcome: 'allow' })
     expect(sessionPanel(state).waiting).toBe(0)
-    expect(pendingKind(state)).toBeNull()
+    expect(state.pending).toEqual({ permissions: 0, questions: 0 })
   })
 })
 
