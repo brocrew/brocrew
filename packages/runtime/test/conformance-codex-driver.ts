@@ -279,7 +279,6 @@ const codexDriver: Driver = {
         'Codex has no adapter-initiated closing interval before a terminal status; host-initiated closes carry the host closing state',
       refreshManagedPlugins:
         'Codex has no per-thread MCP configuration update; the managed wrapper reopens between turns',
-      builtInSkillsConfirmed: 'No adapter checks the skill catalogue the provider reports',
       // ⚑ **722 · a gap by design**: the thread id is in `thread/start`'s own answer, so a Codex
       // launch has its ref before `start()` resolves and there is no window for this to cover.
       launchedAs:
@@ -290,16 +289,6 @@ const codexDriver: Driver = {
       providerCommands:
         'Codex has no `/` commands to ask about — its list is `$` skills, published at thread ' +
         'start and on `skills/changed` (279, 708)',
-      // ⛔ **`stopBackgroundWork` LEFT this list in 275**, and `backgroundWork` stayed for a reason
-      // that is now measured rather than deferred. `smoke/codex-background-probe.smoke.ts` ran three
-      // live threads against the bundled 0.146.0 binary: a long command is detached by Codex ITSELF
-      // — `turn/completed` at 4 009 ms over a 400-second `sleep`, with no `item/completed` ever — so
-      // there is no moment at which a user could ask for a detachment that has not already happened.
-      // A `backgroundWork()` here would be a control with nothing to control, which is 235's finding
-      // and worse than an honest absence.
-      backgroundWork:
-        'Codex detaches a long command by itself — measured: the turn completed 4 s into a 400 s ' +
-        'command — so there is no "detach this" gesture for an adapter to offer (275 §2)',
       // A gap by design: nothing more needs asking to tell one Codex account from another.
       account:
         'its sign-in tag is already of its account, which a renewal keeps, so a reading is told ' +

@@ -201,8 +201,6 @@ export type CompactResult =
 export interface SessionHandle {
   /** True while the handle is closing; the host sends it no new turn. */
   isRetiring?(): boolean
-  /** Whether this launch's SDK init confirmed the installed skill catalogue. */
-  builtInSkillsConfirmed?(): boolean
   /** Refresh only at a turn boundary; absent means this provider needs a managed reopen. */
   refreshManagedPlugins?(
     servers: readonly ManagedPluginMcpServer[],
@@ -313,9 +311,6 @@ export interface SessionHandle {
 
   /** An explicit stop also ends work that the stopped turn left running, where the adapter supports it. */
   endEverythingTheTurnStarted?(): void
-
-  /** Moves foreground work to the background without ending it. */
-  backgroundWork?(toolCallId?: string): Promise<boolean>
 
   /** True does not mean it ended; its ended event says that. */
   stopBackgroundWork?(id: string): Promise<boolean>

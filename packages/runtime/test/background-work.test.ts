@@ -453,7 +453,7 @@ describe('247 · the endings, and both bookends get to speak', () => {
     ).toBe(true)
   })
 
-  it('⚑ the CONVERSION signal is honoured too — the path `backgroundWork()` opens', () => {
+  it('⚑ the CONVERSION signal is honoured too — work the provider backgrounds itself', () => {
     // `is_backgrounded` appeared in none of the four live captures because it fires when something
     // ALREADY running is detached, which nothing in this app could do until 247 exposed the control.
     // Carrying it is therefore not speculative: this dispatch creates its own live input.

@@ -14,7 +14,6 @@ export interface RemoteSessionState {
   planNeedsGoAhead: boolean
   status: ReturnType<SessionHandle['status']>
   retiring: boolean
-  builtInSkillsConfirmed: boolean | undefined
   signInTag: string | null | undefined
   account: ReturnType<NonNullable<SessionHandle['account']>>
   methods: string[]
@@ -33,7 +32,6 @@ export const remoteMethods = [
   'interrupt',
   'close',
   'endEverythingTheTurnStarted',
-  'backgroundWork',
   'stopBackgroundWork',
   'childState',
   'childInput',
@@ -69,7 +67,6 @@ export function sessionState(handle: SessionHandle): RemoteSessionState {
     planNeedsGoAhead: handle.planNeedsGoAhead,
     status: handle.status(),
     retiring: handle.isRetiring?.() ?? false,
-    builtInSkillsConfirmed: handle.builtInSkillsConfirmed?.(),
     signInTag: handle.signInTag?.(),
     account: handle.account?.(),
     methods,

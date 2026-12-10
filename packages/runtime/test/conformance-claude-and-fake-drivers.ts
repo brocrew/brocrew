@@ -176,8 +176,6 @@ interface ContractLedger {
  */
 const CONTRACT_MEMBERS: Record<keyof SessionHandle, string> = {
   isRetiring: 'adapter-initiated teardown before its terminal status arrives',
-  builtInSkillsConfirmed:
-    'whether SDK init confirmed the installed skill catalogue for this launch',
   refreshManagedPlugins: 'refresh managed tool attachments at a turn boundary where supported',
   awaitManagedPlugins: 'the served managed routes, matched exactly, a turn may wait on',
   managedPluginHealth: 'fresh public status identifies failed managed tool connections',
@@ -217,7 +215,6 @@ const CONTRACT_MEMBERS: Record<keyof SessionHandle, string> = {
   interrupt: 'stop the current turn, or an out-of-turn burst (123)',
   endEverythingTheTurnStarted:
     'the stop just asked is an explicit one: it ends every command that turn started (F084)',
-  backgroundWork: 'detach in-flight foreground work, leaving it running (247)',
   stopBackgroundWork: 'stop ONE piece of background work by the provider’s own id (247)',
   commandOutput: 'what one running command has printed, right now (300)',
   toolAnswer: 'the whole of what one tool answered, both halves (462)',
@@ -509,7 +506,6 @@ const claudeDriver: Driver = {
     gaps: {
       awaitManagedPlugins:
         'Claude never waits on managed servers before a turn, so there is no set to narrow',
-      builtInSkillsConfirmed: 'No adapter checks the skill catalogue the provider reports',
       instructionSources:
         'Claude has no provider-reported instruction list — this app does that reading itself, ' +
         'through `StartOptions.systemHint` (158)',
@@ -673,7 +669,6 @@ const fakeDriver: Driver = {
         'The base Fake never waits on managed servers before a turn; wrapper tests inject the set',
       managedPluginHealth:
         'The base Fake has no provider MCP connection to observe; wrapper tests inject public health facts',
-      builtInSkillsConfirmed: 'No adapter checks the skill catalogue the provider reports',
       launchedAs: 'the Fake confirms its ref at construction — there is no pre-init window (722)',
       agentInfo:
         'the Fake runs no model, so it has nothing a provider reported; `agent-rows.test.ts` ' +
@@ -689,7 +684,6 @@ const fakeDriver: Driver = {
       carryOn: 'same: nothing for a turn with no words to follow',
       signInTag: 'same: no machine sign-in to tag, so its readings come untagged',
       account: 'same again: no provider to ask, so its account is not known',
-      backgroundWork: 'the Fake runs no work that could outlive a turn (247)',
       stopBackgroundWork: 'same — there is nothing running to stop',
       endEverythingTheTurnStarted: 'same — the Fake starts no command a stop could end (F084)',
       commandOutput: 'same again — the Fake runs no command, so nothing prints (300)',

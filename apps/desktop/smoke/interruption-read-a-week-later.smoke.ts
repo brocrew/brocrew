@@ -132,7 +132,6 @@ function observedQuery(taps: Tap[]): QueryFactory {
       setModel: (model) => inner.setModel(model),
       setPermissionMode: (mode) => inner.setPermissionMode(mode),
       applyFlagSettings: (settings) => inner.applyFlagSettings(settings),
-      backgroundTasks: (id) => inner.backgroundTasks(id),
       stopTask: (id) => inner.stopTask(id),
     }
     return wrapper

@@ -114,7 +114,6 @@ class RemoteSession implements RemoteSessionHandle {
     this.state = state
     this.removeTools = removeTools
     for (const name of [
-      'backgroundWork',
       'stopBackgroundWork',
       'childState',
       'childInput',
@@ -182,9 +181,6 @@ class RemoteSession implements RemoteSessionHandle {
   }
   isRetiring() {
     return this.state.retiring
-  }
-  builtInSkillsConfirmed() {
-    return this.state.builtInSkillsConfirmed === true
   }
   signInTag() {
     return this.state.signInTag ?? null

@@ -1047,12 +1047,7 @@ export class FakeSessionHandle implements SessionHandle {
    * `background_tasks_changed`'s own doc warns about (*"do not correlate it with the edge stream"*).
    * Pass `ended` alone for a settle, `running: []` for the empty level that clears a registry.
    *
-   * ⛔ The Fake still declares {@link SessionHandle.backgroundWork} a gap: it can REPORT background
-   * work because a test needs the event, and it cannot DO any, because it runs nothing that could
-   * outlive a turn. Those are different claims and the conformance ledger holds both.
-   *
-   * ⚠️ **{@link SessionHandle.commandOutput} is a third claim of the same shape** (300), and it is
-   * absent here for the same reason: the Fake can put a `tool_call` on the stream and no command
+   * ⚠️ **{@link SessionHandle.commandOutput} is absent here** (300): the Fake can put a `tool_call` on the stream and no command
    * runs behind it, so there is nothing for a tail to be a tail OF. A Fake that answered an empty
    * one would be saying *"it has printed nothing yet"* about work that does not exist — which is the
    * one sentence `074` spends this whole subject keeping apart from *"we are holding nothing"*.

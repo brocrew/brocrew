@@ -184,30 +184,6 @@ describe('detaching and stopping background work (247)', () => {
     },
   )
 
-  it('⛔ passes the tool-use id straight through, and returns the provider’s own answer', async () => {
-    const { fq, handle, events, consumer } = await startFake()
-    fq.emit(init('sess_1', '/tmp/x'))
-    await vi.waitFor(has(events, (e) => e.type === 'session'))
-    fq.backgroundedIds.add('toolu_live')
-
-    await expect(handle.backgroundWork?.('toolu_live')).resolves.toBe(true)
-    // ⚠️ **`false` is a real answer, not an error**: the SDK reserves it for "an id was given and it
-    // matched no foreground task", which is what a user clicking Background on work that just
-    // finished should see. A guard that threw here would turn a race into a bug report.
-    await expect(handle.backgroundWork?.('toolu_already_done')).resolves.toBe(false)
-    expect(fq.calls).toEqual(['backgroundTasks:toolu_live', 'backgroundTasks:toolu_already_done'])
-
-    // ⚑ **And the turn is NOT ended.** `interrupt` moves the machine because the turn is over;
-    // this leaves it running on purpose, so a state change here would report an ending that is not
-    // happening. The whole visible consequence is what the provider says next.
-    expect(handle.status()).not.toBe('ended')
-    expect(events.filter((e) => e.type === 'turn')).toHaveLength(0)
-
-    fq.end()
-    await handle.close()
-    await consumer
-  })
-
   it('⛔ stops one task by the provider’s own id, and a refusal really rejects', async () => {
     const { fq, handle, events, consumer } = await startFake()
     fq.emit(init('sess_1', '/tmp/x'))
@@ -227,21 +203,15 @@ describe('detaching and stopping background work (247)', () => {
     await consumer
   })
 
-  it('⚑ a CLOSED session detaches nothing and stops nothing, without throwing', async () => {
+  it('⚑ a CLOSED session stops nothing, without throwing', async () => {
     const { fq, handle, events, consumer } = await startFake()
     fq.emit(init('sess_1', '/tmp/x'))
     await vi.waitFor(has(events, (e) => e.type === 'session'))
-    fq.backgroundedIds.add('toolu_live')
     fq.end()
     await handle.close()
     await consumer
 
-    // ⚠️ Paired with the positive above deliberately: `toolu_live` WOULD have returned `true` a
-    // moment ago, so `false` here is the guard and not the fake declining.
-    await expect(handle.backgroundWork?.('toolu_live')).resolves.toBe(false)
-    // ⛔ **`false`, because nothing was sent** (287 finding 5) — and it is the same word
-    // `backgroundWork` has always used for the same door one line up. The silent `undefined` this
-    // replaces is what let `RuntimeHost` tell the bar the stop had gone out.
+    // ⛔ **`false`, because nothing was sent** (287 finding 5).
     await expect(handle.stopBackgroundWork?.('bqiucw912')).resolves.toBe(false)
     expect(fq.calls, 'and nothing reached the provider after teardown').toEqual([])
   })
@@ -260,22 +230,18 @@ describe('detaching and stopping background work (247)', () => {
     //  - ⛔ **And it never stripped a method.** `backgroundTasks`/`stopTask` are declared on
     //    `FakeQuery`, so they live on the PROTOTYPE, and `delete` on an instance removes an own
     //    property it does not have — a silent no-op. The adapter's `?.` guards were never once
-    //    reached by this test. `backgroundWork` answered `false` because `backgroundedIds` is empty,
-    //    which is a different code path with the same number in it.
+    //    reached by this test.
     //
     // ⚑ Assigned `undefined` instead: an own property shadows the prototype, which is what a query
     // object built before 247 actually looks like — the method is simply not there to be called.
     const { fq, handle, events, consumer } = await startFake()
-    const stripped = fq as unknown as { backgroundTasks?: unknown; stopTask?: unknown }
-    stripped.backgroundTasks = undefined
+    const stripped = fq as unknown as { stopTask?: unknown }
     stripped.stopTask = undefined
     // The strip is asserted, not assumed — this line is the whole reason the test above was vacuous.
-    expect(fq.backgroundTasks, 'the fake really has no such method now').toBeUndefined()
-    expect(fq.stopTask).toBeUndefined()
+    expect(fq.stopTask, 'the fake really has no such method now').toBeUndefined()
     fq.emit(init('sess_1', '/tmp/x'))
     await vi.waitFor(has(events, (e) => e.type === 'session'))
 
-    await expect(handle.backgroundWork?.('toolu_live')).resolves.toBe(false)
     await expect(handle.stopBackgroundWork?.('bqiucw912')).resolves.toBe(false)
     // ⚠️ The session is LIVE here — that is the whole difference from the closed-session case above
     // — so an empty call list is the missing method being refused rather than teardown refusing it.

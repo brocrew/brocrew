@@ -67,8 +67,6 @@ describe('CodexSessionHandle — stopping one live command (275)', () => {
     // sessionDisclosures sets canStopBackgroundWork from this method's presence; without it no
     // Stop.
     expect(typeof handle.stopBackgroundWork).toBe('function')
-    // No detach gesture: Codex detaches a long command by itself.
-    expect(handle.backgroundWork).toBeUndefined()
     await handle.close()
     await consumer
   })

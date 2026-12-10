@@ -120,19 +120,7 @@ export class FakeQuery implements ClaudeQuery {
     if (this.models === null) throw new Error('this fake was not given a model list')
     return this.models
   }
-  /**
-   * The two background controls (247) — `Query.backgroundTasks()` and `Query.stopTask()`.
-   *
-   * ⚑ **`backgroundedIds` answers `false` for an id it does not hold**, because that is the SDK's
-   * own contract — *"false only when `toolUseId` was given and it matched no foreground task"* — and
-   * a fake that always said `true` would let the adapter's honest `false` path go untested.
-   */
-  readonly backgroundedIds = new Set<string>()
-  async backgroundTasks(toolUseId?: string): Promise<boolean> {
-    this.calls.push(`backgroundTasks:${toolUseId ?? '(all)'}`)
-    if (toolUseId === undefined) return this.backgroundedIds.size > 0
-    return this.backgroundedIds.has(toolUseId)
-  }
+  /** `Query.stopTask()`, the background control (247). */
   async stopTask(taskId: string): Promise<void> {
     this.calls.push(`stopTask:${taskId}`)
     if (taskId === 'refused') throw new Error('the provider refused to stop that task')

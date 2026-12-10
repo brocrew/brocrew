@@ -211,8 +211,6 @@ export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
     permissions?: Settings['permissions'] | null
   }): Promise<void>
 
-  backgroundTasks?(toolUseId?: string): Promise<boolean>
-
   stopTask?(taskId: string): Promise<void>
 }
 
@@ -1436,11 +1434,6 @@ export class ClaudeSessionHandle implements SessionHandle {
     // A CLI that does not answer a Stop is blocked (on Windows, by a command it cannot end): retire
     // it, as a plugin reload that timed out does, so the next message starts a fresh one.
     if (unanswered) void this.close().catch(() => {})
-  }
-
-  async backgroundWork(toolCallId?: string): Promise<boolean> {
-    if (this.machine.isTerminal || !this.query?.backgroundTasks) return false
-    return await this.query.backgroundTasks(toolCallId)
   }
 
   async stopBackgroundWork(id: string): Promise<boolean> {

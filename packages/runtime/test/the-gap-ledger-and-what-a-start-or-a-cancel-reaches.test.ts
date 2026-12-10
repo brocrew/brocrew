@@ -51,7 +51,6 @@ describe('conformance · the gap ledger (186)', () => {
           'refreshManagedPlugins',
           'awaitManagedPlugins',
           'managedPluginHealth',
-          'builtInSkillsConfirmed',
           // 722 · R79: a pre-init window only a Claude launch has — the Fake's ref is set at birth.
           'launchedAs',
           'agentInfo',
@@ -66,7 +65,6 @@ describe('conformance · the gap ledger (186)', () => {
           // 247. The Fake can REPORT background work — `simulateBackgroundWork` exists so the
           // taxonomy pass has a frame — and cannot DO any, because it runs nothing that could
           // outlive a turn. Those are different claims, and only the second one is a gap.
-          'backgroundWork',
           'stopBackgroundWork',
           // F084: and nothing a stop could end.
           'endEverythingTheTurnStarted',
@@ -112,7 +110,6 @@ describe('conformance · the gap ledger (186)', () => {
         'claude',
         [
           'awaitManagedPlugins',
-          'builtInSkillsConfirmed',
           'instructionSources',
           'signInCopyAtLaunch',
           'carryOn',
@@ -122,18 +119,6 @@ describe('conformance · the gap ledger (186)', () => {
           'commandOutput',
         ],
       ],
-      // ⚑ **`backgroundWork`/`stopBackgroundWork` JOINED this list in 247, by ruling rather than by
-      // absence** — the mirror image of `providerPid` leaving it in 233. Codex's pin HAS the
-      // controls (`command/exec/terminate`, `process/kill`, `thread/backgroundTerminals/terminate`
-      // are all in the generated `ClientRequest` union at `rust-v0.146.0`) and 247 §2 rules that
-      // wiring them is not this dispatch's. A gap that exists because we chose not to build it has
-      // to say so, or the next reader will close it believing the provider could not.
-      //
-      // ⛔ **And `stopBackgroundWork` LEFT it again in 275**, which is the ledger paying for itself
-      // twice: the entry said *"wiring it is a later dispatch's"*, that dispatch happened, and the
-      // line above could not be deleted quietly. `backgroundWork` stays, with a reason that changed
-      // from *"we chose not to build it"* to *"there is nothing here to build"* — see the ledger.
-      //
       // ⚑ **`providerCommands` JOINED this list in 708, by design and not by deferral.** `R42` is
       // about `/` commands and Codex's list is `$` skills (`279`), so no `/` word can be on it and
       // the host never asks — `PROVIDER_COMMAND_PREFIX` tells it so without a round trip.
@@ -142,15 +127,7 @@ describe('conformance · the gap ledger (186)', () => {
       // between `start()` and the first init, and a Codex thread id is in `thread/start`'s answer.
       [
         'codex',
-        [
-          'isRetiring',
-          'refreshManagedPlugins',
-          'builtInSkillsConfirmed',
-          'launchedAs',
-          'providerCommands',
-          'backgroundWork',
-          'account',
-        ],
+        ['isRetiring', 'refreshManagedPlugins', 'launchedAs', 'providerCommands', 'account'],
       ],
     ])
     // Every gap carries a REASON, and a blank one is not a reason. This is what stops the list
