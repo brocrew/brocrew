@@ -15,7 +15,7 @@ export interface ServerState {
   readonly linkFailed?: true
 }
 
-interface ServerRequest {
+export interface ServerRequest {
   readonly id: number
   readonly op: string
   readonly args?: unknown
@@ -48,29 +48,6 @@ export class LineReader {
     this.rest = lines.pop() ?? ''
     return lines.filter((line) => line !== '')
   }
-}
-
-function parsed(line: string): Record<string, unknown> {
-  const value: unknown = JSON.parse(line)
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    typeof (value as { id?: unknown }).id !== 'number'
-  )
-    throw new Error('not a server message')
-  return value as Record<string, unknown>
-}
-
-export function parseRequest(line: string): ServerRequest {
-  const message = parsed(line)
-  if (typeof message['op'] !== 'string') throw new Error('not a server request')
-  return message as unknown as ServerRequest
-}
-
-export function parseReply(line: string): ServerReply {
-  const message = parsed(line)
-  if (typeof message['ok'] !== 'boolean') throw new Error('not a server reply')
-  return message as unknown as ServerReply
 }
 
 /** Names one build of the server program: the Mac and the server work it out from the same bytes. */

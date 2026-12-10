@@ -3,7 +3,6 @@ import {
   LineReader,
   lastLineOf,
   nodeFolder,
-  parseReply,
   serverFolder,
   type ServerReply,
 } from '@brobot2/shared/remote-server'
@@ -40,7 +39,8 @@ export function askServer<T>(
       for (const line of reader.push(chunk)) {
         let reply: ServerReply
         try {
-          reply = parseReply(line)
+          reply = JSON.parse(line) as ServerReply
+          if (reply === null || typeof reply !== 'object') continue
         } catch {
           continue // something else the server said on the way, such as a login greeting
         }

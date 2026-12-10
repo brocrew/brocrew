@@ -43,12 +43,6 @@ const PATH_FIELDS = ['result_document'] as const
 /** sftp reads a command line: a path in double quotes, with `\` and `"` escaped. */
 const quoted = (path: string): string => `"${path.replace(/["\\]/g, '\\$&')}"`
 
-/** A line of a batch cannot hold a line break, so a path that has one is not copied. */
-function spelled(path: string): string {
-  if (/[\n\r]/.test(path)) throw new Error(`not a usable file name: ${JSON.stringify(path)}`)
-  return quoted(path)
-}
-
 function runSftp(
   host: string,
   commands: readonly string[],
@@ -100,7 +94,7 @@ export function serverFiles(
         [
           'pwd',
           ...parents.map((parent) => `-mkdir ${quoted(parent)}`),
-          `put ${spelled(localPath)} ${spelled(`${folder}/${name}`)}`,
+          `put ${quoted(localPath)} ${quoted(`${folder}/${name}`)}`,
         ],
         seams,
         options.signal,
@@ -125,7 +119,7 @@ export function serverFiles(
     try {
       const result = await runSftp(
         host,
-        [`get ${spelled(remote)} ${quoted(path)}`],
+        [`get ${quoted(remote)} ${quoted(path)}`],
         seams,
         options.signal,
       )

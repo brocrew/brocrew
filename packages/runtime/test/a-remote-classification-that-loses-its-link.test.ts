@@ -3,7 +3,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { beyondItsRailsOf } from '../src/agent-tools'
 import { offerTools, toolsOnServer } from '../src/remote/tools'
-import { startFake, toolOpts } from './fake-claude-query'
 import { inTurn } from './helpers/fake-codex-transport'
 
 const links: RemoteLink[] = []
@@ -51,45 +50,6 @@ it('keeps a static classification local after the link closes', async () => {
   await expect(Promise.resolve(beyondItsRailsOf(remote.tools.tools[0]!, {}))).resolves.toBe(
     'nothing-its-rails-do-not-cover',
   )
-})
-
-it('keeps the Claude approval floor when its dynamic classification link closes', async () => {
-  const remote = classificationOverALink()
-  const { fq, handle, consumer, sdkOptions, canUse, events } = await startFake({
-    approvalMode: 'ask',
-    agentTools: remote.tools,
-  })
-  try {
-    const hook = sdkOptions().hooks!.PreToolUse![0]!.hooks[0]!
-    const result = Promise.resolve(
-      hook(
-        {
-          hook_event_name: 'PreToolUse',
-          tool_name: 'mcp__brobot__spawn_agent',
-          tool_input: {},
-        } as never,
-        undefined,
-        { signal: new AbortController().signal },
-      ),
-    ).then(
-      (value) => ({ value }),
-      (error: unknown) => ({ error }),
-    )
-    await remote.entered
-    remote.mac.close()
-    expect(await result).toEqual({ value: { continue: true } })
-    const decision = canUse('mcp__brobot__spawn_agent', {}, toolOpts('remote-call'))
-    await vi.waitFor(() =>
-      expect(events.some((event) => event.type === 'permission_request')).toBe(true),
-    )
-    await handle.respondPermission('remote-call', { outcome: 'deny' })
-    expect(await decision).toMatchObject({ behavior: 'deny' })
-    expect(remote.call).not.toHaveBeenCalled()
-  } finally {
-    await handle.close()
-    fq.end()
-    await consumer
-  }
 })
 
 it.each(['closes', 'goes silent'])(

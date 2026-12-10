@@ -262,7 +262,6 @@ async function saveNewServer(name: string, host: string): Promise<void> {
   addSaid.value = null
   try {
     const added = await client.addServerConnection({ provider: props.provider, name, host })
-    if (!open) return
     addingAs.value = null
     await readOnce()
     chosenId.value = added.id

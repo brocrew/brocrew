@@ -1,5 +1,5 @@
 import type { Readable, Writable } from 'node:stream'
-import { encodeLine, LineReader, parseReply, parseRequest } from './remote-server'
+import { encodeLine, LineReader, type ServerReply, type ServerRequest } from './remote-server'
 
 export type RemoteOperation = (args: unknown, link: RemoteLink) => unknown
 
@@ -102,24 +102,17 @@ export class RemoteLink {
   }
 
   private receive(line: string): void {
-    let message: ReturnType<typeof parseRequest> | ReturnType<typeof parseReply>
+    let message: ServerRequest | ServerReply
     try {
-      const value: unknown = JSON.parse(line)
-      message =
-        value !== null && typeof value === 'object' && 'op' in value
-          ? parseRequest(line)
-          : parseReply(line)
+      message = JSON.parse(line) as ServerRequest | ServerReply
+      if (message === null || typeof message !== 'object') return
     } catch {
       return // SSH login scripts may write a greeting before the bridge starts.
     }
     if ('op' in message) {
       const { id, op, args } = message
       void Promise.resolve()
-        .then(() => {
-          const operation = this.operations.get(op)
-          if (!operation) throw new Error(`no such operation: ${op}`)
-          return operation(args, this)
-        })
+        .then(() => this.operations.get(op)!(args, this))
         .then(
           (value) => this.write({ id, ok: true, value }),
           (error: unknown) =>
