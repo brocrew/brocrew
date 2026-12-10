@@ -1,5 +1,6 @@
 import {
   compatibilityConnectionId,
+  hasProgramSignIn,
   ProviderConnectionUnavailable,
   providerDescriptor,
   type Provider,
@@ -161,7 +162,10 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
     saved: (provider, connectionId) => apiKeys.status(provider, connectionId),
     revision: (provider, connectionId) => apiKeys.revision(provider, connectionId),
     refusals,
-    status: async (provider, connectionId) => keyStands(keyed(provider, connectionId)),
+    status: async (provider, connectionId) =>
+      connectionId === undefined && !hasProgramSignIn(provider)
+        ? { set: false, setAt: null, inUse: false }
+        : keyStands(keyed(provider, connectionId)),
     async set(provider, key, connectionId) {
       const record = keyed(provider, connectionId)
       return changed(record, (await keepKey(record, key)) ?? undefined)
