@@ -18,7 +18,12 @@ export const opencodeFacts: ProviderFacts = {
       'BroCrew gives OpenCode its model, tools and permissions at each start. A config file in ' +
       'config/opencode here is read too.',
     authNote: null,
-    files: [],
+    files: [
+      {
+        name: 'data/opencode/opencode.db',
+        note: 'OpenCode’s own conversations and “always allow” rules',
+      },
+    ],
   },
   deletionWords: [],
   launch: { freshTimeoutMs: 30_000, resumeTimeoutMs: 60_000 },

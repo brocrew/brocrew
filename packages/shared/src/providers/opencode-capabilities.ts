@@ -11,7 +11,7 @@ export const OPENCODE_CAPABILITIES: ProviderCapabilities = {
     reason: 'There is no login to renew.',
     checkedAgainst: 'An OpenCode connection is a server address or an API key.',
   },
-  planMode: { state: 'available' },
+  planMode: { state: 'available', note: 'OpenCode’s plan mode blocks edits.' },
   thinking: { state: 'available' },
   subAgents: { state: 'unwired', reason: 'OpenCode sub-agents aren’t shown.' },
   requestCompaction: { state: 'available', note: 'OpenCode compacts without instructions.' },
@@ -39,8 +39,14 @@ export const OPENCODE_CAPABILITIES: ProviderCapabilities = {
     state: 'unwired',
     reason: 'Background output isn’t shown for OpenCode.',
   },
-  approvals: { state: 'available' },
-  externalMcpServers: { state: 'available' },
+  approvals: {
+    state: 'available',
+    note: 'In Ask, OpenCode asks before edits, commands, web fetches and other servers’ tools. In Auto, nothing is asked.',
+  },
+  externalMcpServers: {
+    state: 'available',
+    note: 'A server this agent may use is passed to OpenCode.',
+  },
   turnProvenance: {
     state: 'absent',
     reason: 'OpenCode has no field for who wrote a message.',
