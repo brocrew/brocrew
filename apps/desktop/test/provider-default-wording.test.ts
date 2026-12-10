@@ -39,7 +39,7 @@ it('distinguishes absent native presentation context from explicit unread select
 })
 
 it('uses supplied counted names and keeps no-provider and service branches intact', () => {
-  const counts = { claude: 2, codex: 1 }
+  const counts = { claude: 2, codex: 1, opencode: 0 }
   expect(aProviderNotChosenSays('Worker')).toBe('Worker has no provider. Choose one.')
   expect(aProviderNotChosenSays('Worker')).toBe('Worker has no provider. Choose one.')
   expect(aProviderNotChosenSays(null)).toBe('This agent has no provider. Choose one.')
