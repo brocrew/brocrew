@@ -305,6 +305,50 @@ async function create(
   return opened.sessionId
 }
 
+it('answers Stop and send with its words held if the link drops during Stop', async () => {
+  const { host, world, start, client, connection, close } = fixture('drop')
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  const stopEntered = deferredRelease()
+  const stopMayAnswer = deferredRelease()
+  let pressing: Promise<unknown> | undefined
+  try {
+    const sessionId = await create(app, sink, connection.id)
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Keep working.' })
+    await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).not.toBeNull())
+    const handle = await start.mock.results[0]!.value
+    const sent = vi.spyOn(handle, 'send')
+    vi.spyOn(handle, 'interrupt').mockImplementation(async () => {
+      stopEntered.release()
+      await stopMayAnswer.promise
+    })
+
+    const text = 'Use the smaller room instead.'
+    let answered = false
+    pressing = executeRuntimeCommand(app, sink, { kind: 'sendInterrupting', sessionId, text }).then(
+      () => {
+        answered = true
+      },
+    )
+    void pressing.catch(() => {})
+    await stopEntered.promise
+    client.close()
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+    await vi.waitFor(() => expect(answered).toBe(true), { timeout: 1_000 })
+    expect(world.store.messagesWaitingIn(sessionId)).toEqual([expect.objectContaining({ text })])
+    expect(handle.status()).toBe('working')
+    expect(sent).not.toHaveBeenCalled()
+  } finally {
+    stopMayAnswer.release()
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    await pressing?.catch(() => undefined)
+    await (await start.mock.results[0]?.value)?.close()
+    close()
+    await world.cleanUp()
+  }
+})
+
 it('checks an idle released server conversation and sends the next draft only on request', async () => {
   const { host, world, start, resume, client, turns, connection, nextLink, close } =
     fixture('normal')

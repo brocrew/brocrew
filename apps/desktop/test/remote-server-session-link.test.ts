@@ -39,3 +39,18 @@ it('opens a fresh bridge when a status check immediately follows a link drop', a
     next.close()
   }
 })
+
+it('closes the previous bridge when the same connection changes host', async () => {
+  const target = { connection: 'another-connection', host: 'old-host' }
+  const previous = serverBridge(target)
+  const changed = { ...target, host: 'new-host' }
+  const next = serverBridge(changed)
+  try {
+    await expect(previous.ask('turn.status')).rejects.toThrow()
+    await expect(next.ask('turn.status')).resolves.toEqual({ status: 'working' })
+    expect(serverBridge(changed)).toBe(next)
+  } finally {
+    previous.close()
+    next.close()
+  }
+})

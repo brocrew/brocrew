@@ -140,3 +140,10 @@ it('reports a provider that cannot work as it says, whatever else is missing', a
     await serverReadiness(provider(broken), { user: 'ana', lingerOn: lingers(false) }),
   ).toEqual(broken)
 })
+
+it('reports the provider answer when the account linger probe fails', async () => {
+  const lingerOn = async () => {
+    throw new Error('loginctl unavailable')
+  }
+  expect(await serverReadiness(provider(READY), { user: 'ana', lingerOn })).toEqual(READY)
+})

@@ -78,9 +78,12 @@ export function toolsOnServer(
 ): AgentToolset | undefined {
   if (!offered) return undefined
   async function askMac<T>(op: string, args: unknown): Promise<T> {
-    const timer = setTimeout(() => link.close(TOOL_INTERRUPTED), TOOL_CALL_LIMIT_MS)
+    const call = new AbortController()
+    const timer = setTimeout(() => call.abort(TOOL_INTERRUPTED), TOOL_CALL_LIMIT_MS)
+    const signal =
+      disconnected === undefined ? call.signal : AbortSignal.any([disconnected, call.signal])
     try {
-      return await link.ask<T>(op, args, disconnected)
+      return await link.ask<T>(op, args, signal)
     } finally {
       clearTimeout(timer)
     }
