@@ -6,6 +6,7 @@ import { CLAUDE_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/claude'
 import { CODEX_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/codex'
 
 import {
+  providerDescriptor,
   providerRecord,
   PROVIDER_DESCRIPTORS,
   type Provider,
@@ -24,6 +25,10 @@ import {
   codexConnectionInputs,
   codexHomeStrategy,
   prepareCodexLaunch,
+  opencodeAuth,
+  opencodeConnectionInputs,
+  opencodeHomeStrategy,
+  prepareOpencodeLaunch,
   type CodexAuthSeams,
   type CodexConnectionDesktopSeams,
   type CodexConnectionSeams,
@@ -64,6 +69,8 @@ import { providerDefinitions } from './provider-table'
 import { createCodexModule, writeCodexSettings, type CodexRuntimeSeams } from './codex'
 import { claudeDesktopInputs, type ClaudeProgramDesktopSeams } from './claude/desktop'
 import { codexDesktopInputs, type CodexDesktopSeams } from './codex/desktop'
+import { createOpencodeModule, type OpencodeRuntimeSeams } from './opencode'
+import { opencodeDesktopInputs, type OpencodeDesktopSeams } from './opencode/desktop'
 import type { DesktopProviderContext } from './desktop-context'
 import { orderedProgramVersions } from './program-policy'
 import type { ProviderHomePaths, ProviderModule, ProviderModules, ProvisionHome } from './module'
@@ -221,7 +228,8 @@ export function doorOverModules(
     removed,
     recorded,
     kindOf: kindIdOf,
-    runsOnTheProgramLogin: (_provider, connectionId) =>
+    runsOnTheProgramLogin: (provider, connectionId) =>
+      hasProgramLogin(provider) &&
       runsOnAKey(connectionId) !== true &&
       !onAServer(recorded().find((one) => one.id === connectionId)),
     programLogin: programLoginOver(providerAuthFromModules(access)),
@@ -259,6 +267,10 @@ export function doorOverModules(
   }
 }
 
+/** Whether any of the provider's connections runs on the program's own sign-in. */
+const hasProgramLogin = (provider: Provider): boolean =>
+  providerDescriptor(provider).connections.authMethods.includes('sign-in')
+
 /** Declared registration facts only; listing never constructs or probes a provider. */
 export function providerCatalogue(): readonly ProviderDescriptor[] {
   return PROVIDER_DESCRIPTORS
@@ -280,14 +292,26 @@ export interface ClaudeModuleSeams {
 }
 export type ClaudeDesktopSeams = ClaudeProgramDesktopSeams & ClaudeConnectionDesktopSeams
 
+export interface OpencodeModuleSeams {
+  readonly program?: import('./program-policy').ProviderProgramOperations
+  readonly runtime: OpencodeRuntimeSeams
+  readonly home: { readonly provisionHome?: ProvisionHome }
+  readonly connection: ReturnType<typeof opencodeConnectionInputs>
+}
+
 export interface ProviderModuleInputs {
   readonly claude: ClaudeModuleSeams
   readonly codex: CodexModuleSeams
+  readonly opencode: OpencodeModuleSeams
 }
 
 export function desktopProviderInputs(
   context: DesktopProviderContext,
-  seams: { readonly claude?: ClaudeDesktopSeams; readonly codex?: CodexDesktopInputs } = {},
+  seams: {
+    readonly claude?: ClaudeDesktopSeams
+    readonly codex?: CodexDesktopInputs
+    readonly opencode?: OpencodeDesktopSeams
+  } = {},
 ): ProviderModuleInputs {
   const claude = claudeDesktopInputs(context, seams.claude)
   const connections = claudeConnectionInputs(context, claude.runtime.programFound, seams.claude)
@@ -301,6 +325,11 @@ export function desktopProviderInputs(
     codex: {
       ...codex,
       ...codexConnectionInputs(context, codex.runtime.command, seams.codex),
+    },
+    opencode: {
+      ...opencodeDesktopInputs(context, seams.opencode),
+      home: {},
+      connection: opencodeConnectionInputs(context.keys),
     },
   }
 }
@@ -346,6 +375,27 @@ export function bindCodexModule(paths: ProviderHomePaths, seams: CodexModuleSeam
   }
 }
 
+export function bindOpencodeModule(paths: ProviderHomePaths, seams: OpencodeModuleSeams) {
+  const provider = createOpencodeModule(seams)
+  const folder = (profileId: string) =>
+    prepareStateHome(paths, profileId, seams.home.provisionHome)
+  return {
+    module: { ...provider, authPolicy: providerAuthPolicies.opencode } satisfies ProviderModule,
+    access: {
+      prepareLaunch: (profileId, connection) =>
+        prepareOpencodeLaunch(
+          folder,
+          seams.connection,
+          provider.runtimeFor,
+          profileId,
+          connection,
+        ),
+      home: opencodeHomeStrategy(folder),
+      auth: opencodeAuth(paths),
+    } satisfies ProviderAccess,
+  }
+}
+
 export function createProviderModules(
   pathsFor: (provider: Provider) => ProviderHomePaths,
   seams: ProviderModuleInputs,
@@ -353,8 +403,17 @@ export function createProviderModules(
 ): { readonly modules: ProviderModules; readonly access: ProviderAccesses } {
   const claude = bindClaudeModule(pathsFor('claude'), seams.claude)
   const codex = bindCodexModule(pathsFor('codex'), seams.codex)
-  const modules: ProviderModules = { claude: claude.module, codex: codex.module }
-  const access: ProviderAccesses = { claude: claude.access, codex: codex.access }
+  const opencode = bindOpencodeModule(pathsFor('opencode'), seams.opencode)
+  const modules: ProviderModules = {
+    claude: claude.module,
+    codex: codex.module,
+    opencode: opencode.module,
+  }
+  const access: ProviderAccesses = {
+    claude: claude.access,
+    codex: codex.access,
+    opencode: opencode.access,
+  }
   if (!connectionsFor) return { modules, access }
   return {
     modules,
@@ -419,6 +478,7 @@ export function providerVersionsFromModules(
 
 import { claudeFacts } from './claude/registration'
 import { codexFacts } from './codex/registration'
+import { opencodeFacts } from './opencode/registration'
 import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
 export { providerDefinitions, providerKnowledge } from './provider-table'
 /** Legacy recorded keys stay readable independently of the selected provider. */
@@ -427,6 +487,7 @@ export const legacyLaunchSettingKeys = [...CLAUDE_LAUNCH_SETTING_KEYS, ...CODEX_
 export const providerAuthPolicies: Readonly<Record<Provider, ProviderAuthPolicy>> = {
   claude: claudeFacts.authPolicy,
   codex: codexFacts.authPolicy,
+  opencode: opencodeFacts.authPolicy,
 }
 
 export { loginReaders, ProviderConnectionUnavailable }

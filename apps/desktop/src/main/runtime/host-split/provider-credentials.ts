@@ -3,6 +3,7 @@ import {
   type Provider,
   type ProviderConnection,
   providerRecord,
+  providerDescriptor,
   SUPPORTED_PROVIDERS,
 } from '@brobot2/shared'
 import type {
@@ -254,6 +255,8 @@ export class ProviderCredentials {
 
   linkOlderConversations(): void {
     for (const provider of SUPPORTED_PROVIDERS) {
+      // A provider with no built-in sign-in had no conversations before connections were recorded.
+      if (!providerDescriptor(provider).connections.authMethods.includes('sign-in')) continue
       const { connectionId, keySince } = this.deps.door.unrecorded(provider)
       this.deps.store.linkUnrecordedConversations(provider, connectionId, keySince)
     }

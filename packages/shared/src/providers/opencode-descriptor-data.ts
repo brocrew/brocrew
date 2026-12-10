@@ -24,7 +24,7 @@ export const OPENCODE_DESCRIPTOR_DATA = {
   connectionKind: 'standard',
   connections: {
     contractVersion: 1,
-    authMethods: ['api-key'],
+    authMethods: ['none', 'api-key'],
     additionalConnections: false,
   },
   capabilities: Object.freeze(OPENCODE_CAPABILITIES),
