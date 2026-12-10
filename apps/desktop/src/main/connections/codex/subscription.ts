@@ -26,6 +26,7 @@ import {
   retireCodexKeyStamp,
   type CodexKeySeam,
 } from './key-login'
+import { keepOnePluginCatalog } from './one-plugin-catalog'
 
 /** Shown where this computer refused the links that let agents share one sign-in file. */
 const TURN_ON_DEVELOPER_MODE = 'Turn on Windows Developer Mode to share one sign-in.'
@@ -82,6 +83,7 @@ export async function putOnTheSignIn(
   }
   if (seams.provisionCodexAuth) await seams.provisionCodexAuth(folder)
   else await share(seams.paths, folder, chosen)
+  keepOnePluginCatalog(folder, signInScope(seams.paths).ownHome)
 }
 
 const transportsFor = (seams: CodexSubscriptionSeams): TransportFactory =>

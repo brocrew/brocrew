@@ -18,3 +18,4 @@ export {
   CODEX_REPEATING_WARNINGS,
   CODEX_RESUMED_INVENTORY_SOURCE,
 } from './codex/kept-chatter'
+export { pluginDirectories as CODEX_PLUGIN_DIRECTORIES } from './codex/layout.mjs'

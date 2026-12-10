@@ -101,6 +101,31 @@ it('counts profile work and known external workspaces once, apart from provider 
   expect(brobots.totalBytes).toBe(30)
 })
 
+it('counts a plugin folder kept once, and says nothing of the homes that link to it', async () => {
+  const { roots, put } = await aCleanDataRoot()
+  const catalog = ['codex', 'cache', 'remote_plugin_catalog']
+  await put(100, ...home('brobot', ...catalog, 'abc.json'))
+  await mkdir(join(roots.data, ...home('reviewer', 'codex', 'cache')), { recursive: true })
+  await symlink(
+    join(roots.data, ...home('brobot', ...catalog)),
+    join(roots.data, ...home('reviewer', ...catalog)),
+    'junction',
+  )
+
+  const reading = await new StorageEngine(roots).measure()
+
+  expect(reading.parts.find((one) => one.id === 'plugins')).toMatchObject({
+    bytes: 100,
+    partial: false,
+  })
+  const linked = await new StorageEngine(roots).children({
+    part: 'plugins',
+    segments: ['provider-homes', 'default', 'reviewer', 'codex', 'cache'],
+  })
+  expect(linked.error).toBeUndefined()
+  expect(linked.partial).toBe(false)
+})
+
 it('still counts an old brobot-workspace beside the profile homes', async () => {
   const { roots, put } = await aCleanDataRoot()
   await put(10, ...home('brobot', 'plan.txt'))

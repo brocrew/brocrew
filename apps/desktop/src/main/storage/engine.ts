@@ -236,7 +236,10 @@ export class StorageEngine {
     try {
       this.checkpoint()
       const stat = await lstat(path)
-      if (stat.isSymbolicLink()) throw new StorageFailure('linked-path')
+      if (stat.isSymbolicLink()) {
+        if (this.plan.linkedPluginFolder(part, segments)) return 0
+        throw new StorageFailure('linked-path')
+      }
       const actual = await realpath(path)
       if (!insideData(path, actual)) throw new StorageFailure('outside-data')
       if (stat.isFile()) {
@@ -450,7 +453,9 @@ export class StorageEngine {
           if (reason === 'linked-path') {
             keep({ name: entry.name, bytes: null, isDirectory: false, isLink: true })
           }
-          if (observed || this.observedRoots.has(entry.path) || !missing(error))
+          const keptOnce =
+            reason === 'linked-path' && this.plan.linkedPluginFolder(location.part, entry.segments)
+          if (!keptOnce && (observed || this.observedRoots.has(entry.path) || !missing(error)))
             state.error ??= reason
           if (reason === 'limit') return false
         }

@@ -11,6 +11,7 @@ import {
   isAProfilesWork,
   isProviderHistory,
   isProviderPluginData,
+  isProviderPluginFolder,
   mayHoldAProfilesWork,
   mayHoldProviderHistory,
   mayHoldProviderPlugins,
@@ -110,6 +111,13 @@ export class StorageAccounting {
       names.add(name)
       return { name, path }
     })
+  }
+
+  /** A home's plugin folder may be a link to the settings home's, where it is counted. */
+  linkedPluginFolder(part: StoragePartId, segments: readonly string[]): boolean {
+    if (part !== 'plugins') return false
+    const group = this.groupedPaths(part).find((root) => root.name === segments[0])
+    return group?.path === this.roots.providers && isProviderPluginFolder(segments.slice(1))
   }
 
   allowed(part: StoragePartId, segments: readonly string[], asAFile = false): boolean {
