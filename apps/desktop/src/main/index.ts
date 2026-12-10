@@ -237,10 +237,11 @@ protocol.registerSchemesAsPrivileged([
   PLUGIN_SCHEME,
 ])
 
+let appMetrics: ReturnType<typeof app.getAppMetrics> = []
 const spawnedReader = createSpawnedReader({
   now: () => Date.now(),
   rootPid: process.pid,
-  chromiumPids: () => new Set(app.getAppMetrics().map((metric) => metric.pid)),
+  chromiumPids: () => new Set(appMetrics.map((metric) => metric.pid)),
   read: (done) =>
     void execFile(
       'ps',
@@ -1584,7 +1585,6 @@ function start(ownership: HostGateVerdict): void {
       startTitlingTheOlderFiles(host)
       startRecordingWhatTheOlderOnesRan(host)
       let itself = whatTheAppItselfHolds([])
-      let appMetrics: ReturnType<typeof app.getAppMetrics> = []
       let agentsApart = ''
       const intoTheMemoryLog = (message: string): void => logWarn('memory', message)
       const unrefdInterval = (fn: () => void, ms: number): unknown => {
@@ -1597,8 +1597,8 @@ function start(ownership: HostGateVerdict): void {
       startMemoryWatch({
         footprintCounts: () => host?.heldRootCounts(),
         sample: () => {
-          spawnedReader.refresh()
           appMetrics = app.getAppMetrics()
+          spawnedReader.refresh()
           itself = whatTheAppItselfHolds(appMetrics)
           return itself.bytes
         },
