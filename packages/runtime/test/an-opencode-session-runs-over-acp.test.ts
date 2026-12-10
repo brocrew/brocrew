@@ -295,7 +295,9 @@ describe('an OpenCode launch', () => {
 
   it('refuses a key the endpoint refuses, before any program starts', async () => {
     const acp = new ScriptedAcp()
-    await expect(runtimeOver(acp, 'wrong').start(options())).rejects.toThrow('did not accept this key.')
+    await expect(runtimeOver(acp, 'wrong').start(options())).rejects.toThrow(
+      'did not accept this key.',
+    )
     expect(acp.launch).toBeUndefined()
   })
 
@@ -438,7 +440,7 @@ describe('an OpenCode turn', () => {
     const sends = ['first', 'second', 'nobody'].map((agent) => ({ agent, text: 'hello' }))
     for (const args of sends) await client.callTool({ name: 'message_agent', arguments: args })
     await client.close()
-    for (const { agent, text } of sends.toReversed()) {
+    for (const { agent, text } of [...sends].reverse()) {
       const call = { toolCallId: agent, rawInput: { agent, text } }
       acp.update({ sessionUpdate: 'tool_call', name: 'brobot_message_agent', ...call })
       acp.update({
