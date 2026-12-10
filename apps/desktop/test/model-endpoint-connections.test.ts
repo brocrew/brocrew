@@ -24,6 +24,7 @@ const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.met
 const cleanups: (() => void)[] = []
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   for (const cleanUp of cleanups.splice(0)) cleanUp()
 })
@@ -126,6 +127,26 @@ it('can default to a local endpoint when a keyed endpoint cannot read its own ke
   await apiKeys.refreshStatus(provider, keyed.id)
   expect(resolve().id).toBe(local.id)
   expect(resolve(keyed.id).id).toBe(keyed.id)
+})
+
+it('removes only the new endpoint when its key cannot be saved', async () => {
+  const { face, apiKeys, resolve } = await connections()
+  const kept = await added(face, keyKind, 'Fictional kept endpoint', {
+    baseUrl: paidUrl,
+    key: 'fictional-kept-key',
+  })
+  vi.spyOn(apiKeys, 'set').mockResolvedValueOnce('Fictional key write failed.')
+  await expect(
+    face.add({
+      provider,
+      kindId: keyKind,
+      name: 'Fictional failed endpoint',
+      fields: { baseUrl: paidUrl, key: 'fictional-failed-key' },
+    }),
+  ).resolves.toEqual({ refused: 'Fictional key write failed.' })
+  expect(face.list(provider).map(({ id }) => id)).toEqual([kept.id])
+  expect(resolve().id).toBe(kept.id)
+  expect((await apiKeys.current(provider, kept.id))?.key).toBe('fictional-kept-key')
 })
 
 it('lists models for a key check and prepares each runtime with its own inputs', async () => {
