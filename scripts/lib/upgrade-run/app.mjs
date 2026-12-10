@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { launchSetupProbe } from '../app-source.mjs'
 import { startupLogEvidence } from '../upgrade-retention.mjs'
 import { keepPluginDrainEvidence, sleep, until } from '../update-rehearsal-app.mjs'
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
@@ -6,7 +7,6 @@ import { join } from 'node:path'
 import {
   FAIL_LINE,
   NOTHING_RAN_LIMIT,
-  LAUNCH_SETUP_PROVIDERS,
   launchSetupExpected,
   READY_LINE,
   requireEvidence,
@@ -38,6 +38,8 @@ import {
   pluginServiceState,
 } from './plugin-service.mjs'
 import { claudeRouteEnv } from './models.mjs'
+
+const { roster: launchSetupProviders, source: launchSetupReadSource } = launchSetupProbe()
 
 async function launch(stage, port, options = {}) {
   const {
@@ -234,28 +236,11 @@ const closeTheSetup = () =>
   )
 
 async function launchSetupFacts() {
-  const read = await running.cdp.evaluate(
-    `const said = (work) => work.then((answer) => ({ answer }), (error) => ({ error: String(error) }))
-     const [versions, setup, claudeKey, codexKey, claudeAuth, codexAuth] = await Promise.all([
-       said(window.api.runtime.providerVersions()),
-       said(window.api.runtime.providerSetup()),
-       said(window.api.runtime.apiKeyStatus({ provider: 'claude' })),
-       said(window.api.runtime.apiKeyStatus({ provider: 'codex' })),
-       said(window.api.runtime.checkProviderAuth({ provider: 'claude', profileId: 'brobot' })),
-       said(window.api.runtime.checkProviderAuth({ provider: 'codex', profileId: 'brobot' })),
-     ])
-     return {
-       versions,
-       setup,
-       keys: { claude: claudeKey, codex: codexKey },
-       auth: { claude: claudeAuth, codex: codexAuth },
-     }`,
-    180_000,
-  )
+  const read = await running.cdp.evaluate(launchSetupReadSource, 180_000)
   const key = (provider) => read.keys[provider]?.answer
   return {
     read,
-    facts: LAUNCH_SETUP_PROVIDERS.map(({ provider }) => ({
+    facts: launchSetupProviders.map(({ provider }) => ({
       provider,
       version: read.versions.answer?.[provider] ?? null,
       setup: read.setup.answer == null ? undefined : read.setup.answer[provider],
@@ -327,7 +312,7 @@ async function whatEachSetupSays(stage, into) {
   const notReady = (into.launchSetup?.ready ?? []).filter((one) => one.ready === false)
   into.setups = []
   for (const { provider } of notReady) {
-    const name = LAUNCH_SETUP_PROVIDERS.find((one) => one.provider === provider)?.name ?? provider
+    const name = launchSetupProviders.find((one) => one.provider === provider)?.name ?? provider
     try {
       const opened = await running.cdp.evaluate(
         `document.querySelector('[data-cy=rail-settings]')?.click()
