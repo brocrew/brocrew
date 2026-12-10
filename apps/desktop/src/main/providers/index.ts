@@ -254,7 +254,7 @@ export function doorOverModules(
       }
       const one = access[record.provider]
       let runtime: AgentRuntime | undefined
-      const renewal = connection.authMethod === 'sign-in' ? one.auth.renewal : undefined
+      const renewal = runsOnAKey(connectionId) ? undefined : one.auth.renewal
       const { home, loginRenewed } = await preparedOnARenewedLogin(
         renewal,
         async () => {
