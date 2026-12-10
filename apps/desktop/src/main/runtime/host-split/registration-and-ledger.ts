@@ -302,6 +302,7 @@ export class RegistrationAndLedger {
       holdingQueue: 0,
       // ⚑ **723** — see {@link HostedSession.cancelsThatStopNothing} and {@link HostedSession.stopStillAsked}.
       cancelsThatStopNothing: new Set(),
+      openCards: new Map(),
       stopStillAsked: null,
       handingOver: [],
       liveness: new LivenessTracker(() => {

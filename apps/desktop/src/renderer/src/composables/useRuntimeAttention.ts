@@ -2,6 +2,7 @@ import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contr
 import type { PersonsQueueWorld } from '../lib/persons-queue-rows'
 import type {
   LedgerWalk,
+  PendingCard,
   PersonsDecision,
   PersonsQuestion,
 } from '../../../shared/question-contracts'
@@ -17,7 +18,9 @@ import {
   answeredFromHere,
   attentionQueue,
   listedNowhereElse,
+  withThePendingCards,
   type AttentionRequest,
+  type CardPress,
 } from '../lib/attention'
 import { homeAttention } from '../lib/home-attention'
 import { useWaitingCount } from './useWaitingCount'
@@ -49,9 +52,17 @@ export function useRuntimeAttention({
   /** `null` means not read yet. */
   const conversationWaits = ref<WhatEachConversationIsWaitingOn | null>(null)
 
+  /** The cards the host holds: all a window has before, or without, their transcripts. */
+  const pendingCards = ref<readonly PendingCard[]>([])
+  /**
+   * This window's last press on a card whose conversation it does not hold, by row key: sent until
+   * the card leaves the list, or the host's words when the answer was not taken.
+   */
+  const pressedWhereNobodyHolds = ref(new Map<string, CardPress>())
+
   /** Built from the same inputs as the rail's rows (useRailRows), so a card's standing matches. */
-  const needsYou = computed<AttentionRequest[]>(() =>
-    attentionQueue(
+  const needsYou = computed<AttentionRequest[]>(() => {
+    const here = attentionQueue(
       store.live.value,
       (record) => {
         const facets = recordFacets(
@@ -63,8 +74,15 @@ export function useRuntimeAttention({
         return standingWord(facets, stateForRecord(record))
       },
       agentHeadingFor,
-    ),
-  )
+    )
+    return withThePendingCards(
+      here,
+      pendingCards.value,
+      (sessionId, requestId) => store.get(sessionId)?.control.requestItems.has(requestId) === true,
+      (key) => pressedWhereNobodyHolds.value.get(key),
+      agentHeadingFor,
+    )
+  })
 
   /**
    * Only unrouted cards: a routed one is its parent's to answer or is in the person's queue.
@@ -210,6 +228,7 @@ export function useRuntimeAttention({
     if (actionableReadsClosed) return
     if (questions !== null) escalated.value = questions
     if (decisions !== null) decided.value = decisions
+    if (queue?.pendingCards != null) pendingCards.value = queue.pendingCards
     // A null read keeps the list's last answer; each flag says if this look answered in full.
     if (stalls !== null) stalledWork.value = stalls
     lastStallLookAnswered.value = stalls !== null && queue!.published.covers.stalled.complete
@@ -255,6 +274,8 @@ export function useRuntimeAttention({
   return {
     conversationWaits,
     needsYou,
+    pendingCards,
+    pressedWhereNobodyHolds,
     waitingHere,
     answered,
     homeNeedsYou,

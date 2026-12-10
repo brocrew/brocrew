@@ -1,4 +1,8 @@
-import type { CardNobodyHolds } from '../../../shared/question-contracts'
+import type {
+  CardNobodyHolds,
+  PendingCard,
+  PersonsDecision,
+} from '../../../shared/question-contracts'
 import type {
   CreatedSession,
   PermissionDecision,
@@ -353,22 +357,80 @@ export interface ConversationWithCards {
  */
 export function attentionToACardNobodyHolds(
   sessionId: string,
-  card: CardNobodyHolds,
-  press: { readonly sent: boolean; readonly refused: string | null },
+  card: CardNobodyHolds & Partial<Pick<PendingCard, 'at' | 'cwd' | 'hasACommander'>>,
+  press: CardPress,
   nameOf: (slug: string) => string,
 ): AttentionRequest | undefined {
   const control = createTranscript()
-  applyEvent(control, card.asked)
+  applyEvent(control, card.asked, card.at)
   if (press.refused !== null) markAnswerRefused(control, card.asked.id, press.refused)
   const conversation: ConversationWithCards = {
     sessionId,
-    meta: { provider: card.provider, profileId: card.profileId },
+    meta: {
+      provider: card.provider,
+      profileId: card.profileId,
+      cwd: card.cwd,
+      hasACommander: card.hasACommander,
+    },
     control,
     requests: new Map([[card.asked.id, { sent: press.sent }]]),
   }
   const standing =
     NEEDING_WORD[card.asked.type === 'permission_request' ? 'permission' : 'question']
   return attentionQueue([conversation], () => standing, nameOf)[0]
+}
+
+/** This window's last press on a card whose conversation it does not hold. */
+export interface CardPress {
+  readonly sent: boolean
+  readonly refused: string | null
+}
+
+/**
+ * The cards for the person's queue rows in conversations this window does not hold: the one a
+ * decision carries when no window holds it, else the host's pending one.
+ */
+export function cardsNotHeldHere(
+  decisions: readonly PersonsDecision[],
+  pending: readonly PendingCard[],
+  held: ReadonlySet<string>,
+  pressOn: (key: string) => CardPress | undefined,
+  nameOf: (slug: string) => string,
+): Map<string, AttentionRequest> {
+  const rows = new Map<string, AttentionRequest>()
+  const add = (sessionId: string, requestId: string, card: CardNobodyHolds): void => {
+    const key = `${sessionId}:${requestId}`
+    if (held.has(sessionId) || rows.has(key)) return
+    const press = pressOn(key) ?? { sent: false, refused: null }
+    const row = attentionToACardNobodyHolds(sessionId, card, press, nameOf)
+    if (row !== undefined) rows.set(key, row)
+  }
+  for (const { request, card } of decisions) {
+    if (card !== undefined) add(request.askedBy, request.requestId, card)
+  }
+  for (const card of pending) {
+    if (card.routed === true) add(card.sessionId, card.asked.id, card)
+  }
+  return rows
+}
+
+/**
+ * This window's own rows, and the host's cards that neither its transcripts nor the person's queue
+ * already draw: all of them in a window that holds no transcript yet.
+ */
+export function withThePendingCards(
+  here: AttentionRequest[],
+  cards: readonly PendingCard[],
+  drawn: (sessionId: string, requestId: string) => boolean,
+  pressOn: (key: string) => CardPress | undefined,
+  nameOf: (slug: string) => string,
+): AttentionRequest[] {
+  const there = cards.flatMap((card) => {
+    if (card.routed === true || drawn(card.sessionId, card.asked.id)) return []
+    const press = pressOn(`${card.sessionId}:${card.asked.id}`) ?? { sent: false, refused: null }
+    return attentionToACardNobodyHolds(card.sessionId, card, press, nameOf) ?? []
+  })
+  return there.length === 0 ? here : [...here, ...there].sort(byUrgency)
 }
 
 /**

@@ -427,12 +427,18 @@ export class EventDelivery {
     // ⚑ **…and let go of when the card goes without an answer** (review): the provider resolved it,
     // or the turn ended — Codex clears every pending request at a turn's start, end or interruption
     // (051), so no card from before a `turn` row can still be answered.
-    if (event.type === 'request_resolved') session.cancelsThatStopNothing.delete(event.id)
+    if (event.type === 'request_resolved') {
+      session.cancelsThatStopNothing.delete(event.id)
+      session.openCards.delete(event.id)
+    }
     // 🔴 **723 · R83 — the turn a person's Stop was about has ended**, in whatever word, so the stop
     // is waiting on nothing now — see {@link HostedSession.stopStillAsked}. ⚑ Before the row is
     // written, so the unanswered-stop check that races this ending reads it.
     if (event.type === 'turn') session.stopStillAsked = null
     if (event.type === 'turn') session.cancelsThatStopNothing.clear()
+    // ⚑ A card can outlive its turn while the provider still waits on it, so the wait ending is
+    // what lets the cards go, as the window's transcript does.
+    if (event.type === 'status' && event.state !== 'waiting_permission') session.openCards.clear()
     // ⚑ **F074 — a row that can move a wall** (a limit said, a limit cleared, a turn that worked or
     // was refused): the hold reads the walls again ({@link theResetItWaitsFor}).
     if (event.type === 'error' || event.type === 'provider_limit_clear' || event.type === 'turn') {
@@ -480,6 +486,9 @@ export class EventDelivery {
         ? { ...event, receipt: { ...event.receipt, stamp: receiptStamp(this.host.itsCalendar()) } }
         : event,
     )
+    if (wire.type === 'permission_request' || wire.type === 'user_input_request') {
+      session.openCards.set(wire.id, { asked: wire, at })
+    }
     // ⚑ **D-017 · R11 — the levels an agent's state reads** ({@link agentStateOf}), taken as the
     // provider states them, at this event's own moment. ⛔ Whether the process runs is not one of
     // them.

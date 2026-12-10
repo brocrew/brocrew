@@ -1,12 +1,12 @@
 import { closeWorkSays } from '../lib/close-work'
-import { computed, nextTick, ref, watch, watchEffect, type Ref } from 'vue'
+import { computed, nextTick, watch, watchEffect, type Ref } from 'vue'
 import type { AnswerAck, UserInputResponse } from '../../../shared/runtime-ipc'
 import { type AgentStore } from '../lib/agent-store'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
 import { readableError } from '../lib/session-record'
 import {
   answerFor,
-  attentionToACardNobodyHolds,
+  cardsNotHeldHere,
   OPEN_REQUEST_MISSED,
   type AttentionDecision,
   type AttentionRequest,
@@ -67,6 +67,8 @@ export function useRuntimeQueueActions({
 }) {
   const {
     needsYou,
+    pendingCards,
+    pressedWhereNobodyHolds,
     answered,
     clock,
     escalated,
@@ -92,7 +94,9 @@ export function useRuntimeQueueActions({
   /**
    * Takes the person to the card, never answers it; focused only if the conversation is on screen.
    */
-  async function goToQuestion(row: PersonsQueueRow): Promise<void> {
+  async function goToQuestion(
+    row: Pick<PersonsQueueRow, 'sessionId' | 'requestId'>,
+  ): Promise<void> {
     if (!(await openConversation(row.sessionId))) return
     const record = store.get(row.sessionId)
     if (record === null) return
@@ -111,35 +115,28 @@ export function useRuntimeQueueActions({
     store.live.value.map((record) => record.sessionId),
   )
 
-  /**
-   * This window's last press on a row whose conversation no window holds, by row key: sent until the
-   * row leaves the list, or the host's words when the answer was not taken.
-   */
-  const pressedWhereNobodyHolds = ref(new Map<string, { sent: boolean; refused: string | null }>())
+  /** The cards of queue rows in conversations this window does not hold, as the host read them. */
+  const nobodyHolds = computed(() =>
+    cardsNotHeldHere(
+      decided.value?.rows ?? [],
+      pendingCards.value,
+      new Set(heldHere.value),
+      (key) => pressedWhereNobodyHolds.value.get(key),
+      agentHeadingFor,
+    ),
+  )
 
-  /** The rows for requests in conversations no window holds, from the cards the host read. */
-  const nobodyHolds = computed(() => {
-    const held = new Set(heldHere.value)
-    const rows = new Map<string, AttentionRequest>()
-    for (const decision of decided.value?.rows ?? []) {
-      const { askedBy, requestId } = decision.request
-      if (decision.card === undefined || held.has(askedBy)) continue
-      const key = `${askedBy}:${requestId}`
-      const row = attentionToACardNobodyHolds(
-        askedBy,
-        decision.card,
-        pressedWhereNobodyHolds.value.get(key) ?? { sent: false, refused: null },
-        agentHeadingFor,
-      )
-      if (row !== undefined) rows.set(key, row)
-    }
-    return rows
-  })
+  /** Whether the host still lists the card, as a queue decision or as a pending card. */
+  const stillAsked = (): Set<string> =>
+    new Set([
+      ...(decided.value?.rows ?? []).map(
+        (one) => `${one.request.askedBy}:${one.request.requestId}`,
+      ),
+      ...pendingCards.value.map((card) => `${card.sessionId}:${card.asked.id}`),
+    ])
 
-  watch(decided, (walked) => {
-    const listed = new Set(
-      (walked?.rows ?? []).map((one) => `${one.request.askedBy}:${one.request.requestId}`),
-    )
+  watch([decided, pendingCards], () => {
+    const listed = stillAsked()
     for (const key of [...pressedWhereNobodyHolds.value.keys()]) {
       if (!listed.has(key)) pressedWhereNobodyHolds.value.delete(key)
     }
@@ -253,7 +250,7 @@ export function useRuntimeQueueActions({
    * still listed; otherwise they are said.
    */
   async function answerWhereNobodyHolds(
-    row: PersonsQueueRow,
+    row: Pick<PersonsQueueRow, 'key' | 'sessionId' | 'requestId'>,
     decision: AttentionDecision,
   ): Promise<void> {
     if (pressedWhereNobodyHolds.value.get(row.key)?.sent === true) return
@@ -265,11 +262,7 @@ export function useRuntimeQueueActions({
         : await store.respondUserInput(row.sessionId, row.requestId, answer.userInput)
     await lookForWhatIsYours()
     if (said === null) return
-    const stillListed =
-      !lastLookAnswered.value.decisions ||
-      (decided.value?.rows ?? []).some(
-        (one) => `${one.request.askedBy}:${one.request.requestId}` === row.key,
-      )
+    const stillListed = !lastLookAnswered.value.decisions || stillAsked().has(row.key)
     if (stillListed) {
       pressedWhereNobodyHolds.value.set(row.key, { sent: false, refused: said })
       return
@@ -335,8 +328,16 @@ export function useRuntimeQueueActions({
     }
   }
 
-  /** Only this window's own records reach here, and the host checks control on the way in. */
+  /** False for a card drawn from the host's list: this window's transcript does not have it. */
+  const holdsTheCard = (request: AttentionRequest): boolean =>
+    store.get(request.sessionId)?.control.requestItems.has(request.requestId) === true
+
+  /** The host checks control on the way in. */
   function decideFromOverview(request: AttentionRequest, decision: AttentionDecision): void {
+    if (!holdsTheCard(request)) {
+      void answerWhereNobodyHolds(request, decision)
+      return
+    }
     // request.sessionId, not the active conversation: the card may be in another one.
     const answer = answerFor(decision)
     if ('permission' in answer) {
@@ -351,6 +352,11 @@ export function useRuntimeQueueActions({
    * A miss is said rather than landing at the wrong scroll position.
    */
   function openRequest(request: AttentionRequest): void {
+    // Its item id is its own only once the conversation is loaded: found there by the request.
+    if (!holdsTheCard(request)) {
+      void goToQuestion(request)
+      return
+    }
     select(request.sessionId)
     void nextTick(() => {
       if (pane.value?.focus(request.itemId) !== true) say(OPEN_REQUEST_MISSED)
