@@ -1,3 +1,4 @@
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { settingsWindow } from '../../look/fixtures/settings-window'
@@ -14,7 +15,10 @@ afterEach(() => {
 it.each(READABILITY_THEMES)('reads the Providers helper in the whole %s window', async (theme) => {
   await page.viewport(1180, 900)
   const m = mount(settingsWindow('providers', theme), {}, { width: 1180, height: 900 })
-  await vi.waitFor(() => expect(m.all('provider-card')).toHaveLength(2))
+  await vi.waitFor(() => {
+    const providers = m.all('provider-card').map((card) => card.dataset.provider)
+    expect(providers).toEqual(SUPPORTED_PROVIDERS)
+  })
   const helper = m.q('providers-per-workspace')
   expect(helper.textContent?.trim()).not.toBe('')
   const reading = await readsAt(helper)

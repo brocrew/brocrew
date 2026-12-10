@@ -519,7 +519,7 @@ describe('the rail says where the Sessions list comes from, in words (153 §4)',
     unmountAll()
   })
 
-  it('names the two programs and the computer holding their chats', async () => {
+  it('names the programs and the computer holding their chats', async () => {
     const m = mount(
       SideRail,
       { open: [], activeId: null, place: null },
@@ -529,7 +529,7 @@ describe('the rail says where the Sessions list comes from, in words (153 §4)',
     const said = m.q('rail-sessions').textContent ?? ''
     // The approved plain subtitle names the programs and computer instead of their folders.
     expect(said).toContain('All conversations')
-    expect(said).toContain('Includes chats from Claude and Codex on this computer.')
+    expect(said).toContain('Includes chats from Claude, Codex, and OpenCode on this computer.')
     // ⛔ The jargon itself, gone from the one line this ticket is about.
     expect(said).not.toContain('provider home')
     // …and the item is still the wired link it was, not a label this rewrite turned into prose.

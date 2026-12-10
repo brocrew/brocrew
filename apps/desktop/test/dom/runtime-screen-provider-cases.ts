@@ -14,6 +14,7 @@ import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import {
   compatibilityConnectionId,
   PROVIDER_DESCRIPTORS,
+  SUPPORTED_PROVIDERS,
   type ProviderDescriptor,
 } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -81,7 +82,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
         }),
       },
     }
-    for (const provider of ['claude', 'codex'] as const)
+    for (const provider of SUPPORTED_PROVIDERS)
       useProfileSignIn(provider, DEFAULT_PROFILE_ID).auth = {
         state: 'absent',
         why: 'no-login',
@@ -103,7 +104,9 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(screen.all('provider-inline-setup')).toHaveLength(0)
       answer(PROVIDER_DESCRIPTORS)
-      await expect.poll(() => screen.all('provider-card').length).toBe(2)
+      await expect
+        .poll(() => screen.all('provider-card').map((card) => card.dataset.provider))
+        .toEqual(SUPPORTED_PROVIDERS)
       const codex = '[data-cy="provider-card"][data-provider="codex"]'
       await expect
         .poll(() => screen.host.querySelector(`${codex} [data-cy="connection-add-sign-in"]`))
@@ -315,7 +318,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
           ),
         ].sort(),
       )
-      .toEqual(['claude', 'codex'])
+      .toEqual([...SUPPORTED_PROVIDERS].sort())
   })
 
   it('uses the same supplied provider for capability disclosure and its placed-conversation door', async () => {
