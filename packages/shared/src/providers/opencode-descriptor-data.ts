@@ -17,8 +17,8 @@ export const OPENCODE_DESCRIPTOR_DATA = {
     providerChoice: "'opencode' runs the conversation through OpenCode.",
     interruptSummary: 'the command that turn is waiting on ends with it',
     stopForWords: {
-      beforeName: 'The command that turn is waiting on ends with it; ',
-      afterName: ' may have commands that keep running.',
+      beforeName: 'The command ',
+      afterName: ' was waiting on in that turn ends with it.',
     },
     loginRefusal: {
       key: 'its turn failed because the API key its OpenCode conversation was started with was refused, so a person needs to check or replace that key in Providers',
@@ -47,7 +47,7 @@ export const OPENCODE_DESCRIPTOR_DATA = {
   },
   limitClearsOnSignInChange: false,
   limitLines: { phrases: [], windowPatterns: [] },
-  toolInstructionsInText: true,
+  toolInstructionsInText: false,
   identityPreamble: false,
   contextPlacement: 'system-prompt',
 } as const
