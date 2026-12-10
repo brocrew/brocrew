@@ -35,36 +35,17 @@ import { carryRailRefusal, refuseTool, type PublishedRefusal } from './refusals'
 import { z } from 'zod'
 import { LONG_TEXT_SAID } from '../../../shared/text-budgets'
 
-// Launch and creation tools classify only their known failure types.
-
 interface CreateAgentArguments {
   /** The name. Folded, globally unique, and refused if it is taken in any spelling. */
   readonly profile_slug: string
-  /**
-   * Which provider its conversations run on, kept from its making — absent: the provider whose list
-   * alone holds the model it names, else the creator's.
-   */
+  /** Absent: its default's provider, else the creator's. */
   readonly provider?: Provider
   readonly connectionId?: string
-  /**
-   * **618 · the new identity's own standing rules, or absent** (`HO-078` §4).
-   *
-   * **The same name `propose_agent_rules` uses for the same thing**: a creation that called a rule
-   * set something else would make a model translate between two spellings of one layer.
-   *
-   * **Optional, and staying optional is `HO-078` §4.3**: an agent creating another without rules
-   * is the ordinary case. **Absent and `''` are NOT the same** — absent writes no version at all,
-   * and an empty string writes a version that says *there are none*, which is a fact with a date and
-   * an author. The door refuses neither; the answer says which happened.
-   */
+  /** Absent writes no rules; '' writes an empty first version. */
   readonly rules?: string
-  /**
-   * The model its new conversations start on.
-   */
   readonly model?: string
-  /** **D-042 · R2 — the effort its default runs at**, one that model offers. */
   readonly effort?: string
-  /** A normal agent, absent, or a service: one conversation its callers share, one piece at a time. */
+  /** Absent means normal. A service has one conversation its callers share. */
   readonly kind?: 'normal' | 'service'
 }
 
@@ -82,23 +63,12 @@ const CREATE_EFFORT_ARGUMENT = 'effort' satisfies keyof CreateAgentArguments
 
 const CREATE_KIND_ARGUMENT = 'kind' satisfies keyof CreateAgentArguments
 
-/**
- * **D-016 · every argument `give_work` advertises, as a TYPE** — `415`'s device: the
- * advertisement `satisfies` this interface, so *documented* and *read* cannot drift apart.
- *
- * **They are the door's own names, and the tool hands them over untouched**: `giveRequestSchema`
- * is `.strict()`, so an argument neither knows reaches it under its own spelling and is refused BY
- * NAME — `303` B's lesson, with no rename map between the two for a key to fall through.
- * A provider chooses the conversation, while model and effort choose what it runs on.
- * Approval mode still comes from the giver; this door never switches an existing provider.
- */
+/** The advertised input satisfies this type, so both name the same keys. */
 interface GiveWorkArguments {
   readonly definition_of_done: string
   /** The agent, by profile — as `list_profiles` names it. */
   readonly profile: string
-  /** What the piece is called. */
   readonly title: string
-  /** The work, as the agent is to be told it. */
   readonly brief: string
   /** The piece folder: a fresh conversation starts there; an existing one gets a grant. */
   readonly folder?: string
@@ -108,15 +78,12 @@ interface GiveWorkArguments {
   readonly conversation_title?: string
   /** The caller's own task to hang this under, by label or id. */
   readonly under?: string
-  /** The provider a new conversation runs on. */
   readonly provider?: Provider
-  /** A connection name or ID for this provider; never an address or credential. */
   readonly connectionId?: string
-  /** **D-016 · R2** — files handed over with the work, kept as the piece's inputs. */
+  /** Files handed over with the work, kept as the piece's inputs. */
   readonly resources?: readonly string[]
-  /** **D-042 · R4** — the model that conversation runs on, from this piece on. */
+  /** The model that conversation runs on, from this piece on. */
   readonly model?: string
-  /** **D-042 · R4** — its reasoning effort, one that model offers. */
   readonly effort?: string
 }
 
@@ -135,14 +102,7 @@ export function createGiveWorkTool(
     name: 'give_work',
     handlerOwnsMissingInput: true,
     description: `Give a profile a task. to: "new" starts a new conversation for a new job; name it in conversation_title. A conversation's task label adds a new task there; the labelled task keeps its outcome. Same job, same conversation; a task ending is no reason to start another conversation. Before choosing "new" for a known job, search the profile's conversations. For a service, use its conversation address or give by profile alone. under names your task this belongs to. Give a title, brief and definition_of_done. Hand files with resources. The brief names their ids for read_document. ${LONG_TEXT_SAID} Every valid give records its task and conversation before starting the provider. If starting fails, the work is kept; use the returned address to continue. A new conversation uses the provider, model and effort you name, else the profile's defaults. An existing conversation keeps its provider. Its model and effort can change from this task on. A busy conversation still takes the task. Before giving more to a conversation about 70% full that doesn't need its exact history, compact it first with compact_agent, saying why and what comes next. New work brings an archived conversation back. The receipt names the recipient, conversation and sent/held state, or the recorded failure and recovery. The structured answer includes any stalled tasks you gave it.`,
-    /**
-     * **486 · a person is asked as well** (HO-031 §2.4) — as `spawn_agent` was.
-     *
-     * **It can launch a provider CLI child and spend somebody's account on it.** `SPAWN_RAILS`
-     * answer *may you*; none of them answers *should you, now*, and nothing in this roster
-     * un-spends a turn. HO-031 §2.4's own criterion read literally — *permissions are for acts
-     * that reach outside this app* — and it is the only verb here that can.
-     */
+    /** It can start a provider process and spend an account's usage. */
     beyondItsRails: 'it-starts-something-outside-this-app',
     input: Object.fromEntries(
       Object.entries({
@@ -222,10 +182,7 @@ export function createGiveWorkTool(
     call: (args) =>
       launchedOrSaid(args, async () => {
         args = toolArgumentsAtHandler(args)
-        // **Handed to the door VERBATIM, and NOT re-shaped into a narrower object.** `303` B
-        // measured a command arriving with eight keys and parsing to seven; the door's schema is
-        // `.strict()`, so a key it does not know is refused BY NAME — which is only true while this
-        // layer strips nothing on the way.
+        // Pass args unchanged, so the door's .strict() schema refuses an unknown key by name.
         let given: Awaited<ReturnType<AgentToolHost['giveWork']>>
         try {
           given = await host.giveWork(args, by)
@@ -236,8 +193,6 @@ export function createGiveWorkTool(
               reason: 'This conversation could not save the change.',
             })
           }
-          // **A give that took its label and gave nothing** says so, after what failed: the
-          // label is not handed out again, and nothing is called by it.
           if (error instanceof AGiveThatGaveNothing) {
             const failed = error.cause
             return itsLabelIsNotUsed(
@@ -247,9 +202,7 @@ export function createGiveWorkTool(
               error.label,
             )
           }
-          // **A brief that did not arrive is a DELIVERY's failure**, answered as `message_agent`
-          // answers one; anything else — a launch that did not start among it — goes on to
-          // {@link launchedOrSaid}, which classifies a launch and lets the rest propagate.
+          // Answered as message_agent answers a delivery; anything else goes to launchedOrSaid.
           if (error instanceof ABriefThatDidNotArrive) {
             return whatADeliveryMet(error.cause, error.to, 'give_work')
           }
@@ -257,9 +210,7 @@ export function createGiveWorkTool(
         }
         if (!given.ok) {
           const { refusal } = given
-          // **D-016 · a file that could not be kept** — a `ResourceRefusal` is already
-          // `341`-shaped and carries `outcome`, so it is spread unchanged, as `carryReplyRefusal`
-          // spreads it.
+          // A ResourceRefusal already carries outcome, so it is spread unchanged.
           const carried = 'outcome' in refusal ? { ...refusal } : carryRailRefusal(refusal)
           return answer(carried, `refused (${refusal.rail}): ${refusal.reason}`)
         }
@@ -326,11 +277,7 @@ export function createCreateAgentTool(
 
     description:
       "Profiles are distinct, continuing roles, not one task, provider variant, or work slice. Before creating one, check list_profiles. If an existing profile fits, reuse it with give_work. Choose a provider if needed for a new conversation. A one-off probe or work slice belongs with an existing profile. Create a profile only for distinct recurring expertise no existing profile covers. This is guidance, not a guarantee. Bring a new agent into existence with a name and optionally its standing rules. A normal agent's conversations are started by give_work. A service's one top-level conversation, shared by the whole workspace, is recorded now and its address is returned. Neither kind starts running or receives work from this call. Give the job in a task with give_work; rules are what this agent is in every conversation it runs. This app gives the new agent its human name and tells you what it chose. Returns the agent that now exists, or a refusal naming what prevented creation. You can name a model and effort, or choose an effort for the default model.",
-    /**
-     * **Advertised against a TYPE, so *documented* and *read* cannot drift apart** — `415`'s
-     * device, and the `satisfies` below fails to compile if this shape and
-     * {@link CreateAgentArguments} stop naming the same set, in either direction.
-     */
+    /** The satisfies below keeps these inputs and CreateAgentArguments the same set. */
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       profile_slug: z
@@ -340,11 +287,6 @@ export function createCreateAgentTool(
             'case, and a name that is already an agent is refused rather than reused. It is the ' +
             'same value give_work takes as profile.',
         ),
-      /**
-       * **The published enum and the door's validator are deliberately two layers** (`490`).
-       * The shared schema advertises the closed vocabulary but preserves an unknown original
-       * value, so the all-at-once structured refusal below still names what the caller may send.
-       */
       provider: documentedToolEnum(
         TOOL_INPUT_ENUMS['create_agent:provider'],
         'The default provider for its conversations. A give can choose another provider without changing this default.',
@@ -384,9 +326,7 @@ export function createCreateAgentTool(
       ).optional(),
     } satisfies Readonly<Record<keyof CreateAgentArguments, z.ZodType>>,
     call: async (args) => {
-      // **Every problem at once, never the first one** (325). A model that has to discover
-      // three malformed arguments one round trip at a time is a model spending three turns on
-      // one call, and the refusal is permanent for each of them anyway.
+      // Collect every problem, so one refusal names them all.
       const problems: string[] = []
       const slug = args[CREATE_SLUG_ARGUMENT]
       if (typeof slug !== 'string' || !isPathSegment(slug)) {
@@ -407,7 +347,6 @@ export function createCreateAgentTool(
           `${CREATE_RULES_ARGUMENT} must be a string of at most ${String(OWN_INSTRUCTIONS_CHARS)} characters, or left out`,
         )
       }
-      // **D-042 · the default's two halves, shaped as the give's door shapes them.**
       const model = args[CREATE_MODEL_ARGUMENT]
       if (
         model !== undefined &&
@@ -437,7 +376,6 @@ export function createCreateAgentTool(
       if (problems.length > 0) {
         return notCreated(refuseTool('malformed-request', { problems }))
       }
-      // Resolve the model for an effort-only default before creating the agent.
       let itsDefault: AgentModelChoice | null = null
       if (model !== undefined || effort !== undefined || connectionId !== undefined) {
         let judged: Awaited<ReturnType<AgentToolHost['judgeTheDefaultItNames']>>
@@ -463,20 +401,11 @@ export function createCreateAgentTool(
       }
       const said: NewAgent = {
         slug: slug as string,
-        // **584 · ALWAYS null from this door, and that is the ruling rather than a default**
-        // (`HO-078` §5). There is no argument to read: the app assigns the name inside
-        // `SessionStore.createAgentIdentity`, which falls through to `human-names.ts` for
-        // exactly this value. **`NewAgent` keeps the field because the PERSON's door still
-        // fills it** — `NewAgent.vue` sends what somebody typed — so the two creation doors
-        // differ in what they may say rather than in what the store does with it.
+        // Agents never choose the name; the app assigns one when this is null.
         displayName: null,
         provider: provider === undefined ? null : (provider as Provider),
         ...(kind === 'service' ? { asAService: true as const } : {}),
       }
-      // **618 · `null` and not `undefined` across the boundary**, so the host's parameter is
-      // required and there is no default for a call site to fall through
-      // (`a-default-no-call-site-reaches`): *nobody sent any* is a value this door computes,
-      // once, from the only argument that can say it.
       const outcome = await host.createAgentFor(
         me,
         said,
@@ -490,17 +419,7 @@ export function createCreateAgentTool(
         outcome.serviceConversation === undefined
           ? undefined
           : host.addressOf(outcome.serviceConversation)
-      // **618 · what the RULES did, computed from the outcome and said in both halves**
-      // (`a-report-must-be-computed-from-the-outcome`, and `489`/HO-031 §2.6's one
-      // composition).
-      //
-      // **A key that is ALWAYS there, never an absent one meaning *none*.** An answer whose
-      // *nothing was written* is the absence of a field is
-      // `an-unenumerated-state-counts-as-success` — a caller reading its own argument back
-      // instead of this app's answer is exactly the drift this pair exists to stop.
-      //
-      // **Whether rules were written is READ off the outcome rather than off the argument.**
-      // The version number (1 on every path this door can take) is not said.
+      // rules is always present, read off the outcome, not the argument.
       const wrote = outcome.rules
       return answer(
         {
@@ -512,14 +431,11 @@ export function createCreateAgentTool(
           ...(outcome.defaultModel === null ? {} : { default_model: outcome.defaultModel }),
           ...(serviceAddress === undefined ? {} : { conversation: serviceAddress }),
         },
-        // Read off the outcome, never echoing the call: the name this app chose, that nothing
-        // was started, its default, and whether its rules are saved.
         `${named === null ? CREATED_UNDER_ITS_PROFILE_NAME : createdAndNamed(named)}${
           serviceAddress === undefined
             ? ' It is not running and has been sent nothing.'
             : ` Its shared conversation is recorded: ${conversationLine(serviceAddress, named ?? profileLabel(outcome.identity.slug))}. It is not running. No work was sent.`
         }${
-          // **D-042 · R2 — the default it now has, read back**.
           outcome.defaultModel === null
             ? ''
             : outcome.serviceConversation === undefined

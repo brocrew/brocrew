@@ -63,7 +63,7 @@ export { aLaunchRecordIn } from './given-launch-record'
  * it, the tools in full and every size. Every file read here is one a launch named.
  */
 
-/** BroBot's profile file for one launch: its text, its sections, and whether it was published. */
+/** BroBot's profile file as one launch composed it. */
 export interface LaunchProfileFile {
   readonly path: string
   readonly text: string
@@ -80,7 +80,6 @@ function theSameFile(one: string, other: string): boolean {
   return a.ok && b.ok && a.path === b.path
 }
 
-/** What {@link whatThisLaunchGave} is handed. */
 export interface WhatALaunchWasHanded {
   readonly builtInSkills?: GivenBuiltInSkills
   readonly textPack?: TextPackUse
@@ -101,7 +100,6 @@ export interface WhatALaunchWasHanded {
   readonly launchSettings?: readonly LaunchSetting<string>[]
 }
 
-/** The record one launch keeps ({@link WhatALaunchGave}): every text it gave, in full. */
 export function whatThisLaunchGave(handed: WhatALaunchWasHanded): WhatALaunchGave {
   const { instructions } = handed
   const profileFile = theProfileFile(handed)
@@ -135,7 +133,8 @@ export function whatThisLaunchGave(handed: WhatALaunchWasHanded): WhatALaunchGav
     text: item.text,
   }))
   const conversation = instructions.thisConversation
-  // On Claude, the line the model read above each file BroBot sent, as this launch sent it.
+  // Where instructions sit in the system prompt, the line the model read above each file
+  // BroBot sent.
   const headings =
     providerDescriptor(handed.provider).contextPlacement === 'system-prompt'
       ? headingsAsSentFor(
@@ -200,7 +199,7 @@ export function whatThisLaunchGave(handed: WhatALaunchWasHanded): WhatALaunchGav
   }
 }
 
-/** The profile file the reader composed — or, on Claude, the one it appended. */
+/** The profile file the reader composed, else the one it injected. */
 function theProfileFile(handed: WhatALaunchWasHanded): LaunchProfileFile | null {
   if (handed.profileFile !== null) return handed.profileFile
   const appended = handed.instructions.injected.find((item) => item.kind === 'profile-instructions')
@@ -210,10 +209,7 @@ function theProfileFile(handed: WhatALaunchWasHanded): LaunchProfileFile | null 
 
 // ── the popup's one read ──────────────────────────────────────────────────────────────────────────
 
-/**
- * The mode every provider snapshot's conversation runs in: the capture opens each asking first and
- * not planning (`provider-snapshots.smoke.ts`).
- */
+/** The mode the snapshot capture (smoke/provider-snapshots.smoke.ts) opens its conversations in. */
 const SNAPSHOTS_ARE_CAPTURED_IN = { approval: 'ask', planning: false } as const
 
 /** Who makes each kind of file, and the plain sentence the window draws for it. */
@@ -318,9 +314,8 @@ function aFileReadNow(provider: Provider, file: GivenRecordFile, recorded: boole
 }
 
 /**
- * The line the model read above each file BroBot sent ({@link headingAsSent}): on
- * Claude, in the order the model read them, the preamble in front of the first. None on a file it
- * did not send. For the launch, which keeps them, and for a read of a launch that kept none.
+ * The line the model read above each file BroBot sent, with the preamble before the first;
+ * none for a refused file or one Codex read itself.
  */
 function headingsAsSentFor(
   files: readonly {
@@ -358,10 +353,8 @@ function withTheirHeadings(
 }
 
 /**
- * The agent-input popup's one read ({@link WhatThisAgentWasGiven}): each text as its launch kept
- * it, with whether it changed since, and memory read now. Sizes are characters, words, and
- * characters ÷ 4 as tokens, an estimate. A file that did not reach the model is listed but not
- * counted.
+ * The agent-input popup's one read. Token counts are characters ÷ 4, an estimate. A refused
+ * file is listed but not counted.
  */
 export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiven {
   const { record, provider } = handed
@@ -411,7 +404,6 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
     )
   }
 
-  // Only the launch's record says where its instructions sat and which headings it sent.
   const headed =
     record.placement === 'system-prompt'
       ? withTheirHeadings(
@@ -425,7 +417,6 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
         )
       : files
 
-  // ── this conversation's own text ──
   const conversation = record.thisConversation
   const keptHeading = recorded ? conversation?.heading : undefined
   const thisConversation: GivenText | null =
@@ -445,7 +436,6 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
           headingIs: keptHeading === undefined ? 'composed-now' : 'as-launched',
         }
 
-  // ── tools ──
   const list: GivenTool[] = handed.toolset.tools.map((tool) => {
     const parameters = parametersOf(tool)
     return {
@@ -465,7 +455,6 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
   // The paragraph its launch kept, else this build's.
   const instructionsKept = recorded ? record.tools.instructions : undefined
   const instructionsText = instructionsKept ?? handed.toolset.instructions ?? ''
-  // The instructions kept with the provider’s declaration, when the ledger has them whole.
   const namespaceText = givenPolicy.namespaceText(handed.declaredWith, list.length)
   const tools = {
     server: handed.toolset.server,
@@ -501,13 +490,11 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
     size: sizesAdded(list.map((one) => one.size)),
   }
 
-  // ── external servers: names only ──
   const externalServers: GivenExternalServer[] = nativeToolNames.external.map((server) => ({
     ...server,
     deferral: givenPolicy.externalDeferral(handed.published),
   }))
 
-  // ── memory, read now ──
   const stores: GivenMemoryStore[] = handed.memory.stores.map((store) => ({
     provider: store.provider,
     state: store.state,
@@ -537,12 +524,10 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
         .map((tool) => tool.name)
     : undefined
 
-  // ── sizes: what reaches the model ──
   const reaching = files.filter((one) => one.refused === null)
   const brobot = sizesAdded([
     ...reaching.filter((one) => one.origin === 'brobot').map((one) => one.size),
     ...(thisConversation === null ? [] : [thisConversation.size]),
-    // Instructions carried in the first message are already included in that text.
     ...(record.placement === 'system-prompt' ? [tools.instructions.size] : []),
   ])
   const otherFiles = sizesAdded(
@@ -592,7 +577,6 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
     providerParts.snapshot === null ? undefined : SNAPSHOTS_ARE_CAPTURED_IN,
   )
 
-  // ── skills: Codex's list is its skills, each with its file; Claude loads none from disk ──
   const skills = providerKnowledge[provider].skills.asGiven(
     handed.listedCommands,
     Boolean(record.builtInSkills),
@@ -667,8 +651,7 @@ export const NO_SIZE_SINCE_A_COMPACTION = 'Size unavailable.'
 
 // ── one message as the model got it ───────────────────────────────────────────────────────
 
-/** An earlier message of the same launch, newest first: its place, what was handed over with it,
- * and whether it was the launch's first. */
+/** An earlier message of the same launch. */
 export interface AnEarlierMessage {
   readonly ordinal: number
   readonly sent: unknown
@@ -694,9 +677,8 @@ export interface WhatTheMessageReadIsHanded {
   /** The launch's messages before this one, newest first — walked only to find where a lead rode. */
   readonly earlierInThisLaunch: () => Iterable<AnEarlierMessage>
   /**
-   * **On Codex, each lead its thread was handed and still holds, up to and including this
-   * message**, oldest first (`codex-lead.ts`): a reopen sends only what the thread does not hold, so
-   * the lead the model has may have ridden an earlier launch. `null` or absent: the record cannot say.
+   * Each lead the thread holds up to this message, oldest first; the one the model has may
+   * have ridden an earlier launch. Null when the record cannot say.
    */
   readonly leadsInThisThread?: readonly ALeadCarried[] | null
   /** The provider's own record of the turn, as `turnAsSent` read it. */
@@ -716,7 +698,6 @@ function whyItWasNotSent(reason: string): string {
   return 'It did not reach the model: this app’s reader did not send it.'
 }
 
-/** A file's title, in plain words. */
 function titleOfFile(kind: GivenFileKind, path: string, brobots: boolean): string {
   if (kind === 'profile-instructions') return 'BroCrew’s instructions for this agent'
   if (kind === 'workspace-instructions' || brobots) return 'BroCrew’s workspace file'
@@ -741,18 +722,9 @@ function whoseWords(event: UserTurnEvent): GivenOrigin {
 }
 
 /**
- * One message as the model got it ({@link WhatTheModelGot}), from BroBot's own
- * records: the launch's (`launched.given`) for what sat in the system prompt or the first message,
- * and the message's (`user_turn.sent`) for what was handed over with it.
- *
- * **Where each part sat.** On Claude, BroBot's instructions, the files it sent and this
- * conversation's text are in the system prompt of every request. On Codex, Codex reads its files
- * into the first message, and this conversation's lead rides in front of a message — the first of
- * each launch that carries words, and again after a compaction or a turn Codex never began. It is
- * split off the front of the message it rode, named where it last rode before it otherwise, and
- * said not to have reached the model yet when no message so far carried it.
- *
- * Nothing is read from disk here.
+ * One message as the model got it, from BroBot's records: the launch's for the system prompt
+ * or first message, and the message's for what was handed over with it. Nothing is read from
+ * disk.
  */
 export function oneMessageAsTheModelGotIt(handed: WhatTheMessageReadIsHanded): WhatTheModelGot {
   const { provider, message, launch } = handed
@@ -847,7 +819,6 @@ export function oneMessageAsTheModelGotIt(handed: WhatTheMessageReadIsHanded): W
     }
   }
 
-  // ── this conversation's own text ──
   const words = theMessagesOf(message.event).map((one) => one.text)
   const stored: unknown = message.event.sent
   const sent = typeof stored === 'string' ? stored : null
@@ -856,8 +827,8 @@ export function oneMessageAsTheModelGotIt(handed: WhatTheMessageReadIsHanded): W
   /** Whether a text handed over carried this conversation's lead in front. */
   const carries = (text: unknown): boolean =>
     block !== null && typeof text === 'string' && text.startsWith(`${block}\n\n`)
-  // On Codex, the lead in front of this message: as the thread's record says, else when
-  // the text handed over starts with this launch's whole block.
+  // Outside the system prompt, the lead in front of this message: as the thread's record says,
+  // else when the text starts with this launch's whole block.
   const leadsHeld = handed.leadsInThisThread ?? null
   const carriedHere = leadsHeld?.find((one) => one.ordinal === message.ordinal)
   const lead = inSystem ? null : (carriedHere?.text ?? (carries(sent) ? block : null))
@@ -942,7 +913,6 @@ export function oneMessageAsTheModelGotIt(handed: WhatTheMessageReadIsHanded): W
     }
   }
 
-  // ── the message ──
   const event = message.event
   const noModelMessage =
     words.length === 1

@@ -36,7 +36,6 @@ import type {
 } from './work-records'
 
 interface WorkReadSources {
-  /** New calls resolve current Root members when forwarded; existing callbacks stay unchanged. */
   readonly currentStore: () => Pick<
     SessionStore,
     | 'turnBlockPiecesOwnedBy'
@@ -105,29 +104,12 @@ export class WorkReads {
   constructor(private readonly sources: WorkReadSources) {}
 
   /**
-   * 🔴 **D-016 · one conversation's board — the pieces it HOLDS and the pieces it GAVE** (393 as
-   * tasks; `list_tasks` with no argument).
-   *
-   * ⛔ **Both halves are the same derivation asked in two directions, and neither is a permission.**
-   * A conversation is told about its own work; there is no argument for whose work to look at, so
-   * there is nothing to refuse. ⚑ That is why this method takes a session id and no {@link Caller}:
-   * the id is minted by the toolset from the session it was built for and cannot be handed another
-   * (`agentsVisibleTo`'s `me`, one door over).
-   *
-   *  - **`root`** is the work a person gave this conversation, when it owns one. ⛔ **Never a folded
-   *    piece** (R1): its title and status line are its own two lines, and its state is the
-   *    conversation's.
-   *  - **`hold`** is every piece it was given — how an owner that has come back to open work reads
-   *    what it holds, since a resumed conversation composes no brief that would name it.
-   *  - **`gave`** is `393` §5's *"a derived state a parent can see"*, and the only reader that
-   *    survives its subject: a giver asking after an owner nothing is running reads it here.
-   *    ⚑ **D-017 · R10 — with what the conversations it took the place of gave**
-   *    ({@link theOnesItTookThePlaceOf}): their work is this conversation's to read, as to take back.
+   * One conversation's board: its root, the pieces it holds, and the pieces given by it and by
+   * those it stands for. Takes a session id, not a Caller: a board shows only its own work.
    */
   pieceBoard(sessionId: string): PieceBoard {
-    // ⚑ **603/609 · both halves through ONE memo**, so a giver whose owner also gave work out reads
-    // that owner's ledgers once — {@link oneWaitReadPerAnswer}.
-    // 🔴 **671 · and ONE set of unread rows under the memo and both halves** — see `RowsUnread`.
+    // Both halves share one wait memo and one unread tally, so a shared owner's ledgers are read
+    // once.
     const unread = rowsUnreadOnce()
     const waiting = this.sources.oneWaitReadPerAnswer(unread)
     const { root, hold, gave } = boardPieces(
@@ -138,7 +120,7 @@ export class WorkReads {
       (pieces) => composeWhatEachPieceIsWaitingOn(pieces, waiting),
     )
     const queued = gave.map((row) => this.sources.withItsPlaceInTheQueue(row))
-    // ⛔ **Read AFTER both halves have composed**, because the wait reads are where most of it is met.
+    // rowsUnread is read after both halves, since the wait reads add to it.
     return {
       root: root === null ? null : this.rootOnTheBoard(root),
       hold,
@@ -148,7 +130,6 @@ export class WorkReads {
     }
   }
 
-  /** ⚑ **D-016 · a root as a board or a record names it** — its row, and its own two lines. */
   private rootOnTheBoard(root: WorkRow): RootOnTheBoard {
     const lines = this.sources.store.rootLines(root.piece)
     return {
@@ -162,15 +143,8 @@ export class WorkReads {
   }
 
   /**
-   * 🔴 **D-016 · one piece's RECORD** — `list_tasks` naming a piece (design notes §2, plan §3.9).
-   *
-   * A named piece is readable regardless of who holds or gave it. A missing label remains
-   * `no-piece-by-that-name`.
-   *
-   * ⚑ **A root is its title, its status line, its children and its resources** (R1; D-023 · R1): no
-   * state, no questions and no exchange of its own. ⚑ **Any other piece is its board entry, plus
-   * its brief, the last exchange with the conversation holding it in full (D-012), the open
-   * questions that conversation asked about it, its children and its resources.**
+   * Readable by name whoever holds or gave it. A root's record has no state,
+   * questions or exchange of its own.
    */
   pieceRecord(_sessionId: string, spelled: string, selection?: TaskRecordSelection): PieceRecord {
     const row = this.sources.pieceNamed(spelled)
@@ -233,8 +207,8 @@ export class WorkReads {
       this.sources.store.piecesOwnedBy(row.owner, unread),
       waiting,
     ).find((one) => one.piece === row.piece)
-    // ⚠️ **A row the owner's ledger does not fold** — a torn `work_given`, counted in `unread` —
-    // is a piece this read cannot speak for, and it says so as the name that names nothing.
+    // A row its owner's ledger does not fold (a torn work_given, counted in unread) reads as no
+    // piece by that name.
     if (folded === undefined) return { is: 'no-piece-by-that-name' }
     const byWork = openQuestionsByWork(
       this.sources.store.routedRequestsOf(row.owner, unread),
@@ -286,64 +260,17 @@ export class WorkReads {
   }
 
   /**
-   * 🔴 **Who called whom — one conversation's own edges, for the WINDOW** (543, `540` §7 slice 1).
-   *
-   * ## ⛔ Why this is one method and not four reads a renderer composes
-   *
-   * ⚠️ **`540` MI-19 ruled the CONDITION rather than the answer:** *"One timestamp is honest only
-   * if the host performs one atomic/defined aggregate read and records the common completion point.
-   * With today's separate `conversationsInProject` and `tasksAssignedBy` walks, one timestamp would
-   * overclaim."* ⛔ Four IPC round trips are four clocks, and one number over them is `HO-050` §3's
-   * animal — a figure that is not measuring what it claims.
-   *
-   * ⚑ **This is that aggregate.** `better-sqlite3` executes on the calling thread, every statement
-   * below is synchronous, and there is no `await` anywhere between the first of them and the stamp
-   * — so nothing can be written between two of these lists and land in one of them.
-   * ⛔ **{@link WhoCalledWhom.readAt} is taken LAST**, after every walk has returned, which is what
-   * makes it a completion point rather than a start time.
-   *
-   * ## ⚠️ What this adds to the store's answer — TWO facts per node, both the host's (`711` added the second)
-   *
-   * ⛔ **{@link RunningState}, from the slot map** — {@link runningStateOf}, the private method
-   * every such read asks, rather than a second derivation. ⚑ **Left UNFOLDED**: `hereIsOf(running, held)`
-   * needs the window's own `held` to reach `open-in-another-window`, and *whether a surface is THIS
-   * one is a question the host cannot answer about a list command* (`RUNNING_STATES`' own
-   * docblock). ⛔ Folding here would collapse the fourth navigation state `540` MI-20 requires this
-   * read to leave reachable, and `504` is the precedent: a row that carried neither field offered
-   * no press rather than guessing.
-   *
-   * ⚑ **W4.203 · and what each named conversation last reported** ({@link lastReportedOf}): its
-   * model and effort, and its newest context reading — for one that is not running as much as for
-   * one that is.
-   *
-   * 🔴 **And no `LivenessState`, which is a refusal rather than an omission.** `509`'s rule is
-   * that the word may only go on a reader whose re-read cadence is shorter than the silence window,
-   * and `540` says the same thing about this panel in particular: *"`live|silent` is especially
-   * unsafe on a 30-second-only relationship card"*. ⛔ Nothing bounds this read's cadence, so the
-   * field is absent.
-   *
-   * ## ⚑ The entitlement, written down rather than implied
-   *
-   * ⛔ **`reads`, the word `workGivenBy` argued for and not the `…ForAPerson` readers' `no
-   * session`.** This NAMES a conversation, so `203`'s owner check has something to be about and the
-   * classification is a real choice — and it is `reads` for the session library's stated reason:
-   * *"the library shows conversations this window does not own and lets you read them — that is the
-   * feature"*, over a population that is the same person's either way. ⚠️ **It offers no act**, so
-   * there is nothing here for `203` to take away.
-   *
-   * ⛔ **And it is on the window wire and on no toolset**, which is what keeps an AGENT off it. ⚑ A
-   * supervisor reading further DOWN than its own children is a product question with the PO and
-   * this read neither widens nor narrows it: it makes EDGES visible and says nothing about what may
-   * be read across them.
+   * Every list here is read synchronously with no await before readAt, so one timestamp covers
+   * the whole answer. Running state is left unfolded: only the window knows whether a surface is
+   * its own. Served on the window IPC, not to agents.
    */
   whoCalledWhom(sessionId: string): WhoCalledWhom {
-    // ⛔ **The parent is the DURABLE fact and never the slot's** — {@link SessionStore.parentOf}.
+    // From the store, not the live slot.
     const parentOf = this.sources.store.parentOf(sessionId)
     const parent = parentOf === null ? null : this.sources.spawnEdge(parentOf)
     const children = this.sources.store.spawnedBy(sessionId)
     const workGivenOut = this.sources.store.workThisOneGaveOut(sessionId)
     const workTakenIn = this.sources.store.workThisOneWasGiven(sessionId)
-    // ⚑ **W4.203 · every conversation this read names**, once each.
     const named = new Set<string>([sessionId])
     if (parentOf !== null) named.add(parentOf)
     for (const row of children.rows) named.add(row.conversation)
@@ -354,28 +281,24 @@ export class WorkReads {
     return {
       conversation: sessionId,
       parent,
-      // ⛔ **Every field spelled out** — `a-spread-writes-past-a-declared-type`: a spread into an
-      // object literal is checked for what it brings and not for what the literal owes, and the
-      // three counts are the half of this answer a caller cannot recompute.
+      // Listed field by field rather than spreading `children`, so the type checks each field this
+      // answer owes.
       children: {
         walk: children.walk,
         ledgers: children.ledgers,
         rowsUnread: children.rowsUnread,
         ...ledgersSkippedOf(children.ledgersSkipped),
-        // ⚑ **The two facts the database cannot hold**, which is the reason this read is on the host
-        // rather than being handed straight out of the store.
+        // Running state comes from the host's slots, which the database does not hold.
         rows: children.rows.map((row) => ({
           ...row,
           running: this.sources.runningStateOf(row.conversation),
         })),
       },
-      // 🔴 **Carried, never recomputed**: the party that WALKED is the only one that can say what it
-      // walked, and deriving `ledgers` from `rows.length` here would answer *what was found* to a
-      // question that asked *what was read*.
+      // The walk's own counts are passed through: they say what was read, not what was found.
       workGivenOut: this.sources.markedForAPerson(workGivenOut),
       workTakenIn: this.sources.markedForAPerson(workTakenIn),
       lastReported: this.sources.lastReportedOf(named),
-      // ⛔ **LAST.** See {@link WhoCalledWhom.readAt}.
+      // Stamped last, after every read.
       readAt: Date.now(),
     }
   }
@@ -446,7 +369,7 @@ export class WorkReads {
           if (candidates === null) throw new Error('turn has no ledger')
           const page = candidates.slice(0, TURN_HELPER_PIECES)
           for (const candidate of page) {
-            // Card 591: an ended piece opens no owner's ledger and costs none of the budget.
+            // An ended piece opens no owner's ledger and costs none of the budget.
             if (candidate.ended === true) continue
             let row: PieceRow | undefined
             try {
@@ -705,7 +628,6 @@ export class WorkReads {
     }
   }
 
-  /** Memoize waits per answer; defaults have already been evaluated at the Root door. */
   oneWaitReadPerAnswer(
     unread: RowsUnread | undefined,
     ledger: (id: string) => StateLedger,
@@ -717,7 +639,6 @@ export class WorkReads {
       const { routings, raised } = ledger(id)
       const outstanding: WhatAConversationIsWaitingOn = {
         answers: new Set(openQuestionsByWork(routings, raised).keys()),
-        // Use the canonical person-wait classification.
         aPerson: aPersonOwesAnAnswerIn(routings),
         // Open child pieces belong to the work each conversation gave, not its owned work.
         childrenOpen: new Set(workOut(id).map((one) => one.parent)),
@@ -727,7 +648,7 @@ export class WorkReads {
     return (id: string): WhatAConversationIsWaitingOn => {
       const mine = held.get(id)
       if (mine !== undefined) return mine
-      // Counted reads skip an unavailable ledger using the existing unknown-wait result.
+      // With a tally, a read that throws is skipped and reads as NOTHING_IT_WAITS_ON.
       const outstanding = readOrSkip(id, unread?.in(id), NOTHING_IT_WAITS_ON, () => read(id))
       held.set(id, outstanding)
       return outstanding

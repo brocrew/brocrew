@@ -8,81 +8,14 @@ import {
 import type { TurnOrigin } from './turn-origin'
 
 /**
- * 🔴 **708 · `R42` — a person's command goes to the provider exactly as typed.**
- *
- * ## ⛔ The ruling, pasted whole (`708` §1)
- *
- * > **R42 · A person's command goes to the provider exactly as typed.** A message a PERSON sends
- * > whose first word is `/<name>`, where `<name>` is a command the provider has published for this
- * > conversation (the same list the palette offers), goes to the provider **as the person typed
- * > it**: no sender line, no direction line, no task line, nothing prepended or appended. A command
- * > is consumed by the CLI; a model never reads it, so a frame around it is not an attribution, it
- * > is what stops the command from running. `607`'s frame stays on every other message.
- * > ⛔ **A person's only.** An agent's message that begins with `/clear` or `/compact` stays framed:
- * > an agent never clears or compacts another conversation by sending it a message.
- * > ⚑ **Where the provider has not published its list yet**, ask for it (bounded). If the list
- * > still cannot be had, a message shaped like a command goes out as typed. One message without its
- * > sender line costs less than a command that does nothing while a model says it did.
- * > ⚑ **A command with attachments** is refused at the door, with a sentence the person reads saying
- * > a command takes no attachments. It is never sent with its attachment block, and never sent
- * > without telling them.
- *
- * ## 🔴 The defect it closes, measured (`704` §4)
- *
- * ⛔ **Since `607` the host framed every message a person typed**, so the Claude CLI received
- * *"Sent by a person, typed into this app. … /compact"* — and a slash command is a command only at
- * the START of the input. Nothing was compacted, and on `/clear` the model answered *"Conversation
- * context cleared."* while nothing was cleared. Steps 62 and 70 of `smoke:ui` blamed the provider
- * for it for three days.
- *
- * ## ⚑ "First word" is the CLI's
- *
- * ⚠️ **Not a guess at what a command looks like.** The CLI takes a prompt as a command when it
- * starts with `/` once trimmed; the name is what follows the slash up to the first whitespace, and
- * it is looked up by name, by user-facing name, or by alias. ⚑ **One more
- * branch of the same parser** (708's review): an MCP prompt is published as `server:prompt (MCP)`
- * and typed `/server:prompt (MCP) …`, and the CLI joins that ` (MCP)` back onto the name — see
- * {@link theCommandItNames}. And an unknown name with arguments is retried as `name:first-argument`
- * — how a plugin's sub-command is typed (`/myplugin review` runs `myplugin:review`) — which
- * {@link aPersonsCommand} mirrors. Its own shape test for a name is {@link LOOKS_LIKE_A_COMMAND}.
- * ⚠️ **Two forms the CLI resolves and the published list does not carry, stated rather than
- * guessed at**: an MCP prompt's internal name (`/mcp__server__prompt`) and, until CLI 2.1.281, a
- * resource template (`/server:scheme://…` — 2.1.287 no longer resolves that form). With the list
- * known they keep the frame, and so do not run.
- * ⛔ **So a path such as `/Users/me/notes` is not one** — its "name" contains a `/` — and it keeps
- * the frame even when no list can be had.
- *
- * ## 🔴 What "a model never reads it" is true of — and what it is not (708's review)
- *
- * ⚠️ **The ruling's reason is true of a BUILT-IN command** — `/clear`, `/compact` — which the CLI
- * consumes. ⛔ **It is not true of a PROMPT command**: a skill or a custom command such as
- * `/code-review` is expanded by the CLI into a turn a model DOES read, the person's arguments
- * included, and `/compact <instructions>` hands its instructions to the summarising model. ⚑ Both go
- * without the sender line now, which `R42` accepts as its price — reported to the PM by `708` as a
- * finding about `HO-088` §4, and ⚑ **settled by `R58` (713)**: *"R42's price is accepted… the
- * `person` stamp rides in its own field… ⛔ An agent's message is still always framed."*
- *
- * ## ⚠️ What this module is NOT
- *
- * ⛔ **Not a rail.** It decides which string a person's own words travel as; it grants nothing and
- * refuses nothing an agent could reach. ⚑ **The half that matters for safety is the `who` test**,
- * and it is {@link TurnOrigin}'s positive `a-person` arm — an agent's `/clear` is framed however
- * the words are spelled, because the words never move `from` (`662`'s rule, one layer up).
+ * A person's message whose first word is a slash command the provider publishes goes to
+ * the provider unframed: a frame in front of a command stops the CLI running it. Agents'
+ * messages keep their frame. A path like `/Users/me/notes` is not a command.
  */
 
 /**
- * 🔴 **The whole of `R42`'s decision: the command a person's message IS, or `null`.**
- *
- * - ⛔ **Not a person → `null`.** An agent's turn and the app's own sentences keep what they had.
- * - ⚑ **A list is known → the name must be on it**, by name or alias, and the list must be a `/`
- *   list: Codex publishes `$` skills (`279`), so a `/` word is never one of them. ⚠️ **Unless the
- *   list was cut short** (`dropped`): a missing name may be one of the rows it could not carry, so it
- *   is asked the shape question instead.
- * - ⚠️ **No list could be had → the provider's own prefix must be `/` and the name must be shaped
- *   like a command** — {@link LOOKS_LIKE_A_COMMAND}.
- *
- * ⚑ **`word` is the command as typed** (`/compact`), and **`listed` says whether the provider's list
- * named it** — the refusal sentence claims only what was known.
+ * `listed` says whether the provider's list named the command; a list cut short
+ * (`dropped`) falls back to the shape test.
  */
 export function aPersonsCommand(
   text: string,
@@ -105,13 +38,7 @@ export function aPersonsCommand(
   return (heard.dropped ?? 0) > 0 && shaped ? { word, listed: false } : null
 }
 
-/**
- * ⛔ **Whether a person's message could be a command at all — asked BEFORE the list is.**
- *
- * ⚑ **The cheap half, so the provider is asked only when the answer can matter**: a message that is
- * not a person's, or does not start with a slash, or goes to a provider whose commands are not `/`
- * commands, cannot be one whatever the list says.
- */
+/** Cheap pre-check, so the provider's command list is fetched only when it can matter. */
 export function mightBeAPersonsCommand(
   text: string,
   from: TurnOrigin | null,
@@ -125,19 +52,11 @@ export function mightBeAPersonsCommand(
   )
 }
 
-/** The existing command refusal tells the person how to remove its attachments. */
 export function aCommandTakesNoAttachments(): string {
   return 'Commands take no attachments. Remove them.'
 }
 
-/**
- * ⛔ **The refusal, as a CLASS** — so the flush can tell it from a refusal that clears on its own.
- *
- * ⚠️ **A queued message the gate refuses is left queued and tried again at the next idle**, which is
- * right for *"not signed in yet"* and wrong for this: the same words and the same files meet the
- * same refusal at every boundary. ⚑ So {@link RuntimeHost.runFlush} ends it with this sentence,
- * as it ends a message whose file has gone.
- */
+/** A class so runFlush can end a held command that carries files, not requeue it. */
 export class ACommandTakesNoAttachments extends Error {
   constructor(
     readonly word: string,
@@ -148,37 +67,11 @@ export class ACommandTakesNoAttachments extends Error {
   }
 }
 
-/** ⚑ **713 · the word `R59` is about** — `/compact`, without its slash. */
 const THE_COMPACTION = 'compact'
 
 /**
- * 🔴 **713 · `R59` — a person's typed `/compact`, on a conversation that compacts on request.**
- *
- * ## ⛔ The ruling, pasted whole (`713` §1)
- *
- * > **R59 (`708` H-2) · A person's typed `/compact` on Codex runs Codex's compaction.** It goes to
- * > `thread/compact/start`, never to the model as words. Typing it is the person's confirmation. The
- * > transcript shows the compaction the way it shows Claude's. `/compact <instructions>` on Codex:
- * > measure whether `thread/compact/start` takes instructions. If it does not, refuse at the door
- * > with a sentence saying Codex compacts without instructions, and never drop them silently.
- *
- * ## ⚑ What was measured (`probe:codex-command-as-typed`, bundled Codex 0.146.0)
- *
- * - ⛔ **A `/compact` MESSAGE compacts nothing**, framed or bare: the model answers the words
- *   (`708`). Codex's app-server has no slash commands (`279`).
- * - ⚑ **`thread/compact/start` runs one** — as a turn of its own, whose `contextCompaction` item is
- *   the compaction row Claude's `compact_boundary` also becomes.
- * - ⛔ **It takes no instructions.** Its params type is `{ threadId }`, and an `instructions` field
- *   was ACCEPTED and dropped: no request the model was sent carried the marker. ⚑ So they are
- *   refused here, in words, rather than lost there in silence — {@link aCompactionTakesNoInstructions}.
- *
- * ## ⚠️ "On Codex" is asked of the ADAPTER, never of the provider's name
- *
- * ⛔ **This function says only that a person's words ARE a `/compact`** — and what followed it, as
- * `instructions`, or `null` for anything else. The host asks whether the
- * conversation's handle has `SessionHandle.compact` — Codex's does; Claude's does not, because the
- * CLI compacts on its own `/compact`, which `R42` sends exactly as typed, instructions and all
- * (`R58`). ⚑ An agent's `/compact` is framed words on both: `from` never moves for the spelling.
+ * A person's typed `/compact`, with any words after it as `instructions`; the host sends
+ * it to the handle's own compaction, not to the model as words.
  */
 export function aPersonsCompaction(
   text: string,

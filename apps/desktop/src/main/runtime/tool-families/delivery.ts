@@ -20,7 +20,6 @@ import { clockTimeFrom } from '../../../shared/clock'
 import { didIt } from '../../../shared/who-did-it'
 import { conversationLine } from '../../../shared/conversation-address'
 
-/** Where the last ask to stop landed, as the sentence that says it names the three. */
 export const WHEN_THE_ASK_LANDED: Readonly<
   Record<Exclude<WhereAnAskLanded, 'the-turn-that-ended-last'>, WhenItWasAskedToStop>
 > = {
@@ -29,16 +28,6 @@ export const WHEN_THE_ASK_LANDED: Readonly<
   'a-turn-that-is-running-now': 'the-turn-running-now',
 }
 
-/**
- * **F059 · `update_work` on a piece that has ended, said with how, when and by whom** — the facts
- * `reply_to_parent`'s refusal has said since D-025 (`endedPieceSentence`), off the row that ended it.
- *
- * **The act first, inside the cut, and the act THIS caller has**: its owner, which may not name a
- * piece a conversation gave it, stops work on it, `reply_to_parent`'s act; a giver told its piece
- * was answered reads the answer rather than wondering why its call did nothing; and whoever may
- * still name it is told that is all it may do. **Each fact only where the detail carries it**, and
- * the caller's own act said as its own: never its own name.
- */
 export function anEndedPieceSaid(detail: EndedPieceDetail, readAt: number): string {
   const when = detail.at === undefined ? '' : ` at ${clockTimeFrom(detail.at, readAt)}`
   const actor = detail.nextSteps?.actor
@@ -93,14 +82,7 @@ export function aTaskChoiceSaid(names: readonly string[], count: number): string
   return `Name the task in piece. You hold ${String(count)}: ${names.join(', ')}${more}. Nothing was changed.`
 }
 
-/**
- * **The facts a take-back refusal states, per rail** (429).
- *
- * **A switch over a discriminated union rather than one bag built at the door**, so the arm that
- * has no label cannot be given one and the arm that has no resources cannot grow a key for them.
- * **Absent, never null**, for `WorkGivenEvent.messageId`'s reason: a model reads *there was none*
- * as the absence it is, and a sentinel would be a second spelling of it.
- */
+/** Keys with no value are left out, not null. */
 export function takeBackDetail(
   piece: string,
   refused: TakeBackRefused,
@@ -130,10 +112,6 @@ export function takeBackDetail(
   }
 }
 
-/**
- * **591 · the questions a take-back or a close ended, said only when it happened** — a clause
- * reading *and it ended 0 questions* on every ordinary one is a sentence about nothing.
- */
 export function theQuestionsItEnded(endedQuestions: number): string {
   return endedQuestions === 0
     ? ''
@@ -144,32 +122,14 @@ export function theQuestionsItEnded(endedQuestions: number): string {
       } ended with it, so answering ${endedQuestions === 1 ? 'it' : 'them'} now is refused`
 }
 
-/**
- * **D-027 · how a held message goes out, in the verbs' words** — with whatever else is held for
- * that conversation, oldest first. **Except a person's command, which goes alone**
- * (`RuntimeHost.theTurnItTakes`, `R42`): a sentence that promised *one turn with everything held*
- * would be false whenever one is held — and so would *until its turn ends*, one turn early. So
- * the sentences that use this say *until it is free*.
- */
+/** A person's command goes alone (RuntimeHost.theTurnItTakes), so say "until it is free". */
 const WITH_WHATEVER_ELSE_IS_HELD =
   'with whatever else is held for it, oldest first (a person\u2019s command goes on its own)'
 
-/**
- * **D-022 · R3 — what reached the holder of a piece**, in the words `withdraw_task` and
- * `update_work` share: *told* only for `sent`; `held` says it waits until the holder is free, then
- * goes {@link WITH_WHATEVER_ELSE_IS_HELD} — and, for a take-back or a close, that `interrupt_agent`
- * asks the turn the holder is running now to stop. A new brief's own two: it rides the piece's
- * give that still waits, or the piece had ended when it reached the holder. See
- * `TakeBackOutcome.delivery` and `UpdateWorkOutcome.delivery`.
- */
 export function whatReachedItsHolder(
   owner: string,
   label: string,
   told: Told<NewBriefDelivery>,
-  /**
-   * `a-stop-asked`: a take-back whose holder's turn is not the caller's to stop — asked already,
-   * or a service's — so no stop is offered.
-   */
   what: 'a-stop' | 'a-stop-asked' | 'a-new-brief' | 'its-inputs',
   /**
    * Why what is held waits for more than the holder's turn, when it does — said IN PLACE of
@@ -200,14 +160,7 @@ export function whatReachedItsHolder(
   }
 }
 
-/**
- * Where a reply went, using the actual recipient from its receipt when available.
- * `sent` and `held` use `give_work`'s words;
- * `kept` in the words D-030 ruled; `not-delivered` says why, where the answer stays
- * ({@link PieceRow.answerReachedNobody}) and what to do, since nothing tells the giver to look.
- * **D-017 · R10 — and a giver that could never be reopened is said**, in `give_work`'s words, for
- * every answer whose words went to the one in its place.
- */
+/** Names the receipt's recipient when there is one. A not-delivered answer says where it stays. */
 export function whereTheReplyWent(
   replied: Extract<ReplyOutcome, { readonly giver: string }>,
 ): string {
@@ -222,24 +175,16 @@ export function whereTheReplyWent(
     case 'sent':
       return `it went to ${giver} straight away.${inItsPlace}`
     case 'held':
-      // Held for the giver's reopen on the current sign-in, it says why in place of *until it is
-      // free*.
       return replied.why === undefined
         ? `it is held until ${giver} is free, then goes out ${WITH_WHATEVER_ELSE_IS_HELD}.${inItsPlace}`
         : `it is held for ${giver}. ${replied.why}${inItsPlace}`
     case 'kept':
-      // **W4.172 · F095** — what is kept for a start waits there for a usage limit, as any word
-      // this app or an agent holds for it does.
       return `kept on ${label}; ${giver} gets it when it next starts, or later if its provider’s usage limit holds then.${inItsPlace}`
     case 'not-delivered':
       return `${giver} could not be told: ${replied.why} Your answer stays on ${label}, where ${giver} can read it with list_tasks, but nothing will tell it to look: tell the person here.`
   }
 }
 
-/**
- * **D-022 · R3 — a new brief's own two words, as the payload's `delivery`**: a brief riding a
- * held give is held; one not sent was not delivered.
- */
 export const AS_A_DELIVERY: Readonly<Record<NewBriefDelivery, TellDelivery>> = {
   sent: 'sent',
   held: 'held',
@@ -248,10 +193,7 @@ export const AS_A_DELIVERY: Readonly<Record<NewBriefDelivery, TellDelivery>> = {
   'after-it-ended': 'not-delivered',
 }
 
-/**
- * **F084 · what a stop that makes way for words ends, on the receiver's provider** — said when its
- * turn had not ended within the wait, so what it did end is not known yet.
- */
+/** Said as a rule, for when what the stop ended is not known. */
 export function theRuleOfAStopForWords(provider: Provider | undefined, called: string): string {
   if (provider === undefined) {
     return (
@@ -265,10 +207,6 @@ export function theRuleOfAStopForWords(provider: Provider | undefined, called: s
   return `${words.beforeName}${called}${words.afterName}`
 }
 
-/**
- * What a receipt says about the stop an interrupting message asked for, and the fields that say it.
- * **F084** — once the stopped turn has ended, what its stop ended and what still runs, named.
- */
 export function whatBecameOfTheStop(
   now: {
     readonly stop: TheStopAMessageGot
@@ -277,29 +215,19 @@ export function whatBecameOfTheStop(
     readonly stillRunning?: readonly string[]
     readonly provider?: Provider
   },
-  /**
-   * **The receiver as a LATER sentence names it — its name alone**
-   * ({@link AgentToolHost.whatToCallTheConversation}). These words always follow the receipt's first
-   * sentence, which named it in full, by the piece it owns: said in full again, the one name ran
-   * five times through one paragraph.
-   */
+  /** Its name alone: the receipt's first sentence already named it in full. */
   called: string,
   /** Omit the effect on the words when their delivery is unknown. */
   what: 'this message' | 'your answer' | 'your reason' | null,
   yours: (conversation: string) => boolean,
   nameOf: (conversation: string) => string,
-  /**
-   * The receipt already says what the held words wait for ({@link heldAndWhy}), so a stop refused
-   * because a person is being asked says only why it was refused.
-   */
+  /** Set when the receipt already says what the held words wait for. */
   itsWaitIsSaid = false,
 ): { readonly structured: Readonly<Record<string, unknown>>; readonly said: string } {
   const notStopped = { asked_to_stop: false, not_stopped_because: now.stop }
   const waits = what === null ? '' : `; ${what} waits for that turn to end`
   switch (now.stop) {
     case 'asked': {
-      // **F084 · what it ended and what still runs, once its turn ended** — else the rule its
-      // provider stops by, said as a rule: what happens, not what has.
       const runs = now.stillRunning ?? []
       const left =
         now.ended === undefined
@@ -372,36 +300,21 @@ export function whatBecameOfTheStop(
   }
 }
 
-/**
- * **What a delivery that did not happen answers, in this file's vocabulary** — `message_agent`'s
- * words, and `give_work`'s for a brief that did not arrive (D-016): one classification, so the two
- * doors cannot come to say one failure two ways. **One arm reads `tool`**: a start in flight that
- * never came up leaves no conversation by the id a message NAMED, and a give named a profile.
- *
- * **The host's own refusal, classified.** The host is where the rule lives; all that happens here
- * is that a throw becomes a payload a model can read as policy.
- */
+/** One classification for message_agent and give_work, so both say a failure the same way. */
 export function whatADeliveryMet(
   error: unknown,
   agent: string,
   tool: Extract<ToolName, 'message_agent' | 'give_work'>,
 ): AgentToolAnswer {
-  // **692 · the START this delivery asked for did not happen** — **D-017 · R1**: of any
-  // conversation that was not running — answered in the WAKE's words, because it was a wake: the
-  // reopen's failure classified by {@link aWakeThatDidNotHappen}, with its true reason. Only this
-  // type: `aWakeThatDidNotHappen` asked of every throw below would re-word refusals that have nothing
-  // to do with a start.
+  // Only this type gets the wake's words.
   if (error instanceof AStartThatDidNotHappen) {
-    // **D-017 · R1 — a launch in flight that failed before anything was recorded**: the delivery
-    // waited on it, and there is no such conversation. The host's person-read refusal carries
-    // the reason on its `cause`, as the classifier reads it.
+    // not-recorded: the launch it waited on failed before the conversation was recorded.
     const { cause } = error
     const unavailable =
       unavailableOf(cause) ??
       (cause instanceof Error ? unavailableOf((cause as { cause?: unknown }).cause) : null)
     if (unavailable === 'not-recorded') {
-      // **`message_agent` named that id, and the identical retry meets `no-such-agent`**; a give
-      // named a profile, and the identical give starts a new conversation (D-016).
+      // A retried message_agent meets no-such-agent; a retried give starts a new conversation.
       return refusalAnswer(
         tool === 'give_work'
           ? refuseTool('the-start-it-waited-on-did-not-happen', { agent })
@@ -418,12 +331,7 @@ export function whatADeliveryMet(
     return refusalAnswer(aWakeRefused(unwoken, agent))
   }
   const said = error instanceof Error ? error.message : String(error)
-  // **650 · the arm of the fold below that clears with nobody acting**, by the TYPE thrown where
-  // its fact is known — never by `said`. **A reservation being CLOSED stays in the fold**: it will
-  // never come up, and telling a caller to make the same call again would be a retry this app
-  // already knows cannot work. **681 · what this answers AFTER** (PM ruling R30b): every POLICY
-  // wall a running receiver would refuse this caller by, so a retry is never refused by a grant the
-  // caller could have been told about now (`650` F1).
+  // A reservation still starting clears with nobody acting; one being closed never starts.
   if (error instanceof SessionStillStarting && !error.closing) {
     return refusalAnswer(refuseTool('that-conversation-has-not-started', { agent, said }))
   }
