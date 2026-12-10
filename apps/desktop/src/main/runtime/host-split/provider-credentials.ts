@@ -213,8 +213,6 @@ export class ProviderCredentials {
   async addConnection(input: AddProviderConnectionInput): Promise<AddedProviderConnection> {
     const added = await this.deps.door.connections.add(input)
     if ('refused' in added) return added
-    if (added.connection.authMethod === 'api-key')
-      this.theKeyChanged(input.provider, added.connection.id)
     this.host.providersMoved({ what: 'connections', provider: input.provider })
     return added
   }
