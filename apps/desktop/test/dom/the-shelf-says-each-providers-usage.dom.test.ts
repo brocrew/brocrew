@@ -270,6 +270,7 @@ describe('the shelf says each provider’s usage', () => {
           readings.claude[1]!,
         ],
         codex: readings.codex.slice(1, 2),
+        opencode: [],
       })
       expect(lines(m, 'claude')).toHaveLength(state === 'absent' ? 1 : 2)
       expect(lines(m, 'claude').at(-1)).toContain('61%')
