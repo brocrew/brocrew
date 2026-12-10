@@ -21,12 +21,13 @@ type ListedModels = {
 /** The shared no-cost request and its neutral HTTP refusals; providers own any further check. */
 export async function checkKeyModelList(
   facts: KeyCheckRequest,
-  key: string,
+  key: string | null,
   fetchFor: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<ListedModels | { readonly answer: ApiKeyCheck }> {
   const issuer = facts.issuer
   const headers: Record<string, string> = {
-    [facts.header]: `${facts.prefix}${key}`,
+    ...(key === null ? {} : { [facts.header]: `${facts.prefix}${key}` }),
     ...facts.extraHeaders,
   }
   const unreachable: ApiKeyCheck = {
@@ -35,10 +36,11 @@ export async function checkKeyModelList(
   }
   let listed: Response
   try {
+    const deadline = AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS)
     listed = await fetchFor(facts.checkUrl, {
       method: 'GET',
       headers,
-      signal: AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS),
+      signal: signal === undefined ? deadline : AbortSignal.any([signal, deadline]),
     })
   } catch {
     return { answer: unreachable }

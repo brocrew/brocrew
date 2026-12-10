@@ -22,8 +22,8 @@ export type AuthState =
       readonly state: 'usable'
       /** The signed-in email, when the provider gives one; never a credential. */
       readonly account?: string
-      /** Which credential was checked: an account sign-in or a saved API key. */
-      readonly login: 'account' | 'api-key'
+      /** Which credential the connection used, if any. */
+      readonly login: 'account' | 'api-key' | 'none'
       /**
        * The account's plan as a person reads it, e.g. Claude's `max`; Codex variant codes get their
        * plan's plain name.

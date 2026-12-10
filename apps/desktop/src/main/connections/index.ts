@@ -1,6 +1,7 @@
 import {
   compatibilityConnectionId,
   ProviderConnectionUnavailable,
+  providerDescriptor,
   providerSchema,
   type Provider,
   type ProviderConnection,
@@ -10,6 +11,10 @@ import type {
   ConnectionStatus,
   ConnectionView,
 } from '../../shared/connection-views'
+import type {
+  AddedProviderConnection,
+  AddProviderConnectionInput,
+} from '../../shared/provider-connection-edit'
 import { connectionKeys, type ConnectionKeys } from './keys'
 import { isSetUp, kindIdOf, kindViews, secretField, type RegisteredKind } from './kinds'
 import {
@@ -30,6 +35,7 @@ interface Connections {
   list(provider?: Provider): readonly ConnectionView[]
   /** What "Add connection" offers under a provider; each kind names its fields as data. */
   kinds(provider: Provider): readonly ConnectionKindView[]
+  add(input: AddProviderConnectionInput): Promise<AddedProviderConnection>
   /** Adds a connection that runs on an SSH host, called directly until "Remote server" is offered. */
   addServer(input: {
     readonly provider: Provider
@@ -69,6 +75,12 @@ export {
   type CodexHomeSeams,
 } from './codex/by-connection'
 export { codexConnectionInputs, type CodexConnectionDesktopSeams } from './codex/desktop'
+export {
+  opencodeAuth,
+  opencodeConnectionInputs,
+  opencodeHomeStrategy,
+  prepareOpencodeLaunch,
+} from './opencode/by-connection'
 export { keyPolicies, kindIdOf, loginReaders } from './kinds'
 export type { ConnectionKeys } from './keys'
 export type { KeyAnswer } from './key-refusals'
@@ -126,10 +138,11 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
   const removeSaved = (provider: Provider, connectionId: string) =>
     removeProviderConnection(db, apiKeys, { provider, connectionId })
 
+  const endpointChanges = new Map<string, number>()
   const revision = (
     provider: Provider,
     connectionId = compatibilityConnectionId(provider, 'api-key'),
-  ) => apiKeys.revision(provider, connectionId)
+  ) => apiKeys.revision(provider, connectionId) + (endpointChanges.get(connectionId) ?? 0)
 
   const kindOf = (record: ProviderConnection): RegisteredKind => {
     const id = kindIdOf(record)
@@ -161,6 +174,7 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
     name: record.name,
     ...(record.description === undefined ? {} : { description: record.description }),
     status: statusNow(record),
+    ...(record.baseUrl === undefined ? {} : { fields: { baseUrl: record.baseUrl } }),
     ...(record.sshHost == null ? {} : { host: record.sshHost }),
   })
   const statusNow = (record: ProviderConnection): ConnectionStatus => {
@@ -200,22 +214,49 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
         .map(view)
     },
     kinds: (provider): readonly ConnectionKindView[] => kindViews(inputs.kinds, provider),
+    async add(input) {
+      if ('key' in input) {
+        return providerDescriptor(input.provider).connections.authMethods.includes('sign-in')
+          ? keys.add(input)
+          : { refused: 'Choose a connection kind.' }
+      }
+      const { provider, name, kindId, fields } = input
+      const registered = inputs.kinds.find(
+        ({ kind, offered }) => kind.provider === provider && kind.id === kindId && offered !== false,
+      )
+      const modelUrl = registered?.kind.modelUrl
+      if (!registered || !modelUrl) throw new ProviderConnectionUnavailable()
+      const baseUrl = modelUrl(fields.baseUrl ?? '')
+      if (secretField(registered.kind) !== undefined)
+        return keys.add({ provider, name, key: typedKey(registered, fields) ?? '', baseUrl })
+      return { connection: addProviderConnection(db, { provider, name, baseUrl, noKey: true }) }
+    },
     addServer: (input) => view(addServerConnection(db, input)),
     async update(id, change) {
       let record = found(id, change.provider)
       const registered = kindOf(record)
+      const baseUrl =
+        change.fields?.baseUrl === undefined
+          ? undefined
+          : registered.kind.modelUrl?.(change.fields.baseUrl)
+      const endpointChanged = baseUrl !== undefined && baseUrl !== record.baseUrl
       const key = change.fields && typedKey(registered, change.fields)
       // A key that is not one is said before the name is written.
       const notAKey = key ? whyNotAKey(key) : null
       if (notAKey !== null) throw new Error(notAKey)
-      if (change.name !== undefined || change.description !== undefined) {
+      if (change.name !== undefined || change.description !== undefined || endpointChanged) {
         record = updateProviderConnection(db, {
           provider: record.provider,
           connectionId: id,
           name: change.name ?? record.name,
           description:
             change.description === undefined ? (record.description ?? null) : change.description,
+          ...(baseUrl === undefined ? {} : { baseUrl }),
         })
+      }
+      if (endpointChanged) {
+        endpointChanges.set(id, (endpointChanges.get(id) ?? 0) + 1)
+        keys.refusals.forget(id)
       }
       if (key) await saveKey(record, key)
       return view(record)
