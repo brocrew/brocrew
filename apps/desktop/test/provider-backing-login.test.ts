@@ -1,3 +1,4 @@
+import { idleOpencode } from './helpers/idle-opencode'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -61,6 +62,7 @@ function modules() {
           command: () => '/fictional/codex',
         },
       },
+      opencode: idleOpencode,
     },
   ).access
 }
