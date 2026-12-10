@@ -52,9 +52,8 @@ export const OPENCODE_CAPABILITIES: ProviderCapabilities = {
     reason: 'OpenCode has no field for who wrote a message.',
     checkedAgainst: 'The ACP `session/prompt` request of OpenCode 2.4.5.',
   },
-  /** OpenCode starts a run of its own when background work ends, and ACP never says it ended. */
   backgroundWake: {
-    state: 'unwired',
-    reason: 'BroCrew can’t follow a run OpenCode starts when background work ends.',
+    state: 'available',
+    note: 'A command or sub-agent left running in the background starts OpenCode again when it ends.',
   },
 }
