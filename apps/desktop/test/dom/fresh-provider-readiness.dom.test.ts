@@ -484,7 +484,8 @@ it('keeps an explicit ready route when the default is signed out and uses its cu
   connections = connections.map((row) =>
     row.id === selected ? { ...row, name: 'Harbor key' } : row,
   )
-  for (const listener of listeners) listener({ what: 'connections', provider: 'claude' })
+  for (const listener of listeners)
+    listener({ what: 'connections', provider: 'claude', metadataOnly: true })
   await settle()
   expect(route.textContent).toContain('Harbor key')
   expect(read).toHaveBeenCalledTimes(calls)
