@@ -182,7 +182,7 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
       const record = inputs.add(input)
       const refused = await keepKey(record, key)
       if (refused === null) return { connection: record }
-      await inputs.remove(provider, record.id)
+      await inputs.remove(record.provider, record.id)
       return { refused }
     },
     check: async (provider, connectionId) => checkSavedKey(keyed(provider, connectionId)),
