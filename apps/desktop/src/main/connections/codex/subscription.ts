@@ -167,6 +167,7 @@ export function codexSubscription(
     label: 'Subscription',
     fields: [],
     async prepare(connection) {
+      await connection.prepareFolder?.()
       await putOnTheSignIn(seams, connection.folder, connection.record !== undefined)
       return codexStartOnTheFolder
     },

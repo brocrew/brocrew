@@ -7,7 +7,7 @@ import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
 import { aCodexSignInIsKept, type CodexStart } from '@brobot2/runtime/codex'
 import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import type { ProviderConnection } from '@brobot2/shared'
-import { codexApiKey, NOT_A_CODEX_SIGN_IN, readCodexKey } from './api-key'
+import { codexApiKey, NOT_A_CODEX_SIGN_IN } from './api-key'
 import type { CodexKeySeam } from './key-login'
 import {
   checkCodexSignIn,
@@ -17,6 +17,7 @@ import {
   signInScope,
 } from './subscription'
 import type { HomeAuthOperations, ProviderHomeStrategy } from '../access'
+import { connectionLaunch } from '../prepare'
 
 /** The folder a connection runs in, made ready with the program's own settings. */
 type PrepareFolder = (profileId: string) => Promise<string>
@@ -112,35 +113,18 @@ export function codexHomeStrategy(
   }
 }
 
-/** One launch on one connection: its key or its folder's sign-in, then the provider's runtime. */
-export async function prepareCodexLaunch(
+/** The existing Codex kinds, bound to the common launch path. */
+export function codexConnectionLaunch(
   paths: ProviderHomePaths,
   prepareFolder: PrepareFolder,
   seams: CodexConnectionSeams,
   runtimeFor: (prepared: PreparedConnection<CodexStart>) => AgentRuntime,
-  profileId: string,
-  connection: ProviderConnection,
-): Promise<{ readonly home: string; readonly runtime: AgentRuntime }> {
-  const on = (folder: string, start: CodexStart) => ({
-    home: folder,
-    runtime: runtimeFor({ connectionId: connection.id, revision: 0, folder, start }),
+) {
+  return connectionLaunch({
+    homeOf: (profileId) => paths.homeOf(profileId),
+    folder: prepareFolder,
+    secret: async (id) => (await seams.home.key?.current(id))?.key ?? null,
+    kinds: [codexApiKey(), codexSubscription({ ...seams.home, paths })],
+    runtimeFor,
   })
-  // The saved key is read before any folder is made, and a refused one creates nothing.
-  if (connection.authMethod === 'api-key') {
-    const reader = seams.home.key
-    const found = await readCodexKey(async () => (await reader?.current(connection.id)) ?? null)
-    const start = await codexApiKey().prepare({
-      record: connection,
-      folder: '',
-      secret: () => found?.key ?? null,
-    })
-    return on(await prepareFolder(profileId), start)
-  }
-  const folder = await prepareFolder(profileId)
-  const start = await codexSubscription({ ...seams.home, paths }).prepare({
-    record: connection,
-    folder,
-    secret: () => null,
-  })
-  return on(folder, start)
 }

@@ -7,6 +7,8 @@ interface OwnedConnection {
   /** Absent for a launch no connection was recorded for. */
   readonly record?: ProviderConnection
   readonly folder: string
+  /** Makes the folder ready when a kind needs it before preparing its sign-in. */
+  prepareFolder?(): Promise<string>
   /** This connection's own secret, and no other's. */
   secret(): string | null | Promise<string | null>
 }

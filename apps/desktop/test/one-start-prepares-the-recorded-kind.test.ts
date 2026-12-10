@@ -42,11 +42,15 @@ it('prepares only the recorded endpoint and its key, passing the connection revi
   expect(f.secret.mock.calls).toEqual([['fern'], ['moss']])
   expect(f.runtimeFor.mock.calls.map(([prepared]) => prepared)).toEqual([
     {
-      connectionId: 'fern', revision: 7, folder: '/fictional/willow/opencode',
+      connectionId: 'fern',
+      revision: 7,
+      folder: '/fictional/willow/opencode',
       start: { baseUrl: 'http://fern.example/v1', apiKey: 'fictional-fern' },
     },
     {
-      connectionId: 'moss', revision: 11, folder: '/fictional/willow/opencode',
+      connectionId: 'moss',
+      revision: 11,
+      folder: '/fictional/willow/opencode',
       start: { baseUrl: 'http://moss.example/v1', apiKey: 'fictional-moss' },
     },
   ])
@@ -64,7 +68,9 @@ it('starts a no-key endpoint without reading any saved key', async () => {
   await f.launch('willow', record('local', false))
   expect(f.secret).not.toHaveBeenCalled()
   expect(f.runtimeFor).toHaveBeenCalledWith({
-    connectionId: 'local', revision: 0, folder: '/fictional/willow/opencode',
+    connectionId: 'local',
+    revision: 0,
+    folder: '/fictional/willow/opencode',
     start: { baseUrl: 'http://local.example/v1' },
   })
 })
