@@ -3,7 +3,11 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import type { RuntimeEvent } from '../src/events'
 import { ClaudeLimitWatch, claudeResultOutcome } from '../src/claude/normalize'
-import { RateLimitWatch, codexTurnHitItsUsageLimit } from '../src/codex/normalize'
+import {
+  RateLimitWatch,
+  codexErrorIsAUsageLimit,
+  codexTurnHitItsUsageLimit,
+} from '../src/codex/normalize'
 import { SessionMachine } from '../src/internal/session-machine'
 
 /**
@@ -139,8 +143,17 @@ describe('F074 · a usage limit is recorded in the turn’s ending', () => {
       turn: { id: 't', status: 'failed', error: { message: 'x', codexErrorInfo } },
     })
 
-    it('🔴 only `usageLimitExceeded` is a usage limit, and only on a failed turn', () => {
-      expect(codexTurnHitItsUsageLimit(failed('usageLimitExceeded'))).toBe(true)
+    it.each([
+      'usageLimitExceeded',
+      'apiKeySpendLimitExceeded',
+      'projectSpendLimitExceeded',
+      'organizationSpendLimitExceeded',
+    ])('recognizes %s in a failed turn and an error notification', (codexErrorInfo) => {
+      expect(codexTurnHitItsUsageLimit(failed(codexErrorInfo))).toBe(true)
+      expect(codexErrorIsAUsageLimit({ error: { codexErrorInfo } })).toBe(true)
+    })
+
+    it('excludes transient rate limits and completed turns', () => {
       expect(codexTurnHitItsUsageLimit(failed('rateLimitExceeded'))).toBe(false)
       expect(codexTurnHitItsUsageLimit(failed(null))).toBe(false)
       expect(

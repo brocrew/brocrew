@@ -187,6 +187,8 @@ function generatedNotificationCategory(method: ChatterMethod): UnknownCategory {
     case 'project/changed':
     case 'thread/project/updated':
     case 'thread/readState/changed':
+    case 'thread/sample/textDelta':
+    case 'thread/search/partial':
     case 'thread/section/changed':
     case 'thread/prediction/updated':
       return 'lifecycle'
