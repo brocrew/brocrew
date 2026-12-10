@@ -74,6 +74,10 @@ export interface CodexTransport {
 }
 
 export interface SpawnCodexOptions {
+  /** What the errors and warnings call the child; another provider's program passes its own. */
+  name?: string
+  /** Write the `jsonrpc` member, which Codex omits and a standard JSON-RPC peer expects. */
+  jsonrpc?: boolean
   /** Required, and it replaces the inherited environment: to inherit, write `env: process.env`. */
   env: NodeJS.ProcessEnv
   cwd?: string
@@ -160,7 +164,9 @@ export class SpawnCodexTransport implements CodexTransport {
   readonly quiesced: Promise<void>
   private markQuiesced!: () => void
   private markExited!: () => void
-  private readonly opts: Required<Omit<SpawnCodexOptions, 'cwd' | 'env'>>
+  private readonly opts: Required<Omit<SpawnCodexOptions, 'cwd' | 'env' | 'name' | 'jsonrpc'>>
+  private readonly name: string
+  private readonly envelope: Record<string, unknown>
   /** Taken from our own env; parsing stderr would cut a path with spaces. */
   private readonly sqliteHome: string
 
@@ -172,6 +178,8 @@ export class SpawnCodexTransport implements CodexTransport {
       stopBudgetMs: options.stopBudgetMs ?? DEFAULTS.stopBudgetMs,
       processTable: options.processTable ?? readTable,
     }
+    this.name = options.name ?? 'codex app-server'
+    this.envelope = options.jsonrpc === true ? { jsonrpc: '2.0' } : {}
     this.sqliteHome = options.env['CODEX_SQLITE_HOME'] ?? options.env['CODEX_HOME'] ?? ''
     const groupQuiet = new Promise<void>((resolve) => {
       this.markQuiesced = resolve
@@ -312,7 +320,7 @@ export class SpawnCodexTransport implements CodexTransport {
     this.markExited() // no process ever ran
     // The errno error is the cause: callers walk the cause chain, not the message text.
     this.terminate(
-      new Error(`codex app-server failed to spawn: ${error.message}${this.stderrSuffix()}`, {
+      new Error(`${this.name} failed to spawn: ${error.message}${this.stderrSuffix()}`, {
         cause: error,
       }),
     )
@@ -334,7 +342,7 @@ export class SpawnCodexTransport implements CodexTransport {
    */
   private exitMessage(): string {
     if (!/failed to initialize sqlite state runtime/i.test(this.stderrTail)) {
-      return `codex app-server exited${this.stderrSuffix()}`
+      return `${this.name} exited${this.stderrSuffix()}`
     }
     const where = this.sqliteHome ? ` in ${this.sqliteHome}` : ''
     return (
@@ -393,7 +401,7 @@ export class SpawnCodexTransport implements CodexTransport {
     this.closedSignal.throwIfAborted()
     // No streams: the queued spawn 'error' rejects pending requests with the errno.
     if (this.streamless) return
-    this.child.stdin.write(`${JSON.stringify(object)}\n`)
+    this.child.stdin.write(`${JSON.stringify({ ...this.envelope, ...object })}\n`)
   }
 
   incoming(): AsyncIterable<CodexIncoming> {
@@ -464,7 +472,7 @@ export class SpawnCodexTransport implements CodexTransport {
           this.rememberedWindowsPidsAreGone(pid)
         ) {
           console.warn(
-            `codex app-server ${String(pid)}: releasing the transcript after persistent process-table ` +
+            `${this.name} ${String(pid)}: releasing the transcript after persistent process-table ` +
               'failures; the leader exited and all remembered PIDs are gone, but unobserved ' +
               'descendants may still be running and writing the transcript',
           )
@@ -511,7 +519,7 @@ export class SpawnCodexTransport implements CodexTransport {
     // Bounded even here, so an unreapable child cannot hang teardown; warn when giving up.
     if (await this.awaitGroupQuiet(this.opts.killGraceMs)) return true
     console.warn(
-      `codex app-server group ${this.child.pid ?? '(no pid)'} still had a member ` +
+      `${this.name} group ${this.child.pid ?? '(no pid)'} still had a member ` +
         `${this.opts.killGraceMs}ms after SIGKILL — a descendant it spawned may still be running`,
     )
     return false
