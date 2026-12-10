@@ -554,8 +554,9 @@ export class OpencodeSessionHandle implements SessionHandle {
     const decision = await this.waitFor(reservation.response)
     this.offeredDecisions.delete(id)
     this.reply(requestId, permissionAnswer(decision))
-    // `cancel` ends the turn as well as the request.
-    if (decision.outcome === 'cancel') await this.interrupt()
+    // A person's `cancel` ends the turn as well; a card a stop or a close settled needs no second.
+    const stopping = this.isShuttingDown || this.machine.stopAskedOfTheOpenWork
+    if (decision.outcome === 'cancel' && !stopping) await this.interrupt()
   }
 
   private async askQuestions(

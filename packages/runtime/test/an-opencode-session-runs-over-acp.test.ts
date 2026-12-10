@@ -418,6 +418,39 @@ describe('an OpenCode permission request', () => {
   })
 })
 
+describe('an open OpenCode card', () => {
+  it('is cancelled once by a stop, and by the person’s own cancel', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    acp.ask(4, 'session/request_permission', permission('shell', { command: 'sleep 9' }))
+    await arrived('permission_request')
+    await handle.interrupt()
+    await vi.waitFor(() =>
+      expect(acp.responses).toEqual([{ id: 4, result: { outcome: { outcome: 'cancelled' } } }]),
+    )
+    expect(acp.notified).toHaveLength(1)
+    acp.prompt!.resolve({ stopReason: 'cancelled' })
+    expect(await arrived('turn')).toMatchObject({ state: 'interrupted' })
+
+    await handle.send('again')
+    acp.ask(5, 'session/request_permission', permission('shell', { command: 'sleep 9' }))
+    await vi.waitFor(async () => {
+      await handle.respondPermission('permission-2', { outcome: 'cancel' })
+    })
+    await vi.waitFor(() => expect(acp.notified).toHaveLength(2))
+  })
+
+  it('closes without writing to the program it has stopped', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    acp.ask(6, 'session/request_permission', permission('shell', { command: 'sleep 9' }))
+    await arrived('permission_request')
+    await handle.close()
+    expect(handle.status()).toBe('ended')
+    expect(acp.notified).toEqual([])
+  })
+})
+
 describe('an OpenCode question', () => {
   it('asks the person and sends the choice back as form content', async () => {
     const { acp, handle, arrived } = await started()
