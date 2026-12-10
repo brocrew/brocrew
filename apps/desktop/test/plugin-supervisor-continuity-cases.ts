@@ -4,10 +4,12 @@ import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import {
   IDLE_STOP_HANDOFF,
   OWNER_WIRE,
+  QUIT_RELEASE,
   REQUIRED_OWNER_FEATURES,
 } from '../src/main/plugins/supervisor/protocol'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import { interpose } from './helpers/supervisor-interpose'
+import { deferredRelease } from './helpers/test-timing'
 
 export function registerSupervisorContinuityTests({
   fixture,
@@ -24,6 +26,49 @@ export function registerSupervisorContinuityTests({
   owners: PluginSupervisor[]
   renewingWire: typeof OWNER_WIRE
 }) {
+  it('drains on the last Quit and keeps the owner available across an update relaunch', async () => {
+    const { root, workspaces } = fixture()
+    const owner = await PluginSupervisor.start({ root, workspaceRoots: [], idleGraceMs: 600_000 })
+    owners.push(owner)
+    const first = await attach(root, workspaces[0]!)
+    const second = await attach(root, workspaces[1]!)
+    const proxy = await interpose(root)
+    const { promise, release } = deferredRelease()
+    proxy.plan.beforeReply = (request) => (request.includes(first.lease) ? promise : undefined)
+    const quitting = first.close('quit')
+    try {
+      await vi.waitFor(() => expect(owner.valid(first.lease, first.epoch)).toBe(false))
+      expect(owner.valid(second.lease, second.epoch)).toBe(true)
+      expect(await second.close('relaunch')).toBe(true)
+      release()
+      expect(await quitting).toBe(true)
+    } finally {
+      release()
+      await quitting
+      await proxy.close()
+    }
+
+    const reopened = await attach(root, workspaces[1]!)
+    expect(reopened.epoch).toBe(second.epoch)
+    expect(await reopened.close('quit')).toBe(true)
+    await expect(owner.closed).resolves.toBeUndefined()
+  })
+
+  it('keeps the grace when Quit releases to an older supervisor', async () => {
+    const { root, workspaces } = fixture()
+    const wire = {
+      ...OWNER_WIRE,
+      features: OWNER_WIRE.features.filter((one) => one !== QUIT_RELEASE),
+    }
+    owners.push(
+      await PluginSupervisor.start({ root, workspaceRoots: [], wire, idleGraceMs: 600_000 }),
+    )
+    const leaving = await attach(root, workspaces[0]!)
+    expect(leaving.features).not.toContain(QUIT_RELEASE)
+    expect(await leaving.close('quit')).toBe(true)
+    expect((await attach(root, workspaces[0]!)).epoch).toBe(leaving.epoch)
+  })
+
   const unmarkedWire = {
     ...OWNER_WIRE,
     features: OWNER_WIRE.features.filter((feature) => !REQUIRED_OWNER_FEATURES.includes(feature)),

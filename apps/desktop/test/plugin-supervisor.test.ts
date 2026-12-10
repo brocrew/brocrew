@@ -680,7 +680,11 @@ describe.skipIf(process.platform === 'win32')(
         publish = resolve
       })
       const launch = vi.fn(async () => {
-        const owner = await PluginSupervisor.start({ root, workspaceRoots: [] })
+        const owner = await PluginSupervisor.start({
+          root,
+          workspaceRoots: [],
+          idleGraceMs: 600_000,
+        })
         owners.push(owner)
       })
       const attach = PluginWorkspaceLease.attach.bind(PluginWorkspaceLease)
@@ -696,7 +700,7 @@ describe.skipIf(process.platform === 'win32')(
         lifetime.start({ root, workspaceRoot: workspaces[0]!, build: 'fictional', launch })
         lifetime.start({ root, workspaceRoot: workspaces[0]!, build: 'fictional', launch })
         await admitted
-        const quit = lifetime.quit()
+        const quit = lifetime.quit('quit')
         publish()
         await quit
         expect(launch).toHaveBeenCalledTimes(1)

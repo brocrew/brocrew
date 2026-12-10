@@ -60,6 +60,7 @@ export function startUpdates(options: {
 }): Updates & {
   drain(): Promise<void>
   workspaceUpdates: ReturnType<typeof workspaceUpdate>
+  relaunching(): boolean
   finishQuit(): boolean
 } {
   const { app } = options
@@ -364,6 +365,7 @@ export function startUpdates(options: {
   return {
     ...updates,
     workspaceUpdates,
+    relaunching: () => nativeInstallOnQuit || installOnTheWayOut,
     finishQuit: () => {
       if (workspaceUpdates.finishQuit()) return true
       startTheInstallerOnce()

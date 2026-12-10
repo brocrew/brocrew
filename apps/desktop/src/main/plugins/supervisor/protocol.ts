@@ -37,6 +37,7 @@ export const OWNER_RECOVERY = 'owner-recovery'
 export const AGENT_ROUTES_FORMAT_2 = 'agent-routes-format-2'
 export const APP_HELD_CONNECTION = 'app-held-connection'
 export const IDLE_STOP_HANDOFF = 'idle-stop-handoff'
+export const QUIT_RELEASE = 'quit-release'
 /** Add a feature here and require it below when a release must replace an older idle service. */
 const SERVICE_FIXES_V1 = 'service-fixes-v1'
 export const REQUIRED_OWNER_FEATURES: readonly string[] = [SERVICE_FIXES_V1]
@@ -52,6 +53,7 @@ export const OWNER_WIRE: WireVersion = {
     AGENT_ROUTES_FORMAT_2,
     APP_HELD_CONNECTION,
     IDLE_STOP_HANDOFF,
+    QUIT_RELEASE,
     SERVICE_FIXES_V1,
     ...PLUGIN_FRAMEWORK_FEATURES,
   ],
@@ -87,7 +89,12 @@ export const Command = z.discriminatedUnion('kind', [
     counter: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
     renewal: Hex.optional(),
   }),
-  z.strictObject({ kind: z.literal('release'), ...Identity, lease: Hex }),
+  z.strictObject({
+    kind: z.literal('release'),
+    ...Identity,
+    lease: Hex,
+    reason: z.literal('shutdown').optional(),
+  }),
   z.strictObject({ kind: z.literal('hold'), ...Identity, lease: Hex }),
   z.strictObject({
     kind: z.literal('agent-routes'),

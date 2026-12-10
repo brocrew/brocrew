@@ -383,6 +383,7 @@ it('waits for native preparation before offering Restart, then preserves quiet w
   expect(fake.nativeInstalls).toBe(0)
   fake.native.emit('update-downloaded')
   expect((await downloading).state.kind).toBe('ready')
+  expect(updates?.relaunching()).toBe(false)
   expect(fake.native.listenerCount('update-downloaded')).toBe(0)
   vi.useFakeTimers()
   fake.stops = [{ conversationId: 'busy', agentName: 'Fictional' }]

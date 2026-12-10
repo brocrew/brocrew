@@ -455,7 +455,7 @@ export class PluginSupervisor {
       if (this.record.phase === 'draining') void this.drain()
     })
   }
-  private command(command: Command): unknown {
+  private command(command: Exclude<Command, { kind: 'hold' | 'agent-routes' }>): unknown {
     if (command.kind === 'probe') return { phase: this.record.phase }
     this.expire()
     if (this.record.phase !== 'accepting')
@@ -524,7 +524,7 @@ export class PluginSupervisor {
       lease.renewedAt = now
       return { counter: lease.counter }
     }
-    this.remove(lease, 'released')
+    this.remove(lease, command.reason ?? 'released')
     return { remaining: this.record.phase === 'accepting' }
   }
   private drainFor(reason: StopReason): void {

@@ -38,8 +38,12 @@ function quitEvent() {
   }
 }
 
-it('prepares normal teardown once without quitting, then uses its post-teardown quit continuation', async () => {
-  const { lifetime, log } = harness()
+it('prepares update teardown once without quitting, then uses its post-teardown quit continuation', async () => {
+  const { lifetime, log } = harness({
+    closeAllSessions: async (reason) => {
+      log.push(reason)
+    },
+  })
   const preparation = lifetime.prepareForQuit()
   expect(lifetime.prepareForQuit()).toBe(preparation)
   await preparation
@@ -48,8 +52,20 @@ it('prepares normal teardown once without quitting, then uses its post-teardown 
   expect(log.some((step) => step.startsWith('armLastResort'))).toBe(false)
   lifetime.beforeQuit(quitEvent().event)
   await lifetime.shuttingDown
-  expect(log.filter((step) => step === 'closeAllSessions')).toHaveLength(1)
+  expect(log.filter((step) => step === 'relaunch')).toHaveLength(1)
   expect(log.at(-1)).toBe('quit')
+})
+
+it('identifies an ordinary quit when closing sessions', async () => {
+  const reasons: string[] = []
+  const { lifetime } = harness({
+    closeAllSessions: async (reason) => {
+      reasons.push(reason)
+    },
+  })
+  lifetime.beforeQuit(quitEvent().event)
+  await lifetime.shuttingDown
+  expect(reasons).toEqual(['quit'])
 })
 
 it('holds an ordinary quit while the update owns preparation, without arming repeat-quit force exit', async () => {

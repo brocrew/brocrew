@@ -1717,13 +1717,13 @@ const lifetime = createAppLifetime({
       }
     }
   },
-  closeAllSessions: async () => {
+  closeAllSessions: async (reason) => {
     belowTheApp = await processesBelowThisApp()
     try {
       await memoryJournal.stop(() => stoppingTheStart ?? host?.closeAll() ?? Promise.resolve())
     } finally {
       await pluginController.close()
-      await pluginSupervisor.quit()
+      await pluginSupervisor.quit(updates?.relaunching() ? 'relaunch' : reason)
     }
   },
   keepUnsentDrafts: () => theLastDraftSaves(),

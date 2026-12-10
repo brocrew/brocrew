@@ -20,7 +20,7 @@ export interface AppLifetimeDeps {
    * The quit waits for this: provider children run in their own process groups and would outlive
    * the app.
    */
-  closeAllSessions: () => Promise<void>
+  closeAllSessions: (reason: 'quit' | 'relaunch') => Promise<void>
   /**
    * Asked after the sessions close, because a refused message goes back into its window's drafts.
    */
@@ -187,7 +187,7 @@ export function createAppLifetime(deps: AppLifetimeDeps): AppLifetime {
         ? []
         : ([['record open sessions', deps.recordOpenSessions]] as const)),
       ['stop archive work', deps.stopArchiveWork],
-      ['close its sessions', deps.closeAllSessions],
+      ['close its sessions', () => deps.closeAllSessions(stopOnFailure ? 'relaunch' : 'quit')],
       ...(keepUnsentDrafts === undefined
         ? []
         : ([['keep its unsent drafts', keepUnsentDrafts]] as const)),

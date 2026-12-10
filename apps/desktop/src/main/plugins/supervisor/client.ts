@@ -22,6 +22,7 @@ import {
   OwnerDiagnostic,
   pack,
   PluginSupervisorError,
+  QUIT_RELEASE,
   refuse,
   secret,
   unpack,
@@ -249,6 +250,8 @@ async function observeStoppedOwner(
     await delay(20, undefined, { signal })
   }
 }
+type LeaseExit = 'quit' | 'relaunch'
+
 export interface SupervisorClientOptions {
   root: string
   workspaceRoot: string
@@ -746,7 +749,7 @@ export class PluginWorkspaceLease {
     clearTimeout(this.retry)
     this.storage.close()
   }
-  async close(): Promise<boolean> {
+  async close(exit: LeaseExit = 'relaunch'): Promise<boolean> {
     if (this.ended) return false
     this.ended = true
     this.requests.abort()
@@ -759,6 +762,9 @@ export class PluginWorkspaceLease {
         await supervisorRequest(this.storage, this.record, {
           kind: 'release',
           ...this.identity(),
+          ...(exit === 'quit' && this.features.includes(QUIT_RELEASE)
+            ? { reason: 'shutdown' }
+            : {}),
         }),
       )
       this.held?.destroy()
@@ -821,11 +827,7 @@ export class PluginSupervisorAttachment {
     this.options = options
     this.where = { root: options.root, workspaceRoot: options.workspaceRoot }
     this.pending = this.attach(options)
-      .then(async (lease) => {
-        if (this.ended) {
-          await lease.close()
-          return null
-        }
+      .then((lease) => {
         this.lease = lease
         return lease
       })
@@ -846,15 +848,11 @@ export class PluginSupervisorAttachment {
       if (this.ended || !this.options) return false
       try {
         const next = await this.attach(this.options)
-        if (this.ended) {
-          await next.close()
-          return false
-        }
         if (this.lease !== next) this.lease?.abandon()
         this.lease = next
         this.pending = Promise.resolve(next)
         this.startError = undefined
-        return true
+        return !this.ended
       } catch (error) {
         this.startError = error
         return false
@@ -917,13 +915,13 @@ export class PluginSupervisorAttachment {
       storage?.close()
     }
   }
-  quit(): Promise<void> {
+  quit(exit: LeaseExit = 'relaunch'): Promise<void> {
     this.ended = true
     this.admission.abort()
     this.quitting ??= (async () => {
       await this.recovering
       const lease = await this.pending
-      await lease?.close()
+      await lease?.close(exit)
     })()
     return this.quitting
   }
