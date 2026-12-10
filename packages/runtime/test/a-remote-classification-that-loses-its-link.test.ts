@@ -130,3 +130,20 @@ it.each(['closes', 'goes silent'])(
     }
   },
 )
+
+it('ends one timed-out classification while the bridge still serves another call', async () => {
+  const remote = classificationOverALink()
+  try {
+    vi.useFakeTimers()
+    const classified = Promise.resolve(beyondItsRailsOf(remote.tools.tools[0]!, {}))
+    const failed = expect(classified).rejects.toThrow('The BroCrew call was interrupted.')
+    await remote.entered
+    await vi.advanceTimersByTimeAsync(120_000)
+    await failed
+    await expect(remote.tools.tools[0]!.call({})).resolves.toEqual({
+      text: 'must wait for approval',
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})

@@ -22,11 +22,11 @@ export async function serverReadiness(
   provider: ServerProvider,
   { user, lingerOn }: ServerFacts,
 ): Promise<ServerState> {
-  const lingers = await lingerOn(user)
+  const lingers = await lingerOn(user).catch(() => undefined)
   const answer = await provider.readiness()
   if (answer.state === 'cannot-connect') return answer
   const steps: ServerState[] = answer.state === 'needs-admin' ? [answer] : []
-  if (!lingers) {
+  if (lingers === false) {
     steps.unshift({
       state: 'needs-admin',
       reason: 'The service stops when you log out.',

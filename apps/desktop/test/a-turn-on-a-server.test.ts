@@ -56,7 +56,8 @@ it.each(['without closing', 'on link close'])(
         listModels: fake.listModels.bind(fake),
       }),
     }).bind(server)
-    const call = vi.fn(() => new Promise<never>(() => {}))
+    const call = vi.fn(async () => ({ text: 'read after interruption' }))
+    call.mockImplementationOnce(() => new Promise<never>(() => {}))
     await createRemoteRuntime('codex', client).start({
       ...folder,
       agentTools: {
@@ -85,12 +86,18 @@ it.each(['without closing', 'on link close'])(
       if (ending === 'on link close') server.close()
       await vi.advanceTimersByTimeAsync(ending === 'on link close' ? 0 : 1)
       expect(answer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
-      expect(closed).toHaveBeenCalledOnce()
+      if (ending === 'on link close') expect(closed).toHaveBeenCalledOnce()
+      else expect(closed).not.toHaveBeenCalled()
       const nextAnswer = vi.fn()
       void tool.call({}).then(nextAnswer)
       await vi.advanceTimersByTimeAsync(0)
-      expect(nextAnswer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
-      expect(call).toHaveBeenCalledOnce()
+      if (ending === 'on link close') {
+        expect(nextAnswer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
+        expect(call).toHaveBeenCalledOnce()
+      } else {
+        expect(nextAnswer).toHaveBeenCalledWith({ text: 'read after interruption' })
+        expect(call).toHaveBeenCalledTimes(2)
+      }
       expect(server['pending'].size).toBe(0)
       expect(vi.getTimerCount()).toBe(0)
     } finally {

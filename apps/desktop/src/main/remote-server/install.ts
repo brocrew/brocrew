@@ -17,7 +17,7 @@ if [ ! -x "$dest/bin/node" ]; then
   esac
   mkdir -p "$(dirname "$dest")"
   tmp=$(mktemp -d "$(dirname "$dest")/.download.XXXXXX")
-  curl -fsSL -o "$tmp/node.tgz" "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-$arch.tar.gz"
+  curl -fsSL --max-time 120 -o "$tmp/node.tgz" "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-$arch.tar.gz"
   tar -xzf "$tmp/node.tgz" -C "$tmp" --strip-components=1
   rm "$tmp/node.tgz"
   mv "$tmp" "$dest"

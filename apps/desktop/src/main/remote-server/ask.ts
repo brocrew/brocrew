@@ -27,8 +27,10 @@ export function askServer<T>(
   const bridge =
     `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" ` +
     `"${serverFolder('$HOME', connection)}/server.mjs" bridge`
+  const deadline = AbortSignal.timeout(30_000)
+  const pending = signal === undefined ? deadline : AbortSignal.any([signal, deadline])
   return new Promise((resolve, reject) => {
-    const child = spawnSsh(host, bridge, seams, signal)
+    const child = spawnSsh(host, bridge, seams, pending)
     const reader = new LineReader()
     let stderr = ''
     let answered = false
@@ -48,7 +50,9 @@ export function askServer<T>(
         else reject(new Error(reply.error))
       }
     })
-    child.once('error', reject)
+    child.once('error', (error) => {
+      reject(deadline.aborted && pending.reason === deadline.reason ? deadline.reason : error)
+    })
     child.once('close', (code) => {
       if (answered) return
       reject(

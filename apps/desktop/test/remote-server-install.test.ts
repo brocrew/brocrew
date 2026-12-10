@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   encodeLine,
   LineReader,
@@ -134,6 +134,21 @@ describe.skipIf(process.platform === 'win32')(
       expect((await checkServer(TARGET, program, options())).state).toBe('ready')
     })
 
+    it('ends Check when ssh connects but the program never answers', async () => {
+      writeFileSync(join(server, 'ssh'), '#!/bin/sh\nexec sleep 10\n', { mode: 0o755 })
+      const timeout = AbortSignal.timeout.bind(AbortSignal)
+      const caller = timeout(500)
+      const deadline = vi.spyOn(AbortSignal, 'timeout').mockImplementationOnce(() => timeout(25))
+      try {
+        const answer = await checkServer(TARGET, program, options({ signal: caller }))
+        expect(answer.state).toBe('cannot-connect')
+        expect(deadline).toHaveBeenCalledWith(30_000)
+        expect(caller.aborted).toBe(false)
+      } finally {
+        deadline.mockRestore()
+      }
+    })
+
     it('leaves a program of the same build alone', async () => {
       say('linger', 'yes')
       await checkServer(TARGET, program, options())
@@ -208,12 +223,18 @@ describe.skipIf(process.platform === 'win32')(
       rmSync(join(home, '.brocrew'), { recursive: true })
       writeFileSync(
         join(server, 'bin', 'curl'),
-        '#!/bin/sh\necho "curl: (6) Could not resolve host: nodejs.org" >&2\nexit 6\n',
+        `#!/bin/sh
+printf '%s\\n' "$@" > "${server}/curl.log"
+echo "curl: (6) Could not resolve host: nodejs.org" >&2
+exit 6
+`,
       )
       chmodSync(join(server, 'bin', 'curl'), 0o755)
       const answer = await checkServer(TARGET, program, options())
       expect(answer.state).toBe('cannot-connect')
       expect(answer.reason).toMatch(/^Install failed: .*Could not resolve host: nodejs.org/)
+      const args = readFileSync(join(server, 'curl.log'), 'utf8').trim().split('\n')
+      expect(args.slice(1, 3)).toEqual(['--max-time', '120'])
       expect(answer.command).toBeUndefined()
     })
 

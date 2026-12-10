@@ -229,9 +229,13 @@ export class MovesAndAnswers {
     }
   }
 
-  /** Wait until the handle can take input, or let the caller send through a reopen. */
+  /** Wait for the turn to stop, or let the press return with its words held after a disconnect. */
   async waitForIdle(session: HostedSession): Promise<void> {
-    while (session.handle.status() !== 'idle' && !this.host.itStoppedUnder(session)) {
+    while (
+      session.liveness.current.state !== 'disconnected' &&
+      session.handle.status() !== 'idle' &&
+      !this.host.itStoppedUnder(session)
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 25))
     }
   }
