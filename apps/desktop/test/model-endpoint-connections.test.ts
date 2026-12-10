@@ -1,32 +1,43 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 import { createConnections } from '../src/main/connections'
 import { registeredKinds } from '../src/main/connections/kinds'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
-import { aServiceWorld } from './helpers/a-service-world'
+import { openDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
 
 const provider = 'opencode'
 const localUrl = 'http://127.0.0.1:11434/v1'
 const paidUrl = 'https://models.example.invalid/v1'
 const localKind = 'opencode-local'
 const keyKind = 'opencode-api-key'
-const opened: ReturnType<typeof aServiceWorld>[] = []
+const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.meta.url))
+const cleanups: (() => void)[] = []
 
-afterEach(async () => {
-  for (const world of opened.splice(0)) await world.cleanUp()
+afterEach(() => {
+  for (const cleanUp of cleanups.splice(0)) cleanUp()
 })
 
 async function connections() {
-  const world = aServiceWorld()
-  opened.push(world)
-  const apiKeys = await ApiKeys.open(world.folder)
+  const folder = mkdtempSync(join(tmpdir(), 'endpoint-connections-'))
+  const db = openDatabase(join(folder, 'workspace.db'))
+  cleanups.push(() => {
+    db.close()
+    rmSync(folder, { recursive: true, force: true })
+  })
+  applyMigrations(db, migrations)
+  const apiKeys = await ApiKeys.open(folder)
   const kinds = registeredKinds({ claude: {}, codex: { paths: {} as never } })
-  const face = createConnections({ db: world.db, apiKeys, kinds })
+  const face = createConnections({ db, apiKeys, kinds })
   return {
     face,
     apiKeys,
     resolve: (connectionId?: string) =>
-      resolveProviderConnection(world.db, {
+      resolveProviderConnection(db, {
         provider,
         keySaved: false,
         ...(connectionId === undefined ? {} : { connectionId }),
