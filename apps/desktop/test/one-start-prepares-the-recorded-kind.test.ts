@@ -2,6 +2,8 @@ import { expect, it, vi } from 'vitest'
 import { connectionLaunch } from '../src/main/connections/prepare'
 import { opencodeApiKey, opencodeLocal } from '../src/main/connections/opencode/model-endpoint'
 import type { ProviderConnection } from '@brobot2/shared'
+import type { PreparedConnection } from '@brobot2/runtime/provider-module'
+import type { OpencodeStart } from '@brobot2/runtime/opencode'
 
 const record = (id: string, keyed = true): ProviderConnection => ({
   id,
@@ -20,7 +22,9 @@ function fixture() {
   ])
   const folder = vi.fn(async () => '/fictional/willow/opencode')
   const secret = vi.fn(async (id: string) => keys.get(id) ?? null)
-  const runtimeFor = vi.fn(() => ({ provider: 'opencode' }) as never)
+  const runtimeFor = vi.fn((_prepared: PreparedConnection<OpencodeStart>) =>
+    ({ provider: 'opencode' }) as never,
+  )
   const launch = connectionLaunch({
     homeOf: () => '/fictional/willow/opencode',
     folder,
