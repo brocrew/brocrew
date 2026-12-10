@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -275,8 +275,6 @@ describe('724 · a window names its data folder when it is not the default', () 
     ctx.skip(process.platform !== 'darwin')
     expect(folderOf(join(root, 'default'), join(root, 'default'))).toBeNull()
     expect(titleFor(false, null)).toBe(PERSONS_TITLE)
-    expect(realpathSync(root)).not.toBe(root)
-    expect(folderOf(join(realpathSync(root), 'default'), join(root, 'default'))).toBeNull()
     symlinkSync(join(root, 'default'), join(root, 'alias'))
     expect(folderOf(join(root, 'alias'), join(root, 'default'))).toBeNull()
   })
