@@ -132,8 +132,11 @@ function recentRow(row: ListedConversation): ConversationRowView {
   }
 }
 
+// Answers are about this Mac's sign-in, so none is drawn while a server connection is chosen.
 const stillAsking = (asked: { readonly provider: Provider; readonly profileId: string }): boolean =>
-  asked.provider === props.defaultProvider && asked.profileId === profileId.value
+  asked.provider === props.defaultProvider &&
+  asked.profileId === profileId.value &&
+  !onAServer.value
 
 /**
  * This surface's own sign-in gestures: the busy phase and notice belong to the launcher,
@@ -164,14 +167,15 @@ const signInHere = createSignInGesture({
  * A settled answer is about the old provider and profile, so clear it when they change.
  * stillAsking only stops late answers from landing.
  */
-watch([() => props.defaultProvider, profileId], () => {
+function forgetAnswer(): void {
   // Not while a gesture runs: the Cancel for a pending sign-in is inside SignInPanel, which
   // renders only while there is an answer. A gesture that ends on another pair clears itself.
   if (signInHere.busy !== 'idle') return
   signInHere.auth = null
   signInHere.notice = null
   signInHere.noticeSummary = null
-})
+}
+watch([() => props.defaultProvider, profileId], forgetAnswer)
 
 /** The short problem and next step for the last failed start, where its reason establishes them. */
 const launchSummary = computed(() => launchFailureWords(props.refusedAs) ?? undefined)
@@ -212,7 +216,8 @@ watch(
   ([busy, error], previous) => {
     const wasBusy = previous?.[0] ?? false
     if (!(wasBusy && !busy && error !== null)) return
-    if (!launchedFromHere.value) return
+    // A server's start is the server's to explain: this Mac's sign-in cannot fix it.
+    if (!launchedFromHere.value || onAServer.value) return
     lastSaidWhy = !theCheckCanSayMore(props.refusedAs)
     if (!lastSaidWhy) {
       void checkAuth(true)
@@ -476,6 +481,9 @@ const settings = computed<CreateSessionInput & { profileId: string }>(() => ({
   ...(connectionToSend.value === undefined ? {} : { connectionId: connectionToSend.value }),
   ...(sends.value?.effort == null ? {} : { reasoningEffort: sends.value.effort }),
 }))
+
+// The sign-in answer is about this Mac, so it is not shown for a server connection.
+watch(onAServer, forgetAnswer)
 
 /**
  * The text and attachments of the last start, held until it settles so a failed or
