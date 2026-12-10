@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import type { ConnectionKindView } from '../../../shared/connection-views'
 import { useFocusKept } from '../composables/useFocusKept'
 import type { useProviderKey } from '../composables/useProviderKey'
 import ErrorDetails from './ErrorDetails.vue'
@@ -11,7 +13,10 @@ const props = defineProps<{
   connectionName: string
   /** The connection's saved-key state and actions. */
   apiKey: ReturnType<typeof useProviderKey>
+  /** The connection's kind, whose key field a replacement is typed into. */
+  kind?: ConnectionKindView
 }>()
+const keyFields = computed(() => props.kind?.fields.filter((field) => field.secret))
 
 const {
   cancelKeyEdit,
@@ -104,10 +109,11 @@ function focusLeft(event: FocusEvent, part: HTMLElement | null): void {
       title="Replace key"
       :subtitle="`${name} · ${connectionName}`"
       :name="name"
+      :fields="keyFields"
       :check-spends="checkSpends"
       :busy="keyBusy"
       :said="keySaid?.tone === 'warn' ? keySaid : null"
-      @save="({ values }) => saveAndCheck(values.key ?? '')"
+      @save="({ values }) => saveAndCheck(values[keyFields?.[0]?.name ?? 'key'] ?? '')"
       @close="cancelKeyEdit"
     />
   </section>

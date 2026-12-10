@@ -74,6 +74,7 @@ export function useAddConnection(
         addSaid.value = couldntSave(added.refused)
         return
       }
+      if (!facts.open()) return
       await show(added.connection.id)
       if (takesAKey(kind)) await facts.keyOf(added.connection.id).checkKey()
     } catch (error) {
