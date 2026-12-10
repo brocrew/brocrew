@@ -295,6 +295,7 @@ export async function composeRuntimeHost(
           connectionId,
           keySaved: apiKeys.status(provider).set,
           addedKeySaved: (id) => apiKeys.status(provider, id).set,
+          addedKeyUsable: (id) => apiKeys.status(provider, id).inUse,
           signInHeld: () => providerAccess[provider].auth.signInHeld(),
         }),
     }),
