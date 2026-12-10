@@ -147,7 +147,7 @@ it('shows a running connection with no key or sign-in without a usage figure', a
   }
   const m = await bar(
     [running('claude', local.id)],
-    { claude: [], codex: [] },
+    { claude: [], codex: [], opencode: [] },
     { metadata: async () => [local] },
   )
   const pill = usagePills(m).find((one) => words(one).includes(local.name))!
