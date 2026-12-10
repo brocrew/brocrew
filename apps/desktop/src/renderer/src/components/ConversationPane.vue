@@ -60,38 +60,24 @@ import { usePaneAgentState } from '../composables/usePaneAgentState'
 import { useComposerFacts } from '../composables/useComposerFacts'
 import type { ConversationPaneEmits, ConversationPaneProps } from '../lib/conversation-pane-props'
 
-/**
- * Render the supplied conversation record; the parent owns which record is selected.
- * Switching records leaves their running sessions and event delivery intact.
- * Local view state, such as an open image, names its conversation and must reset
- * when that record changes; see viewing.
- */
+/** Reused across records without a key, so each open viewer names its session. */
 const props = defineProps<ConversationPaneProps>()
 
 const emit = defineEmits<ConversationPaneEmits>()
 
 const { paneBody, fit } = useDrawerFit()
 
-/** The short problem for a failed command, with the original error behind Details. */
 const errorWords = computed(() => recordFailureWords(props.record))
 
-/** The fold on SCREEN: the movable reading window. Rendering, and nothing else. */
 const transcript = computed(() => props.record.transcript)
 
-/**
- * The current session state. It matches the visible transcript until the reader scrolls back
- * past a released slab. Controls still use the current state when the transcript shows history.
- */
+/** Controls use the current state even when paging back releases the live tail from the view. */
 const control = computed(() => props.record.control)
 
-/**
- * The composer and badge share the open-item projection. A frozen status alone cannot tell
- * whether a card remains unanswered. The drawer derives its summary from its own state input
- * so it cannot receive a summary that disagrees with that state.
- */
+/** Composer and agent state read the same open cards; the drawer derives its own from control. */
 const panel = computed(() => sessionPanel(control.value))
 const persons = usePersonsQueue()
-/** What waits on the person here: the panel button and its tab say nothing else. */
+/** One count for the header button and the drawer. */
 const waitingOnYou = computed(() =>
   owedInConversation(persons, props.record.sessionId, panel.value.unrouted),
 )
@@ -99,7 +85,6 @@ const waitingOnYou = computed(() =>
 const { cast, treeFiles, gaveOut, waitsOnPurpose, ownWait, takenIn, goToConversation } =
   useConversationCast(props)
 
-/** UI-006: choose the band's tab before opening the drawer. An open drawer stays open. */
 function showTheBand(): void {
   emit('update:drawerTab', TAB_OF_THE_BAND)
   if (!props.drawerOpen) emit('toggleDrawer')
@@ -121,13 +106,7 @@ async function showTaskSection(): Promise<void> {
   section.focus({ preventScroll: true })
 }
 
-/**
- * ⚑ **D-010 · *Put it back* APPENDS** — {@link joiningTheBox} and {@link withTheseToo}: several
- * messages may wait, so one put back joins what is in the composer rather than replacing it, and a
- * message the box already holds is not added again (786), as for a refused send.
- * ⛔ Into the draft's own transaction (292 §2), which is where the composer reads it from — the
- * same slot, whether this pane is on screen when it lands or not.
- */
+/** Several messages may wait, so a put-back joins the composer's text and files. */
 function restoreQueued(text: string, handed: HandedPath[]): void {
   emit('update:draft', joiningTheBox(props.draft, text))
   const merged = withTheseToo(props.handing.staged, handed)
@@ -194,9 +173,7 @@ const {
 } = useComposerFacts(props, control, panel, agentState, signInSuperseded, who)
 
 /**
- * The right panel sits beside the conversation on its Open tab, where the card's large plate says
- * who the agent is, so the header leaves out its small one. Floating over a narrow pane, on another
- * tab or shut, the panel shows no plate there and the header keeps it.
+ * Docked on the Open tab, the card's plate already names the agent, so the header drops its own.
  */
 const theCardShowsTheAgent = computed(
   () =>
@@ -206,26 +183,18 @@ const theCardShowsTheAgent = computed(
     props.drawerTab === 'open',
 )
 
-// Bound rather than referenced in the template, because the copy is governed by a rule (see
-// `lib/plan-mode.ts`) and a test that checks the rule has to be able to reach the strings.
 const goAheadLabel = GO_AHEAD_LABEL
 const goAheadNote = GO_AHEAD_NOTE
 const goAheadMessage = GO_AHEAD_MESSAGE
 const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
-/**
- * The transcript owns scrolling. Return whether it reached the item so an Open from Attention
- * can explain a miss after switching conversations.
- */
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
 
 function focus(itemId: string, behavior?: ScrollBehavior): boolean {
-  // ⚑ **A row is shown IN the conversation**, so a press from the right panel while the main panel
-  // shows the graph brings the conversation back first — and scrolls once it is drawn, since a
-  // hidden row is found but cannot be scrolled to.
+  // A row on a hidden (v-show) tab is found but not scrollable: switch back, scroll next tick.
   const transcript = view.value
   const found = transcript?.focusItem(itemId, behavior) ?? false
   if (main.value?.showConversation() === true && found)
@@ -235,17 +204,13 @@ function focus(itemId: string, behavior?: ScrollBehavior): boolean {
   return found
 }
 
-/** This conversation's box, for the caret a start from the new-conversation screen carries on. */
+/** The parent focuses this after a start from the new-conversation screen. */
 const composer = ref<InstanceType<typeof PromptComposer> | null>(null)
 
 defineExpose({ focus, focusComposer: () => composer.value?.focus() })
 
 /**
- * Where a card keeps what the reader has done with it.
- *
- * On the RECORD, not in the card, so it survives the re-mount a re-fold causes — see
- * `SessionRecord.requests`. Bound as a function rather than the map itself because the entry is
- * made on first sight, and the record is the thing that owns it.
+ * Drafts live on the record so they survive a card re-mounting; requestDraft creates on first use.
  */
 function draftFor(requestId: string): RequestDraft {
   return requestDraft(props.record, requestId)
@@ -255,30 +220,19 @@ const overlays = reactive(
   useConversationOverlays(props, transcript, () => canReadToolAnswers.value),
 )
 
-/**
- * 🔴 **F093 (C9 d) · what the model got with one message**, for the switch under each message here
- * and in the popup's Per message tab — this pane is what knows the session.
- */
+/** Provided here because this pane knows the session; WhatTheModelGot injects it. */
 provide(READ_WHAT_THE_MODEL_GOT, (ordinal: number) =>
   signInClient.sessions.whatTheModelGot(props.record.sessionId, ordinal),
 )
 
-/**
- * The shared overlay scopes an open resource to the conversation. This pane is reused without a
- * key, so passing the session id keeps a file from floating over the next conversation.
- */
 const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
 
-/** Ask the shared document-opening rule for this surface. */
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
-/** The paths this conversation's messages name, as main answers for them. */
 const messagePaths = useClientMessagePaths(() => props.record.sessionId)
 
-/** Open the named resource through the existing document overlay. */
 async function openResource(resourceId: string): Promise<void> {
-  // ⚑ **UI-002 · with the row it was pressed from**, where the tree or the card read one — so the
-  // viewer's header can say its title, who, for which piece and when.
+  // The tree or card row, when either lists this resource, gives the viewer its header details.
   const row =
     treeFiles.value?.files.find((file) => file.resourceId === resourceId) ??
     cast.cardFiles.value?.files.find((file) => file.resourceId === resourceId) ??
@@ -296,11 +250,6 @@ async function refreshChildWork(): Promise<void> {
   overlays.readingChild = { ...still, result }
 }
 
-/**
- * Esc and the stop button share the interruptible state and can stop a busy or frozen turn.
- * In R83 the host joins an outstanding stop, except when the new press settles an open card.
- * The launcher mounts the same PromptComposer with different inputs, covered by composer parity.
- */
 const modalDepth = useModalDepth()
 
 function onKey(event: KeyboardEvent): void {
@@ -328,7 +277,7 @@ onUnmounted(() => {
 
 const { toolCount, toolsTitle } = usePanelTools(() => control.value.tools)
 
-/** What this pane knows for the drawer's Open tab; getters, so each fact still moves on its own. */
+/** Getters, so the changing fields stay reactive. */
 const fromPane: PanelFromThePane = {
   canOpenInputs: true,
   get tools() {
