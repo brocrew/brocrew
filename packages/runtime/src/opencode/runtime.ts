@@ -1,0 +1,103 @@
+import { assertNotCancelled, cancelWith } from '../internal/bounded'
+import { planPhaseOf } from '../codex/runtime-parts/request-params'
+import {
+  resolveReasoningEffort,
+  type AgentRuntime,
+  type ModelChoice,
+  type ProviderRuntimeContext,
+  type ResumeOptions,
+  type SessionHandle,
+  type StartOptions,
+} from '../runtime'
+import { ResumeError } from '../runtime'
+import type { SessionRef } from '../session-ref'
+import { MESSAGE_ACT_META, messageActMetadata } from '../message-act'
+import { prepareLaunch, spawnOpencodeAcp, type OpencodeTransportFactory } from './launch'
+import { endpointModels } from './models'
+import { OpencodeSessionHandle } from './session-handle'
+import type { OpencodeStart } from './start'
+
+export class OpencodeRuntime implements AgentRuntime {
+  readonly provider = 'opencode' as const
+
+  constructor(
+    private readonly command: string,
+    private readonly connection: OpencodeStart,
+    private readonly transportFactory: OpencodeTransportFactory = spawnOpencodeAcp,
+  ) {}
+
+  start(opts: StartOptions): Promise<SessionHandle> {
+    return this.launch(opts, opts.cwd, undefined, opts.onSessionCreated)
+  }
+
+  resume(ref: SessionRef, options: ResumeOptions): Promise<SessionHandle> {
+    if (ref.provider !== this.provider) {
+      return Promise.reject(new ResumeError(ref, `not an OpenCode session: ${ref.provider}`))
+    }
+    return this.launch(options, ref.cwd, ref, options.onSessionCreated)
+  }
+
+  /** The endpoint's own list; OpenCode is told the same one at each launch. */
+  async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
+    const models = await endpointModels(this.connection, context.signal)
+    return models.map((model, index) => ({
+      id: model.id,
+      label: model.id,
+      ...(index === 0 && { isDefault: true as const }),
+    }))
+  }
+
+  private async launch(
+    context: ProviderRuntimeContext & { systemHint?: string },
+    cwd: string,
+    target: SessionRef | undefined,
+    created: ((handle: SessionHandle) => void) | undefined,
+  ): Promise<SessionHandle> {
+    assertNotCancelled(context.signal, 'opencode start')
+    await context.beforeSkillDiscovery?.()
+    let handle: OpencodeSessionHandle | undefined
+    const prepared = await prepareLaunch(this.connection, context, cwd, async (tool, args) => {
+      const answered = await tool.call(args)
+      const receipt =
+        tool.name === 'message_agent' ? messageActMetadata(answered.structured) : undefined
+      if (receipt !== undefined) handle?.noteReceipt(receipt[MESSAGE_ACT_META]!)
+      return answered
+    })
+    try {
+      assertNotCancelled(context.signal, 'opencode start')
+      const transport = this.transportFactory({ program: this.command, ...prepared.launch })
+      context.startPhases?.('spawned')
+      handle = new OpencodeSessionHandle(transport, prepared, {
+        cwd,
+        onAKey: this.connection.apiKey !== undefined,
+        agentTools: context.agentTools,
+        approvalMode: context.approvalMode,
+        planPhase: planPhaseOf(context),
+        model: context.model,
+        effort: resolveReasoningEffort(context),
+        workFolders: context.workFolders ?? [],
+      })
+    } catch (error) {
+      await prepared.close()
+      throw error
+    }
+    const opened = handle
+    const cancel = cancelWith(context.signal, () => opened.close())
+    try {
+      created?.(opened)
+      await opened.open(target, (phase) => context.startPhases?.(phase))
+      assertNotCancelled(context.signal, 'opencode start')
+      return opened
+    } catch (error) {
+      await opened.close()
+      throw error
+    } finally {
+      cancel.release()
+    }
+  }
+}
+
+/** A runtime on one connection; `command` is the path to `opencode`. */
+export function createOpencodeRuntime(command: string, start: OpencodeStart): AgentRuntime {
+  return new OpencodeRuntime(command, start)
+}

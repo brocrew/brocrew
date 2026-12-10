@@ -63,6 +63,10 @@
       "types": "./src/host.ts",
       "default": "./src/host.ts"
     },
+    "./opencode": {
+      "types": "./src/opencode.ts",
+      "default": "./src/opencode.ts"
+    },
     "./remote": {
       "types": "./src/remote.ts",
       "default": "./src/remote.ts"

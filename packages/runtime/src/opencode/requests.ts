@@ -1,0 +1,147 @@
+import { boundPermissionDetail, type RuntimeEvent } from '../events'
+import {
+  persistenceOf,
+  publishedOffer,
+  type PermissionDecision,
+  type PermissionOutcome,
+  type UserInputQuestion,
+  type UserInputResponse,
+} from '../permission'
+import { isRecord, readOptionalString, readString } from '../wire-values'
+
+/** The suffix OpenCode gives the field for a typed answer beside a list of choices. */
+const CUSTOM = '_custom'
+
+/** An ACP `session/request_permission` as the app's card. */
+export function permissionCard(
+  id: string,
+  params: Record<string, unknown>,
+  cwd: string,
+  mcpTool: (name: string) => { server: string; tool: string } | undefined,
+): RuntimeEvent {
+  const call = isRecord(params['toolCall']) ? params['toolCall'] : {}
+  const options = Array.isArray(params['options']) ? params['options'] : []
+  const offered: PermissionOutcome[] = options.some(
+    (option) => isRecord(option) && option['optionId'] === 'always',
+  )
+    ? ['allow', 'allow_always']
+    : ['allow']
+  const input = isRecord(call['rawInput']) ? call['rawInput'] : {}
+  const name = readString(call, 'name') || readString(call, 'title')
+  const mcp = mcpTool(name)
+  const locations = Array.isArray(call['locations']) ? call['locations'] : []
+  const paths = locations.map((one) => readString(one, 'path')).filter((path) => path !== '')
+  return {
+    type: 'permission_request',
+    id,
+    kind: call['kind'] === 'edit' ? 'file' : 'command',
+    action: mcp === undefined ? name : `mcp__${mcp.server}__${mcp.tool}`,
+    ...boundPermissionDetail(detailOf(call, input)),
+    ...(readOptionalString(call, 'title') && { summary: readString(call, 'title') }),
+    ...(mcp && {
+      mcpToolCall: {
+        ...mcp,
+        parameters: Object.entries(input).map(([key, value]) => ({
+          name: key,
+          value: typeof value === 'string' ? value : JSON.stringify(value),
+        })),
+      },
+    }),
+    scope: {
+      cwd,
+      paths,
+      networkHosts: [],
+      persistence: persistenceOf(offered),
+      amendments: [],
+      availableDecisions: publishedOffer(offered),
+      underDisclosed: false,
+      approvalMode: 'ask',
+    },
+  }
+}
+
+/** The command, the change, or the arguments: what the person is being asked to allow. */
+function detailOf(call: Record<string, unknown>, input: Record<string, unknown>): string {
+  const command = readOptionalString(input, 'command') ?? readOptionalString(input, 'url')
+  if (command !== undefined) return command
+  const content = Array.isArray(call['content']) ? call['content'] : []
+  const diffs = content.flatMap((part) =>
+    isRecord(part) && part['type'] === 'diff'
+      ? [`${readString(part, 'path')}\n${readString(part, 'newText')}`]
+      : [],
+  )
+  return diffs.length > 0 ? diffs.join('\n\n') : JSON.stringify(input)
+}
+
+/** The option an app decision selects; `cancel` selects none. */
+export function permissionAnswer(decision: PermissionDecision): Record<string, unknown> {
+  if (decision.outcome === 'cancel') return { outcome: { outcome: 'cancelled' } }
+  const optionId =
+    decision.outcome === 'deny' ? 'reject' : decision.outcome === 'allow_always' ? 'always' : 'once'
+  return { outcome: { outcome: 'selected', optionId } }
+}
+
+/** An ACP form `elicitation/create` as the app's questions. */
+export function questionsOf(params: Record<string, unknown>): UserInputQuestion[] {
+  const schema = isRecord(params['requestedSchema']) ? params['requestedSchema'] : {}
+  const properties = isRecord(schema['properties']) ? schema['properties'] : {}
+  return Object.entries(properties).flatMap(([id, property]) => {
+    // The typed answer is the same question's, not a second one.
+    if (!isRecord(property) || (id.endsWith(CUSTOM) && id.slice(0, -CUSTOM.length) in properties))
+      return []
+    const items = isRecord(property['items']) ? property['items'] : undefined
+    const choices = Array.isArray(items?.['anyOf']) ? items['anyOf'] : property['oneOf']
+    const options = Array.isArray(choices)
+      ? choices.filter(isRecord).map((choice) => ({
+          label: readString(choice, 'const'),
+          ...(readOptionalString(choice, 'description') && {
+            description: readString(choice, 'description'),
+          }),
+        }))
+      : property['type'] === 'boolean'
+        ? [{ label: 'Yes' }, { label: 'No' }]
+        : []
+    const header = readOptionalString(property, 'title')
+    return [
+      {
+        id,
+        prompt: readString(property, 'description') || (header ?? id),
+        ...(header !== undefined && { header }),
+        options,
+        allowOther: options.length === 0 || `${id}${CUSTOM}` in properties,
+        ...(property['type'] === 'array' && { multiSelect: true }),
+      },
+    ]
+  })
+}
+
+/** The app's answers as the form's content, or a decline. */
+export function elicitationAnswer(
+  params: Record<string, unknown>,
+  response: UserInputResponse,
+): Record<string, unknown> {
+  if (response.kind !== 'answer') return { action: 'decline' }
+  const schema = isRecord(params['requestedSchema']) ? params['requestedSchema'] : {}
+  const properties = isRecord(schema['properties']) ? schema['properties'] : {}
+  const content: Record<string, unknown> = {}
+  for (const question of questionsOf(params)) {
+    const given = response.answers[question.id]
+    if (given === undefined) continue
+    const all = Array.isArray(given) ? given : [given]
+    const typed = all.find((value) => !question.options.some((option) => option.label === value))
+    const custom = `${question.id}${CUSTOM}`
+    // A typed answer to a list of choices travels in the field beside it.
+    if (typed !== undefined && custom in properties) content[custom] = typed
+    const chosen = custom in properties ? all.filter((value) => value !== typed) : all
+    const type = readString(properties[question.id], 'type')
+    if (type === 'array') content[question.id] = chosen
+    else if (chosen[0] !== undefined) content[question.id] = valueOf(type, chosen[0])
+  }
+  return { action: 'accept', content }
+}
+
+function valueOf(type: string, answer: string): unknown {
+  if (type === 'boolean') return answer === 'Yes'
+  if (type === 'number' || type === 'integer') return Number(answer)
+  return answer
+}
