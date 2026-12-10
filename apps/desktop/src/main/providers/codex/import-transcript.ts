@@ -7,29 +7,13 @@ import { type ImportedEntry, type ImportedTranscript } from '../../archive/trans
 import { isPlainRecord, readString, truncate } from '@brobot2/runtime/wire-values'
 
 /**
- * Turn a Codex rollout file into the entries our ledger holds, the counterpart to
- * `claude/import-transcript.ts`. The same parser reads a finished rollout and tails a running
- * sub-agent's.
- *
- * A rollout is the CLI's own record, not the app-server protocol `codex-runtime.ts` normalizes. Each
- * line is `{type, timestamp, payload}` with `type` one of `session_meta`, `turn_context`,
- * `response_item` (the model transcript: message, reasoning, function_call, function_call_output and
- * their freeform twins custom_tool_call, custom_tool_call_output)
- * and `event_msg` (the CLI's own view).
- *
- * `response_item` is read because it is complete: tool calls and their results appear only there.
- * `event_msg` duplicates it (messages and reasoning would render twice), except
- * `image_generation_end`, which appears nowhere else. The rule is to read whatever is not already
- * said elsewhere.
- *
- * It emits no lifecycle (the file records what was said, not session transitions), no deltas (only
- * finished messages are written) and no status inference (a rollout that stops is a file that
- * stops; completion comes from the endings Codex sends, `thread/status/changed`).
+ * A rollout is the CLI's own file, not the app-server protocol. `response_item` lines are read
+ * because tool calls and their results are only there. `event_msg` repeats messages and
+ * reasoning, so only its generated-image lines are read.
  */
 
 type Record_ = Record<string, unknown>
 
-/** Epoch ms from the line's own ISO-8601 `timestamp`, or null when it does not carry a readable one. */
 function parseAt(record: Record_): number | null {
   const raw = record['timestamp']
   if (typeof raw !== 'string') return null
@@ -37,11 +21,6 @@ function parseAt(record: Record_): number | null {
   return Number.isNaN(at) ? null : at
 }
 
-/**
- * The text of a `message` payload. Codex spells the block types by DIRECTION —
- * `input_text` on the way in, `output_text` on the way back — and both carry `text`. Anything else
- * (images, refusals) contributes nothing rather than being stringified into the conversation.
- */
 export function messageText(content: unknown): string {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''
@@ -56,8 +35,7 @@ export function messageText(content: unknown): string {
 }
 
 /**
- * The first line of a reasoning payload's summary; never invented words. `content` is usually null
- * and `encrypted_content` is opaque, so only `summary[].text` can be shown.
+ * `content` is usually null and `encrypted_content` is opaque, so only `summary[].text` is shown.
  */
 function reasoningText(payload: Record_): string {
   const summary = payload['summary']
@@ -70,12 +48,10 @@ function reasoningText(payload: Record_): string {
 }
 
 /**
- * A shell call's command, for the row's summary. `arguments` is a JSON STRING (not an object), and
- * a malformed one yields the raw string rather than throwing: an unreadable argument list is still
- * evidence that the call happened.
+ * `arguments` is a JSON string; if it does not parse or has no `command`, the raw string is used.
  */
 function callSummary(payload: Record_): string {
-  // A freeform call (`custom_tool_call`, `apply_patch` among them) carries its text as `input`.
+  // A freeform call carries its text as `input`.
   const input = readString(payload, 'input')
   if (input) return truncate(input)
   const raw = readString(payload, 'arguments')
@@ -92,10 +68,8 @@ function callSummary(payload: Record_): string {
   }
 }
 
-/** The `output` of a call's answer: content items, or a JSON string wrapping `{output}`. */
 function outputSummary(payload: Record_): string {
   const raw = payload['output']
-  // Content items, as a freeform call answers: their text, never an image's data.
   if (Array.isArray(raw)) return messageText(raw)
   if (typeof raw !== 'string') return typeof raw === 'undefined' ? '' : JSON.stringify(raw)
   try {
@@ -107,7 +81,6 @@ function outputSummary(payload: Record_): string {
   }
 }
 
-/** One line's events, in source order. */
 function lineEvents(payload: Record_): TranscriptEvent[] {
   switch (payload['type']) {
     case 'message': {
@@ -154,7 +127,7 @@ function lineEvents(payload: Record_): TranscriptEvent[] {
     case 'custom_tool_call_output': {
       const id = readString(payload, 'call_id')
       if (!id) return []
-      // A rollout records the output, not whether the caller judged it a success, so ok is assumed.
+      // Success is not read from the line, so every result is marked ok.
       return [{ type: 'tool_result', id, summary: outputSummary(payload), ok: true }]
     }
     default:
@@ -166,25 +139,18 @@ export interface CodexImportOptions {
   resolveImage?: ResolveImagePath | undefined
 }
 
-/** The longest `call_id` an image item may carry before it is refused as malformed. Real ids are under 50 characters. */
 const MAX_IMAGE_ID_CHARS = 200
 
 /**
- * A generated image, from the one `event_msg` that duplicates nothing. The `result` field is the
- * whole PNG as base64 (megabytes) and is never read; only the id, the path claim and the prompt
- * are, and the bytes stay in the provider's file. `call_id` is the id because the provider names
- * the file `<call_id>.png`.
+ * `result` holds the whole image as base64 and is not read; the file is found from `call_id`
+ * and `saved_path`.
  */
 function imageEvent(payload: Record_, resolveImage?: ResolveImagePath): TranscriptEvent[] {
   const imageId = readString(payload, 'call_id')
-  // No id is no image, so nothing to name or look up. Dropped rather than surfaced as
-  // `unknown{raw}`, which would pull the base64 back in. An oversized id is refused too: it cannot
-  // be truncated (a shortened id names the wrong file) and would otherwise ride unbounded into the
-  // ledger, over IPC and into a filesystem path.
+  // An oversized id is refused, not truncated: a shortened id would name the wrong file.
   if (!imageId || imageId.length > MAX_IMAGE_ID_CHARS) return []
   const savedPath = readString(payload, 'saved_path')
   const path = resolveImage?.({ imageId, ...(savedPath ? { savedPath } : {}) }) ?? null
-  // Bounded like every other provider string that becomes a caption.
   const prompt = truncate(readString(payload, 'revised_prompt').trim())
   return [
     {
@@ -197,9 +163,8 @@ function imageEvent(payload: Record_, resolveImage?: ResolveImagePath): Transcri
 }
 
 /**
- * A generated image's fields, from either form Codex writes it in: the legacy `image_generation_end`
- * event, or a paginated history's completed `ImageGeneration` item, which names its id `id`. Never
- * the item's `result`, which is the whole PNG.
+ * Codex writes a generated image as `image_generation_end` or as a completed `ImageGeneration`
+ * item whose id is `id`; the item's `result` is left out.
  */
 function generatedImage(payload: Record_): Record_ | null {
   if (payload['type'] === 'image_generation_end') return payload
@@ -218,9 +183,8 @@ function generatedImage(payload: Record_): Record_ | null {
 }
 
 /**
- * The whole rollout, in order. Same contract as {@link importClaudeTranscript}: raw lines in,
- * `{at, event}` out, and `unreadable` counts lines that were not JSON. `fallbackAt` is required so
- * a file naming no time does not render a confident "12:00 AM" dated to 1970.
+ * Lines before the first readable `timestamp` take `fallbackAt`. `unreadable` counts non-blank
+ * lines that are not a JSON object.
  */
 export function importCodexRollout(
   frames: string[],
@@ -248,8 +212,7 @@ export function importCodexRollout(
     if (at !== null) lastAt = at
     const payload = record['payload']
     if (!isPlainRecord(payload)) continue
-    // `event_msg` duplicates `response_item`, except a generated image, which appears only here.
-    // Named exactly so a second `event_msg` kind cannot arrive through the same door.
+    // `event_msg` repeats `response_item` apart from generated images.
     if (record['type'] === 'event_msg') {
       const image = generatedImage(payload)
       if (image === null) continue
@@ -257,12 +220,11 @@ export function importCodexRollout(
         entries.push({ at: lastAt, event })
       continue
     }
-    // `session_meta`/`turn_context` are configuration; the reader surfaces the meta separately.
+    // Other line types (`session_meta`, `turn_context`) are configuration, not conversation.
     if (record['type'] !== 'response_item') continue
     for (const event of lineEvents(payload)) entries.push({ at: lastAt, event })
   }
 
-  // Codex file changes come off `turn/diff/updated`, self-contained per line, so there is no state
-  // to carry. The field exists because both importers return the shared shape.
+  // Unlike the Claude importer, no edit state carries between calls.
   return { entries, unreadable, lastAt, edits: undefined }
 }

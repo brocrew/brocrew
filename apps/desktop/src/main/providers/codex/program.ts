@@ -3,37 +3,23 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
 /**
- * Where the bundled `codex` executable is. The app spawns it by absolute path and never uses the
- * user's PATH or global install: a packaged app opened from Finder inherits launchd's minimal PATH,
- * and the handshake must be checked against the version this app was built for. Each platform
- * package is pinned to the version the vendored protocol types were generated from.
- *
- * Two places the binary can be, one layout:
- *  - dev: `node_modules/<platform package>/vendor/<triple>/bin/<binary>`, resolved through the
- *    module system so pnpm's layout is its problem, not ours.
- *  - packaged: `<resourcesPath>/{@link PACKAGED_CODEX_DIR}/<triple>/bin/<binary>`. A native binary
- *    cannot execute from inside `app.asar`, so electron-builder copies the platform package's
- *    `vendor/` tree there as `extraResources` (`electron-builder.yml`; a test holds it to these
- *    constants).
- *
- * The binary's sibling dirs (`codex-path/rg`, `codex-resources/zsh`) ride along in both cases;
- * codex finds them relative to its own location, as the official `bin/codex.js` launcher does.
- * Two platforms are bundled, macOS arm64 and Windows x64 ({@link BUNDLED_CODEX}), each with its own
- * package, vendor triple and file name.
+ * Spawned by absolute path, not from PATH: a Finder-launched app has launchd's minimal PATH, and
+ * the version must match the vendored protocol types (CODEX_PROTOCOL_VERSION). Packaged builds copy
+ * the vendor tree to extraResources: a native binary cannot run from inside app.asar.
  */
 
-/** One Codex build this app bundles: its npm package, vendor triple, and the binary's file name. */
 export interface BundledCodex {
   /** The npm package the binary ships in — an alias for `@openai/codex@<version>-<platform>`. */
   readonly package: string
   /** The rust target triple naming the vendor subdirectory. */
   readonly triple: string
-  /** The executable's file name in `<triple>/bin/`. */
   readonly binary: string
 }
 
 /**
-/** The Codex builds this app bundles by `<platform>/<arch>`, each pinned in `package.json`'s optionalDependencies and copied by `electron-builder.yml` (a test holds the three together). */
+ * Keyed `<platform>/<arch>`; each row is pinned in package.json optionalDependencies and
+ * copied by electron-builder.yml, and codex-binary.test.ts holds the three together.
+ */
 export const BUNDLED_CODEX: Readonly<Record<string, BundledCodex>> = {
   'darwin/arm64': {
     package: '@openai/codex-darwin-arm64',
@@ -56,15 +42,9 @@ export interface CodexBinaryContext {
   resourcesPath: string
   platform: NodeJS.Platform
   arch: string
-  /** Module-resolution seam; defaults to a real `require.resolve` from this file. */
   resolvePackageJson?: (specifier: string) => string
 }
 
-/**
- * The launch cannot have Codex, and the message says what to do about it. Thrown at session
- * creation, where the host already turns a throw into the command error the surface shows —
- * "Codex isn't available …", never a raw `spawn ENOENT`.
- */
 export class CodexUnavailableError extends Error {
   constructor(message: string) {
     super(message)
@@ -72,12 +52,7 @@ export class CodexUnavailableError extends Error {
   }
 }
 
-/**
- * "Run pnpm install" alone would be circular advice: the package is an optionalDependency (so
- * pnpm can skip other platforms cleanly), and optional deps fail SILENTLY — a registry hiccup or
- * `--no-optional` leaves this exact state behind after an install that looked fine. Name the
- * mechanism, or the fix loops.
- */
+/** The package is an optional dependency, which an install can skip without failing. */
 const DEV_RESTORE_HINT =
   'Run pnpm install and check that optional dependencies were not skipped ' +
   '(they are how the platform binary arrives).'
@@ -88,16 +63,10 @@ function defaultResolvePackageJson(specifier: string): string {
   return createRequire(import.meta.url).resolve(specifier)
 }
 
-/**
- * The absolute path of the bundled `codex` binary, verified to exist and be executable — or a
- * {@link CodexUnavailableError} that names the path and the fix. Never a bare command.
- */
 export function resolveCodexBinary(context: CodexBinaryContext): string {
   const bundled = BUNDLED_CODEX[`${context.platform}/${context.arch}`]
   if (bundled === undefined) {
-    // Shipping another platform is build wiring, not a code branch: a row above and its package.
-    // "running as", not "this machine is": under Rosetta an arm64 Mac reports x64, and the
-    // process's reported platform is the true constraint — it is what the binary must match.
+    // "running as": under Rosetta an arm64 Mac runs this process as x64, and the binary must match.
     throw new CodexUnavailableError(
       `Codex isn't available — this build bundles Codex for macOS arm64 and Windows x64 only, ` +
         `and the app is running as ${context.platform}/${context.arch}.`,
@@ -120,20 +89,11 @@ export function resolveCodexBinary(context: CodexBinaryContext): string {
   return binary
 }
 
-/**
- * The Codex program a launch runs, and where it comes from — `ClaudeProgram`'s shape. Only the
- * copy this app carries today: a second source widens `from`, and its version read then needs the
- * tested range a carried copy does without.
- */
 export interface CodexProgram {
   readonly path: string
   readonly from: 'carried'
 }
 
-/**
- * The Codex program a launch runs: the copy this app carries, in a download and a source checkout
- * alike ({@link resolveCodexBinary}), or the same {@link CodexUnavailableError}.
- */
 export function resolveCodexProgram(context: CodexBinaryContext): CodexProgram {
   return { path: resolveCodexBinary(context), from: 'carried' }
 }

@@ -46,26 +46,9 @@ function linkOf(path: string, real: string): string | undefined {
 const INSTRUCTION_DOTDIR = '.claude'
 
 /**
- * The repository's `AGENTS` layer, selected the way Codex selects it, bridged to Claude.
- *
- * Repositories may supply `AGENTS.md` without `CLAUDE.md`; this bridges their conventions to Claude
- * so both providers receive the same repository rules. It is not a Claude setting source: enabling
- * one imports permissions, hooks, environment mutation and plugins (a `SessionStart` shell hook ran
- * before any prompt), and no Claude setting source reads `AGENTS.md` anyway.
- *
- * The bytes go to Claude only. Codex already reads `AGENTS.md` natively, so its reader injects
- * nothing of these bytes (it composes only this conversation's own text). Two routes are declined
- * for different reasons:
- *
- *  - Codex's global override serves every project from one home, so project A's conventions would be
- *    read by project B. That is a confidentiality cost.
- *  - `developerInstructions` is per-thread and leaks nothing, but costs context next to a native
- *    read, and a Codex `collaborationMode` update takes precedence over it, so a layer sent there
- *    stops applying at the first mode switch (see `collaborationModeFor` in
- *    `packages/runtime/src/codex/codex-runtime.ts`).
- *
- * One file per directory, `AGENTS.override.md` before `AGENTS.md`, over the shared repository walk;
- * the profile-global pair is first-nonempty instead.
+ * Repositories may ship AGENTS.md without CLAUDE.md, so the repository AGENTS layer is
+ * appended as text; a Claude setting source would also bring permissions, hooks, plugins.
+ * One file per directory, the override first.
  */
 const BRIDGED_CONVENTION_FILES = ['AGENTS.override.md', 'AGENTS.md'] as const
 
@@ -110,10 +93,7 @@ function claudeMemoryNote(read: ClaudeMemoryRead): string {
       ? `${AUTO_MEMORY_INDEX} in ${read.dir} is an index the provider puts in front of the ` +
         'model; the memories it points at are separate files beside it, which the agent reads ' +
         'only if it chooses to.'
-      : // Does not name a file in the prompt when this profile has none. Says "nothing in it" rather
-        // than "has none": a blank index is skipped by the reader and the provider's own prompt
-        // calls it empty, so claiming it does not exist would send someone looking for a file they
-        // are standing on.
+      : // Nothing in this profile's memory index to inject; a blank index file is skipped too.
         `Nothing in ${read.dir} reaches the model on its own yet: ${AUTO_MEMORY_INDEX} is the ` +
         'only file the provider puts in front of it, and there is nothing in this profile’s. The ' +
         'agent reads what is here only if it chooses to.',
@@ -133,7 +113,6 @@ function noteFor(chain: string[], home: string, memory: string, dropped: string 
         `${chain[0]} down to the working directory — the walk stops below ${home}, because a ` +
         "profile's identity comes from its own folder rather than from your personal one " +
         '(a file on the way that links into it is followed, as the CLI does, and its row says so)'
-  // `once` is non-empty only when a second copy was dropped and the kept one reached the model.
   const once =
     dropped === null
       ? ''
@@ -144,8 +123,6 @@ function noteFor(chain: string[], home: string, memory: string, dropped: string 
   return (
     `Read at launch and appended as text; ${where}.${once} ` +
     'Editing one of these files takes effect the next time this conversation is opened, not now.' +
-    // Appended as its own sentence: it is about a store BroBot neither reads for the prompt nor
-    // wrote, and joining it to the files it does send would blur two provenances.
     (memory === '' ? '' : ` ${memory}`)
   )
 }
@@ -165,8 +142,8 @@ function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
     // Stamped per file, just before the read (see {@link InjectedInstruction.readAt}): the walk does
     // real I/O between files, so one launch stamp would mis-date some of them.
     const readAt = Date.now()
-    // The generated bundle holds two bounded pages plus shipped text. Other files retain their
-    // original per-file cap; this allowance still fits inside the existing total budget.
+    // The composed bundle can exceed the per-file cap, so read up to its size, never past the total
+    // cap.
     const cap =
       kind === 'profile-instructions' && inputs.bundleComposed !== undefined
         ? Math.max(
@@ -176,26 +153,19 @@ function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
         : INSTRUCTION_FILE_CAP
     const read = readInstructionFile(path, cap)
     if (!read.ok) {
-      // Links are followed, so a link whose far end is gone reads as `absent`, as the provider's own
-      // `stat` does; it is still disclosed as a row rather than made silent.
+      // A dangling link reads as `absent`; brokenMemoryLink still turns it into a row.
       const said = read.reason === 'absent' ? brokenMemoryLink(path) : { path, reason: read.reason }
       if (said !== null) refused.push(said)
       return
     }
     const real = read.real ?? realPath(path)
-    // A link that lands in the person's own home is followed too, as the CLI does: it is sent once,
-    // as the project's file, and the row says where it led ({@link linkOf}).
     // An empty file is not an item: a heading over no text would claim something was sent.
     if (read.text.trim() === '') return
-    // One file is sent once. The first name in walk order keeps it; a second name for it becomes a
-    // row saying why it was not sent.
     if (taken.has(real)) {
       refused.push({ path, reason: 'same-file', link: real })
       return
     }
     taken.add(real)
-    // A followed link says so (see {@link linkOf}): BroBot follows what the provider follows and
-    // discloses it.
     const link = linkOf(path, real)
     candidates.push({
       kind,
@@ -223,8 +193,7 @@ function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
   for (const dir of chain) {
     const convention = conventions.get(dir)
     if (convention !== undefined) take(convention, 'repository-conventions')
-    // A `.claude` that is a link is followed, as the CLI does. `stat`, so a link to a directory is a
-    // directory and a link to nothing is absent.
+    // `stat` follows links: a `.claude` symlink to a directory counts, a dangling one does not.
     const dot = join(dir, INSTRUCTION_DOTDIR)
     const dotUsable = safeStat(dot)?.isDirectory() === true
     const plain = join(dir, INSTRUCTION_FILENAME)
@@ -248,39 +217,31 @@ function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
   )
   const composed = composeSystemHint(injected, inputs.thisConversation, inputs.identity) ?? null
   return {
-    // The launch fact comes from the same read the panel is built from; see {@link claudeMemoryLoaded}.
     memoryLoaded: claudeMemoryLoaded(agent),
     instructions: {
       injected,
       agentMemory: agent.memory,
       provider: [],
       refused,
-      // Drawn only on a send: `sentOnce` is decided before {@link allocate}, and a kept file the
-      // budget then refuses would otherwise claim the body was appended once over a prompt that got
-      // it zero times. So it asks the list that actually reached the model.
+      // sentOnce is decided before allocate, which may still drop the kept file; the note needs it
+      // injected.
       note: noteFor(
         chain,
         home,
         claudeMemoryNote(agent),
         sentOnce !== null && injected.includes(sentOnce.kept) ? sentOnce.dropped : null,
       ),
-      // False because the CLI preloads the memory index into its system prompt, with no memory tool
-      // and no citation, so a recall row would have to be invented.
+      // False: the CLI preloads the memory index into its prompt, so no tool call or citation shows
+      // a recall.
       recallsReported: false,
-      // True because the CLI writes a memory with an ordinary `Write`/`Edit` naming a file in the
-      // store, whose location is on its own wire (`system/init.memory_paths.auto`); the row says so via
-      // `tool_call.memoryPath`. The sentence this flag draws is about the write only: there is no
-      // single reading to point at, since the index is in the prompt from the start.
+      // True: the CLI writes memory with ordinary Write/Edit tool calls, which appear in the
+      // transcript.
       writesReported: true,
-      // What actually went to the model, as one string. Built after {@link allocate} from the same
-      // `injected` array as the caller's hint, so the preamble, headers and budget truncation are in
-      // it. The composition root hands this value to the adapter (`main/index.ts`).
       ...(inputs.thisConversation === undefined
         ? {}
         : { thisConversation: inputs.thisConversation }),
       composed,
     },
-    // The system prompt at every launch; see {@link SessionLaunchRead.systemHint}.
     systemHint: composed,
     firstTurnLead: null,
     profileFile: theProfileFileOf(inputs, refused),

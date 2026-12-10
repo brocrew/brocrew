@@ -9,27 +9,12 @@ import {
 import type { ProviderProgramFrom, ProviderProgramUpdate } from '../../../shared/runtime-ipc'
 
 /**
- * Finds the Claude Code program a launch runs. The app carries none: a person installs it, and
- * every Claude conversation runs it with this app's own `CLAUDE_CONFIG_DIR`, never theirs.
- *
- * The order, first that runs wins:
- *
- *  1. `--brobot-claude-code=<absolute path>` on Electron's command line. A switch rather than an
- *     environment variable, so it reaches only the launch that was given it.
- *  2. In a development checkout, the copy the Agent SDK carries in `node_modules`, so a checkout
- *     runs the version its tests ran. `--brobot-claude-code=installed` skips it.
- *  3. What is installed: Anthropic's own installer first, then Homebrew or WinGet, then npm's
- *     global folder, then the folders on `PATH`.
- *
- * It reads the file system only and starts no shell: an app opened from Finder has launchd's short
- * `PATH`, so the installers' folders are looked at by name.
- *
- * A launch passes the path found, not the file it points to: Anthropic's installer updates by
- * pointing `~/.local/bin/claude` at the new version. Where the program came from is read from its
- * real path ({@link fromWhere}), so a `PATH` entry that is really Homebrew's npm is named as npm.
+ * Reads the file system only, starts no shell: a Finder-launched app has launchd's short PATH, so
+ * installer folders are named.
+ * A launch passes the path found, not its real path: Anthropic's installer updates by
+ * repointing ~/.local/bin/claude. A development checkout prefers the SDK's copy, the tested one.
  */
 
-/** Where Anthropic says how to install Claude Code — said wherever it is missing or untested. */
 export const CLAUDE_CODE_SETUP_URL = 'https://code.claude.com/docs/en/setup'
 
 /** The switch, without its dashes — the spelling `app.commandLine.getSwitchValue` takes. */
@@ -38,7 +23,6 @@ export const CLAUDE_CODE_SWITCH = 'brobot-claude-code'
 /** The switch's value that skips a development checkout's own copy and looks as a download does. */
 export const LOOK_FOR_THE_INSTALLED_ONE = 'installed'
 
-/** One copy of Claude Code: its path, where it came from, and the command that updates it. */
 export interface ClaudeCopy {
   readonly path: string
   readonly from: ProviderProgramFrom
@@ -46,43 +30,33 @@ export interface ClaudeCopy {
 }
 
 /**
- * The program found: the path every launch passes and where it came from, and the other copies
- * installed on this computer that a launch does not run — each its own file, in the order they are
- * looked for. None for a program given to the launch or a checkout's own: nothing else is looked for.
+ * `others`: the other copies that run, one per real file, in lookup order. Empty unless
+ * `everyCopy`.
  */
 export interface ClaudeProgram extends ClaudeCopy {
   readonly others: readonly ClaudeCopy[]
 }
 
-/**
- * What the lookup needs to know about where it runs. Plain data and seams, no `electron` import, so
- * the module and its tests load under node; the composition root fills it.
- */
+/** No `electron` import, so this module loads under node. */
 export interface ClaudeProgramContext {
   readonly isPackaged: boolean
-  /** The launch's `--brobot-claude-code` value, or `undefined` when it was given none. */
+  /** Read as a `--brobot-claude-code` value. */
   readonly given: string | undefined
   readonly platform: NodeJS.Platform
   readonly homedir: string
   /** `PATH`, `APPDATA`, `LOCALAPPDATA`, `USERPROFILE` and `NVM_DIR`, as this process has them. */
   readonly env: Readonly<Record<string, string | undefined>>
-  /** Seams for tests; the real file system by default. */
   readonly runs?: (path: string) => boolean
   readonly realpath?: (path: string) => string
   readonly readText?: (path: string) => string | null
   readonly list?: (folder: string) => readonly string[]
   readonly whereTheSdkLooks?: () => string | null
-  /**
-   * Look on past the first copy for every other one, as the Providers page reads them. A launch
-   * does not: it runs the first, and stops looking there.
-   */
+  /** Collect every copy, not just the first one a launch runs (for the version reader). */
   readonly everyCopy?: boolean
 }
 
 /**
- * The program every Claude launch runs, or a {@link ClaudeUnavailableError} whose message a person
- * reads — where to get it, never a raw `spawn ENOENT`. Asked at every launch: a program installed,
- * moved or removed while the app runs is seen by the next one.
+ * Not cached: a program installed, moved or removed while the app runs is seen by the next call.
  */
 export function findClaudeProgram(context: ClaudeProgramContext): ClaudeProgram {
   const runs = context.runs ?? runsHere
@@ -120,9 +94,8 @@ export function findClaudeProgram(context: ClaudeProgramContext): ClaudeProgram 
       return { path: carried, from: 'development-checkout', update: null, others: [] }
     }
   }
-  // Every copy that runs, each file once — a link and the file it points to are one copy, and on
-  // a Mac or Windows two spellings of one path differ only in case: the first is the one a launch
-  // runs, and the rest say why an update of another did not take.
+  // One copy per real file: a link and its target are one copy, and paths fold case except on
+  // Linux.
   const realOf = (candidate: Candidate): string => {
     let real: string
     try {
@@ -146,18 +119,13 @@ export function findClaudeProgram(context: ClaudeProgramContext): ClaudeProgram 
   }
   const [first, ...others] = copies
   if (first !== undefined) return { ...first, others }
-  // "Where its installers put it", not "on this computer": one installed some other way (Volta,
-  // bun, pnpm's global folder) is on the computer but in none of these places.
+  // "Where its installers put it": a copy installed another way (Volta, bun) can be missed.
   throw new ClaudeUnavailableError(
     'BroCrew found no Claude Code where its installers put it, so no Claude conversation can ' +
       `start. Install it from ${CLAUDE_CODE_SETUP_URL}, then try again.`,
   )
 }
 
-/**
- * {@link findClaudeProgram} for this process — its platform, home folder and environment; the
- * composition root says whether it is packaged and what the launch was given.
- */
 export function findClaudeProgramHere(launch: {
   readonly isPackaged: boolean
   readonly given: string | undefined
@@ -177,13 +145,13 @@ export function findClaudeProgramHere(launch: {
   })
 }
 
-/** One place an installer puts Claude Code, and what is installed there unless it points elsewhere. */
+/** `from` is the fallback when the real path does not say ({@link fromWhere}). */
 interface Candidate {
   readonly path: string
   readonly from: ProviderProgramFrom
 }
 
-/** The places, in the order they are tried: each installer's own, then `PATH`. */
+/** Order matters: the first that runs is what a launch runs. */
 function installedCandidates(context: ClaudeProgramContext): Candidate[] {
   const path = pathsFor(context.platform)
   const env = context.env
@@ -233,13 +201,9 @@ function installedCandidates(context: ClaudeProgramContext): Candidate[] {
 }
 
 /**
- * The command that updates one copy, as Anthropic's setup page gives it for the way it was installed
- * (https://code.claude.com/docs/en/setup: "Update manually", the Homebrew and WinGet tabs, and
- * "Install with npm"), or `null` where BroBot cannot say how it was installed. Homebrew has two
- * casks, `claude-code` and `claude-code@latest`, and each is upgraded by its own name.
- * The installer's own copy updates itself, so its command runs that copy as the person's shell
- * runs it (`run`, `claudeCommandIn`): a bare `claude` may be another copy, or one the shell does
- * not find.
+ * Commands as Anthropic's setup page gives them. The native installer's copy updates itself, so
+ * the command names that copy (`run`): a bare `claude` may be another copy or not on PATH.
+ * Each Homebrew cask upgrades by its own name.
  */
 export function updateCommandFor(
   from: ProviderProgramFrom,
@@ -289,7 +253,6 @@ function fromWhere(candidate: Candidate, context: ClaudeProgramContext): Provide
   return candidate.from
 }
 
-/** npm's global folder when `~/.npmrc` moves it (`prefix=`), else `null` — npm's default is above. */
 function npmPrefixIn(context: ClaudeProgramContext): string | null {
   const path = pathsFor(context.platform)
   const text = (context.readText ?? readTextHere)(path.join(context.homedir, '.npmrc'))

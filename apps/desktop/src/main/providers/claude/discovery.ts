@@ -11,11 +11,8 @@ import {
   type ProviderDescription,
 } from '../../adopt/discovery-types'
 /**
- * Claude: one `.jsonl` per session, filed under a directory named after its cwd.
- *
- * The cwd is read from INSIDE the file. The directory name cannot be trusted to give it back:
- * `claudeProjectDirName` maps every non-alphanumeric character to `-`, so many different cwds
- * collapse onto the same folder and the mapping has no inverse.
+ * The cwd is read from inside the file: `claudeProjectDirName` maps every non-alphanumeric
+ * character to `-`, so the folder name cannot be mapped back to a cwd.
  */
 function discoverClaudeSessions(home: string, profileId: string): Discovery {
   const projects = join(home, 'projects')
@@ -61,8 +58,7 @@ function discoverClaudeProject(dir: string, profileId: string): Discovery {
       cwd: header.cwd,
       profileId,
       updatedAt: stat.mtimeMs,
-      // Claude keeps no start time in the file, so the file's own birth is the closest thing
-      // to one that exists. Where the filesystem does not record it, it reads as the mtime.
+      // Birth time stands in for the session start; it can read 0, hence the mtime fallback.
       createdAt: stat.birthtimeMs || stat.mtimeMs,
       path,
     })
@@ -71,11 +67,7 @@ function discoverClaudeProject(dir: string, profileId: string): Discovery {
   return { found, skipped }
 }
 
-/**
- * `Dirent.isDirectory()` describes the entry, not what it points at, so a project folder reached
- * through a symlink reads as "not a directory" and its sessions vanish without a word. Following
- * it costs one stat; a broken link is simply not a directory.
- */
+/** Dirent.isDirectory() is false for a symlink, so a linked project folder is stat'ed. */
 function isDirectory(
   path: string,
   entry: { isDirectory(): boolean; isSymbolicLink(): boolean },
@@ -94,18 +86,11 @@ interface ClaudeHeader {
   sessionId: string | null
 }
 
-/**
- * How far into a file we are willing to look for its working directory. In every real transcript
- * measured it is in the third record; a file that has not named one within this much is not a
- * transcript we can read, and reading it to the end would mean holding an arbitrarily large file
- * in memory to learn nothing.
- */
+/** Bytes to scan for a working directory before giving up on the file. */
 const HEADER_BUDGET_BYTES = 1024 * 1024
 
 /**
- * Read only as far as the first record that names a working directory. Transcripts grow without
- * bound, and everything needed to adopt one is at the top, so this reads in chunks and stops —
- * rather than parsing a whole conversation to learn two strings.
+ * Reads in chunks and stops at the first record with a non-empty cwd; transcripts can be huge.
  */
 function readClaudeHeader(path: string): ClaudeHeader {
   const fd = openSync(path, 'r')
@@ -125,7 +110,7 @@ function readClaudeHeader(path: string): ClaudeHeader {
       pending += end ? decoder.end() : decoder.write(chunk.subarray(0, read))
 
       const lines = pending.split('\n')
-      // The trailing piece is only a whole line once the file has ended.
+      // Hold back the trailing piece: before the last read it may be a partial line.
       pending = end ? '' : (lines.pop() ?? '')
 
       for (const line of lines) {
@@ -156,35 +141,19 @@ export type ListClaudeSessions = () => Promise<
 >
 
 /**
- * What Claude's own index says about the sessions in the user's home, keyed by session id.
- *
- * Claude is read through the SDK's `listSessions()` because it is read-only and the only cheap way
- * to get a title (transcripts reach a gigabyte). Codex cannot be read through `thread/list`: that
- * needs a running `codex app-server` pointed at the home, and starting one writes dozens of files
- * (SQLite databases, `installation_id`, the `skills/.system` tree) into it, which `useStateDbOnly`
- * does not prevent. So Codex is read from the same `threads` table through a copy (see
- * `discoverCodexSessions`).
- *
- * `listSessions()` takes no home option and resolves `CLAUDE_CONFIG_DIR`, falling back to
- * `~/.claude`, which is what {@link userProviderHomePath} computes; `user-homes.test.ts` pins that
- * agreement. So a session of ours, in an isolated per-profile home, never appears here, and must
- * not: ours are already in our database with lifecycle the provider file never held.
- *
- * Failure is empty, not fatal: it costs the captions on those rows and nothing else, since the
- * sessions themselves come from the filesystem scan.
+ * Captions for sessions in the user's own Claude home, keyed by session id. listSessions() takes no
+ * home option and uses CLAUDE_CONFIG_DIR or ~/.claude, so per-profile homes do not appear.
+ * A failure loses only captions; the sessions come from the filesystem scan.
  */
 export async function claudeHomeDescriptions(
   listSessions?: ListClaudeSessions,
 ): Promise<Map<string, ProviderDescription>> {
   const described = new Map<string, ProviderDescription>()
   try {
-    // Imported HERE rather than at module load: the SDK is a megabyte of bundle, and the sweep —
-    // which imports this module for the homes alone — has no use for it.
     const list = listSessions ?? (await import('@anthropic-ai/claude-agent-sdk')).listSessions
     for (const session of await list()) {
       described.set(session.sessionId, {
-        // `customTitle` is what the user typed; `summary` is what the SDK derived. Preferring the
-        // user's own words is the one ordering decision here, and neither is invented.
+        // The user's own title (customTitle) wins over the SDK's derived summary.
         title: session.customTitle ?? session.summary ?? '',
         preview: session.firstPrompt ?? '',
       })

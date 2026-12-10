@@ -3,18 +3,12 @@ export const REQUEST_MARKER = '## My request for Codex:'
 /** The tail the CLI appends to a preamble it sends without a request. */
 const ENVIRONMENT_CLOSE = '</environment_context>'
 
-/**
- * A message that is one wrapped element, whole (`<skill>…</skill>`, `<heartbeat>…</heartbeat>`).
- * Structural rather than a list of tags, so it also catches wrappers Codex has not invented yet:
- * anything that wraps a whole message is something a harness put there.
- */
+/** Matches structure rather than a tag list, so wrappers Codex adds later are caught too. */
 const WHOLLY_WRAPPED = /^\s*<([a-zA-Z][a-zA-Z0-9_-]*)(?:\s[^>]*)?>[\s\S]*<\/\1>\s*$/
 
 /**
- * The one wrapper a person writes and must never be swallowed: `<image name=[Image #1] path="…"></image>`
- * is somebody attaching a picture with nothing else to say, and treating it as harness chatter
- * would delete their only message. An exemption rather than an allow-list, so a new harness wrapper
- * is caught by default.
+ * `<image …></image>` alone is a person attaching a picture; treating it as harness would drop
+ * their only message.
  */
 const PERSON_AUTHORED_TAGS = new Set(['image'])
 
@@ -22,11 +16,9 @@ const PERSON_AUTHORED_TAGS = new Set(['image'])
 const AGENTS_HEADING = '# AGENTS.md instructions'
 
 /**
- * Who wrote each block, as Codex itself records it: `internal_chat_message_metadata_passthrough`
- * `.content_item_kinds` on nearly every message. `user.*` is what the person sent; anything else
- * (`agents_md.instructions`, `environments.environment_context`, `generic.turn_aborted`) is the
- * harness. When present it decides, so a person's own `<note>…</note>` stays theirs; files without
- * it keep the text rules.
+ * Codex records who wrote each block in metadata `content_item_kinds`: `user.*` is the person,
+ * anything else the harness. When all kinds agree they override the text rules 3-5, so a
+ * person's own `<note>…</note>` stays theirs.
  */
 const isTyped = (kind: unknown): boolean => typeof kind === 'string' && kind.startsWith('user.')
 
@@ -36,22 +28,15 @@ function recordedKinds(metadata: unknown): readonly unknown[] | null {
   return Array.isArray(kinds) && kinds.length > 0 ? kinds : null
 }
 
-/** What one `message` line really contains. */
 export interface CodexMessageParts {
   /** True when any part of this line was put there by the harness rather than typed. */
   injected: boolean
-  /**
-   * What the person said, or `null` when they said nothing in this line. Never the empty string: an
-   * empty request is the same as no request.
-   */
+  /** What the person said, or `null` when they said nothing. */
   said: string | null
 }
 
 /**
- * Split one Codex `message` into what the harness supplied and what the person typed.
- *
- * `role` is passed as the raw value off the line — `unknown`, because the file is input and a role
- * this build has never heard of must land in rule 1 rather than in a `default` that means "user".
+ * `role` is the raw value off the line, so an unrecognised role counts as harness (rule 1).
  * `metadata` is the line's raw `internal_chat_message_metadata_passthrough`.
  */
 export function splitCodexMessage(
@@ -59,7 +44,7 @@ export function splitCodexMessage(
   text: string,
   metadata?: unknown,
 ): CodexMessageParts {
-  // 1. Not the user's role at all: `developer` today, whatever Codex adds next tomorrow.
+  // 1. Any role but `user`.
   if (role !== 'user') return { injected: true, said: null }
 
   // 2. The CLI's own separator: everything above it is ambient, everything below it is the ask.
@@ -71,7 +56,8 @@ export function splitCodexMessage(
     return { injected: text.slice(0, marker).trim() !== '', said: said === '' ? null : said }
   }
 
-  // Codex's own record of who wrote it — see {@link isTyped}. A mix (never seen) falls to the rules.
+  // Codex's own record of who wrote it (see {@link isTyped}); a mix falls through to the text
+  // rules.
   const kinds = recordedKinds(metadata)
   if (kinds?.every(isTyped)) return { injected: false, said: text }
   if (kinds?.every((kind) => !isTyped(kind))) return { injected: true, said: null }
