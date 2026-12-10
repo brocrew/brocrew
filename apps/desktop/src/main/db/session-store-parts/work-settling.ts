@@ -478,6 +478,15 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
 
   const numberUnderTx = db.transaction((parent: string): number => bumpSequence(parent))
 
+  function walkRoutedRequests(unread?: RowsUnread) {
+    return walkLedgers(
+      'every-conversation-that-routed',
+      selectSessionsThatRouted.all() as { id: string }[],
+      routedRequestsOfSession,
+      unread,
+    )
+  }
+
   const recordGiveTx = db.transaction(
     (given: GivenPiece, ordinal: number, event: WorkGivenEvent, at: number) => {
       workSql().insert.run(
@@ -649,25 +658,16 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
         (request.escalatedAt !== null || request.went.is === 'the-person-the-asker-named') &&
         request.went.is !== 'the-person-the-channel-left-it-with'
 
-      const candidates = selectSessionsThatRouted.all() as { id: string }[]
-      const walked = walkLedgers(
-        'every-conversation-that-routed',
-        candidates,
-        routedRequestsOfSession,
-        unread,
-      )
+      const { rows, ...walk } = walkRoutedRequests(unread)
       return {
-        walk: walked.walk,
-        ledgers: walked.ledgers,
-        rowsUnread: walked.rowsUnread,
-        ...ledgersSkippedOf(walked.ledgersSkipped),
-        endings: walked.rows.flatMap((one) => {
+        ...walk,
+        endings: rows.flatMap((one) => {
           const ending = endedUnanswered(one.state)
           return ending !== null && one.endedAt !== null && forThePerson(one)
             ? [{ requestId: one.requestId, ending, at: one.endedAt }]
             : []
         }),
-        rows: walked.rows
+        rows: rows
           .filter((request) => REQUEST_IS_OPEN[request.state] && forThePerson(request))
           .sort(
             (left, right) => (aPersonsSince(left) ?? left.at) - (aPersonsSince(right) ?? right.at),
@@ -676,19 +676,10 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     },
 
     decisionsAwaitingAPerson(unread) {
-      const candidates = selectSessionsThatRouted.all() as { id: string }[]
-      const walked = walkLedgers(
-        'every-conversation-that-routed',
-        candidates,
-        routedRequestsOfSession,
-        unread,
-      )
+      const { rows, ...walk } = walkRoutedRequests(unread)
       return {
-        walk: walked.walk,
-        ledgers: walked.ledgers,
-        rowsUnread: walked.rowsUnread,
-        ...ledgersSkippedOf(walked.ledgersSkipped),
-        rows: permissionShaped(walked.rows)
+        ...walk,
+        rows: permissionShaped(rows)
           .filter((request) => REQUEST_IS_OPEN[request.state])
           .sort((left, right) => left.at - right.at),
       }
