@@ -18,6 +18,7 @@ const props = defineProps<{
   item: AnswerItem
   answer: AnsweredQuestion
   questionItem?: string
+  sessionId?: string
   holdDisclosure?: QueuedMessageDisclosure | null
   limitNow?: number
   ownAgent?: string | null
@@ -75,6 +76,8 @@ const holdState = computed(() =>
       text: answer.answer,
       at: item.at,
       question: questionItem,
+      questionTarget:
+        sessionId === undefined ? undefined : { sessionId, requestId: answer.requestId },
       state:
         [answer.clipped ? (providerHold ? 'Text cut' : BODY_WAS_CUT) : null, holdState]
           .filter(Boolean)

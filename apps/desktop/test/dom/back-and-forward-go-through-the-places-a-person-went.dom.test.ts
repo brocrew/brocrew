@@ -492,7 +492,7 @@ it('a conversation deleted elsewhere since it was visited is gone past and named
   ;(m.q('nav-back') as HTMLButtonElement).click()
   await expect.poll(() => transcriptLinks(m)[0]?.textContent).toBe('W9.1')
   await expect.poll(() => m.all('toast').length).toBe(1)
-  expect(m.q('toast').textContent).toContain('A conversation was deleted, so Back went past it.')
+  expect(m.q('toast').textContent).toContain('Back: skipped deleted a conversation.')
   // It was never looked at again: only the link that first opened it did.
   expect(runtime.look).toHaveBeenCalledTimes(1)
   expect((m.q('nav-back') as HTMLButtonElement).disabled).toBe(true)
@@ -532,7 +532,7 @@ it('past a profile removed meanwhile, the conversation reached is opened, not gu
   expect(m.all('launcher-column')).toHaveLength(0)
   expect(runtime.look).toHaveBeenCalledTimes(2)
   await expect.poll(() => m.all('toast').length).toBe(1)
-  expect(m.q('toast').textContent).toContain('Editor was deleted, so Back went past it.')
+  expect(m.q('toast').textContent).toContain('Back: skipped deleted Editor.')
 })
 
 it('an archived page that can’t be read leaves the window and its step where they were', async () => {
@@ -767,7 +767,7 @@ it('an archived page already read, deleted elsewhere since, is gone past and nam
   await expect.poll(() => transcriptLinks(m)[0]?.textContent).toBe('W9.1')
   expect(m.all('linked-history')).toHaveLength(0)
   await expect.poll(() => m.all('toast').length).toBe(1)
-  expect(m.q('toast').textContent).toContain('was deleted, so Back went past it.')
+  expect(m.q('toast').textContent).toContain('Back: skipped deleted')
 })
 
 it('an archived page already read is not shown again when the host can’t say it is there', async () => {

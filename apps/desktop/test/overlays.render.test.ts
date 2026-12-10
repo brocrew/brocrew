@@ -70,7 +70,9 @@ describe('the overlay layer', () => {
   it('exposes readonly refs, payloads and toast entries to its readers', () => {
     expectTypeOf<Pick<OverlayStore, 'overlay' | 'toasts'>>().toEqualTypeOf<{
       readonly overlay: Readonly<Ref<Readonly<Overlay> | null>>
-      readonly toasts: Readonly<Ref<readonly { readonly id: number; readonly text: string }[]>>
+      readonly toasts: Readonly<
+        Ref<readonly { readonly id: number; readonly text: string; readonly title?: string }[]>
+      >
     }>()
   })
 

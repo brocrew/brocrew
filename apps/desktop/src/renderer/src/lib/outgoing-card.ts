@@ -271,8 +271,8 @@ export function readItWholeIn(recipient: string): string {
   return `Cut. Read it all in ${recipient}’s conversation.`
 }
 
-/** Said when the opened page does not reach the brief. */
-export const THE_BRIEF_IS_FURTHER_BACK = 'Further back. Load more to see it.'
+/** A direct jump could not find a brief card to show. */
+export const OPEN_BRIEF_MISSED = 'Couldn’t reach that brief.'
 
 /** A reply reads delivered only when it went to a known conversation or profile. */
 function stateOf(

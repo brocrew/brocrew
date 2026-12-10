@@ -23,12 +23,13 @@ export function createSessionControls(
     async jumpToLatest(sessionId) {
       const record = sessions.get(sessionId)
       if (!record || record.window.atTail) return
+      const window = record.window
       const { ok, value: page } = await forSession(sessionId, () =>
         bridge.latestHistory({ sessionId }),
       )
       if (!ok || !page) return
       const latest = sessions.get(sessionId)
-      if (!latest) return
+      if (latest !== record || latest.window !== window) return
       // Re-read the newest page WHOLESALE rather than trying to reconcile what was missed. The
       // events counted in `behind` are in the ledger, so the page already contains them, and any
       // attempt to splice them onto a window that ends elsewhere would be inventing a contiguity

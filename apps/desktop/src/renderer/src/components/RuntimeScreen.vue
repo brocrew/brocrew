@@ -366,6 +366,7 @@ const {
   pressed,
   readFromTheLibrary,
   reading,
+  stayAtThisNavigation,
 } = useRuntimeNavigation({
   store,
   agentStore,
@@ -1006,7 +1007,9 @@ const { decideFromOverview, openRequest, heldHere, goToTheWork } = useRuntimeQue
   pane,
   todoDocument,
   openConversation,
-  select,
+  conversationOpenerFromHere,
+  onScreenNow,
+  stayAtThisNavigation,
   runtime,
   say,
   answerATodo,

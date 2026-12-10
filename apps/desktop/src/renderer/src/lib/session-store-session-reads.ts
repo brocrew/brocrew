@@ -1,5 +1,8 @@
+import type { HistoryWindow } from '../../../shared/runtime-ipc'
 import { readOrNull } from './read-or-null'
-import { prependOlder } from './session-record'
+import { prependOlder, refold } from './session-record'
+import { askedQuestionItemIn, briefItemIn, type TranscriptState } from './transcript'
+import { createWindow, openAt } from './transcript-window'
 import type { SessionCommands } from './session-store-commands'
 import type { SessionStore } from './session-store-contract'
 
@@ -11,6 +14,7 @@ export function createSessionReads(
   | 'readCommandOutput'
   | 'readToolAnswer'
   | 'loadOlder'
+  | 'ensureTargetWindow'
   | 'readWorkflowOutput'
   | 'readInstructionSource'
   | 'readResource'
@@ -35,14 +39,60 @@ export function createSessionReads(
       const record = sessions.get(sessionId)
       if (!record || !record.window.hasOlder) return
       // Read the cursor before the await and check it after: the window can move meanwhile.
-      const before = record.window.from
+      const window = record.window
+      const before = window.from
       const { ok, value: page } = await forSession(sessionId, () =>
         bridge.earlierHistory({ sessionId, before }),
       )
       if (!ok || !page) return
       const latest = sessions.get(sessionId)
-      if (!latest || latest.window.from !== before) return
+      if (latest !== record || latest.window !== window || window.from !== before) return
       prependOlder(latest, page)
+    },
+
+    async ensureTargetWindow(sessionId, target, current) {
+      if (!current()) return null
+      const record = sessions.get(sessionId)
+      if (!record) return 'missing'
+      const itemIn = (transcript: TranscriptState) =>
+        target.kind === 'brief'
+          ? briefItemIn(transcript, target.label)
+          : (transcript.requestItems.get(target.requestId) ??
+            askedQuestionItemIn(transcript, target.requestId))
+      const loaded = itemIn(record.transcript)
+      if (loaded !== undefined) return { itemId: loaded }
+
+      const before = record.window
+      const entries = before.entries
+      const liveFrom = record.liveFrom
+      const stillReading = () =>
+        current() &&
+        sessions.get(sessionId) === record &&
+        record.window === before &&
+        before.entries === entries &&
+        record.liveFrom === liveFrom
+      let page: HistoryWindow | null
+      try {
+        page = await bridge.targetHistory({ sessionId, target })
+      } catch {
+        return stillReading() ? 'read-failed' : null
+      }
+      if (!stillReading()) return null
+      if (page === null) return 'missing'
+      const window = createWindow()
+      openAt(window, page, sessionId)
+      const transcript = refold(record, window.entries, null, page.toolsInForce ?? null)
+      const itemId = itemIn(transcript)
+      if (itemId === undefined) return 'read-failed'
+
+      // Keep the live projection and its events while the reader sees the bounded history page.
+      if (record.tail === null) record.tail = before
+      window.atTail = false
+      window.targeted = true
+      window.behind = before.behind
+      record.window = window
+      record.transcript = transcript
+      return { itemId }
     },
 
     // Ledger reads need no live session, so a recording from the library can open them too.

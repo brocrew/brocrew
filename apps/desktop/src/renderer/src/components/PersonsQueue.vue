@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CardJumpButton from './CardJumpButton.vue'
 import { A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION } from '../../../shared/persons-questions-read'
 import type { WorkInHand } from '../../../shared/question-contracts'
 
@@ -532,15 +533,16 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
             @move="(decision) => queue.move(row, decision)"
           >
             <template #door>
-              <button
+              <CardJumpButton
                 class="pq-go bb-queue-go"
-                type="button"
+                :target="{ kind: 'question', requestId: row.requestId }"
+                :session-id="row.sessionId"
+                :label="row.action"
                 :data-cy="`persons-queue-go-${row.key}`"
-                @click="go(row)"
+                @activate="go(row)"
               >
-                {{ row.action }}
                 <svg class="icon"><use href="#i-arrow" /></svg>
-              </button>
+              </CardJumpButton>
             </template>
           </QuestionCard>
 
@@ -619,15 +621,16 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
             @decide="(_, decision) => settlePermission(row, decision)"
           >
             <template #door>
-              <button
+              <CardJumpButton
                 class="pq-go pq-door bb-queue-go"
-                type="button"
+                :target="{ kind: 'question', requestId: row.requestId }"
+                :session-id="row.sessionId"
+                :label="row.action"
                 :data-cy="`persons-queue-go-${row.key}`"
-                @click="go(row)"
+                @activate="go(row)"
               >
-                {{ row.action }}
                 <svg class="icon"><use href="#i-arrow" /></svg>
-              </button>
+              </CardJumpButton>
             </template>
           </PermissionCard>
           <QuestionCard
@@ -739,16 +742,17 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
               <!-- ⛔ **One button, and it travels**, its word saying which gesture it is before it is
                    pressed (`336`'s door). A question's and a live permission's ride on their card's
                    answer line instead. -->
-              <button
+              <CardJumpButton
                 v-if="!row.question && row.liveCard?.kind !== 'permission'"
                 class="pq-go bb-queue-go"
-                type="button"
+                :target="{ kind: 'question', requestId: row.requestId }"
+                :session-id="row.sessionId"
+                :label="row.action"
                 :data-cy="`persons-queue-go-${row.key}`"
-                @click="go(row)"
+                @activate="go(row)"
               >
-                {{ row.action }}
                 <svg class="icon"><use href="#i-arrow" /></svg>
-              </button>
+              </CardJumpButton>
             </div>
           </div>
         </li>

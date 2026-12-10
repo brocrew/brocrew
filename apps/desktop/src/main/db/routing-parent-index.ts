@@ -1,4 +1,5 @@
 import type { AppDatabase } from './connection'
+import { CARD_TARGET } from './card-target-index'
 
 /** The conversation a routed question was passed up to, when its row reads as JSON. */
 export const ROUTED_PARENT = `(CASE WHEN json_valid(payload) THEN json_extract(payload, '$.parent') END)`
@@ -6,6 +7,11 @@ export const ROUTED_PARENT = `(CASE WHEN json_valid(payload) THEN json_extract(p
 export const ROUTED_TO = `(CASE WHEN json_valid(payload) THEN json_extract(payload, '$.to') END)`
 
 const INDEXES = [
+  {
+    name: CARD_TARGET.index,
+    on: `events(session_id, generation, ${CARD_TARGET.category}, ${CARD_TARGET.key}, ordinal)
+         WHERE ${CARD_TARGET.term}`,
+  },
   {
     name: 'events_request_parent_idx',
     on: `events(${ROUTED_PARENT}, session_id)
@@ -20,10 +26,9 @@ const INDEXES = [
 ]
 
 /**
- * Lets "who is waiting on this conversation" and "who routed to whom" seek instead of reading every
- * routed question. They change no data and are not migrations, so no recovery copy is made for
- * them and an older build opens the database and ignores them. If one cannot be created (a full
- * disk), the open goes on and says so; the next open tries again.
+ * Lets routing and direct card navigation seek their event keys. They change no data and are not migrations, so no recovery copy is made for
+ * them and an older build opens the database and ignores them. If one cannot be created, opening continues with a warning and retries next time.
+ * Routing can use slower reads; direct card navigation needs its index.
  */
 export function createRoutingParentIndex(
   db: AppDatabase,
@@ -34,7 +39,7 @@ export function createRoutingParentIndex(
       db.exec(`CREATE INDEX IF NOT EXISTS ${name} ON ${on}`)
     } catch (error) {
       warn(
-        `database: the index ${name} could not be created (${error instanceof Error ? error.message : String(error)}); reads that use it take the slower way, and the next open tries again`,
+        `database: the index ${name} could not be created (${error instanceof Error ? error.message : String(error)}); some reads may fail or take longer until the next open tries again`,
       )
     }
   }

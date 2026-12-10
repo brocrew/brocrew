@@ -1,3 +1,4 @@
+import { transcriptTarget } from '../../shared/transcript-target'
 import { LINK_TARGET_LIMIT } from '../../shared/link-resolution'
 import { z } from 'zod'
 import { workSearchQuery } from '../../shared/work-search'
@@ -559,6 +560,7 @@ export const conversationCommands = [
   // No cursor at all: "the newest" is not a position anyone has to know, and taking one would
   // let a caller ask for the newest page ending somewhere that is not the end.
   z.object({ kind: z.literal('latestHistory'), sessionId }),
+  z.object({ kind: z.literal('targetHistory'), sessionId, target: transcriptTarget }),
   z.object({
     kind: z.literal('earlierHistory'),
     sessionId,

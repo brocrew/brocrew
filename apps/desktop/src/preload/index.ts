@@ -384,6 +384,8 @@ const runtime: RuntimeBridge = Object.freeze({
   ): Promise<ChildSendResult> => command({ kind: 'sendToChild', ...input }),
   earlierHistory: (input: EarlierHistoryInput): Promise<HistoryWindow> =>
     command({ kind: 'earlierHistory', ...input }),
+  targetHistory: (input: Parameters<RuntimeBridge['targetHistory']>[0]) =>
+    command({ kind: 'targetHistory', ...input }),
   latestHistory: (input: SessionInput): Promise<HistoryWindow> =>
     command({ kind: 'latestHistory', ...input }),
   capabilities: (): Promise<ProviderCapabilityMap> => command({ kind: 'capabilities' }),

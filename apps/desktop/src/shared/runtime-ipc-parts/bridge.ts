@@ -373,6 +373,9 @@ export interface RuntimeBridge {
    * and cannot fold the live stream without it.
    */
   latestHistory(input: SessionInput): Promise<HistoryWindow>
+  targetHistory(
+    input: SessionInput & { target: import('../transcript-target').TranscriptTarget },
+  ): Promise<HistoryWindow | null>
   /**
    * Takes no session: the launcher asks before one exists. Ask this rather than branching on
    * the provider.

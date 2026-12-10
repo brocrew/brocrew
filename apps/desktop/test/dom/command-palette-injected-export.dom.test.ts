@@ -115,9 +115,10 @@ it.each(['native', 'bundle'] as const)(
       note: `Supplied ${kind} meaning.`,
     })
     await settle()
-    expect(useOverlays().toasts.value.at(-1)?.text).toBe(
-      `/supplied/${kind}.copy — Supplied ${kind} meaning.`,
-    )
+    expect(useOverlays().toasts.value.at(-1)).toMatchObject({
+      text: `${kind}.copy — Supplied ${kind} meaning.`,
+      title: `/supplied/${kind}.copy`,
+    })
     expect(out.globalExport).not.toHaveBeenCalled()
   },
 )
@@ -130,7 +131,7 @@ it('reports the supplied readable failure without navigation or a window fallbac
   const out = fixture(read)
   await choose('native')
   expect(useOverlays().toasts.value.at(-1)?.text).toBe(
-    'Nothing was exported: Fern could not write its copy.',
+    'Export failed: Fern could not write its copy.',
   )
   expect(out.navigations).toEqual([])
   expect(out.globalExport).not.toHaveBeenCalled()
@@ -164,9 +165,9 @@ it('keeps the captured client across two gestures while resolving its current la
     exportKind: 'bundle',
   })
   expect(out.sessions).toHaveBeenCalledTimes(2)
-  expect(useOverlays().toasts.value.map((toast) => toast.text)).toEqual([
-    '/fern/first — First supplied meaning.',
-    '/fern/second — Second supplied meaning.',
+  expect(useOverlays().toasts.value.map(({ text, title }) => ({ text, title }))).toEqual([
+    { text: 'first — First supplied meaning.', title: '/fern/first' },
+    { text: 'second — Second supplied meaning.', title: '/fern/second' },
   ])
   expect(out.globalExport).not.toHaveBeenCalled()
   expect(changedGlobal).not.toHaveBeenCalled()
@@ -181,7 +182,7 @@ it('preserves a present lazy supplier failure through readableError without fail
   expect(out.sessions).not.toHaveBeenCalled()
   await choose('bundle')
   expect(useOverlays().toasts.value.at(-1)?.text).toBe(
-    'Nothing was exported: Fern session transport is restarting.',
+    'Export failed: Fern session transport is restarting.',
   )
   expect(out.globalExport).not.toHaveBeenCalled()
 })

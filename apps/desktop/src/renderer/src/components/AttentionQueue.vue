@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CardJumpButton from './CardJumpButton.vue'
 import { agoWords } from '../lib/clock'
 import type { PermissionDecision, UserInputResponse } from '../../../shared/runtime-ipc'
 import {
@@ -153,14 +154,14 @@ function answer(request: AttentionRequest, response: UserInputResponse): void {
           <span v-else-if="request.limit" class="request-limit" data-cy="attention-limit">
             {{ LIMIT_WORDS[request.limit] }}
           </span>
-          <button
+          <CardJumpButton
             class="request-open"
-            type="button"
+            :target="{ kind: 'question', requestId: request.requestId }"
+            :session-id="request.sessionId"
+            label="Open"
             :data-cy="`attention-open-${request.sessionId}`"
-            @click="emit('open', request)"
-          >
-            Open
-          </button>
+            @activate="emit('open', request)"
+          />
         </div>
       </li>
     </ol>

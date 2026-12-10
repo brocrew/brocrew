@@ -62,8 +62,8 @@ function markFields(
 
 export type { AttentionDecision, AttentionLimit }
 
-/** Said when Open cannot focus the card in the conversation. */
-export const OPEN_REQUEST_MISSED = 'Further back. Load more to see it.'
+/** A direct jump could not find a question card to show. */
+export const OPEN_REQUEST_MISSED = 'Couldn’t reach that question.'
 
 export interface AttentionRequest {
   card?: Extract<TranscriptItem, { kind: 'permission' | 'userInput' }>

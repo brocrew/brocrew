@@ -1,5 +1,6 @@
 import { observeDatabaseMemory } from '../database-memory'
 import Database from 'better-sqlite3'
+import { findTargetPosition } from './target-history'
 import { randomUUID } from 'node:crypto'
 import type { SnapshotFoldAnswers } from './ledger-fold-state'
 import { windowFoldCache } from './window-fold-cache'
@@ -449,7 +450,13 @@ export class WindowReadEngine {
         }
       }
       let result: WindowReadResult
-      if (query.kind === 'checkpoint') {
+      if (query.kind === 'target-history') {
+        result = {
+          kind: 'target-history',
+          generation: store.theActiveGeneration(query.sessionId),
+          position: findTargetPosition(cancellable, query.sessionId, query.target),
+        }
+      } else if (query.kind === 'checkpoint') {
         // Only folds kept under a reuse token are current in this snapshot; a cold read has none.
         result = {
           kind: 'checkpoint',

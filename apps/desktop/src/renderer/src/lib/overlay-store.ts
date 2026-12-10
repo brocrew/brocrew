@@ -22,6 +22,7 @@ export type Overlay =
 interface Toast {
   id: number
   text: string
+  title?: string
 }
 
 export interface OverlayStore {
@@ -29,7 +30,7 @@ export interface OverlayStore {
   readonly toasts: Readonly<Ref<readonly Readonly<Toast>[]>>
   open(overlay: Overlay): void
   close(): void
-  notify(text: string): number
+  notify(text: string, title?: string): number
   dismiss(id: number): void
 }
 
@@ -51,9 +52,9 @@ export function createOverlayStore(
     close() {
       overlay.value = null
     },
-    notify(text) {
+    notify(text, title) {
       const id = ++nextId
-      toasts.value = [...toasts.value, { id, text }]
+      toasts.value = [...toasts.value, { id, text, ...(title === undefined ? {} : { title }) }]
       schedule(() => {
         toasts.value = toasts.value.filter((toast) => toast.id !== id)
       }, TOAST_MS)

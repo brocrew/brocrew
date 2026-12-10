@@ -26,6 +26,7 @@ import {
   type PaletteOpenRow,
 } from '../lib/command-palette'
 import { useOverlays } from '../lib/overlay-store'
+import { basenameOf } from '../lib/paths'
 import { readableError } from '../lib/session-record'
 import { TAB_STOPS, isLaidOut, tabStopsIn } from '../lib/tab-stops'
 import { useModalDepth } from './OverlayHost.vue'
@@ -263,9 +264,10 @@ function run(command: SearchRow): void {
 async function runExport(sessionId: string, exportKind: 'native' | 'bundle'): Promise<void> {
   try {
     const written = await client.sessions.exportSession({ sessionId, exportKind })
-    overlays.notify(`${written.path} — ${written.note}`)
+    const filename = basenameOf(written.path)
+    overlays.notify(filename ? `${filename} — ${written.note}` : written.note, written.path)
   } catch (cause) {
-    overlays.notify(`Nothing was exported: ${readableError(cause)}`)
+    overlays.notify(`Export failed: ${readableError(cause)}`)
   }
 }
 

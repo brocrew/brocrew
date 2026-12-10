@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { transcriptTarget } from '../../shared/transcript-target'
 import { MAX_DIGEST_SPAN_MS } from '../../shared/digest'
 import { ENDED_UNANSWERED } from '../../shared/persons-questions-read'
 import { RECENT_ACTIVITY_LINES, type RecentActivityReading } from '../../shared/recent-activity'
@@ -9,6 +10,24 @@ import type { SkipNote } from '../../shared/rows-unread'
 import type { WindowWorkReading } from './window-work-reading'
 
 import type { CheckpointRow } from '../db/window-fold-checkpoint'
+
+const targetPosition = z
+  .object({
+    ordinal: z.number().int().nonnegative().safe(),
+    before: z.number().int().nonnegative().safe(),
+    requestContext: z
+      .array(
+        z
+          .object({
+            ordinal: z.number().int().nonnegative().safe(),
+            payload: z.string(),
+            created_at: z.number(),
+          })
+          .strict(),
+      )
+      .max(2),
+  })
+  .strict()
 
 const conversationId = z.string().min(1).max(512)
 const conversationIds = z.array(conversationId)
@@ -27,6 +46,13 @@ const foldReuse = z
   .strict()
 
 export const windowReadQuery = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('target-history'),
+      sessionId: conversationId,
+      target: transcriptTarget,
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('forest'),
@@ -234,6 +260,11 @@ interface WindowCheckpoint {
   readonly rows: readonly CheckpointRow[]
 }
 export type WindowReadResult =
+  | {
+      readonly kind: 'target-history'
+      readonly generation: number
+      readonly position: z.infer<typeof targetPosition> | null
+    }
   | WindowCheckpoint
   | WindowListingStates
   | WindowRoutes
@@ -290,6 +321,13 @@ const reconciliationFoldReading = z.object({
   piecesSkipped: z.array(skipped),
 })
 export const windowReadResult = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('target-history'),
+      generation: z.number().int().nonnegative().safe(),
+      position: targetPosition.nullable(),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('reconciliation-folds'),

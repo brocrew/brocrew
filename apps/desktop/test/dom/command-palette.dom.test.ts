@@ -721,7 +721,10 @@ describe('249 · export is the one verb the palette performs itself', () => {
     await nextTick()
 
     expect(asked).toEqual([{ sessionId: 'sess_a', exportKind: 'bundle' }])
-    expect(overlays.toasts.value.at(-1)?.text).toBe('/exports/sess_a.json — A self-contained copy.')
+    expect(overlays.toasts.value.at(-1)).toMatchObject({
+      text: 'sess_a.json — A self-contained copy.',
+      title: '/exports/sess_a.json',
+    })
   })
 
   it('⛔ …and a refusal is SAID, not swallowed', async () => {
@@ -743,7 +746,7 @@ describe('249 · export is the one verb the palette performs itself', () => {
     await nextTick()
     await nextTick()
 
-    expect(overlays.toasts.value.at(-1)?.text).toContain('Nothing was exported')
+    expect(overlays.toasts.value.at(-1)?.text).toContain('Export failed')
     expect(overlays.toasts.value.at(-1)?.text).toContain(
       "Claude's file for this conversation is gone",
     )

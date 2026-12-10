@@ -140,6 +140,11 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   },
   earlierHistory: { kind: 'earlierHistory', sessionId: SESSION, before: 3 },
   latestHistory: { kind: 'latestHistory', sessionId: SESSION },
+  targetHistory: {
+    kind: 'targetHistory',
+    sessionId: SESSION,
+    target: { kind: 'question', requestId: REQUEST },
+  },
   capabilities: { kind: 'capabilities' },
   providerCatalogue: { kind: 'providerCatalogue' },
   providerLaunchChoices: { kind: 'providerLaunchChoices', provider: 'claude' },

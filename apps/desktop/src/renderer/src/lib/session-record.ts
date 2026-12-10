@@ -472,6 +472,7 @@ export function openWindow(record: SessionRecord, page: HistoryWindow): void {
   record.window.hasOlder = page.hasOlder
   record.window.turnAligned = page.turnAligned
   record.window.atTail = true
+  delete record.window.targeted
   record.window.behind = 0
   // The first event of the page is the next one expected. An EMPTY page leaves the counter alone:
   // a session with no history at all starts at 0, and `page.from` would say 0 there anyway.
@@ -507,7 +508,8 @@ export function prependOlder(record: SessionRecord, page: HistoryWindow): void {
   // long time cannot make this the unbounded thing 054 exists to prevent.
   if (tail.length > 0) {
     if (record.tail === null) record.tail = tailWindow(tail)
-    else {
+    else if (!record.window.targeted) {
+      // A direct-target page may have skipped a range; ordinary page releases keep their tail.
       record.tail.entries = [...tail, ...record.tail.entries].slice(-WINDOW_MAX_EVENTS)
       record.tail.from = record.tail.entries[0]?.ordinal ?? record.tail.from
     }

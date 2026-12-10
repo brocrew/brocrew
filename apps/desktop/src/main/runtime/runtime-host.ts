@@ -10276,6 +10276,13 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.earlierHistory(sessionId, before, turns)
   }
 
+  targetHistory(
+    sessionId: string,
+    target: import('../../shared/transcript-target').TranscriptTarget,
+  ): Promise<HistoryWindow | null> {
+    return this.conversationInspection.targetHistory(sessionId, target)
+  }
+
   latestHistory(sessionId: string): HistoryWindow {
     return this.agentBookAndModels.latestHistory(sessionId)
   }

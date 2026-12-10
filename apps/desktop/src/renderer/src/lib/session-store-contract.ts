@@ -1,3 +1,4 @@
+import type { TranscriptTarget } from '../../../shared/transcript-target'
 import type { PersonsQueueAnswer } from '../../../shared/persons-published'
 import type { MoveRequestAck } from '../../../shared/move-contracts'
 import type { LedgerWalk, PersonsDecision } from '../../../shared/question-contracts'
@@ -257,6 +258,11 @@ export interface SessionStore {
    * `error`.
    */
   loadOlder(sessionId: string): Promise<void>
+  ensureTargetWindow(
+    sessionId: string,
+    target: TranscriptTarget,
+    current: () => boolean,
+  ): Promise<{ itemId: string } | 'missing' | 'read-failed' | null>
   /** Re-reads the newest page so live events have somewhere to land after paging back. */
   jumpToLatest(sessionId: string): Promise<void>
   /** Names the run, never a path. A failed call resolves to a refusal. */

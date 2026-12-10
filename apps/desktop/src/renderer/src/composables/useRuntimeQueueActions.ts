@@ -1,5 +1,17 @@
 import { closeWorkSays } from '../lib/close-work'
-import { computed, nextTick, watch, watchEffect, type Ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  onScopeDispose,
+  provide,
+  reactive,
+  shallowRef,
+  watch,
+  watchEffect,
+  type Ref,
+} from 'vue'
+import type { TranscriptTarget } from '../../../shared/transcript-target'
+import { cardJump } from './useCardJump'
 import type { AnswerAck, UserInputResponse } from '../../../shared/runtime-ipc'
 import { type AgentStore } from '../lib/agent-store'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
@@ -12,8 +24,7 @@ import {
   type AttentionRequest,
 } from '../lib/attention'
 import { type PersonsQueue, type PersonsQueueRow } from '../lib/persons-queue'
-import { askedQuestionItemIn, briefItemIn } from '../lib/transcript'
-import { THE_BRIEF_IS_FURTHER_BACK } from '../lib/outgoing-card'
+import { OPEN_BRIEF_MISSED } from '../lib/outgoing-card'
 import type { SessionStore } from '../lib/session-store'
 import type CanonicalDocumentOverlay from '../components/CanonicalDocumentOverlay.vue'
 import type ConversationPane from '../components/ConversationPane.vue'
@@ -33,7 +44,9 @@ export function useRuntimeQueueActions({
   runtime,
   agentHeadingFor,
   openConversation,
-  select,
+  conversationOpenerFromHere,
+  onScreenNow,
+  stayAtThisNavigation,
   say,
   takeBackForAPerson,
   moveRequest,
@@ -50,7 +63,9 @@ export function useRuntimeQueueActions({
   runtime: () => ClientScreenApi
   agentHeadingFor: (profileSlug: string) => string
   openConversation: (sessionId: string, stillHere?: () => boolean) => Promise<boolean>
-  select: (sessionId: string) => void
+  conversationOpenerFromHere: () => (sessionId: string, current: () => boolean) => Promise<boolean>
+  onScreenNow: Readonly<Ref<string | null>>
+  stayAtThisNavigation: () => () => boolean
   say: (message: string) => void
   takeBackForAPerson: (piece: string) => Promise<string>
   moveRequest: (
@@ -89,22 +104,67 @@ export function useRuntimeQueueActions({
     lookForWhatIsYours,
   } = attention
 
-  /**
-   * Takes the person to the card, never answers it; focused only if the conversation is on screen.
-   */
-  async function goToQuestion(
-    row: Pick<PersonsQueueRow, 'sessionId' | 'requestId'>,
-  ): Promise<void> {
-    if (!(await openConversation(row.sessionId))) return
-    const record = store.get(row.sessionId)
-    if (record === null) return
-    await nextTick()
-    // A question this app asked has its own card, which requestItems doesn't hold.
-    const itemId =
-      record.control.requestItems.get(row.requestId) ??
-      askedQuestionItemIn(record.control, row.requestId)
-    if (itemId === undefined || pane.value?.focus(itemId) !== true) say(OPEN_REQUEST_MISSED)
+  const pendingJumps = reactive(new Set<string>())
+  const destinationLoad = shallowRef<{
+    sessionId: string
+    kind: TranscriptTarget['kind']
+    current: () => boolean
+  } | null>(null)
+  const jumpKey = (sessionId: string, target: TranscriptTarget): string =>
+    JSON.stringify([
+      sessionId,
+      target.kind,
+      target.kind === 'brief' ? target.label : target.requestId,
+    ])
+  let lastJump = 0
+  onScopeDispose(() => {
+    lastJump++
+  })
+
+  async function goToCard(sessionId: string, target: TranscriptTarget): Promise<void> {
+    const key = jumpKey(sessionId, target)
+    if (pendingJumps.has(key)) return
+    const jump = ++lastJump
+    destinationLoad.value = null
+    pendingJumps.add(key)
+    try {
+      const opensConversation = onScreenNow.value !== sessionId || pane.value === null
+      if (opensConversation) {
+        if (!(await conversationOpenerFromHere()(sessionId, () => jump === lastJump))) return
+      }
+      if (jump !== lastJump || onScreenNow.value !== sessionId) return
+      const stillHere = stayAtThisNavigation()
+      const current = () => jump === lastJump && stillHere()
+      if (opensConversation) destinationLoad.value = { sessionId, kind: target.kind, current }
+      const result = await store.ensureTargetWindow(sessionId, target, current)
+      if (result === null || !current()) return
+      await nextTick()
+      if (!current()) return
+      if (typeof result === 'object' && pane.value?.focus(result.itemId, 'instant')) return
+      if (result === 'read-failed') {
+        const card = target.kind === 'brief' ? 'brief' : 'question'
+        say(`Couldn’t load that ${card}.`)
+      } else {
+        say(target.kind === 'brief' ? OPEN_BRIEF_MISSED : OPEN_REQUEST_MISSED)
+      }
+    } finally {
+      pendingJumps.delete(key)
+      if (jump === lastJump) destinationLoad.value = null
+    }
   }
+
+  provide(cardJump, {
+    go: goToCard,
+    loading: (sessionId, target) => pendingJumps.has(jumpKey(sessionId, target)),
+    atDestination(sessionId) {
+      const load = destinationLoad.value
+      return load?.sessionId === sessionId && load.current() ? load.kind : undefined
+    },
+    cancel() {
+      lastJump++
+      destinationLoad.value = null
+    },
+  })
 
   /**
    * An array; each reader builds its own Set, so the prop is easy to construct in a render test.
@@ -145,17 +205,9 @@ export function useRuntimeQueueActions({
     castFacts.update({ railSays: rail.value?.says ?? null })
   })
 
-  /**
-   * `briefOf` focuses that piece's brief, found in the transcript fold; a brief further back is
-   * said.
-   */
   async function goToTheWork(sessionId: string, briefOf?: string): Promise<void> {
-    if (!(await openConversation(sessionId)) || briefOf === undefined) return
-    const record = store.get(sessionId)
-    if (record === null) return
-    await nextTick()
-    const itemId = briefItemIn(record.transcript, briefOf)
-    if (itemId === undefined || pane.value?.focus(itemId) !== true) say(THE_BRIEF_IS_FURTHER_BACK)
+    if (briefOf === undefined) await openConversation(sessionId)
+    else await goToCard(sessionId, { kind: 'brief', label: briefOf })
   }
 
   /** Every list goes in one supply call, so the queue's parts update together. */
@@ -175,7 +227,8 @@ export function useRuntimeQueueActions({
         looked: queueLooked.value,
       },
       {
-        travel: (row) => void goToQuestion(row),
+        travel: (row) =>
+          void goToCard(row.sessionId, { kind: 'question', requestId: row.requestId }),
         settle: (row, decision) => settleFromTheQueue(row, decision),
         answer: (row, response) => answerFromTheQueue(row, response),
         move: (row, decision) => moveRequest(row.sessionId, row.requestId, decision),
@@ -344,20 +397,8 @@ export function useRuntimeQueueActions({
     void store.respondUserInput(request.sessionId, request.requestId, answer.userInput)
   }
 
-  /**
-   * One nextTick: select may mount the pane, and pane.value is null until it does.
-   * A miss is said rather than landing at the wrong scroll position.
-   */
   function openRequest(request: AttentionRequest): void {
-    // Its item id is its own only once the conversation is loaded: found there by the request.
-    if (!holdsTheCard(request)) {
-      void goToQuestion(request)
-      return
-    }
-    select(request.sessionId)
-    void nextTick(() => {
-      if (pane.value?.focus(request.itemId) !== true) say(OPEN_REQUEST_MISSED)
-    })
+    void goToCard(request.sessionId, { kind: 'question', requestId: request.requestId })
   }
 
   return {

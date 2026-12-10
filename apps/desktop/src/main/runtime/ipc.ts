@@ -415,6 +415,8 @@ export async function executeRuntimeCommand(
         command.before,
         command.turns,
       ) satisfies Answer<'earlierHistory'>
+    case 'targetHistory':
+      return host.targetHistory(command.sessionId, command.target) satisfies Answer<'targetHistory'>
     case 'latestHistory':
       return host.latestHistory(command.sessionId) satisfies Answer<'latestHistory'>
     case 'capabilities':

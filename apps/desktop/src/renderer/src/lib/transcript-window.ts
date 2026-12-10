@@ -36,6 +36,8 @@ export interface WindowState {
   turnAligned: boolean
 
   atTail: boolean
+  /** A direct-target page may be separated from the live tail by unread rows. */
+  targeted?: true
 
   behind: number
 }
@@ -392,7 +394,16 @@ export function foldWindow(
     for (const requestId of carry.heldPastTheirTurn) state.heldPastTheirTurn.add(requestId)
   }
   if (epoch === null) placeCarried()
-  for (const message of entries) {
+  const contexts = entries.flatMap((message) =>
+    (message.requestContext ?? []).map((entry) => historyMessage(entry, message.sessionId)),
+  )
+  const foldEntries =
+    contexts.length === 0
+      ? entries
+      : [
+          ...new Map([...contexts, ...entries].map((entry) => [entry.ordinal, entry])).values(),
+        ].sort((a, b) => a.ordinal - b.ordinal)
+  for (const message of foldEntries) {
     if (epoch !== null && message.ordinal >= epoch) {
       markReopened(state)
       epoch = null
@@ -426,12 +437,14 @@ function historyMessage(entry: PersistedEventInfo, sessionId: string): RuntimeEv
     event: entry.event,
     ...(entry.workAncestry === undefined ? {} : { workAncestry: entry.workAncestry }),
     ...(entry.ancestryContext === undefined ? {} : { ancestryContext: entry.ancestryContext }),
+    ...(entry.requestContext === undefined ? {} : { requestContext: entry.requestContext }),
     ...(entry.humanFinal === undefined ? {} : { humanFinal: entry.humanFinal }),
     ...(entry.errorFacts === undefined ? {} : { errorFacts: entry.errorFacts }),
   }
 }
 
 export function openAt(window: WindowState, page: HistoryWindow, sessionId: string): void {
+  delete window.targeted
   window.entries = page.entries.map((entry) => historyMessage(entry, sessionId))
   window.from = page.from
   window.hasOlder = page.hasOlder

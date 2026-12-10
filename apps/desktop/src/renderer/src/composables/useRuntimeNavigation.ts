@@ -90,18 +90,21 @@ export function useRuntimeNavigation({
   async function openConversation(
     sessionId: string,
     stillHere: () => boolean = () => true,
+    onlyLatest = false,
   ): Promise<boolean> {
     if (!stillHere()) return false
-    conversationRequests += 1
+    const request = ++conversationRequests
     const from = view()
     const opened = store.isLive(sessionId) ? sessionId : await store.look(sessionId)
-    if (!stillHere()) return false
+    if (!stillHere() || (onlyLatest && request !== conversationRequests)) return false
     if (opened === null) {
       say(refusedToOpen(store.lookError.value))
       return false
     }
     showConversation(opened, from)
-    return place.value === null && activeId.value === opened
+    const showing = place.value === null && activeId.value === opened
+    if (showing && onlyLatest) linkedHistory.value = null
+    return showing
   }
 
   const lastConversation = usePersistentChoice<string>(
@@ -172,14 +175,25 @@ export function useRuntimeNavigation({
     )
   }
 
-  function conversationOpenerFromHere(): (sessionId: string) => Promise<boolean> {
+  function stayAtThisPlace(): () => boolean {
     const from = placeHere()
     const startedAt = arrivals
-    return (sessionId) =>
-      openConversation(sessionId, () => {
-        const now = placeHere()
-        return startedAt === arrivals && from?.key === now?.key && from?.tab === now?.tab
-      })
+    return () => {
+      const now = placeHere()
+      return startedAt === arrivals && from?.key === now?.key && from?.tab === now?.tab
+    }
+  }
+
+  function conversationOpenerFromHere() {
+    const here = stayAtThisPlace()
+    return (sessionId: string, current?: () => boolean) =>
+      openConversation(sessionId, () => here() && (current?.() ?? true), current !== undefined)
+  }
+
+  function stayAtThisNavigation(): () => boolean {
+    const here = stayAtThisPlace()
+    const request = conversationRequests
+    return () => request === conversationRequests && here()
   }
 
   /** After a link opened a place, the window's Back takes the focus, so a key press goes back. */
@@ -474,11 +488,6 @@ export function useRuntimeNavigation({
    */
   const mayMoveNow = (startedAt: number): boolean => arrivals === startedAt && !aDialogIsOpen()
 
-  /** A place's name at the start of a sentence: a name we have as it is, the fallbacks capitalised. */
-  const UNNAMED = new Set(['a conversation', 'an agent', 'an archived conversation'])
-  const sentenceStart = (name: string): string =>
-    UNNAMED.has(name) ? name.charAt(0).toUpperCase() + name.slice(1) : name
-
   /**
    * One step back (-1) or forward (1). Each place on the way is checked before anything moves: a
    * removed one is gone past and named, and one that can't be shown leaves the window and its place
@@ -524,8 +533,7 @@ export function useRuntimeNavigation({
         const { reached, passed } = places.go(step, scrollNow)
         historyMoved.value += 1
         const way = step === -1 ? 'Back' : 'Forward'
-        for (const one of passed)
-          say(`${sentenceStart(one.place.name)} was deleted, so ${way} went past it.`)
+        for (const one of passed) say(`${way}: skipped deleted ${one.place.name}.`)
         if (reached === undefined) return
         arrivals += 1
         await show(reached.place, ready.archive)
@@ -643,5 +651,6 @@ export function useRuntimeNavigation({
     pressed,
     readFromTheLibrary,
     reading,
+    stayAtThisNavigation,
   }
 }

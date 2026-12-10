@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CardJumpButton from './CardJumpButton.vue'
 /**
  * # 🔴 658 · A call that put this conversation's words into ANOTHER one, drawn as a card
  *
@@ -591,15 +592,15 @@ async function takeItBack(piece: string): Promise<void> {
       class="cut"
       data-cy="outgoing-cut"
     >
-      <button
+      <CardJumpButton
         v-if="card.wholeBrief"
         class="press"
-        type="button"
+        :target="{ kind: 'brief', label: card.wholeBrief.label }"
+        :session-id="card.wholeBrief.conversation"
+        :label="card.wholeBrief.said"
         data-cy="outgoing-read-whole"
-        @click="emit('openConversation', card.wholeBrief.conversation, card.wholeBrief.label)"
-      >
-        {{ card.wholeBrief.said }}
-      </button>
+        @activate="emit('openConversation', card.wholeBrief.conversation, card.wholeBrief.label)"
+      />
       <template v-else>{{ BODY_WAS_CUT }}</template>
     </p>
     <p v-if="give?.outcome" class="outcome" data-cy="outgoing-outcome">{{ give.outcome }}</p>

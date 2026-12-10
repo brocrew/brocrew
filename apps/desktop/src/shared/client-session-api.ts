@@ -33,6 +33,7 @@ export type ClientSessionApi = Pick<
   | 'pause'
   | 'keptRules'
   | 'latestHistory'
+  | 'targetHistory'
   | 'listConversations'
   | 'listLibrary'
   | 'listStarredConversations'

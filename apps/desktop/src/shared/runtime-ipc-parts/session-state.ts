@@ -203,6 +203,7 @@ export interface RuntimeEventMessage {
   agentState?: AgentState | null
   published?: RuntimeStatesMessage['published']
   ancestryContext?: readonly PersistedEventInfo[]
+  requestContext?: readonly PersistedEventInfo[]
   workAncestry?: WorkAncestry
   /** History reads supply canonical per-turn context, including for pages cut mid-turn. */
   humanFinal?: import('../human-answer-contracts').HumanFinalContext | null

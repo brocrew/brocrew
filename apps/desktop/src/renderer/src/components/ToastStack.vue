@@ -13,7 +13,7 @@ const props = defineProps<{ notice?: string | null }>()
 const overlays = useOverlays()
 const toasts = computed(() =>
   props.notice
-    ? [...overlays.toasts.value, { id: null, text: props.notice }]
+    ? [...overlays.toasts.value, { id: null, text: props.notice, title: undefined }]
     : overlays.toasts.value,
 )
 </script>
@@ -27,6 +27,7 @@ const toasts = computed(() =>
       :key="toast.id ?? 'frame-notice'"
       class="toast"
       :type="toast.id === null ? undefined : 'button'"
+      :title="toast.title"
       data-cy="toast"
       @click="toast.id !== null && overlays.dismiss(toast.id)"
     >

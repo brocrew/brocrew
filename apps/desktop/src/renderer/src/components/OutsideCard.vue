@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CardJumpButton from './CardJumpButton.vue'
+import { useCardJump } from '../composables/useCardJump'
 /**
  * # 🔴 658 · The card a row sits in when it is not the conversation's own two voices
  *
@@ -47,6 +49,7 @@ const props = withDefaults(
       stateDetail?: string
       where?: WorkIsWith | null
       question?: string
+      questionTarget?: { sessionId: string; requestId: string }
       /** The whole heading, for a card that is not words from one party to another. */
       heading?: string
       /** Start opened, for a card that holds something a person has to act on. */
@@ -72,6 +75,14 @@ function toggle(): void {
   expanded.value = !expanded.value
   if (expanded.value) revealed.value = true
   if (props.exchange?.question) emit('focusItem', props.exchange.question)
+}
+const navigation = useCardJump()
+const questionTarget = computed(() => (navigation ? props.exchange?.questionTarget : undefined))
+function goToQuestion(): void {
+  const target = questionTarget.value
+  if (target && navigation)
+    void navigation.go(target.sessionId, { kind: 'question', requestId: target.requestId })
+  else if (props.exchange?.question) emit('focusItem', props.exchange.question)
 }
 const bodyId = useId()
 const preview = computed(() => plainChatPreview(props.exchange?.text ?? ''))
@@ -132,15 +143,15 @@ const heading = computed(() => {
         <span class="exchange-time" :title="fullTime(exchange.at)">{{
           clockTime(exchange.at)
         }}</span>
-        <button
-          v-if="exchange.question"
+        <CardJumpButton
+          v-if="questionTarget || exchange.question"
           class="exchange-link"
-          type="button"
+          :target="questionTarget && { kind: 'question', requestId: questionTarget.requestId }"
+          :session-id="questionTarget?.sessionId"
+          label="Go to question"
           data-cy="answer-question-link"
-          @click="emit('focusItem', exchange.question)"
-        >
-          Go to question
-        </button>
+          @activate="goToQuestion"
+        />
         <button
           v-if="exchange.where"
           class="exchange-link"

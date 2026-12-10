@@ -222,13 +222,16 @@ const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
 
-function focus(itemId: string): boolean {
+function focus(itemId: string, behavior?: ScrollBehavior): boolean {
   // ⚑ **A row is shown IN the conversation**, so a press from the right panel while the main panel
   // shows the graph brings the conversation back first — and scrolls once it is drawn, since a
   // hidden row is found but cannot be scrolled to.
-  const found = view.value?.focusItem(itemId) ?? false
+  const transcript = view.value
+  const found = transcript?.focusItem(itemId, behavior) ?? false
   if (main.value?.showConversation() === true && found)
-    void nextTick(() => view.value?.focusItem(itemId))
+    void nextTick(() => {
+      if (view.value === transcript) transcript?.focusItem(itemId, behavior)
+    })
   return found
 }
 

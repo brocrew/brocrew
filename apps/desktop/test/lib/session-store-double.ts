@@ -460,6 +460,10 @@ function fakeBridge() {
     readChildWork: async () => ({ ok: false, reason: 'unknown-agent' }) as const,
     readChildState: async () => ({ ok: false, reason: 'not-live' }) as const,
     sendToChild: async () => ({ ok: false, reason: 'not-live' }) as const,
+    targetHistory: async ({ sessionId }) => {
+      calls.push(`targetHistory:${sessionId}`)
+      return null
+    },
     latestHistory: async ({ sessionId }) => {
       calls.push(`latestHistory:${sessionId}`)
       return windowOf(sessionId)

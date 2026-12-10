@@ -273,6 +273,7 @@ export interface RuntimeCommandResults {
   earlierHistory: HistoryWindow
   /** The NEWEST page — what "jump to latest" reads after scrolling back released the tail. */
   latestHistory: HistoryWindow
+  targetHistory: HistoryWindow | null
   /** What each provider can do, as the adapters declare it. */
   capabilities: ProviderCapabilityMap
   providerCatalogue: readonly ProviderDescriptor[]

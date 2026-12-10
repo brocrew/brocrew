@@ -19,6 +19,7 @@ export function useOlderHistory(options: {
 }) {
   const loading = ref(false)
   const error = ref<string | null>(null)
+  let anchorRevision = 0
 
   /**
    * Where a row sits inside the scroll CONTENT — not `offsetTop`, which is measured from whichever
@@ -45,11 +46,12 @@ export function useOlderHistory(options: {
     // Measured before the load, so both numbers describe the same layout.
     const before = { scrollTop: node.scrollTop, scrollHeight: node.scrollHeight }
     const anchor = anchorRow(node)
+    const revision = anchorRevision
     try {
       await options.load()
       await nextTick() // after the older page is in the DOM
       const after = options.el.value
-      if (!after) return
+      if (!after || revision !== anchorRevision) return
       const moved =
         anchor === null
           ? null
@@ -60,7 +62,7 @@ export function useOlderHistory(options: {
           ? anchorAfterShift(before.scrollTop, contentTop(after, moved) - anchor.top)
           : anchorAfterPrepend(before, after.scrollHeight)
     } catch (cause) {
-      error.value = readableError(cause)
+      if (revision === anchorRevision) error.value = readableError(cause)
     } finally {
       loading.value = false
     }
@@ -73,5 +75,13 @@ export function useOlderHistory(options: {
     void loadOlder()
   }
 
-  return { loading, error, loadOlder, onScroll }
+  return {
+    loading,
+    error,
+    loadOlder,
+    onScroll,
+    abandonAnchor: () => {
+      anchorRevision++
+    },
+  }
 }

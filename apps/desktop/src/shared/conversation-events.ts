@@ -399,6 +399,7 @@ export interface PersistedEventInfo {
   errorFacts?: import('./error-facts').ErrorFacts
   workAncestry?: WorkAncestry
   ancestryContext?: readonly PersistedEventInfo[]
+  requestContext?: readonly PersistedEventInfo[]
   /** Set on assistant_message rows: the prompt this row is the final answer to, or null. */
   humanFinal?: import('./human-answer-contracts').HumanFinalContext | null
   ordinal: number

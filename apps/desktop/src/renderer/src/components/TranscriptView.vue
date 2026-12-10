@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, ref } from 'vue'
+import { cardLoadingWords, useCardJump } from '../composables/useCardJump'
 import { useOlderHistory } from '../composables/useOlderHistory'
 import { useLogging } from '../composables/useLogging'
 import { useStickToBottom } from '../composables/useStickToBottom'
@@ -70,6 +71,10 @@ const props = withDefaults(defineProps<TranscriptViewProps>(), {
   paths: null,
 })
 
+const cardJump = useCardJump()
+const loadingCard = computed(() =>
+  props.sessionId === undefined ? undefined : cardJump?.atDestination(props.sessionId),
+)
 const logging = useLogging()
 const shown = computed(() => visibleItems(props.items, logging.state.value?.debug ?? false))
 
@@ -168,8 +173,13 @@ const older = useOlderHistory({
   releaseFollow,
 })
 
+let focusedAt: number | undefined
+
 function onScroll(): void {
   followBottom()
+  const cardScroll = focusedAt !== undefined && el.value?.scrollTop === focusedAt
+  focusedAt = undefined
+  if (cardScroll || loadingCard.value) return
   // Not without a loader, and not while the end is in view: the follow's own scrollTop writes
   // fire scroll too, and on short content they land in the fetch band.
   if (props.loadOlder && !endInView.value) older.onScroll()
@@ -177,10 +187,16 @@ function onScroll(): void {
 
 const jumping = ref(false)
 
+function loadEarlier(): void {
+  cardJump?.cancel()
+  void older.loadOlder()
+}
+
 async function jumpBack(): Promise<void> {
   // Keep one jump in flight. The store's at-tail check precedes its await and cannot deduplicate
   // a second press during the read and fold.
   if (jumping.value) return
+  cardJump?.cancel()
   jumping.value = true
   try {
     await props.jumpToLatest?.()
@@ -207,14 +223,20 @@ function focusItem(itemId: string, behavior: ScrollBehavior = 'smooth'): boolean
   // A jump leaves the end, so the next streamed line must not pull the reader back before the
   // scroll's first frame says so.
   releaseFollow()
+  if (behavior === 'instant') older.abandonAnchor()
   // Centred rather than top-aligned: a permission card is usually a reply to something just above
   // it, and landing with that context on screen is the difference between "here it is" and "here
   // is a card, scroll up to find out why".
   const toggle = node.querySelector<HTMLButtonElement>('[data-cy="exchange-toggle"]')
+  const scroll = (): void => {
+    if (!el.value?.contains(node)) return
+    node.scrollIntoView({ block: 'center', behavior })
+    if (behavior === 'instant') focusedAt = el.value?.scrollTop
+  }
   if (toggle?.getAttribute('aria-expanded') === 'false') {
     toggle.click()
-    void nextTick(() => node.scrollIntoView({ block: 'center', behavior }))
-  } else node.scrollIntoView({ block: 'center', behavior })
+    void nextTick(scroll)
+  } else scroll()
   // Scrolling ALONE does not answer "which one" when three cards are on screen at once. The mark
   // is removed on a timer rather than left to the next click, so it never accumulates.
   window.clearTimeout(flashTimer)
@@ -245,7 +267,7 @@ defineExpose({ focusItem })
         class="load-older"
         data-cy="load-older"
         :disabled="older.loading.value"
-        @click="older.loadOlder()"
+        @click="loadEarlier"
       >
         {{ older.loading.value ? 'Loading earlier messages…' : 'Load earlier messages' }}
       </button>
@@ -307,6 +329,7 @@ defineExpose({ focusItem })
           :item="row.item"
           :answer="answerIn(row.item)!"
           :question-item="questionItemIn(shown, answerIn(row.item)!.requestId)"
+          :session-id="props.sessionId"
           :hold-disclosure="
             row.item.kind === 'queued' && row.item.messageId
               ? queueById.get(row.item.messageId)
@@ -551,11 +574,15 @@ defineExpose({ focusItem })
          counts events — every thinking delta among them — and has nothing to say about the screen.
          See the `atTail` prop. -->
     <div
-      v-if="props.jumpToLatest && (!props.atTail || !endInView)"
+      v-if="loadingCard || (props.jumpToLatest && (!props.atTail || !endInView))"
       class="behind"
       data-cy="transcript-behind"
     >
+      <p v-if="loadingCard" class="older-note card-loading" role="status">
+        {{ cardLoadingWords[loadingCard] }}
+      </p>
       <button
+        v-if="props.jumpToLatest && (!props.atTail || !endInView)"
         type="button"
         class="jump-latest"
         data-cy="jump-to-latest"
@@ -669,8 +696,14 @@ defineExpose({ focusItem })
   z-index: 1;
   bottom: 0;
   display: flex;
+  align-items: center;
   justify-content: center;
   padding-top: var(--space-4);
+  gap: var(--space-2);
+}
+
+.card-loading {
+  background: var(--panel-2);
 }
 
 .jump-latest {

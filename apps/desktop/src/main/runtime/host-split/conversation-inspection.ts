@@ -1,7 +1,9 @@
+import type { TranscriptTarget } from '../../../shared/transcript-target'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { WorkAncestryRead } from '../work-ancestry'
 import {
   childWorkCandidates,
+  toPersistedEvents,
   type ResumableSession,
   type SessionStore,
   type ThreadLeadRow,
@@ -80,6 +82,7 @@ type InspectionStore = Pick<
   | 'reportedSubAgent'
   | 'workflowAgentIds'
   | 'threadLeadRows'
+  | 'theActiveGeneration'
 >
 
 type InspectionDeps = Pick<
@@ -432,6 +435,30 @@ export class ConversationInspection {
             },
           }),
     }
+  }
+
+  async targetHistory(sessionId: string, target: TranscriptTarget): Promise<HistoryWindow | null> {
+    return this.ops.freshWindowQuery({ kind: 'target-history', sessionId, target }, (result) => {
+      if (
+        result.kind !== 'target-history' ||
+        result.generation !== this.deps.store.theActiveGeneration(sessionId)
+      )
+        throw new WindowReadUnavailable()
+      const position = result.position
+      if (position === null) return null
+      const page = this.historyWindow(sessionId, { before: position.before })
+      const requestContext = toPersistedEvents(position.requestContext)
+        .filter((row) => !page.entries.some((entry) => entry.ordinal === row.ordinal))
+        .sort((a, b) => a.ordinal - b.ordinal)
+      return {
+        ...page,
+        entries: page.entries.map((entry) =>
+          entry.ordinal === position.ordinal && requestContext.length > 0
+            ? { ...entry, requestContext }
+            : entry,
+        ),
+      }
+    })
   }
 
   async readThreadLeads(

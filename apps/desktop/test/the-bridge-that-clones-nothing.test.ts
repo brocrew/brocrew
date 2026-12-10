@@ -347,7 +347,7 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   sendToChild: { how: 'plain-by-construction' },
   earlierHistory: { how: 'plain-by-construction' },
   latestHistory: { how: 'plain-by-construction' },
-  // ── what the app can run, and where ──────────────────────────────────────────────────────────
+  targetHistory: { how: 'plain-by-construction' },
   capabilities: { how: 'nothing' },
   providerCatalogue: { how: 'nothing' },
   providerConnections: { how: 'nothing' },

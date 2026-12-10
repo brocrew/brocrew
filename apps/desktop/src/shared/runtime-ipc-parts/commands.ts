@@ -188,6 +188,10 @@ export type RuntimeCommand =
   | ({ kind: 'sendToChild' } & SessionInput & { agentId: string; text: string })
   | ({ kind: 'earlierHistory' } & EarlierHistoryInput)
   | ({ kind: 'latestHistory' } & SessionInput)
+  | ({
+      kind: 'targetHistory'
+      target: import('../transcript-target').TranscriptTarget
+    } & SessionInput)
   | { kind: 'capabilities' }
   | { kind: 'providerCatalogue' }
   | { kind: 'providerConnections' }
