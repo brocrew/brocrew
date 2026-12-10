@@ -86,6 +86,29 @@ it('offers a local endpoint with no key and picks it without a subscription', as
   ])
 })
 
+it('answers the provider-only key read without a synthetic built-in key connection', async () => {
+  const { face } = await connections()
+  await expect(face.keys.status(provider)).resolves.toEqual({
+    set: false,
+    setAt: null,
+    inUse: false,
+  })
+  await expect(face.keys.status(provider, 'missing-endpoint')).rejects.toThrow('unavailable')
+})
+
+it.each(['claude', 'codex'] as const)('adds a %s key through its declared kind', async (of) => {
+  const { face, apiKeys } = await connections()
+  const reply = await face.add({
+    provider: of,
+    kindId: `${of}-api-key`,
+    name: `Fictional ${of} endpoint`,
+    fields: { key: `fictional-${of}-key` },
+  })
+  if ('refused' in reply) throw new Error(reply.refused)
+  expect(reply.connection.authMethod).toBe('api-key')
+  expect((await apiKeys.current(of, reply.connection.id))?.key).toBe(`fictional-${of}-key`)
+})
+
 it('keeps endpoint keys and route changes scoped to the selected record', async () => {
   const { face, apiKeys, resolve } = await connections()
   const first = await added(face, keyKind, 'Fictional first endpoint', {
