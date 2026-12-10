@@ -62,6 +62,20 @@ export function isProviderPluginData(parts) {
     .some((directory) => parts.length >= 3 + directory.length)
 }
 
+/** One of a provider home's plugin folders itself. */
+export function isProviderPluginFolder(parts) {
+  if (!mayHoldProviderPlugins(parts)) return false
+  return (
+    providerPluginDirectories
+      .get(parts[2])
+      ?.some(
+        (directory) =>
+          directory.length === parts.length - 3 &&
+          directory.every((part, at) => part === parts[3 + at]),
+      ) ?? false
+  )
+}
+
 /** A folder that may hold a profile's own work. */
 export function mayHoldAProfilesWork(parts) {
   return inTheHomes(parts) && (parts.length < 3 || !providerConversationDirectories.has(parts[2]))
