@@ -1,4 +1,12 @@
+import type { ProviderConnectionCapabilities } from '../provider-capabilities'
 import { OPENCODE_CAPABILITIES } from './opencode-capabilities'
+
+/** Typed wide: a caller asks any provider whether it takes a sign-in, which this one does not. */
+const CONNECTIONS: ProviderConnectionCapabilities = {
+  contractVersion: 1,
+  authMethods: ['none', 'api-key'],
+  additionalConnections: false,
+}
 
 export const OPENCODE_DESCRIPTOR_DATA = {
   defaultModelByName: null,
@@ -22,11 +30,7 @@ export const OPENCODE_DESCRIPTOR_DATA = {
   debugOnly: false,
   ownNotesPlacement: 'profile-bundle',
   connectionKind: 'standard',
-  connections: {
-    contractVersion: 1,
-    authMethods: ['none', 'api-key'],
-    additionalConnections: false,
-  },
+  connections: CONNECTIONS,
   capabilities: Object.freeze(OPENCODE_CAPABILITIES),
   programName: 'OpenCode',
   signIn: {
