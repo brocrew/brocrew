@@ -11,7 +11,6 @@ interface CodexWindow {
   readonly slot: 'primary' | 'secondary'
   /** False when the provider sent no window in this slot. */
   readonly present: boolean
-  /** A percentage, or undefined when not reported. */
   readonly usedPercent: number | undefined
   /** Epoch seconds, or `0` when absent or unusable. */
   readonly resetsAt: number
@@ -123,17 +122,13 @@ interface RateLimitBucket {
   said: string | null
 }
 
-/**
- * Holds the provider's sparse rate-limit updates per bucket for one session. A null field keeps
- * the value seen before, so updates merge into the `account/rateLimits/read` baseline.
- */
 export class RateLimitWatch {
   private readonly buckets = new Map<string, RateLimitBucket>()
 
   /** The provider's main bucket: the `limitId` of the read's `rateLimits`. Only seed sets it. */
   private primaryLimitId: string | null = null
 
-  /** The line the over-the-cap path is deduped against. One string, not a map. */
+  /** The line the over-the-cap path dedupes against, since it has no bucket. */
   private overflowSaid: string | null = null
 
   /** The bucket the last frame merged into; a `null` key means judged alone over the cap ({@link lastReading}). */
@@ -169,7 +164,7 @@ export class RateLimitWatch {
 
   private seeded = false
 
-  /** No reset while ordinary usage is disallowed, or for depleted credits, no window resets. */
+  /** No reset while usage is disallowed or credits depleted; no window reset ends those. */
   reachedLimit(): TurnLimit {
     const key = this.mainKey()
     const snapshot = key === null ? undefined : this.buckets.get(key)?.snapshot
@@ -222,8 +217,7 @@ export class RateLimitWatch {
     for (const [key, snapshot] of seeds) {
       if (!this.buckets.has(key) && this.buckets.size >= MAX_TRACKED_BUCKETS) continue
       const bucket = this.buckets.get(key) ?? { snapshot: {}, said: null }
-      // The first read runs alongside session start, so frames held are newer and go on top;
-      // a later read was asked after them and goes on top.
+      // Held frames go on top of the first read, asked at session start; a later read goes on top of held frames.
       bucket.snapshot = this.seeded
         ? mergeSparse(bucket.snapshot, snapshot)
         : mergeSparse(snapshot, bucket.snapshot)
@@ -238,7 +232,6 @@ export class RateLimitWatch {
     return line === null ? [] : [line]
   }
 
-  /** `now` is in milliseconds. */
   observe(incoming: unknown, now: number = Date.now()): LimitNotice | null {
     if (!isRecord(incoming)) {
       this.lastObserved = null
@@ -332,7 +325,7 @@ function mainLimitPressure(
 ): LimitNotice | null {
   if (ordinaryUsageAllowed === null) return bucketPressure(bucket, qualify)
   if (ordinaryUsageAllowed === false) {
-    // No reset time, so nothing downstream ends the wall by one; spelled `is rate-limited` so it reads as stopped.
+    // No reset: only a read saying usage is allowed ends this; `is rate-limited` marks it stopped.
     const reached = bucket.reached || 'included usage not allowed'
     const after = ` (${reached})${bucketWhere(bucket, qualify)} — turns may stall until codex says usage is allowed again`
     return notice('is rate-limited', after, 0, null)
@@ -373,7 +366,6 @@ function isMergeable(value: unknown): value is Record<string, unknown> {
   return isRecord(value) && !Array.isArray(value)
 }
 
-/** A copy of provider data before it is retained, so held state does not alias the raw history. */
 function structuredCopy(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(structuredCopy)
   return isMergeable(value) ? copyRecord(value) : value

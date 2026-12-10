@@ -23,7 +23,6 @@ import { isRecord } from '../wire-values'
  */
 export class CodexRequestRefused extends Error {
   constructor(
-    /** The client→server request the app-server refused, e.g. `thread/resume`. */
     readonly method: string,
     /** The JSON-RPC `error` member, as received — never reshaped. */
     readonly refusal: unknown,
@@ -40,28 +39,22 @@ export class CodexRequestRefused extends Error {
  */
 export class CodexExited extends Error {}
 
-/** A message the app-server initiates (notification) or asks us to answer (request). */
 export type CodexIncoming =
   | { kind: 'notification'; method: string; params: unknown }
   | { kind: 'request'; id: string | number; method: string; params: unknown }
 
 /** Behind an interface so tests can drive the runtime with a fake transport and no live process. */
 export interface CodexTransport {
-  /** Send a client→server request and await its response (matched by id). */
   request(method: string, params: unknown): Promise<unknown>
   /** The size in bytes of the last answer to `method`, when this transport counts it. */
   responseBytes?(method: string): number | undefined
-  /** Send a client→server notification (no response). */
   notify(method: string, params: unknown): void
-  /** Answer a server→client request. */
   respond(id: string | number, result: unknown): void
-  /** Answer a server→client request with a JSON-RPC error (protocol-safe reject). */
   respondError(id: string | number, code: number, message: string): void
-  /** Notifications + server-initiated requests, in order. Single consumer. */
+  /** In order. Single consumer. */
   incoming(): AsyncIterable<CodexIncoming>
   /** Aborts at the terminal transition, before pending requests are rejected. */
   readonly closedSignal?: AbortSignal
-  /** Shut the transport (kills the child process tree for the spawn transport). */
   close(): void | Promise<void>
   /**
    * The provider process this transport owns, or undefined. An accessor so the PID shown is this
@@ -80,7 +73,6 @@ export interface CodexTransport {
   readonly quiesced?: Promise<void>
 }
 
-/** What {@link SpawnCodexTransport} needs to spawn; the tuning fields keep tests fast. */
 export interface SpawnCodexOptions {
   /** Required, and it replaces the inherited environment: to inherit, write `env: process.env`. */
   env: NodeJS.ProcessEnv
@@ -160,9 +152,7 @@ export class SpawnCodexTransport implements CodexTransport {
   private stderrTail = ''
   private readonly terminal = new AbortController()
   readonly closedSignal = this.terminal.signal
-  /** Single-flight guard so repeated/concurrent close() share one teardown. */
   private closing: Promise<void> | null = null
-  /** Single-flight teardown shared by every terminal transition and close(). */
   private reaping: Promise<void> | null = null
   private windowsStopReading: Promise<void> | null = null
   private knownHistoryComplete = true
@@ -441,8 +431,7 @@ export class SpawnCodexTransport implements CodexTransport {
       })
       let unavailable = true
       try {
-        // A live sampling read may still be finishing; never overlap it with another table read.
-        // The sample has no limit of its own, so a wedged one is waited for only as long as a read.
+        // Wait for a live sampling read so table reads do not overlap; it has no limit of its own.
         if (!(await finishesWithin(this.sampling, OBSERVER_READ_LIMIT_MS)))
           throw new Error('the background process-table read has not finished')
         await this.windowsStopReading
@@ -506,7 +495,7 @@ export class SpawnCodexTransport implements CodexTransport {
    * group.
    */
   private async doReapGroup(): Promise<boolean> {
-    // End stdin so a cooperative leader can exit; ignore if it's already gone.
+    // End stdin so a cooperative leader can exit.
     try {
       this.child.stdin.end()
     } catch {
@@ -596,7 +585,6 @@ export class SpawnCodexTransport implements CodexTransport {
   private async awaitGroupQuiet(ms: number): Promise<boolean> {
     const deadline = Date.now() + ms
     for (;;) {
-      // Checked before any timer, so an already-empty group costs nothing.
       if (this.groupIsQuiet()) return true
       if (Date.now() >= deadline) return false
       await new Promise<void>((resolve) => {
@@ -606,7 +594,6 @@ export class SpawnCodexTransport implements CodexTransport {
     }
   }
 
-  /** Resolve true if the child exits within `ms`, false on timeout. */
   private awaitExit(ms: number): Promise<boolean> {
     let timer: ReturnType<typeof setTimeout>
     const timed = new Promise<boolean>((resolve) => {

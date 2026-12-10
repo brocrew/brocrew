@@ -1,10 +1,10 @@
 import { execFile, spawn } from 'node:child_process'
 
 /**
- * Windows has no process groups or signals. A tree is found in the process table by parent and
- * creation time, and the ender ends each process through a handle after checking its creation time.
- * Not found: a program started by a process no reading saw running, or started by a seen process
- * after the last reading that saw it. A job object would close that gap.
+ * A tree is found in the process table by parent and creation time, and each process is ended
+ * through a handle after its creation time is checked. Missed: a process started by one no
+ * reading saw running, or by a seen one after the last reading that saw it. A job object would
+ * close that gap.
  */
 
 /** One process as the table lists it. `created` is a FILETIME (100 ns since 1601), 0 when unknown. */
@@ -25,7 +25,7 @@ export interface KnownRow extends TableRow {
   readonly seenAt: bigint
 }
 
-/** The leader of a tree: its number, when it was started, and when it exited (null while it runs). */
+/** FILETIMEs; `endedAt` is null while the leader runs. */
 export interface TreeLeader {
   readonly pid: number
   readonly startedAt: bigint
@@ -33,8 +33,8 @@ export interface TreeLeader {
 }
 
 /**
- * `at <now>`, the time just before the table is listed, then each process as `pid ppid created`,
- * the times as FILETIMEs, a creation time of 0 for the system's own.
+ * Prints `at <FILETIME>` taken before listing, then `pid ppid created` per process, created 0
+ * when not given.
  */
 const TABLE_COMMAND =
   '"at $([DateTime]::UtcNow.ToFileTimeUtc())"; ' +
@@ -68,9 +68,8 @@ export function parseReading(text: string): TableReading | null {
 const keyOf = (row: TableRow): string => `${String(row.pid)}:${String(row.created)}`
 
 /**
- * The leader while it runs, each known process that still runs, and everything started under them.
- * A child counts only when created no earlier than its parent and, under a parent that no longer
- * runs, before that parent was last known to run.
+ * The leader and known processes that still run, plus descendants of the leader and of each
+ * known process, by parent and creation time.
  */
 export function treeOf(
   rows: readonly TableRow[],
@@ -221,10 +220,10 @@ function readWithin(reading: Promise<TableReading | null>, ms: number) {
 }
 
 /**
- * With `ms` null the read waits for PowerShell's exit: a fixed limit only turns slow into no
- * answer. Limited reads run one at a time per lane, because each PowerShell lists every process
- * through WMI, which can take tens of seconds. A caller that asks while one runs shares the next
- * read. A read a caller gave up on keeps its lane until PowerShell exits, hence the late lane.
+ * With `ms` null, waits for PowerShell to exit: a limit only turns slow into no answer. Limited
+ * reads run one at a time per lane, since each lists every process through WMI and can take tens
+ * of seconds; callers who ask meanwhile share the next read. The late lane keeps observers'
+ * minute-long reads off the stop path.
  * Check a reading's `at` against the leader's exit.
  */
 export function readTable(
@@ -356,7 +355,7 @@ export function isRunning(pid: number): boolean {
   }
 }
 
-/** How long before the end of the stop budget the ending starts, so it is done within the budget. */
+/** Time kept at the end of the stop budget for the ending itself. */
 export const ENDING_RESERVE_MS = 1_500
 
 export interface TreeEnding {
