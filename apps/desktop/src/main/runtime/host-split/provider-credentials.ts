@@ -258,7 +258,7 @@ export class ProviderCredentials {
       this.host.modelCatalogues().forgetProviderModels(provider, connectionId)
       this.theKeyChanged(provider, connectionId)
     }
-    this.host.providersMoved({ what: 'connections', provider })
+    this.host.providersMoved({ what: 'connections', provider, metadataOnly: true })
     return record
   }
 

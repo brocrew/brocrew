@@ -96,7 +96,7 @@ for (const provider of ['claude', 'codex'] as const) {
       name: 'Fictional research',
       description: 'Writing and research',
     })
-    expect(moved.mock.calls).toEqual([[{ what: 'connections', provider }]])
+    expect(moved.mock.calls).toEqual([[{ what: 'connections', provider, metadataOnly: true }]])
     expect(db.prepare('SELECT * FROM provider_connection WHERE id = ?').get(selected)).toEqual({
       ...old,
       name: 'Fictional research',
