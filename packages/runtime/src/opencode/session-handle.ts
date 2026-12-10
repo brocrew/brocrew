@@ -183,10 +183,12 @@ export class OpencodeSessionHandle implements SessionHandle {
 
   get agentInfo(): AgentInfo {
     const model = endpointModelOf(this.offered.get('model')?.current ?? '')
+    // `default` is OpenCode naming no level, not a level it reports.
     const effort = this.offered.get('effort')?.current
     return {
       ...(model !== null && { model }),
-      ...(effort !== undefined && { reasoningEffort: effort, reasoningEffortReported: true }),
+      ...(effort !== undefined &&
+        effort !== 'default' && { reasoningEffort: effort, reasoningEffortReported: true }),
     }
   }
 
@@ -384,7 +386,6 @@ export class OpencodeSessionHandle implements SessionHandle {
     this.takeInput()
     this.endTurnOutput()
     const message = wordsOf(error)
-    this.push({ type: 'error', message, fatal: false })
     const login =
       codeOf(error) === AUTH_REQUIRED
         ? { loginRefused: true as const, ...(this.options.onAKey && { onAKey: true as const }) }
