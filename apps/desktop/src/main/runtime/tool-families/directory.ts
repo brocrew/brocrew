@@ -41,10 +41,7 @@ import { refuseTool } from './refusals'
 import { usagePeriod } from '../../usage-readings/usage-period'
 import { z } from 'zod'
 
-/**
- * **What a line says about a conversation this app cannot attribute** (610) — a constant,
- * because `a-safety-sentence-with-no-test-is-a-comment` and a test pins this clause by name.
- */
+/** Exported: a test pins this clause by name. */
 export const THIS_APP_CANNOT_NAME_IT = 'an agent this app cannot name'
 
 export const whoseText = (whose: WhoseConversation): string => {
@@ -52,28 +49,19 @@ export const whoseText = (whose: WhoseConversation): string => {
   return whose.name === whose.profile ? whose.profile : `${whose.name} (${whose.profile})`
 }
 
-/**
- * What a conversation's turn is stopped on until a person answers it, and that nothing sent to it
- * goes in before then — so a giver tells the person rather than sending it more. The card's line
- * and `list_tasks`' line say it in these words.
- */
+/** Shared with list_tasks' line (work-board.ts). */
 export function theStopOnAPerson(stopped: AgentCard['stoppedOnAPerson']): string {
   return stopped === null
     ? ''
     : ` (its turn is stopped until a person answers ${stopped.asks}, asked at ${clockTimeFrom(stopped.since, stopped.readAt)}, under Waiting on you; nothing sent to it goes in until then)`
 }
 
-/**
- * Who archived a conversation, as a listing says it. Only a person's window archives one, so it is
- * always a person.
- */
+/** Archiving is a window command only, so the archiver is a person. */
 const ARCHIVED_BY = 'a person'
 
-/** That a conversation is archived, since when, and by whom: said after its card. */
 const archivedSaid = (archivedAt: number, readAt: number): string =>
   ` · archived ${clockTimeFrom(archivedAt, readAt)} by ${ARCHIVED_BY}`
 
-/** The latest context reading on a status line; a window and share only when one was reported. */
 const contextText = (context: AgentCard['context']): string => {
   if (context == null) return ''
   if (context.window === null || context.percentUsed === null) {
@@ -87,35 +75,25 @@ const cardText = (
   called: string,
   renderPiece?: (one: PieceOnTheCard) => string,
 ): string =>
-  // **D-017 · R11 — the state in the one derivation's words** (`agentStateWords`), the words the
-  // window draws: never whether a process runs.
   `${called} · ${whoseText(card.whose)} · ${card.provider === null ? 'provider not recorded' : PROVIDER_NAME[card.provider]} · ${agentStateWords(card.state)}` +
   theStopOnAPerson(card.stoppedOnAPerson) +
-  // **D-042 · R6 — what it runs on**, so a giver can check what its helper runs.
   runsOnText(card) +
   (renderPiece === undefined ? '' : contextText(card.context)) +
   (renderPiece === undefined || card.lastActiveAt == null
     ? ''
     : ` · last active ${new Date(card.lastActiveAt).toISOString()}`) +
-  // **W4.209 · who started it, by the piece it started it from** — the record's and the launch
-  // line's words (`AgentCard.parentCalled`), never by the starter's work now.
   `${renderPiece === undefined || card.parentCalled === null ? '' : ` · started by ${card.parentCalled}`}` +
-  // **D-016 · the pieces it holds** (spec D17) — its root, then its open pieces with their states.
+  // Its root, then its open pieces.
   (card.pieces.length === 0
     ? ''
     : ` · holds ${card.pieces.map(renderPiece ?? pieceLabelAndState).join(', ')}`) +
-  // A service's queue: the tasks still waiting their turn.
   queuedText(card.queued) +
-  // **676 · F3 — said on the line, where both readers of a card read it** (`AgentCard.rowsUnread`):
-  // above `0`, its last ending and its last ask to stop may be older than the truth. Nothing on
-  // a clean card, so the ordinary line is unchanged.
+  // Above 0, its last ending and last ask to stop may be stale.
   (card.rowsUnread === 0
     ? ''
     : ` · ${String(card.rowsUnread)} ${card.rowsUnread === 1 ? 'row' : 'rows'} of its record could not be read`) +
-  // **D-017 · R8** — and when its whole record could not be read, its two past fields say nothing.
   (card.ledgersSkipped === 0 ? '' : ' · its record could not be read')
 
-/** **484 · a card's short form**: who it is, its state and its context, on one line. */
 const shortCardText = (card: AgentCard, called: string): string =>
   `${called} · ${whoseText(card.whose)} · ${agentStateWords(card.state)}${contextText(card.context)}`
 
@@ -128,12 +106,6 @@ const queuedText = (queued: AgentCard['queued']): string =>
       ? ' · its queue could not be read'
       : ` · ${String(queued)} waiting`
 
-/**
- * **D-042 · R6 — what a conversation runs on, on its card's line**: ` · on “opus” at max effort`,
- * marked *(requested)* where its provider has reported no effort (Claude, until a turn ends), and —
- * when its provider last reported something else (an alias's target, a reroute) — what it
- * reported. `''` for a conversation nothing has named a pair for yet.
- */
 const runsOnText = (card: AgentCard): string => {
   const { selected, reported } = card.runsOn
   if (selected === null) return ''
@@ -151,22 +123,13 @@ const runsOnText = (card: AgentCard): string => {
   return ` · on “${selected.model}”${effort}${lastSaid}`
 }
 
-/**
- * **When a conversation's last turn ran, whether anything has started since, and what opened it**
- * — the start of its words a paragraph of their own, as a notice previews them. `[]` when no turn
- * has ended.
- */
 const theLastTurnSaid = (
   turn: AgentCard['lastEndedTurn'],
   { took, readAt }: ReturnType<AgentToolHost['whatOpenedItsLastTurn']>,
   named: (who: AConversation) => string,
-  /** Who asked a stop, as the `, by …` clause; `''` when no row says. */
   askedBy: (by: WhoStoppedIt | null, asker: string | null) => string,
-  /** The last time anybody asked this conversation to stop, or `null`. */
   lastAsk: AgentCard['lastAskToStop'],
 ): readonly string[] => {
-  // The last ask to stop, always with its time and who asked. Its relation to the last turn is said
-  // only when it landed on another turn than the one described below.
   const asked =
     lastAsk === null
       ? []
@@ -179,16 +142,13 @@ const theLastTurnSaid = (
           ),
         ]
   if (turn === null) return asked
-  // Who asked the turn to stop, unless the sentence above already names that same ask. Only a turn
-  // that was stopped is said to be stopped by them; one that finished or failed anyway had only
-  // been asked.
+  // Left out when the ask above landed on this same turn.
   const itsAsk =
     turn.who === null || lastAsk?.turn === 'the-turn-that-ended-last'
       ? ''
       : turn.how === 'it-was-stopped'
         ? askedBy(turn.who, turn.asker)
         : `; it had been ${ASKED_TO_STOP}${askedBy(turn.who, turn.asker)}`
-  // **F080 — a turn its provider began by itself is said so**: no message opened it.
   const ran = `Its last turn${turn.startedByItsProvider === true ? ', which its provider started by itself,' : ''} ran from ${clockTimeFrom(turn.startedAt, readAt)} to ${clockTimeFrom(turn.endedAt, readAt)}; ${HOW_THE_LAST_TURN_ENDED[turn.how]}${itsAsk}; ${
     turn.since === 'nothing-has-started-since'
       ? 'nothing has started since'
@@ -206,7 +166,6 @@ const theLastTurnSaid = (
     : [`${ran} ${opened}, which starts:`, words, ...asked]
 }
 
-/** **D-016** — `W1 · Plan the trip`, or `W1.2 · Draft the plan (working)` for an open piece. */
 const pieceOnTheCardText = (one: PieceOnTheCard, diagnosis?: string): string =>
   pieceWithDetail(pieceLine(one.label, one.title), diagnosis ?? one.state)
 
@@ -216,15 +175,9 @@ const pieceWithDetail = (label: string, detail: string | null): string =>
 const fullCardText = (card: AgentCard, called: string): string =>
   cardText(card, called, (one) => pieceOnTheCardText(one))
 
-/**
- * **D-017 · R11 — one card as a tool's payload carries it**: every field the card holds, with its
- * state in the one derivation's words ({@link agentStateWords}) — the words its line says and the
- * window draws, and a wake-up's time in this app's local clock rather than an instant a model would
- * have to place in a zone it cannot see.
- */
 const cardPayload = (card: AgentCard) => ({ ...card, state: agentStateWords(card.state) })
 
-/** Format supplied display facts, projecting legacy rows through their provider when needed. */
+/** `null` when the provider has no word for this window. */
 const usageLimitWords = (
   provider: Provider,
   window: string,
@@ -235,13 +188,7 @@ const usageLimitWords = (
   return bucketName === null || word.endsWith(`(${bucketName})`) ? word : `${word} (${bucketName})`
 }
 
-/**
- * **F096 — one provider's usage, by its newest readings, as a model reads it** — *"Claude's
- * usage, by its latest readings: weekly 34% used, resets at 03:00 on 9 October (read at 02:11)"*.
- * Each window in a person's words where this app has one ({@link usageLimitWords}), else the
- * provider's own; a reading whose reset has passed is said in the past, since it was taken before
- * that reset and is no measure of the window now.
- */
+/** A reading whose reset has passed is said in the past: it no longer measures the window. */
 const providerUsageText = (
   provider: Provider,
   readings: readonly ProviderUsageReading[],
@@ -271,7 +218,6 @@ const providerUsageText = (
   return `${PROVIDER_NAME[provider]}'s usage, by its latest readings: ${windows.join('; ')}.`
 }
 
-/** **F096 — the same readings as a payload carries them**: numbers, and times as said above. */
 const providerUsagePayload = (
   usage: Readonly<Record<Provider, readonly ProviderUsageReading[]>>,
   readAt: number,
@@ -294,43 +240,20 @@ const providerUsagePayload = (
     ]),
   )
 
-/**
- * **One identity, as the line a person sees** (488).
- *
- * **The slug FIRST and alone when nothing else is known**, because it is the value `give_work`
- * takes and the only part of this line a caller can spend. A display name that is the slug again
- * is dropped rather than doubled — it is what a person typed when they had nothing better, and
- * printing `worker · worker` spends the summary's characters on nothing.
- */
-const profileText = (
-  report: ProfileReport,
-  /** **484 · `false` for the short form**: who it is, without what it runs on. */
-  whatItRunsOn = true,
-): string =>
+/** The slug first: it is what give_work takes. */
+const profileText = (report: ProfileReport, whatItRunsOn = true): string =>
   [
     report.profile,
     ...(report.displayName === null || report.displayName === report.profile
       ? []
       : [report.displayName]),
     ...(!whatItRunsOn || report.provider === null ? [] : [report.provider]),
-    // **D-042 · R6 — its default**, what its new conversations start on.
     ...(!whatItRunsOn || report.defaultModel === null
       ? []
       : [`default ${aPairInWords(report.defaultModel)}`]),
     ...(report.isAService === true ? ['a service'] : []),
   ].join(' · ')
 
-/**
- * **F009 · an agent's record, as a model reads it** — who it is (the roster's line), how its
- * standing rules begin, its conversations within reach, its newest pieces and the files it made,
- * each list newest first and the rest counted. Each time is placed on a day by `readAt`.
- *
- * **Each conversation by its canonical address and title**, with **the caller's own as `you`**
- * (729 · R90). **Never whether a conversation runs** (`05` rule 5) — `get_agent_status` says what one is
- * doing — but whether it ENDED: could never be reopened, and which took its place. **An open
- * piece is *still open*, never a state word**: the record reads a piece's ending, and the word for an
- * open one is `list_tasks`' and `get_agent_status`', composed with what its holder waits on.
- */
 function agentRecordText(
   record: AgentRecord,
   me: string | null,
@@ -345,7 +268,6 @@ function agentRecordText(
     conversationNames.set(conversation, name)
     return name
   }
-  /** How many, and of what: `1 older one`, `3 older ones`. */
   const some = (count: number, what: string): string =>
     `${String(count)} ${what} ${count === 1 ? 'one' : 'ones'}`
   const rules =
@@ -371,7 +293,6 @@ function agentRecordText(
             one.inItsPlace === null
               ? ''
               : ` · it could not be reopened, so ${one.inItsPlace.conversation === me ? 'you' : theConversation(one.inItsPlace.conversation)} took its place`
-          // What became of it: another took its place, or a person archived it.
           const ended =
             replaced +
             (one.archivedAt === undefined ? '' : archivedSaid(one.archivedAt, record.readAt))
@@ -439,7 +360,7 @@ function agentRecordText(
   return blocks.join('\n\n')
 }
 
-/** **F009 · an agent's record, as its payload carries it** — ids where the text has names. */
+/** Ids where the text has names. */
 function agentRecordPayload(record: AgentRecord): Readonly<Record<string, unknown>> {
   const who = (
     said:
@@ -509,16 +430,8 @@ export function createListAgentsTool(
     name: 'list_agents',
     handlerOwnsMissingInput: true,
 
-    // **D-016 · *"starting one opens a new conversation"* came out**: a give reaches the one
-    // conversation a giver has with an agent, and starts one only the first time. And each card
-    // names the work it holds — its root and its open pieces, by label (spec D17).
     description:
       "List conversations, the most recently active first, a page at a time. Filter by profile and by last-active date. Each row: conversation <address> · <title>; its agent (the name a person gave it, and the profile slug give_work takes); its state — working, waiting on the person, waiting on another conversation's answer, owing an answer (and to whom), running in the background (and what), scheduled (and when it next wakes), waiting on work it gave, or idle; its provider, model and effort; and the labels and states of the tasks it holds. get_agent_status shows context, activity and task titles. archived: true lists archived conversations instead, each with when it was archived and by whom. An archived conversation can still be read. A message or a question starts it again and brings it back, as new work given to it brings it back into the person's lists. list_profiles names every agent. Being listed doesn't promise that a message will be taken: message_agent's answer says what happened.",
-    /**
-     * **486 · the rails are the whole gate** (HO-031 §2.4).
-     *
-     * **A reader of running and restartable conversations.** An empty answer is a sentence (`644`).
-     */
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries(readerInputs.list_agents).map(([field, schema]) => [
@@ -641,22 +554,8 @@ export function createGetAgentStatusTool(
   return {
     name: 'get_agent_status',
     handlerOwnsMissingInput: true,
-    // **The second half is 433's invariant again** — enumerating and inspecting are one
-    // question asked for a set and for one id, so a caller cannot be told about an agent
-    // `list_agents` would not name, and is never refused one it would.
-    //
-    // **610 · it had the SAME HOLE and not the same false sentence** (HO-092 §4.3). This
-    // door hands back {@link cardText} of the very card `list_agents` lists, so the nameless row
-    // was this tool's answer too — **but the sentence never enumerated the fields**, so unlike
-    // `list_agents`' it was not describing a payload that had stopped matching it. The first
-    // clause gains the fact the card gained; nothing else here moved.
     description:
       "One conversation's status, by any of its labels or its id: conversation <address> · <title>, its profile, whether it is working or idle (and what it is waiting on: the person, another conversation's answer, work it gave, a schedule, or something running in the background), whether it owes an answer, its provider, model and effort (and what the provider last reported, when that differs), its context size, the tasks it holds, and when it was last active. For a service, it also shows how many tasks are waiting, or says if its queue could not be read.",
-    /**
-     * **486 · the rails are the whole gate** (HO-031 §2.4).
-     *
-     * **The same read for one id**, folded with the same entitlement — `agentCard` answers `null` for *not there* and *not yours* alike.
-     */
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries(readerInputs.get_agent_status).map(([field, schema]) => [
@@ -671,8 +570,6 @@ export function createGetAgentStatusTool(
       }
       const fieldRefusal = readerFieldRefusal('get_agent_status', args)
       if (fieldRefusal !== null) return fieldRefusal
-      // **D-016 · commit 7 · R1 — a label names its piece's owner**, before any rail reads the
-      // target; one that names nothing reads as an unknown id below.
       const agent = host.theConversationAddressed(args.agent, by, me, 'reading')
       const status = host.agentStatus(agent, by, me)
       if (status === null) return refusalAnswer(refuseTool('no-such-agent', { agent }))
@@ -701,13 +598,11 @@ export function createGetAgentStatusTool(
                 ? []
                 : [`A turn exceeded the ${String(failureEvidence.exceededPartLimit)}-part limit.`]),
             ]
-      // **When its last turn ran, and what opened it** — so a giver reading *nothing has
-      // started since* can tell whether its own held words were what that turn took.
+      // So a giver can tell whether its held words were what the last turn took.
       const last = host.whatOpenedItsLastTurn(card.agent)
       const called = namedByItsWorkOnce(host)
       const named = (who: AConversation): string =>
         who.conversation === me ? 'you' : called(who.conversation, who.about ?? null)
-      // Who asked a stop: by name, the caller as `you`, never by id; `''` when no row says.
       const askedBy = (by: WhoStoppedIt | null, asker: string | null): string =>
         by === null
           ? ''
@@ -720,8 +615,6 @@ export function createGetAgentStatusTool(
             })
       const archivedAt = host.whenItWasArchived(card.agent)
       const archived = archivedAt === null ? '' : archivedSaid(archivedAt, last.readAt)
-      // **484 · the short form**: who, its state and context, a stop on a person, and a failure;
-      // the work it holds and its last turn are in the file.
       const short = [
         shortCardText(card, conversation) + theStopOnAPerson(card.stoppedOnAPerson) + archived,
         ...(diagnosis === undefined ? [] : [diagnosis]),
@@ -763,11 +656,6 @@ export function createListProfilesTool(
     name: 'list_profiles',
 
     description: `Every agent this app holds, up to ${String(PROFILES_PER_PAGE)} profiles at a time in profile order. Pass next as cursor to continue. Any of them can be named to give_work: what each is called, which provider its conversations run on, and its default model and effort, when it has one; and each provider’s latest usage reading per window — how much is used, when it resets and when it was read, and whether that was before this app last started, when it may be another sign-in’s — so you can keep to a cap before you give work; and which windows each provider has reported since this app began noting them, with when each was first and last reported. These are identities, not conversations — list_agents lists conversations. A service is marked as one: it has one conversation, which any agent reaches by naming the profile. Being listed here is not a promise that a give will succeed. The answer says in words what the count covers — read that before summarising it. Name one agent with profile, before choosing whom to give work to, to read what it has done instead: how its standing rules begin, its conversations — who started each and when, which could not be reopened and which are archived — the newest pieces of work they hold and how each stands or ended, and the files it made.`,
-    /**
-     * **486 · the rails are the whole gate** (HO-031 §2.4).
-     *
-     * A reader of this app's own table; a named agent's conversation record uses its own read.
-     */
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       profile: z
@@ -796,7 +684,6 @@ export function createListProfilesTool(
             }),
           )
         }
-        // **F009 · one agent's record** — its conversations through this caller's reach.
         const read = host.agentRecord(args.profile.trim(), by, me)
         if (read.is === 'no-agent-by-that-name') {
           return refusalAnswer(
@@ -807,7 +694,6 @@ export function createListProfilesTool(
           { outcome: 'ok', ...agentRecordPayload(read.record) },
           [
             agentRecordText(read.record, me, (id) => host.nameByItsWork(id)),
-            // `list_tasks`' two sentences, for the pieces this read could be short of.
             ...(read.record.rowsUnread === 0 ? [] : [unreadRowsSentence(read.record.rowsUnread)]),
             ...whenSkipped(read.record.ledgersSkipped, skippedRecordsSentence),
           ].join('\n\n'),
@@ -826,10 +712,6 @@ export function createListProfilesTool(
         profile: report.profile,
         ...(report.displayName === null ? {} : { display_name: report.displayName }),
         ...(report.provider === null ? {} : { provider: report.provider }),
-        // **D-042 · R6 — its default, so a giver knows before it calls** (`677`'s inbox 8).
-        // **Not called `model_choice`**: `the-rails-before-anything-can-reach-them.test.ts` bans
-        // that word from this toolset so no tool can come to name the person's door, and a READ is
-        // no reason to weaken that ban.
         ...(report.defaultModel === null ? {} : { default_model: report.defaultModel }),
         ...(report.isAService === true ? { kind: 'service' } : {}),
       }))
@@ -840,8 +722,6 @@ export function createListProfilesTool(
           : [`More profiles: pass ${reading.next} as cursor to list_profiles.`]),
       ]
       const providers = Object.keys(reading.usage) as Provider[]
-      // **484 · the short form**: who each profile is, and each provider's usage; what each runs
-      // on and the window history are in the file.
       const short = [
         ...head,
         ...reading.profiles.map((report) => profileText(report, false)),
@@ -856,10 +736,7 @@ export function createListProfilesTool(
           count: reading.count,
           count_covers: EVERY_AGENT_THIS_APP_HOLDS,
           ...(reading.next === undefined ? {} : { next: reading.next }),
-          // **F096 — each provider's newest usage reading, per window**.
           provider_usage: providerUsagePayload(reading.usage, reading.readAt),
-          // **F096 — which windows each provider has reported, first and last**: kept when
-          // the readings are forgotten, so it says whether a window comes at all.
           usage_windows_seen: Object.fromEntries(
             (Object.keys(reading.windowsSeen) as Provider[]).map((provider) => [
               provider,
@@ -871,14 +748,11 @@ export function createListProfilesTool(
             ]),
           ),
         },
-        // **FIRST, because it is the only line guaranteed to survive the cut.** A
-        // person never sees this payload: `tool_result` carries a summary of at most 200
-        // characters and `ToolEntry.vue` draws that.
+        // Head first: a tool row's summary is cut at 200 characters.
         [
           ...head,
           ...reading.profiles.map((report) => profileText(report)),
           ...providers.flatMap((provider) => {
-            // Which windows it has reported, first and last, as the description promises.
             const seen = reading.windowsSeen[provider] ?? []
             return [
               providerUsageText(provider, reading.usage[provider], reading.readAt),

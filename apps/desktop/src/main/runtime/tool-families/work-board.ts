@@ -64,9 +64,8 @@ const piecePayload = (
   piece: PieceRow,
 
   givenToIs: AgentCard['state'] | null,
-  /** Why what is held for its holder waits — a reopen on the current sign-in, or (F074) its provider's usage limit; beside its stop on a person's answer, only what else holds it — or `null` ({@link AgentToolHost.whyWhatIsHeldWaits}). */
+  /** Why words held for its holder wait ({@link AgentToolHost.whyWhatIsHeldWaits}), or `null`. */
   heldBecause: string | null,
-  /** What its holder's turn is stopped on until a person answers it, as its card says it. */
   stoppedOnAPerson: AgentCard['stoppedOnAPerson'],
 ): Readonly<Record<string, unknown>> => ({
   piece: piece.piece,
@@ -75,47 +74,25 @@ const piecePayload = (
   title: piece.title,
   state: piece.state,
   stalled_because: piece.stalledBecause,
-  // **484 · the moment, so two readings of two turns cannot look like one contradiction** — see
-  // {@link PieceRow.stalledAt}. Null exactly when `stalled_because` is.
   stalled_at: piece.stalledAt,
-  // **484 · who ASKED the turn it stalled in to stop** (HO-029 §2.1) — on `turn_interrupted` and,
-  // since `720` (R72), on `turn_ended`: a turn asked to stop that the provider finished anyway.
-  // **724 · PM ruling R82 — the key says what it holds**: *"`stalled_by` names who ASKED the turn
-  // to stop, not who stalled it"*. The ASKER, never whoever ended the turn; the cause beside it
-  // says that. Null is *no row says* and never a fourth actor — see {@link PieceRow.stalledBy}.
   asked_to_stop_by: piece.stalledBy,
-  // **D-017 · R11 — in the one derivation's words**, as `get_agent_status` says them.
   given_to_is: givenToIs === null ? null : agentStateWords(givenToIs),
-  // Why words held for its holder wait, while the piece is open and they do.
   ...(heldBecause === null ? {} : { held_because: heldBecause }),
-  // What its holder's turn is stopped on until a person answers it, while it is.
   ...(stoppedOnAPerson === null ? {} : { stopped_on_a_person: stoppedOnAPerson }),
-  // **D-013 · what still runs in the background for it** (plan §3.7) — present only while it holds
-  // the work: a giver can tell a build from a server that never ends.
   ...(piece.inTheBackground === undefined ? {} : { in_the_background: piece.inTheBackground }),
-  // Queued at a service: how many pieces are ahead of it.
   ...(piece.queuedBehind === undefined ? {} : { queued_behind: piece.queuedBehind }),
   ...(piece.queueStalledAt === undefined ? {} : { queue_stalled_at: piece.queueStalledAt }),
-  // What it waited on in the background when its stop took that with it — only on a stall.
+  // A row driven again keeps it, so it is read only while stalled.
   ...(piece.state === 'stalled' && (piece.stoppedInTheBackground ?? []).length > 0
     ? { stopped_in_the_background: piece.stoppedInTheBackground }
     : {}),
   question_lost_at_restart: piece.questionLostAtRestart,
-  // **D-016 · commit 6 · `null`: a person gave it** — work its owner took on for them.
   giver: piece.giver,
   owner: piece.owner,
-  // **D-016 · its current status line** — the newest a giver or an owner set, or its reply's
-  // summary: who said it, and when.
   status_line: statusLinePayload(piece.statusLine),
   outcome: piece.outcome,
-  // **719 · R70 — the answer's own words**, so a giver reading its piece here finds what the
-  // delivery could not bring — the place `reply_to_parent`'s `not-delivered` answer names (D-030);
-  // see {@link PieceRow.summary}. **724 · R84 — and ONLY there**: an answer this app recorded as
-  // reaching nobody ({@link PieceRow.answerReachedNobody}).
-  // Every other row carries no `summary` key at all — the words cost up to 1,280 units a row
-  // (`719` F-5). **729 · R89 — "lost is lost, whatever lost it"**: an answer HELD for a busy giver
-  // and then lost is recorded the same way (`RuntimeHost.recordAnAnswerItsGiverNeverGot`), so its
-  // row carries the words too.
+  // Only when the answer reached nobody (held and then lost included): its words are nowhere
+  // else, and on every row they would cost too much.
   ...(piece.answerReachedNobody ? { summary: piece.summary } : {}),
   ...(piece.savedMethod === undefined ? {} : { saved_method: piece.savedMethod }),
   resources: piece.resources,
@@ -124,26 +101,21 @@ const piecePayload = (
   ended_at: piece.endedAt,
 })
 
-/** **D-016 · a status line as a payload carries it** — `null` while nobody has set one. */
 const statusLinePayload = (line: StatusLine | null): Readonly<Record<string, unknown>> | null =>
   line === null ? null : { text: line.text, by: line.by, at: line.at }
 
 const pieceText = (
   piece: PieceRow,
   givenToIs: AgentCard['state'] | null,
-  /**
-   * **724 · `720` F-C — who asked, named** — {@link theStallAndItsAsk}'s `whatToCall` — F033 ·
-   * by its piece on this piece's chain.
-   */
+  /** Names the conversation that asked its turn to stop. */
   whatToCall: WhatToCallItUnder,
   /**
-   * **729 · PM ruling R90 — the conversation this line is FOR** — the caller, `me`: an ask it made
-   * itself is said as its own act ({@link theAskNamed}'s `reader`), never by its own name.
+   * The caller: an ask it made itself is said as its own act, not by its name ({@link
+   * theAskNamed}).
    */
   reader: string,
-  /** Why what is held for its holder waits — a reopen on the current sign-in, or (F074) its provider's usage limit; beside its stop on a person's answer, only what else holds it — or `null` ({@link AgentToolHost.whyWhatIsHeldWaits}). */
+  /** Why words held for its holder wait ({@link AgentToolHost.whyWhatIsHeldWaits}), or `null`. */
   heldBecause: string | null,
-  /** What its holder's turn is stopped on until a person answers it, as its card says it. */
   stoppedOnAPerson: AgentCard['stoppedOnAPerson'],
   /**
    * Who holds it, by name — `null` for a piece the reader holds itself.
@@ -156,22 +128,16 @@ const pieceText = (
     wait !== null
       ? ` (${WAITING_STANDS_FOR[wait]})`
       : piece.stalledBecause === null
-        ? // **D-013 · working in the background, and on what** (plan §3.7).
-          piece.inTheBackground === undefined
+        ? piece.inTheBackground === undefined
           ? ''
           : ` (in the background: ${piece.inTheBackground.join('; ')})`
-        : // **720 · R72 — the same two facts the pushed notice says** (`theStallAndItsAsk`).
-          // **D-017 · R11 — the history, for every cause**: what the owner is doing NOW is
-          // `given_to_is`, the one state, beside it — never a second, process-shaped reading of it
-          // here.
-          // **F074 — and the usage limit its turn ended on**, with its reset, as the notice says it.
+        : // The stall's history; what its holder does now is said once, below.
           ` (${theStallAndItsAsk(
             piece.stalledBecause,
             theAskNamed(piece.stalledBy, (asker) => whatToCall(asker, piece.piece), reader),
             theLimitItStoppedOn(piece),
             piece.stoppedOnALogin,
           )}${
-            // And what it waited on in the background, when its stop took that with it.
             piece.state === 'stalled' && (piece.stoppedInTheBackground ?? []).length > 0
               ? `; ${piece.stalledBecause === 'background_stopped' ? 'that was' : 'it was waiting on'} ${theStoppedWork(piece.stoppedInTheBackground ?? [])}`
               : ''
@@ -182,13 +148,7 @@ const pieceText = (
       ? ` · ${theHolderIsNow(agentStateWords(givenToIs))}`
       : ''
   }${
-    // **491 · the subject is the OWNER'S CONVERSATION, never this piece.** One conversation can
-    // hold historical work as well as the piece whose turn raised today's card; calling every row
-    // *"frozen"* turns a true conversation-wide state into a false piece-specific claim.
-    // Closed history gets no live-condition clause. On open work the subject is spelled out,
-    // and *needs you* remains the only exceptional state worth printing.
-    // **F097 · "on a person", not "for a person's decision"**: a person's words it answered are
-    // one of the things it can wait on, and they are no decision.
+    // Said of the conversation holding it, not of the piece: it may hold other work too.
     TASK_IS_OPEN[piece.state] && givenToIs?.is === 'needs-you'
       ? ` · the conversation holding it is waiting on a person${theStopOnAPerson(stoppedOnAPerson)}`
       : ''
@@ -217,12 +177,7 @@ const pieceText = (
   }`
 }
 
-/**
- * **D-016 · a root on `list_tasks`' board** — its label, its title and its status line, and no
- * state: a root's state is its conversation's, which `get_agent_status` says (R1). **D-024 · R2 —
- * whose it is, for the conversation this line is FOR**: its own, or another conversation of its
- * profile's, which `list_tasks` naming it reads too.
- */
+/** No state: a root's state is its conversation's, which `get_agent_status` says. */
 const rootText = (root: RootOnTheBoard, reader: string, includeDetail = true): string =>
   `  ${pieceLine(root.label, root.title)} · ${
     root.owner === reader ? 'your own work, from a person' : 'work a person gave that conversation'
@@ -230,7 +185,6 @@ const rootText = (root: RootOnTheBoard, reader: string, includeDetail = true): s
     includeDetail ? `\n  Done when: ${root.definitionOfDone ?? 'Not recorded'}` : ''
   }`
 
-/** **D-016 · a root as a payload carries it** — no state, for {@link rootText}'s reason. */
 const rootPayload = (root: RootOnTheBoard): Readonly<Record<string, unknown>> => ({
   piece: root.piece,
   label: root.label,
@@ -240,15 +194,12 @@ const rootPayload = (root: RootOnTheBoard): Readonly<Record<string, unknown>> =>
   root: true,
 })
 
-/** How a piece that is over ended, as a count says it: how its holder said it went, else its state. */
 const howAPieceEnded = (piece: PieceRow): string =>
   TASK_IS_OPEN[piece.state] ? 'open' : (piece.outcome ?? piece.state)
 
 /**
- * Why a piece that is over is still its giver's to read: its answer reached no conversation, so its
- * words are on the piece and nowhere else, or it is held for the giver and has not yet gone into one
- * of its turns. Such a piece is listed whole, in every listing: nothing else tells its giver to
- * look. An answer that reached nobody stays so for good, and so does its listing.
+ * Why an ended piece the caller gave is still its to read; such a piece is listed whole in
+ * every listing, since nothing else tells the giver to look.
  */
 type AnswerNotRead = 'reached-nobody' | 'held-for-you'
 
@@ -257,11 +208,7 @@ const ANSWER_NOT_READ_SAID: Readonly<Record<AnswerNotRead, string>> = {
   'held-for-you': 'its answer is held for you and has not reached you yet',
 }
 
-/**
- * A piece that is over, as a board lists it: one line, and no words of its answer — but the two
- * things about it a giver may still have to act on: a person has to move, as its holder said, and a
- * question of its own was lost at a restart.
- */
+/** No answer words; it keeps the two flags a giver may still have to act on. */
 const endedPieceText = (piece: PieceRow): string =>
   `  ${pieceLine(piece.label, piece.title)} · ${piece.state}${
     piece.outcome === null ? '' : ` · ${piece.outcome}`
@@ -312,10 +259,8 @@ export function createListTasksTool(
     description:
       "Your work, one conversation's tasks, or one task's record. Unnamed: your board — the open tasks you hold, your own conversation's work among them, and the open work you gave, each with its conversation's address and title, and whether it is waiting, working or stalled. conversation: the tasks of one conversation, named by any of its labels, newest first. piece: one task's record — its state, current status line, brief, definition of done, last exchange with its holder, open questions, children and files. A label names a task for piece and that task's conversation for conversation. Any task can be named. Ended work is counted, not listed: state \"all\" lists it too, \"ended\" only it, a line each, newest first, as many as limit says. made: true lists the files your profile's conversations made. A record shows the brief, definition of done and status in full, then a few children and files with \"and N more\", and the first part of the last exchange; page through the rest with more and after. Older exchanges: read_transcript.",
     /**
-     * **486 · the rails are the whole gate** (HO-031 §2.4).
-     *
-     * Named reads look up any piece. The unnamed board and `made` still describe the caller's
-     * own work and its profile's files.
+     * Named reads reach any piece or conversation; the unnamed board and `made` describe the
+     * caller's own work and its profile's files.
      */
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
@@ -415,9 +360,6 @@ export function createListTasksTool(
         )
       }
       if (made === true) {
-        // **D-024 · R3 — what this conversation's profile made**, newest first, each with the
-        // piece it was kept on and when; the rest counted. Named by its id, which
-        // `read_document` takes, and its file's name — a resource's one address.
         const listed = host.madeByItsProfile(me)
         if (listed.is === 'no-profile') {
           return answer(
@@ -444,8 +386,6 @@ export function createListTasksTool(
             : [
                 [
                   'files your profile made, newest first:',
-                  // **D-026 · a title is said only when the name does not already say it**:
-                  // a file with no heading is titled by its name, which `res_… (name)` says.
                   ...listed.made.map(
                     (one) =>
                       `  ${resourcesNamed([one.resource])}${
@@ -455,8 +395,6 @@ export function createListTasksTool(
                       } — on ${pieceLine(one.label, one.title)}, ${clockTime(one.resource.createdAt)}`,
                   ),
                 ].join('\n'),
-                // **The rest counted, and where they are**: a file older than these is on the
-                // record of the piece it was kept on, and nowhere else.
                 ...(listed.more === 0
                   ? []
                   : [
@@ -466,17 +404,9 @@ export function createListTasksTool(
               ].join('\n\n'),
         )
       }
-      /**
-       * **724 · `720` F-C — the name of each conversation that asked a turn to stop**, once
-       * per asker per call — the words the pushed notice uses ({@link theStallAndItsAsk}).
-       * **D-016 · commit 7 · R3 — by the piece each owns** ({@link namedByItsWorkOnce}):
-       * nothing on the line names the asker, nor the senders a record quotes.
-       */
       const called = namedByItsWorkOnce(host)
       /**
-       * The conversation holding a row is read through {@link AgentToolHost.agentCard} and
-       * memoised per id. The fold does not own live state; a `PieceRow` carrying a live field
-       * would be a derivation that is not a function of its ledger.
+       * Live state comes from the holder's card, not the row: a row is a pure fold of its ledger.
        */
       const seen = new Map<string, AgentCard | null>()
       const cardOf = (row: PieceRow): AgentCard | null => {
@@ -506,10 +436,7 @@ export function createListTasksTool(
         if (!servicePieces.has(owner)) servicePieces.set(owner, host.servicePieceForStatus(owner))
         return servicePieces.get(owner)
       }
-      /**
-       * What an open row's holder's turn is stopped on until a person answers it, as its card
-       * says it.
-       */
+      /** At a service, only the piece it is working on carries the stop. */
       const stopOf = (row: PieceRow): AgentCard['stoppedOnAPerson'] => {
         if (!TASK_IS_OPEN[row.state] || row.owner === me) return null
         const stop = cardOf(row)?.stoppedOnAPerson ?? null
@@ -518,12 +445,6 @@ export function createListTasksTool(
         if (activeServicePiece !== undefined && activeServicePiece !== row.piece) return null
         return stop
       }
-      /**
-       * **Why what is held for a row's holder waits** — the words a receipt says when it
-       * holds something for that conversation ({@link AgentToolHost.whyWhatIsHeldWaits}),
-       * memoised per holder, and said only where this caller sees the holder's card. Beside a
-       * stop the line already says ({@link stopOf}), only what else holds the words.
-       */
       const waits = new Map<string, string | null>()
       const heldBecause = (row: PieceRow): string | null => {
         // A row the caller holds itself is about its own conversation: nothing to say here.
@@ -537,7 +458,6 @@ export function createListTasksTool(
         waits.set(row.owner, why)
         return why
       }
-      /** Each holder's name, once per call — `null` for what the caller holds. */
       const holders = new Map<string, string>()
       const heldByName = (row: PieceRow): string | null => {
         if (row.owner === me) return null
@@ -565,9 +485,7 @@ export function createListTasksTool(
         ...whenSkipped(ledgersSkipped, skippedRecordsSentence),
       ]
       if (named === undefined) {
-        // **No argument names anybody, and no rails.** A conversation is told about its own
-        // work, and `me` is minted by this toolset rather than supplied —
-        // `RuntimeHost.pieceBoard` says why neither half replaces the other.
+        // `me` is minted by this toolset, not supplied, so the board needs no rails.
         const everyPiece = host.pieceBoard(me)
         // An open piece an archived conversation holds is put away with it: named in one
         // line, and not listed.
@@ -582,7 +500,6 @@ export function createListTasksTool(
                 gave: everyPiece.gave.filter((row) => !putAway.includes(row)),
               }
         const heldForMe = host.answersHeldFor(me)
-        /** Why a piece that is over is still this caller's to read, or `null`. */
         const notRead = (row: PieceRow): AnswerNotRead | null => {
           if (TASK_IS_OPEN[row.state]) return null
           if (row.answerReachedNobody) return 'reached-nobody'
@@ -601,7 +518,6 @@ export function createListTasksTool(
           const unread = flagged ? notRead(row) : null
           return {
             payload: unread === null ? payload(row) : { ...payload(row), answer_not_read: unread },
-            // Said before the line's own words, which end on its answer's.
             text: (includeDetail: boolean) =>
               unread === null
                 ? line(row, includeDetail)
@@ -621,13 +537,12 @@ export function createListTasksTool(
         ]
         const holdRows = listedRows(hold, false)
         const gaveRows = listedRows(gave, true)
-        // A root has no state: it is its conversation's own work, listed with what is open.
+        // A root has no state, so it goes with the open listing.
         const root = asked.listing === 'ended' ? null : board.root
         const notListed = {
           you_hold: countedBy(hold.rest, howAPieceEnded),
           you_gave: countedBy(gave.rest, howAPieceEnded),
         }
-        /** What a half says when it lists nothing: that it holds none, or none of this kind. */
         const none = (
           any: boolean,
           words: {
@@ -647,7 +562,6 @@ export function createListTasksTool(
             ? []
             : [`of the work you gave, ${countsSaid(notListed.you_gave)}`]),
         ]
-        /** What the half the caller holds says when it lists nothing, or `null`. */
         const holdsNone =
           root === null && holdRows.length === 0
             ? none(board.root !== null || board.hold.length > 0, {
@@ -656,8 +570,6 @@ export function createListTasksTool(
                 ended: 'no work you hold has ended',
               })
             : null
-        // **484 · the short form**: a line a piece — label, title, holder, state, and when its
-        // status was set (or, with none, when it was given).
         const shortOf = (rows: readonly PieceRow[], over: readonly PieceRow[], gave: boolean) => [
           ...rows.map((row) => {
             const unread = gave ? notRead(row) : null
@@ -729,11 +641,10 @@ export function createListTasksTool(
             you_gave: gaveRows.map((one) => one.payload),
             // The open pieces you gave that archived conversations hold, by label.
             held_by_archived: putAway.map((row) => row.label),
-            // What the lists leave out, counted by how each ended (or `open`, when only the
-            // ended ones were asked for). Always present: `{}` says nothing was left out.
+            // Counted by how each ended, or `open` when only ended work was asked for; an empty
+            // count means nothing was left out.
             not_listed: notListed,
-            // **671 · R18 — the count, IN the payload and not only in a log** (the PM's
-            // words). Always present, so `0` is a measurement a model can read.
+            // Always present, so `0` is a reading a model can trust.
             rows_unread: board.rowsUnread,
           },
           boardText(true),
@@ -768,7 +679,6 @@ export function createListTasksTool(
         record.children.length === 0
           ? []
           : ['pieces given under it:', ...record.children.map((row) => line(row) + ownerWords(row))]
-      // **D-023 · R1 — a root's resources are listed as any piece's are**, with their roles.
       const resources = record.resources.map((one) => ({
         resource: one.resource,
         name: one.name,
@@ -778,13 +688,9 @@ export function createListTasksTool(
         title: one.title,
         summary: one.summary,
       }))
-      /**
-       * Its resources by what each is to it: the inputs it was handed, what was made for it, and
-       * what its answer handed back (the reply's ids, {@link PieceRow.resources}).
-       */
+      /** `handedBack`: the reply's resource ids ({@link PieceRow.resources}). */
       const resourcesByRole = (handedBack: readonly string[]): string[] => {
         if (record.resources.length === 0) return []
-        /** `res_… (name)`, {@link resourcesNamed}'s one spelling, a file at a time. */
         const fileNamed = (one: (typeof record.resources)[number]): string => resourcesNamed([one])
         const back = new Set(handedBack)
         const inputs = record.resources.filter((one) => one.role === 'input')
@@ -897,8 +803,6 @@ export function createListTasksTool(
         )
       }
       if (record.is === 'a-root') {
-        // **R1 — a root is its title, its status line, its children and its resources**: its
-        // state is its conversation's, which `get_agent_status` says.
         const itsLine = rootText(record.root, me).trimStart()
         const unread = unreadLines(record.rowsUnread, record.ledgersSkipped)
         return answer(
@@ -918,7 +822,6 @@ export function createListTasksTool(
             ...moreLines,
             ...unread,
           ].join('\n\n'),
-          // **484 · the short form**: its line and the counts.
           [itsLine, ...unread].join('\n\n'),
         )
       }
@@ -930,10 +833,8 @@ export function createListTasksTool(
           : [
               `Questions its owner asked about this piece that are still open: ${record.openQuestions.join(', ')}.`,
             ]
-      // Its line (state, status, done condition) and brief open both forms; the counts close them.
       const itsLineAndBrief = [line(piece).trimStart(), `Its brief:\n${piece.brief}`]
       const unread = unreadLines(record.rowsUnread, record.ledgersSkipped)
-      // **484 · the short form**: those, and its open questions.
       const short = [...itsLineAndBrief, ...openQuestions, ...unread].join('\n\n')
       return answer(
         {
@@ -956,7 +857,6 @@ export function createListTasksTool(
         },
         [
           ...itsLineAndBrief,
-          // **D-016 · commit 7 · R3 — its holder by its NAME**: the piece names the conversation.
           transcriptText(
             host.whatToCallTheConversation(piece.owner),
             lastExchange,
