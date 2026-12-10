@@ -741,11 +741,6 @@ export function whatRunsIsSaid(read, provider = 'codex') {
   return { outcome: drawn ? 'measured' : 'measured-on-one-and-not-the-other', ok: drawn }
 }
 
-export const LAUNCH_SETUP_PROVIDERS = [
-  { provider: 'claude', name: 'Claude' },
-  { provider: 'codex', name: 'Codex' },
-]
-
 export const A_STANDING_STOPS_SETUP = {
   tested: false,
   'newer-than-tested': false,
