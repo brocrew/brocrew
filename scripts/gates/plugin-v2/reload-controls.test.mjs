@@ -49,7 +49,7 @@ test('reload observation follows the product: no reload clock, held past the rem
     .map((leaf) => fs.readFileSync(path.join(repo, 'packages/runtime/src/claude', leaf), 'utf8'))
     .join('\n')
   // Card 197: the reload is awaited with no clock; only the CLI's exit or an answer ends it.
-  assert.equal([...runtime.matchAll(/await this\.query\.reloadPlugins\(\)/g)].length, 1)
+  assert.equal([...runtime.matchAll(/await this\.query\?\.reloadPlugins\?\.\(\)/g)].length, 1)
   assert.equal([...runtime.matchAll(/'reloadPlugins'/g)].length, 0)
   assert.ok(RELOAD_HELD_MS > 60_000)
   assert.equal(RELOAD_JOURNEY_WAIT_MS, RELOAD_HELD_MS + 20000)
