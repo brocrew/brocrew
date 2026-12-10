@@ -26,10 +26,6 @@ export const ENDING_SENTENCE: Record<TurnEnding, string> = {
   unknown: 'Turn outcome unknown',
 }
 
-export function endedUnfinished(ending: TurnEnding | null): ending is TurnEnding {
-  return ending !== null && ending !== 'completed'
-}
-
 export function endingLabel(ending: TurnEnding | null): { word: string; sentence: string } | null {
   return ending === null ? null : { word: ENDING_WORD[ending], sentence: ENDING_SENTENCE[ending] }
 }

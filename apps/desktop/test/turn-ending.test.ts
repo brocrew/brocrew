@@ -9,12 +9,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 
-import {
-  ENDING_SENTENCE,
-  ENDING_WORD,
-  endedUnfinished,
-  endingLabel,
-} from '../src/renderer/src/lib/ending'
+import { ENDING_SENTENCE, ENDING_WORD, endingLabel } from '../src/renderer/src/lib/ending'
 
 /**
  * # ⛔ A word that cannot tell two endings apart (Slice 2 · 222, from `220` finding 2)
@@ -262,13 +257,5 @@ describe('222 §4 · the word, and which surface says it', () => {
   it('the Sessions page says "finished"', () => {
     expect(endingLabel('completed')?.word).toBe('finished')
     expect(endingLabel(null)).toBeNull()
-  })
-
-  it('only a finish counts as finished', () => {
-    expect(endedUnfinished('completed')).toBe(false)
-    expect(endedUnfinished(null)).toBe(false)
-    for (const ending of TURN_ENDINGS.filter((value) => value !== 'completed')) {
-      expect(endedUnfinished(ending), `${ending} is not a finish`).toBe(true)
-    }
   })
 })

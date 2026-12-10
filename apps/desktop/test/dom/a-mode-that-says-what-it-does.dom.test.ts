@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 // ⚠️ The MODULE, not the barrel — `@brobot2/runtime`'s index pulls in `node:fs` and the whole file
-// fails to import in the browser project. (`yolo-disclosure.dom.test.ts`'s note, verbatim.)
+// fails to import in the browser project.
 import {
   allProviderCapabilities,
   capabilitiesFor,
