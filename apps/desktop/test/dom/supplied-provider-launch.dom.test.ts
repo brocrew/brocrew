@@ -147,6 +147,8 @@ it('keeps a newer manual provider choice ahead of an older selection answer', as
 function frontDoor(
   out: ReturnType<typeof fixture>,
   choices: LaunchChoices = { ...NO_LAUNCH_CHOICES },
+  provider: Provider = FABLE,
+  ready = true,
 ) {
   const start = vi.fn()
   const handing = createAttachmentBook().handing(draftKey('fictional-new-conversation'))
@@ -159,8 +161,8 @@ function frontDoor(
           error: null,
           draft: 'Keep these typed words',
           handing,
-          defaultProvider: FABLE,
-          providerReadiness: { [FABLE]: true },
+          defaultProvider: provider,
+          providerReadiness: { [provider]: ready },
           defaultApprovalMode: 'ask',
           approvalDefaultChosen: true,
           capabilities: null,
@@ -173,6 +175,48 @@ function frontDoor(
   const m = mount(host, {}, { width: 1000, height: 900 })
   return { m, start }
 }
+
+it.each(['usable', 'unknown'] as const)(
+  'shows the local sign-in warning only when the offered server is unavailable (%s)',
+  async (state) => {
+    const out = fixture()
+    const reason = 'This profile has no Codex sign-in yet.'
+    out.read.mockResolvedValue({
+      ...answer('codex', false),
+      auth: { state: 'absent', reason },
+      reason,
+      defaultConnectionId: 'codex:sign-in',
+      defaultModel: null,
+      connections: [
+        {
+          id: 'fictional-server',
+          provider: 'codex',
+          name: 'Fictional server',
+          kind: 'codex-server',
+          authMethod: 'sign-in',
+          credentialSource: 'provider-sign-in',
+          sshHost: 'fictional.example',
+          enabled: true,
+          auth:
+            state === 'usable'
+              ? { state, login: 'account', expiresAt: null }
+              : { state, reason: 'Disconnected.' },
+        },
+      ],
+    })
+    await out.lists.read('codex')
+    await out.lists.read('codex', undefined, { connectionId: 'codex:sign-in' })
+    const { m, start } = frontDoor(out, NO_LAUNCH_CHOICES, 'codex', false)
+    await settle()
+    expect(m.host.textContent?.includes(reason)).toBe(state === 'unknown')
+    if (state === 'usable') {
+      expect(m.q('model-picker-face').textContent).toContain('Choose a model')
+      m.q('send-prompt').click()
+      await settle()
+      expect(start).not.toHaveBeenCalled()
+    }
+  },
+)
 
 it('sends the supplied fictional launch pair instead of inferring a row default', async () => {
   const out = fixture()

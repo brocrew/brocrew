@@ -118,6 +118,25 @@ async function bar(
   return m
 }
 
+it('shows the running server connection without a local API key figure', async () => {
+  const server: ProviderConnection = {
+    ...work,
+    id: 'fictional-codex-server',
+    name: 'Fictional server',
+    provider: 'codex',
+    sshHost: 'fictional.example',
+  }
+  const m = await bar(
+    [running('claude', work.id), running('codex', server.id)],
+    { claude: [], codex: [] },
+    { metadata: async () => [work, server] },
+  )
+  const serverPill = usagePills(m).find((pill) => words(pill).includes(server.name))!
+  const keyPill = usagePills(m).find((pill) => words(pill).includes(work.name))!
+  expect(serverPill.querySelector('.pill-figure')).toBeNull()
+  expect(words(keyPill)).toContain('API key')
+})
+
 /** Every card, opened in turn, draws all of its own words inside itself and the window. */
 async function expectCardsFit(m: Mounted): Promise<void> {
   const panel = m.q('app-usage-cards')
