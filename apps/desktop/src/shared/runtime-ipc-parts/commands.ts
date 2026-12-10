@@ -1,4 +1,7 @@
-import type { UpdateProviderConnectionInput } from '../provider-connection-edit'
+import type {
+  AddProviderConnectionInput,
+  UpdateProviderConnectionInput,
+} from '../provider-connection-edit'
 import type { MemoryAmendmentAsked, MemoryCheckAsked, MemoryUndoAsked } from '../agent-memory'
 import type { RulesBaseline } from '../agent-rules'
 import type {
@@ -203,7 +206,7 @@ export type RuntimeCommand =
   | { kind: 'connectionKinds'; provider: Provider }
   | { kind: 'connectionViews'; provider?: Provider }
   | ({ kind: 'updateProviderConnection' } & UpdateProviderConnectionInput)
-  | { kind: 'addProviderConnection'; provider: Provider; name: string; key: string }
+  | ({ kind: 'addProviderConnection' } & AddProviderConnectionInput)
   | { kind: 'addServerConnection'; provider: Provider; name: string; host: string }
   | { kind: 'removeProviderConnection'; provider: Provider; connectionId: string }
   /** The model list a person picks from ({@link ModelList}). Without `profileId`, BroBot's own. */

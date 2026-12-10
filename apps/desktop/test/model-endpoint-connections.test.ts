@@ -10,7 +10,7 @@ import {
   prepareOpencodeLaunch,
 } from '../src/main/connections'
 import { registeredKinds } from '../src/main/connections/kinds'
-import { resolveProviderConnection } from '../src/main/connections/records'
+import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -42,6 +42,7 @@ async function connections() {
   return {
     face,
     apiKeys,
+    db,
     resolve: (connectionId?: string) =>
       resolveProviderConnection(db, {
         provider,
@@ -160,7 +161,7 @@ it('lists models for a key check and prepares each runtime with its own inputs',
 })
 
 it('keeps an SSH execution host on its existing route and validates model URLs separately', async () => {
-  const { face } = await connections()
+  const { db, face } = await connections()
   const server = face.addServer({ provider: 'codex', name: 'Fictional server', host: 'build-box' })
   expect(server.host).toBe('build-box')
   expect(server.fields).toBeUndefined()
@@ -168,5 +169,38 @@ it('keeps an SSH execution host on its existing route and validates model URLs s
     added(face, localKind, 'Fictional invalid endpoint', { baseUrl: 'build-box' }),
   ).rejects.toThrow('URL')
   expect(face.list(provider)).toEqual([])
-  expect(face.list('codex')).toContainEqual(server)
+  expect(listProviderConnections(db, 'codex')).toContainEqual(
+    expect.objectContaining({ id: server.id, sshHost: 'build-box', authMethod: 'sign-in' }),
+  )
+})
+
+it('accepts kind-declared endpoint fields through the existing desktop commands', async () => {
+  const { runtimeCommandSchema } = await import('../src/main/runtime/ipc-schemas')
+  const fields = { baseUrl: localUrl }
+  const add = {
+    kind: 'addProviderConnection',
+    provider,
+    kindId: localKind,
+    name: 'Fictional local endpoint',
+    fields,
+  }
+  expect(runtimeCommandSchema.parse(add)).toEqual(add)
+  expect(
+    runtimeCommandSchema.parse({
+      kind: 'updateProviderConnection',
+      provider,
+      connectionId: 'fictional-endpoint',
+      name: add.name,
+      description: null,
+      fields,
+    }),
+  ).toMatchObject({ fields })
+  expect(
+    runtimeCommandSchema.parse({
+      kind: 'addProviderConnection',
+      provider: 'codex',
+      name: 'Fictional Codex',
+      key: 'fictional-key',
+    }),
+  ).toHaveProperty('key', 'fictional-key')
 })

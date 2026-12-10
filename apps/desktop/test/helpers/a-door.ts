@@ -199,6 +199,7 @@ export function aDoor(
     connections: {
       list: () => [],
       kinds: aSignInKind,
+      add: notInThisTest('add'),
       update: notInThisTest('update'),
       remove: notInThisTest('remove'),
       addServer: notInThisTest('addServer'),
@@ -295,6 +296,8 @@ export function withADoor(
     connections: {
       list: () => [],
       kinds: aSignInKind,
+      add: (input) =>
+        'key' in input ? commands.add(input) : notInThisTest('add by kind')(),
       update: async (connectionId, change) => {
         const provider = change.provider!
         const changed = (updateConnectionMetadata ?? notInThisTest('update'))({

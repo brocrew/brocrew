@@ -102,6 +102,7 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
             status: { state: 'unknown', reason: 'Not checked yet.' },
           })),
       kinds: () => [],
+      add: () => Promise.reject(new Error('This test adds nothing')),
       update: () => Promise.reject(new Error('This test renames nothing')),
       remove: () => Promise.reject(new Error('This test removes nothing')),
       addServer: () => {
