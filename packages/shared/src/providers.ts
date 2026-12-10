@@ -25,6 +25,8 @@ export interface ProviderDescriptor {
   }
   readonly apiKey: { readonly spendsToken: boolean }
   readonly words: {
+    /** Said in place of the kept rules, where the provider keeps them out of this app's reach. */
+    readonly keptRulesUnlisted?: string
     readonly providerChoice: string
     readonly interruptActionSummary: string
     readonly interruptSummary: string
