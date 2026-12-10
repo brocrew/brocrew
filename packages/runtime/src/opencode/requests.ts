@@ -20,12 +20,9 @@ export function permissionCard(
   mcpTool: (name: string) => { server: string; tool: string } | undefined,
 ): RuntimeEvent {
   const call = isRecord(params['toolCall']) ? params['toolCall'] : {}
-  const options = Array.isArray(params['options']) ? params['options'] : []
-  const offered: PermissionOutcome[] = options.some(
-    (option) => isRecord(option) && option['optionId'] === 'always',
-  )
-    ? ['allow', 'allow_always']
-    : ['allow']
+  // OpenCode also offers "always", which it saves as a rule of its own that this app cannot list
+  // or withdraw, so a card offers this once.
+  const offered: PermissionOutcome[] = ['allow']
   const input = isRecord(call['rawInput']) ? call['rawInput'] : {}
   const name = readString(call, 'name') || readString(call, 'title')
   const mcp = mcpTool(name)
@@ -76,8 +73,7 @@ function detailOf(call: Record<string, unknown>, input: Record<string, unknown>)
 /** The option an app decision selects; `cancel` selects none. */
 export function permissionAnswer(decision: PermissionDecision): Record<string, unknown> {
   if (decision.outcome === 'cancel') return { outcome: { outcome: 'cancelled' } }
-  const optionId =
-    decision.outcome === 'deny' ? 'reject' : decision.outcome === 'allow_always' ? 'always' : 'once'
+  const optionId = decision.outcome === 'deny' ? 'reject' : 'once'
   return { outcome: { outcome: 'selected', optionId } }
 }
 

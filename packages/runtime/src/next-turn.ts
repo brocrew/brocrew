@@ -80,6 +80,12 @@ export function sessionSettings(
   }
 }
 
+/** The phase a launch starts in, from the pair a resume restores. */
+export function planPhaseOf(options: { planMode?: unknown; planModeEnded?: unknown }): PlanPhase {
+  if (options.planMode !== true) return 'never'
+  return options.planModeEnded === true ? 'left' : 'planning'
+}
+
 // Never-planned and released-plan remain distinct when requesting the next phase.
 export function requestPlanMode(plan: NextTurnSetting<PlanPhase>, on: boolean): Promise<void> {
   const current = plan.requested

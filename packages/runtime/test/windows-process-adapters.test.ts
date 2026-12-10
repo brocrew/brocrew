@@ -9,7 +9,7 @@ import {
   startEnder,
   type Ending,
   type TreeEnding,
-} from '../src/codex/windows-tree'
+} from '../src/internal/windows-tree'
 
 vi.mock('node:child_process', () => ({ execFile: vi.fn(), spawn: vi.fn() }))
 

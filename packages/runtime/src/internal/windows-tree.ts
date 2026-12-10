@@ -363,6 +363,8 @@ export function isRunning(pid: number): boolean {
 export const ENDING_RESERVE_MS = 1_500
 
 export interface TreeEnding {
+  /** What the warnings call the leader. */
+  readonly name: string
   readonly leader: { readonly pid: number; readonly startedAt: bigint }
   /** When the leader exited, as a FILETIME; null while it runs. */
   leaderEndedAt(): bigint | null
@@ -430,14 +432,14 @@ export async function endTree(t: TreeEnding): Promise<boolean> {
     .map(([key, ending]) => `${key} ${ending}`)
   if (!cleanedReading) {
     t.warn(
-      `codex app-server ${String(leaderPid)}: the process table was not read in time, so only ` +
+      `${t.name} ${String(leaderPid)}: the process table was not read in time, so only ` +
         'the processes found before were ended; what it started since may still be running',
     )
   }
   if (!leaderGone) still.unshift(`${String(leaderPid)} (the app-server itself) alive`)
   if (still.length > 0) {
     t.warn(
-      `codex app-server ${String(leaderPid)}: may still be running after ${String(t.budgetMs)}ms: ` +
+      `${t.name} ${String(leaderPid)}: may still be running after ${String(t.budgetMs)}ms: ` +
         still.join(', '),
     )
   }

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { CodexRequestRefused, type CodexIncoming } from '../src/codex/codex-transport'
+import { StdioRequestRefused, type StdioIncoming } from '../src/internal/stdio-transport'
 import { AsyncQueue } from '../src/internal/async-queue'
 import { OpencodeRuntime } from '../src/opencode'
 import type { OpencodeLaunch } from '../src/opencode/launch'
@@ -27,7 +27,7 @@ class ScriptedAcp {
   /** The answer owed for the prompt that is out. */
   prompt: { resolve(value: unknown): void; reject(error: unknown): void } | undefined
   resumeError: unknown
-  private readonly queue = new AsyncQueue<CodexIncoming>()
+  private readonly queue = new AsyncQueue<StdioIncoming>()
   private readonly terminal = new AbortController()
   readonly closedSignal = this.terminal.signal
   private readonly settings = new Map([
@@ -82,7 +82,7 @@ class ScriptedAcp {
     this.responses.push({ id, error: { code, message } })
   }
 
-  incoming(): AsyncIterable<CodexIncoming> {
+  incoming(): AsyncIterable<StdioIncoming> {
     return this.queue
   }
 
@@ -129,14 +129,20 @@ const toolset: AgentToolset = {
 }
 
 let home: string
+/** The endpoint takes requests without a key, and what each one carried. */
+let keyless = false
+let sentKeys: (string | undefined)[] = []
 let endpoint: Server
 let baseUrl: string
 const handles: SessionHandle[] = []
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'opencode-test-'))
+  keyless = false
+  sentKeys = []
   endpoint = createServer((request, response) => {
-    if (request.headers.authorization !== 'Bearer own-key') {
+    sentKeys.push(request.headers.authorization)
+    if (!keyless && request.headers.authorization !== 'Bearer own-key') {
       response.writeHead(401).end()
       return
     }
@@ -241,6 +247,27 @@ describe('an OpenCode launch', () => {
     )
   })
 
+  it('asks a keyless endpoint without a key, and keeps its model ids as they are', async () => {
+    keyless = true
+    process.env['OPENAI_API_KEY'] = 'decoy-from-the-shell'
+    try {
+      const acp = new ScriptedAcp()
+      const runtime = new OpencodeRuntime('/opt/opencode', { baseUrl }, (launch) => {
+        acp.launch = launch
+        return acp
+      })
+      handles.push(await runtime.start(options({ model: 'vendor/model:7b' })))
+      expect(sentKeys).toEqual([undefined])
+      const config = configOf(acp)
+      expect(config.providers['brocrew']!.settings).toEqual({ baseURL: baseUrl, apiKey: '' })
+      expect(config.model).toBe('brocrew/vendor/model:7b')
+      expect(Object.keys(config.providers['brocrew']!.models)).toContain('vendor/model:7b')
+      expect(acp.requests.map((request) => request.method)).toContain('session/new')
+    } finally {
+      delete process.env['OPENAI_API_KEY']
+    }
+  })
+
   it('refuses a key the endpoint refuses, before any program starts', async () => {
     const acp = new ScriptedAcp()
     await expect(runtimeOver(acp, 'wrong').start(options())).rejects.toThrow('The key was refused.')
@@ -341,7 +368,7 @@ describe('an OpenCode turn', () => {
     const { acp, handle, arrived } = await started()
     await handle.send('go')
     acp.prompt!.reject(
-      new CodexRequestRefused('session/prompt', {
+      new StdioRequestRefused('session/prompt', {
         code: -32000,
         message: 'Authentication required',
       }),
@@ -405,12 +432,12 @@ describe('an OpenCode permission request', () => {
     expect(card).toMatchObject({ action: 'shell', detail: 'rm -rf build', kind: 'command' })
     expect(handle.status()).toBe('waiting_permission')
     await expect(
-      handle.respondPermission(card.id, { outcome: 'allow_for_session' }),
+      handle.respondPermission(card.id, { outcome: 'allow_always' }),
     ).rejects.toThrow('did not offer')
-    await handle.respondPermission(card.id, { outcome: 'allow_always' })
+    await handle.respondPermission(card.id, { outcome: 'allow' })
     await vi.waitFor(() =>
       expect(acp.responses).toEqual([
-        { id: 7, result: { outcome: { outcome: 'selected', optionId: 'always' } } },
+        { id: 7, result: { outcome: { outcome: 'selected', optionId: 'once' } } },
       ]),
     )
     expect(handle.status()).toBe('working')
@@ -428,6 +455,20 @@ describe('an OpenCode permission request', () => {
       action: 'mcp__brobot__interrupt_agent',
       mcpToolCall: { server: 'brobot', tool: 'interrupt_agent' },
     })
+  })
+
+  it('lets the agent edit its own memory without a card, and nothing beside it', async () => {
+    const { acp, handle, arrived, seen } = await started()
+    await handle.send('go')
+    const edit = (path: string) => ({
+      toolCall: { toolCallId: 't1', name: 'write', kind: 'edit', locations: [{ path }] },
+      options: [],
+    })
+    acp.ask(1, 'session/request_permission', edit(join(home, 'memory', 'MEMORY.md')))
+    await vi.waitFor(() => expect(acp.responses).toHaveLength(1))
+    expect(seen('permission_request')).toHaveLength(0)
+    acp.ask(2, 'session/request_permission', edit(join(home, 'memory', '..', 'config', 'a')))
+    expect(await arrived('permission_request')).toMatchObject({ kind: 'file', action: 'write' })
   })
 
   it('is answered once without a card in auto mode', async () => {
@@ -535,7 +576,7 @@ describe('an OpenCode resume', () => {
     const ref = { provider: 'opencode' as const, sessionId: 'ses_9', cwd: '/work', rotation: 0 }
     const resumed = (error: unknown) => {
       const acp = new ScriptedAcp()
-      acp.resumeError = new CodexRequestRefused('session/resume', error)
+      acp.resumeError = new StdioRequestRefused('session/resume', error)
       return runtimeOver(acp)
         .resume(ref, { providerHome: home })
         .catch((caught: unknown) => caught)

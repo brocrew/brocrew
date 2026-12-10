@@ -16,7 +16,7 @@ import {
   type TableReading,
   type TableRow,
   type TreeEnding,
-} from '../src/codex/windows-tree'
+} from '../src/internal/windows-tree'
 
 /**
  * On Windows the processes a Codex app-server started are found in the process table: under the

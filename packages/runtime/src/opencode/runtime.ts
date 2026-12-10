@@ -1,5 +1,4 @@
 import { assertNotCancelled, cancelWith } from '../internal/bounded'
-import { planPhaseOf } from '../codex/runtime-parts/request-params'
 import {
   resolveReasoningEffort,
   type AgentRuntime,
@@ -12,6 +11,7 @@ import {
 import { ResumeError } from '../runtime'
 import type { SessionRef } from '../session-ref'
 import { MESSAGE_ACT_META, messageActMetadata } from '../message-act'
+import { planPhaseOf } from '../next-turn'
 import { prepareLaunch, spawnOpencodeAcp, type OpencodeTransportFactory } from './launch'
 import { endpointModels } from './models'
 import { OpencodeSessionHandle } from './session-handle'
