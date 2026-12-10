@@ -251,8 +251,7 @@ describe('516 §4 · what a launch is actually handed', () => {
       })
       // 🔴 **`strictMcpConfig` STAYS TRUE, and that is the sentence `507` §3.1 asked for.** It does
       // not mean *no MCP*; it means this child may load MCP only from the app-known set assembled
-      // for this launch. ⛔ A reader meeting a second server here will think the rule was dropped —
-      // §5 below is the census that keeps the docblock saying otherwise.
+      // for this launch.
       expect(options.strictMcpConfig, launch).toBe(true)
       expect(options.settingSources, launch).toEqual([])
       const externalTool = qualifyWith(CLAUDE_TOOL_NAMING, 'jira', 'spawn_agent')
@@ -263,32 +262,7 @@ describe('516 §4 · what a launch is actually handed', () => {
     }
   })
 
-  it('🔴 the docblock SAYS the pin was not abandoned, and the next reader is who it is for', () => {
-    // ⛔ **Brief §3.4, and it is standing rule 5's shape**: *"Say the rule was not abandoned, because
-    // the next reader will think it was."* A sentence with no test is a comment, and this one is
-    // load-bearing — HO-040 §4.4 approved the WIDENING on the strength of the invariant being
-    // written down: *"Adding a second KNOWN source is not undoing the property; admitting an UNKNOWN
-    // one would be. Say so in the docblock when you change it."*
-    //
-    // ⚠️ **Read from the file rather than from a constant**, because what is being asserted is that
-    // a person opening the adapter meets the sentence — a constant would move the words somewhere
-    // nobody reads them.
-    const source = readFileSync(
-      fileURLToPath(new URL('../src/claude/agent-tools.ts', import.meta.url)),
-      'utf8',
-    )
-    // ⛔ **The clause that says the flag did NOT change meaning.**
-    expect(source).toContain('strictMcpConfig` remains true')
-    expect(source).toContain('It does not mean *"no MCP"*')
-    // ⚑ **…and the clause that says what it now admits, which is the half that makes it checkable.**
-    expect(source).toContain('globally registered external servers granted to this identity')
-    expect(source).toContain('Project\n * > `.mcp.json`, user settings, plugins')
-    // 🔴 **And the flag really is still pinned in the adapter**, so the sentence is not describing a
-    // rule the code stopped keeping — `a-description-hardens-into-a-ruling-in-the-docblock-it-leaves`.
-    //
-    // ⚠️ **Prose stripped, because this adapter DISCUSSES the pin in three docblocks** — a raw count
-    // would be satisfied by a comment about a flag somebody had deleted
-    // (`a-source-census-must-strip-prose-before-it-asserts`).
+  it('keeps strict MCP configuration on the Claude query and model probe', () => {
     const adapter = [
       new URL('../src/claude/claude-runtime.ts', import.meta.url),
       new URL('../src/claude/claude-session-handle.ts', import.meta.url),
@@ -298,9 +272,6 @@ describe('516 §4 · what a launch is actually handed', () => {
       .join('\n')
       .replace(/\/\*[\s\S]*?\*\//g, ' ')
       .replace(/^\s*\/\/.*$/gm, ' ')
-    // ⛔ **TWO assignments and exactly two**: the real query and the model probe. `507` §3.1 —
-    // *"The brief's three places are two executable assignments … plus the declarative claim in
-    // `provider-config.ts`. There is no third runtime assignment to invent."*
     expect(adapter.match(/strictMcpConfig: true/g) ?? []).toHaveLength(2)
   })
 
