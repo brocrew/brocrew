@@ -8,7 +8,7 @@ import {
   composeSystemHint,
   conversationBlockCost,
   sectionsOf,
-  theProfileFileOf,
+  readAsSystemHint,
 } from '../instruction-composition'
 import { readInstructionFile } from '../instruction-io'
 import type { InstructionPolicy } from '../knowledge-policy'
@@ -76,7 +76,7 @@ function read(inputs: InstructionInputs): SessionLaunchRead {
     .filter((part) => part !== undefined)
     .join(BLOCK_SEPARATOR)
   const indexed = memory.memory.find((item) => item.reach === 'prompt')
-  return {
+  return readAsSystemHint(inputs, {
     memoryLoaded:
       indexed === undefined
         ? null
@@ -92,17 +92,10 @@ function read(inputs: InstructionInputs): SessionLaunchRead {
       provider: [],
       refused: [...refused, ...memory.refused],
       note: NOTE,
-      recallsReported: false,
-      writesReported: true,
-      ...(inputs.thisConversation === undefined
-        ? {}
-        : { thisConversation: inputs.thisConversation }),
-      composed,
     },
-    systemHint: composed,
-    firstTurnLead: null,
-    profileFile: theProfileFileOf(inputs, refused),
-  }
+    composed,
+    profileRefused: refused,
+  })
 }
 
 export const instructions: InstructionPolicy = {

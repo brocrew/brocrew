@@ -297,7 +297,7 @@ export interface ClaudeModuleSeams {
 }
 export type ClaudeDesktopSeams = ClaudeProgramDesktopSeams & ClaudeConnectionDesktopSeams
 
-export interface OpencodeModuleSeams {
+interface OpencodeModuleSeams {
   readonly program?: import('./program-policy').ProviderProgramOperations
   readonly runtime: OpencodeRuntimeSeams
   readonly home: { readonly provisionHome?: ProvisionHome }
@@ -391,7 +391,7 @@ export function bindCodexModule(
   }
 }
 
-export function bindOpencodeModule(paths: ProviderHomePaths, seams: OpencodeModuleSeams) {
+function bindOpencodeModule(paths: ProviderHomePaths, seams: OpencodeModuleSeams) {
   const provider = createOpencodeModule(seams)
   const folder = (profileId: string) => prepareStateHome(paths, profileId, seams.home.provisionHome)
   return {
