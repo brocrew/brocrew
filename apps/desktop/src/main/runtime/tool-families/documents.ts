@@ -43,10 +43,6 @@ import { pieceLine } from '../../../shared/piece-called'
 import { refuseTool } from './refusals'
 import { roomForTheReplyPath, SHORT_REPLY_CHARACTERS, shortList } from './long-replies'
 
-/**
- * **D-012 · who sent a message, as `read_transcript` hands it over** — the kind, and the agent id
- * where there is one (the value `message_agent` and `ask_question` take).
- */
 export function senderPayload(from: WhoSentIt): Record<string, unknown> {
   switch (from.is) {
     case 'an-agent':
@@ -60,7 +56,6 @@ export function senderPayload(from: WhoSentIt): Record<string, unknown> {
   }
 }
 
-/** **D-012 · words as `read_transcript` hands them over** — the cut said, never hidden. */
 export function wordsPayload(words: Words): Record<string, unknown> {
   return 'unreadable' in words
     ? { unreadable: true }
@@ -68,8 +63,8 @@ export function wordsPayload(words: Words): Record<string, unknown> {
 }
 
 /**
- * **D-012 · a message received, as `read_transcript` hands it over** — **D-027 · with the
- * messages that came with it in one turn, oldest first** (`came_with`), only when there were several.
+ * `came_with` holds the other messages of the same turn, oldest first. It is absent for a turn
+ * of one message.
  */
 export function receivedPayload(received: ReceivedInATurn): Record<string, unknown> {
   const one = (message: Received): Record<string, unknown> => ({
@@ -82,16 +77,11 @@ export function receivedPayload(received: ReceivedInATurn): Record<string, unkno
   }
 }
 
-/**
- * **D-027 · the messages one turn delivered, oldest first** — those that came with the last, then
- * the last.
- */
 const oldestFirst = (received: ReceivedInATurn): readonly Received[] => [
   ...(received.cameWith ?? []),
   received,
 ]
 
-/** **D-012 · who sent it, in a clause** — the agent by name and id, never the id alone. */
 export function fromClause(from: WhoSentIt, named: (who: AConversation) => string): string {
   switch (from.is) {
     case 'a-person':
@@ -109,11 +99,10 @@ export function fromClause(from: WhoSentIt, named: (who: AConversation) => strin
   }
 }
 
-/** An ISO 8601 date, or a date and time with its zone: a calendar day that exists. */
 const ISO_DATE = z.iso.date()
 const ISO_DATE_TIME = z.iso.datetime({ offset: true })
 
-/** **F080** — how many of a wake's background endings a transcript turn quotes, newest last. */
+/** How many background endings a provider-started turn's block quotes (the newest). */
 const SUMMARIES_SHOWN = 5
 
 function wordsBlock(words: Words): string {
@@ -123,10 +112,6 @@ function wordsBlock(words: Words): string {
     : words.text
 }
 
-/**
- * Each turn as its own block, oldest first. `kind` keeps only the messages received or only the
- * answers.
- */
 function turnBlocks(
   name: string,
   turns: readonly TranscriptTurn[],
@@ -145,8 +130,6 @@ function turnBlocks(
       )
       return
     }
-    // **F080 — a turn its provider started by itself is its own entry**, with what its provider
-    // said ended just before it, in its own words, each on a line of its own.
     if ('startedByItsProvider' in turn) {
       const after = turn.startedByItsProvider.after
       if (after.length === 0) {
@@ -154,7 +137,6 @@ function turnBlocks(
           `Turn ${String(index + 1)}, which its provider started by itself; no message opened it.`,
         )
       } else {
-        // The provider's own words, a block of their own (`614`'s placement), the newest few.
         const shown = after.slice(-SUMMARIES_SHOWN)
         lines.push(
           `Turn ${String(index + 1)}, which its provider started by itself after its background work ended${after.length > shown.length ? ` (the last ${String(shown.length)} of ${String(after.length)})` : ''}:`,
@@ -186,10 +168,6 @@ function turnBlocks(
   return lines
 }
 
-/**
- * How to read the turns older than those shown: a larger turns_back, or, when the read already asked
- * for the most, the same read before the oldest turn shown, by its place in the record.
- */
 function olderTurnsWayOn(turnsBack: number, turns: readonly TranscriptTurn[]): string {
   const oldest = turns[0]
   return turnsBack < TURNS_BACK_MAX || oldest === undefined
@@ -197,11 +175,9 @@ function olderTurnsWayOn(turnsBack: number, turns: readonly TranscriptTurn[]): s
     : theReadBefore(oldest)
 }
 
-/** The same read, of the turns that began before this one: a way on that follows the record. */
 const theReadBefore = (turn: TranscriptTurn): string =>
   `the same read with before: ${String(turn.at)}`
 
-/** What a filtered read says: how many turns matched, then each shown turn as its own block. */
 function matchedTurnsText(
   name: string,
   turns: readonly TranscriptTurn[],
@@ -218,10 +194,7 @@ function matchedTurnsText(
   return [counted, ...turnBlocks(name, turns, named, kind)].join('\n\n')
 }
 
-/**
- * The short form of a long read: the count, then one line per turn, newest last, as many as fit
- * the inline length, and, when older turns are not on it, the read that goes on from its oldest.
- */
+/** Fills from the newest turn backwards, so the oldest turns are the ones cut. */
 function shortTranscriptText(
   name: string,
   turns: readonly TranscriptTurn[],
@@ -273,10 +246,6 @@ function shortTranscriptText(
   ].join('\n')
 }
 
-/**
- * **D-012 · the words a model reads back from `read_transcript`** — the last exchange first,
- * then the turns oldest first, each quotation a block of its own (`614`'s placement).
- */
 export function transcriptText(
   name: string,
   last: Exchange,
@@ -287,7 +256,6 @@ export function transcriptText(
   lastExchangeWords = wordsBlock,
 ): string {
   const lines: string[] = []
-  // **D-027 · each message a turn of several delivered, under its own sender.**
   const eachFrom = (came: readonly Received[]): string[] =>
     came.map((one) => `From ${fromClause(one.from, named)}:\n${lastExchangeWords(one.words)}`)
   if (last.received === null) {
@@ -305,8 +273,7 @@ export function transcriptText(
         ...eachFrom(came),
       )
     }
-    // **F080 — a turn its provider started after it answered no message**, so its words are
-    // its latest, not its words back.
+    // After a provider-started turn, the latest words may not be a reply to that message.
     if (last.sinceThenItsProviderStartedATurn === true) {
       lines.push(`Since then, ${name}'s provider started a turn by itself.`)
     }
@@ -326,15 +293,9 @@ export function transcriptText(
   return lines.join('\n\n')
 }
 
-/**
- * **D-037 · one file `find_files` names** — `list_tasks {made}`'s line: its id and name, its title
- * where the name does not already say it, its piece, who added it and when — and, for a find in its
- * text, the words around it on a line of its own.
- */
-/** A kept file on one line: its id and name, its title, its piece, who kept it and when. */
+/** Also each line of the short form, which leaves out the excerpt. */
 function foundFileFirstLine(found: FoundFile, readAt: number): string {
   const { file } = found
-  // An agent by its name and the profile a give names it by, as a sender is named.
   const by =
     file.addedBy === null
       ? 'a person'
@@ -351,7 +312,7 @@ function foundFileLine(found: FoundFile, readAt: number): string {
   return found.excerpt === null ? line : `${line}\n      “${found.excerpt}”`
 }
 
-/** Card 483: a path with a control character or line separator is JSON-quoted, \u-escaped. */
+/** JSON.stringify leaves U+2028/U+2029 raw, so they are escaped here. */
 export const pathSaid = (path: string): string =>
   /[\p{Cc}\u2028\u2029]/u.test(path)
     ? JSON.stringify(path).replace(
@@ -368,18 +329,8 @@ export function createReadDocumentTool(
   return {
     name: 'read_document',
     handlerOwnsMissingInput: true,
-    /**
-     * Card 483: names a kept resource's path, type and size; the agent reads what it needs.
-     */
     description:
       'Look up a resource this app keeps for a piece of work — an input its giver handed over, or a file the agent holding it kept or handed back with its reply. Returns the kept file’s path, type and size in bytes; read the path with your own file tools.',
-    /**
-     * **486 · the rails are the whole gate** (HO-031 §2.4).
-     *
-     * **A read of a resource this app kept**, under the app's own root, gated by `RESOURCE_RAILS`.
-     * `resourceBytes` places the row's file inside the resources tree before it reads anything,
-     * so this tool and the person's window narrow through one rule — `169` §1.
-     */
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries(readerInputs.read_document).map(([field, schema]) => [
@@ -395,9 +346,6 @@ export function createReadDocumentTool(
       }
       const fieldRefusal = readerFieldRefusal('read_document', args)
       if (fieldRefusal !== null) return fieldRefusal
-      // **Nothing here asks who may read what** — the module note's rule. What arrives is a
-      // `RESOURCE_RAILS` refusal already in `341`'s shape, so it is carried rather than
-      // translated: the store's absence, an id that names nothing, and the byte rails.
       const read = host.readResource(resource)
       if (!read.ok) {
         return answer({ ...read.refusal }, `refused (${read.refusal.rail}): ${read.refusal.reason}`)
@@ -435,7 +383,6 @@ export function createReadTranscriptTool(
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
-    /** Read a known conversation without sending or starting anything. */
     name: 'read_transcript',
     handlerOwnsMissingInput: true,
     description:
@@ -504,7 +451,6 @@ export function createReadTranscriptTool(
       }
       const fieldRefusal = readerFieldRefusal('read_transcript', args)
       if (fieldRefusal !== null) return fieldRefusal
-      // A known piece label names its owner for this read.
       const addressed = host.theConversationAddressed(agent, by, me, 'reading')
       const read = host.readTranscript(addressed, {
         back: turnsBack,
@@ -535,8 +481,6 @@ export function createReadTranscriptTool(
         about !== undefined ||
         kind !== undefined
       const shownKind = kind === 'received' || kind === 'answers' ? kind : undefined
-      // **D-016 · commit 7 · R3 — each sender by the piece it owns**, never by its id; the
-      // subject keeps its agent's name — the caller just named it, and the words say *its*.
       const called = namedByItsWorkOnce(host)
       const named = (who: AConversation): string => called(who.conversation, who.about ?? null)
       const head = host.nameByItsWork(addressed)
@@ -559,7 +503,7 @@ export function createReadTranscriptTool(
               named,
             ),
       ].join('\n\n')
-      // The short form, and the folder its path names, only for a reply too long to go whole.
+      // Room is left for the path of the temp file that ends the reply.
       const short =
         whole.length <= SHORT_REPLY_CHARACTERS
           ? undefined
@@ -592,7 +536,6 @@ export function createReadTranscriptTool(
               : {}),
           },
           turns: read.turns.map((turn) => ({
-            // **F080** — a turn its provider started names no message, and says so.
             ...('startedByItsProvider' in turn
               ? {
                   started_by_its_provider: {
@@ -621,20 +564,7 @@ export function createFindFilesTool(
   return {
     name: 'find_files',
     handlerOwnsMissingInput: true,
-    /**
-     * **D-037 · the files this app keeps, found** — a list, or a search by words, on the
-     * caller's tree or everywhere; each readable by its id with `read_document`.
-     *
-     * **It says what one call covers**: a search looks through a bounded number of files, newest
-     * first, and the answer names the file to go on from — so a model that wants older ones asks
-     * again rather than reading an empty answer as *there is none*.
-     */
     description: `Find the files this app keeps for pieces of work — the inputs givers handed over and the files agents made or kept — so you can build on what is already written. where says where to look: your tree, the default, or everywhere. Newest first. Without words it lists them; with words it finds only the files where every word appears in the file’s title, its name, its maker’s name or profile, its piece’s label or title, or — for a report, or a page’s source — its text, and a find in the text comes with the words around it. One call names at most ${String(FILES_FOUND_LISTED)} files and searches through at most ${MOST_FILES_SEARCHED.toLocaleString('en-US')}; when older files are left, the answer gives the older_than value to pass to go on. Read a file with read_document.`,
-    /**
-     * **A read of what this app keeps** (HO-031 §2.4): rows from its own database and kept files
-     * from under its own root, through `read_document`'s reader — the rails are the whole gate,
-     * and none asks who is calling.
-     */
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries(readerInputs.find_files).map(([field, schema]) => [
@@ -682,16 +612,14 @@ export function createFindFilesTool(
         olderThan: typeof olderThan === 'string' ? olderThan : null,
       })
       if (!found.ok) {
-        // **The argument is what is wrong, and the answer says how to mend it**: the id came
-        // from an earlier answer of this tool, not from a reply or a piece record.
+        // findKeptFiles fails only on an older_than that names no kept file.
         return readerFieldRefusal('find_files', args, [
           `older_than names no file this app keeps: pass the id an earlier find_files answer gave, or leave it out to start from the newest`,
         ])!
       }
       const scope = where === 'everywhere' ? 'kept anywhere' : 'on your tree'
       const lines = found.files.map((one) => foundFileLine(one, found.readAt))
-      // The searched words are not quoted back. The cursor is said only on an empty page, which
-      // would otherwise claim that nothing is kept.
+      // The cursor is named only on an empty page, which would otherwise read as nothing kept.
       const before = olderThan === undefined ? '' : ` before ${String(olderThan)}`
       const head =
         words.length > 0
@@ -721,7 +649,6 @@ export function createFindFilesTool(
       ]
       const after = found.files.length === 0 ? [] : [READ_ONE_WITH_READ_DOCUMENT]
       const whole = [[head, ...lines].join('\n'), ...notes, ...after].join('\n\n')
-      // The short form only for a reply too long to go whole: a line a file, and how to go on.
       const count = found.files.length
       const short =
         whole.length <= SHORT_REPLY_CHARACTERS
@@ -820,8 +747,6 @@ export function createSearchPastWorkTool(
           : undefined
         const parts = pastWorkSearchParts(found, continuing, transcriptsOnly, query)
         const whole = pastWorkSearchPartsInWords(parts)
-        // The short form only for a reply too long to go whole: a line a match, and every line
-        // that says how to go on, the stopped-early transcript search included.
         const matched = found.hits.length
         const short =
           whole.length <= SHORT_REPLY_CHARACTERS

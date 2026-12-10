@@ -16,48 +16,15 @@ import { RuntimeHost } from './helpers/test-host'
 import type { RuntimeCommand, RuntimeCommandKind } from '../src/shared/runtime-ipc'
 
 /**
- * 🔴 **The door that closes before the room** (273, from `272` finding 1).
- *
- * ## ⛔ What was measured, twice, on a clean quit
- *
- * > *"After `close its database`, the old process logged one failed `runtime:command` query for
- * > resumable sessions and one for unresumable sessions. Both failed with `The database connection
- * > is not open`."*
- *
- * Neither of those two commands is unusual and neither was doing anything wrong. The quit itself is
- * what asks: `closeAll()` ends every conversation, each emits its terminal event, `RuntimeScreen`
- * watches the open list's length, and both closed-conversation lists re-read themselves — and the
- * fourth ordered step has by then closed the connection they read through.
- *
- * ## ⚑ What this file holds, and why each part is not decoration
- *
- *  1. **The ruling is TOTAL.** Every kind on the wire is driven through the boundary, from a sample
- *     table typed `Record<RuntimeCommandKind, RuntimeCommand>` — so a command added to the union
- *     does not compile until somebody has decided what it does during a quit. The samples are
- *     checked against the real schema first, because a sample that never parsed would make every
- *     refusal below true for the wrong reason.
- *  2. **The exemptions are named HERE as well as in the source.** `ANSWERED_DURING_A_QUIT` is a
- *     second, independent statement of the same decision: flipping a command to `answered` in
- *     `ipc.ts` and nowhere else fails this file. ⚠️ That is 193 M5's rule — an old ruling is never
- *     quietly changed — applied to a table rather than to an assertion.
- *  3. **Nothing reaches the host.** The refusal is asserted by what the host was NOT asked, not only
- *     by the sentence: 273 §1 refuses a try/catch around the query in as many words, because that
- *     *"hides the call instead of stopping it"*.
- *  4. **The door is shut BEFORE the database closes**, which is the ordering the whole defect is.
- *     Its far end — that the fourth step really does find it shut — is in
- *     `shutdown-ownership.test.ts`, against a real SQLite connection and the real `createAppLifetime`.
+ * Every command kind goes through the quit door, from a table typed Record<RuntimeCommandKind,
+ * ...>, so a new kind does not compile until its quit behaviour is decided here. That the database
+ * close finds the door shut is tested in shutdown-ownership.test.ts.
  */
 
 const SESSION = 'sess_1'
 const REQUEST = 'req_1'
 
-/**
- * One valid payload per command kind — total by TYPE, so the union cannot grow past this file.
- *
- * ⚠️ **Minimal on purpose.** These are checked against `runtimeCommandSchema` below and then driven
- * through the boundary against a host that records rather than acts, so what matters about each one
- * is only that it is a real, parseable command of that kind.
- */
+/** One payload per kind. The host only records calls, so each sample only has to parse. */
 const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   resolveLink: { kind: 'resolveLink', target: 'W1' },
   createSession: { kind: 'createSession', provider: 'codex' },
@@ -90,17 +57,13 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   stopBackgroundWork: { kind: 'stopBackgroundWork', sessionId: SESSION, id: 'bg_1' },
   readCommandOutput: { kind: 'readCommandOutput', sessionId: SESSION, toolCallId: 'exec_1' },
   readToolAnswer: { kind: 'readToolAnswer', sessionId: SESSION, toolCallId: 'exec_1' },
-  // 510. ⛔ **No session, and the sample says so** — the only read on this union addressed to a
-  // row in the app's own `work_resource` table rather than to a conversation.
   readResource: { kind: 'readResource', resourceId: 'res_1' },
   searchWork: { kind: 'searchWork', conversation: SESSION, query: { scope: 'all' } },
-  // D-032 · the same id, for a picture's bytes and for Finder.
   drawResource: { kind: 'drawResource', resourceId: 'res_1' },
   revealResource: { kind: 'revealResource', resourceId: 'res_1' },
   resolveMessagePaths: { kind: 'resolveMessagePaths', sessionId: SESSION, texts: ['notes.md'] },
   openMessagePath: { kind: 'openMessagePath', sessionId: SESSION, text: 'notes.md' },
   revealMessagePath: { kind: 'revealMessagePath', sessionId: null, text: '/tmp' },
-  // ⚑ D-026 · a piece by its label; the three scopes share one kind, and one ruling.
   filesKept: { kind: 'filesKept', scope: 'piece', piece: 'W1' },
   filesLibrary: { kind: 'filesLibrary', request: { operation: 'release' } },
   teamProfileGraph: { kind: 'teamProfileGraph', request: { operation: 'snapshot' } },
@@ -120,7 +83,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   exportSession: { kind: 'exportSession', sessionId: SESSION, exportKind: 'bundle' },
   importBundleFile: { kind: 'importBundleFile', path: '/tmp/one.brobot-session.json' },
   resume: { kind: 'resume', sessionId: SESSION },
-  // ⚑ **D-017b** · a person's press opens a conversation through this door, and starts nothing.
   look: { kind: 'look', sessionId: SESSION, claim: true },
   stopLooking: { kind: 'stopLooking', sessionId: SESSION },
   startAndSend: { kind: 'startAndSend', sessionId: SESSION, text: 'hello' },
@@ -128,7 +90,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   attachOpen: { kind: 'attachOpen' },
   claim: { kind: 'claim', sessionId: SESSION },
   release: { kind: 'release', sessionId: SESSION },
-  // 403 · no arguments either, and for the same reason: a person is not inside one family.
   decisionsForAPerson: { kind: 'decisionsForAPerson' },
   readLimitsDisplay: { kind: 'readLimitsDisplay' },
   currentEpoch: { kind: 'currentEpoch' },
@@ -139,21 +100,11 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   recentActivity: { kind: 'recentActivity', from: 0, to: 1 },
   workGivenBy: { kind: 'workGivenBy', sessionId: SESSION },
   whoCalledWhom: { kind: 'whoCalledWhom', sessionId: SESSION },
-  // 567 · no arguments at all: the answer is about the whole workspace, so a project, a session or
-  // a window here would narrow the question rather than ask it.
   readWorkspace: { kind: 'readWorkspace' },
-  // 575 · no arguments at all, and for a stronger reason than the line above: the answer is every
-  // conversation this app is RUNNING, and a set the caller named would bound the answer by the
-  // question it happened to ask.
   whatIsBeingDone: { kind: 'whatIsBeingDone' },
-  // 621 · no arguments at all, for the line above's reason exactly: the answer is every
-  // conversation this app is RUNNING and what it is waiting on, and a set the caller named would
-  // bound the answer by the question it happened to ask.
   whatEachConversationIsWaitingOn: { kind: 'whatEachConversationIsWaitingOn' },
   forestReading: { kind: 'forestReading', scope: { is: 'the-workspace', window: 'day' } },
   forestNodes: { kind: 'forestNodes', drawn: [SESSION], conversations: [SESSION] },
-  // D-018 · no arguments, for `whatIsBeingDone`'s reason: the answer is every conversation this app
-  // is RUNNING, by the pid of the process it started.
   processMemory: { kind: 'processMemory' },
   listLibrary: { kind: 'listLibrary' },
   listStarredConversations: { kind: 'listStarredConversations' },
@@ -171,8 +122,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   rebuildLedger: { kind: 'rebuildLedger', sessionId: SESSION },
   readWorkflowOutput: { kind: 'readWorkflowOutput', sessionId: SESSION, taskId: 'task_1' },
   readInstructionSource: { kind: 'readInstructionSource', sessionId: SESSION, index: 0 },
-  // ⚠️ The nested target is walked by the same descent this table's `readChildWork` row needs — see
-  // the union walk below, which is why a sample rather than a bare kind is what this map holds.
   revealPath: { kind: 'revealPath', sessionId: SESSION, target: { of: 'cwd' } },
   readConfigFile: { kind: 'readConfigFile', sessionId: SESSION, name: 'config.toml' },
   readChildWork: {
@@ -186,8 +135,7 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     kind: 'sendToChild',
     sessionId: SESSION,
     agentId: 'agent_1',
-    // ⚠️ Non-blank, because `childMessage` holds this verb to `hasSomethingToSend` like every other
-    // message on this wire — a `''` here would fail the parse pass for the wrong reason.
+    // Non-blank: childMessage refuses text with nothing to send.
     text: 'how is it going',
   },
   earlierHistory: { kind: 'earlierHistory', sessionId: SESSION, before: 3 },
@@ -235,20 +183,12 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   cancelProviderSignIn: { kind: 'cancelProviderSignIn', provider: 'claude' },
   skills: { kind: 'skills', request: { operation: 'shared-list' } },
   agentIdentities: { kind: 'agentIdentities' },
-  // 419 · ⚠️ **A name nothing has created**: a sample that got PAST the quit door would still be a
-  // legal creation rather than a collision, and a sample that could fail for a second reason cannot
-  // say which one stopped it.
   createAgent: {
     kind: 'createAgent',
     slug: 'a-second-agent',
     displayName: null,
     provider: null,
   },
-  // 433. ⚠️ **A slug nothing has created**, `createAgent`'s rule two rows up: a sample that got past
-  // the quit door would still answer `null` from the store's own criterion-12 refusal rather than
-  // writing anything, so a sample that could fail for a second reason cannot say which one stopped
-  // it. ⛔ `null` for the provider, which is the *use the app's fallback* gesture and the value that
-  // changes nothing if it ever did land.
   setAgentProvider: { kind: 'setAgentProvider', profileId: 'pm', provider: null },
   setAgentDisplayName: { kind: 'setAgentDisplayName', profileId: 'pm', displayName: null },
   readConversationIdentity: { kind: 'readConversationIdentity', sessionId: SESSION },
@@ -272,10 +212,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     effort: null,
   },
   agentModelAndEffort: { kind: 'agentModelAndEffort', profileId: 'pm' },
-  // ⚑ **D-042 · R3 — the model list's three doors**, every one `refused` during a quit (see
-  // `DURING_A_QUIT`: each reads or writes the database a quit closes). ⚠️ `createAgent`'s rule for
-  // the writes: a model nothing has added — an add that got past the quit door would be a legal
-  // add, and a delete would take nothing off the list.
   modelList: { kind: 'modelList', provider: 'claude' },
   addHandAddedModel: { kind: 'addHandAddedModel', provider: 'claude', model: 'nobody-added-this' },
   deleteHandAddedModel: {
@@ -283,8 +219,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     provider: 'claude',
     model: 'nobody-added-this',
   },
-  // 🔒 The API-key doors. ⚠️ A fake key, never a real one: a set that got past the quit door would
-  // keep it, and a remove would forget nothing.
   apiKeyStatus: { kind: 'apiKeyStatus', provider: 'claude' },
   setApiKey: { kind: 'setApiKey', provider: 'claude', key: 'sk-ant-fake-for-tests' },
   removeApiKey: { kind: 'removeApiKey', provider: 'claude' },
@@ -300,8 +234,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     file: '/tmp/x/.claude/settings.local.json',
     kept: 'Bash(make build *)',
   },
-  // 582 · ⚑ Three doors onto the `configured` layer, every one of them `refused` during a quit —
-  // see `DURING_A_QUIT`, where each says why in its own words.
   instructAgent: { kind: 'instructAgent', profileId: 'pm', text: 'never force-push' },
   agentInstructions: { kind: 'agentInstructions', profileId: 'pm' },
   agentMethods: { kind: 'agentMethods', profileId: 'lark' },
@@ -333,9 +265,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   agentRulesUnread: { kind: 'agentRulesUnread', profileId: 'pm' },
   undoAgentRules: { kind: 'undoAgentRules', profileId: 'pm', expectedVersion: 1 },
   markAgentRulesSeen: { kind: 'markAgentRulesSeen', profileId: 'pm', throughVersion: 1 },
-  // 625 · ⚑ Two doors onto an agent's MEMORY, both `refused` during a quit — see `DURING_A_QUIT`.
-  // ⛔ The write is the sharper case there: it is not transactional with its record, so a quit
-  // landing between the file and the row leaves a store short an entry and nothing saying why.
   agentMemory: { kind: 'agentMemory', profileId: 'pm' },
   whatThisAgentWasGiven: { kind: 'whatThisAgentWasGiven', sessionId: SESSION },
   whatTheModelGot: { kind: 'whatTheModelGot', sessionId: SESSION, ordinal: 0 },
@@ -360,19 +289,10 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   restoreConversation: { kind: 'restoreConversation', sessionId: 's' },
   checkDeleteConversation: { kind: 'checkDeleteConversation', sessionId: 's' },
   deleteConversation: { kind: 'deleteConversation', sessionId: 's', parts: ['records'] },
-  // 🔴 **516 · the registry's two writes.** ⚠️ **A name and an address nothing has registered**,
-  // which is `createAgent`'s rule three rows up: a sample that got past the quit door would still be
-  // refused — the register verb opens a socket to an address with nothing listening on it, and the
-  // remove verb answers `false` for a row that is not there — so neither sample can be confused
-  // about which door stopped it. ⛔ The address is loopback on a port nothing in this repo binds.
   registerExternalMcpServer: {
     kind: 'registerExternalMcpServer',
     name: 'nothing-listens-here',
     url: 'http://127.0.0.1:9/mcp',
-    // ⚑ **524 · the WIDE value, on purpose.** This sample exists to be stopped by the quit door, and
-    // seeding it `'restricted'` would have made the row the one this dispatch's ruling does not
-    // reach — so if the door ever stopped stopping it, what got through would be the registration
-    // that grants everybody rather than the one that grants nobody.
     reach: 'everyone',
   },
   removeExternalMcpServer: {
@@ -382,7 +302,7 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   setDefaultApprovalMode: { kind: 'setDefaultApprovalMode', mode: 'auto' },
 }
 
-// Preserve the exceptions’ own answers during shutdown.
+// A second copy of ipc-doors.ts's exception list on purpose: changing that list alone fails here.
 const ANSWERED_DURING_A_QUIT: ReadonlySet<RuntimeCommandKind> = new Set([
   'capabilities',
   'providerCatalogue',
@@ -401,13 +321,7 @@ const ANSWERED_DURING_A_QUIT: ReadonlySet<RuntimeCommandKind> = new Set([
 
 const KINDS = Object.keys(SAMPLES) as RuntimeCommandKind[]
 
-/**
- * A host that records which method the boundary reached and answers nothing.
- *
- * ⚠️ **A Proxy rather than a hand-written double**, because the assertion this file needs is *"the
- * host was not touched"* — a stub with forty named methods would have to be kept in step with the
- * host to keep meaning that, and a method it had forgotten would read as "not touched".
- */
+/** A Proxy records any method the boundary reaches; a hand-written stub could miss one. */
 function recordingHost(closing: boolean): { host: RuntimeHost; touched: string[] } {
   const touched: string[] = []
   const host = new Proxy(
@@ -416,8 +330,6 @@ function recordingHost(closing: boolean): { host: RuntimeHost; touched: string[]
       get(_target, property) {
         if (property === 'closing') return closing
         if (typeof property !== 'string') return undefined
-        // Takes no parameters and is called with several: JavaScript does not mind, and a signature
-        // that listed them would be a claim about forty different call shapes.
         return (): undefined => {
           touched.push(property)
           return undefined
@@ -430,8 +342,6 @@ function recordingHost(closing: boolean): { host: RuntimeHost; touched: string[]
 
 describe('the shutdown door (273)', () => {
   it('every sample is a command the real wire schema accepts', () => {
-    // ⛔ The non-vacuity line for this whole file. A sample the schema rejects would be refused with
-    // `invalid runtime command` in both directions, and every assertion below would pass over it.
     for (const kind of KINDS) {
       const parsed = runtimeCommandSchema.safeParse(SAMPLES[kind])
       expect(parsed.success, `${kind}: ${parsed.success ? '' : parsed.error.message}`).toBe(true)
@@ -439,7 +349,7 @@ describe('the shutdown door (273)', () => {
   })
 
   it('the samples cover exactly the kinds the wire declares — no more, no fewer', () => {
-    /** Walk the union, descending into the nested one `readChildWork` is built from. */
+    /** Walk the union, descending into the nested unions filesKept and readChildWork use. */
     const kindsIn = (schema: unknown): string[] => {
       const options = (schema as { options?: unknown[] }).options
       if (!Array.isArray(options)) return []
@@ -479,8 +389,8 @@ describe('the shutdown door (273)', () => {
       await expect(
         executeRuntimeCommand(host, new RecordingSink('owner:1', false), SAMPLES[kind]),
       ).rejects.toThrow(refusedDuringAQuit(kind))
-      // 273 §1: *"A try/catch around the query is not the fix — it hides the call instead of
-      // stopping it."* So the host is not asked, at all, and that is what is asserted.
+      // Asserted by the host not being asked: catching the closed-database error would hide the
+      // call.
       expect(touched, `${kind} reached the host during a quit`).toEqual([])
     }
   })
@@ -496,7 +406,6 @@ describe('the shutdown door (273)', () => {
   it('refuses the stamped queue during a quit with its stamp, reading nothing', async () => {
     const { host, touched } = recordingHost(true)
     await executeRuntimeCommand(host, new RecordingSink('owner:1', false), SAMPLES.personsQueue)
-    // Only the refusal is built: what this run is called and its sequence, no store and no queue.
     expect(touched).toEqual(['personsQueueRefused'])
   })
 
@@ -519,8 +428,7 @@ describe('the shutdown door (273)', () => {
   })
 
   it('an unparseable command is still told it is unparseable, quit or no quit', async () => {
-    // ⚠️ The door is AFTER the parse deliberately: there is no kind to rule on until the wire has
-    // been checked, and "we are shutting down" is a worse answer than "that is not a command".
+    // The door sits after the parse: there is no kind to judge until the input is checked.
     const { host } = recordingHost(true)
     await expect(
       executeRuntimeCommand(host, new RecordingSink('owner:1', false), { kind: 'nonsense' }),
@@ -528,8 +436,7 @@ describe('the shutdown door (273)', () => {
   })
 
   it('the refusal is in the same family as every other shutdown sentence', () => {
-    // 070/098/100/202 all say "BroCrew is shutting down, so …". A refusal that broke the pattern
-    // would read as a different kind of failure in the one place they are all read together: a log.
+    // Same opening as other shutdown messages, so a log reads them as one kind of failure.
     for (const kind of KINDS) {
       expect(refusedDuringAQuit(kind)).toMatch(/^BroCrew is shutting down, so /)
       expect(refusedDuringAQuit(kind)).toContain(kind)
@@ -570,10 +477,7 @@ describe('when the door shuts (273 §1)', () => {
   it('is open until a quit, and shut before closeAll awaits anything', async () => {
     expect(host.closing).toBe(false)
     const closing = host.closeAll()
-    // ⛔ **Not `await`ed first, and that is the assertion.** `closeAdmission()` is `closeAll`'s
-    // opening statement, so the door is shut synchronously — a whole ordered step before
-    // `close its database`. A door that shut anywhere later would leave exactly the race `272`
-    // reported, and this line is the only thing that can tell the two apart.
+    // Checked before awaiting: closeAll shuts the door synchronously, before the database closes.
     expect(host.closing).toBe(true)
     await closing
     expect(host.closing).toBe(true)
@@ -582,10 +486,8 @@ describe('when the door shuts (273 §1)', () => {
 
 describe("the window's closing flag", () => {
   it('the flag is still a REF, so a template unwraps it rather than testing an object', () => {
-    // `v-if="appClosing"` reads through Vue's `proxyRefs`, which unwraps a ref and hands anything
-    // else straight to the truthiness test — so a `readonly()` that returned a plain proxy would
-    // make the shade appear the moment the app started and never come off. `isRef` is exactly the
-    // predicate that unwrapping turns on.
+    // App.vue's v-if="appClosing" unwraps only a ref; a plain readonly proxy would be truthy
+    // always.
     expect(isRef(appClosing)).toBe(true)
     expect(unref(appClosing)).toBe(false)
   })

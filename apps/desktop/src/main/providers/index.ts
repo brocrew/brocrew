@@ -71,19 +71,6 @@ import type { ProviderHomePaths, ProviderModule, ProviderModules, ProvisionHome 
 export type { ProviderModules } from './module'
 export type { KeyAnswer }
 
-/**
- * The door as the host takes it: the connection operations, a launch on one connection, and what
- * the host asks of recorded connections.
- *
- * Records are still whole: app core branches on how a connection signs in, and the screens' list
- * reads it. They narrow when those branches go.
- *
- * It will grow. Still outside it, each to get a member here, move behind the door or go: the
- * revision a model list is keyed on before a launch; login renewal (renew, a rejected one, its
- * label and continuation words, and a launch saying it renewed); saved-key reads (unreadable,
- * saved when, still the same key); sign-in copy, probe and whether one is held; the times
- * sign-ins changed; and the metadata update.
- */
 export type HostDoor = {
   readonly connections: Pick<
     ComposedConnections,
@@ -98,41 +85,31 @@ export type HostDoor = {
     readonly revision: number
   }>
   /**
-   * The connection a launch runs on: the recorded one, or what a new conversation with none picked
-   * is given. A conversation recorded with none (`null`) is refused as unavailable.
+   * `undefined` gives a new conversation's default. `null` (recorded with none) throws
+   * ProviderConnectionUnavailable.
    */
   chosen(provider: Provider, recorded?: string | null): ProviderConnection
   /** A removed connection something still records. */
   removed(provider: Provider, connectionId: string): ProviderConnection | undefined
-  /** Every saved connection. */
   recorded(): readonly ProviderConnection[]
-  /** The kind a connection is of, as the kinds a screen reads name it. */
   kindOf(connection: ProviderConnection): string
-  /**
-   * Whether what is done about the program's own login, its copy in an agent's folder above all,
-   * applies to this connection.
-   */
+  /** Whether this connection uses the program's own login. */
   runsOnTheProgramLogin(provider: Provider, connectionId: string): boolean
-  /** The gestures on the program's own login; absent where the build has none. */
   readonly programLogin?: ProgramLogin
   /**
-   * The provider's connections that a change to the program's own login reaches: a login moved,
-   * refused or working. It says nothing about the ones left out. The built-in sign-in comes first.
+   * Its sign-in connections on this Mac (not servers): the ones a change to the program's own
+   * login reaches.
    */
   reachedByTheProgramLogin(provider: Provider): ReadonlySet<string>
   /**
-   * Where a connection stands by what Connections itself knows; `null` where it has nothing of its
-   * own to say and the program's check answers. A caller shows the answer and reads nothing else
-   * from there being one. It goes when the connection list's own status carries this.
+   * Standing for a key or server connection; `null` where the program's own check answers instead.
    */
   ownStanding(connectionId: string): Promise<OwnStanding> | null
   /** What a conversation from before connections were recorded ran on. */
   unrecorded(provider: Provider): Unrecorded
-  /** The key commands. */
   readonly keys: ConnectionKeys
 }
 
-/** The part of the door the host takes today. */
 export type DoorOfTheHost = Pick<
   HostDoor,
   | 'chosen'
@@ -150,10 +127,7 @@ export type DoorOfTheHost = Pick<
     HostDoor['connections'],
     'list' | 'kinds' | 'update' | 'remove' | 'addServer'
   >
-  /**
-   * A start on one connection. With `owned`, a login that needs renewing is renewed first, inside a
-   * launch the caller owns so a quit reaches it; without it nothing is renewed.
-   */
+  /** No login is renewed without `owned`; with it, a renewal runs inside the caller's run. */
   launch(
     connectionId: string,
     profileId: string,
@@ -163,7 +137,7 @@ export type DoorOfTheHost = Pick<
     readonly folder: string
     readonly revision: number
     readonly loginRenewed?: boolean
-    /** How this connection's login is renewed, for a rejected turn and its reopen; a key has none. */
+    /** For a rejected turn and its reopen; a key has none. */
     readonly renewal?: HomeAuthOperations['renewal']
   }>
 }
@@ -182,9 +156,6 @@ export async function preparedOnARenewedLogin(
   return renewal.prepare(prepare, () => owned(renewal.launchLabel, renewal.renew))
 }
 
-/**
- * That part over the bound modules: a launch runs the module's own preparation for the connection.
- */
 export function doorOverModules(
   access: ProviderAccesses,
   {
@@ -244,7 +215,6 @@ export function doorOverModules(
       ),
     reachedByTheProgramLogin: (provider) => reachedByTheProgramLogin(bound(provider).list()),
     chosen: (provider, connectionId) => {
-      // A conversation recorded with no connection names none to run on.
       if (connectionId === null) throw new ProviderConnectionUnavailable()
       return bound(provider).resolve(connectionId)
     },
@@ -294,8 +264,6 @@ export function providerCatalogue(): readonly ProviderDescriptor[] {
   return PROVIDER_DESCRIPTORS
 }
 
-/** Only the registration point knows each provider's construction inputs. */
-/** The Codex provider's program inputs and its connections' inputs. */
 export interface CodexModuleSeams {
   readonly program?: import('./program-policy').ProviderProgramOperations
   readonly runtime: CodexRuntimeSeams
@@ -304,7 +272,6 @@ export interface CodexModuleSeams {
 }
 export type CodexDesktopInputs = CodexDesktopSeams & CodexConnectionDesktopSeams
 
-/** The Claude provider's program inputs and its connections' inputs. */
 export interface ClaudeModuleSeams {
   readonly program?: import('./program-policy').ProviderProgramOperations
   readonly runtime: ClaudeProgramSeams & ClaudeRuntimeConnectionSeams
@@ -318,7 +285,6 @@ export interface ProviderModuleInputs {
   readonly codex: CodexModuleSeams
 }
 
-/** Register native bindings once; providers keep all program/key/renewal decisions. */
 export function desktopProviderInputs(
   context: DesktopProviderContext,
   seams: { readonly claude?: ClaudeDesktopSeams; readonly codex?: CodexDesktopInputs } = {},
@@ -343,7 +309,6 @@ const claudeFolder =
   (paths: ProviderHomePaths, provision: ProvisionHome | undefined) => (profileId: string) =>
     prepareStateHome(paths, profileId, provision)
 
-/** The Claude provider module, and beside it what its connections answer for it. */
 export function bindClaudeModule(paths: ProviderHomePaths, seams: ClaudeModuleSeams) {
   const provider = createClaudeModule(seams)
   const folder = claudeFolder(paths, seams.home.provisionHome)
@@ -366,7 +331,6 @@ const codexFolder =
     return folder
   }
 
-/** The Codex provider module, and beside it what its connections answer for it. */
 export function bindCodexModule(paths: ProviderHomePaths, seams: CodexModuleSeams) {
   const provider = createCodexModule(seams)
   const folder = codexFolder(paths, seams.home.provisionHome)
@@ -382,7 +346,6 @@ export function bindCodexModule(paths: ProviderHomePaths, seams: CodexModuleSeam
   }
 }
 
-/** Bind once; no runtime construction, program lookup, home or credential work happens here. */
 export function createProviderModules(
   pathsFor: (provider: Provider) => ProviderHomePaths,
   seams: ProviderModuleInputs,
@@ -425,7 +388,6 @@ export function providerAuthFromModules(access: ProviderAccesses): ProviderAuthO
   return forwardAuth(providerRecord((provider) => access[provider].auth))
 }
 
-/** The program's logins behind their claims, with each provider's own port and refusal. */
 export function programLoginOver(ops: ProviderAuthOps): ProgramLogin {
   return claimedProgramLogin(ops, {
     key: (provider, profileId) => providerDefinitions[provider].signInKey(profileId),
@@ -444,7 +406,6 @@ export function providerProgramPathsFromModules(
   })
 }
 
-/** Use the caches already bound by each provider; legacy runtime-only modules have no versions. */
 export function providerVersionsFromModules(
   modules: ProviderModules,
 ): ReturnType<typeof orderedProgramVersions> {
@@ -463,7 +424,6 @@ export { providerDefinitions, providerKnowledge } from './provider-table'
 /** Legacy recorded keys stay readable independently of the selected provider. */
 export const legacyLaunchSettingKeys = [...CLAUDE_LAUNCH_SETTING_KEYS, ...CODEX_LAUNCH_SETTING_KEYS]
 
-/** Native authentication policies supplied by each registered adapter. */
 export const providerAuthPolicies: Readonly<Record<Provider, ProviderAuthPolicy>> = {
   claude: claudeFacts.authPolicy,
   codex: codexFacts.authPolicy,
@@ -474,7 +434,6 @@ export { loginReaders, ProviderConnectionUnavailable }
 import { claudeSetupService, type ClaudeSetupDependencies } from './claude/setup-service'
 import type { SetupServices } from '../provider-setup/service'
 
-/** Each provider's setup service, as its adapter binds it. */
 export function providerSetupServices(
   deps: Omit<ClaudeSetupDependencies, 'findProgram'>,
 ): SetupServices {

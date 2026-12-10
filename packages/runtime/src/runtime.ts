@@ -13,7 +13,6 @@ import type { ExternalMcpReach } from './external-mcp'
 import type { LaunchSetting } from './launch-settings'
 import type { ProviderCommandAnswer } from './provider-commands'
 
-/** Per-profile skills supplied on both start and resume; provider-specific paths stay in adapters. */
 export interface BuiltInSkillsContext {
   readonly root: string
   readonly skills: readonly {
@@ -23,7 +22,6 @@ export interface BuiltInSkillsContext {
   }[]
 }
 
-/** Launch progress names carry timing and byte counts without exposing provider payloads. */
 export type StartPhase =
   | 'transcript-found'
   | 'credentials-read'
@@ -47,80 +45,67 @@ export interface ProviderRuntimeContext {
   startedByAgent?: boolean
   /** Absolute, app-owned per-profile state directory for this provider. */
   providerHome: string
-  /** Told each phase of this launch as it is reached, so a slow launch can say where it waited. */
+  /** Forward progress restarts the host's launch idle timeout. */
   startPhases?: StartPhaseSink
-  /** Completed immutable view for this launch, prepared only inside its managed home. */
   builtInSkills?: BuiltInSkillsContext
   /** The writable skills root shared by every profile. */
   sharedSkillsRoot?: string
   /** Hide retained native originals before a provider reads its skill catalogue. */
   beforeSkillDiscovery?: () => Promise<void>
-  /** Only exact 'auto' disables prompts; start and resume carry the selected mode. */
   approvalMode?: ApprovalMode
   /** Effort is a provider-defined request restored on resume, not a report of what ran. */
   reasoningEffort?: ReasoningEffort
-  /** Send the selected model on resume; an absent request lets the provider retain its previous model. */
+  /** Absent sends no model, leaving the choice to the provider. */
   model?: string
-  /** Planning asks for a proposal; each provider declares how planning ends, and planning is not a sandbox. */
   planMode?: boolean
   /** Keep launch planning and its later release separate so resume can restore both facts. */
   planModeEnded?: boolean
-  /** Abort before launch spawns nothing; abort during launch tears down the child; returned handles own their close. */
+  /** Cancels the launch; a returned handle is ended with close(). */
   signal?: AbortSignal
 
-  /** Start and resume must offer the same supplied app tools; this catalogue grants no authority. */
   agentTools?: AgentToolset
-  /** Adapters receive the resolved external server list without deciding grants or editing provider homes. */
   externalMcp?: ExternalMcpReach
-  /** Authenticated per-launch plugin broker routes; absent preserves existing launch behavior. */
   managedPluginMcp?: readonly ManagedPluginMcpServer[]
-  /** Internal observation of existing discovery results; never provider configuration. */
   observeManagedPlugins?: ManagedPluginObserver
   /** Extra work folders replace the prior grant list and must be supplied again on resume. */
   workFolders?: readonly string[]
 }
 
-/** Use provider-defined effort names; each adapter owns validation against its supported vocabulary. */
+/** A provider-defined effort name; not validated here. */
 export type ReasoningEffort = string
 
 /** An absent or blank effort leaves the provider choice alone instead of inventing a default. */
 export function resolveReasoningEffort(
   context: { reasoningEffort?: unknown } | undefined,
 ): ReasoningEffort | undefined {
-  // Validate only non-empty strings here; providers own the effort vocabulary.
   const value = context?.reasoningEffort
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
   return trimmed === '' ? undefined : trimmed
 }
 
-/** Model choices come from the provider; free-text requests remain usable when a cached catalogue is stale. */
 export interface ModelChoice {
   /** The id to send as {@link ProviderRuntimeContext.model}. The provider's own vocabulary. */
   id: string
   /** What to call it in a menu. Falls back to the id when a provider offers no display name. */
   label: string
-  /** The resolved target is shown and matched, while the alias id remains the value sent. */
+  /** The model an alias id points at; the id is still what is sent. */
   resolvesTo?: string
-  /** A provider default is a named catalogue entry, not an absent model choice. */
   isDefault?: true
   /** One line about what it is for, when the provider supplies one. */
   description?: string
-  /** Pass through provider notices without interpreting or inventing their meaning. */
+  /** A provider notice about this model, such as its successor. */
   note?: string
-  /** Effort choices belong to each model; an absent list means unreported, not unsupported. */
+  /** Absent means effort choices were not reported, not that none are supported. */
   efforts?: readonly EffortChoice[]
-  /** Default effort is a request; a provider report is separately marked on AgentInfo. */
+  /** Codex reports its own; for Claude it is the app's fallback. */
   defaultEffort?: string
 }
 
-/** Effort choices use the provider vocabulary for the selected model. */
 export interface EffortChoice {
   /** The value to send as {@link ProviderRuntimeContext.reasoningEffort}. Provider vocabulary. */
   id: string
-  /** What to call it in a menu. Falls back to the id where a provider offers no display name. */
   label: string
-  /** Keep the provider description so different effort behavior remains visible. */
   description?: string
 }
 
@@ -130,11 +115,11 @@ export interface AgentInfo {
   model?: string
   /** Consult reasoningEffortReported before presenting an effort request as provider fact. */
   reasoningEffort?: string
-  /** False marks our request; true marks a provider report, which may arrive only when a turn ends. */
+  /** False marks our request; true, a provider report. */
   reasoningEffortReported?: boolean
 }
 
-/** Settings are adopted together at a turn boundary so their effective values describe the same turn. */
+/** Requested values take effect when a turn adopts them. */
 export interface SessionSettingsState {
   /** The model we are asking for, or `undefined` where we are asking for none. */
   model: { effective: string | undefined; requested: string | undefined }
@@ -147,25 +132,21 @@ export interface SessionSettingsState {
   planMode: { effective: boolean; requested: boolean }
 }
 
-/** How a session handles consequential actions; absent mode defaults to 'ask'. */
+/** An absent mode is treated as 'ask'. */
 export type ApprovalMode = 'ask' | 'auto'
 
-/** Effective approval mode and the mode requested for the next turn. */
 export interface ApprovalModeState {
-  /** What the session is running under right now. */
   effective: ApprovalMode
   /** What it will run under from its next turn — the same value unless a change is pending. */
   requested: ApprovalMode
 }
 
-/** Only exact 'auto' disables approval prompts. */
 export function isAutoApprove(context: { approvalMode?: ApprovalMode }): boolean {
   return context.approvalMode === 'auto'
 }
 
-/** Options for starting a fresh session. */
 export interface StartOptions extends ProviderRuntimeContext {
-  /** Retain ownership of an allocated fresh handle even if its handshake fails. */
+  /** So the caller can close a handle whose handshake then fails. */
   onSessionCreated?: (handle: SessionHandle) => void
   /** Working directory the session runs in; becomes part of its `SessionRef`. */
   cwd: string
@@ -181,53 +162,44 @@ export interface StartOptions extends ProviderRuntimeContext {
    * apps/desktop/src/main/runtime/factory-text.ts.
    */
   systemHint?: string
-  /** Request orchestration only for a fresh session; it is not durable or provider-confirmed state. */
   ultracode?: boolean
 }
 
-/** Resume context includes fresh instructions and ownership notification. */
 export interface ResumeOptions extends ProviderRuntimeContext {
-  /** Retain ownership of an allocated resume handle even if its handshake fails. */
+  /** So the caller can close a handle whose handshake then fails. */
   onSessionCreated?: (handle: SessionHandle) => void
   /** Compose instructions again on resume so profile edits take effect instead of replaying an old snapshot. */
   systemHint?: string
 }
 
-/** Provider-neutral session operations return refs for the orchestration layer to persist. */
 export interface AgentRuntime {
   readonly provider: Provider
-  /** Immutable adapter support for recreating an unused missing session, subject to ownership checks. */
+  /** Lets a managed reopen start fresh when an unused session's resume finds it missing. */
   readonly canRecreateMissingUnusedSession?: boolean
 
-  /** Start a new session using its selected permission profile. */
   start(opts: StartOptions): Promise<SessionHandle>
 
-  /** Resume the requested session and cwd in its original home; reject mismatches instead of starting fresh. Claude confirms identity on its first init. */
   resume(ref: SessionRef, options: ResumeOptions): Promise<SessionHandle>
 
-  /** Ask the current login for its model catalogue; failures preserve the free-text choice and the temporary provider is closed. */
   listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]>
 }
 
-/** Attribute only known authors: person, named peer, or absent; absence must not imply a person. */
+/** Who wrote a turn; an absent origin is unknown, not a person. */
 export type TurnProvenance =
   | { readonly kind: 'person' }
   | {
       readonly kind: 'peer'
-      /** Use the full sender id so attribution matches the originating conversation. */
       readonly from: string
-      /** Use an actual display name when known; never substitute a category label. */
       readonly name?: string
     }
 
-/** One event stream owns lifecycle: working per accepted turn, terminal turn before idle, and frozen state after session end or fatal error. */
 /** What a compaction request came to, in words the app shows as they are. */
 export type CompactResult =
   | { readonly compacted: true; readonly note?: string }
   | { readonly compacted: false; readonly reason: string }
 
 export interface SessionHandle {
-  /** Carry deliveries past retirement; an idle-looking retiring handle cannot accept another turn. */
+  /** True while the handle is closing; the host sends it no new turn. */
   isRetiring?(): boolean
   /** Whether this launch's SDK init confirmed the installed skill catalogue. */
   builtInSkillsConfirmed?(): boolean
@@ -236,26 +208,31 @@ export interface SessionHandle {
     servers: readonly ManagedPluginMcpServer[],
     reconnect?: readonly string[],
   ): Promise<void>
-  /** Await only served routes this handle was configured with exactly; a retired route under the same name, or one still starting, is not awaited. */
+  /**
+   * Sets which managed servers turns wait for: those matching a route this handle was launched
+   * with.
+   */
   awaitManagedPlugins?(servers: readonly ManagedPluginMcpServer[]): void
   /** Fresh failed managed-server names; empty means ready, undefined means unknown. */
   managedPluginHealth?(
     servers: readonly ManagedPluginMcpServer[],
   ): Promise<readonly string[] | undefined>
 
-  /** Null means no confirmed provider identity yet; Claude confirms on first init, while Codex and Fake confirm during launch. */
+  /** Null until the provider confirms the session; Claude does so at its first init. */
   readonly ref: SessionRef | null
 
   /** A requested launch id identifies a possible transcript, not a confirmed resumable session ref. */
   readonly launchedAs?: string | null
 
-  /** Provider reports are distinct from launch requests; unconfirmed effort is marked explicitly. */
   readonly agentInfo?: AgentInfo
 
-  /** Expose only an OS process genuinely owned by this handle; doubles may have none. */
+  /** The provider process this handle spawned, if any. */
   readonly providerPid?: number | undefined
 
-  /** Resolve only on proven owned-process exit and cleanup, never a timeout; absence is unknown and repeated calls share the same promise. */
+  /**
+   * Resolves on observed process exit and cleanup, not a timeout; absence is unknown. Repeated
+   * calls share the same promise.
+   */
   awaitProcessExit?(): Promise<void> | undefined
 
   /** Expose the provider-reported instruction paths in order, not a new read of their contents. */
@@ -272,47 +249,40 @@ export interface SessionHandle {
   /** Identify the sign-in copy used at launch only when the provider keeps per-profile copies. */
   signInCopyAtLaunch?(): unknown
 
-  /** A confirmed noncredential native account, captured at launch without another credential read. */
+  /** The launch account's tag, read at launch, or null. */
   signInTag?(): string | null
 
   /** Ask the provider for its account: undefined is unreported and null is no named account. */
   account?(): SessionAccount | null | undefined
 
-  /**
-   * Start a turn with known authorship. The optional observer runs once when this input reaches
-   * the provider's input queue or the provider accepts its request, even if send resolved earlier.
-   */
+  /** onInputAccepted runs when the provider takes this input, which may be after send resolves. */
   send(text: string, origin?: TurnProvenance, onInputAccepted?: () => void): Promise<void>
 
-  /** Retry a repaired empty-input turn without inserting its already-recorded message a second time. */
+  /** Starts a turn with no new input, so the provider answers the message it already holds. */
   carryOn?(): Promise<void>
 
   /** Fetch and publish current provider commands; rejection or absence is not an empty catalogue. */
   providerCommands?(): Promise<ProviderCommandAnswer>
 
   /**
-   * Start the provider's own compaction as a turn, with the words as its instructions when the
-   * provider takes them. It answers whether it compacted: a provider that cannot says why in one
-   * line, and one that compacts without taking instructions says so in a note.
+   * Starts the provider's own compaction as a turn. A provider that cannot compact says why; one
+   * that ignores instructions says so in a note.
    */
   compact(instructions?: string): Promise<CompactResult>
 
   /** Single-consumer normalized events preserve unmapped provider payloads as unknown events. */
   events(): AsyncIterable<RuntimeEvent>
 
-  /** Answer the original permission request id; adapters retain the provider correlation and must settle pending requests. */
   respondPermission(id: string, decision: PermissionDecision): Promise<void>
 
-  /** Reject an unmodelled user-input request safely instead of leaving the provider waiting. */
   respondUserInput(id: string, response: UserInputResponse): Promise<void>
 
-  /** Disclose the effective mode now and the requested mode for the next turn. */
   readonly approval: ApprovalModeState
 
-  /** List only known session-wide tool grants, in grant order; provider-held grants may be unreported. */
+  /** Session-wide tool grants this app knows of; the provider may hold others. */
   readonly blanketGrants: readonly string[]
 
-  /** Record a mode change for the next turn; disclose the delay instead of claiming the running turn changed. */
+  /** Takes effect from the next turn; the running turn keeps its mode. */
   setApprovalMode(mode: ApprovalMode): Promise<void>
 
   /** Effective settings are our turn request; consult agentInfo for provider-confirmed facts. */
@@ -321,10 +291,9 @@ export interface SessionHandle {
   /** Record the next-turn model request; a provider rejection is reported when that turn starts. */
   setModel(model: string | undefined): Promise<void>
 
-  /** Adapters validate supported effort vocabulary where known; Codex records a request for the provider to decide on the next turn. */
+  /** Takes effect from the next turn; Codex leaves the vocabulary to the provider. */
   setReasoningEffort(effort: ReasoningEffort | undefined): Promise<void>
 
-  /** End planning through the provider-supported path; a host go-ahead composes this mode change with a separate send. */
   setPlanMode(on: boolean): Promise<void>
 
   /** Replace work-folder grants at the next turn boundary and roll back if that turn fails to start. */
@@ -339,22 +308,22 @@ export interface SessionHandle {
   /** True means this app can release planning; false also covers planning whose exit belongs to the provider. */
   readonly planNeedsGoAhead: boolean
 
-  /** Interrupt the current turn and its owned foreground commands; the provider may report completion if it already finished. */
+  /** The provider may still report the turn completed if it had already finished. */
   interrupt(): Promise<void>
 
   /** An explicit stop also ends work that the stopped turn left running, where the adapter supports it. */
   endEverythingTheTurnStarted?(): void
 
-  /** Detach foreground waiting without ending the work; false means the named work was no longer running. */
+  /** Moves foreground work to the background without ending it. */
   backgroundWork?(toolCallId?: string): Promise<boolean>
 
-  /** Ask the provider to stop one background id; true means a request went out, and its ended event proves completion. */
+  /** True does not mean it ended; its ended event says that. */
   stopBackgroundWork?(id: string): Promise<boolean>
 
-  /** Read the state of a ledger-known child without sending input or changing the parent turn. */
+  /** Reads a child's state without sending it input. */
   childState?(childId: string): Promise<ChildThreadState>
 
-  /** Send only to an idle child; return known refusal states and preserve transport failures as errors. */
+  /** Refusals come back as outcomes; transport failures reject. */
   childInput?(childId: string, text: string): Promise<ChildInputOutcome>
 
   /** Read the held command tail; a remote handle asks its service. Null is unheld. */
@@ -366,10 +335,12 @@ export interface SessionHandle {
   /** The current cached status (does not re-query the provider). */
   status(): SessionStatus
 
-  /** Join the session wait count only for this active await; the returned idempotent release ends this caller wait once. */
+  /**
+   * Holds the session waiting until the returned release is called; later release calls do nothing.
+   */
   waitForAPerson(): () => void
 
-  /** End the session, including any provider-specific cleanup needed when the app quits. */
+  /** 'app-quit' lets an adapter do quit-only cleanup. */
   close(reason?: 'app-quit'): Promise<void>
 }
 
@@ -377,10 +348,9 @@ export interface SessionHandle {
 export class ResumeError extends Error {
   readonly ref: SessionRef
 
-  /** Only an adapter-confirmed missing session sets this; an unrecognized attempt failure must retain the conversation. */
+  /** True only when the adapter confirmed the session is missing. */
   readonly noSuchSession: boolean
 
-  /** Preserve the original setup failure as the resume error cause. */
   constructor(
     ref: SessionRef,
     message: string,
@@ -398,7 +368,6 @@ export const START_REFUSED_SAID_MAX = 300
 
 /** A provider answered with a start refusal; unusable or missing responses use StartFailed instead. */
 export class StartRefused extends Error {
-  /** Expose the first bounded refusal line without UUIDs; retain paths and keep the complete message in the log. */
   readonly said: string | null
   readonly requiredToolsTimedOut: boolean
 
@@ -454,12 +423,10 @@ function onItsChain<T>(error: unknown, kind: abstract new (...args: never[]) => 
   return null
 }
 
-/** The StartRefused on this error cause chain, or null. */
 export function startRefusalOf(error: unknown): StartRefused | null {
   return onItsChain(error, StartRefused)
 }
 
-/** The StartFailed on this error cause chain, or null. */
 export function startFailureOf(error: unknown): StartFailed | null {
   return onItsChain(error, StartFailed)
 }
@@ -543,7 +510,6 @@ export function folderAPersonMustFixOf(
     const { code, syscall, path } = step as { code?: unknown; syscall?: unknown; path?: unknown }
     if (typeof code === 'string') {
       const aSpawnsCode = typeof syscall === 'string' && syscall.startsWith('spawn')
-      // A read cannot explain a failure to create or write a folder.
       const aRead =
         typeof syscall === 'string' &&
         (READ_ONLY_SYSCALLS.includes(syscall) || (syscall === 'open' && !opensAreWrites))
