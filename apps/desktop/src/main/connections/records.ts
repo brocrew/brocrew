@@ -103,6 +103,8 @@ export function resolveProviderConnection(
     readonly keySaved: boolean
     /** Whether an added connection has its own key; left out, none has. */
     readonly addedKeySaved?: (connectionId: string) => boolean
+    /** Whether an endpoint's saved key is readable. */
+    readonly addedKeyUsable?: (connectionId: string) => boolean
     /** Whether the provider has a sign-in here; left out, it does. */
     readonly signInHeld?: () => boolean
   },
@@ -117,7 +119,7 @@ export function resolveProviderConnection(
         ({ id, authMethod, sshHost, baseUrl }) =>
           baseUrl !== undefined &&
           sshHost == null &&
-          (authMethod === 'none' || selection.addedKeySaved?.(id)),
+          (authMethod === 'none' || (selection.addedKeyUsable ?? selection.addedKeySaved)?.(id)),
       )?.id
     const keyed = keySaved
       ? compatibilityConnectionId(provider, 'api-key')

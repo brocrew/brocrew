@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,7 +11,7 @@ import {
 } from '../src/main/connections'
 import { registeredKinds } from '../src/main/connections/kinds'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
-import { ApiKeys } from '../src/main/connections/secrets'
+import { API_KEYS_FILE, ApiKeys } from '../src/main/connections/secrets'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 
@@ -43,12 +43,14 @@ async function connections() {
     face,
     apiKeys,
     db,
+    folder,
     resolve: (connectionId?: string) =>
       resolveProviderConnection(db, {
         provider,
         keySaved: false,
         ...(connectionId === undefined ? {} : { connectionId }),
         addedKeySaved: (id) => apiKeys.status(provider, id).set,
+        addedKeyUsable: (id) => apiKeys.status(provider, id).inUse,
       }),
   }
 }
@@ -110,6 +112,20 @@ it('keeps endpoint keys and route changes scoped to the selected record', async 
   await face.keys.forget(provider, first.id)
   expect(resolve().id).toBe(second.id)
   expect((await apiKeys.current(provider, second.id))?.key).toBe('fictional-second-key')
+})
+
+it('can default to a local endpoint when a keyed endpoint cannot read its own key', async () => {
+  const { face, folder, apiKeys, resolve } = await connections()
+  const keyed = await added(face, keyKind, 'Fictional keyed endpoint', {
+    baseUrl: paidUrl,
+    key: 'fictional-key',
+  })
+  const local = await added(face, localKind, 'Fictional local endpoint', { baseUrl: localUrl })
+  expect(resolve().id).toBe(keyed.id)
+  writeFileSync(join(folder, API_KEYS_FILE), 'invalid fictional key file')
+  await apiKeys.refreshStatus(provider, keyed.id)
+  expect(resolve().id).toBe(local.id)
+  expect(resolve(keyed.id).id).toBe(keyed.id)
 })
 
 it('lists models for a key check and prepares each runtime with its own inputs', async () => {
