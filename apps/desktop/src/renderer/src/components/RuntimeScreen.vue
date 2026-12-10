@@ -762,7 +762,9 @@ async function start(
     sendError: store.get(sessionId)?.error ?? null,
   })
   if (home === 'conversation') restoreRefused(draftKey(sessionId), firstMessage, attachments)
-  return accepted
+  // The words are in the conversation that opened, sent or handed back, so the surface that
+  // started it lets go of them: one message, one place.
+  return accepted || home === 'conversation'
 }
 
 /** Ask the server whether the conversation is still there; a check that fails says so. */
