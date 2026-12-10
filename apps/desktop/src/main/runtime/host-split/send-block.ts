@@ -101,6 +101,8 @@ export interface CaughtSendHold {
 
 /** Live state and operations borrowed from RuntimeHost for sends and their ledger rows. */
 interface SendBlockHost {
+  /** Whether the person paused every conversation: no new turn starts. */
+  paused(): boolean
   takesADeliveryNow(sessionId: string): boolean
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   sendAs: SendBlock['sendAs']
@@ -437,6 +439,7 @@ export class SendBlock {
       // Held words that wait for the next input go with these: they are held, and the flush carries both.
       this.host.compactBeforeTheNextInput(session)
       if (
+        this.host.paused() ||
         session.explicitCompaction !== undefined ||
         session.compactionWhenIdle !== undefined ||
         !session.mailbox.every(

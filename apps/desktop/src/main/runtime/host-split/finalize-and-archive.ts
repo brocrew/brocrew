@@ -27,6 +27,8 @@ import { whichServerStarted } from '../host-connections'
 
 /** What FinalizeAndArchive reaches in RuntimeHost, each read only when called. */
 interface FinalizeAndArchiveHost {
+  /** Whether the person paused every conversation: no new turn starts. */
+  paused(): boolean
   archived(): ArchivedConversations
   bringingBack(): Map<string, BringingBack>
   heldAtAStop(): Map<string, QueuedMessage[]>
@@ -316,7 +318,7 @@ export class FinalizeAndArchive {
   /** {@link startForWhatItHeld} by id, onto `watching` or no window. */
   async startToSendWhatItHeld(sessionId: string, watching: RuntimeEventSink | null): Promise<void> {
     try {
-      if (this.host.launches().closed) return
+      if (this.host.launches().closed || this.host.paused()) return
       // An archived conversation keeps what it held until it is brought back.
       if (this.keptStopped(sessionId)) return
       // Only words that drive a turn start it; notices and a new brief wait for its next input.

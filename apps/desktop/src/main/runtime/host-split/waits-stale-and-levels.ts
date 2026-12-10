@@ -16,6 +16,8 @@ import type { Provider } from '@brobot2/shared'
 
 /** The live RuntimeHost state and operations these doors use. */
 export interface WaitsStaleAndLevelsHost {
+  /** Whether the person paused every conversation: no new turn starts. */
+  paused(): boolean
   aReopenIsOwedFor(session: HostedSession): boolean
   deps(): Pick<RuntimeHostDeps, 'store'>
   headOf(text: string, limit: number): number
@@ -85,6 +87,7 @@ export class WaitsStaleAndLevels {
    * a stop already shown beside the holder's card in `list_tasks`.
    */
   whyWhatIsHeldWaits(sessionId: string, itsStopIsSaid = false): string | null {
+    if (this.host.paused()) return 'The person paused all work, so it waits until they resume.'
     return (
       this.whyItWaitsForItsSignIn(sessionId) ??
       this.whyItWaitsForAPerson(sessionId, itsStopIsSaid) ??

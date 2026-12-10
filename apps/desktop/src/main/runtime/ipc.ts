@@ -249,6 +249,8 @@ export async function executeRuntimeCommand(
       // refuses the interrupt inside the bounded wait — and that is a Stop the person did press.
       host.noteUserCommand(command.sessionId, 'interrupted', sink)
       return (await host.interrupt(command.sessionId, sink)) satisfies Answer<'interrupt'>
+    case 'pause':
+      return (await host.pause(command.act, sink)) satisfies Answer<'pause'>
     case 'stopBackgroundWork':
       // ⚠️ **No breadcrumb, and that is a decision rather than an omission** (097). `UserCommandEvent`
       // has a CLOSED set of commands, every one of which changes the CONVERSATION's own state — the

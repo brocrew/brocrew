@@ -34,7 +34,7 @@
   background-repeat: var(--window-bg-repeat, repeat);
   background-size: var(--window-bg-size, auto);
   image-rendering: var(--window-bg-rendering, auto);
-  grid-template-rows: var(--titlebar-h) 1fr;
+  grid-template-rows: var(--titlebar-h) auto 1fr;
 }
 
 .app > * {
@@ -43,6 +43,8 @@
 
 .shell {
   display: grid;
+  /* Under the paused strip, when there is one. */
+  grid-row: 3;
   min-height: 0;
   grid-template-columns: var(--rail-w) 1fr;
 }

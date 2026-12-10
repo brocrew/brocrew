@@ -103,6 +103,8 @@ export interface LaunchRegistry {
    * registry has been read is a process with nobody left to stop it, which is the whole failure.
    */
   closeAdmission(): void
+  /** Cancel every launch no conversation holds (a model list, a sign-in), leaving admission open. */
+  endWhatNoConversationHolds(): void
   /**
    * 🔴 **Every subject this registry would refuse right now** (265 §3, from 259 lens B finding 3).
    *
@@ -223,6 +225,10 @@ export function createLaunchRegistry(): LaunchRegistry {
       closed = true
       // A copy, because aborting can synchronously finish a launch and delete its entry.
       for (const entry of [...entries]) entry.abort.abort()
+    },
+
+    endWhatNoConversationHolds() {
+      for (const entry of [...entries]) if (entry.launch.subject === null) entry.abort.abort()
     },
 
     get closed(): boolean {

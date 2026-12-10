@@ -30,6 +30,7 @@ export type ClientSessionApi = Pick<
   | 'importRecordedSession'
   | 'importUserHomeSession'
   | 'interrupt'
+  | 'pause'
   | 'keptRules'
   | 'latestHistory'
   | 'listConversations'

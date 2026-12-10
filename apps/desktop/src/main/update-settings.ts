@@ -76,6 +76,15 @@ export function writeAttentionPreference(file: string, signals: boolean): void {
   writeSettingsObject(file, { ...settingsToKeep(file), attention: { signals } })
 }
 
+/** The person's pause, kept in this data folder so each workspace keeps its own. */
+export function pauseKeptIn(userData: string): { read(): boolean; write(paused: boolean): void } {
+  const file = join(userData, 'pause.json')
+  return {
+    read: () => readSettingsObject(file).paused === true,
+    write: (paused) => writeSettingsObject(file, { paused }),
+  }
+}
+
 /** The file's JSON, or `undefined` (which JSON never is) when it cannot be read or parsed. */
 function parseSettingsFile(file: string): unknown {
   try {

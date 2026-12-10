@@ -48,6 +48,12 @@ import type {
 import type { Provider } from '@brobot2/shared'
 
 /** The renderer→main command union — the wire shape `runtimeCommandSchema` validates. */
+/**
+ * The person's pause over every conversation: read it, pause, resume, pause and interrupt every
+ * running turn, or pause and close every conversation.
+ */
+export type PauseAct = 'read' | 'pause' | 'resume' | 'stopTurns' | 'endProcesses'
+
 export type RuntimeCommand =
   | { kind: 'skills'; request: SkillsRequest }
   | { kind: 'resolveLink'; target: string }
@@ -62,6 +68,7 @@ export type RuntimeCommand =
   | ({ kind: 'answerAction' } & AnswerActionInput)
   | ({ kind: 'decideMoveRequest' } & DecideMoveRequestInput)
   | ({ kind: 'interrupt' } & SessionInput)
+  | { kind: 'pause'; act: PauseAct }
   | ({ kind: 'stopBackgroundWork' } & StopBackgroundWorkInput)
   | ({ kind: 'close' } & SessionInput)
   | ({ kind: 'refreshConfig' } & SessionInput)

@@ -94,3 +94,71 @@ describe('a moved request is handed over only once its handover row is down', ()
 describe('…when each append starts a turn later', () => {
   theHandoverCases(appendsATurnLater)
 })
+
+describe('a Pause and a moved request', () => {
+  const move = aMoveRequestFixture()
+
+  type World = ReturnType<typeof move>['world']
+  const handoverRows = (world: World, target: string) =>
+    world
+      .ledger(target)
+      .filter((event) => event.type === 'message_unqueued' && event.reason === 'handover')
+  const sentTo = (world: World) => world.sent.filter((one) => one.as === 'target')
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+  /** Moves the request, pressing `press` while its handover row is written. */
+  async function aMoveWithAPressDuringItsRow(press: 'pause' | 'endProcesses') {
+    const { world, source, target, offer, host } = move()
+    const requestId = await offer()
+    const append = world.store.append
+    let pressed: Promise<boolean> | undefined
+    world.store.append = (id, ordinal, event, at) => {
+      if (id === target && event.type === 'message_unqueued' && event.reason === 'handover') {
+        pressed ??= host.pause(press, world.window)
+      }
+      append(id, ordinal, event, at)
+    }
+    await host.decideMoveRequest({ sessionId: source, requestId, decision: 'move' }, world.window)
+    await expect.poll(() => pressed).toBeDefined()
+    await pressed
+    await settle()
+    return { world, target }
+  }
+
+  it('a Pause before the handover write holds the request with its waiting row open, and Resume hands it over once', async () => {
+    const { world, source, target, offer, host } = move()
+    const requestId = await offer()
+    await host.pause('pause', world.window)
+    await host.decideMoveRequest({ sessionId: source, requestId, decision: 'move' }, world.window)
+    await settle()
+    expect(sentTo(world)).toHaveLength(0)
+    expect(handoverRows(world, target)).toHaveLength(0)
+    expect(world.store.messagesWaitingIn(target)).toHaveLength(1)
+
+    await host.pause('resume', world.window)
+    await expect.poll(() => sentTo(world).length).toBe(1)
+    expect(handoverRows(world, target)).toHaveLength(1)
+  })
+
+  it('a Pause during the handover write follows the one normal attempt, with no second row', async () => {
+    const { world, target } = await aMoveWithAPressDuringItsRow('pause')
+    expect(sentTo(world)).toHaveLength(1)
+    expect(handoverRows(world, target)).toHaveLength(1)
+  })
+
+  it('an Emergency stop during the handover write closes it, starts nothing while paused, and does not retry the move', async () => {
+    const { world, target } = await aMoveWithAPressDuringItsRow('endProcesses')
+    const targets = () => world.handles.filter((one) => one.as === 'target')
+    const startedBefore = targets().length
+    expect(targets().every(({ handle }) => handle.status() === 'ended')).toBe(true)
+    // The one send either went or was kept: never both, and never twice.
+    const goneOrKept = () => sentTo(world).length + world.store.messagesWaitingIn(target).length
+    expect(goneOrKept()).toBe(1)
+    expect(handoverRows(world, target).length).toBeLessThanOrEqual(1)
+    const sentBefore = sentTo(world).length
+    await settle()
+    expect(targets()).toHaveLength(startedBefore)
+    expect(sentTo(world)).toHaveLength(sentBefore)
+    expect(goneOrKept()).toBe(1)
+  })
+})

@@ -521,6 +521,45 @@ describe('a Codex give refused after its profile changed account carries on once
         ])
       })
 
+      /** Nothing carries on while paused; Resume carries the repaired turn on once. */
+      async function heldUntilResume(helper: string): Promise<void> {
+        await settled()
+        expect(codex.carriedOn).toBe(0)
+        expect(endingsOf(helper)).toEqual(['failed'])
+        await host.pause('resume', watching)
+        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['failed', 'completed']))
+        expect(codex.carriedOn).toBe(1)
+        expect(codex.sent).toHaveLength(1)
+      }
+
+      it('while the person has paused, the repaired turn waits and carries on at Resume', async () => {
+        const { helper } = await given()
+        await host.pause('pause', watching)
+        switchAndRefuse()
+        await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)))
+        await heldUntilResume(helper)
+      })
+
+      it('a Pause pressed while the repaired turn checks its sign-in keeps it for Resume', async () => {
+        const { helper } = await given()
+        let arrived!: () => void
+        let release!: () => void
+        const atTheCheck = new Promise<void>((resolve) => (arrived = resolve))
+        const open = new Promise<void>((resolve) => (release = resolve))
+        codex.asItResumes = () => {
+          codex.checksItsSignIn = async () => {
+            arrived()
+            await open
+            return false
+          }
+        }
+        switchAndRefuse()
+        await atTheCheck
+        await host.pause('pause', watching)
+        release()
+        await heldUntilResume(helper)
+      })
+
       it('a second refusal never carries the brief on again', async () => {
         const { helper } = await given()
         codex.carryOnIsRefusedAtOnce = true

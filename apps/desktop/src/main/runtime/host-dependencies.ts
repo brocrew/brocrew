@@ -45,6 +45,12 @@ import type { KeptProfileExecution, ProfileExecutionRead } from '../profile-exec
 import type { KeptCuts } from '../turns-the-app-cut-file'
 
 /** The seams the host is built on — all injected, so the whole host runs against `FakeRuntime`. */
+/** Where the person's pause is kept, so it is still on after a restart. */
+export interface PauseKept {
+  read(): boolean
+  write(paused: boolean): void
+}
+
 export interface RuntimeHostDeps {
   readPromptSkills?(): PromptSkillsReading | undefined
   closeSharedSkills?: () => void
@@ -266,6 +272,8 @@ export interface RuntimeHostDeps {
    * throw. Call it after the write it reports, or the window re-reads the old state.
    */
   announce?: (change: RuntimeChangeMessage) => void
+  /** Where the person's pause is kept across restarts. Absent: kept nowhere, off at every start. */
+  pause?: PauseKept
   /** Tells the composition root how much waits on a person (count, unread). */
   waitingCountMoved?: (count: number, unread: number) => void
   /**

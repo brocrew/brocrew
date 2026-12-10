@@ -157,6 +157,7 @@ import {
   type CancelQueuedMessageInput,
   type QueueOutcome,
   type SessionLivenessMessage,
+  type PauseAct,
   type SessionInput,
   type StopBackgroundWorkInput,
   type EndPlanModeInput,
@@ -226,6 +227,7 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'answerAction', ...input }),
 
   interrupt: (input: SessionInput): Promise<void> => command({ kind: 'interrupt', ...input }),
+  pause: (act: PauseAct): Promise<boolean> => command({ kind: 'pause', act }),
 
   stopBackgroundWork: (input: StopBackgroundWorkInput): Promise<boolean> =>
     command({ kind: 'stopBackgroundWork', ...input }),

@@ -39,6 +39,8 @@ type HeldQueueDeps = Pick<RuntimeHostDeps, 'store'>
 
 /** What HeldQueue reaches in RuntimeHost, each read only when called. */
 interface HeldQueueHost {
+  /** Whether the person paused every conversation: no new turn starts. */
+  paused(): boolean
   anEarlierPressIsUnsettled(conversation: string, pressed: PressStamp): boolean
   aContinuationLetGo(conversation: string, noticeId: string, why: NotContinuedBecause): void
   aServiceBrief(session: HostedSession, queued: QueuedMessage): boolean
@@ -318,6 +320,7 @@ export class HeldQueue {
     this.host.compactBeforeTheNextInput(session)
     return (
       mode === 'as-it-finds-it' &&
+      !this.host.paused() &&
       session.handle.status() === 'idle' &&
       !session.holdingQueue &&
       session.explicitCompaction === undefined &&
