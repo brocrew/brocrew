@@ -45,7 +45,7 @@ date). The rest is written by hand, from each component's own files.
   versions".
 - **Copyright** 2025 OpenAI. Source: <https://github.com/openai/codex>
 - **License:** Apache License 2.0 — the text is under "License texts".
-- **Its NOTICE file**, from the Codex repository at the tag of that version (`rust-v0.167.1`); the
+- **Its NOTICE file**, from the Codex repository at the tag of that version (`rust-v0.175.0`); the
   npm package does not carry it:
 
 ```text
@@ -117,7 +117,7 @@ components, ships at `Resources/plugin-node/LICENSE` and accompanies its durable
 ### Bundled versions
 
 - Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`) 0.3.322
-- Codex CLI 0.167.1
+- Codex CLI 0.175.0
 - Electron 43.2.0
 - Standalone Node.js 24.22.0 (Mac arm64 and Windows x64 plugin host)
 
