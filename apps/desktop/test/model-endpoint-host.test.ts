@@ -1,0 +1,120 @@
+import { expect, it, vi } from 'vitest'
+import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import type { ProviderConnection } from '@brobot2/shared'
+import { createConnections } from '../src/main/connections'
+import { registeredKinds } from '../src/main/connections/kinds'
+import {
+  listProviderConnections,
+  resolveProviderConnection,
+} from '../src/main/connections/records'
+import { ApiKeys } from '../src/main/connections/secrets'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { aDoor, withADoor } from './helpers/a-door'
+import { closeAfterEach } from './helpers/a-fern-codex-world'
+import { aServiceWorld } from './helpers/a-service-world'
+import { RuntimeHost } from './helpers/test-host'
+import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+
+const provider = 'opencode'
+const localKind = 'opencode-local'
+let world: ReturnType<typeof aServiceWorld> | undefined
+let host: RuntimeHost | undefined
+closeAfterEach(() => ({ world, host }))
+
+async function setup() {
+  const opened = aServiceWorld()
+  world = opened
+  const { db, folder, store, window } = opened
+  opened.anAgent('fern', 'normal', provider)
+  const apiKeys = await ApiKeys.open(folder)
+  const kinds = registeredKinds({ claude: {}, codex: { paths: {} as never } })
+  const connections = createConnections({ db, apiKeys, kinds })
+  const recorded = () => listProviderConnections(db, provider)
+  const native = new FakeProviderSessions()
+  const prepared: ProviderConnection[] = []
+  let serial = 0
+  const running = new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => folder),
+      store,
+      resolveCwd: () => folder,
+      providerHomePath: () => folder,
+      readProviderConfig: fixtureProviderConfig,
+      listProfiles: () => ['brobot', 'fern'],
+      newSessionId: () => `fictional-endpoint-${++serial}`,
+      door: aDoor(() => folder, [], {
+        chosen: (asked, connectionId) =>
+          resolveProviderConnection(db, { provider: asked, connectionId, keySaved: false }),
+        recorded,
+        connections: {
+          ...connections,
+          list: (asked) =>
+            asked === undefined || asked === provider ? connections.list(provider) : [],
+        },
+        keys: connections.keys,
+        launch: async (id) => {
+          prepared.push(
+            resolveProviderConnection(db, { provider, connectionId: id, keySaved: false }),
+          )
+          return {
+            folder,
+            runtime: new FakeRuntime(provider, { sessions: native }),
+            revision: connections.revision(provider, id),
+          }
+        },
+      }),
+    }),
+  )
+  host = running
+  return {
+    host: running,
+    prepared,
+    window,
+    run: (command: Record<string, unknown>) => executeRuntimeCommand(running, window, command),
+  }
+}
+
+it('reopens only the conversation whose model URL changed', async () => {
+  const { host: running, prepared, run, window } = await setup()
+  const firstUrl = 'http://127.0.0.1:11434/v1'
+  const nextUrl = 'http://127.0.0.1:12434/v1'
+  const otherUrl = 'http://127.0.0.1:13434/v1'
+
+  async function started(name: string, baseUrl: string) {
+    const { connection } = (await run({
+      kind: 'addProviderConnection',
+      provider,
+      kindId: localKind,
+      name,
+      fields: { baseUrl },
+    })) as { connection: ProviderConnection }
+    const { sessionId } = await running.createSession(
+      { provider, profileId: 'fern', connectionId: connection.id, model: 'fictional-small' },
+      window,
+    )
+    return { connection, sessionId }
+  }
+
+  const first = await started('Fictional first endpoint', firstUrl)
+  const other = await started('Fictional other endpoint', otherUrl)
+  const otherLaunches = () => prepared.filter(({ id }) => id === other.connection.id)
+  const initialOtherLaunchCount = otherLaunches().length
+  await run({
+    kind: 'updateProviderConnection',
+    provider,
+    connectionId: first.connection.id,
+    name: first.connection.name,
+    description: null,
+    fields: { baseUrl: nextUrl },
+  })
+  await running.send(other.sessionId, 'Continue on the other endpoint.', window)
+  await running.send(first.sessionId, 'Continue on the updated endpoint.', window)
+  await vi.waitFor(() => {
+    const reopened = window.messages.filter(({ event }) => event.type === 'reopened')
+    expect(reopened.map(({ sessionId }) => sessionId)).toEqual([first.sessionId])
+  })
+  expect(prepared.filter(({ id }) => id === first.connection.id).map((row) => row.baseUrl)).toContain(
+    nextUrl,
+  )
+  expect(otherLaunches()).toHaveLength(initialOtherLaunchCount)
+})

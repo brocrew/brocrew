@@ -6,7 +6,7 @@ import { CLAUDE_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/claude'
 import { CODEX_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/codex'
 
 import {
-  providerDescriptor,
+  hasProgramSignIn,
   providerRecord,
   PROVIDER_DESCRIPTORS,
   type Provider,
@@ -231,7 +231,7 @@ export function doorOverModules(
     recorded,
     kindOf: kindIdOf,
     runsOnTheProgramLogin: (provider, connectionId) =>
-      providerDescriptor(provider).connections.authMethods.includes('sign-in') &&
+      hasProgramSignIn(provider) &&
       runsOnAKey(connectionId) !== true &&
       !onAServer(recorded().find((one) => one.id === connectionId)),
     programLogin: programLoginOver(providerAuthFromModules(access)),

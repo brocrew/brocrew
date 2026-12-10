@@ -2,7 +2,7 @@ import type { ConnectionView } from '../../../shared/connection-views'
 import {
   type Provider,
   type ProviderConnection,
-  providerDescriptor,
+  hasProgramSignIn,
   providerRecord,
   SUPPORTED_PROVIDERS,
 } from '@brobot2/shared'
@@ -241,10 +241,7 @@ export class ProviderCredentials {
 
   async updateConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection> {
     const { provider, connectionId, name, description, fields } = input
-    const previousUrl =
-      fields?.baseUrl === undefined
-        ? undefined
-        : this.deps.door.recorded().find((one) => one.id === connectionId)?.baseUrl
+    const revision = this.deps.door.keys.revision(provider, connectionId)
     await this.deps.door.connections.update(connectionId, {
       provider,
       name,
@@ -252,10 +249,10 @@ export class ProviderCredentials {
       ...(fields === undefined ? {} : { fields }),
     })
     const record = this.deps.door.recorded().find((one) => one.id === connectionId)!
-    if (fields?.baseUrl !== undefined && record.baseUrl !== previousUrl)
+    if (this.deps.door.keys.revision(provider, connectionId) !== revision) {
       this.host.modelCatalogues().forgetProviderModels(provider, connectionId)
-    if (record.authMethod === 'api-key' && fields?.key?.trim())
       this.theKeyChanged(provider, connectionId)
+    }
     this.host.providersMoved({ what: 'connections', provider })
     return record
   }
@@ -263,7 +260,7 @@ export class ProviderCredentials {
   linkOlderConversations(): void {
     for (const provider of SUPPORTED_PROVIDERS) {
       // A provider with no built-in sign-in had no conversations before connections were recorded.
-      if (!providerDescriptor(provider).connections.authMethods.includes('sign-in')) continue
+      if (!hasProgramSignIn(provider)) continue
       const { connectionId, keySince } = this.deps.door.unrecorded(provider)
       this.deps.store.linkUnrecordedConversations(provider, connectionId, keySince)
     }

@@ -8,6 +8,8 @@ import { checkOpencodeEndpoint, opencodeApiKey, opencodeLocal } from './model-en
 
 type PrepareFolder = (profileId: string) => Promise<string>
 
+const READY: AuthState = { state: 'usable', login: 'none', expiresAt: null }
+
 export function opencodeHomeStrategy(prepareFolder: PrepareFolder): ProviderHomeStrategy {
   return { prepare: prepareFolder }
 }
@@ -16,12 +18,10 @@ export function opencodeAuth(paths: ProviderHomePaths): HomeAuthOperations {
   return {
     signInHeld: () => false,
     credentialHome: (profileId) => paths.homeOf(profileId),
-    check: async () => ({ state: 'unknown', reason: 'Check the model connection.' }),
+    check: async () => READY,
     async probe(_profileId, signal, connection): Promise<AuthState> {
       const checked = await checkOpencodeEndpoint(connection, null, signal)
-      return checked.ok
-        ? { state: 'usable', login: 'none', expiresAt: null, notTheProgramLogin: true }
-        : { state: 'unknown', reason: checked.reason }
+      return checked.ok ? READY : { state: 'unknown', reason: checked.reason }
     },
     reprovision: () => 'unchanged',
     signIn: async () => {

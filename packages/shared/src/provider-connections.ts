@@ -1,4 +1,4 @@
-import type { Provider } from './providers'
+import { providerDescriptor, type Provider } from './providers'
 import type { ConnectionAuthMethod, ConnectionCredentialSource } from './provider-capabilities'
 export type {
   ConnectionAuthMethod,
@@ -31,6 +31,10 @@ export interface ServerTarget {
 /** Whether a recorded connection runs on a server. */
 export const onAServer = (record: Pick<ProviderConnection, 'sshHost'> | undefined): boolean =>
   record?.sshHost != null
+
+export function hasProgramSignIn(provider: Provider): boolean {
+  return providerDescriptor(provider).connections.authMethods.includes('sign-in')
+}
 
 /** A connection that is not there to be used: none recorded under that id, or one of another provider. */
 export class ProviderConnectionUnavailable extends Error {

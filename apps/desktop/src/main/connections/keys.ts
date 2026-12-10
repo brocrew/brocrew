@@ -159,8 +159,7 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
     connectionFor: (provider, connectionId) =>
       connectionId ?? compatibilityConnectionId(provider, 'api-key'),
     saved: (provider, connectionId) => apiKeys.status(provider, connectionId),
-    revision: (provider, connectionId) =>
-      inputs.revision(provider, connectionId ?? compatibilityConnectionId(provider, 'api-key')),
+    revision: (provider, connectionId) => apiKeys.revision(provider, connectionId),
     refusals,
     status: async (provider, connectionId) => keyStands(keyed(provider, connectionId)),
     async set(provider, key, connectionId) {
