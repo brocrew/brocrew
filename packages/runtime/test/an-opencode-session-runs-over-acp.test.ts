@@ -512,7 +512,9 @@ describe('an OpenCode turn', () => {
     )
     await handle.send('/init now')
     expect(await arrived('turn')).toMatchObject({ state: 'failed' })
-    expect(await arrived('error')).toMatchObject({ message: 'OpenCode’s /init can’t run here yet.' })
+    expect(await arrived('error')).toMatchObject({
+      message: 'OpenCode’s /init can’t run here yet.',
+    })
     expect(acp.requests.map((request) => request.method)).not.toContain('session/prompt')
   })
 
