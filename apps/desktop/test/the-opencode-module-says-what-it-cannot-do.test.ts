@@ -103,7 +103,7 @@ describe('the installed OpenCode', () => {
       runs: (path) => installed.includes(path),
     })
 
-  it('is looked for in its installer’s folder first, then Homebrew’s and PATH', () => {
+  it('is looked for in its installer’s folder, Homebrew’s and /usr/local/bin before PATH', () => {
     const installer = '/Users/fern/.opencode/bin/opencode'
     const brew = '/opt/homebrew/bin/opencode'
     expect(find([brew, installer])).toEqual({
@@ -112,6 +112,7 @@ describe('the installed OpenCode', () => {
       update: { command: `${installer} upgrade` },
     })
     expect(find([brew]).from).toBe('homebrew')
+    expect(find(['/usr/local/bin/opencode']).path).toBe('/usr/local/bin/opencode')
     expect(find(['/fictional/bin/opencode'])).toMatchObject({ from: 'path', update: null })
     expect(() => find([])).toThrow(OpencodeUnavailableError)
   })
