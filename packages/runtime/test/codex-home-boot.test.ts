@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -344,27 +344,24 @@ describe('180 · one app-server boots on a home at a time', () => {
     stuck()
   })
 
-  /** `/var/…` and `/private/var/…` are one home. 178 lost an assertion to exactly this. */
   it('two spellings of one home are one queue', async (ctx) => {
-    // ⚠️ **darwin only** (T-001): `/private/tmp` exists only on a Mac.
-    // CI runs on Linux and skips it; the Mac's own gate runs it.
     ctx.skip(process.platform !== 'darwin')
-    const real = mkdtempSync(join('/private', tmpdir().replace(/^\/private/, ''), 'brobot2-spell-'))
-    try {
-      const holder = await beginCodexHomeBoot(real)
-      let second = false
-      void beginCodexHomeBoot(real.replace(/^\/private/, ''), { waitMs: 5_000 }).then((release) => {
-        second = true
-        release()
-      })
-      await settle(30)
-      expect(second).toBe(false)
-      holder()
-      await settle(20)
-      expect(second).toBe(true)
-    } finally {
-      rmSync(real, { recursive: true, force: true })
-    }
+    const real = join(root, 'codex')
+    const alias = join(root, 'alias')
+    mkdirSync(real)
+    symlinkSync(real, alias)
+
+    const holder = await beginCodexHomeBoot(real)
+    let second = false
+    void beginCodexHomeBoot(alias, { waitMs: 5_000 }).then((release) => {
+      second = true
+      release()
+    })
+    await settle(30)
+    expect(second).toBe(false)
+    holder()
+    await settle(20)
+    expect(second).toBe(true)
   })
 
   /**
