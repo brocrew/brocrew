@@ -43,7 +43,6 @@ export const CLAUDE_DESCRIPTOR_DATA = {
   approval: {
     autoNote: '⚠ approvals: Auto — nothing is asked',
     grantReach: 'reads',
-    protections: { ask: ['the-card-before-an-act'], auto: [] },
   },
   limitClearsOnSignInChange: true,
   limitLines: { phrases: [], windowPatterns: [] },

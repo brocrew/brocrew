@@ -9,8 +9,8 @@ import {
   type CodexTransport,
   type TransportFactory,
   codexAuthHealth,
-  provisionCodexAuth,
 } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import { provisionProviderHome, type RuntimeEvent, type SessionHandle } from '../src/index'
 import { bundledCodexTransportFactory } from './bundled-codex'
 
@@ -139,7 +139,7 @@ it('what codex sends when it changes files — probe', async () => {
   const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
   const providerHome = join(managedRoot, `codex-probe-${process.pid}-${Date.now()}`)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
 
   const onWire = new Map<string, number>()
   const runtime = new CodexRuntime(teeing(bundledCodexTransportFactory(), onWire), codexAuthHealth)

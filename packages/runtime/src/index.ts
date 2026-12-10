@@ -138,8 +138,6 @@ export {
 
 export { IMAGE_MEDIA_TYPES, imageMediaType } from './image-media-type'
 
-export { PROTECTIONS, WHAT_STANDS_PAST_ITS_FOLDER, type Protection } from './approval-mode'
-
 export {
   ResumeError,
   StartRefused,

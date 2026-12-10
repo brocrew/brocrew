@@ -12,8 +12,8 @@
  * the ledger. Only the runner can report the kill outcome, not the killed stage.
  *
  * Use the run directory under `/private/tmp/brobot2-lifecycle/<run>` without a window,
- * CDP or debugging port. The app provisions this run's provider homes; Codex still requires
- * its copy-once `provisionCodexAuth` path to obtain a credential.
+ * CDP or debugging port. The app provisions this run's provider homes; Codex still needs a copy of
+ * this computer's sign-in (`copyMachineCodexSignIn`).
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

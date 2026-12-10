@@ -61,8 +61,6 @@ export {
   NoCodexSignInOnThisComputerError,
   CodexRefusedItsSignInError,
   codexCopyIdentityIn,
-  provisionCodexAuth,
-  reprovisionCodexAuth,
   codexAuthHealth,
   personalCodexAuthPath,
   codexAccountIn,

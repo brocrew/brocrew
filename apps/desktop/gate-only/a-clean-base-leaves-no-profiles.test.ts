@@ -6,13 +6,11 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { provisionCodexAuth } from '@brobot2/runtime/codex'
 import {
   DEFAULT_PROFILE_ID,
   HOME_FOLDER,
@@ -24,7 +22,6 @@ import {
   mustNameScratch,
   removeFixtures,
 } from '../../../scripts/test/fixtures/a-planted-user-data.mjs'
-import { providerModulesIn } from '../test/helpers/provider-modules-in'
 
 /**
  * 🔴 **What `pnpm clean-base` does to the launcher's profile menu — asked of the product** (352).
@@ -94,13 +91,6 @@ const THE_MENU_FOR_HIS_TREE = [
   // dropped, because the day somebody adds the seeded slug to his five it must not appear twice.
   ...([...HIS_PROFILES] as string[]).filter((id) => id !== DEFAULT_PROFILE_ID).sort(),
 ]
-
-/**
- * ⛔ **Synthetic, and it never comes from `~/.codex`.** `provisionCodexAuth` takes an explicit
- * `sourceAuthPath`, so the copy path can be exercised end to end without the machine credential
- * being read, copied or named anywhere in this repository.
- */
-const MACHINE_CREDENTIAL = '{"tokens":{"refresh_token":"not-a-real-machine-token"}}\n'
 
 /**
  * ⛔ **722 · `717` F-6 · R46 · the only two starts of the script in this file**, and each asks
@@ -264,63 +254,5 @@ describe('a clean base that leaves no profiles standing (352)', () => {
       existsSync(join(userData, 'brobot2.sqlite')),
       'a refusal removes nothing at all, not even the ledger',
     ).toBe(true)
-  })
-
-  /**
-   * ⚑ **`352` §2.2 asks for the re-provision to be asserted, not assumed** — and this is the
-   * session-launch path itself: home preparation is what every Codex conversation goes through,
-   * and its credential seam is pointed at a synthetic file so nothing here reads `~/.codex`.
-   */
-  it('⚑ the first Codex conversation after a clean base copies the machine credential back', async () => {
-    const userData = plantHisMachine()
-    cleanBase(userData)
-    expect(existsSync(providerHomesRoot(userData))).toBe(false)
-
-    const source = join(dirname(userData), 'machine-codex-auth.json')
-    writeFileSync(source, MACHINE_CREDENTIAL)
-    const home = await providerModulesIn(userData, {
-      codex: { provisionCodexAuth: (at) => provisionCodexAuth(at, { sourceAuthPath: source }) },
-    }).access.codex.home.prepare(DEFAULT_PROFILE_ID)
-
-    expect(readFileSync(join(home, 'auth.json'), 'utf8')).toBe(MACHINE_CREDENTIAL)
-    expect(statSync(join(home, 'auth.json')).mode & 0o777, 'pinned 0600 regardless of umask').toBe(
-      0o600,
-    )
-    expect(listProfileIds(userData), 'and it is back to one profile, not none').toEqual([
-      DEFAULT_PROFILE_ID,
-    ])
-  })
-
-  /**
-   * 🔴 **The reason the default had to flip, stated as the mechanism rather than the symptom.**
-   *
-   * `provisionCodexAuth` copies once and never overwrites (`codex/auth.ts`), so it
-   * preserves a copy that refreshed independently. Starting another conversation cannot
-   * repair a stale copy, despite the retry advice in the rejection notice
-   * (`renderer/src/lib/transcript.ts:1354`).
-   *
-   * ⚠️ Keeping the copy through a clean base therefore removes the last thing that could have
-   * replaced it. That is not the conservative direction; it is the permanent one.
-   */
-  it('🔴 …while a copy kept by the flag is NOT re-copied, so a stale one survives every reset', async () => {
-    const userData = plantHisMachine()
-    cleanBase(userData, '--keep-profile-auth')
-
-    const source = join(dirname(userData), 'machine-codex-auth.json')
-    writeFileSync(source, MACHINE_CREDENTIAL)
-    // 🔴 **592 · the subject has to be a profile the FIXTURE planted a copy for** (`HO-078` §2).
-    // ⛔ This named {@link DEFAULT_PROFILE_ID}, which was one of his five until the slug moved —
-    // so after the rename it prepared a home for an identity with no kept copy at all and
-    // measured the COPY path, which is the opposite of this test's subject. ⚑ Read off
-    // {@link HIS_PROFILES}, the one list that decides what the flag had to keep.
-    const kept = HIS_PROFILES[0]
-    const home = await providerModulesIn(userData, {
-      codex: { provisionCodexAuth: (at) => provisionCodexAuth(at, { sourceAuthPath: source }) },
-    }).access.codex.home.prepare(kept)
-
-    expect(
-      readFileSync(join(home, 'auth.json'), 'utf8'),
-      'the kept copy is still there, and a new conversation did not replace it',
-    ).toBe(`not-a-real-credential-${kept}\n`)
   })
 })

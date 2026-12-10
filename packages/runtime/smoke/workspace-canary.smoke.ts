@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { CodexRuntime, codexAuthHealth, provisionCodexAuth } from '../src/codex'
+import { CodexRuntime, codexAuthHealth } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import { provisionProviderHome, type RuntimeEvent } from '../src/index'
 import { bundledCodexTransportFactory } from './bundled-codex'
 
@@ -25,7 +26,7 @@ it('codex reads a project AGENTS.md from its cwd', async () => {
   const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
   const providerHome = join(managedRoot, `codex-canary-${process.pid}-${Date.now()}`)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
 
   const handle = await new CodexRuntime(bundledCodexTransportFactory(), codexAuthHealth).start({
     cwd: workspace,

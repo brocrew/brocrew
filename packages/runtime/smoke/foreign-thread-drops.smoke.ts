@@ -9,13 +9,12 @@ import {
 } from '../../../scripts/lib/personal-home-guard.mjs'
 import {
   CodexRuntime,
-  CodexSessionHandle,
   type CodexIncoming,
   type CodexTransport,
   type TransportFactory,
   codexAuthHealth,
-  provisionCodexAuth,
 } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import { provisionProviderHome, type RuntimeEvent, type SessionHandle } from '../src/index'
 import { bundledCodexTransportFactory } from './bundled-codex'
 
@@ -31,12 +30,8 @@ import { bundledCodexTransportFactory } from './bundled-codex'
  * downstream. 184 hit exactly this (`probe:file-change` decided "did it arrive?" from the normalized
  * stream, and a gated frame never reaches the normalizer) and fixed it by counting at the transport.
  *
- * This run does both halves of that, deliberately:
- *
- *  * **the app's own counter** — `CodexSessionHandle.frameScope`, read at the first statement of
- *    `onNotification`, reporting `dropped` against the `seen` denominator; and
- *  * **an independent tee of the same wire**, which the gate cannot touch, so the counter is checked
- *    against something outside itself rather than believed.
+ * This run tees the wire at the transport, which the gate cannot touch, and prints every foreign
+ * frame by method.
  *
  * ## ⛔ The question 200 could not answer from the types, and named as the gap
  *
@@ -53,7 +48,7 @@ import { bundledCodexTransportFactory } from './bundled-codex'
  * sub-agent card in the app. ⚠️ **This header used to add "the only completion signal Codex sends"
  * and "the only evidence a grandchild exists"; 226 measured both false** — the child's own
  * `turn/completed` says HOW it ended, and its birth announces the grandchild. Both are dropped here
- * as content and read as reports, which is what `adopted` below counts. ⚠️ **No test in this repo drove that method through a handle before 200**, so the whole
+ * as content and read as reports. ⚠️ **No test in this repo drove that method through a handle before 200**, so the whole
  * suite would have stayed green. This run asks a real Codex for two real sub-agents and fails if
  * their cards do not appear.
  *
@@ -130,7 +125,7 @@ it('200 · what the thread gate refuses on a real connection, and what the child
   const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
   const providerHome = join(managedRoot, `codex-foreign-thread-${process.pid}-${Date.now()}`)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
 
   const frames: Frame[] = []
   const runtime = new CodexRuntime(teeing(bundledCodexTransportFactory(), frames), codexAuthHealth)
@@ -185,21 +180,11 @@ it('200 · what the thread gate refuses on a real connection, and what the child
     const droppable = foreign.filter(
       (f) => f.kind === 'notification' && !SUBJECT_METHODS.has(f.method),
     )
-    const scope = (handle as CodexSessionHandle).frameScope
     const cards = events.filter((e) => e.type === 'sub_agent')
 
     console.log(
       [
-        '\n── 200 §3 · the app’s own counter ──',
-        `  our thread            : ${own}`,
-        `  frames seen (gate)    : ${scope.seen}`,
-        `  frames dropped (gate) : ${scope.dropped}`,
-        // ⚑ **226's third number.** A dropped frame can still be a REPORT about one of our own
-        // children — its birth, its token usage, its `turn/completed` — and this says how many were
-        // read that way. It is a subset of `dropped`, never a deduction from it, which is what
-        // keeps the equality below meaning what it meant.
-        `  …of which adopted     : ${scope.adopted} (reports about our own children)`,
-        `  dropped, by method    : ${tally(Object.entries(scope.byMethod))}`,
+        `\n  our thread            : ${own}`,
         '\n── …and the independent tee of the same wire ──',
         `  notifications teed    : ${notifications.length}`,
         `  naming another thread : ${foreign.length}`,
@@ -246,33 +231,6 @@ it('200 · what the thread gate refuses on a real connection, and what the child
     // ⛔ **The exemption, proved live.** Without it every one of these cards is gone — and the whole
     // unit suite stays green, because nothing else drives `thread/status/changed` through a handle.
     expect(cards.length, 'sub-agent cards survived the gate').toBeGreaterThan(0)
-
-    // ⛔ **The counter is honest.** The app's own drop count is checked against a tee the gate cannot
-    // reach, which is the only version of this claim that is not the gate certifying itself.
-    //
-    // ⚠️ **226 added a reader downstream of this counter and deliberately did NOT subtract from
-    // it.** A frame naming a child's thread is still refused as content — that is what `dropped`
-    // counts — and is additionally read for what it says about that child's card. Had `adopted`
-    // been a deduction, this equality would have started failing against the wire and the only
-    // check keeping the counter honest would have had to be relaxed to accommodate the change.
-    expect(scope.dropped, 'the counter agrees with the wire').toBe(droppable.length)
-    expect(
-      scope.adopted,
-      'a report is a subset of the refusals, never a deduction',
-    ).toBeLessThanOrEqual(scope.dropped)
-    // ⛔ **And it MOVED.** The inequality above holds by construction — `adopted` is incremented one
-    // statement after `dropped`, so it passes with the whole 226 reader dead. This run has real
-    // children (asserted above), every one of which sends its own token readings and its own
-    // `turn/completed` naming its own thread; if none of them were read, that is the feature gone
-    // and this is the only live instrument that would notice. Same argument, verbatim, as the
-    // `cards.length > 0` assertion above it.
-    expect(
-      scope.adopted,
-      "the children's own reports were read, not merely refused",
-    ).toBeGreaterThan(0)
-    expect(scope.seen, 'the denominator counts every notification the transport delivered').toBe(
-      notifications.length,
-    )
   } finally {
     await handle.close()
     await consumer

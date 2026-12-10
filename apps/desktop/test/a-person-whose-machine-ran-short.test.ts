@@ -1,8 +1,8 @@
-import { format } from 'node:util'
 import { expectRecordedCannotRun, expectTaskKept } from './lib/recorded-send'
 import { newConversationGive } from './lib/give-fixture'
 import { RecordingSink, neutralHostDeps, numberedLaunches } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { format } from 'node:util'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +24,6 @@ const armed = vi.hoisted(() => ({
   /** ⚑ `security` calls nobody armed — must stay 0; `afterEach` says so. */
   unarmed: 0,
   /** ⚑ A read of THIS path fails; every other read is the real one. Always a temp path. */
-  readFails: null as null | { readonly path: string; readonly error: () => Error },
 }))
 vi.mock('node:child_process', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:child_process')>()
@@ -71,23 +70,9 @@ vi.mock('node:child_process', async (importOriginal) => {
     },
   }
 })
-vi.mock('node:fs', async (importOriginal) => {
-  const real = await importOriginal<typeof import('node:fs')>()
-  return {
-    ...real,
-    readFileSync: (path: unknown, ...rest: unknown[]): unknown => {
-      const fails = armed.readFails
-      if (fails !== null && path === fails.path) throw fails.error()
-      return (real.readFileSync as (...given: unknown[]) => unknown)(path, ...rest)
-    },
-  }
-})
-
 import { AuthUnavailableError, ResumeError } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import {
-  provisionCodexAuth,
-  reprovisionCodexAuth,
   CodexRuntime,
   createSpawnTransportFactory,
   probeCodexAuthInHome,
@@ -194,15 +179,12 @@ describe('710 · R52 — a person whose machine ran short', () => {
   let theRealHome = false
   /** ⚑ A model probe that fails the way this returns — the launcher's model field's door. */
   let probeFails: (() => Error) | undefined
-  let codexSource: string
   const tick = (): number => clock++
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-710-r52-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-710-r52-root-'))
     // ⛔ A temp file standing where a credential would — never `~/.codex/auth.json`.
-    codexSource = join(root, 'not-a-credential-auth.json')
-    writeFileSync(codexSource, '{"a":"test value, not a credential"}')
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 7_100_000
@@ -217,7 +199,6 @@ describe('710 · R52 — a person whose machine ran short', () => {
     armed.keychain = null
     armed.keychainAsked = 0
     armed.unarmed = 0
-    armed.readFails = null
     host = new RuntimeHost({
       store,
       ...neutralHostDeps(() => userData),
@@ -231,12 +212,9 @@ describe('710 · R52 — a person whose machine ran short', () => {
         if (homeFails !== undefined) throw homeFails()
         if (theRealHome) {
           // ⛔ the one seam that keeps a credential out: the copy reads a TEMP file
-          return await providerModulesIn(userData, {
-            codex: {
-              provisionCodexAuth: (home) =>
-                provisionCodexAuth(home, { sourceAuthPath: codexSource }),
-            },
-          }).access[provider].home.prepare(profileId ?? 'default')
+          return await providerModulesIn(userData, {}).access[provider].home.prepare(
+            profileId ?? 'default',
+          )
         }
         const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
         mkdirSync(home, { recursive: true })
@@ -253,7 +231,6 @@ describe('710 · R52 — a person whose machine ran short', () => {
     expect(armed.unarmed, 'a `security` call nobody armed').toBe(0)
     armed.spawn = null
     armed.keychain = null
-    armed.readFails = null
     vi.restoreAllMocks()
     await host.closeAll()
     db.close()
@@ -414,32 +391,6 @@ describe('710 · R52 — a person whose machine ran short', () => {
       const said = await aPersonStarts('claude')
       expect(said).toContain('Claude sign-in needs attention')
       expect(armed.keychainAsked).toBeGreaterThan(0)
-    })
-
-    it('🔴 the Codex sign-in copy with no descriptor left is the shortage, not a missing credential', async () => {
-      vi.spyOn(console, 'warn').mockImplementation(() => {})
-      theRealHome = true
-      armed.readFails = {
-        path: codexSource,
-        error: () =>
-          Object.assign(new Error(`EMFILE: too many open files, open '${codexSource}'`), {
-            code: 'EMFILE',
-            syscall: 'open',
-            path: codexSource,
-          }),
-      }
-      const said = await aPersonStarts('codex')
-      // ⛔ Measured on `main`: *"personal Codex auth.json not found at <that path>"*
-      expect(said).toBe(FOR_EMFILE)
-      noRawText(said)
-    })
-
-    it('⚑ control: a Codex sign-in that is genuinely not there still says so', async () => {
-      await expect(
-        provisionCodexAuth(mkdtempSync(join(root, 'home-')), {
-          sourceAuthPath: join(root, 'no-such-auth.json'),
-        }),
-      ).rejects.toBeInstanceOf(AuthUnavailableError)
     })
   })
 
@@ -722,10 +673,8 @@ describe('716 · `710` F-4 — a re-copy the machine ran short for', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     recopyFails = null
-    armed.readFails = null
   })
   afterEach(() => {
-    armed.readFails = null
     vi.restoreAllMocks()
     db.close()
     rmSync(userData, { recursive: true, force: true })
@@ -763,30 +712,6 @@ describe('716 · `710` F-4 — a re-copy the machine ran short for', () => {
         replaceARefusedCopy: async () => 'not-tried',
       },
     })
-
-  it('🔴 the source read RETHROWS a shortage — not *"auth.json not found … sign in"*', async () => {
-    const source = join(userData, 'not-a-credential-auth.json')
-    writeFileSync(source, '{"a":"test value, not a credential"}')
-    const home = join(userData, 'profile-home')
-    mkdirSync(home, { recursive: true })
-    armed.readFails = {
-      path: source,
-      error: () => Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' }),
-    }
-    const thrown = await reprovisionCodexAuth(home, { sourceAuthPath: source }).catch(
-      (error: unknown) => error,
-    )
-    expect(thrown).not.toBeInstanceOf(AuthUnavailableError)
-    expect((thrown as { code?: unknown }).code).toBe('EMFILE')
-  })
-
-  it('⚑ control — a source that is not there is still *"not found"*, with the way to fix it', async () => {
-    const home = join(userData, 'profile-home')
-    mkdirSync(home, { recursive: true })
-    await expect(
-      reprovisionCodexAuth(home, { sourceAuthPath: join(userData, 'absent-auth.json') }),
-    ).rejects.toThrow(/auth\.json not found at .* — sign in with the codex CLI first/)
-  })
 
   it.each([
     [

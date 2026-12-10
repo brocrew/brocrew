@@ -7,7 +7,8 @@ import {
   pathsNaming,
   type Marker,
 } from '../../../scripts/lib/personal-home-guard.mjs'
-import { CodexRuntime, codexAuthHealth, provisionCodexAuth } from '../src/codex'
+import { CodexRuntime, codexAuthHealth } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import { provisionProviderHome, type SessionHandle, type SessionRef } from '../src/index'
 import { runEvidence, runScratch } from './run-paths'
 import { bundledCodexTransportFactory } from './bundled-codex'
@@ -91,7 +92,7 @@ it('codex handshake latency — live probe', async () => {
   const homeName = `codex-${process.pid}-${RUNS}`
   const providerHome = join(managedRoot, homeName)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
   expect(codexAuthHealth(providerHome).ok, 'the throwaway home has a usable credential').toBe(true)
 
   const runtime = new CodexRuntime(bundledCodexTransportFactory(), codexAuthHealth)

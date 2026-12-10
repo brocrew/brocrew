@@ -19,8 +19,8 @@ import {
   type CodexTransport,
   type TransportFactory,
   codexAuthHealth,
-  provisionCodexAuth,
 } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import { provisionProviderHome, type RuntimeEvent, type SessionHandle } from '../src/index'
 import { bundledCodexTransportFactory } from './bundled-codex'
 
@@ -186,7 +186,7 @@ it('codex: the routine frame is quiet, and the same frame throttled is not', asy
   const homeName = `codex-throttle-${process.pid}-${Date.now()}`
   const providerHome = join(managedRoot, homeName)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
 
   let injectedSnapshot: unknown = null
   const factory = injectingOnce(

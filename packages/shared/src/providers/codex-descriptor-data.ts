@@ -43,10 +43,6 @@ export const CODEX_DESCRIPTOR_DATA = {
   approval: {
     autoNote: '⚠ approvals: Auto — nothing is asked · sandbox OFF',
     grantReach: 'writes',
-    protections: {
-      ask: ['the-card-before-an-act', 'the-sandbox-around-an-act'],
-      auto: [],
-    },
   },
   limitClearsOnSignInChange: false,
   limitLines: {

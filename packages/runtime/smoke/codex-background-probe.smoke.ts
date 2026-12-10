@@ -9,8 +9,8 @@ import {
   type CodexLaunchContext,
   type CodexTransport,
   codexAuthHealth,
-  provisionCodexAuth,
 } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import { provisionProviderHome, type RuntimeEvent, type SessionHandle } from '../src/index'
 import { bundledCodexBinary, bundledCodexTransportFactory } from './bundled-codex'
 import { runEvidence, runScratch } from './run-paths'
@@ -287,7 +287,7 @@ it('codex background terminals — what the wire actually does (275 §2)', async
   const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
   const providerHome = join(managedRoot, `codex-bg-${process.pid}-${Date.now()}`)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
   const health = codexAuthHealth(providerHome)
   say(`binary: ${bundledCodexBinary()}`)
   say(`auth: ${health.ok ? 'ok' : `UNHEALTHY — ${health.reason ?? '?'}`}`)

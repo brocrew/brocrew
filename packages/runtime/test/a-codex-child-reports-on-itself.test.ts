@@ -50,9 +50,6 @@ describe('CodexSessionHandle — thread scope, by what the frame carries (200)',
       `+${line}`,
     ].join('\n')
 
-  const scope = (handle: unknown): { seen: number; dropped: number } =>
-    (handle as CodexSessionHandle).frameScope
-
   /**
    * A barrier, not a sleep. The transport is ordered and `onNotification` is synchronous, so once a
    * marker sent AFTER the frames under test has been observed, those frames have been processed and
@@ -107,7 +104,6 @@ describe('CodexSessionHandle — thread scope, by what the frame carries (200)',
     // this line found that out (200 M4, second occupant).
     expect(['ended', 'errored']).not.toContain(handle.status())
     expect(transport.closeCount).toBe(0)
-    expect(scope(handle).dropped).toBe(4)
 
     await handle.close()
     await consumer
@@ -147,7 +143,6 @@ describe('CodexSessionHandle — thread scope, by what the frame carries (200)',
     // `thread/settings/updated` reports the live model, and the reroute overwrites it afterwards —
     // both reached `mergeAgentInfo`, which is what this asserts.
     expect((handle as CodexSessionHandle).agentInfo?.model).toBe('rerouted-model')
-    expect(scope(handle).dropped).toBe(0)
 
     await handle.close()
     await consumer
@@ -196,7 +191,6 @@ describe('CodexSessionHandle — thread scope, by what the frame carries (200)',
       `${ALPHA}:ended`,
     ])
     // ⚑ Nothing was dropped: every one of those frames named a thread that is not ours.
-    expect(scope(handle).dropped).toBe(0)
 
     await handle.close()
     await consumer
@@ -275,54 +269,6 @@ describe('CodexSessionHandle — thread scope, by what the frame carries (200)',
       },
     })
     await vi.waitFor(has(events, (e) => e.type === 'error' && e.message.includes('96%')))
-    expect(scope(handle).dropped).toBe(0)
-
-    await handle.close()
-    await consumer
-  })
-
-  it('⚑ the counter reads what the gate refused AGAINST what the transport delivered (§3)', async () => {
-    // ⚠️ Without the denominator, a gate that started dropping frames and a provider that stopped
-    // sending them read identically — and they have opposite remedies. 184's precedent: gating must
-    // not seal the evidence that gating was needed.
-    const { transport, handle, events, consumer } = await startCodexInTurn()
-    // The handshake and `turn/start` are REQUESTS, not notifications, so the count starts at zero
-    // and every increment below is a frame this test put on the wire.
-    const before = scope(handle).seen
-    expect(before).toBe(0)
-    transport.notification('error', { threadId: OTHER, error: { message: 'theirs' } })
-    transport.notification('error', { threadId: OTHER, error: { message: 'theirs again' } })
-    transport.notification('turn/diff/updated', {
-      threadId: OTHER,
-      turnId: 'tn_1',
-      diff: diffOf('theirs.ts', 'x'),
-    })
-    await barrier(transport, events, 'counted')
-
-    const after = (handle as CodexSessionHandle).frameScope
-    expect(after.dropped).toBe(3)
-    // The marker was SEEN and not dropped: the denominator counts frames the gate let through too.
-    expect(after.seen).toBe(before + 4)
-    expect(after.byMethod).toEqual({ error: 2, 'turn/diff/updated': 1 })
-
-    await handle.close()
-    await consumer
-  })
-
-  it('🔒 the counter is BOUNDED — its key comes off the wire (052)', async () => {
-    // A diagnostic that a provider can grow without limit is a leak, and `notificationCategory`
-    // already assumes nothing about how many method names exist. Past the cap the tally stays exact
-    // and only the attribution is given up, which is the half that matters least.
-    const { transport, handle, events, consumer } = await startCodex()
-    for (let i = 0; i < 50; i++) {
-      transport.notification(`invented/method${i}`, { threadId: OTHER })
-    }
-    await barrier(transport, events, 'bounded')
-
-    const after = (handle as CodexSessionHandle).frameScope
-    expect(after.dropped, 'every drop is still counted').toBe(50)
-    expect(Object.keys(after.byMethod).length, 'but not every one is named').toBeLessThanOrEqual(33)
-    expect(after.byMethod['(other)']).toBe(50 - 32)
 
     await handle.close()
     await consumer
@@ -343,9 +289,6 @@ describe('CodexSessionHandle — a child reports on itself (226)', () => {
   const GAMMA = 'th_gamma'
   /** Somebody else's conversation. Never a child, and the reason this is not a hole. */
   const STRANGER = 'th_stranger'
-
-  const scope = (handle: unknown): { seen: number; dropped: number; adopted: number } =>
-    (handle as CodexSessionHandle).frameScope
 
   /**
    * A birth announcement, on whichever thread announced it.
@@ -455,10 +398,7 @@ describe('CodexSessionHandle — a child reports on itself (226)', () => {
     expect(
       subAgents(events).filter((e) => e.agentId === GAMMA && e.phase === 'started'),
     ).toHaveLength(1)
-    // The accounting: the birth frame was still refused as content, and counted as adopted once.
     // Both birth frames were refused as content; only the first was read as an announcement.
-    expect(scope(handle).dropped, "the child's frames are still not our content").toBe(2)
-    expect(scope(handle).adopted, 'the repeat announced nothing').toBe(1)
 
     await handle.close()
     await consumer
@@ -564,22 +504,10 @@ describe('CodexSessionHandle — a child reports on itself (226)', () => {
     expect(last?.phase).toBe('ended')
     expect(last?.outcome).toBe('completed')
     expect(last?.usage?.ms).toBe(7610)
-    // ⚑ **The counter, on the paths that are not a birth.** Four frames reported something — one
-    // token reading, two tool completions, one outcome — and five did not: the empty reading, the
-    // two tool STARTS, and the `mcpServer` frame nothing reads. Without this, `adopted` is only ever
-    // proven to move on the announcement path.
-    expect(scope(handle).adopted).toBe(4)
-    // ⚠️ **Eleven refused, four of them read.** The two `thread/status/changed` frames are not in
-    // either number: they are SUBJECT-method frames, so the gate never refuses them and they reach
-    // `status()` whole. The counter is about the other kind.
-    expect(scope(handle).dropped).toBe(11)
-
     // A repeat says nothing new: one outcome per child, however many times the provider sends it.
     transport.notification('turn/completed', completedOn(ALPHA, 'completed', 7610))
     await barrier(transport, events, 'repeat')
     expect(subAgents(events).filter((e) => e.agentId === ALPHA && e.outcome)).toHaveLength(1)
-    // …and a frame that reported nothing is refused, not adopted.
-    expect(scope(handle).adopted, 'a repeat is read and not counted').toBe(4)
 
     await handle.close()
     await consumer
@@ -693,7 +621,7 @@ describe('CodexSessionHandle — a child reports on itself (226)', () => {
   it('🔒 a thread that is NOT one of ours reports NOTHING — the door is membership, not method', async () => {
     // ⚠️ **This is the assertion that keeps 226 from being a hole in 200.** The four methods below
     // are exactly the ones a child is read for; sent by a conversation this session was never told
-    // about, every one must be refused as before, with nothing emitted and nothing adopted.
+    // about, every one must be refused as before, with nothing emitted.
     const { transport, handle, events, consumer } = await startCodexInTurn()
     const before = events.length
     // ⛔ **The door that actually opens, opened first.** `observe` fails OPEN — any thread that goes
@@ -721,8 +649,6 @@ describe('CodexSessionHandle — a child reports on itself (226)', () => {
     ])
     expect(theirs[0]?.usage).toBeUndefined()
     expect(theirs[0]?.outcome).toBeUndefined()
-    expect(scope(handle).adopted, 'nothing an unannounced thread said was read').toBe(0)
-    expect(scope(handle).dropped).toBe(4)
 
     await handle.close()
     await consumer
@@ -846,7 +772,6 @@ describe('CodexSessionHandle — a child reports on itself (226)', () => {
     expect(text).not.toContain('child speaking')
     expect(text).not.toContain('Darwin')
     // …and the child's frames really did travel the adopted path rather than being ignored wholesale.
-    expect(scope(handle).dropped, "the child's two frames were refused as content").toBe(2)
     // …and the agentMessage did not count as a tool call either.
     expect(subAgents(events).some((e) => e.usage?.toolCalls !== undefined)).toBe(false)
 

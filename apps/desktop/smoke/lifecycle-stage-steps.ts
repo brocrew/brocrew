@@ -50,9 +50,9 @@ export const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
  *
  * ⛔ **Its own root, passed in by the runner**, and nothing else: `userData`, `work`, and a
  * `provider-homes` tree under it. ⚠️ **The Codex credential is named rather than hidden**: a Codex
- * child cannot run without an `auth.json`, so `prepareProviderHome` calls the app's own
- * `provisionCodexAuth` — the same copy-once path `main/index.ts` performs on every launch and every
- * committed Codex probe uses. Nothing reads or writes anything under anybody's real profile home,
+ * child cannot run without an `auth.json`, so `prepareProviderHome` calls
+ * `copyMachineCodexSignIn`: a copy-once of this computer’s sign-in, as every committed Codex probe
+ * makes. Nothing reads or writes anything under anybody's real profile home,
  * and the runner removes this run's tree.
  */
 

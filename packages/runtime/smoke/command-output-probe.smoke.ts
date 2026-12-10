@@ -15,8 +15,8 @@ import {
   type CodexLaunchContext,
   type CodexTransport,
   codexAuthHealth,
-  provisionCodexAuth,
 } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import { claudeKeychainTokenProvider } from '../src/claude'
 import { provisionProviderHome, type RuntimeEvent, type SessionHandle } from '../src/index'
 import { buildChildEnv } from '../src/internal/child-env'
@@ -273,7 +273,7 @@ async function codexRig(name: string): Promise<{
   const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
   const providerHome = join(managedRoot, `cmd-output-${process.pid}-${Date.now()}`)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
   const health = codexAuthHealth(providerHome)
   say(`binary: ${bundledCodexBinary()}`)
   say(`auth: ${health.ok ? 'ok' : `UNHEALTHY — ${health.reason ?? '?'}`}`)

@@ -12,7 +12,8 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { describeScan, pathsNaming } from '../../../scripts/lib/personal-home-guard.mjs'
 import { writableUnasked } from '../../../scripts/lib/unasked-roots.mjs'
-import { CodexRuntime, codexAuthHealth, provisionCodexAuth } from '../src/codex'
+import { CodexRuntime, codexAuthHealth } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import {
   ResumeError,
   provisionProviderHome,
@@ -318,16 +319,15 @@ async function runCodexSmoke(): Promise<void> {
     throw new Error(`${outside} is inside ${unaskedRoot}, which ask writes without a card (R96)`)
   }
 
-  // 022: a GENUINELY ISOLATED, provisioned per-run home — never the personal
-  // ~/.codex. Auth is inherited by copying auth.json ONCE (0600). §3.10 asserts
-  // that nothing THIS RUN created is anywhere in the personal home (176).
+  // 022: a GENUINELY ISOLATED per-run home, never the personal ~/.codex; its sign-in is a copy.
+  // §3.10 asserts that nothing THIS RUN created is anywhere in the personal home (176).
   const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
   const providerHome = join(managedRoot, `codex-${process.pid}-${Date.now()}`)
   await provisionProviderHome(managedRoot, providerHome)
 
   let authEvidence: string
   try {
-    await provisionCodexAuth(providerHome) // copy ~/.codex/auth.json → <home>/auth.json (0600, once)
+    await copyMachineCodexSignIn(providerHome) // copy ~/.codex/auth.json → <home>/auth.json (0600, once)
     authEvidence = 'auth.json copied'
   } catch (e) {
     authEvidence = `error: ${e instanceof Error ? e.message : String(e)}`
@@ -925,7 +925,7 @@ async function runCodexSmoke(): Promise<void> {
     } else {
       const homeB = join(managedRoot, `codex-B-${process.pid}-${Date.now()}`)
       await provisionProviderHome(managedRoot, homeB)
-      await provisionCodexAuth(homeB) // home B needs its own 0600 auth or resume would fail on auth, not isolation
+      await copyMachineCodexSignIn(homeB) // home B needs its own 0600 auth or resume would fail on auth, not isolation
       let threw: unknown = null
       deadline.refuse('starting 3.7 · the crossed resume')
       const owned = ownSessions()

@@ -14,8 +14,8 @@ import {
   type CodexTransport,
   type TransportFactory,
   codexAuthHealth,
-  provisionCodexAuth,
 } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import {
   provisionProviderHome,
   type ReasoningEffort,
@@ -216,7 +216,7 @@ it('codex two-children wire — measurement', async () => {
   const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
   const providerHome = join(managedRoot, `codex-wire-${process.pid}-${Date.now()}`)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
 
   const frames: Frame[] = []
   /** Which turn we are in; every frame is stamped with it so the control has a slice of its own. */
@@ -436,7 +436,7 @@ it('codex two-children wire — measurement', async () => {
   expect(byAgent.size).toBeGreaterThan(0)
   expect(scan, 'nothing this run made is in a personal home').toBe('none')
 
-  // 🔒 **The credential copy goes with the run.** `provisionCodexAuth` writes this machine's
+  // 🔒 **The credential copy goes with the run.** `copyMachineCodexSignIn` writes this machine's
   // `auth.json` into the throwaway home; leaving it behind would accumulate a live credential under
   // `tmpdir()` on every invocation. The sibling probe removes both, and so does this one.
   rmSync(providerHome, { recursive: true, force: true })

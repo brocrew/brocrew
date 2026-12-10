@@ -235,7 +235,7 @@ describe('§5 · an import with no login and no key reads the files it already h
       exportDirectory: () => join(dir, 'exports'),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
       // ⚑ **A Mac with neither a Claude login nor a saved key**: the launch call refuses, as the
-      // real one does (`prepareProviderHome` → `claudeAuthHealth`).
+      // real one does (`prepareProviderHome` → `claudeAuthHealthAsync`).
       prepareProviderHome: () => {
         launchesAsked += 1
         throw new AuthUnavailableError('claude', whyNoClaudeLogin({ platform: 'darwin' }))

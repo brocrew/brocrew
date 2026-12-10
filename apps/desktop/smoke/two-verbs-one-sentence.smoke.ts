@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
-import { codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
+import { codexAuthHealth } from '@brobot2/runtime/codex'
+import { copyMachineCodexSignIn } from '../../../packages/runtime/test/fixtures/copy-machine-codex-sign-in'
 
 import { type AgentRuntime } from '@brobot2/runtime'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
@@ -73,7 +74,7 @@ const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
  * ⛔ **One BroBot turn per provider on `445`'s model.** ⛔ **Nothing is read, copied or written under
  * a person's `provider-homes/`, and no `auth.json` is opened by this file**: Claude's machine login
  * is injected transiently from the Keychain by the adapter's own path, and the Codex arm runs
- * `provisionCodexAuth` — **the product's own copy-once path, the same one `main/index.ts` performs on
+ * `copyMachineCodexSignIn` — **the product's own copy-once path, the same one `main/index.ts` performs on
  * every launch and the same one `lifecycle-stage.smoke.ts` calls** — against a home provisioned fresh
  * under this run's own root. ⚑ Every home is removed afterwards.
  */
@@ -116,7 +117,7 @@ const drive = async (arm: Arm): Promise<void> => {
     tag: '456',
     createRuntime: arm.runtime,
     homeEnv: arm.homeEnv,
-    ...(arm.codex ? { prepareHome: provisionCodexAuth } : {}),
+    ...(arm.codex ? { prepareHome: copyMachineCodexSignIn } : {}),
   })
 
   try {
