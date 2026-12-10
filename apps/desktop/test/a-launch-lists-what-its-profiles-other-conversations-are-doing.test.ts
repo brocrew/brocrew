@@ -50,7 +50,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 const SRC = join(here, '../src')
 
-/** ⚑ The heading of the list, as `thisConversationSpans` writes it. */
+/** The heading as `peerActivityText` writes it. */
 const LIST_HEADING = '- Other conversations of this profile, newest first (list_agents shows more):'
 
 /** ⚑ The header the reader puts above this conversation's own text — see `composeSystemHint`. */
@@ -67,7 +67,6 @@ function context(over: Partial<InstructionContext> = {}): InstructionContext {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('§2 · the identity index lists one profile’s conversations', () => {
   let dir: string
   let db: AppDatabase
@@ -128,15 +127,12 @@ describe('§2 · the identity index lists one profile’s conversations', () => 
     store.conversationsOf(profile).map((one) => one.conversation)
 
   it('lists one profile’s conversations, newest activity first, each with who started it', () => {
-    // ⚑ **F009 · and when each was created and last moved**, off the same row — what an agent's
-    // record says of each.
     expect(store.conversationsOf('ali')).toEqual([
       { conversation: 'sess_a', parent: null, startedAt: 5_000, lastActiveAt: 300 },
       { conversation: 'sess_c', parent: 'sess_pm', startedAt: 5_000, lastActiveAt: 200 },
       { conversation: 'sess_b', parent: 'sess_a', startedAt: 5_000, lastActiveAt: 100 },
     ])
-    // ⚑ The profile boundary and the unplaced row, each paired with its inclusion in the same read:
-    // the other identity's row is absent here and present under its own, and so is the manager's.
+    // Other profiles' rows, listed under their own, and the unplaced row are left out here.
     expect(ids('ali')).not.toContain('sess_pm')
     expect(ids('ali')).not.toContain('sess_other')
     expect(ids('ali')).not.toContain('sess_swept')
@@ -173,11 +169,6 @@ describe('§2 · the identity index lists one profile’s conversations', () => 
   })
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// §3 + §4 · what a launch is told, and where it rides
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** One provider launch the host made: the handle it was given, and which kind it was. */
 interface Launch {
   readonly kind: 'start' | 'resume'
   readonly handle: FakeSessionHandle
@@ -227,8 +218,8 @@ describe('§3 · launch instructions and changing turn facts', () => {
       readSavedMethodsFor: (profile, at) =>
         readSavedMethods(join(userData, 'runbooks', profile), at),
       readProviderConfig: fixtureProviderConfig,
-      // ⚑ **A copy of `main/index.ts`'s call**: the profile's text alone is published, this
-      // conversation's own text rides the launch, and the reader says which channel keeps it.
+      // A trimmed copy of `agent-folders.ts`'s reader call: only the profile's text is published,
+      // and this conversation's text goes to the reader.
       readInstructions: (provider, cwd, providerHome, ctx) => {
         seen.push(ctx)
         const composed = profileBundleSpans(ctx)
@@ -276,9 +267,7 @@ describe('§3 · launch instructions and changing turn facts', () => {
     for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
-  // ── helpers ────────────────────────────────────────────────────────────────
-
-  /** A person opens a conversation. `ask` by default, so a brief it is given parks on a card. */
+  /** `ask` by default: a give inherits its giver's mode, so its brief parks on a card. */
   const personOpens = async (
     profileId: string,
     over: { provider?: Provider; approvalMode?: 'ask' | 'auto' } = {},
@@ -331,10 +320,8 @@ describe('§3 · launch instructions and changing turn facts', () => {
   }
 
   /**
-   * ⚑ **BroBot gives `ali` a new piece, and Ada gives it another** — so one profile holds two
-   * conversations of two givers, each parked on its card. The second is waited for after the first,
-   * so the clock order is the launch order. Returns what each launch read and was told.
-   * `afterTheFirst` runs once the first is up and the second is not yet asked for.
+   * Two conversations of `ali`, one given by BroBot and one by Ada, each parked on its card.
+   * `afterTheFirst` runs between the two gives.
    */
   const twoAlisOfTwoGivers = async (afterTheFirst: () => void = () => {}) => {
     const bro = await personOpens(DEFAULT_PROFILE_ID)
@@ -371,8 +358,6 @@ describe('§3 · launch instructions and changing turn facts', () => {
     await waitFor(() => cards(ali2).length > 0, 'the second brief to park on its card')
     return { atAli2, toldAli2 }
   }
-
-  // ── the tests ──────────────────────────────────────────────────────────────
 
   it('keeps the Claude prompt byte-identical as peer activity and saved methods change across reopen', async () => {
     const peer = await personOpens('ali', { approvalMode: 'auto' })
@@ -413,8 +398,8 @@ describe('§3 · launch instructions and changing turn facts', () => {
       ),
     )
     expect(firstTurn).not.toContain(join(folder, 'rotate.md'))
-    // ⚑ What a change is told by is still the line with the whole path, so a conversation already
-    // given a method isn't sent it again by the new format.
+    // The revision still hashes the full-path line, so a method already sent is not sent again
+    // just because the shown line changed.
     expect(
       store
         .events(target.id)
@@ -670,7 +655,7 @@ describe('§3 · launch instructions and changing turn facts', () => {
     })
     // Alone in its profile, started by BroBot; then beside another, started by Ada: the same bytes.
     const afterAli2 = readFileSync(leaf, 'utf8')
-    // ⚑ Presence first: the leaf is the profile's own file, so what it lacks below is a reading.
+    // Presence first, so the absences below are read from a real file.
     expect(afterAli1).toContain('# Your instructions')
     expect(afterAli2).toBe(afterAli1)
     for (const file of [afterAli1, afterAli2]) {
@@ -687,17 +672,14 @@ describe('§3 · launch instructions and changing turn facts', () => {
     expect(toldAli2).toContain('## This conversation')
   })
 
-  // ── §4 · where it rides ────────────────────────────────────────────────────
-
   describe('§4 · where the conversation’s own text rides', () => {
-    /** The lead a Codex life owes, as the reader composes it for a launch's context. */
+    /** This conversation's block as the reader composes it for `ctx`. */
     const leadFor = (ctx: InstructionContext, provider: Provider = 'codex'): string =>
       composeSystemHint([], { text: sectionOf(ctx, provider) }) ?? ''
 
     const codexOpens = (profileId = 'ali') =>
       personOpens(profileId, { provider: 'codex', approvalMode: 'auto' })
 
-    /** The double a conversation was just launched on. */
     const handleJustLaunched = (): FakeSessionHandle => {
       const handle = launches.at(-1)?.handle
       if (handle === undefined) throw new Error('no launch')
@@ -712,7 +694,6 @@ describe('§3 · launch instructions and changing turn facts', () => {
       const codexHandle = handleJustLaunched()
       const lead = leadFor(lastContext())
       expect(lead.startsWith(`${THIS_CONVERSATION_HEADER}\n\n`)).toBe(true)
-      // The start carried no system hint: the provider reads its own files.
       expect(codexHandle.systemHint).toBeUndefined()
       await host.send(codex.id, 'hello', window)
       await waitFor(() => providerHeard(codex.id).length === 1, 'Codex to hear the first message')
@@ -727,7 +708,7 @@ describe('§3 · launch instructions and changing turn facts', () => {
       // …and once: the second message carries none of it.
       expect(heard[1]).not.toContain(THIS_CONVERSATION_HEADER)
       expect(heard[1]?.startsWith(A_PERSON_SENT_IT)).toBe(true)
-      // The ledger never carries the lead: the person's words are what they typed.
+      // The ledger records the person's words without the lead.
       const turns = ledger(codex.id).flatMap((event) =>
         event.type === 'user_turn' ? [event.text] : [],
       )
@@ -746,14 +727,9 @@ describe('§3 · launch instructions and changing turn facts', () => {
     })
 
     /**
-     * ⚠️ **Why this arm hands a Codex life a `/` list.** A real Codex publishes `$` skills and never a
-     * `/` list, so no `/` word is a command there and R42 never sends one bare (`a-command-goes-as-typed`
-     * §5, which pins that half); and a Codex `/compact` goes to the compaction door, which carries no
-     * words at all. What `handToProvider` decides first — *a command goes as typed, before anything is
-     * put in front of it* — is the host's ordering and has no provider in it, so it is measured on the
-     * one double that can reach it: a Codex life whose list names `usage`, as the Fake's default does.
-     * ⚑ The control is the real shape: with Codex's own `$` list the same `/usage` is a message, and
-     * it carries the lead.
+     * A real Codex publishes `$` skills, not a `/` list. The Fake's `/` list is used because
+     * sending a command before anything is put in front of it is the host's ordering
+     * (`handToProvider`), not the provider's.
      */
     it('sends a published `/` command as a life’s first send exactly as typed, and leaves the text owed to the next message', async () => {
       const codex = await codexOpens()
@@ -848,10 +824,6 @@ describe('§3 · launch instructions and changing turn facts', () => {
   })
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// §5 · what the reader does with the conversation's own text
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('§5 · the reader', () => {
   let root: string
   let home: string
@@ -885,7 +857,7 @@ describe('§5 · the reader', () => {
       thisConversation,
     })
     expect(sends.instructions.note).toContain(
-      // ⚑ D-039: Codex's lead also carries how to use the tools, so the note says both.
+      // Codex's lead also carries how to use the tools, so the note says both.
       'BroCrew sends this provider how to use its tools and what is true of this conversation in front of a message: the whole of it the first time, and again after the conversation is compacted; otherwise only what changed',
     )
     expect(sends.instructions.note).not.toContain('BroCrew appends nothing for this provider')
@@ -895,7 +867,6 @@ describe('§5 · the reader', () => {
     expect(sends.firstTurnLead).toBe(sends.instructions.composed)
     expect(sends.firstTurnLead?.startsWith(`${THIS_CONVERSATION_HEADER}\n\n`)).toBe(true)
     expect(sends.firstTurnLead?.endsWith(thisConversation.text)).toBe(true)
-    // No file was injected, so no preamble of overrides precedes it.
     expect(sends.firstTurnLead).not.toContain('OVERRIDE')
 
     // The control: a reading that composed none keeps the other sentence, and owes nothing.
@@ -909,7 +880,7 @@ describe('§5 · the reader', () => {
   describe('the byte budget', () => {
     const claudeHome = (): string => join(root, 'provider-homes', 'ali', 'claude')
 
-    /** Six files of 65,487 bytes: three fit alone (`instructions.test.ts`'s fixture that discriminates). */
+    /** Six files of 65,487 bytes; three fit under the cap alone. */
     const fillToTheByte = (): void => {
       for (const dir of [join(root, 'work'), join(root, 'work', 'repo'), cwd]) {
         write(join(dir, 'CLAUDE.md'), 'z'.repeat(65_487))
@@ -929,7 +900,6 @@ describe('§5 · the reader', () => {
           ...(thisConversation === undefined ? {} : { thisConversation }),
         })
 
-      // The control: the same chain with no block injects three — the existing arithmetic.
       const alone = read()
       expect(alone.instructions.injected).toHaveLength(3)
       expect(alone.instructions.refused.filter((one) => one.reason === 'over-budget')).toHaveLength(
@@ -963,10 +933,6 @@ describe('§5 · the reader', () => {
     })
   })
 })
-
-// ─────────────────────────────────────────────────────────────────────────────
-// §6 · the folder operations the composition root hands the door
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('§6 · the composition root hands the reader this conversation’s text and publishes only the profile’s', () => {
   const source = readFileSync(join(SRC, 'main/agent-folders.ts'), 'utf8')

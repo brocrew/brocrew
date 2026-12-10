@@ -54,16 +54,12 @@ export interface ConversationPaneProps {
 
   /** Called by the drawer's picker; absent, the picker cannot change the model. */
   pickModel?: ((pick: PickedModel) => Promise<WhatAPickBecame | null | undefined>) | undefined
-  /** Every provider's declared capabilities, read by the screen and passed through. */
   capabilities: ProviderCapabilityMap | null
-  /**
-   * The work this conversation gave out, for the Work tab. The screen reads it and keeps
-   * the last good answer on a refusal. Absent: not read yet.
-   */
+  /** For the Work tab. Absent: not read yet. */
   work?: WorkGivenOutReading | null
   /**
-   * This conversation's row of the store's wait reading. A prop because a child's work_replied
-   * lands in the child's ledger. Absent means not read, not idle.
+   * This conversation's row of the store's wait reading, passed in because a child's
+   * work_replied is in the child's ledger. Absent means not read, not idle.
    */
   waiting?: ConversationWait | null
   /** Where the work this conversation holds stands, from the same reading as `waiting`. */
@@ -113,10 +109,7 @@ export interface ConversationPaneProps {
   /** Re-read the newest page after the window has left the tail. */
   onJumpToLatest?: () => Promise<void>
   onReadWorkflowOutput?: (taskId: string) => Promise<WorkflowOutputResult>
-  /**
-   * Absent, the transcript draws no document control. Takes no session id: a resource id
-   * is a key in main's own table.
-   */
+  /** Absent, the transcript draws no document control. */
   onReadResource?: ResourceReader
   onDrawResource?: ResourceDrawer
   onRevealResource?: ResourceRevealer
@@ -127,14 +120,9 @@ export interface ConversationPaneProps {
   onReadChildWork?: (what: ChildWorkInput) => Promise<ChildWorkResult>
   onReadChildState?: (agentId: string) => Promise<ChildStateResult>
   onSendToChild?: (agentId: string, text: string) => Promise<ChildSendResult>
-  /**
-   * Answers whether the stop went out, so a failed stop gives the button back instead of
-   * leaving it on Stopping…. Absent: no button.
-   */
+  /** Answers whether the stop went out, so a failed stop gives the button back. */
   onStopBackgroundWork?: (id: string) => Promise<boolean>
-  /**
-   * Read on a timer the pane owns while a card asks to be followed. Absent: every card reads null.
-   */
+  /** Read on a timer the pane owns while a card asks to be followed. */
   onReadCommandOutput?: (toolCallId: string) => Promise<CommandTail | null>
   /** Read on a press, not on a timer: an answer does not change once it lands. */
   onReadToolAnswer?: (toolCallId: string) => Promise<ToolAnswer | null>
@@ -162,10 +150,7 @@ export interface ConversationPaneEmits {
   checkStatus: []
   /** Open the delete confirmation for this conversation. */
   delete: []
-  /**
-   * A card's "Take it over to answer here" on a ledger view whose turns no window takes;
-   * the screen opens the conversation.
-   */
+  /** A card's "Take it over to answer here"; the screen opens the conversation. */
   takeItOver: []
   refreshConfig: []
   setApprovalMode: [mode: 'ask' | 'auto']
@@ -175,10 +160,7 @@ export interface ConversationPaneEmits {
    * Without: leaving, and nothing is sent. See lib/plan-mode.ts.
    */
   endPlanMode: [text?: string]
-  /**
-   * Close this child and reopen the conversation on the current sign-in, as one event:
-   * closing alone is the header's X.
-   */
+  /** Close and reopen this conversation on the current sign-in, as one event. */
   reopenSignIn: []
 
   toggleDrawer: []
@@ -187,10 +169,7 @@ export interface ConversationPaneEmits {
    * Open the drawer on the Info tab as one event: toggleDrawer flips and would shut an open drawer.
    */
   showInstructions: []
-  /**
-   * RuntimeScreen claims if needed and navigates; briefOf is the piece whose brief the opened
-   * conversation brings into view.
-   */
+  /** briefOf is the piece whose brief the opened conversation brings into view. */
   openConversation: [sessionId: string, briefOf?: string]
   'update:draft': [text: string]
 }

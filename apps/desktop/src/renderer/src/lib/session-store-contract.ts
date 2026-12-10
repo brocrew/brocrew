@@ -46,8 +46,7 @@ import type { ProviderBlockStore } from './provider-limit-facts'
 import type { SessionRecord } from './session-record'
 
 /**
- * What startAndSend came to in this window. `openHere` is read from this window's record
- * after adoption. With `sent: false` it is true only if the conversation runs here anyway.
+ * `openHere`: whether this window holds the conversation live after adoption.
  * `tookItsPlace` is the conversation the host handed over instead; `openHere` is then about it.
  */
 export type FirstMessageCameTo =
@@ -77,10 +76,7 @@ export type SessionSnapshot = Readonly<SessionRecord>
 export interface SessionStore {
   readonly providerBlocks: ProviderBlockStore
   hearProviderStates(message: RuntimeStatesMessage): void
-  /**
-   * Adopted records (with `meta`) not in phase `recorded`: the conversations this window gets
-   * events for.
-   */
+  /** Adopted records (with `meta`) not in phase `recorded`. */
   readonly live: ComputedRef<readonly SessionSnapshot[]>
   get(sessionId: string): SessionSnapshot | null
   isLive(sessionId: string): boolean
@@ -195,10 +191,7 @@ export interface SessionStore {
   workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut> | null>
   /** One aggregate read, so the band has a single `readAt`. `null` when the read did not answer. */
   whoCalledWhom(sessionId: string): Promise<WhoCalledWhom | null>
-  /**
-   * Resolves `false` when the host call failed or this window holds no record; the caller keeps
-   * the unsent words and attachments until it resolves `true`.
-   */
+  /** `false` when the host call failed or this window holds no record. */
   send(
     sessionId: string,
     text: string,
@@ -253,12 +246,9 @@ export interface SessionStore {
    * `false` also covers no record here and a failed call.
    */
   stopBackgroundWork(sessionId: string, id: string): Promise<boolean>
-  /** `null` when the output is not held, for any reason, or the call failed. */
+  /** `null` when the output is not held or the call failed. */
   readCommandOutput(sessionId: string, toolCallId: string): Promise<CommandTail | null>
-  /**
-   * `null` when nothing is held for the call or the call failed. `lib/tool-answer.ts` words each
-   * case.
-   */
+  /** `null` when nothing is held for the call or the call failed. */
   readToolAnswer(sessionId: string, toolCallId: string): Promise<ToolAnswer | null>
   /** `false` when the close was refused or never asked (no record here). */
   close(sessionId: string): Promise<boolean>
@@ -269,10 +259,7 @@ export interface SessionStore {
   loadOlder(sessionId: string): Promise<void>
   /** Re-reads the newest page so live events have somewhere to land after paging back. */
   jumpToLatest(sessionId: string): Promise<void>
-  /**
-   * Names the run, never a path: main resolves it from the ledger. A failed call resolves to a
-   * refusal.
-   */
+  /** Names the run, never a path. A failed call resolves to a refusal. */
   readWorkflowOutput(sessionId: string, taskId: string): Promise<WorkflowOutputResult>
   /**
    * `index` is a row of the provider's reported list, never a path. A failed call resolves to a
@@ -292,15 +279,9 @@ export interface SessionStore {
   revealPath(sessionId: string, target: SessionPathTarget): Promise<RevealResult>
   /** By the name the provider config gave the file, never a path. */
   readConfigFile(sessionId: string, name: string): Promise<ConfigFileResult>
-  /**
-   * The agent is named, never a path, and main checks it against the ledger.
-   * A failed call resolves to `unknown-agent`.
-   */
+  /** A failed call resolves to `unknown-agent`. */
   readChildWork(sessionId: string, what: ChildWorkInput): Promise<ChildWorkResult>
-  /**
-   * Needs the session live (`not-live` otherwise); the agent is checked against the ledger.
-   * A failed call resolves to `unreachable`.
-   */
+  /** A failed call resolves to `unreachable`. */
   readChildState(sessionId: string, agentId: string): Promise<ChildStateResult>
   sendToChild(sessionId: string, agentId: string, text: string): Promise<ChildSendResult>
   refreshConfig(sessionId: string): Promise<void>

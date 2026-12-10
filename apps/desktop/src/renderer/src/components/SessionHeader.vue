@@ -18,39 +18,8 @@ import ConversationTitleEditor from './ConversationTitleEditor.vue'
 import { useProviderConnections } from '../composables/useProviderConnections'
 
 /**
- * What this conversation is, and what it is doing right now.
- *
- * The same header serves a running conversation and a thread that has not started yet, because
- * they are the same place at two moments — `session` is null for the second, and everything that
- * would be a claim about a session that does not exist is simply absent rather than blank.
- *
- * State effective conversation settings in the header and request changes on the agent card
- * in the drawer's Open tab. Label both so a request cannot look like an applied change.
- *
- * ⚑ **D-017b · there is no End.** A conversation is never ended — a stop is not an ending, and a
- * message continues it — so the bar offers no press that would say otherwise.
- *
- * 🔴 **`578` · three facts left this bar, and one rule replaced their treatment** (`EXT-010` §1).
- *
- * ⛔ **What left, and where it went.** Model and reasoning effort left the chip and plan mode left
- * its pill; all three are the Agent panel's now, which is `EXT-010` §1.1's *"pick one"*.
- * ⚠️ **The chip keeps `provider`**, which no other surface on the conversation states.
- *
- * ⛔ **And the rule, which is `EXT-010` §2.1's rail made into a treatment:** *a state word may not
- * be styled as a control, and a control may not be styled as state.* ⚑ **So on this bar STATE IS
- * TEXT and CONTROLS ARE BOXES**, with no exceptions — `not planning`, `YOLO · …` and `Idle` were
- * three bordered, filled, 24px pills sitting in a row with three bordered, filled, 30px buttons,
- * and the PO read the row as a toolbar because it looks like one. ⚠️ **The title is neither**: it
- * is the conversation's identity, not a state and not one of the acts, and since D-016 · commit 7
- * (R4) pressing it edits it in place — so it stays drawn as the title.
- *
- * 🔴 **`§1.4` is the one thing that may not give.** *"Whether an agent is working, waiting or done
- * is the most consequential fact on this screen and it currently has the least emphasis on it."*
- * ⚑ So the standing is the only thing on this bar drawn at `--text-md`, it sits beside the title
- * rather than at the end of a queue of chips, and it is `flex: 0 0 auto` — **the acts never shrink
- * and neither does it; everything between them is what gives way.** ⛔ That is `§1.2` as well: an
- * act's word was clipped to three letters because a fixed run of pills was winning a fight the
- * layout never told it to have.
+ * Serves a running conversation and the launcher: session is null there, and facts
+ * about a session are left out rather than drawn blank.
  */
 const props = withDefaults(defineProps<SessionHeaderProps>(), {
   plate: true,
@@ -66,7 +35,6 @@ const props = withDefaults(defineProps<SessionHeaderProps>(), {
 })
 
 const emit = defineEmits<{
-  /** 523 · give this conversation back to nobody — see `handing-it-back.ts`. */
   handBack: []
   /** Open the confirmation that lists what deleting this conversation would remove. */
   delete: []
@@ -76,13 +44,8 @@ const emit = defineEmits<{
 }>()
 
 /**
- * 🔴 **Whether this conversation can be handed back** (523).
- *
- * ⛔ **`handBackOffer` and no second opinion.** The decision is `CreatedSession.mayHandItBack` —
- * `RuntimeHost.mayHandBack`'s own answer, carried on the hand-over — so the button a person sees and
- * the door the press goes through read one rule. ⚠️ A header that derived it from
- * `startedWithoutAWindow` and whatever it knows about ownership would be `169` §1's two spellings,
- * and the one that drifts decides whether a control is on screen.
+ * Reads the host's mayHandItBack rather than re-deriving it, so the button and the
+ * host's own check agree.
  */
 const handBack = computed(() => handBackOffer(props.session))
 
@@ -123,20 +86,8 @@ watch(
 )
 
 /**
- * 🔴 **Which provider this conversation runs on. One word, and since `578` only one word.**
- *
- * ⛔ **It used to be `provider · model · reasoning`, joined from rows the HOST composed** — a
- * summary of details another surface states (`EXT-010` §1.1). The model and the effort are the
- * Agent panel's run strip now.
- *
- * ⚠️ **`provider` stays because no other surface states it.** It is the one fact of the three
- * that was stated ONCE, and `101 §9` needs it on the launcher, where there is no shelf at all and
- * this is the only thing that can say which provider a new conversation would start on.
- *
- * ⛔ **{@link providerDetail} is unchanged and still carries all three** on the hover, where the
- * full row is `resume-live-smoke.mjs`' own reading of *"what the app says this conversation is
- * running"*. ⚑ A tooltip is not the strip; `EXT-010` §1.1 is about two answers a person meets in
- * one glance.
+ * Model and effort are the Agent panel's. With no session, the provider a new
+ * conversation starts on.
  */
 const providerChip = computed(() => props.session?.provider ?? props.defaultProvider ?? '')
 const connections = useProviderConnections()
@@ -147,7 +98,7 @@ const connectionName = computed(
     )?.name,
 )
 
-/** No session yet — this bar is titling the launcher rather than a conversation (101 §9). */
+/** No session yet: the bar is titling the launcher. */
 const unstarted = computed(() => props.session === null)
 
 const providerLabel = useProviderLabel()
@@ -160,22 +111,6 @@ const providerDetail = computed(() => {
   ].join(' · ')
 })
 
-/**
- * A change that has been asked for and has not landed — 079 §1 #11, and the one place I kept a
- * marker up top rather than sending it wholesale to Controls.
- *
- * ⚠️ **Without it the chip silently disagrees with the control.** You pick `max` in Controls, the
- * chip goes on saying `thinking` — correctly, because the running turn IS still thinking — and the
- * bar looks like it ignored you. The marker is what makes the disagreement legible instead of
- * suspicious. It is deliberately NOT drawn in the colour of the value being requested: until the
- * next turn starts, the old one is what is true (034).
- *
- * Approvals are in here too, though 079 only named model and effort. A queued approval change is
- * the same kind of fact and the most safety-relevant of the four; leaving it as the one pending
- * thing with nowhere to show would be 074's defect — the UI stating less than it knows.
- */
-/* Plan mode is the Agent panel's: this bar states none of it. */
-
 const yoloTitle = computed(() => {
   const session = props.session
   if (session?.approvalMode === 'ask') return 'Asks before acting. Change it in Agent.'
@@ -184,6 +119,7 @@ const yoloTitle = computed(() => {
   return `${YOLO_MEANS} ${declared ?? ''} Change it in Agent.`.replace(/\s+/g, ' ')
 })
 
+/** Dashed and grey: a request applies from the next message, not the running turn. */
 const pendingMarker = computed(() => {
   const session = props.session
   if (!session) return null
@@ -219,11 +155,9 @@ const {
 const reportedAt = computed(() => clockTime(props.lastReportAt ?? undefined))
 const reportedAtFull = computed(() => fullTime(props.lastReportAt ?? undefined))
 
-/** Something is waiting and the drawer is shut — the state the toggle has to shout in (079 §5). */
 const urgent = computed(() => props.waiting > 0 && !props.drawerOpen)
 
-/** The toggle's name: its action, then the waiting count the badge draws. Stable across open and
- *  shut, since the pressed state already says which. */
+/** Same name open or shut: aria-pressed already says which. */
 const panelToggleName = computed(() =>
   props.waiting > 0
     ? `Show or hide the panel, ${props.waiting} waiting on you`

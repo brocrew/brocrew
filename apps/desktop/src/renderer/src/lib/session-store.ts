@@ -125,13 +125,10 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     providerReadAt: number,
   ): boolean {
     providerBlocks.acceptSession(handed, providerReadAt)
-    // Another hand-over already adopted this life (e.g. startup reconciliation and a
-    // click in flight together). Checked after the round trip, since the answer can
-    // change. The test is `meta`: a slot made for early events has none. A `recorded`
-    // record is an ended life and is adopted again.
+    // Another hand-over already adopted this life; checked after the round trip.
+    // A slot made for early events has no `meta`; a `recorded` record is adopted again.
     if (record.meta !== null && record.phase !== 'recorded') return false
-    // Drawn from the ledger with no live life: replay the page with the host's epoch
-    // and no live corrections. `settleHeld` deals with any held events.
+    // Drawn from the ledger with no running life; `settleHeld` deals with any held events.
     if (handed.handover === 'recorded') {
       record.liveFrom = handed.liveFrom ?? null
       record.phase = 'recorded'
@@ -151,10 +148,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       // event. `control` is the transcript here (`openWindow` sets both to one state).
       markReopened(record.control)
     }
-    // No reopen correction for `attached`: its running life never stopped, and any
-    // earlier life was crossed in `replayInto`. The page may begin after the rows that
-    // set status or activity, so apply the host's `asHandedOver` status, and its
-    // activity when non-null.
+    // No reopen correction for `attached`: its life never stopped. The page may begin after
+    // the rows that set status or activity, so apply the host's `asHandedOver`.
     if (handed.handover === 'attached' && handed.asHandedOver !== undefined) {
       record.control.status = handed.asHandedOver.status
       const activity = activityOf(handed.asHandedOver.told)
@@ -285,7 +280,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     void takeBackOpenSessions()
   }
 
-  /** A record's phase, read fresh after a fold that may have moved it. */
+  /** A call, so TypeScript keeps no narrowed phase across a fold that moves it. */
   const phaseOf = (record: SessionRecord): SessionPhase => record.phase
 
   const unsubscribeEvents = bridge.onEvent((message) => {
@@ -300,8 +295,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     // (`foldHeldEvents` skips any already in the page).
     if (record?.meta && record.handover === 0 && record.phase !== 'recorded') {
       acceptEvent(record, message)
-      // If this event ended the life, look again. `phaseOf` because `acceptEvent` may move
-      // the phase.
+      // If this event ended the life, look again.
       if (phaseOf(record) === 'recorded') void store.look(message.sessionId, 'again')
     } else if (record?.meta && record.handover === 0) {
       // A recorded conversation receiving events: hold them and look again rather than
@@ -364,7 +358,6 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     } catch (cause) {
       const answered = cause instanceof AnsweredRefusal ? cause.reason : null
       if (answered === 'cancelled') return undefined
-      // A launch this window cancelled did not fail; say nothing.
       if (!cancelled.has(key)) {
         const said = readableError(cause)
         if (gesture === NEW_LAUNCH && inFlight.get(gesture) === key) launchRefusal.value = answered
@@ -378,7 +371,6 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     }
   }
 
-  /** Shared by `cancelLaunch` and `cancelPlaced`. */
   async function cancelGesture(gesture: string): Promise<boolean> {
     const key = inFlight.get(gesture)
     if (key === undefined) return false
@@ -486,8 +478,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           bridge.resume({ sessionId, launchKey }),
         )
         if (!resumed) {
-          // Refused or cancelled: drop the record if never adopted, so the list shows no
-          // half-session.
+          // Failed or cancelled: let go a record never adopted, so the list shows no half-session.
           if (record.meta === null) letGoUnlessAnotherHandOver(record, sessionId)
           return null
         }
@@ -659,10 +650,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     attachOpen: takeBackOpenSessions,
 
     /**
-     * Takes over a conversation nobody owns. Separate from `attachOpen`, which the host
-     * answers only with what this window already owns. Goes through `adoptHandover`, so
-     * the running life gets no reopen correction beyond the host's epoch. Refusals are
-     * rethrown for the caller to show.
+     * Separate from `attachOpen`, which the host answers only with what this window already owns.
      */
     async claim(sessionId: string): Promise<boolean> {
       // Hold events until the answer is adopted, as `resume` does.
@@ -683,9 +671,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     },
 
     /**
-     * Gives a conversation back. Once the host agrees, the record stays as `recorded`
-     * and is looked at again, so the view stays put. A refused release throws and
-     * leaves the record as it was.
+     * Once the host agrees, the record stays as `recorded` and is looked at again, so the view
+     * stays put.
      */
     async release(sessionId) {
       const released = await bridge.release({ sessionId })
