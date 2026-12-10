@@ -907,6 +907,8 @@ export class ClaudeRuntime implements AgentRuntime {
     options.onElicitation = (request, o) => handle.handleElicitation(request, o.signal, o.requestId)
 
     if (mcpServers) options.mcpServers = mcpServers
+    // The SDK's other way fails to start on Claude Code before 2.1.326, and BroCrew runs older ones.
+    options.mcpServersDelivery = 'argv'
 
     options.systemPrompt = {
       type: 'preset',

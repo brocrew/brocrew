@@ -1,6 +1,6 @@
 {
   "_about": "695 F4 — the SDK frames the bundled CLI sent for a usage wall (usage-limit), a bare 429 (bare-429) and a warning (warning), captured by probe:claude-limit-notice against a loopback endpoint. Paths written <root>.",
-  "cli": "2.1.322",
+  "cli": "2.1.337",
   "arms": {
     "usage-limit": {
       "frames": [
@@ -9,14 +9,16 @@
           "command_uuid": "<uuid>",
           "state": "queued",
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:43.336Z"
         },
         {
           "type": "command_lifecycle",
           "command_uuid": "<uuid>",
           "state": "started",
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:43.337Z"
         },
         {
           "type": "system",
@@ -108,7 +110,7 @@
           ],
           "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
           "apiKeySource": "none",
-          "claude_code_version": "2.1.322",
+          "claude_code_version": "2.1.337",
           "output_style": "default",
           "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
           "skills": [
@@ -145,6 +147,11 @@
               "name": "cc-plugin-plugin-authoring",
               "path": "builtin",
               "source": "cc-plugin-plugin-authoring@builtin"
+            },
+            {
+              "name": "cc-plugin-verbs",
+              "path": "builtin",
+              "source": "cc-plugin-verbs@builtin"
             }
           ],
           "capabilities": [
@@ -162,11 +169,23 @@
             "mcp_tool_ui_meta_v1",
             "ui_surface_v1",
             "mcp_call_result_not_for_model_v1",
-            "mcp_call_check_permissions_v1"
+            "mcp_call_soft_error_result_v1",
+            "mcp_call_check_permissions_v1",
+            "voice_call_talk_line_v1",
+            "withdrawn_files_note_v2",
+            "withdrawn_tools_v1",
+            "file_attachments_keep_existing_v1",
+            "ui_pane_widget_v1",
+            "reload_plugins_refuse_if_busy_v1",
+            "get_usage_detached_v1",
+            "lifecycle_idle_v1",
+            "comment_images_v1"
           ],
           "analytics_disabled": true,
           "product_feedback_disabled": true,
+          "served_by_anthropic": false,
           "uuid": "<uuid>",
+          "sandbox_enabled": false,
           "memory_paths": {
             "auto": "<root>/provider-homes/claude-probe/memory/"
           },
@@ -179,7 +198,8 @@
           "ultrathink_available": false,
           "ultrathink_typed_raises": false,
           "view_mode": "default",
-          "user_message_uuids": ["<uuid>"]
+          "user_message_uuids": ["<uuid>"],
+          "written_at": "2026-12-10T09:08:43.357Z"
         },
         {
           "type": "system",
@@ -187,25 +207,27 @@
           "status": "requesting",
           "session_id": "<uuid>",
           "uuid": "<uuid>",
-          "user_message_uuids": ["<uuid>"]
+          "user_message_uuids": ["<uuid>"],
+          "written_at": "2026-12-10T09:08:43.361Z"
         },
         {
           "type": "rate_limit_event",
           "rate_limit_info": {
             "status": "rejected",
-            "resetsAt": 1794368524,
+            "resetsAt": 1796899123,
             "rateLimitType": "five_hour",
             "isUsingOverage": false,
             "unifiedWindows": {
               "five_hour": {
                 "utilization": 1,
-                "resetsAt": 1794368524,
+                "resetsAt": 1796899123,
                 "status": "rejected"
               }
             }
           },
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:43.387Z"
         },
         {
           "type": "assistant",
@@ -242,7 +264,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "You've hit your 5-hour limit · resets 3:42am (<tz>)"
+                "text": "You've hit your 5-hour limit · resets 10:38am (<tz>)"
               }
             ],
             "context_management": null
@@ -250,7 +272,7 @@
           "parent_tool_use_id": null,
           "session_id": "<uuid>",
           "uuid": "<uuid>",
-          "timestamp": "2026-11-11T02:12:05.083Z",
+          "timestamp": "2026-12-10T09:08:43.386Z",
           "error": "rate_limit",
           "is_api_error_message": true,
           "api_error_status": 429,
@@ -258,11 +280,13 @@
           "api_error_params": {
             "rate_limit_info": {
               "status": "rejected",
-              "resetsAt": 1794368524,
+              "resetsAt": 1796899123,
               "rateLimitType": "five_hour",
               "isUsingOverage": false
-            }
+            },
+            "plan_limit_line": "You've hit your 5-hour limit · resets 10:38am (<tz>)"
           },
+          "api_error_type": "rate_limit_error",
           "user_message_uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"]
         },
@@ -327,23 +351,28 @@
           "num_turns": 1,
           "subtype": "success",
           "api_error_status": 429,
+          "api_error_type": "rate_limit_error",
           "api_error": "usage_limit_reached",
-          "result": "You've hit your 5-hour limit · resets 3:42am (<tz>)",
+          "result": "You've hit your 5-hour limit · resets 10:38am (<tz>)",
           "type": "result",
-          "duration_ms": 60,
+          "duration_ms": 50,
           "uuid": "<uuid>",
+          "begun_message_ids": [],
           "user_message_uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"],
           "queued_turn_count": 0,
           "result_index": 0,
-          "model_usage_since_last_result": {}
+          "model_usage_since_last_result": {},
+          "written_at": "2026-12-10T09:08:43.390Z"
         },
         {
           "type": "command_lifecycle",
           "command_uuid": "<uuid>",
           "state": "cancelled",
+          "idle": true,
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:43.392Z"
         }
       ]
     },
@@ -354,14 +383,16 @@
           "command_uuid": "<uuid>",
           "state": "queued",
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:45.220Z"
         },
         {
           "type": "command_lifecycle",
           "command_uuid": "<uuid>",
           "state": "started",
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:45.222Z"
         },
         {
           "type": "system",
@@ -453,7 +484,7 @@
           ],
           "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
           "apiKeySource": "none",
-          "claude_code_version": "2.1.322",
+          "claude_code_version": "2.1.337",
           "output_style": "default",
           "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
           "skills": [
@@ -490,6 +521,11 @@
               "name": "cc-plugin-plugin-authoring",
               "path": "builtin",
               "source": "cc-plugin-plugin-authoring@builtin"
+            },
+            {
+              "name": "cc-plugin-verbs",
+              "path": "builtin",
+              "source": "cc-plugin-verbs@builtin"
             }
           ],
           "capabilities": [
@@ -507,11 +543,23 @@
             "mcp_tool_ui_meta_v1",
             "ui_surface_v1",
             "mcp_call_result_not_for_model_v1",
-            "mcp_call_check_permissions_v1"
+            "mcp_call_soft_error_result_v1",
+            "mcp_call_check_permissions_v1",
+            "voice_call_talk_line_v1",
+            "withdrawn_files_note_v2",
+            "withdrawn_tools_v1",
+            "file_attachments_keep_existing_v1",
+            "ui_pane_widget_v1",
+            "reload_plugins_refuse_if_busy_v1",
+            "get_usage_detached_v1",
+            "lifecycle_idle_v1",
+            "comment_images_v1"
           ],
           "analytics_disabled": true,
           "product_feedback_disabled": true,
+          "served_by_anthropic": false,
           "uuid": "<uuid>",
+          "sandbox_enabled": false,
           "memory_paths": {
             "auto": "<root>/provider-homes/claude-probe/memory/"
           },
@@ -524,7 +572,8 @@
           "ultrathink_available": false,
           "ultrathink_typed_raises": false,
           "view_mode": "default",
-          "user_message_uuids": ["<uuid>"]
+          "user_message_uuids": ["<uuid>"],
+          "written_at": "2026-12-10T09:08:45.245Z"
         },
         {
           "type": "system",
@@ -532,7 +581,8 @@
           "status": "requesting",
           "session_id": "<uuid>",
           "uuid": "<uuid>",
-          "user_message_uuids": ["<uuid>"]
+          "user_message_uuids": ["<uuid>"],
+          "written_at": "2026-12-10T09:08:45.250Z"
         },
         {
           "type": "rate_limit_event",
@@ -541,7 +591,8 @@
             "isUsingOverage": false
           },
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:45.276Z"
         },
         {
           "type": "assistant",
@@ -586,10 +637,11 @@
           "parent_tool_use_id": null,
           "session_id": "<uuid>",
           "uuid": "<uuid>",
-          "timestamp": "2026-11-11T02:12:06.905Z",
+          "timestamp": "2026-12-10T09:08:45.275Z",
           "error": "rate_limit",
           "is_api_error_message": true,
           "api_error_status": 429,
+          "api_error_type": "rate_limit_error",
           "user_message_uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"]
         },
@@ -654,22 +706,27 @@
           "num_turns": 1,
           "subtype": "success",
           "api_error_status": 429,
+          "api_error_type": "rate_limit_error",
           "result": "API Error: Server is temporarily limiting requests (not your usage limit) · This request would exceed your rate limit.",
           "type": "result",
-          "duration_ms": 39,
+          "duration_ms": 54,
           "uuid": "<uuid>",
+          "begun_message_ids": [],
           "user_message_uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"],
           "queued_turn_count": 0,
           "result_index": 0,
-          "model_usage_since_last_result": {}
+          "model_usage_since_last_result": {},
+          "written_at": "2026-12-10T09:08:45.282Z"
         },
         {
           "type": "command_lifecycle",
           "command_uuid": "<uuid>",
           "state": "cancelled",
+          "idle": true,
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:45.283Z"
         }
       ]
     },
@@ -680,14 +737,16 @@
           "command_uuid": "<uuid>",
           "state": "queued",
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:47.061Z"
         },
         {
           "type": "command_lifecycle",
           "command_uuid": "<uuid>",
           "state": "started",
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:47.063Z"
         },
         {
           "type": "system",
@@ -779,7 +838,7 @@
           ],
           "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
           "apiKeySource": "none",
-          "claude_code_version": "2.1.322",
+          "claude_code_version": "2.1.337",
           "output_style": "default",
           "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
           "skills": [
@@ -816,6 +875,11 @@
               "name": "cc-plugin-plugin-authoring",
               "path": "builtin",
               "source": "cc-plugin-plugin-authoring@builtin"
+            },
+            {
+              "name": "cc-plugin-verbs",
+              "path": "builtin",
+              "source": "cc-plugin-verbs@builtin"
             }
           ],
           "capabilities": [
@@ -833,11 +897,23 @@
             "mcp_tool_ui_meta_v1",
             "ui_surface_v1",
             "mcp_call_result_not_for_model_v1",
-            "mcp_call_check_permissions_v1"
+            "mcp_call_soft_error_result_v1",
+            "mcp_call_check_permissions_v1",
+            "voice_call_talk_line_v1",
+            "withdrawn_files_note_v2",
+            "withdrawn_tools_v1",
+            "file_attachments_keep_existing_v1",
+            "ui_pane_widget_v1",
+            "reload_plugins_refuse_if_busy_v1",
+            "get_usage_detached_v1",
+            "lifecycle_idle_v1",
+            "comment_images_v1"
           ],
           "analytics_disabled": true,
           "product_feedback_disabled": true,
+          "served_by_anthropic": false,
           "uuid": "<uuid>",
+          "sandbox_enabled": false,
           "memory_paths": {
             "auto": "<root>/provider-homes/claude-probe/memory/"
           },
@@ -850,7 +926,8 @@
           "ultrathink_available": false,
           "ultrathink_typed_raises": false,
           "view_mode": "default",
-          "user_message_uuids": ["<uuid>"]
+          "user_message_uuids": ["<uuid>"],
+          "written_at": "2026-12-10T09:08:47.090Z"
         },
         {
           "type": "system",
@@ -858,7 +935,8 @@
           "status": "requesting",
           "session_id": "<uuid>",
           "uuid": "<uuid>",
-          "user_message_uuids": ["<uuid>"]
+          "user_message_uuids": ["<uuid>"],
+          "written_at": "2026-12-10T09:08:47.094Z"
         },
         {
           "type": "stream_event",
@@ -883,11 +961,12 @@
           "session_id": "<uuid>",
           "parent_tool_use_id": null,
           "uuid": "<uuid>",
-          "ttft_ms": 7,
+          "ttft_ms": 5,
           "thinking_display": "updates",
           "api_message_id": "msg_695",
           "user_message_uuid": "<uuid>",
-          "user_message_uuids": ["<uuid>"]
+          "user_message_uuids": ["<uuid>"],
+          "owed_rows": []
         },
         {
           "type": "stream_event",
@@ -945,7 +1024,7 @@
           "parent_tool_use_id": null,
           "session_id": "<uuid>",
           "uuid": "<uuid>",
-          "timestamp": "2026-11-11T02:12:08.650Z",
+          "timestamp": "2026-12-10T09:08:47.114Z",
           "user_message_uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"]
         },
@@ -991,7 +1070,7 @@
           "type": "rate_limit_event",
           "rate_limit_info": {
             "status": "allowed_warning",
-            "resetsAt": 1794368524,
+            "resetsAt": 1796899123,
             "rateLimitType": "five_hour",
             "utilization": 0.92,
             "isUsingOverage": false,
@@ -999,17 +1078,18 @@
             "unifiedWindows": {
               "five_hour": {
                 "utilization": 0.92,
-                "resetsAt": 1794368524,
+                "resetsAt": 1796899123,
                 "status": "allowed_warning",
                 "surpassedThreshold": 0.9
               }
             }
           },
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:47.116Z"
         },
         {
-          "duration_api_ms": 12,
+          "duration_api_ms": 10,
           "stop_reason": "end_turn",
           "session_id": "<uuid>",
           "total_cost_usd": 0.000016,
@@ -1087,16 +1167,17 @@
           "subtype": "success",
           "api_error_status": null,
           "result": "ok",
-          "ttft_ms": 35,
+          "ttft_ms": 49,
           "type": "result",
-          "duration_ms": 48,
+          "duration_ms": 56,
           "uuid": "<uuid>",
-          "ttft_stream_ms": 35,
-          "time_to_request_ms": 30,
-          "first_content_frame_ms": 35,
+          "begun_message_ids": ["msg_695"],
+          "ttft_stream_ms": 48,
+          "time_to_request_ms": 44,
+          "first_content_frame_ms": 48,
           "user_message_uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"],
-          "request_sent_wall_ms": 1794363128645,
+          "request_sent_wall_ms": 1796893727109,
           "first_request_input_tokens": 11,
           "first_request_cache_read_input_tokens": 0,
           "queued_turn_count": 0,
@@ -1118,14 +1199,16 @@
               "provider": "firstParty",
               "costBasis": "list"
             }
-          }
+          },
+          "written_at": "2026-12-10T09:08:47.126Z"
         },
         {
           "type": "command_lifecycle",
           "command_uuid": "<uuid>",
           "state": "completed",
           "uuid": "<uuid>",
-          "session_id": "<uuid>"
+          "session_id": "<uuid>",
+          "written_at": "2026-12-10T09:08:47.127Z"
         }
       ]
     }

@@ -204,7 +204,7 @@ export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
 
   setModel?(model?: string): Promise<void>
 
-  setPermissionMode?(mode: PermissionMode): Promise<void>
+  setPermissionMode?(mode: PermissionMode): Promise<unknown>
 
   applyFlagSettings?(settings: {
     effortLevel?: EffortLevel | null
