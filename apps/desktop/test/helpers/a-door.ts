@@ -303,7 +303,12 @@ export function withADoor(
     connections: {
       list: () => [],
       kinds: aSignInKind,
-      add: (input) => ('key' in input ? commands.add(input) : notInThisTest('add by kind')()),
+      add: (input) =>
+        commands.add({
+          provider: input.provider,
+          name: input.name,
+          key: input.fields.key ?? '',
+        }),
       update: async (connectionId, change) => {
         const provider = change.provider!
         const changed = (updateConnectionMetadata ?? notInThisTest('update'))({
