@@ -10,6 +10,7 @@ import {
   CheckpointNoRoom,
   checkpointSpaceNeeded,
   checkpointNeeded,
+  failureFrom,
   inWords,
   listCheckpoints,
   listOfferable,
@@ -32,6 +33,7 @@ import {
   type BuildMigration,
 } from './database-facts'
 import {
+  errorCode,
   nodeFs,
   pathExists,
   type AfterMove,
@@ -57,7 +59,7 @@ import {
   type Recovered,
 } from './restore'
 import type { VerifyCopy } from './copy-check'
-import { prepareCheckpointReplacement } from './replace-checkpoint'
+import { finishReplacement, prepareCheckpointReplacement } from './replace-checkpoint'
 
 /** Whether this process is the only app on the data folder, as the launch's one-app check found. */
 export type Ownership = HostGateVerdict
@@ -478,7 +480,12 @@ async function decide(
     beforeStep: deps.beforeCheckpointStep,
   }
   const retained = await resumeCapturedCheckpoints(options)
-  for (const captured of retained) await captured.finish()
+  try {
+    for (const captured of retained) await finishReplacement(captured, options, lineage)
+  } catch (error) {
+    if (!ranOutOfRoom(error)) throw error
+    return noRoomBeside(error)
+  }
   const reason = await checkpointNeeded({
     userData,
     database,
@@ -506,9 +513,9 @@ async function decide(
       ...options,
       reason,
       beforeCopy: (bytes) =>
-        prepareCheckpointReplacement(options, lineage, checkpointSpaceNeeded(bytes)),
+        prepareCheckpointReplacement(options, lineage, checkpointSpaceNeeded(bytes), true),
     })
-    await captured.finish()
+    await finishReplacement(captured, options, lineage)
     await rotate()
   }
   try {
@@ -520,9 +527,10 @@ async function decide(
         true,
         `There isn't enough free space for a recovery copy: it needs about ` +
           `${inWords(error.needed)}, and ${inWords(error.free)} is free.`,
-        `Not enough disk space (${inWords(error.needed)} needed). Free some space, then try again.`,
+        NO_ROOM_LINE,
       )
     }
+    if (ranOutOfRoom(error)) return noRoomBeside(error)
     return error instanceof CheckpointFailed
       ? failed('checkpoint-failed', error.canRetry, error.message)
       : failed(
@@ -532,6 +540,22 @@ async function decide(
         )
   }
   return { kind: 'open', checkpoint: 'made' }
+}
+
+const NO_ROOM_LINE = 'Not enough free disk space. Free some space, then open BroCrew again.'
+
+/** A new copy that found no room beside the old ones, which all stay. */
+function noRoomBeside(error: unknown): StartupVerdict {
+  return failed('checkpoint-failed', true, failureFrom(error).message, NO_ROOM_LINE)
+}
+
+/** The space check's refusal to write beside the old copies, or the write filling the disk. */
+function ranOutOfRoom(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  const code = errorCode(error)
+  if (error instanceof CheckpointNoRoom || code === 'ENOSPC' || code === 'SQLITE_FULL') return true
+  // A file that also failed to close reports every error together.
+  return (error instanceof AggregateError ? error.errors : [error.cause]).some(ranOutOfRoom)
 }
 
 /** A progress listener that cannot stop the work it is told about. */

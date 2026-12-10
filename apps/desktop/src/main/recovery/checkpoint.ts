@@ -54,6 +54,7 @@ export {
   CheckpointFailed,
   CheckpointNoRoom,
   checkpointSpaceNeeded,
+  failureFrom,
   inWords,
 } from './checkpoint-space'
 import {
@@ -193,7 +194,8 @@ export interface MakeCheckpointOptions {
   readonly hashCopy?: VerifyCopy
   readonly signal?: AbortSignal
   readonly expectedMigrations?: readonly Migration[]
-  readonly beforeCopy?: (snapshotBytes: number) => Promise<void>
+  /** Answers the bytes the copy being replaced gives back once this one is complete. */
+  readonly beforeCopy?: (snapshotBytes: number) => Promise<number | void>
 }
 
 export interface CapturedCheckpoint {
@@ -281,17 +283,23 @@ async function capture(
   let made = false
   try {
     hadBackups = await pathExists(backupsDir(userData), fs)
+    // Both space checks count what the copy being replaced gives back once this one is complete.
+    let comingBack = 0
+    const room = (path: string): number | null => {
+      const free = (options.freeBytes ?? freeBytesOn)(path)
+      return free === null ? null : free + comingBack
+    }
     const copyDatabase = prepareDatabaseSnapshot(databaseFile(userData), {
       fs,
       signal: options.signal,
       expectedMigrations: options.expectedMigrations,
       userData,
-      freeBytes: (path) => (options.freeBytes ?? freeBytesOn)(path),
+      freeBytes: room,
       verifySource,
     })
-    await options.beforeCopy?.(copyDatabase.bytes)
+    comingBack = (await options.beforeCopy?.(copyDatabase.bytes)) ?? 0
     options.signal?.throwIfAborted()
-    checkFreeSpace(userData, copyDatabase.bytes, options.freeBytes ?? freeBytesOn)
+    checkFreeSpace(userData, copyDatabase.bytes, room)
     await privateDir(backupsDir(userData), fs)
     await fs.mkdir(folder, { mode: 0o700 })
     made = true

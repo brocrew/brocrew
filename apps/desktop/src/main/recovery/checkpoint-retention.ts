@@ -42,7 +42,10 @@ export interface PruneOptions {
   readonly warn?: (line: string) => void
   readonly currentAppVersion?: string
   readonly replacing?: boolean
-  readonly beforeDelete?: (estimatedFileBytes: number) => void | Promise<void>
+  /** The new copy of a replacement, which stays. */
+  readonly spare?: string
+  /** Asked with the bytes the deletion would give back; `false` deletes none of them now. */
+  readonly beforeDelete?: (estimatedFileBytes: number) => boolean | void | Promise<boolean | void>
 }
 
 export async function prune(
@@ -104,6 +107,8 @@ export async function prune(
   let candidates = whole
   const keepingOf = (copies: readonly Checkpoint[]): Set<string> => {
     if (options.replacing) return new Set<string>()
+    // A copy made after compaction replaced the ones before it, even if their removal was cut short.
+    if (copies[0]?.manifest.reason === 'after-compaction') return new Set([copies[0].manifest.id])
     const beforeMigration = copies.filter(({ manifest }) => manifest.reason === 'before-migration')
     const latest = beforeMigration.length > 0 ? beforeMigration : copies
     return new Set(latest.slice(0, KEEP_NEWEST).map(({ manifest }) => manifest.id))
@@ -120,7 +125,9 @@ export async function prune(
     else candidates = candidates.filter((checkpoint) => checkpoint !== unchecked)
   }
   const kept = keepingOf(candidates)
-  const goes = candidates.filter(({ manifest }) => !kept.has(manifest.id))
+  const goes = candidates.filter(
+    ({ manifest }) => !kept.has(manifest.id) && manifest.id !== options.spare,
+  )
 
   const unfinished = options.replacing
     ? folders.filter(({ found }) => found.kind === 'unfinished' && found.marked)
@@ -139,7 +146,7 @@ export async function prune(
         (await fs.lstat(join(checkpointDir(userData, name), COPY_FILE)).catch(() => null))?.size ??
         0
     }
-    await options.beforeDelete(bytes)
+    if ((await options.beforeDelete(bytes)) === false) return removed
   }
   for (const { manifest } of goes) {
     const folder = checkpointDir(userData, manifest.id)

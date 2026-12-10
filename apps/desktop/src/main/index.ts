@@ -953,13 +953,16 @@ async function compactDataBeforeOpen(): Promise<void> {
           (needed) => prepareCheckpointReplacement(options, theBuildsMigrations(), needed),
           () => {
             sayWorkingIfItTakesLong('checkpoint')
-            return captureAfterCompaction({
-              ...options,
-              build: commit === '' ? null : commit,
-              verifyCopy: recoveryCopyVerifier.verify,
-              hashCopy: recoveryCopyHasher.verify,
-              progress: (done, total) => recoveryCalls?.progress(done, total),
-            })
+            return captureAfterCompaction(
+              {
+                ...options,
+                build: commit === '' ? null : commit,
+                verifyCopy: recoveryCopyVerifier.verify,
+                hashCopy: recoveryCopyHasher.verify,
+                progress: (done, total) => recoveryCalls?.progress(done, total),
+              },
+              theBuildsMigrations(),
+            )
           },
           (done, total) => {
             sayWorkingIfItTakesLong('compact')

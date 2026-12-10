@@ -195,6 +195,7 @@ describe('a copy before a migration', () => {
         reason: 'checkpoint-failed',
         canRetry: true,
         detail: await noRoom(userData),
+        summary: 'Not enough free disk space. Free some space, then open BroCrew again.',
       })
       for (const checkpoint of fixture.checkpoints) expect(existsSync(checkpoint.dir)).toBe(true)
       expect((await listCheckpoints(userData)).map(({ manifest }) => manifest.id)).toEqual(
@@ -204,7 +205,7 @@ describe('a copy before a migration', () => {
   )
 
   it.each(['copy', 'verify', 'files', 'manifest'] as const)(
-    'retires old copies before replacement step %s and keeps live data if that step stops',
+    'keeps every old copy through replacement step %s and keeps live data if that step stops',
     async (stoppedAt) => {
       const userData = join(await aRoot(), 'data')
       const fixture = await makeRecoveryFixture(userData, {
@@ -217,7 +218,6 @@ describe('a copy before a migration', () => {
         ],
         now,
       })
-      const oldest = fixture.checkpoints[0]!
       const fallback = fixture.checkpoints[1]!
       const before = databaseContents(databaseFile(userData))
       const checked = { folder: fallback.dir, manifest: fallback.manifest }
@@ -240,14 +240,12 @@ describe('a copy before a migration', () => {
         canRetry: true,
         detail: expect.stringContaining('the synthetic replacement stopped'),
       })
-      expect(
-        existsSync(oldest.dir),
-        'legacy surplus is removed before the replacement starts',
-      ).toBe(false)
       expect(reached.at(-1)?.step).toBe(stoppedAt)
-      expect(reached.every(({ fallbackExists }) => !fallbackExists)).toBe(true)
+      expect(reached.every(({ fallbackExists }) => fallbackExists)).toBe(true)
+      expect(await isIntact(checked)).toBe(true)
       expect(databaseContents(databaseFile(userData))).toEqual(before)
-      expect(await listCheckpoints(userData)).toEqual([])
+      for (const checkpoint of fixture.checkpoints) expect(existsSync(checkpoint.dir)).toBe(true)
+      expect(await listCheckpoints(userData)).toHaveLength(4)
       expect(seen.lines).not.toContain(CHECKPOINT_LINE)
     },
   )

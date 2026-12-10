@@ -10,7 +10,7 @@ type Request =
 
 type CompactionRun = (
   file: string,
-  prepare: (neededBytes: number) => Promise<void>,
+  prepare: (neededBytes: number) => Promise<unknown>,
   capture: () => Promise<unknown>,
   progress: (done: number, total: number) => void,
 ) => Promise<boolean>
