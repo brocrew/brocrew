@@ -65,7 +65,6 @@ export interface ProviderAccess {
   prepareLaunch(
     profileId: string,
     connection: ProviderConnection,
-    revision?: number,
   ): Promise<{ readonly home: string; readonly runtime: AgentRuntime }>
   /** Bound by the desktop composition; legacy runtime-only constructions may omit it. */
   readonly connections?: ProviderConnectionOperations
