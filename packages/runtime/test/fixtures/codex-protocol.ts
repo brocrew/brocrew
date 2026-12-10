@@ -93,6 +93,7 @@ function thread(id: string, cwd: string, overrides: Partial<Thread> = {}): Threa
     extra: null,
     sessionId: `sess_${id}`,
     forkedFromId: null,
+    attachedToThreadId: null,
     parentThreadId: null,
     name: null,
     preview: '',
@@ -121,6 +122,7 @@ function thread(id: string, cwd: string, overrides: Partial<Thread> = {}): Threa
     agentRole: null,
     canAcceptDirectInput: true,
     daybreakEnabled: null,
+    daybreakProgramPropagationEnrolled: null,
     ...overrides,
   } satisfies Thread
 }

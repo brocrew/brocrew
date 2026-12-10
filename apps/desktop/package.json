@@ -38,8 +38,8 @@
     "zod": "^4.4.3"
   },
   "optionalDependencies": {
-    "@openai/codex-darwin-arm64": "npm:@openai/codex@0.167.1-darwin-arm64",
-    "@openai/codex-win32-x64": "npm:@openai/codex@0.167.1-win32-x64"
+    "@openai/codex-darwin-arm64": "npm:@openai/codex@0.175.0-darwin-arm64",
+    "@openai/codex-win32-x64": "npm:@openai/codex@0.175.0-win32-x64"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.0",
