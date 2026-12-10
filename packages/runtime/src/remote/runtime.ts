@@ -209,6 +209,8 @@ class RemoteSession implements RemoteSessionHandle {
       this.state = reply.state
       return reply.value
     } catch (error) {
+      if (method === 'send' && this.link.lost(error))
+        throw new RemoteSessionDisconnected(error as Error)
       throw localFailure(error, this.provider)
     }
   }

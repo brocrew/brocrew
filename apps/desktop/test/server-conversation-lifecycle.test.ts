@@ -2,12 +2,15 @@ import { PassThrough, Transform } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
 import { FakeRuntime } from '@brobot2/runtime/testing'
+import type { IpcMainInvokeEvent } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { withAgentLaunch } from '../src/main/agent-launch'
 import { addServerConnection } from '../src/main/connections/records'
 import { createSqliteDraftStorage } from '../src/main/database/sqlite/workspace/drafts'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { executeRuntimeCommand, registerRuntimeIpc } from '../src/main/runtime/ipc'
+import { readableError } from '../src/renderer/src/lib/session-record'
+import { RUNTIME_COMMAND_CHANNEL } from '../src/shared/runtime-ipc'
 import { aDoor, aSignInRecord } from './helpers/a-door'
 import { aServiceWorld } from './helpers/a-service-world'
 import { deferredRelease } from './helpers/test-timing'
@@ -43,9 +46,17 @@ function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
   const turns = turnOperations({ runtimeFor: () => fake })
   let beforeReconnectReply: (() => Promise<void>) | undefined
   let nextInputDropped: (() => void) | undefined
+  let nextWriteFails: true | string | undefined
   const bridge = (operations = turns) => {
     const toServer = new Transform({
       transform(chunk, _encoding, done) {
+        if (
+          nextWriteFails === true ||
+          (nextWriteFails && JSON.parse(String(chunk)).args?.method === nextWriteFails)
+        ) {
+          nextWriteFails = undefined
+          return done(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))
+        }
         if (!nextInputDropped) return done(null, chunk)
         const request = JSON.parse(String(chunk)) as { op?: string; args?: { method?: string } }
         if (request.op !== 'turn.call' || request.args?.method !== 'send') return done(null, chunk)
@@ -125,6 +136,10 @@ function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
     },
     dropNextInput: (dropped: () => void) => {
       nextInputDropped = dropped
+    },
+    /** Break the pipe at the next write, or at the next call of this session method. */
+    failNextWrite: (method?: string) => {
+      nextWriteFails = method ?? true
     },
     close: () => client.close(),
   }
@@ -647,6 +662,150 @@ it('cancels a reconnect without dropping another conversation on the shared link
     await app.recordOpenForQuit()
     await app.closeAll()
     for (const result of start.mock.results) await (await result.value)?.close()
+    close()
+    await world.cleanUp()
+  }
+})
+
+it('says the composer sentence, not the broken pipe, for a send as the link drops', async () => {
+  const { host, world, start, connection, failNextWrite, close } = fixture('normal')
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  let door!: (event: IpcMainInvokeEvent, raw: unknown) => Promise<unknown>
+  registerRuntimeIpc({
+    ipc: { handle: (_channel, listener) => (door = async (event, raw) => listener(event, raw)) },
+    host: app,
+    sinkFor: () => sink,
+  })
+  try {
+    const sessionId = await create(app, sink, connection.id)
+    const handle = await start.mock.results[0]!.value
+    const sent = vi.spyOn(handle, 'send')
+    const draft = { slot: `session:${sessionId}`, text: 'Never delivered.', attached: [] }
+    const drafts = createSqliteDraftStorage(world.db)
+    await drafts.persist({ drafts: [draft] })
+
+    failNextWrite()
+    const refused: unknown = await door({} as IpcMainInvokeEvent, {
+      kind: 'send',
+      sessionId,
+      text: draft.text,
+    }).catch((error: unknown) => error)
+
+    // What Electron's two halves make of a rejection, then what the window keeps of it.
+    const crossed = `Error invoking remote method '${RUNTIME_COMMAND_CHANNEL}': ${String(refused)}`
+    expect(readableError(new Error(crossed))).toBe('Check again before sending.')
+    expect((refused as Error).cause).toMatchObject({ message: 'write EPIPE' })
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+    expect(sent).not.toHaveBeenCalled()
+    expect(drafts.read()).toMatchObject({ drafts: [draft] })
+    expect(world.store.events(sessionId).map(({ event }) => event.type)).not.toContain('user_turn')
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    close()
+    await world.cleanUp()
+  }
+})
+
+it.each([
+  ['a Stop', { kind: 'interrupt' }],
+  ['a model change', { kind: 'setSessionSetting', body: { kind: 'model', value: 'other' } }],
+  [
+    'a card answer',
+    { kind: 'respondPermission', requestId: 'card', decision: { outcome: 'allow' } },
+  ],
+  ['a go-ahead', { kind: 'endPlanMode', text: 'Start work.' }],
+] as const)('keeps what the stream threw for %s as the link drops', async (name, command) => {
+  const { host, world, start, connection, failNextWrite, close } = fixture(
+    name === 'a card answer' ? 'approval' : name === 'a Stop' ? 'drop' : 'normal',
+  )
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  let door!: (event: IpcMainInvokeEvent, raw: unknown) => Promise<unknown>
+  registerRuntimeIpc({
+    ipc: { handle: (_channel, listener) => (door = async (event, raw) => listener(event, raw)) },
+    host: app,
+    sinkFor: () => sink,
+  })
+  try {
+    const opened = await executeRuntimeCommand(app, sink, {
+      kind: 'createSession',
+      provider: 'codex',
+      profileId: 'brobot',
+      connectionId: connection.id,
+      planMode: name === 'a go-ahead',
+    })
+    const { sessionId } = opened as { sessionId: string }
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce())
+    let requestId = ''
+    if (name === 'a Stop' || name === 'a card answer') {
+      await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Keep working.' })
+      await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).not.toBeNull())
+    }
+    if (name === 'a card answer')
+      await vi.waitFor(() => {
+        const card = sink.find('permission_request')
+        expect(card).toBeDefined()
+        requestId = card!.id
+      })
+
+    failNextWrite()
+    const refused: unknown = await door({} as IpcMainInvokeEvent, {
+      ...command,
+      ...(requestId ? { requestId } : {}),
+      sessionId,
+    }).catch((error: unknown) => error)
+
+    const crossed = `Error invoking remote method '${RUNTIME_COMMAND_CHANNEL}': ${String(refused)}`
+    expect(readableError(new Error(crossed))).toBe('write EPIPE')
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    close()
+    await world.cleanUp()
+  }
+})
+
+it("keeps the host's own words for a go-ahead whose own send is what's lost", async () => {
+  const { host, world, start, connection, failNextWrite, close } = fixture('normal')
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  let door!: (event: IpcMainInvokeEvent, raw: unknown) => Promise<unknown>
+  registerRuntimeIpc({
+    ipc: { handle: (_channel, listener) => (door = async (event, raw) => listener(event, raw)) },
+    host: app,
+    sinkFor: () => sink,
+  })
+  try {
+    const opened = await executeRuntimeCommand(app, sink, {
+      kind: 'createSession',
+      provider: 'codex',
+      profileId: 'brobot',
+      connectionId: connection.id,
+      planMode: true,
+    })
+    const { sessionId } = opened as { sessionId: string }
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce())
+    const handle = await start.mock.results[0]!.value
+    const planMode = vi.spyOn(handle, 'setPlanMode')
+
+    failNextWrite('send')
+    const refused: unknown = await door({} as IpcMainInvokeEvent, {
+      kind: 'endPlanMode',
+      sessionId,
+      text: 'Start work.',
+    }).catch((error: unknown) => error)
+
+    expect(planMode).toHaveBeenCalledWith(false)
+    const crossed = `Error invoking remote method '${RUNTIME_COMMAND_CHANNEL}': ${String(refused)}`
+    // The host words this one itself, so it never reaches the door as a dropped link.
+    expect(readableError(new Error(crossed))).toBe(
+      'the plan was released but the go-ahead was not sent (write EPIPE) — type your next message to carry on',
+    )
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
     close()
     await world.cleanUp()
   }

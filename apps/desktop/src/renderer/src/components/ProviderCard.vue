@@ -541,6 +541,7 @@ defineExpose({ beginSetup })
         :rename-off="controlsBusy"
         @sign-in="beginSetup"
         @listed="(count) => emit('listed', count)"
+        @server-readiness="emit('authChanged', DEFAULT_PROFILE_ID)"
       >
         <template #sign-in="{ stopShown }">
           <ProviderLimitLines

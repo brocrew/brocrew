@@ -5,8 +5,9 @@ import { META, mount, paneProps, record, unmountAll } from './harness'
 
 afterEach(unmountAll)
 
-function open(state: 'live' | 'disconnected') {
+function open(state: 'live' | 'disconnected', error: string | null = null) {
   const r = record([{ type: 'status', state: 'idle' }] as never)
+  r.error = error
   r.meta = { ...META, liveness: { ...META.liveness, state, since: 0 } }
   const sent: unknown[][] = []
   const Host = defineComponent({
@@ -32,4 +33,19 @@ it('the same conversation connected sends as before', () => {
   const { view } = open('live')
   expect((view.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
   expect(view.all('send-blocked')).toHaveLength(0)
+})
+
+it.each(['disconnected', 'live'] as const)(
+  'a dropped send adds no second line above the composer while %s',
+  (state) => {
+    const { view } = open(state, 'Check again before sending.')
+    expect(view.all('session-error')).toHaveLength(0)
+    expect((view.q('prompt-input') as HTMLTextAreaElement).value).toBe('Fictional words to send.')
+    expect(view.all('send-blocked')).toHaveLength(state === 'disconnected' ? 1 : 0)
+  },
+)
+
+it('any other failure still shows while the link is down', () => {
+  const { view } = open('disconnected', 'Fictional refusal.')
+  expect(view.q('session-error').textContent).toContain('Fictional refusal.')
 })

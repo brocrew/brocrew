@@ -8,6 +8,8 @@ import {
   type RuntimeCommandKind,
   type RuntimeCommandResult,
 } from '../../shared/runtime-ipc'
+import { DISCONNECTED_BLOCK } from '../../shared/runtime-ipc-parts/session-state'
+import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 import type { RuntimeEventSink, RuntimeHost } from './runtime-host'
 import type { MainThreadWork } from '../stall-watch'
 import { DEFAULT_PROFILE_ID } from '../profiles'
@@ -932,6 +934,9 @@ function takingThePagesReports(ipc: IpcHandleRegistrar, receipt: PageReceipt): I
  * `ipcMain.handle` registrations in `main/index.ts` throw no named class today.
  */
 export function withoutItsClassName(error: unknown): unknown {
+  // A command the server link dropped says what the composer says, not what the stream threw.
+  if (error instanceof RemoteSessionDisconnected)
+    return new Error(DISCONNECTED_BLOCK, { cause: error })
   if (!(error instanceof Error) || error.name === 'Error') return error
   return new Error(error.message, { cause: error })
 }

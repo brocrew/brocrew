@@ -57,6 +57,9 @@ export interface ProcessMemory {
   readonly unmeasured?: string
 }
 
+/** What the composer says while a server conversation's link is down. */
+export const DISCONNECTED_BLOCK = 'Check again before sending.'
+
 /**
  * What the provider process looks like from here, derived from signals we already
  * have rather than from its pid — a process that is alive can still be wedged or
