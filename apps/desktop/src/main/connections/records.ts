@@ -3,7 +3,7 @@ import {
   additionalConnectionId,
   compatibilityConnectionId,
   ProviderConnectionUnavailable,
-  providerDescriptor,
+  hasProgramSignIn,
   SUPPORTED_PROVIDERS,
   type ConnectionAuthMethod,
   type Provider,
@@ -38,7 +38,7 @@ function connectionOf(
   if (
     row.auth_method !== method ||
     row.credential_source !== source ||
-    (baseUrl !== undefined && provider !== 'opencode') ||
+    (baseUrl !== undefined && hasProgramSignIn(provider)) ||
     row.contract_version !== 1 ||
     !row.name.trim()
   )
@@ -103,8 +103,6 @@ export function resolveProviderConnection(
     readonly keySaved: boolean
     /** Whether an added connection has its own key; left out, none has. */
     readonly addedKeySaved?: (connectionId: string) => boolean
-    /** Whether an endpoint's saved key is readable. */
-    readonly addedKeyUsable?: (connectionId: string) => boolean
     /** Whether the provider has a sign-in here; left out, it does. */
     readonly signInHeld?: () => boolean
   },
@@ -114,12 +112,10 @@ export function resolveProviderConnection(
   const connectionId =
     requested == null ? requested : (connectionIdNamed(db, provider, requested) ?? requested)
   const unasked = (): string | undefined => {
-    if (!providerDescriptor(provider).connections.authMethods.includes('sign-in'))
+    if (!hasProgramSignIn(provider))
       return listProviderConnections(db, provider).find(
-        ({ id, authMethod, sshHost, baseUrl }) =>
-          baseUrl !== undefined &&
-          sshHost == null &&
-          (authMethod === 'none' || (selection.addedKeyUsable ?? selection.addedKeySaved)?.(id)),
+        ({ id, authMethod, baseUrl }) =>
+          baseUrl !== undefined && (authMethod === 'none' || selection.addedKeySaved?.(id)),
       )?.id
     const keyed = keySaved
       ? compatibilityConnectionId(provider, 'api-key')

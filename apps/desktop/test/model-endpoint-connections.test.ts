@@ -51,7 +51,6 @@ async function connections() {
         keySaved: false,
         ...(connectionId === undefined ? {} : { connectionId }),
         addedKeySaved: (id) => apiKeys.status(provider, id).set,
-        addedKeyUsable: (id) => apiKeys.status(provider, id).inUse,
       }),
   }
 }
@@ -115,18 +114,18 @@ it('keeps endpoint keys and route changes scoped to the selected record', async 
   expect((await apiKeys.current(provider, second.id))?.key).toBe('fictional-second-key')
 })
 
-it('can default to a local endpoint when a keyed endpoint cannot read its own key', async () => {
+it('keeps the keyed default when its saved key cannot be read', async () => {
   const { face, folder, apiKeys, resolve } = await connections()
   const keyed = await added(face, keyKind, 'Fictional keyed endpoint', {
     baseUrl: paidUrl,
     key: 'fictional-key',
   })
-  const local = await added(face, localKind, 'Fictional local endpoint', { baseUrl: localUrl })
+  await added(face, localKind, 'Fictional local endpoint', { baseUrl: localUrl })
   expect(resolve().id).toBe(keyed.id)
   writeFileSync(join(folder, API_KEYS_FILE), 'invalid fictional key file')
   await apiKeys.refreshStatus(provider, keyed.id)
-  expect(resolve().id).toBe(local.id)
-  expect(resolve(keyed.id).id).toBe(keyed.id)
+  expect(resolve().id).toBe(keyed.id)
+  expect(face.list(provider).find(({ id }) => id === keyed.id)?.status.state).toBe('unknown')
 })
 
 it('removes only the new endpoint when its key cannot be saved', async () => {
@@ -160,9 +159,9 @@ it('lists models for a key check and prepares each runtime with its own inputs',
     baseUrl: 'https://other.example.invalid/v1',
     key: 'fictional-second-key',
   })
-  const requests = vi.fn(async (_url: string, _init: RequestInit) =>
-    Response.json({ data: [{ id: 'fictional-model' }] }),
-  )
+  const requests = vi
+    .fn<(url: string, init: RequestInit) => Promise<Response>>()
+    .mockImplementation(async () => Response.json({ data: [{ id: 'fictional-model' }] }))
   vi.stubGlobal('fetch', requests)
   expect((await face.keys.check(provider, first.id)).said.ok).toBe(true)
   expect((await face.keys.check(provider, second.id)).said.ok).toBe(true)

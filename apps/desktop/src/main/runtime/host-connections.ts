@@ -1,8 +1,8 @@
 import {
   additionalConnectionId,
   compatibilityConnectionId,
+  hasProgramSignIn,
   onAServer,
-  providerDescriptor,
 } from '@brobot2/shared'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { SessionSettingsDisclosure } from '../../shared/model-choice-contracts'
@@ -97,7 +97,7 @@ export function catalogueConnections(
       }
     },
     builtIns: (provider) =>
-      providerDescriptor(provider).connections.authMethods.includes('sign-in')
+      hasProgramSignIn(provider)
         ? (['sign-in', 'api-key'] as const).map((method) =>
             compatibilityConnectionId(provider, method),
           )

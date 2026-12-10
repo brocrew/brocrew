@@ -1,7 +1,7 @@
 import {
   compatibilityConnectionId,
   ProviderConnectionUnavailable,
-  providerDescriptor,
+  hasProgramSignIn,
   providerSchema,
   type Provider,
   type ProviderConnection,
@@ -138,11 +138,10 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
   const removeSaved = (provider: Provider, connectionId: string) =>
     removeProviderConnection(db, apiKeys, { provider, connectionId })
 
-  const endpointChanges = new Map<string, number>()
   const revision = (
     provider: Provider,
     connectionId = compatibilityConnectionId(provider, 'api-key'),
-  ) => apiKeys.revision(provider, connectionId) + (endpointChanges.get(connectionId) ?? 0)
+  ) => apiKeys.revision(provider, connectionId)
 
   const kindOf = (record: ProviderConnection): RegisteredKind => {
     const id = kindIdOf(record)
@@ -216,7 +215,7 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
     kinds: (provider): readonly ConnectionKindView[] => kindViews(inputs.kinds, provider),
     async add(input) {
       if ('key' in input) {
-        return providerDescriptor(input.provider).connections.authMethods.includes('sign-in')
+        return hasProgramSignIn(input.provider)
           ? keys.add(input)
           : { refused: 'Choose a connection kind.' }
       }
@@ -256,7 +255,7 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
         })
       }
       if (endpointChanged) {
-        endpointChanges.set(id, (endpointChanges.get(id) ?? 0) + 1)
+        apiKeys.recordChanged(id)
         keys.refusals.forget(id)
       }
       if (key) await saveKey(record, key)

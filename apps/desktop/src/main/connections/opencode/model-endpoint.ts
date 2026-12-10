@@ -60,7 +60,7 @@ export async function checkOpencodeEndpoint(
   const { baseUrl } = startOf(connection)
   const read = await checkKeyModelList(
     {
-      issuer: 'The model endpoint',
+      issuer: new URL(baseUrl).host,
       checkUrl: `${baseUrl}/models`,
       header: 'Authorization',
       prefix: 'Bearer ',
@@ -70,8 +70,11 @@ export async function checkOpencodeEndpoint(
     fetch,
     signal,
   )
-  if ('answer' in read)
-    return key === null ? { ok: false, reason: 'Check the model URL and server.' } : read.answer
+  if ('answer' in read) {
+    if (key === null && !read.answer.ok && read.answer.rejected)
+      return { ok: false, reason: 'This endpoint requires a key.' }
+    return read.answer
+  }
   const body = await bodyOf(read.listed)
   if (typeof body !== 'object' || body === null || !('data' in body) || !Array.isArray(body.data))
     return { ok: false, reason: 'Check the model URL.' }

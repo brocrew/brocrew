@@ -20,7 +20,9 @@ import { checkOpencodeEndpoint, opencodeApiKey, opencodeLocal } from './opencode
 import { serverKind } from './server-link'
 
 /** Each provider's key kind, for a key that belongs to no connection yet. */
-export const keyPolicies: Readonly<Partial<Record<Provider, KeyPolicy>>> = {
+export const keyPolicies: Readonly<
+  Record<'claude' | 'codex', KeyPolicy> & Partial<Record<Provider, KeyPolicy>>
+> = {
   claude: claudeKeyPolicy,
   codex: codexKeyPolicy,
 }
@@ -71,8 +73,8 @@ export function registeredKinds({ claude, codex }: KindSeams): readonly Register
 
 /** The kind a recorded connection is of. Its record says how it signs in; nothing above reads that. */
 export function kindIdOf(record: ProviderConnection): string {
+  if (record.sshHost != null) return `${record.provider}-server`
   if (record.authMethod === 'none') return `${record.provider}-local`
-  if (record.sshHost != null && record.baseUrl === undefined) return `${record.provider}-server`
   return `${record.provider}-${record.authMethod === 'api-key' ? 'api-key' : 'subscription'}`
 }
 
