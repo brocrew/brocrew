@@ -46,6 +46,10 @@ const listSays = computed(() =>
     ready: props.ready,
   }),
 )
+/** A list waiting on its connection's setup has nothing to try again. */
+const waitsOnSetup = computed(
+  () => listSays.value !== null && 'retry' in listSays.value && listSays.value.retry === false,
+)
 
 const startsOn = computed(() =>
   modelsStartOn(props.lists, props.provider, props.connectionId, props.name),
@@ -99,7 +103,7 @@ function readModelsAgain(): void {
     >
       {{ listSays.message }}
       <button
-        v-if="!updating && (held?.state === 'unread' || list?.notAsked)"
+        v-if="!updating && !waitsOnSetup && (held?.state === 'unread' || list?.notAsked)"
         type="button"
         class="link"
         @click="readModelsAgain"

@@ -59,17 +59,20 @@ export function modelListSays(input: {
       ? { ok: false as const, reason: 'refused' as const, detail: now.why }
       : now.list.notAsked
   if (catalogue === null) return null
-  const said = modelField({ catalogue, provider: input.name })
+  const said = modelField({ catalogue, provider: input.name, ready: input.ready })
   // The Try again button follows these words, so they don't say it as well.
   if (!('notSetUp' in said && said.notSetUp))
     return { ...said, message: said.message?.replace(/ Try again\.$/, '') ?? null }
   // This is the page a connection is set up on, so it never sends a person elsewhere.
   // A Ready connection is never told to become ready: its list just didn't load.
+  if (input.ready) return { ...said, message: `Couldn't load ${input.name}'s models.`, retry: true }
+  // A connection still being set up has no list yet: nothing has failed, so nothing to try again.
   return {
     ...said,
-    message: input.ready
-      ? `Couldn't load ${input.name}'s models.`
-      : 'Models show once this connection is ready.',
+    message: 'Models show once this connection is ready.',
+    tone: 'note' as const,
+    detail: undefined,
+    retry: false,
   }
 }
 

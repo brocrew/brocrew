@@ -550,6 +550,14 @@ function status(row: ConnectionView): string {
                 >{{ status(row) }}</span
               >
             </div>
+            <!-- Right under the status, so why and what to run show without scrolling. -->
+            <ServerConnectionPart
+              v-if="row.host !== undefined"
+              :connection="row"
+              :actions="kindOf(row)?.actions ?? []"
+              :access="servers.of(row.id)"
+              half="said"
+            />
             <dl class="facts">
               <div v-for="[label, value] in facts(row)" :key="label">
                 <dt>{{ label }}</dt>
@@ -597,6 +605,7 @@ function status(row: ConnectionView): string {
               :connection="row"
               :actions="kindOf(row)?.actions ?? []"
               :access="servers.of(row.id)"
+              half="actions"
             >
               <button
                 v-if="offers(row, 'rename')"

@@ -16,6 +16,8 @@ const props = defineProps<{
   actions: ConnectionKindView['actions']
   /** The connection's own reading and its check. */
   access: ProviderAccess
+  /** What this one draws: the server's line and command, under the status, or the buttons. */
+  half: 'said' | 'actions'
 }>()
 
 const client = useClientProviders()
@@ -24,9 +26,11 @@ const auth = computed(() => props.access.auth.value)
 const checking = computed(() => props.access.authBusy.value === 'checking')
 /** The first check after the server is added also sets it up. */
 const settingUp = computed(() => checking.value && auth.value === null)
+/** The last check's answer; none while a new check runs, so an old error isn't shown as current. */
+const answer = computed(() => (checking.value ? null : auth.value))
 const line = computed(() => {
   if (settingUp.value) return 'Setting up on the server…'
-  const said = auth.value
+  const said = answer.value
   // Ready needs no line: the status label says it.
   if (said?.state === 'usable') return null
   if ((said?.state === 'absent' || said?.state === 'unknown') && said.server) return said.reason
@@ -35,11 +39,11 @@ const line = computed(() => {
   return null
 })
 const failed = computed(() => {
-  const said = auth.value
+  const said = answer.value
   return said?.state === 'unknown' && !said.server ? said.reason : null
 })
 const command = computed(() => {
-  const said = auth.value
+  const said = answer.value
   return said?.state === 'absent' || said?.state === 'unknown' ? said.command : undefined
 })
 
@@ -77,13 +81,26 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <section class="connection-details" data-cy="server-connection">
+  <section
+    v-if="props.half === 'said'"
+    v-show="line || failed || command"
+    class="connection-details said"
+    data-cy="server-said"
+  >
     <div class="part-body">
       <p v-if="line" class="line" data-cy="server-line">{{ line }}</p>
       <ErrorDetails v-if="failed" :detail="failed" />
       <div v-if="command" class="setup-command">
         <code data-cy="server-command">{{ command }}</code>
       </div>
+      <div v-if="command" class="actions">
+        <button type="button" data-cy="server-copy" @click="copy">Copy command</button>
+      </div>
+      <p v-if="copySays" class="line quiet" role="status">{{ copySays }}</p>
+    </div>
+  </section>
+  <section v-else class="connection-details" data-cy="server-connection">
+    <div class="part-body">
       <div v-if="confirming" class="actions" data-cy="server-remove-confirmation">
         <p class="line">Remove this server? Nothing on the server is deleted.</p>
         <button
@@ -105,9 +122,6 @@ async function remove(): Promise<void> {
         </button>
       </div>
       <div v-else-if="!settingUp" class="actions">
-        <button v-if="command" type="button" data-cy="server-copy" @click="copy">
-          Copy command
-        </button>
         <button
           v-if="offers('check')"
           type="button"
@@ -128,7 +142,6 @@ async function remove(): Promise<void> {
           Remove
         </button>
       </div>
-      <p v-if="copySays" class="line quiet" role="status">{{ copySays }}</p>
       <template v-if="removeFailed">
         <p class="line warn" role="alert" data-cy="server-remove-said">
           Couldn't remove the server. Try again.
@@ -147,5 +160,8 @@ async function remove(): Promise<void> {
 }
 .actions .last {
   margin-left: auto;
+}
+.said {
+  margin-bottom: var(--space-4);
 }
 </style>
