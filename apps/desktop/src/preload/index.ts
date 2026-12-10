@@ -175,19 +175,12 @@ import type {
   MemoryCheckAsked,
 } from '../shared/agent-memory'
 
-/** A provider's key command, on the named connection or on its built-in key. */
 type KeyOfConnection = { provider: Provider; connectionId?: string }
 
 /**
- * Minimal typed IPC bridge. contextIsolation is on, so contextBridge is what
- * isolates the renderer from Node and the full ipcRenderer — the renderer only
- * sees this small `api` surface on `window`. We also freeze it preload-side.
- *
- * The preload deliberately holds no logic: it names channels, shapes commands, and
- * hands the renderer the event payload **only** — never the `IpcRendererEvent`,
- * which carries a privileged `sender`. Validation lives in the main process, which
- * is both the trust boundary and the only side that may hold the runtime's zod
- * schemas: this preload is sandboxed and cannot `require` a bare dependency.
+ * The renderer sees only the frozen `api` below (contextIsolation and sandbox are on).
+ * Forwarders never hand over the IpcRendererEvent, whose sender is privileged.
+ * Commands are validated in main.
  */
 
 if (process.isMainFrame) themeBeforePaint(ipcRenderer)
@@ -198,9 +191,6 @@ const runtime: RuntimeBridge = Object.freeze({
   resolveProviderLaunch: (input: ResolveProviderLaunchInput) =>
     command({ kind: 'resolveProviderLaunch', ...input }),
   skills: (request: SkillsRequest): Promise<SkillsReply> => command({ kind: 'skills', request }),
-  // 🔴 **716 · one verb, two answers** — an input that asks for its refusal ANSWERED
-  // (`answerARefusal`, `710` F-7) is handed over whole, and the bridge's signature types what comes
-  // back. ⚑ Still the literal this preload builds, around a primitive it did not.
   createSession: ((input: CreateSessionInput & { readonly answerARefusal?: true }) =>
     command({ kind: 'createSession', ...input })) as RuntimeBridge['createSession'],
 
@@ -250,32 +240,24 @@ const runtime: RuntimeBridge = Object.freeze({
   adoptSessions: (): Promise<AdoptionReport> => command({ kind: 'adoptSessions' }),
   exportSession: (input: ExportAsked): Promise<ExportedSession> =>
     command({ kind: 'exportSession', ...input }),
-  /** ⛔ The other half of the loop (214 §1) — a bundle brought back, or the reason it was not. */
   importBundleFile: (input: { path: string }): Promise<ImportedBundle> =>
     command({ kind: 'importBundleFile', ...input }),
 
   resume: (input: ResumeInput): Promise<ResumedSession> => command({ kind: 'resume', ...input }),
-  /** ⚑ **D-017b** — draw one conversation in this window, whether or not anything runs it; starts nothing. */
+  /** Draws one conversation in this window and starts nothing. */
   look: (input: LookInput): Promise<ResumedSession> => command({ kind: 'look', ...input }),
   stopLooking: (input: SessionInput): Promise<void> => command({ kind: 'stopLooking', ...input }),
-  /** ⚑ **D-017b** — a person's message from a conversation's view and the start it causes, in one act. */
+  /** A first message from a conversation's view, and the start it causes. */
   startAndSend: (input: StartAndSendInput): Promise<FirstMessageAnswer> =>
     command({ kind: 'startAndSend', ...input }),
   cancelLaunch: (input: LaunchInput): Promise<boolean> =>
     command({ kind: 'cancelLaunch', ...input }),
   attachOpen: (): Promise<ResumedSession[]> => command({ kind: 'attachOpen' }),
-  /** Take over a conversation nobody owns (336) — the other side of a session created with no window. */
+  /** Take over a conversation nobody owns. */
   claim: (input: SessionInput): Promise<ResumedSession> => command({ kind: 'claim', ...input }),
-  /** Hand a conversation back to nobody (523) — the inverse of the claim above. */
+  /** Hand a conversation back to nobody. */
   release: (input: SessionInput): Promise<ReleasedSession> =>
     command({ kind: 'release', ...input }),
-  /**
-   * What only a person may settle (403) — every open routed request that never travelled, with
-   * the one hop that names the conversation frozen on it.
-   *
-   * ⚠️ **The second reader, not a widening of the first.** A question that escalated and a request
-   * that was never anybody else's to answer are two populations with two guarantees.
-   */
   decisionsForAPerson: (): Promise<LedgerWalk<PersonsDecision>> =>
     command({ kind: 'decisionsForAPerson' }),
   readLimitsDisplay: (): Promise<LimitsDisplayAnswer> => command({ kind: 'readLimitsDisplay' }),
@@ -292,73 +274,24 @@ const runtime: RuntimeBridge = Object.freeze({
   /** Both halves of the listing as one stamped publication. */
   listConversations: (): Promise<ListingAnswer> => command({ kind: 'listConversations' }),
   listRecentConversations: () => command({ kind: 'listRecentConversations' }),
-  /**
-   * The work this conversation gave out (508) — every piece, wherever it went, with the walk that
-   * says how many ledgers were read and how many rows could not be.
-   *
-   * ⛔ **The field is spelled, not spread** — `plain-by-construction` is a property of THIS line:
-   * the call site writes the outer literal and the one field it did not build is a string.
-   */
   workGivenBy: (input: { sessionId: string }): Promise<LedgerWalk<WorkGivenOut>> =>
     command({
       kind: 'workGivenBy',
       sessionId: input.sessionId,
     }),
-  /**
-   * Who called whom, for one conversation (543) — who started it, what it started, and what work
-   * passed between them, in ids that name CONVERSATIONS.
-   *
-   * ⛔ **The field is spelled, not spread** — `plain-by-construction` is a property of THIS line:
-   * the call site writes the outer literal and the one field it did not build is a string.
-   */
   whoCalledWhom: (input: { sessionId: string }): Promise<WhoCalledWhom> =>
     command({
       kind: 'whoCalledWhom',
       sessionId: input.sessionId,
     }),
-  /**
-   * Two counts and one moment (567) — how much is open and how much needs a person, as of one
-   * stated moment.
-   *
-   * ⛔ **`nothing` on `HOW_EACH_VERB_IS_BUILT`, and the literal is the whole payload**: there is no
-   * field for a call site to build or hand over, so there is nothing here a reactive value could
-   * ride in on.
-   */
   readWorkspace: (): Promise<WorkspaceReading> => command({ kind: 'readWorkspace' }),
-  /**
-   * What each conversation this app is running was last told it is doing (575) — the whole live
-   * population, as of one stated moment.
-   *
-   * ⛔ **`nothing` on `HOW_EACH_VERB_IS_BUILT`, for the line above's reason and one more**: a set
-   * of agents would have been an ARRAY, which is a payload to clone and a bound somebody owes, and
-   * the answer is the whole population precisely so no caller has to name one.
-   */
   whatIsBeingDone: (): Promise<WhatIsBeingDone> => command({ kind: 'whatIsBeingDone' }),
-  /**
-   * 🔴 **What each conversation this app is running is WAITING ON** (621) — the whole population,
-   * as of one stated moment.
-   *
-   * ⛔ **`nothing` on `HOW_EACH_VERB_IS_BUILT`, for the line above's reasons exactly**: no fields
-   * at all, so there is no payload to clone and no array a caller could make unbounded.
-   */
   whatEachConversationIsWaitingOn: (): Promise<WhatEachConversationIsWaitingOn> =>
     command({
       kind: 'whatEachConversationIsWaitingOn',
     }),
   ...forestBridge,
-  /**
-   * 🔴 **D-018 · the memory each running conversation's provider process holds** — for a person's
-   * agent card, and never an agent's.
-   *
-   * ⛔ **`nothing` on `HOW_EACH_VERB_IS_BUILT`, for the lines above's reasons exactly**: no fields
-   * at all, so there is no payload to clone and no pid a caller could name.
-   */
   processMemory: (): Promise<ProcessMemory> => command({ kind: 'processMemory' }),
-  /**
-   * What the ledger recorded inside a window a person chose (438) — one reading over every
-   * conversation an agent of this app holds, every line carrying whether the engine watched it or an
-   * agent said it.
-   */
   recentActivity: (input: { from: number; to: number }): Promise<RecentActivityReading> =>
     command({
       kind: 'recentActivity',
@@ -378,7 +311,7 @@ const runtime: RuntimeBridge = Object.freeze({
         : { provider: selection.provider, providerSessionId: selection.providerSessionId }
     return command({ kind: 'setStarredConversation', target, starred })
   },
-  /** Fill in one recorded conversation's prior messages from its own provider file (119). */
+  /** Fill in one recorded conversation's prior messages from its own provider file. */
   importRecordedSession: (input: SessionInput): Promise<ImportedRecording> =>
     command({ kind: 'importRecordedSession', ...input }),
   importUserHomeSession: (input: {
@@ -390,26 +323,24 @@ const runtime: RuntimeBridge = Object.freeze({
 
   readWorkflowOutput: (input: SessionInput & { taskId: string }): Promise<WorkflowOutputResult> =>
     command({ kind: 'readWorkflowOutput', ...input }),
-  // 356. One file the provider reported, read on request so it can open on the app's own paper.
+  // One instruction file the provider reported, by its index.
   readInstructionSource: (
     input: SessionInput & { index: number },
   ): Promise<InstructionSourceResult> => command({ kind: 'readInstructionSource', ...input }),
-  // 356. Reveal a path in the file manager. ⛔ The renderer names the row; main holds the string.
+  // Reveal a path in the file manager; the renderer names which one, main holds the path.
   revealPath: (input: SessionInput & { target: SessionPathTarget }): Promise<RevealResult> =>
     command({ kind: 'revealPath', ...input }),
-  // 733. One config file, read on request so it can open on the app's own paper — by its NAME.
+  // One config file, by the name the config gave it, not a path.
   readConfigFile: (input: SessionInput & { name: string }): Promise<ConfigFileResult> =>
     command({ kind: 'readConfigFile', ...input }),
   readCommandOutput: (input: SessionInput & { toolCallId: string }): Promise<CommandTail | null> =>
     command({ kind: 'readCommandOutput', ...input }),
   readToolAnswer: (input: SessionInput & { toolCallId: string }): Promise<ToolAnswer | null> =>
     command({ kind: 'readToolAnswer', ...input }),
-  // 510. One resource, for the person whose row names it (D-016). ⛔ No session and no path — the
-  // renderer hands back the id it drew, and main finds the file inside `resourcesRoot`.
+  // By id alone: main finds the resource itself.
   readResource: (input: { resourceId: string }): Promise<ResourceReading> =>
     command({ kind: 'readResource', ...input }),
-  // D-032. A kept picture or PDF, and the same file shown in Finder — by the id alone, which is all
-  // their strict schemas take.
+  // By id alone; both schemas are strict.
   drawResource: (input: { resourceId: string }): Promise<ResourceDrawing> =>
     command({ kind: 'drawResource', resourceId: input.resourceId }),
   revealResource: (input: { resourceId: string }): Promise<ResourceReveal> =>
@@ -433,7 +364,7 @@ const runtime: RuntimeBridge = Object.freeze({
       sessionId: input.sessionId,
       text: input.text,
     }),
-  // D-026. The files kept in one scope, for a person — a tree, one conversation or one piece.
+  // The files kept in one scope: a tree, one conversation or one piece.
   filesKept: (input: FilesKeptScope): Promise<FilesKeptForWindow> =>
     command({ kind: 'filesKept', ...input }),
   filesLibrary: (request: import('../shared/files-library').FilesLibraryRequest) =>
@@ -463,26 +394,12 @@ const runtime: RuntimeBridge = Object.freeze({
   connectionViews: (provider?: Provider) => command({ kind: 'connectionViews', provider }),
   updateProviderConnection: (input: UpdateProviderConnectionInput): Promise<ProviderConnection> =>
     command({ kind: 'updateProviderConnection', ...input }),
-  // Which profiles exist (167) — the launcher's menu. Re-asked after a launch, because starting a
-  // session in a name that was typed is what brings that profile into existence.
   profiles: (): Promise<string[]> => command({ kind: 'profiles' }),
-  // ⚑ **`plain-by-construction` on both halves** (419, and 363's two questions): this wrapper builds
-  // the outer literal itself, and every field it did NOT build — the slug, the display name and the
-  // provider — is a `string | null`. ⛔ A fourth field of some other shape would make it
-  // `handed-over`, and `the-bridge-that-clones-nothing.test.ts` is where somebody has to say so.
   createAgent: (input: NewAgent): Promise<AgentIdentity> =>
     command({ kind: 'createAgent', ...input }),
-  // ⚑ **The capability door** (355). A person's read and a person's two writes; the main side
-  // refuses all three unless the channel they arrived on declares a person behind it (349).
   agentIdentities: (): Promise<AgentIdentities> => command({ kind: 'agentIdentities' }),
-  // 433 · ⚑ `{ kind, ...input }` like every configuration verb beside it, and the payload is two
-  // primitives — a slug and a word or null — so `the-bridge-that-clones-nothing.test.ts` files it
-  // as `plain-by-construction` on both halves of `363`'s question.
   setAgentProvider: (input: { profileId: string; provider: Provider | null }) =>
     command({ kind: 'setAgentProvider', ...input }),
-  // 558 · ⚑ `{ kind, ...input }` and the payload is two primitives — a slug and a string or null —
-  // so it is `plain-by-construction` on both halves of `363`'s question, exactly as its neighbour
-  // above is.
   setAgentDisplayName: (input: { profileId: string; displayName: string | null }) =>
     command({ kind: 'setAgentDisplayName', ...input }),
   readConversationIdentity: (input: SessionInput) =>
@@ -508,21 +425,14 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'setCurrentRules', ...input }),
   takeBackWork: (input: { piece: string }) => command({ kind: 'takeBackWork', ...input }),
   closeWork: (input: { piece: string }) => command({ kind: 'closeWork', ...input }),
-  // 677 · ⚑ `{ kind, ...input }` and the payload is four primitives — a slug, a provider word or null,
-  // and two strings or null — so it is `plain-by-construction` on both halves of `363`'s question,
-  // exactly as `setAgentProvider` above is. ⚠️ Flat on purpose: a nested `choice` object here would
-  // be a field this call site did not build, and the door would become `handed-over`.
   setAgentModelAndEffort: (input: {
     profileId: string
     provider: Provider | null
     model: string | null
     effort: string | null
   }) => command({ kind: 'setAgentModelAndEffort', ...input }),
-  // 677 · ⚑ One primitive, built here — `agentInstructions`' shape.
   agentModelAndEffort: (input: { profileId: string }) =>
     command({ kind: 'agentModelAndEffort', ...input }),
-  // ⚑ **D-042 · the model list's three doors** — each payload built here, so
-  // `plain-by-construction` on both halves: each spreads its primitives (`{ kind, ...input }`).
   modelList: (input: ProviderModelReadInput) => command({ kind: 'modelList', ...input }),
   addHandAddedModel: (input: { provider: Provider; model: string }) =>
     command({ kind: 'addHandAddedModel', ...input }),
@@ -550,35 +460,26 @@ const runtime: RuntimeBridge = Object.freeze({
   providerSetup: () => command({ kind: 'providerSetup' }),
   providerUsage: () => command({ kind: 'providerUsage' }),
   providerResources: () => command({ kind: 'providerResources' }),
-  // 558 · ⚑ One primitive, built here. The ANSWER is a union with a `held` array in one arm, and
-  // that is on the way back — which `the-bridge-that-clones-nothing.test.ts` does not ask about,
-  // because its question is who builds what goes THROUGH the door.
   removeAgent: (input: { profileId: string }) => command({ kind: 'removeAgent', ...input }),
-  // One primitive each, built here; the answers carry arrays, on the way back.
   archiveConversation: (input: { sessionId: string }) =>
     command({ kind: 'archiveConversation', ...input }),
   restoreConversation: (input: { sessionId: string }) =>
     command({ kind: 'restoreConversation', ...input }),
   checkDeleteConversation: (input: { sessionId: string }) =>
     command({ kind: 'checkDeleteConversation', ...input }),
-  // The ticked ids are copied into a plain array here, so nothing but strings crosses the door.
+  // Copied so only a plain array crosses the bridge.
   deleteConversation: (input: { sessionId: string; parts: string[] }) =>
     command({
       kind: 'deleteConversation',
       sessionId: input.sessionId,
       parts: [...input.parts],
     }),
-  // 582 · ⚑ `{ kind, ...input }` and the payload is three primitives — a slug, a string and an
-  // optional number — so it is `plain-by-construction` on both halves of `363`'s question, exactly
-  // as `setAgentDisplayName` above is.
   instructAgent: (input: {
     profileId: string
     text: string
     broughtBack?: number
     baseline?: RulesBaseline
   }) => command({ kind: 'instructAgent', ...input }),
-  // 582 · ⚑ One primitive, built here. The ANSWER carries arrays, and that is on the way back —
-  // which `the-bridge-that-clones-nothing.test.ts` does not ask about, for `removeAgent`'s reason.
   agentInstructions: (input: { profileId: string }) =>
     command({ kind: 'agentInstructions', ...input }),
   agentMethods: (input: Parameters<RuntimeBridge['agentMethods']>[0]) =>
@@ -637,22 +538,12 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'undoAgentRules', ...input }),
   markAgentRulesSeen: (input: { profileId: string; throughVersion: number }) =>
     command({ kind: 'markAgentRulesSeen', ...input }),
-  // 625 · ⚑ One primitive, built here. The ANSWER carries arrays, and that is on the way back —
-  // which `the-bridge-that-clones-nothing.test.ts` does not ask about, for `removeAgent`'s reason.
   agentMemory: (input: { profileId: string; after?: string; limit?: number }) =>
     command({ kind: 'agentMemory', ...input }),
-  // F093 · ⚑ One primitive, built here, like `look`; the answer carries arrays, on the way back.
   whatThisAgentWasGiven: (sessionId: string) =>
     command({ kind: 'whatThisAgentWasGiven', sessionId }),
-  // F093 · C9 d · ⚑ One primitive and a number, built here; the answer carries arrays, on the way back.
   whatTheModelGot: (sessionId: string, ordinal: number) =>
     command({ kind: 'whatTheModelGot', sessionId, ordinal }),
-  // 625 · ⚑ `{ kind, ...input }` like every configuration verb beside it, and the payload is four
-  // primitives — a slug, a provider word, an entry string and an act word, plus the text — so
-  // `the-bridge-that-clones-nothing.test.ts` files it as `plain-by-construction` on both halves of
-  // `363`'s question. ⛔ **`entry` is a STRING this app produced and it is never opened**: main
-  // looks it up in a store it re-derives, so nothing reactive and nothing of the renderer's reaches
-  // a filesystem call.
   amendAgentMemory: (input: MemoryAmendmentAsked) =>
     command({
       kind: 'amendAgentMemory',
@@ -673,19 +564,13 @@ const runtime: RuntimeBridge = Object.freeze({
       kind: 'checkInterruptedMemory',
       profileId: input.profileId,
     }),
-  // 582 · ⚑ Two primitives, built here.
   decideInstruction: (input: { askId: string; approve: boolean }) =>
     command({ kind: 'decideInstruction', ...input }),
   decideMcpServerRequest: (input: { requestId: string; approve: boolean }) =>
     command({ kind: 'decideMcpServerRequest', ...input }),
-  // ⚑ **516 · the registry's two writes** (HO-040 §4.2). `{ kind, ...input }` like every
-  // configuration verb beside them, and both payloads are strings — so
-  // `the-bridge-that-clones-nothing.test.ts` files them as `plain-by-construction` on both halves of
-  // `363`'s question. ⛔ The door refuses either unless the channel declares a person behind it.
   registerExternalMcpServer: (input: {
     name: string
     url: string
-    /** ⚑ **524 · a literal out of a closed vocabulary** — still a primitive, so `363`'s answer holds. */
     reach: ExternalMcpServerReach
   }): Promise<ExternalMcpServerRow> => command({ kind: 'registerExternalMcpServer', ...input }),
   removeExternalMcpServer: (input: { serverId: string }): Promise<boolean> =>
@@ -713,29 +598,14 @@ const runtime: RuntimeBridge = Object.freeze({
   onEvent: subscription<RuntimeEventMessage>(RUNTIME_EVENT_CHANNEL),
 
   /**
-   * 🔴 **Something this window lists has moved** (534) — see {@link RUNTIME_CHANGED_CHANNEL}.
-   *
-   * ⚠️ **The forwarder drops the `IpcRendererEvent` like every other one here**: it carries a
-   * privileged `sender` and the renderer is never handed one. ⛔ **And the message is passed
-   * through rather than validated**, which is `onEvent`'s and `onLiveness`' shape: main is the only
-   * sender on this channel, and a preload that re-derived the vocabulary would be a second place it
-   * is written down. The renderer's subscriber refuses a subject it does not know — see
-   * `renderer/src/lib/the-world-moved.ts`.
+   * Passed through unvalidated: main is the only sender, and each subscriber ignores a
+   * subject it does not know.
    */
   onChanged: subscription<RuntimeChangeMessage>(RUNTIME_CHANGED_CHANNEL),
 
-  /**
-   * ⚑ **A provider's login or usage moved** — see {@link PROVIDERS_CHANGED_CHANNEL}. ⚑ `onChanged`'s
-   * forwarder, for its reasons.
-   */
   onProvidersChanged: subscription<ProvidersChangedMessage>(PROVIDERS_CHANGED_CHANNEL),
 
-  /**
-   * 🔴 **D-019 · what an agent is doing moved, and, D-026, which files were kept** — see
-   * {@link RUNTIME_STATES_CHANNEL}. ⚑ `onChanged`'s forwarder, for its reasons: the
-   * `IpcRendererEvent` is dropped, and the message is passed through rather than validated, because
-   * main is the only sender on this channel.
-   */
+  /** What an agent is doing moved, and which files were kept. */
   onStates: subscription<RuntimeStatesMessage>(RUNTIME_STATES_CHANNEL),
 })
 
@@ -774,18 +644,12 @@ const api = Object.freeze({
             },
       dropped: report.dropped,
     }) as Promise<PageReportAnswer>,
-  /**
-   * 🔴 **744 · R100 — the drafts the last run left** in the app's own userData, each for its own
-   * slot; a conversation that no longer exists is already dropped, and a path that is gone is marked
-   * `missing`. Asked once, before the window draws. ⛔ `null` when the file is there and cannot be
-   * read — and then nothing may be saved over it.
-   */
+  /** The drafts the last run kept; restoreSavedDrafts says what is dropped or marked missing. */
   savedDrafts: (): Promise<SavedDrafts | null> =>
     ipcRenderer.invoke('app:saved-drafts') as Promise<SavedDrafts | null>,
   /**
-   * 🔴 **744 · R100 — keep the whole draft book** — written to the app's own userData and nowhere
-   * else. ⚠️ **One argument the renderer built from primitives**: a Vue proxy cannot cross this
-   * bridge, which is why `kept-drafts.ts` copies every field out before it calls this.
+   * Takes plain data only: a Vue proxy cannot cross the bridge, so kept-drafts.ts copies
+   * the fields out first.
    */
   saveDrafts: (saved: SavedDrafts): Promise<void> =>
     ipcRenderer.invoke('app:save-drafts', saved) as Promise<void>,
@@ -801,59 +665,29 @@ const api = Object.freeze({
     }
   },
   /**
-   * 🔴 **D-031 · the Mac's own time zone**, read by main off the file the Mac's clock reads, so the
-   * window says a time as the menu bar does. Asked once, before the window draws. ⚑ `null` when
-   * main could not read it: the window then says times in its own zone data, as main does.
+   * The system time zone as main last read it, so times match the menu bar; null until a
+   * read succeeds.
    */
   localZone: (): Promise<LocalZone | null> =>
     ipcRenderer.invoke('app:local-zone') as Promise<LocalZone | null>,
-  /**
-   * 🔴 **D-031 · the Mac's time zone moved** — see {@link LOCAL_ZONE_MOVED_CHANNEL}. ⚑ `onStates`'
-   * forwarder, for its reasons: the `IpcRendererEvent` is dropped, and the zone is passed through
-   * rather than validated, because main is the only sender on this channel.
-   */
   onLocalZone: subscription<LocalZone>(LOCAL_ZONE_MOVED_CHANNEL),
-  /** Open the native folder picker for a new conversation's cwd (076). */
+  /** Open the native folder picker for a new conversation's cwd. */
   chooseCwd: (): Promise<ChosenCwd> => ipcRenderer.invoke('app:choose-cwd') as Promise<ChosenCwd>,
   /**
-   * ⛔ **Open the native picker on a file or folder to hand the agent** (216 §2).
-   *
-   * `cwd` decides only whether the message will say the path is outside this conversation's working
-   * directory — a caption, not a permission; `send` re-classifies against the session's real cwd.
+   * Pick a file or folder to hand the agent. cwd sets the outside caption; send checks it
+   * again against the session's own cwd.
    */
   chooseAttachment: (input: { cwd?: string } = {}): Promise<ChosenAttachment> =>
     ipcRenderer.invoke('app:choose-attachment', input) as Promise<ChosenAttachment>,
   /**
-   * Re-decide the `outside` caption for paths already chosen, against a folder that has since
-   * changed (217 §2). No dialog — the launcher's folder can move after a file is attached to it.
-   *
-   * ⚠️ **Captions only, and one answer per entry.** A path that cannot be classified keeps the
-   * caption it had rather than disappearing — `send` is where a refusal belongs, by name, at the
-   * moment it matters, and it can only refuse what is still in the list.
+   * Refresh the outside caption against a folder that changed; a path that cannot be
+   * classified keeps its old caption, so send can still refuse it.
    */
   classifyAttachments: (input: { handed: HandedPath[]; cwd?: string }): Promise<HandedPath[]> =>
     ipcRenderer.invoke('app:classify-attachments', input) as Promise<HandedPath[]>,
   /**
-   * ⛔ **Where a DROPPED file's path comes from** (218 §2) — and the only place it can come from.
-   *
-   * ⚠️ **`File.path` does not exist.** Electron removed it; the replacement is `webUtils`, which
-   * lives in the PRELOAD and nowhere else. The window is `contextIsolation: true`, `sandbox: true`,
-   * `nodeIntegration: false` (`main/index.ts`), so the renderer cannot reach `webUtils` itself — the
-   * `File` has to cross this bridge to be turned into a path.
-   *
-   * ⚑ **That constraint is a gift.** `216`'s rule is that BroBot never opens the file, and the only
-   * API available here RESOLVES A PATH rather than handing over bytes. The rule that was a
-   * discipline in `216` is the path of least resistance in `218`: there is no `.text()` to
-   * accidentally call, because the `File` never reaches anything that could call it.
-   *
-   * ⛔ **`''` is a real answer, not a failure.** Dragged text, a URL from a browser, an image from a
-   * web page, a file on a remote volume — each produces a `File`-shaped thing with no path on this
-   * machine, and `getPathForFile` says so by returning empty. ⚠️ The caller must REFUSE that with a
-   * reason (`106`/`118`/`169`), not silently drop it; `PromptComposer` does.
-   *
-   * The `try` is for the other shape of the same answer: `getPathForFile` throws on something that
-   * is not a `File` at all, and a throw across the bridge would surface as an unhandled rejection
-   * rather than as a sentence. Both mean *"there is no path here"*.
+   * Only the preload can reach webUtils. '' means the File has no path on this machine
+   * (dragged text, a web image); a throw on a non-File means the same.
    */
   pathForDroppedFile: (file: File): string => {
     try {
@@ -863,16 +697,8 @@ const api = Object.freeze({
     }
   },
   /**
-   * ⛔ **Classify paths nobody picked from a dialog** (218 §2) — the drop's half of the picker.
-   *
-   * ⚑ **The SAME classifier `app:choose-attachment` uses**, which is the whole of acceptance 7: the
-   * dialog and the drop are two GESTURES that end in one rule. A drop that classified itself in the
-   * renderer would be a second opinion about what a path is, and `197` spent a dispatch on exactly
-   * that with two of them.
-   *
-   * ⚠️ **Refusals here, unlike {@link classifyAttachments}'s captions.** A drop is a gesture somebody
-   * is waiting on, so *"there is nothing at that path"* belongs on screen now; the caption pass is a
-   * re-check of something already chosen and stays silent.
+   * The picker's classifier (classifyHandedPath) for dropped paths; unlike
+   * classifyAttachments it answers refusals.
    */
   handDroppedPaths: (input: {
     paths: string[]
@@ -880,28 +706,10 @@ const api = Object.freeze({
     cwd?: string
   }): Promise<DroppedPathVerdict[]> =>
     ipcRenderer.invoke('app:hand-dropped-paths', input) as Promise<DroppedPathVerdict[]>,
-  /**
-   * ⛔ **Write the clipboard's picture down and classify it, like any other path** (254 §2).
-   *
-   * ⚠️ **No bytes cross this bridge, in either direction.** The renderer knows only that a paste
-   * carried an entry with no path on this machine; main reads the clipboard itself and answers with
-   * a verdict — the same `{ handed } | { refusal }` a drop gets, from the same classifier.
-   * ⚑ **That asymmetry is the rule, not an accident**: a pasted `File` is a byte source one
-   * `.arrayBuffer()` away, and `no-byte-authority.test.ts` censuses this file for exactly that call.
-   *
-   * ⚠️ **One picture per invocation**, because `clipboard.readImage()` is one answer. The composer
-   * says so out loud when a paste arrived with more than one pathless entry.
-   */
+  /** Main reads the clipboard itself, so no bytes cross the bridge; one picture per call. */
   pasteImage: (input: { cwd?: string } = {}): Promise<DroppedPathVerdict> =>
     ipcRenderer.invoke('app:paste-image', input) as Promise<DroppedPathVerdict>,
-  /**
-   * Open the native file picker on a session bundle (214 §1), or null when it was cancelled.
-   *
-   * ⚑ **The same shape as `chooseCwd` and for the same reason** (076 §3): the picker is a
-   * convenience over a field a person can also type into — a bundle that arrives by email is a path
-   * you paste. Main owns the dialog and defaults it to the app's own exports directory, so the file
-   * you just wrote is the first thing you see.
-   */
+  /** Null when cancelled. Main opens the picker on the app's exports folder. */
   chooseBundle: (): Promise<string | null> =>
     ipcRenderer.invoke('app:choose-bundle') as Promise<string | null>,
   onNavigate: (listener: (direction: NavigationDirection) => void): (() => void) => {
@@ -913,13 +721,7 @@ const api = Object.freeze({
       ipcRenderer.off(APP_NAVIGATE_CHANNEL, forward)
     }
   },
-  /**
-   * 🔴 **The app is closing** (271 §2). See {@link APP_CLOSING_CHANNEL} for why it has a channel of
-   * its own and why it is never withdrawn.
-   *
-   * ⚠️ **No payload reaches the listener**, like every other forwarder here: the `IpcRendererEvent`
-   * carries a privileged `sender` and the renderer is never handed one.
-   */
+  /** See {@link APP_CLOSING_CHANNEL}. */
   onClosing: (listener: () => void): (() => void) => {
     const forward = (): void => listener()
     ipcRenderer.on(APP_CLOSING_CHANNEL, forward)
@@ -947,10 +749,6 @@ const api = Object.freeze({
   plugins: pluginsBridge(ipcRenderer),
   storage: storageBridge(ipcRenderer),
   voice: voiceBridge(ipcRenderer, process.platform),
-  /**
-   * 🔴 **W4.109 · B1 — updates** (`main/updates.ts` decides; every call answers the new snapshot).
-   * ⚑ `onChanged` is told every move: a check, a download's progress, a restart that waits.
-   */
   updates: Object.freeze({
     read: (): Promise<UpdatesSnapshot> =>
       ipcRenderer.invoke(UPDATES_CHANNELS.read) as Promise<UpdatesSnapshot>,
@@ -972,11 +770,6 @@ const api = Object.freeze({
       ipcRenderer.invoke(UPDATES_CHANNELS.cancelRestart) as Promise<UpdatesSnapshot>,
     onChanged: subscription<UpdatesSnapshot>(UPDATES_CHANNELS.changed),
   }),
-  /**
-   * 🔴 **W4.131 · A2 — workspaces** (`main/workspaces.ts` decides): list them, open one, make one,
-   * rename one, take one off the list — and, W4.151, delete one (`main/delete-workspace.ts`). ⛔ None
-   * of this chooses where THIS window runs.
-   */
   workspaces: Object.freeze({
     list: (): Promise<WorkspaceRow[]> =>
       ipcRenderer.invoke(WORKSPACES_CHANNELS.list) as Promise<WorkspaceRow[]>,

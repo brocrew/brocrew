@@ -30,9 +30,8 @@ describe('§1 · the clone can fail, and it says where (361 §2)', () => {
   })
 
   /**
-   * ⛔ **Every one of these is a shape a renderer really produces**, and each is paired below with
-   * the plain twin it is one fact away from — `355`'s rule, because an assertion that only ever
-   * sees the refusable shape is measuring the thrower rather than the payload.
+   * Shapes a renderer produces. CARRIED pairs each with a plain twin, so the test measures the
+   * payload rather than the thrower.
    */
   const REFUSED = [
     ['a reactive object', () => reactive({ provider: 'codex', profileId: 'work' })],
@@ -51,10 +50,8 @@ describe('§1 · the clone can fail, and it says where (361 §2)', () => {
   })
 
   /**
-   * ⚑ **The paired positive, and it is the same seven shapes with the reactivity taken off.** Six of
-   * the seven are literally the same fields; the function's twin is the value a listener would be
-   * replaced by. Without this, `REFUSED` would pass just as well against a wire that refused
-   * everything — which is the guard-waves-nothing-through direction, and it is just as dead.
+   * Plain twins of REFUSED, in the same order. Without them, a wire that refused everything would
+   * pass.
    */
   const CARRIED = [
     ['a plain object', () => ({ provider: 'codex', profileId: 'work' })],
@@ -71,8 +68,8 @@ describe('§1 · the clone can fail, and it says where (361 §2)', () => {
   })
 
   it('⚠️ names a `ref` as a `ref`, because the fix for one is not the fix for the other', () => {
-    // ⛔ A live branch, not decoration: `ref({ … })` is itself unclonable — measured — so a payload
-    // that forgot the `.value` reaches this and would otherwise be reported as an anonymous object.
+    // `ref({ … })` itself fails to clone, so a forgotten `.value` reaches this branch, which names
+    // the ref rather than its `_value`.
     let said = ''
     try {
       asTheWireWouldCarry('setSessionSetting', { body: ref({ kind: 'model' }) })
@@ -85,7 +82,7 @@ describe('§1 · the clone can fail, and it says where (361 §2)', () => {
   it('⛔ names WHERE it broke, so the failure is a diagnosis and not a category', () => {
     let said = ''
     try {
-      // ⚑ `218`'s shape: the second attachment is the proxy, so the path must carry its index.
+      // The second attachment is the proxy, so the path must carry its index.
       asTheWireWouldCarry('startAndSend', {
         sessionId: 's1',
         attachments: [{ path: '/a' }, reactive({ path: '/b' })],
@@ -101,14 +98,9 @@ describe('§1 · the clone can fail, and it says where (361 §2)', () => {
   })
 
   /**
-   * ⛔ **The cycle is the FIRST key, and that ordering is the whole test.** Written the other way
-   * round — `{ onDone, self }` — the walk finds the function at the first child and returns before
-   * it ever reaches the loop, so the guard is a line no mutation can make red. ⚑ Measured: with
-   * `seen` disabled, this fixture recurses until the stack goes and the `RangeError` replaces the
-   * refusal; the same fixture with the keys swapped stays green with the guard deleted.
-   *
-   * ⚠️ A pure cycle CLONES FINE — `structuredClone` supports one — so the function is what makes
-   * the walk run at all, and the cycle is what it has to survive on the way to naming it.
+   * The cycle must be the first key: with the function first, the walk names it and returns before
+   * reaching the loop, so the `seen` guard goes untested. A pure cycle clones, so the function is
+   * what makes the walk run.
    */
   it('⛔ the walk survives a cycle rather than replacing the diagnosis with its own stack overflow', () => {
     const loop: Record<string, unknown> = {}
@@ -119,38 +111,21 @@ describe('§1 · the clone can fail, and it says where (361 §2)', () => {
   })
 })
 
-/**
- * 🔴 **Where a `handed-over` payload is actually BUILT** (473, from `469` F3).
- *
- * ⛔ **The row above says which DOOR a value goes through; this says who made the value.** `469`
- * found the difference the expensive way: `respondPermission` was classified `handed-over` and its
- * note named `PermissionCard.toDecision`, which was right about that producer and silent about the
- * second one — `attention.ts`' `answerFor`, reached from Home and from the person's queue, handing
- * over an object a deep `ref` had turned into a `Proxy`. ⚠️ *"That is why a known class of bridge
- * defect still passed the census."*
- *
- * ⚑ **A payload census must read CALL SITES, not types** — two questions, and the table had only
- * ever asked one of them.
- */
 interface Producer {
   /** The file it is built in, relative to `apps/desktop/`. */
   at: string
-  /** The construction as that file really writes it — asserted over prose-stripped source. */
+  /** The construction text from that file; nothing here checks it is still there. */
   builds: string
 }
 
-/**
- * ⛔ **A `handed-over` verb cannot be written down without its producers**, which is the half `469`
- * asked for: the note is prose and this is a list the source has to agree with.
- */
+/** Every `handed-over` row must carry a `producers` list. */
 type VerbRow =
   | { how: 'nothing' | 'plain-by-construction'; note?: string }
   | { how: 'handed-over'; note: string; producers: readonly Producer[] }
 
 /**
- * `Record<RuntimeCommandKind, …>` requires a row for every command, including future additions.
- * Classify actual caller construction, not declared payload types: a two-string object can still
- * arrive wrapped in a Vue proxy, as cancellation did. Type-shaped enumeration would miss it.
+ * `Record<RuntimeCommandKind, …>` needs a row for every command. Classify how callers build the
+ * payload, not its declared type: a two-string object can still arrive as a Vue proxy.
  */
 const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   skills: {
@@ -188,76 +163,31 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   setApprovalMode: { how: 'plain-by-construction' },
   endPlanMode: { how: 'plain-by-construction' },
   resume: { how: 'plain-by-construction' },
-  // ⚑ **D-017b · `resume`'s row**: `store.look` writes `{ sessionId, claim }` itself — a string and a
-  // boolean, nothing nested.
   look: { how: 'plain-by-construction' },
   stopLooking: { how: 'plain-by-construction' },
-  // 🔴 **735 · `send`'s row, because it carries `send`'s fields** — the preload writes
-  // `{ kind, ...input }` itself; `sessionId`, `text` and `launchKey` are strings, and `attachments`
-  // is the array `send` carries. ⚑ **737 · its call site is `store.startAndSend`** (⚑ D-017b: a
-  // send from the full view of a conversation this window does not run), which sends
-  // `overTheWire`'s copy of the attachments, as `store.send` does — never the composer's own array,
-  // a `Proxy` over staged paths (`735` F-5).
+  // The store sends `overTheWire`'s copy of the attachments, not the composer's reactive array.
   startAndSend: { how: 'plain-by-construction' },
   cancelLaunch: { how: 'plain-by-construction' },
   attachOpen: { how: 'nothing' },
   claim: { how: 'plain-by-construction' },
   release: { how: 'plain-by-construction' },
-  // ⛔ **403 · `nothing`, its neighbour's answer for its neighbour's reason.** The command is
-  // `{ kind: 'decisionsForAPerson' }` and carries no payload at all — the call site builds the
-  // whole literal, and there is no field it did not build because there are no fields.
   decisionsForAPerson: { how: 'nothing' },
   readLimitsDisplay: { how: 'nothing' },
-  // This run's publisher and the stamped queue: `{ kind }` alone, no payload either.
   currentEpoch: { how: 'nothing' },
   personsQueue: { how: 'nothing' },
   listConversations: { how: 'nothing' },
   listRecentConversations: { how: 'nothing' },
-  // ⛔ **567 · `nothing`, and it is the cleanest case in this table**: `{ kind: 'readWorkspace' }`
-  // has no field at all beyond the discriminant, so there is nothing for the call site to build and
-  // nothing for it to hand over.
   readWorkspace: { how: 'nothing' },
-  // ⛔ **575 · its sixth sibling, and the same answer for a reason of its own**:
-  // `{ kind: 'whatIsBeingDone' }` has no field at all because the answer is the WHOLE population
-  // this app is running — a set the caller named would have been an array, which is both a payload
-  // to clone and a bound somebody owes. ⚑ Neither exists, so there is nothing to build and nothing
-  // to hand over.
   whatIsBeingDone: { how: 'nothing' },
-  // ⛔ **621 · its seventh sibling, and the same answer for the same reason**:
-  // `{ kind: 'whatEachConversationIsWaitingOn' }` has no field at all because the answer is the
-  // WHOLE population this app is running. ⚑ Nothing to build and nothing to hand over.
   whatEachConversationIsWaitingOn: { how: 'nothing' },
   // The preload writes the scope's literal field by field, and copies the asked conversations.
   forestReading: { how: 'plain-by-construction' },
   forestNodes: { how: 'plain-by-construction' },
-  // ⚑ **D-018 · `{ kind: 'processMemory' }` carries no field at all**, for `whatIsBeingDone`'s
-  // reason: the answer is every conversation this app is running.
   processMemory: { how: 'nothing' },
-  // ⚑ **438 · `plain-by-construction`, and BOTH halves of `363`'s question answered.** The call
-  // site builds the outer literal — `{ kind: 'digest', from, to }` — and the two fields it did
-  // not build are numbers. ⛔ A window is two primitives, which is why this lands in the first
-  // number and not in `nothing` beside its two neighbours.
   digest: { how: 'plain-by-construction' },
-  // The preload writes a fresh outer packet and reads only the numeric from/to fields;
-  // it carries primitives, with no caller-built object or extra field crossing the bridge.
   recentActivity: { how: 'plain-by-construction' },
-  /**
-   * ⚑ **508 · `plain-by-construction`, and both halves of `363`'s question answered.** The call
-   * site builds the outer literal — `{ kind: 'workGivenBy', sessionId }` (`tasksAssignedBy` until
-   * D-016) — and the one field
-   * it did not build is a session id, a string however it was read. ⛔ Not `nothing`: it has a
-   * field, unlike its queue neighbours, which is the distinction this row records.
-   */
   workGivenBy: { how: 'plain-by-construction' },
-  /**
-   * ⚑ **543 · `plain-by-construction`, and both halves of `363`'s question answered.** The call
-   * site — `preload/index.ts` — writes the outer literal itself (`{ kind: 'whoCalledWhom',
-   * sessionId }`), and the one field it did not build is a `string`. ⛔ **`plain-by-construction` is
-   * the wrong answer that compiles**, so both halves are stated rather than the label assumed: the
-   * ANSWER is an object of objects, and this row is about the payload that goes OUT.
-   */
   whoCalledWhom: { how: 'plain-by-construction' },
-  // ── the six the call site does not build ─────────────────────────────────────────────────────
   respondPermission: {
     how: 'handed-over',
     note:
@@ -386,26 +316,12 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   importUserHomeSession: { how: 'plain-by-construction' },
   rebuildLedger: { how: 'plain-by-construction' },
   readWorkflowOutput: { how: 'plain-by-construction' },
-  // ⛔ **`356` deliberately made this an INDEX and not a path**, following its two neighbours:
-  // `workflow-output.ts` says *"the renderer never supplies a path"* and keys on a task id, and
-  // the child-work reader keys on the agent. So the payload is `{ sessionId, index }` — a string and a
-  // NUMBER, and a number is a number however it was read. ⚑ §8 drives that rather than claiming it.
+  // An index into the provider's reported list, not a path: `{ sessionId, index }`, a string and a
+  // number.
   readInstructionSource: { how: 'plain-by-construction' },
-  // ⛔ **733 · `plain-by-construction` on both halves**: `session-store.ts` writes the literal
-  // `{ sessionId, name }` itself, and both are strings — the name is the one `ProviderConfigFile`
-  // gave the row. Nothing nested crosses.
   readConfigFile: { how: 'plain-by-construction' },
   readCommandOutput: { how: 'plain-by-construction' },
-  // ⛔ **`plain-by-construction` on both halves** (462): `session-store.ts` writes the literal
-  // `{ sessionId, toolCallId }` itself, and both fields are strings however they were read — the
-  // call id comes off a transcript row this window rendered. ⚑ Nothing nested crosses in either
-  // direction; what comes BACK is a `ToolAnswer`, and a result is not this table's question.
   readToolAnswer: { how: 'plain-by-construction' },
-  // ⛔ **`plain-by-construction`, and BOTH halves of standing rule 2 are easy here** (510):
-  // `session-store.ts` writes the literal `{ resourceId }` itself (`readCanonicalDocument`'s
-  // `{ documentId }` until D-016), and the one field it did not build is a string — the id a
-  // transcript row already rendered. ⚑ There is nothing nested in
-  // either direction for a `ref` to hide in, which is the failure `cancelProviderSignIn` was.
   readResource: { how: 'plain-by-construction' },
   searchWork: {
     how: 'handed-over',
@@ -417,16 +333,12 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
       },
     ],
   },
-  // ⚑ **D-032 · `plain-by-construction`, both**: the preload writes `{ kind, resourceId }` itself,
-  // and the id is a string. ⚠️ What comes BACK carries bytes, and a result is not this table's question.
   drawResource: { how: 'plain-by-construction' },
   revealResource: { how: 'plain-by-construction' },
   // The preload writes each literal itself, copying the texts.
   resolveMessagePaths: { how: 'plain-by-construction' },
   openMessagePath: { how: 'plain-by-construction' },
   revealMessagePath: { how: 'plain-by-construction' },
-  // ⚑ **D-026 · `plain-by-construction`**, `whoCalledWhom`'s reading: the preload writes the outer
-  // literal `{ kind: 'filesKept', ...input }` itself, and every field of every scope is a string.
   filesKept: { how: 'plain-by-construction' },
   filesLibrary: { how: 'plain-by-construction' },
   teamProfileGraph: { how: 'plain-by-construction' },
@@ -459,50 +371,14 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   reprovisionProviderHomes: { how: 'plain-by-construction' },
   reprovisionProviderAuth: { how: 'plain-by-construction' },
   signInProvider: { how: 'plain-by-construction' },
-  // 419. ⛔ **`plain-by-construction`, and it earns the label on BOTH halves** (363, 365): the
-  // preload builds the outer literal itself (`{ kind, ...input }`), and every field it did not build
-  // — `slug`, `displayName`, `provider` — is a `string | null`. ⚠️ A fourth field of some other kind
-  // would make it `handed-over`, and the label is what somebody has to look at to notice.
   createAgent: { how: 'plain-by-construction' },
-  // ⚑ **516 · the registry's two writes** (HO-040 §4.2). ⛔ **`plain-by-construction`, and they earn
-  // the label on BOTH halves** (363, 365): the preload builds the outer literal itself
-  // (`{ kind, ...input }`), and every field it did not build — `name`, `url`, `serverId` — is a
-  // string however it was read. ⚠️ **`createAgent` above is the shape, not `revealPath`**: what
-  // makes a row `handed-over` is a field somebody ELSE made, and three strings are not one. ⛔ **Not
-  // `nothing` either** — both carry a payload, unlike the queue verbs.
-  //
-  // 🔴 **And `registerExternalMcpServer` is the one verb in this table that opens a SOCKET.** That
-  // is orthogonal to what this table classifies — it asks how the PAYLOAD is built — and it is
-  // named here because a reader scanning for *which verbs are cheap* would otherwise have nothing
-  // telling them this one waits on a stranger's answer.
   registerExternalMcpServer: { how: 'plain-by-construction' },
   removeExternalMcpServer: { how: 'plain-by-construction' },
-  // ── who may spawn whom (355) ─────────────────────────────────────────────────────────────────
-  // 🔴 **`agentIdentities` MOVED from `plain-by-construction` to `nothing` in 369**, and the move is
-  // the row doing its job: it carried a project slug, an identity is global, and the field is gone —
-  // taking the verb's only argument with it, so the call now passes nothing at all.
-  // ⛔ A payload with no fields cannot carry a proxy at all, which is a stronger statement than the
-  // one it replaces — and §7 asserts the empty object arrives rather than trusting this line.
+  // ── who may spawn whom ──
   agentIdentities: { how: 'nothing' },
-  // 433. ⛔ **`plain-by-construction`, and it earns the label on BOTH halves** (363, 365): the
-  // preload builds the outer literal itself (`{ kind, ...input }`), and every field it did not build
-  // — `profileId`, `provider` — is a `string | null`. ⚑ It is `setSpawningEnabled`'s shape below:
-  // a provider is a word.
   setAgentProvider: { how: 'plain-by-construction' },
-  // 558. ⛔ **`plain-by-construction`, and it earns the label on both halves for
-  // `setAgentProvider`'s reason directly above**: the preload builds `{ kind, ...input }` itself,
-  // and the two fields it did not build — `profileId`, `displayName` — are each a `string | null`.
   setAgentDisplayName: { how: 'plain-by-construction' },
-  // 582. ⛔ **`plain-by-construction` on both halves**, for `setAgentDisplayName`'s reason directly
-  // above: the preload builds `{ kind, ...input }` itself, and the three fields it did not build —
-  // `profileId`, `text`, `broughtBack` — are a string, a string and a number. ⚠️ **`text` can be
-  // 16,000 characters and that changes nothing here**: `363`'s question is who BUILT the value, not
-  // how big it is, and a long primitive is still a primitive.
   instructAgent: { how: 'plain-by-construction' },
-  // 582. ⛔ **`plain-by-construction` and not `nothing`**: the payload carries one string, so the
-  // preload's own literal is the outer object and the field it did not build is a primitive.
-  // ⚠️ **The ANSWER carries two arrays, and this table does not ask about it** — `removeAgent`'s own
-  // note two rows down, and `363`'s question is who builds what goes THROUGH the door.
   agentInstructions: { how: 'plain-by-construction' },
   agentMethods: { how: 'plain-by-construction' },
   agentMethodBody: { how: 'plain-by-construction' },
@@ -518,18 +394,9 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   agentRulesUnread: { how: 'plain-by-construction' },
   undoAgentRules: { how: 'plain-by-construction' },
   markAgentRulesSeen: { how: 'plain-by-construction' },
-  // 677. ⛔ **`plain-by-construction` on both halves**, for `setAgentProvider`'s reason: the preload
-  // builds `{ kind, ...input }` itself, and the four fields it did not build — `profileId`,
-  // `provider`, `model`, `effort` — are each a `string | null`. ⚠️ **Flat ON PURPOSE**: a nested
-  // `choice` object would have been a field this call site did not build, and the row would be
-  // `handed-over`.
+  // Flat on purpose: a nested choice object would make this row `handed-over`.
   setAgentModelAndEffort: { how: 'plain-by-construction' },
-  // 677. ⛔ **`plain-by-construction` and not `nothing`**: one string, `agentInstructions`' shape.
   agentModelAndEffort: { how: 'plain-by-construction' },
-  // ⚑ **D-042 · R3 — the model list's read and its two hand-added writes.** ⛔
-  // **`plain-by-construction` on both halves**: the preload writes `{ kind, ...input }` itself, and
-  // every field it did not build — `provider`, `profileId`, `model` — is a string. ⚠️ No window
-  // calls any of them yet: UI-012 draws the picker.
   modelList: { how: 'plain-by-construction' },
   providerLaunchChoices: { how: 'plain-by-construction' },
   resolveProviderLaunch: { how: 'plain-by-construction' },
@@ -549,46 +416,24 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   // ⚑ The kept rules: the list carries no payload; a removal, three strings the preload writes.
   keptRules: { how: 'nothing' },
   removeKeptRule: { how: 'plain-by-construction' },
-  // ⚑ **D-050** — `setAgentModelLimit`'s row went with the agents' limit.
-  // 625. ⛔ **`plain-by-construction` and not `nothing`**: the payload carries one string, so the
-  // preload's own literal is the outer object and the field it did not build is a primitive —
-  // `agentInstructions` directly above, word for word. ⚠️ **The ANSWER carries the stores and every
-  // amendment, and this table does not ask about it.**
   agentMemory: { how: 'plain-by-construction' },
-  // F093 · ⚑ One string, written as an argument at the call site, like `look`.
+  // One string, passed as an argument; the preload writes the literal.
   whatThisAgentWasGiven: { how: 'plain-by-construction' },
-  // F093 · C9 d · ⚑ One string and one number, written as arguments at the call site.
+  // A string and a number, passed as arguments; the preload writes the literal.
   whatTheModelGot: { how: 'plain-by-construction' },
-  // 625. ⛔ **`plain-by-construction`, and `363`'s SECOND half is the one worth stating here.** The
-  // payload is `{ profileId, provider, entry, act, text }` — five fields, every one a primitive the
-  // window typed or chose from a closed vocabulary — so nothing reactive and no descriptor reaches
-  // this door. ⚠️ **`entry` is a string this app produced in a previous reading**, which makes it a
-  // primitive the call site did not author; it is still a primitive, and what stops it being an
-  // authority is that main looks it up rather than opening it.
   amendAgentMemory: { how: 'plain-by-construction' },
   undoAgentMemory: { how: 'plain-by-construction' },
   checkInterruptedMemory: { how: 'plain-by-construction' },
-  // 582. ⛔ **`plain-by-construction`** — a string and a boolean, written as an object literal at
-  // the call site (the shape `decideProposal` had until D-016 took it).
+  // A string and a boolean, written as an object literal at the call site.
   decideInstruction: { how: 'plain-by-construction' },
   // A string and a boolean, written as an object literal at the call site.
   decideMcpServerRequest: { how: 'plain-by-construction' },
-  // 558. ⛔ **`plain-by-construction` and not `nothing`**: the payload carries one string, so the
-  // preload's own literal is the outer object and the field it did not build is a primitive.
-  // ⚠️ **The ANSWER is a union with an array in one arm, and this table does not ask about it** —
-  // `363`'s question is who builds what goes THROUGH the door, not what comes back.
   removeAgent: { how: 'plain-by-construction' },
   // The preload writes each literal: a session id, and for the delete a copy of the ticked ids.
   archiveConversation: { how: 'plain-by-construction' },
   restoreConversation: { how: 'plain-by-construction' },
   checkDeleteConversation: { how: 'plain-by-construction' },
   deleteConversation: { how: 'plain-by-construction' },
-  // 500. ⛔ **`plain-by-construction`, and it earns the label on BOTH halves** (363, 365): the
-  // preload builds the outer literal itself (`{ kind, ...input }`), `agent-store.ts` writes
-  // `{ mode }` at its own call site, and `mode` is a WORD — a primitive however it was read.
-  // A row is `handed-over` when somebody else created a field on the wire. It is
-  // also the reason `ipc.ts` takes a `z.enum` rather than a `z.string()` — the vocabulary is this
-  // app's own code on both sides of the wire.
   setDefaultApprovalMode: { how: 'plain-by-construction' },
   readConversationIdentity: { how: 'plain-by-construction' },
   readConversationIdentities: { how: 'plain-by-construction' },
@@ -701,7 +546,7 @@ function preloadSurface(): Map<string, string> {
   expect(NOT_THE_WIRE.has('onState')).toBe(true)
   for (const name of ['start', 'stop', 'cancel', 'openSettings'])
     surface.set(`voice.${name}`, voice.get(name)!.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
-  // 731 · the attention bridge is spread into `api`: its two objects are read from its own file.
+  // The attention bridge is spread into `api`; its two objects are read from its own file.
   expect(preload).toMatch(/^ {2}\.\.\.attentionBridge\(ipcRenderer\),/m)
   const attention = membersOf(
     withoutProse(source('src/preload/attention.ts'))
@@ -947,13 +792,8 @@ describe('§3 · what is exempt is derived from the preload, not written down (3
   )
 
   it('⛔ the census really read the preload — the surface is the size the app has', () => {
-    // Non-vacuity: a path typo, a rename or a regex that matched nothing all produce an empty map,
-    // and an empty map satisfies every `for` loop below without asserting anything at all.
-    // ⚑ **A FLOOR, not an equality, and the roster below is the equality.** Re-measured at 365:
-    // 63 members across the two frozen objects — 52 runtime verbs, two runtime subscriptions, and
-    // the ten on `api` itself. (58 at 361; 61 at 363, before `356`'s two arrived on this merge.) A
-    // verb added later should not redden this file; a verb added later and wrongly exempted should,
-    // and that is what `NOT_THE_WIRE` is compared against.
+    // A floor, so a census that read too few members fails here; the NOT_THE_WIRE comparison is
+    // the equality.
     expect(surface.size).toBeGreaterThanOrEqual(63)
     for (const named of [
       'send',
@@ -979,9 +819,7 @@ describe('§3 · what is exempt is derived from the preload, not written down (3
   })
 
   it('⚑ and the derivation can tell the two apart — the pair, one fact over', () => {
-    // ⛔ Both halves, because a predicate that answered `true` for everything would pass the
-    // equality above only by accident of the roster being empty, and one that answered `false` for
-    // everything would pass it only if the roster were the whole surface.
+    // Both answers, so a predicate stuck on true or false fails here.
     expect(invokes("command({ kind: 'send', ...input })")).toBe(true)
     expect(invokes("ipcRenderer.invoke('app:info')")).toBe(true)
     expect(invokes('ipcRenderer.on(RUNTIME_EVENT_CHANNEL, forward)')).toBe(false)
@@ -989,10 +827,9 @@ describe('§3 · what is exempt is derived from the preload, not written down (3
   })
 })
 
-/* ------------------------------------------- §5 · the node-side double, planted and found (361 §2) */
+/** §5 · the node-side double, planted and found */
 
 describe('§5 · a bridge double refuses what the wire refuses (361 §2)', () => {
-  /** A double shaped like the real thing, with only what these two assertions reach. */
   function doubleBridge(): { wired: RuntimeBridge; seen: unknown[]; listeners: unknown[] } {
     const seen: unknown[] = []
     const listeners: unknown[] = []
@@ -1035,11 +872,8 @@ describe('§5 · a bridge double refuses what the wire refuses (361 §2)', () =>
   it('⛔ it REJECTS rather than throwing, because that is how the refusal really travels', () => {
     const { wired } = doubleBridge()
     const proxied = { sessionId: 's1', text: 'x', attachments: [reactive({ path: '/a' })] }
-    // ⚠️ The distinction is not pedantry: `ipcRenderer.invoke` is an `async` function, so the
-    // refusal arrives as a rejected promise. A double that threw synchronously would take a caller
-    // that forgot to `await` down a different path than the app does — and `218`'s report is a
-    // sentence that reached the screen through a `catch`, which a synchronous throw would have
-    // walked straight past.
+    // `ipcRenderer.invoke` is async, so a clone failure arrives as a rejection; a synchronous throw
+    // would reach a caller that forgot to await differently.
     let threwSynchronously = false
     let promise: unknown
     try {
@@ -1065,34 +899,24 @@ describe('§5 · a bridge double refuses what the wire refuses (361 §2)', () =>
 const IMPORTS_THE_WIRE = /from '(?:\.\.?\/)*(?:lib\/)?the-wire'/
 
 /**
- * ⛔ **And CALLS it, which is the half the import alone cannot say.** Measured while verifying this
- * table's rows: deleting the call and leaving the import behind kept four rows green — an unused
- * import is a lint error and lint is not a gate the mutation harness runs, so the census has to ask
- * for the call itself. ⚑ `throughTheWire` is `session-store.test.ts`'s own name for the wrapper it
- * builds out of `asTheWireWouldCarry`, so all three spellings are one thing.
+ * Matches a call, not just the import. `throughTheWire` is `session-store-double.ts`'s wrapper
+ * around `asTheWireWouldCarry`.
  */
 const RUNS_THE_WIRE = /\b(?:asTheWireWouldCarry|everythingOverTheWire|throughTheWire)\s*\(/
 
 describe('§6 · every double the renderer store runs on is a wire (361 §2)', () => {
   it('⚑ …and the two halves of that really are two halves', () => {
-    // ⛔ The pair. An import with no call is exactly what a row that deleted the call leaves
-    // behind, and it is the shape four of this dispatch's own mutation rows survived as.
     const importOnly = "import { everythingOverTheWire } from './lib/the-wire'\nreturn ({})"
     expect(IMPORTS_THE_WIRE.test(importOnly)).toBe(true)
     expect(RUNS_THE_WIRE.test(importOnly)).toBe(false)
   })
 })
 
-/* ------------------------------ §7 · the agent store's three verbs, measured rather than labelled (363) */
+/** §7 · the agent store over the wire */
 
 /**
- * 🔴 **The table cannot earn its rows on its own** — §2 says in as many words that it records how a
- * call site builds its payload TODAY and is not a guard. This section drives the agent store's three
- * verbs over the wire.
- *
- * ⚑ **The store, not a component.** `createAgentStore` takes the bridge as an argument — the shape
- * `session-store.ts` has — so the three call sites can be driven in the node project with the wire
- * in the middle, which is where `361` put every other renderer store's double.
+ * `createAgentStore` takes the bridge as an argument, so its call sites run in the node project
+ * with the wire in between.
  */
 
 /** A store over a bridge whose every verb crosses the wire, and the payloads that got through. */
@@ -1127,40 +951,22 @@ describe('§7 · the agent store crosses a wire (363)', () => {
   })
 })
 
-/* -------------------- §8 · the two verbs `356` added, measured rather than labelled (365 §1) */
+/** §8 · two session-store reads over the wire */
 
 /**
- * 🔴 **`356` was built off `main` @ `14d75f3`, before `361`'s guard landed**, so `readInstructionSource`
- * and `revealPath` reached the table above by way of a compile error on the integration — the second
- * time in a day, and the reason `365` §2 makes the classification part of the commit that adds a verb.
- *
- * ⛔ **The two answers are not the same answer**, and that is the whole of this section:
- *
- *  - `readInstructionSource` sends `{ sessionId, index }`. ⚑ `356` made the second field an INDEX
- *    into the list the provider itself reported rather than a path, so the payload is a string and
- *    a number and there is no shape for a proxy to hide in.
- *  - `revealPath` sends `{ sessionId, target }`, and `target` is an OBJECT the store did not build.
- *    That is the half of the rule that makes a row `handed-over`.
- *
- * 🔴 **And the consequence is worse here than at any of the four sites `361` found.** Every one of
- * those was LOUD: a read error on screen, a turn that never started, two fields that would not save,
- * a Cancel that did nothing. ⛔ **A proxy in `target` is SILENT** — `session-store.revealPath`
- * catches, and the only refusal it can honestly return says nothing about disk, so the panel would
- * render *"this conversation does not report that file"* about a file it is displaying the path of.
- * ⚠️ **That catch is right for a channel that failed and is not being changed here**; what this
- * section does is pin the shape, so the day a producer starts handing a reactive target over, the
- * red is in this file rather than in a bug report about a button that does nothing.
+ * `readInstructionSource` sends a string and a number; `revealPath` sends a `target` object the
+ * store did not build. A proxy in `target` fails silently: the store catches and answers `no-path`.
  */
 
-/** A session store whose two `356` verbs cross the wire, and the payloads that got through. */
+/** A session store whose two reads cross the wire, and the payloads that got through. */
 function sessionStoreOverTheWire(): {
   store: ReturnType<typeof createSessionStore>
   seen: { verb: string; input: unknown }[]
 } {
   const seen: { verb: string; input: unknown }[] = []
   const bridge = everythingOverTheWire({
-    // ⚠️ The store subscribes at construction, so these two have to be here. Both are in
-    // `NOT_THE_WIRE` and are handed through unwrapped — which §5 is the assertion for.
+    // The store subscribes at construction, so these two are needed; both are in NOT_THE_WIRE and
+    // pass through unwrapped.
     onEvent: () => () => {},
     onLiveness: () => () => {},
     readInstructionSource: async (input: unknown) => {
@@ -1199,11 +1005,8 @@ describe('§8 · the session store crosses a wire, and one of its two verbs can 
   })
 
   /**
-   * ⚑ **What the `plain-by-construction` row is claiming, driven rather than described.** Both of
-   * `readInstructionSource`'s fields are read here off a `reactive` — the very gesture that made
-   * `cancelProviderSignIn` throw — and both cross, because a string is a string and a number is a
-   * number however they were read. ⛔ The ONLY way this verb joins the other list is the store
-   * handing the whole payload over instead of writing `{ sessionId, index }` itself.
+   * Both fields are read off a `reactive` and still cross, because primitives clone however they
+   * were read.
    */
   it('⚑ a row read straight off reactive state still crosses, because both its fields are primitives', async () => {
     const { store, seen } = sessionStoreOverTheWire()
@@ -1212,20 +1015,15 @@ describe('§8 · the session store crosses a wire, and one of its two verbs can 
     expect(seen[0]?.input).toEqual({ sessionId: 's1', index: 2 })
   })
 
-  /**
-   * 🔴 **The plant: `355`'s defect in the shape `revealPath` would take it.** A component that kept
-   * the row it last revealed — a `ref`, a `reactive`, a member of a `reactive(new Map())` — and
-   * handed it back is one edit away, and this is what the app would do about it.
-   */
+  /** A component that kept the row it last revealed in reactive state and handed it back. */
   it('🔴 a target read out of reactive state is refused, and the panel is told the path is missing', async () => {
     const { store, seen } = sessionStoreOverTheWire()
     const remembered = reactive({ of: 'config-file', name: 'auth.json' })
 
     const said = await store.revealPath('s1', remembered as never)
 
-    // ⛔ Nothing reached the far side…
     expect(seen, 'the wire delivered a payload the shipped app would have refused').toEqual([])
-    // …and this is the sentence the panel gets instead, which names no proxy and no wire.
+    // The panel gets `no-path`, which names no proxy.
     expect(said).toEqual({ ok: false, reason: 'no-path' })
   })
 
@@ -1243,37 +1041,11 @@ describe('§8 · the session store crosses a wire, and one of its two verbs can 
   })
 })
 
-/* ───────────────── §9 · who BUILDS what goes through the door (473, from 469 F3) ──────────── */
+/** §9 · who builds what goes through the door */
 
 /**
- * 🔴 **`469`'s third finding, and the one that outlives its own fix.**
- *
- * > ⚠️ *"The existing clone census already classifies `respondPermission` as handed-over, **but its
- * > note says the decision comes from `PermissionCard.toDecision`.** It does not enumerate the
- * > PersonsQueue producer or plant a reactive queue-origin permission. **That is why a known class
- * > of bridge defect still passed the census."***
- *
- * ⛔ **So §2 asked one of two questions.** *Which door does this go through* was enumerated by the
- * compiler and is complete; *who built what goes through it* was a sentence in a note, written by
- * whoever last looked, and a note cannot notice a producer arriving. ⚑ **This section is the second
- * question**: every `handed-over` verb carries a list, the list is required by the type, and each
- * entry has to be findable in the file it names.
- *
- * ⚠️ **It is not a guard either, and saying so is `365`'s rule.** A THIRD producer of a permission
- * value does not redden this section by existing. ⛔ **What this is, is the enumeration that makes
- * the omission visible in a diff**: a verb whose producers say `PermissionCard` and nothing else,
- * next to a surface that plainly also answers permissions, is a question somebody has to answer.
- *
- * ⚑ **Where the guard actually is, stated rather than gestured at** (473, corrected after this
- * dispatch's own adversarial read said the first draft of this paragraph over-claimed):
- *
- *  - a new CONSTRUCTION of a permission decision — a literal, the shorthand, a computed value or a
- *    cast — reddens `the-press-that-cloned-nothing.test.ts` §4, which walks every `.ts` and `.vue`
- *    under `src/renderer` for the shape rather than for a spelling;
- *  - 🔴 **a new HAND-OVER constructs nothing and no source search can see it.** §1 of that file
- *    drives every arm of `answerFor` — the one hand-over this app has — out of a genuinely reactive
- *    queue and over a real `structuredClone`. ⛔ **A surface that reaches `respondPermission`
- *    without going through `answerFor` is covered by neither, and needs its own press.**
+ * Each handed-over verb names its producers. Not a guard: a new producer does not redden this; it
+ * makes an omission visible in a diff.
  */
 describe('§9 · every handed-over verb names its producers, and they exist (473)', () => {
   const handed = Object.entries(HOW_EACH_VERB_IS_BUILT).flatMap(([kind, entry]) =>
@@ -1297,10 +1069,8 @@ describe('§9 · every handed-over verb names its producers, and they exist (473
         `${kind} is handed a payload nobody is named for`,
       ).toBeGreaterThan(0)
     }
-    // 🔴 **The count, asserted rather than left to the rows.** `469`'s finding was a MISSING
-    // producer, and a missing one is invisible to every assertion that walks the list it is not in.
-    // ⚑ UI-012 · `setSessionSetting`'s one producer became two: the picker's model, then its effort.
-    // ⚑ …and three: plan mode is built where the agent card asks for it, not relayed from a tab.
+    // The total is pinned separately: a missing producer is invisible to a walk over the list it is
+    // missing from.
     expect(handed.reduce((so, [, entry]) => so + entry.producers.length, 0)).toBe(17)
   })
 })

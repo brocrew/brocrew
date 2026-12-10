@@ -83,188 +83,58 @@ export type RuntimeCommand =
   | { kind: 'importBundleFile'; path: string }
   | ({ kind: 'resume' } & ResumeInput)
   | ({ kind: 'look' } & LookInput)
-  /**
-   * ⚑ **This window no longer has the conversation open** — see {@link RuntimeBridge.stopLooking}.
-   */
   | ({ kind: 'stopLooking' } & SessionInput)
   | ({ kind: 'startAndSend' } & StartAndSendInput)
-  /**
-   * **Stop a launch that has not answered yet** (102) — a create or a reopen, named by the window
-   * that started it. A no-op answer (`false`) when there is nothing to cancel, because the launch
-   * may have completed between the press and this arriving, and that race has to be survivable.
-   */
+  /** Answers `false` when there is nothing left to cancel: the launch may have finished already. */
   | ({ kind: 'cancelLaunch' } & LaunchInput)
   /**
-   * **What the host is holding for this window right now** (100).
-   *
-   * Parameterless, on the same principle `capabilities` follows: asking about one
-   * session would mean naming one, and the whole point is that the asker has just discovered it
-   * does not know which sessions exist. The answer is every session the host holds for THIS
-   * surface, already attached — see `RuntimeHost.attachOpenSessions`.
+   * Parameterless: the asker does not yet know which sessions exist. Answers every
+   * session this window owns, already attached.
    */
   | { kind: 'attachOpen' }
   /**
-   * 🔴 **Take over a conversation nobody owns** (336 §2.2).
-   *
-   * ⛔ **Named, unlike `attachOpen`, and that is the difference between the two.** `attachOpen` asks
-   * *"what is already mine"* and can therefore be parameterless and automatic; this one says *"make
-   * this one mine"*, so it must carry the id and must be asked for on purpose. A parameterless
-   * version would hand the first window that reloaded every session nobody had claimed.
-   *
-   * ⚠️ **It cannot take a conversation from another window.** The host's rule is that a claim is
-   * legal only where there is no owner at all; a session held for anybody — this surface included —
-   * is refused with a sentence saying which. See `RuntimeHost.claimSession`.
-   *
-   * ⚑ **Nothing in the app sends this yet, and that is the shape of the dispatch that added it.**
-   * The door has two sides: a session that exists without a renderer, and a renderer that can take
-   * it over. The callers that will create one — an MCP tool, a dispatch — arrive with the rails,
-   * deliberately together, so the rails cannot be optional once.
+   * Named by id, unlike `attachOpen`, so a take-over is deliberate.
+   * Refused unless the conversation has no owner.
    */
   | ({ kind: 'claim' } & SessionInput)
   /**
-   * 🔴 **Give a conversation back to nobody, on purpose** (523 — `519` item 3, HO-045 §1).
-   *
-   * ⛔ **The inverse of `claim` above and NOT a small `close`.** A close stops the provider child,
-   * waits for its termination witness and terminalizes the row; this changes who is watching and
-   * nothing else. ⚠️ The conversation keeps running, keeps its commander, keeps its approval mode
-   * and keeps its ledger — `RuntimeHost.releaseSession` writes `ownerId` and the sink and touches no
-   * store at all.
-   *
-   * ⚑ **Refused unless the caller OWNS it and it was `CreatedSession.startedWithoutAWindow`.** A
-   * stranger gets `not-yours`, the same sentence every other gesture on somebody else's conversation
-   * gets; the owner of a conversation this window STARTED gets `started-here`, because there is no
-   * prior owner to return it to and closing the window would end it either way.
+   * Hands the conversation back to nobody; it keeps running. Refused unless this
+   * window owns it and it was started without a window.
    */
   | ({ kind: 'release' } & SessionInput)
   /**
-   * 🔴 **What only a person may settle, and never travelled to anybody** (403, from `402` F1).
-   *
-   * ⛔ **A second verb rather than an argument to the one above**, because the two carry different
-   * guarantees. `RuntimeHost.questionsForAPerson` is *a question a parent failed to answer in time*, and
-   * criterion 10's negative rides on its being unable to return a permission. This is *a request
-   * no parent was ever allowed to be asked*. ⚑ Widening the first would have widened every
-   * question its predicate answers; see `RuntimeHost.decisionsForAPerson`.
-   *
-   * ⚠️ **No arguments, for the same reason as above**: a person is not inside one family.
+   * Requests only a person may answer, such as a child's permission, which
+   * `questionsForAPerson` does not list. No arguments: the answer spans every conversation.
    */
   | { kind: 'decisionsForAPerson' }
   | { kind: 'readLimitsDisplay' }
-  /** This run's publisher, which every stamped answer and notice names. No arguments. */
+  /** This run's publisher, named by every stamped answer. */
   | { kind: 'currentEpoch' }
-  /** The person's queue as one stamped publication ({@link PersonsQueueAnswer}). No arguments. */
+  /** The person's queue under one stamp ({@link PersonsQueueAnswer}). */
   | { kind: 'personsQueue' }
-  /** Both halves of the listing as one stamped publication ({@link ListingAnswer}). No arguments. */
+  /** Both halves of the listing under one stamp ({@link ListingAnswer}). */
   | { kind: 'listConversations' }
   | { kind: 'listRecentConversations' }
   /**
-   * 🔴 **The digest: what every placed conversation's ledger recorded inside a window a person
-   * chose** (438, HO-025 §2 criterion 16).
-   *
-   * ⛔ **`from` and `to` are REQUIRED and there is no default.** A digest whose window the app
-   * picked silently would be making the one claim `430` measured that this app cannot make — it
-   * found no durable per-person last-view marker anywhere in the schema, the IPC surface or the
-   * renderer, so *"while you were away"* is not answerable and *"a window you chose"* is.
-   *
-   * ⚠️ **Half-open `[from, to)`**, so two adjacent windows cannot both contain a row stamped on
-   * the boundary.
-   *
-   * ⚑ **It reads and it rules nothing** — as `personsQueue` does, one surface over.
-   * Every act a digest line might invite is somewhere else, and this dispatch moved none of them.
+   * `from` and `to` are required, with no default. The window is half-open `[from, to)`,
+   * so adjacent windows never share a row.
    */
   | { kind: 'digest'; from: number; to: number }
   | { kind: 'recentActivity'; from: number; to: number }
-  /**
-   * 🔴 **The work one conversation GAVE OUT** (508) — see {@link WorkGivenOut}.
-   *
-   * ⛔ **It names the GIVER and nothing else.** The answer is the set of work that conversation
-   * handed out, wherever it went, so a holder here would narrow the question rather than argue
-   * it.
-   *
-   * ⚠️ **No window, no page and no limit** (HO-025 §2): a list a person reads to find out what they handed out is a list of
-   * obligations and not a summary. ⛔ A page here would make *"that is all I gave out"* a claim
-   * about a page.
-   *
-   * ⚑ **It reads and it rules nothing, and it offers no act.** `withdraw_task` is an AGENT's door
-   * onto this work and stays one; the window surface fed by this read draws no control at all.
-   * ⛔ Never a root: a root is given by a person and holds no row here (D-016 · R1).
-   */
+  /** Keyed on the giver: the work this conversation handed out, wherever it went. */
   | { kind: 'workGivenBy'; sessionId: string }
   /**
-   * 🔴 **Who called whom, for ONE conversation** (543, `540` §7 slice 1) — see
-   * {@link WhoCalledWhom}, which carries the whole argument.
-   *
-   * ⛔ **One command and not four, and that is what makes {@link WhoCalledWhom.readAt} honest.**
-   * `540` MI-19 ruled the condition rather than the answer: *"One timestamp is honest only if the
-   * host performs one atomic/defined aggregate read and records the common completion point."*
-   * ⚠️ Four round trips on four clocks could not have one, and per-scope times would have been the
-   * only truthful alternative.
-   *
-   * ⚑ **`sessionId` and nothing else.** No depth, no page, no limit and no filter: the answer is the
-   * DIRECT edges of one conversation, which is the whole of slice 1, and a bound nobody has
-   * measured is how a walk becomes a hang (`SessionStore.depthOf`'s own CTE is bounded at 64 for
-   * exactly that reason).
-   *
-   * ⛔ **It reads and it offers no act.** Nothing here opens, claims or switches a window —
-   * `gestureOf` correctly offers no gesture for `open-in-another-window`, and this read carries the
-   * raw {@link RunningState} so that answer stays REACHABLE rather than collapsed.
+   * One command, so `readAt` is one moment for every list in it.
+   * Answers direct edges only.
    */
   | { kind: 'whoCalledWhom'; sessionId: string }
-  /**
-   * 🔴 **Two counts and one moment** (567, `564`'s second slice) — see {@link WorkspaceReading},
-   * which carries the whole argument.
-   *
-   * ⛔ **One command and not four, and that is what makes {@link WorkspaceReading.readAt} honest.**
-   * `564`'s warning is the reason it exists: *"a renderer sum would race the separate reads."*
-   *
-   * ⚑ **`readWorkspace` and not v2.10's `refreshWorkspace`.** The name is load-bearing: v2.10's
-   * own third honesty rule is *"Delivering a refresh intent, resolving its callback or repainting
-   * the page never produces a newer reading"*, and a verb named *refresh* is an invitation to
-   * stamp the intent instead of the measurement.
-   *
-   * ⚑ **No arguments at all.** No window and no page: the answer is about the whole workspace, so
-   * any field here would narrow the question rather than ask it.
-   *
-   * ⛔ **It reads and it offers no act**, and it is on the window wire and on no toolset.
-   */
+  /** One command, so the reads it sums share one `readAt`. */
   | { kind: 'readWorkspace' }
-  /**
-   * 🔴 **What each conversation this app is running was last told it is DOING** (575,
-   * `HO-063` §3) — see {@link WhatIsBeingDone}, which carries the whole argument.
-   *
-   * ⛔ **No arguments at all, and here that is a ruling rather than {@link readWorkspace}'s
-   * economy.** The answer is the WHOLE population this app is running, because a complete reading
-   * is what makes *this app is running nothing for that identity* a sound inference — a set the
-   * caller named would bound the answer by the question it happened to ask, and *"nothing is
-   * running in this project"* is the one sentence a roster must never say by accident (`452` §5.1).
-   * ⚑ The two questions the two surfaces ask are `byConversation` and `byIdentity`, both in the
-   * shared module, so neither component writes the selection a second time.
-   *
-   * ⛔ **It reads and it offers no act**, and it is on the window wire and on no toolset — which
-   * matters more here than for a count: this says what every OTHER conversation in the app is
-   * doing, and that is not a fact this app hands to a conversation.
-   */
   | { kind: 'whatIsBeingDone' }
-  /**
-   * 🔴 **What each conversation this app is running is WAITING ON** (621, `HO-095` §5.1) — see
-   * {@link WhatEachConversationIsWaitingOn}.
-   *
-   * ⛔ **No arguments at all, and it is {@link whatIsBeingDone}'s ruling rather than an economy.**
-   * The answer is the whole population, because a complete reading is what makes *this
-   * conversation is waiting on nothing* readable at all; a set the caller named would bound the
-   * answer by the question it happened to ask.
-   *
-   * ⚑ **Its own verb and not a field on the neighbouring one**, because that read promises *"No
-   * store read of any kind"* and this one takes three narrow ledger reads per conversation. ⚠️ A
-   * caller that wants both takes them in one `Promise.all` and stamps its own instant (`588`).
-   *
-   * ⛔ **It reads and it offers no act**, on the window wire and on no toolset — it says what every
-   * OTHER conversation in the app is waiting on, which is not a fact this app hands to a
-   * conversation.
-   */
   | { kind: 'whatEachConversationIsWaitingOn' }
   /**
-   * One forest reading: the workspace in one window, or the whole top-level tree holding a
-   * conversation — see {@link ForestReading}. A read that offers no act, on the window wire only.
+   * One forest reading: the workspace in one window, or the whole top-level tree
+   * holding a conversation ({@link ForestReading}).
    */
   | { kind: 'forestReading'; scope: ForestScope }
   /**
@@ -273,15 +143,7 @@ export type RuntimeCommand =
    */
   | { kind: 'forestNodes'; drawn: string[]; conversations: string[] }
   /**
-   * 🔴 **D-018 · the memory each running conversation's provider process holds** — see
-   * {@link ProcessMemory}.
-   *
-   * ⛔ **No arguments at all, and it is {@link whatIsBeingDone}'s ruling**: the answer is the whole
-   * running population, and the pids are the ones main's adapters hold — a pid on the wire would be
-   * a renderer naming a process for main to read.
-   *
-   * ⛔ **It reads and it offers no act**, on the window wire and on no toolset — what a process
-   * costs is a person's fact, and never one an agent reads (`05` rule 5).
+   * No arguments: main reads the pids its own adapters hold, so the renderer never names a process.
    */
   | { kind: 'processMemory' }
   | ({ kind: 'listLibrary' } & LibraryQuery)
@@ -291,58 +153,37 @@ export type RuntimeCommand =
   | { kind: 'importUserHomeSession'; provider: Provider; providerSessionId: string }
   | { kind: 'rebuildLedger'; sessionId: string }
   | ({ kind: 'readWorkflowOutput' } & SessionInput & { taskId: string })
-  // 356. Keyed on an INDEX into the list this session's provider reported, never on a path — see
-  // `main/instruction-source.ts` for why provenance alone is not the whole confinement.
+  // Keyed on an index into the list this session's provider reported, not on a path;
+  // see `main/instruction-source.ts`.
   | ({ kind: 'readInstructionSource' } & SessionInput & { index: number })
-  // 356. The one gesture that leaves the app: it shows a path in the file manager and launches
-  // nothing. (Reading a config file onto the app's own paper is `readConfigFile`, below — `733`.)
+  // Shows a path in the file manager. Main resolves the target against the session,
+  // so the renderer never names the path.
   | ({ kind: 'revealPath' } & SessionInput & { target: SessionPathTarget })
-  // 733. The config file's NAME, as `ProviderConfigFile` gave it — the row, never a path.
+  // The config file's name, as `ProviderConfigFile` gives it, never a path.
   | ({ kind: 'readConfigFile' } & SessionInput & { name: string })
-  // 300. Keyed on the TOOL CALL, which is the handle `300` §1 asks for — measured to be the same
-  // string the provider puts on its own output deltas. Never a pid and never a process id: this
-  // reads a buffer the adapter filled, and touches neither the wire nor the disk.
+  // Keyed on the tool call id. Reads a buffer the live handle filled, so `null`
+  // when no live session holds it.
   | ({ kind: 'readCommandOutput' } & SessionInput & { toolCallId: string })
-  // 462. The same key as the read above it and for the same reason: the TOOL CALL's own id, which
-  // is the string the transcript row already carries. ⛔ Nothing here is a path, a pid or an index —
-  // it reads a bounded hold the adapter filled off its own stream, so a guessed string reaches
-  // nothing rather than reaching something it should not.
+  // The same key as above. Reads a hold the live handle filled, so a guessed id reaches nothing.
   | ({ kind: 'readToolAnswer' } & SessionInput & { toolCallId: string })
-  // 🔴 **510 · one resource, for the person whose row names it** (a document until D-016). ⛔ **No
-  // `SessionInput`, and its absence is the design**: a resource id is a primary key in this app's
-  // own table, not a thing a conversation owns, and a session here would be a narrowing of the
-  // question rather than an argument to it. ⚠️ The AGENT's door stays `read_document`; this one is a
-  // window's (HO-005, *"the human is unrestricted"*), and both read under this app's own resources
-  // folder and re-check the hash. ⛔ No path, as with every read above: what the two doors differ
-  // in is the vocabulary each answers in.
+  // No `SessionInput` and no path: a resource id is a row in this app's own table,
+  // and main finds the file from it.
   | { kind: 'readResource'; resourceId: string }
-  // 🔴 **D-032 · a kept picture or PDF, for the person who opened it**, and the same file shown in
-  // Finder — both by its id, as the read above, on the window wire and on no toolset. ⛔ No path:
-  // main finds the file from its row and holds it inside its resources folder.
+  // Draw a kept picture or PDF, or show it in the file manager, by its id: main finds the file from
+  // its row.
   | { kind: 'drawResource'; resourceId: string }
   | { kind: 'revealResource'; resourceId: string }
-  // Paths a message wrote: resolved, opened if they are documents, or shown. Main resolves the text
-  // on every call; the renderer never hands it a path to open.
+  // Each takes the message's text, not a path; main resolves it on every call.
   | ({ kind: 'resolveMessagePaths' } & MessagePathAsk)
   | ({ kind: 'openMessagePath' } & MessagePathTarget)
   | ({ kind: 'revealMessagePath' } & MessagePathTarget)
-  /**
-   * 🔴 **D-026 · R1 — the files kept in one scope, for a person** — see {@link FilesKept}.
-   *
-   * ⚑ **One door, three ways** ({@link FilesKeptScope}): a conversation's tree, one conversation,
-   * or one piece. ⛔ **It reads and it offers no act** — on the window wire and on no toolset, as
-   * `whoCalledWhom` is. ⚠️ **No page and no limit**, `workGivenBy`'s argument: a list a person reads
-   * to find a file is not a summary.
-   */
   | ({ kind: 'filesKept' } & FilesKeptScope)
   | { kind: 'filesLibrary'; request: import('../files-library').FilesLibraryRequest }
   | { kind: 'teamProfileGraph'; request: import('../team-profile-graph').TeamProfileGraphRequest }
   | { kind: 'searchWork'; conversation: string; query: import('../work-search').WorkSearchQuery }
-  // 112. Keyed on the AGENT even for the journal and the script, because the run id those two are
-  // filed under is the one thing the provider does not put on the wire.
   | ({ kind: 'readChildWork' } & SessionInput & ChildWorkInput)
-  // 296. Keyed on the same `agentId` the transcript read is, and gated by the same ledger allowlist
-  // — a child this session never reported is not a child this app will ask about or speak to.
+  // Uses the transcript read's check: a child this session's ledger never reported
+  // answers `unknown-agent`.
   | ({ kind: 'readChildState' } & SessionInput & { agentId: string })
   | ({ kind: 'sendToChild' } & SessionInput & { agentId: string; text: string })
   | ({ kind: 'earlierHistory' } & EarlierHistoryInput)
@@ -356,36 +197,21 @@ export type RuntimeCommand =
   | { kind: 'addProviderConnection'; provider: Provider; name: string; key: string }
   | { kind: 'addServerConnection'; provider: Provider; name: string; host: string }
   | { kind: 'removeProviderConnection'; provider: Provider; connectionId: string }
-  /**
-   * 🔴 **D-042 · R3 — the one list a person picks from**, for one provider and one agent
-   * ({@link ModelList}). ⚑ `profileId` absent is BroBot's own.
-   */
+  /** The model list a person picks from ({@link ModelList}). Without `profileId`, BroBot's own. */
   | ({ kind: 'modelList' } & ProviderModelReadInput)
   | ({ kind: 'providerLaunchChoices' } & ProviderModelReadInput)
   | ({ kind: 'resolveProviderLaunch' } & ResolveProviderLaunchInput)
-  /**
-   * ⚑ **D-042 · R3 — a person adds a model to a provider's list by hand.** ⛔ Never checked when added:
-   * no test call, nothing spent. A provider that refuses it says so at the call that names it.
-   */
+  /** Saved unchecked: no provider call is made when it is added. */
   | { kind: 'addHandAddedModel'; provider: Provider; model: string }
-  /** ⚑ **D-042 · R3 — a person takes a model they added off the list.** */
   | { kind: 'deleteHandAddedModel'; provider: Provider; model: string }
   /** 🔒 **Where a provider's API key stands** ({@link ApiKeyStatus}) — never the key. */
   | { kind: 'apiKeyStatus'; provider: Provider; connectionId?: string }
-  /**
-   * 🔒 **A person keeps an API key for a provider**, replacing any before it. The one time a key
-   * crosses the wire, and only this way: nothing ever sends one back.
-   */
   | { kind: 'setApiKey'; provider: Provider; key: string; connectionId?: string }
-  /** 🔒 **A person stops using a provider's API key**; the provider runs on its login again. */
   | { kind: 'removeApiKey'; provider: Provider; connectionId?: string }
-  /** 🔒 **A person asks the provider whether it accepts the key that is set** ({@link ApiKeyCheck}). */
   | { kind: 'checkApiKey'; provider: Provider; connectionId?: string }
-  /** ⚑ **Each provider's program as this install bundles it** ({@link ProviderVersion}). */
   | { kind: 'providerVersions' }
   /** Every rule an *Always allow* kept beyond its conversation, file by file ({@link KeptRules}). */
   | { kind: 'keptRules' }
-  /** 🔒 **A person removes one kept rule** from the file it is kept in ({@link KeptRuleRemoved}). */
   | { kind: 'removeKeptRule'; provider: Provider; file: string; kept: string }
   /** How a person puts each provider's own login on this computer ({@link ProviderSetup}). */
   | { kind: 'providerSetup' }
@@ -397,106 +223,39 @@ export type RuntimeCommand =
    */
   | { kind: 'providerResources' }
   /**
-   * **Which profiles exist** (167). Parameterless for `capabilities`' reason: the
-   * launcher asks before a session exists, and there is nothing to ask ABOUT — the answer is every
-   * profile this app has laid a home down for, plus the default one, which is offered whether or not
-   * anything is on disk yet.
+   * Parameterless: the launcher asks before any session exists. Answers every profile
+   * with a provider home, plus the default, which is listed even with nothing on disk.
    */
   | { kind: 'profiles' }
-  // 098 — the credential a profile runs on. Keyed by profile, because a credential belongs to a
-  // provider home and "is Codex signed in?" therefore has one answer per profile, not one answer.
+  // Keyed by profile, because a credential belongs to a provider home.
   | ({ kind: 'checkProviderAuth' } & CheckProviderAuthInput)
   | ({ kind: 'reprovisionProviderAuth' } & ProviderProfileInput & { connectionId?: string })
   | { kind: 'reprovisionProviderHomes'; provider: Provider; statusOnly?: boolean }
   | ({ kind: 'signInProvider' } & ProviderProfileInput & { connectionId?: string })
   | ({ kind: 'cancelProviderSignIn' } & ProviderProfileInput)
-  /**
-   * 🔴 **Every agent identity** (355, HO-008 §3 · P0b).
-   *
-   * ⚑ **The read half of the door `341` deliberately left out.** It listed the reasons: *"an agent
-   * can only ever be spawned into an identity a person has already brought into being"*, with the
-   * grant arriving through a configuration door that did not exist. This is that door's threshold —
-   * and it is a PERSON's door, refused for anything the window sink does not declare a person
-   * behind (349).
-   */
   | { kind: 'agentIdentities' }
   /**
-   * 🔴 **Register one external MCP server, globally** (516, HO-040 §4.2) — a PERSON's verb, on no
-   * toolset.
-   *
-   * The host checks that the address speaks MCP before adding a registry row.
-   *
-   * ⚠️ **There is deliberately no save verb.** The URL is immutable (`HO-042` §6) — *"a mutable URL
-   * would let one global row silently retarget every identity that already trusted it"* — so
-   * changing an address is remove-and-add, which cascades the grants away and makes a person grant
-   * the new target deliberately.
+   * The host checks the address speaks MCP before adding the row. No edit verb:
+   * changing an address is remove-and-add, which drops its grants.
    */
   | {
       kind: 'registerExternalMcpServer'
       name: string
       url: string
       /**
-       * 🔴 **524 · who the server is for, chosen once at registration** (`HO-048` §1).
-       *
-       * ⛔ **Required on the wire and not optional-with-a-default.** An absent field would put the
-       * ruling in the schema as well as on the form, which is two spellings of one rule (`169` §1) —
-       * and the half that drifts is the one that decides who reaches a tool server. ⚑ The zod row
-       * spells the two words and nothing else; a payload that names a third is refused whole, which
-       * is the boundary's job rather than the fold's.
+       * Required, with no default; the schema refuses any word outside the enum rather than folding
+       * it.
        */
       reach: ExternalMcpServerReach
     }
-  /**
-   * 🔴 **Remove one registered server, and every grant naming it** (516).
-   *
-   * ⛔ **The cascade is the schema's**, and {@link EXTERNAL_MCP_REMOVAL_MEANS} is the sentence a
-   * person reads BEFORE the press rather than the toast they read after it.
-   *
-   * ⚠️ **Nothing running moves.** A conversation's servers are fixed by the query it was started
-   * with (`307`), so this reaches the next launch — which the sheet says, beside the grants.
-   */
+  /** Its grants go with it, by the schema's ON DELETE CASCADE. */
   | { kind: 'removeExternalMcpServer'; serverId: string }
   /**
-   * 🔴 **Which provider this identity's NEXT conversation starts on** (433, HO-024 §2.1/§2.2) — the
-   * verb that makes *"changeable"* true, and a PERSON's door.
-   *
-   * ## 🔴 It reaches no conversation, running or recorded
-   *
-   * ⛔ **HO-024 §2.1 reverts HO-023 §3 and restores HO-022 §3:** provider is a property of the
-   * SESSION, with a per-identity default. *"The identity carries a default; a session takes it at
-   * launch; once started it is fixed."* ⚑ `417` measured the mechanism — `provider` is the one
-   * REQUIRED field of `CreateSessionInput`, no `UPDATE provider_session` sets it, and
-   * `createRuntime` returns a different class per provider — and `427` measured that the column is
-   * READ at a launch. ⚠️ **The case that reverted the ruling is *the same identity on Codex in one
-   * project and Claude in another*, so a write here that moved a live conversation would delete
-   * it.** `a-front-door-that-asks-nothing.test.ts` §1 is the census that keeps that true.
-   *
-   * ⚠️ **`null` is *use the app's fallback*, and it is the gesture that makes the choice
-   * reversible**. A person who cleared
-   * a choice has said something different from a person who chose the fallback's value, and the
-   * column can hold both.
-   *
-   * ⛔ **It cannot create an identity**, which is criterion 12: a
-   * slug with no row answers `null`.
+   * Sets the provider this identity's next conversations start on; running ones keep theirs.
+   * `null` returns to the app's fallback, and an unknown slug answers `null`.
    */
   | { kind: 'setAgentProvider'; profileId: string; provider: Provider | null }
-  /**
-   * 🔴 **Correct what an identity is CALLED** (558, `HO-063` gap 2) — the rename, and the second
-   * statement in this app's life that writes `display_name`.
-   *
-   * ⛔ **It is the unlock for gap 2 rather than the whole of it.** `538` declined to make BroBot
-   * invent a display name on two measurements; this retires the second — *"there is no rename, so
-   * an invented word would be permanent and uncorrectable"* — and leaves the first, which is that
-   * `create_agent`'s own published sentence makes an omission the model ANSWERING. ⚑ **Whether the
-   * app should invent one is still that first measurement's question.**
-   *
-   * ⚠️ **`null` is *nobody has named this identity*, written back into the column**, which is the
-   * gesture that makes a name reversible — {@link RuntimeCommand} `setAgentProvider`'s own shape
-   * one field over. A blank string folds to it main-side.
-   *
-   * ⛔ **It cannot create an identity**, which is criterion 12 through a third configuration door:
-   * a slug with no row answers `null`.
-   */
+  /** `null` clears the name, and a blank string folds to it; an unknown slug answers `null`. */
   | { kind: 'setAgentDisplayName'; profileId: string; displayName: string | null }
   | { kind: 'readConversationIdentity'; sessionId: string }
   | ({ kind: 'readConversationIdentities' } & ConversationIdentityBatchInput)
@@ -504,36 +263,14 @@ export type RuntimeCommand =
   | ({ kind: 'readAllConversationTasks' } & AllConversationTasksInput)
   | ({ kind: 'readConversationTitleHistory' } & ConversationTitleHistoryInput)
   | { kind: 'renameConversation'; conversation: string; title: string }
-  /** A person sets a conversation's current rules from the window; empty text deletes them. */
+  /** Empty text clears a conversation's current rules. */
   | ({ kind: 'setCurrentRules' } & CurrentRulesInput)
-  /**
-   * A person takes back the piece a service is on, by its label or its id: the service is told to
-   * stop working on it and its turn on it is asked to stop, the conversation that gave it is told
-   * it is no longer owed, and the service goes on to its next piece. ⛔ Any other piece: refused.
-   */
   | { kind: 'takeBackWork'; piece: string }
-  /**
-   * A person closes stopped work, by its label or its id: a piece a conversation gave whose holder
-   * stopped with it, or a `stopped` work incident. It ends at `closed`, as its giver's close ends it:
-   * its holder is told to stop, and the conversation that gave it, if any, that it is no longer owed.
-   * ⛔ Any other piece: refused.
-   */
   | { kind: 'closeWork'; piece: string }
   /**
-   * 🔴 **Set this identity's DEFAULT model and effort — what its new conversations start on** (677;
-   * D-042 · R2) — or clear it with `provider: null`.
-   *
-   * ⚑ **Validated against the list** before anything is written — `shared/model-choice.ts`'
-   * `judgeAgainstTheList`, which a control can ask before the press.
-   *
-   * ⚑ **Flat, and every field a primitive** — `provider` names the provider the model and the effort
-   * belong to; `null` for all three clears the default. ⛔ **D-042 · a provider needs a model**: a
-   * default is a model and the effort it runs at, so `provider` with no `model` — or a model or an
-   * effort with no provider — is refused at the wire's schema. ⚠️ `effort` `null` is the model's own
-   * default effort, named by the door.
-   *
-   * ⛔ **It cannot create an identity**: a slug with no row answers `no-such-agent`, criterion 12
-   * through a fifth configuration door.
+   * The default model and effort for this identity's new conversations; all three null
+   * clears it. The schema refuses a provider without a model; an unknown slug answers
+   * `no-such-agent`.
    */
   | {
       kind: 'setAgentModelAndEffort'
@@ -543,34 +280,10 @@ export type RuntimeCommand =
       effort: string | null
       connectionId?: string
     }
-  /**
-   * ⚑ **Read the default {@link RuntimeCommand} `setAgentModelAndEffort` wrote** (677) — `null` when
-   * it has none, and when there is no such identity (`providerOf`'s collapse, one column over).
-   *
-   * ⚠️ **Its own verb and not a field on `AgentIdentity`**: that row is hand-built, whole, in dozens
-   * of test fixtures — most of them under `test/dom`, which is the frontend seat's — and a required
-   * field would be a change to every one of them from a seat that may not touch them.
-   */
+  /** `null` when no default is saved or there is no such identity. */
   | { kind: 'agentModelAndEffort'; profileId: string }
   /**
-   * 🔴 **Write one identity's OWN INSTRUCTIONS — the `configured` layer's person-shaped feeder**
-   * (582, `HO-009` §2.2, `HO-063` gap 4).
-   *
-   * ⛔ **It APPENDS a version and never replaces one.** `HO-009` §1.2 makes *what the rule used to
-   * be* the safety property of this whole layer, so there is no edit verb on this wire and there
-   * must not be — see `identity_instruction`.
-   *
-   * ⚑ **`text: ''` is a real save** and means *take them away*: it writes a version carrying no
-   * rules, which is a dated, attributed act, where deleting the row would be the one thing the
-   * ruling forbids.
-   *
-   * ⚠️ **`broughtBack` is what makes a REVERT a first-class act rather than a re-typed save.** It
-   * names the version whose text this one carries, the schema CHECKs that it is earlier, and the
-   * surface renders it. ⛔ **It is a claim about TEXT and about nothing else** — standing rule 11:
-   * a revert restores rules and never re-grants a capability, a role or a name.
-   *
-   * ⛔ **It cannot create an identity**: a slug with no row answers `null`, which is criterion 12
-   * through a fourth configuration door.
+   * Appends a version: `text: ''` saves one with no rules rather than deleting.
    */
   | {
       kind: 'instructAgent'
@@ -580,13 +293,7 @@ export type RuntimeCommand =
       /** The version this one brings back, or absent for new text. */
       broughtBack?: number
     }
-  /**
-   * 🔴 **Read one identity's own instructions, and every ask waiting against them** (582).
-   *
-   * ⛔ **ONE command for both, because a surface that read them separately could draw a history
-   * that had moved since the asks it is showing beside it.** ⚑ The two are read in one call and a
-   * person sees one moment.
-   */
+  /** Versions and waiting asks in one read, stamped after both, so they show one moment. */
   | { kind: 'agentInstructions'; profileId: string }
   | { kind: 'agentMethods'; profileId: string; offset?: number; limit?: number }
   | { kind: 'agentMethodBody'; profileId: string; key: string }
@@ -603,78 +310,31 @@ export type RuntimeCommand =
   | { kind: 'undoAgentRules'; profileId: string; expectedVersion: number }
   | { kind: 'markAgentRulesSeen'; profileId: string; throughVersion: number }
   /**
-   * 🔴 **625 · read one identity's MEMORY, with no conversation open** (`EXT-015` §1).
-   *
-   * ⛔ **A second read rather than a field on `agentInstructions`**, and the reason is on this
-   * wire rather than in the popup: {@link RuntimeCommand} `instructAgent` answers an
-   * `AgentInstructionsReading` too, so folding a memory store into that type would make every rule
-   * a person saves walk two provider homes.
-   *
-   * ⚠️ **It is LIVE, and that is the whole point.** `SessionInstructions.agentMemory` is what a
-   * conversation was given at its launch; this is what is in the store when the popup opens —
-   * `EXT-015` §0's *"only as of that conversation's launch"* is the defect it closes.
-   *
-   * ⚑ **F093 · C8 b — paged, when `after` or `limit` is given**: each store's fixed files on the
-   * first page, then its topic files or notes listed after the name `after`, at most `limit` (100),
-   * with each store's `total` and `nextAfter`. Without either, the first twenty, as before.
+   * Reads the memory store live, not as a launch saw it. With `after` or `limit`
+   * (at most 100) it pages; with neither, the first twenty.
    */
   | { kind: 'agentMemory'; profileId: string; after?: string; limit?: number }
-  /**
-   * 🔴 **F093 · everything a conversation's agent was given, as its last launch sent it** — the
-   * agent-input popup's one read ({@link WhatThisAgentWasGiven}).
-   */
   | { kind: 'whatThisAgentWasGiven'; sessionId: string }
   /**
-   * 🔴 **F093 · C9 d — one message as the model got it** ({@link WhatTheModelGot}): the message at
-   * that ledger place, or the one handed to the model at or before it.
+   * One message as the model got it ({@link WhatTheModelGot}): the message at that
+   * ledger place, or the newest one handed over before it.
    */
   | { kind: 'whatTheModelGot'; sessionId: string; ordinal: number }
-  /**
-   * 🔴 **625 · a PERSON removes or corrects one entry in an agent's memory** (`EXT-015` §3.2).
-   *
-   * ⛔ **`entry` is the path THIS APP produced in the reading, and it is never opened.** The main
-   * side re-derives the store, looks this string up in what came back, and opens its OWN path —
-   * the house ruling that the renderer never supplies a path, enforced by making the caller's
-   * string an identifier rather than an argument to `join`.
-   *
-   * ⚑ **`act` and `text` rather than a nullable text**, because removing and correcting are
-   * different acts and the record says which. ⚠️ `text` is ignored for `removed`; the zod schema
-   * is where that is spelled.
-   */
   | ({ kind: 'amendAgentMemory' } & MemoryAmendmentAsked)
   | ({ kind: 'undoAgentMemory' } & MemoryUndoAsked)
   | ({ kind: 'checkInterruptedMemory' } & MemoryCheckAsked)
-  /**
-   * 🔴 **A person approves or refuses what an agent asked against an identity's instructions**
-   * (582, `HO-009` §2.2: *"A proposal is a card; approval writes it."*).
-   *
-   * ⛔ **Approval is the ONLY thing that writes a version**, and this door is the only way to reach
-   * it. ⚠️ **There is deliberately no tool that
-   * can end an ask**, which is `441`'s own structural negative one subject over.
-   */
+  /** Only a person may decide; any other caller is refused. */
   | { kind: 'decideInstruction'; askId: string; approve: boolean }
-  /**
-   * A person approves or refuses one agent's request to register an MCP server. It carries only the
-   * request's id: what is registered is read from the request itself. No tool can reach it.
-   */
+  /** Carries only the request's id; what is registered is read from the waiting request. */
   | { kind: 'decideMcpServerRequest'; requestId: string; approve: boolean }
   /**
-   * 🔴 **Remove an identity nothing runs** (558, `HO-063` gap 1) — the only verb in this app that
-   * deletes a row a person can see.
-   *
-   * ⛔ **It refuses far more often than it succeeds, and the refusal is the feature.** FIVE things
-   * hold an identity here and only two of them are foreign keys — a grant is a JSON list with no key
-   * on it, a seed is a code constant, and a launch in flight has written no row at all; see
-   * {@link RuntimeCommandResults.removeAgent} and `whatHoldsIt`.
-   *
-   * ⚠️ **It reaches no toolset and never will.** An agent that could remove an identity could
-   * remove the one holding the grant that refuses it — which is `noPersonBehindIt`'s sentence
-   * exactly: *changes what agents are allowed to do*.
+   * Refused while anything holds the identity (see `whatHoldsIt`); an unknown slug
+   * answers `no-such-agent`.
    */
   | { kind: 'removeAgent'; profileId: string }
   /**
-   * Archive a conversation and the helpers below it, or bring them back. A person's alone: it
-   * changes what the person's lists show, and an agent tool reaches neither.
+   * Archive a conversation and every conversation below it, or bring them back;
+   * records and files are kept.
    */
   | { kind: 'archiveConversation'; sessionId: string }
   | { kind: 'restoreConversation'; sessionId: string }
@@ -682,51 +342,10 @@ export type RuntimeCommand =
   | { kind: 'checkDeleteConversation'; sessionId: string }
   /** Delete the parts of a conversation the person ticked, by the ids the check gave them. */
   | { kind: 'deleteConversation'; sessionId: string; parts: string[] }
-  /**
-   * 🔴 **Bring an identity into existence** (419, HO-023 §2.4 / §3) — a PERSON's door, and the verb
-   * `417` left the app without when it deleted `+ New profile…`.
-   *
-   * ## ⛔ Why it is not `create_agent` with a different caller
-   *
-   * ⚠️ **HO-020 §4 licences two doors and this dispatch built both rather than deriving one from the
-   * other.** The tool answers with a refusal a model can read; this door throws for a window to
-   * show. ⚑ What the two DO share is the row they write and the
-   * collision that refuses them, which is one store method with one transaction in it.
-   *
-   * ⚠️ **It creates a name and nothing else.** No project, no provider home, no
-   * cwd — `RuntimeHost.createAgent` says what each of those would have cost, and §2 of this
-   * dispatch's brief is about the one that would have been most expensive to get wrong.
-   *
-   * ⛔ **618 · and the AGENT's door no longer matches this sentence** (`HO-078` §4). `create_agent`
-   * takes the new identity's own standing rules and writes the first version of them; this door
-   * does not, and a person writes them on the identity's own sheet instead. ⚑ **Said here rather
-   * than left to be inferred** — standing rule 8.2: a claim scoped to itself owes what the other
-   * surface does, or a reader takes this paragraph for a fact about creation.
-   */
+  /** Unlike the agent tool `create_agent`, this writes no standing rules. */
   | ({ kind: 'createAgent' } & NewAgent)
   /**
-   * 🔴 **The global kill switch** (341, HO-005 criterion 7) — one row, app-wide, and the one control
-   * §1 of `355` asked to be *"reachable fast"*.
-   *
-   * ⚠️ **Nothing running is stopped.** It is a rail on CREATING conversations: `admitGive` asks it
-   * only of a give that would start one — after the piece, the grant, the depth and the lookup,
-   * once the lookup has found no conversation to give it to (D-016 ruling 12).
-   */
-  /**
-   * Turn services on or off in this workspace: a person's choice, and off until they make it.
-   * ⚑ Off stops nothing that runs: it holds back new work for services.
-   */
-  /**
-   * 🔴 **The mode every conversation a person starts begins in** (500, HO-036 §3.1) — *"a person
-   * sets their approval mode once, and every conversation they start begins there."*
-   *
-   * ⛔ **It sets a DEFAULT and touches nothing that exists.** No conversation changes, running or
-   * ended; `setApprovalMode` is the door that moves a live one and it applies from that
-   * conversation's next message. ⚠️ This one is read at the next launch a PERSON makes, by the
-   * renderer, and by nothing else — **the mode of a conversation a give starts is decided by
-   * `admitGive`, and never here.** ⚑ What `admitGive` decides is `HO-036` §2's and is not this
-   * dispatch's to state; what this sentence claims is only the negative, and
-   * `the-setting-he-should-only-make-once.test.ts` §3 is where it is asserted.
+   * Sets the default only; no existing conversation changes (`setApprovalMode` moves a live one).
    */
   | { kind: 'setDefaultApprovalMode'; mode: 'ask' | 'auto' }
 
