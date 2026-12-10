@@ -217,11 +217,9 @@ function serviceClock(answers, censuses, reports = true) {
   }
 }
 test('the service receipt shape is the same for the Review and the reload journeys', async () => {
-  const proof = await serviceStopsAfterQuit(
-    serviceOptions,
-    0,
-    serviceClock([{ running: true, stopping: true }], [{ takes: 100, empty: true }]).deps,
-  )
+  const clock = serviceClock([{ running: true, stopping: true }], [{ takes: 100, empty: true }])
+  const proof = await serviceStopsAfterQuit(serviceOptions, 0, clock.deps)
+  assert.equal(clock.log.asked, 0)
   assert.deepEqual(serviceReceipt(proof), proof)
   assert.throws(() => serviceReceipt({ ...proof, stoppedBy: 'expired' }))
   assert.throws(() => serviceReceipt(undefined))
@@ -231,7 +229,7 @@ test('without a first-sample report the service must be gone when the census rou
   const inTime = serviceClock([yes], [{ takes: 59000, empty: true }], false)
   const proof = await serviceStopsAfterQuit(serviceOptions, 0, inTime.deps)
   assert.equal(proof.goneMs, 59000)
-  assert.equal(proof.stoppedBy, 'stopped on request, not by expiry')
+  assert.equal(proof.stoppedBy, 'stopped by Quit, not by expiry')
   const late = serviceClock([yes], [{ takes: 60001, empty: true }], false)
   await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, late.deps))
   const slowNotEmpty = serviceClock(
@@ -244,7 +242,7 @@ test('without a first-sample report the service must be gone when the census rou
   )
   await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, slowNotEmpty.deps))
 })
-test('only a boolean answer counts as the service answering the stop request', async () => {
+test('only a boolean answer counts as the service answering while the app runs', async () => {
   for (const bad of [
     { error: 'failed' },
     { running: false },
@@ -256,14 +254,6 @@ test('only a boolean answer counts as the service answering the stop request', a
       serviceHeldByApp(serviceOptions, serviceClock([bad], []).deps),
       JSON.stringify(bad),
     )
-    await assert.rejects(
-      serviceStopsAfterQuit(
-        serviceOptions,
-        0,
-        serviceClock([bad], [{ takes: 1, empty: true }]).deps,
-      ),
-      JSON.stringify(bad),
-    )
   }
   await assert.doesNotReject(
     serviceHeldByApp(serviceOptions, serviceClock([{ running: true, stopping: false }], []).deps),
@@ -271,20 +261,8 @@ test('only a boolean answer counts as the service answering the stop request', a
   await assert.rejects(
     serviceHeldByApp(serviceOptions, serviceClock([{ running: true, stopping: true }], []).deps),
   )
-  const refusedThenAccepted = serviceClock(
-    [
-      { running: true, stopping: false },
-      { running: true, stopping: false },
-      { running: true, stopping: true },
-    ],
-    [{ takes: 10, empty: true }],
-  )
-  const proof = await serviceStopsAfterQuit(serviceOptions, 0, refusedThenAccepted.deps)
-  assert.equal(proof.acknowledgedMs, 1000)
-  const neverAccepted = serviceClock([{ running: true, stopping: false }], [])
-  await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, neverAccepted.deps))
 })
-test('both journeys end the app through one sequence: lease, quit, stop the service, then the app exit', () => {
+test('both journeys end the app through one sequence: lease, quit, the service gone, then the app exit', () => {
   const read = (name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8')
   const contract = read('./service-contract.mjs')
   const at = (text) => contract.indexOf(text, contract.indexOf('quitAppAndProveServiceStops'))
@@ -424,10 +402,8 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
     service: {
       heldWhileRunning: true,
       noLeaseAfterQuit: true,
-      stoppedBy: 'stopped on request, not by expiry',
-      acknowledgedMs: 400,
+      stoppedBy: 'stopped by Quit, not by expiry',
       goneMs: 6200,
-      acknowledgeBoundMs: 10000,
       goneBoundMs: 60000,
     },
     measurement: { platform: 'darwin', arch: 'arm64' },
@@ -451,9 +427,8 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
     { ...s, service: undefined },
     { ...s, service: { ...s.service, heldWhileRunning: false } },
     { ...s, service: { ...s.service, noLeaseAfterQuit: false } },
-    { ...s, service: { ...s.service, acknowledgedMs: 10001 } },
     { ...s, service: { ...s.service, goneMs: 60001 } },
-    { ...s, service: { ...s.service, goneMs: 100 } },
+    { ...s, service: { ...s.service, goneMs: -1 } },
     { ...s, service: { ...s.service, goneBoundMs: 600000 } },
     { ...s, service: { ...s.service, extra: true } },
     { ...s, service: { ...s.service, stoppedBy: 'expired' } },

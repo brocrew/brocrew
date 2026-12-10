@@ -72,24 +72,19 @@ export function networkReceipt(net) {
     demand(net.hops.filter((h) => h.request === key).at(-1)?.status === 200)
   return net
 }
-/** The service outlives the app by design; after quit it must stop on request, within a bound. */
+/** Quit stops the idle service by itself, within a bound. */
 export function serviceReceipt(service) {
   demand(
     service &&
       Object.keys(service).sort().join(',') ===
-        'acknowledgeBoundMs,acknowledgedMs,goneBoundMs,goneMs,heldWhileRunning,noLeaseAfterQuit,stoppedBy',
+        'goneBoundMs,goneMs,heldWhileRunning,noLeaseAfterQuit,stoppedBy',
   )
-  demand(service.stoppedBy === 'stopped on request, not by expiry')
+  demand(service.stoppedBy === 'stopped by Quit, not by expiry')
   demand(service.heldWhileRunning === true && service.noLeaseAfterQuit === true)
-  demand(service.acknowledgeBoundMs === 10000 && service.goneBoundMs === 60000)
-  demand(
-    Number.isInteger(service.acknowledgedMs) &&
-      service.acknowledgedMs >= 0 &&
-      service.acknowledgedMs <= service.acknowledgeBoundMs,
-  )
+  demand(service.goneBoundMs === 60000)
   demand(
     Number.isInteger(service.goneMs) &&
-      service.goneMs >= service.acknowledgedMs &&
+      service.goneMs >= 0 &&
       service.goneMs <= service.goneBoundMs,
   )
   return service

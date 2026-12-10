@@ -203,7 +203,7 @@ export async function journey(options, summary) {
         p.bridgeObserved = true
       }
     }
-    // The service stays up for its idle grace and the next launch rejoins it; wait for the app only.
+    // Quit stops the idle service and the next launch starts one again; wait for the app only.
     await requestQuit(run)
     await finishQuitCleanly(run)
     run = await startApp({ ...options, workspace: path.join(root, 'workspace') })

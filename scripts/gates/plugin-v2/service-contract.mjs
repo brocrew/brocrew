@@ -1,9 +1,8 @@
-// The plugin service outlives the app on purpose: after the last app quits it stays up for an idle
-// grace (600 s, supervisor/entry.ts) so the next launch can rejoin it. This is the Review's proof of
-// that contract (W15.160.16, Remy's contract at 6f7ac9ba):
+// Quitting the last app stops the idle plugin service at once; only a relaunch for an update keeps
+// it up for its idle grace (600 s, supervisor/entry.ts). This is the Review's proof of that:
 //   1. while the app runs it holds a lease, so `stop-if-idle` answers { stopping: false };
-//   2. right after the app quits no lease remains, so `stop-if-idle` answers { stopping: true };
-//   3. the service and the plugin servers it owns are then gone within a stated bound.
+//   2. after Quit the service and the plugin servers it owns are gone within a stated bound, with no
+//      stop request from this gate.
 // The original cleanup check (two empty process samples) still runs afterwards, unchanged.
 import { performance } from 'node:perf_hooks'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -16,8 +15,8 @@ import {
   finishQuitCleanly,
 } from './processes.mjs'
 
-/** The receipt says how the service ended: this gate asks it to stop; it never waits for the 600 s expiry. */
-const SERVICE_STOPPED_BY = 'stopped on request, not by expiry'
+/** The receipt says how the service ended: Quit stopped it, well before the 600 s expiry could. */
+const SERVICE_STOPPED_BY = 'stopped by Quit, not by expiry'
 const SERVICE_BOUNDS_MS = Object.freeze({ acknowledge: 10000, gone: 60000 })
 
 async function ask(options) {
@@ -85,25 +84,16 @@ function stopLog(quitAt, deps) {
 export async function serviceHeldByApp(options, deps = live) {
   demand(answered(await deps.ask(options)) === false)
 }
-/** After the app has quit: no lease remains; the bounded stop must start and the service must go. */
+/** After the app has quit: the service must go by itself, in time. */
 export async function serviceStopsAfterQuit(options, quitAt, deps = live) {
-  // The app releases its lease while it shuts down: the request is refused until it has.
-  let stopping = answered(await deps.ask(options))
-  while (stopping === false) {
-    demand(deps.now() - quitAt <= SERVICE_BOUNDS_MS.acknowledge)
-    await deps.wait(500)
-    stopping = answered(await deps.ask(options))
-  }
-  const acknowledgedMs = Math.round(deps.now() - quitAt)
-  demand(stopping === true && acknowledgedMs <= SERVICE_BOUNDS_MS.acknowledge)
   const census = stopLog(quitAt, deps)
   try {
-    return await serviceGone(options, quitAt, deps, census.seen, acknowledgedMs)
+    return await serviceGone(options, quitAt, deps, census.seen)
   } finally {
     census.print() // Also when the bound fails: that is when the log is needed.
   }
 }
-async function serviceGone(options, quitAt, deps, seen, acknowledgedMs) {
+async function serviceGone(options, quitAt, deps, seen) {
   for (;;) {
     demand(deps.now() - quitAt <= SERVICE_BOUNDS_MS.gone)
     // A sample reads the process list at some moment inside its run, so an empty sample proves the
@@ -130,9 +120,7 @@ async function serviceGone(options, quitAt, deps, seen, acknowledgedMs) {
         heldWhileRunning: true,
         noLeaseAfterQuit: true,
         stoppedBy: SERVICE_STOPPED_BY,
-        acknowledgedMs,
         goneMs,
-        acknowledgeBoundMs: SERVICE_BOUNDS_MS.acknowledge,
         goneBoundMs: SERVICE_BOUNDS_MS.gone,
       }
     }
@@ -140,9 +128,9 @@ async function serviceGone(options, quitAt, deps, seen, acknowledgedMs) {
   }
 }
 /**
- * The one way both journeys end an app run: the app must hold the service's lease until now; the
- * service is asked to stop (and must be gone in time) before the gate waits for the app process,
- * so that proof never depends on that wait (card 955); then the app must exit cleanly by itself.
+ * The one way both journeys end an app run: the app must hold the service's lease until now; after
+ * Quit the service must be gone in time, checked before the gate waits for the app process so that
+ * proof never depends on that wait; then the app must exit cleanly by itself.
  */
 export async function quitAppAndProveServiceStops(options, run) {
   await serviceHeldByApp(options)
