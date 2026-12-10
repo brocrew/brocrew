@@ -681,8 +681,8 @@ export function useRuntimeScreenReadings({
   let stopHearingIdentityEvents: (() => void) | null = null
   onMounted(() => {
     stopProviderFacts = runtime().onProvidersChanged((message) => {
-      if (message.what === 'login' || message.what === 'key')
-        authChangedFor(DEFAULT_PROFILE_ID, message.provider)
+      // An added or changed connection can make its provider ready.
+      if (message.what !== 'usage') authChangedFor(DEFAULT_PROFILE_ID, message.provider)
     })
     stopHearingIdentityEvents = runtime().onEvent(savedTitles.heardEvent)
     stopHearingStates = listenProviderStates(runtime(), store, (message) => {
