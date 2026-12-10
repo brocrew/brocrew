@@ -11,6 +11,7 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, registerRuntimeIpc } from '../src/main/runtime/ipc'
 import { readableError } from '../src/renderer/src/lib/session-record'
 import { RUNTIME_COMMAND_CHANNEL } from '../src/shared/runtime-ipc'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { aDoor, aSignInRecord } from './helpers/a-door'
 import { aServiceWorld } from './helpers/a-service-world'
 import { deferredRelease } from './helpers/test-timing'
@@ -461,6 +462,91 @@ it('a Stop the dropped link never answered goes again once Check again reattache
     await turn.stopped()
   } finally {
     await turn.done()
+  }
+})
+
+it('a Stop pressed while disconnected is sent after a quit, a reopen and Check again', async () => {
+  const turn = await aStoppableServerTurn(Promise.resolve())
+  const { sink, sessionId, handle, ended } = turn
+  let reopened: RuntimeHost | undefined
+  try {
+    await turn.disconnect()
+    await executeRuntimeCommand(turn.app, sink, { kind: 'interrupt', sessionId })
+    await turn.app.recordOpenForQuit()
+    await turn.app.closeAll()
+    reopened = turn.host()
+    expect(await executeRuntimeCommand(reopened, sink, { kind: 'look', sessionId })).toMatchObject({
+      liveness: { state: 'disconnected', stopRequested: true },
+    })
+    expect(handle.interrupt).not.toHaveBeenCalled()
+
+    turn.nextLink()
+    await executeRuntimeCommand(reopened, sink, { kind: 'look', sessionId, checkStatus: true })
+    await vi.waitFor(() => expect(handle.interrupt).toHaveBeenCalledOnce())
+    expect(ended).toHaveBeenCalled()
+    await vi.waitFor(() => expect(turn.world.store.theOpenTurn(sessionId)).toBeNull())
+    expect(turn.world.store.lastEndedTurn(sessionId)?.how).toBe('it-was-stopped')
+    expect(turn.asks()).toHaveLength(1)
+  } finally {
+    await reopened?.recordOpenForQuit()
+    await reopened?.closeAll()
+    await turn.done()
+  }
+})
+
+it("a lost Stop and send goes again on Check again without ending the turn's other commands", async () => {
+  const turn = await aStoppableServerTurn(new Promise<void>(() => {}))
+  const { app, sink, sessionId, handle, ended, world } = turn
+  const stoppedTurn = world.store.theOpenTurn(sessionId)!.id
+  try {
+    void executeRuntimeCommand(app, sink, {
+      kind: 'sendInterrupting',
+      sessionId,
+      text: 'Instead.',
+    }).catch(() => {})
+    await vi.waitFor(() => expect(handle.interrupt).toHaveBeenCalledOnce())
+    await turn.disconnect()
+
+    turn.nextLink()
+    await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true })
+    await vi.waitFor(() => expect(handle.interrupt).toHaveBeenCalledTimes(2))
+    // The stopped turn closes, and its held words may already have started the next one.
+    await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)?.id).not.toBe(stoppedTurn))
+    expect(ended).not.toHaveBeenCalled()
+    expect(turn.asks()).toHaveLength(1)
+  } finally {
+    await turn.done()
+  }
+})
+
+it('Check again replays no older stop for a turn whose only stop is a cancelled card', async () => {
+  const { host, world, start, client, connection, nextLink, close } = fixture('drop')
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  const plant = (id: string, event: TranscriptEvent) =>
+    world.store.append(id, world.store.nextOrdinal(id), event, Date.now())
+  try {
+    const sessionId = await create(app, sink, connection.id)
+    plant(sessionId, { type: 'work_interrupted', by: 'an-agent', agent: 'fictional-older-asker' })
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Keep working.' })
+    await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).not.toBeNull())
+    plant(sessionId, { type: 'user_decision', requestId: 'card', outcome: 'cancel' })
+    const handle = await start.mock.results[0]!.value
+    const interrupted = vi.spyOn(handle, 'interrupt')
+    client.close()
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+
+    nextLink()
+    await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(interrupted).not.toHaveBeenCalled()
+    expect(sink.find('stop_unanswered')).toBeUndefined()
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    await (await start.mock.results[0]?.value)?.close()
+    close()
+    await world.cleanUp()
   }
 })
 
