@@ -44,8 +44,8 @@ const NOTICE_SAYS: Readonly<Record<NoticeAboutAJob['reason'], readonly [string, 
     'are no longer on your schedule. This app cannot tell whether they ran or were cancelled.',
   ],
   'expired-on-resume': [
-    'is older than the seven days a repeating job lasts, so it may no longer run: schedule it again if it is still needed.',
-    'are older than the seven days a repeating job lasts, so they may no longer run: schedule them again if they are still needed.',
+    'may have expired. Check your schedule.',
+    'may have expired. Check your schedule.',
   ],
   'compaction-confirmed': [
     'was not brought back when this conversation started again: schedule it again if it is still needed.',
