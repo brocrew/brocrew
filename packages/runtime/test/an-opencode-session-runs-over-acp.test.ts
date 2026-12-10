@@ -633,6 +633,10 @@ describe('a run OpenCode starts by itself', () => {
 
   it('does not swallow the answer to a prompt sent while it is going', async () => {
     const { acp, handle, seen } = await woken()
+    // The run's last output is a finished tool, so nothing is left streaming to be closed.
+    const call = { toolCallId: 't9', name: 'shell', rawInput: {} }
+    acp.update({ sessionUpdate: 'tool_call', status: 'completed', ...call })
+    await vi.waitFor(() => expect(seen('tool_result')).toHaveLength(1))
     await handle.send('and this')
     acp.running = false
     // The answer can arrive with nothing streamed before it, as a refusal does.
