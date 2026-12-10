@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { nextTick, type Ref } from 'vue'
 import { appClosing } from '../../src/renderer/src/lib/app-closing'
-import { fullTime } from '../../src/renderer/src/lib/clock'
+import { fullTime, localDayEnd, localDayStart } from '../../src/renderer/src/lib/clock'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type {
   ConversationSearchHit,
@@ -105,6 +105,8 @@ it('keeps profile-filtered palette search reachable from an archive-only library
   await expect.poll(() => listLibrary.mock.calls.length).toBe(1)
   await expect.poll(() => findDestination()).not.toBeNull()
   m.q('rail-find-destination').click()
+  await expect.poll(() => insidePalette('palette-filters')).not.toBeNull()
+  insidePalette('palette-filters')!.click()
   await expect.poll(() => insidePalette('palette-profile-filter')?.children.length).toBe(2)
 
   const profile = insidePalette('palette-profile-filter') as HTMLSelectElement
@@ -202,6 +204,8 @@ async function openPalette(fromRail = false) {
       new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, metaKey: true, bubbles: true }),
     )
   }
+  await expect.poll(() => insidePalette('palette-filters')).not.toBeNull()
+  insidePalette('palette-filters')!.click()
   await expect.poll(() => insidePalette('palette-profile-filter')?.children.length).toBe(2)
   return m
 }
@@ -319,8 +323,8 @@ it('pages exact worker groups and opens all matches for one profile with the key
   expect(insidePalette('palette-searched')?.textContent).toBe('19 matching conversations.')
   const input = {
     words: 'group-scenario',
-    from: '2026-01-01',
-    to: '2026-01-31',
+    from: localDayStart('2026-01-01'),
+    to: localDayEnd('2026-01-31'),
     grouped: true,
     limit: 20,
     includeConversationMetadata: true,
@@ -354,8 +358,8 @@ it('pages exact worker groups and opens all matches for one profile with the key
     query: {
       words: 'group-scenario',
       profile: 'editor',
-      from: '2026-01-01',
-      to: '2026-01-31',
+      from: localDayStart('2026-01-01'),
+      to: localDayEnd('2026-01-31'),
       limit: 20,
       includeConversationMetadata: true,
     },
@@ -382,7 +386,13 @@ it('searches dates without words and retires a pending page when the range chang
   setDate('from', from)
   setDate('to', to)
 
-  const query = { words: '', from, to, limit: 20, includeConversationMetadata: true }
+  const query = {
+    words: '',
+    from: localDayStart(from),
+    to: localDayEnd(to),
+    limit: 20,
+    includeConversationMetadata: true,
+  }
   await expect
     .poll(() => insidePalette('palette-row-open-first-date')?.textContent)
     .toContain('First date match')
@@ -406,7 +416,7 @@ it('searches dates without words and retires a pending page when the range chang
     .toContain('New date match')
   expect(search).toHaveBeenNthCalledWith(3, {
     conversation: caller,
-    query: { ...query, to: '2026-02-15' },
+    query: { ...query, to: localDayEnd('2026-02-15') },
   })
   finish(result([hit('stale-date', 'Old date page', 'W1.3')], null))
   await old
@@ -448,7 +458,12 @@ it('shows an inverted range without searching, clears it, and forgets dates on d
   await vi.advanceTimersByTimeAsync(180)
   expect(search).toHaveBeenCalledExactlyOnceWith({
     conversation: caller,
-    query: { words: '', to: '2026-03-01', limit: 20, includeConversationMetadata: true },
+    query: {
+      words: '',
+      to: localDayEnd('2026-03-01'),
+      limit: 20,
+      includeConversationMetadata: true,
+    },
   })
   dateInput('to').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await nextTick()
@@ -456,6 +471,8 @@ it('shows an inverted range without searching, clears it, and forgets dates on d
   window.dispatchEvent(
     new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, metaKey: true, bubbles: true }),
   )
+  await nextTick()
+  insidePalette('palette-filters')!.click()
   await nextTick()
   expect(dateInput('from').value).toBe('')
   expect(dateInput('to').value).toBe('')

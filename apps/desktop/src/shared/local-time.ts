@@ -209,6 +209,31 @@ export function localFields(at: number): LocalFields {
   }
 }
 
+/**
+ * ⚑ **The first instant of a calendar day on the Mac's wall clock.** `month` is 0–11 and `date`
+ * may run past the month's end, as `Date.UTC` reads it, so the next day's start is `date + 1`.
+ *
+ * ⚠️ **Midnight can happen twice or not at all.** Where a change sets the clock back across it, the
+ * first midnight is the start; where one skips it, the day starts at the change.
+ */
+export function localDayStartAt(year: number, month: number, date: number): number {
+  const wall = Date.UTC(year, month, date)
+  const midnights = [-DAY_MS, 0, DAY_MS]
+    .map((step) => wall - offsetAt(wall + step))
+    .filter((at) => at + offsetAt(at) === wall)
+  if (midnights.length > 0) return Math.min(...midnights)
+  // Skipped: the first instant whose wall clock is at or past midnight. No offset is more than
+  // 14 hours either way, so that instant lies between these two.
+  let low = wall - 16 * 3_600_000
+  let high = wall + 12 * 3_600_000
+  while (low + 1 < high) {
+    const middle = Math.floor((low + high) / 2)
+    if (middle + offsetAt(middle) >= wall) high = middle
+    else low = middle
+  }
+  return high
+}
+
 /** ⚑ **Whether two instants fall on one day of the Mac's calendar.** */
 export function sameLocalDay(a: number, b: number): boolean {
   return Math.floor((a + offsetAt(a)) / DAY_MS) === Math.floor((b + offsetAt(b)) / DAY_MS)

@@ -12,15 +12,16 @@ import {
   NO_MATCH_BODY,
   NO_MATCH_ESCAPE,
   SEND_CHORD_REFUSED,
-  agentNote,
   bandedResults,
   buildCommands,
   groupLabel,
   inGroup,
   noMatchHeading,
   runnable,
+  agentNote,
   searchedNote,
   type PaletteAgent,
+  type PaletteCommand,
   type PaletteNavigation,
   type PaletteOpenRow,
 } from '../lib/command-palette'
@@ -105,6 +106,10 @@ const profilePicker = ref<HTMLSelectElement | null>(null)
 const groupPicker = ref<HTMLInputElement | null>(null)
 const clearDateButton = ref<HTMLButtonElement | null>(null)
 const searchMore = ref<HTMLButtonElement | null>(null)
+const filterToggle = ref<HTMLButtonElement | null>(null)
+const exportButton = ref<HTMLButtonElement | null>(null)
+/** Folded away until asked for; a count on the button says some are set. */
+const filtersOpen = ref(false)
 const {
   profile,
   grouped,
@@ -122,25 +127,43 @@ const {
   searchNote,
 } = usePaletteSearch(props, query, showing)
 
+const filterCount = computed(
+  () =>
+    (profile.value !== '' ? 1 : 0) +
+    (grouped.value ? 1 : 0) +
+    (dates.value.from !== '' ? 1 : 0) +
+    (dates.value.to !== '' ? 1 : 0),
+)
+function clearFilters(): void {
+  profile.value = ''
+  grouped.value = false
+  clearDates()
+}
+/** The export rows wait until something is typed: "export", or the Export button in the footer. */
+const typed = computed(() => query.value.trim() !== '')
+const hasExport = computed(() => commands.value.some((row) => row.group === 'this'))
 const bands = computed<readonly SearchBand[]>(() => {
-  if (!useReader.value) return bandedResults(commands.value, query.value)
+  const withoutThis = (list: readonly PaletteCommand[]): PaletteCommand[] =>
+    list.filter((row) => typed.value || row.group !== 'this')
+  if (!useReader.value) return bandedResults(withoutThis(commands.value), query.value)
   return [
     ...readerBands.value,
     ...bandedResults(
-      commands.value.filter((row) => row.group !== 'conversations'),
+      withoutThis(commands.value).filter((row) => row.group !== 'conversations'),
       query.value,
     ),
   ]
 })
+function askForExport(): void {
+  query.value = 'export'
+  void nextTick(() => box.value?.focus())
+}
 
 // Keep keyboard selection and pointer actions on the same runnable rows.
 const canRun = (row: SearchRow): boolean => row.expandProfile !== undefined || runnable(row)
 const shown = computed(() => bands.value.flatMap((band) => band.rows).filter(canRun))
 
 const drawn = computed(() => bands.value.some((band) => band.rows.length > 0))
-
-/** The sentence under the agent's band — see {@link agentNote} for the four states it tells apart. */
-const agentSays = computed(() => agentNote(props.agent))
 
 /**
  * Counts the conversation rows buildCommands produced, which is what was searched, not the
@@ -150,11 +173,11 @@ const note = computed(() =>
   searchedNote({
     conversations: inGroup(commands.value, 'conversations').length,
     looked: props.looked,
-    // ⚠️ Handed over unconditionally: WHEN a failure outranks a count is {@link searchedNote}'s
-    // rule, not this component's.
+    // Handed over unconditionally: whether a failure outranks a count is searchedNote's rule.
     failed: props.listError,
   }),
 )
+const agentSays = computed(() => agentNote(props.agent))
 
 // Keep the selection by row ID when results move.
 const current = computed<SearchRow | null>(
@@ -188,6 +211,7 @@ function show(): void {
   opener = document.activeElement as HTMLElement | null
   query.value = ''
   cursorId.value = null
+  filtersOpen.value = false
   showing.value = true
   void nextTick(() => box.value?.focus())
 }
@@ -304,6 +328,8 @@ function onKey(event: KeyboardEvent): void {
       event.target === clearDateButton.value ||
       event.target === profilePicker.value ||
       event.target === groupPicker.value ||
+      event.target === filterToggle.value ||
+      event.target === exportButton.value ||
       event.target === searchMore.value
     )
       return
@@ -351,13 +377,6 @@ defineExpose({
 
 <template>
   <Teleport to="body">
-    <!-- ⚠️ **Teleported, unlike every other overlay in this app, and the reason is where it is
-         mounted from.** `OverlayHost` is a child of `RuntimeScreen` and needs no escape; this panel
-         is a child of the 264px left rail, which has its own stacking and its own `overflow: auto`.
-         Rendered in place it would be clipped by the rail. `body` also puts it outside every
-         `data-chat-theme` scope — which until 346 was the whole reason it was dark chrome.
-
-         Put the light scope on this scrim because the palette teleports to `body` and does not inherit `OverlayHost`'s scope. -->
     <div
       v-if="showing"
       class="palette-scrim"
@@ -365,18 +384,12 @@ defineExpose({
       data-chat-theme="light"
       role="dialog"
       aria-modal="true"
-      aria-label="Command palette"
+      aria-label="Find a conversation"
       @mousedown="onBackdrop"
     >
       <div ref="panel" class="palette" data-cy="palette-panel">
-        <!-- ⚠️ **`aria-expanded` and `aria-controls` are CONDITIONAL, because in the no-match state
-             there is no list.** `aria-expanded="true"` beside an `aria-controls` naming an element
-             that is not in the document is a claim a screen reader acts on and cannot check — the
-             same class of thing as a visible control that does nothing, one layer down in the prose
-             this app speaks to assistive tech (`106`; `223`'s *"naming a gesture a mount has
-             switched off is 106 one layer down"*). -->
         <div class="palette-box">
-          <svg class="icon"><use href="#i-terminal" /></svg>
+          <svg class="icon"><use href="#i-search" /></svg>
           <input
             ref="box"
             v-model="query"
@@ -385,27 +398,48 @@ defineExpose({
             data-cy="palette-search"
             role="combobox"
             aria-label="Search conversations and destinations"
+            title="Searches titles, folders, ids and provider names"
             :aria-expanded="drawn"
             :aria-controls="drawn ? 'palette-rows' : undefined"
             :aria-activedescendant="current ? current.id : undefined"
             maxlength="200"
-            placeholder="Jump to a conversation, or go somewhere…"
+            placeholder="Find a conversation or go to…"
             autocomplete="off"
             spellcheck="false"
           />
+          <button
+            v-if="searchAvailable"
+            ref="filterToggle"
+            type="button"
+            class="palette-filters"
+            :class="{ on: filterCount > 0 }"
+            data-cy="palette-filters"
+            aria-controls="palette-filter-row"
+            :aria-expanded="filtersOpen"
+            @click="filtersOpen = !filtersOpen"
+          >
+            <svg class="icon"><use href="#i-sliders" /></svg>
+            Filters<span v-if="filterCount > 0" class="palette-count">{{ filterCount }}</span>
+          </button>
           <span class="palette-chord">esc</span>
         </div>
 
-        <div v-if="searchAvailable" class="palette-search-controls">
-          <label class="palette-profile">
-            Profile
-            <select ref="profilePicker" v-model="profile" data-cy="palette-profile-filter">
-              <option value="">All conversations</option>
-              <option v-for="one in props.profiles" :key="one.id" :value="one.slug">
-                {{ one.displayName ?? one.slug }}
-              </option>
-            </select>
-          </label>
+        <div
+          v-if="searchAvailable && filtersOpen"
+          id="palette-filter-row"
+          class="palette-search-controls"
+        >
+          <select
+            ref="profilePicker"
+            v-model="profile"
+            aria-label="Profile"
+            data-cy="palette-profile-filter"
+          >
+            <option value="">All profiles</option>
+            <option v-for="one in props.profiles" :key="one.id" :value="one.slug">
+              {{ one.displayName ?? one.slug }}
+            </option>
+          </select>
           <label class="palette-profile">
             <input
               ref="groupPicker"
@@ -416,7 +450,7 @@ defineExpose({
             Group by profile
           </label>
           <label
-            v-for="(label, bound) in { from: 'From (UTC)', to: 'To (UTC)' }"
+            v-for="(label, bound) in { from: 'From', to: 'To' }"
             :key="bound"
             class="palette-profile"
           >
@@ -429,13 +463,14 @@ defineExpose({
             />
           </label>
           <button
+            v-if="filterCount > 0"
             ref="clearDateButton"
             type="button"
-            class="palette-escape"
+            class="palette-clear"
             data-cy="palette-clear-dates"
-            @click="clearDates"
+            @click="clearFilters"
           >
-            Clear dates
+            Clear
           </button>
         </div>
         <ul
@@ -509,58 +544,106 @@ defineExpose({
           </button>
         </div>
 
-        <!-- ⛔ **What the agent on screen answers to, and what this palette will not do with it**
-             (279 §2, §3).
-
-             ⚠️ **Here rather than under the band, and the reason is the state the band does not
-             have.** §2 asks that a session with no commands *"say so"* rather than show an empty
-             section — and when there is nothing to list there is no band to hang a line under. One
-             home for the sentence covers all four states (see `agentNote`); a copy inside the
-             `v-for` would have covered only the one where it is least needed. -->
-        <p v-if="agentSays" class="palette-foot agent" data-cy="palette-agent-note">
-          {{ agentSays }}
-        </p>
-
-        <!-- ⛔ **A send chord pressed in here is REFUSED out loud** (292 §4, from `288` M1). It used
-             to return so the chord could "pass through" to the composer, and a keyboard event
-             dispatched at this panel's input cannot reach a sibling control — so it did nothing at
-             all, silently, on a chord the composer's own hint advertises. ⚑ `alert`, unlike the
-             foot below it: this answers something the person just did. -->
         <p v-if="chordRefusal" class="palette-refused" role="alert" data-cy="palette-chord-refused">
           {{ chordRefusal }}
         </p>
-
-        <!-- ⛔ **What this palette actually looked at.** The sentence `249` §2 asks for, and the
-             difference between a search and a claim about one. -->
         <p v-if="searchFailed" class="palette-refused" role="alert">{{ searchFailed }}</p>
-        <button
-          v-if="useReader && searchPage?.next_cursor"
-          ref="searchMore"
-          type="button"
-          class="palette-escape palette-more"
-          data-cy="palette-search-more"
-          :disabled="searchBusy"
-          @click="readConversations(true)"
-        >
-          {{ grouped ? 'Show more profiles' : 'Show more' }}
-        </button>
         <LoadingCards v-if="!useReader && !props.looked && props.listError === null" :count="2" />
-        <p class="palette-foot" data-cy="palette-searched">{{ useReader ? searchNote : note }}</p>
+        <div class="palette-foot">
+          <span class="palette-foot-text">
+            <span data-cy="palette-searched">{{ useReader ? searchNote : note }}</span>
+            <template v-if="agentSays && !useReader">
+              · <span data-cy="palette-agent-note">{{ agentSays }}</span>
+            </template>
+          </span>
+          <button
+            v-if="useReader && searchPage?.next_cursor"
+            ref="searchMore"
+            type="button"
+            class="palette-link"
+            data-cy="palette-search-more"
+            :disabled="searchBusy"
+            @click="readConversations(true)"
+          >
+            {{ grouped ? 'Show more profiles' : 'Show more' }}
+          </button>
+          <button
+            v-if="hasExport && drawn && query.trim().toLowerCase() !== 'export'"
+            ref="exportButton"
+            type="button"
+            class="palette-link"
+            data-cy="palette-export"
+            @click="askForExport"
+          >
+            Export this one…
+          </button>
+        </div>
       </div>
     </div>
   </Teleport>
 </template>
 
 <style scoped>
-.palette-search-controls,
-.palette-more {
-  align-self: start;
-  margin: var(--space-3) var(--space-8);
-}
 .palette-search-controls {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  padding: var(--space-4) var(--space-6);
+  border-bottom: var(--border-width) solid var(--line);
+  background: var(--composer-bg);
   gap: var(--space-3) var(--space-6);
+}
+.palette-search-controls select,
+.palette-profile :is(select, input[type='date']) {
+  font: inherit;
+  font-size: var(--type-caption);
+}
+.palette-filters {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--type-small);
+  gap: var(--space-3);
+}
+.palette-filters .icon {
+  width: 14px;
+  height: 14px;
+}
+.palette-filters:hover,
+.palette-filters[aria-expanded='true'] {
+  background: var(--wash-2);
+  color: var(--text);
+}
+.palette-filters.on {
+  color: var(--accent-2-text);
+}
+.palette-count {
+  min-width: 16px;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: var(--accent-2-text);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-semibold);
+  text-align: center;
+}
+.palette-clear,
+.palette-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-2-text);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-medium);
+}
+.palette-clear:hover,
+.palette-link:hover {
+  text-decoration: underline;
 }
 .palette-row.expand strong {
   color: var(--accent-2-text);
@@ -595,7 +678,7 @@ defineExpose({
    column, not laid out. */
 .palette {
   display: flex;
-  width: min(640px, 92vw);
+  width: min(720px, 94vw);
   max-height: 66vh;
   flex-direction: column;
   border: var(--border-width) solid var(--line-strong);
@@ -762,7 +845,11 @@ defineExpose({
 }
 
 .palette-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   padding: var(--space-4) var(--space-6);
+  gap: var(--space-6);
   border-top: var(--border-width) solid var(--line);
   margin: 0;
   background: var(--composer-bg);
@@ -771,10 +858,9 @@ defineExpose({
   line-height: var(--leading-snug);
 }
 
-/* The agent's sentence sits above the search sentence and reads a shade louder: it is the one line
-   that says what this band is and what it is not (279 §3), and it is easy to skim past. */
-.palette-foot.agent {
-  color: var(--text-soft);
+.palette-foot-text {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 /* ⛔ **A refusal, not a hint** (292 §4). It sits in the same strip as the foot and reads in the

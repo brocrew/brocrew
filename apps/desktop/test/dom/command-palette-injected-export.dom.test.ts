@@ -71,6 +71,10 @@ function fixture(read?: ClientSessionApi['exportSession']) {
 async function choose(kind: 'native' | 'bundle') {
   key('k', true)
   await settle()
+  const box = document.querySelector<HTMLInputElement>('[data-cy="palette-search"]')!
+  box.value = 'export'
+  box.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
   const row = document.querySelector<HTMLElement>(`[data-cy="palette-row-this-export-${kind}"]`)
   expect(row).not.toBeNull()
   row!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))

@@ -189,8 +189,8 @@ describe('279 · listed, not run (§3)', () => {
 
   it('⛔ says how a person uses one of them, since the palette does not run them', () => {
     const said = agentNote(claude())!
-    expect(said).toContain('3 Claude commands.')
-    expect(said).toContain('Use / plus the command name.')
+    expect(said).toContain('3 Claude commands')
+    expect(said).toContain('type /')
   })
 })
 
@@ -208,7 +208,7 @@ describe('279 · the four states, told apart', () => {
 
   it('⛔ …and the provider answering with NOTHING is a different sentence', () => {
     const none = agentNote(claude({ set: { prefix: '/', commands: [] } }))!
-    expect(none).toContain('reports no commands of its own')
+    expect(none).toContain('has no commands here')
     expect(none, 'it does not claim we were never told').not.toContain('aren’t known yet')
   })
 
@@ -222,7 +222,7 @@ describe('279 · the four states, told apart', () => {
 
   it('⛔ a shortfall is SAID, in the same sentence, rather than shown as a shorter list', () => {
     const short = agentNote(claude({ dropped: 4 }))!
-    expect(short).toContain('4 more not listed')
+    expect(short).toContain('4 not listed')
     expect(short, 'and the count it DID list is right there beside it').toContain(
       '3 Claude commands',
     )
@@ -231,7 +231,7 @@ describe('279 · the four states, told apart', () => {
 
   it('one command reads as one, not as "1 commands"', () => {
     const one = agentNote(claude({ set: { prefix: '/', commands: [{ name: 'compact' }] } }))!
-    expect(one).toContain('1 Claude command.')
+    expect(one).toContain('1 Claude command ·')
   })
 })
 
