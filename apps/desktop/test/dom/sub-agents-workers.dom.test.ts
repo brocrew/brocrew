@@ -38,7 +38,7 @@ afterEach(() => {
   localStorage.removeItem('brobot2.subAgents.showIdle')
   railFacts().update({ listedConversations: null })
   screenFacts().update({ forest: null })
-  screenFacts().update({ railSays: null })
+  screenFacts().update({ railSays: null, readIdentities: null })
   delete (window as { api?: unknown }).api
 })
 async function settle() {
@@ -99,6 +99,30 @@ describe('Sub agents: distinct parallel workers and their pieces', () => {
       expect(m.opened).toEqual(IDS)
     },
   )
+
+  it('names each card’s conversation under the name, with the work it holds in the hover', async () => {
+    listed()
+    screenFacts().update({
+      readIdentities: async ({ sessionIds }) =>
+        sessionIds.map((conversation) => ({
+          conversation,
+          address: 'W90',
+          // The worker's title is part of its work's title: the hover still says both.
+          title: conversation === OWNER ? 'Bakery website' : 'Read the',
+          author: null,
+          profileFallback: conversation === 'ada-worker-3',
+        })),
+    })
+    const m = await band()
+    expect(m.q('cast-tile-title-' + OWNER).textContent).toBe('Bakery website')
+    assertDrawn(m.q('cast-tile-title-' + OWNER), 'the conversation title', m.host)
+    const worker = m.q('cast-tile-title-ada-worker-2')
+    expect(worker.textContent).toBe('Read the')
+    expect(worker.closest('.chip-task')!.getAttribute('title')).toBe('Read the\nRead the menu')
+    expect(m.all('cast-tile-piece-ada-worker-2-W90.2')).toHaveLength(0)
+    // A conversation nobody titled keeps its work on that line.
+    expect(m.all('cast-tile-title-ada-worker-3')).toHaveLength(0)
+  })
 
   it('does not infer a worker number from identity or card position', async () => {
     railFacts().update({ listedConversations: null })
