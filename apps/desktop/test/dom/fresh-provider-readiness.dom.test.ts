@@ -277,6 +277,11 @@ function fixture(
     fail() {
       publish({ phase: 'failed', progress: '', error: 'login-failed' })
     },
+    /** A usable connection was added: the app says only that its connections moved. */
+    addConnection() {
+      signedIn = true
+      for (const one of listeners) one({ what: 'connections', provider: 'claude' })
+    },
     complete(authenticated = true) {
       signedIn = authenticated
       for (const one of listeners) one({ what: 'login', provider: 'claude' })
@@ -291,6 +296,20 @@ afterEach(() => {
   forgetClientModelLists()
   useOverlays().close()
   localStorage.clear()
+})
+
+it('offers the composer once an added connection makes a provider ready', async () => {
+  const { screen, addConnection } = fixture()
+  await settle()
+  screen.q('new-conversation').click()
+  await settle()
+  expect(screen.all('prompt-input')).toHaveLength(0)
+
+  addConnection()
+  await settle()
+  await settle()
+
+  expect(screen.all('prompt-input')).toHaveLength(1)
 })
 
 it('starts on Claude and sends when only Claude is ready on a fresh profile', async () => {
