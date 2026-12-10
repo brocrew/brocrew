@@ -272,7 +272,8 @@ it('accepts kind-declared endpoint fields through the existing desktop commands'
       kind: 'addProviderConnection',
       provider: 'codex',
       name: 'Fictional Codex',
-      key: 'fictional-key',
+      kindId: 'codex-api-key',
+      fields: { key: 'fictional-key' },
     }),
-  ).toHaveProperty('key', 'fictional-key')
+  ).toHaveProperty('fields.key', 'fictional-key')
 })
