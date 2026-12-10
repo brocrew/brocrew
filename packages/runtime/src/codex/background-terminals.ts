@@ -11,43 +11,22 @@ import { unrefTimers, type UnrefTimers } from '../internal/stall-watchdog'
 import { isPlainRecord, readString, truncate } from '../wire-values'
 
 /**
- * Codex's live PTY processes as `background_work`. Codex never sends `item/completed` for a detached
- * command and no notification names background terminals, so the stream cannot say when one ends;
- * `thread/backgroundTerminals/list` is the source of the level.
- *
- * It is asked for only:
- *  - when a turn ends ({@link BackgroundTerminals.note}), which is when work outliving its turn can
- *    exist;
- *  - on a poll while something is listed ({@link WHILE_RUNNING_MS}), because nothing else reports an
- *    ending;
- *  - once after a stop.
- *
- * A session with nothing running sends nothing: the poll is armed by a non-empty answer and disarmed
- * by the first empty one. A resume asks once because the persisted ledger can replay rows for
- * processes that died with the previous app-server; a fresh start has no ledger and does not ask.
+ * Codex's live PTY processes as `background_work`. The stream does not report when a detached
+ * command ends, so `thread/backgroundTerminals/list` is the source of the level. A non-empty level
+ * arms a poll; an empty one disarms it.
  */
 
-/** The `source` of every level this file publishes. */
 export const BACKGROUND_TERMINALS_SOURCE = 'thread/backgroundTerminals/list'
 
-/**
- * Pages of `thread/backgroundTerminals/list` one refresh reads. Bounded because `nextCursor` is
- * server-controlled; reaching the bound is reported rather than silently truncated.
- */
+/** Bounded because `nextCursor` is server-controlled. */
 export const MAX_TERMINAL_PAGES = 8
 
 /**
- * How often the level is re-read while something is running. Codex sends no closing edge for a
- * detached command, so without the poll a finished process would stay listed. It is self-limiting
- * and costs one local request per interval.
+ * Re-read interval while something is listed; Codex sends no closing edge for a detached command.
  */
 export const WHILE_RUNNING_MS = 2_000
 
-/**
- * Longest wait before re-reading after a failed read. The poll is the only thing that removes a row,
- * so a failure must not stop it. Backoff doubles from {@link WHILE_RUNNING_MS}; retries continue
- * while the last level is non-empty and the session is open, with no attempt count.
- */
+/** Cap on the retry delay after failed reads. */
 export const MAX_RETRY_MS = 30_000
 
 /** Delay before the `n`-th consecutive retry: 2 s, 4 s, 8 s, capped at 30 s. */
@@ -55,7 +34,6 @@ export function retryDelay(failures: number): number {
   return Math.min(WHILE_RUNNING_MS * 2 ** Math.max(0, failures - 1), MAX_RETRY_MS)
 }
 
-/** One page of rows, the count it could not name, and the next cursor. */
 interface Page {
   rows: BackgroundWork[]
   /** Rows without a usable `processId`. */
@@ -64,10 +42,8 @@ interface Page {
 }
 
 /**
- * One `ThreadBackgroundTerminal` as a {@link BackgroundWork}, or undefined when it has no usable
- * `processId` (the stop key; such rows are counted as dropped). `kind` is omitted because Codex
- * states none. `itemId` is the owning tool call's id.
- * The neutral run carries the full command and directory.
+ * Undefined when `processId`, the stop key, is empty or too long. `itemId` is the owning tool
+ * call's id.
  */
 function toWork(row: unknown): BackgroundWork | undefined {
   const id = readString(row, 'processId')
@@ -100,10 +76,7 @@ export function readTerminalPage(result: unknown): Page {
   return { rows, skipped, cursor }
 }
 
-/**
- * The rows that left the level, with how each ended. `stopped` only where Codex answered
- * `terminated: true`; otherwise `unknown`, since Codex never reports completion or failure for these.
- */
+/** `stopped` where Codex answered `terminated: true`; otherwise `unknown`. */
 export function endingsBetween(
   before: readonly BackgroundWork[],
   after: readonly BackgroundWork[],
@@ -126,37 +99,27 @@ export function endingsBetween(
   return endings
 }
 
-/** Every hook this watch needs from the session that owns it — nothing else of the handle leaks in. */
 export interface BackgroundTerminalsDeps {
-  /** Send one request on this session's transport. Rejects exactly as the transport does. */
   request(method: string, params: unknown): Promise<unknown>
-  /** Publish one event on this session's stream, through the handle's own `emit`. */
   emit(event: RuntimeEvent): void
   /** This session's thread id, or `undefined` before the handshake has bound one. */
   threadId(): string | undefined
-  /** Is this session still usable — false the moment it terminalizes (007 P1-1's rule). */
+  /** False once the session is terminal. */
   open(): boolean
 }
 
 /**
- * **The level, the endings, and the one control** — see the file docblock for the measurements.
- *
- * ⚠️ **Stateful on purpose, and two of the fields are the whole subject.** The array is the last
- * level published, which is what an ending is computed against; the set is *"ids WE asked the
- * provider to kill and the provider said yes to"*, which is what makes an ending say `stopped`
- * rather than `unknown`. Neither is ever derived from the other. The rest is bookkeeping about the
- * WATCH — what is in flight, what is armed, how many reads have failed in a row, and whether this
- * has been closed for good ({@link BackgroundTerminals.closed}).
+ * Endings are computed against `level`; `confirmedStopped` holds ids Codex said it terminated,
+ * which makes an ending `stopped`.
  */
 export class BackgroundTerminals {
   private level: BackgroundWork[] = []
   private readonly confirmedStopped = new Set<string>()
-  /** The refresh in flight, so two edges in the same millisecond cost one request rather than two. */
   private inFlight: Promise<void> | null = null
   /** An edge that arrived during a refresh; collapsed into one follow-up. */
   private pending = false
 
-  /** The armed follow-up read, or null when nothing is running and nothing is owed. */
+  /** Timer for the next poll or retry, or null. */
   private watching: unknown = null
   /** The last level put on the stream, or null before the first. */
   private published: { ids: string; dropped: number } | null = null
@@ -173,23 +136,20 @@ export class BackgroundTerminals {
     private readonly timers: UnrefTimers = unrefTimers,
   ) {}
 
-  /** Stop watching for good, from the session's teardown, so no list request reaches a closing transport. */
+  /** Stop watching for good; called from session teardown. */
   close(): void {
     this.closed = true
     if (this.watching !== null) this.timers.clearTimeout(this.watching)
     this.watching = null
   }
 
-  /** Whether this watch may touch the wire; rechecked after each await because teardown can intervene. */
   private usable(): boolean {
     return !this.closed && this.deps.open()
   }
 
   /**
-   * Stop one live process with `thread/backgroundTerminals/terminate`. A rejection (e.g. -32600 for
-   * a malformed id) is passed through so the row does not claim a stop that never landed.
-   * `{terminated:false}` means nothing was running and is not an error. The level is re-read
-   * afterwards, because resolving is not proof of death.
+   * A rejection passes through so the row does not claim a stop that never landed. The level is
+   * re-read afterwards, since an answer is not proof the process ended.
    */
   async terminate(
     id: string,
@@ -205,19 +165,13 @@ export class BackgroundTerminals {
     if (isPlainRecord(answer) && answer['terminated'] === true) this.confirmedStopped.add(id)
     this.refresh()
     said?.(isPlainRecord(answer) && answer['terminated'] === true)
-    // True means the request went out, even for `{terminated:false}`; the row leaving is reported
-    // through the event channel. The early returns above are the only false.
+    // True once Codex answered, even with `{terminated:false}`.
     return true
   }
 
   /**
-   * End the commands a stopped turn started: `turn/interrupt` ends the turn but leaves its command
-   * running. The level is read fresh (every page, before anything is terminated) and only rows whose
-   * `itemId` `theTurns` accepts are terminated; a refusal does not stop the others. Resolves once the
-   * level is published.
-   *
-   * @returns the rows Codex said it ended, with their tool call ids; `{terminated:false}` rows are
-   *   excluded.
+   * End the commands a stopped turn started, since `turn/interrupt` leaves them running. A refusal
+   * does not stop the others. Returns the rows Codex said it ended.
    */
   async endTheseCommands(
     theTurns: (toolCallId: string) => boolean,
@@ -236,7 +190,7 @@ export class BackgroundTerminals {
         })
         if (terminated) ended.push({ id: row.id, toolCallId })
       } catch {
-        // A refusal ends nothing; the level read below still lists it.
+        // A refusal ends nothing.
       }
     }
     while (this.inFlight !== null) await this.inFlight
@@ -249,9 +203,8 @@ export class BackgroundTerminals {
   }
 
   /**
-   * A turn ended: the one edge that refreshes. `item/started` is deliberately not an edge, since
-   * Codex lists a command as a background terminal from t = 0 and foreground commands would be
-   * published as ended background work.
+   * Only turn/completed refreshes here: Codex lists a command as a background terminal from its
+   * start, so reading on item/started would publish foreground commands as background work.
    */
   note(method: string): void {
     if (method === 'turn/completed') this.refresh()
@@ -279,15 +232,15 @@ export class BackgroundTerminals {
           this.refresh()
           return
         }
-        // A failed read re-arms (see {@link MAX_RETRY_MS}), after the coalesced follow-up.
+        // A failed read re-arms only when no follow-up is owed.
         if (failed) this.retryLater()
       })
     void this.inFlight
   }
 
   /**
-   * Ask again after a failed read while the last level is non-empty, since surfaces are claiming
-   * "running" and only the poll can withdraw it. Replaces any armed timer.
+   * Retries only while rows are listed, since a later read is what withdraws them. Replaces any
+   * armed timer.
    */
   private retryLater(): void {
     this.failures += 1
@@ -299,7 +252,7 @@ export class BackgroundTerminals {
     }, retryDelay(this.failures))
   }
 
-  /** Arm the follow-up read while something is running and disarm when nothing is; measured from the last answer so reads cannot overlap. */
+  /** The timer starts from the last answer. */
   private watchWhile(running: boolean): void {
     if (this.watching !== null) {
       this.timers.clearTimeout(this.watching)
@@ -332,18 +285,14 @@ export class BackgroundTerminals {
     return { rows, cursor, skipped }
   }
 
-  /**
-   * Read every page, then publish once. A failed read publishes nothing, since an empty registry
-   * asserted from no answer would be wrong; {@link retryLater} keeps the silence temporary.
-   */
+  /** A failed read publishes nothing rather than an empty level. */
   private async readAndPublish(): Promise<void> {
     const threadId = this.deps.threadId()
     if (threadId === undefined || !this.usable()) return
     const { rows, cursor, skipped } = await this.readPages(threadId, MAX_BACKGROUND_WORK)
-    // Every page arrived, so the backoff restarts.
     this.failures = 0
     if (!this.usable()) return
-    // An unfinished pagination is reported as a non-fatal error, not folded into `dropped`, because
+    // A page-capped read is reported as a non-fatal error, not folded into `dropped`, because
     // the number of rows behind an unread cursor is unknown.
     if (cursor !== undefined && rows.length <= MAX_BACKGROUND_WORK) {
       this.deps.emit({
@@ -378,7 +327,6 @@ export class BackgroundTerminals {
     })
   }
 
-  /** Whether this is the level last put on the stream. */
   private sameAsPublished(running: readonly BackgroundWork[], dropped: number): boolean {
     return (
       this.published !== null &&

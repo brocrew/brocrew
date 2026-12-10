@@ -26,7 +26,6 @@ export type ClaudeAuthTokenProviderAsync = () => Promise<string | null>
 
 export type KeychainReaderAsync = () => Promise<string | null>
 
-/** The macOS Keychain generic-password service Claude Code stores its credentials under. */
 const CLAUDE_KEYCHAIN_SERVICE = 'Claude Code-credentials'
 
 const KEYCHAIN_ARGS = ['find-generic-password', '-s', CLAUDE_KEYCHAIN_SERVICE, '-w'] as const
@@ -159,9 +158,8 @@ function claudeConfigHome(env: NodeJS.ProcessEnv, home: string): string {
  */
 const CREDENTIALS_FILE_MAX = 1024 * 1024
 /**
- * The {@link KeychainReader} on Windows: Claude Code's credentials file, read whole on every call so a
- * freshly renewed login is seen without a restart. `null` when the file is absent, unreadable or too
- * large; a machine shortage throws, as in the Keychain reader. The value is a secret.
+ * Read on every call so a renewed login is seen without a restart.
+ * A machine shortage throws; other failures (a too-large file too) return null. A secret.
  */
 export function claudeCredentialsFileReader(
   env: NodeJS.ProcessEnv = process.env,
@@ -179,7 +177,7 @@ export function claudeCredentialsFileReader(
   }
 }
 
-/** The same read without blocking the thread, for the turn gate; like {@link defaultKeychainReaderAsync}, it never throws. */
+/** Like {@link defaultKeychainReaderAsync}, it never rejects. */
 export function claudeCredentialsFileReaderAsync(
   env: NodeJS.ProcessEnv = process.env,
   home: string = homedir(),
@@ -318,7 +316,6 @@ export function claudeKeychainTokenProvider(
   }
 }
 
-/** The token a launch runs on, read the launch's way ({@link defaultKeychainReaderForALaunch}). */
 export function claudeKeychainTokenProviderForALaunch(
   reader: KeychainReaderAsync = defaultKeychainReaderForALaunch,
   clock: () => number = Date.now,
@@ -326,7 +323,6 @@ export function claudeKeychainTokenProviderForALaunch(
   return claudeKeychainTokenProviderAsync(reader, clock)
 }
 
-/** Shares parseClaudeOAuthToken with the synchronous provider, so both read a blob the same way. */
 export function claudeKeychainTokenProviderAsync(
   reader: KeychainReaderAsync = defaultKeychainReaderAsync,
   clock: () => number = Date.now,
@@ -413,11 +409,9 @@ function loginHasExpired(raw: string | null, now: number): boolean {
   )
 }
 
-/** What a conversation says when the person's own Claude Code renewed their expired login for it. */
 export const CLAUDE_LOGIN_RENEWED =
   'BroCrew renewed your Claude Code login by running `claude` once.'
 
-/** What a launch says when the login had expired and could not be renewed: running Claude Code did not renew it, or none was found. */
 export function claudeLoginNotRenewed(
   why: 'not-renewed' | 'not-installed',
   platform: NodeJS.Platform = process.platform,
@@ -442,7 +436,7 @@ function parsesAsJson(text: string): boolean {
   }
 }
 
-/** A Mac has one sentence for every absence. */
+/** Outside Windows, one sentence covers every absence. */
 function claudeAbsenceSaid(why: LoginAbsence, platform: NodeJS.Platform, command: string): string {
   const run = `\`${command}\``
   // The command stays named: a new shell may not find `claude`. The API-key route is Providers.
@@ -460,8 +454,8 @@ function claudeAbsenceSaid(why: LoginAbsence, platform: NodeJS.Platform, command
 }
 
 /**
- * The Claude Code BroBot found, by its path and safe for the shell, so it runs even when its
- * folder is not on a new shell's PATH; else `claude`.
+ * The found program by its path, safe for the shell, so it runs when its folder is not
+ * on a new shell's PATH; else `claude`.
  */
 export function claudeCommandIn(program: string | null, platform: NodeJS.Platform): string {
   // eslint-disable-next-line no-control-regex -- a path with a line break or a control character cannot be typed

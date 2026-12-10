@@ -182,7 +182,6 @@ export function normalizeNotification(
     case 'model/rerouted':
       return [{ type: 'error', message: rerouteMessage(params), fatal: false }]
 
-    // Lifecycle is owned by the handle and machine.
     case 'turn/started':
     case 'turn/completed':
     case 'thread/started':
@@ -308,7 +307,7 @@ function codexMemoryRecall(citation: unknown): RuntimeEvent | null {
   const entries: MemoryRecallEntry[] = sent.map((raw) => {
     const lineStart = readNumber(raw, 'lineStart')
     const lineEnd = readNumber(raw, 'lineEnd')
-    // Both numbers must be integral and in order, or neither: `readNumber` only refuses non-finite values.
+    // Integral, non-negative and in order, or both dropped: `readNumber` only refuses non-finite values.
     const ranged =
       lineStart !== undefined &&
       lineEnd !== undefined &&
@@ -327,7 +326,7 @@ function codexMemoryRecall(citation: unknown): RuntimeEvent | null {
     ? (citation['threadIds'] as unknown[]).filter((id): id is string => typeof id === 'string')
     : []
   const bound = boundRecall(entries, threads)
-  // Nothing survived: stay silent rather than emit a bare claim.
+  // No usable entry: stay silent rather than emit a bare claim.
   if (bound.entries.length === 0) return null
   return {
     type: 'memory_recall',

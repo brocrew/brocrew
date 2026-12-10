@@ -4,8 +4,8 @@ import { codexTurnOutcome, isCodexToolItem, subAgentBirth } from './normalize'
 import { isRecord, readField, readString } from '../wire-values'
 
 /**
- * Attributes frames keyed by a child's thread id to the `sub_agent` card its
- * birth opened, so normalizeNotification stays pure. One instance per session.
+ * Maps a child's thread id to its `sub_agent` card, keeping this state out of
+ * normalizeNotification. One per CodexSessionHandle.
  */
 
 interface Child {
@@ -14,7 +14,7 @@ interface Child {
   model?: string
   outcome?: Extract<RuntimeEvent, { type: 'sub_agent' }>['outcome']
   result?: string
-  /** Mirrors the last status frame, so a repeated `active` is not a new transition. */
+  /** So a repeated `active` is not a new transition. */
   working: boolean
   /** Whether an ending was reported, so a repeated `idle` does not report a second. */
   ended: boolean
@@ -24,11 +24,10 @@ interface Child {
    */
   announced: boolean
   /**
-   * The parent's turn closed this card. Distinct from `ended`, which the child's
-   * own `idle` sets before its `turn/completed`. Set only by `seal`.
+   * Set by `seal` when the parent's turn closed this card. Unlike `ended`, it makes
+   * `report` drop every frame, `turn/completed` included.
    */
   sealed: boolean
-  /** The child's current turn, from its `turn/started`. */
   turnId: string | null
   /** An id, not a flag, so a later turn's outcome can still be reported. */
   outcomeFor: string | null
@@ -70,8 +69,6 @@ export class CodexSubAgents {
       child.outcome = event.outcome ?? child.outcome
       child.result = event.run?.result ?? child.result
     }
-    // Announced is a one-way door set from the event: `observe` marks its own events
-    // `origin: 'observed'`, and later phases of an observed card carry no origin, so test for `observed`.
     if (event.origin !== 'observed') child.announced = true
     this.children.set(event.agentId, child)
     const noted: RuntimeEvent = {
@@ -172,9 +169,8 @@ export class CodexSubAgents {
   }
 
   /**
-   * Kept out of TURN_SCOPED_METHODS: it carries the child's thread id and no turn
-   * id. A child's first status is an `idle` before its birth, so `active` must come
-   * first. The fold cannot un-end a card.
+   * Not turn-scoped: the frame carries the child's thread id and no turn id. An `idle`
+   * before any `active` is ignored, since a child's first status is idle.
    */
   status(method: string, params: unknown): RuntimeEvent[] {
     if (method !== 'thread/status/changed') return []
@@ -263,7 +259,7 @@ function tokens(agentId: string, params: unknown): RuntimeEvent[] {
   ]
 }
 
-/** One more tool call finished inside a child; counted on `item/completed` so the number is what it has done. */
+/** Counted on `item/completed`, so the number is calls finished. */
 function tools(agentId: string, child: Child, params: unknown): RuntimeEvent[] {
   const type = readString(readField(params, 'item'), 'type')
   if (!isCodexToolItem(type)) return []

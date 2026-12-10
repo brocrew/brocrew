@@ -22,11 +22,9 @@ import {
 } from './auth'
 
 /**
- * A Codex home's auth.json is a link to the workspace's one sign-in file. Codex resolves
- * the link when it renews, writes the target by rename and reloads it first, so one home's
- * renewal is used by the others, not spent again (codex-rs login/src/auth, 0.167.1). Where
- * Windows refuses links, homes hold copies, and renewals pass between them and the
- * workspace's file.
+ * A home's auth.json links to the workspace's one sign-in file; Codex resolves the link and
+ * renames over its target when it renews, so one home's renewal reaches the others. Where
+ * Windows refuses links, homes hold copies that the watches below keep in step.
  */
 
 const AUTH_FILE = 'auth.json'
@@ -36,7 +34,6 @@ function theWorkspaceSignIn(managedRoot: string): string {
   return join(managedRoot, 'codex-sign-ins', 'workspace', AUTH_FILE)
 }
 
-/** The file the workspace's sign-in is, behind any link; null while there is none. */
 function theWorkspaceFile(managedRoot: string): string | null {
   try {
     return realpathSync(theWorkspaceSignIn(managedRoot))
@@ -45,7 +42,6 @@ function theWorkspaceFile(managedRoot: string): string | null {
   }
 }
 
-/** The account a sign-in's text names; null for none, or for an API key. */
 function accountOfASignIn(text: string): string | null {
   const account = codexAccountOf(text)
   return account === 'api-key' ? null : account
@@ -56,12 +52,11 @@ function theWorkspaceAccount(managedRoot: string): string | null {
   return file === null ? null : accountOfASignIn(readOrNull(file)?.toString('utf8') ?? '')
 }
 
-/** Whether this workspace keeps a Codex sign-in for its agents, by the file's presence alone. */
+/** Presence only: the file's content is not read. */
 export function aCodexSignInIsKept(managedRoot: string): boolean {
   return statOrNull(theWorkspaceSignIn(managedRoot))?.isFile() === true
 }
 
-/** Whether a home holds the workspace's account as a regular file rather than a link. */
 export function codexSignInIsKeptAsAFile(providerHome: string, managedRoot: string): boolean {
   const dest = join(providerHome, AUTH_FILE)
   if (lstatOrNull(dest)?.isFile() !== true) return false
@@ -71,7 +66,7 @@ export function codexSignInIsKeptAsAFile(providerHome: string, managedRoot: stri
 
 type SharedSignInOutcome = 'joined' | 'unchanged'
 
-/** How a home is put on a sign-in: a link, as `symlinkSync` makes one. Tests stand in for a refusal. */
+/** A seam for symlinkSync so tests can make linking fail. */
 type LinkMaker = (target: string, path: string) => void
 
 interface ShareOptions {
@@ -85,10 +80,7 @@ interface ShareOptions {
   readonly platform?: NodeJS.Platform
 }
 
-/**
- * Make a link, answering false only where Windows refuses link rights (no Developer Mode, no admin
- * rights): the one case a home keeps a copy instead. Any other failure is thrown as it came.
- */
+/** False only for EPERM on win32 (no link rights), where a copy is kept instead. */
 function linked(link: LinkMaker, platform: NodeJS.Platform, target: string, path: string): boolean {
   try {
     link(target, path)
@@ -100,11 +92,10 @@ function linked(link: LinkMaker, platform: NodeJS.Platform, target: string, path
 }
 
 /**
- * Put a Codex home on the workspace's one sign-in, under the home's lock. In BroBot's own
- * home, a sign-in the workspace lacks (none kept, another account, or renewed later) becomes
- * the workspace's. Otherwise the home is made a link to it, or a copy where Windows refuses
- * links. An API-key login stays unless replacesAKeyLogin; otherwise, with no workspace
- * sign-in, throws NoCodexSignInOnThisComputerError.
+ * Under the home's lock, link the home to the workspace's sign-in, or copy it where
+ * Windows refuses links. When sharing BroBot's own home, an accepted sign-in
+ * becomes the workspace's, replacing any previous one. An API-key login is left
+ * unless replacesAKeyLogin.
  */
 export async function shareCodexSignIn(
   providerHome: string,
@@ -116,7 +107,7 @@ export async function shareCodexSignIn(
   const own = resolve(opts.ownHome)
   const isOwn = resolve(providerHome) === own
   const place = theWorkspaceSignIn(opts.managedRoot)
-  // With no workspace sign-in yet, the one in BroBot's own home becomes the workspace's first.
+  // For another home, seed an empty workspace from BroBot's own home first.
   if (!isOwn && theWorkspaceFile(opts.managedRoot) === null && statOrNull(own)?.isDirectory()) {
     await withProviderHomeLock(own, () => takeTheSettingsSignIn(own, opts.managedRoot, link))
   }
@@ -161,8 +152,8 @@ export async function shareCodexSignIn(
 }
 
 /**
- * Under BroBot's own home's lock: make the sign-in there (or in completedSignInHome) the
- * workspace's.
+ * Caller holds BroBot's own home's lock. True when a regular auth.json there (or in
+ * completedSignInHome) became the workspace's.
  */
 function takeTheSettingsSignIn(
   own: string,
@@ -228,17 +219,12 @@ function takeTheSettingsSignIn(
   return true
 }
 
-/** A free name beside a home's `auth.json` for a link made before it replaces the file. */
 function stagedLink(dest: string): string {
   const staged = `${dest}.link`
   if (lstatOrNull(staged) !== null) unlinkSync(staged)
   return staged
 }
 
-/**
- * Whether a sign-in in BroBot's own home should replace the workspace's: the workspace keeps
- * none, keeps another account's, or one renewed earlier.
- */
 function itBeatsTheWorkspace(text: string, managedRoot: string): boolean {
   const workspace = theWorkspaceFile(managedRoot)
   const kept = workspace === null ? '' : (readOrNull(workspace)?.toString('utf8') ?? '')
@@ -270,7 +256,7 @@ export async function makeRoomForACodexSignIn(providerHome: string): Promise<() 
   }
 }
 
-/** Homes that hold the workspace's sign-in as a copy, by home, each with the watch on it. */
+/** Homes kept as copies, each with its watch. */
 const keptInStep = new Map<
   string,
   { readonly managedRoot: string; readonly isOwn: boolean; readonly watcher: FSWatcher }
