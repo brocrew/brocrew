@@ -1,16 +1,19 @@
 import { afterEach, beforeEach } from 'vitest'
 import type { ProviderConnection } from '@brobot2/shared'
-import type { OfferedConnection } from '../../src/shared/provider-launch'
+import type { OfferedConnection, ProviderLaunchChoices } from '../../src/shared/provider-launch'
 import { kindFixtureOf } from '../../look/fixtures/connection-reads'
-import { computed, defineComponent, h, nextTick, provide, type Ref } from 'vue'
+import { computed, defineComponent, h, nextTick, provide, ref, type Ref } from 'vue'
 import { compatibilityConnectionId, providerRecord, type Provider } from '@brobot2/shared'
 import type { RunningConversation } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { providerConnectionFixtures, providersBridge } from '../../look/fixtures/providers'
 import { mount, unmountAll, type Mounted } from './harness'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import type { LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
+import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import { createModelLists, launchFacts } from '../lib/provider-launch-fixture'
+import { createModelLists as spelledModelLists } from '../lib/model-lists-fixture'
+import { desktopClient } from '../lib/desktop-client'
+import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { ClientApi } from '../../src/shared/client-api'
 import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
@@ -125,7 +128,7 @@ export function attributedUsageFixtures(
 }
 
 /** The new-conversation page over a provider api, with the props a test names on top of the choices. */
-export function mountNewConversation(
+function mountNewConversation(
   api: ClientApi,
   choices: Ref<LaunchChoices>,
   props: Record<string, unknown>,
@@ -154,4 +157,76 @@ export async function typeInto(m: Mounted, cy: string, value: string): Promise<v
   field.value = value
   field.dispatchEvent(new Event('input'))
   await nextTick()
+}
+
+export const SUBSCRIPTION = 'codex:sign-in'
+export const SERVER = 'codex:fictional-server'
+
+const codexRow = (id: string, host?: string): ProviderConnection => ({
+  id,
+  provider: 'codex',
+  name: id,
+  authMethod: 'sign-in',
+  credentialSource: 'provider-sign-in',
+  ...(host === undefined ? {} : { sshHost: host }),
+  enabled: true,
+})
+
+/** What the app answers: the subscription and one server, both offered. */
+function subscriptionAndServer(): ProviderLaunchChoices {
+  const pair = { model: 'fictional-model', effort: 'fictional-low' }
+  return {
+    list: {
+      provider: 'codex',
+      models: [],
+      notAsked: null,
+      standIn: null,
+      lastPicked: null,
+      startsOn: { ...pair, from: 'the-providers-default' },
+    },
+    auth: { state: 'usable', login: 'account', expiresAt: null },
+    ready: true,
+    connections: offered([codexRow(SUBSCRIPTION), codexRow(SERVER, 'build-box')]),
+    defaultConnectionId: SUBSCRIPTION,
+    defaultModel: pair,
+    defaultModelToSend: null,
+  }
+}
+
+/**
+ * The new-conversation page on the subscription or the server, over the window's runtime, with
+ * the props a test names on top. A test's getters stay getters, so props it moves are tracked.
+ */
+export async function mountServerFrontDoor(held: string, props: Record<string, unknown>) {
+  const runtime = window.api.runtime
+  const api: ClientApi = {
+    ...desktopClient(
+      () => runtime,
+      () => undefined,
+    ),
+    providerLaunchChoices: async () => subscriptionAndServer(),
+  }
+  const lists = spelledModelLists(() => api)
+  void lists.read('codex')
+  await settleProviderLaunch()
+  const choices = ref<LaunchChoices>({
+    ...NO_LAUNCH_CHOICES,
+    provider: 'codex',
+    connectionId: held,
+    model: 'fictional-model',
+  })
+  const shown = Object.defineProperties(
+    {
+      defaultProvider: 'codex',
+      providerReadiness: { codex: true },
+      defaultApprovalMode: 'ask',
+      approvalDefaultChosen: true,
+      handing: createAttachmentBook().handing(draftKey('fictional-server-door')),
+      lists,
+    },
+    Object.getOwnPropertyDescriptors(props),
+  )
+  const m = mountNewConversation(api, choices, shown, { width: 1000, height: 900 })
+  await settleProviderLaunch()
+  return { m, choices }
 }

@@ -1,95 +1,25 @@
 import { expect, it, vi } from 'vitest'
-import { ref } from 'vue'
-import type { ProviderConnection } from '@brobot2/shared'
-import type { ClientApi } from '../../src/shared/client-api'
-import type { ProviderLaunchChoices } from '../../src/shared/provider-launch'
 import type { Mounted } from './harness'
-import { desktopClient } from '../lib/desktop-client'
-import { createModelLists } from '../lib/model-lists-fixture'
-import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
-import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import {
-  mountNewConversation,
-  offered,
+  mountServerFrontDoor,
   providerLaunchFixture,
+  SERVER,
   settleProviderLaunch as settle,
+  SUBSCRIPTION,
   typeInto,
 } from './provider-launch.fixture'
 
 providerLaunchFixture()
 
-const SUBSCRIPTION = 'codex:sign-in'
-const SERVER = 'codex:fictional-server'
-
-const row = (id: string, host?: string): ProviderConnection => ({
-  id,
-  provider: 'codex',
-  name: id,
-  authMethod: 'sign-in',
-  credentialSource: 'provider-sign-in',
-  ...(host === undefined ? {} : { sshHost: host }),
-  enabled: true,
-})
-
-/** What the app answers: the subscription and one server, both offered. */
-function answer(): ProviderLaunchChoices {
-  const pair = { model: 'fictional-model', effort: 'fictional-low' }
-  return {
-    list: {
-      provider: 'codex',
-      models: [],
-      notAsked: null,
-      standIn: null,
-      lastPicked: null,
-      startsOn: { ...pair, from: 'the-providers-default' },
-    },
-    auth: { state: 'usable', login: 'account', expiresAt: null },
-    ready: true,
-    connections: offered([row(SUBSCRIPTION), row(SERVER, 'build-box')]),
-    defaultConnectionId: SUBSCRIPTION,
-    defaultModel: pair,
-    defaultModelToSend: null,
-  }
-}
-
 async function frontDoor(held: string) {
-  const runtime = window.api.runtime
-  const api: ClientApi = {
-    ...desktopClient(
-      () => runtime,
-      () => undefined,
-    ),
-    providerLaunchChoices: async () => answer(),
-  }
-  const lists = createModelLists(() => api)
-  void lists.read('codex')
-  await settle()
-  const choices = ref<LaunchChoices>({
-    ...NO_LAUNCH_CHOICES,
-    provider: 'codex',
-    connectionId: held,
-    model: 'fictional-model',
-  })
   const started = vi.fn()
-  const m = mountNewConversation(
-    api,
-    choices,
-    {
-      defaultProvider: 'codex',
-      providerReadiness: { codex: true },
-      defaultApprovalMode: 'ask',
-      approvalDefaultChosen: true,
-      draft: 'Fictional words to send.',
-      busy: false,
-      error: null,
-      handing: createAttachmentBook().handing(draftKey('fictional-server-folder-door')),
-      capabilities: null,
-      lists,
-      onStart: started,
-    },
-    { width: 1000, height: 900 },
-  )
-  await settle()
+  const { m, choices } = await mountServerFrontDoor(held, {
+    draft: 'Fictional words to send.',
+    busy: false,
+    error: null,
+    capabilities: null,
+    onStart: started,
+  })
   return { m, choices, started }
 }
 
