@@ -28,10 +28,16 @@ export const spawnOpencodeAcp: OpencodeTransportFactory = ({ program, cwd, env }
   new SpawnCodexTransport(program, ['acp'], { cwd, env, name: 'opencode acp', jsonrpc: true })
 
 /**
- * The connection is OpenCode's only configured source, under an id of this app's own: no saved
- * account and no key in the person's environment names it, so none can take its place.
+ * The connection is OpenCode's only source, under an id of this app's own: no saved account and
+ * no key in the person's environment names it, so none can take its place.
  */
 const PROVIDER_ID = 'brocrew'
+
+/** A key in the person's environment would otherwise switch that provider's models on. */
+const ONLY_THE_CONNECTION = [
+  { action: 'provider.use', resource: '*', effect: 'deny' },
+  { action: 'provider.use', resource: PROVIDER_ID, effect: 'allow' },
+]
 
 /** An endpoint's model id as OpenCode addresses it. */
 export const opencodeModel = (model: string): string => `${PROVIDER_ID}/${model}`
@@ -145,6 +151,7 @@ export async function prepareLaunch(
     update: 'disable',
     share: 'disabled',
     providers: { [PROVIDER_ID]: connectionProvider(start, models) },
+    policies: ONLY_THE_CONNECTION,
     permissions: askRules(Object.keys(others), context.agentTools),
     mcp: { servers },
     ...(instructions && { instructions: [instructions] }),
