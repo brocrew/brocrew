@@ -285,9 +285,10 @@ it.each([false, true])(
     await settle()
     expect(open).toHaveBeenCalledTimes(unreadable ? 1 : 0)
     expect(out.api.providerVersions).toHaveBeenCalledExactlyOnceWith()
-    expect(out.api.apiKeyStatus).toHaveBeenCalledTimes(2)
+    expect(out.api.apiKeyStatus).toHaveBeenCalledTimes(3)
     expect(out.api.apiKeyStatus).toHaveBeenCalledWith({ provider: 'claude' })
     expect(out.api.apiKeyStatus).toHaveBeenCalledWith({ provider: 'codex' })
+    expect(out.api.apiKeyStatus).toHaveBeenCalledWith({ provider: 'opencode' })
     expect(out.forbidden).not.toHaveBeenCalled()
   },
 )

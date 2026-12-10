@@ -60,6 +60,25 @@ function fixture() {
       () => undefined,
     ),
     providerCatalogue: async () => [{ ...providerDescriptor('claude'), displayName: 'Fern' }],
+    providerVersions: async () => ({
+      ...(await raw.providerVersions()),
+      opencode: {
+        version: null,
+        reason: 'OpenCode is not installed.',
+        program: {
+          standing: 'missing' as const,
+          from: null,
+          path: null,
+          version: null,
+          tested: null,
+          said: 'OpenCode is not installed.',
+          help: null,
+          update: null,
+          others: [],
+          updatedFrom: null,
+        },
+      },
+    }),
     providerSetup: vi.fn<RuntimeBridge['providerSetup']>(async function (this: object) {
       expect(this).toBe(api)
       return selected
