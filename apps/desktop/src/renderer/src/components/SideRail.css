@@ -259,6 +259,12 @@
   margin-top: var(--space-6);
 }
 
+/* A theme's rail picture can put a bright mark anywhere, so this faint heading sits on the plain
+   rail colour. A rail with no colour of its own keeps what is behind it. */
+.rail-other-heading {
+  background-color: var(--rail-bg-color, transparent);
+}
+
 .section-toggle {
   position: relative;
   width: 100%;
