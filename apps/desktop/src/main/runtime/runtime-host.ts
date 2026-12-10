@@ -8809,11 +8809,11 @@ export class RuntimeHost implements LiveHost {
     session: HostedSession,
     carrying: readonly ThePieceATurnCarries[],
   ): string[] {
-    return theWorkFoldersFor(this.deps, session, carrying)
+    return theWorkFoldersFor(this.deps, session, carrying, this.runsOnAServer(session.id))
   }
 
   private theWorkFoldersALaunchCarries(conversation: string): string[] {
-    return theWorkFoldersALaunchCarries(this.deps, conversation)
+    return theWorkFoldersALaunchCarries(this.deps, conversation, this.runsOnAServer(conversation))
   }
 
   private whatAGrantReaches(conversation: string): 'writes' | 'reads' | 'already' {

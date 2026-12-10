@@ -83,12 +83,7 @@ function railsAreTheWholeGate(
   return async (toolName, toolInput) => {
     const tool = byName.get(toolName)
     if (tool === undefined) return false
-    try {
-      return (await beyondItsRailsOf(tool, toolInput)) === 'nothing-its-rails-do-not-cover'
-    } catch {
-      // An unavailable classifier leaves the provider's approval floor in force.
-      return false
-    }
+    return (await beyondItsRailsOf(tool, toolInput)) === 'nothing-its-rails-do-not-cover'
   }
 }
 

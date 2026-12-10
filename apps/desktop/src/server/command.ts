@@ -40,11 +40,7 @@ export function systemDeps(
   agents?: ReturnType<typeof serverAgentFolders>,
 ): ServerDeps {
   const turns = turnOperations({
-    runtimeFor: (name) => {
-      const runtime = providers[name]?.runtime?.()
-      if (!runtime) throw new Error(`No runtime for provider: ${name}`)
-      return runtime
-    },
+    runtimeFor: (name) => providers[name]!.runtime!(),
     afterStart: agents?.afterStart,
   })
   return {
@@ -63,10 +59,7 @@ export function systemDeps(
 export const serverRoot = (): string => join(homedir(), SERVER_ROOT)
 
 function providerNamed(deps: ServerDeps, args: unknown): ServerProvider {
-  const name = (args as { provider?: unknown } | null)?.provider
-  const provider = typeof name === 'string' ? deps.providers[name] : undefined
-  if (provider === undefined) throw new Error(`no such provider: ${String(name)}`)
-  return provider
+  return deps.providers[(args as { provider: string }).provider]!
 }
 
 /** `serve` keeps the program up; `bridge` carries one ssh session's lines to it. */

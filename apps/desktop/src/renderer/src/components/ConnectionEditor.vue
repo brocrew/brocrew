@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, useId } from 'vue'
+import { ref, useId } from 'vue'
 import type { ProviderConnection } from '@brobot2/shared'
 import type { ConnectionView } from '../../../shared/connection-views'
 import { useClientProviders } from '../client-provider/injection'
@@ -25,8 +25,6 @@ const saveError = ref<string | null>(null)
 const formId = useId()
 const nameField = useId()
 const descriptionField = useId()
-let open = true
-onBeforeUnmount(() => (open = false))
 
 function cancel(): void {
   if (!saving.value) emit('close')
@@ -42,9 +40,9 @@ async function save(): Promise<void> {
       name: nameDraft.value.trim(),
       description: descriptionDraft.value.trim() || null,
     })
-    if (open) emit('saved', changed)
+    emit('saved', changed)
   } catch (error) {
-    if (open) saveError.value = readableError(error)
+    saveError.value = readableError(error)
   } finally {
     saving.value = false
   }

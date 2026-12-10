@@ -62,11 +62,18 @@ describe.skipIf(process.platform === 'win32')('a file goes to the server', () =>
     expect(readFileSync(second, 'utf8')).toBe('two')
   })
 
-  it('keeps the name it has, and refuses one it cannot spell', async () => {
+  it('keeps quoted names and lets sftp say why a bad name failed', async () => {
     const odd = await files().put(aMacFile('my "odd"\\name.md', 'x'))
     expect(odd.endsWith('/my "odd"\\name.md')).toBe(true)
     const newline = aMacFile('a\nb.md', 'x')
-    await expect(files().put(newline)).rejects.toThrow(/not a usable file name/)
+    const failure = await files()
+      .put(newline)
+      .catch((error: Error) => error)
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).toBe(
+      `Could not copy a\nb.md to the server: ${((failure as Error).cause as Error).message}`,
+    )
+    expect(sftpCalls()).toHaveLength(2)
     expect(readFileSync(odd, 'utf8')).toBe('x')
   })
 

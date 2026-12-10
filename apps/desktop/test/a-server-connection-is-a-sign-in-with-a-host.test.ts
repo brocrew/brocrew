@@ -401,9 +401,9 @@ describe('the folders handed to a program on a server', () => {
     }) as never
 
   it('hold no folder of this Mac, while a conversation on this Mac carries its grants', () => {
-    expect(theWorkFoldersALaunchCarries(deps('server-1'), 'c1')).toEqual([])
-    expect(theWorkFoldersALaunchCarries(deps(null), 'c1')).toEqual([folder])
-    expect(theWorkFoldersFor(deps('server-1'), { id: 'c1' } as never, [])).toEqual([])
+    expect(theWorkFoldersALaunchCarries(deps('server-1'), 'c1', true)).toEqual([])
+    expect(theWorkFoldersALaunchCarries(deps(null), 'c1', false)).toEqual([folder])
+    expect(theWorkFoldersFor(deps('server-1'), { id: 'c1' } as never, [], true)).toEqual([])
   })
 })
 

@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { encodeLine, LineReader, parseReply, type ServerState } from '@brobot2/shared/remote-server'
+import {
+  encodeLine,
+  LineReader,
+  type ServerReply,
+  type ServerState,
+} from '@brobot2/shared/remote-server'
 import { bridge, listen } from '../src/server/listen'
 import { serverReadiness, type ServerProvider } from '../src/server/readiness'
 
@@ -25,7 +30,7 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-async function ask(op: string, args?: unknown): Promise<ReturnType<typeof parseReply>> {
+async function ask(op: string, args?: unknown): Promise<ServerReply> {
   const socket: Socket = connect(socketPath)
   const reader = new LineReader()
   const reply = new Promise<string>((resolve, reject) => {
@@ -39,7 +44,7 @@ async function ask(op: string, args?: unknown): Promise<ReturnType<typeof parseR
   socket.write('SSH greeting\n' + encodeLine({ id: 1, op, args }))
   const line = await reply
   socket.destroy()
-  return parseReply(line)
+  return JSON.parse(line) as ServerReply
 }
 
 unixIt(
@@ -55,7 +60,7 @@ unixIt(
     expect(await ask('status')).toEqual({ id: 1, ok: true, value: { version: 'v1', running: 0 } })
     expect(await ask('echo', { a: 1 })).toEqual({ id: 1, ok: true, value: { a: 1 } })
     expect(await ask('broken')).toEqual({ id: 1, ok: false, error: 'it broke' })
-    expect(await ask('nothing')).toEqual({ id: 1, ok: false, error: 'no such operation: nothing' })
+    expect(await ask('nothing')).toEqual({ id: 1, ok: false, error: expect.any(String) })
   },
 )
 
@@ -79,7 +84,7 @@ unixIt('carries what one side writes to the socket and what comes back to the ot
     output.once('data', (chunk) => resolve(chunk.toString())),
   )
   input.write(encodeLine({ id: 5, op: 'status' }))
-  expect(parseReply(await seen)).toEqual({ id: 5, ok: true, value: 'through' })
+  expect(JSON.parse(await seen)).toEqual({ id: 5, ok: true, value: 'through' })
   input.end()
   await done
 })

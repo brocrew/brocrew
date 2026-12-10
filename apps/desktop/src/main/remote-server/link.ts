@@ -26,8 +26,7 @@ export function serverLinkOver(programFile: string) {
         }
       }
     },
-    prepare: async (of: Target, request: WirePrepareRequest, signal?: AbortSignal) => {
-      signal?.throwIfAborted()
+    prepare: async (of: Target, request: WirePrepareRequest) => {
       return serverBridge(of).ask<WirePrepareAnswer>('prepare', request)
     },
     runtime: (of: Target, onStarted?: (facts: unknown) => void) =>

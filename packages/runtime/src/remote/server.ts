@@ -258,8 +258,6 @@ export function turnOperations(deps: {
           args: unknown[]
         }
         const { session, handle } = attached(key)
-        if (!remoteMethods.includes(method) || typeof handle[method] !== 'function')
-          throw new Error(`No such session operation: ${method}`)
         let value: unknown
         if (method === 'send') {
           value = await handle.send(
