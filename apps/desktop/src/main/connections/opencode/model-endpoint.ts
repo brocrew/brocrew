@@ -1,8 +1,8 @@
-import type { OpencodeStart } from '@brobot2/runtime/opencode'
+import { readEndpointModels, type OpencodeStart } from '@brobot2/runtime/opencode'
 import type { ApiKeyCheck } from '@brobot2/runtime/provider-module'
 import type { ProviderConnection } from '@brobot2/shared'
 import type { ConnectionKind } from '../kind'
-import { bodyOf, checkKeyModelList } from '../key-check'
+import { KEY_CHECK_TIMEOUT_MS } from '../key-check'
 
 function modelUrl(value: string): string {
   const url = URL.parse(value)
@@ -57,26 +57,11 @@ export async function checkOpencodeEndpoint(
   key: string | null,
   signal?: AbortSignal,
 ): Promise<ApiKeyCheck> {
-  const { baseUrl } = startOf(connection)
-  const read = await checkKeyModelList(
-    {
-      issuer: new URL(baseUrl).host,
-      checkUrl: `${baseUrl}/models`,
-      header: 'Authorization',
-      prefix: 'Bearer ',
-      extraHeaders: {},
-    },
-    key,
-    fetch,
-    signal,
+  const start = startOf(connection)
+  const deadline = AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS)
+  const read = await readEndpointModels(
+    key === null ? start : { ...start, apiKey: key },
+    signal === undefined ? deadline : AbortSignal.any([signal, deadline]),
   )
-  if ('answer' in read) {
-    if (key === null && !read.answer.ok && read.answer.rejected)
-      return { ok: false, reason: 'This endpoint requires a key.' }
-    return read.answer
-  }
-  const body = await bodyOf(read.listed)
-  if (typeof body !== 'object' || body === null || !('data' in body) || !Array.isArray(body.data))
-    return { ok: false, reason: 'Check the model URL.' }
-  return { ok: true }
+  return 'refused' in read ? read.refused : { ok: true }
 }

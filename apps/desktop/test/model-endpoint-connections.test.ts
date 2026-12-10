@@ -171,6 +171,8 @@ it('lists models for a key check and prepares each runtime with its own inputs',
     [`${paidUrl}/models`, 'Bearer fictional-first-key'],
     ['https://other.example.invalid/v1/models', 'Bearer fictional-second-key'],
   ])
+  requests.mockResolvedValueOnce(Response.json({ data: [] }))
+  expect((await face.keys.check(provider, first.id)).said.ok).toBe(false)
 
   const keys = opencodeConnectionInputs(apiKeys)
   const keyFor = vi.fn(keys.keyFor)
