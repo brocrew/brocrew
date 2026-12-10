@@ -71,6 +71,15 @@ async function setup() {
   }
 }
 
+it('answers the Providers key read before its first endpoint has been added', async () => {
+  const { run } = await setup()
+  await expect(run({ kind: 'apiKeyStatus', provider })).resolves.toEqual({
+    set: false,
+    setAt: null,
+    inUse: false,
+  })
+})
+
 it('reopens only the conversation whose model URL changed', async () => {
   const { host: running, prepared, run, window } = await setup()
   const firstUrl = 'http://127.0.0.1:11434/v1'
