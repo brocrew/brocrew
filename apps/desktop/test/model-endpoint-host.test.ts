@@ -3,10 +3,7 @@ import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { ProviderConnection } from '@brobot2/shared'
 import { createConnections } from '../src/main/connections'
 import { registeredKinds } from '../src/main/connections/kinds'
-import {
-  listProviderConnections,
-  resolveProviderConnection,
-} from '../src/main/connections/records'
+import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aDoor, withADoor } from './helpers/a-door'
@@ -113,8 +110,8 @@ it('reopens only the conversation whose model URL changed', async () => {
     const reopened = window.messages.filter(({ event }) => event.type === 'reopened')
     expect(reopened.map(({ sessionId }) => sessionId)).toEqual([first.sessionId])
   })
-  expect(prepared.filter(({ id }) => id === first.connection.id).map((row) => row.baseUrl)).toContain(
-    nextUrl,
-  )
+  expect(
+    prepared.filter(({ id }) => id === first.connection.id).map((row) => row.baseUrl),
+  ).toContain(nextUrl)
   expect(otherLaunches()).toHaveLength(initialOtherLaunchCount)
 })
