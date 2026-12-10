@@ -3,6 +3,7 @@ import { WORKER_OUTPUT_DIRNAME } from '../../shared/storage'
 import { backupsDir, databaseFile, recoveryDir, SIDECARS } from '../recovery/layout'
 import { providerHomesRoot } from '../profiles'
 import { resourcesRoot } from '../resources/resources'
+import { pastedImagesRoot } from '../runtime/pasted-image'
 import { brobotWorkspace } from '../runtime/workspace'
 import { defaultDataFolder } from '../data-folder'
 import { workspacesIn, workspaceListFile, NEW_WORKSPACES_FOLDER } from '../workspaces'
@@ -10,6 +11,7 @@ import { readRoutingFile } from '../workspace-routing-store'
 import { pluginStorageLayout } from '../plugins/root-selection'
 import { defaultPluginRoot } from '../plugins/supervisor/client'
 import { httpCacheFolder } from './cache'
+import { toolCacheFolders } from './tool-caches'
 import type { StorageRoots } from './engine'
 
 export function storageRoots(
@@ -17,6 +19,7 @@ export function storageRoots(
   plugins: string | null | undefined,
   appData: string | null,
   sessionStorage: string | null,
+  home: string,
 ): StorageRoots {
   return {
     data,
@@ -30,6 +33,8 @@ export function storageRoots(
     sharedPlugins: appData ? join(appData, '@brobot2', 'shared') : null,
     cache: httpCacheFolder(sessionStorage),
     resources: resourcesRoot(data),
+    pasted: pastedImagesRoot(data),
+    toolCaches: toolCacheFolders(home, process.platform, process.env['LOCALAPPDATA']),
     ...(appData ? { roaming: join(appData, '@brobot2') } : {}),
   }
 }

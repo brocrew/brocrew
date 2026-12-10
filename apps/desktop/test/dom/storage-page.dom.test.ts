@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import StorageSection from '../../src/renderer/src/components/StorageSection.vue'
+import StorageFolderRow from '../../src/renderer/src/components/StorageFolderRow.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { desktopClient } from '../lib/desktop-client'
 import {
@@ -21,11 +22,13 @@ const overview: StorageOverview = {
   freeBytes: 16 * 1024 ** 3,
   measuredAt: 1,
   partial: false,
-  parts: STORAGE_PART_IDS.filter((id) => id !== 'other-workspaces').map((id) => ({
-    id,
-    bytes: id === 'other-app-data' ? 0 : 1024 ** 3,
-    partial: false,
-  })),
+  parts: STORAGE_PART_IDS.filter((id) => id !== 'other-workspaces' && id !== 'tool-caches').map(
+    (id) => ({
+      id,
+      bytes: id === 'other-app-data' ? 0 : 1024 ** 3,
+      partial: false,
+    }),
+  ),
 }
 const directory: StorageDirectory = {
   location: { part: 'workspace', segments: [] },
@@ -37,7 +40,11 @@ const directory: StorageDirectory = {
 }
 const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 const rawCall = vi.fn()
-function setup(over: Partial<StorageBridge> = {}, injected = true) {
+function setup(
+  over: Partial<StorageBridge> = {},
+  injected = true,
+  toolCaches?: StorageBridge['children'],
+) {
   const bridge = {
     freeSpace: vi.fn(async () => overview.freeBytes),
     measure: vi.fn(async () => overview),
@@ -54,6 +61,16 @@ function setup(over: Partial<StorageBridge> = {}, injected = true) {
     pruneBackups: vi.fn(async () => ({ ok: true as const, removed: 1 })),
     ...over,
   } satisfies StorageBridge
+  // The tool caches card reads its own location; these tests are about BroCrew's folders.
+  const sectionBridge: StorageBridge = {
+    ...bridge,
+    children: (location) =>
+      location.part === 'tool-caches'
+        ? toolCaches
+          ? toolCaches(location)
+          : Promise.resolve({ ...directory, location, entries: [], smallerCount: 0, totalBytes: 0 })
+        : bridge.children(location),
+  }
   const wrongBridge = (): never => {
     rawCall()
     throw new Error('Storage must use the ancestor client')
@@ -69,7 +86,7 @@ function setup(over: Partial<StorageBridge> = {}, injected = true) {
           watchCacheClear: wrongBridge,
           pruneBackups: wrongBridge,
         }
-      : bridge,
+      : sectionBridge,
   })
   const client = desktopClient(
     // The section names providers from its client's catalogue; storage still comes only from it.
@@ -82,7 +99,7 @@ function setup(over: Partial<StorageBridge> = {}, injected = true) {
     undefined,
     undefined,
     undefined,
-    () => bridge,
+    () => sectionBridge,
   )
   const owner = defineComponent({
     setup() {
@@ -91,7 +108,7 @@ function setup(over: Partial<StorageBridge> = {}, injected = true) {
     },
   })
   const m = mount(owner, {}, { width: 1100, height: 1000 })
-  return { m, bridge }
+  return { m, bridge, sectionBridge }
 }
 function setupCache(over: Partial<StorageBridge> = {}) {
   let update!: (state: CacheClearState | null) => void
@@ -147,7 +164,7 @@ it('keeps every size in one column, beside the rows that have a button', async (
 it('shows available space while measuring and replaces it with the completed reading', async () => {
   const read = deferred<StorageOverview>()
   const start = performance.now()
-  const { m, bridge } = setup({
+  const { m, bridge, sectionBridge } = setup({
     freeSpace: vi.fn(async () => 12 * 1024 ** 3),
     measure: vi.fn(() => read.promise),
   })
@@ -161,9 +178,9 @@ it('shows available space while measuring and replaces it with the completed rea
   read.resolve(overview)
   await settle()
   expect(bridge.freeSpace).toHaveBeenCalledTimes(1)
-  expect(vi.mocked(bridge.freeSpace).mock.contexts[0]).toBe(bridge)
+  expect(vi.mocked(bridge.freeSpace).mock.contexts[0]).toBe(sectionBridge)
   expect(bridge.measure).toHaveBeenCalledTimes(1)
-  expect(vi.mocked(bridge.measure).mock.contexts[0]).toBe(bridge)
+  expect(vi.mocked(bridge.measure).mock.contexts[0]).toBe(sectionBridge)
   expect(m.all('storage-loading')).toHaveLength(0)
   expect(m.host.textContent).toContain('8.0 GiB')
   expect(m.host.textContent).toContain('16.0 GiB free on this disk.')
@@ -649,4 +666,53 @@ it('does not overwrite a folder error that arrives while the accepted cache refr
   expect(m.q('storage-message').textContent).toBe('Some sizes could not be measured.')
   expect(m.host.textContent).not.toContain('Cache cleared.')
   expect(measure).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  ['refused', async () => Promise.reject(new Error('The worker stopped.')), 'The worker stopped.'],
+  [
+    'unreadable',
+    async (location: StorageDirectory['location']) => ({
+      ...directory,
+      location,
+      entries: [],
+      error: 'unavailable' as const,
+    }),
+    'Storage could not be read. Try again.',
+  ],
+  [
+    'stopped at its limit with nothing read',
+    async (location: StorageDirectory['location']) => ({
+      ...directory,
+      location,
+      entries: [],
+      error: 'limit' as const,
+    }),
+    'Measurement reached its limit.',
+  ],
+])(
+  'says so when the tool caches read is %s, instead of looking like no tools',
+  async (_how, answer, words) => {
+    const { m } = setup({}, true, answer as StorageBridge['children'])
+    await settle()
+    expect(m.all('storage-tool-caches')).toHaveLength(0)
+    expect(m.q('storage-message').textContent).toContain(words)
+  },
+)
+
+it('draws the largest folders and the tool caches with the one folder row', async () => {
+  const { m } = setup({}, true, async (location) => ({
+    ...directory,
+    location,
+    entries: [{ name: 'npm', bytes: 2048, isDirectory: true }],
+  }))
+  await settle()
+  m.host.querySelector<HTMLElement>('details.largest-folders summary')!.click()
+  await settle()
+  const rows = [...m.host.querySelectorAll('.folder-row')]
+  const owner = (row: Element) =>
+    (row as Element & { __vueParentComponent?: { type: unknown } }).__vueParentComponent?.type
+  expect(rows.map((row) => row.textContent?.includes('npm'))).toContain(true)
+  expect(rows.map((row) => row.textContent?.includes('sample-projects'))).toContain(true)
+  expect(rows.every((row) => owner(row) === StorageFolderRow)).toBe(true)
 })

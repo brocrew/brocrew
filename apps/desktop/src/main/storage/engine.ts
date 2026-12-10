@@ -25,6 +25,8 @@ export type { StorageRoots } from './accounting'
  * `entries` back for each root still to come, so a late root still gets a figure.
  */
 const STORAGE_BOUNDS = { entries: 10_000, total: 50_000, depth: 64 } as const
+/** A tool's cache can hold a hundred thousand files; the card fills in after the page shows. */
+export const TOOL_CACHE_BOUNDS = { entries: 200_000, total: 300_000, depth: 64 } as const
 /** Does not read file contents; a link met below a root is refused, not followed. */
 export class StorageEngine {
   private visited = 0
@@ -190,7 +192,11 @@ export class StorageEngine {
               ]
             : part === 'other-app-data'
               ? [this.roots.roaming, this.plan.roots.roaming]
-              : []
+              : part === 'tool-caches'
+                ? this.plan.paths(part)
+                : part === 'app-resources'
+                  ? [this.roots.pasted, this.plan.roots.pasted]
+                  : []
     const root = trusted.find((candidate) => candidate != null && insideData(candidate, path))
     if (!root) throw new StorageFailure('outside-data')
     return root
@@ -319,10 +325,11 @@ export class StorageEngine {
       freeBytes = await storageFreeBytes(this.canonicalData)
       const measured = STORAGE_PART_IDS.filter(
         (id) =>
-          id !== 'other-workspaces' ||
-          this.plan.others.length > 0 ||
-          this.externalError !== undefined ||
-          this.rootErrors.has(id),
+          id !== 'tool-caches' &&
+          (id !== 'other-workspaces' ||
+            this.plan.others.length > 0 ||
+            this.externalError !== undefined ||
+            this.rootErrors.has(id)),
       )
       let rootsLeft = measured.reduce((n, id) => n + this.plan.paths(id).length, 0)
       for (const id of measured) {
@@ -395,7 +402,8 @@ export class StorageEngine {
     }
     try {
       if (!isStorageLocation(location)) throw new StorageFailure('invalid-location')
-      await this.initialise()
+      // Other tools' folders need none of BroCrew's workspaces found first.
+      await this.initialise(location.part !== 'tool-caches')
       const entries: StorageEntry[] = []
       let smallerCount = 0
       let smallerBytes = 0
@@ -463,8 +471,12 @@ export class StorageEngine {
       }
       // The request total still applies.
       if (this.plan.virtual(location.part) && location.segments.length === 0) {
-        for (const entry of this.plan.groupedPaths(location.part)) {
+        const groups = this.plan.groupedPaths(location.part)
+        let rootsLeft = groups.length
+        for (const entry of groups) {
           this.visited = 0
+          // Each tool keeps a share, as a measure's roots do, so a huge one cannot hide the rest.
+          if (location.part === 'tool-caches') this.allowance = this.share(rootsLeft--)
           if (!(await include({ ...entry, segments: [entry.name] }))) break
         }
       } else {

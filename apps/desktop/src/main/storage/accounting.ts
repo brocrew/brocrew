@@ -34,6 +34,10 @@ export interface StorageRoots {
   readonly sharedPlugins?: string | null
   readonly cache: string | null
   readonly resources: string
+  /** Pasted pictures and phone-sent files, kept beside the data folder. */
+  readonly pasted?: string
+  /** Other tools' cache folders, by the name the page shows. */
+  readonly toolCaches?: readonly { readonly name: string; readonly path: string }[]
 }
 
 /** One ordered ownership plan, shared by totals and folder detail. No result or read order changes it. */
@@ -76,9 +80,11 @@ export class StorageAccounting {
       case 'cache':
         return this.roots.cache ? [this.roots.cache] : []
       case 'app-resources':
-        return [this.roots.resources]
+        return [this.roots.resources, ...(this.roots.pasted ? [this.roots.pasted] : [])]
       case 'other-workspaces':
         return this.others
+      case 'tool-caches':
+        return (this.roots.toolCaches ?? []).map((tool) => tool.path)
       case 'other-app-data':
         return this.roots.roaming && !isInside(this.roots.roaming, this.roots.data)
           ? [this.roots.roaming, this.roots.data]
@@ -94,6 +100,8 @@ export class StorageAccounting {
       'plugins',
       'other-workspaces',
       'other-app-data',
+      'tool-caches',
+      'app-resources',
     ].includes(part)
   }
 
@@ -102,6 +110,7 @@ export class StorageAccounting {
   }
 
   private makeGroups(part: StoragePartId): { name: string; path: string }[] {
+    if (part === 'tool-caches') return [...(this.roots.toolCaches ?? [])]
     const names = new Set<string>()
     return this.paths(part).map((path) => {
       const base = basename(path)

@@ -1,10 +1,15 @@
-import type { StorageRequest } from '../storage/service'
+import { isToolCachesRead, type StorageRequest } from '../storage/service'
 import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { trimOldEvents, type EventTrimWrite } from './event-retention'
 import { describeOpenFailure, openWorkspaceDatabase } from './open-workspace-database'
 import { inspectCompaction, writeCompactedWorkspace } from './workspace-compaction'
-import { StorageEngine, storageReason, type StorageRoots } from '../storage/engine'
+import {
+  StorageEngine,
+  TOOL_CACHE_BOUNDS,
+  storageReason,
+  type StorageRoots,
+} from '../storage/engine'
 
 const port = parentPort
 if (port) {
@@ -69,12 +74,17 @@ if (port) {
       }
       const { roots, request } = workerData as { roots: StorageRoots; request: StorageRequest }
       let lastReport = 0
-      const engine = new StorageEngine(roots, undefined, undefined, () => {
-        const now = Date.now()
-        if (now - lastReport < 1000) return
-        lastReport = now
-        port.postMessage({ progress: true })
-      })
+      const engine = new StorageEngine(
+        roots,
+        isToolCachesRead(request) ? TOOL_CACHE_BOUNDS : undefined,
+        undefined,
+        () => {
+          const now = Date.now()
+          if (now - lastReport < 1000) return
+          lastReport = now
+          port.postMessage({ progress: true })
+        },
+      )
       const value =
         request.kind === 'measure'
           ? await engine.measure()

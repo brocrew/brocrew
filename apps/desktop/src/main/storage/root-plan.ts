@@ -64,6 +64,9 @@ export async function canonicalStorageRoots(
     backups: roots.backups.map(mapped),
     recovery: roots.recovery ? mapped(roots.recovery) : undefined,
     resources: mapped(roots.resources),
+    pasted: externalWorkspaces
+      ? roots.pasted
+      : ((await external(roots.pasted, 'app-resources')) ?? undefined),
     plugins: externalWorkspaces ? roots.plugins : await external(roots.plugins, 'plugins'),
     sharedPlugins: externalWorkspaces
       ? roots.sharedPlugins

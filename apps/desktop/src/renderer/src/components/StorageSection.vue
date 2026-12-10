@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import type {
-  CacheClearState,
-  StorageOverview,
-  StorageDirectory,
-  StorageLocation,
-  StoragePartId,
+import {
+  TOOL_CACHES,
+  type CacheClearState,
+  type StorageOverview,
+  type StorageDirectory,
+  type StorageLocation,
+  type StoragePartId,
 } from '../../../shared/storage'
 import {
   storageParts,
@@ -17,6 +18,7 @@ import {
   saidWithTheTime,
 } from '../lib/storage-words'
 import { platformHere } from '../lib/this-computer'
+import StorageFolderRow from './StorageFolderRow.vue'
 import { readableError } from '../lib/session-record'
 import { useClientApi } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
@@ -46,6 +48,10 @@ const notice = computed(() =>
       : cacheMessage.value || message.value,
 )
 const workspaceFolders = ref<StorageDirectory | null>(null)
+const toolCaches = ref<StorageDirectory | null>(null)
+const toolCacheRows = computed(
+  () => toolCaches.value?.entries.filter((entry) => !entry.isLink) ?? [],
+)
 const foldersLoading = ref(false)
 const revealWord = /win/i.test(platformHere())
   ? 'Show in Explorer'
@@ -235,6 +241,19 @@ async function showFolders(event: Event) {
     if (live && mine === folderRequest) foldersLoading.value = false
   }
 }
+/** Read after BroCrew's own figures, so the page never waits for other tools' folders. */
+async function readToolCaches() {
+  try {
+    const result = await storage.children(TOOL_CACHES)
+    if (!live) return
+    toolCaches.value = result
+    // A bound reached already shows as "At least" on the rows, when there are rows.
+    if (result.error && (result.error !== 'limit' || !toolCacheRows.value.length))
+      message.value = storageError(result.error)
+  } catch (error) {
+    if (live) message.value = readableError(error)
+  }
+}
 function child(base: StorageLocation, name: string): StorageLocation {
   return { part: base.part, segments: [...base.segments, name] }
 }
@@ -245,7 +264,7 @@ function root(part: StoragePartId): StorageLocation {
   return { part, segments: [] }
 }
 onMounted(() => {
-  void measure()
+  void measure().then(readToolCaches)
   stopCacheWatch = storage.watchCacheClear(acceptCacheClear, (error) => {
     if (live) message.value = readableError(error)
   })
@@ -366,26 +385,15 @@ onMounted(() => {
           <summary>Largest folders</summary>
           <p v-if="foldersLoading" role="status">Measuring folders…</p>
           <div v-if="workspaceFolders" class="folder-list">
-            <div v-for="entry in workspaceFolders.entries" :key="entry.name" class="folder-row">
-              <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg
-              ><span>{{ entry.name }}</span
-              ><span class="folder-size">{{ storageEntrySize(entry) }}</span
-              ><a
-                href="#"
-                v-if="!entry.isLink && entry.revealable !== false"
-                class="storage-open"
-                @click.prevent="reveal(child(workspaceFolders.location, entry.name))"
-                >{{ revealWord }}</a
-              ><button
-                v-if="entry.isDirectory && !entry.isLink"
-                class="drill-arrow"
-                type="button"
-                :aria-label="`Open ${entry.name}`"
-                @click="open(child(workspaceFolders.location, entry.name))"
-              >
-                ›
-              </button>
-            </div>
+            <StorageFolderRow
+              v-for="entry in workspaceFolders.entries"
+              :key="entry.name"
+              :entry="entry"
+              :reveal-word="revealWord"
+              opens
+              @reveal="reveal(child(workspaceFolders.location, entry.name))"
+              @open="open(child(workspaceFolders.location, entry.name))"
+            />
             <p v-if="workspaceFolders.smallerCount" class="smaller-items">
               and {{ workspaceFolders.smallerCount }} smaller items,
               {{ storageFigure(workspaceFolders.smallerBytes, workspaceFolders.partial) }}
@@ -439,6 +447,34 @@ onMounted(() => {
         This folder is empty.
       </p>
     </section>
+    <div
+      v-if="!location && overview && toolCaches && toolCacheRows.length"
+      class="storage-parts"
+      data-cy="storage-tool-caches"
+    >
+      <section class="storage-part">
+        <div class="storage-row">
+          <div class="storage-copy">
+            <h3>{{ STORAGE_PARTS['tool-caches'].name }}</h3>
+            <p>{{ STORAGE_PARTS['tool-caches'].meaning }}</p>
+          </div>
+          <strong class="storage-size">{{
+            storageFigure(toolCaches.totalBytes, toolCaches.partial)
+          }}</strong>
+        </div>
+        <div class="largest-folders">
+          <div class="folder-list">
+            <StorageFolderRow
+              v-for="entry in toolCacheRows"
+              :key="entry.name"
+              :entry="entry"
+              :reveal-word="revealWord"
+              @reveal="reveal(child(TOOL_CACHES, entry.name))"
+            />
+          </div>
+        </div>
+      </section>
+    </div>
     <button v-if="!loading && !overview" type="button" class="bb-btn" @click="measure">
       Try again
     </button>
@@ -542,13 +578,14 @@ onMounted(() => {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.storage-open {
+/* Also the links and arrows in the folder rows. */
+.storage-page :deep(.storage-open) {
   color: var(--accent-text);
   font-size: var(--type-small);
   white-space: nowrap;
   text-decoration: none;
 }
-.storage-open:hover {
+.storage-page :deep(.storage-open:hover) {
   text-decoration: underline;
 }
 .storage-action {
@@ -578,29 +615,13 @@ onMounted(() => {
   margin-left: var(--space-3);
   padding-left: var(--space-12);
 }
-.folder-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-1) 0;
-  color: var(--muted);
-}
-.folder-row .icon {
-  width: 14px;
-  height: 14px;
-  flex: none;
-}
-.folder-row .folder-size {
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-}
 .storage-foot {
   padding-bottom: 0;
 }
 .data-folder {
   margin-left: auto;
 }
-.drill-arrow {
+.storage-page :deep(.drill-arrow) {
   border: 0;
   background: transparent;
   color: var(--accent-text);

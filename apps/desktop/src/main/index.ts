@@ -611,6 +611,7 @@ function registerIpc(
       storagePlugins,
       presentation.hidden ? null : app.getPath('appData'),
       session.defaultSession.storagePath,
+      app.getPath('home'),
     ),
     (roots, request) =>
       withWorkerMemory('storage', () =>

@@ -9,6 +9,7 @@ export const STORAGE_PART_IDS = [
   'app-resources',
   'other-app-data',
   'other-workspaces',
+  'tool-caches',
 ] as const
 
 export type StoragePartId = (typeof STORAGE_PART_IDS)[number]
@@ -19,6 +20,8 @@ export interface StorageLocation {
   readonly part: StoragePartId
   readonly segments: readonly string[]
 }
+/** Other tools' caches in the person's home: shown on the page, never in BroCrew's total. */
+export const TOOL_CACHES: StorageLocation = { part: 'tool-caches', segments: [] }
 export type StorageError =
   | 'invalid-location'
   | 'outside-data'

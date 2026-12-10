@@ -12,6 +12,10 @@ export type StorageRequest =
   | { readonly kind: 'measure' }
   | { readonly kind: 'children'; readonly location: StorageLocation }
   | { readonly kind: 'reveal'; readonly location?: StorageLocation }
+/** The tool caches card's read, which walks other tools' folders beside the person's own reads. */
+export function isToolCachesRead(request: StorageRequest): boolean {
+  return request.kind === 'children' && request.location.part === 'tool-caches'
+}
 type StorageReply = StorageOverview | StorageDirectory | { readonly path: string }
 /** A worker that reports no progress for this long is judged stalled; a slow walk that keeps reporting is not. */
 const STORAGE_STALL_TIMEOUT = 15_000
@@ -26,12 +30,16 @@ type Result = { ok: true; value: StorageReply } | { ok: false; error: StorageErr
 type WorkerMessage = Result | { progress: true }
 
 /**
+ * The person's own reads have two permits; the tool caches read has its own one, so a long walk of
+ * other tools' folders never makes a person's click say busy.
+ *
  * Permits stay held until worker exit, including after cancellation and stalls. A request fails with
  * `limit` only when its worker reports no progress for `stall` milliseconds; a slow walk that keeps
  * reporting is left to finish, and a worker that exits is handled by its exit event.
  */
 export class StorageService {
   private readonly active = new Set<() => void>()
+  private readonly background = new Set<() => void>()
   private closed = false
   constructor(
     private readonly roots: StorageRoots,
@@ -45,7 +53,9 @@ export class StorageService {
 
   run(request: StorageRequest, signal?: AbortSignal): Promise<Result> {
     if (this.closed || signal?.aborted) return Promise.resolve({ ok: false, error: 'cancelled' })
-    if (this.active.size >= 2) return Promise.resolve({ ok: false, error: 'busy' })
+    const toolCaches = isToolCachesRead(request)
+    const permits = toolCaches ? this.background : this.active
+    if (permits.size >= (toolCaches ? 1 : 2)) return Promise.resolve({ ok: false, error: 'busy' })
     return new Promise((resolve) => {
       let worker: StorageWorker
       try {
@@ -77,7 +87,7 @@ export class StorageService {
         stop()
       }
       let timer = setTimeout(stalled, this.stall)
-      this.active.add(abort)
+      permits.add(abort)
       worker.on('message', (message: WorkerMessage) => {
         if ('progress' in message) {
           if (settled) return
@@ -93,7 +103,7 @@ export class StorageService {
         stop()
       })
       worker.once('exit', () => {
-        this.active.delete(abort)
+        permits.delete(abort)
         finish({ ok: false, error: 'unavailable' })
       })
       signal?.addEventListener('abort', abort, { once: true })
@@ -103,6 +113,6 @@ export class StorageService {
 
   close(): void {
     this.closed = true
-    for (const abort of this.active) abort()
+    for (const abort of [...this.active, ...this.background]) abort()
   }
 }

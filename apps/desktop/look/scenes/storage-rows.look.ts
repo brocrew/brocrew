@@ -3,7 +3,7 @@ import { storageWindow } from '../fixtures/storage-window'
 import { STORAGE_PART_IDS, type StoragePartId } from '../../src/shared/storage'
 
 const GiB = 1024 ** 3
-const sizes: Record<StoragePartId, number> = {
+const sizes: Record<Exclude<StoragePartId, 'tool-caches'>, number> = {
   workspace: 12,
   'provider-conversations': 2,
   plugins: 2,
@@ -18,14 +18,15 @@ const sizes: Record<StoragePartId, number> = {
 
 scene('storage-rows', async (stage) => {
   for (const withOthers of [true, false]) {
-    const parts = STORAGE_PART_IDS.filter((id) => withOthers || id !== 'other-workspaces').map(
-      (id) => ({
-        id,
-        bytes: Math.round(sizes[id] * GiB),
-        partial: id === 'workspace' || id === 'other-app-data',
-        ...(id === 'workspace' ? { error: 'limit' as const } : {}),
-      }),
-    )
+    const parts = STORAGE_PART_IDS.filter(
+      (id): id is keyof typeof sizes =>
+        id !== 'tool-caches' && (withOthers || id !== 'other-workspaces'),
+    ).map((id) => ({
+      id,
+      bytes: Math.round(sizes[id] * GiB),
+      partial: id === 'workspace' || id === 'other-app-data',
+      ...(id === 'workspace' ? { error: 'limit' as const } : {}),
+    }))
     const mounted = await storageWindow(stage, {
       totalBytes: parts.reduce((sum, part) => sum + part.bytes, 0),
       freeBytes: 8 * GiB,

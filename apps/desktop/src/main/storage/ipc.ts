@@ -12,7 +12,7 @@ import {
 } from '../../shared/storage'
 import { failedOverview } from './overview'
 import { storageReason } from './failure'
-import type { StorageService, StorageRequest } from './service'
+import { isToolCachesRead, type StorageService, type StorageRequest } from './service'
 import { installSessionRelease } from '../window-navigation'
 
 export interface StorageActions {
@@ -71,6 +71,8 @@ export function registerStorageIpc(
   })
   const invalid = (): StorageAction => ({ ok: false, error: 'invalid-location' })
   const read = async (event: IpcMainInvokeEvent, request: StorageRequest) => {
+    // The tool caches card reads beside the folder panel; neither cancels the other.
+    const lane = isToolCachesRead(request) ? 'tool-caches' : request.kind
     if (closed || !actions.isAppWindow(event))
       return { ok: false as const, error: 'unavailable' as const }
     const sender = event.sender
@@ -94,16 +96,25 @@ export function registerStorageIpc(
       })
     }
     const requests = running.get(sender) ?? new Map<string, AbortController>()
-    requests.get(request.kind)?.abort()
+    requests.get(lane)?.abort()
     const controller = new AbortController()
-    requests.set(request.kind, controller)
+    requests.set(lane, controller)
     running.set(sender, requests)
     try {
       return await service.run(request, controller.signal)
     } finally {
-      if (requests.get(request.kind) === controller) requests.delete(request.kind)
+      if (requests.get(lane) === controller) requests.delete(lane)
       if (requests.size === 0) running.delete(sender)
     }
+  }
+  // A page that comes back while its tool caches are still being read joins that read.
+  const toolCacheReads = new Map<WebContents, ReturnType<typeof read>>()
+  const readToolCaches = (event: IpcMainInvokeEvent, request: StorageRequest) => {
+    const joined = toolCacheReads.get(event.sender)
+    if (joined) return joined
+    const reading = read(event, request).finally(() => toolCacheReads.delete(event.sender))
+    toolCacheReads.set(event.sender, reading)
+    return reading
   }
   ipc.handle(STORAGE_CHANNELS.freeSpace, (event) =>
     closed || !actions.isAppWindow(event) ? null : service.freeSpace(),
@@ -126,7 +137,8 @@ export function registerStorageIpc(
         error: 'invalid-location',
       }
       if (!safe) return fallback
-      const result = await read(event, { kind: 'children', location })
+      const request: StorageRequest = { kind: 'children', location }
+      const result = await (isToolCachesRead(request) ? readToolCaches : read)(event, request)
       return result.ok ? (result.value as StorageDirectory) : { ...fallback, error: result.error }
     },
   )

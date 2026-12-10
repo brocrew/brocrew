@@ -23,12 +23,14 @@ export function failedOverview(error: StorageError): StorageOverview {
     totalBytes: 0,
     freeBytes: null,
     measuredAt: Date.now(),
-    parts: STORAGE_PART_IDS.filter((id) => id !== 'other-workspaces').map((id) => ({
-      id,
-      bytes: null,
-      partial: true,
-      error,
-    })),
+    parts: STORAGE_PART_IDS.filter((id) => id !== 'other-workspaces' && id !== 'tool-caches').map(
+      (id) => ({
+        id,
+        bytes: null,
+        partial: true,
+        error,
+      }),
+    ),
     partial: true,
     error,
   }

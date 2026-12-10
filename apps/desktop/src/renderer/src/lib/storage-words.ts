@@ -51,6 +51,11 @@ export function storageParts(
       meaning: 'Files kept from your conversations',
       colour: '#98999d',
     },
+    'tool-caches': {
+      name: 'Developer tool caches',
+      meaning: 'Not BroCrew’s files. Not counted above.',
+      colour: '#a08a6a',
+    },
   }
 }
 export function storageSize(bytes: number | null, partial = false): string {
