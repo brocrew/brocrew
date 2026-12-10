@@ -223,6 +223,24 @@ describe('an OpenCode launch', () => {
     expect(await readdir(join(home, 'instructions'))).toEqual([])
   })
 
+  it('declares granted and plugin MCP servers as direct tools that are asked about', async () => {
+    const { acp } = await started({
+      externalMcp: { servers: [{ name: 'docs', url: 'http://127.0.0.1:1/mcp' }] },
+      managedPluginMcp: [
+        { name: 'plugin-notes', url: 'http://127.0.0.1:2/mcp', capability: 'a'.repeat(64) },
+      ],
+    })
+    const config = configOf(acp)
+    expect(config.mcp.servers['docs']).toMatchObject({ codemode: false })
+    expect(config.mcp.servers['plugin-notes']).toMatchObject({
+      codemode: false,
+      headers: { Authorization: `Bearer ${'a'.repeat(64)}` },
+    })
+    expect(config.permissions.map((rule) => rule.action)).toEqual(
+      expect.arrayContaining(['docs_*', 'plugin-notes_*']),
+    )
+  })
+
   it('refuses a key the endpoint refuses, before any program starts', async () => {
     const acp = new ScriptedAcp()
     await expect(runtimeOver(acp, 'wrong').start(options())).rejects.toThrow('The key was refused.')
