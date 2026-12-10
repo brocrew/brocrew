@@ -20,6 +20,12 @@ export const serverProgramFrom = (bytes: Uint8Array): ServerProgram => ({
   version: programVersion(bytes),
 })
 
+/** One word of a line the person pastes on this computer. Windows' cmd.exe knows no single quotes. */
+function pasteQuoted(text: string): string {
+  const quoted = shellQuoted(text)
+  return process.platform === 'win32' && quoted !== text ? `"${text}"` : quoted
+}
+
 /** Which server, which connection of ours it is for, and which provider is asking about it. */
 interface ServerTarget {
   readonly host: string
@@ -63,13 +69,13 @@ export async function checkServer(
     // command goes over ssh, with a terminal for sudo to ask its question.
     return (answer.state === 'not-signed-in' || answer.state === 'needs-admin') &&
       answer.command !== undefined
-      ? { ...answer, command: `ssh -t ${shellQuoted(host)} ${shellQuoted(answer.command)}` }
+      ? { ...answer, command: `ssh -t ${pasteQuoted(host)} ${pasteQuoted(answer.command)}` }
       : answer
   } catch (error) {
     if (options.signal?.aborted) throw error
     const reason = (error as Error).message
     return error instanceof SshFailed
-      ? { state: 'cannot-connect', reason, command: `ssh ${shellQuoted(host)}`, linkFailed: true }
+      ? { state: 'cannot-connect', reason, command: `ssh ${pasteQuoted(host)}`, linkFailed: true }
       : { state: 'cannot-connect', reason }
   }
 }

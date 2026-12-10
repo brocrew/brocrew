@@ -252,6 +252,27 @@ describe.skipIf(process.platform === 'win32')(
       expect(pasted.stdout).toBe("build$team|it's /far")
     })
 
+    it('quotes the line for Windows with double quotes, which cmd.exe and PowerShell both take', async () => {
+      say('linger', 'yes')
+      const command = "sudo loginctl enable-linger fern && printf '%s' ok | sudo tee /etc/x"
+      say(
+        'readiness',
+        JSON.stringify({
+          state: 'needs-admin',
+          reason: 'The server needs one admin command.',
+          command,
+        }),
+      )
+      const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+      Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+      try {
+        const answer = await checkServer(TARGET, program, options())
+        expect(answer.command).toBe(`ssh -t build-box "${command}"`)
+      } finally {
+        Object.defineProperty(process, 'platform', platform)
+      }
+    })
+
     it("gives ssh's own error and the command to try when the server cannot be reached", async () => {
       expect(await checkServer({ ...TARGET, host: 'unreachable' }, program, options())).toEqual({
         state: 'cannot-connect',
