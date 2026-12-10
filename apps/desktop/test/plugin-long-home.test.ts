@@ -112,8 +112,9 @@ it.runIf(process.platform === 'darwin')(
         generation: randomUUID(),
         build: 'fictional',
       })
+      const exited = once(child, 'exit')
       expect(await lease.close()).toBe(true)
-      await once(child, 'exit')
+      await exited
     } finally {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
       await rm(dirname(pluginSocketPath(root, 'supervisor', 'owner.sock')), {
