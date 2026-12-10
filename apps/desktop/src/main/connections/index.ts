@@ -59,7 +59,7 @@ export {
   claudeAuth,
   claudeHomeStrategy,
   claudeStartAtEachLaunch,
-  prepareClaudeLaunch,
+  claudeConnectionLaunch,
   type ClaudeAuthSeams,
   type ClaudeConnectionSeams,
   type ClaudeHomeSeams,
@@ -69,7 +69,7 @@ export { claudeConnectionInputs, type ClaudeConnectionDesktopSeams } from './cla
 export {
   codexAuth,
   codexHomeStrategy,
-  prepareCodexLaunch,
+  codexConnectionLaunch,
   type CodexAuthSeams,
   type CodexConnectionSeams,
   type CodexHomeSeams,
@@ -79,7 +79,7 @@ export {
   opencodeAuth,
   opencodeConnectionInputs,
   opencodeHomeStrategy,
-  prepareOpencodeLaunch,
+  opencodeConnectionLaunch,
 } from './opencode/by-connection'
 export { keyPolicies, kindIdOf, loginReaders } from './kinds'
 export type { ConnectionKeys } from './keys'

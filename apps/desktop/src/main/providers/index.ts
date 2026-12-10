@@ -26,18 +26,18 @@ import {
   codexConnectionInputs,
   codexHomeStrategy,
   codexSignInAsRead,
-  prepareCodexLaunch,
+  codexConnectionLaunch,
   opencodeAuth,
   opencodeConnectionInputs,
   opencodeHomeStrategy,
-  prepareOpencodeLaunch,
+  opencodeConnectionLaunch,
   type CodexAuthSeams,
   type CodexConnectionDesktopSeams,
   type CodexConnectionSeams,
   type CodexHomeSeams,
   claudeHomeStrategy,
   loginReaders,
-  prepareClaudeLaunch,
+  claudeConnectionLaunch,
   reachedByTheProgramLogin,
   runsOnAKeyOver,
   ownStandingOf,
@@ -265,7 +265,7 @@ export function doorOverModules(
       const { home, loginRenewed } = await preparedOnARenewedLogin(
         renewal,
         async () => {
-          const prepared = await one.prepareLaunch(profileId, connection)
+          const prepared = await one.prepareLaunch(profileId, connection, at)
           runtime = prepared.runtime
           return prepared.home
         },
@@ -354,8 +354,7 @@ export function bindClaudeModule(
   return {
     module: { ...provider, authPolicy: providerAuthPolicies.claude } satisfies ProviderModule,
     access: {
-      prepareLaunch: (profileId, connection) =>
-        prepareClaudeLaunch(paths, folder, connections, provider.runtimeFor, profileId, connection),
+      prepareLaunch: claudeConnectionLaunch(paths, folder, connections, provider.runtimeFor),
       home: claudeHomeStrategy(folder, seams.home),
       auth: claudeAuth(paths, seams.auth),
     } satisfies ProviderAccess,
@@ -385,8 +384,7 @@ export function bindCodexModule(
   return {
     module: { ...provider, authPolicy: providerAuthPolicies.codex } satisfies ProviderModule,
     access: {
-      prepareLaunch: (profileId, connection) =>
-        prepareCodexLaunch(paths, folder, connections, provider.runtimeFor, profileId, connection),
+      prepareLaunch: codexConnectionLaunch(paths, folder, connections, provider.runtimeFor),
       home: codexHomeStrategy(paths, folder, seams.home),
       auth: codexAuth(paths, seams.auth),
     } satisfies ProviderAccess,
@@ -400,14 +398,7 @@ export function bindOpencodeModule(paths: ProviderHomePaths, seams: OpencodeModu
   return {
     module: { ...provider, authPolicy: providerAuthPolicies.opencode } satisfies ProviderModule,
     access: {
-      prepareLaunch: (profileId, connection) =>
-        prepareOpencodeLaunch(
-          folder,
-          seams.connection,
-          provider.runtimeFor,
-          profileId,
-          connection,
-        ),
+      prepareLaunch: opencodeConnectionLaunch(paths, folder, seams.connection, provider.runtimeFor),
       home: opencodeHomeStrategy(folder),
       auth: opencodeAuth(paths),
     } satisfies ProviderAccess,

@@ -10,7 +10,6 @@ import {
   type ClaudeLaunch,
 } from '@brobot2/runtime/claude'
 import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/provider-module'
-import type { ProviderConnection } from '@brobot2/shared'
 import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
 import { claudeApiKey, NOT_A_SIGN_IN } from './api-key'
 import {
@@ -25,6 +24,7 @@ import {
   type ClaudeSignInSeams,
 } from './subscription'
 import type { HomeAuthOperations, ProviderHomeStrategy } from '../access'
+import { connectionLaunch } from '../prepare'
 
 type KeyReader = (connectionId?: string) => string | null | Promise<string | null>
 type PrepareFolder = (profileId: string) => Promise<string>
@@ -129,49 +129,33 @@ export interface ClaudeConnectionSeams {
   readonly auth: ClaudeAuthSeams
 }
 
-/** One launch on one connection: its start value, then its folder, then the provider's runtime. */
-export async function prepareClaudeLaunch(
+/** The existing Claude kinds and health check, bound to the common launch path. */
+export function claudeConnectionLaunch(
   paths: ProviderHomePaths,
   prepareFolder: PrepareFolder,
   seams: ClaudeConnectionSeams,
   runtimeFor: (prepared: PreparedConnection<ClaudeLaunch>) => AgentRuntime,
-  profileId: string,
-  connection: ProviderConnection,
-): Promise<{ readonly home: string; readonly runtime: AgentRuntime }> {
+) {
   const readKey = seams.runtime.key ?? seams.home.key
-  const keyed = connection.authMethod === 'api-key'
-  const itsKey = (): string | null | Promise<string | null> => readKey?.(connection.id) ?? null
   const kindSeams = {
     programFound: seams.home.programFound,
     login: seams.home.login,
     renewLogin: seams.auth.renewLogin,
   }
-  const kind = keyed ? claudeApiKey(kindSeams) : claudeSubscription(kindSeams)
-  const start = await kind.prepare({
-    record: connection,
-    // Named only when a kind asks: a refused key reads and creates nothing else.
-    get folder() {
-      return paths.homeOf(profileId)
+  return connectionLaunch({
+    homeOf: (profileId) => paths.homeOf(profileId),
+    folder: prepareFolder,
+    secret: (id) => readKey?.(id) ?? null,
+    kinds: [claudeApiKey(kindSeams), claudeSubscription(kindSeams)],
+    async afterPrepare(start) {
+      const health = await (seams.home.health ??
+        (() =>
+          claudeHealth(start.apiKeyProvider, claudeCommandFor(seams.home), start.launchTokenProvider)))()
+      if (!health.ok) {
+        throw new AuthUnavailableError('claude', health.reason ?? 'Claude machine login unavailable')
+      }
+      return { ...start, whyNoLogin: whyNoLoginFor(seams.runtime) }
     },
-    secret: keyed ? itsKey : () => null,
+    runtimeFor,
   })
-  const folder = await prepareClaudeHome(prepareFolder, profileId, {
-    ...seams.home,
-    key: start.apiKeyProvider,
-    health:
-      seams.home.health ??
-      (() =>
-        claudeHealth(
-          start.apiKeyProvider,
-          claudeCommandFor(seams.home),
-          start.launchTokenProvider,
-        )),
-  })
-  const runtime = runtimeFor({
-    connectionId: connection.id,
-    revision: 0,
-    folder,
-    start: { ...start, whyNoLogin: whyNoLoginFor(seams.runtime) },
-  })
-  return { home: folder, runtime }
 }
