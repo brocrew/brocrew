@@ -1,6 +1,6 @@
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
-import type { RefusalTold } from '../../../shared/refusals'
+import { refusalForAPerson, type RefusalTold } from '../../../shared/refusals'
 
 import type {
   OutgoingGive,
@@ -253,7 +253,7 @@ export const BODY_WAS_CUT = 'Cut at the size limit.'
  */
 function wholeReceipt(summary: string, told: RefusalTold | undefined): string {
   const lead = told === undefined ? null : /^refused \([^)]*\): /.exec(summary)
-  return told === undefined || lead === null ? summary : `${lead[0]}${told.text}`
+  return refusalForAPerson(told === undefined || lead === null ? summary : `${lead[0]}${told.text}`)
 }
 
 /**

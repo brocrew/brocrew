@@ -69,8 +69,8 @@ function refusalInWords(answer: AgentToolAnswer): AgentToolAnswer {
     : []
   const permanent = data?.['permanence'] === 'permanent'
   const clause = permanent
-    ? `${PERMANENCE_SAID.permanent[0]!.toUpperCase()}${PERMANENCE_SAID.permanent.slice(1)}.${data?.['rail'] === 'malformed-request' ? ' Fix it and call again.' : ''}`
-    : `This refusal holds ${PERMANENCE_SAID['while-this-holds']}.`
+    ? `${PERMANENCE_SAID.permanent}${data?.['rail'] === 'malformed-request' ? ' Fix it and call again.' : ''}`
+    : PERMANENCE_SAID['while-this-holds']
   return { ...answer, text: [answer.text, ...lines, clause].join(' ') }
 }
 

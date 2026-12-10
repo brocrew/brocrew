@@ -1083,9 +1083,8 @@ describe('425 · a refusal carries its remedy', () => {
       // ⛔ **The facts the PO was left with are all still there** — the remedy is beside them.
       expect(said).toContain('reply_to_parent')
       expect(said).toContain('summary-too-long')
-      // ⚑ **627 · looked up, not spelled** — see `PERMANENCE_SAID`'s own note (`HO-096` §2.4).
-      expect(said).toContain(PERMANENCE_SAID['while-this-holds'])
-      expect(said).toContain('retrying may work')
+      expect(said).not.toContain(PERMANENCE_SAID['while-this-holds'])
+      expect(said).not.toContain('retrying may work')
     })
 
     it('⚑ the same call with nothing held is admitted, writes no row, and carries no remedy', async () => {
@@ -1160,18 +1159,13 @@ describe('425 · a refusal carries its remedy', () => {
         theNoticeFor(rowSaying(null)).text,
         theNoticeFor(rowSaying('a-word-from-a-later-build')).text,
       ]
-      // ⚑ **Each absent or unreadable variant is the line as it read BEFORE this dispatch**, to the
-      // character.
-      // ⚑ **627 · composed from the vocabulary, so *the line as it read before* stays true of the
-      // line this build draws** (`HO-096` §2.4). ⛔ A literal here would have pinned a clause this
-      // dispatch replaced, and the three variants it compares are about a REMEDY, not a permanence.
-      const before = `refused: message_agent · a-rail · ${PERMANENCE_SAID['while-this-holds']} · retrying may work`
+      const before = 'refused: message_agent · a-rail'
       expect(drawn).toEqual([before, before, before])
       for (const line of drawn) expect(line).not.toContain('undefined')
       expect(drawn[2]).not.toContain('a-word-from-a-later-build')
       // 🔴 **The present one beside them**, over the same reader — without it this measures a reader
       // that draws nothing for everything (`an-unenumerated-state-counts-as-success`).
-      const present = theNoticeFor(rowSaying('make-the-same-call-when-this-settles')).text
+      const present = theNoticeFor(rowSaying('shorten-the-summary-and-attach-the-long-form')).text
       expect(present.startsWith(before)).toBe(true)
       expect(present.length).toBeGreaterThan(before.length)
       expect(isRefusalRemedy('a-word-from-a-later-build')).toBe(false)
@@ -1190,11 +1184,7 @@ describe('425 · a refusal carries its remedy', () => {
       }
     })
 
-    it('⛔ the permanence is still printed when this build does not know it, and the remedy is not', () => {
-      // 🔴 **The difference between the two guards, asserted rather than argued.** ⚠️ A permanence is
-      // a fact about the refusal and every row has one, so an unknown word is printed AS ITSELF.
-      // ⛔ A remedy is a PROMISE about an act, and a build that does not know the word cannot say the
-      // act still exists.
+    it('⛔ unknown classification and remedy words stay out of the notice', () => {
       const strange = theNoticeFor({
         type: 'tool_refused',
         tool: 'message_agent',
@@ -1203,10 +1193,8 @@ describe('425 · a refusal carries its remedy', () => {
         retryable: true,
         remedy: 'another-word-from-a-later-build' as never,
       }).text
-      expect(strange).toContain('a-word-from-a-later-build')
+      expect(strange).not.toContain('a-word-from-a-later-build')
       expect(strange).not.toContain('another-word-from-a-later-build')
-      // ⚑ **And every known permanence still renders**, so the line above is a difference and not a
-      // reader that has stopped working.
       for (const permanence of RAIL_PERMANENCES) {
         expect(
           theNoticeFor({
@@ -1256,7 +1244,7 @@ describe('425 · a refusal carries its remedy', () => {
           rail,
         ).toBe(false)
         const drawn = theNoticeFor(row(rail)).text
-        expect(drawn, rail).toContain(`refused: ${tool} · ${rail} · `)
+        expect(drawn, rail).toContain(`refused: ${tool} · ${rail}`)
         expect(drawn, rail).toBe(theNoticeFor(row('a-rail')).text.replace('a-rail', rail))
       }
     })

@@ -229,7 +229,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
     return { text, json, current: out, row: older, kept: out.row }
   }
 
-  it('🔴 a refusal the host kept whole is quoted whole on its notice, and not called a part', async () => {
+  it('🔴 a kept refusal matches its receipt and hides classification in the person’s quote', async () => {
     const {
       current: { text, json },
       kept,
@@ -255,7 +255,9 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
       expect(notice.told).toBe(whole)
       expect(notice.told).toContain(ANSWER_ACT)
       expect(notice.toldInPart).toBeUndefined()
-      expect(toldClause(notice.told, notice.toldInPart === true)).toBe(` · it was told: “${whole}”`)
+      expect(toldClause(notice.told, notice.toldInPart === true)).toBe(
+        ` · it was told: “${whole.replace(' This exact call can never succeed.', '')}”`,
+      )
     }
   })
 
@@ -357,9 +359,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
     expect(notice.toldInPart).toBe(true)
     expect(text.slice('refused (no-question-by-that-name): '.length).startsWith(told)).toBe(true)
     // ⛔ …and the app's own sentence is untouched: `text` is not where the quotation goes.
-    expect(notice.text).toBe(
-      'refused: answer_question · no-question-by-that-name · this exact call can never succeed · retrying will not help',
-    )
+    expect(notice.text).toBe('refused: answer_question · no-question-by-that-name')
     expect(notice.text).not.toContain(ANSWER_ACT)
   })
 

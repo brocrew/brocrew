@@ -284,9 +284,7 @@ describe('§3 · a refusal keeps its place, and its legibility', () => {
     expect(at(notice)).toBeGreaterThan(at(runs[0]!))
     expect(at(notice)).toBeLessThan(at(runs[1]!))
     // ⚑ Every clause the fold composes is on screen — including the one `EXT-013`'s example omits.
-    expect(notice.textContent).toContain(
-      'refused: ask_question · malformed-request · this exact call can never succeed · retrying will not help',
-    )
+    expect(notice.textContent).toContain('refused: ask_question · malformed-request')
   })
 
   it('and it is readable where it sits — the one row a person must not have to open anything for', async () => {

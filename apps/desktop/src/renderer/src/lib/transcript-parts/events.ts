@@ -8,7 +8,6 @@ import {
   isMcpServerRequestEnding,
   mcpServerRequestedSentence,
 } from '../../../../shared/mcp-server-requests'
-import { permanenceSaid } from '../../../../shared/refusals'
 import { messageReceipt, rejectMessageReceipt } from '../message-receipts'
 import { isUndeliveredReason, lostReplySentence } from '../lost-reply'
 import { instructionAskedSentence } from '../instruction-asked'
@@ -579,16 +578,10 @@ export function foldEvent(
     case 'request_escalated':
       return
 
-    // Draw the app's refusal as a warning with its recorded remedy and permanence.
+    // Keep the reason and concrete fix; classification belongs to the agent's answer.
     // Wait for the matching call receipt to quote what the agent was told; never guess a join.
     case 'tool_refused':
-      notice(
-        state,
-        'warn',
-        `refused: ${event.tool} · ${event.rail} · ${permanenceSaid(event.permanence)} · ${
-          event.retryable ? 'retrying may work' : 'retrying will not help'
-        }${remedyClause(event.remedy)}`,
-      )
+      notice(state, 'warn', `refused: ${event.tool} · ${event.rail}${remedyClause(event.remedy)}`)
       awaitItsReceipt(state, event.tool, event.rail, event.told ?? null)
       return
 

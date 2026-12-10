@@ -369,7 +369,7 @@ describe('§3 · 463 F6 · the vocabulary a night actually needs', () => {
     )
   })
 
-  it('⛔ every refusal reason and every permanence reaches the card in its own vocabulary’s words', () => {
+  it('⛔ refusal reasons reach the card without a permanence tally', () => {
     conversation('sess_r')
     for (const [index, because] of CHANNEL_REFUSALS.entries()) {
       at('sess_r', INSIDE + index, {
@@ -399,7 +399,7 @@ describe('§3 · 463 F6 · the vocabulary a night actually needs', () => {
     }
     const refused = lines.find((one) => one.kind === 'tool-refused')
     for (const permanence of RAIL_PERMANENCES) {
-      expect(refused?.text).toContain(PERMANENCE_SAID[permanence])
+      expect(refused?.text).not.toContain(PERMANENCE_SAID[permanence])
       expect(refused?.text).not.toContain(permanence)
     }
   })
@@ -428,10 +428,6 @@ describe('§4 · the fold says nothing it did not derive', () => {
   })
 
   it('⛔ no sentence of another module’s vocabulary is re-spelled here', () => {
-    // ⚠️ **`405` §2's rule, as a census.** Two closed vocabularies reach a person through this
-    // fold since D-016 took the proposal shapes and endings out — permanences and request reasons
-    // — and each of them is looked up. A literal copy would be free to drift from the table a
-    // person reads on the card beside it.
     for (const said of [
       ...Object.values(PERMANENCE_SAID),
       ...Object.values(CHANNEL_REFUSAL_SENTENCES),
@@ -440,7 +436,7 @@ describe('§4 · the fold says nothing it did not derive', () => {
     }
     // ⚑ **The positive control**, so this is not a test that passes on a file that imports none
     // of them: each table is named in the code that is left after the comments are stripped.
-    for (const table of ['PERMANENCE_SAID', 'CHANNEL_REFUSAL_SENTENCES']) {
+    for (const table of ['CHANNEL_REFUSAL_SENTENCES']) {
       expect(code).toContain(table)
     }
   })

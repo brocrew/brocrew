@@ -978,9 +978,8 @@ describe('405 · a refusal you can see', () => {
       const said = theNoticeFor(theRefusalIn(pm)).text
       expect(said).toContain('give_work')
       expect(said).toContain('folder-unusable')
-      // ⛔ **Both halves of what the model was told about coming back.**
-      expect(said).toContain('until somebody changes it')
-      expect(said).toContain('retrying will not help')
+      expect(said).not.toContain('until somebody changes it')
+      expect(said).not.toContain('retrying will not help')
 
       // ⚑ **The paired positive for the SURFACE**: the two rows an admitted call leaves draw a tool
       // row and no notice, which is `402` F2's *"a tool call that worked"* — correct, once there is
@@ -1009,25 +1008,18 @@ describe('405 · a refusal you can see', () => {
       // ⚑ **The control that makes it a measurement**: the SAME item at `info` disappears from the
       // reading view, so this is a fact about the level and not about notices in general.
       expect(isVisibleIn({ ...item, level: 'info' })).toBe(false)
-      // ⚑ **The clause is a rendering of the ROW and not a constant**, which is what the pair below
-      // measures. ⚠️ **The real refusal changed sides at `424`** — `no-such-agent` is `permanent`
-      // now — so the row this test drives says *will not help*, and the control says the other
-      // thing about the same renderer.
-      expect(item.text).toContain('retrying will not help')
-      expect(item.text).toContain('this exact call can never succeed')
       const transient = theNoticeFor({
         ...theRefusalIn(pm),
         permanence: 'while-this-holds',
         retryable: true,
       })
-      expect(transient.text).toContain('retrying may work')
-      // ⚑ **627 · looked up, not spelled** (`HO-096` §2.4). ⛔ This read `'while this holds'`, which
-      // was the enum member with its hyphens taken out — and `627` replaced that clause because a
-      // person had to decode it. ⚠️ Aimed at the table, the assertion moves with the words.
-      expect(transient.text).toContain(PERMANENCE_SAID['while-this-holds'])
+      expect(transient.text).toBe(item.text)
+      expect(item.text).not.toContain('retrying')
+      for (const sentence of Object.values(PERMANENCE_SAID))
+        expect(item.text).not.toContain(sentence)
     })
 
-    it('⚑ every permanence renders as a clause, walked from the vocabulary', () => {
+    it('⚑ classification metadata does not change the person’s notice', () => {
       const said = RAIL_PERMANENCES.map(
         (permanence) =>
           theNoticeFor({
@@ -1038,15 +1030,11 @@ describe('405 · a refusal you can see', () => {
             retryable: false,
           }).text,
       )
-      // ⛔ **Three distinct clauses, and none of them the bare word.** A lookup that fell through
-      // would print the vocabulary at a person, which is the failure this exists to stop.
-      expect(new Set(said).size).toBe(RAIL_PERMANENCES.length)
+      expect(new Set(said).size).toBe(1)
       for (const [at, permanence] of RAIL_PERMANENCES.entries()) {
         expect(said[at], permanence).not.toContain(permanence)
         expect(said[at]).toContain('a-rail')
       }
-      // ⚠️ **A word this build does not know is printed AS ITSELF**, never as `undefined` — a ledger
-      // is replayed by a build that is not the one that wrote it.
       const later = theNoticeFor({
         type: 'tool_refused',
         tool: 'give_work',
@@ -1054,7 +1042,7 @@ describe('405 · a refusal you can see', () => {
         permanence: 'a-word-from-a-later-build' as never,
         retryable: false,
       })
-      expect(later.text).toContain('a-word-from-a-later-build')
+      expect(later.text).not.toContain('a-word-from-a-later-build')
       expect(isRailPermanence('a-word-from-a-later-build')).toBe(false)
     })
   })

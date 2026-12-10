@@ -117,18 +117,12 @@ export function noFileHoldsThoseWords(scope: string): string {
 /** Said only after `malformed-request`, whose act is always to correct the same call. */
 export const FIX_IT_AND_CALL_AGAIN = 'Fix it and call again.'
 
-const THIS_REFUSAL_HOLDS = 'This refusal holds'
-
-/**
- * Built from `PERMANENCE_SAID`, so a model and a person reading the transcript see the same words.
- * It says neither who must act nor that the same call will pass; the rail's reason names the act.
- */
+/** Malformed requests keep their concrete correction step after the classification. */
 export function permanenceInWords(rail: string, permanence: RailPermanence): string {
-  if (permanence === 'permanent') {
-    const never = `${capitalised(PERMANENCE_SAID.permanent)}.`
-    return rail === 'malformed-request' ? `${never} ${FIX_IT_AND_CALL_AGAIN}` : never
-  }
-  return `${THIS_REFUSAL_HOLDS} ${PERMANENCE_SAID[permanence]}.`
+  const sentence = PERMANENCE_SAID[permanence]
+  return permanence === 'permanent' && rail === 'malformed-request'
+    ? `${sentence} ${FIX_IT_AND_CALL_AGAIN}`
+    : sentence
 }
 
 // A refusal's detail.

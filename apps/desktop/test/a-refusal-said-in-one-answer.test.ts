@@ -40,7 +40,7 @@ import {
   RESOURCE_RAILS,
 } from '../src/main/resources/resources'
 import { clockTimeFrom } from '../src/shared/clock'
-import { MAX_REFUSAL_TOLD, PERMANENCE_SAID } from '../src/shared/refusals'
+import { MAX_REFUSAL_TOLD } from '../src/shared/refusals'
 
 /**
  * A refusal's permanence and actionable detail reach the model in its one text answer, while
@@ -80,9 +80,9 @@ function added(before: AgentToolAnswer): string {
   return after.text.slice(before.text.length)
 }
 
-const NEVER = `${PERMANENCE_SAID.permanent.charAt(0).toUpperCase()}${PERMANENCE_SAID.permanent.slice(1)}.`
-const UNTIL = `This refusal holds ${PERMANENCE_SAID['until-a-person-changes-it']}.`
-const WHILE = `This refusal holds ${PERMANENCE_SAID['while-this-holds']}.`
+const NEVER = 'This exact call can never succeed.'
+const UNTIL = 'This refusal holds until somebody changes it.'
+const WHILE = 'This refusal holds only while the reason lasts.'
 
 describe('the answer stays the answer it was', () => {
   it('keeps the prefix and the reason byte for byte, and hands back the same structured object', () => {

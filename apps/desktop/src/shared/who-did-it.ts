@@ -249,7 +249,7 @@ export function actedByFrom(stored: unknown): ActedBy {
 
 /**
  * ⚑ **A word off a replayed ledger, said as itself when this build has no sentence for it** —
- * `permanenceSaid`'s shape, and the one place a digest must not print `undefined`.
+ * A digest must not print `undefined`.
  */
 export function whoDidItSays(said: string): string {
   return isWhoDidIt(said) ? WHO_DID_IT_SAYS[said] : said

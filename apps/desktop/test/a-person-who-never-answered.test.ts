@@ -489,7 +489,7 @@ describe('465 · a person who never answered', () => {
         'is stalled until somebody drives it.',
       'tool-refused':
         '1 tool call was refused — the most recent was give_work, by the rail ' +
-        'spawning-disabled. How long each is expected to hold: 1 · until somebody changes it.',
+        'spawning-disabled.',
       'turn-ended': '1 turn ended — 1 completed.',
       'question-about-work':
         '1 question says which piece of work it is about — the most recent is W1.7.',

@@ -775,14 +775,7 @@ describe("463 · a night's backlog, rehearsed", () => {
         register: 'observed',
         kind: 'tool-refused',
         count: 3,
-        // ⚑ **627 · the three clauses are LOOKED UP** (`HO-096` §2.4). ⛔ Spelled out, this line
-        // pinned a clause `627` replaced because a person had to decode it — and it is the surface
-        // that draws the word with NO rail beside it, which is what ruled out the shorter wordings.
-        text:
-          '3 tool calls were refused — the most recent was reply_to_parent, by the rail summary-too-long. ' +
-          `How long each is expected to hold: 1 · ${PERMANENCE_SAID.permanent}; ` +
-          `1 · ${PERMANENCE_SAID['until-a-person-changes-it']}; ` +
-          `1 · ${PERMANENCE_SAID['while-this-holds']}.`,
+        text: '3 tool calls were refused — the most recent was reply_to_parent, by the rail summary-too-long.',
         saidBy: null,
       },
       {
@@ -915,11 +908,8 @@ describe("463 · a night's backlog, rehearsed", () => {
     for (const permanence of RAIL_PERMANENCES.slice(0, -1)) {
       expect(refusal?.text).not.toContain(REFUSAL_CASE[permanence].rail)
     }
-    // 🔴 **466 · half of 463's missing Operations sentence is now on the line.** Every permanence
-    // in the vocabulary is named, in `PERMANENCE_SAID`'s own words, on the one line that counts
-    // the refusals — and the number of refusals is still the count it always was.
     for (const permanence of RAIL_PERMANENCES) {
-      expect(refusal?.text).toContain(PERMANENCE_SAID[permanence])
+      expect(refusal?.text).not.toContain(PERMANENCE_SAID[permanence])
     }
     // ⚑ The paired positive: the withdrawal now names the work, which it never did.
     expect(digest.lines.find((line) => line.kind === 'work-taken-back')?.text).toContain('W40.20')
@@ -1267,18 +1257,9 @@ describe("463 · a night's backlog, rehearsed", () => {
     expect(readingOrder.slice(0, 2)).toEqual(['digest', 'queue'])
     expect(readingOrder.slice(2).every((one) => one.startsWith('manual-transcript:'))).toBe(true)
     expect(transcripts.get('sess_refusals')?.history.entries).toHaveLength(RAIL_PERMANENCES.length)
-    expect(transcripts.get('sess_refusals')?.html).toContain(
-      // ⚑ **628 · LOOKED UP, for `627`'s reason one clause over** (`HO-096` §2.4). ⛔ This line
-      // survived `627`'s sweep because it names a different rail; `HO-095` §3.4 then moved the
-      // clause it spelled, and a second literal is a second place for the same fact to go stale.
-      `no-such-profile · ${PERMANENCE_SAID.permanent}`,
-    )
-    expect(transcripts.get('sess_refusals')?.html).toContain(
-      'spawning-disabled · until somebody changes it',
-    )
-    expect(transcripts.get('sess_refusals')?.html).toContain(
-      `summary-too-long · ${PERMANENCE_SAID['while-this-holds']}`,
-    )
+    expect(transcripts.get('sess_refusals')?.html).toContain('no-such-profile')
+    expect(transcripts.get('sess_refusals')?.html).toContain('spawning-disabled')
+    expect(transcripts.get('sess_refusals')?.html).toContain('summary-too-long')
     expect(transcripts.get('sess_stall_turn_ended')?.html).toContain('turn failed')
     expect(transcripts.get('sess_stall_turn_interrupted')?.html).toContain('turn interrupted')
     expect(transcripts.get('sess_stall_message_never_sent')?.html).toContain('not sent')

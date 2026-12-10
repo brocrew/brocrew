@@ -3,7 +3,7 @@ import type { NoticeItem } from '../transcript-message-contracts'
 import type { TranscriptState } from '../transcript-state-contracts'
 import type { TranscriptEvent } from '../../../../shared/conversation-events'
 import { A_RENEWED_SIGN_IN_SAYS } from '../../../../shared/a-renewed-sign-in'
-import { isRefusalRemedy } from '../../../../shared/refusals'
+import { isRefusalRemedy, refusalForAPerson } from '../../../../shared/refusals'
 import type { RefusalRemedy, RefusalTold } from '../../../../shared/refusals'
 import { splitQualified } from '../tool-inventory'
 import { withoutHandles } from '../outgoing-card'
@@ -24,10 +24,8 @@ export const TOOK_THE_PLACE_OF_ONE =
  * Third person on purpose: the reader is a person, not the agent; the model's own sentence stays in
  * main.
  */
-const REMEDY_SAID: Readonly<Record<RefusalRemedy, string>> = {
+const REMEDY_SAID: Readonly<Partial<Record<RefusalRemedy, string>>> = {
   'change-what-you-sent-and-call-again': 'it can change what it sent and call again',
-  // Says what to do, not that it will work: the row's `retrying may work` covers that.
-  'make-the-same-call-when-this-settles': 'it can retry once that settles',
   'shorten-the-summary-and-attach-the-long-form':
     'it can shorten the summary and give the path to the full version',
   'shorten-the-answer-or-put-the-long-form-in-a-file':
@@ -37,12 +35,9 @@ const REMEDY_SAID: Readonly<Record<RefusalRemedy, string>> = {
   'offer-a-workspace-markdown-file-that-reads': 'it can offer a supported file instead',
 }
 
-/**
- * Unknown or absent draws nothing, unlike permanenceSaid: a remedy promises an act we cannot vouch
- * for.
- */
+/** Unknown or non-actionable remedies add nothing. */
 function remedySaid(remedy: unknown): string | null {
-  return isRefusalRemedy(remedy) ? REMEDY_SAID[remedy] : null
+  return isRefusalRemedy(remedy) ? (REMEDY_SAID[remedy] ?? null) : null
 }
 
 export function remedyClause(remedy: unknown): string {
@@ -206,7 +201,8 @@ export function receiptOf(state: TranscriptState, callId: string): string | null
 
 export function toldClause(told: string | undefined, inPart = false): string {
   if (told === undefined) return ''
-  return inPart ? ` · it was told, in part: “${told}”` : ` · it was told: “${told}”`
+  const words = refusalForAPerson(told)
+  return inPart ? ` · it was told, in part: “${words}”` : ` · it was told: “${words}”`
 }
 
 /**

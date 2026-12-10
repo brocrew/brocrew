@@ -20,16 +20,19 @@ export function isRailPermanence(said: unknown): said is RailPermanence {
   return typeof said === 'string' && (RAIL_PERMANENCES as readonly string[]).includes(said)
 }
 
-/** The clause a person reads for each, in the transcript and in the digest. */
+/** The classification sentences a model receives after the reason and fix. */
 export const PERMANENCE_SAID: Readonly<Record<RailPermanence, string>> = {
-  permanent: 'this exact call can never succeed',
-  'until-a-person-changes-it': 'until somebody changes it',
-  'while-this-holds': 'only while the reason lasts',
+  permanent: 'This exact call can never succeed.',
+  'until-a-person-changes-it': 'This refusal holds until somebody changes it.',
+  'while-this-holds': 'This refusal holds only while the reason lasts.',
 }
 
-/** A word this build does not know is printed as itself. */
-export function permanenceSaid(permanence: string): string {
-  return isRailPermanence(permanence) ? PERMANENCE_SAID[permanence] : permanence
+/** Hide classification in the person's quote; the recorded model answer stays unchanged. */
+export function refusalForAPerson(text: string): string {
+  const original = text
+  for (const sentence of Object.values(PERMANENCE_SAID))
+    text = text.replace(` ${sentence}`, '').replace(sentence, '')
+  return text === original ? text : text.trim()
 }
 
 /**

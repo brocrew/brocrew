@@ -260,29 +260,17 @@ describe('§4 · ⚑ the vocabulary is closed, and the new member declares every
 
 describe('§5 · 🔴 `HO-095` §3.4 — a sentence that was true of the ARGUMENTS and read as the ACT', () => {
   it('⛔ `permanent` scopes itself to the EXACT call, and leaves the remedy to the rail', () => {
-    // 🔴 **The transcript read *"this call can never succeed · retrying will not help"* and seconds
-    // later a call succeeded.** ⚑ **The word that was missing had been in the vocabulary since
-    // `405`** — `RAIL_PERMANENCES`' own entry is *"This EXACT call can never succeed. Change the
-    // call, not the world."* — so the rendered clause was a lossy copy of the definition beside it.
-    expect(PERMANENCE_SAID.permanent).toBe('this exact call can never succeed')
-    // ⛔ **The REMEDY half of the definition stays out**, and that is a measurement rather than a
-    // half-done repair: `466` gave this table a second reader that TALLIES — *"How long each is
-    // expected to hold: 1 · <clause>"* — and a remedy inside a count tells a person to change a
-    // call they are reading a summary of. ⚑ Each rail's own `reason` is where *what to change*
-    // lives, per call.
+    expect(PERMANENCE_SAID.permanent).toBe('This exact call can never succeed.')
     expect(PERMANENCE_SAID.permanent).not.toContain('change the call')
   })
 
   it('⚠️ …and it is the ONLY member this dispatch moved — `627` owns the one beside it', () => {
-    // ⛔ **`HO-096` §2.4 calls *while this holds* internal vocabulary and `627` owns the wording.**
-    // ⚑ A dispatch rewording a neighbour it was not sent for is how two seats produce two
-    // vocabularies — so this pins the boundary rather than the words themselves.
-    // ⚠️ **`627` LANDED between this dispatch's branch and its rebase**, and it moved this very
-    // member: `'while this holds'` was the enum key with its hyphens taken out, which `HO-096`
-    // §2.4 called internal vocabulary. ⛔ **The boundary is what is pinned, not the words** — so
-    // the assertion follows `627`'s value rather than freezing a string that is theirs to move.
-    expect(PERMANENCE_SAID['while-this-holds']).toBe('only while the reason lasts')
-    expect(PERMANENCE_SAID['until-a-person-changes-it']).toBe('until somebody changes it')
+    expect(PERMANENCE_SAID['while-this-holds']).toBe(
+      'This refusal holds only while the reason lasts.',
+    )
+    expect(PERMANENCE_SAID['until-a-person-changes-it']).toBe(
+      'This refusal holds until somebody changes it.',
+    )
     // ⚑ **The control**: the table is exhaustive over the vocabulary, so a member added tomorrow
     // arrives with a clause rather than as `undefined` in a sentence about a refusal.
     expect(Object.keys(PERMANENCE_SAID).sort()).toEqual([...RAIL_PERMANENCES].sort())

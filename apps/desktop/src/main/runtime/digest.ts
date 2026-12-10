@@ -16,7 +16,6 @@ import {
   type ObservedLineKind,
   type NativeFanOut,
 } from '../../shared/digest'
-import { PERMANENCE_SAID, isRailPermanence } from '../../shared/refusals'
 import { nothingRecordsWho, whoDidItSays } from '../../shared/who-did-it'
 import { whereItWent } from '../../shared/questions'
 import { ASKED_TO_STOP } from '../../shared/how-work-stopped'
@@ -124,11 +123,6 @@ interface Tally {
   }
   refusals: number
   replies: number
-  /**
-   * Keyed by the raw word, not RailPermanence: rows are parsed and cast, so an unknown word
-   * is still counted. Map order is first-seen.
-   */
-  readonly permanences: Map<string, number>
   /** request_routed.because for each decision only a person can settle, in first-seen order. */
   readonly because: Map<string, number>
   /**
@@ -215,7 +209,6 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
     turns: { completed: 0, failed: 0, interrupted: 0, unreadable: 0 },
     refusals: 0,
     replies: 0,
-    permanences: new Map(),
     because: new Map(),
     ourCalls: new Map(),
     byMessage: new Map(),
@@ -374,7 +367,6 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         break
       case 'tool_refused':
         tally.refusals += 1
-        countWord(tally.permanences, event.permanence)
         bump(tally, 'tool-refused', row.at, `${event.tool}, by the rail ${event.rail}`)
         break
       case 'turn': {
@@ -476,10 +468,7 @@ function sentence(kind: ObservedLineKind, group: Grouped, tally: Tally): string 
       // A restart stalls the work; it does not recover it.
       return `The app restarted while ${many(tally.restartedIn.size, 'conversation', 'conversations')} still held work nobody had finished; that work is stalled until somebody drives it.`
     case 'tool-refused':
-      return `${many(group.count, 'tool call was', 'tool calls were')} refused — the most recent was ${group.detail ?? 'unnamed'}. How long each is expected to hold: ${eachWord(
-        tally.permanences,
-        (word) => (isRailPermanence(word) ? PERMANENCE_SAID[word] : word),
-      )}.`
+      return `${many(group.count, 'tool call was', 'tool calls were')} refused — the most recent was ${group.detail ?? 'unnamed'}.`
     case 'turn-ended': {
       const parts = [
         turns.completed === 0 ? null : `${String(turns.completed)} completed`,

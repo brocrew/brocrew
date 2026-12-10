@@ -144,7 +144,7 @@ describe('685 §2.1 · the notice quotes what the refused call was told', () => 
           kind: 'notice',
           id: 'n1',
           level: 'warn',
-          text: 'refused: spawn_agent · too-deep · until somebody changes it · retrying will not help',
+          text: 'refused: spawn_agent · too-deep',
           at: 1,
         },
       },
@@ -152,9 +152,7 @@ describe('685 §2.1 · the notice quotes what the refused call was told', () => 
     )
     await nextTick()
     expect(m.all('refusal-told')).toHaveLength(0)
-    expect(words(m.q('what-the-notice-says'))).toBe(
-      'refused: spawn_agent · too-deep · until somebody changes it · retrying will not help',
-    )
+    expect(words(m.q('what-the-notice-says'))).toBe('refused: spawn_agent · too-deep')
   })
 })
 
@@ -333,7 +331,10 @@ describe('a refusal whose whole sentence the host kept is quoted whole on its no
         event.type === 'tool_refused'
           ? ev({
               ...(event as unknown as Record<string, unknown>),
-              told: { text: sentence, dropped: 0 },
+              told: {
+                text: `${sentence} This exact call can never succeed. Fix it and call again.`,
+                dropped: 0,
+              },
             })
           : event,
       ),
@@ -342,6 +343,6 @@ describe('a refusal whose whole sentence the host kept is quoted whole on its no
     const m = mount(ConversationPane, paneProps({ record: r }), REAL)
     await nextTick()
     await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(words(m.q('refusal-told'))).toBe(`· it was told: “${sentence}”`)
+    expect(words(m.q('refusal-told'))).toBe(`· it was told: “${sentence} Fix it and call again.”`)
   })
 })
