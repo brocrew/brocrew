@@ -1,3 +1,4 @@
+import { idleOpencode } from './helpers/idle-opencode'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -271,6 +272,7 @@ function fixture(renewLogin?: () => Promise<'renewed'>) {
       home: { provisionHome: provision },
       auth: { command },
     },
+    opencode: idleOpencode,
   })
   return {
     modules,

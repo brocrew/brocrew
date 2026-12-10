@@ -1,3 +1,4 @@
+import { idleOpencode } from './helpers/idle-opencode'
 import { describe, expect, it, vi } from 'vitest'
 import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import * as registry from '../src/main/providers'
@@ -62,6 +63,7 @@ describe('provider authentication policy facts', () => {
       {
         claude: { runtime: { program: unread }, home: {}, auth: { key: unread } },
         codex: { runtime: { command: unread }, home: {}, auth: { command: unread } },
+        opencode: idleOpencode,
       },
     ).modules
     const definitions = policies()

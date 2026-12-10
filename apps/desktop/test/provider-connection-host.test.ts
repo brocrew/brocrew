@@ -1,4 +1,5 @@
 import { fakeLaunchChoice } from './helpers/fake-launch-choice'
+import { idleOpencode } from './helpers/idle-opencode'
 import { expect, it, vi } from 'vitest'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -553,6 +554,7 @@ for (const gesture of ['save', 'check', 'sibling launch', 'earlier sibling launc
           },
           auth: { command: () => '/fictional/codex', key },
         },
+        opencode: idleOpencode,
       },
     ).access
     const f = fixture(keys, {

@@ -1,3 +1,4 @@
+import { idleOpencode } from './helpers/idle-opencode'
 import { describe, expect, it, vi } from 'vitest'
 import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import { CLAUDE_CONFIG_LAYOUT } from '@brobot2/runtime/claude'
@@ -153,6 +154,7 @@ describe('what sign-in and keys are built from is as it was', () => {
             home: { key: { current: codexKey, change: unread } },
             auth: { command: unread },
           },
+          opencode: idleOpencode,
         },
       ).access
       expect(claudeKey).not.toHaveBeenCalled()

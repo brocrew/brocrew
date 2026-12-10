@@ -1,3 +1,4 @@
+import { idleOpencode } from './helpers/idle-opencode'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -45,6 +46,7 @@ function nativeHomes(useCopyPrimitive = false) {
       },
       auth: { command: () => '/fictional/codex' },
     },
+    opencode: idleOpencode,
   }).access
   return { root, modules, provision, copied, paths }
 }
