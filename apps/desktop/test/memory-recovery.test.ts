@@ -139,6 +139,7 @@ describe('memory intent survives interruption before its single honest observati
       remove({ textBefore: 'x'.repeat(65537) }),
       remove({ textBefore: '\ud800' }),
       remove({ textAfter: 'still here' }),
+      remove({ act: 'restored', textBefore: null, textAfter: text }),
     ])
       expect(api.beginMemoryAmendment(bad, clock++)).toBeNull()
     expect(store.memoryAmendmentsOf('lark')).toEqual([])
@@ -544,7 +545,12 @@ describe('memory intent survives interruption before its single honest observati
   it('refuses invalid observations and bad clocks without settling or fabricating an absence', () => {
     const api = recovery()
     const saved = api.beginMemoryAmendment(remove(), clock++)!
-    for (const bad of [{}, { text: 1 }, { text: hash(text), unreadable: true }])
+    for (const bad of [
+      {},
+      { fingerprint: hash(text) },
+      { text: 1 },
+      { text: hash(text), unreadable: true },
+    ])
       expect(api.settleMemoryAmendment('lark', saved.id, bad as Observation, person)).toBe(false)
     const badClock = storage.createMemoryAmendmentObserver(db, () => NaN)
     expect(badClock.reconcile(agentIdentityRowId('lark'), saved.id, absent, app)).toBe(false)

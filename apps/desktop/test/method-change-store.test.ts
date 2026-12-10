@@ -19,7 +19,12 @@ const image = (bytes: Buffer) => ({
 
 // Local expected contracts keep the tests-only commit typecheckable on the earlier store.
 type Image = ReturnType<typeof image>
-type FileChange = { name: string; before: Image | null; afterBase64: string | null }
+type FileChange = {
+  name: string
+  before: Image | null
+  afterBase64: string | null
+  afterMode?: number | null
+}
 type State = { name: string; base64: string | null; unreadable?: true }
 type Intent = {
   operation: 'delete' | 'undo'
@@ -125,6 +130,9 @@ describe('saved-method recovery intents retain exact bytes and attributable outc
       image(Buffer.alloc(16 * 1024 + 1)),
     ])
       expect(begin(deletion([{ name: 'review.md', before: bad, afterBase64: null }]))).toBeNull()
+    expect(
+      begin(deletion([{ name: 'review.md', before, afterBase64: null, afterMode: 0o600 }])),
+    ).toBeNull()
     expect(begin(deletion([{ name: 'review.md', before, afterBase64: before.base64 }]))).toBeNull()
     expect(
       begin(

@@ -35,7 +35,7 @@ export function validMemoryIntent(said: MemoryAmendmentWrite, at: number): boole
       (said.act === 'restored' &&
         said.textBefore === null &&
         text(said.textAfter) &&
-        typeof said.sourceId === 'string'))
+        said.sourceId !== undefined))
   )
 }
 
@@ -104,14 +104,13 @@ export function createMemoryRecoveryStore(db: AppDatabase, now: () => number = D
       if (row === undefined) return false
       const at = now()
       if (!validTime(at)) return false
-      const outcome: MemoryOutcome =
-        actual.unreadable || actual.text === undefined
-          ? 'partial'
-          : actual.text === row.text_before
-            ? 'unchanged'
-            : actual.text === row.text_after
-              ? 'done'
-              : 'partial'
+      const outcome: MemoryOutcome = actual.unreadable
+        ? 'partial'
+        : actual.text === row.text_before
+          ? 'unchanged'
+          : actual.text === row.text_after
+            ? 'done'
+            : 'partial'
       return (
         db
           .prepare(

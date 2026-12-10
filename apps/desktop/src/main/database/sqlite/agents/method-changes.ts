@@ -212,8 +212,7 @@ function settlementFrom(row: Stored): MethodSettlement | null {
   throw new Error('Saved-method settlement is unreadable')
 }
 
-function record(row: Stored): MethodChangeRecord {
-  const files = filesFrom(JSON.parse(row.files))
+function record(row: Stored, files = filesFrom(JSON.parse(row.files))): MethodChangeRecord {
   const by = object(JSON.parse(row.by))
   const actual =
     row.actual === null || files === null ? null : statesFrom(JSON.parse(row.actual), files)
@@ -259,7 +258,7 @@ export function createMethodChangeStore(
     ),
     insert: db.prepare(`INSERT INTO identity_method_change
       (id, identity_id, seq, operation, source_id, target, files, by, outcome, actual, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?)`),
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?) RETURNING *`),
     settle:
       db.prepare(`UPDATE identity_method_change SET outcome = ?, actual = ?, settled_by = ?, settled_at = ?
       WHERE identity_id = ? AND id = ? AND outcome = 'pending'`),
@@ -354,7 +353,7 @@ export function createMethodChangeStore(
         }
         const seq = ((queries.newest.get(identityId) as { seq: number | null }).seq ?? 0) + 1
         const id = `method-change:${identityId}:${seq}`
-        queries.insert.run(
+        const inserted = queries.insert.get(
           id,
           identityId,
           seq,
@@ -364,8 +363,8 @@ export function createMethodChangeStore(
           JSON.stringify(files),
           JSON.stringify(by),
           at,
-        )
-        return record(queries.read.get(identityId, id) as Stored)
+        ) as Stored
+        return record(inserted, files)
       })()
     },
     settle(identityId, id, outcome, actual, by) {
@@ -390,7 +389,7 @@ export function createMethodChangeStore(
         limit > 100
       )
         return []
-      return (prepared().list.all(identityId, limit, offset) as Stored[]).map(record)
+      return (prepared().list.all(identityId, limit, offset) as Stored[]).map((row) => record(row))
     },
   }
 }

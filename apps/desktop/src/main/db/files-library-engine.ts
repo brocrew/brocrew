@@ -89,15 +89,13 @@ class Failed extends Error {
   }
 }
 /** Whether a keep's own fields can be shown: the one test every keep passes, counted or listed. */
-const readableKeep = (
-  row: Pick<Resource, 'sha256' | 'bytes' | 'created_at' | 'id'> & { role: string },
-) =>
-  Number.isSafeInteger(row.bytes) &&
-  row.bytes >= 0 &&
-  Number.isSafeInteger(row.created_at) &&
-  Math.abs(row.created_at) <= 8_640_000_000_000_000 &&
-  row.id.length > 0 &&
-  row.id.length <= 200
+const readableKeep = (id: string, bytes: number, createdAt: number) =>
+  Number.isSafeInteger(bytes) &&
+  bytes >= 0 &&
+  Number.isSafeInteger(createdAt) &&
+  Math.abs(createdAt) <= 8_640_000_000_000_000 &&
+  id.length > 0 &&
+  id.length <= 200
 const object = (payload: string): Record<string, unknown> => {
   try {
     const value: unknown = JSON.parse(payload)
@@ -485,23 +483,15 @@ export class FilesLibraryEngine {
       source.db.function(
         'library_keep_readable',
         { deterministic: true },
-        (id: unknown, sha256: unknown, role: unknown, bytes: unknown, createdAt: unknown) =>
-          readableKeep({
-            id: String(id),
-            sha256: String(sha256),
-            role: String(role),
-            bytes: bytes as number,
-            created_at: createdAt as number,
-          })
-            ? 1
-            : 0,
+        (id: unknown, bytes: number, createdAt: number) =>
+          readableKeep(String(id), bytes, createdAt) ? 1 : 0,
       )
       source.db.function('library_id_key', { deterministic: true }, (id: unknown) =>
         Buffer.from(String(id), 'utf16le').swap16(),
       )
       const sql = `WITH ranked AS (
         SELECT id, sha256, created_at,
-          min(library_keep_readable(id, sha256, role, bytes, created_at)) OVER (PARTITION BY sha256) = 0 AS unreadable,
+          min(library_keep_readable(id, bytes, created_at)) OVER (PARTITION BY sha256) = 0 AS unreadable,
           row_number() OVER (PARTITION BY sha256 ORDER BY created_at DESC, library_id_key(id) DESC) AS rank,
           count(*) OVER (PARTITION BY sha256) AS matching,
           max(library_kind(name)='documents') OVER (PARTITION BY sha256) AS documents,
@@ -718,7 +708,7 @@ export class FilesLibraryEngine {
       return result
     }
     const keep = (row: Resource): FullKeep => {
-      if (!readableKeep(row)) throw new Failed('metadata', 1)
+      if (!readableKeep(row.id, row.bytes, row.created_at)) throw new Failed('metadata', 1)
       const on = task(row.work_id)
       const result = {
         resourceId: row.id,
@@ -831,7 +821,7 @@ export class FilesLibraryEngine {
         FROM work_resource WHERE rowid > ? ORDER BY rowid LIMIT ${B.page}`,
         after,
       )) {
-        if (!Number.isSafeInteger(row.at) || row.at <= after) throw new Failed('metadata', 1)
+        if (!Number.isSafeInteger(row.at)) throw new Failed('metadata', 1)
         after = row.at
         count++
         yield row
@@ -955,7 +945,7 @@ export class FilesLibraryEngine {
         sql,
         tokens.length > 0 ? { after } : { after, parent },
       )) {
-        if (!Number.isSafeInteger(row.at) || row.at <= after) throw new Failed('metadata', 1)
+        if (!Number.isSafeInteger(row.at)) throw new Failed('metadata', 1)
         after = row.at
         count++
         const task = metadata.task(row.id)

@@ -710,6 +710,13 @@ it('does not count an unreadable older keep of the same file in an exact total',
   expect(oldest).toMatchObject({ type: 'unavailable', cause: 'metadata', complete: false })
   const result = f.engine.read(query, libraryContext)
   expect(result).toMatchObject({ type: 'unavailable', cause: 'metadata', complete: false })
+
+  f.db.prepare('UPDATE work_resource SET created_at = 1, bytes = 1.5 WHERE id = ?').run('older')
+  expect(f.engine.read(query, libraryContext)).toMatchObject({
+    type: 'unavailable',
+    cause: 'metadata',
+    complete: false,
+  })
 })
 
 it('names the browsed parent and the scope task as they stand now, even when no row is listed', () => {
