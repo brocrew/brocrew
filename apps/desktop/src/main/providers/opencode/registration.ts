@@ -21,7 +21,7 @@ export const opencodeFacts: ProviderFacts = {
     files: [
       {
         name: 'data/opencode/opencode.db',
-        note: 'OpenCode’s own conversations and “always allow” rules',
+        note: 'OpenCode’s own conversations',
       },
     ],
   },

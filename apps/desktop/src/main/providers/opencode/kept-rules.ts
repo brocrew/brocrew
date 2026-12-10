@@ -1,6 +1,6 @@
 import type { KeptRulePolicy } from '@brobot2/runtime/provider-module'
 
-/** OpenCode's saved permissions live in its database, which this app neither reads nor edits. */
+/** BroCrew's cards answer OpenCode once or deny, so it saves no rule of its own. */
 export const keptRules: KeptRulePolicy = {
   projectFolders: () => [],
   files: () => [],
