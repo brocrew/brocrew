@@ -26,6 +26,7 @@ export function blockingGroupShows(input: {
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
+import { onAServer as runsOnServer } from '@brobot2/shared'
 import type {
   CapabilityStatus,
   CreateSessionInput,
@@ -435,18 +436,32 @@ const approvalBlocked = computed(
           ? 'Choose Ask or Auto before sending.'
           : null),
 )
-const launchBlocked = computed<SendBlock[]>(() =>
-  approvalBlocked.value === null ? [] : [{ words: approvalBlocked.value }],
+/** Whether the connection this starts on runs on a server, where the folder is typed. */
+const onAServer = computed(() =>
+  runsOnServer(launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)),
 )
+const canPickReadyServer = computed(
+  () =>
+    !props.team &&
+    !(modelMatchesProvider.value && props.choices.connectionId !== undefined) &&
+    !onAServer.value &&
+    providers.value.some((provider) =>
+      lists.value
+        .choices(provider)
+        ?.connections?.some(
+          (connection) => runsOnServer(connection) && connection.auth?.state === 'usable',
+        ),
+    ),
+)
+const launchBlocked = computed<SendBlock[]>(() => {
+  if (approvalBlocked.value === null) return []
+  const choosingServer =
+    launchReadiness.value?.[props.defaultProvider] === false && canPickReadyServer.value
+  return [{ words: choosingServer ? shownEmpty.value : approvalBlocked.value }]
+})
 
 const recentHeadingId = useId()
 
-/** Whether the connection this starts on runs on a server, where the folder is typed. */
-const onAServer = computed(
-  () =>
-    launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)?.sshHost !=
-    null,
-)
 /** A server's folder exactly as typed, none for its home; else the Mac folder chosen, if any. */
 const cwdToSend = computed(() =>
   onAServer.value ? (serverFolder.value.trim() === '' ? null : serverFolder.value) : folder.value,

@@ -1,6 +1,6 @@
 import { computed, type ComputedRef } from 'vue'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
-import type { ProviderConnection } from '@brobot2/shared'
+import { onAServer, type ProviderConnection } from '@brobot2/shared'
 import type { Provider, ProviderUsageReading } from '../../../shared/runtime-ipc'
 import { drawnInTheTitleBar, TITLE_BAR_WINDOWS } from '../../../shared/usage-window'
 import { NOT_MEASURED } from '../lib/agent-panel'
@@ -44,8 +44,9 @@ export interface ConnectionUsage {
   readonly key: string
   readonly provider: Provider
   readonly connectionName: string
-  /** What the connection signs in with, in a word; null where the connection is not known. */
+  /** The known local sign-in kind, if any. */
   readonly kind: 'subscription' | 'API key' | null
+  readonly onServer: boolean
   /** The connection's own current limit, in words; null while none is stopping it. */
   readonly atItsLimit: string | null
   /** What stands in the windows' place where there is none to show. */
@@ -116,7 +117,6 @@ export function useConnectionUsage(
   const usage = useProviderUsage()
   const cast = useWhoCalledWhom()
   const kinds = useConnectionKinds()
-  /** A connection is a subscription when it is its provider's built-in one; any other takes a key. */
   const signsIn = kinds.signsIn
   const minute = useMinuteClock()
   const clock = computed(() => Math.max(minute.value, Date.now()))
@@ -139,7 +139,9 @@ export function useConnectionUsage(
           )
           const connectionName =
             connectionId === null ? 'unknown connection' : (metadata?.name ?? 'unnamed connection')
-          const signs = metadata === undefined ? undefined : signsIn(provider, metadata.id)
+          const onServer = onAServer(metadata)
+          const signs =
+            metadata === undefined || onServer ? undefined : signsIn(provider, metadata.id)
           const kind = signs === undefined ? null : signs ? 'subscription' : 'API key'
           // A reading is lent only to the connection it names.
           const readings =
@@ -188,6 +190,7 @@ export function useConnectionUsage(
             provider,
             connectionName,
             kind,
+            onServer,
             atItsLimit,
             noWindows: kind === 'API key' ? NO_USAGE_TO_SHOW : USAGE_NOT_READ,
             windows,
