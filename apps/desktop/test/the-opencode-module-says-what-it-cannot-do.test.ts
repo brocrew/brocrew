@@ -133,6 +133,12 @@ describe('the installed OpenCode', () => {
     expect(await at('2.1.2\n')).toBe('older-than-tested')
     expect(await at('nothing')).toBe('unreadable')
 
+    // The screen names where it came from in words, never the code for it.
+    const installed = () => ({ ...program(), from: 'native-installer' as const })
+    expect(await opencodeVersionReader(installed, async () => '2.4.5')()).toMatchObject({
+      program: { installerLabel: 'OpenCode’s installer' },
+    })
+
     const missing = await opencodeVersionReader(() => {
       throw new OpencodeUnavailableError('Not here.')
     })()
