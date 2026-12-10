@@ -1,5 +1,4 @@
 <script lang="ts">
-/** Where the words a launch was carrying end up. */
 export type FirstMessageHome =
   /** Back on the page they were typed on — nothing opened to hold them. */
   | 'launcher'
@@ -8,32 +7,27 @@ export type FirstMessageHome =
   /** Nowhere: they got out, or somebody else has already handed them back. */
   | 'nowhere'
 
-/**
- * Where a launch's unsent first message goes once the launch and its first send have settled.
- * A refused first send keeps the conversation open and the words go back into it.
- * Exported for tests.
- */
+/** Exported for tests. */
 export function firstMessageBelongsTo(input: {
   /** The session that opened, or null for a launch that ended without one. */
   opened: string | null
   /** The launcher's error, or null (a cancelled launch has none). */
   launchError: string | null
-  /** What the session said when the first message was refused, or null when it got out. */
+  /** The session's error after the first send, or null. */
   sendError: string | null
 }): FirstMessageHome {
-  // Nothing opened. With a launch error, NewConversation already restores the draft
-  // (shouldRestoreDraft), so restoring it here would write it twice.
+  // Nothing opened. With a launch error, NewConversation hands the draft back itself.
   if (input.opened === null) return input.launchError === null ? 'launcher' : 'nowhere'
   return input.sendError === null ? 'nowhere' : 'conversation'
 }
 
 /** Exported for tests. */
 export function profilesToProbe(input: {
-  /** Every profile that exists, or `null` while the list has not arrived. */
+  /** Known profile ids, or null before they are read. */
   known: readonly string[] | null
   /** The profile the front door runs as. */
   launchChoice: string
-  /** The open conversation's profile, or null when none is open. */
+  /** The open conversation's profile, or null. */
   openProfile: string | null
 }): string[] {
   const known = input.known ?? []
@@ -176,8 +170,8 @@ const openProfile = (profileSlug: string, section: ProfileSection) =>
   overlays.open({ kind: 'agentProfile', profileSlug, section })
 
 /**
- * The agent identity rows, not runtime().profiles(), which lists provider-home folders.
- * The two can disagree; AgentIdentities.foldersWithoutARow reports the difference.
+ * Identity rows, not runtime().profiles() (provider-home folders).
+ * AgentIdentities.foldersWithoutARow lists folders that have no row.
  */
 const agentStore = useAgentStore()
 /**
@@ -190,7 +184,6 @@ function refreshAgents(): void {
 const persons = usePersonsQueue()
 
 const rail = ref<InstanceType<typeof SideRail> | null>(null)
-/** Whether the left menu is collapsed to its icons: by a press, or by a narrow window. */
 const railFold = useRailFold()
 /**
  * The conversations library page while it is showing; host notices and sheet archives or
@@ -313,10 +306,7 @@ async function sendToChildForActive(agentId: string, text: string): Promise<Chil
   return store.sendToChild(id, agentId, text)
 }
 
-/**
- * Returns whether the stop landed: the running card shows Stopping while it waits and
- * clears it on false.
- */
+/** Resolves false when the stop did not land, so callers clear their Stopping state. */
 async function stopBackgroundWork(id: string): Promise<boolean> {
   const sessionId = activeId.value
   if (!sessionId) return false
@@ -392,10 +382,7 @@ function readRailIdentities(input: ConversationIdentityBatchInput) {
 
 let stopHearingNavigate: (() => void) | null = null
 
-/**
- * The approval mode a person-started conversation begins in, from the identity roster; null
- * until the roster has loaded. Both launch doors read this one value.
- */
+/** The approval mode a person-started conversation begins in; both launch doors read it. */
 const frontDoorApproval = computed<'ask' | 'auto' | null>(
   () => agentStore.identities.value?.defaultApprovalMode ?? null,
 )
@@ -484,7 +471,7 @@ function pickModelForActive(pick: PickedModel): Promise<WhatAPickBecame | null |
   return id === null ? Promise.resolve(undefined) : pickInAConversation(store, id, pick)
 }
 
-/** Refresh the profile's provider facts after a credential gesture settles. */
+/** Keyed per provider and profile, so a burst of credential changes coalesces. */
 const authRefreshes = new Map<string, () => Promise<void>>()
 function authChangedFor(profileId: string, changedProvider?: Provider): void {
   for (const provider of changedProvider
@@ -525,7 +512,7 @@ async function refreshProfiles(): Promise<void> {
   }
 }
 
-/** Remove the retired reading-theme preference key, which nothing reads any more. */
+/** A retired key that nothing reads. */
 forgetPersistentPreference('brobot2.chatLightTheme')
 const drawerOpen = usePersistentToggle('brobot2.drawerOpen', true)
 const drawerTab = usePersistentChoice<DrawerTab>('brobot2.drawerTab', DEFAULT_TAB, isDrawerTab)
@@ -680,7 +667,7 @@ async function start(
       (mode) => agentStore.setApprovalDefault(mode),
     )
     if (refusal !== null) {
-      // The start did not finish, so what it started is stopped: one Send leaves no hidden conversation.
+      // The start did not finish, so close what it started.
       await store.close(sessionId)
       store.noteLaunchFailure(refusal)
       return false
@@ -704,25 +691,19 @@ async function start(
     sendError: store.get(sessionId)?.error ?? null,
   })
   if (home === 'conversation') restoreRefused(draftKey(sessionId), firstMessage, attachments)
-  // The words are in the conversation that opened, sent or handed back, so the surface that
-  // started it lets go of them: one message, one place.
+  // True once the words reached the conversation, sent or handed back.
   return accepted || home === 'conversation'
 }
 
-/** Ask the server whether the conversation is still there; a check that fails says so. */
 async function checkStatus(sessionId: string): Promise<void> {
   if ((await store.look(sessionId, 'check-status')) === null) {
     say(couldNotCheck(store.lookError.value))
   }
 }
 
-/**
- * Hand the open conversation back. The view stays, now drawn from its record, and sending
- * from it takes it back.
- */
+/** The view stays, drawn from its record; sending from it takes it back. */
 async function handBack(sessionId: string): Promise<void> {
   try {
-    // The message comes from the host's answer, so a release that did not take says so.
     say(handedBackSays(await store.release(sessionId)))
   } catch (cause: unknown) {
     say(readableError(cause))
@@ -793,7 +774,6 @@ async function reopenSignIn(sessionId: string): Promise<void> {
  * Close first: resuming a live session returns the running one rather than starting a new child.
  */
 async function closeAndReopen(sessionId: string): Promise<boolean> {
-  // Read before the awaits, so a person who navigated meanwhile is not moved back.
   const from = view()
   // Hold the draft slot from before the close, because the close is what the sweep prunes on.
   return draftSweep.reopening(sessionId, async () => {
@@ -1047,8 +1027,8 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('mouseup', onSideButton)
   window.addEventListener('mousedown', onSideButton)
-  // A swipe on a Mac's trackpad and a Windows Back key, as main hears them; a mouse's side button
-  // can arrive this way too, and counts once.
+  // Trackpad swipes and Back/Forward app commands, forwarded by main; a mouse side
+  // button can arrive here too, and counts once.
   stopHearingNavigate = desktop().onNavigate((direction) =>
     pressed(direction === 'back' ? -1 : 1, 'main'),
   )
