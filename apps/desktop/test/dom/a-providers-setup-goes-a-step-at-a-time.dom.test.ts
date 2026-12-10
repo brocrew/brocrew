@@ -371,8 +371,9 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     await settled()
     expect(addProviderConnection).toHaveBeenCalledWith({
       provider: 'claude',
+      kindId: 'claude-api-key',
       name: 'API key 2',
-      key: 'fictional-second-key',
+      fields: { key: 'fictional-second-key' },
     })
     expect(runtime.setApiKey).not.toHaveBeenCalled()
   })

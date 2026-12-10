@@ -272,6 +272,10 @@ const { addingAs, addingKind, addBusy, addSaid, checksAKey, openSheet, saveNew }
     provider: () => props.provider,
     listed: () => reading.value ?? [],
     builtInKey: () => builtInKey.value,
+    keyKind: async () => {
+      await connectionKinds.read(props.provider)
+      return keyKind.value
+    },
     builtInFree: () => props.keyStatus?.set === false,
     apiKey: () => props.apiKey,
     keyOf: (id) => keys.of(id).apiKey,

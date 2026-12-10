@@ -17,6 +17,8 @@ export function useAddConnection(
     /** The listed connections, whose names a new one's suggestion avoids. */
     readonly listed: () => readonly { readonly name: string }[]
     readonly builtInKey: () => string | null
+    /** The kind a key is added as, once the kinds are read. */
+    readonly keyKind: () => Promise<ConnectionKindView | undefined>
     /** Whether the built-in key has no key yet, so the next one added is its. */
     readonly builtInFree: () => boolean
     readonly apiKey: () => KeyConnection['apiKey']
@@ -85,7 +87,11 @@ export function useAddConnection(
   }
 
   /** Saves the key as the built-in connection while that has none, else as a new connection. */
-  async function saveNewKey(name: string, key: string): Promise<void> {
+  async function saveNewKey(
+    chosen: ConnectionKindView | undefined,
+    name: string,
+    key: string,
+  ): Promise<void> {
     if (addBusy.value) return
     addBusy.value = true
     addSaid.value = null
@@ -119,7 +125,19 @@ export function useAddConnection(
           })
         id = builtIn.id
       } else {
-        const added = await client.addProviderConnection({ provider, name, key })
+        // The sheet can be opened before the kinds are read.
+        const kind = chosen ?? (await facts.keyKind())
+        const field = kind?.fields[0]
+        if (kind === undefined || field === undefined) {
+          addSaid.value = couldntSaveKey('The key wasn’t saved.')
+          return
+        }
+        const added = await client.addProviderConnection({
+          provider,
+          kindId: kind.id,
+          name,
+          fields: { [field.name]: key },
+        })
         if ('refused' in added) {
           addSaid.value = couldntSaveKey(`The key wasn’t saved. ${added.refused}`)
           return
@@ -141,7 +159,7 @@ export function useAddConnection(
     const kind = addingKind.value
     // A key alone fills the built-in connection or adds another; more is the kind's own fields.
     if (kind === undefined || takesAKeyAlone(kind))
-      void saveNewKey(name, values[kind?.fields[0]?.name ?? 'key'] ?? '')
+      void saveNewKey(kind, name, values[kind?.fields[0]?.name ?? 'key'] ?? '')
     else void saveNewFields(kind, name, values)
   }
 
