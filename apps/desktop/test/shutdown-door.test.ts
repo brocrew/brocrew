@@ -86,6 +86,7 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   },
   answerAction: { kind: 'answerAction', sessionId: SESSION, request: REQUEST, done: true },
   interrupt: { kind: 'interrupt', sessionId: SESSION },
+  pause: { kind: 'pause', act: 'read' },
   stopBackgroundWork: { kind: 'stopBackgroundWork', sessionId: SESSION, id: 'bg_1' },
   readCommandOutput: { kind: 'readCommandOutput', sessionId: SESSION, toolCallId: 'exec_1' },
   readToolAnswer: { kind: 'readToolAnswer', sessionId: SESSION, toolCallId: 'exec_1' },

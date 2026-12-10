@@ -263,7 +263,7 @@ export {
   whoDidIt,
 } from './conversation-caller'
 export type { RuntimeEventSink, CallerIdentity, Caller } from './conversation-caller'
-import type { ProviderHomesReprovision } from '../../shared/runtime-ipc'
+import type { PauseAct, ProviderHomesReprovision } from '../../shared/runtime-ipc'
 import { providerAuthPolicies, ProviderConnectionUnavailable } from '../providers/index'
 import type { AgentToLaunch, LaunchedAgent } from '../agent-launch'
 import type { IdentityFact } from '@brobot2/runtime/provider-module'
@@ -881,6 +881,7 @@ import { QuestionDelivery } from './host-split/question-delivery'
 import { WakeUpRuns } from './host-split/wake-up-runs'
 import { Resuming } from './host-split/resuming'
 import { HeldQueue } from './host-split/held-queue'
+import { EverythingPaused, NOT_KEPT } from './host-split/everything-paused'
 import { ListingsAndWindowReads } from './host-split/listings-and-window-reads'
 /**
  * The main-process runtime host: it owns every live provider session, drives them
@@ -8089,6 +8090,7 @@ export class RuntimeHost implements LiveHost {
   private makeSendBlock(): SendBlock {
     const readHost = (): RuntimeHost => this
     return new SendBlock({
+      paused: () => this.everythingPaused.paused,
       takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
       aPersonsWindowTakesIt: (...args) => this.aPersonsWindowTakesIt(...args),
       sendAs: (...args) => this.sendAs(...args),
@@ -9464,6 +9466,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly heldQueue = new HeldQueue(() => this.deps, {
+    paused: () => this.everythingPaused.paused,
     anEarlierPressIsUnsettled: (conversation, pressed) =>
       this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed),
     aContinuationLetGo: (...args) => this.aContinuationLetGo(...args),
@@ -9561,6 +9564,7 @@ export class RuntimeHost implements LiveHost {
    * "unreachable"; there is a test now that pins it by making the two disagree.
    */
   private flushQueued(session: HostedSession): void {
+    if (this.everythingPaused.paused) return
     if (
       this.pendingAskRecording.has(session) &&
       (session.flushing !== null || !this.retryAskRecording(session, false))
@@ -10207,6 +10211,7 @@ export class RuntimeHost implements LiveHost {
         attached: going.reduce((all, { handed }) => all + handed.paths.length, 0),
         from: going.length === 1 && only !== undefined ? (only.queued.origin ?? null) : null,
       })
+      if (this.everythingPaused.paused) return false
       // ⛔ **Two of three** (234 §1). The gate reads the Keychain, so this suspends too — and a
       // teardown landing inside it would otherwise be followed by handing the provider a message the
       // ledger had already called `abandoned`, starting a turn on a session that is going away.
@@ -10727,6 +10732,27 @@ export class RuntimeHost implements LiveHost {
     return this.stopAsks.interrupt(sessionId, by)
   }
 
+  /** The person's pause over every conversation ({@link EverythingPaused}). */
+  pause(act: PauseAct, by: Caller): Promise<boolean> {
+    return this.everythingPaused.act(act, by)
+  }
+
+  private readonly everythingPaused = new EverythingPaused(() => this.deps.pause ?? NOT_KEPT, {
+    slots: () => this.slots,
+    heldAtAStop: () => this.heldAtAStop.keys(),
+    interrupt: (id, by) => {
+      this.noteUserCommand(id, 'interrupted', by)
+      return this.interrupt(id, by)
+    },
+    close: (id, by) => {
+      this.noteUserCommand(id, 'closed', by)
+      return this.close(id, by)
+    },
+    release: (id) => this.deliverReleasedUsageMail(id),
+    compactBeforeTheNextInput: (session) => this.compactBeforeTheNextInput(session),
+    endProviderReads: () => this.launches.endWhatNoConversationHolds(),
+  })
+
   private interruptLiveSession(
     session: HostedSession,
     by: Caller,
@@ -10765,6 +10791,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly compactionRequests = new CompactionRequests(() => this.deps, {
+    paused: () => this.everythingPaused.paused,
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
     slots: () => this.slots,
     stopsOnTheirWay: () => this.stopsOnTheirWay,
@@ -11310,6 +11337,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly finalizeAndArchive = new FinalizeAndArchive(() => this.deps, {
     quitRecorded: () => this.quitRecorded,
+    paused: () => this.everythingPaused.paused,
     aServiceMayTakeItsNext: (conversation) => this.aServiceMayTakeItsNext(conversation),
     tellAskersTheirAnswererWasArchived: (answerers) =>
       this.tellAskersTheirAnswererWasArchived(answerers),
@@ -13486,6 +13514,8 @@ export class RuntimeHost implements LiveHost {
     decided: RefusedInputReference,
     continuation?: { readonly text: string; readonly ref: SessionRef },
   ): Promise<void> {
+    const again = () => this.carryOnAfterARepair(sessionId, decided, continuation)
+    if (this.everythingPaused.keepsForResume(again)) return
     const itMay = (): HostedSession | null => {
       const slot = this.slots.get(sessionId)
       const session = slot?.session ?? null
@@ -13529,6 +13559,7 @@ export class RuntimeHost implements LiveHost {
       console.warn(`runtime host did not carry ${sessionId} on: ${errorMessage(error)}`)
       return
     }
+    if (this.everythingPaused.keepsForResume(again)) return
     const session = itMay()
     if (session !== before) return
     const turn: UserTurnEvent = {
@@ -13777,6 +13808,7 @@ export class RuntimeHost implements LiveHost {
 
   private makeWaitsStaleAndLevels(): WaitsStaleAndLevels {
     return new WaitsStaleAndLevels({
+      paused: () => this.everythingPaused.paused,
       aReopenIsOwedFor: (...args) => this.aReopenIsOwedFor(...args),
       deps: () => this.deps,
       headOf,

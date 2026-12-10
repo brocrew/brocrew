@@ -180,6 +180,7 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   cancelQueuedMessage: { how: 'plain-by-construction' },
   takeBackAndStop: { how: 'plain-by-construction' },
   interrupt: { how: 'plain-by-construction' },
+  pause: { how: 'plain-by-construction' },
   stopBackgroundWork: { how: 'plain-by-construction' },
   close: { how: 'plain-by-construction' },
   refreshConfig: { how: 'plain-by-construction' },

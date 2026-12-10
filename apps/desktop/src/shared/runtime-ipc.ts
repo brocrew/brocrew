@@ -1,7 +1,7 @@
 import type { AgentIdentityName } from './runtime-ipc-parts/identity'
 export type { AgentIdentityName, NewAgent, AgentIdentities } from './runtime-ipc-parts/identity'
 export type { RuntimeBridge } from './runtime-ipc-parts/bridge'
-export type { RuntimeCommand, RuntimeCommandKind } from './runtime-ipc-parts/commands'
+export type { PauseAct, RuntimeCommand, RuntimeCommandKind } from './runtime-ipc-parts/commands'
 export type {
   RuntimeCommandResults,
   RuntimeCommandResult,

@@ -168,6 +168,10 @@ export const conversationCommands = [
     note: z.string().max(PREVIEW_CHARS).optional(),
   }),
   z.object({ kind: z.literal('interrupt'), sessionId }),
+  z.object({
+    kind: z.literal('pause'),
+    act: z.enum(['read', 'pause', 'resume', 'stopTurns', 'endProcesses']),
+  }),
   // ⚠️ The id is the PROVIDER's own stop key, so it is bounded and never interpreted here — with the
   // SAME constant the event that carries it declares, rather than a fourth copy of the number: a
   // command whose bound disagreed with the event's would reject exactly the ids we published.

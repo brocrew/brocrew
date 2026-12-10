@@ -104,6 +104,7 @@ import { resolveSessionCwd } from './runtime/scratch-cwd'
 import { resourcesRoot } from './resources/resources'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
+import { pauseKeptIn } from './update-settings'
 
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
 export interface RuntimeHostWiring {
@@ -452,6 +453,7 @@ export async function composeRuntimeHost(
     liveness: { windowMs: readSilenceWindowMs() },
     announce: (change) => windowChangeNotices.announce(change),
     waitingCountMoved,
+    pause: pauseKeptIn(userData),
     statesMoved: (message) =>
       broadcastRuntime(
         () => BrowserWindow.getAllWindows(),

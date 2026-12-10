@@ -1,3 +1,4 @@
+import type { PauseAct } from './commands'
 import type { ConnectionKindView, ConnectionView } from '../connection-views'
 import type { AddedProviderConnection } from '../provider-connection-edit'
 import type { UpdateProviderConnectionInput } from '../provider-connection-edit'
@@ -206,6 +207,7 @@ export interface RuntimeBridge {
   answerAction(input: AnswerActionInput): Promise<AnswerAck>
   decideMoveRequest(input: DecideMoveRequestInput): Promise<MoveRequestAck>
   interrupt(input: SessionInput): Promise<void>
+  pause(act: PauseAct): Promise<boolean>
   /**
    * Stop ONE piece of background work, leaving the conversation alone (248).
    *

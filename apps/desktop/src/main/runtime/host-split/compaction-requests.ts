@@ -29,6 +29,8 @@ import type { SessionStore } from '../../db/session-store'
 
 /** What CompactionRequests reaches in RuntimeHost, each read only when called. */
 interface CompactionRequestsHost {
+  /** Whether the person paused every conversation: no new turn starts. */
+  paused(): boolean
   compactConversation(input: CompactConversationInput): Promise<CompactConversationOutcome>
   aReopenIsBeingDecidedFor(): Map<string, number>
   aTurnIsHandedOver(
@@ -127,6 +129,7 @@ export class CompactionRequests {
         session.compactionWhenIdle !== undefined || session.explicitCompaction !== undefined,
       display: (id) => describeConversation(this.deps.store, id, this.host.itIsAService(id)).line,
       idle: (session) =>
+        !this.host.paused() &&
         session.handle.status() === 'idle' &&
         !session.turnOpened &&
         !this.host.stopsOnTheirWay().has(session) &&
@@ -162,6 +165,7 @@ export class CompactionRequests {
       return
     }
     if (
+      this.host.paused() ||
       session.holdingQueue !== 0 ||
       session.compactionWhenIdle === undefined ||
       session.handle.status() !== 'idle' ||
@@ -179,7 +183,7 @@ export class CompactionRequests {
     request = this.pendingCompaction(session.id),
   ): void {
     if (request === null) return
-    if (afterRepair) {
+    if (afterRepair || this.host.paused()) {
       session.compactionWhenIdle = request
       return
     }
@@ -203,6 +207,11 @@ export class CompactionRequests {
     try {
       await this.host.assertSignInCurrent(session, 'send')
       if (session.explicitCompaction !== request) return
+      if (this.host.paused()) {
+        delete session.explicitCompaction
+        session.compactionWhenIdle = request
+        return
+      }
       if (this.host.slots().get(session.id)?.session !== session || session.finalizing !== null)
         return
       const result = await this.requestNativeCompaction(session, request, () =>

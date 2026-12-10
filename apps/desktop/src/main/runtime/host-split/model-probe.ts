@@ -131,13 +131,14 @@ export class ModelProbe {
       // since 070 that *"a cancelled probe arrives here too, and reads correctly — during a quit
       // there is no menu because there is no app"*, and under one `null` it did. Under a union it
       // would have reported a provider as having turned us down, with a sign-in remedy beside it,
-      // because a quit interrupted the question. ⚑ The signal is the exact discriminator and it is
-      // right here: nothing else aborts it.
+      // because a quit interrupted the question. ⚑ Emergency stop aborts it too, so a quit is told
+      // apart by its closed admission.
       // A provider that was only too slow is marked as that; a quit that cut the probe is not.
       if (!launch.signal.aborted && didNotAnswerInTime(error)) {
         return this.aListReadTooSlowly(provider, error)
       }
-      if (launch.signal.aborted) return { ok: false, reason: 'closing' }
+      if (launch.signal.aborted && this.host.launches().closed)
+        return { ok: false, reason: 'closing' }
       // 🔴 **710 · review** — a probe the machine ran short for says so, never its errno.
       return {
         ok: false,

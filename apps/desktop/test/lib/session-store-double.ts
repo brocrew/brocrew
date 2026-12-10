@@ -431,6 +431,10 @@ function fakeBridge() {
       return { outcome: 'taken' as const }
     },
     interrupt: async ({ sessionId }) => void calls.push(`interrupt:${sessionId}`),
+    pause: async (act) => {
+      calls.push(`pause:${act}`)
+      return false
+    },
     stopBackgroundWork: async ({ sessionId, id }) => {
       calls.push(`stopBackgroundWork:${sessionId}:${id}`)
       // The host's own answer for "the request went out" — the ending arrives as an event, and a

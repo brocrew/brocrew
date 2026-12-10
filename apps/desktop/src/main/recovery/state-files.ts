@@ -88,6 +88,13 @@ export const APP_STATE_FILES: readonly AppStateFile[] = [
       'the database.',
   },
   {
+    name: 'pause.json',
+    restore: 'kept-current',
+    why:
+      "The person's Pause over every conversation is a choice about now; an older copy would " +
+      'lift a pause they set, or pause work they had resumed.',
+  },
+  {
     name: 'logging.json',
     restore: 'kept-current',
     why: 'The Debug mode choice for this workspace, which a database restore must not rewind.',

@@ -156,6 +156,8 @@ export interface RuntimeCommandResults {
   answerAction: AnswerAck
   decideMoveRequest: MoveRequestAck
   interrupt: void
+  /** Whether the pause is on after the act. */
+  pause: boolean
   /**
    * ⛔ **The request was ACCEPTED, not that the work died** (248, on `247`/`233`/`240`'s rule).
    *

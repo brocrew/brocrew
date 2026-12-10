@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import TitleUsage from './TitleUsage.vue'
+import PauseControls from './PauseControls.vue'
 import { platformHere } from '../lib/this-computer'
 import HistoryArrows from './HistoryArrows.vue'
 import type { AppInfo } from '@brobot2/shared'
@@ -151,6 +152,7 @@ watch(
         <strong>{{ info?.windowTitle ?? 'BroCrew' }}</strong>
       </div>
       <TitleUsage />
+      <PauseControls />
     </div>
     <div
       v-if="props.error || (props.info && showBuildDetails)"

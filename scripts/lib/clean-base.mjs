@@ -54,6 +54,12 @@ export const MANIFEST = Object.freeze([
   },
   { name: 'themes', expect: 'dir', why: WORKSPACE, source: 'main/themes/state.ts' },
   { name: 'logging.json', expect: 'file', why: WORKSPACE, source: 'main/logging/log.ts' },
+  {
+    name: 'pause.json',
+    expect: 'file',
+    why: WORKSPACE,
+    source: 'main/update-settings.ts (pauseKeptIn)',
+  },
   { name: 'logs', expect: 'dir', why: WORKSPACE, source: 'main/logging/log.ts' },
   { name: 'brobot2.sqlite', expect: 'file', why: LEDGER, source: 'main/index.ts:218' },
   { name: 'brobot2.sqlite-wal', expect: 'file', why: LEDGER, source: 'main/db/connection.ts:19' },
