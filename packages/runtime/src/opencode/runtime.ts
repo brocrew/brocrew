@@ -60,7 +60,10 @@ export class OpencodeRuntime implements AgentRuntime {
       const answered = await tool.call(args)
       const receipt =
         tool.name === 'message_agent' ? messageActMetadata(answered.structured) : undefined
-      if (receipt !== undefined) handle?.noteReceipt(receipt[MESSAGE_ACT_META]!)
+      if (receipt !== undefined) {
+        const messageAct = receipt[MESSAGE_ACT_META]!
+        handle?.noteReceipt({ args, answer: answered.text, messageAct })
+      }
       return answered
     })
     try {

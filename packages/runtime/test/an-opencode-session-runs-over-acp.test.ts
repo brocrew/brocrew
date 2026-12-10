@@ -6,11 +6,13 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { StdioRequestRefused, type StdioIncoming } from '../src/internal/stdio-transport'
 import { AsyncQueue } from '../src/internal/async-queue'
-import { OpencodeRuntime } from '../src/opencode'
+import { OpencodeRuntime, readEndpointModels } from '../src/opencode'
 import type { OpencodeLaunch } from '../src/opencode/launch'
 import { OpencodeSessionHandle } from '../src/opencode/session-handle'
 import { ResumeError, type SessionHandle, type StartOptions } from '../src/runtime'
@@ -132,6 +134,8 @@ let home: string
 /** The endpoint takes requests without a key, and what each one carried. */
 let keyless = false
 let sentKeys: (string | undefined)[] = []
+/** Set to have the endpoint answer something else. */
+let answers: { status: number; body?: string } | undefined
 let endpoint: Server
 let baseUrl: string
 const handles: SessionHandle[] = []
@@ -140,8 +144,13 @@ beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'opencode-test-'))
   keyless = false
   sentKeys = []
+  answers = undefined
   endpoint = createServer((request, response) => {
     sentKeys.push(request.headers.authorization)
+    if (answers) {
+      response.writeHead(answers.status).end(answers.body)
+      return
+    }
     if (!keyless && request.headers.authorization !== 'Bearer own-key') {
       response.writeHead(401).end()
       return
@@ -219,7 +228,7 @@ describe('an OpenCode launch', () => {
     expect(config['model']).toBe('brocrew/small-model')
     expect(config['mcp'].servers['brobot']).toMatchObject({ type: 'remote', codemode: false })
     const asks = config['permissions'].map((rule) => rule.action)
-    expect(asks).toEqual(['edit', 'shell', 'webfetch', 'brobot_interrupt_agent'])
+    expect(asks).toEqual(['edit', 'shell', 'webfetch', 'brobot_*'])
     expect(await readFile(config['instructions'][0]!, 'utf8')).toBe('Be brief.')
     expect(acp.launch!.env['XDG_DATA_HOME']).toBe(join(home, 'data'))
     expect(acp.launch!.cwd).toBe('/work')
@@ -268,10 +277,53 @@ describe('an OpenCode launch', () => {
     }
   })
 
+  it('keeps OpenCode’s own variables from pointing it at the person’s files', async () => {
+    vi.stubEnv('OPENCODE_DB', '/theirs/opencode.db')
+    vi.stubEnv('OPENCODE_CONFIG_DIR', '/theirs')
+    vi.stubEnv('OPENCODE_CONFIG', '/theirs/opencode.json')
+    try {
+      const { acp } = await started()
+      expect(acp.launch!.env).toMatchObject({
+        OPENCODE_DB: 'opencode.db',
+        OPENCODE_CONFIG_DIR: join(home, 'config', 'opencode'),
+        OPENCODE_CONFIG: '',
+      })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('refuses a key the endpoint refuses, before any program starts', async () => {
     const acp = new ScriptedAcp()
-    await expect(runtimeOver(acp, 'wrong').start(options())).rejects.toThrow('The key was refused.')
+    await expect(runtimeOver(acp, 'wrong').start(options())).rejects.toThrow('did not accept this key.')
     expect(acp.launch).toBeUndefined()
+  })
+
+  it('says why a model list cannot be used, the same to a check and a start', async () => {
+    const read = (apiKey?: string) => readEndpointModels({ baseUrl, ...(apiKey && { apiKey }) })
+    const host = new URL(baseUrl).host
+    const refusal = (reason: string, more = {}) => ({
+      refused: { ok: false, reason, ...more },
+      answered: true,
+    })
+    expect(await read('wrong')).toEqual(
+      refusal(`${host} did not accept this key.`, { rejected: true }),
+    )
+    expect(await read()).toEqual(refusal('This endpoint requires a key.'))
+    answers = { status: 403 }
+    expect(await read('own-key')).toEqual(
+      refusal(`${host} refused this key. Check its permissions.`),
+    )
+    answers = { status: 200, body: '{"data":[]}' }
+    expect(await read('own-key')).toEqual(refusal(`${host} lists no models.`))
+    await expect(runtimeOver(new ScriptedAcp()).start(options())).rejects.toThrow(
+      'lists no models.',
+    )
+    answers = { status: 200, body: '<html>' }
+    expect(await read('own-key')).toMatchObject({
+      refused: { ok: false, reason: 'Check the model URL.' },
+      answered: false,
+    })
   })
 
   it('lists the endpoint models, the first as the default', async () => {
@@ -353,6 +405,61 @@ describe('an OpenCode turn', () => {
     expect(seen('unknown')).toHaveLength(1)
     expect(await handle.toolAnswer!('t1')).toMatchObject({ parts: [{ text: 'none' }] })
     expect(handle.status()).toBe('idle')
+  })
+
+  it('gives each send its own receipt, whatever order the results come in', async () => {
+    const act = (digit: string) => `message_act_${digit.repeat(8)}-0000-4000-8000-000000000000`
+    const send: AgentToolset['tools'][number] = {
+      name: 'message_agent',
+      description: 'Send a message.',
+      beyondItsRails: 'nothing-its-rails-do-not-cover',
+      input: { agent: z.string(), text: z.string() },
+      call: async ({ agent }) =>
+        agent === 'nobody'
+          ? { text: 'Not sent.' }
+          : {
+              text: `Sent to ${String(agent)}.`,
+              structured: {
+                outcome: 'ok',
+                delivery: 'sent',
+                kind: 'note',
+                agent,
+                messageAct: act(agent === 'first' ? '1' : '2'),
+              },
+            },
+    }
+    const { acp, handle, seen, arrived } = await started({
+      agentTools: { ...toolset, tools: [send] },
+    })
+    await handle.send('go')
+    const client = new Client({ name: 'opencode', version: '1' })
+    const { url } = configOf(acp).mcp.servers['brobot'] as { url: string }
+    await client.connect(new StreamableHTTPClientTransport(new URL(url)))
+    const sends = ['first', 'second', 'nobody'].map((agent) => ({ agent, text: 'hello' }))
+    for (const args of sends) await client.callTool({ name: 'message_agent', arguments: args })
+    await client.close()
+    for (const { agent, text } of sends.toReversed()) {
+      const call = { toolCallId: agent, rawInput: { agent, text } }
+      acp.update({ sessionUpdate: 'tool_call', name: 'brobot_message_agent', ...call })
+      acp.update({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: agent,
+        status: 'completed',
+        content: [
+          {
+            type: 'content',
+            content: { type: 'text', text: agent === 'nobody' ? 'Not sent.' : `Sent to ${agent}.` },
+          },
+        ],
+      })
+    }
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    await arrived('turn')
+    expect(seen('tool_result').map((event) => [event.id, event.messageAct])).toEqual([
+      ['nobody', undefined],
+      ['second', act('2')],
+      ['first', act('1')],
+    ])
   })
 
   it('cancels with session/cancel and records the interrupted ending', async () => {

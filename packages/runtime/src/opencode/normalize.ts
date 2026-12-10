@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { PlanStep, RuntimeEvent } from '../events'
 import { wrapUnknown } from '../events'
 import { ToolAnswers, type ToolAnswer } from '../tool-answer'
@@ -14,6 +15,13 @@ interface Tool {
   said: boolean
 }
 
+/** A `message_agent` call's receipt, with what identifies the call it answered. */
+export interface MessageReceipt {
+  readonly args: unknown
+  readonly answer: string
+  readonly messageAct: string
+}
+
 /**
  * One session's `session/update` notifications as normalized events. Streamed text is joined
  * into one message per provider message id; a tool is announced once its arguments are known,
@@ -25,15 +33,27 @@ export class OpencodeNormalizer {
   private readonly tools = new Map<string, Tool>()
   private readonly answers = new ToolAnswers()
   /** Receipts of `message_agent` calls, which ACP's tool results have no place for. */
-  private readonly receipts: string[] = []
+  private receipts: MessageReceipt[] = []
 
   constructor(
     /** MCP servers declared to the child, so their tools can be named the way the app reads them. */
     private readonly mcpServers: readonly string[],
   ) {}
 
-  noteReceipt(messageAct: string): void {
-    this.receipts.push(messageAct)
+  noteReceipt(receipt: MessageReceipt): void {
+    this.receipts.push(receipt)
+  }
+
+  /**
+   * Sends made together finish in any order, and a refused one has no receipt, so a result is
+   * matched by what was sent and what was answered. The tool server is not told the call's id.
+   */
+  private receiptFor(tool: Tool, answer: string | undefined): string | undefined {
+    if (!tool.name.endsWith('__message_agent')) return undefined
+    const at = this.receipts.findIndex(
+      (one) => one.answer === answer && isDeepStrictEqual(one.args, tool.input),
+    )
+    return at < 0 ? undefined : this.receipts.splice(at, 1)[0]!.messageAct
   }
 
   toolAnswer(toolCallId: string): ToolAnswer | null {
@@ -87,6 +107,7 @@ export class OpencodeNormalizer {
 
   /** Close what is still streaming, at the end of a turn. */
   flush(): RuntimeEvent[] {
+    this.receipts = []
     return this.endMessage()
   }
 
@@ -138,7 +159,7 @@ export class OpencodeNormalizer {
     const ok = status === 'completed'
     this.tools.delete(id)
     this.answers.write(id, text)
-    const receipt = ok && tool.name.endsWith('__message_agent') ? this.receipts.shift() : undefined
+    const receipt = ok ? this.receiptFor(tool, text[0]) : undefined
     events.push({
       type: 'tool_result',
       id,
