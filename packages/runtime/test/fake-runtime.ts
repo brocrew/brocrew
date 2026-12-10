@@ -86,15 +86,21 @@ const OPAQUE_OFFER: readonly PermissionOutcome[] = [
  * would offer the button and then ask again, which is `182` H4's contradiction with a new label.
  */
 const CODEX_OFFER: readonly PermissionOutcome[] = ['allow', 'allow_for_session', 'deny', 'cancel']
+const OPENCODE_OFFER: readonly PermissionOutcome[] = ['allow', 'allow_always', 'deny', 'cancel']
 
 /** The decision set the card publishes, keyed by the provider this double is standing in for. */
 function offerFor(provider: Provider): readonly PermissionOutcome[] {
-  return providerValue(provider, { claude: OPAQUE_OFFER, codex: CODEX_OFFER })
+  const offers = { claude: OPAQUE_OFFER, codex: CODEX_OFFER, opencode: OPENCODE_OFFER }
+  return providerValue(provider, offers)
 }
 
 /** Which outcome grants standing permission for the tool, per provider (see {@link CODEX_OFFER}). */
 function standingGrantOf(provider: Provider): PermissionOutcome {
-  return providerValue(provider, { claude: 'allow_all_for_session', codex: 'allow_for_session' })
+  return providerValue(provider, {
+    claude: 'allow_all_for_session',
+    codex: 'allow_for_session',
+    opencode: 'allow_always',
+  })
 }
 
 function chunkText(text: string): string[] {
@@ -524,9 +530,9 @@ export class FakeSessionHandle implements SessionHandle {
       action: REPRESENTATIVE_TOOL,
       detail: `run: ${text}`,
       scope: {
-        // Codex names the folder its command runs in; Claude's shell keeps a `cd` between calls, so
-        // its card names none.
-        cwd: providerValue(this.ref.provider, { claude: false, codex: true })
+        // Codex and OpenCode name the folder a command runs in; Claude's shell keeps a `cd` between
+        // calls, so its card names none.
+        cwd: providerValue(this.ref.provider, { claude: false, codex: true, opencode: true })
           ? this.ref.cwd
           : undefined,
         paths: [],
