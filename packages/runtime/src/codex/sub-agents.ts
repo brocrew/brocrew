@@ -4,62 +4,36 @@ import { codexTurnOutcome, isCodexToolItem, subAgentBirth } from './normalize'
 import { isRecord, readField, readString } from '../wire-values'
 
 /**
- * The life of a Codex sub-agent after its birth, folded onto the `sub_agent` card the birth opened.
- * Codex announces a sub-agent once on the parent's item stream; afterwards its progress arrives as
- * frames keyed by the child's thread id (`thread/status/changed`, and on this connection the child's
- * `turn/started`, items, `thread/tokenUsage/updated` and `turn/completed`). This class remembers
- * which threads were announced so those frames can be attributed, keeping `normalizeNotification`
- * pure. One instance per session.
- *
- * It learns from the neutral `sub_agent` events ({@link CodexSubAgents.note}), so the
- * `subAgentActivity` shape is parsed in one place. `agentId` is a thread id, which is also the key
- * the status notifications use. A grandchild's birth arrives stamped with the child's `threadId` and
- * is adopted by {@link CodexSubAgents.report}; {@link CodexSubAgents.observe} remains the floor for a
- * thread that was never announced. `thread/status/changed` stays because it is the only signal for a
- * child whose turn completion is never seen.
- * Raw spawn input supplies the private prompt and model.
+ * Attributes frames keyed by a child's thread id to the `sub_agent` card its
+ * birth opened, so normalizeNotification stays pure. One instance per session.
  */
 
-/** What is known about one child. */
 interface Child {
   prompt?: string
   kind?: string
   model?: string
   outcome?: Extract<RuntimeEvent, { type: 'sub_agent' }>['outcome']
   result?: string
-  /**
-   * Whether its thread is currently active. Written only by {@link CodexSubAgents.status}, so it
-   * mirrors the last status frame; otherwise a repeated `active` would read as a new transition.
-   */
+  /** Mirrors the last status frame, so a repeated `active` is not a new transition. */
   working: boolean
   /** Whether an ending was reported, so a repeated `idle` does not report a second. */
   ended: boolean
   /**
-   * Whether the thread was announced, as opposed to merely seen working. {@link observe} fails open,
-   * so only announced threads may have their tokens, tool counts, outcome and announcements read
-   * ({@link CodexSubAgents.report}).
+   * Whether the thread was announced, not just seen by `observe`; an unannounced card
+   * gets only its status.
    */
   announced: boolean
   /**
-   * Whether the parent's turn ended and closed this card, so nothing more may be said about it. It
-   * is distinct from {@link ended}, which the child's own `idle` also sets one frame before its
-   * `turn/completed`. A child cut off by an interrupt keeps "ended, no outcome" so the ledger never
-   * reads "the turn ended, and then a sub-agent stopped". Set only by {@link seal}.
+   * The parent's turn closed this card. Distinct from `ended`, which the child's
+   * own `idle` sets before its `turn/completed`. Set only by `seal`.
    */
   sealed: boolean
   /** The child's current turn, from its `turn/started`. */
   turnId: string | null
-  /**
-   * The child's turn whose outcome was already reported. An id rather than a flag, so a repeat and a
-   * delayed frame from an earlier turn are refused while a later turn's outcome is still reportable.
-   */
+  /** An id, not a flag, so a later turn's outcome can still be reported. */
   outcomeFor: string | null
-  /** Tool items this child has completed, rendered as `N tools`. */
   toolCalls: number
-  /**
-   * Milliseconds across every turn of the child's life. Accumulated because the card's other usage
-   * fields are whole-life totals and `mergeUsage` keeps the larger value.
-   */
+  /** Summed across turns: the renderer's mergeUsage keeps the larger value. */
   ms: number
 }
 
@@ -73,9 +47,8 @@ export class CodexSubAgents {
   constructor(private readonly ownThreadId: () => string | undefined) {}
 
   /**
-   * Learn which threads are sub-agents from the events the normalizer just produced. An `interrupted`
-   * birth arrives already ended and must leave the entry ended, so a trailing `idle` reports no
-   * second ending.
+   * An `interrupted` birth arrives already ended and leaves the entry ended, so a
+   * trailing `idle` reports no second ending.
    */
   note(event: RuntimeEvent, params?: unknown): RuntimeEvent {
     if (event.type !== 'sub_agent') return event
@@ -127,20 +100,12 @@ export class CodexSubAgents {
   }
 
   /**
-   * Handle a frame whose `threadId` is a thread already known as a child: a report about a child
-   * card, not someone else's conversation. A child's `turn/completed`, `thread/tokenUsage/updated`
-   * and its own `subAgentActivity` all arrive under the child's id. Only announced children are
-   * read ({@link Child.announced}); an observed card gets its status and nothing else.
-   *
-   * This relies on `createSpawnTransportFactory` giving each session its own `app-server` with one
-   * thread, so a foreign thread here is a descendant; a shared transport would need this re-checked.
-   *
-   * The child's terminal message is retained in summary, with its first line in run.result.
+   * Each session spawns its own app-server (createSpawnTransportFactory), so a known
+   * child's thread id is that child's card, not another conversation.
    */
   report(method: string, params: unknown): RuntimeEvent[] {
     const agentId = readString(params, 'threadId')
     const child = this.children.get(agentId)
-    // Refuse a thread with no card, a card nothing announced, and a card the parent's turn closed.
     if (!child || !child.announced || child.sealed) return []
     switch (method) {
       // Not shown for a card, but the correlation the outcome below is checked against.
@@ -152,7 +117,6 @@ export class CodexSubAgents {
       case 'item/completed':
         return child.ended ? [] : tools(agentId, child, params)
       case 'thread/tokenUsage/updated':
-        // Nothing progresses after ending; an event about a closed card would reopen it.
         return child.ended ? [] : tokens(agentId, params)
       case 'turn/completed':
         // Not gated on `ended`: the child's `idle` sets it one frame before this arrives, and this
@@ -164,11 +128,8 @@ export class CodexSubAgents {
   }
 
   /**
-   * A child of one of our children, announced on its parent's thread. Only `item/started` is read,
-   * since `item/completed` carries an identical item. The birth's `agentPath` (e.g.
-   * `/root/coordinator/gamma`) gives the lineage. Because the id comes from the payload, an item
-   * naming our own thread or its own announcer is refused; either would let our own status drive a
-   * sub-agent card.
+   * The id comes from the payload, so an item naming our own thread or its
+   * announcer is refused.
    */
   private descendant(announcer: string, params: unknown): RuntimeEvent[] {
     const item = readField(params, 'item')
@@ -177,16 +138,11 @@ export class CodexSubAgents {
     if (!born || born.type !== 'sub_agent') return []
     const own = this.ownThreadId()
     if (!own || born.agentId === own || born.agentId === announcer) return []
-    // Registered as well as emitted, so the grandchild's own frames under its id are read.
-    // `children` were the normalizer's output for our own thread.
+    // Registered as well as emitted, so the grandchild's own frames are read.
     return [this.note(born, params)]
   }
 
-  /**
-   * How a child's turn ended. Uses `codexTurnOutcome` so a child's ending fails closed like the
-   * parent's (`inProgress` reports `failed`; unknown statuses are never success), and correlates on
-   * the turn id (see {@link Child.outcomeFor}). It does not touch {@link Child.working}.
-   */
+  /** Uses codexTurnOutcome so a child's ending fails closed like the parent's. */
   private finished(agentId: string, child: Child, params: unknown): RuntimeEvent[] {
     const turn = readField(params, 'turn')
     const turnId = readString(turn, 'id')
@@ -216,21 +172,15 @@ export class CodexSubAgents {
   }
 
   /**
-   * One `thread/status/changed` as the card's progress or ending, or nothing. It ends a card whose
-   * turn completion is never seen; the child's `turn/completed` follows one frame later and carries
-   * the outcome ({@link report}). It must stay out of `TURN_SCOPED_METHODS`: it carries the child's
-   * thread id and no turn id, so gating it on the parent's turn would drop the ending.
-   *
-   * `active` before `idle` is required: every child's first status is an `idle` for the empty
-   * thread, before the birth. A child that goes active again after ending is reported as working;
-   * the fold cannot currently un-end a card.
+   * Kept out of TURN_SCOPED_METHODS: it carries the child's thread id and no turn
+   * id. A child's first status is an `idle` before its birth, so `active` must come
+   * first. The fold cannot un-end a card.
    */
   status(method: string, params: unknown): RuntimeEvent[] {
     if (method !== 'thread/status/changed') return []
     const agentId = readString(params, 'threadId')
     const state = readString(readField(params, 'status'), 'type')
     const child = this.children.get(agentId)
-    // Not a known child: a working thread nothing announced goes to the observe floor.
     if (!child) return this.observe(agentId, state)
     // Transitions only; the provider repeats a status freely.
     if (state === 'active') {
@@ -257,17 +207,14 @@ export class CodexSubAgents {
   }
 
   /**
-   * A working thread nobody announced. It is the floor for a descendant whose birth was missed or a
-   * frame shape this adapter does not read; a working thread on our connection should be visible,
-   * without guessing a parent. Only `active` opens a card, since every thread announces itself idle.
-   * It fails closed for an unidentifiable thread and for a session whose own thread id is unknown.
+   * A working thread nobody announced, shown without guessing a parent. Only
+   * `active` opens a card: a thread's first status is idle.
    */
   private observe(agentId: string, state: string): RuntimeEvent[] {
     const own = this.ownThreadId()
     if (!agentId || !own || agentId === own) return []
     if (state !== 'active') return []
-    // `announced` stays false: this door fails open, so its entry must not have tokens, tool counts,
-    // outcomes or announcements read; it gets a card and its own status only.
+    // `announced` stays false, so this card gets its status only.
     this.children.set(agentId, { ...blankChild(), working: true })
     // From here it is an ordinary child; a later announcement merges onto this card because `note` keeps the existing entry.
     return [
@@ -283,13 +230,11 @@ export class CodexSubAgents {
   }
 }
 
-/** A count off the wire: finite and not negative, since a negative would render as a negative duration. */
 function readCount(value: unknown, key: string): number | undefined {
   const field = readField(value, key)
   return typeof field === 'number' && Number.isFinite(field) && field >= 0 ? field : undefined
 }
 
-/** A child just heard of: nothing has happened to it yet. */
 function blankChild(): Child {
   return {
     working: false,
@@ -303,7 +248,7 @@ function blankChild(): Child {
   }
 }
 
-/** The tokens a child has spent, from `thread/tokenUsage/updated`. `total`, not `last`: the card shows the whole spend. */
+/** `total`, not `last`: the card shows the whole spend. */
 function tokens(agentId: string, params: unknown): RuntimeEvent[] {
   const total = readCount(readField(readField(params, 'tokenUsage'), 'total'), 'totalTokens')
   if (total === undefined) return []

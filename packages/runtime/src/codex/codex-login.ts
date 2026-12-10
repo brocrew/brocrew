@@ -14,121 +14,40 @@ import {
 import { transientSetupFailureOf } from '../runtime'
 import { isRecord, readString } from '../wire-values'
 
-/**
- * Signing a profile home into its **own** Codex account (098) — the remedy that actually ends the
- * problem, as opposed to the one that postpones it.
- *
- * ## Why this exists rather than "just re-copy the file again"
- *
- * `provisionCodexAuth` copies the machine's `~/.codex/auth.json` into the profile once. Both copies then share a refresh token; using it rotates the token and invalidates the other copy. Observed refresh sequencing is:
- *
- * | | `~/.codex/auth.json` | the profile copy |
- * |---|---|---|
- * | refresh token | one | **a different one** |
- * | account id | one | the same account |
- * | last refresh | 2026-08-08T16:11:21Z | 2026-07-29T14:34:11Z |
- * | access token expires | 2026-08-18T16:11:20Z | **2026-08-08T14:34:11Z** |
- * | file mtime | 2026-08-08T16:11:21Z | 2026-07-31T23:24:38Z — never rewritten |
- *
- * The profile's access token died at 14:34Z; the machine refreshed at 16:11Z and took the shared
- * refresh token with it. Re-copying puts a working credential back and **rebuilds exactly this
- * situation**, so the next rotation breaks it again. That is not a criticism of the copy — it is
- * what a copy is.
- *
- * A login started *here*, in the profile home, ends it: the profile gets its own token pair and
- * stops sharing. It is also the coherent version of what this app already claims — a profile is an
- * identity, not a container.
- *
- * ## The flow, measured end to end on the bundled 0.146.0 binary
- *
- * ```
- * → {"method":"account/login/start","params":{"type":"chatgpt"}}
- * ← {"type":"chatgpt","loginId":"8ed7a419-…","authUrl":"https://auth.openai.com/oauth/authorize?…"}
- * → {"method":"account/login/cancel","params":{"loginId":"8ed7a419-…"}}
- * ← {"status":"canceled"}
- * ```
- *
- * The app-server serves the OAuth redirect itself and reports the outcome on
- * `account/login/completed`; **the client opens the URL**, which is why this returns one rather than
- * launching a browser — deciding how a link reaches a browser is the host's job (095), not a
- * library's.
- *
- * ⚠️ **The transport stays alive until the login settles.** The loopback listener that receives the
- * OAuth redirect belongs to that process; killing it early is a cancel with extra steps.
- */
-
-/** What a started sign-in gives the caller: a URL to open, and the id that can cancel it. */
 export interface CodexLoginStart {
   loginId: string
   /** The provider's own authorize URL. Opened by the host, never fetched by us. */
   authUrl: string
 }
 
-/** How a sign-in ended. `error` is the provider's diagnostic, never a credential. */
 export interface CodexLoginOutcome {
   success: boolean
   error?: string
-  /** The credential's standing after the attempt, re-asked rather than assumed. */
   state: AuthState
 }
 
 /**
- * ⛔ **How long a credential gesture gives the app-server to answer its handshake and its one
- * question** (185, from 182 H2).
- *
- * ## Why there was no number here at all
- *
- * `transport.request` settles when the child answers, when it EXITS, or when the transport is
- * closed — so an app-server that is **alive and silent** settles nothing, and both functions below
- * awaited exactly that with no bound. Their `finally` clauses do close the transport and release the
- * home's boot slot; neither can run until the `await` above it returns. 185 measured the result on
- * the pinned 0.146.0 binary, 5 trials per path: **5/5 left a live `codex app-server` and a boot gate
- * still held**, on both paths, surviving the app's own quit.
- *
- * ## The number
- *
- * | | |
- * |---|---|
- * | a cold handshake, measured on a fast Mac | **85–95 ms**, 239 ms on the first spawn after a boot |
- * | the whole check — spawn, handshake, two auth round trips | **~0.6 s** |
- * | this bound | **30 s** |
- *
- * ⚑ **This is a total limit with a reason, not a stall test.** The app-server sends nothing while it
- * works, so a quiet pipe cannot tell a slow PC from a wedged child. The limit exists so a hung child
- * is stopped and its boot gate released while nobody is watching it. It is far above a slow PC's
- * worst case, so a check that is only slow still finishes. It stays below `RuntimeHost`'s
- * credential-check limit (35 s): a bound at or above that would never be the one that fires, and
- * the caller would only learn "could not ask" with no idea which step went quiet.
- *
- * ⚠️ **It is a budget for the whole gesture, not a per-request timeout** — the same choice
- * `listModels` made and for the same reason: the budget belongs to the QUESTION, and a per-request
- * bound lets a server that is slow twice spend it twice. The browser round trip on the sign-in path
- * is deliberately outside it (the host's five minutes owns that), because a person reading their
- * email is not a wedged provider.
+ * A total budget for a credential gesture's handshake and questions, so a silent but live
+ * app-server is closed and its home's boot gate let go. It stays below the host's 35 s check
+ * limit (AUTH_CHECK_TIMEOUT_MS) so it can fire first. A sign-in counts only requests up to
+ * its URL.
  */
 export const CREDENTIAL_HANDSHAKE_TIMEOUT_MS = 30_000
 
 /**
- * How long {@link CodexLogin.cancel} waits for the provider to acknowledge its own withdrawal (185).
- *
- * Deliberately shorter than `RuntimeHost`'s three-second `SIGN_IN_CANCEL_TIMEOUT_MS`, so this one is
- * always the deadline that fires and the teardown always runs here, where the transport is. It is a
- * courtesy round trip on a local socket; two seconds is far more than it has ever needed and the
- * cost of it expiring is one `loginId` the app-server is about to be killed holding.
+ * Kept below the host's 3 s SIGN_IN_CANCEL_TIMEOUT_MS, so the teardown here starts even
+ * when the app-server is silent.
  */
 const LOGIN_CANCEL_ACK_TIMEOUT_MS = 2_000
 
 /**
- * A sign-in in progress, owning the app-server that is listening for the redirect.
- *
- * One at a time per instance: {@link start} is called once by {@link startCodexLogin}, and the
- * object is finished by exactly one of {@link completed} resolving or {@link cancel}.
+ * A sign-in in progress. It owns the app-server, which serves the OAuth redirect itself,
+ * so closing it ends the sign-in.
  */
 export class CodexLogin {
   private settled: ((outcome: CodexLoginOutcome) => void) | null = null
   private readonly outcome: Promise<CodexLoginOutcome>
   private loginId = ''
-  /** The one teardown, or null while none has been started. See {@link dispose}. */
   private disposal: Promise<void> | null = null
 
   private constructor(private readonly transport: CodexTransport) {
@@ -139,16 +58,8 @@ export class CodexLogin {
   }
 
   /**
-   * Spawn an app-server in `providerHome`, initialize it, and ask for a sign-in URL.
-   *
-   * The transport is torn down if any of that throws, so a failed start never leaves a process
-   * holding a loopback port.
-   *
-   * ⛔ **`signal` is what owns the child until this returns** (185, from 182 H2). Everything above
-   * is about what happens when the handshake FAILS; the signal is for when nothing fails and nobody
-   * is coming — the caller closed the panel, or the app is quitting, while the app-server sits
-   * silently on a request that will never be answered. Until 185 the only handle to that process
-   * arrived with the return value below, so there was a whole handshake in which it did not exist.
+   * Once spawned, the app-server is closed if the start throws, and `signal` closes it while
+   * the handshake is unanswered.
    */
   static async start(
     transports: TransportFactory,
@@ -156,12 +67,7 @@ export class CodexLogin {
     cwd: string,
     signal?: AbortSignal,
   ): Promise<{ login: CodexLogin; start: CodexLoginStart }> {
-    // Above everything, so a cancelled sign-in leaves no state to unwind (070's rule).
     assertNotCancelled(signal, 'codex sign-in')
-    // ⛔ **A sign-in is a boot like any other** (180). It spawns an app-server in the same home a
-    // session or the model probe may be booting into, and a credential gesture arriving while the
-    // launcher is still starting up is the ordinary way to reach that — the panel sits on the
-    // launcher. Held only to `initialize`; the browser round trip below is unbounded by design.
     const bootSettled = await beginCodexHomeBoot(providerHome, { signal })
     const server = spawnShortLivedServer(bootSettled, transports, providerHome, cwd, signal)
     const { transport, cancel } = server
@@ -181,9 +87,8 @@ export class CodexLogin {
           `Codex did not return a sign-in URL (got ${JSON.stringify(result)?.slice(0, 200)})`,
         )
       }
-      // Asked after the awaits, because that is the interval it is about: a cancel that landed
-      // during the handshake has already closed the transport, and handing back a login whose
-      // app-server is being killed would be a sign-in the caller can only discover is dead.
+      // Checked after the awaits: a cancel during the handshake has already closed the transport,
+      // so this login would be dead.
       if (cancel.cancelled) throw new Error('codex sign-in was cancelled')
       login.loginId = loginId
       return { login, start: { loginId, authUrl } }
@@ -191,36 +96,22 @@ export class CodexLogin {
       await login.dispose()
       throw error
     } finally {
-      bootSettled() // the backstop for a sign-in whose `initialize` never answered (180)
-      // The login is the caller's from here, and only {@link cancel} may stop it — see
-      // {@link LaunchCancel.release} for why leaving this wired would be worse than not having it.
+      bootSettled() // the backstop for a sign-in whose `initialize` never answered
+      // Untie the signal: from here the caller's cancel() stops the login.
       cancel.release()
     }
   }
 
-  /** Resolves when the provider reports the sign-in finished, or when {@link cancel} runs. */
   completed(): Promise<CodexLoginOutcome> {
     return this.outcome
   }
 
   /**
-   * Withdraw the sign-in. Idempotent, and it tells the provider first — an abandoned `loginId`
-   * would otherwise leave the app-server waiting on a redirect that is never coming.
-   *
-   * ⛔ **The courtesy is bounded, because the thing being told is the thing that may have gone
-   * quiet** (185). Unbounded, this `await` never returned against a wedged-but-alive app-server, so
-   * the `dispose()` below — the only line that kills the process — was never reached.
-   * `RuntimeHost.boundedCancel` wraps this in three seconds and its docblock says *"the process is
-   * still reaped, because the transport's own `close()` is a bounded teardown"*: true only if
-   * `close()` is CALLED, and it was not. A bound of two seconds keeps that outer deadline what it
-   * claims to be — a backstop — rather than the mechanism.
+   * Withdraw the sign-in, telling the provider first so it drops the loginId. That ask is
+   * bounded, because a silent app-server would otherwise keep dispose() from running.
    */
   async cancel(): Promise<void> {
-    // ⛔ **JOIN the teardown rather than walk past it** (202, from 191 H2). This used to `return` the
-    // moment `closed` was true, and `closed` was set BEFORE `transport.close()` was awaited — so a
-    // second caller (quit arriving behind the user's Cancel, which is the ordinary way to get two)
-    // resolved on a receipt for work that was still in flight, and the app-server was still being
-    // SIGTERMed when the process it belonged to exited. See {@link dispose}.
+    // A second caller (a quit behind the user's Cancel) waits for the teardown already under way.
     if (this.disposal !== null) return this.disposal
     try {
       if (this.loginId)
@@ -257,7 +148,7 @@ export class CodexLogin {
         return
       }
     } catch {
-      // fall through to the terminal below
+      // falls through to the terminal below
     }
     this.finish({
       success: false,
@@ -273,30 +164,16 @@ export class CodexLogin {
   }
 
   /**
-   * Tear the app-server down — **single-flight, and the receipt is the promise itself** (202, from
-   * 191 H2).
-   *
-   * ⛔ **It used to set a boolean and THEN await.** Between those two statements the transport was
-   * still running its bounded stdin→SIGTERM→SIGKILL, and any concurrent caller read the boolean,
-   * returned, and told its own caller the sign-in was finished. That is `180`'s `cancelWith` lesson
-   * in a different file — *a receipt issued before the thing it certifies* — and here the thing was
-   * a detached process holding a loopback port during a quit.
-   *
-   * ⚑ Memoizing the PROMISE is what makes the second caller wait for the first caller's teardown
-   * instead of for a flag: the same shape `SpawnCodexTransport.reapGroup` and
-   * `ClaudeSessionHandle.close` already use, and for the same reason.
+   * Single-flight: a second caller awaits the same teardown attempt instead of returning at
+   * once on a flag.
    */
   private dispose(): Promise<void> {
-    // `Promise.resolve` because the interface allows a synchronous `close()` (fakes use one) — the
-    // memoized value has to be a promise either way, or the second caller has nothing to await.
+    // `Promise.resolve` because close() may be synchronous, and a second caller needs a promise
+    // to await.
     return (this.disposal ??= Promise.resolve(this.transport.close()).then(() => undefined))
   }
 }
 
-/**
- * Start a sign-in in `providerHome` and hand back the URL to open plus the handle that will say how
- * it went. See {@link CodexLogin} for why the process stays up.
- */
 export function startCodexLogin(
   transports: TransportFactory,
   providerHome: string,
@@ -307,22 +184,8 @@ export function startCodexLogin(
 }
 
 /**
- * Ask a profile home about its credential with **no session running** — spawn, ask, tear down.
- *
- * The session-start path uses {@link probeCodexAuth} on the transport it already has; this is for
- * the surface that wants to check before anything is launched, and it pays a real process spawn
- * (~0.6 s measured) to do it. Bounded: the transport is closed on every path, including a throw.
- *
- * ⛔ **"Bounded" was not true, and 185 measured how untrue** (182 H2). The `finally` below closes the
- * transport on every path it can REACH, and a silent app-server means it reaches none of them: the
- * `await` never returns. `RuntimeHost` wrapping this call in a ten-second deadline changed only who
- * was waiting. Two things make the sentence true now — a budget on the requests
- * ({@link CREDENTIAL_HANDSHAKE_TIMEOUT_MS}) and `signal`, which reaches the child rather than the
- * awaiter.
- *
- * ⚠️ **A cancelled check answers `unknown`; it does not throw.** That is this function's contract
- * and 098's whole point — *a question we could not get an answer to says nothing about the
- * credential* — and a cancel is one more way of not getting an answer.
+ * Ask a home about its credential with no session running, at the cost of spawning an
+ * app-server. A running session asks on its own transport with probeCodexAuth.
  */
 export async function probeCodexAuthInHome(
   transports: TransportFactory,
@@ -333,8 +196,7 @@ export async function probeCodexAuthInHome(
   let server: ShortLivedServer | undefined
   try {
     assertNotCancelled(signal, 'codex sign-in check')
-    // The same gate the launch paths take (180) — this is a real app-server boot in a real home, and
-    // "check this profile's sign-in" is a button on the launcher, so it can land beside a launch.
+    // A check boots a real app-server in the home, so it takes the same boot gate as a launch.
     const bootSettled = await beginCodexHomeBoot(providerHome, { signal })
     server = spawnShortLivedServer(bootSettled, transports, providerHome, cwd, signal)
     const bounded = deadlineBudget(CREDENTIAL_HANDSHAKE_TIMEOUT_MS)
@@ -344,12 +206,8 @@ export async function probeCodexAuthInHome(
     if (server.cancel.cancelled) throw new Error('codex sign-in check was cancelled')
     return state
   } catch (error) {
-    // 🔴 **710 · review — a machine that ran short is said, never its errno.** ⛔ The launcher runs
-    // this check after EVERY failed start, so under a shortage it drew *"could not start Codex …:
-    // codex app-server failed to spawn: spawn /…/codex EAGAIN"* — the binary's path — under the
-    // sentence R52 gives the start itself. ⚑ By the CODE, as that sentence is (second review):
-    // `EMFILE` is BroBot2's own table of open files, the rest are the machine's. ⚑ Still `unknown`:
-    // nothing was learned about the sign-in.
+    // A resource shortage is said in words, not as the errno and the binary's path. EMFILE is
+    // this process's own limit; the others are the machine's.
     const shortage = transientSetupFailureOf(error)
     if (shortage !== null) {
       return {
@@ -376,14 +234,13 @@ export async function probeCodexAuthInHome(
   }
 }
 
-/** What the home holds after a {@link changeCodexKeyInHome}. */
 export type CodexKeyOutcome =
   | { readonly ok: true; readonly authMethod: string | null }
   | { readonly ok: false; readonly reason: string }
 
 /**
- * Log a home out of the key login an older build left in its `auth.json`, so the account's shared
- * sign-in can take its place again; bound startup and always close the child.
+ * Log a home out of the key login an older build left in its auth.json, so the shared
+ * sign-in can take its place.
  */
 export async function changeCodexKeyInHome(
   transports: TransportFactory,

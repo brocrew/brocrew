@@ -1,17 +1,10 @@
 import { execFile, spawn } from 'node:child_process'
 
 /**
- * A process tree on Windows, which has no process groups and no signals: what a leader started is
- * found in the process table by parent and creation time, and each process is ended through a handle
- * opened on it once its creation time says it is still the one found. A process keeps the number
- * of the parent that started it after that parent exits, so what an exited process started is still
- * found under its number when that process was seen running, and was started before it was last
- * seen running: after that, its number may belong to a stranger.
- *
- * What this cannot find: a program started by a process that no reading saw running — a
- * launcher that starts it and exits between two readings — or started by a seen process after the
- * last reading that saw it. Readings cannot close that; a job object that ends its processes when
- * closed would.
+ * Windows has no process groups or signals. A tree is found in the process table by parent and
+ * creation time, and the ender ends each process through a handle after checking its creation time.
+ * Not found: a program started by a process no reading saw running, or started by a seen process
+ * after the last reading that saw it. A job object would close that gap.
  */
 
 /** One process as the table lists it. `created` is a FILETIME (100 ns since 1601), 0 when unknown. */
@@ -21,7 +14,7 @@ export interface TableRow {
   readonly created: bigint
 }
 
-/** One reading: when it was taken, as a FILETIME, and every process it listed, running then. */
+/** `at` is a FILETIME read just before the table is listed. */
 export interface TableReading {
   readonly at: bigint
   readonly rows: readonly TableRow[]
@@ -57,7 +50,6 @@ export function fileTimeOf(ms: number): bigint {
   return (BigInt(Math.trunc(ms)) + 11_644_473_600_000n) * 10_000n
 }
 
-/** The table's lines as rows; a line that is not three whole numbers is skipped. */
 export function parseTable(text: string): TableRow[] {
   return text.split(/\r?\n/).flatMap((line) => {
     const fields = line.trim().split(/\s+/)
@@ -66,7 +58,6 @@ export function parseTable(text: string): TableRow[] {
   })
 }
 
-/** A reading's text: its time and its rows, or null without a time or a row. */
 export function parseReading(text: string): TableReading | null {
   const at = /^at (\d+)\r?$/m.exec(text)?.[1]
   const rows = parseTable(text)
@@ -77,14 +68,9 @@ export function parseReading(text: string): TableReading | null {
 const keyOf = (row: TableRow): string => `${String(row.pid)}:${String(row.created)}`
 
 /**
- * The processes in one reading of the table that belong to the leader's tree: the leader while it
- * runs, every process in `known` (what earlier readings found in the tree) that still runs, and
- * everything started under the leader or under any of those.
- *
- * A child counts only when created no earlier than its parent; under a known process that no longer
- * runs, only when created no later than a reading last saw that process running; and under a leader
- * that has exited, no later than its exit. So a number reused by a stranger, and what the stranger
- * started, are not ours.
+ * The leader while it runs, each known process that still runs, and everything started under them.
+ * A child counts only when created no earlier than its parent and, under a parent that no longer
+ * runs, before that parent was last known to run.
  */
 export function treeOf(
   rows: readonly TableRow[],
@@ -141,10 +127,8 @@ export function treeOf(
 }
 
 /**
- * ⚑ The one limit left on a reading nobody is closing for: the late observer's. A reading that has
- * not finished in a minute is wedged, not slow, and the observer must count it as a failure: the
- * release after {@link WINDOWS_TABLE_FAILURE_RELEASE_MS} runs on counted failures, and an unbounded
- * read would hold the transcript for ever. The background sample has no limit: nothing waits on it.
+ * A late observer's read not finished in a minute counts as a failure, so the transcript can
+ * still be released after reads keep failing.
  */
 export const OBSERVER_READ_LIMIT_MS = 60_000
 
@@ -165,7 +149,6 @@ export async function finishesWithin(work: Promise<unknown> | null, ms: number):
   }
 }
 
-/** One PowerShell reading of the table; null when it failed or had not finished within `ms`. */
 function listTable(ms: number | null): Promise<TableReading | null> {
   return new Promise((resolve) => {
     try {
@@ -226,7 +209,6 @@ function startNext(slot: Slot, round: NextReading): Promise<TableReading | null>
   return left > 0 ? startReading(slot, left) : Promise.resolve(null)
 }
 
-/** The reading, or null once `ms` have passed without it. */
 function readWithin(reading: Promise<TableReading | null>, ms: number) {
   let timer: ReturnType<typeof setTimeout> | undefined
   return Promise.race([
@@ -239,22 +221,11 @@ function readWithin(reading: Promise<TableReading | null>, ms: number) {
 }
 
 /**
- * One reading of the process table, or null when it failed. With `ms`, a reading that has not
- * finished by then is null: only the stop path asks for that, because closing cannot wait on a
- * stuck PowerShell. With `null`, the read waits for PowerShell's exit (card 197): on a slow or
- * loaded PC the read can take longer than any fixed limit, and a limit only turned "slow" into "no
- * answer". A reading nobody waits on has no reason for a limit.
- *
- * ⚑ **One limited reading runs at a time in each lane.** A start of the app starts and ends several
- * Codex app-servers within seconds, and each ending asks for readings. Every PowerShell lists every
- * process through WMI, which on a loaded PC takes tens of seconds and slows every other process
- * start, so six at once starved the rest of the app. A caller that asks while one runs waits for it
- * and takes the next, which starts after the caller asked; all who ask in the meantime share that
- * one, and it runs no longer than the last of them will wait. A caller gives up after its own `ms`,
- * but the reading it gave up on keeps its lane until PowerShell ends, which is why the late
- * observers, who wait a minute, have a lane of their own and never hold up an app-server being
- * stopped. A reading may begin before a leader has exited; what a caller needs of its time it
- * checks on the reading's `at`.
+ * With `ms` null the read waits for PowerShell's exit: a fixed limit only turns slow into no
+ * answer. Limited reads run one at a time per lane, because each PowerShell lists every process
+ * through WMI, which can take tens of seconds. A caller that asks while one runs shares the next
+ * read. A read a caller gave up on keeps its lane until PowerShell exits, hence the late lane.
+ * Check a reading's `at` against the leader's exit.
  */
 export function readTable(
   ms: number | null,
@@ -274,7 +245,6 @@ export function readTable(
   return readWithin(slot.next.reading, whole)
 }
 
-/** What became of one process asked to be ended. */
 export type Ending =
   /** It was ended, and has exited. */
   | 'ended'
@@ -376,7 +346,7 @@ export function startEnder(): Ender {
   }
 }
 
-/** Whether some process holds this number now: a wait, never a reason to end it. */
+/** Checks the number only; the ender checks the creation time before ending anything. */
 export function isRunning(pid: number): boolean {
   try {
     process.kill(pid, 0)
@@ -389,7 +359,6 @@ export function isRunning(pid: number): boolean {
 /** How long before the end of the stop budget the ending starts, so it is done within the budget. */
 export const ENDING_RESERVE_MS = 1_500
 
-/** What ending a tree takes, and the times it has. */
 export interface TreeEnding {
   readonly leader: { readonly pid: number; readonly startedAt: bigint }
   /** When the leader exited, as a FILETIME; null while it runs. */
@@ -415,12 +384,9 @@ export interface TreeEnding {
 }
 
 /**
- * Ends what a leader started, and the leader, within the stop budget. The table is read, and the
- * ender started, at once, while the leader is given its graceful stop; what outlives the leader is
- * given `killGraceMs` to end on its own; then, {@link ENDING_RESERVE_MS} before the budget ends at
- * the latest, the leader is ended through its own handle and every other process of the tree by
- * number and creation time. When the reading is not back by then, the processes earlier readings
- * found are ended: a slow table never takes the time the ending needs.
+ * If the leader exits in its grace, what outlives it gets up to `killGraceMs` to exit on its own.
+ * If the table reading is not back when the ending starts, the processes earlier readings found
+ * are ended instead, so a slow read never takes the ending's time.
  */
 export async function endTree(t: TreeEnding): Promise<boolean> {
   const start = t.now()

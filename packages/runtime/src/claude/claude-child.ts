@@ -8,7 +8,6 @@ import {
   type ClaudeProcessGroup,
 } from './process-group'
 
-/** Await the SDK's bounded receipt, then reap the child even if that receipt throws. */
 export async function finishClaudeChild(
   query: { return?: () => unknown } | null,
   child: ClaudeChildWitness | undefined,
@@ -24,68 +23,33 @@ export async function finishClaudeChild(
 }
 
 /**
- * The Claude CLI child, owned by this app rather than borrowed from the SDK, so a real exit event is
- * available.
- *
- * The SDK's own stop is bounded (`query.return()` resolves after a timeout even if the child lives; it
- * schedules SIGTERM/SIGKILL on `unref`'d timers that never fire if the app exits first), so it cannot
- * certify that the process is gone. The SDK exposes no child or pid, but `Options.spawnClaudeCodeProcess`
- * lets the caller supply the spawn, and a `ChildProcess` satisfies `SpawnedProcess`. `child.once('exit')`
- * is then a kernel-delivered fact about a process this module spawned, and
- * {@link SessionHandle.providerPid} is available for Claude.
- *
- * Owning the spawn obliges us to:
- *  - Drain stderr. `SpawnedProcess` has no `stderr` member, so the SDK never reads it from a custom
- *    child, and an unread pipe blocks the child once its buffer fills. {@link watchClaudeChild}
- *    consumes every chunk.
- *  - Log the stderr tail on a non-zero exit. The SDK appends its own tail to the exit error only for
- *    a child it spawned itself, so the user-facing error text lacks that clause.
- *  - Keep spawn parity with the SDK's local spawn: the same stdio and `windowsHide`, and the SDK's
- *    `signal` passed through (it fires only after the stdin-EOF grace, so the graceful path is kept).
- *    The CLI leads a private POSIX process group, reaped on exit and explicit close.
+ * The CLI child, spawned by us through `Options.spawnClaudeCodeProcess` so its exit and pid are
+ * observable; the SDK's own stop is bounded and cannot prove the process is gone.
  */
 export interface ClaudeChildWitness {
   /**
-   * Hand to `Options.spawnClaudeCodeProcess`. Spawns the child the SDK asked for and keeps it.
-   *
-   * Called once per query in practice; a second call is not refused but becomes the watched child,
-   * because throwing inside the SDK's `initialize()` would turn a diagnostic into a failed launch.
+   * A second call is not refused but becomes the watched child: a throw inside the SDK's
+   * initialize() would fail the launch.
    */
   readonly spawn: (options: SpawnOptions) => SpawnedProcess
   /**
-   * The pid of the child we spawned, or `undefined` once it has exited. Node does not clear
-   * `ChildProcess.pid` after exit, and a stale pid may belong to another process (see
-   * {@link SpawnCodexTransport.pid}). The deadness flag is set before the exit is settled, so a
-   * listener run by settling cannot read a live pid for a dead child.
+   * `undefined` once the child has exited: Node keeps `ChildProcess.pid`, and a stale pid may
+   * name another process.
    */
   readonly pid: number | undefined
   /**
-   * The exit fact: settles only when the child is proven gone, never on a timer. The bound belongs to
-   * the waiter ({@link ClaudeSessionHandle.close}). Read at teardown:
-   *
-   *  - no child was spawned: already settled. The SDK spawns synchronously inside `query()` for every
-   *    option shape this adapter uses, so no child by teardown means none.
-   *  - a child was spawned: its own `'exit'` only.
-   *
-   * `'error'` settles it only when the spawn itself failed (`pid === undefined`). An `'error'` on a
-   * started child (a failed `kill`, an EPIPE) is not an exit; Node still delivers `'exit'`.
+   * Settles on the child's 'exit', or on 'error' when the spawn produced no process; never on a
+   * timer. Already settled when nothing was spawned.
    */
   readonly exited: Promise<void>
-  /** The CLI and its private process group have both stopped. */
+  /** The CLI's exit, and its process group's when it has one. */
   readonly quiesced: Promise<void>
-  /** End the private process group after asking the SDK to close the CLI. */
   close(): Promise<void>
-  /** The last {@link STDERR_TAIL_BYTES} of the child's stderr, for a diagnostic that needs it. */
+  /** At most the newest STDERR_TAIL_BYTES characters. */
   readonly stderrTail: string
   /**
-   * The errno of a spawn that produced no process, or `null`. On `EMFILE`/`ENFILE` Node returns from
-   * `spawn` without assigning stdio, so the SDK throws a `TypeError` reaching for `stdin.on`; after
-   * pipes were made (`EACCES`, `EAGAIN`, `ENOENT`) `query()` returns with a child that never started.
-   * The errno arrives at this witness's `'error'` listener and is kept so start and resume can report
-   * the real failure.
-   *
-   * Bounded to one macrotask: Node delivers the spawn `'error'` from `process.nextTick`, so a failed
-   * spawn has reported by the next `setImmediate`. It never waits on a child that did start.
+   * The error of a spawn that produced no process, or null; start and resume report it. Node
+   * emits it on nextTick, so one setImmediate is enough to see it.
    */
   readonly spawnFailure: () => Promise<Error | null>
 }
@@ -99,7 +63,7 @@ const STDERR_TAIL_BYTES = 4096
 /** What actually starts the process — injectable so a test can watch one that never exits. */
 export type SpawnChild = (options: SpawnOptions) => ChildProcess
 
-/** The default: `child_process.spawn` with `spawnLocalProcess`'s own arguments. */
+/** The SDK's own stdio and windowsHide, plus a private process group off Windows. */
 export function spawnClaudeChild(options: SpawnOptions): ChildProcess {
   const { command, args, cwd, env, signal } = options
   const child = spawn(command, args, {
@@ -115,13 +79,8 @@ export function spawnClaudeChild(options: SpawnOptions): ChildProcess {
 }
 
 /**
- * Watch one Claude CLI child for the whole life of one query. See {@link ClaudeChildWitness}.
- *
- * The witness adds no throw of its own: it runs inside the SDK's `ProcessTransport.initialize()`,
- * where a throw is a failed launch. Node's `spawn` defers only `EACCES`, `EAGAIN`, `EMFILE`, `ENFILE`
- * and `ENOENT` to an `'error'` event and throws everything else synchronously (for example `ENOTDIR`).
- * That costs nothing: a throwing spawn produced no process, and the throw surfaces through `query()`
- * as the failed launch with its errno.
+ * Its spawn adds no throw: the SDK calls it in ProcessTransport.initialize(), where a throw
+ * fails the launch.
  */
 export function watchClaudeChild(
   spawnChild: SpawnChild = spawnClaudeChild,
@@ -139,12 +98,10 @@ export function watchClaudeChild(
     }
   })
   /**
-   * Built once for the no-child answer: {@link SessionHandle.awaitProcessExit} promises every call
-   * returns the same promise, so the getter must not mint a new one per call.
+   * Shared, so repeated reads return the same promise, as SessionHandle.awaitProcessExit promises.
    */
   const nothingRunning = Promise.resolve()
   let stderrTail = ''
-  /** The errno of a spawn that produced no process; see {@link ClaudeChildWitness.spawnFailure}. */
   let spawnFailure: Error | null = null
   let group: ClaudeProcessGroup | undefined
 
@@ -184,18 +141,14 @@ export function watchClaudeChild(
         dead = true
         markExited()
       })
-      // The cast bridges `stdin`/`stdout` being `| null` on `ChildProcess`; {@link spawnClaudeChild}
-      // always asks for the three pipes. On `EMFILE`/`ENFILE` Node assigns none of them, so the `?.`
-      // accesses above are load-bearing, and the SDK's own `stdin.on` is what throws (see
-      // {@link ClaudeChildWitness.spawnFailure}).
+      // ChildProcess types stdio as nullable; on EMFILE/ENFILE Node assigns none, hence the `?.`
+      // above.
       return spawned as unknown as SpawnedProcess
     },
     get pid(): number | undefined {
-      // A pid for a process that has exited is a confident wrong answer.
       return dead ? undefined : child?.pid
     },
     get exited(): Promise<void> {
-      // Nothing spawned means nothing running. One shared object keeps repeated reads identical.
       return child === null ? nothingRunning : childExited
     },
     get stderrTail(): string {

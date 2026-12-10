@@ -3,14 +3,10 @@ import type { RuntimeEvent, TurnLimit } from '../events'
 import { isRecord, readField, readNumber, readString } from '../wire-values'
 
 /**
- * How full a window must be before the app warns. Codex has no equivalent of Claude's
- * `allowed_warning`, and the wall itself arrives as `rateLimitReachedType`, so this governs only the
- * approach. 90 leaves the last tenth of a window to act on, keeps the routine frame (about 74%)
- * quiet, and avoids a warning that fires for most of a window.
+ * Walls arrive as their own fields; this only decides when the approach warning starts.
  */
 const RATE_LIMIT_WARN_PERCENT = 90
 
-/** One window slot of a bucket, as the provider last reported it. */
 interface CodexWindow {
   readonly slot: 'primary' | 'secondary'
   /** False when the provider sent no window in this slot. */
@@ -23,9 +19,8 @@ interface CodexWindow {
 }
 
 /**
- * One bucket's held snapshot, decoded once: what the notice, the turn's wall, expiry and the usage
- * reading all read. Both slots are always listed, so the fullest window is chosen as before even
- * when one slot is missing.
+ * Both slots are always listed, even when one is missing, because fullestWindow reads them as a
+ * pair.
  */
 interface CodexBucket {
   readonly reached: string
@@ -55,12 +50,10 @@ function decodeCodexBucket(snapshot: Record<string, unknown>): CodexBucket {
   }
 }
 
-/** A limit notice: the words a person reads, with the same fact typed beside them for the readers. */
 type LimitNotice = Extract<RuntimeEvent, { type: 'error' }>
 
 /**
- * Compose a notice from what follows its phrase, so the fact's window is the key the words give.
- * Its figure is the window's own, never one read back out of a provider-supplied name.
+ * The window is parsed from the words (limitWindowFromNotice), matching the key notices fold on.
  */
 function notice(
   phrase: 'is rate-limited' | 'has reached its spend control' | 'is approaching its rate limit',
@@ -83,29 +76,18 @@ function notice(
 }
 
 /**
- * The notice for a rate-limit snapshot that is constraining the session, or `null` for the routine
- * heartbeat.
- *
- * Pure and per-frame: a `null` field means "not reported here", never "reset"; {@link RateLimitWatch}
- * does the merging across frames. `credits` is not a gate, because a zero balance is normal. One
- * window (the fullest) supplies both the percentage and the reset, so the sentence never mixes
- * windows. A frame judged alone never names its bucket.
+ * Judges one frame alone (RateLimitWatch merges across frames), so it never names the bucket.
+ * `credits` is not read: a zero balance is normal.
  */
 export function rateLimitPressure(snapshot: unknown): LimitNotice | null {
   if (!isRecord(snapshot)) return null
   return bucketPressure(decodeCodexBucket(snapshot), false)
 }
 
-/**
- * {@link rateLimitPressure} for a decoded bucket. `qualify` names the bucket (`limitName`/`limitId`)
- * only when naming distinguishes something; see {@link RateLimitWatch.qualifies}.
- */
 function bucketPressure(bucket: CodexBucket, qualify: boolean): LimitNotice | null {
-  // The window the sentence is about: the fuller one.
   const worst = fullestWindow(bucket)
   const when = worst.resetsAt > 0 ? `; resets ${new Date(worst.resetsAt * 1000).toISOString()}` : ''
   const where = bucketWhere(bucket, qualify)
-  // The wall, as the provider reports it.
   if (bucket.reached) {
     const after = ` (${bucket.reached})${where} — the turn may stall until it resets${when}`
     return notice('is rate-limited', after, worst.resetsAt, null)
@@ -114,7 +96,6 @@ function bucketPressure(bucket: CodexBucket, qualify: boolean): LimitNotice | nu
     const after = `${where} — the turn may stall until it resets${when}`
     return notice('has reached its spend control', after, worst.resetsAt, null)
   }
-  // The approach: the fuller window carries it.
   const used = worst.usedPercent ?? -1
   if (used < RATE_LIMIT_WARN_PERCENT) return null
   const figure = Math.round(used)
@@ -122,22 +103,19 @@ function bucketPressure(bucket: CodexBucket, qualify: boolean): LimitNotice | nu
   return notice('is approaching its rate limit', after, worst.resetsAt, figure)
 }
 
-/** ` on the X limit`: the bucket's own display name, else its id, when naming distinguishes it. */
 function bucketWhere(bucket: CodexBucket, qualify: boolean): string {
   const named = bucket.limitName || bucket.limitId
   return qualify && named ? ` on the ${named} limit` : ''
 }
 
 /**
- * How many metered buckets one session holds state for; the key is a wire `limitId`, so the map is
- * bounded. Past the cap a frame is judged alone.
+ * Bucket keys come from the wire `limitId`, so the map is capped; past it a frame is judged alone.
  */
 const MAX_TRACKED_BUCKETS = 16
 
 /** The bucket for a frame that names no `limitId` and cannot be attributed. */
 const UNNAMED_BUCKET = '(unnamed)'
 
-/** One metered limit and the last sentence shown about it. */
 interface RateLimitBucket {
   /** Everything observed about this bucket. Nulls never clear; sub-objects merge. */
   snapshot: Record<string, unknown>
@@ -146,26 +124,13 @@ interface RateLimitBucket {
 }
 
 /**
- * The provider's sparse-update contract, held per bucket for one session.
- * `AccountRateLimitsUpdatedNotification` says clients should merge available values into the latest
- * `account/rateLimits/read` response, and nullable metadata does not clear a previously observed
- * value. So a non-null field replaces, a null or absent field keeps what was observed, and nested
- * records merge ({@link mergeSparse}); {@link seed} supplies the read as the baseline.
- *
- * A bucket is dropped once every window it holds has a `resetsAt` in the past. An unknown reset is
- * not past, and when no reset is known the value stands rather than being dropped on a timer.
- *
- * Each line is said once per bucket: {@link observe} returns a line only when it differs from the last
- * one that bucket showed, and a return to quiet clears that memory so a returning wall is news again.
+ * Holds the provider's sparse rate-limit updates per bucket for one session. A null field keeps
+ * the value seen before, so updates merge into the `account/rateLimits/read` baseline.
  */
 export class RateLimitWatch {
   private readonly buckets = new Map<string, RateLimitBucket>()
 
-  /**
-   * The bucket the provider calls the main one: the `limitId` of `GetAccountRateLimitsResponse.rateLimits`
-   * (the backward-compatible single-bucket view). Known only after {@link seed}; used by
-   * {@link qualifies} and {@link keyFor}.
-   */
+  /** The provider's main bucket: the `limitId` of the read's `rateLimits`. Only seed sets it. */
   private primaryLimitId: string | null = null
 
   /** The line the over-the-cap path is deduped against. One string, not a map. */
@@ -175,9 +140,8 @@ export class RateLimitWatch {
   private lastObserved: { readonly key: string | null; readonly frame: unknown } | null = null
 
   /**
-   * The last observed frame's bucket, merged, for {@link rateLimitUsage}: the bucket's whole held
-   * snapshot (so a sparse frame does not look like a window that lost its reset) and the main
-   * bucket's id. `null` before any frame.
+   * Prefers the held, merged snapshot, so a frame that omits a reset does not look like a window
+   * without one.
    */
   lastReading(): UsageBucket | null {
     const last = this.lastObserved
@@ -186,7 +150,6 @@ export class RateLimitWatch {
     return { snapshot: bucket?.snapshot ?? last.frame, mainLimitId: this.primaryLimitId }
   }
 
-  /** Every held bucket, as {@link lastReading} gives one; what a {@link seed} read in full. */
   heldReadings(): UsageBucket[] {
     return [...this.buckets.values()].map((bucket) => ({
       snapshot: bucket.snapshot,
@@ -195,30 +158,18 @@ export class RateLimitWatch {
   }
 
   /**
-   * `GetAccountRateLimitsResponse.ordinaryUsageAllowed` from `account/rateLimits/read`; `null` until
-   * a read carries a boolean. Its contract: null means unavailable, and clients must not infer
-   * recovery from percentages or reset times. While it is a boolean it decides the main limit:
-   *  - `false`: the main limit stands with no reset time, is never dropped by a reset passing, and
-   *    {@link awaitingTheProvidersWord} makes the runtime re-read before each turn. It holds until a
-   *    read says `true`; a `null` read or a rolling wall does not undo it.
-   *  - `true`: no wall is said for the main limit, except one a rolling frame reported after the
-   *    read was asked.
-   * Where the provider gave no boolean, the percentage and reset inference is kept.
+   * From the read's `ordinaryUsageAllowed`; recovery must not be inferred from percentages or
+   * resets. `false` keeps the main wall standing with no reset until a read says `true`. `true`
+   * suppresses the main wall until a rolling frame reports one.
    */
   private ordinaryUsageAllowed: boolean | null = null
 
   /** When a rolling frame last showed the main limit's wall, in ms; see `seed`. */
   private mainWallSeenAt = 0
 
-  /** Whether a read has been taken in; the first goes under what is held. */
   private seeded = false
 
-  /**
-   * The limit a turn refused with `usageLimitExceeded` ended on: the main bucket's reached marker
-   * (else its name) and the latest reset among its full windows (else its fullest window's). No reset
-   * while the provider says ordinary usage is not allowed, nor for depleted credits, which no window
-   * resets.
-   */
+  /** No reset while ordinary usage is disallowed, or for depleted credits, no window resets. */
   reachedLimit(): TurnLimit {
     const key = this.mainKey()
     const snapshot = key === null ? undefined : this.buckets.get(key)?.snapshot
@@ -245,11 +196,7 @@ export class RateLimitWatch {
   }
 
   /**
-   * Seed from an `account/rateLimits/read` response and return the lines worth showing, usually
-   * none. The baseline goes under what was already observed, since this runs without blocking
-   * session start and a rolling frame that arrived first is newer. Only the main bucket speaks from
-   * a baseline; the others are held so a later rolling frame merges into a real snapshot, but a
-   * rolling frame for any bucket does speak.
+   * Only the main bucket speaks from a read; the others are held so later frames merge into them.
    */
   seed(response: unknown, now: number = Date.now(), askedAt: number = now): LimitNotice[] {
     const top = readField(response, 'rateLimits')
@@ -275,8 +222,8 @@ export class RateLimitWatch {
     for (const [key, snapshot] of seeds) {
       if (!this.buckets.has(key) && this.buckets.size >= MAX_TRACKED_BUCKETS) continue
       const bucket = this.buckets.get(key) ?? { snapshot: {}, said: null }
-      // The first read goes under what is held; a later read (turn-start re-read) was asked after
-      // the frames and goes on top.
+      // The first read runs alongside session start, so frames held are newer and go on top;
+      // a later read was asked after them and goes on top.
       bucket.snapshot = this.seeded
         ? mergeSparse(bucket.snapshot, snapshot)
         : mergeSparse(snapshot, bucket.snapshot)
@@ -291,10 +238,7 @@ export class RateLimitWatch {
     return line === null ? [] : [line]
   }
 
-  /**
-   * Take one `rateLimits` payload; answer with the notice to show, or `null` for nothing new. `now`
-   * is in milliseconds and injectable for tests.
-   */
+  /** `now` is in milliseconds. */
   observe(incoming: unknown, now: number = Date.now()): LimitNotice | null {
     if (!isRecord(incoming)) {
       this.lastObserved = null
@@ -325,7 +269,6 @@ export class RateLimitWatch {
     return this.speak(key, bucket)
   }
 
-  /** The notice this bucket has to show now, deduped against its last one. */
   private speak(key: string, bucket: RateLimitBucket): LimitNotice | null {
     const decoded = decodeCodexBucket(bucket.snapshot)
     const said = this.isMain(key)
@@ -341,26 +284,22 @@ export class RateLimitWatch {
     return said
   }
 
-  /** Whether this bucket's sentence must name itself: only for a non-main bucket when several are held. */
   private qualifies(key: string): boolean {
     return this.buckets.size > 1 && key !== this.primaryLimitId
   }
 
-  /** The bucket `ordinaryUsageAllowed` is about: the main one. */
   private isMain(key: string): boolean {
     return key === this.mainKey()
   }
 
-  /** The main bucket's key: the provider's default, else the only bucket there is. */
   private mainKey(): string | null {
     if (this.primaryLimitId !== null) return this.primaryLimitId
     return this.buckets.size === 1 ? ([...this.buckets.keys()][0] ?? null) : null
   }
 
   /**
-   * Which bucket a frame is about, or `null` when over the cap. A frame without a `limitId` goes to
-   * the provider's main bucket, else the only bucket, since a sparse frame in an empty bucket could
-   * say "approaching" while a wall stands in the real one; only an ambiguous frame gets its own bucket.
+   * A frame without a `limitId` goes to the main or only bucket when one is held, so it is judged
+   * against what is held, not an empty bucket.
    */
   private keyFor(incoming: Record<string, unknown>): string | null {
     const named = readString(incoming, 'limitId')
@@ -372,12 +311,11 @@ export class RateLimitWatch {
     return this.buckets.has(UNNAMED_BUCKET) ? UNNAMED_BUCKET : this.room(UNNAMED_BUCKET)
   }
 
-  /** A new bucket key, or `null` when the session already holds the maximum. */
   private room(key: string): string | null {
     return this.buckets.size < MAX_TRACKED_BUCKETS ? key : null
   }
 
-  /** Forget every bucket whose windows have all reset, including what was said, so a returning wall is news. */
+  /** Dropping a bucket also drops what it said, so a returning wall is news again. */
   private dropExpired(now: number): void {
     for (const [key, bucket] of this.buckets) {
       // Not the main limit while the provider says usage is not allowed; a reset passing is the forbidden inference.
@@ -387,7 +325,6 @@ export class RateLimitWatch {
   }
 }
 
-/** {@link bucketPressure} for the main limit, where `ordinaryUsageAllowed` decides the wall whenever it is set. */
 function mainLimitPressure(
   bucket: CodexBucket,
   qualify: boolean,
@@ -404,10 +341,7 @@ function mainLimitPressure(
   return bucketPressure({ ...bucket, reached: '' }, qualify)
 }
 
-/**
- * True once every window this bucket holds says its reset has passed. A window with no usable
- * `resetsAt` blocks expiry, and a bucket with no window cannot expire.
- */
+/** An unknown reset blocks expiry, and a bucket with no window never expires. */
 function snapshotExpired(bucket: CodexBucket, now: number): boolean {
   const windows = bucket.windows.filter((window) => window.present)
   if (windows.length === 0) return false
@@ -427,7 +361,6 @@ function mergeSparse(
   // holds, so a shallow spread would retain it by reference.
   const merged = copyRecord(base)
   for (const [key, value] of Object.entries(incoming)) {
-    // Null or absent means not reported in this frame.
     if (value === null || value === undefined) continue
     const held = merged[key]
     merged[key] =
@@ -436,7 +369,6 @@ function mergeSparse(
   return merged
 }
 
-/** A plain object, the only thing {@link mergeSparse} recurses into. */
 function isMergeable(value: unknown): value is Record<string, unknown> {
   return isRecord(value) && !Array.isArray(value)
 }
@@ -447,36 +379,29 @@ function structuredCopy(value: unknown): unknown {
   return isMergeable(value) ? copyRecord(value) : value
 }
 
-/** {@link structuredCopy} for a known record; the base of a merge. */
 function copyRecord(value: Record<string, unknown>): Record<string, unknown> {
   const copy: Record<string, unknown> = {}
   for (const [key, inner] of Object.entries(value)) copy[key] = structuredCopy(inner)
   return copy
 }
 
-/** The fuller of a bucket's two windows, the one that stopped the turn; the primary on a tie. */
+/** The primary wins a tie. */
 function fullestWindow(bucket: CodexBucket): CodexWindow {
   const [primary, secondary] = bucket.windows as readonly [CodexWindow, CodexWindow]
   return (secondary.usedPercent ?? -1) > (primary.usedPercent ?? -1) ? secondary : primary
 }
 
-/** One metered bucket's held snapshot, and the bucket the provider calls its main one, if known. */
 export interface UsageBucket {
   readonly snapshot: unknown
   readonly mainLimitId: string | null
 }
 
-/**
- * How full each window of one bucket is, as a `provider_usage`, or `null` when no window exists.
- * Windows are named as {@link windowName} names them, with the bucket's name when it is not the main
- * one. `usedPercent` is a percentage; `resetsAt` is in seconds and converted to ms.
- */
+/** `resetsAt` arrives in seconds and is given in ms. */
 export function rateLimitUsage(held: UsageBucket | null): RuntimeEvent | null {
   if (held === null || !isRecord(held.snapshot)) return null
   const { mainLimitId } = held
   const bucket = decodeCodexBucket(held.snapshot)
-  // The name must not move between frames, so it uses the frame's `limitName`, else the bucket id
-  // when the provider named another bucket its main one, never the held-bucket count.
+  // Not keyed on the held-bucket count, so the label does not move as buckets come and go.
   const id = bucket.limitId
   const named =
     bucket.limitName || (mainLimitId !== null && id !== '' && id !== mainLimitId ? id : '')
@@ -485,7 +410,6 @@ export function rateLimitUsage(held: UsageBucket | null): RuntimeEvent | null {
     const said = windowName(window)
     const name = said === 'this window' ? `its ${window.slot} window` : said
     const used = window.usedPercent
-    // A window with no number is no reading.
     if ((used === undefined || used < 0) && window.resetsAt === 0) return []
     return [
       {
@@ -498,7 +422,6 @@ export function rateLimitUsage(held: UsageBucket | null): RuntimeEvent | null {
   return readings.length === 0 ? null : { type: 'provider_usage', readings }
 }
 
-/** How to say a `windowDurationMins`, e.g. "a 7-day window"; "this window" when the length is unreported. */
 function windowName(window: CodexWindow): string {
   const mins = window.durationMins
   if (mins === undefined || mins <= 0) return 'this window'
