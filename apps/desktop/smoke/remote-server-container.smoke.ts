@@ -8,6 +8,7 @@ import { askServer } from '../src/main/remote-server/ask'
 import { checkServer, serverProgramFrom } from '../src/main/remote-server/check'
 import { serverFiles } from '../src/main/remote-server/files'
 import { runSsh, type SshSeams } from '../src/main/remote-server/ssh'
+import { pasted } from './remote-server-paste'
 
 /**
  * The real thing against a Linux container with systemd and sshd (no AppArmor, no sign-in): the real
@@ -15,7 +16,7 @@ import { runSsh, type SshSeams } from '../src/main/remote-server/ssh'
  *
  *   BROCREW_SERVER_CONTAINER_CONFIG=<ssh config naming the host> BROCREW_SERVER_CONTAINER_HOST=<host>
  *
- * The account must have passwordless sudo (the admin command is run as given), and ssh must reach it
+ * The account must have passwordless sudo (the admin line is pasted as the row gives it), and ssh must reach it
  * without a question.
  */
 const config = process.env['BROCREW_SERVER_CONTAINER_CONFIG']
@@ -57,9 +58,9 @@ it.skipIf(config === undefined)(
     const first = await checkServer(target, program, { ssh, startWait: 30 })
     say('first check', first)
     expect(first.state).toBe('needs-admin')
-    expect(first.command).toMatch(/^sudo loginctl enable-linger \S+/)
+    expect(first.command).toMatch(/^ssh -t \S+ 'sudo loginctl enable-linger \S+/)
     say('asks for the sandbox rule too', first.command?.includes('apparmor_parser') === true)
-    expect((await onTheServer(first.command!)).code).toBe(0)
+    expect(pasted(first.command!, config ?? '')).toBe(0)
 
     const second = await checkServer(target, program, { ssh })
     say('second check', second)

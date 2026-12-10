@@ -59,8 +59,10 @@ export async function checkServer(
       await installServer(host, connection, program.bytes, ssh, options)
     }
     const answer = await ask<ServerState>('readiness', { provider })
-    // A sign-in is done by the person, in a terminal on the Mac: the server's command goes over ssh.
-    return answer.state === 'not-signed-in' && answer.command !== undefined
+    // A sign-in or an admin step is done by the person, in a terminal on the Mac: the server's
+    // command goes over ssh, with a terminal for sudo to ask its question.
+    return (answer.state === 'not-signed-in' || answer.state === 'needs-admin') &&
+      answer.command !== undefined
       ? { ...answer, command: `ssh -t ${shellQuoted(host)} ${shellQuoted(answer.command)}` }
       : answer
   } catch (error) {

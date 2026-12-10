@@ -16,7 +16,7 @@ export interface ServerFacts {
 
 /**
  * What the server is: the provider's own answer, with the one thing the service itself needs.
- * Every admin step is joined into one reason and one command.
+ * Every admin step is joined into one line and one command.
  */
 export async function serverReadiness(
   provider: ServerProvider,
@@ -36,7 +36,7 @@ export async function serverReadiness(
   if (steps.length === 0) return answer
   return {
     state: 'needs-admin',
-    reason: steps.map((step) => step.reason).join(' '),
+    reason: 'The server needs one admin command.',
     command: steps.map((step) => step.command).join(' && '),
   }
 }

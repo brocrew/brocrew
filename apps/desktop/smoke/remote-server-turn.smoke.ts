@@ -15,6 +15,7 @@ import { serverBridge } from '../src/main/remote-server/session-link'
 import { handedOnTheServer, serverFiles } from '../src/main/remote-server/files'
 import { runSsh, spawnSsh, type SshSeams } from '../src/main/remote-server/ssh'
 import { NODE_VERSION } from '../src/main/remote-server/install'
+import { pasted } from './remote-server-paste'
 import { skillsAsSent, type WirePrepareAnswer } from '../src/main/prepare-agent'
 import { readBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 
@@ -371,7 +372,7 @@ it.skipIf(config === undefined)(
     })
     const program = serverProgramFrom(readFileSync(out))
     const first = await checkServer(target, program, { ssh, startWait: 30 })
-    if (first.state === 'needs-admin') expect((await onServer(first.command!)).code).toBe(0)
+    if (first.state === 'needs-admin') expect(pasted(first.command!, config ?? '')).toBe(0)
     expect((await checkServer(target, program, { ssh })).state).toBe('ready')
     const home = (await onServer('printf %s "$HOME"')).stdout
     const cwd = `${home}/turn-work`

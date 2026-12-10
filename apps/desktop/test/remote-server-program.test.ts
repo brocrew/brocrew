@@ -123,7 +123,22 @@ it('asks for one admin command when the service would stop at logout', async () 
   const answer = await serverReadiness(provider(READY), { user: 'ana', lingerOn: lingers(false) })
   expect(answer.state).toBe('needs-admin')
   expect(answer.command).toBe('sudo loginctl enable-linger ana')
-  expect(answer.reason).toMatch(/log out/i)
+  expect(answer.reason).toBe('The server needs one admin command.')
+})
+
+it('says the same one line when only the provider needs an admin command', async () => {
+  const sandbox: ServerState = {
+    state: 'needs-admin',
+    reason: 'Ubuntu blocks the Codex sandbox.',
+    command: 'sudo true',
+  }
+  expect(
+    await serverReadiness(provider(sandbox), { user: 'ana', lingerOn: lingers(true) }),
+  ).toEqual({
+    state: 'needs-admin',
+    reason: 'The server needs one admin command.',
+    command: 'sudo true',
+  })
 })
 
 it('joins the admin steps so one copied line settles both', async () => {
@@ -135,8 +150,7 @@ it('joins the admin steps so one copied line settles both', async () => {
   const answer = await serverReadiness(provider(sandbox), { user: 'ana', lingerOn: lingers(false) })
   expect(answer.state).toBe('needs-admin')
   expect(answer.command).toBe('sudo loginctl enable-linger ana && sudo true')
-  expect(answer.reason).toContain('Ubuntu blocks the Codex sandbox.')
-  expect(answer.reason).toMatch(/log out/i)
+  expect(answer.reason).toBe('The server needs one admin command.')
 })
 
 it('reports a provider that cannot work as it says, whatever else is missing', async () => {

@@ -180,7 +180,50 @@ describe.skipIf(process.platform === 'win32')(
     it('asks for the admin command when the service would stop at logout', async () => {
       const answer = await checkServer(TARGET, program, options())
       expect(answer.state).toBe('needs-admin')
-      expect(answer.command).toBe(`sudo loginctl enable-linger ${userInfo().username}`)
+      expect(answer.reason).toBe('The server needs one admin command.')
+      expect(answer.command).toBe(
+        `ssh -t build-box 'sudo loginctl enable-linger ${userInfo().username}'`,
+      )
+    })
+
+    it('offers the admin steps as one line that, pasted on the Mac, runs each of them on the server', async () => {
+      say('linger', 'yes')
+      const command =
+        "sudo loginctl enable-linger fern && printf '%s\\n' 'abi <abi/4.0>,' '  userns,' | sudo tee /etc/x >/dev/null && sudo reload x"
+      say(
+        'readiness',
+        JSON.stringify({
+          state: 'needs-admin',
+          reason: 'The server needs one admin command.',
+          command,
+        }),
+      )
+      const answer = await checkServer({ ...TARGET, host: 'you@build-box' }, program, options())
+      expect(answer.state).toBe('needs-admin')
+      // A stand-in sudo that writes down what it was asked and what it was given to write.
+      const stand = join(server, 'stand')
+      mkdirSync(stand)
+      writeFileSync(
+        join(stand, 'sudo'),
+        '#!/bin/sh\necho "$*" >> "$LOG"\n[ "$1" = tee ] && cat > "$LOG.written"\nexit 0\n',
+        { mode: 0o755 },
+      )
+      const ssh = 'ssh() { printf "%s|" "$2" >> "$LOG"; sh -c "$3"; }'
+      const pasted = spawnSync('sh', ['-c', `${ssh}; ${answer.command}`], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: `${stand}:${process.env['PATH']}`,
+          LOG: join(server, 'sudo.log'),
+        },
+      })
+      expect(pasted.status).toBe(0)
+      expect(readFileSync(join(server, 'sudo.log'), 'utf8')).toBe(
+        'you@build-box|loginctl enable-linger fern\ntee /etc/x\nreload x\n',
+      )
+      expect(readFileSync(join(server, 'sudo.log.written'), 'utf8')).toBe(
+        'abi <abi/4.0>,\n  userns,\n',
+      )
     })
 
     it('passes on what the provider says on the server, such as not signed in', async () => {
