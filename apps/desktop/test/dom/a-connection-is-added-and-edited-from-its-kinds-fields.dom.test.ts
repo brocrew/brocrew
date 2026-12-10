@@ -172,6 +172,44 @@ it('checks the key again where its address changed', async () => {
   })
 })
 
+it("replaces a key in the field its kind names, with that field's words", async () => {
+  const { m } = addressPage([
+    { ...SAVED, id: 'codex:fictional-replaced', kind: 'codex-endpoint', name: 'Side endpoint' },
+  ])
+  await settle()
+
+  m.q('provider-key-replace').click()
+  await settle()
+  expect(labels()).toEqual(['API key'])
+  expect(inSheet<HTMLInputElement>('provider-key-input').placeholder).toBe('Paste the API key')
+})
+
+it('checks no key once the list is gone while the add is saving', async () => {
+  const { m, added, keyChecks } = addressPage()
+  await settle()
+  let finish: () => void = () => {}
+  const held = new Promise<void>((done) => (finish = done))
+  const answer = added.getMockImplementation()!
+  added.mockImplementation(async (input) => {
+    await held
+    return answer(input)
+  })
+
+  m.q('connection-add-api-key').click()
+  await settle()
+  type(inSheet('connection-field-baseUrl'), ADDRESS)
+  type(inSheet('provider-key-input'), 'fictional-key-not-real')
+  await settle()
+  inSheet('connection-key-save').click()
+  await settle()
+  m.unmount()
+  finish()
+  await settle()
+
+  expect(added).toHaveBeenCalled()
+  expect(keyChecks).not.toHaveBeenCalled()
+})
+
 it('sends no fields where only the name changed', async () => {
   const { m, updated } = addressPage([{ ...SAVED, id: 'codex:fictional-renamed' }])
   await settle()

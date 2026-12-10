@@ -77,7 +77,7 @@ export function endpointKindFixture(provider: Provider): ConnectionKindView {
     label: 'Own key',
     fields: [
       { name: 'baseUrl', label: 'Address', secret: false },
-      { name: 'key', label: 'API key', secret: true },
+      { name: 'key', label: 'API key', secret: true, placeholder: 'Paste the API key' },
     ],
     signIn: false,
     ...offersFixture(true),

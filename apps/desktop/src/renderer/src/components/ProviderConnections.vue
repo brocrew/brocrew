@@ -572,6 +572,7 @@ function status(row: ConnectionView): string {
               :name="props.name"
               :connection-name="title(row)"
               :api-key="keys.of(row.id).apiKey"
+              :kind="kindOf(row)"
             >
               <button
                 v-if="offers(row, 'rename')"
