@@ -1,0 +1,440 @@
+/**
+ * The OpenCode adapter against a scripted ACP child, with a stand-in endpoint for the model list.
+ * The frames are shaped as OpenCode 2.4.5 writes them.
+ */
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { createServer, type Server } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { CodexRequestRefused, type CodexIncoming } from '../src/codex/codex-transport'
+import { AsyncQueue } from '../src/internal/async-queue'
+import { OpencodeRuntime, type OpencodeLaunch } from '../src/opencode'
+import { OpencodeSessionHandle } from '../src/opencode/session-handle'
+import { ResumeError, type SessionHandle, type StartOptions } from '../src/runtime'
+import type { AgentToolset, RuntimeEvent } from '../src/index'
+
+type Frame = Record<string, unknown>
+
+class ScriptedAcp {
+  readonly requests: { method: string; params: Frame }[] = []
+  readonly notified: { method: string; params: Frame }[] = []
+  readonly responses: { id: string | number; result?: unknown; error?: unknown }[] = []
+  readonly pid = 4242
+  launch: OpencodeLaunch | undefined
+  /** The answer owed for the prompt that is out. */
+  prompt: { resolve(value: unknown): void; reject(error: unknown): void } | undefined
+  resumeError: unknown
+  private readonly queue = new AsyncQueue<CodexIncoming>()
+  private readonly terminal = new AbortController()
+  readonly closedSignal = this.terminal.signal
+  private readonly settings = new Map([
+    ['model', 'brocrew/small-model'],
+    ['mode', 'build'],
+  ])
+
+  private configOptions(): Frame {
+    const values: Record<string, string[]> = {
+      model: ['brocrew/small-model', 'brocrew/other-model'],
+      mode: ['build', 'plan'],
+    }
+    return {
+      configOptions: [...this.settings].map(([id, currentValue]) => ({
+        id,
+        currentValue,
+        options: values[id]!.map((value) => ({ value })),
+      })),
+    }
+  }
+
+  request(method: string, params: unknown): Promise<unknown> {
+    const frame = params as Frame
+    this.requests.push({ method, params: frame })
+    switch (method) {
+      case 'session/new':
+        return Promise.resolve({ sessionId: 'ses_1', ...this.configOptions() })
+      case 'session/resume':
+        if (this.resumeError !== undefined) return Promise.reject(this.resumeError)
+        return Promise.resolve(this.configOptions())
+      case 'session/set_config_option':
+        this.settings.set(frame['configId'] as string, frame['value'] as string)
+        return Promise.resolve(this.configOptions())
+      case 'session/prompt':
+        return new Promise((resolve, reject) => {
+          this.prompt = { resolve, reject }
+        })
+      default:
+        return Promise.resolve({})
+    }
+  }
+
+  notify(method: string, params: unknown): void {
+    this.notified.push({ method, params: params as Frame })
+  }
+
+  respond(id: string | number, result: unknown): void {
+    this.responses.push({ id, result })
+  }
+
+  respondError(id: string | number, code: number, message: string): void {
+    this.responses.push({ id, error: { code, message } })
+  }
+
+  incoming(): AsyncIterable<CodexIncoming> {
+    return this.queue
+  }
+
+  update(update: Frame, sessionId = 'ses_1'): void {
+    const params = { sessionId, update }
+    this.queue.push({ kind: 'notification', method: 'session/update', params })
+  }
+
+  ask(id: number, method: string, params: Frame): void {
+    this.queue.push({ kind: 'request', id, method, params: { sessionId: 'ses_1', ...params } })
+  }
+
+  die(): void {
+    this.terminal.abort(new Error('opencode acp exited'))
+    this.queue.close()
+  }
+
+  close(): Promise<void> {
+    this.terminal.abort(new Error('closed'))
+    this.queue.close()
+    return Promise.resolve()
+  }
+}
+
+const toolset: AgentToolset = {
+  server: 'brobot',
+  instructions: 'How to use these tools.',
+  tools: [
+    {
+      name: 'list_tasks',
+      description: 'List tasks.',
+      beyondItsRails: 'nothing-its-rails-do-not-cover',
+      input: { state: z.string().optional() },
+      call: async () => ({ text: 'none' }),
+    },
+    {
+      name: 'interrupt_agent',
+      description: 'Stop another agent.',
+      beyondItsRails: 'it-destroys-work-in-flight',
+      input: {},
+      call: async () => ({ text: 'stopped' }),
+    },
+  ],
+}
+
+let home: string
+let endpoint: Server
+let baseUrl: string
+const handles: SessionHandle[] = []
+
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), 'opencode-test-'))
+  endpoint = createServer((request, response) => {
+    if (request.headers.authorization !== 'Bearer own-key') {
+      response.writeHead(401).end()
+      return
+    }
+    response.end(JSON.stringify({ data: [{ id: 'small-model' }, { id: 'other-model' }] }))
+  })
+  await new Promise<void>((resolve) => endpoint.listen(0, '127.0.0.1', resolve))
+  const address = endpoint.address() as { port: number }
+  baseUrl = `http://127.0.0.1:${String(address.port)}/v1`
+})
+
+afterEach(async () => {
+  for (const handle of handles.splice(0)) await handle.close()
+  endpoint.close()
+  await rm(home, { recursive: true, force: true })
+})
+
+function runtimeOver(acp: ScriptedAcp, apiKey = 'own-key'): OpencodeRuntime {
+  return new OpencodeRuntime('/opt/opencode', { baseUrl, apiKey }, (launch) => {
+    acp.launch = launch
+    return acp
+  })
+}
+
+const options = (more: Partial<StartOptions> = {}): StartOptions => ({
+  providerHome: home,
+  cwd: '/work',
+  agentTools: toolset,
+  ...more,
+})
+
+async function started(more: Partial<StartOptions> = {}) {
+  const acp = new ScriptedAcp()
+  const handle = await runtimeOver(acp).start(options(more))
+  handles.push(handle)
+  const events: RuntimeEvent[] = []
+  void (async () => {
+    for await (const event of handle.events()) events.push(event)
+  })()
+  const seen = <T extends RuntimeEvent['type']>(type: T) =>
+    events.filter((event): event is Extract<RuntimeEvent, { type: T }> => event.type === type)
+  const arrived = async <T extends RuntimeEvent['type']>(type: T) => {
+    await vi.waitFor(() => expect(seen(type).length).toBeGreaterThan(0))
+    return seen(type).at(-1)!
+  }
+  return { acp, handle, events, seen, arrived }
+}
+
+const configOf = (acp: ScriptedAcp) =>
+  JSON.parse(acp.launch!.env['OPENCODE_CONFIG_CONTENT']!) as Record<string, any>
+
+describe('an OpenCode launch', () => {
+  it('declares the connection as the only source, and BroCrew tools as direct ones', async () => {
+    const { acp, handle } = await started({ systemHint: 'Be brief.' })
+
+    const config = configOf(acp)
+    expect(Object.keys(config['providers'])).toEqual(['brocrew'])
+    expect(config['providers'].brocrew.settings).toEqual({ baseURL: baseUrl, apiKey: 'own-key' })
+    expect(Object.keys(config['providers'].brocrew.models)).toEqual(['small-model', 'other-model'])
+    expect(config['model']).toBe('brocrew/small-model')
+    expect(config['mcp'].servers.brobot).toMatchObject({ type: 'remote', codemode: false })
+    const asks = config['permissions'].map((rule: Frame) => rule['action'])
+    expect(asks).toEqual(['edit', 'shell', 'webfetch', 'brobot_interrupt_agent'])
+    expect(await readFile(config['instructions'][0], 'utf8')).toBe('Be brief.')
+    expect(acp.launch!.env['XDG_DATA_HOME']).toBe(join(home, 'data'))
+    expect(acp.launch!.cwd).toBe('/work')
+    expect(handle.ref).toMatchObject({ provider: 'opencode', sessionId: 'ses_1', cwd: '/work' })
+
+    await handle.close()
+    expect(await readdir(join(home, 'instructions'))).toEqual([])
+  })
+
+  it('refuses a key the endpoint refuses, before any program starts', async () => {
+    const acp = new ScriptedAcp()
+    await expect(runtimeOver(acp, 'wrong').start(options())).rejects.toThrow('The key was refused.')
+    expect(acp.launch).toBeUndefined()
+  })
+
+  it('lists the endpoint models, the first as the default', async () => {
+    const models = await runtimeOver(new ScriptedAcp()).listModels({ providerHome: home })
+    expect(models).toEqual([
+      { id: 'small-model', label: 'small-model', isDefault: true },
+      { id: 'other-model', label: 'other-model' },
+    ])
+  })
+})
+
+describe('an OpenCode turn', () => {
+  it('streams text, tools and file changes, and ends on the program’s word', async () => {
+    const { acp, handle, seen, arrived } = await started()
+    const accepted = vi.fn()
+    await handle.send('go', undefined, accepted)
+    expect(handle.status()).toBe('working')
+
+    acp.update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Hm.' } })
+    acp.update({
+      sessionUpdate: 'agent_message_chunk',
+      messageId: 'm1',
+      content: { type: 'text', text: 'Looking' },
+    })
+    acp.update({ sessionUpdate: 'tool_call', toolCallId: 't1', name: 'brobot_list_tasks', status: 'pending', rawInput: {} })
+    acp.update({ sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'in_progress', rawInput: { state: 'open' } })
+    acp.update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 't1',
+      status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text: 'none' } }],
+    })
+    acp.update({ sessionUpdate: 'tool_call', toolCallId: 't2', name: 'edit', status: 'pending', rawInput: {} })
+    acp.update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 't2',
+      status: 'completed',
+      content: [{ type: 'diff', path: '/work/a.txt', oldText: 'a', newText: 'b' }],
+    })
+    acp.update({ sessionUpdate: 'usage_update', used: 100, size: 1000 })
+    acp.update({ sessionUpdate: 'something_new' })
+    acp.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x' } }, 'ses_other')
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+
+    expect(await arrived('turn')).toMatchObject({ state: 'completed' })
+    expect(accepted).toHaveBeenCalledOnce()
+    expect(seen('assistant_message').map((event) => event.text)).toEqual(['Looking'])
+    expect(seen('thinking').map((event) => event.phase)).toEqual(['delta', 'complete'])
+    expect(seen('tool_call').map((event) => [event.name, event.summary])).toEqual([
+      ['mcp__brobot__list_tasks', '{"state":"open"}'],
+      ['edit', 'edit'],
+    ])
+    expect(seen('tool_result').map((event) => [event.id, event.ok])).toEqual([
+      ['t1', true],
+      ['t2', true],
+    ])
+    expect(seen('file_change')[0]!.changes).toEqual([{ path: '/work/a.txt', status: 'modified' }])
+    expect(seen('context_reading')[0]!.reading).toMatchObject({ used: 100, window: 1000 })
+    expect(seen('unknown')).toHaveLength(1)
+    expect(handle.toolAnswer!('t1')?.parts.map((part) => part.text)).toEqual(['none'])
+    expect(handle.status()).toBe('idle')
+  })
+
+  it('cancels with session/cancel and records the interrupted ending', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    await handle.interrupt()
+    expect(acp.notified).toEqual([{ method: 'session/cancel', params: { sessionId: 'ses_1' } }])
+    acp.prompt!.resolve({ stopReason: 'cancelled' })
+    expect(await arrived('turn')).toMatchObject({ state: 'interrupted' })
+  })
+
+  it('fails the turn in the program’s words, marking a refused key', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    acp.prompt!.reject(
+      new CodexRequestRefused('session/prompt', { code: -32000, message: 'Authentication required' }),
+    )
+    expect(await arrived('turn')).toMatchObject({ state: 'failed', loginRefused: true, onAKey: true })
+    expect(await arrived('error')).toMatchObject({ message: 'Authentication required' })
+  })
+
+  it('ends the session when the program dies', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    acp.die()
+    expect(await arrived('error')).toMatchObject({ fatal: true, message: 'opencode acp exited' })
+    await vi.waitFor(() => expect(handle.status()).toBe('errored'))
+  })
+
+  it('applies a new model and plan mode before the next prompt', async () => {
+    const { acp, handle } = await started()
+    await handle.setModel('other-model')
+    await handle.setPlanMode(true)
+    await handle.send('go')
+    expect(
+      acp.requests
+        .filter((request) => request.method === 'session/set_config_option')
+        .map((request) => [request.params['configId'], request.params['value']]),
+    ).toEqual([
+      ['model', 'brocrew/other-model'],
+      ['mode', 'plan'],
+    ])
+    expect(handle.agentInfo?.model).toBe('other-model')
+    expect(handle.planNeedsGoAhead).toBe(true)
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+  })
+
+  it('compacts as a turn and says that instructions are not read', async () => {
+    const { acp, handle } = await started()
+    expect(await handle.compact('keep the numbers')).toEqual({
+      compacted: true,
+      note: 'OpenCode compacts without instructions.',
+    })
+    expect(acp.requests.at(-1)!.params['prompt']).toEqual([{ type: 'text', text: '/compact' }])
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+  })
+})
+
+const permission = (name: string, more: Frame = {}) => ({
+  toolCall: { toolCallId: 't1', name, kind: 'other', rawInput: more },
+  options: [{ optionId: 'once' }, { optionId: 'always' }, { optionId: 'reject' }],
+})
+
+describe('an OpenCode permission request', () => {
+  it('is a card in ask mode, and the answer selects OpenCode’s option', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    acp.ask(7, 'session/request_permission', permission('shell', { command: 'rm -rf build' }))
+    const card = await arrived('permission_request')
+    expect(card).toMatchObject({ action: 'shell', detail: 'rm -rf build', kind: 'command' })
+    expect(handle.status()).toBe('waiting_permission')
+    await expect(
+      handle.respondPermission(card.id, { outcome: 'allow_for_session' }),
+    ).rejects.toThrow('did not offer')
+    await handle.respondPermission(card.id, { outcome: 'allow_always' })
+    await vi.waitFor(() =>
+      expect(acp.responses).toEqual([
+        { id: 7, result: { outcome: { outcome: 'selected', optionId: 'always' } } },
+      ]),
+    )
+    expect(handle.status()).toBe('working')
+    await expect(handle.respondPermission(card.id, { outcome: 'allow' })).rejects.toThrow()
+  })
+
+  it('runs an in-app BroCrew tool unasked, and cards one that reaches further', async () => {
+    const { acp, handle, arrived, seen } = await started()
+    await handle.send('go')
+    acp.ask(1, 'session/request_permission', permission('brobot_list_tasks'))
+    await vi.waitFor(() => expect(acp.responses).toHaveLength(1))
+    expect(seen('permission_request')).toHaveLength(0)
+    acp.ask(2, 'session/request_permission', permission('brobot_interrupt_agent'))
+    expect(await arrived('permission_request')).toMatchObject({
+      action: 'mcp__brobot__interrupt_agent',
+      mcpToolCall: { server: 'brobot', tool: 'interrupt_agent' },
+    })
+  })
+
+  it('is answered once without a card in auto mode', async () => {
+    const { acp, handle, seen } = await started({ approvalMode: 'auto' })
+    await handle.send('go')
+    acp.ask(3, 'session/request_permission', permission('shell', { command: 'ls' }))
+    await vi.waitFor(() =>
+      expect(acp.responses).toEqual([
+        { id: 3, result: { outcome: { outcome: 'selected', optionId: 'once' } } },
+      ]),
+    )
+    expect(seen('permission_request')).toHaveLength(0)
+  })
+})
+
+describe('an OpenCode question', () => {
+  it('asks the person and sends the choice back as form content', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    acp.ask(9, 'elicitation/create', {
+      mode: 'form',
+      message: 'Questions',
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          q0: { type: 'string', title: 'Day', description: 'Which day?', oneOf: [{ const: 'Friday' }] },
+          q0_custom: { type: 'string', title: 'Day (other)' },
+        },
+      },
+    })
+    const card = await arrived('user_input_request')
+    expect(card.questions).toEqual([
+      { id: 'q0', prompt: 'Which day?', header: 'Day', options: [{ label: 'Friday' }], allowOther: true },
+    ])
+    await handle.respondUserInput(card.id, { kind: 'answer', answers: { q0: 'Monday' } })
+    await vi.waitFor(() =>
+      expect(acp.responses).toEqual([
+        { id: 9, result: { action: 'accept', content: { q0_custom: 'Monday' } } },
+      ]),
+    )
+  })
+})
+
+describe('an OpenCode resume', () => {
+  it('reopens the named session in its folder', async () => {
+    const acp = new ScriptedAcp()
+    const ref = { provider: 'opencode' as const, sessionId: 'ses_9', cwd: '/work', rotation: 2 }
+    const handle = await runtimeOver(acp).resume(ref, { providerHome: home })
+    handles.push(handle)
+    expect(acp.requests.find((request) => request.method === 'session/resume')?.params).toMatchObject({
+      sessionId: 'ses_9',
+      cwd: '/work',
+    })
+    expect(handle.ref).toEqual(ref)
+    expect(handle).toBeInstanceOf(OpencodeSessionHandle)
+  })
+
+  it('says the session is gone only when OpenCode does', async () => {
+    const ref = { provider: 'opencode' as const, sessionId: 'ses_9', cwd: '/work', rotation: 0 }
+    const resumed = (error: unknown) => {
+      const acp = new ScriptedAcp()
+      acp.resumeError = new CodexRequestRefused('session/resume', error)
+      return runtimeOver(acp).resume(ref, { providerHome: home }).catch((caught: unknown) => caught)
+    }
+    const gone = await resumed({ code: -32602, message: 'session not found', data: { sessionId: 'ses_9' } })
+    expect(gone).toBeInstanceOf(ResumeError)
+    expect((gone as ResumeError).noSuchSession).toBe(true)
+    const other = await resumed({ code: -32603, message: 'database is locked' })
+    expect((other as ResumeError).noSuchSession).toBe(false)
+  })
+})
