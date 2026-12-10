@@ -119,7 +119,10 @@ const codexLike = {
 } satisfies ProviderSnapshotFile
 
 const files = (claude: ProviderSnapshotFile = claudeLike()) =>
-  ({ claude, codex: codexLike, opencode: null }) satisfies Record<Provider, ProviderSnapshotFile | null>
+  ({ claude, codex: codexLike, opencode: null }) satisfies Record<
+    Provider,
+    ProviderSnapshotFile | null
+  >
 
 const found = (answer: SnapshotAnswer) => {
   if (!answer.found) throw new Error(`not found: ${answer.why}`)

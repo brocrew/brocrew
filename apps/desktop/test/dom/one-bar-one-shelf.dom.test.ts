@@ -116,7 +116,8 @@ async function cardsWithUnreadWeeks() {
         at: now - 60_000,
       },
     ],
-    codex: [], opencode: [],
+    codex: [],
+    opencode: [],
   })
 }
 

@@ -282,7 +282,8 @@ it('places fictional raw windows by supplied period facts and excludes supplied 
         period: { word: '5-hour', durationMs: 9 * HOUR, bucket: true, bucketName: 'Fern branch' },
       },
     ],
-    codex: [], opencode: [],
+    codex: [],
+    opencode: [],
   })
   const line = mounted.q('app-usage')
   expect(line.title).toContain('weekly usage: 23% used')

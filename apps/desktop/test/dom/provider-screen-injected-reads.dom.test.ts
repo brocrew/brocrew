@@ -58,7 +58,8 @@ function fixture() {
           platform: 'macOS',
           shell: 'Terminal',
         },
-        codex: null, opencode: null,
+        codex: null,
+        opencode: null,
       }),
       checkProviderAuth: async ({ provider }: { provider: Provider }) =>
         provider === 'claude'
@@ -84,7 +85,8 @@ function fixture() {
         platform: 'macOS' as const,
         shell: 'Terminal' as const,
       },
-      codex: null, opencode: null,
+      codex: null,
+      opencode: null,
     }),
     providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
     providerVersions: vi.fn(async () => ({

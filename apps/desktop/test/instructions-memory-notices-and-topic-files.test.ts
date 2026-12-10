@@ -45,7 +45,11 @@ installInstructionsFixture()
  * other preloads its memory index into its own system prompt with no tool and no citation at all.
  */
 describe('who may be told a recall will show up (319)', () => {
-  const RECALLS_REPORTED: Record<Provider, boolean> = { claude: false, codex: true, opencode: false }
+  const RECALLS_REPORTED: Record<Provider, boolean> = {
+    claude: false,
+    codex: true,
+    opencode: false,
+  }
 
   for (const provider of SUPPORTED_PROVIDERS) {
     it(`${provider}: recallsReported is ${RECALLS_REPORTED[provider]}`, () => {

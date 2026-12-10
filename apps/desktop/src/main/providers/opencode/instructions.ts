@@ -1,7 +1,4 @@
-import type {
-  InjectedInstruction,
-  RefusedInstruction,
-} from '../../../shared/instruction-contracts'
+import type { InjectedInstruction, RefusedInstruction } from '../../../shared/instruction-contracts'
 import { INSTRUCTION_FILE_CAP, INSTRUCTION_TOTAL_CAP } from '../../../shared/instruction-limits'
 import type { InstructionInputs, SessionLaunchRead } from '../../../shared/instruction-types'
 import { agentPreamble } from '../../runtime/agent-preamble'
@@ -83,7 +80,12 @@ function read(inputs: InstructionInputs): SessionLaunchRead {
     memoryLoaded:
       indexed === undefined
         ? null
-        : { type: 'memory_loaded', index: indexed.path, beside: memory.notes, lookedAt: Date.now() },
+        : {
+            type: 'memory_loaded',
+            index: indexed.path,
+            beside: memory.notes,
+            lookedAt: Date.now(),
+          },
     instructions: {
       injected,
       agentMemory: memory.memory,

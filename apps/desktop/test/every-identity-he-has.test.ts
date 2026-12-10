@@ -395,8 +395,16 @@ describe('558 · every identity he has', () => {
       const one = identityUse(
         [{ id: 'aid:solo', slug: 'solo', provider: null } as never],
         [
-          { identityId: 'aid:ghost', conversations: 4, startedOn: { claude: 4, codex: 0, opencode: 0 } },
-          { identityId: 'aid:other-ghost', conversations: 9, startedOn: { claude: 0, codex: 9, opencode: 0 } },
+          {
+            identityId: 'aid:ghost',
+            conversations: 4,
+            startedOn: { claude: 4, codex: 0, opencode: 0 },
+          },
+          {
+            identityId: 'aid:other-ghost',
+            conversations: 9,
+            startedOn: { claude: 0, codex: 9, opencode: 0 },
+          },
         ],
         new Set(),
         new Set(),

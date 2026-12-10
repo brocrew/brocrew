@@ -75,9 +75,15 @@ describe('one set of instructions for every agent', () => {
           thisConversation: thisConversationSpans(context),
         })
         const file = readFileSync(bundle.path, 'utf8')
-        const handed = providerDescriptor(provider).contextPlacement === 'system-prompt' ? (read.instructions.composed ?? '') : file
+        const handed =
+          providerDescriptor(provider).contextPlacement === 'system-prompt'
+            ? (read.instructions.composed ?? '')
+            : file
         expect(handed).toContain('## How you work')
-        const itsOwn = (providerDescriptor(provider).contextPlacement === 'system-prompt' ? read.systemHint : read.firstTurnLead) ?? ''
+        const itsOwn =
+          (providerDescriptor(provider).contextPlacement === 'system-prompt'
+            ? read.systemHint
+            : read.firstTurnLead) ?? ''
         return { file, itsOwn, handed }
       })
 

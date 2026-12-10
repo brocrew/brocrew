@@ -125,7 +125,8 @@ const FIVE_HOURS: ProviderUsageReading = {
 }
 const USAGE: Readonly<Record<Provider, readonly ProviderUsageReading[]>> = {
   claude: [FIVE_HOURS],
-  codex: [], opencode: [],
+  codex: [],
+  opencode: [],
 }
 
 const LIST = (provider: Provider): ModelList => ({
