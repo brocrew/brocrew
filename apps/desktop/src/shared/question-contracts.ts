@@ -327,3 +327,16 @@ export interface CardNobodyHolds {
   readonly provider: Provider
   readonly profileId: string
 }
+
+/**
+ * A card a running conversation waits on now, held or not: all a client needs to draw it without
+ * that conversation's transcript.
+ */
+export interface PendingCard extends CardNobodyHolds {
+  readonly sessionId: string
+  readonly at: number
+  readonly cwd: string
+  readonly hasACommander: boolean
+  /** The person's queue lists it too, so Waiting on you draws it from there. */
+  readonly routed?: true
+}

@@ -295,6 +295,7 @@ export class ProviderAnswers {
         .then(
           () => {
             clearTimeout(bound)
+            session.openCards.delete(requestId)
             if (!released || this.host.isCurrentLife(session)) taken()
             resolve({ outcome: 'taken' })
           },
@@ -303,6 +304,9 @@ export class ProviderAnswers {
             if (released) throw error
             const refused = this.refusalOf(session.id, requestId, error)
             if (refused === null) throw error
+            if (refused.outcome === 'refused' && !refused.stillOpen) {
+              session.openCards.delete(requestId)
+            }
             resolve(refused)
           },
         )

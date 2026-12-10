@@ -1,14 +1,83 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { nextTick, type Component } from 'vue'
 import { runtime } from './runtime-screen-fixture'
 import { mount } from './harness'
 import { standInForMainsCount } from './mains-waiting-count'
+import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
+import type { PendingCard } from '../../src/shared/question-contracts'
+
+/** A card the host holds for a conversation this window has no transcript of. */
+const held: PendingCard = {
+  sessionId: 'sess_elsewhere',
+  at: Date.now(),
+  provider: 'claude',
+  profileId: 'the-helper',
+  cwd: '/tmp/probe-folder',
+  hasACommander: false,
+  asked: {
+    type: 'permission_request',
+    id: 'perm_1',
+    kind: 'command',
+    action: 'Bash',
+    detail: 'run: touch probe.txt',
+    scope: {
+      paths: [],
+      networkHosts: [],
+      persistence: 'once',
+      amendments: [],
+      availableDecisions: ['allow', 'deny'],
+      underDisclosed: false,
+    },
+  },
+}
 
 /**
  * 731 · the rail's badge is the number the main process counts, the same one the Dock shows: the
  * window reads it once, takes every push, and keeps no count of its own.
  */
 export function registerRootAttentionCases(RuntimeScreen: Component) {
+  it('a card the host holds is on Waiting on you on connect and again after a reconnect', async () => {
+    const answered = runtime.personsQueue.getMockImplementation()!
+    const refusal = vi.fn(async () => ({
+      outcome: 'refused' as const,
+      reason: 'that answer was not taken',
+      stillOpen: true,
+    }))
+    // The screen's store holds the bridge the fixture installed, so the method goes on that one.
+    const bridge = window.api.runtime
+    const respond = bridge.respondPermission
+    bridge.respondPermission = refusal
+    runtime.personsQueue.mockImplementation(async () => ({
+      ...(await combinedPersonsQueue(runtime)),
+      pendingCards: [held],
+    }))
+    try {
+      for (const connection of ['on connect', 'after a reconnect']) {
+        const screen = mount(RuntimeScreen, {})
+        screen.q('rail-waiting').click()
+        await expect
+          .poll(() => screen.all('attention-request-sess_elsewhere')[0]?.textContent, {
+            message: connection,
+          })
+          .toContain('run: touch probe.txt')
+        if (connection === 'after a reconnect') {
+          const card = () => screen.all('attention-request-sess_elsewhere')[0]!
+          card().querySelector<HTMLButtonElement>('[data-cy="permission-deny"]')!.click()
+          await expect.poll(() => card().textContent).toContain('that answer was not taken')
+          expect(refusal).toHaveBeenCalledWith({
+            sessionId: 'sess_elsewhere',
+            requestId: 'perm_1',
+            decision: { outcome: 'deny' },
+          })
+        }
+        screen.unmount()
+      }
+    } finally {
+      runtime.personsQueue.mockImplementation(answered)
+      bridge.respondPermission = respond
+    }
+  })
+
   it('the rail badge is the number main read, then every number main pushes', async () => {
     const main = standInForMainsCount(3)
     const m = mount(RuntimeScreen, {})

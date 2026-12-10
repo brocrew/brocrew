@@ -21,6 +21,7 @@ import { type Launch } from '../launch-registry'
 import { type ProviderConfigInfo, type SessionLiveness } from '../../../shared/runtime-ipc'
 import type { LeadInFront, PromptUpdateBaseline } from '../../../shared/human-answer-contracts'
 import type { HandedPath } from '../../../shared/attachment-contracts'
+import type { ProviderRequestEvent } from '../../../shared/question-contracts'
 import type { KeptPromptStart, SessionInstructions } from '../../../shared/instruction-contracts'
 import { type AQuestionAStopEnded } from '../turn-origin'
 import { type TurnBlockSnapshot } from '../turn-block-changes'
@@ -610,6 +611,11 @@ interface HostedSession extends LiveHistoryState {
    * An id leaves when its card is answered.
    */
   cancelsThatStopNothing: Set<string>
+  /**
+   * The cards this life waits on, by request id, as its provider asked them: noted by
+   * {@link RuntimeHost.deliver}, and let go of when answered, withdrawn or nothing waits any more.
+   */
+  openCards: Map<string, { readonly asked: ProviderRequestEvent; readonly at: number }>
   /**
    * 🔴 **723 · R83 — an ask to stop the provider has not answered yet**, or `null`.
    *

@@ -1,4 +1,9 @@
-import type { LedgerWalk, PersonsDecision, PersonsQuestion } from './question-contracts'
+import type {
+  LedgerWalk,
+  PendingCard,
+  PersonsDecision,
+  PersonsQuestion,
+} from './question-contracts'
 import type { McpServerRequestForAPerson } from './conversation-events'
 /**
  * The person's queue as one publication: all eight parts a person must see, under one
@@ -49,6 +54,8 @@ export interface PersonsQueue {
   readonly stopped: LedgerWalk<StoppedWorkForAPerson> | null
   readonly waitingOnWhoWrote: LedgerWalk<WaitingOnWhoWrote> | null
   readonly incidents: LedgerWalk<WorkIncident> | null
+  /** The cards running conversations wait on, from the host's memory, so there is no coverage. */
+  readonly pendingCards?: readonly PendingCard[] | null
   readonly published: PersonsPublished
 }
 

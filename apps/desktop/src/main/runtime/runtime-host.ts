@@ -617,6 +617,7 @@ import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search
 import { WorkSearch } from './work-search'
 import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 import { PersonsQuestions } from './persons-questions'
+import { pendingCardsIn } from './host-split/pending-cards'
 import type {
   WindowReadQuery,
   WindowReconciliationFolds,
@@ -6272,6 +6273,7 @@ export class RuntimeHost implements LiveHost {
           this.incidentsLiveFacts(incidents.holders) === incidents.live
             ? incidents.walk
             : null,
+        pendingCards: part(() => pendingCardsIn(this.slots, this.deps.store)),
       }
       // Another connection's commit heard in the middle: compose once more at the new stamp.
       if (this.publicationSeq !== seq) continue
