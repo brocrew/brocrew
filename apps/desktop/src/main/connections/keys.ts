@@ -164,7 +164,7 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
     refusals,
     status: async (provider, connectionId) =>
       connectionId === undefined && !hasProgramSignIn(provider)
-        ? { set: false, setAt: null, inUse: false }
+        ? { provider, set: false, setAt: null, inUse: false }
         : keyStands(keyed(provider, connectionId)),
     async set(provider, key, connectionId) {
       const record = keyed(provider, connectionId)

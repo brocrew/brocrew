@@ -74,6 +74,7 @@ async function setup() {
 it('answers the Providers key read before its first endpoint has been added', async () => {
   const { run } = await setup()
   await expect(run({ kind: 'apiKeyStatus', provider })).resolves.toEqual({
+    provider,
     set: false,
     setAt: null,
     inUse: false,

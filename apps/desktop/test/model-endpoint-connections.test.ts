@@ -89,6 +89,7 @@ it('offers a local endpoint with no key and picks it without a subscription', as
 it('answers the provider-only key read without a synthetic built-in key connection', async () => {
   const { face } = await connections()
   await expect(face.keys.status(provider)).resolves.toEqual({
+    provider,
     set: false,
     setAt: null,
     inUse: false,
