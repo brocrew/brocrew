@@ -333,7 +333,8 @@ describe('the shelf says each provider’s usage', () => {
           at: now,
         },
       ],
-      codex: [], opencode: [],
+      codex: [],
+      opencode: [],
     })
     expect(lines(m, 'claude')).toEqual([
       '5-hour limit: how much is used isn’t said; it resets in 2 h.',
@@ -353,7 +354,8 @@ describe('the shelf says each provider’s usage', () => {
           at: now - 3 * HOUR,
         },
       ],
-      codex: [], opencode: [],
+      codex: [],
+      opencode: [],
     })
     expect(lines(m, 'claude')).toEqual(['5-hour limit: was 95% used; it reset 2 h ago.'])
     const title = windowsIn(m.q('usage-card-claude'))[0]!.querySelector<HTMLElement>(

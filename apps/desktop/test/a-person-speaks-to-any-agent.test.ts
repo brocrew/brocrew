@@ -49,9 +49,14 @@ describe('PE-002 · a person can speak directly to any agent', () => {
         thisConversation: thisConversationSpans(context),
       })
       const file = readFileSync(bundle.path, 'utf8')
-      const itsOwn = (providerDescriptor(provider).contextPlacement === 'system-prompt' ? read.systemHint : read.firstTurnLead) ?? ''
+      const itsOwn =
+        (providerDescriptor(provider).contextPlacement === 'system-prompt'
+          ? read.systemHint
+          : read.firstTurnLead) ?? ''
       const delivered =
-        providerDescriptor(provider).contextPlacement === 'system-prompt' ? (read.instructions.composed ?? '') : `${file}\n${itsOwn}`
+        providerDescriptor(provider).contextPlacement === 'system-prompt'
+          ? (read.instructions.composed ?? '')
+          : `${file}\n${itsOwn}`
 
       // The person's word goes, whoever gave the work, and the giver is told.
       expect(delivered).toContain("Follow the person's scope and stops, and tell your giver.")

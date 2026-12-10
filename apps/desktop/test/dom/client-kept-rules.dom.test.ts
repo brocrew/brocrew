@@ -29,7 +29,8 @@ const rules: Kept = {
       rules: [{ kept: 'opaque stored rule', rule: { kind: 'tool', tool: 'Fictional' } }],
     },
   ],
-  codex: [], opencode: [],
+  codex: [],
+  opencode: [],
 }
 
 function screen(sessions: () => Partial<ClientSessionApi> | undefined) {

@@ -189,7 +189,9 @@ describe('249 §2 · the rows the palette can honestly offer', () => {
     const [sessions] = buildCommands(EMPTY).filter((c) => c.id === 'go-sessions')
     expect(sessions?.title).toBe('All conversations')
     // The rail and palette share the approved plain description.
-    expect(sessions?.detail).toBe('Includes chats from Claude, Codex, and OpenCode on this computer.')
+    expect(sessions?.detail).toBe(
+      'Includes chats from Claude, Codex, and OpenCode on this computer.',
+    )
   })
 })
 

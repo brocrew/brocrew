@@ -346,7 +346,8 @@ function expectNothingLentToTheUnknownBinding(m: Awaited<ReturnType<typeof bar>>
 it('does not lend attributed or unattributed usage to a legacy unknown binding', async () => {
   const m = await bar([running('claude', null), running('claude', work.id)], {
     claude: [reading('claude:sign-in', 91), reading(undefined, 88)],
-    codex: [], opencode: [],
+    codex: [],
+    opencode: [],
   })
   expectNothingLentToTheUnknownBinding(m)
 })
@@ -377,7 +378,8 @@ it('does not mistake a named bucket for the running connection’s window', asyn
       }),
       reading('claude:sign-in', 42),
     ],
-    codex: [], opencode: [],
+    codex: [],
+    opencode: [],
   })
   expect(m.q('app-usage').title).toContain('42%')
   expect(m.q('app-usage').title).not.toContain('99%')
@@ -389,7 +391,8 @@ it('keeps reset and unconfirmed distinctions in the cards and accessible full de
       reading('claude:sign-in', 61, '5-hour', { unconfirmed: true }),
       reading('claude:sign-in', 95, 'weekly', { resetsAt: Date.now() - HOUR }),
     ],
-    codex: [], opencode: [],
+    codex: [],
+    opencode: [],
   })
   const line = m.q('app-usage')
   expect(line.title).toContain('Not yet confirmed')
@@ -442,7 +445,8 @@ it('keeps an omitted binding unknown without borrowing an attributed provider de
     ],
     {
       claude: [reading('claude:sign-in', 91), reading(undefined, 88)],
-      codex: [], opencode: [],
+      codex: [],
+      opencode: [],
     },
   )
   expectNothingLentToTheUnknownBinding(m)
@@ -488,7 +492,8 @@ it('uses running process memory before any graph is opened, excluding stopped pr
   })
   const m = await bar([running('claude', 'claude:sign-in', 'fictional-running')], {
     claude: [],
-    codex: [], opencode: [],
+    codex: [],
+    opencode: [],
   })
   expect(m.q('app-usage').title).toContain('1 working of 1 agents open. Their memory: 2 MB')
   expect(m.q('app-usage').title).not.toContain('11 MB')
@@ -506,7 +511,8 @@ it('uses running process memory before any graph is opened, excluding stopped pr
 it('keeps an unread population and an explicitly unmeasured process reading distinct', async () => {
   const m = await bar([running('claude', 'claude:sign-in', 'fictional-running')], {
     claude: [],
-    codex: [], opencode: [],
+    codex: [],
+    opencode: [],
   })
   screenFacts().update({
     forest: null,
@@ -639,7 +645,12 @@ it.each(['claude', 'codex'] as const)(
     expect(windowsIn(card)).toHaveLength(0)
     expect(words(card)).toContain('Usage not read yet')
     expect(cards.textContent).toContain(provider === 'claude' ? 'Claude' : 'Codex')
-    answer = { claude: [], codex: [], opencode: [], [provider]: [reading(`${provider}:api-key`, 99)] }
+    answer = {
+      claude: [],
+      codex: [],
+      opencode: [],
+      [provider]: [reading(`${provider}:api-key`, 99)],
+    }
     for (const listener of listeners) listener({ what: 'usage', provider })
     await settle()
     expect(line.title).not.toMatch(/5-hour|weekly|99%/)

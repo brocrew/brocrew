@@ -246,7 +246,11 @@ describe('Remove', () => {
     const said = removeKeptRule(
       {
         ...where,
-        projectFiles: { claude: [join(linked, '.claude', 'settings.local.json')], codex: [], opencode: [] },
+        projectFiles: {
+          claude: [join(linked, '.claude', 'settings.local.json')],
+          codex: [],
+          opencode: [],
+        },
       },
       {
         provider: 'claude',

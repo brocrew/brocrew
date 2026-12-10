@@ -106,34 +106,31 @@ describe('each provider keeps its facts in one object', () => {
 })
 
 describe('what sign-in and keys are built from is as it was', () => {
-  it.each(LANDED)(
-    '%s: the bound module and the sign-in facts are unchanged',
-    (provider) => {
-      const was = AS_BEFORE[provider]
-      const { modules, access, unread } = bound()
-      const module = modules[provider]
+  it.each(LANDED)('%s: the bound module and the sign-in facts are unchanged', (provider) => {
+    const was = AS_BEFORE[provider]
+    const { modules, access, unread } = bound()
+    const module = modules[provider]
 
-      expect(Object.keys(module).sort()).toEqual([...MODULE_FACTS, 'runtimeFor'].sort())
-      expect(Object.keys(access[provider]).sort()).toEqual(['auth', 'home', 'prepareLaunch'])
-      expect(Object.keys(access[provider].auth).sort()).toEqual(was.auth)
-      expect(Object.keys(access[provider].home)).toEqual(['prepare'])
-      expect(module.authPolicy).toBe(registry.providerAuthPolicies[provider])
-      expect(module.authPolicy).toBe(was.authPolicy)
+    expect(Object.keys(module).sort()).toEqual([...MODULE_FACTS, 'runtimeFor'].sort())
+    expect(Object.keys(access[provider]).sort()).toEqual(['auth', 'home', 'prepareLaunch'])
+    expect(Object.keys(access[provider].auth).sort()).toEqual(was.auth)
+    expect(Object.keys(access[provider].home)).toEqual(['prepare'])
+    expect(module.authPolicy).toBe(registry.providerAuthPolicies[provider])
+    expect(module.authPolicy).toBe(was.authPolicy)
 
-      const definition = registry.providerDefinitions[provider]
-      expect(definition.signInKey('fern')).toBe(was.signInKey)
-      expect(definition.signInConflict('fern', 'fern').message).toBe(
-        `a ${provider} sign-in is already in progress for this profile`,
-      )
-      expect(definition.signInConflict('fern', 'moss').message).toBe(conflictFor(provider))
-      expect(definition.config).toBe(was.config)
-      expect(definition.usageWindow).toBe(was.usageWindow)
-      expect(definition.workspaceInstructionFile).toBe(was.instructionFile)
-      expect(definition.deletionWords).toEqual(was.deletionWords)
-      expect(definition.launch).toEqual(was.launch)
-      expect(unread).not.toHaveBeenCalled()
-    },
-  )
+    const definition = registry.providerDefinitions[provider]
+    expect(definition.signInKey('fern')).toBe(was.signInKey)
+    expect(definition.signInConflict('fern', 'fern').message).toBe(
+      `a ${provider} sign-in is already in progress for this profile`,
+    )
+    expect(definition.signInConflict('fern', 'moss').message).toBe(conflictFor(provider))
+    expect(definition.config).toBe(was.config)
+    expect(definition.usageWindow).toBe(was.usageWindow)
+    expect(definition.workspaceInstructionFile).toBe(was.instructionFile)
+    expect(definition.deletionWords).toEqual(was.deletionWords)
+    expect(definition.launch).toEqual(was.launch)
+    expect(unread).not.toHaveBeenCalled()
+  })
 
   it.each(LANDED)(
     '%s: the key seam it was given still decides a launch that asks for an API key',

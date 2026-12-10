@@ -501,7 +501,11 @@ describe('F093 · R3 · the popup’s provider slot', () => {
       runsOn(lead, null, 'opus')
       const other = buildHost({
         commit: 'bbbbbbb2222',
-        versions: { claude: saidVersion('0.0.1'), codex: saidVersion('0.0.1'), opencode: saidVersion('0.0.1') },
+        versions: {
+          claude: saidVersion('0.0.1'),
+          codex: saidVersion('0.0.1'),
+          opencode: saidVersion('0.0.1'),
+        },
       })
       const { given } = await read(other, lead)
       expect(given.launch).toMatchObject({ recorded: true, thisBuild: false })

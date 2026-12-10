@@ -42,7 +42,8 @@ async function screen(
 ): Promise<Mounted> {
   await page.viewport(width, height)
   providersBridge()
-  if (noReadings) window.api.runtime.providerUsage = async () => ({ claude: [], codex: [], opencode: [] })
+  if (noReadings)
+    window.api.runtime.providerUsage = async () => ({ claude: [], codex: [], opencode: [] })
   // A saved key too, so there are two connections to move between.
   window.api.runtime.apiKeyStatus = async ({ provider }) => ({
     provider,

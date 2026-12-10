@@ -83,7 +83,11 @@ describe('resourcesFromTheListing', () => {
   })
 
   it('⛔ a root that is no longer in the listing is not running and counts nothing', () => {
-    const out = resourcesFromTheListing([row(10, 1, 500, 1)], { claude: [10, 999], codex: [], opencode: [] }, AT)
+    const out = resourcesFromTheListing(
+      [row(10, 1, 500, 1)],
+      { claude: [10, 999], codex: [], opencode: [] },
+      AT,
+    )
     expect(out.claude).toMatchObject({ running: 1, rssBytes: 500 * 1024 })
     expect(out.codex).toEqual({ running: 0, rssBytes: 0, cpuPercent: 0, at: AT })
   })
@@ -107,9 +111,10 @@ describe('resourcesFromTheListing', () => {
 
   it('⚑ CPU is summed to a tenth', () => {
     const rows = [row(10, 1, 1, 0.1), row(11, 10, 1, 0.2), row(12, 10, 1, 0.3)]
-    expect(resourcesFromTheListing(rows, { claude: [10], codex: [], opencode: [] }, AT).claude.cpuPercent).toBe(
-      0.6,
-    )
+    expect(
+      resourcesFromTheListing(rows, { claude: [10], codex: [], opencode: [] }, AT).claude
+        .cpuPercent,
+    ).toBe(0.6)
   })
 })
 

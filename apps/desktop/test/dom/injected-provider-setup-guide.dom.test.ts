@@ -46,7 +46,8 @@ function fixture() {
   const raw = window.api.runtime
   const ambient = vi.spyOn(raw, 'providerSetup').mockResolvedValue({
     claude: guide('Ambient'),
-    codex: null, opencode: null,
+    codex: null,
+    opencode: null,
   })
   // The launch choices are judged on the same missing sign-in the card is told.
   vi.spyOn(raw, 'checkProviderAuth').mockResolvedValue({
@@ -124,7 +125,8 @@ it.each(['null', 'error'] as const)(
   'launch guidance %s settles the existing decision without a raw fallback',
   async (kind) => {
     const out = fixture()
-    if (kind === 'null') out.api.providerSetup.mockResolvedValue({ claude: null, codex: null, opencode: null })
+    if (kind === 'null')
+      out.api.providerSetup.mockResolvedValue({ claude: null, codex: null, opencode: null })
     else out.api.providerSetup.mockRejectedValue(new Error('Selected guide unavailable'))
     const open = vi.fn()
     surface(ProviderSetupAtLaunch, out.api, { onOpenProviders: open })
@@ -177,7 +179,8 @@ it.each(['null', 'error'] as const)(
   'Screen guidance %s stays unavailable without borrowing ambient words',
   async (kind) => {
     const out = fixture()
-    if (kind === 'null') out.api.providerSetup.mockResolvedValue({ claude: null, codex: null, opencode: null })
+    if (kind === 'null')
+      out.api.providerSetup.mockResolvedValue({ claude: null, codex: null, opencode: null })
     else out.api.providerSetup.mockRejectedValue(new Error('Selected guide unavailable'))
     const m = surface(ProvidersScreen, out.api, screenProps())
     await settle()
