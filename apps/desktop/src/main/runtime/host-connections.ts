@@ -57,6 +57,7 @@ export function providerConnections(
     ...(row.description === undefined ? {} : { description: row.description }),
     authMethod: row.authMethod,
     credentialSource: row.credentialSource,
+    ...(row.baseUrl === undefined ? {} : { baseUrl: row.baseUrl }),
     ...(row.sshHost == null ? {} : { sshHost: row.sshHost }),
     enabled: row.enabled,
   }))
