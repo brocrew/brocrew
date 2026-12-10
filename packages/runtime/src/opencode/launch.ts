@@ -9,6 +9,7 @@ import { managedPluginHttpServers } from '../managed-plugin-mcp'
 import type { ProviderRuntimeContext } from '../runtime'
 import { endpointModels, type EndpointModel } from './models'
 import type { OpencodeStart } from './start'
+import { opencodeName } from './tool-naming'
 
 export interface OpencodeLaunch {
   readonly program: string
@@ -64,19 +65,29 @@ function connectionProvider(start: OpencodeStart, models: readonly EndpointModel
   }
 }
 
-type Rule = { action: string; resource: '*'; effect: 'ask' }
+type Rule = { action: string; resource: '*'; effect: 'ask' | 'deny' }
+
+const rules = (effect: Rule['effect'], actions: readonly string[]): Rule[] =>
+  actions.map((action) => ({ action, resource: '*', effect }))
+
+const toolsOf = (servers: readonly string[]): string[] =>
+  servers.map((name) => `${opencodeName(name)}_*`)
 
 /**
  * OpenCode allows everything unless told to ask. These are asked in both approval modes, so a
  * mode can change without a relaunch; the session answers what needs no card.
  */
-function askRules(mcpServers: readonly string[]): Rule[] {
-  return ['edit', 'shell', 'webfetch', ...mcpServers.map((name) => `${name}_*`)].map((action) => ({
-    action,
-    resource: '*',
-    effect: 'ask',
-  }))
-}
+const askRules = (mcpServers: readonly string[]): Rule[] =>
+  rules('ask', ['edit', 'shell', 'webfetch', ...toolsOf(mcpServers)])
+
+/**
+ * The rules above come after each built-in agent's own, and the last match wins, so what the
+ * read-only agents deny is said again for them.
+ */
+const stillDenied = (mcpServers: readonly string[]) => ({
+  plan: { permissions: rules('deny', ['edit']) },
+  explore: { permissions: rules('deny', ['edit', ...toolsOf(mcpServers)]) },
+})
 
 export interface PreparedLaunch {
   readonly launch: Omit<OpencodeLaunch, 'program'>
@@ -148,6 +159,7 @@ export async function prepareLaunch(
     providers: { [PROVIDER_ID]: connectionProvider(start, models) },
     policies: ONLY_THE_CONNECTION,
     permissions: askRules(Object.keys(servers)),
+    agents: stillDenied(Object.keys(servers)),
     mcp: { servers },
     ...(instructions && { instructions: [instructions] }),
     ...(skills.length > 0 && { skills }),

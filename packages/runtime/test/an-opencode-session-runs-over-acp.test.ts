@@ -29,6 +29,8 @@ class ScriptedAcp {
   /** The answer owed for the prompt that is out. */
   prompt: { resolve(value: unknown): void; reject(error: unknown): void } | undefined
   resumeError: unknown
+  /** A run with no prompt out, as the steering method finds it. */
+  running = false
   private readonly queue = new AsyncQueue<StdioIncoming>()
   private readonly terminal = new AbortController()
   readonly closedSignal = this.terminal.signal
@@ -63,6 +65,10 @@ class ScriptedAcp {
       case 'session/set_config_option':
         this.settings.set(frame['configId'] as string, frame['value'] as string)
         return Promise.resolve(this.configOptions())
+      case '_session/steering':
+        return this.running
+          ? Promise.reject(new StdioRequestRefused(method, { code: -32602, message: 'no data' }))
+          : Promise.resolve({ outcome: 'promptRequired', reason: 'noRunningTurn' })
       case 'session/prompt':
         return new Promise((resolve, reject) => {
           this.prompt = { resolve, reject }
@@ -205,6 +211,7 @@ const configOf = (acp: ScriptedAcp) =>
     providers: Record<string, { settings: unknown; models: Record<string, unknown> }>
     mcp: { servers: Record<string, unknown> }
     permissions: { action: string }[]
+    agents: Record<string, { permissions: { action: string; effect: string }[] }>
     policies: { resource: string; effect: string }[]
     instructions: string[]
   }
@@ -254,6 +261,23 @@ describe('an OpenCode launch', () => {
     expect(config.permissions.map((rule) => rule.action)).toEqual(
       expect.arrayContaining(['docs_*', 'plugin-notes_*']),
     )
+  })
+
+  it('writes a server’s name as OpenCode does, in the rules and back on the card', async () => {
+    const { acp, handle, arrived } = await started({
+      externalMcp: { servers: [{ name: 'linear.app', url: 'http://127.0.0.1:1/mcp' }] },
+    })
+    const config = configOf(acp)
+    expect(config.permissions.map((rule) => rule.action)).toContain('linear_app_*')
+    const denied = (agent: string) => config.agents[agent]!.permissions.map((rule) => rule.action)
+    expect(denied('plan')).toEqual(['edit'])
+    expect(denied('explore')).toEqual(['edit', 'brobot_*', 'linear_app_*'])
+    await handle.send('go')
+    acp.ask(1, 'session/request_permission', permission('linear_app_search'))
+    expect(await arrived('permission_request')).toMatchObject({
+      action: 'mcp__linear.app__search',
+      mcpToolCall: { server: 'linear.app', tool: 'search' },
+    })
   })
 
   it('asks a keyless endpoint without a key, and keeps its model ids as they are', async () => {
@@ -464,6 +488,57 @@ describe('an OpenCode turn', () => {
     ])
   })
 
+  it('ends a turn stopped while its settings were being applied, and sends nothing', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.setPlanMode(true)
+    const sending = handle.send('go')
+    await handle.interrupt()
+    await sending
+    expect(await arrived('turn')).toMatchObject({ state: 'interrupted' })
+    expect(acp.requests.map((request) => request.method)).not.toContain('session/prompt')
+  })
+
+  it('offers compact and skills, and says a command cannot run', async () => {
+    const { acp, handle, arrived } = await started()
+    acp.update({
+      sessionUpdate: 'available_commands_update',
+      availableCommands: [{ name: 'init' }, { name: 'compact' }, { name: 'a-skill' }],
+    })
+    await vi.waitFor(async () =>
+      expect((await handle.providerCommands!()).commands.map((command) => command.name)).toEqual([
+        'compact',
+        'a-skill',
+      ]),
+    )
+    await handle.send('/init now')
+    expect(await arrived('turn')).toMatchObject({ state: 'failed' })
+    expect(await arrived('error')).toMatchObject({ message: 'OpenCode’s /init can’t run here yet.' })
+    expect(acp.requests.map((request) => request.method)).not.toContain('session/prompt')
+  })
+
+  it('does not give a cancelled send’s receipt to a later one', async () => {
+    const { acp, handle, seen } = await started()
+    const noted = handle as OpencodeSessionHandle
+    const args = { agent: 'W1', text: 'hello' }
+    const turns = () => seen('turn').length
+    await handle.send('go')
+    noted.noteReceipt({ args, answer: 'Sent.', messageAct: 'message_act_stale' })
+    acp.prompt!.resolve({ stopReason: 'cancelled' })
+    await vi.waitFor(() => expect(turns()).toBe(1))
+    await handle.send('again')
+    const call = { toolCallId: 't1', rawInput: args }
+    acp.update({ sessionUpdate: 'tool_call', name: 'brobot_message_agent', ...call })
+    acp.update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 't1',
+      status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text: 'Sent.' } }],
+    })
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    await vi.waitFor(() => expect(turns()).toBe(2))
+    expect(seen('tool_result')[0]!.messageAct).toBeUndefined()
+  })
+
   it('cancels with session/cancel and records the interrupted ending', async () => {
     const { acp, handle, arrived } = await started()
     await handle.send('go')
@@ -524,6 +599,49 @@ describe('an OpenCode turn', () => {
     })
     expect(acp.requests.at(-1)!.params['prompt']).toEqual([{ type: 'text', text: '/compact' }])
     acp.prompt!.resolve({ stopReason: 'end_turn' })
+  })
+})
+
+describe('a run OpenCode starts by itself', () => {
+  async function woken() {
+    const session = await started()
+    const { acp, handle, seen } = session
+    await handle.send('go')
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    await vi.waitFor(() => expect(seen('turn')).toHaveLength(1))
+    acp.running = true
+    acp.update({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'The build finished.' },
+    })
+    await vi.waitFor(() => expect(handle.status()).toBe('working'))
+    return session
+  }
+
+  it('is ended once OpenCode has no run going, and not before', async () => {
+    const { acp, handle, seen } = await woken()
+    const asked = () => acp.requests.filter((one) => one.method === '_session/steering').length
+    await vi.waitFor(() => expect(asked()).toBeGreaterThan(0), { timeout: 3000 })
+    expect(handle.status()).toBe('working')
+    acp.running = false
+    await vi.waitFor(() => expect(handle.status()).toBe('idle'), { timeout: 3000 })
+    expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' })
+    expect(seen('assistant_message').at(-1)!.text).toBe('The build finished.')
+  })
+
+  it('is stopped by closing and resuming its session, and takes the next prompt', async () => {
+    const { acp, handle, seen } = await woken()
+    await handle.interrupt()
+    expect(handle.status()).toBe('idle')
+    expect(seen('turn').at(-1)).toMatchObject({ state: 'interrupted' })
+    expect(acp.requests.slice(-2).map((one) => one.method)).toEqual([
+      'session/close',
+      'session/resume',
+    ])
+    await handle.send('next')
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    await vi.waitFor(() => expect(seen('turn')).toHaveLength(3))
+    expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' })
   })
 })
 

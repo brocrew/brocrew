@@ -41,6 +41,7 @@ import type { ToolAnswer } from '../tool-answer'
 import { isRecord, readOptionalString, readString } from '../wire-values'
 import { endpointModelOf, opencodeModel, type PreparedLaunch } from './launch'
 import { OpencodeNormalizer, type MessageReceipt } from './normalize'
+import { mcpToolOf } from './tool-naming'
 import { elicitationAnswer, permissionAnswer, permissionCard, questionsOf } from './requests'
 
 /** JSON-RPC codes of the ACP agent. */
@@ -57,6 +58,9 @@ export interface OpencodeSessionOptions {
   readonly effort: ReasoningEffort | undefined
   readonly workFolders: readonly string[]
 }
+
+/** How often a run OpenCode started by itself is asked whether it still goes. */
+const OWN_RUN_CHECK_MS = 1000
 
 /** What the program last said each session option is set to, and which values it takes. */
 type Offered = ReadonlyMap<string, { current: string; values: ReadonlySet<string> }>
@@ -86,6 +90,12 @@ export class OpencodeSessionHandle implements SessionHandle {
   private readonly folders: NextTurnSetting<readonly string[]>
   private offered: Offered = new Map()
   private commands: ProviderCommand[] = []
+  private unrunnable: ReadonlySet<string> = new Set()
+  /** Notifications that said something, counted so a run's end is not read across new output. */
+  private heard = 0
+  private following = false
+  /** Set while a stopped session is being closed and resumed. */
+  private reopened: Promise<void> | undefined
   private sessionRef: SessionRef | null = null
   private requestCount = 0
   /** Set while a prompt is out, so it is told once that its input was taken. */
@@ -120,12 +130,7 @@ export class OpencodeSessionHandle implements SessionHandle {
     })
     phase('initialized')
     phase('thread-sent')
-    const directories = this.folders.effective
-    const where = {
-      cwd: this.options.cwd,
-      mcpServers: [],
-      ...(directories.length > 0 && { additionalDirectories: directories }),
-    }
+    const where = this.where()
     let answer: unknown
     if (target === undefined) answer = await this.transport.request('session/new', where)
     else {
@@ -302,11 +307,32 @@ export class OpencodeSessionHandle implements SessionHandle {
 
   /** The cancelled turn ends when the program answers its prompt. */
   interrupt(): Promise<void> {
-    if (!this.machine.hasActiveTurn || !this.sessionRef) return Promise.resolve()
-    this.machine.requestInterrupt()
+    if (!this.machine.hasProviderWork || !this.sessionRef) return Promise.resolve()
     this.settleCards()
-    this.transport.notify('session/cancel', { sessionId: this.sessionRef.sessionId })
-    return Promise.resolve()
+    if (this.machine.hasActiveTurn) {
+      this.machine.requestInterrupt()
+      this.transport.notify('session/cancel', { sessionId: this.sessionRef.sessionId })
+      return Promise.resolve()
+    }
+    // With no prompt out a cancel ends nothing; closing the session interrupts its run.
+    this.endTurnOutput()
+    this.machine.forceEnd(false)
+    return (this.reopened = this.reopen(this.sessionRef.sessionId))
+  }
+
+  private async reopen(sessionId: string): Promise<void> {
+    await this.transport.request('session/close', { sessionId })
+    const where = { sessionId, ...this.where() }
+    this.note(await this.transport.request('session/resume', where))
+  }
+
+  /** The folders a session is opened or resumed with. */
+  private where(folders: readonly string[] = this.folders.effective): Record<string, unknown> {
+    return {
+      cwd: this.options.cwd,
+      mcpServers: [],
+      ...(folders.length > 0 && { additionalDirectories: folders }),
+    }
   }
 
   close(): Promise<void> {
@@ -342,9 +368,20 @@ export class OpencodeSessionHandle implements SessionHandle {
   private async prompt(text: string, onInputAccepted?: () => void): Promise<void> {
     this.approvals.adopt()
     try {
+      await this.reopened
       await this.apply()
     } catch (error) {
       this.machine.failTurn(wordsOf(error), { neverSent: true })
+      return
+    }
+    // OpenCode ignores a cancel with no prompt out, so a stop asked meanwhile ends the turn here.
+    if (this.machine.stopAskedOfTheOpenWork) {
+      this.machine.failTurn('Stopped before it was sent.', { neverSent: true })
+      return
+    }
+    const command = /^\/(\S+)/.exec(text.trim())?.[1]
+    if (command !== undefined && this.unrunnable.has(command)) {
+      this.machine.failTurn(`OpenCode’s /${command} can’t run here yet.`, { neverSent: true })
       return
     }
     this.accepted = onInputAccepted
@@ -421,9 +458,7 @@ export class OpencodeSessionHandle implements SessionHandle {
       this.note(
         await this.transport.request('session/resume', {
           sessionId,
-          cwd: this.options.cwd,
-          mcpServers: [],
-          additionalDirectories: this.folders.requested,
+          ...this.where(this.folders.requested),
         }),
       )
       this.folders.adopt()
@@ -464,6 +499,65 @@ export class OpencodeSessionHandle implements SessionHandle {
     if (this.machine.isTerminal) return
     if (isProviderWork(event)) this.machine.noteProviderWork(event.type)
     this.queue.push(event)
+    if (!this.following && this.isOwnRun()) void this.followOwnRun()
+  }
+
+  /** A run OpenCode started by itself is going, or was and has not been ended. */
+  private isOwnRun(): boolean {
+    const { machine } = this
+    return !this.isShuttingDown && machine.hasProviderWork && !machine.hasActiveTurn
+  }
+
+  /**
+   * A finished sub-agent or background shell wakes OpenCode with no prompt out, and ACP sends no
+   * end for that run, so it is asked after until it has none going.
+   */
+  private async followOwnRun(): Promise<void> {
+    this.following = true
+    while (this.isOwnRun()) {
+      await new Promise((resolve) => setTimeout(resolve, OWN_RUN_CHECK_MS))
+      const heard = this.heard
+      if (await this.runGoes()) continue
+      await this.readerCaughtUp()
+      const cards = this.permissions.pendingCount + this.userInputs.pendingCount
+      if (!this.isOwnRun() || heard !== this.heard || cards > 0) continue
+      this.endTurnOutput()
+      this.machine.completeTurn('completed')
+    }
+    this.following = false
+  }
+
+  /**
+   * OpenCode's steering method answers `promptRequired` only when no run is going. A going run
+   * refuses an image with no content, so asking never adds to the conversation.
+   */
+  private async runGoes(): Promise<boolean> {
+    try {
+      const answer = await this.transport.request('_session/steering', {
+        sessionId: this.sessionRef?.sessionId,
+        prompt: [{ type: 'image', data: '', mimeType: 'image/png' }],
+      })
+      return readString(answer, 'outcome') !== 'promptRequired'
+    } catch {
+      return true
+    }
+  }
+
+  /**
+   * OpenCode lists its commands, then `compact`, then skills. It answers a command's prompt at
+   * once and sends nothing of the run, so commands are left out; the rest run as turns.
+   */
+  private noteCommands(from: unknown): void {
+    const listed = (Array.isArray(from) ? from : []).map((command) => ({
+      name: readString(command, 'name'),
+      ...(readOptionalString(command, 'description') && {
+        description: readString(command, 'description'),
+      }),
+    }))
+    const compact = listed.findIndex((command) => command.name === 'compact')
+    const first = compact < 0 ? listed.length : compact
+    this.unrunnable = new Set(listed.slice(0, first).map((command) => command.name))
+    this.commands = listed.slice(first)
   }
 
   /** The one reader of the program's messages, until its stream ends. */
@@ -488,16 +582,13 @@ export class OpencodeSessionHandle implements SessionHandle {
     const kind = readString(update, 'sessionUpdate')
     if (kind === 'config_option_update') this.note(update)
     if (kind === 'available_commands_update' && isRecord(update)) {
-      const listed = update['availableCommands']
-      this.commands = (Array.isArray(listed) ? listed : []).map((command) => ({
-        name: readString(command, 'name'),
-        ...(readOptionalString(command, 'description') && {
-          description: readString(command, 'description'),
-        }),
-      }))
+      this.noteCommands(update['availableCommands'])
     }
     const events = this.normalizer.apply(update)
-    if (events.length > 0) this.takeInput()
+    if (events.length > 0) {
+      this.heard += 1
+      this.takeInput()
+    }
     for (const event of events) this.push(event)
   }
 
@@ -519,8 +610,7 @@ export class OpencodeSessionHandle implements SessionHandle {
 
   /** The server and tool of an MCP tool's `server_tool` name. */
   private mcpTool(name: string): { server: string; tool: string } | undefined {
-    const server = this.prepared.mcpServers.find((one) => name.startsWith(`${one}_`))
-    return server === undefined ? undefined : { server, tool: name.slice(server.length + 1) }
+    return mcpToolOf(this.prepared.mcpServers, name)
   }
 
   /**
