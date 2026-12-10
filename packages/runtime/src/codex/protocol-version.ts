@@ -17,7 +17,7 @@
  * `pnpm install`, run `pnpm run protocol:generate` (it uses the bundled binary), update this
  * constant, and re-run the suites.
  */
-export const CODEX_PROTOCOL_VERSION = '0.167.1'
+export const CODEX_PROTOCOL_VERSION = '0.175.0'
 
 /**
  * The Codex version an `initialize` response advertises, or `null` when none is readable. The

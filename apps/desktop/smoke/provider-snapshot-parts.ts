@@ -618,7 +618,9 @@ export function codexParts(
       // ⚑ BroBot's own user message — its lead and the words — is BroBot's, not Codex's.
       if (item.role === 'user' && isBroBots(text)) continue
       const { id, title } = codexTextTitle(text)
-      let own = text
+      let own = text.startsWith('<tools>\nDeferred tool namespaces:\n')
+        ? text.replace(/^- mcp__brobot: [^\n]+$/m, PLACEHOLDER.brobotServerParagraph)
+        : text
       if (id === 'codex.memory') {
         own = own.replace(
           /(=+ MEMORY_SUMMARY BEGINS =+\n)[\s\S]*?(\n=+ MEMORY_SUMMARY ENDS =+)/,

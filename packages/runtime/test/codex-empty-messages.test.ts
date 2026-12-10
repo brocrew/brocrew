@@ -11,6 +11,7 @@ const empty = {
   phase: 'final_answer',
   memoryCitation: null,
   delivery: null,
+  moderation: null,
   questions: null,
 } satisfies Extract<ThreadItem, { type: 'agentMessage' }>
 const completed = (item: unknown) => normalizeNotification('item/completed', { item })

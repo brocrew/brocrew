@@ -160,11 +160,11 @@ importers:
         version: 3.3.8(typescript@5.9.3)
     optionalDependencies:
       '@openai/codex-darwin-arm64':
-        specifier: npm:@openai/codex@0.167.1-darwin-arm64
-        version: '@openai/codex@0.167.1-darwin-arm64'
+        specifier: npm:@openai/codex@0.175.0-darwin-arm64
+        version: '@openai/codex@0.175.0-darwin-arm64'
       '@openai/codex-win32-x64':
-        specifier: npm:@openai/codex@0.167.1-win32-x64
-        version: '@openai/codex@0.167.1-win32-x64'
+        specifier: npm:@openai/codex@0.175.0-win32-x64
+        version: '@openai/codex@0.175.0-win32-x64'
 
   packages/runtime:
     dependencies:
@@ -977,14 +977,14 @@ packages:
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
     engines: {node: '>= 8'}
 
-  '@openai/codex@0.167.1-darwin-arm64':
-    resolution: {integrity: sha512-IMUByWGPhdbJFZzuk18iIdF/mfd21cPwalRTp5vGYIsOCyv3SJGRY5snbzZd0zO37WGuNjfUvH/62LvQHqNT2A==}
+  '@openai/codex@0.175.0-darwin-arm64':
+    resolution: {integrity: sha512-+v4q0Nr+JAyyqrJGOcQGmJ64Tqcg7FK7bw2XnMNQQ6AGRxwaMUuXi4p9HUjfuC9C31ddnGrfVuiYftQq/QEQ1g==}
     engines: {node: '>=16'}
     cpu: [arm64]
     os: [darwin]
 
-  '@openai/codex@0.167.1-win32-x64':
-    resolution: {integrity: sha512-yvUA7s46paDIT5I3Phz8KcoGpSGlWR3pOS0npqQ3LQMpjtTOBWoLPRdjuoKVreuKIuOLDMxwWCID4nwojbbrSA==}
+  '@openai/codex@0.175.0-win32-x64':
+    resolution: {integrity: sha512-m5YCGmkfS6hGCmeuibojoIjSPfpklLeiCsp3JVXtq4+dshlMAc1cX+jJ1SNVet5hSCNvO1/GantvXjbJazZJPQ==}
     engines: {node: '>=16'}
     cpu: [x64]
     os: [win32]
@@ -4008,10 +4008,10 @@ snapshots:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.1
 
-  '@openai/codex@0.167.1-darwin-arm64':
+  '@openai/codex@0.175.0-darwin-arm64':
     optional: true
 
-  '@openai/codex@0.167.1-win32-x64':
+  '@openai/codex@0.175.0-win32-x64':
     optional: true
 
   '@peculiar/asn1-schema@2.8.0':
