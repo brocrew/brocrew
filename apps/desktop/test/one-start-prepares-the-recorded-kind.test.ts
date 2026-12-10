@@ -22,8 +22,8 @@ function fixture() {
   ])
   const folder = vi.fn(async () => '/fictional/willow/opencode')
   const secret = vi.fn(async (id: string) => keys.get(id) ?? null)
-  const runtimeFor = vi.fn((_prepared: PreparedConnection<OpencodeStart>) =>
-    ({ provider: 'opencode' }) as never,
+  const runtimeFor = vi.fn(
+    (_prepared: PreparedConnection<OpencodeStart>) => ({ provider: 'opencode' }) as never,
   )
   const launch = connectionLaunch({
     homeOf: () => '/fictional/willow/opencode',

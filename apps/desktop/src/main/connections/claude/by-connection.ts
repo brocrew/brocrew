@@ -148,11 +148,20 @@ export function claudeConnectionLaunch(
     secret: (id) => readKey?.(id) ?? null,
     kinds: [claudeApiKey(kindSeams), claudeSubscription(kindSeams)],
     async afterPrepare(start) {
-      const health = await (seams.home.health ??
+      const health = await (
+        seams.home.health ??
         (() =>
-          claudeHealth(start.apiKeyProvider, claudeCommandFor(seams.home), start.launchTokenProvider)))()
+          claudeHealth(
+            start.apiKeyProvider,
+            claudeCommandFor(seams.home),
+            start.launchTokenProvider,
+          ))
+      )()
       if (!health.ok) {
-        throw new AuthUnavailableError('claude', health.reason ?? 'Claude machine login unavailable')
+        throw new AuthUnavailableError(
+          'claude',
+          health.reason ?? 'Claude machine login unavailable',
+        )
       }
       return { ...start, whyNoLogin: whyNoLoginFor(seams.runtime) }
     },

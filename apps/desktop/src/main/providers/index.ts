@@ -393,8 +393,7 @@ export function bindCodexModule(
 
 export function bindOpencodeModule(paths: ProviderHomePaths, seams: OpencodeModuleSeams) {
   const provider = createOpencodeModule(seams)
-  const folder = (profileId: string) =>
-    prepareStateHome(paths, profileId, seams.home.provisionHome)
+  const folder = (profileId: string) => prepareStateHome(paths, profileId, seams.home.provisionHome)
   return {
     module: { ...provider, authPolicy: providerAuthPolicies.opencode } satisfies ProviderModule,
     access: {
