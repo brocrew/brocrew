@@ -1,6 +1,7 @@
 import type { ConnectionKindView, ConnectionView } from '../connection-views'
 import type {
   AddedProviderConnection,
+  AddProviderConnectionInput,
   UpdateProviderConnectionInput,
 } from '../provider-connection-edit'
 import type {
@@ -248,11 +249,7 @@ export interface ProviderBridge {
    */
   connectionViews(provider?: Provider): Promise<readonly ConnectionView[]>
   updateProviderConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection>
-  addProviderConnection(input: {
-    provider: Provider
-    name: string
-    key: string
-  }): Promise<AddedProviderConnection>
+  addProviderConnection(input: AddProviderConnectionInput): Promise<AddedProviderConnection>
   addServerConnection(input: {
     provider: Provider
     name: string
