@@ -336,7 +336,7 @@ describe('§8 · the Providers card’s Set up opens it', () => {
       key: 'fictional-key-for-test',
     })
     expect(runtime.checkApiKey).not.toHaveBeenCalled()
-    expect(field.value).toBe('')
+    expect(field.value).toBe('fictional-key-for-test')
     expect(m.all('setup-done')).toHaveLength(0)
     expect(m.q('connection-key-sheet').textContent).toContain('Storage unavailable.')
   })

@@ -29,6 +29,7 @@ interface ConversationHost {
   pump(session: HostedSession): Promise<void>
   deliver(session: HostedSession, event: RuntimeEvent): void
   interruptRequest(session: HostedSession, requestId: string): void
+  sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
   terminate(id: string): Promise<boolean>
   look(id: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession>
@@ -141,6 +142,7 @@ export class ServerConversationRecovery {
         if (!handle.released) live.pump = this.host.pump(live)
       }
       this.refreshStop(session)
+      this.host.sendTheStopStillOwed(session, result.status.status === 'working')
       const raised = store.questionsRaisedIn(sessionId)
       for (const request of store.routedRequestsOf(sessionId)) {
         if (

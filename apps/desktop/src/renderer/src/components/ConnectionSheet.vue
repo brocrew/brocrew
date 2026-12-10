@@ -55,16 +55,11 @@ const filled = computed(
 const fieldInputs = useTemplateRef<HTMLInputElement[]>('fieldInput')
 onMounted(() => setTimeout(() => fieldInputs.value?.[0]?.focus(), 0))
 
-/** A secret leaves its field as it is sent. */
-function forgetSecrets(): void {
-  for (const field of shown.value) if (field.secret) drafts[field.name] = ''
-}
 function save(): void {
   if (props.busy || !filled.value) return
   const values = Object.fromEntries(
     shown.value.map((field) => [field.name, (drafts[field.name] ?? '').trim()]),
   )
-  forgetSecrets()
   emit('save', { name: nameDraft.value.trim(), values })
 }
 function close(): void {

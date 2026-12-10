@@ -241,10 +241,10 @@ function authReadings(
 
 /* ================================================================ §1 · the key field */
 
-describe('§1 · 25cca325 · the API key field — the key leaves the field as it is sent, and stays nowhere', () => {
+describe('§1 · 25cca325 · the API key field — a refused key stays in its field to retry, and nowhere else', () => {
   const FAKE = 'sk-ant-fake not a key'
 
-  it('🔴 a refused key: the field empties at once, the host says why, and no key is set', async () => {
+  it('🔴 a refused key: the field keeps what was typed, the host says why, and no key is set', async () => {
     const door = held<ApiKeyChanged>()
     const { m, runtime } = theCard({ setApiKey: () => door.promise })
     await settled()
@@ -255,8 +255,7 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     await typeKey(m, `  ${FAKE}  `)
     saveButton(m).click()
     await nextTick()
-    // ⛔ While the key is out, the field holds nothing and takes nothing.
-    expect(keyInput(m).value).toBe('')
+    // While the key is out, the field takes nothing.
     expect(keyInput(m).disabled).toBe(true)
     expect(runtime.setApiKey).toHaveBeenCalledTimes(1)
     expect(runtime.setApiKey).toHaveBeenCalledWith({ provider: 'claude', key: FAKE })
@@ -274,9 +273,9 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     expect(keyInput(m).placeholder).toContain('API key')
     expect(m.all('provider-key-set')).toHaveLength(0)
     expect(keyInput(m).disabled).toBe(false)
-    // 🔒 The key is nowhere: not in the text, not in an attribute, not in the field.
+    // 🔒 The key is in its field to try again, and not in the text or an attribute.
     expect(m.host.innerHTML).not.toContain('sk-ant-fake')
-    expect(keyInput(m).value).toBe('')
+    expect(keyInput(m).value).toBe(`  ${FAKE}  `)
   })
 
   it('⚑ the control: an accepted key — "Key saved", a key is set for its explicit connection, and still nowhere on the page', async () => {

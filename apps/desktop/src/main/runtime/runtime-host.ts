@@ -12885,6 +12885,8 @@ export class RuntimeHost implements LiveHost {
     deliver: (session, event) => this.deliver(session, event),
     interruptRequest: (session, requestId) =>
       this.publishOurs(session, { type: 'request_interrupted', requestId }),
+    sendTheStopStillOwed: (session, stillWorking) =>
+      this.stopAsks.sendTheStopStillOwed(session, stillWorking),
     finalize: (session, ending) => this.finalize(session, ending),
     terminate: (id) => this.sessionLives.terminate(id, 'ended', 'unknown', this.now(), null),
     look: (id, sink, claim) => this.look(id, sink, claim),
