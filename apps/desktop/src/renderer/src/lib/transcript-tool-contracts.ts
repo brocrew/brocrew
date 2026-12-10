@@ -183,7 +183,6 @@ export interface OutgoingQuestionPart {
   readonly multiSelect?: true
   /** An answer off the list is accepted. */
   readonly allowOther?: true
-  readonly secret?: true
 }
 
 /**

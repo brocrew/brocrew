@@ -806,7 +806,7 @@ export class FakeSessionHandle implements SessionHandle {
     // 143: and it can raise one that takes an answer off the list. Defaulted `false` rather than
     // "true when there are options", which is what the REAL adapters do — the double must be able to
     // raise the question that refuses a typed answer, because that refusal is the thing under test.
-    extra: { allowOther?: boolean; secret?: boolean; header?: string } = {},
+    extra: { allowOther?: boolean; header?: string } = {},
   ): { id: string; answered: Promise<UserInputResponse> } {
     const id = `ui_${++this.idCounter}`
     const questions = [

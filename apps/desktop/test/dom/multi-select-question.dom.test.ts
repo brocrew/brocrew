@@ -31,7 +31,6 @@ const request = (
     multiSelect?: boolean
     header?: string
     allowOther?: boolean
-    secret?: boolean
   }[],
 ): UserInputItem['request'] => ({
   type: 'user_input_request',
@@ -67,7 +66,6 @@ function card(
     multiSelect?: boolean
     header?: string
     allowOther?: boolean
-    secret?: boolean
   }[],
 ): {
   m: ReturnType<typeof mount>
@@ -461,20 +459,6 @@ describe('the answer that is not on the list, and the words around it (143)', ()
   it('a header is drawn only where the provider sent one', async () => {
     const { m } = card([MULTI])
     expect(m.all('user-input-header-q0'), 'no header, no chip').toHaveLength(0)
-  })
-
-  it('a secret question masks what is typed, and an ordinary one does not (141 §3.1)', async () => {
-    const secret = card([{ ...DESCRIBED, secret: true }])
-    const masked = secret.m.q('user-input-other-q0') as HTMLInputElement
-    expect(masked.type).toBe('password')
-    // ⛔ **And it is SHOWN** (146 §5.3, from 145 LOW 3). `type=password` on a field CSS has hidden
-    // is a masking claim about a control nobody can reach — the check passed over exactly that.
-    expect(visible(masked)).toBe(true)
-    // The paired positive: masking is read off the question, not applied to every field.
-    const plain = card([DESCRIBED])
-    const open = plain.m.q('user-input-other-q0') as HTMLInputElement
-    expect(open.type).toBe('text')
-    expect(visible(open)).toBe(true)
   })
 
   it('a question with no options at all still answers exactly as it always did', async () => {

@@ -62,7 +62,6 @@ const SHAPES: { what: string; request: UserInputRequestEvent }[] = [
   },
   { what: 'one plain question', request: asking([question()]) },
   { what: 'one multi-select question', request: asking([question({ multiSelect: true })]) },
-  { what: 'one secret question', request: asking([question({ secret: true })]) },
   { what: 'one free-form question', request: asking([question({ options: [] })]) },
   { what: 'two questions', request: asking([question(), question({ id: 'q1' })]) },
 ]
@@ -110,16 +109,14 @@ describe('what a user-input request can be answered with', () => {
 
   it('⚠️ …and a request that genuinely cannot be one-clicked still says why, and offers only Reject', () => {
     // The paired positive the dispatch asks for. Removing `no-question` must not remove the
-    // surface's ability to refuse — these four are the cases where a one-click answer would be a
+    // surface's ability to refuse — these three are the cases where a one-click answer would be a
     // half-answer, and every one of them keeps its sentence.
     expect(userInputOffer(asking([question({ multiSelect: true })])).limit).toBe('multi-select')
-    expect(userInputOffer(asking([question({ secret: true })])).limit).toBe('secret')
     expect(userInputOffer(asking([question({ options: [] })])).limit).toBe('free-form')
     expect(userInputOffer(asking([question(), question({ id: 'q1' })])).limit).toBe('multiple')
 
     for (const questions of [
       [question({ multiSelect: true })],
-      [question({ secret: true })],
       [question({ options: [] })],
       [question(), question({ id: 'q1' })],
     ]) {

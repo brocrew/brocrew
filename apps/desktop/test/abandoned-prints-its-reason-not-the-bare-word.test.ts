@@ -1,5 +1,4 @@
 import { callOn, textOf } from './helpers/call-tool'
-import { waitFor } from './lib/f093-host'
 import { neutralHostDeps, fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
 import { ProviderDouble } from './lib/provider-double'
 import { closeAndRemove, homesUnder } from './helpers/scratch-host'
@@ -15,6 +14,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { peopleOpener } from './helpers/person-opens-session'
+import { nativeQuestionOn } from './helpers/native-question'
 
 type AgentToolset = ReturnType<typeof agentToolsFor>
 
@@ -94,22 +94,7 @@ describe('675 M20 · abandoned prints why it cannot come back', () => {
   }
 
   /** Raise a question on the child and wait for the app to have ROUTED it. */
-  const childAsks = async (
-    child: string,
-    handle: FakeSessionHandle,
-    prompt = 'which branch?',
-    options: readonly string[] = ['main', 'dev'],
-  ): Promise<{ id: string }> => {
-    const raised = handle.simulateUserInput(prompt, options, false)
-    await waitFor(
-      () =>
-        ledger(child).some(
-          (event) => event.type === 'request_routed' && event.requestId === raised.id,
-        ),
-      `the routing of ${raised.id}`,
-    )
-    return raised
-  }
+  const childAsks = nativeQuestionOn(ledger)
 
   const lineFor = (text: string, id: string): string =>
     text.split('\n').find((one) => one.includes(id)) ?? ''

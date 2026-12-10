@@ -823,15 +823,15 @@ describe('§8 · a decision only a person can make', () => {
   })
 
   it('every refusal reaches the row with its own sentence, not just the permission', () => {
-    const secret = onlyAPersons(
-      { requestId: 'req_s', askedBy: 'sess_worker' },
-      'a-secret-only-a-person-can-type',
-      'a question whose answer is a secret, which is a person’s to type',
+    const grant = onlyAPersons(
+      { requestId: 'req_w', askedBy: 'sess_worker' },
+      'a-grant-of-access',
+      'a request for wider access, which is a person’s to grant',
     )
-    const view = personsQueueView([], [DECISION[0]!, secret], WORLD)
+    const view = personsQueueView([], [DECISION[0]!, grant], WORLD)
     expect(view!.rows.map((row) => row.says)).toEqual([
       'a command or file approval, which is a person’s to give',
-      'a question whose answer is a secret, which is a person’s to type',
+      'a request for wider access, which is a person’s to grant',
     ])
     // ⚑ **And both are the same KIND of row**, so the surface groups them by who may settle them
     // rather than by which member of the vocabulary they are.

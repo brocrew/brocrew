@@ -498,29 +498,28 @@ describe('403 · a decision only a person can make', () => {
      * `a-comparison-tested-where-both-readings-agree-measures-nothing`.
      *
      * ⚑ **So one conversation holds TWO rows straddling another's.** A worker parks on a card,
-     * a second worker parks on its own, and then the FIRST worker raises a secret — which is
-     * permission-shaped too and, unlike a card, can be raised with no turn running. The flattened
-     * candidate order is then `[A₁, A₃, B₂]` and the sorted answer is `[A₁, B₂, A₃]`.
+     * a second worker parks on its own, and then the FIRST worker raises a second card through the
+     * double's injector, which needs no turn running. The flattened candidate order is then
+     * `[A₁, A₃, B₂]` and the sorted answer is `[A₁, B₂, A₃]`.
      */
     it('🔴 oldest first, where the candidate order and the stamp order DISAGREE', async () => {
       const { workers, handlesOf } = await aPmAndItsWorkers(2)
       const [first, second] = workers as [string, string]
       const early = await aChildParksOnAPermission(first)
       const middle = await aChildParksOnAPermission(second)
-      const secret = (handlesOf.get(first) as FakeSessionHandle).simulateUserInput(
-        'the token?',
-        [],
-        false,
-        { secret: true },
-      )
+      void (handlesOf.get(first) as FakeSessionHandle).simulatePermission('perm_late', {
+        action: 'Bash',
+        detail: 'run: ls',
+        availableDecisions: ['allow', 'deny'],
+      })
       await waitFor(
         () =>
           ledger(first).some(
-            (event) => event.type === 'request_routed' && event.requestId === secret.id,
+            (event) => event.type === 'request_routed' && event.requestId === 'perm_late',
           ),
-        'the routing of the late secret',
+        'the routing of the late card',
       )
-      const late = `${first}:${secret.id}`
+      const late = `${first}:perm_late`
 
       const rows = host.decisionsForAPerson().rows
       const stamps = rows.map((one) => one.request.at)
@@ -734,35 +733,33 @@ describe('403 · a decision only a person can make', () => {
   // ─────────────────────────────────────────────────────────────────────────────────────────
 
   describe('§4 · the reader admits the closed vocabulary, not one member of it', () => {
-    it('🔴 a question whose answer is a SECRET is here too, with its own sentence', async () => {
-      const { worker, workerHandle } = await aPmAndItsWorker()
+    it('🔴 a stored refusal the vocabulary no longer names is here too, as a sentence', async () => {
+      const { worker } = await aPmAndItsWorker()
       const card = await aChildParksOnAPermission(worker)
-      const secret = workerHandle.simulateUserInput('the token?', [], false, { secret: true })
-      await waitFor(
-        () =>
-          ledger(worker).some(
-            (event) => event.type === 'request_routed' && event.requestId === secret.id,
-          ),
-        'the routing of the secret',
+      // Stored ledgers still hold this word, which no build writes any more.
+      writeThrough(
+        worker,
+        {
+          type: 'request_routed',
+          requestId: 'req_secret',
+          to: 'a-person',
+          because: 'a-secret-only-a-person-can-type' as never,
+        },
+        clock,
       )
 
       // ⛔ **Two DIFFERENT refusals in one answer.** A reader that matched `a-permission-decision`
       // would return one of these and would go on returning one as the vocabulary grows — the
       // exact shape of `a-filter-can-blind-the-instrument-that-justifies-it`, one column over.
       const rows = host.decisionsForAPerson().rows
-      expect(idsIn(rows).sort()).toEqual([card, secret.id].sort())
+      expect(idsIn(rows).sort()).toEqual([card, 'req_secret'].sort())
       const byId = new Map(rows.map((one) => [one.request.requestId, one]))
       expect(byId.get(card)?.request.went.because).toBe('a-permission-decision')
-      expect(byId.get(secret.id)?.request.went.because).toBe('a-secret-only-a-person-can-type')
+      expect(byId.get('req_secret')?.request.went.because).toBe('a-secret-only-a-person-can-type')
       // ⚑ **The words are the vocabulary's own**, so a fifth member gets a sentence for free and
       // this surface cannot invent one.
       expect(byId.get(card)?.says).toBe(CHANNEL_REFUSAL_SENTENCES['a-permission-decision'])
-      expect(byId.get(secret.id)?.says).toBe(
-        CHANNEL_REFUSAL_SENTENCES['a-secret-only-a-person-can-type'],
-      )
-      // ⛔ **And a secret's chain is one hop too** — it is authority-shaped for a different
-      // reason and reaches the same answerer.
-      expect(byId.get(secret.id)?.reading.hops).toHaveLength(1)
+      expect(byId.get('req_secret')?.says).toContain('has not been taught')
     })
 
     /**
@@ -812,8 +809,8 @@ describe('403 · a decision only a person can make', () => {
 
     it('⛔ the selector is *it did not travel*, and no member of the vocabulary is named on the path', () => {
       // ⛔ **EVERY function on the path, because a member match anywhere on it would be GREEN
-      // against every behavioural test above** — the Fake can raise two of the five refusals, so
-      // the three it cannot are exactly the ones a narrowing would drop silently. ⚠️ The first
+      // against every behavioural test above** — the Fake can raise one of the five refusals, so
+      // the four it cannot are exactly the ones a narrowing would drop silently. ⚠️ The first
       // version of this census read ONE function body, and a `.filter` added in the host or in
       // `permissionShaped` would have walked straight past it.
       const path: [string, string][] = [
@@ -916,19 +913,16 @@ describe('403 · a decision only a person can make', () => {
       const { workers, pmTools, handlesOf } = await aPmAndItsWorkers(1)
       const only = workers[0] as string
       await aChildParksOnAPermission(only)
-      for (const prompt of ['the token?', 'the other token?']) {
-        const secret = (handlesOf.get(only) as FakeSessionHandle).simulateUserInput(
-          prompt,
-          [],
-          false,
-          { secret: true },
-        )
+      for (const id of ['perm_second', 'perm_third']) {
+        void (handlesOf.get(only) as FakeSessionHandle).simulatePermission(id, {
+          action: 'Bash',
+          detail: 'run: ls',
+          availableDecisions: ['allow', 'deny'],
+        })
         await waitFor(
           () =>
-            ledger(only).some(
-              (event) => event.type === 'request_routed' && event.requestId === secret.id,
-            ),
-          `the routing of ${prompt}`,
+            ledger(only).some((event) => event.type === 'request_routed' && event.requestId === id),
+          `the routing of ${id}`,
         )
       }
 
@@ -977,19 +971,16 @@ describe('403 · a decision only a person can make', () => {
       const { workers, handlesOf } = await aPmAndItsWorkers(1)
       const only = workers[0] as string
       await aChildParksOnAPermission(only)
-      for (const prompt of ['the token?', 'the other token?']) {
-        const secret = (handlesOf.get(only) as FakeSessionHandle).simulateUserInput(
-          prompt,
-          [],
-          false,
-          { secret: true },
-        )
+      for (const id of ['perm_second', 'perm_third']) {
+        void (handlesOf.get(only) as FakeSessionHandle).simulatePermission(id, {
+          action: 'Bash',
+          detail: 'run: ls',
+          availableDecisions: ['allow', 'deny'],
+        })
         await waitFor(
           () =>
-            ledger(only).some(
-              (event) => event.type === 'request_routed' && event.requestId === secret.id,
-            ),
-          `the routing of ${prompt}`,
+            ledger(only).some((event) => event.type === 'request_routed' && event.requestId === id),
+          `the routing of ${id}`,
         )
       }
 

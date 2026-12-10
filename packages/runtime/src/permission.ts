@@ -160,8 +160,6 @@ export const userInputQuestionSchema = z.object({
   options: z.array(userInputOptionSchema),
   /** Also takes an answer not on the list. */
   allowOther: z.boolean().optional(),
-  /** Mask the free-form input while typing. Set from Codex's `isSecret`. */
-  secret: z.boolean().optional(),
   /**
    * Optional because older stored rows lack it and replay applies no default; absent counts as
    * single-select.

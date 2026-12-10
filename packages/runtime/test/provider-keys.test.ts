@@ -210,16 +210,20 @@ describe('replay parses instead of trusting the cast (146 §4.1)', () => {
   })
 
   it('keeps every field a stored question already had', () => {
-    // The parse must not be a quiet narrowing: a row written after 143 carries five more fields.
+    // The parse must not be a quiet narrowing: a row written after 143 carries four more fields.
     const rich = {
       id: 'q0',
       prompt: 'Which?',
       header: 'Scope',
       options: [{ label: 'alpha', description: 'why alpha' }],
       allowOther: true,
-      secret: true,
       multiSelect: true,
     }
     expect(storedQuestionsParsed([rich])).toEqual([rich])
+  })
+
+  it('reads a row that marked a question secret as an ordinary question', () => {
+    const plain = { id: 'q0', prompt: 'Token?', options: [] }
+    expect(storedQuestionsParsed([{ ...plain, secret: true }])).toEqual([plain])
   })
 })

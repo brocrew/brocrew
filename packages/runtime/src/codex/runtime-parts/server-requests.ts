@@ -607,7 +607,6 @@ export function codexQuestions(params: unknown): UserInputQuestion[] {
           )
         : [],
     allowOther: isRecord(q) && q['isOther'] === true,
-    secret: isRecord(q) && q['isSecret'] === true,
     multiSelect: false,
   }))
 }

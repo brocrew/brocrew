@@ -59,9 +59,9 @@ export type AttentionDecision =
 
 /**
  * Why an overview offers no one-click answer: several questions, a multi-select,
- * no options (typed), or a secret answer. Reject is still offered.
+ * or no options (typed). Reject is still offered.
  */
-export type AttentionLimit = 'multiple' | 'multi-select' | 'free-form' | 'secret'
+export type AttentionLimit = 'multiple' | 'multi-select' | 'free-form'
 
 /**
  * `access-for-this-turn` is a Codex permission grant; the plan pair is Claude's
@@ -148,7 +148,6 @@ export const LIMIT_WORDS: Readonly<Record<AttentionLimit, string>> = {
   multiple: 'asks more than one question — answer it on the card',
   'multi-select': 'takes more than one answer — answer it on the card',
   'free-form': 'takes a typed answer — answer it on the card',
-  secret: 'the answer is sensitive — answer it on the card',
 }
 
 export function isRefusal(decision: AttentionDecision): boolean {
@@ -248,7 +247,6 @@ function limitOf(
   only: UserInputQuestion | undefined,
 ): AttentionLimit | null {
   if (only === undefined) return 'multiple'
-  if (only.secret === true) return 'secret'
   if (only.multiSelect === true) return 'multi-select'
   if (only.options.length === 0) return 'free-form'
   return null
