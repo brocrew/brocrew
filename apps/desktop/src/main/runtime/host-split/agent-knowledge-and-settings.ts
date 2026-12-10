@@ -23,7 +23,7 @@ import {
   type ProviderConnection,
   type Provider,
 } from '@brobot2/shared'
-import { providerConnections, staysOnItsMachine } from '../host-connections'
+import { NOTHING_SET_UP, nothingSetUp, providerConnections, staysOnItsMachine } from '../host-connections'
 import { theConnectionsSaid } from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
@@ -441,6 +441,10 @@ export class AgentKnowledgeAndSettings {
     profileId: string = DEFAULT_PROFILE_ID,
     connectionId?: string,
   ): Promise<ProviderLaunchChoices> {
+    if (connectionId === undefined && nothingSetUp(this.deps.door, provider)) {
+      const list = await this.host.modelList(provider, profileId)
+      return { ...launchChoicesFor(list, NOTHING_SET_UP), connections: [], conversationConnections: [] }
+    }
     const pick = this.lastPick(provider)
     const named = connectionId ?? this.pickedInsteadOfTheDefault(provider, pick)
     const removed = named === undefined ? undefined : this.deps.door.removed(provider, named)
@@ -510,6 +514,7 @@ export class AgentKnowledgeAndSettings {
         provider,
       )
     }
+    if (nothingSetUp(this.deps.door, resolved.provider)) return resolved
     return {
       ...resolved,
       connectionId:
