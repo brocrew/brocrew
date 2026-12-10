@@ -189,6 +189,7 @@ function aTreeToEnd(over: {
   }
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
   const ending: TreeEnding = {
+    name: 'codex app-server',
     leader: { pid: 4101, startedAt: STARTED },
     leaderEndedAt: () => endedAt,
     awaitLeader: (ms) => Promise.race([exited.then(() => true), sleep(ms).then(() => false)]),
