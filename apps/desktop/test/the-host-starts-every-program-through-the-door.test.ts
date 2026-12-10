@@ -256,3 +256,45 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.renewed).toEqual([])
   })
 }
+
+it('a pick is remembered on its conversation’s connection, by each way a person makes one', async () => {
+  fixture()
+  const added = addProviderConnection(world.db, { provider: 'codex', name: 'Fictional harbour' })
+  const on = (connectionId: string): string | null =>
+    world.store.lastPicked('codex', connectionId)?.model ?? null
+
+  const created = (await executeRuntimeCommand(host, sink, {
+    kind: 'createSession',
+    provider: 'codex',
+    profileId: 'fern',
+    connectionId: added.id,
+    approvalMode: 'ask',
+    model: 'fake-codex-b',
+  })) as { sessionId: string }
+  await vi.waitFor(() => expect(on(added.id)).toBe('fake-codex-b'))
+
+  await host.setSessionSetting(created.sessionId, { kind: 'model', model: 'fake-codex-a' }, sink)
+  expect(on(added.id)).toBe('fake-codex-a')
+
+  world.store.createAgentIdentity(
+    { slug: 'fern', displayName: null, provider: 'codex' },
+    { by: 'a-person' },
+  )
+  await host.setSessionSetting(created.sessionId, { kind: 'model', model: 'fake-codex-b' }, sink)
+  expect(on(added.id)).toBe('fake-codex-b')
+  expect(on('codex:sign-in')).toBeNull()
+
+  await host.setAgentModelAndEffort('fern', {
+    provider: 'codex',
+    model: 'fake-codex-a',
+    effort: null,
+    connectionId: 'codex:sign-in',
+  })
+  expect([on('codex:sign-in'), on(added.id)]).toEqual(['fake-codex-a', 'fake-codex-b'])
+
+  // Saved again naming no connection, it goes where the default already sits.
+  const named = { provider: 'codex', model: 'fake-codex-a', effort: null } as const
+  await host.setAgentModelAndEffort('fern', { ...named, connectionId: added.id })
+  await host.setAgentModelAndEffort('fern', { ...named, model: 'fake-codex-b' })
+  expect([on('codex:sign-in'), on(added.id)]).toEqual(['fake-codex-a', 'fake-codex-b'])
+})

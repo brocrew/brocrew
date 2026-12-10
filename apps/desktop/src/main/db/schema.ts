@@ -116,6 +116,10 @@ export const appPolicy = sqliteTable(
   (t) => [check('app_policy_singleton_ck', sql`${t.id} = 'policy'`)],
 )
 
+/**
+ * A row is a provider's or one connection's, keyed by its name or its id. A provider's holds the
+ * hand-added models, and the pick saved before each connection kept its own, which is never rewritten.
+ */
 export const providerModelSetting = sqliteTable('provider_model_setting', {
   provider: text('provider').primaryKey(),
   handAdded: text('hand_added'),

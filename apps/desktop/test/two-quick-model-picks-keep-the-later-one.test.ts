@@ -134,7 +134,7 @@ describe('two quick model picks in one conversation', () => {
   const theLaterPickStands = (sessionId: string): void => {
     expect(scratch.store.findLive(sessionId)?.model).toBe('fern-small')
     expect(scratch.store.modelChoiceOf('worker')?.model).toBe('fern-small')
-    expect(scratch.store.lastPicked('claude')?.model).toBe('fern-small')
+    expect(scratch.store.lastPicked('claude', 'claude:sign-in')?.model).toBe('fern-small')
   }
 
   /** Each read of the list waits for its own release from here on. */
@@ -209,9 +209,14 @@ describe('two quick model picks in one conversation', () => {
       () => start('fern-large'),
       () => start('fern-small'),
     )
-    expect(await untilIt(() => scratch.store.lastPicked('claude') !== null)).toBe(true)
+    expect(await untilIt(() => scratch.store.lastPicked('claude', 'claude:sign-in') !== null)).toBe(
+      true,
+    )
     for (let turn = 0; turn < 20; turn++) await aMacrotask()
 
-    expect(scratch.store.lastPicked('claude')).toEqual({ model: 'fern-small', effort: 'low' })
+    expect(scratch.store.lastPicked('claude', 'claude:sign-in')).toEqual({
+      model: 'fern-small',
+      effort: 'low',
+    })
   })
 })

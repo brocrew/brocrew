@@ -15,12 +15,14 @@ export interface CatalogueWrites {
     readonly identity: AgentIdentity | null
     readonly modelChoiceCleared: AgentModelChoice | null
   } | null>
+  /** A saved choice is also the last pick on `pickedOn`; clearing one names no connection. */
   saveModelChoice(
     profileSlug: string,
     choice: AgentModelChoice | null,
     at: number,
+    pickedOn: string | null,
   ): Promise<SavedCatalogueModel>
-  recordLastPick(provider: Provider, pair: ModelAndEffort, at: number): Promise<void>
+  recordLastPick(connectionId: string, pair: ModelAndEffort, at: number): Promise<void>
   addHandAddedModel(provider: Provider, model: string, at: number): Promise<readonly string[]>
   deleteHandAddedModel(provider: Provider, model: string, at: number): Promise<readonly string[]>
 }

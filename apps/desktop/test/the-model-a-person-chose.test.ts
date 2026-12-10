@@ -472,7 +472,7 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
 
     db.exec(`
       CREATE TEMP TRIGGER stop_claude_last_pick
-      BEFORE UPDATE ON provider_model_setting WHEN NEW.provider = 'claude'
+      BEFORE UPDATE ON provider_model_setting WHEN NEW.provider = 'claude:sign-in'
       BEGIN
         SELECT RAISE(ABORT, 'fictional interrupted last-pick save');
       END;
@@ -485,7 +485,10 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
       db.exec('DROP TRIGGER stop_claude_last_pick')
     }
 
-    expect(store.lastPicked('claude')).toEqual({ model: before.model, effort: before.effort })
+    expect(store.lastPicked('claude', 'claude:sign-in')).toEqual({
+      model: before.model,
+      effort: before.effort,
+    })
     expect(host.agentModelAndEffort('fern')).toEqual(before)
   })
 
@@ -532,7 +535,7 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
       from: 'its-default',
     })
     // ⚑ …and **R2 — a person's Save is their last pick on that provider** too.
-    expect(store.lastPicked('claude')).toEqual({ model: 'opus', effort: 'max' })
+    expect(store.lastPicked('claude', 'claude:sign-in')).toEqual({ model: 'opus', effort: 'max' })
   })
 
   it('saves a model missing from discovery', async () => {

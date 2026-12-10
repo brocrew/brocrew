@@ -29,7 +29,7 @@ export function createCatalogueWrites(
       return { identity, modelChoiceCleared }
     },
 
-    async saveModelChoice(profileSlug, choice, at) {
+    async saveModelChoice(profileSlug, choice, at, pickedOn) {
       if (choice !== null) {
         const { provider } = theProviderOfAnAgent(
           store.providerOf(profileSlug),
@@ -41,9 +41,9 @@ export function createCatalogueWrites(
       // The default and the last pick are one write: a failure of either leaves both as they were.
       const saved = store.atomically(() => {
         if (!store.setModelChoice(profileSlug, choice)) return false
-        if (choice !== null) {
-          const { provider, model, effort } = choice
-          store.aPersonPicked(provider, { model, effort }, at)
+        if (choice !== null && pickedOn !== null) {
+          const { model, effort } = choice
+          store.aPersonPicked(pickedOn, { model, effort }, at)
         }
         return true
       })
@@ -51,8 +51,8 @@ export function createCatalogueWrites(
       return { kind: 'saved', choice: store.modelChoiceOf(profileSlug) }
     },
 
-    async recordLastPick(provider, pair, at) {
-      store.aPersonPicked(provider, pair, at)
+    async recordLastPick(connectionId, pair, at) {
+      store.aPersonPicked(connectionId, pair, at)
     },
 
     async addHandAddedModel(provider, model, at) {

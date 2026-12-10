@@ -489,8 +489,13 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().addHandAddedModel(provider, model)
   }
 
-  aPersonPicked(provider: Provider, profileId: string, pair: ModelAndEffort): Promise<void> {
-    return this.host.modelCatalogues().aPersonPicked(provider, profileId, pair)
+  aPersonPicked(
+    provider: Provider,
+    profileId: string,
+    pair: ModelAndEffort,
+    connectionId?: string,
+  ): Promise<void> {
+    return this.host.modelCatalogues().aPersonPicked(provider, profileId, pair, connectionId)
   }
 
   deleteHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {

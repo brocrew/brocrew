@@ -185,7 +185,10 @@ for (const provider of ['claude', 'codex'] as const) {
       expect(host.agentModelAndEffort('fern')).toEqual(saved.ok ? saved.choice : null)
       expect(f.resolve.mock.calls[0]).toEqual([provider, id])
       expect(f.prepare).not.toHaveBeenCalled()
-      expect(world.store.lastPicked(provider)).toEqual({ model: 'model-a', effort: 'medium' })
+      expect(world.store.lastPicked(provider, f.a.id)).toEqual({
+        model: 'model-a',
+        effort: 'medium',
+      })
     })
   }
 

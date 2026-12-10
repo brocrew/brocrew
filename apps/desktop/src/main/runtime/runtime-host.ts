@@ -10682,8 +10682,13 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.addHandAddedModel(provider, model)
   }
 
-  aPersonPicked(provider: Provider, profileId: string, pair: ModelAndEffort): Promise<void> {
-    return this.agentBookAndModels.aPersonPicked(provider, profileId, pair)
+  aPersonPicked(
+    provider: Provider,
+    profileId: string,
+    pair: ModelAndEffort,
+    connectionId?: string,
+  ): Promise<void> {
+    return this.agentBookAndModels.aPersonPicked(provider, profileId, pair, connectionId)
   }
 
   deleteHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {

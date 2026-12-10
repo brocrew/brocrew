@@ -35,7 +35,7 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
     return {
       provider: store.providerOf(profileId),
       choice: store.modelChoiceOf(profileId),
-      lastPick: store.lastPicked('claude'),
+      lastPick: store.lastPicked('claude', 'claude:sign-in'),
       handAdded: store.handAddedModels('claude'),
     }
   }
@@ -140,7 +140,7 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
     db.exec(`
       CREATE TEMP TABLE choice_seen_by_pick (value TEXT);
       CREATE TEMP TRIGGER see_choice_at_pick AFTER INSERT ON provider_model_setting
-      WHEN NEW.provider = 'claude' AND NEW.last_model IS NOT NULL
+      WHEN NEW.provider = 'claude:sign-in' AND NEW.last_model IS NOT NULL
       BEGIN
         INSERT INTO choice_seen_by_pick
         SELECT model_choice FROM agent_identity WHERE slug = 'worker';

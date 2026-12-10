@@ -96,15 +96,18 @@ function suppliedReady(provider: Provider): boolean | null {
     ? (props.readiness[provider] ?? null)
     : (store.value.choices(provider, props.profileId)?.ready ?? null)
 }
-// What a switch drafts has a row even where the list lacks it: the shown pick on its own
-// connection, else the pick the connection being read starts on. Never the live draft.
+// What a switch drafts, with a row even where the list lacks it: the shown pick on its own
+// connection (naming none: the face's, else the default one), else what the connection being read
+// starts on. Never the live draft.
 function thePickItsRowsHold(provider: Provider): PickedModel | null {
   const held = startsOn.value
   const connectionId = readConnection(provider)
   if (
     held?.provider === provider &&
     ((!props.chooseConnection && held.connectionId === undefined) ||
-      held.connectionId === connectionId)
+      (held.connectionId ??
+        shownConnection(provider) ??
+        store.value.choices(provider, props.profileId)?.defaultConnectionId) === connectionId)
   )
     return held
   const own = store.value.choices(provider, props.profileId, connectionId)?.defaultModel
@@ -187,14 +190,7 @@ async function selectProvider(
     return
   if (keepEmpty) return
   const list = listOf(provider)
-  const shown = startsOn.value?.provider === provider ? startsOn.value : null
-  const starts =
-    shown !== null &&
-    ((!props.chooseConnection && shown.connectionId === undefined) ||
-      shown.connectionId === connectionId ||
-      (list !== null && theListedRow(list.models, shown.model) !== undefined))
-      ? shown
-      : (store.value.choices(provider, props.profileId, connectionId)?.defaultModel ?? null)
+  const starts = thePickItsRowsHold(provider)
   draft.value = starts === null ? null : { provider, model: inTheListsSpelling(list, starts.model) }
   chosenEffort.value = starts?.effort ?? null
 }

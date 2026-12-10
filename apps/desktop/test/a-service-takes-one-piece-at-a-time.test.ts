@@ -468,7 +468,7 @@ describe('a service takes one piece at a time', () => {
       const { host, caller, service, one, reads } = await aCodexServiceOnAPieceThatAskedHigh()
       // A person kept the pair it runs on, high, and no pick of theirs names one for what starts.
       world.store.aPersonSetItsModelOrEffort(service, world.clock)
-      expect(world.store.lastPicked('codex')).toBeNull()
+      expect(world.store.lastPicked('codex', 'codex:sign-in')).toBeNull()
       const two = accepted(await world.gives(host, caller, 'browser-driver', { title: 'Two' }))
       await call(host, service, 'reply_to_parent', {
         piece: one.label,

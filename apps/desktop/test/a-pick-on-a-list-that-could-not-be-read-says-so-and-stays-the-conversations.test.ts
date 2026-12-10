@@ -199,7 +199,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
     })
     // Neither the agent's default nor the provider's last pick moved.
     expect(sessions.modelChoiceOf('worker')).toBeNull()
-    expect(sessions.lastPicked('claude')).toBeNull()
+    expect(sessions.lastPicked('claude', 'claude:sign-in')).toBeNull()
   })
 
   it('⚑ CONTROL · the list was read: the same pick becomes the agent’s default and the last pick', async () => {
@@ -216,7 +216,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
     const effort = changed.settings.reasoningEffort
     expect(effort).toEqual(expect.any(String))
     expect(sessions.modelChoiceOf('worker')).toEqual({ provider: 'claude', model: MINE, effort })
-    expect(sessions.lastPicked('claude')).toEqual({ model: MINE, effort })
+    expect(sessions.lastPicked('claude', 'claude:sign-in')).toEqual({ model: MINE, effort })
   })
 
   it.each([
@@ -241,7 +241,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
 
     expect(changed.thePick).toEqual({ itsAgentsDefault: false, theLastPick: true, because })
     expect(sessions.modelChoiceOf('worker')).toEqual(defaultBefore)
-    expect(sessions.lastPicked('claude')).toEqual({
+    expect(sessions.lastPicked('claude', 'claude:sign-in')).toEqual({
       model: MINE,
       effort: changed.settings.reasoningEffort,
     })
@@ -262,7 +262,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
         because: 'its-agent-runs-on-another-provider',
       })
       expect(sessions.modelChoiceOf('worker')).toBeNull()
-      expect(sessions.lastPicked('claude')).toEqual({
+      expect(sessions.lastPicked('claude', 'claude:sign-in')).toEqual({
         model: MINE,
         effort: changed.settings.reasoningEffort,
       })
@@ -279,7 +279,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
     expect(changed.thePick).toEqual({ itsAgentsDefault: true, theLastPick: true })
     const pick = { model: MINE, effort: changed.settings.reasoningEffort }
     expect(sessions.modelChoiceOf('worker')).toEqual({ provider: 'claude', ...pick })
-    expect(sessions.lastPicked('claude')).toEqual(pick)
+    expect(sessions.lastPicked('claude', 'claude:sign-in')).toEqual(pick)
   })
 
   it('rolls back the default when recording the last pick throws', async () => {
@@ -295,7 +295,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
     await expect(pickMine(sessionId)).rejects.toThrow('fictional last pick write failed')
 
     expect(sessions.modelChoiceOf('worker')).toBeNull()
-    expect(sessions.lastPicked('claude')).toBeNull()
+    expect(sessions.lastPicked('claude', 'claude:sign-in')).toBeNull()
   })
 }
 

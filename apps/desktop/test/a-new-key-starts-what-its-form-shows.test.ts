@@ -112,7 +112,8 @@ describe('what a new key’s untouched form shows is what it starts', () => {
   ] as const)('%s: keeps the pick where the key’s list %s', async (provider, list) => {
     await aHost(builtInConnection, list === 'was not read')
     const saved = { model: 'on-the-plan', effort: 'low' }
-    await host.aPersonPicked(provider, DEFAULT_PROFILE_ID, saved)
+    // Picked before each connection kept its own, which the built-in ones start from.
+    store.aPersonPicked(provider, saved, 1)
     await host.setApiKey(provider, 'fictional-key-not-real')
     const key = `${provider}:api-key`
 
@@ -134,7 +135,7 @@ describe('what a new key’s untouched form shows is what it starts', () => {
     expect(shown.defaultModel).toEqual(saved)
     expect(created.settings.model).toBe(saved.model)
     expect(created.settings.reasoningEffort).toBe(saved.effort)
-    expect(store.lastPicked(provider)).toEqual(saved)
+    expect(store.lastPicked(provider, key)).toEqual(saved)
   })
 
   it('a give naming no connection, where the key is the default, keeps the pick', async () => {
@@ -168,7 +169,7 @@ describe('what a new key’s untouched form shows is what it starts', () => {
     if (!given.ok) throw new Error(given.refusal.reason)
     expect(store.connectionOf(given.owner)).toBe('codex:api-key')
     expect(store.whatItRunsOn(given.owner)?.model).toBe('on-the-plan')
-    expect(store.lastPicked('codex')).toEqual(saved)
+    expect(store.lastPicked('codex', 'codex:api-key')).toEqual(saved)
   })
 })
 

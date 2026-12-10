@@ -266,8 +266,9 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   handAddedModels(provider: Provider): readonly string[]
   addHandAddedModel(provider: Provider, model: string, at: number): readonly string[]
   deleteHandAddedModel(provider: Provider, model: string, at: number): readonly string[]
-  lastPicked(provider: Provider): ModelAndEffort | null
-  aPersonPicked(provider: Provider, pair: ModelAndEffort, at: number): void
+  /** The pick remembered on one connection of the provider. */
+  lastPicked(provider: Provider, connectionId: string): ModelAndEffort | null
+  aPersonPicked(connectionId: string, pair: ModelAndEffort, at: number): void
   conversationsPerIdentity(): readonly IdentityHistory[]
   removeAgentIdentity(profileSlug: string): boolean
   defaultApprovalModeChosen(): boolean

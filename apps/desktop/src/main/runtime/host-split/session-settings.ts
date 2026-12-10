@@ -491,7 +491,12 @@ export class SessionSettings {
       return alone('the-list-does-not-hold-it')
     }
     const listed = { ...pair, model: theListsSpelling(row, pair.model) }
-    const { writes } = this.host.modelCatalogues()
+    const catalogues = this.host.modelCatalogues()
+    const { writes } = catalogues
+    const pickedOn = catalogues.pickedOn(
+      provider,
+      this.deps.store.connectionOf(conversation) ?? undefined,
+    )
     const saved =
       profileSlug === null
         ? null
@@ -499,8 +504,9 @@ export class SessionSettings {
             profileSlug,
             { provider, ...listed, ...this.inPlaceOfARemovedDefault(conversation, profileSlug) },
             this.host.now(),
+            pickedOn,
           )
-    if (saved?.kind !== 'saved') await writes.recordLastPick(provider, listed, this.host.now())
+    if (saved?.kind !== 'saved') await writes.recordLastPick(pickedOn, listed, this.host.now())
     this.host.theWorldMoved('agents')
     if (saved?.kind === 'saved') return { itsAgentsDefault: true, theLastPick: true }
     return {

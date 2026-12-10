@@ -1,4 +1,4 @@
-import type { Provider } from '@brobot2/shared'
+import { additionalConnectionId, type Provider } from '@brobot2/shared'
 import { NONE_STARTED, type StartedOn } from '../../../shared/agent-roster'
 import type {
   InstructionProposedEvent,
@@ -192,8 +192,9 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     readonly handAdded: readonly string[]
     readonly lastPicked: ModelAndEffort | null
   }
-  const modelListOf = (provider: Provider): APersonsList => {
-    const row = modelListSql().read.get(provider) as
+  /** The row of a provider or of a connection. */
+  const modelListOf = (key: string): APersonsList => {
+    const row = modelListSql().read.get(key) as
       | {
           hand_added: string | null
           last_model: string | null
@@ -209,14 +210,10 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     }
   }
   const writeTheList = db.transaction(
-    (
-      provider: Provider,
-      change: (held: APersonsList) => APersonsList,
-      at: number,
-    ): APersonsList => {
-      const next = change(modelListOf(provider))
+    (key: string, change: (held: APersonsList) => APersonsList, at: number): APersonsList => {
+      const next = change(modelListOf(key))
       modelListSql().write.run(
-        provider,
+        key,
         next.handAdded.length === 0 ? null : JSON.stringify(next.handAdded),
         next.lastPicked?.model ?? null,
         next.lastPicked?.effort ?? null,
@@ -837,11 +834,18 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
         at,
       ).handAdded
     },
-    lastPicked(provider) {
-      return modelListOf(provider).lastPicked
+    lastPicked(provider, connectionId) {
+      const own = modelListOf(connectionId).lastPicked
+      // The subscription and the built-in key start from the provider's pick of before.
+      return (
+        own ??
+        (additionalConnectionId(provider, connectionId) === undefined
+          ? modelListOf(provider).lastPicked
+          : null)
+      )
     },
-    aPersonPicked(provider, pair, at) {
-      writeTheList(provider, (held) => ({ ...held, lastPicked: pair }), at)
+    aPersonPicked(connectionId, pair, at) {
+      writeTheList(connectionId, (held) => ({ ...held, lastPicked: pair }), at)
     },
 
     conversationsPerIdentity() {

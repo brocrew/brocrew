@@ -191,7 +191,7 @@ export class ServiceConversations {
       asked ??
       (this.host.modelCatalogues().keepsToItsOwnList(provider, selected)
         ? null
-        : this.host.modelCatalogues().theSelectedPairIfNamed(provider, itsName))
+        : this.host.modelCatalogues().theSelectedPairIfNamed(provider, itsName, selected))
     const connection = this.host.deps().door.chosen(provider, selected)
     this.host.keepTheProfileEntry(agent.identity, { ...entry, reserved: id }, true)
     try {
@@ -428,14 +428,10 @@ export class ServiceConversations {
     const agent = this.host.deps().store.identityOf(conversation)
     const provider = this.host.theProviderOfConversation(conversation)
     if (agent === null || provider === null) return null
-    if (
-      this.host.deps().door &&
-      this.host
-        .modelCatalogues()
-        .keepsToItsOwnList(provider, this.host.deps().store.connectionOf(conversation) ?? undefined)
-    )
+    const its = this.host.deps().store.connectionOf(conversation) ?? undefined
+    if (this.host.deps().door && this.host.modelCatalogues().keepsToItsOwnList(provider, its))
       return null
-    return this.host.modelCatalogues().theSelectedPairIfNamed(provider, agent.profileSlug)
+    return this.host.modelCatalogues().theSelectedPairIfNamed(provider, agent.profileSlug, its)
   }
 
   /**

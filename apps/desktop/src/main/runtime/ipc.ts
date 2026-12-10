@@ -79,10 +79,12 @@ export async function executeRuntimeCommand(
           sink.aPersonIsBehindIt &&
           created.settings.model !== null
         ) {
-          void host.aPersonPicked(created.provider, created.profileId, {
-            model: created.settings.model,
-            effort: created.settings.reasoningEffort,
-          })
+          void host.aPersonPicked(
+            created.provider,
+            created.profileId,
+            { model: created.settings.model, effort: created.settings.reasoningEffort },
+            created.connectionId,
+          )
         }
         return created satisfies Answer<'createSession'>
       } catch (error) {

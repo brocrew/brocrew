@@ -1,5 +1,5 @@
 import { theDefaultByName } from '@brobot2/runtime'
-import { additionalConnectionId, type Provider } from '@brobot2/shared'
+import { additionalConnectionId, compatibilityConnectionId, type Provider } from '@brobot2/shared'
 import {
   agentName,
   DEFAULT_PROFILE_ID,
@@ -71,8 +71,8 @@ export interface CatalogueConnections {
  * provider connection.
  */
 export class ModelCatalogues {
-  /** Each provider's newest pick at a new conversation, so an older one is not recorded after it. */
-  private readonly newestLastPick = new Map<Provider, object>()
+  /** Each connection's newest pick at a new conversation, so an older one is not recorded after it. */
+  private readonly newestLastPick = new Map<string, object>()
   private readonly modelProbes = new Map<string, Promise<ModelCatalogue>>()
   private readonly settledModelProbes = new WeakSet<Promise<ModelCatalogue>>()
   private readonly modelsAnswered = new WeakMap<Promise<ModelCatalogue>, ModelCatalogue>()
@@ -129,7 +129,7 @@ export class ModelCatalogues {
   /**
    * Existence is checked before any list read so a typo never spawns a provider child. A clear is
    * not validated, so it works while the provider is unreachable. The saved default is also
-   * recorded as the provider's last pick, in the same write.
+   * recorded as its connection's last pick, in the same write.
    */
   async setAgentModelAndEffort(
     profileSlug: string,
@@ -142,7 +142,9 @@ export class ModelCatalogues {
     const thisChoice = {}
     this.newestModelChoice.set(profileSlug, thisChoice)
     if (choice === null) {
-      if ((await this.writes.saveModelChoice(profileSlug, null, this.now())).kind !== 'saved') {
+      if (
+        (await this.writes.saveModelChoice(profileSlug, null, this.now(), null)).kind !== 'saved'
+      ) {
         return refuseModelChoice('no-such-agent', said)
       }
       this.agentsMoved()
@@ -172,6 +174,14 @@ export class ModelCatalogues {
       model: row === undefined ? choice.model : theListsSpelling(row, choice.model),
       effort: choice.effort ?? theEffortWhenNoneIsNamed(row, list.rows) ?? null,
     }
+    // The pick goes where the saved default sits: the one named, else its own, else the default's.
+    const held = this.store.modelChoiceOf(profileSlug)
+    const pickedOn = this.pickedOn(
+      choice.provider,
+      choice.connectionId ??
+        (held?.provider === choice.provider ? held.connectionId : undefined) ??
+        this.lastDefault.get(choice.provider),
+    )
     const result = await this.writes.saveModelChoice(
       profileSlug,
       {
@@ -180,6 +190,7 @@ export class ModelCatalogues {
         ...(choice.connectionId === undefined ? {} : { connectionId: choice.connectionId }),
       },
       this.now(),
+      pickedOn,
     )
     if (result.kind === 'not-its-provider') {
       return refuseModelChoice('not-its-provider', {
@@ -205,7 +216,7 @@ export class ModelCatalogues {
     const list = await this.theListFor(provider, profileId, connectionId)
     // The list's read has just recorded the default an unnamed ask is on.
     const asked = connectionId ?? this.lastDefault.get(provider)
-    const lastPicked = this.store.lastPicked(provider)
+    const lastPicked = this.lastPickOn(provider, asked)
     return {
       provider,
       notAsked: list.notAsked,
@@ -242,12 +253,13 @@ export class ModelCatalogues {
     pair: ModelAndEffort,
     connectionId?: string,
   ): Promise<void> {
+    const on = this.pickedOn(provider, connectionId)
     const thisPick = {}
-    this.newestLastPick.set(provider, thisPick)
+    this.newestLastPick.set(on, thisPick)
     try {
       const list = await this.theListFor(provider, profileId, connectionId)
       // A pick made while the list was read is the later one, and stands.
-      if (this.newestLastPick.get(provider) !== thisPick) return
+      if (this.newestLastPick.get(on) !== thisPick) return
       const row = theListedRow(list.rows, pair.model)
       if (
         list.notAsked !== null ||
@@ -257,7 +269,7 @@ export class ModelCatalogues {
         return
       }
       await this.writes.recordLastPick(
-        provider,
+        on,
         { ...pair, model: theListsSpelling(row, pair.model) },
         this.now(),
       )
@@ -416,11 +428,15 @@ export class ModelCatalogues {
   }
 
   /**
-   * The agent's default (in force, for this provider), else the provider's last pick, else its
-   * by-name default; `null` means the default must come from the provider's list. Synchronous
-   * because give-work and service conversations call it without awaiting.
+   * The agent's default (in force, for this provider), else the connection's last pick, else the
+   * provider's by-name default; `null` means the default must come from the provider's list.
+   * Synchronous because give-work and service conversations call it without awaiting.
    */
-  theSelectedPairIfNamed(provider: Provider, profileSlug: string | null): SelectedModel | null {
+  theSelectedPairIfNamed(
+    provider: Provider,
+    profileSlug: string | null,
+    connectionId?: string,
+  ): SelectedModel | null {
     const itsDefault = profileSlug === null ? null : this.store.modelChoiceOf(profileSlug)
     if (
       profileSlug !== null &&
@@ -430,7 +446,7 @@ export class ModelCatalogues {
     ) {
       return { model: itsDefault.model, effort: itsDefault.effort, from: 'its-default' }
     }
-    const lastPicked = this.store.lastPicked(provider)
+    const lastPicked = this.lastPickOn(provider, connectionId)
     if (lastPicked !== null) return { ...lastPicked, from: 'the-last-pick' }
     const byName = theDefaultByName(provider)
     return byName === null ? null : { ...byName, from: 'the-providers-default' }
@@ -443,7 +459,7 @@ export class ModelCatalogues {
     profileSlug: string | null,
     connectionId?: string,
   ): SelectedModel | null {
-    const selected = this.theSelectedPairIfNamed(provider, profileSlug)
+    const selected = this.theSelectedPairIfNamed(provider, profileSlug, connectionId)
     if (selected === null) return null
     const asked = connectionId ?? this.lastDefault.get(provider)
     // The by-name default is nobody's choice: an added connection whose list lacks it names its own.
@@ -562,7 +578,7 @@ export class ModelCatalogues {
       const effort = this.theEffortOfAModelNamedAlone(list, provider, named.model, connectionId)
       return { model: named.model, effort: effort ?? null, from: 'named' }
     }
-    let selected = this.theSelectedPairIfNamed(provider, profileSlug)
+    let selected = this.theSelectedPairIfNamed(provider, profileSlug, connectionId)
     // Only a key connection needs its list read, for the effort of an inherited pick.
     if (selected !== null && this.keepsToItsOwnList(provider, connectionId)) {
       selected = this.theSelectedPairIn(await readList(), provider, profileSlug, connectionId)
@@ -643,6 +659,17 @@ export class ModelCatalogues {
     const byDefault = this.connections?.of(provider)
     if (byDefault !== undefined) this.lastDefault.set(provider, byDefault)
     return byDefault
+  }
+
+  /** The connection a pick is remembered on: the one named, else the one a launch takes. */
+  pickedOn(provider: Provider, connectionId?: string): string {
+    return (
+      this.connectionAsked(provider, connectionId) ?? compatibilityConnectionId(provider, 'sign-in')
+    )
+  }
+
+  private lastPickOn(provider: Provider, connectionId?: string): ModelAndEffort | null {
+    return this.store.lastPicked(provider, this.pickedOn(provider, connectionId))
   }
 
   private catalogueKey(provider: Provider, connectionId?: string): string {

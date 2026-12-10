@@ -372,7 +372,7 @@ export class GiveWork {
     // A key connection judges an inherited effort against its list, which the launch reads.
     const resolved = h.modelCatalogues().keepsToItsOwnList(start.provider, connectionId)
       ? null
-      : h.modelCatalogues().theSelectedPairIfNamed(start.provider, start.profileId)
+      : h.modelCatalogues().theSelectedPairIfNamed(start.provider, start.profileId, connectionId)
     const startsOn: ModelAndEffort | null = choice ?? (resolved?.effort == null ? null : resolved)
     const from: WhereItCameFrom = named.model
       ? 'named'

@@ -89,6 +89,8 @@ async function fixture(
     pinned?: boolean
     pinnedId?: string
     noShown?: boolean
+    /** The shown pick names no connection, as an agent's saved default may. */
+    unnamed?: boolean
     defaultId?: string
     rename?: boolean
     providers?: readonly Provider[]
@@ -169,7 +171,7 @@ async function fixture(
       ? null
       : {
           provider,
-          connectionId: idOf(provider, 'a'),
+          ...(options.unnamed ? {} : { connectionId: idOf(provider, 'a') }),
           model: modelOf(provider, 'a'),
           effort: 'a-high',
         },
@@ -462,3 +464,62 @@ it('v4 model descriptions follow only the selected radio', async () => {
   expect(f.m.host.querySelectorAll('.description')).toHaveLength(1)
   expect(f.m.host.querySelector('.description')?.textContent).toContain('Other fictional')
 })
+
+/** Each connection lists both models; what it remembers is its own model and effort. */
+function listingBoth(provider: Provider, endpoint: 'a' | 'b'): ProviderLaunchChoices {
+  const own = answer(provider, idOf(provider, endpoint))
+  const other = answer(provider, idOf(provider, endpoint === 'a' ? 'b' : 'a')).list.models[0]!
+  return {
+    ...own,
+    list: { ...own.list, models: [...own.list.models, { ...other, isDefault: undefined }] },
+  }
+}
+
+async function overlapping(provider: Provider, options: { unnamed?: boolean } = {}) {
+  const [a, b] = [pending(), pending()]
+  a.resolve(listingBoth(provider, 'a'))
+  b.resolve(listingBoth(provider, 'b'))
+  const f = await fixture(provider, { ...options, a, b })
+  const take = async (): Promise<PickedModel | undefined> => {
+    f.m.q('model-picker-take').click()
+    await settle()
+    return f.take.mock.lastCall?.[0]
+  }
+  const on = (endpoint: 'a' | 'b', effort: string): PickedModel => ({
+    provider,
+    connectionId: idOf(provider, endpoint),
+    model: modelOf(provider, endpoint),
+    effort,
+  })
+  return { ...f, take, on }
+}
+
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: a switch starts on that connection's own pick, though it lists the shown model`, async () => {
+    const f = await overlapping(provider)
+    await open(f.m)
+    select(f.m, idOf(provider, 'b'))
+    await settle()
+    expect(await f.take()).toEqual(f.on('b', 'b-low'))
+  })
+
+  it(`${provider}: switching back keeps the pick shown on its own connection`, async () => {
+    const f = await overlapping(provider)
+    await open(f.m)
+    select(f.m, idOf(provider, 'b'))
+    await settle()
+    select(f.m, idOf(provider, 'a'))
+    await settle()
+    expect(await f.take()).toEqual(f.on('a', 'a-high'))
+  })
+
+  it(`${provider}: a shown pick naming no connection stays on the default one`, async () => {
+    const f = await overlapping(provider, { unnamed: true })
+    await open(f.m)
+    expect(await f.take()).toEqual(f.on('a', 'a-high'))
+    await open(f.m)
+    select(f.m, idOf(provider, 'b'))
+    await settle()
+    expect(await f.take()).toEqual(f.on('b', 'b-low'))
+  })
+}
