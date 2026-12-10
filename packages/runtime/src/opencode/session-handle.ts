@@ -12,7 +12,7 @@ import type { RuntimeEvent } from '../events'
 import { AsyncQueue } from '../internal/async-queue'
 import { isProviderWork } from '../internal/provider-work'
 import { RequestBroker } from '../internal/request-broker'
-import { SessionMachine } from '../internal/session-machine'
+import { SessionMachine, type RefusedLoginSaid, type TurnOutcome } from '../internal/session-machine'
 import { NextTurnSetting, requestPlanMode, sessionSettings, type PlanPhase } from '../next-turn'
 import {
   answerToForward,
@@ -408,13 +408,13 @@ export class OpencodeSessionHandle implements SessionHandle {
     this.endTurnOutput()
     const stop = readString(answer, 'stopReason')
     if (stop === 'refusal') {
-      this.machine.completeTurn('failed', 'The model refused to answer.')
+      this.completePrompt('failed', 'The model refused to answer.')
       return
     }
     if (stop === 'max_tokens') {
       this.push({ type: 'error', message: 'The answer reached the output limit.', fatal: false })
     }
-    this.machine.completeTurn(stop === 'cancelled' ? 'interrupted' : 'completed')
+    this.completePrompt(stop === 'cancelled' ? 'interrupted' : 'completed')
   }
 
   private async refused(error: unknown): Promise<void> {
@@ -428,7 +428,15 @@ export class OpencodeSessionHandle implements SessionHandle {
       codeOf(error) === AUTH_REQUIRED
         ? { loginRefused: true as const, ...(this.options.onAKey && { onAKey: true as const }) }
         : undefined
-    this.machine.completeTurn('failed', message, undefined, undefined, login)
+    this.completePrompt('failed', message, login)
+  }
+
+  /**
+   * An answer to a prompt is the open turn's own: OpenCode sends no end for a run it started
+   * itself, so no other ending is owed that it could be.
+   */
+  private completePrompt(outcome: TurnOutcome, message?: string, login?: RefusedLoginSaid): void {
+    this.machine.completeTurn(outcome, message, undefined, 'the-open-turn', login)
   }
 
   /**
