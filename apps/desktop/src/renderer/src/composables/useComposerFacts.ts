@@ -229,7 +229,6 @@ export function useComposerFacts(
   const interruptible = computed(
     () =>
       props.record.phase !== 'closing' &&
-      !disconnected.value &&
       (props.launching === true ||
         itsStartCanBeStopped.value ||
         (!yetToStart.value && (!runsWithoutThisWindow.value || aTurnOnItsPage.value))),

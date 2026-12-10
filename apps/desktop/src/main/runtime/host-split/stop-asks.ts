@@ -90,6 +90,9 @@ interface StopAsksHost {
 
 /** Asking a conversation's turn to stop: who asked, what it ends, and saying so when it doesn't. */
 export class StopAsks {
+  /** Whose stop is still owed an answer, so Check again can send it again as theirs. */
+  private readonly stopsOwed = new WeakMap<HostedSession, Caller>()
+
   constructor(
     private readonly readDeps: () => StopAsksDeps,
     private readonly host: StopAsksHost,
@@ -367,10 +370,15 @@ export class StopAsks {
     by: Caller,
     refusalPrefix = '',
   ): Promise<void> {
-    if (session.liveness.current.state === 'disconnected')
-      throw new Error('Check status before stopping.')
     const refusal = this.nonPersonStopRefusal(session, by)
     if (refusal !== null) throw new Error(refusalPrefix + refusal.reason)
+    // The server link is down: the ask is recorded, so the header says Stop requested, and Check
+    // again sends it once the conversation is reattached. A second press joins the first.
+    if (session.liveness.current.state === 'disconnected') {
+      if (!session.serverStopRequested) this.recordTheAsk(session, by)
+      if (!this.stopsOwed.has(session)) this.stopsOwed.set(session, by)
+      return
+    }
     // 🔴 **723 · R83 — a second press joins the first ask**: *"a second press does not queue a second
     // ask behind the first."* ⛔ **Measured on `main`** (`a-stop-codex-does-not-answer-is-said`):
     // each press sent Codex another `turn/interrupt` behind the one it had not answered, and wrote
@@ -392,13 +400,35 @@ export class StopAsks {
       return
     }
     const stopping = this.askTheWorkToStop(session, by)
+    this.anExplicitStop(session, stopping, by)
+    if (await settledWithin(stopping, this.interruptWaitMs)) await stopping
+  }
+
+  /**
+   * Once Check again has reattached a server conversation, sends again the recorded stop that no
+   * answer reached, as its asker's, while its turn is still working on the server.
+   */
+  sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void {
+    const by = this.stopsOwed.get(session)
+    if (by === undefined) return
+    if (stillWorking && session.serverStopRequested)
+      this.anExplicitStop(session, this.sendTheStop(session), by)
+    else this.stopsOwed.delete(session)
+  }
+
+  private anExplicitStop(session: HostedSession, stopping: Promise<void>, by: Caller): void {
     // ⚑ **F084 · an explicit stop** — at once, while the stop's own pass is still on its way.
     session.handle.endEverythingTheTurnStarted?.()
     this.sayWhenTheStopGoesUnanswered(session, stopping, by)
-    stopping.catch((error: unknown) => {
-      console.warn(`runtime session ${session.id} failed to interrupt: ${errorMessage(error)}`)
-    })
-    if (await settledWithin(stopping, this.interruptWaitMs)) await stopping
+    this.stopsOwed.set(session, by)
+    stopping.then(
+      () => {
+        if (this.stopsOwed.get(session) === by) this.stopsOwed.delete(session)
+      },
+      (error: unknown) => {
+        console.warn(`runtime session ${session.id} failed to interrupt: ${errorMessage(error)}`)
+      },
+    )
   }
 
   /**
@@ -530,6 +560,10 @@ export class StopAsks {
         continue
       this.host.publishOurs(session, { type: 'request_interrupted', requestId: request.requestId })
     }
+    return this.sendTheStop(session)
+  }
+
+  private sendTheStop(session: HostedSession): Promise<void> {
     return session.handle.interrupt()
   }
 

@@ -349,6 +349,106 @@ it('answers Stop and send with its words held if the link drops during Stop', as
   }
 })
 
+/** A turn held on the server whose first interrupt waits on `reply`, and whose commands end. */
+async function aStoppableServerTurn(reply: Promise<void>) {
+  const made = fixture('drop')
+  const ended = vi.fn()
+  const launch = made.start.getMockImplementation()!
+  made.start.mockImplementationOnce(async (options) => {
+    const handle = await launch(options)
+    // Advertised to the app, so it can end the commands the stopped turn started.
+    Object.assign(handle, { endEverythingTheTurnStarted: ended })
+    const interrupt = handle.interrupt.bind(handle)
+    vi.spyOn(handle, 'interrupt').mockImplementationOnce(async () => {
+      await reply
+      await interrupt()
+    })
+    return handle
+  })
+  const app = made.host()
+  const sink = new RecordingSink('fictional-window')
+  const sessionId = await create(app, sink, made.connection.id)
+  await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Keep working.' })
+  await vi.waitFor(() => expect(made.world.store.theOpenTurn(sessionId)).not.toBeNull())
+  const handle = await made.start.mock.results[0]!.value
+  const asks = () =>
+    made.world.store.events(sessionId).filter(({ event }) => event.type === 'work_interrupted')
+  const disconnect = async () => {
+    made.client.close()
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+  }
+  const stopped = async () => {
+    await vi.waitFor(() => expect(made.world.store.theOpenTurn(sessionId)).toBeNull())
+    expect(made.world.store.lastEndedTurn(sessionId)?.how).toBe('it-was-stopped')
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.stopRequested).toBeUndefined())
+    expect(asks()).toHaveLength(1)
+  }
+  const done = async () => {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    await handle.close()
+    made.close()
+    await made.world.cleanUp()
+  }
+  return { ...made, app, sink, sessionId, handle, ended, asks, disconnect, stopped, done }
+}
+
+it('a Stop while disconnected says Stop requested and goes once Check again reattaches', async () => {
+  const answer = deferredRelease()
+  const turn = await aStoppableServerTurn(answer.promise)
+  const { app, sink, sessionId, handle, ended, asks, turns } = turn
+  try {
+    await turn.disconnect()
+    await executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId })
+    await executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId })
+    expect(sink.liveness.at(-1)).toMatchObject({ state: 'disconnected', stopRequested: true })
+    expect(asks()).toHaveLength(1)
+    expect(handle.interrupt).not.toHaveBeenCalled()
+    expect(turns.running()).toBe(1)
+
+    turn.nextLink()
+    await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true })
+    await vi.waitFor(() => expect(handle.interrupt).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(ended).toHaveBeenCalled())
+
+    // The stop is still unanswered: a further press joins it, and it is said once its bound passes.
+    const joined = executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId })
+    await vi.waitFor(() => expect(sink.find('stop_unanswered')).toBeDefined(), { timeout: 5_000 })
+    expect(handle.interrupt).toHaveBeenCalledOnce()
+    expect(asks()).toHaveLength(1)
+
+    answer.release()
+    await joined
+    await turn.stopped()
+  } finally {
+    answer.release()
+    await turn.done()
+  }
+})
+
+it('a Stop the dropped link never answered goes again once Check again reattaches', async () => {
+  const turn = await aStoppableServerTurn(new Promise<void>(() => {}))
+  const { app, sink, sessionId, handle, ended } = turn
+  try {
+    // The press fails as its link drops; the ask it recorded stays owed.
+    const first = executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId }).catch(() => {})
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.stopRequested).toBe(true))
+    await vi.waitFor(() => expect(handle.interrupt).toHaveBeenCalledOnce())
+    await turn.disconnect()
+    await first
+    await executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId })
+    const endedBefore = ended.mock.calls.length
+
+    turn.nextLink()
+    await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true })
+    await vi.waitFor(() => expect(handle.interrupt).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(ended.mock.calls.length).toBeGreaterThan(endedBefore))
+    await turn.stopped()
+  } finally {
+    await turn.done()
+  }
+})
+
 it('checks an idle released server conversation and sends the next draft only on request', async () => {
   const { host, world, start, resume, client, turns, connection, nextLink, close } =
     fixture('normal')

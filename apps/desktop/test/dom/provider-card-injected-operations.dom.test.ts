@@ -180,7 +180,7 @@ function card(models: ModelList['models'] = []) {
     },
   }
 }
-it('uses injected key operations, clears the draft before completion and keeps supplied refusal words', async () => {
+it('uses injected key operations, keeps the key in its busy field and keeps supplied refusal words', async () => {
   const out = card()
   await settle()
   out.m.q('connection-add').click()
@@ -200,7 +200,7 @@ it('uses injected key operations, clears the draft before completion and keeps s
   await nextTick()
   field.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   await nextTick()
-  expect(field.value).toBe('')
+  expect(field.value).toBe('fictional-key')
   expect(field.disabled).toBe(true)
   expect(out.api.setApiKey).toHaveBeenCalledExactlyOnceWith({
     provider: 'claude',
