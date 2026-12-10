@@ -42,9 +42,6 @@ export interface ProviderDescriptor {
   readonly approval: {
     readonly autoNote: string
     readonly grantReach: 'reads' | 'writes'
-    readonly protections: Readonly<
-      Record<'ask' | 'auto', readonly ('the-card-before-an-act' | 'the-sandbox-around-an-act')[]>
-    >
   }
   readonly limitClearsOnSignInChange: boolean
   /** Limit-line words only this provider writes, beside the ones every adapter writes. */

@@ -11,8 +11,8 @@ import {
   type CodexLaunchContext,
   type CodexTransport,
   codexAuthHealth,
-  provisionCodexAuth,
 } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import { buildChildEnv } from '../src/internal/child-env'
 import { provisionProviderHome } from '../src/internal/provider-home'
 import type { RuntimeEvent } from '../src/events'
@@ -342,7 +342,7 @@ async function codexSession(
   const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
   const providerHome = join(managedRoot, `codex-steer-${label}-${process.pid}-${Date.now()}`)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
   const health = codexAuthHealth(providerHome)
   expect(health.ok, 'a live probe needs a live login').toBe(true)
   const hold: { transport?: CodexTransport; turnIds: string[] } = { turnIds: [] }

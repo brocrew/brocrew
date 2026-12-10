@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
-import { codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
+import { codexAuthHealth } from '@brobot2/runtime/codex'
+import { copyMachineCodexSignIn } from '../../../packages/runtime/test/fixtures/copy-machine-codex-sign-in'
 
 import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
@@ -63,7 +64,7 @@ import { codexOnItsSignIn } from './codex-on-its-sign-in'
  * root and removed in the `finally`. Nothing reads, writes or copies anything under a person's
  * `provider-homes/`, and nothing touches `:9444`. ⚠️ **The Codex credential is the one exception and
  * it is named rather than hidden**: a Codex child cannot run without an `auth.json`, so
- * `provisionCodexAuth` copies the machine login into each throwaway home exactly as every committed
+ * `copyMachineCodexSignIn` copies the machine login into each throwaway home exactly as every committed
  * Codex probe already does. The copies go with the homes.
  */
 
@@ -147,7 +148,7 @@ it.each(['claude', 'codex'] as const)(
       prepareProviderHome: async (which: Provider, profileId?: string) => {
         const home = join(managedRoot, `377-${which}-${profileId ?? 'default'}-${process.pid}`)
         await provisionProviderHome(managedRoot, home)
-        if (which === 'codex') await provisionCodexAuth(home)
+        if (which === 'codex') await copyMachineCodexSignIn(home)
         if (!homes.includes(home)) homes.push(home)
         return home
       },
@@ -374,7 +375,7 @@ it(
             `377b-${which}-${profileId ?? 'default'}-${process.pid}-${++counter}`,
           )
           await provisionProviderHome(managedRoot, home)
-          if (which === 'codex') await provisionCodexAuth(home)
+          if (which === 'codex') await copyMachineCodexSignIn(home)
           homes.push(home)
           return home
         },

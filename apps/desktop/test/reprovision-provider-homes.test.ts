@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import { RejectedSessionLaunch } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import { reprovisionCodexAuth } from '@brobot2/runtime/codex'
+import { aSignInRecopy } from './lib/a-sign-in-recopy'
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
@@ -92,9 +92,7 @@ describe('copying this install’s provider sign-ins', () => {
     mkdirSync(deriveProviderHome(root, { provider: 'claude', profileId: 'other-provider' }), {
       recursive: true,
     })
-    copy.mockImplementation((_provider: string, id: string) =>
-      reprovisionCodexAuth(home(id), { sourceAuthPath: source }),
-    )
+    copy.mockImplementation((_provider: string, id: string) => aSignInRecopy(source, home(id)))
     ops = {
       credentialHome: (_provider, id) => home(id),
       reprovision: copy,

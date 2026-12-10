@@ -76,7 +76,7 @@ export const CLAUDE_CAPABILITIES: ProviderCapabilities = {
     state: 'absent',
     reason: "Nothing to copy. With no API key saved, Claude uses this computer's login.",
     checkedAgainst:
-      '`codex/auth.ts` (015): `provisionCodexAuth` copies ONLY the Codex `auth.json`; the Claude bridge is `claudeKeychainTokenProvider`, which re-reads the macOS Keychain on every launch and persists nothing. Verified on this machine with `security find-generic-password`: exactly one `Claude Code-credentials` item, machine-wide, and no Claude credential file in any profile folder we provision.',
+      '`codex/shared-sign-in.ts`: only a Codex home gets a sign-in file; the Claude bridge is `claudeKeychainTokenProvider`, which re-reads the macOS Keychain on every launch and persists nothing. Verified on this machine with `security find-generic-password`: exactly one `Claude Code-credentials` item, machine-wide, and no Claude credential file in any profile folder we provision.',
   },
   /**
    * `absent` is the reassurance here: Claude writes no credential into a profile folder, while a Codex profile
@@ -89,7 +89,7 @@ export const CLAUDE_CAPABILITIES: ProviderCapabilities = {
     reason:
       'Claude writes nothing of your sign-in into this profile. Claude sessions read the saved API key, or with none your machine login, at the moment they start and pass it to the agent for that run only, so there is no Claude copy here to go stale.',
     checkedAgainst:
-      '`provider-homes.ts`: `prepareProviderHome`’s Claude branch calls `claudeAuthHealth` and writes no file — `provisionCodexAuth` is the only writer of a credential into a folder we provision, and it is reached only when `identity.provider === "codex"`. The token comes from `claudeKeychainTokenProvider` (re-read per call, deliberately: the macOS Keychain item, or on Windows Claude Code’s own `.credentials.json`) and reaches the child through `internal/child-env.ts` alone. `credential-disclosure.test.ts` runs both branches against a temp home and asserts this one leaves nothing behind.',
+      '`provider-homes.ts`: `prepareProviderHome`’s Claude branch calls `claudeAuthHealthAsync` and writes no file — `shareCodexSignIn` is the only writer of a credential into a folder we provision, and it is reached only when `identity.provider === "codex"`. The token comes from `claudeKeychainTokenProvider` (re-read per call, deliberately: the macOS Keychain item, or on Windows Claude Code’s own `.credentials.json`) and reaches the child through `internal/child-env.ts` alone. `credential-disclosure.test.ts` runs both branches against a temp home and asserts this one leaves nothing behind.',
   },
   childInput: {
     state: 'absent',

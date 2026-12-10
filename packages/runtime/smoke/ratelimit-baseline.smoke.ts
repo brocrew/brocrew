@@ -13,8 +13,8 @@ import {
   type CodexTransport,
   type TransportFactory,
   codexAuthHealth,
-  provisionCodexAuth,
 } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import { provisionProviderHome, type RuntimeEvent, type SessionHandle } from '../src/index'
 import { bundledCodexTransportFactory } from './bundled-codex'
 
@@ -151,7 +151,7 @@ it('the baseline read answers, and every rolling frame says which bucket it is a
   const homeName = `codex-ratelimit-${process.pid}-${Date.now()}`
   const providerHome = join(managedRoot, homeName)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
 
   const exchanges: Exchange[] = []
   const notifications: { method: string; params: unknown }[] = []

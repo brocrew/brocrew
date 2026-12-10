@@ -14,8 +14,8 @@ import {
   type CodexTransport,
   type TransportFactory,
   codexAuthHealth,
-  provisionCodexAuth,
 } from '../src/codex'
+import { copyMachineCodexSignIn } from '../test/fixtures/copy-machine-codex-sign-in'
 import { provisionProviderHome, type RuntimeEvent, type SessionHandle } from '../src/index'
 import { bundledCodexTransportFactory } from './bundled-codex'
 
@@ -241,7 +241,7 @@ it('181 · what the app knows about a file change when it asks you to approve it
   const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
   const providerHome = join(managedRoot, `codex-approval-paths-${process.pid}-${Date.now()}`)
   await provisionProviderHome(managedRoot, providerHome)
-  await provisionCodexAuth(providerHome)
+  await copyMachineCodexSignIn(providerHome)
 
   const frames: Frame[] = []
   const runtime = new CodexRuntime(teeing(bundledCodexTransportFactory(), frames), codexAuthHealth)

@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { codexCopyIdentityIn, fallbackSignIn, isTheSameCodexCopy } from '../src/codex/auth'
+import { codexCopyIdentityIn, isTheSameCodexCopy } from '../src/codex/auth'
 import { isTheSameFile } from '../src/internal/provider-home'
 
 /**
@@ -158,29 +158,6 @@ describe('the numbers this computer gives its files', () => {
     expect(before.ino, `this disk keeps no file numbers (${said})`).not.toBe(0n)
     expect(isTheSameFile(before, after), `the new file has the old number (${said})`).toBe(false)
     expect(isTheSameFile(after, opened), `a look and an open disagree (${said})`).toBe(true)
-  })
-})
-
-describe('BroBot’s own Codex sign-in, read as a plain file', () => {
-  function anOwnSignIn(): string {
-    const home = join(root, 'homes', 'brobot', 'codex')
-    mkdirSync(home, { recursive: true })
-    const path = join(home, 'auth.json')
-    writeFileSync(path, signIn('OWN', '2026-10-09T02:35:11Z'))
-    return path
-  }
-
-  it('where an open follows links, the file left as it was is read', () => {
-    const path = anOwnSignIn()
-    fake.followsLinks = true
-    expect(fallbackSignIn(path)?.toString('utf8')).toContain('OWN')
-  })
-
-  it('the same number at both looks is read', () => {
-    const path = anOwnSignIn()
-    fake.looked.set(path, ONE)
-    fake.opened.set(path, ONE)
-    expect(fallbackSignIn(path)?.toString('utf8')).toContain('OWN')
   })
 })
 

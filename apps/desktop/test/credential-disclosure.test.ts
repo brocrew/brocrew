@@ -111,7 +111,7 @@ describe('🔴 the declaration answers to the code (329)', () => {
       if (capabilitiesFor(provider).homeCredential.state === 'available') continue
       const userData = temp('userdata')
       // ⚑ The REAL function, no credential seam — its Claude branch writes nothing and this is the
-      // assertion that says so. `claudeAuthHealth` is stubbed because the alternative is reading the
+      // assertion that says so. `claudeAuthHealthAsync` is stubbed because the alternative is reading the
       // machine Keychain, which is the one thing a test may not do.
       const home = await providerModulesIn(userData, {
         claude: { health: () => ({ ok: true }) },

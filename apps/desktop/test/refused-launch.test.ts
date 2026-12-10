@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import { provisionCodexAuth } from '@brobot2/runtime/codex'
+import { copyMachineCodexSignIn } from '../../../packages/runtime/test/fixtures/copy-machine-codex-sign-in'
 import type { Provider } from '@brobot2/shared'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
@@ -49,7 +49,7 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
     return await providerModulesIn(userData, {
       claude: { health: () => ({ ok: true }) },
       codex: {
-        provisionCodexAuth: (home) => provisionCodexAuth(home, { sourceAuthPath: personalAuth }),
+        provisionCodexAuth: (home) => copyMachineCodexSignIn(home, personalAuth),
       },
     }).access[provider].home.prepare(profileId)
   }

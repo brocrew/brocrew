@@ -1,6 +1,7 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { expect, it } from 'vitest'
-import { CODEX_TOOL_NAMING, codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
+import { CODEX_TOOL_NAMING, codexAuthHealth } from '@brobot2/runtime/codex'
+import { copyMachineCodexSignIn } from '../../../packages/runtime/test/fixtures/copy-machine-codex-sign-in'
 import { qualify } from '@brobot2/shared/tool-naming'
 import { type AgentRuntime } from '@brobot2/runtime'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
@@ -36,7 +37,7 @@ import { codexOnItsSignIn } from './codex-on-its-sign-in'
  * Every provider home is created under the run’s temporary root and removed in `finally`;
  * personal `provider-homes/` and `:9444` are untouched. Authentication is the exception: a
  * Codex child requires `auth.json`, has no Keychain route, and this fixture uses no
- * `OPENAI_API_KEY`. `provisionCodexAuth` copies the machine login into each temporary home,
+ * `OPENAI_API_KEY`. `copyMachineCodexSignIn` copies the machine login into each temporary home,
  * as `smoke:codex` does, and those copies are removed with the homes.
  *
  * ## ⚑ The `ask` half is NOT here, and that is deliberate
@@ -70,7 +71,7 @@ it(
       createRuntime: (): AgentRuntime =>
         codexOnItsSignIn(bundledCodexTransportFactory(), codexAuthHealth),
       homeEnv: 'CODEX_HOME',
-      prepareHome: provisionCodexAuth,
+      prepareHome: copyMachineCodexSignIn,
     })
 
     const window = new SmokeRecorder('webContents:1')

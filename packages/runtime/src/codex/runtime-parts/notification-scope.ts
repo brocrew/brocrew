@@ -1,5 +1,7 @@
 import type { RuntimeEvent } from '../../events'
 import { normalizeNotification } from '../normalize'
+import type { SessionRef } from '../../session-ref'
+import { readString } from '../../wire-values'
 
 /** A completed tool settles its call even after the model's turn has ended. */
 export function preserveCompletedToolResults(
@@ -53,33 +55,6 @@ export const TOOL_USES: ReadonlySet<string> = new Set([
 
 // Only the model's own spawn or input acts mean it moved on from prior commands.
 export const SUB_AGENT_USES: ReadonlySet<string> = new Set(['started', 'interacted'])
-
-export function notificationScopeSummary(
-  foreignThreadDrops: ReadonlyMap<string, number>,
-  seen: number,
-  adopted: number,
-) {
-  let dropped = 0
-  const byMethod: Record<string, number> = {}
-  for (const [method, count] of foreignThreadDrops) {
-    dropped += count
-    byMethod[method] = count
-  }
-  return { seen: seen, dropped, adopted: adopted, byMethod }
-}
-
-// Keep attribution bounded without losing the total for additional provider method names.
-const MAX_ATTRIBUTED_DROP_METHODS = 32
-const OTHER_DROP_METHODS = '(other)'
-
-export function countForeignDrop(drops: Map<string, number>, method: string): void {
-  const key =
-    drops.has(method) || drops.size < MAX_ATTRIBUTED_DROP_METHODS ? method : OTHER_DROP_METHODS
-  drops.set(key, (drops.get(key) ?? 0) + 1)
-}
-
-import type { SessionRef } from '../../session-ref'
-import { readString } from '../../wire-values'
 
 export function namesForeignThread(
   method: string,

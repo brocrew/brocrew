@@ -4,14 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Provider } from '@brobot2/shared'
-import {
-  capabilitiesFor,
-  PROTECTIONS,
-  SUPPORTED_PROVIDERS,
-  WHAT_STANDS_PAST_ITS_FOLDER,
-  type ApprovalMode,
-  type Protection,
-} from '@brobot2/runtime'
+import { capabilitiesFor, SUPPORTED_PROVIDERS, type ApprovalMode } from '@brobot2/runtime'
 import {
   admitGive,
   type GiveAdmission,
@@ -31,48 +24,10 @@ const CLAUDE_ADAPTER = [
   'claude/permission-offers.ts',
 ]
 
-function whatAutoTakesOff(provider: Provider): Protection[] {
-  const { ask, auto } = WHAT_STANDS_PAST_ITS_FOLDER[provider]
-  return ask.filter((one) => !auto.includes(one))
-}
-
 const MODES: readonly ApprovalMode[] = ['ask', 'auto']
 
-describe('§1 · what each provider mode keeps past its folder', () => {
-  it('⛔ the table is TOTAL — every provider, every mode, from the vocabularies', () => {
-    expect(Object.keys(WHAT_STANDS_PAST_ITS_FOLDER).sort()).toEqual([...SUPPORTED_PROVIDERS].sort())
-    for (const provider of SUPPORTED_PROVIDERS) {
-      expect(Object.keys(WHAT_STANDS_PAST_ITS_FOLDER[provider]).sort()).toEqual([...MODES].sort())
-      for (const mode of MODES) {
-        for (const protection of WHAT_STANDS_PAST_ITS_FOLDER[provider][mode]) {
-          expect(PROTECTIONS).toContain(protection)
-        }
-      }
-    }
-  })
-
-  it('⚑ `auto` keeps nothing past its folder on either provider — the fact F050 turned on', () => {
-    for (const provider of SUPPORTED_PROVIDERS) {
-      expect(WHAT_STANDS_PAST_ITS_FOLDER[provider].auto, provider).toEqual([])
-      expect(WHAT_STANDS_PAST_ITS_FOLDER[provider].ask.length, provider).toBeGreaterThan(0)
-    }
-  })
-
-  it('🔴 `auto` is NOT the same act on the two providers — the measurement this dispatch is about', () => {
-    expect(whatAutoTakesOff('claude')).toEqual(['the-card-before-an-act'])
-    expect(whatAutoTakesOff('codex')).toEqual([
-      'the-card-before-an-act',
-      'the-sandbox-around-an-act',
-    ])
-    const claude = new Set(whatAutoTakesOff('claude'))
-    const codex = new Set(whatAutoTakesOff('codex'))
-    expect([...claude].every((one) => codex.has(one))).toBe(true)
-    expect(codex.size).toBeGreaterThan(claude.size)
-  })
-})
-
-describe('§2 · the table says what the adapters DO, and each half is bound differently', () => {
-  it('⛔ the CLAUDE row is a NEGATIVE, and this is the search shape behind it', () => {
+describe('the Claude adapters never bypass permissions or set a sandbox', () => {
+  it('⛔ a NEGATIVE, and this is the search shape behind it', () => {
     const claude = CLAUDE_ADAPTER.map((file) => readFileSync(join(RUNTIME, file), 'utf8')).join(
       '\n',
     )
@@ -98,11 +53,6 @@ describe('§2 · the table says what the adapters DO, and each half is bound dif
         /sandbox\s*[:=]/i,
       )
     }
-    for (const mode of MODES) {
-      expect(WHAT_STANDS_PAST_ITS_FOLDER.claude[mode], mode).not.toContain(
-        'the-sandbox-around-an-act',
-      )
-    }
     expect(code).toContain(
       'if (isAutoApprove({ approvalMode: this.approvals.effective }) && !this.planning) {',
     )
@@ -110,27 +60,16 @@ describe('§2 · the table says what the adapters DO, and each half is bound dif
   })
 })
 
-describe('§3 · the table and the two sentences a person reads say the same thing', () => {
-  it('🔴 each provider`s own approvals note names the sandbox iff the table does', () => {
-    for (const provider of SUPPORTED_PROVIDERS) {
+describe('the approvals note each provider shows', () => {
+  it('🔴 only the Codex note says the sandbox comes off', () => {
+    const note = (provider: Provider): string => {
       const status = capabilitiesFor(provider).approvals
       expect(status.state, provider).toBe('available')
-      const note = status.state === 'available' ? (status.note ?? '') : ''
-      expect(note, provider).not.toBe('')
-      const saysSandboxComesOff = /takes the sandbox off|sandbox at all/i.test(note)
-      const tableSaysSo = whatAutoTakesOff(provider).includes('the-sandbox-around-an-act')
-      expect(saysSandboxComesOff, `${provider}: "${note}"`).toBe(tableSaysSo)
-      expect(/card|approvals? on|nothing is asked|approvals off/i.test(note), provider).toBe(
-        whatAutoTakesOff(provider).includes('the-card-before-an-act'),
-      )
+      return status.state === 'available' ? (status.note ?? '') : ''
     }
-  })
-
-  it('⚠️ the CLAUDE note refuses the sandbox clause outright, which is the dangerous direction', () => {
-    const claude = capabilitiesFor('claude').approvals
-    const note = claude.state === 'available' ? (claude.note ?? '') : ''
-    expect(note).toContain('nothing is sandboxed in either mode')
-    expect(note).toContain('What this mode removes is the card')
+    expect(note('codex')).toContain('no sandbox at all')
+    expect(note('claude')).toContain('nothing is sandboxed in either mode')
+    expect(note('claude')).toContain('What this mode removes is the card')
   })
 })
 

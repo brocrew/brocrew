@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
-import { codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
+import { codexAuthHealth } from '@brobot2/runtime/codex'
+import { copyMachineCodexSignIn } from '../../../packages/runtime/test/fixtures/copy-machine-codex-sign-in'
 import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { openDatabase } from '../src/main/db/connection'
@@ -81,7 +82,7 @@ export function openLifecycleRig() {
       const home = homeOf(profileId)
       await provisionProviderHome(homes, home)
       // ⚠️ **Named rather than hidden** — see this file's docblock. The app's own copy-once path.
-      if (PROVIDER === 'codex') await provisionCodexAuth(home)
+      if (PROVIDER === 'codex') await copyMachineCodexSignIn(home)
       return home
     },
     providerHomePath: (_provider, profileId) => homeOf(profileId),

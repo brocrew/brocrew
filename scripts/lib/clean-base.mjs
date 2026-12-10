@@ -511,7 +511,7 @@ export function planCleanBase(anchor, { dropExports = false, keepAuth = false } 
       if (keepAuth && homes.kept > 0) {
         keeps.push({
           rel: `${HOMES_DIRNAME}/*/*/codex/${CODEX_AUTH} — and every profile directory holding one`,
-          why: 'you asked for it; the default removes this. A kept copy that has been rotated stays stale, and nothing re-copies it: provisionCodexAuth never overwrites',
+          why: 'you asked for it; the default removes this. A kept copy that has been rotated stays stale',
           flag: '--keep-profile-auth',
         })
       }

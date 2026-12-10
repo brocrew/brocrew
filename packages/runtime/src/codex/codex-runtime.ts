@@ -3,8 +3,6 @@ import { noteProviderBlock, blockedTurn } from './provider-block'
 import { handleAgentToolCall, type AgentCallContext } from './runtime-parts/agent-tool-call'
 import {
   namesForeignThread,
-  countForeignDrop,
-  notificationScopeSummary,
   preserveCompletedToolResults,
   isTurnScopedContent,
 } from './runtime-parts/notification-scope'
@@ -681,25 +679,6 @@ export class CodexSessionHandle implements SessionHandle {
     }
   }
 
-  private notificationsSeen = 0
-
-  private readonly foreignThreadDrops = new Map<string, number>()
-
-  private frameScopeAdopted = 0
-
-  private countForeignDrop(method: string): void {
-    countForeignDrop(this.foreignThreadDrops, method)
-  }
-
-  // Adopted child reports remain a subset of dropped foreign content, not a deduction from it.
-  get frameScope(): ReturnType<typeof notificationScopeSummary> {
-    return notificationScopeSummary(
-      this.foreignThreadDrops,
-      this.notificationsSeen,
-      this.frameScopeAdopted,
-    )
-  }
-
   // Notification scope tolerates absent ids; thread/status/changed names its subject, not its scope.
   private namesForeignThread(method: string, params: unknown): boolean {
     return namesForeignThread(method, params, this._ref)
@@ -708,11 +687,8 @@ export class CodexSessionHandle implements SessionHandle {
   // Keep thread filtering, turn filtering, parser updates and event delivery in wire order.
   private onNotification(method: string, params: unknown): void {
     if (this.terminated) return
-    this.notificationsSeen += 1
     if (this.namesForeignThread(method, params)) {
-      this.countForeignDrop(method)
       const reports = this.subAgents.report(method, params)
-      if (reports.length > 0) this.frameScopeAdopted += 1
       for (const event of reports) this.emit(event)
       return
     }

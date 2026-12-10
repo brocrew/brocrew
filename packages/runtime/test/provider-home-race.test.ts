@@ -6,16 +6,13 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
-  readFileSync,
   rmSync,
   unlinkSync,
-  writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
-import { provisionCodexAuth } from '../src/codex/auth'
 import { provisionProviderHome, withProviderHomeLock } from '../src/internal/provider-home'
 
 /**
@@ -229,14 +226,14 @@ describe('243 · a contended acquisition does not stop the thread that asked for
   /**
    * ⛔ **The cascade's `await`s, made killable.**
    *
-   * `provisionProviderHome` and `provisionCodexAuth` wrap their whole body in the lock, so when the
-   * lock became a promise they had to `await` it. ⚠️ **An UNCONTENDED call cannot tell the
+   * `provisionProviderHome` wraps its whole body in the lock, so when the lock became a promise it
+   * had to `await` it. ⚠️ **An UNCONTENDED call cannot tell the
    * difference**: `withProviderHomeLock` runs synchronously as far as its first suspension, which is
-   * `await fn()` — so the directory and the credential are already on disk before the caller could
+   * `await fn()` — so the directory is already on disk before the caller could
    * have awaited anything. The missing `await` only shows itself when the lock is genuinely held by
-   * somebody else, which is what these two ask for.
+   * somebody else, which is what this one asks for.
    *
-   * ⛔ **Each asserts its own premise, and that is not decoration** (review). The holder writes its
+   * ⛔ **It asserts its own premise, and that is not decoration** (review). The holder writes its
    * ready file INSIDE the critical section and then sleeps; if it died any time after that write it
    * would leave a lockfile naming a dead pid, `ownerIsGone` would break it, and the `continue` that
    * follows a break **skips the poll** — so the acquisition would run synchronously as far as
@@ -265,32 +262,12 @@ describe('243 · a contended acquisition does not stop the thread that asked for
     expect(holder.said[0]?.entered, 'the other process really held the lock').toBe(true)
   })
 
-  it('🔴 a contended provisionCodexAuth has copied the credential by the time it resolves', async () => {
-    const source = join(root, 'personal-auth.json')
-    writeFileSync(source, '{"tokens":{"access_token":"contended"}}')
-    const ready = join(root, 'held-auth')
-    const holder = contendLive(['hold-ms', home, ready, '400'])
-    await until(() => existsSync(ready), 30_000, 'the other process to take the home lock')
-
-    const started = Date.now()
-    await provisionCodexAuth(home, { sourceAuthPath: source })
-    const elapsed = Date.now() - started
-
-    const dest = join(home, 'auth.json')
-    expect(existsSync(dest), 'it resolved before it had written the credential').toBe(true)
-    expect(readFileSync(dest, 'utf8')).toContain('contended')
-    // Windows uses access lists; chmod does not supply POSIX permission bits.
-    if (process.platform !== 'win32') expect(lstatSync(dest).mode & 0o777).toBe(0o600)
-    expect(elapsed, 'the holder was still holding when we asked').toBeGreaterThan(300)
-    await until(() => holder.said.length > 0, 5_000, 'the holder to report')
-    expect(holder.said[0]?.entered, 'the other process really held the lock').toBe(true)
-  })
   /**
    * ⚠️ **An asserted GAP, not a feature** — the one thing the new signature makes easy and that must
    * not be done (review, measured).
    *
    * Since `fn` may return a promise, `await withProviderHomeLock(home, async () => { await
-   * provisionCodexAuth(home) })` type-checks and reads correctly. It is a self-deadlock:
+   * withProviderHomeLock(home, write) })` type-checks and reads correctly. It is a self-deadlock:
    * {@link ownerIsGone} refuses to break a lockfile stamped with our own pid, so the inner
    * acquisition polls until `timeoutMs` and then throws *"held by pid <ours>"* — the least
    * actionable sentence this app can print. ⛔ **There is deliberately no re-entrant grant**: one

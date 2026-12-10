@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthUnavailableError, type AgentToolset, type StartOptions } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import { provisionCodexAuth, codexAuthStateFrom } from '@brobot2/runtime/codex'
+import { NoCodexSignInOnThisComputerError, codexAuthStateFrom } from '@brobot2/runtime/codex'
+import { copyMachineCodexSignIn } from '../../../packages/runtime/test/fixtures/copy-machine-codex-sign-in'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -545,11 +546,11 @@ describe('through the host: a give never changes an agent’s provider', () => {
           tokens: { account_id: 'acct-fake', access_token: 'fake', refresh_token: refresh },
         })
       writeFileSync(source, signIn('fake-one'))
-      await provisionCodexAuth(home, { sourceAuthPath: source })
+      await copyMachineCodexSignIn(home, source)
       // ⚑ The machine's sign-in renews: the copy keeps the old one, which the provider has
       // since retired.
       writeFileSync(source, signIn('fake-two'))
-      await provisionCodexAuth(home, { sourceAuthPath: source })
+      await copyMachineCodexSignIn(home, source)
       // ⚑ By a digest of its bytes: a failure prints two digests, never what a file holds.
       const digestOf = (bytes: string | Buffer): string =>
         createHash('sha256').update(bytes).digest('hex').slice(0, 16)
@@ -584,16 +585,10 @@ describe('through the host: a give never changes an agent’s provider', () => {
     })
 
     it('🔴 a first start with no Codex sign-in to copy says that, and what a person can do', async () => {
-      // ⚑ The real first-start copy, from a fictional place that holds no sign-in.
-      const newHome = join(userData, 'scratch-new-home')
-      mkdirSync(newHome, { recursive: true })
-      const failure = await provisionCodexAuth(newHome, {
-        sourceAuthPath: join(userData, 'no-machine-codex', 'auth.json'),
-      }).then(
-        () => null,
-        (error: unknown) => error,
+      // ⚑ What a first start throws where the workspace keeps no Codex sign-in.
+      const failure = new NoCodexSignInOnThisComputerError(
+        'this workspace has no Codex sign-in yet',
       )
-      if (!(failure instanceof AuthUnavailableError)) throw new Error('the copy did not refuse')
       homeFails = (provider, profileId) =>
         provider === 'codex' && profileId === 'reader' ? failure : null
       vi.spyOn(console, 'warn').mockImplementation(() => {})

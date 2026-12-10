@@ -32,7 +32,7 @@ import { bundledCodexTransportFactory } from './bundled-codex'
  *
  * ## 🔒 What it touches
  *
- * A temp home per trial, and `~/.codex/auth.json` READ once — the same copy `provisionCodexAuth`
+ * A temp home per trial, and `~/.codex/auth.json` READ once — the same copy `copyMachineCodexSignIn`
  * makes, since an app-server with no credential exits before it would have raced. Nothing under
  * `~/.codex` or `~/.claude` is written, and the run fails if a trial's home is left behind.
  */

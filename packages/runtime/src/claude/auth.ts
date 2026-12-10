@@ -341,23 +341,6 @@ export function claudeKeychainTokenProviderAsync(
  * Never refreshes the token itself: two clients rotating one refresh token break the login.
  * Claude Code renews it (`login-renewal.ts`).
  */
-export function claudeAuthHealth(
-  provider: ClaudeAuthTokenProvider,
-  apiKey?: ClaudeApiKeyProvider,
-  /** How the person runs Claude Code here ({@link claudeCommandIn}), asked only to say it. */
-  command?: () => string,
-): AuthHealth {
-  // A set key is what a launch runs on, so the login is not read.
-  if (apiKey?.()) return { ok: true }
-  return provider()
-    ? { ok: true }
-    : {
-        ok: false,
-        reason: whyNoClaudeLogin(command === undefined ? {} : { command }),
-      }
-}
-
-/** {@link claudeAuthHealth}, reading the login without blocking the thread. */
 export async function claudeAuthHealthAsync(
   provider: ClaudeAuthTokenProviderAsync,
   apiKey?: ClaudeApiKeyProviderAsync,

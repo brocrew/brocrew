@@ -260,7 +260,7 @@ it(
  * 🔴 **The Codex arm is NOT PERFORMED by `437`, and the reason is a RULE rather than a limitation.**
  *
  * ⛔ **Codex authenticates a managed home by COPYING `~/.codex/auth.json` into it** — that is the
- * only route the runtime has (`provisionCodexAuth`, and `provider-home.ts` describes the same copy).
+ * only route the runtime has (`copyMachineCodexSignIn`, and `provider-home.ts` describes the same copy).
  * ⚠️ **`437`'s standing security block forbids it in as many words**: *"Do not read, copy or write
  * anything under his `provider-homes/`, and never an `auth.json`."* ⚑ That clause is categorical and
  * is not the one the same block relaxes for `pnpm run ci` — the gate's Electron steps touch their own

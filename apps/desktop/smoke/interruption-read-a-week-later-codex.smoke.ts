@@ -32,7 +32,7 @@ import { providerModulesIn } from '../test/helpers/provider-modules-in'
  * The app-owned copy-once credential provisioning is deliberately named: this probe calls the
  * same app-layer home preparation as main and the lifecycle runner, into this
  * invocation's isolated home. That function owns the ancestry-checked copy-once
- * `provisionCodexAuth` call. The probe never reads or copies a credential itself and removes that
+ * `copyMachineCodexSignIn` call. The probe never reads or copies a credential itself and removes that
  * home after joining its own provider processes.
  */
 const LIMIT_MS = 90_000
