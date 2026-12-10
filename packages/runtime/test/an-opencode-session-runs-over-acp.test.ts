@@ -221,6 +221,7 @@ describe('an OpenCode launch', () => {
     const { acp, handle } = await started({ systemHint: 'Be brief.' })
 
     const config = configOf(acp)
+    expect(config).toMatchObject({ automations: false })
     expect(Object.keys(config['providers'])).toEqual(['brocrew'])
     expect(config['policies'].at(0)).toMatchObject({ resource: '*', effect: 'deny' })
     expect(config['policies'].at(-1)).toMatchObject({ resource: 'brocrew', effect: 'allow' })
