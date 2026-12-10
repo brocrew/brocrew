@@ -52,6 +52,7 @@ export function openScratchApp(): { database: AppDatabase; folder: string; close
 /** What the app's start gives composition, with nothing behind it. */
 export const wiringOver = (database: AppDatabase): RuntimeHostWiring => ({
   firstWindowLoad: new Promise<void>(() => {}),
+  firstListAccepted: new Promise<void>(() => {}),
   mainThreadWork: new MainThreadWork(),
   pluginController: {} as RuntimeHostWiring['pluginController'],
   pluginSupervisor: {} as RuntimeHostWiring['pluginSupervisor'],

@@ -109,6 +109,7 @@ import { pauseKeptIn } from './update-settings'
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
 export interface RuntimeHostWiring {
   firstWindowLoad: Promise<void>
+  firstListAccepted: Promise<void>
   mainThreadWork: MainThreadWork
   pluginController: ReturnType<typeof productionPluginController>
   pluginSupervisor: PluginSupervisorAttachment
@@ -144,6 +145,7 @@ export async function composeRuntimeHost(
 ): Promise<RuntimeHost> {
   const {
     firstWindowLoad,
+    firstListAccepted,
     mainThreadWork,
     pluginController,
     pluginSupervisor,
@@ -208,7 +210,9 @@ export async function composeRuntimeHost(
     }
     setTimeout(readTheWallsAhead, whole ? 5_000 : 0).unref()
   }
-  setTimeout(readTheWallsAhead, 0).unref()
+  void firstListAccepted.then(() => {
+    setTimeout(readTheWallsAhead, 0).unref()
+  })
   const ruleFolders = (): string[] => {
     const records = store.recorded()
     return SUPPORTED_PROVIDERS.flatMap((provider) =>

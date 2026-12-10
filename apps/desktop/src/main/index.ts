@@ -341,6 +341,10 @@ const pluginSupervisor = new PluginSupervisorAttachment()
 let updates: ReturnType<typeof startUpdates> | null = null
 let eventRetention: ReturnType<typeof startEventRetention> | undefined
 let firstListAcceptedAt: number | undefined
+let signalFirstListAccepted!: () => void
+const firstListAccepted = new Promise<void>((resolve) => {
+  signalFirstListAccepted = resolve
+})
 let recoveryMaintenance: Promise<unknown> = Promise.resolve()
 let recoveryStartSucceeded = false
 let recoveryStartRecorded: Promise<void> | undefined
@@ -485,6 +489,7 @@ const pluginController = productionPluginController()
 function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
   return composeRuntimeHost(database, {
     firstWindowLoad,
+    firstListAccepted,
     mainThreadWork,
     pluginController,
     pluginSupervisor,
@@ -753,6 +758,7 @@ function registerIpc(
               const refused = 'refused' in (answer as ListingAnswer)
               if (!refused) {
                 firstListAcceptedAt ??= performance.now()
+                signalFirstListAccepted()
                 eventRetention?.firstListAccepted(firstListAcceptedAt)
               }
               finishFirstList?.(refused ? 'refused' : undefined)
