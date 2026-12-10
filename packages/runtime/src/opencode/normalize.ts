@@ -220,7 +220,11 @@ function planOf({ name, input }: Tool): RuntimeEvent[] {
     const text = isRecord(todo) ? readOptionalString(todo, 'content') : undefined
     if (!isRecord(todo) || text === undefined || todo['status'] === 'cancelled') return []
     const status =
-      todo['status'] === 'completed' ? 'done' : todo['status'] === 'in_progress' ? 'active' : 'pending'
+      todo['status'] === 'completed'
+        ? 'done'
+        : todo['status'] === 'in_progress'
+          ? 'active'
+          : 'pending'
     return [{ text, status }]
   })
   return [{ type: 'plan_update', steps }]

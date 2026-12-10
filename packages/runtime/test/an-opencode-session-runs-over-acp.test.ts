@@ -184,7 +184,13 @@ async function started(more: Partial<StartOptions> = {}) {
 }
 
 const configOf = (acp: ScriptedAcp) =>
-  JSON.parse(acp.launch!.env['OPENCODE_CONFIG_CONTENT']!) as Record<string, any>
+  JSON.parse(acp.launch!.env['OPENCODE_CONFIG_CONTENT']!) as {
+    model: string
+    providers: Record<string, { settings: unknown; models: Record<string, unknown> }>
+    mcp: { servers: Record<string, unknown> }
+    permissions: { action: string }[]
+    instructions: string[]
+  }
 
 describe('an OpenCode launch', () => {
   it('declares the connection as the only source, and BroCrew tools as direct ones', async () => {
@@ -192,13 +198,13 @@ describe('an OpenCode launch', () => {
 
     const config = configOf(acp)
     expect(Object.keys(config['providers'])).toEqual(['brocrew'])
-    expect(config['providers'].brocrew.settings).toEqual({ baseURL: baseUrl, apiKey: 'own-key' })
-    expect(Object.keys(config['providers'].brocrew.models)).toEqual(['small-model', 'other-model'])
+    expect(config['providers']['brocrew']!.settings).toEqual({ baseURL: baseUrl, apiKey: 'own-key' })
+    expect(Object.keys(config['providers']['brocrew']!.models)).toEqual(['small-model', 'other-model'])
     expect(config['model']).toBe('brocrew/small-model')
-    expect(config['mcp'].servers.brobot).toMatchObject({ type: 'remote', codemode: false })
-    const asks = config['permissions'].map((rule: Frame) => rule['action'])
+    expect(config['mcp'].servers['brobot']).toMatchObject({ type: 'remote', codemode: false })
+    const asks = config['permissions'].map((rule) => rule.action)
     expect(asks).toEqual(['edit', 'shell', 'webfetch', 'brobot_interrupt_agent'])
-    expect(await readFile(config['instructions'][0], 'utf8')).toBe('Be brief.')
+    expect(await readFile(config['instructions'][0]!, 'utf8')).toBe('Be brief.')
     expect(acp.launch!.env['XDG_DATA_HOME']).toBe(join(home, 'data'))
     expect(acp.launch!.cwd).toBe('/work')
     expect(handle.ref).toMatchObject({ provider: 'opencode', sessionId: 'ses_1', cwd: '/work' })
@@ -235,15 +241,32 @@ describe('an OpenCode turn', () => {
       messageId: 'm1',
       content: { type: 'text', text: 'Looking' },
     })
-    acp.update({ sessionUpdate: 'tool_call', toolCallId: 't1', name: 'brobot_list_tasks', status: 'pending', rawInput: {} })
-    acp.update({ sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'in_progress', rawInput: { state: 'open' } })
+    acp.update({
+      sessionUpdate: 'tool_call',
+      toolCallId: 't1',
+      name: 'brobot_list_tasks',
+      status: 'pending',
+      rawInput: {},
+    })
+    acp.update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 't1',
+      status: 'in_progress',
+      rawInput: { state: 'open' },
+    })
     acp.update({
       sessionUpdate: 'tool_call_update',
       toolCallId: 't1',
       status: 'completed',
       content: [{ type: 'content', content: { type: 'text', text: 'none' } }],
     })
-    acp.update({ sessionUpdate: 'tool_call', toolCallId: 't2', name: 'edit', status: 'pending', rawInput: {} })
+    acp.update({
+      sessionUpdate: 'tool_call',
+      toolCallId: 't2',
+      name: 'edit',
+      status: 'pending',
+      rawInput: {},
+    })
     acp.update({
       sessionUpdate: 'tool_call_update',
       toolCallId: 't2',
@@ -252,7 +275,10 @@ describe('an OpenCode turn', () => {
     })
     acp.update({ sessionUpdate: 'usage_update', used: 100, size: 1000 })
     acp.update({ sessionUpdate: 'something_new' })
-    acp.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x' } }, 'ses_other')
+    acp.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x' } },
+      'ses_other',
+    )
     acp.prompt!.resolve({ stopReason: 'end_turn' })
 
     expect(await arrived('turn')).toMatchObject({ state: 'completed' })
@@ -270,7 +296,7 @@ describe('an OpenCode turn', () => {
     expect(seen('file_change')[0]!.changes).toEqual([{ path: '/work/a.txt', status: 'modified' }])
     expect(seen('context_reading')[0]!.reading).toMatchObject({ used: 100, window: 1000 })
     expect(seen('unknown')).toHaveLength(1)
-    expect(handle.toolAnswer!('t1')?.parts.map((part) => part.text)).toEqual(['none'])
+    expect(await handle.toolAnswer!('t1')).toMatchObject({ parts: [{ text: 'none' }] })
     expect(handle.status()).toBe('idle')
   })
 
@@ -287,9 +313,16 @@ describe('an OpenCode turn', () => {
     const { acp, handle, arrived } = await started()
     await handle.send('go')
     acp.prompt!.reject(
-      new CodexRequestRefused('session/prompt', { code: -32000, message: 'Authentication required' }),
+      new CodexRequestRefused('session/prompt', {
+        code: -32000,
+        message: 'Authentication required',
+      }),
     )
-    expect(await arrived('turn')).toMatchObject({ state: 'failed', loginRefused: true, onAKey: true })
+    expect(await arrived('turn')).toMatchObject({
+      state: 'failed',
+      loginRefused: true,
+      onAKey: true,
+    })
     expect(await arrived('error')).toMatchObject({ message: 'Authentication required' })
   })
 
@@ -392,14 +425,25 @@ describe('an OpenCode question', () => {
       requestedSchema: {
         type: 'object',
         properties: {
-          q0: { type: 'string', title: 'Day', description: 'Which day?', oneOf: [{ const: 'Friday' }] },
+          q0: {
+            type: 'string',
+            title: 'Day',
+            description: 'Which day?',
+            oneOf: [{ const: 'Friday' }],
+          },
           q0_custom: { type: 'string', title: 'Day (other)' },
         },
       },
     })
     const card = await arrived('user_input_request')
     expect(card.questions).toEqual([
-      { id: 'q0', prompt: 'Which day?', header: 'Day', options: [{ label: 'Friday' }], allowOther: true },
+      {
+        id: 'q0',
+        prompt: 'Which day?',
+        header: 'Day',
+        options: [{ label: 'Friday' }],
+        allowOther: true,
+      },
     ])
     await handle.respondUserInput(card.id, { kind: 'answer', answers: { q0: 'Monday' } })
     await vi.waitFor(() =>
@@ -416,7 +460,9 @@ describe('an OpenCode resume', () => {
     const ref = { provider: 'opencode' as const, sessionId: 'ses_9', cwd: '/work', rotation: 2 }
     const handle = await runtimeOver(acp).resume(ref, { providerHome: home })
     handles.push(handle)
-    expect(acp.requests.find((request) => request.method === 'session/resume')?.params).toMatchObject({
+    expect(
+      acp.requests.find((request) => request.method === 'session/resume')?.params,
+    ).toMatchObject({
       sessionId: 'ses_9',
       cwd: '/work',
     })
@@ -429,9 +475,15 @@ describe('an OpenCode resume', () => {
     const resumed = (error: unknown) => {
       const acp = new ScriptedAcp()
       acp.resumeError = new CodexRequestRefused('session/resume', error)
-      return runtimeOver(acp).resume(ref, { providerHome: home }).catch((caught: unknown) => caught)
+      return runtimeOver(acp)
+        .resume(ref, { providerHome: home })
+        .catch((caught: unknown) => caught)
     }
-    const gone = await resumed({ code: -32602, message: 'session not found', data: { sessionId: 'ses_9' } })
+    const gone = await resumed({
+      code: -32602,
+      message: 'session not found',
+      data: { sessionId: 'ses_9' },
+    })
     expect(gone).toBeInstanceOf(ResumeError)
     expect((gone as ResumeError).noSuchSession).toBe(true)
     const other = await resumed({ code: -32603, message: 'database is locked' })

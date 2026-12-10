@@ -74,13 +74,9 @@ function askRules(mcpServers: readonly string[], agentTools: AgentToolset | unde
         tool.beyondItsRailsWhen !== undefined,
     )
     .map((tool) => `${agentTools!.server}_${tool.name}`)
-  return [
-    'edit',
-    'shell',
-    'webfetch',
-    ...mcpServers.map((name) => `${name}_*`),
-    ...reaching,
-  ].map((action) => ({ action, resource: '*', effect: 'ask' }))
+  return ['edit', 'shell', 'webfetch', ...mcpServers.map((name) => `${name}_*`), ...reaching].map(
+    (action) => ({ action, resource: '*', effect: 'ask' }),
+  )
 }
 
 export interface PreparedLaunch {
@@ -120,8 +116,7 @@ export async function prepareLaunch(
     await writeFile(instructions, context.systemHint, { mode: 0o600 })
   }
 
-  const agentTools =
-    context.agentTools && (await openAgentMcpHttp(context.agentTools, dispatch))
+  const agentTools = context.agentTools && (await openAgentMcpHttp(context.agentTools, dispatch))
   // Direct tools: in OpenCode's default "Code Mode" a model has to write code to reach them.
   const remote = (url: string, headers?: Record<string, string>) => ({
     type: 'remote',

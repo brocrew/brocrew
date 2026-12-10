@@ -2,7 +2,11 @@ import type { SessionStatus } from '@brobot2/shared'
 import { AnswerRefused } from '../answer-refused'
 import { beyondItsRailsOf, type AgentToolset } from '../agent-tools'
 import { ApprovalModeSwitch } from '../approval-mode'
-import { CodexRequestRefused, type CodexIncoming, type CodexTransport } from '../codex/codex-transport'
+import {
+  CodexRequestRefused,
+  type CodexIncoming,
+  type CodexTransport,
+} from '../codex/codex-transport'
 import type { RuntimeEvent } from '../events'
 import { AsyncQueue } from '../internal/async-queue'
 import { isProviderWork } from '../internal/provider-work'
@@ -15,7 +19,11 @@ import {
   type UserInputQuestion,
   type UserInputResponse,
 } from '../permission'
-import { boundCommands, type ProviderCommand, type ProviderCommandAnswer } from '../provider-commands'
+import {
+  boundCommands,
+  type ProviderCommand,
+  type ProviderCommandAnswer,
+} from '../provider-commands'
 import type {
   AgentInfo,
   ApprovalMode,
@@ -354,7 +362,8 @@ export class OpencodeSessionHandle implements SessionHandle {
     accepted?.()
   }
 
-  private answered(answer: unknown): void {
+  private async answered(answer: unknown): Promise<void> {
+    await this.readerCaughtUp()
     this.takeInput()
     this.endTurnOutput()
     const stop = readString(answer, 'stopReason')
@@ -368,9 +377,10 @@ export class OpencodeSessionHandle implements SessionHandle {
     this.machine.completeTurn(stop === 'cancelled' ? 'interrupted' : 'completed')
   }
 
-  private refused(error: unknown): void {
+  private async refused(error: unknown): Promise<void> {
     // A dead program rejects every request; the reader says so once, as the end of the session.
     if (!(error instanceof CodexRequestRefused)) return
+    await this.readerCaughtUp()
     this.takeInput()
     this.endTurnOutput()
     const message = wordsOf(error)
@@ -380,6 +390,14 @@ export class OpencodeSessionHandle implements SessionHandle {
         ? { loginRefused: true as const, ...(this.options.onAKey && { onAKey: true as const }) }
         : undefined
     this.machine.completeTurn('failed', message, undefined, undefined, login)
+  }
+
+  /**
+   * An answer resolves apart from the stream of notifications written before it. Those are
+   * already buffered, so one turn of the event loop applies them all before the turn ends.
+   */
+  private readerCaughtUp(): Promise<void> {
+    return new Promise((resolve) => setImmediate(resolve))
   }
 
   private endTurnOutput(): void {
@@ -570,8 +588,7 @@ export class OpencodeSessionHandle implements SessionHandle {
   }
 }
 
-type Phase =
-  'initialize-sent' | 'initialized' | 'thread-sent' | 'thread-answered' | 'validated'
+type Phase = 'initialize-sent' | 'initialized' | 'thread-sent' | 'thread-answered' | 'validated'
 
 function notPending(id: string): AnswerRefused {
   return new AnswerRefused('not-pending', `request ${id} is not pending`)
