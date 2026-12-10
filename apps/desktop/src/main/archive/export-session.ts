@@ -313,6 +313,9 @@ export function nativeExportPath(
     recordedAt,
   )
 }
+export function noOwnRecord(provider: Provider): string | undefined {
+  return providerDefinitions[provider].transcripts.noOwnRecord
+}
 export function nativeExportSupport(provider: Provider): {
   format: string
   resumable: boolean

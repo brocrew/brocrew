@@ -225,6 +225,8 @@ export class ConversationInspection {
         why: 'The provider’s own record of this message is on the server, which this app does not read.',
       }
     }
+    const notRead = providerDefinitions[row.provider].transcripts.noOwnRecord
+    if (notRead !== undefined) return { found: false, why: notRead }
     let path: string | null
     try {
       const found = this.deps.nativeTranscriptPath(row.provider, home, ref)

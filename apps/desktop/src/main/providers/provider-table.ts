@@ -1,6 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 import { claudeFacts } from './claude/registration'
 import { codexFacts } from './codex/registration'
+import { opencodeFacts } from './opencode/registration'
 import type { ProviderFacts, ProviderKnowledge } from './provider-facts'
 import type { ProviderDefinition } from './transcript-policy'
 
@@ -12,6 +13,7 @@ import type { ProviderDefinition } from './transcript-policy'
 const providerFacts: Readonly<Record<Provider, ProviderFacts>> = {
   claude: claudeFacts,
   codex: codexFacts,
+  opencode: opencodeFacts,
 }
 export const providerDefinitions: Readonly<Record<Provider, ProviderDefinition>> = providerFacts
 /** Instruction and memory readers supplied by each registered adapter. */

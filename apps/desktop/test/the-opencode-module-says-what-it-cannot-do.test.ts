@@ -1,0 +1,133 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import { snapshotFor } from '../src/main/provider-snapshots'
+import { providerDefinitions, providerKnowledge } from '../src/main/providers/provider-table'
+import {
+  OpencodeUnavailableError,
+  findOpencodeProgram,
+} from '../src/main/providers/opencode/program'
+import { opencodeVersionReader } from '../src/main/providers/opencode/program-versions'
+import { isProviderHistory } from '../src/main/providers/workspace-layout.mjs'
+
+let root: string
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'opencode-module-'))
+})
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true })
+})
+
+const facts = () => providerDefinitions.opencode
+const knowledge = () => providerKnowledge.opencode
+
+describe('the OpenCode module', () => {
+  it('is the third provider and nobody’s default', () => {
+    expect(PROVIDER_DESCRIPTORS.map((one) => one.id)).toEqual(['claude', 'codex', 'opencode'])
+    expect(PROVIDER_DESCRIPTORS[2].defaults).toEqual({ conversation: false, identity: false })
+  })
+
+  it('says no capture of its own instructions is bundled, instead of showing another', () => {
+    expect(snapshotFor('opencode', 'qwen3.5:9b')).toEqual({
+      found: false,
+      why: 'BroCrew has no capture of OpenCode’s own instructions.',
+      models: [],
+    })
+  })
+
+  it('reads no record, rule or outside conversation of OpenCode’s', () => {
+    const { transcripts, discovery } = facts()
+    expect(transcripts.noOwnRecord).toBe('BroCrew does not read OpenCode’s own record.')
+    expect(transcripts.nativePath(root, { provider: 'opencode', sessionId: 'ses_1' })).toBeNull()
+    expect(transcripts.exportSupport().resumable).toBe(false)
+    expect(knowledge().keptRules.files([root], [])).toEqual([])
+    expect(providerDefinitions.claude.transcripts.noOwnRecord).toBeUndefined()
+
+    expect(discovery.discover(root, 'fern')).toEqual({ found: [], skipped: [] })
+    writeFileSync(join(root, 'opencode.db'), '')
+    expect(discovery.discover(root, 'fern')).toEqual({
+      found: [],
+      skipped: [
+        {
+          provider: 'opencode',
+          path: root,
+          reason: 'BroCrew doesn’t import OpenCode conversations.',
+        },
+      ],
+    })
+    expect(discovery.userHome({}, () => '/home/fern')).toBe(
+      join('/home/fern', '.local', 'share', 'opencode'),
+    )
+  })
+
+  it('puts the profile’s instructions and memory index in the system prompt', () => {
+    const home = join(root, 'home')
+    mkdirSync(join(home, 'memory'), { recursive: true })
+    writeFileSync(join(home, 'memory', 'MEMORY.md'), '- the baker opens at seven\n')
+    writeFileSync(join(home, 'memory', 'baker.md'), 'Seven.\n')
+    const bundle = join(home, 'brobot-instructions.md')
+    writeFileSync(bundle, 'Keep the ledger tidy.\n')
+
+    const read = knowledge().instructions.read({
+      provider: 'opencode',
+      cwd: root,
+      providerHome: home,
+      home: root,
+      bundle: { ok: true, path: bundle, bytes: 22 },
+      thisConversation: { text: 'The folder is the bakery.', spans: [] },
+    })
+
+    expect(read.systemHint).toContain('Keep the ledger tidy.')
+    expect(read.systemHint).toContain('- the baker opens at seven')
+    expect(read.systemHint).toContain('The folder is the bakery.')
+    expect(read.systemHint).toContain(`Your memory folder is ${join(home, 'memory')}.`)
+    expect(read.firstTurnLead).toBeNull()
+    expect(read.memoryLoaded).toMatchObject({ index: join(home, 'memory', 'MEMORY.md'), beside: 1 })
+    expect(knowledge().memory.counts(home).total).toBe(2)
+  })
+
+  it('keeps its data folder with provider history, not with the profile’s work', () => {
+    expect(isProviderHistory(['default', 'fern', 'opencode', 'data', 'opencode.db'])).toBe(true)
+    expect(isProviderHistory(['default', 'fern', 'opencode', 'memory', 'MEMORY.md'])).toBe(false)
+  })
+})
+
+describe('the installed OpenCode', () => {
+  const find = (installed: readonly string[], platform: NodeJS.Platform = 'darwin') =>
+    findOpencodeProgram({
+      platform,
+      homedir: '/Users/fern',
+      env: { PATH: '/fictional/bin' },
+      runs: (path) => installed.includes(path),
+    })
+
+  it('is looked for in its installer’s folder first, then Homebrew’s and PATH', () => {
+    const installer = '/Users/fern/.opencode/bin/opencode'
+    const brew = '/opt/homebrew/bin/opencode'
+    expect(find([brew, installer])).toEqual({
+      path: installer,
+      from: 'native-installer',
+      update: { command: `${installer} upgrade` },
+    })
+    expect(find([brew]).from).toBe('homebrew')
+    expect(find(['/fictional/bin/opencode'])).toMatchObject({ from: 'path', update: null })
+    expect(() => find([])).toThrow(OpencodeUnavailableError)
+  })
+
+  it('is read against the version this build was tried with', async () => {
+    const program = () => ({ path: '/fictional/opencode', from: 'path', update: null }) as const
+    const at = async (printed: string) =>
+      (await opencodeVersionReader(program, async () => printed)()).program?.standing
+    expect(await at('opencode v2.4.5\n')).toBe('tested')
+    expect(await at('2.5.1\n')).toBe('newer-than-tested')
+    expect(await at('2.1.2\n')).toBe('older-than-tested')
+    expect(await at('nothing')).toBe('unreadable')
+
+    const missing = await opencodeVersionReader(() => {
+      throw new OpencodeUnavailableError('Not here.')
+    })()
+    expect(missing).toMatchObject({ version: null, program: { standing: 'missing' } })
+  })
+})

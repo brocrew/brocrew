@@ -1,4 +1,4 @@
-import { accessSync, constants, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import {
@@ -6,6 +6,7 @@ import {
   claudeProgramWhereTheSdkLooks,
   claudeCommandIn,
 } from '@brobot2/runtime/claude'
+import { runsHere } from '../program-version-run'
 import type { ProviderProgramFrom, ProviderProgramUpdate } from '../../../shared/runtime-ipc'
 
 /**
@@ -311,17 +312,6 @@ function nvmFolders(context: ClaudeProgramContext): string[] {
 
 function pathsFor(platform: NodeJS.Platform): typeof posix {
   return platform === 'win32' ? win32 : posix
-}
-
-/** A regular file this process may run. On Windows `X_OK` only checks that it exists. */
-function runsHere(path: string): boolean {
-  try {
-    if (!statSync(path).isFile()) return false
-    accessSync(path, constants.X_OK)
-    return true
-  } catch {
-    return false
-  }
 }
 
 function readTextHere(path: string): string | null {

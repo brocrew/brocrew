@@ -8,6 +8,10 @@ import {
   conversationDirectories as codexDirectories,
   pluginDirectories as codexPluginDirectories,
 } from './codex/layout.mjs'
+import {
+  conversationDirectories as opencodeDirectories,
+  pluginDirectories as opencodePluginDirectories,
+} from './opencode/layout.mjs'
 
 // Names retained by the old workspace-file format, in its original order.
 export const workspaceInstructionNames = [claudeFile, codexFile]
@@ -15,10 +19,12 @@ export const workspaceInstructionNames = [claudeFile, codexFile]
 const providerConversationDirectories = new Map([
   ['claude', claudeDirectories],
   ['codex', codexDirectories],
+  ['opencode', opencodeDirectories],
 ])
 const providerPluginDirectories = new Map([
   ['claude', claudePluginDirectories],
   ['codex', codexPluginDirectories],
+  ['opencode', opencodePluginDirectories],
 ])
 
 // Paths below provider-homes are given as their parts. A folder rule says whether a walk goes in;
