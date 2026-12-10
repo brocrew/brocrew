@@ -52,10 +52,8 @@ describe('the allowance predicates (150, 170, 183, 188, 197)', () => {
   })
 
   /**
-   * ⚑ **728 · what is left here is the attestation the memory label stands on** (`memory-store.ts`).
-   * ⛔ `writesOnlyWithin` and `plansDirectory` went with their only callers — R93 removed the plan
-   * floor's plan-file exemption and the memory carve-out — and so did the fourteen tests that asked
-   * them; `728`'s response names each. `attestedRoot`'s own two cases are kept, asked directly.
+   * The attestation the memory label stands on (`memory-store.ts`), asked of `attestedRoot`
+   * directly.
    */
   describe('the root a label is keyed on must be where the filesystem says it is (170, 183)', () => {
     it('⛔ a root that is a DANGLING link is not attested (182 H1)', () => {

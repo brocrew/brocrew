@@ -398,8 +398,8 @@ export function foldWindow(
       epoch = null
       placeCarried()
     }
-    // ⚑ **The ordinal goes in** (299 §2) — this is the one loop that has it, and everything that
-    // has to survive a re-fold is stamped from here. See `transcript.ts`'s `Placed`.
+    // ⚑ **The ordinal goes in** — this is the one loop that has it, and everything that
+    // has to survive a re-fold is stamped from here. See `Placed`.
     applyEvent(
       state,
       message.event,

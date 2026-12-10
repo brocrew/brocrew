@@ -52,7 +52,7 @@ export function useToolRowControls(props: ToolRowProps) {
   })
 
   /**
-   * One pane timer for all followed calls, not one per virtualized card; a card
+   * One pane timer for all followed calls, not one per card; a card
    * withdraws in its onBeforeUnmount. Tails are replaced, not mutated, so
    * shallowReactive is enough.
    */

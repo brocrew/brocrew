@@ -17,12 +17,11 @@
  *
  * ## ⚠️ Discreet, on purpose — and it reverses a ruling
  *
- * Until `658` the relayed row, the work report and the go-ahead shared the PERSON's frame on purpose:
- * `RelayedEntry`'s docblock called three app-delivered rows that sat differently *"three different
- * kinds of thing arriving"*. ⛔ **That frame was the false claim**: it drew another conversation's
- * agent at a participant's weight, in a participant's column. ⚑ So the card is QUIETER than a message —
- * a washed surface, a hairline, a small heading, no avatar — and the row's own component still draws its
- * words and facts inside it.
+ * Until `658` the relayed row, the work report and the go-ahead shared the PERSON's frame on
+ * purpose. ⛔ **That frame was the false claim**: it drew another conversation's agent at a
+ * participant's weight, in a participant's column. ⚑ So the card is QUIETER than a message — a
+ * washed surface, a hairline, a small heading, no avatar — and the row's own component still draws
+ * its words and facts inside it.
  *
  * ⛔ **The indent is measured in pixels by `an-incoming-message-says-whom-it-is-to.dom.test.ts`** — a
  * class name is not a layout.

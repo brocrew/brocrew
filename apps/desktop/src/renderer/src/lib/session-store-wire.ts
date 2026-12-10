@@ -6,8 +6,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
  * `createAttachmentBook` keeps them in a `reactive(new Map())`; what a caller reads back is a Vue
  * Proxy, and `ipcRenderer.invoke` structured-clones its payload. The structured clone algorithm
  * refuses a Proxy — `"An object could not be cloned."` — so a send carrying one threw at the bridge
- * and the session ended with no turn. See {@link SessionStore.send}'s note for how it survived
- * two dispatches.
+ * and the session ended with no turn.
  *
  * ⚑ **Field by field, not `{...each}`.** A spread would copy whatever the renderer happened to be
  * holding; this puts exactly the three fields the wire schema takes on the wire, so the shape is

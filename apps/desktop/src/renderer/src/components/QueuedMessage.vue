@@ -68,7 +68,7 @@ const props = withDefaults(
      * differently.
      */
     identities?: readonly AgentIdentity[] | null
-    /** ⚑ **658/667** — the recipient, or `null` for *this conversation*. See `RelayedEntry`'s `ownAgent`. */
+    /** The recipient, or `null` for *this conversation*. */
     ownAgent: string | null
     /**
      * 🔴 **696 · `688` L1 — whether a taken-back go-ahead may still say *type your next message to

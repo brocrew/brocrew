@@ -84,8 +84,6 @@ const branchWords = computed(() => {
  * `contracts.ts` in, whose top-level `z.object(...)` calls rollup cannot prove pure — so `zod` lands
  * in the renderer bundle. One build each, same commit, one variable: **1,351,038 bytes with the
  * import against 1,215,826 without — +135 kB, +11.1%, to share a three-letter string.**
- * ⚑ `build-identity.test.ts` holds this literal against `BUILD_IS_DEV` instead; the same treatment
- * `build-stamp.ts` gets, for the same reason in a different disguise.
  */
 const buildTitle = computed(() => {
   const read = props.info
@@ -125,12 +123,12 @@ const buildTitle = computed(() => {
  *
  * ⛔ **Two names, one of them fixed.** This bar draws {@link AppInfo.windowTitle}, which main
  * composes; the window's OWN title — the one Mission Control, the Window menu and an accessibility
- * reader give — is the page's `<title>`, and `index.html` spells that `BroBot2` once, whatever main
+ * reader give — is the page's `<title>`, and `index.html` spells that `BroCrew` once, whatever main
  * says. ⚠️ Electron retitles a person's window from the page (`page-title-updated`; only a hidden
  * launch prevents it, `launch-presentation.ts`), so writing the page's title is how the two agree.
  *
  * ⚑ **It adds no fact.** Whether this launch runs on a data folder that is not the default one is
- * main's to know (`718` GAP-M1), and since `724` `windowTitle` carries it — `BroBot2 — <folder>` —
+ * main's to know (`718` GAP-M1), and since `724` `windowTitle` carries it — `BroCrew — <folder>` —
  * so both places say it with no change here. ⚠️ `typeof document` because the render tests mount this on the
  * server, where an immediate watcher still runs once.
  */

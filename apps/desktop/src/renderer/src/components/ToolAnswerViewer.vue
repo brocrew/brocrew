@@ -37,16 +37,17 @@ import type { PathsHere } from '../composables/useMessagePaths'
  * pane** — and the argument is the one thing a person does with a tool answer, which is *read a list
  * and pick a row out of it*.
  *
- * | shape | why not |
- * |---|---|
- * | expanded in place | the transcript is `255`-virtualized and `--measure-message` wide; 150 lines of JSON inside a scroller inside a scroller is where a row goes to be unreadable, and every neighbouring row moves when it opens |
- * | a drawer tab | a drawer is about the CONVERSATION — its documents, its settings. This is about one row, and it has to be able to open from a row twelve screens back without becoming a place |
- * | `DocumentBody` whole | it renders MARKDOWN in its left view, and markdown-rendering a JSON payload mangles exactly the structure this exists to show |
+ * | shape | why not | |---|---| | expanded in place | the transcript is paged and
+ * `--measure-message` wide; 150 lines of JSON inside a scroller inside a scroller is where a row
+ * goes to be unreadable, and every neighbouring row moves when it opens | | a drawer tab | a drawer
+ * is about the CONVERSATION — its documents, its settings. This is about one row, and it has to be
+ * able to open from a row twelve screens back without becoming a place | | `DocumentBody` whole |
+ * it renders MARKDOWN in its left view, and markdown-rendering a JSON payload mangles exactly the
+ * structure this exists to show |
  *
  * ⚑ **And the overlay was already the pane's answer to this question.** `ToolEntry` raises
- * `openOutput` and `openChild` rather than owning a viewer, with the reason written beside them —
- * *"an overlay is the pane's state"* — and `108`/`112` are the two surfaces that took it. This is
- * the third, and it borrows `ChildWorkViewer`'s chrome to the token.
+ * `openOutput` and `openChild` rather than owning a viewer. This viewer shares
+ * `DocumentViewerFrame` with `ChildWorkViewer`.
  *
  * ## ⚠️ Readable/Raw, and the standing rule is kept rather than bent
  *

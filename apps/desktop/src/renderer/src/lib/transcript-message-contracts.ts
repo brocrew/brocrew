@@ -235,7 +235,7 @@ export interface AssistantItem {
   streaming: boolean
   /**
    * Set on a sub-agent's words that arrived before its card existed. reclaimChildRows moves
-   * them into the card when it appears, as it does for ToolItem.parentToolCallId.
+   * them into the card when it appears.
    */
   parentToolCallId?: string
   /**

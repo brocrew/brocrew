@@ -58,7 +58,7 @@ export function useConversationCast(props: Pick<ConversationPaneProps, 'record'>
     ),
   )
 
-  /** ⚑ **UI-002 · the work this conversation was given**, by {@link gaveOut}'s guard — see `RelayedEntry`. */
+  /** ⚑ **UI-002 · the work this conversation was given**, by {@link gaveOut}'s guard. */
   const takenIn = computed(() => {
     const reading = cast.reading.value
     return reading?.conversation === props.record.sessionId ? reading.read.workTakenIn.rows : null

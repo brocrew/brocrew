@@ -103,8 +103,7 @@ describe('330 · the store the provider names', () => {
   })
 
   it('⛔ an absolute path in CONTENT does not label the row — the file_path beside it does', () => {
-    // `namesATarget`: absolute, nameable, AND under a declared path key. 190 H1 is what happens when
-    // two classifiers answer differently about one string.
+    // `namesATarget`: absolute, nameable, AND under a declared path key.
     const memory = opened()
     expect(memory.target({ content: join(store, 'not_the_target.md') })).toBeNull()
     expect(
@@ -113,9 +112,7 @@ describe('330 · the store the provider names', () => {
   })
 
   it('⛔ what a TARGET is: `namesATarget`’s corpus, the one classifier the label and the card share', () => {
-    // ⚑ Moved here by `728`, from `memory-bound.test.ts`: R93 removed the memory bound that was its
-    // other caller, and this label is what still calls it (`memory-store.ts`) — so the answer itself
-    // is pinned beside it, rather than lost with the file.
+    // `memory-store.ts` calls it, so its answer is pinned beside the label.
     const corpus = [
       // absolute, short, under a declared target key — the only shape that is a target
       { key: 'file_path', value: join(store, 'ordinary.md'), target: true },

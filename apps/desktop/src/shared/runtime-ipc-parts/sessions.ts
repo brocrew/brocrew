@@ -648,16 +648,9 @@ export interface WordsKeptForItsStart {
  *
  * ## Why this is a value and not an exception
  *
- * `answer-refused.ts` already says the reason cannot cross this boundary as an error: *"Electron's
- * `ipcMain.handle` serialises only `.message`"*, so a refusal arriving in the renderer is
- * indistinguishable from any other string, and 085's translation exists precisely because of that.
  * A refusal is not a fault — it is an answer to the gesture, *"no, not like that"* — so it comes
  * back as one, carrying the one bit the renderer cannot derive: whether there is still a question
  * on screen to answer.
- *
- * ⛔ **A genuine fault still throws**, and still settles the card. An unclassified error means
- * nobody knows whether the request was consumed, and a card that stays live on a request that is
- * gone is the same lie in the other direction — see `session-store.ts`'s failure path.
  */
 export type AnswerAck =
   /** The runtime took it. Whatever it means for the card arrives on the event stream. */
@@ -827,14 +820,9 @@ export type ChosenAttachment = { handed: HandedPath } | { refusal: string } | nu
  * has already let go. A drop of three files therefore yields three answers, each of which is either
  * a path to stage or a sentence saying why it cannot be.
  *
- * ⚠️ **One answer per thing dropped, and ONE MORE when the cap was reached** (232 §3, correcting
- * this note). It used to say the reply *"still corresponds to the request the way
- * `captionHandedPaths` does"*, and `227` MEDIUM 5 is what that cost: `classifyDroppedPaths` sliced
- * at {@link MAX_HANDED_PATHS} and the eleventh file vanished with no verdict, no sentence, and
- * nothing on screen that had changed. ⛔ **The correspondence is one-way now** — every entry that
- * was looked at has an answer, and a trailing refusal names how many were not. A caller that zips
- * verdicts to its own list by index was already wrong (a non-string is dropped silently) and is
- * more obviously wrong now.
+ * ⚠️ **One answer per path classified, and ONE MORE when the cap was reached** — a trailing refusal
+ * names how many were not looked at. A caller that zips verdicts to its own list by index is wrong:
+ * a non-string is dropped silently.
  */
 export type DroppedPathVerdict = { handed: HandedPath } | { refusal: string }
 

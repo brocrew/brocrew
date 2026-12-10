@@ -235,8 +235,7 @@ export interface TranscriptState {
   subAgentCards: Map<string, SubAgentCard>
   /**
    * A sub-agent's own tool call id to the agent that made it. Kept apart from
-   * toolItems because those calls have no top-level item; a grandchild naming one as
-   * its parent would otherwise land at the root.
+   * toolItems because those calls have no top-level item.
    */
   cardTools: Record<string, string>
   /**

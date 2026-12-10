@@ -24,9 +24,8 @@ import type { DraftBook, DraftSweep } from './drafts'
 export const DRAFT_SAVE_DELAY_MS = 200
 
 /**
- * ⚠️ **How long the window waits for the last run's drafts before it draws without them.** Main
- * reads one local file, so this is a backstop and not an expected wait — and a window that never
- * drew because a file never answered would be worse than a lost draft.
+ * ⚠️ **How long the window waits for the last run's drafts before it draws without them.** A window
+ * that never drew because main never answered would be worse than a lost draft.
  */
 export const SAVED_DRAFTS_WITHIN_MS = 3_000
 

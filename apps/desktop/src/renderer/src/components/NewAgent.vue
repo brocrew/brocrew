@@ -127,7 +127,7 @@ const adopts = computed(
  * two facts this form carries.
  *
  * ⚑ **Which made it the one gesture that could answer HO-023 §3, and `433` gave it a second.**
- * `RuntimeScreen.frontDoorProvider` resolves *BroBot's identity, then the app frame's constant*.
+ * `useFrontDoorResolve` resolves the front door's provider for {@link DEFAULT_PROFILE_ID}.
  * ⛔ **This paragraph said *"nothing else in the shipped product can put a value in that identity's
  * provider column"* and `433` made it false**: `setAgentProvider` is a person-only verb on the
  * capability sheet, and a LAUNCH that mints a seeded identity's row writes

@@ -165,10 +165,9 @@ export interface ConversationAtWork {
    *
    * ## ⚑ It is ALREADY COMPUTED — this publishes it rather than deriving it
    *
-   * ⛔ **`BeingDoneTracker` had kept this privately since `575`**, as the turn boundary its own
-   * `status` arm is built on — *"the TURN BOUNDARY, and since `593` also the frame `current`
-   * reports."* ⚑ `593` did not compute it; it published what was already there. ⚠️ So this costs no database read, no new event, no
-   * second clock and no second derivation — it reports a field the tracker was already keeping.
+   * ⛔ **`BeingDoneTracker` keeps this as the turn boundary its `status` handling is built on**, so
+   * this costs no database read, no new event and no second derivation — it reports a field the
+   * tracker already keeps.
    *
    * ⚑ **`idle` before any `status` event, because that is what the sentence means** — `042`:
    * *"idle means we are no longer driving a turn"*, and a conversation this app has just registered

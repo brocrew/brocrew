@@ -42,8 +42,7 @@ import ProviderLabel from './ProviderLabel.vue'
  *
  * ## ⚑ What a row may show, and the four fields that are NOT on it
  *
- * ⛔ **Five columns exist and five are drawn** — see {@link registeredServers}, which is `564`'s
- * *"adapter for safe fields"* and carries the argument for why no redaction step is owed.
+ * ⛔ A row's fields come from {@link registeredServers}.
  * ⚠️ **v2.10's register also draws a description, a transport pill, a tool standing and reported
  * conversation links.** This product has none of the four: there is no description column, stage 1
  * is loopback HTTP and nothing else so a transport pill would be a constant, the tool list obtained

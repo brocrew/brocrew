@@ -6,10 +6,9 @@ import type { WorkflowAgent, WorkflowPhase } from '../../../shared/runtime-ipc'
  * ⚠️ **These live here rather than in `@brobot2/runtime`, and 096 paid for the lesson.** The
  * renderer's seam (`shared/runtime-ipc.ts`) carries **types only**: a VALUE import from the runtime
  * package drags its index — and `codex/generated-image.ts`'s `node:fs` — into a browser bundle,
- * which breaks the DOM project outright. `changes.ts` says the same thing where it duplicates
- * `isNetUnchanged` for exactly this reason.
+ * which breaks the DOM project outright.
  *
- * ⚠️ **Unlike that case, nothing is duplicated.** These three functions were written in the runtime
+ * ⚠️ **Nothing is duplicated.** These three functions were written in the runtime
  * package first and moved here whole, because on inspection none of them is a runtime concern: the
  * adapter emits one frame at a time and never merges, and no phase state is ever sent on the wire.
  * They belong to the fold, so they live with it, and there is no second copy to drift.

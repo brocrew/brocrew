@@ -4,7 +4,7 @@ import type { CompactionItem, TranscriptItem, TranscriptState } from './transcri
 /**
  * The context meter, as arithmetic (087, designed in 086).
  *
- * Pure on purpose, and for the reason `drawer.ts` gives at length: a meter is chrome, and the rules
+ * Pure on purpose, and for the reason `drawer.ts` gives: a meter is chrome, and the rules
  * that decide what a gauge says are the part of chrome a test can hold. What is deliberately NOT
  * here is anything that turns a `tokens` reading into a proportion — see {@link percentOf}.
  */
@@ -15,7 +15,7 @@ import type { CompactionItem, TranscriptItem, TranscriptState } from './transcri
  *
  * ⚠️ **`--danger`, never `--waiting`.** Red here is a fuel-gauge reading: it says the tank is
  * nearly empty, not that something is waiting for an answer. Amber is 063/080's attention channel
- * and appears nowhere in this feature — see `SessionContext.vue`, which asserts it.
+ * and appears nowhere in this feature — see `test/dom/context-tab.dom.test.ts`, which asserts it.
  *
  * 0.9 rather than a measured number, and it is a threshold for a WARNING rather than for a
  * behaviour: neither provider tells us where it will actually compact. Claude's SDK carries an

@@ -60,9 +60,9 @@ describe('the sentence a refused open shows a person (100)', () => {
   })
 
   it('⛔ no two reasons share a sentence — the argument this file makes three times, asserted once', () => {
-    // 🔴 **Found by 340's per-row killer check, and the gap is older than 340.** Three docblocks in
-    // `session-unavailable.ts` say a refusal has *"its own code, and NOT `x`"* — because `x`'s
-    // sentence would be false of it — and `118`, `214` and `336` each paid for that argument. But
+    // 🔴 **Found by 340's per-row killer check, and the gap is older than 340.** Docblocks in
+    // `session-unavailable.ts` keep a reason separate from `x` because `x`'s sentence would be
+    // false of it — and `118`, `214` and `336` each paid for that argument. But
     // nothing here checked that the SENTENCES stayed apart: two codes can be perfectly distinct and
     // read identically, and then the whole argument lives in the comments. A mutation replacing one
     // reason's sentence with another's walked through every assertion in this file.
@@ -70,7 +70,7 @@ describe('the sentence a refused open shows a person (100)', () => {
     // ⚠️ **It is the sentence that is the promise, not the code.** `describeUnavailable` exists so
     // that the words a person reads are keyed by the reason alone; two reasons answering with one
     // string means one of the two is being told something untrue about their own refusal, which is
-    // exactly the defect each of those three docblocks was written to prevent.
+    // exactly the defect each of those docblocks was written to prevent.
     //
     // ⚑ **D-017 · R10 — ONE pair shares its sentence, and the census asks the pair its own
     // question.** `never-started` was split out of `cannot-be-reopened` for what the HOST does (a

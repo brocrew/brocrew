@@ -91,15 +91,10 @@ export function tailDroppedNote(dropped: number): string {
  * 🔴 **Is this command going ON, right now** — the ONE predicate every surface with a decision asks
  * (300, on `223`'s rule and `099`'s).
  *
- * ⛔ **Two readers, and they must not be able to disagree.** The card offers a Stop and a tail while
- * this is true; the pane retires an in-flight stop when it goes false. `300` §4's warning is that
- * *"if the output view and the card can disagree, they will"* — and the answer is that there is one
- * function, not that the two derivations happen to match today.
- *
  * The two live states are the two ways a command can be unfinished-but-alive: a call with no receipt
  * yet, and one whose receipt said it LEFT and whose work has not ended. ⛔ `unfinished` is
  * deliberately not among them — that word means nothing will ever report back (074), so a control
- * that acted on it would be acting on a dead process, and a latch held for it would never be freed.
+ * that acted on it would be acting on a dead process.
  */
 export function commandIsLive(item: ToolItem): boolean {
   if (item.background !== undefined) return backgroundState(item.background) === 'running'

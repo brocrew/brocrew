@@ -1,7 +1,7 @@
 import type { HandedPath } from './attachment-contracts'
 
 /**
- * # 🔴 744 · R100 — what a person typed and did not send, as it crosses to disk and back
+ * # What a person typed and did not send, as it crosses to disk and back
  *
  * Save every draft slot and its attached paths in the app's userData shortly after changes and on quit. Restore them to the same slots on launch. Saving never sends the draft.
  *

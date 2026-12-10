@@ -74,8 +74,7 @@ export interface ToolItem {
   /** The sub-agents this call dispatched, nested inside its row rather than listed beside it. */
   subAgents?: SubAgentCard[]
   /**
-   * Set when a sub-agent's call arrives before its card exists, so reclaimChildRows can move
-   * the row onto the card when it appears.
+   * Set when a sub-agent's call arrives before its card exists.
    */
   parentToolCallId?: string
   /**

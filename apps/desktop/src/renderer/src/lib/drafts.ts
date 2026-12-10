@@ -377,10 +377,7 @@ export interface DraftBook {
    * ⛔ **What is ATTACHED here, keyed the same and pruned by the SAME {@link keepOnly}** (216 §2).
    *
    * ⚑ **Owned by the draft book rather than standing beside it, so pruning one and not the other is
-   * UNREPRESENTABLE.** It stood beside it first, and a mutation survived `216`'s table by deleting
-   * the second `keepOnly` call — nothing could kill it, because the only caller is `RuntimeScreen`
-   * and nothing in this repository mounts `RuntimeScreen` (`211` §11 item 2, `212` §9 item 4, `214`
-   * §8 item 6; three dispatches have named that gap). ⚠️ **Making the defect impossible beats
+   * UNREPRESENTABLE.** ⚠️ **Making the defect impossible beats
    * testing for it**, and it says the real thing out loud: a message and the paths handed with it
    * are one message.
    */
@@ -394,11 +391,6 @@ export interface DraftBook {
    * unconditionally, so something attached during the in-flight window was silently replaced by
    * the list that had just failed — `019`'s rule applied to the words and not to the paths, in a
    * dispatch whose thesis is that they are one message.
-   *
-   * ⚑ **It lives HERE rather than in `RuntimeScreen` because nothing in this repository mounts
-   * `RuntimeScreen`** (`211` §11, `212` §9, `214` §8, and a mutation on that exact guard survived
-   * `216`'s table). A rule the table cannot reach is a rule nobody is checking; moved into the
-   * book, it is ordinary code with an ordinary test.
    *
    * ⛔ **The two guards are NOT the same guard, and 236 §5 split them** (from `227` LOW 3). Here the
    * words choose — one box, and live typing wins. The paths do not: a list can
@@ -414,9 +406,6 @@ export interface DraftBook {
 
 /**
  * ⛔ **What to say when a refused message came back short** (236 §5, from `227` LOW 3).
- *
- * ⚑ Here rather than in `RuntimeScreen`, for this file's standing reason: nothing in this
- * repository mounts that component, so a sentence written there is a sentence no test can read.
  */
 export function attachmentsNotRestored(count: number): string {
   return `${count} ${count === 1 ? 'attachment' : 'attachments'} not restored: limit reached.`
@@ -430,10 +419,6 @@ export function attachmentsNotRestored(count: number): string {
  * conversation is on screen — so a sweep that forgot it would quietly take away a message somebody
  * had half-composed, attachments and all, while they were reading something else. §2 asks that
  * attachments *"survive leaving and returning"*, and this is the line that decides it.
- *
- * ⚑ **It lives here rather than inline in `RuntimeScreen` so a test can reach it.** Nothing in this
- * repository mounts `RuntimeScreen` (`211` §11, `212` §9, `214` §8, and a `216` mutation survived on
- * exactly that) — a rule the table cannot reach is a rule nobody is checking.
  */
 export function liveDraftSlots(open: readonly { sessionId: string }[], onScreen: string): string[] {
   return [NEW_CONVERSATION, onScreen, ...open.map((each) => draftKey(each.sessionId))]
@@ -462,9 +447,6 @@ export function liveDraftSlots(open: readonly { sessionId: string }[], onScreen:
  * ⛔ **Everything else is `019`'s rule unchanged**: a conversation that ENDS — closed from its menu, or
  * ending on its own off-screen — takes its draft with it, and {@link liveDraftSlots} is still the one
  * statement of which slots a sweep keeps.
- *
- * ⚑ **Here and not inline in `RuntimeScreen`** for {@link liveDraftSlots}' reason: nothing mounts that
- * component, and a hold written there could only be pinned by reading its source.
  */
 export interface DraftSweep {
   /**
