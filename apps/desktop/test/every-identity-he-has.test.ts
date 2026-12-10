@@ -25,6 +25,7 @@ import {
 import {
   HOLDING_SAYS,
   WHAT_HOLDS_AN_IDENTITY,
+  identityUse,
   thisAppWouldMintIt,
   whatHoldsIt,
   type IdentityUse,
