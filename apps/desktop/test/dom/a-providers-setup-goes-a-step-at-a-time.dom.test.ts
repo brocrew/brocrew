@@ -188,6 +188,20 @@ describe('first run routes only when no provider is ready', () => {
   )
 })
 
+describe('the launch check does not undo what the person did', () => {
+  it.each(['pointerdown', 'keydown'])(
+    'does not open Providers over a window the person has used (%s) before it finished',
+    async (kind) => {
+      theBridge({ claude: version('tested'), claudeAuth: SIGNED_OUT, codexAuth: SIGNED_OUT })
+      const open = vi.fn()
+      mount(ProviderSetupAtLaunch, { onOpenProviders: open })
+      document.body.dispatchEvent(new Event(kind, { bubbles: true }))
+      await settled()
+      expect(open).not.toHaveBeenCalled()
+    },
+  )
+})
+
 /* ------------------------------------------------------------------ §8 the card's Set up */
 
 describe('§8 · the Providers card’s Set up opens it', () => {

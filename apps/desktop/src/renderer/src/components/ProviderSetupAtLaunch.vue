@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import { useClientProviders } from '../client-provider/injection'
-import { onMounted, ref, shallowRef, watchEffect } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watchEffect } from 'vue'
 import type { ApiKeyStatus, Provider, ProviderVersion } from '../../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 import { useProfileSignIn, type ProfileSignIn } from '../composables/useProfileSignIn'
@@ -27,6 +27,11 @@ const signIns = Object.fromEntries(
 ) as Record<Provider, ProfileSignIn>
 
 let decided = false
+/** The person pressed or typed in the window before the check finished: its jump would undo that. */
+let usedTheWindow = false
+const used = (): void => {
+  usedTheWindow = true
+}
 
 async function readVersions(): Promise<void> {
   try {
@@ -80,10 +85,12 @@ watchEffect(() => {
   const ready = providers.map((provider) => isReady(factsOf(provider)))
   if (ready.some((one) => one === null)) return
   decided = true
-  if (ready.every((one) => one === false)) emit('openProviders')
+  if (ready.every((one) => one === false) && !usedTheWindow) emit('openProviders')
 })
 
 onMounted(() => {
+  window.addEventListener('pointerdown', used, { capture: true, once: true })
+  window.addEventListener('keydown', used, { capture: true, once: true })
   void readVersions()
   void readProviderSetup(client).then((said) => {
     setup.value = said
@@ -91,6 +98,10 @@ onMounted(() => {
   })
   void readKeys()
   for (const provider of providers) void signIns[provider].check()
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', used, { capture: true })
+  window.removeEventListener('keydown', used, { capture: true })
 })
 </script>
 
