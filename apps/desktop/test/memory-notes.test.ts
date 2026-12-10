@@ -239,7 +239,7 @@ describe('318 · which providers this app watches at all', () => {
     // beside a reported call would be one act claimed twice.
     expect(memoryNoteDir('claude', '/homes/claude')).toBeNull()
     // Non-vacuity: the two assertions above are about the whole set, not a sample of it.
-    expect([...SUPPORTED_PROVIDERS].sort()).toEqual(['claude', 'codex'])
+    expect([...SUPPORTED_PROVIDERS].sort()).toEqual(['claude', 'codex', 'opencode'])
   })
 
   it('nothing is watched, and nothing is read, for an unwatched provider', () => {

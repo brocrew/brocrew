@@ -28,24 +28,24 @@ const PLATFORMS = Object.entries(SNAPSHOT_FILES_BY_PLATFORM)
 
 describe('a snapshot is of the version this build bundles', () => {
   it.each(PLATFORMS)('Claude Code’s, as the bundled SDK declares it ships (%s)', (_, files) => {
-    expect(files.claude.version, 'run `pnpm run snapshots:providers` after a Claude bump').toBe(
+    expect(files.claude!.version, 'run `pnpm run snapshots:providers` after a Claude bump').toBe(
       claudeVersionTheSdkShips(),
     )
-    expect(files.claude.label).toBe(`as of Claude Code ${files.claude.version}`)
+    expect(files.claude!.label).toBe(`as of Claude Code ${files.claude!.version}`)
     // The program itself said so, in the first line of every request it sent.
-    for (const [model, one] of Object.entries(files.claude.models)) {
+    for (const [model, one] of Object.entries(files.claude!.models)) {
       const header = one.parts.find((part) => part.id === 'claude.request-header')
-      expect(files.claude.texts[header?.text ?? ''] ?? '', model).toContain(
-        `cc_version=${files.claude.version}.`,
+      expect(files.claude!.texts[header?.text ?? ''] ?? '', model).toContain(
+        `cc_version=${files.claude!.version}.`,
       )
     }
   })
 
   it.each(PLATFORMS)('Codex’s, as the vendored protocol says (%s)', (_, files) => {
-    expect(files.codex.version, 'run `pnpm run snapshots:providers` after a Codex bump').toBe(
+    expect(files.codex!.version, 'run `pnpm run snapshots:providers` after a Codex bump').toBe(
       CODEX_PROTOCOL_VERSION,
     )
-    expect(files.codex.label).toBe(`as of Codex ${files.codex.version}`)
+    expect(files.codex!.label).toBe(`as of Codex ${files.codex!.version}`)
   })
 
   it('Codex’s, as the bundled binary’s package says', () => {
@@ -56,7 +56,7 @@ describe('a snapshot is of the version this build bundles', () => {
     ).optionalDependencies
     for (const name of ['@openai/codex-darwin-arm64', '@openai/codex-win32-x64']) {
       expect(pins[name], name).toMatch(
-        new RegExp(`^npm:@openai/codex@${SNAPSHOT_FILES.codex.version.replace(/\./g, '\\.')}-`),
+        new RegExp(`^npm:@openai/codex@${SNAPSHOT_FILES.codex!.version.replace(/\./g, '\\.')}-`),
       )
     }
   })
@@ -67,7 +67,7 @@ describe('a snapshot is of the version this build bundles', () => {
       const bundled = JSON.parse(
         readFileSync(join(here, '../node_modules/@openai/codex-darwin-arm64/package.json'), 'utf8'),
       ) as { version: string }
-      expect(bundled.version.split('-')[0]).toBe(SNAPSHOT_FILES.codex.version)
+      expect(bundled.version.split('-')[0]).toBe(SNAPSHOT_FILES.codex!.version)
     },
   )
 })
@@ -77,19 +77,19 @@ describe('nothing in a snapshot is a person’s, this computer’s, or BroBot’
     for (const provider of ['claude', 'codex'] as const) {
       it(`${provider} (${platform}): no path, no scratch value, no word of BroBot’s`, () => {
         const file = files[provider]
-        for (const [hash, text] of Object.entries(file.texts)) {
+        for (const [hash, text] of Object.entries(file!.texts)) {
           expect(residueIn(text, ['⟨provider-homes⟩', 'SNAPSHOT-', 'snap-']), hash).toEqual([])
         }
         // Every text a part names is there, and every text is named by a part.
         const named = new Set(
-          Object.values(file.models).flatMap((model) =>
+          Object.values(file!.models).flatMap((model) =>
             model.parts.flatMap((part) => [
               ...(part.tools === undefined ? [part.text] : []),
               ...(part.tools ?? []).map((tool) => tool.text),
             ]),
           ),
         )
-        expect([...named].sort()).toEqual(Object.keys(file.texts).sort())
+        expect([...named].sort()).toEqual(Object.keys(file!.texts).sort())
       })
     }
   }
@@ -134,9 +134,9 @@ describe('the window’s ask: by provider and model', () => {
 
   it('no model named: the provider’s own default', () => {
     const codex = snapshotFor('codex', null)
-    expect(codex.found && codex.snapshot.model).toBe(SNAPSHOT_FILES.codex.defaultModel)
+    expect(codex.found && codex.snapshot.model).toBe(SNAPSHOT_FILES.codex!.defaultModel)
     const claude = snapshotFor('claude', null)
-    expect(claude.found && claude.snapshot.model).toBe(SNAPSHOT_FILES.claude.defaultModel)
+    expect(claude.found && claude.snapshot.model).toBe(SNAPSHOT_FILES.claude!.defaultModel)
   })
 
   it('a Claude model by the name a menu offers, or by the id Claude Code told its model', () => {
@@ -147,7 +147,7 @@ describe('the window’s ask: by provider and model', () => {
     // The default's own entry is named by `default` only: another model's id finds that model.
     const sonnet = snapshotFor('claude', 'claude-sonnet-5-5')
     expect(sonnet.found && sonnet.snapshot.model).toBe('sonnet')
-    expect(SNAPSHOT_FILES.claude.models['default']?.alsoCalled).toEqual([])
+    expect(SNAPSHOT_FILES.claude!.models['default']?.alsoCalled).toEqual([])
   })
 
   it('Claude Code’s deferred built-ins, in full, as loaded on demand — and out of the total', () => {
@@ -161,7 +161,7 @@ describe('the window’s ask: by provider and model', () => {
   })
 
   it('Claude: the tools the model is shown, and its skills and sub-agent types as parts of their own', () => {
-    for (const [model, kept] of Object.entries(SNAPSHOT_FILES.claude.models)) {
+    for (const [model, kept] of Object.entries(SNAPSHOT_FILES.claude!.models)) {
       const answer = snapshotFor('claude', model)
       if (!answer.found) throw new Error(`${model} not captured`)
       const { parts } = answer.snapshot
@@ -180,8 +180,8 @@ describe('the window’s ask: by provider and model', () => {
     if (!opus.found) throw new Error('opus not captured')
     const skills = opus.snapshot.parts.find((part) => part.id === 'claude.context.skills')
     expect(skills?.varies).toMatch(/installed/)
-    expect(SNAPSHOT_FILES.claude.notes.join(' ')).toMatch(/DeferredToolPlaceholder/)
-    expect(SNAPSHOT_FILES.claude.notes.join(' ')).toMatch(
+    expect(SNAPSHOT_FILES.claude!.notes.join(' ')).toMatch(/DeferredToolPlaceholder/)
+    expect(SNAPSHOT_FILES.claude!.notes.join(' ')).toMatch(
       /Monitor, PushNotification and DesignSync/,
     )
     // Haiku carries the same profile-dependent skills disclosure in its context message.
@@ -195,8 +195,8 @@ describe('the window’s ask: by provider and model', () => {
     const answer = snapshotFor('codex', 'gpt-99')
     expect(answer).toEqual({
       found: false,
-      why: `gpt-99 was not captured ${SNAPSHOT_FILES.codex.label}.`,
-      models: Object.keys(SNAPSHOT_FILES.codex.models),
+      why: `gpt-99 was not captured ${SNAPSHOT_FILES.codex!.label}.`,
+      models: Object.keys(SNAPSHOT_FILES.codex!.models),
     })
   })
 
@@ -539,10 +539,10 @@ describe('each platform shows the capture made on it', () => {
 
   it('each capture says where it was made', () => {
     for (const provider of ['claude', 'codex'] as const) {
-      expect(SNAPSHOT_FILES_BY_PLATFORM.linux[provider].notes[0], provider).toMatch(
+      expect(SNAPSHOT_FILES_BY_PLATFORM.linux[provider]!.notes[0], provider).toMatch(
         /^Captured on Linux/,
       )
-      expect(SNAPSHOT_FILES_BY_PLATFORM.macos[provider].notes[0], provider).toMatch(
+      expect(SNAPSHOT_FILES_BY_PLATFORM.macos[provider]!.notes[0], provider).toMatch(
         /^Captured on macOS/,
       )
     }

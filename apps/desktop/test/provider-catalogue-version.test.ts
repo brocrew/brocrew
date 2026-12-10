@@ -65,6 +65,7 @@ it('a provider version refresh reaches the drawer, agent picker and launched ali
     providerVersions: async () => ({
       claude: reportedVersion(version),
       codex: reportedVersion('fictional-codex'),
+      opencode: reportedVersion('fictional-opencode'),
     }),
   })
   try {

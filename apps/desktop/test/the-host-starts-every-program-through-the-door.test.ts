@@ -87,7 +87,11 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
       }
     },
   })
-  const modules = { claude: bound('claude'), codex: bound('codex') } as unknown as ProviderAccesses
+  const modules = {
+    claude: bound('claude'),
+    codex: bound('codex'),
+    opencode: bound('opencode'),
+  } as unknown as ProviderAccesses
   let serial = 0
   const door = doorOverModules(
     modules,

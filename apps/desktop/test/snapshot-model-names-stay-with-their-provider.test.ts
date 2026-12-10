@@ -16,7 +16,7 @@ function capture(provider: 'claude' | 'codex'): ProviderSnapshotFile {
   }
 }
 
-const files = () => ({ claude: capture('claude'), codex: capture('codex') })
+const files = () => ({ claude: capture('claude'), codex: capture('codex'), opencode: null })
 
 it('uses each provider’s own model-name rules when looking up captures', () => {
   const captures = files()

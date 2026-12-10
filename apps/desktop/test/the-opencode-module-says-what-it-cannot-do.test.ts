@@ -40,7 +40,7 @@ describe('the OpenCode module', () => {
   it('reads no record, rule or outside conversation of OpenCode’s', () => {
     const { transcripts, discovery } = facts()
     expect(transcripts.noOwnRecord).toBe('BroCrew does not read OpenCode’s own record.')
-    expect(transcripts.nativePath(root, { provider: 'opencode', sessionId: 'ses_1' })).toBeNull()
+    expect(transcripts.nativePath(root, { provider: 'opencode', sessionId: 'ses_1', cwd: root })).toBeNull()
     expect(transcripts.exportSupport().resumable).toBe(false)
     expect(knowledge().keptRules.files([root], [])).toEqual([])
     expect(providerDefinitions.claude.transcripts.noOwnRecord).toBeUndefined()

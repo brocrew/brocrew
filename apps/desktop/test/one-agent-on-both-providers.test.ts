@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
@@ -187,7 +188,7 @@ describe('one normal agent on both providers', () => {
         world.clock++,
       )
       const captures: {
-        provider: 'claude' | 'codex'
+        provider: Provider
         context: InstructionContext
         bundle: ReturnType<typeof profileBundleSpans>
         lead: ReturnType<typeof thisConversationSpans>

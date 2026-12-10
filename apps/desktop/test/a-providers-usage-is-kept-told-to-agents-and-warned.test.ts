@@ -103,6 +103,7 @@ describe('§1 · the readings, kept and imported', () => {
           { window: 'five_hour', first: 400, last: 1_000 },
         ],
         codex: [],
+        opencode: [],
       },
       readOn: { codex: 'api-revision:3' },
     }

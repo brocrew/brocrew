@@ -172,7 +172,7 @@ describe('adding a server', () => {
 describe('the door over a server connection', () => {
   function door(link: ServerLink | undefined, records = [sign, server]) {
     const access = Object.fromEntries(
-      (['claude', 'codex'] as const).map((provider: Provider) => [
+      (['claude', 'codex', 'opencode'] as const).map((provider: Provider) => [
         provider,
         {
           auth: {},

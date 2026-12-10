@@ -350,7 +350,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       expect(runsOnInTheRoster('ana')).toEqual({
         provider: null,
         from: 'its-conversations-differ',
-        startedOn: { claude: 2, codex: 1 },
+        startedOn: { claude: 2, codex: 1, opencode: 0 },
       })
       const giver = await aGiverOn('codex')
       await host.modelList('claude')

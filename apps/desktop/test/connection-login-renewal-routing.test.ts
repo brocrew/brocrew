@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdirSync } from 'node:fs'
 import { PassThrough } from 'node:stream'
@@ -151,7 +152,7 @@ async function fixture(
     .mockImplementation(async (...args) => decorate(await originalResume(...args)))
   const prepare = vi.fn<
     (
-      provider: 'claude' | 'codex',
+      provider: Provider,
       profileId: string,
       selected?: ProviderConnection,
     ) => Promise<{ home: string; runtime: AgentRuntime }>

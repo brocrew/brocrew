@@ -84,7 +84,7 @@ describe('a kept rule removed', () => {
   }
   const remove = (file: string) =>
     removeKeptRule(
-      { projectFiles: { claude: [file], codex: [] }, homes: [], personsOwn: [] },
+      { projectFiles: { claude: [file], codex: [], opencode: [] }, homes: [], personsOwn: [] },
       { provider: 'claude', file, kept: RULE },
     )
 

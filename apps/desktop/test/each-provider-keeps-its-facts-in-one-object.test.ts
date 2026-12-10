@@ -1,6 +1,6 @@
 import { idleOpencode } from './helpers/idle-opencode'
 import { describe, expect, it, vi } from 'vitest'
-import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import { CLAUDE_CONFIG_LAYOUT } from '@brobot2/runtime/claude'
 import { CODEX_CONFIG_LAYOUT } from '@brobot2/runtime/codex'
 import * as registry from '../src/main/providers'
@@ -16,7 +16,11 @@ import { unstartedProviderModules } from './helpers/unstarted-provider-modules'
 const registrations: Readonly<Record<Provider, object>> = {
   claude: claudeRegistration,
   codex: codexRegistration,
+  opencode: codexRegistration,
 }
+
+/** The providers whose facts were written out before they moved into one object. */
+const LANDED = ['claude', 'codex'] as const
 
 const MODULE_FACTS = [
   'authPolicy',
@@ -83,7 +87,7 @@ function bound() {
 }
 
 describe('each provider keeps its facts in one object', () => {
-  it.each(SUPPORTED_PROVIDERS)(
+  it.each(LANDED)(
     '%s: the registry tables and the bound module read that one object',
     (provider) => {
       const facts = Reflect.get(registrations[provider], `${provider}Facts`) as object | undefined
@@ -102,7 +106,7 @@ describe('each provider keeps its facts in one object', () => {
 })
 
 describe('what sign-in and keys are built from is as it was', () => {
-  it.each(SUPPORTED_PROVIDERS)(
+  it.each(LANDED)(
     '%s: the bound module and the sign-in facts are unchanged',
     (provider) => {
       const was = AS_BEFORE[provider]
@@ -131,7 +135,7 @@ describe('what sign-in and keys are built from is as it was', () => {
     },
   )
 
-  it.each(SUPPORTED_PROVIDERS)(
+  it.each(LANDED)(
     '%s: the key seam it was given still decides a launch that asks for an API key',
     async (provider) => {
       const unread = vi.fn((): never => {
