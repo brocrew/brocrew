@@ -21,8 +21,9 @@ export interface OpencodeProgramContext {
 }
 
 /**
- * The installed OpenCode: its installer's folder, then Homebrew's, then `PATH`. A Finder-launched
- * app has launchd's short `PATH`, so the first two are named. Not cached.
+ * The installed OpenCode: its installer's folder, then Homebrew's and `/usr/local/bin` (npm's and
+ * an Intel Mac's Homebrew), then `PATH`. A Finder-launched app has launchd's short `PATH`, so the
+ * folders are named. Not cached.
  */
 export function findOpencodeProgram(context: OpencodeProgramContext): OpencodeProgram {
   const windows = context.platform === 'win32'
@@ -33,7 +34,12 @@ export function findOpencodeProgram(context: OpencodeProgramContext): OpencodePr
     .filter((folder) => folder !== '' && path.isAbsolute(folder))
   const candidates: { path: string; from: ProviderProgramFrom }[] = [
     { path: path.join(context.homedir, '.opencode', 'bin', name), from: 'native-installer' },
-    ...(windows ? [] : [{ path: '/opt/homebrew/bin/opencode', from: 'homebrew' as const }]),
+    ...(windows
+      ? []
+      : [
+          { path: '/opt/homebrew/bin/opencode', from: 'homebrew' as const },
+          { path: '/usr/local/bin/opencode', from: 'path' as const },
+        ]),
     ...onPath.map((folder) => ({ path: path.join(folder, name), from: 'path' as const })),
   ]
   const found = candidates.find((one) => (context.runs ?? runsHere)(one.path))
