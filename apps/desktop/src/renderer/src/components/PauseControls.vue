@@ -7,20 +7,27 @@ onMounted(read)
 
 const menuId = `pause-menu-${useId()}`
 const menu = useTemplateRef<HTMLElement>('menu')
-/** Emergency stop acts on its second press. */
-const armed = ref(false)
+type Stop = 'pause' | 'stopTurns' | 'endProcesses'
+/** Each stop acts on its second press; this is the one waiting for it. */
+const armed = ref<Stop | null>(null)
 
-function choose(what: 'stopTurns' | 'endProcesses'): void {
-  if (what === 'endProcesses' && !armed.value) {
-    armed.value = true
+function press(what: Stop): void {
+  if (armed.value !== what) {
+    armed.value = what
     return
   }
+  armed.value = null
   menu.value?.hidePopover()
   void act(what)
 }
 
+/** What a stop says: its own words, or that it waits for the second press. */
+function says(what: Stop, words: string): string {
+  return armed.value === what ? 'Press again to confirm.' : words
+}
+
 function toggled(event: Event): void {
-  if ((event as ToggleEvent).newState === 'closed') armed.value = false
+  if ((event as ToggleEvent).newState === 'closed') armed.value = null
 }
 </script>
 
@@ -32,9 +39,10 @@ function toggled(event: Event): void {
       :class="{ on: paused }"
       :aria-pressed="paused"
       data-cy="pause"
-      @click="act(paused ? 'resume' : 'pause')"
+      @click="paused ? act('resume') : press('pause')"
+      @blur="armed = null"
     >
-      {{ paused ? 'Paused' : 'Pause' }}
+      {{ paused ? 'Paused' : says('pause', 'Pause') }}
     </button>
     <button
       type="button"
@@ -61,19 +69,20 @@ function toggled(event: Event): void {
       role="menuitem"
       class="bb-menu-item"
       data-cy="stop-now"
-      @click="choose('stopTurns')"
+      @click="press('stopTurns')"
     >
-      <strong>Stop now</strong><span>Interrupts every running turn.</span>
+      <strong>Stop now</strong>
+      <span>{{ says('stopTurns', 'Interrupts every running turn.') }}</span>
     </button>
     <button
       type="button"
       role="menuitem"
       class="bb-menu-item danger"
       data-cy="emergency-stop"
-      @click="choose('endProcesses')"
+      @click="press('endProcesses')"
     >
       <strong>Emergency stop</strong>
-      <span>{{ armed ? 'Press again to confirm.' : 'Ends every provider process.' }}</span>
+      <span>{{ says('endProcesses', 'Ends every provider process.') }}</span>
     </button>
   </div>
 </template>
