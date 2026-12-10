@@ -361,7 +361,7 @@ describe('the transport spawn environment is required, not defaulted (063)', () 
     readFileSync(new URL(relative, import.meta.url), 'utf8')
 
   it('declares env as required and passes it unconditionally', () => {
-    const src = read('../src/codex/codex-transport.ts')
+    const src = read('../src/internal/stdio-transport.ts')
     // Required in the type is what a compiler can enforce at every call site.
     expect(src).toMatch(/^\s*env: NodeJS\.ProcessEnv$/m)
     expect(src, 'an optional env is the defect itself').not.toMatch(/env\?: NodeJS\.ProcessEnv/)

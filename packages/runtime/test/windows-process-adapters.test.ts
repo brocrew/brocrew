@@ -353,6 +353,7 @@ it.each(['failed', 'alive', 'ended', 'gone', 'another'] as const)(
     const warn = vi.fn()
     const end = vi.fn(async () => new Map<string, Ending>([['42:750', outcome]]))
     const ending: TreeEnding = {
+      name: 'codex app-server',
       leader: { pid: 41, startedAt: 700n },
       leaderEndedAt: () => 900n,
       awaitLeader: async () => true,

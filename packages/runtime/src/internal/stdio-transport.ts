@@ -262,7 +262,9 @@ export class SpawnStdioTransport implements StdioTransport {
   }
 
   /** Told each notification as it arrives, for a provider that reads something into its name. */
-  protected notified(_method: string): void {}
+  protected notified(method: string): void {
+    void method
+  }
 
   /**
    * On Windows, reads the process table when asked (one read at a time) and remembers the
