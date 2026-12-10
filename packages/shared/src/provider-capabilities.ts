@@ -11,8 +11,8 @@ export type CapabilityState =
   | 'unwired'
   | 'absent'
 
-export type ConnectionAuthMethod = 'sign-in' | 'api-key'
-export type ConnectionCredentialSource = 'provider-sign-in' | 'provider-api-key'
+export type ConnectionAuthMethod = 'sign-in' | 'api-key' | 'none'
+export type ConnectionCredentialSource = 'provider-sign-in' | 'provider-api-key' | 'none'
 
 /** Static connection choices; native protocols belong to each adapter's implementation. */
 export interface ProviderConnectionCapabilities {
