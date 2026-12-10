@@ -43,6 +43,8 @@ import type { ServiceStarts } from './service-starts'
 import type { WorkCardReads } from './work-card-reads'
 
 type StopAsksDeps = { readonly store: SessionStore }
+/** Who asked for a stop, as its `work_interrupted` row and a `stop_unanswered` name them. */
+type Whose = Pick<WorkInterruptedEvent, 'by' | 'agent' | 'agentProfile'>
 
 /** What StopAsks reaches in RuntimeHost, each read only when called. */
 interface StopAsksHost {
@@ -90,9 +92,6 @@ interface StopAsksHost {
 
 /** Asking a conversation's turn to stop: who asked, what it ends, and saying so when it doesn't. */
 export class StopAsks {
-  /** Whose stop is still owed an answer, so Check again can send it again as theirs. */
-  private readonly stopsOwed = new WeakMap<HostedSession, Caller>()
-
   constructor(
     private readonly readDeps: () => StopAsksDeps,
     private readonly host: StopAsksHost,
@@ -376,7 +375,6 @@ export class StopAsks {
     // again sends it once the conversation is reattached. A second press joins the first.
     if (session.liveness.current.state === 'disconnected') {
       if (!session.serverStopRequested) this.recordTheAsk(session, by)
-      if (!this.stopsOwed.has(session)) this.stopsOwed.set(session, by)
       return
     }
     // 🔴 **723 · R83 — a second press joins the first ask**: *"a second press does not queue a second
@@ -400,35 +398,54 @@ export class StopAsks {
       return
     }
     const stopping = this.askTheWorkToStop(session, by)
-    this.anExplicitStop(session, stopping, by)
+    this.followTheStop(session, stopping, this.whoseAsk(by), true)
     if (await settledWithin(stopping, this.interruptWaitMs)) await stopping
   }
 
   /**
-   * Once Check again has reattached a server conversation, sends again the recorded stop that no
-   * answer reached, as its asker's, while its turn is still working on the server.
+   * Once Check again has reattached a server conversation, sends again the stop its open turn
+   * records, as it was asked, while that turn is still working on the server. The ledger, not this
+   * process, remembers the ask, so it survives a quit. Only a stop the open turn's own newest ask
+   * names is sent: a cancelled card is not replayed as one.
    */
   sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void {
-    const by = this.stopsOwed.get(session)
-    if (by === undefined) return
-    if (stillWorking && session.serverStopRequested)
-      this.anExplicitStop(session, this.sendTheStop(session), by)
-    else this.stopsOwed.delete(session)
+    if (!stillWorking || !session.serverStopRequested) return
+    const store = this.deps.store
+    if (
+      store.lastAskToStop(session.id, undefined, 'work_interrupted')?.turn !==
+      'a-turn-that-is-running-now'
+    )
+      return
+    const row = store.newestOfType?.(session.id, 'work_interrupted')
+    if (row?.event.type !== 'work_interrupted') return
+    const { by, agent, agentProfile, reason } = row.event
+    const whose = {
+      ...(agentProfile === undefined ? {} : { agentProfile }),
+      by,
+      ...(agent === undefined ? {} : { agent }),
+    }
+    // A window's Stop writes its `interrupted` breadcrumb on the row just before the ask, and an
+    // agent's interrupt_agent gives a reason: those end every command the turn started. Stop and
+    // send and an agent's make-way did not, and their replay does not either.
+    const crumb = store.newestOfType?.(session.id, 'user_command', row.ordinal, row.ordinal - 1)
+    const explicit =
+      reason !== undefined ||
+      (crumb?.event.type === 'user_command' && crumb.event.command === 'interrupted')
+    this.followTheStop(session, this.sendTheStop(session), whose, explicit)
   }
 
-  private anExplicitStop(session: HostedSession, stopping: Promise<void>, by: Caller): void {
+  private followTheStop(
+    session: HostedSession,
+    stopping: Promise<void>,
+    whose: Whose | null,
+    explicit: boolean,
+  ): void {
     // ⚑ **F084 · an explicit stop** — at once, while the stop's own pass is still on its way.
-    session.handle.endEverythingTheTurnStarted?.()
-    this.sayWhenTheStopGoesUnanswered(session, stopping, by)
-    this.stopsOwed.set(session, by)
-    stopping.then(
-      () => {
-        if (this.stopsOwed.get(session) === by) this.stopsOwed.delete(session)
-      },
-      (error: unknown) => {
-        console.warn(`runtime session ${session.id} failed to interrupt: ${errorMessage(error)}`)
-      },
-    )
+    if (explicit) session.handle.endEverythingTheTurnStarted?.()
+    this.watchTheStop(session, stopping, whose)
+    stopping.catch((error: unknown) => {
+      console.warn(`runtime session ${session.id} failed to interrupt: ${errorMessage(error)}`)
+    })
   }
 
   /**
@@ -452,23 +469,32 @@ export class StopAsks {
    * seconds and forces the ending itself (074), so on Claude this never fires.
    */
   sayWhenTheStopGoesUnanswered(session: HostedSession, stopping: Promise<void>, by: Caller): void {
-    // ⛔ At a service, its next piece waits for this stop
-    // ({@link RuntimeHost.itsNextPieceWaitsForTheStop}).
-    this.host.itsNextPieceWaitsForTheStop(session, stopping)
+    this.watchTheStop(session, stopping, this.whoseAsk(by))
+  }
+
+  /** Whose ask a stop is, as the ask's own row names it; `null` for the app's own stop. */
+  private whoseAsk(by: Caller): Whose | null {
     // ⛔ **The app's own stop is not an ask** (`recordTheAsk` writes none), so nothing is said of it.
     // ⚠️ **Its own names, not `recordTheAsk`'s** — the same two lines, byte for byte, made five rows
     // of `395` and `501` ambiguous (`copying-a-loop-copies-its-mutation-anchor`).
     const asker = whoDidIt(by)
-    if (asker.who === 'the-app-itself') return
+    if (asker.who === 'the-app-itself') return null
     // ⚑ **Whose ask**, as the ask's own row names it (review): other doors' asks can land between
     // the two rows, so the unanswered one cannot be told by its position.
-    const whose = {
+    return {
       // 🔴 **734 · `732` F-5 — and WHICH agent**, through the ask's own builder, read at the ask
       // and not two seconds later. ⚠️ First, so `723 M57`'s anchor below stays whole.
       ...this.theIdentityThatAsked(asker),
       by: asker.who,
       ...(asker.who === 'an-agent' ? { agent: asker.agent } : {}),
     }
+  }
+
+  private watchTheStop(session: HostedSession, stopping: Promise<void>, whose: Whose | null): void {
+    // ⛔ At a service, its next piece waits for this stop
+    // ({@link RuntimeHost.itsNextPieceWaitsForTheStop}).
+    this.host.itsNextPieceWaitsForTheStop(session, stopping)
+    if (whose === null) return
     session.stopStillAsked = stopping
     const answered = (): void => {
       if (session.stopStillAsked === stopping) session.stopStillAsked = null
