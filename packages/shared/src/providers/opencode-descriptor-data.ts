@@ -4,6 +4,7 @@ export const OPENCODE_DESCRIPTOR_DATA = {
   defaultModelByName: null,
   apiKey: { spendsToken: false },
   words: {
+    keptRulesUnlisted: 'OpenCode keeps its own “always allow” rules. BroCrew doesn’t list them.',
     interruptActionSummary: 'the command it is waiting on',
     providerChoice: "'opencode' runs the conversation through OpenCode.",
     interruptSummary: 'the command that turn is waiting on ends with it',

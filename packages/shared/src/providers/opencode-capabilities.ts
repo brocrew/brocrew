@@ -11,10 +11,10 @@ export const OPENCODE_CAPABILITIES: ProviderCapabilities = {
     reason: 'There is no login to renew.',
     checkedAgainst: 'An OpenCode connection is a server address or an API key.',
   },
-  planMode: { state: 'unwired', reason: 'Plan mode isn’t available for OpenCode.' },
+  planMode: { state: 'available' },
   thinking: { state: 'available' },
   subAgents: { state: 'unwired', reason: 'OpenCode sub-agents aren’t shown.' },
-  requestCompaction: { state: 'unwired', reason: 'Compacting OpenCode isn’t available.' },
+  requestCompaction: { state: 'available', note: 'OpenCode compacts without instructions.' },
   rewind: { state: 'unwired', reason: 'Reverting changes isn’t available in BroCrew.' },
   signIn: { state: 'unwired', reason: 'Add a server address or an API key instead.' },
   reprovisionAuth: {
@@ -32,7 +32,7 @@ export const OPENCODE_CAPABILITIES: ProviderCapabilities = {
     reason: 'OpenCode has no such switch.',
     checkedAgainst: 'The ACP session options of OpenCode 2.4.5.',
   },
-  agentCommands: { state: 'unwired', reason: 'OpenCode commands aren’t listed.' },
+  agentCommands: { state: 'available' },
   childInput: { state: 'unwired', reason: 'OpenCode sub-agents aren’t shown.' },
   commandOutput: { state: 'unwired', reason: 'Live command output isn’t shown for OpenCode.' },
   backgroundCommandOutput: {
@@ -40,10 +40,7 @@ export const OPENCODE_CAPABILITIES: ProviderCapabilities = {
     reason: 'Background output isn’t shown for OpenCode.',
   },
   approvals: { state: 'available' },
-  externalMcpServers: {
-    state: 'unwired',
-    reason: 'Registered MCP servers aren’t passed to OpenCode.',
-  },
+  externalMcpServers: { state: 'available' },
   turnProvenance: {
     state: 'absent',
     reason: 'OpenCode has no field for who wrote a message.',
