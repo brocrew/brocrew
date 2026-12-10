@@ -34,40 +34,22 @@ import { z } from 'zod'
 import { CURRENT_RULES_CHARS, LONG_TEXT_SAID, PREVIEW_CHARS } from '../../../shared/text-budgets'
 
 interface WithdrawTaskArguments {
-  /** The piece being taken back — its label or its id. */
   readonly piece: string
   readonly reason?: string
 }
 
-/** The advertised name, as a key of {@link WithdrawTaskArguments} — see that interface (429). */
 const WITHDRAW_PIECE_ARGUMENT = 'piece' satisfies keyof WithdrawTaskArguments
 const WITHDRAW_REASON_ARGUMENT = 'reason' satisfies keyof WithdrawTaskArguments
 
-/**
- * **D-016 · every argument `update_work` advertises, as a TYPE** — `415`'s device. All five
- * acts ship: a title and a status line (plan ruling 7), a new brief and a close (R1), and kept files
- * (R2).
- */
 interface UpdateWorkArguments {
   readonly definition_of_done?: string
-  /**
-   * The piece, by label or id — inferred when exactly one piece the caller holds has reached it (its
-   * root counts; D-022 · R4).
-   */
   readonly piece?: string
-  /** Its new title. */
   readonly title?: string
-  /** Its current status line. */
   readonly status?: string
-  /** What the status line in the same call marks the piece as waiting on: one of four. */
   readonly on?: WaitOnAsked
-  /** **R1** — a new brief for a piece the caller gave, kept verbatim, as `give_work`'s is. */
   readonly brief?: string
-  /** Only true closes the named open child piece without a reply. */
   readonly close?: boolean
-  /** **R2** — files to keep for the piece, as its inputs or as what was made for it. */
   readonly resources?: readonly string[]
-  /** The caller's own current goal, which every turn's footer prints; empty clears it. */
   readonly current_goal?: string
   /** Previous name for current_goal; still accepted. */
   readonly current_rules?: string
@@ -104,10 +86,7 @@ const WAIT_ON_KINDS = [
   'event',
 ] as const satisfies readonly (keyof WaitOnAsked)[]
 
-/**
- * What `on` names, when it names exactly one thing by one non-empty word — `null` when absent or
- * when it does not, with the problem said.
- */
+/** The trimmed single wait `on` names, or null; a malformed `on` also pushes a problem. */
 function whatTheWaitNames(on: unknown, problems: string[]): WaitOnAsked | null {
   if (on === undefined) return null
   const named =
@@ -131,18 +110,11 @@ function whatTheWaitNames(on: unknown, problems: string[]): WaitOnAsked | null {
   return { [only[0]]: only[1].trim() } as WaitOnAsked
 }
 
-/**
- * **D-016 · commit 6 · every argument `take_on_work` advertises, as a TYPE** — `415`'s device.
- * The door's own names, handed over untouched: `takeOnWorkRequestSchema` is `.strict()`, so an
- * argument it does not know is refused BY NAME.
- */
 interface TakeOnWorkArguments {
   readonly definition_of_done: string
   readonly piece?: string
   readonly inputs?: readonly string[]
-  /** What the piece is called — one line. */
   readonly title: string
-  /** What was asked, as the conversation taking it on understands it. */
   readonly brief: string
 }
 
@@ -152,23 +124,8 @@ export function createWithdrawTaskTool(
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'withdraw_task',
-    // **It says what it does NOT do, because the other way out of open work destroys
-    // something** and a model that has learned `interrupt_agent` will read this as a second one
-    // unless told otherwise. HO-023 §4.3 is the sentence in product words:
-    // *"withdraw then reassign is legitimate; reassign without withdrawing is the duplicate."*
-    // **D-016 · ruling 8 — and the owner is told**, woken to hear it if nothing runs in it.
-    // **D-022 · R3 — at once or once its turn ends, and the answer says which.**
     description:
       "Withdraw an open child task when needed. Any conversation may withdraw it. Leave work the person gave to the person, or ask them before withdrawing it. A holder that received the first brief is told with its next input who withdrew the piece and why. The notice starts no turn. When the task has a conversation giver and a different conversation withdraws it, that giver is told too. This acts on the task with that label, not on its conversation, which keeps its other tasks and can take new ones. Give a reason when you end someone else's work. Structural conversation roots are unchanged.",
-    /**
-     * **Advertised against a TYPE, so *documented* and *read* cannot drift apart** (415's
-     * device, `429`'s door) — see {@link WithdrawTaskArguments}.
-     */
-    /**
-     * **486 · the rails are the whole gate** (HO-031 §2.4).
-     *
-     * **It stops nothing.** Its own description is written to say so: *nothing it is doing is stopped*.
-     */
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       piece: z
@@ -221,12 +178,8 @@ export function createWithdrawTaskTool(
           piece: outcome.piece,
           label: outcome.label,
           state: 'withdrawn',
-          // **Reported because the two arms differ in a way the caller can act on**: words
-          // that never went out are words nobody has read.
           tookBackTheMessage: outcome.tookBackTheMessage,
-          // **591 · the same rule one fact over** — see {@link TakeBackOutcome.endedQuestions}.
           endedQuestions: outcome.endedQuestions,
-          // **D-022 · R3** — see {@link TakeBackOutcome.delivery}.
           delivery: outcome.delivery,
           ...(outcome.delivery === 'not-delivered' ? { whyNotTold: outcome.whyNotTold } : {}),
           ...(outcome.askedItsTurnToStop ? { askedItsTurnToStop: true } : {}),
@@ -260,23 +213,8 @@ export function createUpdateWorkTool(
     name: 'update_work',
     // A malformed `on` reaches this tool's own refusal, which says what to send instead.
     handlerOwnsMissingInput: true,
-    /**
-     * **D-016 · name a piece, say where it stands, give it a new brief, close it, or keep files
-     * for it** (plan ruling 7; R1, R2) — the one conditional line about naming the root in the
-     * dynamic layer says the same thing (plan §3.10).
-     *
-     * **It says who is told of what**: a new brief, a close and the giver's files reach the
-     * agent holding the piece — at once or once its turn ends, and the answer says which (D-022);
-     * a title, a status line and what an owner made — its root's included (D-023) — are sent to
-     * nobody.
-     */
     description:
       "The giver normally maintains a task’s brief and done condition; the holder maintains work taken on for the person. Name a piece of work, say where it stands, give it a new brief, close it, or keep files for it. Title your own conversation’s work — its root, or a piece you took on for a person — or a piece you gave; set the current status line of a piece you hold or gave, or mark it as waiting on purpose with on, which names what will end the wait: another piece or an agent’s answer, a person’s answer or to-do, a time, or a job or background task. A question in your reply is not a request: to wait on a person, ask with ask_question first and name its id. resources keeps files for any piece you hold, your own conversation’s work included, as what you made — and for a piece you gave, as its inputs: the agent holding it is told their ids. close: true ends an open child task without a reply. Any conversation may close it. Leave work the person gave to the person, or ask them before closing it. A holder that received the first brief is told with its next input who closed the piece and why. The notice starts no turn. When the task has a conversation giver and a different conversation closes it, that giver is told too. A closed task keeps its outcome; to have more work done, give it again to the same conversation. Give a reason when you end someone else's work, so its holder knows why. Structural conversation roots are unchanged. For work a conversation gave, brief replaces its brief and is sent to the agent holding it as a message of its own, in your words — or, while the piece’s first brief is still held for that agent, goes out in its place. A service is told only if the work reached it. A new brief reaches its holder with its next input; nothing starts it just to deliver it. Files you add reach it at once when it is free or has stopped, else once its turn ends: the answer says which. If your conversation’s work has no title yet, name it after what the person asked for. Name the piece by its label (W1.2) or id — you must name it to brief or close it — or leave it out when you hold only one. The newest title, status line, brief and done condition stand; a title, a status line and what you made are kept without a notice. A close can send its reason as part of the holder notice. Only a title changes on a piece that has ended.",
-    /**
-     * **Rows in this app's own ledger, and the rails are the whole gate** (HO-031 §2.4): who
-     * may title, brief, close, keep files and say where a piece stands are the host's answers,
-     * from the piece's row. A new brief, a close or inputs can wake the holder to receive them.
-     */
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       piece: z
@@ -388,7 +326,6 @@ export function createUpdateWorkTool(
       if (piece !== undefined && (typeof piece !== 'string' || piece.length === 0)) {
         problems.push(`${UPDATE_PIECE_ARGUMENT} must be a piece's label or id, or left out`)
       }
-      // **Trimmed, and a blank one is none** — a title or line a person reads beside a label.
       const said = (value: unknown, most: number | null, argument: string): string | null => {
         if (value === undefined) return null
         const trimmed = typeof value === 'string' ? value.trim() : ''
@@ -404,8 +341,7 @@ export function createUpdateWorkTool(
       }
       const newTitle = said(title, PIECE_TITLE_CHARS, UPDATE_TITLE_ARGUMENT)
       const newStatus = said(status, close === true ? null : PREVIEW_CHARS, UPDATE_STATUS_ARGUMENT)
-      // **A new brief is kept VERBATIM**, as `give_work`'s is: it is sent as a message of its
-      // own, whole.
+      // Unlike a title, the brief is passed on untrimmed.
       if (brief !== undefined && (typeof brief !== 'string' || brief.trim() === '')) {
         problems.push(`${UPDATE_BRIEF_ARGUMENT} must say something`)
       }
@@ -491,8 +427,7 @@ export function createUpdateWorkTool(
         by,
       )
       if (!updated.ok) {
-        // **A file that could not be kept is carried whole** — `carryReplyRefusal`'s
-        // `'outcome' in refusal` arm: a `ResourceRefusal` is already `341`-shaped.
+        // A ResourceRefusal already carries outcome: 'refused', so it is returned as is.
         if ('resourceRefusal' in updated) {
           const { resourceRefusal } = updated
           return answer(
@@ -528,8 +463,7 @@ export function createUpdateWorkTool(
         }
       }
       const owner = host.whatToCallTheConversation(updated.owner)
-      // No echo of the title, status line or brief the call sent. The label is said only when
-      // the call did not spell it exactly; what reached the holder always follows.
+      // The lead names the label unless the call spelled it exactly.
       const lead =
         typeof piece === 'string' && piece === updated.label
           ? DONE
@@ -584,7 +518,6 @@ export function createUpdateWorkTool(
           label: updated.label,
           ...(updated.title === null ? {} : { title: updated.title }),
           ...(updated.status === null ? {} : { status: updated.status }),
-          // **Absent, never false** — the file's idiom for what a call did not do.
           ...(updated.rebriefed ? { rebriefed: true } : {}),
           ...(updated.kept.length === 0 ? {} : { resources: updated.kept }),
           ...(updated.closed === null
@@ -595,8 +528,6 @@ export function createUpdateWorkTool(
                 endedQuestions: updated.closed.endedQuestions,
                 ...(updated.askedItsTurnToStop ? { askedItsTurnToStop: true } : {}),
               }),
-          // **D-022 · R3** — see {@link UpdateWorkOutcome.delivery}: in the vocabulary the
-          // giver's piece verbs share.
           ...(updated.delivery === null ? {} : { delivery: AS_A_DELIVERY[updated.delivery] }),
           ...(updated.delivery === 'not-delivered' ? { whyNotTold: updated.whyNotTold } : {}),
         },
@@ -613,13 +544,8 @@ export function createTakeOnWorkTool(
   return {
     name: 'take_on_work',
     handlerOwnsMissingInput: true,
-    // It opens new personal work; an assigned piece already holds the agent's work.
     description:
       "Only for a request a person typed in your own conversation. For work an agent gave you, keep working on that piece; don't call this. Give a short brief and definition_of_done. The piece goes under your current work; name piece if that is unclear. A recorded agent giver is told. Leave work the person gave to the person, or ask them before closing or withdrawing it. Finish with reply_to_parent, then tell the person here.",
-    /**
-     * **A row in this app's own ledger, in the caller's own conversation** (HO-031 §2.4): nothing
-     * is sent and nobody is woken, so the rails are the whole gate.
-     */
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries({
@@ -649,8 +575,8 @@ export function createTakeOnWorkTool(
     ),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
-      // **Handed to the door VERBATIM**, `give_work`'s rule: its schema is `.strict()`, so a
-      // key it does not know is refused BY NAME only while this layer strips nothing.
+      // Passed through unfiltered so takeOnWorkRequestSchema, which is strict, refuses an unknown
+      // key.
       const taken = await host.takeOnWork(args, by)
       if (!taken.ok) {
         if ('resourceRefusal' in taken)
@@ -720,7 +646,6 @@ export function createSearchWorkTool(
         return answer(refused, `refused (${refused.rail}): ${refused.reason}`)
       }
       const whole = workSearchInWords(found.page)
-      // The short form only for a reply too long to go whole: a line a conversation, and how to go on.
       const matched = found.page.hits.length
       const short =
         whole.length <= SHORT_REPLY_CHARACTERS
