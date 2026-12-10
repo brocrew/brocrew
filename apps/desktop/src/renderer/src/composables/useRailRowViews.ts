@@ -1,11 +1,11 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 import type { AppInfo, Provider } from '@brobot2/shared'
-import {
-  CONVERSATION_IDENTITY_BATCH_SIZE,
-  type ConversationIdentity,
-  type ConversationIdentityBatchInput,
+import type {
+  ConversationIdentity,
+  ConversationIdentityBatchInput,
 } from '../../../shared/conversation-title'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
+import { useConversationIdentities } from './useConversationIdentities'
 import { agoWords } from '../lib/clock'
 import {
   conversationTitle,
@@ -46,52 +46,11 @@ export function useRailRowViews(
       ? previous
       : ids
   })
-  const identities = ref(new Map<string, ConversationIdentity | null>())
-  let acceptedIdentityRevision: number | undefined
-  watch(
-    [identityIds, () => props.workspaceFolder?.path, () => props.identityRevision],
-    async ([ids, workspace, revision], [, previousWorkspace], invalidate) => {
-      if (workspace !== previousWorkspace) identities.value = new Map()
-      const read = props.readIdentities
-      if (!read) return
-      let current = true
-      invalidate(() => (current = false))
-      const before = identities.value
-      const unread =
-        revision !== acceptedIdentityRevision ? ids : ids.filter((id) => !before.has(id))
-      const batches: ConversationIdentityBatchInput[] = []
-      for (let i = 0; i < unread.length; i += CONVERSATION_IDENTITY_BATCH_SIZE) {
-        const sessionIds = unread.slice(i, i + CONVERSATION_IDENTITY_BATCH_SIZE)
-        batches.push({ sessionIds })
-      }
-      // Each batch applies on its own: one that fails leaves the others' titles in place.
-      const merged = new Map<string, ConversationIdentity | null>()
-      for (const id of ids) if (before.has(id)) merged.set(id, before.get(id) ?? null)
-      let applied = false
-      let failed = false
-      await Promise.all(
-        batches.map(async (batch) => {
-          let answer: Awaited<ReturnType<typeof read>>
-          try {
-            answer = await read(batch)
-          } catch {
-            // Keep the last identities for these rows when a read fails.
-            failed = true
-            return
-          }
-          if (!current) return
-          for (const id of batch.sessionIds) merged.set(id, null)
-          for (const item of answer) {
-            if (batch.sessionIds.includes(item.conversation)) merged.set(item.conversation, item)
-          }
-          applied = true
-          identities.value = new Map(merged)
-        }),
-      )
-      // A revision counts as read only when every batch answered, so a failed batch is asked again.
-      if (current && applied && !failed) acceptedIdentityRevision = revision
-    },
-    { immediate: true },
+  const identities = useConversationIdentities(
+    identityIds,
+    () => props.readIdentities,
+    () => props.identityRevision,
+    () => props.workspaceFolder?.path,
   )
 
   function identityOf(row: RailSectionRow): ConversationIdentity | null | undefined {

@@ -18,6 +18,7 @@ import { leftTheListsFromElsewhere, sayWhatBecameOfThem } from '../lib/archive-a
 import type { ResolveMessageLink } from '../lib/message-links'
 import { whenTheWorldMoves } from '../lib/the-world-moved'
 import { appClosing } from '../lib/app-closing'
+import { publishTitles } from './useConversationIdentities'
 import { readableError } from '../lib/session-record'
 import { LOOK_EVERY_MS, type PersonsQueue } from '../lib/persons-queue'
 import { pickInAConversation } from '../lib/model-lists'
@@ -687,6 +688,7 @@ export function useRuntimeScreenReadings({
   const workRevision = ref(0)
   const agentIdentityRevision = ref(0)
   const personIdentityRevision = ref(0)
+  publishTitles(castFacts, runtime, [workRevision, agentIdentityRevision, personIdentityRevision])
   const readTitleHistory: TitleHistorySource['read'] = (input) =>
     appClosing.value ? Promise.resolve(null) : runtime().readConversationTitleHistory(input)
   const readTaskPage: TaskPageSource['read'] = (input) =>

@@ -22,7 +22,17 @@ scene('subagent-long-status', async (stage) => {
     facets: facetsOfState(waiting),
     word: agentStateWords(waiting),
   })
-  screenFacts().update({ railSays: rail as never })
+  screenFacts().update({
+    railSays: rail as never,
+    // The conversation's own title, which the card draws under the agent's name.
+    readIdentities: async ({ sessionIds }) =>
+      sessionIds.map((conversation) => ({
+        conversation,
+        address: 'W2.1',
+        title: conversation === 'sess_ada' ? 'Mobile garden game' : 'Bakery website',
+        author: null,
+      })),
+  })
   const m = stage.mount(panel, {})
   await settle()
   // The sub agents are cards far down the panel: bring them into the picture.

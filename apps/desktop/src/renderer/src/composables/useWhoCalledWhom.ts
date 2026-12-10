@@ -7,6 +7,7 @@ import type { FilesRead } from '../lib/files-kept'
 import type { CastReading } from '../lib/working-together'
 import type { ResumableSessionInfo } from '../../../shared/runtime-ipc'
 import type { ListedConversation } from '../lib/conversation-list'
+import type { ReadConversationIdentities } from './useConversationIdentities'
 
 export type RunningConversation = Readonly<
   Pick<ResumableSessionInfo, 'sessionId' | 'provider' | 'connectionId' | 'state'> &
@@ -60,6 +61,10 @@ interface CastState {
   readonly atWork: WhatIsBeingDone | null
   /** Null where no screen supplies it. */
   readonly readAtWork: (() => void) | null
+  /** Reads conversations' own titles; null where no screen supplies it. */
+  readonly readIdentities: ReadConversationIdentities | null
+  /** Moves when a title may have changed. */
+  readonly identityRevision: number
   /** Null where no screen supplies it. */
   readonly openConnections: (() => void) | null
 }
@@ -106,6 +111,8 @@ function refs(): CastRefs {
     shownConversation: ref<string | null>(null),
     atWork: shallowRef<WhatIsBeingDone | null>(null),
     readAtWork: ref<(() => void) | null>(null),
+    readIdentities: shallowRef<ReadConversationIdentities | null>(null),
+    identityRevision: ref(0),
     openConnections: ref<(() => void) | null>(null),
   }
   return shared
@@ -147,6 +154,7 @@ export function screenFacts(): ScreenFacts {
         cardFiles: null,
         shownConversation: null,
         readAtWork: null,
+        readIdentities: null,
         openConnections: null,
       }),
   }

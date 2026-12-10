@@ -13,6 +13,7 @@ import { onPurposeSaid, workerName, workerState } from '../lib/conversation-list
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useDrawnNearView } from '../composables/useDrawnNearView'
+import { useConversationIdentities } from '../composables/useConversationIdentities'
 import type { AgentPanelSubAgent } from '../lib/agent-panel'
 import { standingOf, type AgentFacets } from '../lib/agent-state'
 import {
@@ -173,6 +174,19 @@ function taskLine(
   return named ? { key: named.label, label: named.label, title: '', more: named.more ?? 0 } : null
 }
 
+/**
+ * The line under a card's name: the conversation's own title, which says which conversation this is.
+ * Without one, the work it holds. The hover says both.
+ */
+function underLine(card: CastCard): { text: string; hint: string; titled: boolean } | null {
+  const identity = ownTitles.value.get(card.conversation)
+  const own = identity && !identity.profileFallback ? identity.title.trim() : ''
+  const work = taskLine(card)?.title ?? ''
+  if (!own) return work ? { text: work, hint: work, titled: false } : null
+  const hint = work && work !== own ? `${own}\n${work}` : own
+  return { text: own, hint, titled: true }
+}
+
 /** What the host knows of a card's conversation that decides whether Compact now is offered. */
 function compactionOf(card: CastCard): CompactionFacts {
   return compactionFactsOfAListedConversation({
@@ -221,6 +235,17 @@ function openPicker(event: MouseEvent, conversation: string, at: 'model' | 'effo
   if (event.currentTarget instanceof HTMLElement)
     pickers.get(conversation)?.openedFrom(event.currentTarget, at)
 }
+
+/** The titles of the drawn cards' own conversations. */
+const ownTitles = useConversationIdentities(
+  computed(() =>
+    agents.value
+      .filter((card, index) => nearView.drawn(card.conversation, index))
+      .map((card) => card.conversation),
+  ),
+  () => cast.readIdentities.value,
+  () => cast.identityRevision.value,
+)
 
 /** The host's refusal of the last Compact now pressed on a card, by conversation. */
 const compactRefused = reactive(new Map<string, string>())
@@ -494,19 +519,24 @@ function chipWord(card: CastCard): string | undefined {
                 </ConversationRow>
               </div>
               <div
-                v-if="taskLine(card)?.title || taskLine(card)?.more"
+                v-if="underLine(card) || taskLine(card)?.more"
                 class="chip-task"
-                :title="taskLine(card)!.title"
+                :title="underLine(card)?.hint"
               >
-                <MarkdownWords
-                  v-if="taskLine(card)!.title"
+                <span
+                  v-if="underLine(card)?.titled"
+                  class="chip-task-text chip-title"
+                  :data-cy="`cast-tile-title-${card.conversation}`"
+                  >{{ underLine(card)!.text }}</span
+                ><MarkdownWords
+                  v-else-if="underLine(card)"
                   compact
                   class="chip-task-text"
-                  :text="taskLine(card)!.title"
+                  :text="underLine(card)!.text"
                   :session-id="card.conversation"
                   :data-cy="`cast-tile-piece-${card.conversation}-${taskLine(card)!.key}`"
                 /><span
-                  v-if="taskLine(card)!.more > 0"
+                  v-if="(taskLine(card)?.more ?? 0) > 0"
                   class="chip-more"
                   :title="`${taskLine(card)!.more} more open`"
                   :data-cy="`cast-tile-piece-${card.conversation}-more`"
@@ -794,6 +824,11 @@ function chipWord(card: CastCard): string | undefined {
   min-width: 0;
   flex: 1 1 auto;
   text-overflow: ellipsis;
+}
+.chip-title {
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
 }
 .team-identity :deep(.row-mark.label) {
   min-height: 0;
