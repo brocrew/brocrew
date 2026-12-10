@@ -10,8 +10,8 @@ export type FirstMessageHome =
 
 /**
  * Where a launch's unsent first message goes once the launch and its first send have settled.
- * If a conversation opened but refused the first send, the words and paths go back to that
- * conversation's composer and it stays open. Exported and pure so tests can reach it.
+ * A refused first send keeps the conversation open and the words go back into it.
+ * Exported for tests.
  */
 export function firstMessageBelongsTo(input: {
   /** The session that opened, or null for a launch that ended without one. */
@@ -24,16 +24,10 @@ export function firstMessageBelongsTo(input: {
   // Nothing opened. With a launch error, NewConversation already restores the draft
   // (shouldRestoreDraft), so restoring it here would write it twice.
   if (input.opened === null) return input.launchError === null ? 'launcher' : 'nowhere'
-  // A conversation opened: a refused first send goes back to that conversation's composer.
   return input.sendError === null ? 'nowhere' : 'conversation'
 }
 
-/**
- * Which profiles this screen asks the providers about for model lists. An ask can start a
- * provider child, so the list is deduplicated. Only profiles in `known` are asked, matching
- * the host's own no-profile refusal, since probing a profile can create its provider home.
- * Exported and pure so tests can reach it.
- */
+/** Exported for tests. */
 export function profilesToProbe(input: {
   /** Every profile that exists, or `null` while the list has not arrived. */
   known: readonly string[] | null
@@ -169,15 +163,13 @@ const client = useClientApi()
 const { refresh: refreshConversationStars } = provideConversationStars(client.sessions, () =>
   say('Could not update star.'),
 )
-/** The screen's runtime reads and intents, from the selected client. */
 const runtime = (): ClientScreenApi => client.screen
 const desktop = (): ClientDesktopApi => client.desktop
 const resolveMessageLink = createMessageLinkResolver(client.sessions)
 const store = useSessionStore()
 /**
- * The overlay layer. It sits ON TOP of whatever surface is showing rather than being another value
- * of `place` — an overlay is a question about the thing behind it, and closing it has to give that
- * thing back exactly as it was.
+ * Overlays sit on top of the current surface rather than being a `place`, so closing
+ * one leaves that surface as it was.
  */
 const overlays = useOverlays()
 const openProfile = (profileSlug: string, section: ProfileSection) =>
@@ -189,9 +181,7 @@ const openProfile = (profileSlug: string, section: ProfileSection) =>
  */
 const agentStore = useAgentStore()
 /**
- * Re-read the identities when useRuntimeScreenReadings hears an agents or conversations
- * notice from the host. Identity rows are written outside this window too (for example by
- * create_agent). Not awaited.
+ * Called on agents and conversations notices; identity rows are also written outside this window.
  */
 function refreshAgents(): void {
   void agentStore.load()
@@ -220,9 +210,8 @@ function revealLibraryEntry(entryId: string): void {
  */
 const librarySearchCaller = ref<string | null>(null)
 /**
- * The conversation pane, so a request can focus its card (and a launch its composer). A ref
- * call rather than a prop: focusing is a one-off event, and a prop set to the same card
- * twice would not fire again.
+ * A ref so a request can focus its card and a launch its composer: focusing is a one-off
+ * call, which a prop set twice would not repeat.
  */
 const pane = ref<InstanceType<typeof ConversationPane> | null>(null)
 const screen = useSurface(store)
@@ -241,10 +230,6 @@ function openSettings(tab: SettingsTab = 'providers'): void {
   settingsTab.value = tab
   place.value = 'settings'
 }
-/**
- * A person takes back the piece a service is on: the door's answer in words, or a refusal it threw
- * in the app's own sentence. The cast is read again, so the press goes once the piece has left.
- */
 async function takeBackForAPerson(piece: string): Promise<string> {
   const said = await takeBackThrough(() => runtime().takeBackWork({ piece }))
   void readTheCast()
@@ -262,33 +247,24 @@ async function readInstructionForActive(index: number): Promise<InstructionSourc
   return store.readInstructionSource(id, index)
 }
 
-/** Show one of the conversation's paths in the file manager. */
 async function revealPathForActive(target: SessionPathTarget): Promise<RevealResult> {
   const id = activeId.value
   if (!id) return { ok: false, reason: 'no-path' }
   return store.revealPath(id, target)
 }
 
-/** Read one of the conversation's config files by name. */
 async function readConfigFileForActive(name: string): Promise<ConfigFileResult> {
   const id = activeId.value
   if (!id) return { ok: false, reason: 'no-path' }
   return store.readConfigFile(id, name)
 }
 
-/** The layer every open popup is drawn into, at the end of this screen's root. */
 const overlayLayer = ref<HTMLElement | null>(null)
 provideOverlayLayer(overlayLayer)
 const sheetsOpen = useModalDepth()
 
-/** The document overlay a to-do's files open in. */
 const todoDocument = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
 
-/**
- * A person answers a to-do through the store. Returns null when the answer was taken with
- * nothing to say, { kept } with the host's sentence when taken with one, otherwise the
- * refusal (or thrown error) as a sentence. Once the store answers, the queue is looked at again.
- */
 async function answerATodo(
   sessionId: string,
   request: string,
@@ -315,7 +291,6 @@ async function readWorkflowOutputForActive(taskId: string): Promise<WorkflowOutp
   return store.readWorkflowOutput(id, taskId)
 }
 
-/** Read what one sub-agent did, for the conversation on screen. */
 async function readChildWorkForActive(what: ChildWorkInput): Promise<ChildWorkResult> {
   const id = activeId.value
   if (!id) return { ok: false, reason: 'unknown-agent' }
@@ -364,7 +339,6 @@ async function readToolAnswer(toolCallId: string): Promise<ToolAnswer | null> {
   return store.readToolAnswer(sessionId, toolCallId)
 }
 
-/** Put the conversation on screen back on the newest page of its ledger. */
 async function jumpToLatestForActive(): Promise<void> {
   const id = activeId.value
   if (id) await store.jumpToLatest(id)
@@ -429,12 +403,10 @@ const frontDoorProvider = ref<Provider | null>(null)
 const frontDoorResolving = ref(true)
 const frontDoorChoiceError = ref<string | null>(null)
 
-/** Live roster names for the screen's attention and queue readers. */
 function agentHeadingFor(profileSlug: string): string {
   return agentName(profileSlug, agentStore.identities.value?.identities ?? null)
 }
 
-/** The sheet owns its presentation; both launch doors still use the same start operation. */
 const startFromSheet: SheetStart = async (input, firstMessage, attachments, told) => {
   await drafts.send(newAgentDraftSlot(input.profileId), () =>
     start(input, firstMessage, attachments, 'sheet', told),
@@ -465,11 +437,8 @@ provideTeamProfileGraph(teamProfileGraph)
 const capabilities = ref<ProviderCapabilityMap | null>(null)
 
 /**
- * The program each provider runs on this computer — one a person installed, or the copy BroBot
- * carries. Read at mount and
- * whenever the person moves between places, so a program installed or updated from the form's link
- * shows on coming back. Silent when the read fails: the Providers screen reads the same answer and
- * says why.
+ * Re-read on each move between places, so a program installed from the form's link shows
+ * on coming back. A failed read stays silent here; the Providers screen reports it.
  */
 const programs = ref<Partial<Record<Provider, ProviderProgram>> | null>(null)
 let programsRead = 0
@@ -489,10 +458,7 @@ async function readProgramsOnce(): Promise<void> {
 const readPrograms = oneReadAtATime(readProgramsOnce)
 watch(place, () => void readPrograms())
 
-/**
- * Model lists per provider and profile (lib/model-lists.ts), which every model picker reads.
- * Kept apart from capabilities because reading a list can start a provider probe.
- */
+/** Kept apart from capabilities because reading a model list can start a provider probe. */
 const providerClient = useClientProviders()
 const modelLists = useModelLists(providerClient)
 
@@ -545,8 +511,8 @@ function authChangedFor(profileId: string, changedProvider?: Provider): void {
 }
 
 /**
- * Which profiles exist (provider-home folders); null until read. Re-read after a launch,
- * since a launch can create one. Limits which profiles get a model-list probe.
+ * Profile ids with a provider home, plus the default; null until read.
+ * Limits which profiles get a model-list probe.
  */
 const profiles = ref<string[] | null>(null)
 
@@ -554,24 +520,18 @@ async function refreshProfiles(): Promise<void> {
   try {
     profiles.value = await runtime().profiles()
   } catch {
-    // Left as it was: a failed re-read keeps the last list. The startup read below is the one
-    // whose failure is reported.
+    // A failed re-read keeps the last list; the startup read reports failures.
   }
 }
 
 /** Remove the retired reading-theme preference key, which nothing reads any more. */
 forgetPersistentPreference('brobot2.chatLightTheme')
-/**
- * The drawer starts open on a fresh profile; a stored choice, open or shut, wins because
- * usePersistentToggle reads storage first.
- */
 const drawerOpen = usePersistentToggle('brobot2.drawerOpen', true)
 const drawerTab = usePersistentChoice<DrawerTab>('brobot2.drawerTab', DEFAULT_TAB, isDrawerTab)
 
 /**
- * Unsent words and attached paths, one slot per conversation. Kept here because the composer
- * is handed a different conversation rather than rebuilt; keepOnly prunes words and paths
- * together, and kept-drafts.ts saves the book to disk.
+ * Unsent words and attached paths, one slot per conversation. Held here because the
+ * composer is handed a different conversation rather than rebuilt.
  */
 const drafts = createDraftBook()
 /**
@@ -597,10 +557,6 @@ const resolveFrontDoor = useFrontDoorResolve({
   frontDoorChoiceError,
 })
 
-/**
- * Prunes draft slots, words and attached paths together. Which slots stay is sweepDrafts'
- * rule, kept there so tests can run it.
- */
 const draftSweep = sweepDrafts(
   drafts,
   () => store.live.value,
@@ -614,9 +570,8 @@ const draftSweep = sweepDrafts(
 )
 
 /**
- * Restore the last run's drafts into their slots and save the book to disk from then on
- * (keepTheDraftBook). Stopped before unmount, not after: on a hot reload the next screen
- * sets up before onUnmounted runs, and stop hands this book over first.
+ * Stopped before unmount: stop saves this book, so a screen set up after this one reads
+ * the latest drafts.
  */
 const draftKeeping = keepTheDraftBook({
   book: withCardDrafts(drafts, persons),
@@ -627,14 +582,9 @@ const draftKeeping = keepTheDraftBook({
 })
 onBeforeUnmount(draftKeeping.stop)
 
-/**
- * The profiles to probe for model lists: the front door's and the open conversation's (the
- * rule is profilesToProbe).
- */
 const shownProfiles = computed<string[]>(() =>
   profilesToProbe({
     known: profiles.value,
-    // The front door always runs as the default profile.
     launchChoice: DEFAULT_PROFILE_ID,
     // A conversation that ran as nobody has no profile to probe.
     openProfile: profileItRunsAs(active.value?.meta ?? null),
@@ -671,16 +621,11 @@ function say(message: string): void {
   window.setTimeout(() => (notice.value = null), 2600)
 }
 
-/** Put a refused message back in its slot, and say so when some attachments did not fit. */
 function restoreRefused(slot: string, text: string, attachments: HandedPath[]): void {
   const refused = handRefusedBack(drafts, slot, text, attachments)
   if (refused > 0) say(attachmentsNotRestored(refused))
 }
 
-/**
- * What start tells the surface that launched: navigated, opened, or refused with the host's
- * words.
- */
 interface LaunchTold {
   navigated?(): void
   opened?(): void
@@ -744,18 +689,14 @@ async function start(
   showConversation(sessionId, from)
   told.navigated?.()
   if (door === 'front-door') void nextTick(() => caretOnInto(sessionId))
-  // After a front-door launch, clear the form's model and effort: the host has recorded them
-  // as the last pick, and one still held here would override later picks. The provider choice
-  // stays.
+  // Clear the form's model and effort: the host recorded them as the last pick, and a
+  // held one would override later picks.
   if (door === 'front-door') {
     launchChoices.value = { ...launchChoices.value, model: '', reasoningEffort: '' }
   }
-  // A launch can create a profile, so re-read the list. Not awaited, so the first message is
-  // not delayed.
+  // A launch can create a profile.
   void refreshProfiles()
   const accepted = await store.send(sessionId, firstMessage, 'now', attachments)
-  // If the first send was refused, its words go back to the new conversation's composer; the
-  // conversation stays open.
   const home = firstMessageBelongsTo({
     opened: sessionId,
     launchError: null,
@@ -783,17 +724,12 @@ async function handBack(sessionId: string): Promise<void> {
     // The message comes from the host's answer, so a release that did not take says so.
     say(handedBackSays(await store.release(sessionId)))
   } catch (cause: unknown) {
-    // A refusal is shown in the host's words.
     say(readableError(cause))
     return
   }
 }
 
-/**
- * Conversations left this window's lists: archived, or their records deleted. A view of one of
- * them closes as a view closes when its conversation stops existing, and the store lets each go.
- * The rule is `lookingAfterTheyLeft`'s.
- */
+/** Conversations left this window's lists, archived or deleted. */
 function theyLeft(conversations: readonly string[]): void {
   const next = lookingAfterTheyLeft(
     view(),
@@ -835,10 +771,6 @@ function archivedFromTheSheet(conversations: readonly string[]): void {
   library.value?.reread()
 }
 
-/**
- * These conversations' records were deleted: their views close, and their drafts and
- * attached paths are dropped.
- */
 function deletedHere(conversations: readonly string[]): void {
   places.markGone(conversations)
   historyMoved.value += 1
@@ -851,17 +783,13 @@ function deletedFromTheSheet(conversations: readonly string[]): void {
   library.value?.reread()
 }
 
-/**
- * Move this conversation onto the machine's current Claude sign-in by closing and reopening
- * it; a refused reopen reports through store.resumeError.
- */
+/** Closing and reopening moves the conversation onto the machine's current sign-in. */
 async function reopenSignIn(sessionId: string): Promise<void> {
   await closeAndReopen(sessionId)
 }
 
 /**
- * Close one conversation and open it again. Close first: resuming a live session returns the
- * running one instead of starting a new child. Returns whether it is open again.
+ * Close first: resuming a live session returns the running one rather than starting a new child.
  */
 async function closeAndReopen(sessionId: string): Promise<boolean> {
   // Read before the awaits, so a person who navigated meanwhile is not moved back.
@@ -891,7 +819,6 @@ async function send(
   const submit = async (): Promise<boolean> => {
     const starting = store.isLaunching(sessionId)
     const record = store.get(sessionId)
-    // No record: the person left it before its send, and it's continued like any recorded one.
     if ((record === null || record.phase === 'recorded') && !starting) {
       return continueIt(sessionId, text, attachments, true, true)
     }
@@ -907,10 +834,6 @@ function sendAfterAttaching(sessionId: string, intent: SendIntent): void {
   )
 }
 
-/**
- * Continue a recorded conversation: store.startAndSend starts it and sends the words, with
- * its draft slot held through the start.
- */
 async function continueIt(
   sessionId: string,
   text: string,
@@ -939,19 +862,11 @@ async function continueIt(
   return came?.sent ?? false
 }
 
-/**
- * The drawer's confirmed Compact now: compacts the conversation on screen through
- * store.compact and leaves the composer's draft alone.
- */
 function compactNow(): void {
   const sessionId = activeId.value
   if (sessionId) void store.compact(sessionId)
 }
 
-/**
- * If this conversation has a start or reopen in flight, Stop cancels it; otherwise it
- * interrupts the turn.
- */
 function stopIt(): void {
   const sessionId = activeId.value
   if (!sessionId) return
@@ -959,7 +874,6 @@ function stopIt(): void {
   else void store.interrupt(sessionId)
 }
 
-/** Take back the queued message whose row was pressed, by its message id. */
 function cancelQueued(messageId: string): void {
   const id = activeId.value
   if (id) void store.cancelQueuedMessage(id, messageId)
@@ -1110,7 +1024,6 @@ provide(WAITING_CORNER, {
   openAgent: (slug) => openProfile(slug, 'settings'),
 })
 
-/** Handle the new-conversation and history shortcuts. */
 function onKey(event: KeyboardEvent): void {
   // Back and Forward: ⌘[ and ⌘] on a Mac, Alt+← and Alt+→ elsewhere.
   const step = historyKey(event)
