@@ -153,6 +153,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
         providerVersions: async () => ({
           claude: { version: 'fictional', program: program.value },
           codex: { version: null, reason: 'No fictional Codex version observation.' },
+          opencode: { version: null, reason: 'No fictional OpenCode version observation.' },
         }),
       },
     }
@@ -425,7 +426,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       runtime: { ...providerRuntime, ...original.runtime },
     }
     let identity: 'claude' | 'codex' = 'claude'
-    const ready = { claude: true, codex: true }
+    const ready = { claude: true, codex: true, opencode: true }
     const resolve = vi.fn<ClientProviderApi['resolveProviderLaunch']>(async (input) =>
       resolveProviderLaunch(input, identity),
     )

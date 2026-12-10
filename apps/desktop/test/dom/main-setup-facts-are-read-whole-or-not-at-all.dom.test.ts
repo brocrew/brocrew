@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe('§2 · readProviderSetup is main’s answer or null, never a throw', () => {
   it('⛔ no bridge method → null; ⛔ a read that rejects → null; ⚑ a read that answers → its answer', async () => {
-    const answer = { claude: WITH_INSTALL, codex: null }
+    const answer = { claude: WITH_INSTALL, codex: null, opencode: null }
     const client = { providerSetup: () => Promise.resolve(answer) }
     Reflect.deleteProperty(client, 'providerSetup')
     await expect(readProviderSetup(client)).resolves.toBeNull()

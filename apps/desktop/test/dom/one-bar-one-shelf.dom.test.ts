@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
@@ -60,7 +61,7 @@ describe('the native title bar', () => {
 
 /* ---------------------------------------------------------------------------- §2 · the shared shelf */
 
-type Usage = Record<'claude' | 'codex', ProviderUsageReading[]>
+type Usage = Record<Provider, ProviderUsageReading[]>
 
 /** A conversation at the shell's own size, with the shelf in it, reading these usage readings. */
 function pane(over: Record<string, unknown> = {}, usage: Usage = NO_USAGE): Mounted {
@@ -76,7 +77,7 @@ function pane(over: Record<string, unknown> = {}, usage: Usage = NO_USAGE): Moun
   return mount(ConversationPane, paneProps(over), { width: 1200, height: 808 })
 }
 
-const NO_USAGE: Usage = { claude: [], codex: [] }
+const NO_USAGE: Usage = { claude: [], codex: [], opencode: [] }
 const HOUR = 3_600_000
 
 /** The title bar's usage cards, opened, reading these usage readings. */
@@ -115,7 +116,7 @@ async function cardsWithUnreadWeeks() {
         at: now - 60_000,
       },
     ],
-    codex: [],
+    codex: [], opencode: [],
   })
 }
 

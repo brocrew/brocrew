@@ -43,7 +43,7 @@ async function show(
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
       providerConnections: async () => providerConnectionFixtures(),
       providerUsage: async () =>
-        attributedUsageFixtures({ claude: [], codex: [], [provider]: [row] }),
+        attributedUsageFixtures({ claude: [], codex: [], opencode: [], [provider]: [row] }),
       onProvidersChanged: () => () => {},
     },
   }

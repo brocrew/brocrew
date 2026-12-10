@@ -170,7 +170,7 @@ function fixture(
             },
           ]
         : [],
-      codex: [],
+      codex: [], opencode: [],
     }
   })
   const running: ResumableSessionInfo[] = withRunningConnection

@@ -95,6 +95,7 @@ type Resources = Readonly<Record<Provider, ProviderResources>>
 const RESOURCES: Resources = {
   claude: { running: 2, at: NOW, rssBytes: 1.3 * 1024 ** 3, cpuPercent: 34.4 },
   codex: { running: 0, at: NOW, rssBytes: 0, cpuPercent: 0 },
+  opencode: { running: 0, at: NOW, rssBytes: 0, cpuPercent: 0 },
 }
 const VERSIONS: Readonly<Record<Provider, ProviderVersion>> = {
   claude: {
@@ -113,6 +114,7 @@ const VERSIONS: Readonly<Record<Provider, ProviderVersion>> = {
     },
   },
   codex: { version: null, reason: 'Codex could not be asked for its version just now.' },
+  opencode: { version: null, reason: 'OpenCode was not asked.' },
 }
 const FIVE_HOURS: ProviderUsageReading = {
   window: 'five_hour',
@@ -123,7 +125,7 @@ const FIVE_HOURS: ProviderUsageReading = {
 }
 const USAGE: Readonly<Record<Provider, readonly ProviderUsageReading[]>> = {
   claude: [FIVE_HOURS],
-  codex: [],
+  codex: [], opencode: [],
 }
 
 const LIST = (provider: Provider): ModelList => ({
