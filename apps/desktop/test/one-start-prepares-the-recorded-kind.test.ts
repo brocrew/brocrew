@@ -35,21 +35,21 @@ function fixture() {
   return { launch, folder, secret, runtimeFor }
 }
 
-it('prepares only the recorded endpoint and its key, passing the connection revision to the runtime', async () => {
+it('prepares only the recorded endpoint and its key', async () => {
   const f = fixture()
-  await f.launch('willow', record('fern'), 7)
-  await f.launch('willow', record('moss'), 11)
+  await f.launch('willow', record('fern'))
+  await f.launch('willow', record('moss'))
   expect(f.secret.mock.calls).toEqual([['fern'], ['moss']])
   expect(f.runtimeFor.mock.calls.map(([prepared]) => prepared)).toEqual([
     {
       connectionId: 'fern',
-      revision: 7,
+      revision: 0,
       folder: '/fictional/willow/opencode',
       start: { baseUrl: 'http://fern.example/v1', apiKey: 'fictional-fern' },
     },
     {
       connectionId: 'moss',
-      revision: 11,
+      revision: 0,
       folder: '/fictional/willow/opencode',
       start: { baseUrl: 'http://moss.example/v1', apiKey: 'fictional-moss' },
     },

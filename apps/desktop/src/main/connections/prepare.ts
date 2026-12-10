@@ -20,7 +20,7 @@ export function connectionLaunch<Start>({
   readonly afterPrepare?: (start: Start) => Promise<Start>
   readonly runtimeFor: (prepared: PreparedConnection<Start>) => AgentRuntime
 }) {
-  return async (profileId: string, connection: ProviderConnection, revision = 0) => {
+  return async (profileId: string, connection: ProviderConnection) => {
     const kind = kinds.find((one) => one.id === kindIdOf(connection))!
     let preparing: Promise<string> | undefined
     const prepareFolder = () => (preparing ??= folder(profileId))
@@ -36,7 +36,7 @@ export function connectionLaunch<Start>({
     if (afterPrepare) start = await afterPrepare(start)
     return {
       home,
-      runtime: runtimeFor({ connectionId: connection.id, revision, folder: home, start }),
+      runtime: runtimeFor({ connectionId: connection.id, revision: 0, folder: home, start }),
     }
   }
 }

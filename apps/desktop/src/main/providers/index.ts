@@ -265,7 +265,7 @@ export function doorOverModules(
       const { home, loginRenewed } = await preparedOnARenewedLogin(
         renewal,
         async () => {
-          const prepared = await one.prepareLaunch(profileId, connection, at)
+          const prepared = await one.prepareLaunch(profileId, connection)
           runtime = prepared.runtime
           return prepared.home
         },
