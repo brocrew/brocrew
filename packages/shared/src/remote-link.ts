@@ -59,6 +59,11 @@ export class RemoteLink {
     }
   }
 
+  /** Whether a call failed because this link was lost, not because the other end refused it. */
+  lost(error: unknown): boolean {
+    return this.failure !== undefined && error === this.failure
+  }
+
   ask<T = unknown>(op: string, args?: unknown, signal?: AbortSignal): Promise<T> {
     if (signal?.aborted) return Promise.reject(signal.reason)
     if (this.failure) return Promise.reject(this.failure)

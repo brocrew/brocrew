@@ -51,7 +51,11 @@ const props = defineProps<{
   installName?: string
 }>()
 /** A person chose to add the subscription; a key is added here. */
-const emit = defineEmits<{ signIn: []; listed: [count: number | null] }>()
+const emit = defineEmits<{
+  signIn: []
+  listed: [count: number | null]
+  serverReadiness: []
+}>()
 const client = useClientProviders()
 const connectionKinds = useConnectionKinds(client)
 const heading = useId()
@@ -148,7 +152,11 @@ const keys = useKeyConnections(client, {
   builtInKey: () => props.apiKey,
   loginMoved: () => props.loginMoved,
 })
-const servers = useServerConnections(client, () => props.provider)
+const servers = useServerConnections(
+  client,
+  () => props.provider,
+  () => emit('serverReadiness'),
+)
 /** A drawer of one of the rows is open. */
 const drawerOpen = ref(false)
 /** Whether the list stays as it is: the card asks, or a person is using one of its rows. */

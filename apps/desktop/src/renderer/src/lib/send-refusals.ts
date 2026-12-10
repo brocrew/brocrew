@@ -4,6 +4,7 @@
  * The host stays the authority on every send: a refusal this window did not predict reaches the
  * person in words, with the message handed back.
  */
+import { DISCONNECTED_BLOCK } from '../../../shared/runtime-ipc-parts/session-state'
 
 /**
  * ⛔ **What the composer says when the machine sign-in has moved on.**
@@ -26,8 +27,7 @@
  */
 export const SIGN_IN_SUPERSEDED_BLOCK = 'Sign-in changed. Reopen above.'
 
-/** What the composer says while a server conversation's link is down. */
-export const DISCONNECTED_BLOCK = 'Check again before sending.'
+export { DISCONNECTED_BLOCK }
 
 /**
  * ⛔ **What the composer says while this conversation is being closed.**
