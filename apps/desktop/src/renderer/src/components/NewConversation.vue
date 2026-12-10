@@ -2,10 +2,7 @@
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import type { LaunchRefusal } from '../../../shared/runtime-ipc'
 
-/**
- * Whether the automatic sign-in check can add anything to the refusal: true for a
- * 'sign-in' refusal or a failure with no refusal word. Exported so node tests can call it.
- */
+/** Whether the automatic sign-in check can add anything to the launch refusal. */
 export function theCheckCanSayMore(refusedAs: LaunchRefusal | null | undefined): boolean {
   return refusedAs == null || refusedAs === 'sign-in'
 }
@@ -16,7 +13,6 @@ export function theCheckCanSayMore(refusedAs: LaunchRefusal | null | undefined):
  */
 export function blockingGroupShows(input: {
   error: string | null
-  /** `null` when there is no answer to draw; `usable` when the answer was "you are fine". */
   authState: { state: string } | null
 }): boolean {
   return input.error !== null || (input.authState !== null && input.authState.state !== 'usable')
@@ -138,12 +134,7 @@ const stillAsking = (asked: { readonly provider: Provider; readonly profileId: s
   asked.profileId === profileId.value &&
   !onAServer.value
 
-/**
- * This surface's own sign-in gestures: the busy phase and notice belong to the launcher,
- * while what they learn also goes into the profile's shared sign-in fact. Answers are drawn
- * only while stillAsking, because the provider or profile can change while a gesture runs
- * (NewAgent is an overlay, so this stays mounted).
- */
+/** Answers check stillAsking: under the NewAgent overlay the pair can change mid-gesture. */
 const signInClient = useClientProviders()
 const providerName = useProviderNames(signInClient)
 const signInHere = createSignInGesture({
@@ -163,10 +154,7 @@ const signInHere = createSignInGesture({
   },
 })
 
-/**
- * A settled answer is about the old provider and profile, so clear it when they change.
- * stillAsking only stops late answers from landing.
- */
+/** A drawn answer is about the old pair, so it is cleared when the pair changes. */
 function forgetAnswer(): void {
   // Not while a gesture runs: the Cancel for a pending sign-in is inside SignInPanel, which
   // renders only while there is an answer. A gesture that ends on another pair clears itself.
@@ -177,7 +165,6 @@ function forgetAnswer(): void {
 }
 watch([() => props.defaultProvider, profileId], forgetAnswer)
 
-/** The short problem and next step for the last failed start, where its reason establishes them. */
 const launchSummary = computed(() => launchFailureWords(props.refusedAs) ?? undefined)
 
 const blockingShowing = computed(() =>
@@ -206,11 +193,7 @@ const reprovisionCapability = computed<CapabilityStatus>(
   () => props.capabilities?.[props.defaultProvider]?.reprovisionAuth ?? pendingCapability,
 )
 
-/**
- * After a start sent from here fails, ask the provider about the sign-in. Key off the refusal
- * word, never the error text. Where the refusal already explained the failure, only deal with
- * an earlier answer (below).
- */
+/** Judged by the refusal word, not the error text. */
 watch(
   () => [props.busy, props.error] as const,
   ([busy, error], previous) => {
@@ -223,9 +206,8 @@ watch(
       void checkAuth(true)
       return
     }
-    // The refusal already said why: clear an earlier 'could not check' answer, which would be a
-    // second box, and re-ask an earlier expired or not-signed-in answer so the provider keeps
-    // or clears it. Skipped while a gesture runs.
+    // The refusal said why: clear an earlier 'could not check' answer (a second box) and
+    // re-ask an earlier expired or signed-out answer.
     if (signInHere.busy !== 'idle') return
     if (signInHere.auth?.state === 'unknown') {
       signInHere.auth = null
@@ -236,9 +218,8 @@ watch(
 )
 
 /**
- * Whether the settling launch was started by this surface. The busy prop also rises for
- * things this surface did not start (resolving the door, other launches), so the sign-in
- * check runs only after a send from here. Cleared when busy falls.
+ * busy also rises for things this surface did not start, so the sign-in check runs only
+ * after a send from here.
  */
 const launchedFromHere = ref(false)
 watch(
@@ -248,11 +229,7 @@ watch(
   },
 )
 
-/**
- * Whether the latest failed start from here was refused with a word that already explains
- * it. While true, an automatic check answering 'unknown' clears the panel instead of
- * drawing it. A person's Check again (checkAuth() with no argument) is drawn whatever it answers.
- */
+/** While true, an automatic check answering 'unknown' clears the panel instead of drawing it. */
 let lastSaidWhy = false
 
 async function checkAuth(automatic = false): Promise<void> {
@@ -267,25 +244,17 @@ async function reprovisionAuth(): Promise<void> {
   await checkAuth()
 }
 
-/**
- * Sign this profile in. The promise stays pending for as long as the browser flow takes, which is
- * why the busy phase drives a Cancel button beside it rather than a spinner alone.
- */
 async function signIn(): Promise<void> {
   await signInHere.signIn()
 }
 
-/** A cancel that could not be delivered says so, or the sign-in it did not stop looks cancelled. */
 async function cancelSignIn(): Promise<void> {
   await signInHere.cancel()
 }
 
 const providers = computed<Provider[]>(() => [...SUPPORTED_PROVIDERS])
 
-/**
- * Merges the patch onto the current choices prop, so the parent holds the only copy of the
- * choices (see LaunchChoices for why it lives there).
- */
+/** The parent holds the only copy of the choices. */
 function choose(patch: Partial<LaunchChoices>): void {
   emit('update:choices', { ...props.choices, ...patch })
 }
@@ -345,20 +314,12 @@ function startOn(pick: PickedModel): Promise<string | null> {
 
 const startsOnSays = `Change it later in ${CHANGEABLE_LIVE_IN}.`
 
-/**
- * The front door opens with the caret in the composer, through PromptComposer's exposed
- * focus(). Not on an agent's sheet.
- */
+/** The front door opens with the caret in the composer. */
 const composer = ref<{ focus(): void } | null>(null)
 onMounted(() => {
   if (!props.team) void nextTick(() => composer.value?.focus())
 })
 
-/**
- * The model and effort to send: a person's pick on the provider shown, else the last pick where
- * the host would not start on it anyway (defaultModelToSend), else null so the host resolves the
- * default. An agent's sheet gets no supplied last pick.
- */
 const sends = computed(() => {
   const supplied = props.team ? null : launchChoices.value
   return modelMatchesProvider.value
@@ -374,10 +335,7 @@ const needsApproval = computed(
 const launchMode = computed(
   () => firstApproval.value ?? (needsApproval.value ? null : (props.defaultApprovalMode ?? 'ask')),
 )
-/**
- * Exposed to useFrontDoorResolve: while a sign-in is shown or running, a readiness answer
- * does not move the door off the provider on screen, and the door re-resolves when it closes.
- */
+/** Read by useFrontDoorResolve through the frontDoor template ref. */
 const signInUp = computed(
   () =>
     signInHere.busy !== 'idle' || blockingGroupShows({ error: null, authState: signInHere.auth }),
@@ -482,7 +440,6 @@ const settings = computed<CreateSessionInput & { profileId: string }>(() => ({
   ...(sends.value?.effort == null ? {} : { reasoningEffort: sends.value.effort }),
 }))
 
-// The sign-in answer is about this Mac, so it is not shown for a server connection.
 watch(onAServer, forgetAnswer)
 
 /**
