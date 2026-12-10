@@ -56,15 +56,9 @@ function markFields(
   }
 }
 
-/**
- * Declared in `user-input-offer.ts` with `userInputOffer`; re-exported for this file's importers.
- */
 export type { AttentionDecision, AttentionLimit }
 
-/**
- * Said when Open cannot reach the card, e.g. one older than the history page the conversation
- * shows.
- */
+/** Said when Open cannot focus the card in the conversation. */
 export const OPEN_REQUEST_MISSED = 'Further back. Load more to see it.'
 
 export interface AttentionRequest {
@@ -80,8 +74,8 @@ export interface AttentionRequest {
   /** The conversation's folder name, or its id when it has no folder. */
   where: string
   /**
-   * Whether a caller other than this window can drive the conversation. On the row because a person
-   * can answer from Waiting on you without opening it, where Info shows this. A boolean, not an id.
+   * Whether a caller other than this window can drive the conversation; shown on
+   * the row so Waiting on you has it without opening the conversation.
    */
   hasACommander: boolean
   /**
@@ -100,7 +94,6 @@ export interface AttentionRequest {
   standing: string
   /** The heading: a permission's summary, else its action; a question's prompt. */
   asked: string
-  /** What the card discloses, as lines rather than a paragraph. */
   scope: string[]
   /**
    * How many of the first scope lines are about this one action (actionScopeLines). Absent on a
@@ -108,8 +101,8 @@ export interface AttentionRequest {
    */
   actionLines?: number
   /**
-   * Two shortfalls: underDisclosed, the adapter could not represent the full scope; detailOmitted,
-   * characters MAX_PERMISSION_DETAIL_CHARS cut from the detail.
+   * underDisclosed: the adapter could not represent the full scope.
+   * detailOmitted: how many characters were cut from the detail.
    */
   underDisclosed: boolean
   detailOmitted: number | null
@@ -133,7 +126,7 @@ export interface AttentionRequest {
   decisions: AttentionDecision[]
   /** Why there is no one-click answer here, or null when there is one. */
   limit: AttentionLimit | null
-  /** An answer from this window is on its way (the draft's sent, set before the first await). */
+  /** An answer from this window is in flight (the draft's sent). */
   sent: boolean
   /**
    * The host's words for why the last answer from here was refused, on a card still waiting.
@@ -261,8 +254,7 @@ export function attentionQueue<Conversation extends ConversationWithCards>(
         // The same call PermissionCard makes, so the row offers what the card offers.
         const offer = permissionOffer(scope.availableDecisions, item.request.action, item.request)
         const server = serversAskOf(item.request)
-        // What the two standing grants install, carried on the decision for display; answerFor does
-        // not send it.
+        // Carried on the decision for display; answerFor sends only the outcome.
         const covers = conversationGrantCovers(scope)
         const keeps = keptGrantOf(scope)
         // The wide grant is offered here too, after the row, under the card's warning.

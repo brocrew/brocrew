@@ -27,10 +27,8 @@ type FirstClassMethod =
   | 'thread/closed'
 
 /**
- * Generated methods that report a problem rather than progress. They surface as non-fatal `error`
- * events (a `guardianWarning` may be security-relevant) and never end the session or turn.
- * {@link isWarningMethod} dispatches from this array and {@link ChatterMethod} excludes it, so a
- * method cannot be both a warning and chatter.
+ * Generated methods shown as non-fatal `error` events. {@link ChatterMethod} excludes them,
+ * so a method cannot be both a warning and chatter.
  */
 const WARNING_METHODS = [
   'warning',
@@ -56,10 +54,6 @@ export function isWarningMethod(method: string): method is WarningMethod {
   return (WARNING_METHODS as readonly string[]).includes(method)
 }
 
-/**
- * A readable line for a warning: the method plus the payload's `message`, or `summary` (+ `details`).
- * A payload with no text degrades to the method name alone.
- */
 export function warningMessage(method: string, params: unknown): string {
   const summary = readString(params, 'summary')
   const details = readString(params, 'details')
@@ -68,10 +62,6 @@ export function warningMessage(method: string, params: unknown): string {
   return text ? `${method}: ${text}` : method
 }
 
-/**
- * The line for a model the provider swapped mid-request. The reason is quoted verbatim rather than
- * paraphrased; a payload missing a name says only what it has.
- */
 export function rerouteMessage(params: unknown): string {
   const from = readString(params, 'fromModel')
   const to = readString(params, 'toModel')
@@ -82,10 +72,7 @@ export function rerouteMessage(params: unknown): string {
   return `codex moved this turn to another model${why}`
 }
 
-/**
- * What a safety-buffering pause says: the provider's own `reasons` strings, quoted, at most three
- * because the array is unbounded, plus `fasterModel` when offered. Nothing here selects that model.
- */
+/** At most three `reasons` are shown because the array is unbounded. */
 export function safetyBufferingMessage(params: unknown): string {
   const reasons = readField(params, 'reasons')
   const listed = Array.isArray(reasons)
@@ -108,20 +95,15 @@ const LEGACY_METHOD_CATEGORIES = new Map<string, UnknownCategory>([
   ['contextCompacted', 'lifecycle'], // superseded by the generated `thread/compacted`
 ])
 
-/**
- * Compile-time exhaustiveness over the generated notification methods, mirroring
- * {@link assertItemExhaustive}: a new protocol method fails the build until classified. At runtime it
- * is reached only by a method outside the generated union, which stays loud.
- */
+/** A new generated method fails the build here until it is classified. */
 function assertNotificationExhaustive(method: never): UnknownCategory {
   void method
   return 'unrecognized'
 }
 
 /**
- * Category for a notification recognized by name but not mapped to a content event (high-volume
- * streams such as reasoning and plan deltas). The payload is kept; anything outside the generated
- * union is `unrecognized` and stays loud.
+ * Category for a notification that maps to no content event. A method outside the generated
+ * union and the legacy list is `unrecognized`.
  */
 export function notificationCategory(method: string): UnknownCategory {
   // A `Map`, not a record: an object lookup would return inherited members for names like
@@ -135,15 +117,11 @@ export function notificationCategory(method: string): UnknownCategory {
 
 function generatedNotificationCategory(method: ChatterMethod): UnknownCategory {
   switch (method) {
-    // Reasoning. The summary streams are first-class and must stay out of this switch: removing one
-    // from `FirstClassMethod` makes the switch fail `assertNotificationExhaustive`.
     case 'item/reasoning/textDelta':
       return 'reasoning'
-    // Plan text as it is written. `turn/plan/updated` is first-class and stays out of this switch;
     // `item/plan/delta` is experimental and may not match the finished plan.
     case 'item/plan/delta':
       return 'plan'
-    // Work in progress: output streams, tool/hook/search/realtime progress.
     case 'hook/started':
     case 'hook/completed':
     case 'item/autoApprovalReview/started':
@@ -175,10 +153,7 @@ function generatedNotificationCategory(method: ChatterMethod): UnknownCategory {
     case 'rawResponseItem/completed':
     case 'rawResponse/completed':
       return 'echo'
-    // Session, thread, account and model housekeeping. `thread/compacted`, `thread/tokenUsage/updated`,
-    // `account/rateLimits/updated` and `model/rerouted` are handled first-class and must stay out of this
-    // switch. `model/verification` stays chatter: `trustedAccessForCyber` changes no fact the user chose,
-    // unlike a reroute, which changes which model answered.
+    // `model/verification` stays here: unlike a reroute, it does not change which model answered.
     case 'thread/status/changed':
     case 'thread/archived':
     case 'thread/deleted':

@@ -2,20 +2,10 @@ import type { ProviderCommand } from '../../provider-commands'
 import { isRecord, readField, readString, truncate } from '../../wire-values'
 import type { DynamicToolCallOutputContentItem } from '../protocol/v2/DynamicToolCallOutputContentItem'
 
-/**
- * What a tool row says when this file has no branch for its kind. It names no kind, so a protocol
- * discriminator never appears as content; `toolItemName` names the tool and `unknown{raw}` carries
- * unclassified items.
- */
+/** Names no kind, so an unrecognized item type never shows up as row content. */
 export const UNSUMMARISED_TOOL_KIND = 'a tool call this app cannot describe yet'
 
-/**
- * What a dynamic tool answered. `answerCodexToolCall` sends one prose text item, so the first
- * non-empty `inputText` is read; a payload-only answer with empty prose falls through to the next
- * readable item. Image and audio get a word from a `Record` keyed on the union, so a new member fails
- * to compile. `'done'` (Claude's word for a textless result) covers `contentItems: null`, which is
- * what `item/started` carries.
- */
+/** `'done'` (Claude's word for a textless result) also covers `contentItems: null`. */
 function dynamicResultSummary(item: Record<string, unknown>): string {
   const content = item['contentItems']
   if (!Array.isArray(content)) return 'done'
@@ -39,9 +29,8 @@ function dynamicResultSummary(item: Record<string, unknown>): string {
 }
 
 /**
- * What a row says about a non-text answer, one entry per non-text arm of
- * `DynamicToolCallOutputContentItem` so a new arm fails to compile. It names what arrived, never the
- * URL: `imageUrl` and `audioUrl` are base64 `data:` URLs and would bloat a one-line summary.
+ * Keyed on every non-text arm of `DynamicToolCallOutputContentItem`, so a new arm fails to
+ * compile. Names what arrived, not its URL.
  */
 const NON_TEXT_ANSWER: Readonly<
   Record<Exclude<DynamicToolCallOutputContentItem['type'], 'inputText'>, string>
@@ -53,28 +42,18 @@ const NON_TEXT_ANSWER: Readonly<
 /** {@link truncate}'s default, named because {@link boundedSummary} has to state it on the row. */
 const SUMMARY_CAP = 200
 
-/**
- * The cap on what an MCP row carries. It states the remainder when it cuts, so a reader can tell 201
- * characters from ninety thousand. The bound is {@link truncate}'s; the count is of the
- * whitespace-collapsed string {@link oneLine} produced, which is what is on the row.
- */
+/** States the full length when it cuts, so a slightly long text differs from a huge one. */
 function boundedSummary(text: string): string {
   if (text.length <= SUMMARY_CAP) return text
   return `${truncate(text, SUMMARY_CAP)} (${SUMMARY_CAP} of ${text.length} characters)`
 }
 
-/**
- * Collapse whitespace so a multi-line provider failure text fits the one-line row (`.tool-summary` is
- * `nowrap` with an ellipsis). No word is lost; applied only to the two provider strings put on one line.
- */
+/** Collapse whitespace so the text fits the one-line row (`.tool-summary` is nowrap). */
 function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
-/**
- * What the model asked the server to do: the arguments, as Claude's row shows for the same gesture.
- * Empty when there are none, so the row shows the qualified name alone; an empty object stays `'{}'`.
- */
+/** Empty means the row shows the tool name alone. */
 export function argumentsSummary(item: Record<string, unknown>): string {
   const args = item['arguments']
   if (args === undefined || args === null) return ''
@@ -87,11 +66,6 @@ export function argumentsSummary(item: Record<string, unknown>): string {
   return json === undefined ? '' : boundedSummary(json)
 }
 
-/**
- * Which reading a result row shows, per tool kind. `mcpToolCall` (`result`/`error`) and
- * `dynamicToolCall` (`contentItems`) send an answer back; for a `commandExecution` the command is the
- * row, so repeating the call summary is right.
- */
 export function resultSummary(
   type: string,
   item: Record<string, unknown>,
@@ -103,15 +77,8 @@ export function resultSummary(
 }
 
 /**
- * What an MCP call answered and, on failure, what failed. The two failure shapes are disjoint: a tool
- * that threw has `status: failed`, `error: null` and the message in `content[0].text`; a transport
- * failure (such as `tool_timeout_sec`) has `error.message` and `result: null`. So both are read,
- * `error` first because a transport failure invalidates any partial result.
- *
- * `isError` is not on this wire: `McpToolCallResult` is `{content, structuredContent, _meta}`, and the
- * app-server reports it as `status: "failed"`, which {@link toolOutcome} reads. A bare-string `error`
- * is accepted, as {@link hasReportedError} does, so a non-conformant server's reason is not read as
- * `'done'`.
+ * `error` is read first because a transport failure leaves no usable result. A bare-string
+ * `error` is accepted, as {@link hasReportedError} does.
  */
 function mcpResultSummary(item: Record<string, unknown>): string {
   const error = item['error']
@@ -137,12 +104,8 @@ function mcpResultSummary(item: Record<string, unknown>): string {
 }
 
 /**
- * The whole of what a tool answered, in order: the text parts that {@link dynamicResultSummary} and
- * {@link mcpResultSummary} each cut to one line. Only `dynamicToolCall` and `mcpToolCall` have a
- * structured answer; a command's output already has its own surface (the command tail), and a second
- * copy of the same bytes could disagree. Non-text items contribute no part, since an image's
- * `imageUrl` is a base64 `data:` URL ({@link NON_TEXT_ANSWER} names them on the row instead).
- * `null` means the item is not a held tool answer: another kind, or a call with no result yet.
+ * Every text part of a dynamic or MCP tool answer, uncut, plus an MCP `structuredContent` as
+ * JSON. Non-text items are left out. `null` when the item is another kind or has no result.
  */
 export function codexToolAnswerParts(item: unknown): readonly string[] | null {
   if (!isRecord(item)) return null
@@ -169,8 +132,6 @@ export function codexToolAnswerParts(item: unknown): readonly string[] | null {
         }
       }
     }
-    // `structuredContent` goes last, as in {@link mcpResultSummary}, serialised because surfaces receive
-    // characters. Named `machineHalf` so a mutation anchor on `structured` in `mcpResultSummary` stays unique.
     const machineHalf = readField(result, 'structuredContent')
     if (machineHalf !== undefined && machineHalf !== null) {
       try {
@@ -185,10 +146,6 @@ export function codexToolAnswerParts(item: unknown): readonly string[] | null {
   return null
 }
 
-/**
- * The readable half of an MCP result: `content[]`'s text blocks, joined. A copy of `claude/normalize.ts`'s
- * `joinText`, since the two normalizers share no runtime module by design.
- */
 function mcpResultText(content: unknown): string {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''
@@ -202,10 +159,8 @@ function mcpResultText(content: unknown): string {
 }
 
 /**
- * One `skills/list` row read as a {@link ProviderCommand}. `interface.shortDescription` comes first
- * because it is written for a person, while `description` is a trigger written for the model; the
- * trigger is the fallback for a skill with no interface. `argumentHint` and `aliases` are absent
- * because `SkillMetadata` declares neither.
+ * `interface.shortDescription` is written for a person; `description`, the model's trigger, is
+ * the fallback. `SkillMetadata` has no argumentHint or aliases.
  */
 export function readCodexSkill(skill: unknown): ProviderCommand {
   const short = readString(readField(skill, 'interface'), 'shortDescription')

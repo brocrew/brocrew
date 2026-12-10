@@ -20,18 +20,16 @@ const LOCK_TIMEOUT_MS = 10_000
 const LOCK_POLL_MS = 25
 
 /**
- * A lockfile with no readable owner older than this is treated as abandoned: a live holder stamps it
- * within microseconds of making it.
+ * An unstamped lockfile older than this counts as abandoned; a live holder stamps it right after
+ * creating it.
  */
 const LOCK_UNSTAMPED_GRACE_MS = 2_000
 
-/** Who holds a lockfile, as it wrote itself down. `null` when the file says nothing readable. */
 interface LockOwner {
   readonly host: string
   readonly pid: number
 }
 
-/** `<hostname>\n<pid>\n<iso>` — the same decidable shape Chromium's `SingletonLock` symlink carries. */
 function ownerStamp(): string {
   return `${hostname()}\n${process.pid}\n${new Date().toISOString()}\n`
 }
@@ -52,9 +50,8 @@ function lockText(lockPath: string): string {
 }
 
 /**
- * Is the process that stamped this lockfile gone? A live pid on this host holds it; a pid on another
- * host cannot be judged, so the caller keeps waiting; an unstamped file is judged by its age.
- * `process.kill(pid, 0)` cannot tell a reused pid from ours, which errs towards waiting.
+ * A pid on another host cannot be checked, so it counts as held.
+ * `kill(pid, 0)` cannot tell a reused pid from the owner, which errs towards waiting.
  */
 function ownerIsGone(lockPath: string, owner: LockOwner | null): boolean {
   if (owner === null) {
@@ -81,7 +78,6 @@ function removed(path: string): boolean {
   }
 }
 
-/** `lstat` or null (path missing) — never throws for a missing path. */
 function lstatOrNull(path: string): Stats | null {
   try {
     return lstatSync(path)
@@ -90,7 +86,6 @@ function lstatOrNull(path: string): Stats | null {
   }
 }
 
-/** `stat` (it follows a link) or null. */
 function statOrNull(path: string): Stats | null {
   try {
     return statSync(path)
@@ -108,12 +103,10 @@ export interface FileIdentity {
   readonly ino: bigint
 }
 
-/** Whether two looks found the same file. */
 export function isTheSameFile(one: FileIdentity, other: FileIdentity): boolean {
   return one.dev === other.dev && one.ino === other.ino
 }
 
-/** `lstat` with exact numbers, or null when nothing is at `path`. */
 export function exactLstatOrNull(path: string): BigIntStats | null {
   try {
     return lstatSync(path, { bigint: true })
@@ -122,7 +115,6 @@ export function exactLstatOrNull(path: string): BigIntStats | null {
   }
 }
 
-/** `fstat` with exact numbers, or null. */
 function exactFstatOrNull(fd: number): BigIntStats | null {
   try {
     return fstatSync(fd, { bigint: true })
@@ -132,9 +124,8 @@ function exactFstatOrNull(fd: number): BigIntStats | null {
 }
 
 /**
- * Whether `path`, looked at again, is the regular file the descriptor `fd` holds, and not a link.
- * Windows has no `O_NOFOLLOW`: an open there follows a link put at the path, so a read that must not
- * follow one asks this once the file is open.
+ * For opens without O_NOFOLLOW (Windows), which follow a link: checks that the path is still the
+ * opened file.
  */
 export function isStillTheFileOpened(path: string, fd: number): boolean {
   const now = exactLstatOrNull(path)
@@ -143,10 +134,8 @@ export function isStillTheFileOpened(path: string, fd: number): boolean {
 }
 
 /**
- * Opens `path` to read with `flags`, never through a link at its name, as `O_NOFOLLOW` does on
- * macOS and Linux, where that is the whole of it. Where there is no `O_NOFOLLOW` (Windows), the open
- * follows a link; there the name, looked at once the file is open, must still be the regular file
- * opened ({@link isStillTheFileOpened}), or the file is closed unread, as `ELOOP`.
+ * Without O_NOFOLLOW (Windows) the open follows a link, so if the path is no longer
+ * the opened regular file, the fd is closed and ELOOP thrown.
  */
 export function openNotThroughALink(path: string, flags: number): number {
   const noFollow = constants.O_NOFOLLOW as number | undefined
@@ -159,14 +148,9 @@ export function openNotThroughALink(path: string, flags: number): number {
 }
 
 /**
- * Makes `path` a new file and opens it to write, refusing anything already at the name, a link
- * included, as `O_CREAT | O_EXCL` does on macOS and Linux.
- *
- * Where there is no `O_NOFOLLOW` (Windows), an exclusive create follows a link left at the name
- * and makes the file wherever it points. There, anything already at the name is refused first, as
- * `EEXIST`; and once the file is open, it must be the only name of the file opened
- * ({@link isTheOnlyNameOf}), or it is closed before a byte is written, as `ELOOP`. A link put there
- * in that moment leaves an empty file where it points.
+ * Without O_NOFOLLOW (Windows) an exclusive create follows a link at the name, so an existing
+ * name throws EEXIST first, and the fd is closed unwritten (ELOOP) unless the name is its only
+ * link. A link swapped in between can still leave an empty file where it points.
  */
 export function createFreshFile(path: string, mode = 0o600): number {
   const flags = constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY
@@ -180,11 +164,8 @@ export function createFreshFile(path: string, mode = 0o600): number {
 }
 
 /**
- * Whether `path` is the one name of the regular file `fd` holds: the name is looked at, then the
- * file is asked how many names it has, then the name is looked at again. A link put at the name
- * and traded for a second name of the file it made (a hard link) is the same file at the name, but
- * a file of two names. Taking one of its names away and giving it back between the looks would
- * pass; these are three looks, not one.
+ * nlink === 1 catches a link swapped for a hard link to the new file.
+ * The three looks are not atomic: removing and restoring a name between them passes.
  */
 function isTheOnlyNameOf(path: string, fd: number): boolean {
   const before = exactLstatOrNull(path)
@@ -224,8 +205,8 @@ function errno(error: unknown): string | undefined {
 }
 
 /**
- * Refuse a provider home outside the managed root, so a wrong path can never put a profile's files,
- * or a sign-in copy, into a folder of the person's own such as `~/.codex`.
+ * Keeps a wrong path from putting a profile's files or a sign-in copy in the person's own folder,
+ * such as `~/.codex`. The check is on the resolved path; links are not followed.
  */
 export function requireUnderManagedRoot(managedRoot: string, providerHome: string): void {
   const root = resolve(managedRoot)
@@ -235,23 +216,15 @@ export function requireUnderManagedRoot(managedRoot: string, providerHome: strin
   }
 }
 
-/**
- * Wait `ms` without blocking the thread. Not `unref`'d: a provisioning in flight must keep the
- * process alive.
- */
+/** Not `unref`'d, so a lock wait keeps the process alive. */
 function delay(ms: number): Promise<void> {
   return new Promise<void>((resolve) => setTimeout(resolve, ms))
 }
 
 /**
- * Run `fn` holding an exclusive cross-process lock for `providerHome`: an `O_EXCL` sidecar
- * `<home>.lock` stamped with `<host>\n<pid>\n<iso>`. The wait is bounded and asynchronous, so it does
- * not block the Electron main thread; the lock is released in `finally`.
- *
- *  - A lock whose owner is gone (dead pid on this host, or unstamped and past the grace period) is
- *    removed rather than honoured, so a crash cannot leave a home locked for good.
- *  - Do not nest: an inner acquisition will not break our own pid's lock and times out.
- *  - While a contended provision waits, a profile directory can exist before its provider leaf does.
+ * Cross-process lock: an exclusive-create `<home>.lock` stamped with host and pid.
+ * The wait polls asynchronously so the Electron main thread is not blocked.
+ * A lock whose owner is gone is removed. Do not nest: our own pid's lock is not broken.
  */
 export async function withProviderHomeLock<T>(
   providerHome: string,
@@ -262,7 +235,6 @@ export async function withProviderHomeLock<T>(
   const pollMs = opts.pollMs ?? LOCK_POLL_MS
   const home = resolve(providerHome)
   const lockPath = `${home}.lock`
-  // The lock's parent must exist for the lockfile; in the real flows the caller already made it.
   mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 })
 
   const start = Date.now()
@@ -303,12 +275,8 @@ export async function withProviderHomeLock<T>(
 }
 
 /**
- * Ensure the app-owned provider home exists as a directory under `managedRoot`: it refuses a path
- * outside the root and anything but a directory at the home path, and leaves an existing
- * directory's permissions unchanged. The leaf is made under the per-home lock.
- *
- * Deriving the `<userData>/provider-homes/default/<profile>/…` path is the caller's job; this accepts
- * an absolute `providerHome`. It never falls back to a personal provider home.
+ * An existing directory, or a link to one, is kept as is, permissions included;
+ * anything else at the path throws. The leaf is made under the per-home lock.
  */
 export async function provisionProviderHome(
   managedRoot: string,

@@ -5,23 +5,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /**
- * Renewing the person's own Claude Code login by running their own Claude Code.
- *
- * Claude Code renews an expired access token itself before it calls the model, and writes the
- * renewed login back to its own store (the Keychain on a Mac, its credentials file on Windows), where
- * the next read finds it. It has no command that only renews, and `--bare` turns its login off, so
- * the run is the smallest model call it can make: one line to Haiku, with no tools, no settings files
- * (so no hooks or plugins), no MCP servers and nothing written to its history. BroBot never handles
- * the refresh token itself.
+ * Claude Code renews an expired access token itself before a model call and saves it to its
+ * own store, so renewal is one small model call. Not `--bare`: it turns the login off.
  */
 
-/**
- * How a renewal ended. `renewed`: the login reads as current after the run. `not-needed`: it did not
- * need renewing. `not-installed`: no Claude Code was found to run.
- */
 export type ClaudeLoginRenewal = 'renewed' | 'not-needed' | 'not-installed' | 'not-renewed'
 
-/** The arguments of the run: the smallest model call Claude Code makes with the person's login. */
 export const CLAUDE_RENEWAL_ARGS: readonly string[] = [
   '-p',
   'ok',
@@ -39,26 +28,23 @@ export const CLAUDE_RENEWAL_ARGS: readonly string[] = [
   '--no-session-persistence',
 ]
 
-/** How long the run may take before it is asked to stop. */
 const CLAUDE_RENEWAL_TIME_LIMIT_MS = 60_000
 
 /**
- * How long a sign-in check's run may take. The check is the same model call as a renewal, and on a
- * slow Mac a working one can take more than 9 s. It is stopped before the app stops waiting for
- * any sign-in check (35 s), so the check's own "timed out" is the answer that is shown.
+ * Below the app's 35 s wait for a sign-in check (AUTH_CHECK_TIMEOUT_MS), so the check's own
+ * timed-out answer is the one shown.
  */
 const CLAUDE_CHECK_TIME_LIMIT_MS = 30_000
 
 /**
- * How long a login a run could not renew waits before a later check or start tries it again, so a
- * passing failure, such as a network not back after the Mac wakes, does not read as signed out.
+ * A later call may retry a failed login after this, so a passing failure (such as a
+ * network not back yet) does not stick.
  */
 const CLAUDE_RENEWAL_RETRY_MS = 5 * 60_000
 
-/** How long a run asked to stop gets before it is killed, and the folder it ran in is let go. */
 const STOP_GRACE_MS = 5_000
 
-/** Credentials of this app's own that must not reach the person's Claude Code, which uses its own. */
+/** This app's credentials and nested-session markers, kept from the person's Claude Code. */
 const NOT_HANDED_ON = [
   'ANTHROPIC_API_KEY',
   'ANTHROPIC_AUTH_TOKEN',
@@ -83,16 +69,12 @@ const NOT_HANDED_TO_THE_CHECK = [
   'CLAUDE_CONFIG_DIR',
 ]
 
-/**
- * How a run ended: its exit code (`null` when it could not start or was stopped). Never what it
- * printed: the person's own Claude Code may print anything about their account.
- */
+/** Not its output: the person's own Claude Code may print anything about their account. */
 export interface ARunEnded {
   readonly code: number | null
   readonly timedOut: boolean
 }
 
-/** Runs a program to its end, or stops it at the time limit. */
 export type RunAProgram = (
   program: string,
   args: readonly string[],
@@ -106,18 +88,16 @@ export type RunAProgram = (
 ) => Promise<ARunEnded>
 
 export interface ClaudeRenewalSeams {
-  /** The person's own Claude Code, or `null` when it is not installed. Never a bundled copy. */
+  /** The person's own Claude Code, or `null` when none is found. */
   readonly findProgram: () => string | null
   readonly platform?: NodeJS.Platform
   readonly env?: NodeJS.ProcessEnv
   readonly run?: RunAProgram
   readonly timeLimitMs?: number
   readonly stopGraceMs?: number
-  /** Stops a run under way, when the app quits. */
   readonly signal?: AbortSignal
 }
 
-/** A login read's access token and its end, when it holds one. */
 function tokenOf(
   raw: string | null,
 ): { readonly token: string; readonly expiresAt: number | null } | null {
@@ -138,16 +118,12 @@ function tokenOf(
   return { token: accessToken, expiresAt: typeof expiresAt === 'number' ? expiresAt : null }
 }
 
-/**
- * Whether a login read needs renewing: it has an access token that has ended. Not before: a renewal
- * ends the token running conversations hold. A login that is not there, or not readable, does not.
- */
+/** Not before the token expires: a renewal ends the token that running conversations hold. */
 export function claudeLoginNeedsRenewal(raw: string | null, now: number): boolean {
   const held = tokenOf(raw)
   return held !== null && held.expiresAt !== null && held.expiresAt <= now
 }
 
-/** Whether a read after a run holds a current login other than the one before it. */
 function renewedSince(before: string | null, after: string | null, now: number): boolean {
   const was = tokenOf(before)
   const is = tokenOf(after)
@@ -165,9 +141,8 @@ function pathOf(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string[] {
 }
 
 /**
- * The run's environment: the person's own, without this app's credentials, with no self-update and
- * few retries, and with the program's own folder first on the PATH, so a Claude Code installed with
- * npm finds its Node from an app opened in Finder.
+ * The program's folder and its resolved folder go first on the PATH, so a Claude Code
+ * installed with npm finds its Node when the app was opened from Finder.
  */
 export function claudeRenewalEnv(
   env: NodeJS.ProcessEnv = process.env,
@@ -255,7 +230,7 @@ const runAProgram: RunAProgram = (
 
 const LOGIN_CHECK_TIMED_OUT = 'Sign-in check timed out. Check again.'
 
-/** Explicit manual model check; no credential read, output capture, tools or saved session. */
+/** Judges the sign-in by the run's exit code: no login read and no output captured. */
 export async function probeClaudeCodeLogin(seams: ClaudeRenewalSeams): Promise<AuthState> {
   const unknown = (reason: string): AuthState => ({ state: 'unknown', reason })
   if (seams.signal?.aborted) return unknown('The Claude sign-in check was cancelled.')
@@ -301,10 +276,7 @@ function renewalFolder(): string {
   return folder
 }
 
-/**
- * Runs the person's own Claude Code once, from a folder of its own, so it renews its login. `ran`
- * only says it ran; {@link claudeLoginRenewer} reads the login again to know whether it renewed.
- */
+/** `ran` is not a renewal: {@link claudeLoginRenewer} reads the login again. */
 export async function renewClaudeCodeLogin(
   seams: ClaudeRenewalSeams,
 ): Promise<'ran' | 'not-installed'> {
@@ -329,14 +301,12 @@ export async function renewClaudeCodeLogin(
 }
 
 /**
- * One renewal at a time for the whole app: starts that find the login expired together wait for the
- * same run. A provider rejection can request the same renewal before local expiry. It renewed only
- * when the login reads afterwards as a current one other than before. A login a run could not renew
- * is not run for again until {@link CLAUDE_RENEWAL_RETRY_MS} has passed, or a new login replaces it.
+ * Overlapping calls share one run; a 'rejected' call that got 'not-needed' from a shared run
+ * asks again. Renewed means a current token other than the one before. A failed login is not
+ * run again until CLAUDE_RENEWAL_RETRY_MS passes or its token changes.
  */
 export function claudeLoginRenewer(
   seams: ClaudeRenewalSeams & {
-    /** Reads the person's login now, as its store holds it. */
     readonly readLogin: () => Promise<string | null>
   },
 ): (reason?: 'rejected') => Promise<ClaudeLoginRenewal> {
@@ -366,7 +336,6 @@ export function claudeLoginRenewer(
     try {
       ran = await renewClaudeCodeLogin(seams)
     } catch (error) {
-      // A run that could not be made is not made again for the same login either.
       console.warn(
         `Claude Code could not be run to renew its login: ${error instanceof Error ? error.name : 'an error'}`,
       )

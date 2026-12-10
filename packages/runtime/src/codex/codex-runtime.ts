@@ -256,7 +256,7 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly inFlight = new Set<Promise<void>>()
   // One synchronous namespace: unseen -> claimed -> spent -> retired. Raw id types stay distinct.
   private readonly requestStates = new Map<string, RequestState>()
-  // Numeric ids increase on the wire; this floor retains retired answers without one tombstone per id.
+  // Numeric ids rise; an untracked one at or below this floor reads as spent.
   private maxRetiredNumericId = -1
   private terminated = false
   private closing: Promise<void> | null = null
@@ -316,7 +316,7 @@ export class CodexSessionHandle implements SessionHandle {
 
   private readonly folders: NextTurnSetting<readonly string[]>
 
-  // Ever-sent roots are removed from later server echoes, including echoes that lag a turn.
+  // Never cleared, so an echo that lags a turn is still filtered by askBaselineOf.
   private readonly workFoldersSent = new Set<string>()
 
   // Remember server roots until the first work folder is sent, then preserve that original baseline.
@@ -325,7 +325,7 @@ export class CodexSessionHandle implements SessionHandle {
   // Requested settings take effect only when a turn adopts them; disclosures use effective settings.
   private readonly approvals: ApprovalModeSwitch
 
-  // Re-pin the server's reported sandbox, with our work folders removed, rather than its raw echo.
+  // Last complete workspaceWrite echo; askBaselineOf drops roots only we added.
   private observedAskPolicy: WorkspaceWritePolicy | null = null
 
   get approval(): ApprovalModeState {
@@ -365,7 +365,6 @@ export class CodexSessionHandle implements SessionHandle {
     this.folders.request([...folders])
   }
 
-  // Effort names are provider-owned and open-ended. Validate types, not a fixed local catalogue.
   setReasoningEffort(effort: ReasoningEffort | undefined): Promise<void> {
     if (this.isShuttingDown) {
       return Promise.reject(new Error('cannot change the effort: this session is no longer active'))
@@ -525,12 +524,10 @@ export class CodexSessionHandle implements SessionHandle {
     this.emit(toolInventoryFor(source, this.agentTools))
   }
 
-  // Do not delay launch. Seed underneath newer rolling observations when this bounded read returns.
   private readRateLimitBaseline(): void {
     seedRateLimitBaseline(this.transport, this.rateLimits, (event) => this.emit(event))
   }
 
-  // Read skills without a throwaway thread; only discovered provider skills become commands.
   private readCommandList(why: string): void {
     readProviderCommands(this.transport, why, (event) => this.emit(event))
   }
@@ -634,7 +631,6 @@ export class CodexSessionHandle implements SessionHandle {
     )
   }
 
-  // Image resolution precedes persistence; coalescing flushes deltas before non-delta events.
   private emit(event: RuntimeEvent): void {
     if (this.terminated) return
     this.coalescer.feed(event)
@@ -651,7 +647,7 @@ export class CodexSessionHandle implements SessionHandle {
     (event) => this.emit(event),
   )
 
-  // Advance the watchdog before provider bookkeeping; the queue receives the resulting events in order.
+  // The watchdog reads hasProviderWork from before noteProviderWork sees this event.
   private deliver(event: RuntimeEvent): void {
     this.stallWatchdog.progress(event, this.machine.hasProviderWork)
     if (isProviderWork(event)) this.machine.noteProviderWork(event.type)
@@ -687,7 +683,6 @@ export class CodexSessionHandle implements SessionHandle {
 
   private notificationsSeen = 0
 
-  // Attribute bounded method names; excess names share the overflow bucket without losing the total.
   private readonly foreignThreadDrops = new Map<string, number>()
 
   private frameScopeAdopted = 0
@@ -807,7 +802,7 @@ export class CodexSessionHandle implements SessionHandle {
     return restated.event
   }
 
-  // Bind once from the response and send a latched interrupt; turn/started retries it when runnable.
+  // Binds once; an interrupt asked before the id was known is sent now.
   private bindProviderTurn(providerTurnId: string): void {
     const turn = this.currentTurn
     if (!turn || turn.providerTurnId !== null || !providerTurnId) return
@@ -846,14 +841,13 @@ export class CodexSessionHandle implements SessionHandle {
     )
   }
 
-  // Content cannot bind a turn. It must match the response-bound id on the current machine turn.
+  // Content does not bind a turn; it must match the current turn's bound id.
   private isCurrentProviderTurn(turnId: string): boolean {
     const turn = this.currentTurn
     if (!turn || turn.providerTurnId === null) return false
     return turnId === turn.providerTurnId
   }
 
-  // Only matching provider completion ends a local turn; keep the provider's own outcome.
   private onTurnCompleted(params: unknown): boolean {
     const turn = readField(params, 'turn')
     const completedTurnId = readString(turn, 'id')
@@ -960,7 +954,7 @@ export class CodexSessionHandle implements SessionHandle {
     void this.transport.close()
   }
 
-  // Retire spent numeric ids at turn end; retain claimed requests and unordered string tombstones.
+  // Drop spent entries; the floor keeps numeric ids spent, but string ids become unseen again.
   private retireSettledRequestIds(): void {
     for (const [key, state] of this.requestStates) {
       if (state.phase !== 'spent') continue
@@ -980,13 +974,11 @@ export class CodexSessionHandle implements SessionHandle {
     return this.requestStates.size + this.permissions.answeredCount + this.userInputs.answeredCount
   }
 
-  // Elicitation may stand between turns; a supplied turn id must still match, and malformed ids fail.
   private scopeProblemFor(kind: ServerRequestKind, params: unknown): string | null {
     if (kind.kind !== 'elicitation') return this.serverRequestScopeProblem(params)
     return elicitationScopeProblem(params, this._ref, this.currentTurn)
   }
 
-  // Unlike notifications, actionable requests require both this thread and a bound current turn.
   private serverRequestScopeProblem(params: unknown): string | null {
     return requestScopeProblem(params, this._ref, this.currentTurn)
   }
@@ -1146,7 +1138,6 @@ export class CodexSessionHandle implements SessionHandle {
     this.spendRequest(id, () => this.transport.respondError(id, code, message))
   }
 
-  // Prepare disclosure before reservation; install metadata before publishing the actionable card.
   private async handleApproval(
     id: string | number,
     kind: 'command' | 'file',
@@ -1184,7 +1175,6 @@ export class CodexSessionHandle implements SessionHandle {
     this.respondToProvider(id, { decision: codexDecision(decision) })
   }
 
-  // Reject empty, duplicate, undeliverable and unanswerable questions before reserving or publishing.
   private async handleUserInputRequest(
     id: string | number,
     method: string,
@@ -1323,7 +1313,7 @@ export class CodexSessionHandle implements SessionHandle {
     return this.currentStatus
   }
 
-  // Share the brokers' counted wait lease so one answered card cannot resume a still-waiting session.
+  // Shares the request handlers' counted wait so one answered card cannot resume a waiting session.
   waitForAPerson(): () => void {
     this.machine.beginWait()
     let held = true
@@ -1394,7 +1384,6 @@ export class CodexSessionHandle implements SessionHandle {
     if (this.rateLimits.awaitingTheProvidersWord()) this.readRateLimitBaseline()
     this.startAfterManagedPlugins(localId, () => {
       const send = () => {
-        // Where this home holds its account's sign-in as a file, it starts on the newest one.
         this.signIn?.beforeTurn(this.providerHome)
         return this.transport.request(
           'turn/start',
@@ -1603,14 +1592,12 @@ export class CodexSessionHandle implements SessionHandle {
     )
   }
 
-  // An unusable answer stays pending; fallback decline belongs only to the handler with no caller left.
   async respondUserInput(id: string, response: UserInputResponse): Promise<void> {
     answerUserInput(id, response, this.requestStates, this.userInputs, (rawId, payload) =>
       this.spendRequest(rawId, () => this.transport.respond(rawId, payload)),
     )
   }
 
-  // End this turn's awaited commands, latch early interruption, and preserve serialized completion.
   async interrupt(): Promise<void> {
     if (this.machine.isTerminal) return
     if (!this.machine.hasProviderWork && this.machine.waiting === 0) return
@@ -1662,7 +1649,7 @@ export class CodexSessionHandle implements SessionHandle {
         ended.map((one) => one.toolCallId),
       )
     } catch {
-      // The list Codex refused: the poll's own level still says what runs.
+      // A refused list ends nothing.
     }
   }
 
@@ -1677,7 +1664,6 @@ export class CodexSessionHandle implements SessionHandle {
     void this.endWhatTheTurnStarted(ending)
   }
 
-  // Only a later tool use marks prior commands detached; reasoning alone does not.
   private noteWhatTheTurnMovedOnTo(method: string, params: unknown): void {
     noteTurnMovedOn(method, params, this.currentTurn)
   }
@@ -1719,7 +1705,7 @@ export class CodexSessionHandle implements SessionHandle {
     return this.toolAnswers.read(toolCallId)
   }
 
-  // Read an already-held child without resuming a second thread; bound the request and preserve unknowns.
+  // thread/read reads the child without resuming it; absent fields stay unknown.
   async childState(childId: string): Promise<ChildThreadState> {
     if (this.terminated || this.machine.isTerminal || !this._ref) return CHILD_STATE_UNKNOWN
     const response = await readChildThread(this.transport, childId)
@@ -1743,7 +1729,6 @@ export class CodexSessionHandle implements SessionHandle {
     return (this.closing ??= this.doClose())
   }
 
-  // Reject new work, settle prompts, drain response writers, flush, interrupt, then close the transport.
   async closeCoreTools(): Promise<void> {
     const owned = this.coreMcp
     this.coreMcp = undefined
@@ -1806,7 +1791,6 @@ export class CodexRuntime implements AgentRuntime {
     if (this.apiKey === undefined) assertAuthHealthy(providerHome, this.authHealth)
   }
 
-  // A resumed session keeps the mode, effort and plan state its context carries, like a new one.
   private createHandle(
     transport: CodexTransport,
     context: ProviderRuntimeContext,
@@ -1884,7 +1868,6 @@ export class CodexRuntime implements AgentRuntime {
     return handle
   }
 
-  // One deadline covers all pages; finally closes the probe even when initialize never answers.
   async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
     assertNotCancelled(context.signal, 'codex model list')
     this.assertAuthHealthy(context.providerHome)
@@ -1904,7 +1887,7 @@ export class CodexRuntime implements AgentRuntime {
     try {
       const bounded = deadlineBudget(MODEL_PROBE_TIMEOUT_MS)
       await initializeShortLivedServer(server, bounded)
-      bootSettled() // the state runtime exists; `model/list` below is a network wait (180)
+      bootSettled() // the state runtime exists; `model/list` below is a network wait
       transport.notify('initialized', {})
       if (this.apiKey !== undefined)
         await bounded(logInWithCodexKey(transport, this.apiKey, this.signIn), 'key login')
@@ -1916,7 +1899,7 @@ export class CodexRuntime implements AgentRuntime {
     }
   }
 
-  // Setup and handshake failures keep native auth identity; only a lost thread sets noSuchSession.
+  // AuthUnavailableError passes through unwrapped; noSuchSession is set only for a lost thread.
   async resume(ref: SessionRef, options: ResumeOptions): Promise<SessionHandle> {
     if (ref.provider !== 'codex') {
       throw new ResumeError(ref, `wrong provider: expected codex, got ${ref.provider}`)
@@ -1928,7 +1911,7 @@ export class CodexRuntime implements AgentRuntime {
     let memoryConfig: CodexMemoryConfigResult
     const phase = phasesOf(options.startPhases)
     try {
-      assertNotCancelled(options.signal, 'codex resume') // nothing spawned, nothing to unwind (070)
+      assertNotCancelled(options.signal, 'codex resume') // nothing spawned, nothing to unwind
       removeStaleCodexPermissionConfig(options.providerHome)
       memoryConfig = ensureCodexMemoryConfig(options.providerHome)
       this.assertAuthHealthy(options.providerHome)
@@ -1959,7 +1942,7 @@ export class CodexRuntime implements AgentRuntime {
       if (error instanceof ResumeError || error instanceof AuthUnavailableError) throw error
       throw new ResumeError(ref, `resume setup failed: ${errorMessage(error)}`, { cause: error })
     }
-    const cancel = cancelWith(options.signal, () => transport.close()) // as in `start` above (070)
+    const cancel = cancelWith(options.signal, () => transport.close()) // as in `start` above
     const handle = this.createHandle(transport, options, memoryConfig, ref.cwd, ref.rotation, ref)
     handle.noteLaunchAccount(launchAccount, launchCopy)
     handle.noteStartPhases(phase)
@@ -1967,7 +1950,7 @@ export class CodexRuntime implements AgentRuntime {
       options.onSessionCreated?.(handle)
       await handle.begin('resumed', options.model, options.systemHint, bootSettled)
       if (cancel.cancelled) throw new Error('codex resume was cancelled')
-      // Only resume replays a ledger containing background processes from the previous app-server.
+      // A resumed thread may already list background commands from an earlier app-server.
       handle.refreshBackgroundWork()
     } catch (error) {
       await handle.closeCoreTools()
@@ -1979,7 +1962,7 @@ export class CodexRuntime implements AgentRuntime {
         noSuchSession,
       })
     } finally {
-      bootSettled() // the backstop, as in `start` (180)
+      bootSettled() // the backstop, as in `start`
       cancel.release()
     }
     return handle

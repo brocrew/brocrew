@@ -15,9 +15,8 @@ import { nativeAccountTag } from './account-identity'
 import { isRecord } from '../wire-values'
 
 /**
- * No Codex sign-in for a profile to copy at its first start: this computer has none, and BroBot's
- * own profile has none inside BroBot's data folder. Its own class, because signing in again does
- * not fix it where the sign-in is kept per profile: there was never one to renew.
+ * No Codex sign-in to copy into a profile. Its own class so auth-policy.ts
+ * reports 'no-copy' instead of asking to sign in again.
  */
 export class NoCodexSignInOnThisComputerError extends AuthUnavailableError {
   constructor(message: string) {
@@ -26,11 +25,7 @@ export class NoCodexSignInOnThisComputerError extends AuthUnavailableError {
   }
 }
 
-/**
- * What tells one copy of a Codex sign-in from another without reading it: the file itself, its
- * size, and when it was last written. A copy Codex renewed in place keeps the file and changes the
- * other two; a copy replaced by another is another file.
- */
+/** dev and ino name the file; size and mtimeNs change when it is rewritten in place. */
 export interface CodexCopyIdentity {
   readonly dev: bigint
   readonly ino: bigint
@@ -39,17 +34,11 @@ export interface CodexCopyIdentity {
 }
 
 /**
- * Codex itself said it cannot use the sign-in this profile holds: the running program was asked,
- * and answered that a sign-in is there and names no account. Its own class, because this is the
- * one refusal a fresher copy answers. A sign-in refused before Codex was asked (a file's mode, its
- * shape) is not this.
+ * Codex's own auth probe answered 'stale' for this home's sign-in. Its own class
+ * because a fresher copy can fix it.
  */
 export class CodexRefusedItsSignInError extends AuthUnavailableError {
-  /**
-   * The copy that was refused: the one the home held before Codex was started and still held,
-   * unchanged, when Codex answered. Null where the home held none, or held another by then: which
-   * copy Codex refused is then not known, and none is replaced.
-   */
+  /** The copy held at launch if still unchanged when Codex refused; else null (unknown). */
   readonly refusedCopy: CodexCopyIdentity | null
 
   constructor(message: string, refusedCopy: CodexCopyIdentity | null) {
@@ -59,16 +48,12 @@ export class CodexRefusedItsSignInError extends AuthUnavailableError {
   }
 }
 
-// Codex auth copies use the profile home's lock and atomic writer.
-
 const CODEX_AUTH_FILE = 'auth.json'
 
-/** The personal Codex credential path (`~/.codex/auth.json`) — the copy source. */
 export function personalCodexAuthPath(): string {
   return join(homedir(), '.codex', CODEX_AUTH_FILE)
 }
 
-/** Check before stopping a server; the writer checks freshness again under the home's lock. */
 export function aNewerCodexSignInIsAvailable(
   providerHome: string,
   source = personalCodexAuthPath(),
@@ -87,15 +72,9 @@ export function aNewerCodexSignInIsAvailable(
 }
 
 /**
- * Copy the personal Codex `auth.json` into the profile home once, atomically, at mode `0600`. It
- * copies only that file's content (never a symlink, since Codex may rewrite the personal file) and
- * never overwrites an existing profile credential. Refreshes use {@link reprovisionCodexAuth}
- * after the app-server is stopped.
- * Where the computer has no Codex sign-in, it copies `fallbackAuthPath` instead when one is given:
- * BroBot's own profile's sign-in, so an agent can start on a computer signed in to Codex only
- * inside BroBot. Both copies then share one renewing sign-in, and whichever renews first spends
- * the other's. The fallback is read as a plain file holding a whole JSON object. With neither, it throws
- * {@link NoCodexSignInOnThisComputerError}; it never falls back to `~/.codex` itself.
+ * Copies the computer's auth.json content (no link) into a home with none, at 0600.
+ * Without one, copies fallbackAuthPath. Both copies share one refresh token,
+ * so whichever renews first spends the other's.
  */
 export async function provisionCodexAuth(
   providerHome: string,
@@ -110,7 +89,7 @@ export async function provisionCodexAuth(
   await provisionCodexAuthLocked(providerHome, source, opts.fallbackAuthPath)
 }
 
-/** Read a fallback sign-in as a plain file, retrying an in-place rewrite. */
+/** Null when absent; retries a read that catches the file mid-rewrite. */
 export function fallbackSignIn(path: string): Buffer | null {
   const unusable = (why: string, error?: unknown): Error => {
     if (error !== undefined && transientSetupFailureOf(error) !== null) return error as Error
@@ -137,17 +116,12 @@ export function fallbackSignIn(path: string): Buffer | null {
       const parsed: unknown = JSON.parse(data.toString('utf8'))
       if (isRecord(parsed) && !Array.isArray(parsed)) return data
     } catch {
-      // Not whole yet: read again below.
+      // Not whole yet: read again.
     }
     if (attempt === 3) throw unusable('could not be read whole')
   }
 }
 
-/**
- * The sign-in a first start copies: the computer's own, else BroBot's own where the computer has
- * none and a fallback is named. A computer's sign-in that is missing with no fallback to copy
- * fails as the read failed.
- */
 function theSignInToCopy(source: string, fallback: string | undefined): Buffer {
   try {
     return readFileSync(source)
@@ -164,7 +138,6 @@ async function provisionCodexAuthLocked(
   source: string,
   fallback: string | undefined,
 ): Promise<void> {
-  // Serialize concurrent provisioning and auth writes for this home.
   await withProviderHomeLock(providerHome, () => {
     const dest = join(providerHome, CODEX_AUTH_FILE)
 
@@ -186,17 +159,14 @@ async function provisionCodexAuthLocked(
     } catch (error) {
       // BroBot's own sign-in was there and could not be used: said as it came.
       if (error instanceof AuthUnavailableError) throw error
-      // A file that is not there, and no sign-in of BroBot's own to copy instead, is a computer
-      // with no Codex sign-in; one that is there and could not be read is a sign-in that could
-      // not be used, which the lines below say.
+      // Missing and no fallback to copy: the computer has no Codex sign-in.
       if (isRecord(error) && error['code'] === 'ENOENT') {
         throw new NoCodexSignInOnThisComputerError(
           `personal Codex auth.json not found at ${source}` +
             (fallback === undefined ? '' : `, and BroBot's own has none at ${fallback}`),
         )
       }
-      // A machine out of resources (e.g. `EMFILE`) is not a missing file; it is rethrown as it
-      // came so the caller can word it.
+      // Out of resources (EMFILE etc.) is not a missing file: rethrown for the caller to word.
       if (transientSetupFailureOf(error) !== null) throw error
       throw new AuthUnavailableError('codex', `personal Codex auth.json not found at ${source}`)
     }
@@ -204,7 +174,7 @@ async function provisionCodexAuthLocked(
   })
 }
 
-/** A profile home's copy of a Codex sign-in as it stands now, by what tells it apart; null where it holds none. */
+/** Null unless auth.json is a regular file; a link counts as none. */
 export function codexCopyIdentityIn(providerHome: string): CodexCopyIdentity | null {
   const held = exactLstatOrNull(join(providerHome, CODEX_AUTH_FILE))
   if (held === null || !held.isFile()) return null
@@ -228,10 +198,8 @@ export function isTheSameCodexCopy(
 }
 
 /**
- * Replace a profile's copy while its app-servers are stopped. Automatic callers request
- * `newerOnly`; freshness and whether the copy is still wanted are checked under the home lock.
- * Explicit individual re-copy requests keep their existing replacement behavior. Both paths use
- * the atomic writer and never write to the source file.
+ * Run with the home's app-servers stopped. stillWanted and, with newerOnly,
+ * freshness are checked under the home lock.
  */
 export async function reprovisionCodexAuth(
   providerHome: string,
@@ -254,8 +222,7 @@ export async function reprovisionCodexAuth(
     try {
       data = readFileSync(source) // the CONTENT, never a symlink to it
     } catch (error) {
-      // A machine out of resources is not a missing file; rethrown as it came so the caller can
-      // word it.
+      // Out of resources is not a missing file: rethrown for the caller to word.
       if (transientSetupFailureOf(error) !== null) throw error
       throw new AuthUnavailableError(
         'codex',
@@ -277,7 +244,6 @@ export async function reprovisionCodexAuth(
   })
 }
 
-/** Read a file, or null if it cannot be read. */
 export function readOrNull(path: string): Buffer | null {
   try {
     return readFileSync(path)
@@ -286,10 +252,7 @@ export function readOrNull(path: string): Buffer | null {
   }
 }
 
-/**
- * Codex auth-health: ok iff a managed `auth.json` exists and is a regular file, or a link the person
- * made to one. Ordinary filesystem permissions do not change this health result.
- */
+/** ok when auth.json is a regular file or a link to one; its content is not read. */
 export function codexAuthHealth(providerHome: string): AuthHealth {
   const dest = join(providerHome, CODEX_AUTH_FILE)
   const stat = statOrNull(dest)
@@ -299,19 +262,16 @@ export function codexAuthHealth(providerHome: string): AuthHealth {
   return { ok: true }
 }
 
-/** A Codex login file larger than this is not read for its account. */
 const CODEX_AUTH_FILE_MAX = 1024 * 1024
 
 /**
- * The account a Codex home is signed in to: its `auth.json`'s
- * `tokens.account_id`, or the one name `api-key` for a home logged in with a key. Never a token:
- * Codex renewing its own tokens on the same account keeps the same name. `null` when there is no
- * login to read, or none whole (a write under way): that is *cannot tell*, never a change.
+ * The account id (or 'api-key'), never a token, so renewals keep the same name.
+ * Null means cannot tell, not a change.
  */
 export async function codexAccountIn(providerHome: string): Promise<string | null> {
   try {
     const file = join(providerHome, CODEX_AUTH_FILE)
-    // Only a regular file, or a link to one: a home's sign-in is a link to its account's one.
+    // A link is followed: an agent's auth.json is usually a link to the workspace sign-in.
     const found = await stat(file)
     if (!found.isFile() || found.size > CODEX_AUTH_FILE_MAX) return null
     return codexAccountOf(await readFile(file, 'utf8'))
@@ -320,7 +280,7 @@ export async function codexAccountIn(providerHome: string): Promise<string | nul
   }
 }
 
-/** {@link codexAccountIn}, read at once: for a launch, just before its app-server is spawned. */
+/** Synchronous {@link codexAccountIn}. */
 export function codexAccountInNow(providerHome: string): string | null {
   try {
     const file = join(providerHome, CODEX_AUTH_FILE)
@@ -338,7 +298,7 @@ export function codexSignInTagIn(providerHome: string): string | null {
   return account === null || account === 'api-key' ? null : nativeAccountTag(account)
 }
 
-/** The account a Codex `auth.json`'s text names, by the kind of login Codex's own `auth_mode` says. */
+/** By auth_mode; a file without one is read by which credential it holds. */
 export function codexAccountOf(text: string): string | null {
   let json: unknown
   try {
@@ -360,11 +320,7 @@ export function codexAccountOf(text: string): string | null {
   return null
 }
 
-/**
- * When Codex last refreshed the sign-in a Codex `auth.json`'s text holds, by the `last_refresh`
- * date Codex writes beside the tokens at a sign-in and at every renewal. Null when the file names
- * none. Not the file's own date on disk, which for a copy is when it was copied.
- */
+/** From the file's last_refresh, not its mtime, which for a copy is when it was copied. */
 export function codexRefreshedAt(text: string): number | null {
   let json: unknown
   try {
@@ -377,7 +333,6 @@ export function codexRefreshedAt(text: string): number | null {
   return Number.isFinite(at) ? at : null
 }
 
-/** `stat` or null (path missing) — never throws for a missing path. */
 export function statOrNull(path: string): Stats | null {
   try {
     return statSync(path)
