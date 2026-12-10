@@ -137,6 +137,23 @@ it('shows the running server connection without a local API key figure', async (
   expect(words(keyPill)).toContain('API key')
 })
 
+it('shows a running connection with no key or sign-in without a usage figure', async () => {
+  const local: ProviderConnection = {
+    ...work,
+    id: 'fictional-claude-local',
+    name: 'Fictional model',
+    authMethod: 'none',
+    credentialSource: 'none',
+  }
+  const m = await bar(
+    [running('claude', local.id)],
+    { claude: [], codex: [] },
+    { metadata: async () => [local] },
+  )
+  const pill = usagePills(m).find((one) => words(one).includes(local.name))!
+  expect(pill.querySelector('.pill-figure')).toBeNull()
+})
+
 /** Every card, opened in turn, draws all of its own words inside itself and the window. */
 async function expectCardsFit(m: Mounted): Promise<void> {
   const panel = m.q('app-usage-cards')

@@ -47,6 +47,8 @@ export interface ConnectionUsage {
   /** The known local sign-in kind, if any. */
   readonly kind: 'subscription' | 'API key' | null
   readonly onServer: boolean
+  /** It has neither a sign-in nor a key, so no limits are ever read for it. */
+  readonly unmetered: boolean
   /** The connection's own current limit, in words; null while none is stopping it. */
   readonly atItsLimit: string | null
   /** What stands in the windows' place where there is none to show. */
@@ -142,7 +144,9 @@ export function useConnectionUsage(
           const onServer = onAServer(metadata)
           const signs =
             metadata === undefined || onServer ? undefined : signsIn(provider, metadata.id)
-          const kind = signs === undefined ? null : signs ? 'subscription' : 'API key'
+          // With neither a sign-in nor a key there are no limits to read.
+          const unmetered = metadata?.authMethod === 'none'
+          const kind = signs === undefined || unmetered ? null : signs ? 'subscription' : 'API key'
           // A reading is lent only to the connection it names.
           const readings =
             connectionId === null
@@ -173,7 +177,7 @@ export function useConnectionUsage(
           const working = agents.filter(isWorking)
           const label = `${nameOf(provider)} · ${connectionName}`
           const saying =
-            kind === 'API key'
+            kind === 'API key' || unmetered
               ? [`${label}: ${NO_USAGE_TO_SHOW.toLowerCase()}`]
               : windows.length === 0
                 ? [`${label} usage: unknown`]
@@ -192,7 +196,8 @@ export function useConnectionUsage(
             kind,
             onServer,
             atItsLimit,
-            noWindows: kind === 'API key' ? NO_USAGE_TO_SHOW : USAGE_NOT_READ,
+            unmetered,
+            noWindows: kind === 'API key' || unmetered ? NO_USAGE_TO_SHOW : USAGE_NOT_READ,
             windows,
             tightest,
             agents,
