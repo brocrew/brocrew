@@ -229,7 +229,6 @@ describe('handing the agent a path, through the host (216)', () => {
       { paths: [], files: [{ bytes: new TextEncoder().encode('# plan\n'), name: 'plan.md' }] },
       cwd,
       root,
-      Date.now(),
     )
     if (saved === undefined || !('handed' in saved)) throw new Error(JSON.stringify(saved))
 

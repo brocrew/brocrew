@@ -1,13 +1,12 @@
 import { writeAtomically } from '@brobot2/runtime/atomic-write'
 import type { PastedImage, SentFile } from '../../shared/attachment-contracts'
 import { createHash } from 'node:crypto'
-import { lstat, mkdir, readdir, rm, stat, unlink } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pathTail } from '../../shared/path-tail'
 import {
   MAX_PASTED_IMAGE_BYTES,
   MAX_PASTED_IMAGE_PIXELS,
-  isPastedImageName,
   pastedImageName,
   pastedImageTooBig,
   pastedImageTooManyPixels,
@@ -70,7 +69,7 @@ import { classifyDroppedPaths, classifyHandedPath, tooManyDropped } from './hand
  *  - Avoid system temp, which may be swept before an agent reads the file.
  *  - Derive the root from `userData`, so `--user-data-dir` keeps an isolated launch's writes in its own tree instead of the person's default Application Support folder.
  *
- * ## 🔒 Named from its own BYTES, and who deletes it
+ * ## 🔒 Named from its own BYTES, and never deleted by the app
  *
  * ⛔ **Content-addressed** (the adversarial pass, from three angles). A random name meant ⌘V twice
  * produced two files, two chips reading the identical *"an image you pasted"*, two undos reading the
@@ -80,85 +79,15 @@ import { classifyDroppedPaths, classifyHandedPath, tooManyDropped } from './hand
  * copy. ⚠️ **No clock and no chosen name**: a timestamp is a fact about somebody's day that would
  * then live in the model's prompt and in the transcript forever.
  *
- *  - **Nothing deletes it during the conversation.** The agent reads the file at its own pace AFTER
- *    the send, and the transcript names the path for as long as the conversation exists — a delete
- *    on send would break the first and lie to the second.
- *  - **Swept by AGE**, at app start AND before each write. ⛔ The second is not decoration:
- *    `window-all-closed` deliberately does not quit, so this app runs for weeks, and a start-only
- *    sweep would have promised a bound it could not keep. ⚠️ **BEFORE the write, not after** — a
- *    sweep that ran afterwards could race the file it had just created.
- *  - ⚠️ **The promise is about AGE, not about the screen** — corrected from an earlier version of
- *    this note, which claimed nothing on screen is ever removed because the sweep ran only before a
- *    window existed. It runs mid-session now, so a chip staged more than a week ago and never
- *    re-pasted CAN be removed while it is visible. ⚑ The send then refuses it by name, which is
- *    `recheckHandedPaths`' ordinary answer for a file that went away, and the right one.
- *  - **What if the message is never sent:** it costs a few megabytes in a directory of BroBot's own
- *    and is gone within {@link PASTED_IMAGE_TTL_MS} of its last use. ⚠️ **Since `744` a draft is
- *    kept across restarts, and a kept draft that names a picture counts as a use at every launch**
- *    (`keepDraftedPastes`, `main/drafts-file.ts`, before the start-up sweep reads the age). A picture
- *    that aged out while nothing kept named it is refused at the send by name, which is
- *    `recheckHandedPaths`' ordinary answer for a file that went away, and the right one.
- *
- * ## 🔴 …and two sentences that used to stand here were FALSE under this module's own concurrency
- *
- * They read: **nothing NEWER than the TTL is ever touched**, and *a re-paste renames a fresh file
- * into place, so an old picture pasted again is not old*. ⛔ **`259` lens D finding 4 took both
- * apart, and the counterexample needs nobody but this app**: the startup sweep is deliberately not
- * awaited, so it can `stat` a digest path as older than the TTL, be descheduled, and have its
- * `unlink` land AFTER a re-paste has atomically renamed a brand-new inode onto that same pathname.
- * ⚠️ **The sweep then deletes the fresh file**, the chip is handed for a path that has already
- * vanished, and the send refuses it — for an image the person pasted seconds ago.
- *
- * ⚑ **A second `stat` before the `unlink` narrows that window and does not close it**, because the
- * replacement is by PATHNAME: whatever is measured, the file that gets removed is whichever inode
- * the name points at when the syscall runs.
- *
- * ⛔ **So every touch of this directory is SERIALIZED** — see {@link onTheRoot}. The startup sweep,
- * and each paste's sweep-then-write as ONE unit, take the queue in turn; a paste that arrives while
- * the startup sweep is still running waits for it rather than racing it. ⚑ The two sentences are
- * true again, and they are true because of the queue rather than in spite of it.
+ * The app never deletes what is written here: the agent reads it at its own pace, and the
+ * transcript and kept drafts name it for as long as they exist. Two writes of the same name carry
+ * the same bytes and each lands by an atomic rename, so they need no ordering.
  */
 
-/**
- * ⛔ **One at a time on the paste root** (262 §3) — the queue every public function here goes
- * through.
- *
- * ⚠️ **Process-wide rather than per-root, deliberately.** There is one of these directories per
- * running app; keying by root would add a map, a lifetime and a way for two callers to disagree
- * about which key they meant, to serialize work that is already rare and short. The cost of the
- * broader lock is that a sweep of a temporary root in a test waits behind another one, which is
- * nothing.
- *
- * ⚠️ **The chain may never carry a REJECTION forward.** The queue holds a twin that settles either
- * way; the caller gets the real answer. Without that, one failed write would refuse every paste for
- * the rest of the run — a lock that fails closed on a job it was only supposed to order.
- */
-let onTheRootQueue: Promise<unknown> = Promise.resolve()
-
-function onTheRoot<T>(work: () => Promise<T>): Promise<T> {
-  const mine = onTheRootQueue.then(work)
-  onTheRootQueue = mine.then(
-    () => undefined,
-    () => undefined,
-  )
-  return mine
-}
-
-/** The directory BroBot writes pasted images into — and the only one {@link sweepPastedImages} touches. */
+/** The directory BroBot writes pasted images into. */
 export const PASTED_IMAGES_DIRNAME = 'pasted-images'
 
 export const PASTED_PART = /^pasted-[0-9a-f]{32}\.png\.[0-9a-f]{12}\.(?:part|tmp)$/
-
-/**
- * ⛔ **How long an unsent paste survives.**
- *
- * ⚑ A week is chosen against the gesture rather than against the disk: it is longer than any draft
- * anybody comes back to, and short enough that a year of pasting screenshots all day does not
- * quietly become a directory nobody knew about. ⚠️ **Since `744` a draft outlives the run it was
- * typed in** (R100), so the pictures a kept draft names are stamped as used at each launch, just
- * before the start-up sweep reads their age (`keepDraftedPastes`, `main/drafts-file.ts`).
- */
-export const PASTED_IMAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 /**
  * ⛔ **A sibling of `userData`, NAMED AFTER IT** — see this module's own note for why it is not
@@ -171,8 +100,7 @@ export const PASTED_IMAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
  * a scope (`~/Library/Application Support/BroBot2`, as this note once wrongly said the packaged app
  * used; `data-folder.ts` pins every build to `@brobot2/desktop`) — makes `dirname` **Application
  * Support itself**: BroBot would have created a bare `pasted-images` folder among every other app's
- * data and then `readdir`ed and `unlink`ed inside it on every launch. ⚠️ **No test could have seen
- * it**: everything here runs under a `--user-data-dir` whose parent is the run's own tree.
+ * data. ⚠️ **No test could have seen it**: everything here runs under a `--user-data-dir` whose parent is the run's own tree.
  *
  * ⚑ **`<userData>-pasted-images` cannot go wrong that way.** It is namespaced by construction
  * whatever the app is called, and it still moves with `--user-data-dir`.
@@ -225,47 +153,15 @@ export function tooManyPixels(width: number, height: number): string | null {
  * has to be chosen; PNG is lossless, is what every provider's read tool understands, and is what
  * `nativeImage.toPNG()` hands over without a second encode.
  *
- * ⚠️ **The write ALONE, and the app does not use it** (262 §3) — {@link pastePicture} is the paste
- * handler's door, because the sweep and the write have to be one turn of {@link onTheRoot}. This
- * stays exported because it is the unit `pasted-image.test.ts` exercises directly, and because a
- * sweep-free write is the honest primitive for a caller already holding the queue to compose from.
- *
  * @param root {@link pastedImagesRoot} — the caller owns `userData`, this module owns the folder
  * @param png  the clipboard's image, already encoded
  * @param cwd  the conversation's folder, for the `outside` caption only
  */
-export function writePastedImage(
+export async function pastePicture(
   root: string,
   png: Buffer,
   cwd: string,
 ): Promise<DroppedPathVerdict> {
-  return onTheRoot(() => writeOne(root, png, cwd))
-}
-
-/**
- * ⛔ **The paste, as ONE turn of the queue: sweep, then write** (262 §3).
- *
- * ⚠️ **The pair is the unit, not each half.** Two queued calls would leave a window between them
- * for another paste's sweep — a smaller version of the race this exists to close — and the ordering
- * this module promises is *sweep before the write it protects*, which only holds if nothing gets in
- * between.
- *
- * @param now the clock, passed in for the same reason {@link sweepPastedImages} takes it
- */
-export function pastePicture(
-  root: string,
-  png: Buffer,
-  cwd: string,
-  now: number,
-): Promise<DroppedPathVerdict> {
-  return onTheRoot(async () => {
-    await sweepRoot(root, now, PASTED_IMAGE_TTL_MS)
-    return await writeOne(root, png, cwd)
-  })
-}
-
-/** {@link writePastedImage} without the queue — for callers that are already holding it. */
-async function writeOne(root: string, png: Buffer, cwd: string): Promise<DroppedPathVerdict> {
   // ⛔ **The bound is checked BEFORE the directory is made**, so a refused paste leaves nothing
   // behind at all — not an empty folder, and certainly not a partial file somebody could later
   // attach. ⚠️ `length` is the encoded size, which is the number that lands on the disk and the one
@@ -326,13 +222,12 @@ export async function handAttachments(
   input: { paths?: unknown; files?: unknown },
   cwd: string,
   root: string,
-  now: number,
 ): Promise<DroppedPathVerdict[]> {
   const paths = Array.isArray(input.paths) ? input.paths : []
   const files = (Array.isArray(input.files) ? input.files : []).filter(isSentFile)
   const verdicts = await classifyDroppedPaths(paths, cwd)
   const room = Math.max(0, MAX_HANDED_PATHS - paths.length)
-  for (const file of files.slice(0, room)) verdicts.push(await saveSentFile(root, file, cwd, now))
+  for (const file of files.slice(0, room)) verdicts.push(await saveSentFile(root, file, cwd))
   if (files.length > room) verdicts.push({ refusal: tooManyDropped(files.length - room) })
   return verdicts
 }
@@ -343,27 +238,23 @@ function isSentFile(value: unknown): value is SentFile {
   return bytes instanceof Uint8Array && typeof name === 'string'
 }
 
-/** Sweep, then save one sent file, as one turn of the queue like a paste. */
-function saveSentFile(
+/** Saves one sent file in its own folder and classifies the saved path. */
+async function saveSentFile(
   root: string,
   file: SentFile,
   cwd: string,
-  now: number,
 ): Promise<DroppedPathVerdict> {
-  return onTheRoot(async () => {
-    await sweepRoot(root, now, PASTED_IMAGE_TTL_MS)
-    if (file.bytes.length > MAX_PASTED_IMAGE_BYTES) return { refusal: pastedImageTooBig() }
-    const folder = join(root, createHash('sha256').update(file.bytes).digest('hex').slice(0, 32))
-    const path = join(folder, sentFileName(file.name))
-    try {
-      await mkdir(folder, { recursive: true })
-      await writeAtomically(path, file.bytes)
-    } catch (error) {
-      return notSaved(error)
-    }
-    const verdict = await classifyHandedPath(path, cwd)
-    return 'refusal' in verdict ? { refusal: verdict.refusal } : { handed: verdict.handed }
-  })
+  if (file.bytes.length > MAX_PASTED_IMAGE_BYTES) return { refusal: pastedImageTooBig() }
+  const folder = join(root, createHash('sha256').update(file.bytes).digest('hex').slice(0, 32))
+  const path = join(folder, sentFileName(file.name))
+  try {
+    await mkdir(folder, { recursive: true })
+    await writeAtomically(path, file.bytes)
+  } catch (error) {
+    return notSaved(error)
+  }
+  const verdict = await classifyHandedPath(path, cwd)
+  return 'refusal' in verdict ? { refusal: verdict.refusal } : { handed: verdict.handed }
 }
 
 function notSaved(error: unknown): DroppedPathVerdict {
@@ -371,73 +262,5 @@ function notSaved(error: unknown): DroppedPathVerdict {
     refusal:
       `that picture could not be saved — BroCrew needs to write it down before an agent can ` +
       `read it (${error instanceof Error ? error.message : String(error)})`,
-  }
-}
-
-/**
- * ⛔ **Delete pasted images older than `ttlMs`** — at app start, and after each write.
- *
- * ⚠️ **It never throws.** A missing directory is the ordinary first-run case, and a file that
- * vanished between the listing and the `stat` is another window doing the same work — neither is a
- * reason to keep an app from starting or to fail a paste. ⚑ What it returns is how many it removed,
- * so a caller can say so rather than guess.
- *
- * ⛔ **Only names {@link isPastedImage} accepts.** Anything else in that directory was not put there
- * by this module and is not this module's to delete — which is what makes the blast radius of a
- * mistaken `root` zero rather than everything in it. ⚠️ `unlink` removes a LINK rather than what it
- * points at, so a planted symlink costs nothing either.
- */
-export function sweepPastedImages(
-  root: string,
-  now: number,
-  ttlMs: number = PASTED_IMAGE_TTL_MS,
-): Promise<number> {
-  return onTheRoot(() => sweepRoot(root, now, ttlMs))
-}
-
-/** {@link sweepPastedImages} without the queue — for callers that are already holding it. */
-async function sweepRoot(root: string, now: number, ttlMs: number): Promise<number> {
-  let swept = 0
-  let names: string[]
-  try {
-    names = await readdir(root)
-  } catch {
-    return 0
-  }
-  for (const name of names) {
-    if (isSentFileFolderName(name)) {
-      if (await sweepSentFolder(join(root, name), now, ttlMs)) swept += 1
-      continue
-    }
-    // ⚑ **The half-written temporaries too** — a `.part` left by a crash or a full disk is this
-    // module's own litter, matches nothing else, and would otherwise sit there for good.
-    if (!isPastedImageName(name) && !PASTED_PART.test(name)) continue
-    const path = join(root, name)
-    try {
-      // ⚠️ **`mtimeMs`, not `birthtimeMs`.** Birth time is not carried by every filesystem this app
-      // can be installed on and reads as the epoch where it is missing — which would sweep every
-      // file on the first run instead of none. It is also the field a re-paste touches.
-      if (now - (await stat(path)).mtimeMs <= ttlMs) continue
-      await unlink(path)
-      swept += 1
-    } catch {
-      // Gone already, or not ours to remove. Either way the next file is what matters.
-    }
-  }
-  return swept
-}
-
-/**
- * Removes a sent file's folder once the folder itself is older than `ttlMs`. Saving into it, or a
- * kept draft naming it, refreshes the folder's mtime. A link of that name is left alone.
- */
-async function sweepSentFolder(folder: string, now: number, ttlMs: number): Promise<boolean> {
-  try {
-    const seen = await lstat(folder)
-    if (!seen.isDirectory() || now - seen.mtimeMs <= ttlMs) return false
-    await rm(folder, { recursive: true, force: true })
-    return true
-  } catch {
-    return false
   }
 }

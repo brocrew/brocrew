@@ -482,9 +482,8 @@ function readAppInfo(): AppInfo {
 
 const pluginController = productionPluginController()
 
-function createRuntimeHost(database: AppDatabase, drafts: DraftStorage): Promise<RuntimeHost> {
+function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
   return composeRuntimeHost(database, {
-    drafts,
     firstWindowLoad,
     mainThreadWork,
     pluginController,
@@ -1489,7 +1488,7 @@ function start(ownership: HostGateVerdict): void {
       if (memoryJournal.closing || closedWhileCheckingSaid) return
       const database = initDatabase()
       const drafts = createSqliteDraftStorage(database)
-      host = await createRuntimeHost(database, drafts)
+      host = await createRuntimeHost(database)
       finishStartupPhase()
       if (memoryJournal.closing) return
       registerIpc(host, localZone, drafts)

@@ -101,16 +101,12 @@ import { snapshotFor } from './provider-snapshots'
 import { ThemeStore } from './themes/store'
 import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'
 import { resolveSessionCwd } from './runtime/scratch-cwd'
-import { pastedImagesRoot, sweepPastedImages } from './runtime/pasted-image'
-import type { DraftStorage } from './database/drafts'
-import { keepDraftedPastes } from './drafts-file'
 import { resourcesRoot } from './resources/resources'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
 
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
 export interface RuntimeHostWiring {
-  drafts: Pick<DraftStorage, 'read'>
   firstWindowLoad: Promise<void>
   mainThreadWork: MainThreadWork
   pluginController: ReturnType<typeof productionPluginController>
@@ -146,7 +142,6 @@ export async function composeRuntimeHost(
   wiring: RuntimeHostWiring,
 ): Promise<RuntimeHost> {
   const {
-    drafts,
     firstWindowLoad,
     mainThreadWork,
     pluginController,
@@ -176,8 +171,6 @@ export async function composeRuntimeHost(
   const sharedSkills = new SharedSkillLibrary(userData, skillHome)
   const skillsReady = firstWindowLoad.then(() => convertSharedSkills(userData, database, skillHome))
   void skillsReady.catch(() => console.warn('Skills could not be read.'))
-  keepDraftedPastes(drafts, userData, Date.now())
-  void sweepPastedImages(pastedImagesRoot(userData), Date.now()).catch(() => 0)
 
   const originalStore = createSessionStore(database, Date.now, mainThreadWork)
   const committed = committedChangesOf(database)

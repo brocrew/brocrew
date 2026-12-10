@@ -15,9 +15,8 @@ describe('§5 · the wiring — `main.ts`, `RuntimeScreen` and main’s doors, w
       /ipcMain\.handle\('app:save-drafts', \(event, saved: unknown\) => \{\n\s+const frame = event\.senderFrame\n\s+return writer\.write\(saved, frame && !frame\.isDestroyed\(\) \? frame\.frameToken : undefined\)/,
     )
     expect(index).toMatch(
-      /const database = initDatabase\(\)\n\s+const drafts = createSqliteDraftStorage\(database\)\n\s+host = await createRuntimeHost\(database, drafts\)\n\s+finishStartupPhase\(\)\n\s+if \(memoryJournal\.closing\) return\n\s+registerIpc\(host, localZone, drafts\)/,
+      /const database = initDatabase\(\)\n\s+const drafts = createSqliteDraftStorage\(database\)\n\s+host = await createRuntimeHost\(database\)\n\s+finishStartupPhase\(\)\n\s+if \(memoryJournal\.closing\) return\n\s+registerIpc\(host, localZone, drafts\)/,
     )
-    expect(index).toMatch(/return composeRuntimeHost\(database, \{[^}]*\bdrafts,\n/)
     expect(index).toMatch(/const writer = createDraftWriter\(drafts\)\n\s+draftWriter = writer\n/)
     expect(index).toMatch(/return restoreSavedDrafts\(drafts\.read\(\), \{\n/)
     expect(index).toMatch(
@@ -28,8 +27,11 @@ describe('§5 · the wiring — `main.ts`, `RuntimeScreen` and main’s doors, w
     expect(index).toMatch(
       /exists: \(sessionId\) => draftLookups\?\.exists\(sessionId\) \?\? true,\n\s+openRequests: \(\) => draftLookups\?\.openRequests\?\.\(\) \?\? null,/,
     )
-    expect(read('../src/main/runtime-host-composition.ts')).toMatch(
-      /keepDraftedPastes\(drafts, userData, Date\.now\(\)\)\n\s+void sweepPastedImages\(pastedImagesRoot\(userData\), Date\.now\(\)\)[\s\S]*\n\s+keepDraftLookups\(\{\n\s+exists: \(sessionId\) => databaseClosed\(\) \|\| store\.recordedOne\(sessionId\) !== null,[\s\S]*?wholeOpenRequests\(store\.questionsAPersonMustAnswer\(\)\),\n/,
+    const composition = read('../src/main/runtime-host-composition.ts')
+    // Nothing at start-up deletes or ages the files a person pasted or sent.
+    expect(composition).not.toMatch(/sweepPastedImages|pastedImagesRoot|keepDraftedPastes/)
+    expect(composition).toMatch(
+      /\n\s+keepDraftLookups\(\{\n\s+exists: \(sessionId\) => databaseClosed\(\) \|\| store\.recordedOne\(sessionId\) !== null,[\s\S]*?wholeOpenRequests\(store\.questionsAPersonMustAnswer\(\)\),\n/,
     )
     expect(index).toMatch(
       /databaseClosed: \(\) => db === null,\n[\s\S]*?\n\s+keepDraftLookups: \(lookups\) => \{\n\s+draftLookups = lookups\n/,

@@ -1,14 +1,5 @@
 import type { HandedPath } from '../src/shared/attachment-contracts'
-import {
-  linkSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,10 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref, type Ref } from 'vue'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { createDraftWriter, keepDraftedPastes } from '../src/main/drafts-file'
+import { createDraftWriter } from '../src/main/drafts-file'
 import { createSqliteDraftStorage } from '../src/main/database/sqlite/workspace/drafts'
 import { restoreSavedDrafts, savedDraftsFrom } from '../src/main/saved-drafts'
-import { pastedImagesRoot, sweepPastedImages } from '../src/main/runtime/pasted-image'
 import {
   createDraftBook,
   draftKey,
@@ -887,106 +877,6 @@ describe('§4 · the kept drafts — in the app’s own database, and read as un
       expect(await waiting).toBe('failed')
     } finally {
       warn.mockRestore()
-    }
-  })
-
-  it('🔴 a picture a kept draft names is kept young before the start-up sweep — and a person’s own file is never touched', async () => {
-    const root = pastedImagesRoot(userData)
-    mkdirSync(root)
-    const picture = join(realpathSync(root), `pasted-${'a'.repeat(32)}.png`)
-    // ⚑ two files that are NOT BroBot's pictures, each failing one half of the rule: a paste's name
-    // in a person's folder, and a person's name in the pictures' folder
-    const namedLikeOne = join(userData, `pasted-${'b'.repeat(32)}.png`)
-    const inTheFolder = join(realpathSync(root), 'their-own.png')
-    const aWeekAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
-    for (const path of [picture, namedLikeOne, inTheFolder]) {
-      writeFileSync(path, 'png')
-      utimesSync(path, aWeekAgo, aWeekAgo)
-    }
-    await createDraftWriter(createSqliteDraftStorage(db)).write({
-      drafts: [
-        {
-          slot: draftKey(A),
-          text: '',
-          attached: [FILE(picture), FILE(namedLikeOne), FILE(inTheFolder)],
-        },
-      ],
-    })
-    try {
-      const now = Date.now()
-      expect(keepDraftedPastes(createSqliteDraftStorage(db), userData, now)).toBe(1)
-      expect(Math.abs(statSync(picture).mtimeMs - now)).toBeLessThan(2_000)
-      for (const untouched of [namedLikeOne, inTheFolder]) {
-        expect(Math.abs(statSync(untouched).mtimeMs - aWeekAgo.getTime())).toBeLessThan(1)
-      }
-      // ⚑ never fatal — rows whose entries are not what this build writes stamp nothing
-      db.exec('DELETE FROM draft')
-      const row = db.prepare('INSERT INTO draft (slot, entry) VALUES (?, ?)')
-      row.run('a', JSON.stringify({ slot: 7, attached: [{ path: 7 }] }))
-      row.run('b', 'null')
-      row.run('c', '"x"')
-      expect(keepDraftedPastes(createSqliteDraftStorage(db), userData, now)).toBe(0)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
-
-  it('a backslash-spelled picture in a kept draft stays young and survives the start-up sweep', async () => {
-    const root = pastedImagesRoot(userData)
-    mkdirSync(root)
-    const name = `pasted-${'c'.repeat(32)}.png`
-    const picture = join(realpathSync(root), name)
-    writeFileSync(picture, 'png')
-    // On POSIX a hard link gives the draft a backslash-spelled name for the same file. Windows
-    // uses its native backslash path. The sweep reads the canonical name on both platforms.
-    const attached = process.platform === 'win32' ? picture : join(root, `folder\\${name}`)
-    if (attached !== picture) linkSync(picture, attached)
-    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
-    utimesSync(picture, old, old)
-    await createDraftWriter(createSqliteDraftStorage(db)).write({
-      drafts: [{ slot: draftKey(A), text: '', attached: [FILE(attached)] }],
-    })
-
-    const now = Date.now()
-    expect(keepDraftedPastes(createSqliteDraftStorage(db), userData, now)).toBe(1)
-    expect(Math.abs(statSync(picture).mtimeMs - now)).toBeLessThan(2_000)
-    expect(await sweepPastedImages(root, now)).toBe(0)
-    expect(statSync(picture).isFile()).toBe(true)
-  })
-
-  it('a picture named only by a draft an earlier run kept survives the first start-up sweep', async () => {
-    const root = pastedImagesRoot(userData)
-    mkdirSync(root)
-    const picture = join(realpathSync(root), `pasted-${'d'.repeat(32)}.png`)
-    writeFileSync(picture, 'png')
-    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
-    utimesSync(picture, old, old)
-    keptByAnEarlierRun(db, { slot: draftKey(A), text: '', attached: [FILE(picture)] })
-    const now = Date.now()
-    expect(keepDraftedPastes(createSqliteDraftStorage(db), userData, now)).toBe(1)
-    expect(await sweepPastedImages(root, now)).toBe(0)
-    expect(statSync(picture).isFile()).toBe(true)
-  })
-
-  it('a file sent as its contents that a kept draft names survives the start-up sweep', async () => {
-    const root = pastedImagesRoot(userData)
-    const folder = join(root, 'e'.repeat(32))
-    mkdirSync(folder, { recursive: true })
-    try {
-      const sent = join(realpathSync(folder), 'plan.pdf')
-      writeFileSync(sent, 'pdf')
-      const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
-      utimesSync(folder, old, old)
-      await createDraftWriter(createSqliteDraftStorage(db)).write({
-        drafts: [{ slot: draftKey(A), text: '', attached: [FILE(sent)] }],
-      })
-
-      const now = Date.now()
-      expect(keepDraftedPastes(createSqliteDraftStorage(db), userData, now)).toBe(1)
-      expect(await sweepPastedImages(root, now)).toBe(0)
-      expect(statSync(sent).isFile()).toBe(true)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
     }
   })
 })

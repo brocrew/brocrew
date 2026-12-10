@@ -56,8 +56,8 @@ interface Bridge {
    * ⛔ **Which bridge calls park instead of answering** (262 §1).
    *
    * 🔴 **The stub used to resolve IMMEDIATELY, and that is why this file could not see the defect
-   * it was written for.** Main's half of a paste encodes a full-screen grab, sweeps a directory,
-   * writes a file and classifies the path; a stub that answers in the same microtask makes the one
+   * it was written for.** Main's half of a paste encodes a full-screen grab, writes a file and
+   * classifies the path; a stub that answers in the same microtask makes the one
    * interval that matters — *the person presses Send while it is still being written* —
    * unreachable by construction. Everything below holds main open on purpose.
    */

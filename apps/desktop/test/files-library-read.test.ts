@@ -890,7 +890,6 @@ it('lists a file sent as its contents by its own name, at its copy on the Mac', 
       { paths: [], files: [{ bytes: new TextEncoder().encode('%PDF'), name: 'seeds.pdf' }] },
       cwd,
       pastedImagesRoot(join(dir, 'user-data')),
-      Date.now(),
     )
     if (saved === undefined || !('handed' in saved)) throw new Error(JSON.stringify(saved))
     const f = fixture()

@@ -1022,7 +1022,7 @@ export function onlyOnePastedImage(extra: number): string {
  *
  * ⚠️ **This gesture is the only one whose refusal has a side effect to avoid.** A drop that hits the
  * ceiling costs nothing; a paste that hits it after main has already written the file leaves a PNG
- * on disk that no chip, no draft and no transcript ever referenced, for the whole TTL. ⛔ The
+ * on disk that no chip, no draft and no transcript ever referenced. ⛔ The
  * composer's own `stage()` still owns the ceiling — this is a precondition on the WRITE, and it says
  * so, because `106`'s rule is that the person is told what did not happen.
  */

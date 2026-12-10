@@ -88,12 +88,7 @@ export function registerPickerIpc(
       _event,
       input: { paths?: unknown; files?: unknown; cwd?: string } = {},
     ): Promise<DroppedPathVerdict[]> =>
-      await handAttachments(
-        input,
-        input.cwd ?? '',
-        pastedImagesRoot(app.getPath('userData')),
-        Date.now(),
-      ),
+      await handAttachments(input, input.cwd ?? '', pastedImagesRoot(app.getPath('userData'))),
   )
 
   ipcMain.handle(
@@ -105,7 +100,7 @@ export function registerPickerIpc(
       const refusal = tooManyPixels(size.width, size.height)
       if (refusal !== null) return { refusal }
       const root = pastedImagesRoot(app.getPath('userData'))
-      return await pastePicture(root, image.toPNG(), input.cwd ?? '', Date.now())
+      return await pastePicture(root, image.toPNG(), input.cwd ?? '')
     },
   )
 }

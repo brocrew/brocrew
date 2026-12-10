@@ -1,7 +1,5 @@
 import {
   existsSync,
-  lstatSync,
-  lutimesSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -9,7 +7,6 @@ import {
   realpathSync,
   rmSync,
   statSync,
-  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -24,16 +21,13 @@ import {
 } from '../src/main/runtime/handed-path'
 import {
   PASTED_IMAGES_DIRNAME,
-  PASTED_IMAGE_TTL_MS,
   handAttachments,
   isSentFileFolderName,
   pastePicture,
   pastedImagesRoot,
   pngSize,
   sentFileName,
-  sweepPastedImages,
   tooManyPixels,
-  writePastedImage,
 } from '../src/main/runtime/pasted-image'
 import {
   MAX_PASTED_IMAGE_BYTES,
@@ -83,7 +77,7 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
   it('🔴 a pasted image becomes a real file, and a classified PATH — not bytes on the wire', async () => {
-    const verdict = await writePastedImage(root, PNG, cwd)
+    const verdict = await pastePicture(root, PNG, cwd)
 
     expect('handed' in verdict, JSON.stringify(verdict)).toBe(true)
     if (!('handed' in verdict)) return
@@ -132,8 +126,8 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
     // random name, ⌘V twice produced two files, two chips reading the identical *"an image you
     // pasted"*, two identical undo sentences, and the same picture quoted to the model twice — with
     // `stage()`'s *"the same path twice is not two attachments"* rule unreachable by construction.
-    const first = await writePastedImage(root, PNG, cwd)
-    const second = await writePastedImage(root, PNG, cwd)
+    const first = await pastePicture(root, PNG, cwd)
+    const second = await pastePicture(root, PNG, cwd)
 
     expect('handed' in first && 'handed' in second).toBe(true)
     if (!('handed' in first) || !('handed' in second)) return
@@ -143,7 +137,7 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
 
     // ⚑ **The paired positive: a DIFFERENT picture is a different file**, or the digest would be a
     // constant and every paste would overwrite the last one.
-    const other = await writePastedImage(root, png(800, 600), cwd)
+    const other = await pastePicture(root, png(800, 600), cwd)
     expect('handed' in other && other.handed.path).not.toBe(first.handed.path)
     expect(readdirSync(root)).toHaveLength(2)
   })
@@ -155,8 +149,8 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
     // left by a crash matched every future paste of that screenshot forever.
     const big = png(2000, 1500, 400_000)
     const [first, second] = await Promise.all([
-      writePastedImage(root, big, cwd),
-      writePastedImage(root, big, cwd),
+      pastePicture(root, big, cwd),
+      pastePicture(root, big, cwd),
     ])
 
     expect('handed' in first && 'handed' in second).toBe(true)
@@ -168,52 +162,18 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
     expect(readdirSync(root)).toEqual([basename(first.handed.path)])
   })
 
-  it('⛔ …and a half-written temporary is swept like anything else this module leaves behind', async () => {
-    // A `.part` from a crash or a full disk is this module's own litter and matches nothing else.
-    mkdirSync(root, { recursive: true })
-    const litter = join(root, `pasted-${'f'.repeat(32)}.png.0123456789ab.part`)
-    writeFileSync(litter, 'half')
-    const old = (Date.now() - PASTED_IMAGE_TTL_MS * 2) / 1000
-    utimesSync(litter, old, old)
-
-    expect(await sweepPastedImages(root, Date.now())).toBe(1)
-    expect(() => statSync(litter)).toThrow()
-    // ⚑ …and a FRESH one is left alone, because it may be a write in flight.
-    const busy = join(root, `pasted-${'e'.repeat(32)}.png.ba9876543210.part`)
-    writeFileSync(busy, 'writing')
-    expect(await sweepPastedImages(root, Date.now())).toBe(0)
-    expect(statSync(busy).isFile()).toBe(true)
-  })
-
-  it('🔴 …and re-pasting an old picture REFRESHES it, so the sweep cannot take it out from under you', async () => {
-    // ⚠️ **The consequence of content-addressing, and it had to be handled.** ⚑ `rename` gives it
-    // for free — the file that ends up at the path is the one just written — where the earlier
-    // `wx`-plus-`utimes` shape had to remember to do it. Without it, a screenshot from ten days ago,
-    // pasted again this morning, would be staged and then removed by the next sweep.
-    const first = await writePastedImage(root, PNG, cwd)
-    expect('handed' in first).toBe(true)
-    if (!('handed' in first)) return
-    const old = (Date.now() - PASTED_IMAGE_TTL_MS * 2) / 1000
-    utimesSync(first.handed.path, old, old)
-
-    await writePastedImage(root, PNG, cwd)
-
-    expect(Date.now() - statSync(first.handed.path).mtimeMs).toBeLessThan(60_000)
-    expect(await sweepPastedImages(root, Date.now())).toBe(0)
-  })
-
   it('⛔ `outside this conversation’s folder` is DECIDED, not assumed — and it is normally true', async () => {
     // 🔒 A pasted image lives in BroBot's directory, which is not anybody's repository — so the
     // message says "outside", truthfully, every time. ⚠️ It is still an ANSWER rather than a
     // constant, which is what this pins: point the cwd at the folder and it flips.
-    const away = await writePastedImage(root, PNG, cwd)
+    const away = await pastePicture(root, PNG, cwd)
     expect('handed' in away && away.handed.outsideCwd).toBe(true)
 
     mkdirSync(root, { recursive: true })
-    const inside = await writePastedImage(root, PNG, realpathSync(root))
+    const inside = await pastePicture(root, PNG, realpathSync(root))
     // ⚠️ **Narrowed first, and that is not style** (found by the review over this file). Written as
     // `expect('handed' in inside && inside.handed.outsideCwd).toBe(false)`, the assertion is
-    // satisfied by a REFUSAL — `false && …` is `false` — so a `writePastedImage` that had stopped
+    // satisfied by a REFUSAL — `false && …` is `false` — so a `pastePicture` that had stopped
     // producing anything at all would have passed the half of this test that claims it flips.
     expect('handed' in inside, JSON.stringify(inside)).toBe(true)
     if (!('handed' in inside)) return
@@ -225,7 +185,7 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
     // or a refused paste leaves a file behind that somebody could later attach.
     const huge = Buffer.alloc(MAX_PASTED_IMAGE_BYTES * 2)
 
-    const verdict = await writePastedImage(root, huge, cwd)
+    const verdict = await pastePicture(root, huge, cwd)
 
     expect('refusal' in verdict).toBe(true)
     if (!('refusal' in verdict)) return
@@ -261,7 +221,7 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
       bytes: png(3024, 1964).length,
     })
     // ⚠️ …and a buffer that is not a PNG has no size rather than a made-up one — which is also how
-    // `writePastedImage` tells an undecodable clipboard from a picture.
+    // `pastePicture` tells an undecodable clipboard from a picture.
     expect(pngSize(Buffer.alloc(0))).toBeNull()
     expect(pngSize(Buffer.alloc(64, 7))).toBeNull()
     expect(pngSize(png(0, 10))).toBeNull()
@@ -279,7 +239,7 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
     const exactly = png(4, 4, MAX_PASTED_IMAGE_BYTES - 24)
     expect(exactly.length).toBe(MAX_PASTED_IMAGE_BYTES)
 
-    const verdict = await writePastedImage(blocked, exactly, cwd)
+    const verdict = await pastePicture(blocked, exactly, cwd)
 
     expect('refusal' in verdict && verdict.refusal).toContain('could not be saved')
     expect('refusal' in verdict && verdict.refusal).not.toContain('BroCrew writes at most')
@@ -288,7 +248,7 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
   it('an empty buffer is a refusal rather than a 0-byte attachment', async () => {
     // `nativeImage` answers with nothing for a clipboard holding an image it cannot decode, and
     // a zero-byte `.png` staged as an attachment would spend a whole turn to learn that.
-    const verdict = await writePastedImage(root, Buffer.alloc(0), cwd)
+    const verdict = await pastePicture(root, Buffer.alloc(0), cwd)
 
     expect('refusal' in verdict).toBe(true)
     if (!('refusal' in verdict)) return
@@ -300,7 +260,7 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
     // The launcher's re-caption keeps the record it was given, so the chip still says "an image you
     // pasted". The send keeps only what main re-derives from the filesystem, and `pasted` is not
     // a fact the filesystem has.
-    const verdict = await writePastedImage(root, PNG, cwd)
+    const verdict = await pastePicture(root, PNG, cwd)
     expect('handed' in verdict).toBe(true)
     if (!('handed' in verdict)) return
 
@@ -320,7 +280,7 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
     async () => {
       const root = join(dir, 'images\nfrom a note')
       mkdirSync(root, { recursive: true })
-      const verdict = await writePastedImage(root, PNG, cwd)
+      const verdict = await pastePicture(root, PNG, cwd)
       expect('handed' in verdict).toBe(true)
       if (!('handed' in verdict)) throw new Error('pasted image did not classify')
       expect(verdict.handed.path.startsWith(root)).toBe(true)
@@ -330,204 +290,6 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
       })
     },
   )
-})
-
-/**
- * # ⛔ Who deletes it, and what happens if the message is never sent (254 §2)
- *
- * ⚠️ **Nothing deletes it during the conversation.** The agent reads the file at its own pace AFTER
- * the send, and the transcript names the path for as long as the conversation exists.
- * ⚑ **So the answer is age, at app start** — an abandoned paste is gone within a week, and nothing
- * on screen is ever removed under somebody, because the sweep runs before a window exists.
- */
-describe('sweeping what was pasted and never sent (254 §2)', () => {
-  let root: string
-
-  beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-sweep-')))
-  })
-
-  afterEach(() => rmSync(root, { recursive: true, force: true }))
-
-  /**
-   * A real pasted image at its real digest path, aged past the TTL — the file a startup sweep would
-   * have already classified as old when the person pastes the same picture again.
-   *
-   * ⚠️ **Written by the module rather than named by hand.** `pastedImageName` truncates the sha256,
-   * so a fixture spelling the digest out was not a name {@link isPastedImage} accepts and the sweep
-   * skipped it — which made the first version of these two tests measure nothing.
-   */
-  const stalePasteOf = async (png: Buffer): Promise<string> => {
-    const written = await writePastedImage(root, png, root)
-    expect('handed' in written, JSON.stringify(written)).toBe(true)
-    if (!('handed' in written)) throw new Error('unreachable')
-    const when = (Date.now() - PASTED_IMAGE_TTL_MS * 2) / 1000
-    utimesSync(written.handed.path, when, when)
-    return written.handed.path
-  }
-
-  const aged = (name: string, ageMs: number): string => {
-    const path = join(root, name)
-    writeFileSync(path, 'x')
-    const when = (Date.now() - ageMs) / 1000
-    utimesSync(path, when, when)
-    return path
-  }
-
-  it('🔴 old pasted images go, fresh ones stay', async () => {
-    const old = aged(`pasted-${'a'.repeat(32)}.png`, PASTED_IMAGE_TTL_MS + 60_000)
-    const fresh = aged(`pasted-${'b'.repeat(32)}.png`, 60_000)
-
-    expect(await sweepPastedImages(root, Date.now())).toBe(1)
-
-    expect(() => statSync(old)).toThrow()
-    // ⚑ The paired positive, and it is the half that makes this a sweep rather than a delete: a
-    // paste from this morning is still there.
-    expect(statSync(fresh).isFile()).toBe(true)
-  })
-
-  it('⛔ it touches NOTHING it did not write — the blast radius of a wrong folder is zero', async () => {
-    // ⚠️ **A sweep that removed whatever it found is one wrong `root` away from deleting somebody's
-    // documents.** The pattern is this module's own output and nothing else.
-    const mine = aged(`pasted-${'c'.repeat(32)}.png`, PASTED_IMAGE_TTL_MS + 60_000)
-    const theirs = aged('holiday.png', PASTED_IMAGE_TTL_MS + 60_000)
-    const nearly = aged('pasted-not-hex.png', PASTED_IMAGE_TTL_MS + 60_000)
-    const wrongSuffix = aged(`pasted-${'d'.repeat(32)}.jpg`, PASTED_IMAGE_TTL_MS + 60_000)
-
-    expect(await sweepPastedImages(root, Date.now())).toBe(1)
-
-    expect(() => statSync(mine)).toThrow()
-    for (const kept of [theirs, nearly, wrongSuffix]) expect(statSync(kept).isFile()).toBe(true)
-  })
-
-  it.skipIf(platform() === 'win32')(
-    'keeps a literal backslash name that only resembles a pasted path',
-    async () => {
-      // POSIX permits a backslash in one file name; Windows treats it as a separator instead.
-      const other = aged(`folder\\pasted-${'e'.repeat(32)}.png`, PASTED_IMAGE_TTL_MS + 60_000)
-      expect(await sweepPastedImages(root, Date.now())).toBe(0)
-      expect(statSync(other).isFile()).toBe(true)
-    },
-  )
-
-  it('⚠️ a directory that is not there is the ordinary first run, not an error', async () => {
-    // It never throws: the app has no business refusing to open because a week-old screenshot could
-    // not be removed, and on a fresh install there is nothing to remove at all.
-    await expect(sweepPastedImages(join(root, 'never-made'), Date.now())).resolves.toBe(0)
-  })
-
-  /**
-   * # 🔴 The sweep that could unlink a file somebody had just pasted (262 §3)
-   *
-   * ⛔ **`259` lens D finding 4.** The startup sweep is deliberately not awaited, so it could `stat`
-   * a digest path as older than the TTL, be descheduled, and land its `unlink` AFTER a re-paste had
-   * atomically renamed a brand-new inode onto that same pathname — deleting a picture from seconds
-   * ago, handing the chip a path that had already vanished, and refusing the send.
-   *
-   * ⚠️ **What these tests can and cannot prove, said before they are read.** The race itself is
-   * threadpool scheduling and is not reproducible on demand; what IS decidable is the property that
-   * makes it impossible — **every touch of the root happens one at a time, in call order**. So they
-   * assert ORDERING, from outside, through the only two things a caller can see: how many files a
-   * sweep removed, and whether the picture is still there afterwards.
-   */
-  describe('one at a time on the root (262 §3)', () => {
-    it('🔴 a paste cannot BEGIN while a sweep is still walking the root', async () => {
-      // ⛔ **The property, asserted directly.** Two hundred stale files make the sweep many awaits
-      // long and the paste three; unserialized, the paste finishes first and every `unlink` after
-      // that point is landing on a directory somebody else is writing into. ⚑ This is the one
-      // assertion here that does not depend on which interleaving the threadpool happens to pick:
-      // with the queue, the sweep has RESOLVED before the paste's first syscall.
-      for (let each = 0; each < 200; each += 1) {
-        aged(`pasted-${each.toString(16).padStart(32, '0')}.png`, PASTED_IMAGE_TTL_MS * 2)
-      }
-      let sweptAlready = false
-      const sweeping = sweepPastedImages(root, Date.now()).then((count) => {
-        sweptAlready = true
-        return count
-      })
-
-      const pasting = pastePicture(root, PNG, root, Date.now())
-      await pasting
-
-      expect(sweptAlready, 'the paste ran while a sweep was still inside the root').toBe(true)
-      expect(await sweeping).toBe(200)
-    })
-
-    it('🔴 a sweep already in flight cannot take out a picture pasted while it runs', async () => {
-      // The paste writes to exactly the pathname the sweep is about to remove — a re-paste of an
-      // image whose old copy has gone stale, which is the ordinary shape of this race.
-      const stale = await stalePasteOf(PNG)
-      expect(statSync(stale).mtimeMs).toBeLessThan(Date.now() - PASTED_IMAGE_TTL_MS)
-
-      // ⚠️ **Not awaited**, exactly as `main/index.ts` starts it — that is the whole finding.
-      const sweeping = sweepPastedImages(root, Date.now())
-      const pasting = pastePicture(root, PNG, root, Date.now())
-
-      expect(await sweeping, 'the startup sweep did not run first').toBe(1)
-      const verdict = await pasting
-      expect('handed' in verdict, JSON.stringify(verdict)).toBe(true)
-      if (!('handed' in verdict)) return
-      // 🔴 The picture the person pasted is still there — and it is the FRESH inode, not the one
-      // the sweep had already classified as old and was on its way to unlinking.
-      expect(verdict.handed.path).toBe(stale)
-      expect(statSync(stale).size).toBe(PNG.length)
-      expect(statSync(stale).mtimeMs).toBeGreaterThan(Date.now() - 60_000)
-    })
-
-    it('⛔ …and in the other order, the paste finishes before the next sweep looks at all', async () => {
-      // ⚑ **The ordering signature.** The paste's own sweep removes the stale copy and then writes a
-      // FRESH one, so the sweep queued behind it finds nothing old left to take: `0`. If the two
-      // interleaved, the second sweep could see the stale inode and answer `1` — or take the fresh
-      // file out from under the chip.
-      const stale = await stalePasteOf(PNG)
-
-      const pasting = pastePicture(root, PNG, root, Date.now())
-      const sweeping = sweepPastedImages(root, Date.now())
-
-      const verdict = await pasting
-      expect('handed' in verdict).toBe(true)
-      expect(await sweeping, 'the sweep ran inside the paste it was queued behind').toBe(0)
-      expect(readdirSync(root)).toEqual([basename(stale)])
-    })
-
-    it('⚑ …and a paste that FAILS does not wedge the queue for every one after it', async () => {
-      // ⛔ **A lock that fails closed on a job it was only supposed to order** is the way this goes
-      // wrong. The queue holds a twin that settles either way; the caller still gets the refusal.
-      const blocked = join(root, 'blocked')
-      writeFileSync(blocked, 'not a directory')
-      const refused = await pastePicture(blocked, PNG, root, Date.now())
-      expect('refusal' in refused, JSON.stringify(refused)).toBe(true)
-
-      const after = await pastePicture(root, PNG, root, Date.now())
-      expect('handed' in after, 'one failed paste refused every paste after it').toBe(true)
-    })
-
-    it('⛔ the paste SWEEPS before it writes, which is why an abandoned draft has a bound', async () => {
-      // ⚠️ `window-all-closed` deliberately does not quit, so this app runs for weeks: a start-only
-      // sweep would promise a week-long bound it could keep only on a process that restarts more
-      // often than the bound.
-      const old = aged(`pasted-${'d'.repeat(32)}.png`, PASTED_IMAGE_TTL_MS * 2)
-
-      const verdict = await pastePicture(root, PNG, root, Date.now())
-
-      expect(() => statSync(old), 'the paste did not sweep').toThrow()
-      expect('handed' in verdict).toBe(true)
-      if (!('handed' in verdict)) return
-      // ⚑ …and BEFORE the write, never after — a sweep running afterwards could race the file it
-      // had just created. The picture survives its own paste, which is what says the order held.
-      expect(statSync(verdict.handed.path).size).toBe(PNG.length)
-    })
-  })
-
-  it('⛔ the TTL is an argument, so the rule is testable rather than a week-long wait', async () => {
-    const recent = aged(`pasted-${'e'.repeat(32)}.png`, 5_000)
-
-    expect(await sweepPastedImages(root, Date.now(), 1_000)).toBe(1)
-    expect(() => statSync(recent)).toThrow()
-    // ⚑ …and the shipped constant is the week this module's note claims it is, so the default the
-    // app runs with is the one that was argued for.
-    expect(PASTED_IMAGE_TTL_MS).toBe(7 * 24 * 60 * 60 * 1000)
-  })
 })
 
 describe('files sent as their contents by a client without the Mac’s disk', () => {
@@ -547,7 +309,7 @@ describe('files sent as their contents by a client without the Mac’s disk', ()
 
   const PLAN = new TextEncoder().encode('%PDF-1.7 fictional plan')
   const send = (files: unknown[], paths: unknown[] = []) =>
-    handAttachments({ paths, files }, cwd, root, Date.now())
+    handAttachments({ paths, files }, cwd, root)
   const handed = (verdict: DroppedPathVerdict | undefined) => {
     if (verdict === undefined || !('handed' in verdict)) throw new Error(JSON.stringify(verdict))
     return verdict.handed
@@ -598,7 +360,7 @@ describe('files sent as their contents by a client without the Mac’s disk', ()
 
   it('leaves the window’s path route as it was, and puts paths first', async () => {
     const notes = join(cwd, 'notes.md')
-    expect(await handAttachments({ paths: [notes] }, cwd, root, Date.now())).toEqual(
+    expect(await handAttachments({ paths: [notes] }, cwd, root)).toEqual(
       await classifyDroppedPaths([notes], cwd),
     )
     expect(existsSync(root)).toBe(false)
@@ -623,40 +385,16 @@ describe('files sent as their contents by a client without the Mac’s disk', ()
     expect(verdicts.at(-1)).toEqual({ refusal: tooManyDropped(2) })
   })
 
-  it('is swept with the pasted pictures once its folder is a week old, and sending it again keeps it', async () => {
-    const old = handed((await send([{ bytes: PLAN, name: 'old.pdf' }]))[0]).path
-    const kept = handed(
-      (await send([{ bytes: new TextEncoder().encode('k'), name: 'k.pdf' }]))[0],
-    ).path
-    const fresh = handed(
-      (await send([{ bytes: new TextEncoder().encode('f'), name: 'f.pdf' }]))[0],
-    ).path
-    const aged = (Date.now() - PASTED_IMAGE_TTL_MS * 2) / 1000
-    for (const path of [old, kept]) utimesSync(dirname(path), aged, aged)
+  it('nothing a person pasted or sent is deleted, however old, by the next paste or save', async () => {
+    const picture = handed(await pastePicture(root, PNG, cwd)).path
+    const file = handed((await send([{ bytes: PLAN, name: 'plan.pdf' }]))[0]).path
+    const monthAgo = (Date.now() - 30 * 24 * 60 * 60 * 1000) / 1000
+    for (const path of [picture, file, dirname(file)]) utimesSync(path, monthAgo, monthAgo)
 
-    await send([{ bytes: new TextEncoder().encode('k'), name: 'k.pdf' }])
-    expect(existsSync(dirname(old))).toBe(false)
-    expect(await sweepPastedImages(root, Date.now())).toBe(0)
-    expect(statSync(kept).isFile()).toBe(true)
-    expect(statSync(fresh).isFile()).toBe(true)
+    await pastePicture(root, png(800, 600), cwd)
+    await send([{ bytes: new TextEncoder().encode('next'), name: 'next.pdf' }])
+
+    expect(readFileSync(picture)).toEqual(PNG)
+    expect(new Uint8Array(readFileSync(file))).toEqual(PLAN)
   })
-
-  it.skipIf(platform() === 'win32')(
-    'leaves a link that only has a sent folder’s name',
-    async () => {
-      mkdirSync(root, { recursive: true })
-      const theirs = join(dir, 'theirs')
-      mkdirSync(theirs)
-      writeFileSync(join(theirs, 'keep.md'), 'x')
-      const link = join(root, 'a'.repeat(32))
-      symlinkSync(theirs, link)
-      const aged = (Date.now() - PASTED_IMAGE_TTL_MS * 2) / 1000
-      utimesSync(theirs, aged, aged)
-      lutimesSync(link, aged, aged)
-
-      expect(await sweepPastedImages(root, Date.now())).toBe(0)
-      expect(lstatSync(link).isSymbolicLink()).toBe(true)
-      expect(readFileSync(join(theirs, 'keep.md'), 'utf8')).toBe('x')
-    },
-  )
 })
