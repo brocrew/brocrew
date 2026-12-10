@@ -1,6 +1,7 @@
 import type { ProviderCapabilities, ProviderConnectionCapabilities } from './provider-capabilities'
 import { CLAUDE_DESCRIPTOR_DATA } from './providers/claude-descriptor-data'
 import { CODEX_DESCRIPTOR_DATA } from './providers/codex-descriptor-data'
+import { OPENCODE_DESCRIPTOR_DATA } from './providers/opencode-descriptor-data'
 
 /** Static facts every registered coding-agent backend supplies. */
 export interface ProviderDescriptor {
@@ -72,6 +73,12 @@ export const PROVIDER_DESCRIPTORS = [
     displayName: 'Codex',
     defaults: { conversation: true, identity: false },
     ...CODEX_DESCRIPTOR_DATA,
+  },
+  {
+    id: 'opencode',
+    displayName: 'OpenCode',
+    defaults: { conversation: false, identity: false },
+    ...OPENCODE_DESCRIPTOR_DATA,
   },
 ] as const satisfies readonly ProviderDescriptor[]
 
