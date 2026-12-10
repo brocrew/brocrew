@@ -40,7 +40,7 @@ import type { SessionRef } from '../session-ref'
 import type { ToolAnswer } from '../tool-answer'
 import { isRecord, readOptionalString, readString } from '../wire-values'
 import { endpointModelOf, opencodeModel, type PreparedLaunch } from './launch'
-import { OpencodeNormalizer } from './normalize'
+import { OpencodeNormalizer, type MessageReceipt } from './normalize'
 import { elicitationAnswer, permissionAnswer, permissionCard, questionsOf } from './requests'
 
 /** JSON-RPC codes of the ACP agent. */
@@ -107,8 +107,8 @@ export class OpencodeSessionHandle implements SessionHandle {
     void this.read()
   }
 
-  noteReceipt(messageAct: string): void {
-    this.normalizer.noteReceipt(messageAct)
+  noteReceipt(receipt: MessageReceipt): void {
+    this.normalizer.noteReceipt(receipt)
   }
 
   /** Initialize, then open a new conversation or the one `target` names. */

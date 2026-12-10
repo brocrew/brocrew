@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentMcpDispatch } from '../agent-mcp-server'
-import type { AgentToolset } from '../agent-tools'
 import { openAgentMcpHttp } from '../agent-mcp-http'
 import { buildChildEnv } from '../internal/child-env'
 import { SpawnStdioTransport, type StdioTransport } from '../internal/stdio-transport'
@@ -69,20 +68,14 @@ type Rule = { action: string; resource: '*'; effect: 'ask' }
 
 /**
  * OpenCode allows everything unless told to ask. These are asked in both approval modes, so a
- * mode can change without a relaunch; the session answers what needs no card itself. Of BroCrew's
- * own tools only those that can reach past this app are asked about, as for the other providers.
+ * mode can change without a relaunch; the session answers what needs no card.
  */
-function askRules(mcpServers: readonly string[], agentTools: AgentToolset | undefined): Rule[] {
-  const reaching = (agentTools?.tools ?? [])
-    .filter(
-      (tool) =>
-        tool.beyondItsRails !== 'nothing-its-rails-do-not-cover' ||
-        tool.beyondItsRailsWhen !== undefined,
-    )
-    .map((tool) => `${agentTools!.server}_${tool.name}`)
-  return ['edit', 'shell', 'webfetch', ...mcpServers.map((name) => `${name}_*`), ...reaching].map(
-    (action) => ({ action, resource: '*', effect: 'ask' }),
-  )
+function askRules(mcpServers: readonly string[]): Rule[] {
+  return ['edit', 'shell', 'webfetch', ...mcpServers.map((name) => `${name}_*`)].map((action) => ({
+    action,
+    resource: '*',
+    effect: 'ask',
+  }))
 }
 
 export interface PreparedLaunch {
@@ -121,7 +114,7 @@ export async function prepareLaunch(
   if (context.systemHint) {
     await mkdir(join(home, 'instructions'), { recursive: true })
     instructions = join(home, 'instructions', `${randomUUID()}.md`)
-    await writeFile(instructions, context.systemHint, { mode: 0o600 })
+    await writeFile(instructions, context.systemHint)
   }
 
   const agentTools = context.agentTools && (await openAgentMcpHttp(context.agentTools, dispatch))
@@ -154,7 +147,7 @@ export async function prepareLaunch(
     share: 'disabled',
     providers: { [PROVIDER_ID]: connectionProvider(start, models) },
     policies: ONLY_THE_CONNECTION,
-    permissions: askRules(Object.keys(others), context.agentTools),
+    permissions: askRules(Object.keys(servers)),
     mcp: { servers },
     ...(instructions && { instructions: [instructions] }),
     ...(skills.length > 0 && { skills }),
@@ -165,6 +158,11 @@ export async function prepareLaunch(
       cwd,
       env: buildChildEnv({
         ...folders,
+        // OpenCode's own variables would otherwise point it past these folders, at the files and
+        // saved accounts of the person's own OpenCode.
+        OPENCODE_DB: 'opencode.db',
+        OPENCODE_CONFIG_DIR: join(folders.XDG_CONFIG_HOME, 'opencode'),
+        OPENCODE_CONFIG: '',
         OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
         // BroCrew composes the instructions; OpenCode would otherwise add CLAUDE.md files.
         OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: '1',

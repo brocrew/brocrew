@@ -2,7 +2,7 @@
 export interface OpencodeStart {
   /**
    * The OpenAI-compatible root of the endpoint or model server, which `/models` and
-   * `/chat/completions` follow. Only its models are listed or used.
+   * `/chat/completions` follow, with no trailing slash. Only its models are listed or used.
    */
   readonly baseUrl: string
   /** Keyed connections only. */
