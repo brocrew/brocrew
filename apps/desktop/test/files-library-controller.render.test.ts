@@ -195,17 +195,23 @@ it('retains only complete data for the same query after a failed refresh, visibl
   expect(library.error.value?.cause).toBe('budget')
 })
 
-it('drops late pages from another population and refuses duplicate groups from the worker', async () => {
+it('appends a same-snapshot page without a second file-count check', async () => {
   const read = vi
     .fn<LibraryApi>()
     .mockResolvedValueOnce(page({ totalFiles: 2, totalKeeps: 2, next: 'next' }))
-    .mockResolvedValueOnce(page({ totalFiles: 2, totalKeeps: 2 }))
+    .mockResolvedValueOnce(
+      page({
+        files: [{ file: { ...keep, resourceId: 'two', sha256: 'b'.repeat(64) }, matchingKeeps: 1 }],
+        totalFiles: 3,
+        totalKeeps: 3,
+      }),
+    )
   const { library } = controller(read)
   await library.refresh()
   await library.more()
-  expect(library.page.value?.files).toHaveLength(1)
-  expect(library.error.value?.cause).toBe('metadata')
-  expect(library.page.value?.stale).toBe(true)
+  expect(library.page.value).toMatchObject({ totalFiles: 3, stale: false })
+  expect(library.page.value?.files.map((row) => row.file.resourceId)).toEqual(['one', 'two'])
+  expect(library.error.value).toBeNull()
 })
 
 it('clears cursors, loaded data and popup on workspace changes', async () => {
@@ -234,18 +240,18 @@ it('retains popup identity over rail changes and enters exact task from a proven
   expect(library.state.scope).toMatchObject({ type: 'task', id: 'task', includeSubtasks: false })
 })
 
-it('honors a worker restart cooldown rather than letting Retry start an immediate loop', async () => {
-  vi.useFakeTimers()
-  const read = vi.fn<LibraryApi>().mockResolvedValue(libraryUnavailable('busy', 0, 0, 1_000))
+it('sends Retry immediately after a busy reply', async () => {
+  const read = vi
+    .fn<LibraryApi>()
+    .mockResolvedValueOnce(libraryUnavailable('busy'))
+    .mockResolvedValueOnce(page())
   const { library } = controller(read)
   await library.refresh()
-  expect(library.canRetry.value).toBe(false)
-  await library.refresh()
-  expect(read).toHaveBeenCalledTimes(1)
-  await vi.advanceTimersByTimeAsync(1_001)
-  expect(library.canRetry.value).toBe(true)
+  expect(library.error.value?.cause).toBe('busy')
   await library.refresh()
   expect(read).toHaveBeenCalledTimes(2)
+  expect(library.error.value).toBeNull()
+  expect(library.page.value?.totalFiles).toBe(1)
 })
 
 it('starts the first library reading when an initially unread workspace becomes available', async () => {
@@ -402,20 +408,19 @@ it.each([false, true])(
   },
 )
 
-it('retains visible recovery during cooldown edits and runs only the latest query at expiry', async () => {
+it('debounces edits after a busy reply and reads the latest query', async () => {
   vi.useFakeTimers()
   const read = vi
     .fn<LibraryApi>()
-    .mockResolvedValueOnce(libraryUnavailable('busy', 0, 0, 1000))
+    .mockResolvedValueOnce(libraryUnavailable('busy'))
     .mockResolvedValue(page())
   const { library } = controller(read)
   await library.refresh()
   library.state.query = 'first edit'
   library.state.query = 'latest edit'
-  expect(library.error.value?.cause).toBe('busy')
-  await vi.advanceTimersByTimeAsync(999)
+  await vi.advanceTimersByTimeAsync(139)
   expect(read).toHaveBeenCalledTimes(1)
-  await vi.advanceTimersByTimeAsync(2)
+  await vi.advanceTimersByTimeAsync(1)
   expect(read).toHaveBeenCalledTimes(2)
   expect(read.mock.calls[1]![0]).toMatchObject({
     operation: 'query',

@@ -77,7 +77,6 @@ function refreshLibrary(): void {
               "
               type="button"
               data-cy="files-provenance-refresh"
-              :disabled="!props.library.canRetry.value"
               @click="refreshLibrary"
             >
               Close and refresh files
@@ -85,7 +84,7 @@ function refreshLibrary(): void {
             <button
               v-else
               type="button"
-              :disabled="props.library.provenanceBusy.value || !props.library.canRetry.value"
+              :disabled="props.library.provenanceBusy.value"
               data-cy="files-provenance-retry"
               @click="props.library.readProvenance()"
             >
@@ -95,13 +94,7 @@ function refreshLibrary(): void {
           <template v-if="props.library.provenance.value">
             <p v-if="props.library.provenance.value.stale">
               Locations are out of date. Refresh the library.
-              <button
-                type="button"
-                :disabled="!props.library.canRetry.value"
-                @click="refreshLibrary"
-              >
-                Close and refresh files
-              </button>
+              <button type="button" @click="refreshLibrary">Close and refresh files</button>
             </p>
             <ul>
               <li
@@ -136,7 +129,7 @@ function refreshLibrary(): void {
             <button
               v-if="props.library.provenance.value.next"
               type="button"
-              :disabled="props.library.provenanceBusy.value || !props.library.canRetry.value"
+              :disabled="props.library.provenanceBusy.value"
               data-cy="files-provenance-more"
               @click="props.library.readProvenance(true)"
             >

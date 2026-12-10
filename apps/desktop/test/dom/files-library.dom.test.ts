@@ -522,32 +522,38 @@ it('makes a picker interrupted by a pending library query recoverable', async ()
   expect(m.all('files-task-error')).toHaveLength(0)
 })
 
-it('releases the picker busy state when an edited pending read is declined during cooldown', async () => {
+it('retries a busy file list immediately', async () => {
+  await page.viewport(1180, 880)
   const fixture = filesLibraryReplies()
-  let finish!: (result: Awaited<ReturnType<LibraryApi>>) => void
-  let pending = true
+  let queries = 0
+  const s = stage(false, async (request) => {
+    if (request.operation === 'query' && queries++ === 0) return libraryUnavailable('busy')
+    return fixture.read(request)
+  })
+  const m = mount(s.component, {}, { width: 1180, height: 880 })
+  await vi.waitFor(() => expect(m.all('files-error')).toHaveLength(1))
+  const retry = m.q('files-retry') as HTMLButtonElement
+  expect(retry.disabled).toBe(false)
+  retry.click()
+  expect(queries).toBe(2)
+  await vi.waitFor(() => expect(m.all('files-count')).toHaveLength(1))
+  expect(m.all('files-error')).toHaveLength(0)
+})
+
+it('retries a busy task read immediately', async () => {
+  const fixture = filesLibraryReplies()
+  let taskReads = 0
   const read: LibraryApi = async (request) => {
-    if (request.operation === 'tasks' && pending)
-      return new Promise((resolve) => {
-        finish = resolve
-      })
+    if (request.operation === 'tasks' && taskReads++ === 0) return libraryUnavailable('busy')
     return fixture.read(request)
   }
-  const { s, m } = await ready(false, 1180, 880, read)
+  const { m } = await ready(false, 1180, 880, read)
   m.q('files-scope-task').click()
-  await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
-  const search = m.q('files-task-search') as HTMLInputElement
-  search.value = 'W'
-  search.dispatchEvent(new Event('input', { bubbles: true }))
-  s.library.cooldown(libraryUnavailable('busy', undefined, undefined, 350))
   await vi.waitFor(() => expect(m.all('files-task-error')).toHaveLength(1))
-  expect((m.q('files-task-retry') as HTMLButtonElement).disabled).toBe(true)
-  finish(libraryUnavailable('cancelled'))
-  pending = false
-  await vi.waitFor(() =>
-    expect((m.q('files-task-retry') as HTMLButtonElement).disabled).toBe(false),
-  )
-  m.q('files-task-retry').click()
+  const retry = m.q('files-task-retry') as HTMLButtonElement
+  expect(retry.disabled).toBe(false)
+  retry.click()
+  expect(taskReads).toBe(2)
   await vi.waitFor(() => expect(m.all('files-task-option').length).toBeGreaterThan(0))
   expect(m.all('files-task-error')).toHaveLength(0)
 })
@@ -675,7 +681,7 @@ it('uses the task title shown after refreshing an already selected task', async 
   expect(m.q('files-scope-task').textContent).toContain('Updated report title')
 })
 
-it('reads the edited search after a slow file opening starts a reader cooldown', async () => {
+it('reads the edited search while a slow file opening reports a busy reader', async () => {
   const fixture = filesLibraryReplies()
   let finishLocations!: (answer: Awaited<ReturnType<LibraryApi>>) => void
   const read: LibraryApi = async (request) =>
@@ -699,8 +705,8 @@ it('reads the edited search after a slow file opening starts a reader cooldown',
   const search = m.q('files-search') as HTMLInputElement
   search.value = 'fictional missing report'
   search.dispatchEvent(new Event('input', { bubbles: true }))
-  finishLocations(libraryUnavailable('busy', 0, 0, 400))
-  await vi.waitFor(() => expect(s.library.canRetry.value).toBe(false))
+  finishLocations(libraryUnavailable('busy'))
+  await vi.waitFor(() => expect(s.library.provenanceError.value?.cause).toBe('busy'))
 
   finishDocument({
     ok: true,
@@ -714,7 +720,6 @@ it('reads the edited search after a slow file opening starts a reader cooldown',
   await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(0))
-  await vi.waitFor(() => expect(s.library.canRetry.value).toBe(true))
   await vi.waitFor(() => expect(m.all('files-empty')).toHaveLength(1))
   expect(text(m.q('files-empty'))).toContain('No files match.')
 })

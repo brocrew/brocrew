@@ -27,10 +27,7 @@ export class FilesLibraryLifetime implements FilesLibraryReader {
   ) {
     this.lifetime = new ReaderWorkerLifetime(start, now, deadlineMs, {
       bounds: B,
-      unavailable: (cause, retryAfterMs) =>
-        retryAfterMs === undefined
-          ? libraryUnavailable(cause)
-          : libraryUnavailable(cause, 0, 0, retryAfterMs),
+      unavailable: (cause) => libraryUnavailable(cause),
       replaces: (newer, older) => replacesRead(newer.operation, older.operation),
       accept: (result, request) => {
         const parsed = filesLibraryResult.safeParse(result)

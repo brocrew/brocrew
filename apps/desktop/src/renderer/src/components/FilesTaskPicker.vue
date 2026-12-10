@@ -8,7 +8,6 @@ import {
   type LibraryTask,
   type LibraryTaskRef,
   type FilesLibraryResult,
-  type LibraryUnavailable,
 } from '../../../shared/files-library'
 import { libraryFailureSays, type LibraryApi } from '../composables/useFilesLibrary'
 import OverlayHost from './OverlayHost.vue'
@@ -17,15 +16,13 @@ const props = withDefaults(
   defineProps<{
     read: LibraryApi
     includeSubtasks: boolean
-    canRetry?: boolean
     mutationVersion?: number
   }>(),
-  { canRetry: true, mutationVersion: 0 },
+  { mutationVersion: 0 },
 )
 const emit = defineEmits<{
   close: []
   choose: [task: LibraryTask, includeSubtasks: boolean]
-  unavailable: [failure: LibraryUnavailable]
 }>()
 // This cross-workspace task index carries no conversation or working folder.
 const paths = useClientMessagePaths(() => null)
@@ -44,12 +41,6 @@ const failure = ref<string | null>(null),
 let generation = 0,
   timer: ReturnType<typeof setTimeout> | undefined
 async function readTasks(more = false): Promise<void> {
-  if (!props.canRetry) {
-    generation++
-    busy.value = false
-    failure.value = libraryFailureSays(libraryUnavailable('busy'))
-    return
-  }
   const current = ++generation,
     before = result.value,
     mutation = props.mutationVersion
@@ -78,7 +69,6 @@ async function readTasks(more = false): Promise<void> {
     }
   } else if (answer.type === 'unavailable') {
     failure.value = libraryFailureSays(answer)
-    emit('unavailable', answer)
   } else {
     failure.value = 'These tasks could not be read. Retry to read them again.'
   }
@@ -142,12 +132,7 @@ onUnmounted(() => {
         <p v-if="busy && result === null" role="status">Reading tasks…</p>
         <p v-if="failure" role="status" data-cy="files-task-error">
           {{ failure }}
-          <button
-            type="button"
-            :disabled="busy || !props.canRetry"
-            data-cy="files-task-retry"
-            @click="readTasks()"
-          >
+          <button type="button" :disabled="busy" data-cy="files-task-retry" @click="readTasks()">
             Retry
           </button>
         </p>
@@ -157,12 +142,7 @@ onUnmounted(() => {
               · Earlier reading — refresh before choosing</span
             >
           </p>
-          <button
-            v-if="result.stale"
-            type="button"
-            :disabled="busy || !props.canRetry"
-            @click="readTasks()"
-          >
+          <button v-if="result.stale" type="button" :disabled="busy" @click="readTasks()">
             Refresh tasks
           </button>
           <ul>
@@ -201,7 +181,7 @@ onUnmounted(() => {
           <button
             v-if="result.next"
             type="button"
-            :disabled="busy || !props.canRetry"
+            :disabled="busy"
             data-cy="files-task-more"
             @click="readTasks(true)"
           >

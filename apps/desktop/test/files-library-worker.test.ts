@@ -153,10 +153,9 @@ it('waits for actual exit on timeout, limits replacements and respects the rolli
     worker.exit()
     expect(await read).toMatchObject({ cause: 'worker' })
   }
-  expect(await lifetime.read(query, libraryContext)).toMatchObject({
-    cause: 'busy',
-    retryAfterMs: 60_000,
-  })
+  for (let i = 0; i < 3; i++) {
+    expect(await lifetime.read(query, libraryContext)).toEqual(libraryUnavailable('busy'))
+  }
   expect(workers).toHaveLength(4)
   now = 60_001
   const retry = lifetime.read(query, libraryContext)

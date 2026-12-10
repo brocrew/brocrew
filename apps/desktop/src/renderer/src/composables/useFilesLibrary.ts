@@ -53,7 +53,6 @@ export function createFilesLibrary(options: {
   const error = shallowRef<LibraryUnavailable | null>(null)
   const busy = shallowRef(false),
     paging = shallowRef(false)
-  const retryAt = shallowRef(0)
   const opened = shallowRef<{
     file: LibraryKeep
     snapshot: string
@@ -71,10 +70,8 @@ export function createFilesLibrary(options: {
     previewSerial = 0
   let answeredSignature: string | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
-  let retryTimer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
   let enabled = false
-  let retryPending = false
   const query = computed<FilesLibraryQuery>(() => ({
     scope:
       state.scope.type === 'workspace'
@@ -89,7 +86,6 @@ export function createFilesLibrary(options: {
     JSON.stringify({ ...query.value, query: libraryWords(query.value.query).join(' ') }),
   )
   const selected = computed(options.selected)
-  const canRetry = computed(() => retryAt.value === 0)
   // A page read before the last one is a lower bound, said with a `+` wherever a count is drawn.
   const countSuffix = computed(() => (page.value?.complete === false ? '+' : ''))
   const count = computed(() => (page.value ? `${page.value.totalFiles}${countSuffix.value}` : null))
@@ -101,28 +97,10 @@ export function createFilesLibrary(options: {
       return libraryUnavailable('worker')
     }
   }
-  function cooldown(failure: LibraryUnavailable): void {
-    if (failure.retryAfterMs !== undefined) {
-      retryAt.value = Date.now() + failure.retryAfterMs
-      clearTimeout(retryTimer)
-      retryTimer = setTimeout(() => {
-        retryAt.value = 0
-        if (retryPending && enabled && !disposed) {
-          retryPending = false
-          void refresh()
-        }
-      }, failure.retryAfterMs)
-    }
-  }
-  function setError(failure: LibraryUnavailable): void {
-    error.value = failure
-    cooldown(failure)
-  }
   async function refresh(): Promise<void> {
     clearTimeout(timer)
-    if (disposed || options.workspace() === null || !canRetry.value) return
+    if (disposed || options.workspace() === null) return
     enabled = true
-    retryPending = false
     const current = ++generation,
       key = signature.value,
       workspace = options.workspace(),
@@ -146,16 +124,11 @@ export function createFilesLibrary(options: {
       answeredSignature = key
     } else if (answer.type === 'unavailable') {
       if (page.value !== null) page.value = { ...page.value, stale: true }
-      setError(answer)
+      error.value = answer
     }
   }
   function ensure(): void {
     enabled = true
-    if (!canRetry.value && page.value === null) {
-      error.value = libraryUnavailable('busy')
-      retryPending = true
-      return
-    }
     if (page.value === null && !busy.value && error.value === null) void refresh()
   }
   function markStale(): void {
@@ -165,14 +138,7 @@ export function createFilesLibrary(options: {
   }
   async function more(): Promise<void> {
     const original = page.value
-    if (
-      original?.next === null ||
-      original === null ||
-      paging.value ||
-      busy.value ||
-      !canRetry.value
-    )
-      return
+    if (original === null || original.next === null || paging.value || busy.value) return
     const current = generation,
       key = signature.value,
       before = mutationVersion.value
@@ -188,18 +154,6 @@ export function createFilesLibrary(options: {
       return
     paging.value = false
     if (answer.type === 'files' && answer.snapshot === original.snapshot) {
-      const seen = new Set(original.files.map((one) => one.file.sha256))
-      if (
-        answer.files.some((one) => seen.has(one.file.sha256)) ||
-        (original.complete !== false &&
-          (answer.totalFiles !== original.totalFiles || answer.complete === false)) ||
-        answer.totalFiles < original.totalFiles ||
-        original.files.length + answer.files.length > answer.totalFiles
-      ) {
-        setError(libraryUnavailable('metadata'))
-        markStale()
-        return
-      }
       page.value = {
         ...answer,
         stale:
@@ -207,10 +161,10 @@ export function createFilesLibrary(options: {
         files: [...original.files, ...answer.files],
       }
     } else if (answer.type === 'unavailable') {
-      setError(answer)
+      error.value = answer
       markStale()
     } else {
-      setError(libraryUnavailable('invalid-cursor'))
+      error.value = libraryUnavailable('invalid-cursor')
       markStale()
     }
   }
@@ -268,10 +222,6 @@ export function createFilesLibrary(options: {
   async function readProvenance(more = false): Promise<void> {
     const preview = opened.value
     if (preview === null || provenanceBusy.value || (more && provenance.value?.next == null)) return
-    if (!canRetry.value) {
-      provenanceError.value = libraryUnavailable('busy')
-      return
-    }
     const current = ++previewGeneration,
       before = mutationVersion.value
     provenanceBusy.value = true
@@ -302,7 +252,6 @@ export function createFilesLibrary(options: {
       }
     } else if (answer.type === 'unavailable') {
       provenanceError.value = answer
-      cooldown(answer)
     } else {
       provenanceError.value = libraryUnavailable('invalid-cursor')
     }
@@ -312,26 +261,18 @@ export function createFilesLibrary(options: {
     clearFilters()
     task({ id: file.piece, label: file.label, title: file.pieceTitle }, true)
   }
-  function refreshEditedQuery(): void {
-    if (canRetry.value) void refresh()
-    else {
-      error.value = libraryUnavailable('busy')
-      retryPending = enabled
-    }
-  }
   watch(
     signature,
     () => {
       generation++
       busy.value = false
       paging.value = false
-      if (canRetry.value) error.value = null
-      else refreshEditedQuery()
+      error.value = null
       if (answeredSignature !== signature.value) page.value = null
       state.scrollTop = 0
       state.scrollVersion++
       clearTimeout(timer)
-      if (enabled && canRetry.value) timer = setTimeout(refreshEditedQuery, 140)
+      if (enabled) timer = setTimeout(() => void refresh(), 140)
     },
     { flush: 'sync' },
   )
@@ -344,7 +285,7 @@ export function createFilesLibrary(options: {
     answeredSignature = null
     busy.value = false
     paging.value = false
-    error.value = canRetry.value ? null : libraryUnavailable('busy')
+    error.value = null
     enabled = false
     reset()
     state.scrollTop = 0
@@ -352,8 +293,7 @@ export function createFilesLibrary(options: {
     void read({ operation: 'release' })
     if (wasEnabled) {
       enabled = true
-      if (canRetry.value) timer = setTimeout(() => void refresh(), 0)
-      else retryPending = true
+      timer = setTimeout(() => void refresh(), 0)
     }
   })
   onScopeDispose(() => {
@@ -361,7 +301,6 @@ export function createFilesLibrary(options: {
     generation++
     closePreview()
     clearTimeout(timer)
-    clearTimeout(retryTimer)
     void read({ operation: 'release' })
   })
   return {
@@ -374,8 +313,6 @@ export function createFilesLibrary(options: {
     selected,
     count,
     countSuffix,
-    canRetry,
-    cooldown,
     opened,
     provenance,
     provenanceError,
@@ -420,7 +357,7 @@ export function libraryFailureSays(failure: LibraryUnavailable): string {
     case 'invalid-cursor':
       return 'Page out of date.'
     case 'busy':
-      return 'Busy. Press Retry in a moment.'
+      return 'The file reader is busy.'
     case 'cancelled':
       return 'This reading was interrupted. Retry to finish it.'
     case 'changed':

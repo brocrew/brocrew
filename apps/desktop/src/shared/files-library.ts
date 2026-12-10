@@ -174,7 +174,6 @@ export const filesLibraryResult = z.discriminatedUnion('type', [
     complete: z.literal(false),
     visited: count,
     unread: count,
-    retryAfterMs: z.number().nonnegative().optional(),
   }),
 ])
 export type FilesLibraryResult = z.infer<typeof filesLibraryResult>
@@ -183,7 +182,6 @@ export function libraryUnavailable(
   cause: LibraryUnavailable['cause'],
   visited = 0,
   unread = 0,
-  retryAfterMs?: number,
 ): LibraryUnavailable {
   return {
     type: 'unavailable',
@@ -191,7 +189,6 @@ export function libraryUnavailable(
     complete: false,
     visited,
     unread,
-    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
   }
 }
 
