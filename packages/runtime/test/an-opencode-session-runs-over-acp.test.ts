@@ -201,8 +201,14 @@ describe('an OpenCode launch', () => {
     expect(Object.keys(config['providers'])).toEqual(['brocrew'])
     expect(config['policies'].at(0)).toMatchObject({ resource: '*', effect: 'deny' })
     expect(config['policies'].at(-1)).toMatchObject({ resource: 'brocrew', effect: 'allow' })
-    expect(config['providers']['brocrew']!.settings).toEqual({ baseURL: baseUrl, apiKey: 'own-key' })
-    expect(Object.keys(config['providers']['brocrew']!.models)).toEqual(['small-model', 'other-model'])
+    expect(config['providers']['brocrew']!.settings).toEqual({
+      baseURL: baseUrl,
+      apiKey: 'own-key',
+    })
+    expect(Object.keys(config['providers']['brocrew']!.models)).toEqual([
+      'small-model',
+      'other-model',
+    ])
     expect(config['model']).toBe('brocrew/small-model')
     expect(config['mcp'].servers['brobot']).toMatchObject({ type: 'remote', codemode: false })
     const asks = config['permissions'].map((rule) => rule.action)
