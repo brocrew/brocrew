@@ -14,6 +14,8 @@ export interface ProviderConnection {
   readonly description?: string | null
   readonly authMethod: ConnectionAuthMethod
   readonly credentialSource: ConnectionCredentialSource
+  /** Model inference endpoint, reached from the machine that runs the agent. */
+  readonly baseUrl?: string
   /** The SSH host its agents run on; absent: this Mac. */
   readonly sshHost?: string | null
   readonly enabled: boolean
