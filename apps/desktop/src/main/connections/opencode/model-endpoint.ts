@@ -40,7 +40,7 @@ export const opencodeApiKey: ConnectionKind<OpencodeStart> = {
   label: 'API key endpoint',
   fields: [
     { ...baseUrlField, placeholder: 'https://models.example.com/v1' },
-    { name: 'key', label: 'API key', secret: true },
+    { name: 'key', label: 'API key', secret: true, placeholder: 'Paste the API key' },
   ],
   modelUrl,
   async prepare({ record, secret }) {
