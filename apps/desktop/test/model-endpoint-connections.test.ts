@@ -2,8 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, expect, it } from 'vitest'
-import { createConnections } from '../src/main/connections'
+import type { AgentRuntime } from '@brobot2/runtime'
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  createConnections,
+  opencodeConnectionInputs,
+  prepareOpencodeLaunch,
+} from '../src/main/connections'
 import { registeredKinds } from '../src/main/connections/kinds'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
@@ -19,6 +24,7 @@ const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.met
 const cleanups: (() => void)[] = []
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   for (const cleanUp of cleanups.splice(0)) cleanUp()
 })
 
@@ -88,17 +94,69 @@ it('keeps endpoint keys and route changes scoped to the selected record', async 
     key: 'fictional-second-key',
   })
   expect(resolve().id).toBe(first.id)
+  const firstRevision = face.revision(provider, first.id)
+  const secondRevision = face.revision(provider, second.id)
   await face.update(first.id, {
     provider,
     fields: { baseUrl: 'https://new.example.invalid/v1', key: 'fictional-replacement' },
   })
   expect(resolve(first.id).baseUrl).toBe('https://new.example.invalid/v1')
   expect(resolve(second.id).baseUrl).toBe(paidUrl)
+  expect(face.revision(provider, first.id)).toBeGreaterThan(firstRevision)
+  expect(face.revision(provider, second.id)).toBe(secondRevision)
   expect((await apiKeys.current(provider, first.id))?.key).toBe('fictional-replacement')
   expect((await apiKeys.current(provider, second.id))?.key).toBe('fictional-second-key')
   await face.keys.forget(provider, first.id)
   expect(resolve().id).toBe(second.id)
   expect((await apiKeys.current(provider, second.id))?.key).toBe('fictional-second-key')
+})
+
+it('lists models for a key check and prepares each runtime with its own inputs', async () => {
+  const { face, apiKeys, resolve } = await connections()
+  const local = await added(face, localKind, 'Fictional local endpoint', { baseUrl: localUrl })
+  const first = await added(face, keyKind, 'Fictional first endpoint', {
+    baseUrl: paidUrl,
+    key: 'fictional-first-key',
+  })
+  const second = await added(face, keyKind, 'Fictional second endpoint', {
+    baseUrl: 'https://other.example.invalid/v1',
+    key: 'fictional-second-key',
+  })
+  const requests = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({ data: [{ id: 'fictional-model' }] }),
+  )
+  vi.stubGlobal('fetch', requests)
+  expect((await face.keys.check(provider, first.id)).said.ok).toBe(true)
+  expect((await face.keys.check(provider, second.id)).said.ok).toBe(true)
+  expect(
+    requests.mock.calls.map(([url, init]) => [url, new Headers(init.headers).get('authorization')]),
+  ).toEqual([
+    [`${paidUrl}/models`, 'Bearer fictional-first-key'],
+    ['https://other.example.invalid/v1/models', 'Bearer fictional-second-key'],
+  ])
+
+  const keys = opencodeConnectionInputs(apiKeys)
+  const keyFor = vi.fn(keys.keyFor)
+  const prepareFolder = async () => 'fictional-shared-profile-folder'
+  const runtimeFor = vi.fn(() => ({}) as AgentRuntime)
+  for (const { id } of [first, local, second])
+    await prepareOpencodeLaunch(prepareFolder, { keyFor }, runtimeFor, 'fern', resolve(id))
+  expect(keyFor.mock.calls).toEqual([[first.id], [second.id]])
+  expect(runtimeFor.mock.calls).toEqual([
+    [
+      expect.objectContaining({
+        connectionId: first.id,
+        start: { baseUrl: paidUrl, apiKey: 'fictional-first-key' },
+      }),
+    ],
+    [expect.objectContaining({ connectionId: local.id, start: { baseUrl: localUrl } })],
+    [
+      expect.objectContaining({
+        connectionId: second.id,
+        start: { baseUrl: 'https://other.example.invalid/v1', apiKey: 'fictional-second-key' },
+      }),
+    ],
+  ])
 })
 
 it('keeps an SSH execution host on its existing route and validates model URLs separately', async () => {

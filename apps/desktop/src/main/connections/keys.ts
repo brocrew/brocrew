@@ -46,6 +46,7 @@ export interface ConnectionKeys {
     provider: Provider
     name: string
     key: string
+    baseUrl?: string
   }): Promise<{ readonly connection: ProviderConnection } | { readonly refused: string }>
   /**
    * Asks the provider about the saved key, only when a person presses the check. `changed` says
@@ -66,7 +67,7 @@ export interface ConnectionKeysInputs {
   >
   /** The saved connections of a provider. */
   listed(provider: Provider): readonly ProviderConnection[]
-  add(input: { provider: Provider; name: string }): ProviderConnection
+  add(input: { provider: Provider; name: string; baseUrl?: string }): ProviderConnection
   remove(provider: Provider, connectionId: string): Promise<void>
   /** How the provider is asked about a saved key of this connection's kind. */
   checkKey(record: ProviderConnection): RegisteredKind['checkKey']
@@ -102,7 +103,7 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
     const held = refusals.against(record.id, status.setAt)
     const said = held.rejected ? { ...status, rejected: true as const } : status
     if (held.unpaidAt === undefined) return said
-    const aLoginRunsWithoutIt = keyPolicies[record.provider].loginRunsWithoutAKey()
+    const aLoginRunsWithoutIt = keyPolicies[record.provider]?.loginRunsWithoutAKey() ?? false
     return { ...said, refusedForBilling: { at: held.unpaidAt, aLoginRunsWithoutIt } }
   }
   const changed = async (record: ProviderConnection, refused?: string): Promise<KeyChanged> => ({
@@ -131,7 +132,7 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
         `No API key is saved for ${card}. Save one under “API key” on the ${card} card first.`,
       )
     }
-    const said = await checkKey(current.key)
+    const said = await checkKey(current.key, record)
     const { setAt } = await apiKeys.refreshStatus(provider, id)
     // An answer about a key replaced meanwhile says nothing of the new one.
     const stale = inputs.revision(provider, id) !== asked || setAt !== current.setAt
@@ -158,7 +159,8 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
     connectionFor: (provider, connectionId) =>
       connectionId ?? compatibilityConnectionId(provider, 'api-key'),
     saved: (provider, connectionId) => apiKeys.status(provider, connectionId),
-    revision: (provider, connectionId) => apiKeys.revision(provider, connectionId),
+    revision: (provider, connectionId) =>
+      inputs.revision(provider, connectionId ?? compatibilityConnectionId(provider, 'api-key')),
     refusals,
     status: async (provider, connectionId) => keyStands(keyed(provider, connectionId)),
     async set(provider, key, connectionId) {
@@ -174,10 +176,10 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
       const left = await changed(record)
       return first ? { ...left, movedItsRecords: true } : left
     },
-    async add({ provider, name, key }) {
+    async add({ key, ...input }) {
       const why = whyNotAKey(key)
       if (why !== null) return { refused: why }
-      const record = inputs.add({ provider, name })
+      const record = inputs.add(input)
       const refused = await keepKey(record, key)
       if (refused === null) return { connection: record }
       await inputs.remove(provider, record.id)
