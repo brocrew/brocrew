@@ -48,7 +48,7 @@ function fixture() {
       providerResources: forbidden,
       providerConnections: forbidden,
       apiKeyStatus: forbidden,
-      providerUsage: async () => ({ claude: [], codex: [] }),
+      providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
       onProvidersChanged: () => () => {},
       providerSetup: async () => ({
         claude: {
@@ -58,7 +58,7 @@ function fixture() {
           platform: 'macOS',
           shell: 'Terminal',
         },
-        codex: null,
+        codex: null, opencode: null,
       }),
       checkProviderAuth: async ({ provider }: { provider: Provider }) =>
         provider === 'claude'
@@ -84,10 +84,14 @@ function fixture() {
         platform: 'macOS' as const,
         shell: 'Terminal' as const,
       },
-      codex: null,
+      codex: null, opencode: null,
     }),
-    providerUsage: async () => ({ claude: [], codex: [] }),
-    providerVersions: vi.fn(async () => ({ claude: version(false), codex: version(false) })),
+    providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
+    providerVersions: vi.fn(async () => ({
+      claude: version(false),
+      codex: version(false),
+      opencode: version(false),
+    })),
     providerResources: vi.fn(async () => ({
       claude: {
         running: 7,
@@ -103,6 +107,7 @@ function fixture() {
         cpuPercent: null,
         reason: 'No process measurements supplied.',
       },
+      opencode: { running: 0, at: 1, rssBytes: null, cpuPercent: null, reason: 'Not measured.' },
     })),
     providerConnections: vi.fn<ClientApi['providerConnections']>(async () => []),
     connectionKinds: async (provider: Provider) => connectionKindFixtures(provider),

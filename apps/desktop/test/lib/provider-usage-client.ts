@@ -5,7 +5,7 @@ import { desktopClient } from './desktop-client'
 
 export function usageClient() {
   const listeners = new Set<(message: ProvidersChangedMessage) => void>()
-  const read = vi.fn<ClientProviderApi['providerUsage']>(async () => ({ claude: [], codex: [] }))
+  const read = vi.fn<ClientProviderApi['providerUsage']>(async () => ({ claude: [], codex: [], opencode: [] }))
   const off = vi.fn()
   const subscribe = vi.fn<ClientProviderApi['onProvidersChanged']>((listener) => {
     listeners.add(listener)

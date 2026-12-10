@@ -155,6 +155,7 @@ it('keeps long title and diagnostics inside the window grid', async () => {
               period: { word: 'weekly', durationMs: 168 * hour, bucket: false, bucketName: null },
             },
           ],
+          opencode: [],
         }),
       onProvidersChanged: () => () => {},
     },

@@ -43,8 +43,8 @@ function card(models: ModelList['models'] = []) {
   }
   const api: ClientProviderApi = {
     providerCatalogue: async () => [descriptor],
-    providerSetup: async () => ({ claude: null, codex: null }),
-    providerUsage: async () => ({ claude: [], codex: [] }),
+    providerSetup: async () => ({ claude: null, codex: null, opencode: null }),
+    providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
     providerConnections: async () => providerConnectionFixtures(),
     connectionKinds: async (provider) => connectionKindFixtures(provider),
     // The host's list over this client's own records, read without counting as the card's calls.

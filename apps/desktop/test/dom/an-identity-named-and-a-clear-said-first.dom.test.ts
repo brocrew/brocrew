@@ -114,6 +114,7 @@ const CODEX_ROWS: ModelChoice[] = [
 const MAP: Record<Provider, ModelCatalogue> = {
   claude: { ok: true, models: CLAUDE_ROWS },
   codex: { ok: true, models: CODEX_ROWS },
+  opencode: { ok: true, models: [] },
 }
 
 /**

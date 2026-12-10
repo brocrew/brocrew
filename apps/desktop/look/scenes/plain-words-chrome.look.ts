@@ -17,7 +17,7 @@ const info: AppInfo = {
 scene('plain words chrome', async (stage) => {
   wearTheme('brocrew')
   const component = windowStage({ titleBar: true, titleInfo: info, railCollapsed: false })
-  window.api.runtime.providerUsage = async () => ({ claude: [], codex: [] })
+  window.api.runtime.providerUsage = async () => ({ claude: [], codex: [], opencode: [] })
   const m = stage.mount(component, {})
   await settle()
   const width = Number(import.meta.env.LOOK_RAIL_WIDTH ?? 251.68)

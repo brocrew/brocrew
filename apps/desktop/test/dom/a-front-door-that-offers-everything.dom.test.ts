@@ -78,7 +78,7 @@ type Answer = readonly ModelChoice[] | Exclude<ModelCatalogue, { ok: true }> | '
  * models a person added by hand (`theList`), as the host composes them.
  */
 function listsOver(answers: { value: Partial<Record<Provider, Answer>> }): ModelLists {
-  const added: Record<Provider, string[]> = { claude: [], codex: [] }
+  const added: Record<Provider, string[]> = { claude: [], codex: [], opencode: [] }
   const listOf = (provider: Provider, answer: Exclude<Answer, 'pending'>): ModelList => {
     const rows = 'ok' in answer ? [] : answer
     return {

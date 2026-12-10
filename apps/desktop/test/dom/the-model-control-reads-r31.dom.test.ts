@@ -102,6 +102,7 @@ const reset = (over: Partial<World> = {}): void => {
     map: {
       claude: { ok: true, models: CLAUDE_ROWS },
       codex: { ok: true, models: CODEX_ROWS },
+      opencode: { ok: true, models: [] },
     },
     itsProvider: null,
     clears: true,
@@ -241,6 +242,7 @@ describe('696 §1 · a never-run agent’s menus say whose list they are, before
       map: {
         claude: { ok: true, models: CLAUDE_ROWS, standIn: 'brobot' },
         codex: { ok: true, models: CODEX_ROWS, standIn: 'brobot' },
+        opencode: { ok: true, models: [] },
       },
     })
     const m = await theControl('codex')

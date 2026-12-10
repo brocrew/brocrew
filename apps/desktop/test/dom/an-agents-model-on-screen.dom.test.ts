@@ -70,6 +70,7 @@ let world: World
 const answered = (): Record<Provider, ModelCatalogue> => ({
   claude: { ok: true, models: CLAUDE_ROWS },
   codex: { ok: true, models: CODEX_ROWS },
+  opencode: { ok: true, models: [] },
 })
 
 const reset = (): void => {
@@ -292,6 +293,7 @@ describe('685 §1 · the control, idle — it asks no provider anything until a 
     world.map = {
       claude: { ok: true, models: CLAUDE_ROWS, standIn: 'brobot' },
       codex: { ok: true, models: CODEX_ROWS, standIn: 'brobot' },
+      opencode: { ok: true, models: [] },
     }
     world.held = { provider: 'claude', model: 'opus', effort: 'max' }
     const { m } = await control()
@@ -531,6 +533,7 @@ describe('685 §5 · an agent that has never run, and no list', () => {
     world.map = {
       claude: { ok: true, models: CLAUDE_ROWS, standIn: 'brobot' },
       codex: { ok: true, models: CODEX_ROWS, standIn: 'brobot' },
+      opencode: { ok: true, models: [] },
     }
     const { m } = await control()
     await press(m, 'model-picker-face')
@@ -552,6 +555,7 @@ describe('685 §5 · an agent that has never run, and no list', () => {
     world.map = {
       claude: { ok: false, reason: 'no-profile' },
       codex: { ok: false, reason: 'no-profile' },
+      opencode: { ok: true, models: [] },
     }
     const { m } = await control()
     await press(m, 'model-picker-face')
@@ -570,6 +574,7 @@ describe('685 §5 · an agent that has never run, and no list', () => {
     world.map = {
       claude: { ok: false, reason: 'refused', detail: 'not signed in', setupRequired: true },
       codex: { ok: true, models: CODEX_ROWS },
+      opencode: { ok: true, models: [] },
     }
     const onClaude = await control('claude')
     await press(onClaude.m, 'model-picker-face')

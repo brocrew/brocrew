@@ -1,6 +1,6 @@
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { attributedUsageFixtures, runningSignInFixtures } from './provider-launch.fixture'
-import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import { PROVIDER_DESCRIPTORS, type Provider } from '@brobot2/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { fullTime } from '../../src/renderer/src/lib/clock'
@@ -35,10 +35,10 @@ const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
 
-type Usage = Record<'claude' | 'codex', ProviderUsageReading[]>
+type Usage = Record<Provider, ProviderUsageReading[]>
 
 /** What the bridge answers, and the notice listener the shelf left with it. */
-let current: Usage = { claude: [], codex: [] }
+let current: Usage = { claude: [], codex: [], opencode: [] }
 let told: ((message: ProvidersChangedMessage) => void) | null = null
 
 /** The usage cards, opened from the title bar, reading these readings. */
@@ -157,6 +157,7 @@ function both(now: number): Usage {
         at,
       },
     ],
+    opencode: [],
   }
 }
 
@@ -222,6 +223,7 @@ describe('the shelf says each provider’s usage', () => {
     const plain: Usage = {
       claude: four.claude.slice(0, 2),
       codex: four.codex.slice(0, 2),
+      opencode: [],
     }
     const a = await shelf(plain)
     await openCard(a, 'claude')
@@ -235,7 +237,7 @@ describe('the shelf says each provider’s usage', () => {
 
   it('🔴 a running group without returned windows stays unknown, without age or title, beside read windows', async () => {
     const now = Date.now()
-    const m = await shelf({ claude: both(now).claude, codex: [] })
+    const m = await shelf({ claude: both(now).claude, codex: [], opencode: [] })
     const codex = await openCard(m, 'codex')
     expect(text(codex.querySelector('.connection')!)).toBe('Codex ChatGPT · subscription')
     expect(text(codex)).toContain('Usage not read yet')
@@ -290,7 +292,7 @@ describe('the shelf says each provider’s usage', () => {
   it('🔴 a provider that reported only its weekly window draws that one cell, and no 5-hour one', async () => {
     const now = Date.now()
     const weekly = both(now).codex.slice(1, 2)
-    const m = await shelf({ claude: both(now).claude, codex: weekly })
+    const m = await shelf({ claude: both(now).claude, codex: weekly, opencode: [] })
     expect(lines(m, 'codex')).toEqual(['Weekly 35% used · resets in 4 days'])
     expect(text(m.q('usage-card-codex'))).not.toContain('5-hour')
     expect(text(m.q('usage-cards'))).not.toContain('not read')
@@ -298,7 +300,7 @@ describe('the shelf says each provider’s usage', () => {
   })
 
   it('🔴 an empty answer retains both running groups without inventing any quota window', async () => {
-    const m = await shelf({ claude: [], codex: [] })
+    const m = await shelf({ claude: [], codex: [], opencode: [] })
     expect(keys(m)).toEqual(['usage-card-claude', 'usage-card-codex'])
     expect(windowsIn(m.q('usage-cards'))).toHaveLength(0)
     expect(facts(m)).toEqual(['Usage not read yet', 'Usage not read yet'])
@@ -330,7 +332,7 @@ describe('the shelf says each provider’s usage', () => {
           at: now,
         },
       ],
-      codex: [],
+      codex: [], opencode: [],
     })
     expect(lines(m, 'claude')).toEqual([
       '5-hour limit: how much is used isn’t said; it resets in 2 h.',
@@ -350,7 +352,7 @@ describe('the shelf says each provider’s usage', () => {
           at: now - 3 * HOUR,
         },
       ],
-      codex: [],
+      codex: [], opencode: [],
     })
     expect(lines(m, 'claude')).toEqual(['5-hour limit: was 95% used; it reset 2 h ago.'])
     const title = windowsIn(m.q('usage-card-claude'))[0]!.querySelector<HTMLElement>(
@@ -385,7 +387,7 @@ describe('the shelf says each provider’s usage', () => {
 
   it('🔴 every value line is one weight, read or not', async () => {
     const now = Date.now()
-    const m = await shelf({ claude: [], codex: both(now).codex.slice(0, 2) })
+    const m = await shelf({ claude: [], codex: both(now).codex.slice(0, 2), opencode: [] })
     const read = [
       ...m
         .q('usage-card-codex')
@@ -408,7 +410,7 @@ describe('the shelf says each provider’s usage', () => {
 
   it('a usage notice fills reported unread windows; nothing polls', async () => {
     const now = Date.now()
-    const m = await shelf({ claude: [], codex: [] })
+    const m = await shelf({ claude: [], codex: [], opencode: [] })
     expect(facts(m)).toHaveLength(2)
     current = attributedUsageFixtures(both(now))
     // ⛔ The control: nothing moves without a notice.

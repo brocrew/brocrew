@@ -21,7 +21,7 @@ function answer(usedPercent: number): ProviderUsage {
         at: 17,
       },
     ],
-    codex: [],
+    codex: [], opencode: [],
   }
 }
 function pending() {

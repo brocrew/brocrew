@@ -128,7 +128,7 @@ it('shows the running server connection without a local API key figure', async (
   }
   const m = await bar(
     [running('claude', work.id), running('codex', server.id)],
-    { claude: [], codex: [] },
+    { claude: [], codex: [], opencode: [] },
     { metadata: async () => [work, server] },
   )
   const serverPill = usagePills(m).find((pill) => words(pill).includes(server.name))!
@@ -198,6 +198,7 @@ it('omits default-only providers and usage when no conversation is running', asy
   const m = await bar([], {
     claude: [reading('claude:sign-in', 99)],
     codex: [reading('codex:sign-in', 88)],
+    opencode: [],
   })
   const line = m.q('app-usage')
   expect(usagePills(m)).toHaveLength(0)
@@ -223,6 +224,7 @@ it('reads only the running connection, without borrowing another mode or a defau
   const m = await bar([running('claude', 'claude:sign-in')], {
     claude: [reading('claude:api-key', 99), reading('claude:sign-in', 42)],
     codex: [reading('codex:sign-in', 88)],
+    opencode: [],
   })
   const title = m.q('app-usage').title
   expect(title).toContain('Claude · subscription weekly usage: 42% used')
@@ -253,7 +255,7 @@ it('keeps two running connections of one provider separate and counts each agent
       running('claude', 'claude:sign-in', 'fictional-b'),
       running('claude', work.id),
     ],
-    { claude: [reading('claude:sign-in', 42), reading(work.id, 12)], codex: [] },
+    { claude: [reading('claude:sign-in', 42), reading(work.id, 12)], codex: [], opencode: [] },
   )
   const line = m.q('app-usage')
   expect(line.title).toContain('Claude · subscription')
@@ -289,6 +291,7 @@ it('removes a stopped connection without losing the remaining provider', async (
   const m = await bar([running('claude', work.id), running('codex', 'codex:sign-in')], {
     claude: [reading(work.id, 87)],
     codex: [reading('codex:sign-in', 23)],
+    opencode: [],
   })
   expect(m.q('app-usage').title).toContain('Claude · work account: no usage to show')
   expect(usagePills(m)).toHaveLength(2)
@@ -326,7 +329,7 @@ function expectNothingLentToTheUnknownBinding(m: Awaited<ReturnType<typeof bar>>
 it('does not lend attributed or unattributed usage to a legacy unknown binding', async () => {
   const m = await bar([running('claude', null), running('claude', work.id)], {
     claude: [reading('claude:sign-in', 91), reading(undefined, 88)],
-    codex: [],
+    codex: [], opencode: [],
   })
   expectNothingLentToTheUnknownBinding(m)
 })
@@ -335,7 +338,7 @@ for (const failed of [false, true]) {
   it(`retains a running connection and its attributed usage when metadata is ${failed ? 'failed' : 'missing'}`, async () => {
     const m = await bar(
       [running('claude', work.id)],
-      { claude: [reading(work.id, 87)], codex: [] },
+      { claude: [reading(work.id, 87)], codex: [], opencode: [] },
       {
         metadata: async () => {
           if (failed) throw new Error('Fictional metadata read failure')
@@ -357,7 +360,7 @@ it('does not mistake a named bucket for the running connection’s window', asyn
       }),
       reading('claude:sign-in', 42),
     ],
-    codex: [],
+    codex: [], opencode: [],
   })
   expect(m.q('app-usage').title).toContain('42%')
   expect(m.q('app-usage').title).not.toContain('99%')
@@ -369,7 +372,7 @@ it('keeps reset and unconfirmed distinctions in the cards and accessible full de
       reading('claude:sign-in', 61, '5-hour', { unconfirmed: true }),
       reading('claude:sign-in', 95, 'weekly', { resetsAt: Date.now() - HOUR }),
     ],
-    codex: [],
+    codex: [], opencode: [],
   })
   const line = m.q('app-usage')
   expect(line.title).toContain('Not yet confirmed')
@@ -398,6 +401,7 @@ it.each([760, 1180])(
           reading(work.id, 20),
         ],
         codex: [reading('codex:sign-in', 35)],
+        opencode: [],
       },
       { width },
     )
@@ -421,7 +425,7 @@ it('keeps an omitted binding unknown without borrowing an attributed provider de
     ],
     {
       claude: [reading('claude:sign-in', 91), reading(undefined, 88)],
-      codex: [],
+      codex: [], opencode: [],
     },
   )
   expectNothingLentToTheUnknownBinding(m)
@@ -432,7 +436,7 @@ it('keeps legacy NULL and the opaque ID unknown as distinct running groups throu
   const named = running('claude', 'unknown', 'fictional-opaque-binding')
   const m = await bar(
     [legacy, named],
-    { claude: [], codex: [] },
+    { claude: [], codex: [], opencode: [] },
     { metadata: async () => [], setUp: [] },
   )
   m.q('app-usage').click()
@@ -467,7 +471,7 @@ it('uses running process memory before any graph is opened, excluding stopped pr
   })
   const m = await bar([running('claude', 'claude:sign-in', 'fictional-running')], {
     claude: [],
-    codex: [],
+    codex: [], opencode: [],
   })
   expect(m.q('app-usage').title).toContain('1 working of 1 agents open. Their memory: 2 MB')
   expect(m.q('app-usage').title).not.toContain('11 MB')
@@ -485,7 +489,7 @@ it('uses running process memory before any graph is opened, excluding stopped pr
 it('keeps an unread population and an explicitly unmeasured process reading distinct', async () => {
   const m = await bar([running('claude', 'claude:sign-in', 'fictional-running')], {
     claude: [],
-    codex: [],
+    codex: [], opencode: [],
   })
   screenFacts().update({
     forest: null,
@@ -516,7 +520,7 @@ it('keeps missing process samples unknown and accepts a measured zero', async ()
       running('claude', 'claude:sign-in', 'fictional-first'),
       running('claude', 'claude:sign-in', 'fictional-second'),
     ],
-    { claude: [], codex: [] },
+    { claude: [], codex: [], opencode: [] },
   )
   expect(m.q('app-usage').title).toContain('Their memory: not read yet')
   expect(m.all('app-usage-memory')).toHaveLength(0)
@@ -551,6 +555,7 @@ it.each(['claude', 'codex'] as const)(
     let answer: Readings = {
       claude: [],
       codex: [],
+      opencode: [],
       [provider]: [reading(id, 0, 'weekly', { usedPercent: null })],
     }
     const read = vi.fn<RuntimeBridge['providerUsage']>(() => {
@@ -567,7 +572,7 @@ it.each(['claude', 'codex'] as const)(
     )
     const m = await bar(
       [running(provider, id)],
-      { claude: [], codex: [] },
+      { claude: [], codex: [], opencode: [] },
       {
         client,
         beforeMount: () => {
@@ -601,6 +606,7 @@ it.each(['claude', 'codex'] as const)(
     answer = {
       claude: [],
       codex: [],
+      opencode: [],
       [provider]: [reading(id, 0), reading(`${provider}:api-key`, 99, '5-hour')],
     }
     for (const listener of listeners) listener({ what: 'usage', provider })
@@ -609,14 +615,14 @@ it.each(['claude', 'codex'] as const)(
     expect(line.title).not.toMatch(/5-hour|99%/)
     expect(words(card)).toContain('Weekly 0% used')
     expect(words(usagePills(m)[0]!)).toContain('0%')
-    answer = { claude: [], codex: [] }
+    answer = { claude: [], codex: [], opencode: [] }
     for (const listener of listeners) listener({ what: 'usage', provider })
     await settle()
     expect(line.title).not.toContain('weekly usage')
     expect(windowsIn(card)).toHaveLength(0)
     expect(words(card)).toContain('Usage not read yet')
     expect(cards.textContent).toContain(provider === 'claude' ? 'Claude' : 'Codex')
-    answer = { claude: [], codex: [], [provider]: [reading(`${provider}:api-key`, 99)] }
+    answer = { claude: [], codex: [], opencode: [], [provider]: [reading(`${provider}:api-key`, 99)] }
     for (const listener of listeners) listener({ what: 'usage', provider })
     await settle()
     expect(line.title).not.toMatch(/5-hour|weekly|99%/)
@@ -628,7 +634,7 @@ it('keeps an unbroken recorded name, age and value inside its usage card', async
   const named = { ...work, name: 'FictionalResearchConnectionWithAnUnbrokenName' }
   const m = await bar(
     [running('claude', 'claude:sign-in'), running('claude', named.id)],
-    { claude: [reading('claude:sign-in', 29), reading(named.id, 84)], codex: [] },
+    { claude: [reading('claude:sign-in', 29), reading(named.id, 84)], codex: [], opencode: [] },
     { width: 760, metadata: async () => [...providerConnectionFixtures(), named] },
   )
   m.q('app-usage').click()
