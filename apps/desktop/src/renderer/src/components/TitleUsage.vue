@@ -28,7 +28,7 @@ const { groups, totals, description, clock } = useConnectionUsage(
   // The held answer keeps its connections while a later read is out or has failed.
   (provider) => {
     const held = lists.held(provider)
-    return held?.state === 'answered' ? (held.connections?.map((row) => row.id) ?? []) : []
+    return held?.state === 'answered' ? (held.connections ?? []) : []
   },
 )
 const cast = useWhoCalledWhom()

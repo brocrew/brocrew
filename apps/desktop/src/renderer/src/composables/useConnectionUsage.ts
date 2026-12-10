@@ -17,6 +17,8 @@ import {
 import { useMinuteClock } from './useMinuteClock'
 import { isWorking, workingWords } from '../lib/who-is-idle'
 import { useConnectionKinds } from './useConnectionKinds'
+import { runsOnSignIn, takesAKey } from '../lib/connection-kinds'
+import type { ConnectionView } from '../../../shared/connection-views'
 import { useProviderUsage } from './useProviderUsage'
 import { useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
 
@@ -101,14 +103,13 @@ export type { UsageTotals }
 export function useConnectionUsage(
   names?: () => UsageProviderNames,
   connections: () => readonly ProviderConnection[] = () => [],
-  /** The ids of a provider's set-up connections, as already read; none while that is unread. */
-  setUp: (provider: Provider) => readonly string[] = () => [],
+  /** A provider's set-up connections, as already read; none while that is unread. */
+  setUp: (provider: Provider) => readonly Pick<ConnectionView, 'id' | 'kind'>[] = () => [],
 ) {
   const nameOf = (provider: Provider): string => usageProviderName(provider, names?.(), 'Provider')
   const usage = useProviderUsage()
   const cast = useWhoCalledWhom()
   const kinds = useConnectionKinds()
-  const signsIn = kinds.signsIn
   const minute = useMinuteClock()
   const clock = computed(() => Math.max(minute.value, Date.now()))
 
@@ -121,7 +122,10 @@ export function useConnectionUsage(
       const theirs = running.filter((row) => row.provider === provider)
       // A declared slot nobody set up has no card unless an agent runs on it, and neither has a
       // removed connection the set-up read still names: only a declared one counts as set up.
-      const idle = setUp(provider).filter((id) => connections().some((row) => row.id === id))
+      const listed = setUp(provider)
+      const idle = listed
+        .map((row) => row.id)
+        .filter((id) => connections().some((row) => row.id === id))
       return [...new Set([...idle, ...theirs.map((row) => row.connectionId ?? null)])]
         .sort((a, b) => (a ?? '').localeCompare(b ?? ''))
         .map((connectionId): ConnectionUsage => {
@@ -131,11 +135,22 @@ export function useConnectionUsage(
           const connectionName =
             connectionId === null ? 'unknown connection' : (metadata?.name ?? 'unnamed connection')
           const onServer = onAServer(metadata)
-          const signs =
-            metadata === undefined || onServer ? undefined : signsIn(provider, metadata.id)
+          // Its kind: the one the set-up list names, else the one it is the built-in of.
+          const listedKind = listed.find((row) => row.id === connectionId)?.kind
+          const offered =
+            metadata === undefined || onServer
+              ? undefined
+              : kinds
+                  .of(provider)
+                  ?.find((one) =>
+                    listedKind === undefined
+                      ? one.connectionId === metadata.id
+                      : one.id === listedKind,
+                  )
+          const signs = offered && runsOnSignIn(offered)
           // With neither a sign-in nor a key there are no limits to read.
-          const unmetered = metadata?.authMethod === 'none'
-          const kind = signs === undefined || unmetered ? null : signs ? 'subscription' : 'API key'
+          const unmetered = offered !== undefined && !signs && !takesAKey(offered)
+          const kind = !offered || unmetered ? null : signs ? 'subscription' : 'API key'
           // A reading is lent only to the connection it names.
           const readings =
             connectionId === null

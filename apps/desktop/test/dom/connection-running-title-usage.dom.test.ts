@@ -9,6 +9,7 @@ import { desktopClient } from '../lib/desktop-client'
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
 import { railFacts, screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { providersBridge, providerConnectionFixtures } from '../../look/fixtures/providers'
+import { connectionKindFixtures, localKindFixture } from '../../look/fixtures/connection-reads'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 import { drawnReady } from './drawn'
 import { forgetClientModelLists } from '../../src/renderer/src/client-provider/model-lists'
@@ -137,22 +138,42 @@ it('shows the running server connection without a local API key figure', async (
   expect(words(keyPill)).toContain('API key')
 })
 
-it('shows a running connection with no key or sign-in without a usage figure', async () => {
-  const local: ProviderConnection = {
-    ...work,
-    id: 'fictional-claude-local',
-    name: 'Fictional model',
-    authMethod: 'none',
-    credentialSource: 'none',
-  }
-  const m = await bar(
-    [running('claude', local.id)],
-    { claude: [], codex: [], opencode: [] },
-    { metadata: async () => [local] },
-  )
-  const pill = usagePills(m).find((one) => words(one).includes(local.name))!
-  expect(pill.querySelector('.pill-figure')).toBeNull()
-})
+it.each([{ listed: true }, { listed: false }])(
+  'says no API key for a running connection with no key or sign-in, listed: $listed',
+  async ({ listed }) => {
+    const local: ProviderConnection = {
+      ...work,
+      id: 'fictional-claude-local',
+      name: 'Fictional model',
+      authMethod: 'none',
+      credentialSource: 'none',
+    }
+    // The window reads a provider's kinds once for each client, so this one is its own.
+    const client = desktopClient(
+      () => window.api.runtime,
+      () => window.api?.providerSetup,
+    )
+    const m = await bar(
+      [running('claude', local.id)],
+      { claude: [], codex: [], opencode: [] },
+      {
+        client,
+        metadata: async () => [local],
+        setUp: listed ? [...signInConnections(), local] : signInConnections(),
+        beforeMount: () => {
+          window.api.runtime.connectionKinds = async (provider) => [
+            ...connectionKindFixtures(provider),
+            localKindFixture(provider),
+          ]
+        },
+      },
+    )
+    const pill = usagePills(m).find((one) => words(one).includes(local.name))!
+    expect(words(pill)).not.toContain('API key')
+    // Once its kind is known there is no figure to wait for.
+    expect(pill.querySelector('.pill-figure') === null).toBe(listed)
+  },
+)
 
 /** Every card, opened in turn, draws all of its own words inside itself and the window. */
 async function expectCardsFit(m: Mounted): Promise<void> {
