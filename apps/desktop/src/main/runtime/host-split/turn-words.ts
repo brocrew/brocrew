@@ -48,7 +48,6 @@ import { theStoppedWork } from '../reply-rails'
 import type { ThePieceATurnCarries } from '../message-records'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
-// ⚑ **F088 · one piece as a sentence about it names it**, marked with how it ended.
 import {
   onePieceAsItStands,
   pieceNumbersOf,
@@ -120,29 +119,15 @@ export class TurnWords {
     return this.readDeps()
   }
 
-  /**
-   * 🔴 **D-024 · R1 — the words a turn hands over, with what this life still owes in front of them**
-   * — {@link HostedSession.firstTurnLead}, taken by the first turn {@link handToProvider} hands
-   * over as words.
-   *
-   * ⚑ **In front, as its own block under its own header**, the order the prompt has it on the
-   * provider that takes it as a system prompt: what this conversation is, then the turn — the
-   * sender line still first among the turn's own lines (414). ⚠️ **Taken at the handover** —
-   * 🔴 **D-039** and owed again by the `failed` row of a turn its provider refused to begin
-   * ({@link deliver}), so that turn does not take it with it.
-   */
   withWhatThisLifeOwes(
     session: HostedSession,
     said: string,
     currentPiece: string | null,
     heldNotices: readonly QueuedMessage[],
   ): string {
-    // ⚑ …and this app's own block last, after the message ({@link whatThisAppAddsAtItsEnd}).
     const words = `${this.withWhatThisLifeStillOwes(session, said, heldNotices)}
 
 ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
-    // ⚑ **F093 · R2 — the whole text, kept for the turn's row** ({@link HostedSession.wordsJustHandedOver}):
-    // both doors that frame words compose their last step here, just before the hand-over.
     session.wordsJustHandedOver = words
     if (session.pendingTurnBlock !== null)
       session.pendingTurnBlock = {
@@ -367,7 +352,6 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     return this.host.workReads().whoWaitsOnItAtHand(session.id)
   }
 
-  /** ⚑ {@link HostedSession.aPersonLastWroteAt} as a life begins. ⛔ It never throws. */
   whenAPersonLastWroteIn(sessionId: string): number | null {
     try {
       return this.deps.store.whenAPersonLastWrote(sessionId)
@@ -379,16 +363,6 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     }
   }
 
-  /**
-   * 🔴 **F093 · R2 — the whole text a hand-over gave the provider, for its turn's row** — `{ sent }`,
-   * or nothing when it handed over no words ({@link HostedSession.wordsJustHandedOver}).
-   *
-   * ⛔ **Taken only for exactly the words it framed** ({@link HostedSession.wordsItWasHandedFor}).
-   * The row is published after the adapter's `send` settles, and a door that does not ask the queue
-   * first can hand over in between — a hand-over the adapter then refuses has already written its
-   * words — so a text framed for other words is another turn's, and the row keeps none rather than
-   * the wrong one.
-   */
   theWordsHandedOverFor(session: HostedSession, words: readonly string[]): { sent?: string } {
     const sent = session.wordsJustHandedOver
     const framed = session.wordsItWasHandedFor
@@ -425,13 +399,6 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     return `${lead}\n\n${words}`
   }
 
-  /**
-   * ⚑ **F084 · a turn's ending, read for what its stop ended** (`endedCommands`), each named by the
-   * words of the call that started it — and handed to whoever waits for that ending
-   * ({@link interruptAgent}, {@link withWhatItsStopLeft}). ⚑ The last turn's, for the giver's notice
-   * ({@link HostedSession.lastStopEnded}); and owed to the next turn that takes words, once
-   * ({@link HostedSession.stopEndedUntold}).
-   */
   takeWhatItsStopEnded(
     session: HostedSession,
     event: Extract<RuntimeEvent, { type: 'turn' }>,
@@ -440,8 +407,6 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       (id) => session.toolCallsNamed.get(id)?.text ?? id,
     )
     session.lastStopEnded = ended
-    // ⚑ What the turn's words said is told — unless this app ended it `failed`: its provider may
-    // never have begun it (D-039), so they are said again.
     if (event.state !== 'failed' || event.wordOf !== 'this-app') {
       session.stopEndedUntold.splice(0, session.stopEndedSaid)
       session.questionsAStopEndedUntold.splice(0, session.questionsAStopEndedSaid)
@@ -460,10 +425,6 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     for (const waiting of session.whenATurnEnds.splice(0)) waiting(ended)
   }
 
-  /**
-   * ⚑ **F084** — the words, with what its stops ended in front. ⚑ Taken off once the turn that said
-   * them ends ({@link takeWhatItsStopEnded}), so words composed again say them again.
-   */
   private withWhatItsLastStopEnded(session: HostedSession, said: string): string {
     const words = this.withTheQuestionsAStopEnded(session, said)
     const names = session.stopEndedUntold
@@ -479,15 +440,6 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     return ended.length === 0 ? words : `${theQuestionsAStopEnded(ended)}\n\n${words}`
   }
 
-  /**
-   * ⚑ **What a life that continues a recording still owes its conversation about its questions**:
-   * the ones of its own that the stop of its last turn ended, when no turn has run since — read off
-   * its ledger, so the line outlives a stop or a restart before its next turn. ⚑ Which questions is
-   * read off the stopped turn's own rows, never off their times. ⚠️ A turn that ran since would
-   * have said them. ⚠️ **A limit:** a turn of this app's words that its provider never began also
-   * counts as a turn since, so a restart after one owes nothing, though the line was never taken.
-   * ⛔ It never throws — it runs as a life registers.
-   */
   theQuestionsTheStopOfItsLastTurnEnded(sessionId: string): AQuestionAStopEnded[] {
     try {
       return questionsItsLastStopEnded(this.deps.store, sessionId)
@@ -499,41 +451,19 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     }
   }
 
-  /**
-   * 🔴 **D-011 · where an agent sender stands to the conversation it is speaking to** — see
-   * {@link WhereTheSenderStands}. ⚑ Asked at the hand-over, so a held message says what is true
-   * when it goes; ⛔ read off the pieces the RECEIVER holds (their giver), which only this app
-   * writes — the sender and every conversation it stands for (R10). ⚠️ The name is
-   * {@link agentName} over the roster — {@link stampFor}'s, so the sentence and the stamp name one
-   * sender one way.
-   */
   whereTheSenderStands(
     sender: ACallerWithAnId,
     receiver: string,
-    /**
-     * ⚑ The piece THESE words give, which has no row yet on the idle branch, or give a new brief —
-     * see `handsYou`.
-     */
     handing: ThePieceATurnCarries | null,
-    /** ⚑ **F033** — the piece these words drive, when they name one: see `handToProvider`. */
     drives: string | null,
-    /** 🔴 **F088** — the piece an agent's note or follow-up names: see `handToProvider`. */
     names: string | null,
     says: AgentMessageKind | undefined,
   ): WhereTheSenderStands {
     const giver = new Set(this.host.theIdsItStandsFor(sender.caller))
-    // ⚑ **In the order they were given** — the fold's own order, which is the ledger's.
     const gave = this.deps.store
       .piecesOwnedBy(receiver)
       .filter((one) => one.giver !== null && giver.has(one.giver) && one.piece !== handing?.piece)
     const open = gave.filter((one) => TASK_IS_OPEN[one.state])
-    // ⚑ **F033 · the piece these words are about, for naming their sender** — the one they hand over,
-    // read by the piece it hangs under (a give's own row is written once its brief is delivered or
-    // held, after these words are composed); else the one they drive; else the newest open piece
-    // the sender gave this one. ⚠️ A helper's words to its giver about its own piece drive the
-    // giver's piece above it, where the helper holds nothing: it goes by its name now — as the
-    // readers of a turn already written name it, from the piece it drove. 🔴 **F088 · the piece they
-    // name is said in a sentence of its own** ({@link WhereTheSenderStands.about}).
     const handedUnder = handing === null ? null : pieceNumbersOf(handing.label)
     const about =
       handedUnder !== null && handedUnder.length > 1
@@ -556,24 +486,11 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
         handing === null ? null : { label: handing.label, title: handing.title, as: handing.as },
       openWorkItGaveYou: open.map((one) => one.label),
       gaveYouWorkThatIsClosed: open.length < gave.length,
-      // ⚑ **D-016 · commit 7 · R3 — the piece that names the sender**, the address an answer goes
-      // back to — ⚑ F033 · its root, else its own piece on the chain of the one these words are
-      // about (the piece it gave it from), never whatever else it holds now; what names it now
-      // when they are about none.
       named: this.host.theWorkThatNamesUnder(sender.caller, about),
-      // 🔴 **F088 · the piece they name, as it stands now** — said in its own sentence.
       about: names === null ? null : this.onePieceAsItStandsNow(names),
     }
   }
 
-  /**
-   * 🔴 **F088 · a piece, as a sentence about it names it now** — its label, the title it stands under
-   * now, and how it ended once it has ({@link onePieceAsItStands}): a root by its own title, never
-   * ended. `null` for an id no row has. ⚑ Read when the words go, so a held message says what is true
-   * then. ⚠️ A piece whose opening row its owner's record cannot read goes by its row's title, with no
-   * word on how it stands. ⛔ **A name is never a door** (D-017 · R8): a read that throws names the
-   * piece by its row alone, or says nothing of it, and the words go.
-   */
   onePieceAsItStandsNow(piece: string): WorkThatNamesIt | null {
     let row: WorkRow | null = null
     try {
@@ -591,16 +508,6 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     }
   }
 
-  /**
-   * ⚑ **{@link provenanceOf} with this host's naming function** (662) — the ONE derivation a
-   * `handle.send` may take its second argument from.
-   *
-   * ⚠️ **The name is {@link agentName} over the roster**, which is how {@link whatToCallTheConversation}
-   * and the AGENTS rail name one identity, so the three cannot drift apart. ⛔ **Asked only for the
-   * arm that has an identity**: a person's turn and BroBot's own sentences read nothing, and an
-   * agent's turn costs one `agentIdentities()` read. That read comes before the words leave, so a
-   * failed read refuses a send that has not happened (`650` F5's ordering).
-   */
   stampFor(origin: TurnOrigin | null, handed: readonly HandedPath[]): TurnProvenance | undefined {
     return provenanceOf(
       origin,

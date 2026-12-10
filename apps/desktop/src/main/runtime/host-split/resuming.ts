@@ -221,14 +221,6 @@ export class Resuming {
     return this.host.workspaceAnswers()
   }
 
-  /**
-   * Reopen the asking conversation so the MCP server a person approved reaches it, with the words
-   * that say so going in as it starts. A start already under way may have read the servers before
-   * this one was registered, so once it has arrived it is reopened like any running conversation
-   * ({@link reopenWhenItsToolsMoved}). One that is not running is started by the words, and a start
-   * reads the servers. Answers false when the words could not be kept; while a start under way is
-   * waited for they are in memory only, and the answer is true.
-   */
   reopenForItsTools(conversation: string, told: ItsToolsMoved): boolean {
     const starting = this.slots.get(conversation)
     if (starting !== undefined && starting.session === null && !onItsWayOut(starting)) {
@@ -261,13 +253,6 @@ export class Resuming {
     return true
   }
 
-  /**
-   * Whether a card the provider raised in this life of the conversation is still open in its
-   * record. The provider's status shows a card it holds; this also counts one its record still
-   * holds open, which the person may be reading. A question this app asked for the agent is not
-   * one: it outlives a reopen. Only a complete reading says there is none: a row these reads could
-   * not read, or a record that cannot be read at all, is taken as holding one.
-   */
   aCardIsOpenIn(session: HostedSession): boolean {
     const unread = rowsUnreadOnce()
     try {
@@ -287,10 +272,6 @@ export class Resuming {
     }
   }
 
-  /**
-   * A row that can open or end a card was written: a reopen for its tools that waits is asked again,
-   * once this stretch has written it ({@link reopenWhenItsToolsMoved}).
-   */
   aCardMayHaveEnded(conversation: string): void {
     const live = this.slots.get(conversation)?.session ?? null
     if (live === null || live.itsToolsMoved === undefined) return
@@ -305,46 +286,10 @@ export class Resuming {
     })
   }
 
-  /**
-   * Reopen a recorded session: resume it with the provider, carry on the same ledger,
-   * and hand back everything it said before so the chat can be rebuilt.
-   *
-   * Two things make this honest rather than a fresh session wearing an old name:
-   *  - it resumes with the **recorded** approval mode, so a session that ran without
-   *    prompts does not silently start prompting (or, far worse, the reverse);
-   *  - a provider that cannot find the conversation raises `ResumeError`, which
-   *    surfaces as a rejected command. It never quietly starts a new one.
-   *
-   * **Single-flight by record id** (062, from 061 finding 2). The reservation is taken
-   * synchronously, so of two resumes of the same conversation exactly one reaches the provider —
-   * the other is refused before it can spawn a second child. It used to be a `sessions.has()` check
-   * followed by an awaited spawn, which both callers passed: two providers started, two handles
-   * fought over one map entry, and either one's finalizer unregistered the survivor.
-   *
-   * The loser is TOLD rather than silently attached to the winner's session. Joining would hand a
-   * second window a session whose events go to somebody else's sink.
-   */
   async resumeSession(
     sessionId: string,
-    /**
-     * 🔴 **`null` is a reopen nobody is watching** (652) — {@link createSession}'s `null` (336), on
-     * the other door, and for the reason `646` §1 put first: whatever wakes a conversation that is
-     * not a window must get one that is `unwatched` and claimable, exactly as a spawned one is.
-     *
-     * ⛔ **The shortcut was {@link NO_SURFACE}, and it type-checks.** Handing the constant in here
-     * reserves the slot under its `ownerId` — a sentence, not `null` — so {@link runningStateOf}
-     * answers `in-a-window` and a person pressing to take it over is told *"Switch to that window"*
-     * about a window that does not exist (measured, `646` §5). ⚑ So `null` is substituted exactly
-     * where `createSession` substitutes it: the reservation is taken under NO owner, and only the
-     * registered session below it holds {@link NO_SURFACE}.
-     *
-     * ⚑ **One caller passes `null`: {@link ensureRunning}** (D-017, where `663`'s wake passed it
-     * first), a delivery an agent or this
-     * app makes starting a conversation — no window asked for that start either.
-     */
     sink: RuntimeEventSink | null,
     launchKey: string | null = null,
-    /** 🔴 **D-004 · why this app reopened it by itself** — {@link ReopenedEvent.because}. */
     because: ReopenedEvent['because'] = undefined,
     /** Whether the caller hands the page of history on; a start this app makes for itself does not. */
     page: 'handed-on' | 'not-read' = 'handed-on',
@@ -352,40 +297,18 @@ export class Resuming {
   ): Promise<ResumedSession> {
     /** What this explicit reopen brought back from the archive, put back if it fails. */
     let broughtBack: BringingBack | null = null
-    // ⛔ **Registered BEFORE the first await, because that is the whole of 265 §1.** Everything below
-    // this line is owned by the asking surface; nothing above it was, and the wait immediately below
-    // is where a window most easily disappears. See {@link ownedWaits}.
-    //
-    // ⚑ **652 · and a reopen with no surface registers nothing, which is `createSession`'s answer.**
-    // An owned wait exists so that a surface's DEPARTURE can reach work that has not reserved yet;
-    // with no surface there is no departure to reach it, and {@link closeSessionsForOwner} is only
-    // ever asked about a real owner. ⛔ Registering one under {@link NO_SURFACE}'s `ownerId` would
-    // be a fence no release can ever trip — a line that looks like a guard and guards nothing.
     const waiting = sink === null ? null : this.host.beginOwnedWait(sink.ownerId)
     try {
       if (this.startupRepairs.has(sessionId)) await this.host.settleBeforeUse(sessionId)
       const aPersonsReopen = !this.startingForADelivery.has(sessionId)
       await this.host.settleTeardown(sessionId, aPersonsReopen)
       await this.host.settleTheLastLaunch(sessionId, aPersonsReopen)
-      // ⛔ **The generation fence.** Between the line above and this one the window may have been
-      // reloaded, crashed or destroyed, and `closeSessionsForOwner` will have closed the slots that
-      // existed without ever seeing this reopen. Asked BEFORE {@link attachHeldSession}, so a
-      // released surface is not handed a live session either. ⚠️ Translated like every other refusal
-      // on this path (100), so the id stays in the log and the sentence carries none.
       if (waiting !== null) {
         this.host.refusalsTranslated(() => this.host.assertSurfaceIsStillThere(waiting, sessionId))
       }
-      // ⚠️ After teardown and before reserving. An automatic start may renew an attempt
-      // reservation below. It checks the surface and slot again after that acknowledgement.
-      //
-      // ⚑ **652 · only a surface can re-attach.** Attaching hands a session back to the surface that
-      // already OWNS it and lost sight of it; a caller with no surface owns nothing, so a conversation
-      // that is already running goes on to {@link reserve} and is refused there — `held-by-nobody`
-      // when nobody is watching it — and never quietly becomes a claim (336 M6's rule, on this door).
       if (sink !== null) {
         const held =
           this.host.attachHeldSession(sessionId, sink, 'attach') ??
-          // ⚑ **D-017 · R5** — or one nobody spawned that a delivery started with no window.
           this.host.aPersonsWindowTakesIt(sessionId, sink)
         if (held !== null) {
           if (restoreArchive && this.archived.has(sessionId)) {
@@ -428,8 +351,6 @@ export class Resuming {
           this.replacedBy.has(sessionId)
       }
       if (wakeChanged || (!stillOwed && this.wakingForItsJobs.has(sessionId))) {
-        // ⛔ A start this app makes by itself is made only on a plan made now that asks for it; a
-        // person's start, or a message's, goes on whatever this app can plan.
         throw new Error(
           'The plan of this conversation’s scheduled jobs asks no start now, so it was not started.',
         )
@@ -438,78 +359,17 @@ export class Resuming {
       if (recorded !== null && this.host.canFirstStartAsANormalConversation(recorded)) {
         return await this.host.startItAfresh(sessionId, sink, launchKey, page)
       }
-      // 🔴 **The commanding relationship, RE-DERIVED — and this is 340 §0's deferred question
-      // answered** (373, HO-015 §4). 340 measured that a restart ends it and declined to rule on it:
-      // *"That is a fact to state, not a thing I fixed… which is the tools dispatch's problem if it
-      // turns out to be one, and is a schema question, not a predicate question."* ⛔ It turned out
-      // to be one, and 341 wrote the schema half in the very NEXT dispatch — the parent, written in
-      // the transaction that writes the row — without anybody coming back to the field it answers.
-      //
-      // ⛔ **Nothing is restored, because nothing was persisted.** {@link SessionSlot.commandedBy}
-      // is still a slot field that dies with the process. What survives is the recorded parent, and
-      // the only commander a row can NAME is the conversation that started this one — so the rule is
-      // one sentence: **the parent of a conversation may command it**, while the app runs and after
-      // it has been restarted, and after a restart that is COMPUTED from the ledger rather than
-      // remembered.
-      //
-      // ⚠️ **340's safety sentence survives verbatim**: *"a restart can never hand command of a
-      // session to an agent that did not ask for it."* The parent is precisely the one that started
-      // it — to give it work — so this admits no caller that was not already entitled while the app
-      // was running.
-      //
-      // ⛔ **Read here rather than in `reopenSession`**, which runs after the reservation: the two
-      // fields below are birth facts of the slot and there is no line that could write them later.
-      // Read after any attempt-save acknowledgement and immediately before reserving.
       const parent = this.deps.store.parentOf(sessionId)
-      // ⚑ **716 · translated as a REOPEN** ({@link saidOfAReopen}): a `still-closing` here is one
-      // {@link settleTeardown} already waited on, and its sentence says to reopen again.
       const slot = this.host.refusalsTranslated(
         () =>
           this.host.reserve(
             sessionId,
             {
-              // ⛔ **`?? null`, and this is the line `646` measured the shortcut on** (652). A reopen
-              // with no surface is reserved under NO owner — {@link createSession}'s spelling, for
-              // `createSession`'s reason — so {@link runningStateOf} answers `unwatched`,
-              // {@link mayClaim} admits the first person who asks, and the slot is born
-              // {@link SessionSlot.bornWithoutASurface}: a window that later claims it and goes away
-              // releases it rather than ending it, as it would a spawn.
               ownerId: sink?.ownerId ?? null,
-              // ⛔ **From the reopening sink, and NOT `true`** (349). A reopen was a person pressing
-              // Reopen when this was written — `resumeSession`'s only production caller was the IPC
-              // boundary, whose sink is a window's — but writing `true` here would have said *"a
-              // reopen is always a person"*, a claim about every future caller of this door rather
-              // than a fact about that one. ⚡ The sink already knows; asking it is what kept the
-              // answer true when it stopped being a window — at a delivery's start, which passes none.
-              //
-              // ⚑ **652 · and when there is no sink the answer is `false`, for the reason
-              // `createSession`'s `?? false` gives**: no surface, so nobody behind one. ⚠️ **Never
-              // `?? true`** — the slot's flag is what a woken conversation's own `message_sent`
-              // records as `onBehalfOfAPerson`, and it may not say a person is there when nobody
-              // is.
               ownerIsAPerson: sink?.aPersonIsBehindIt ?? false,
-              // ⛔ **`agent:<parent>`, minted by the same encoder the parent's own toolset is built
-              // with** ({@link agentCallerId}, 347) — so the identity this derives and the identity
-              // the parent presents cannot drift apart, and a commander that was not an agent is not
-              // derivable and is not derived. ⚠️ `null` for a conversation nobody spawned, which is
-              // every conversation a person started.
               commandedBy: parent === null ? null : agentCallerId(parent),
-              // ⚑ **…and the live half of the same fact, for the RAILS rather than for the predicate**
-              // (341). Left null while the field above is derived, a reopened child would answer the
-              // liveness rail as nobody's. See {@link SessionSlot.spawnedBy}.
               spawnedBy: parent,
-              // 🔴 **661 · and the same row answers who ASKED for it** (`656` F2). ⛔ Without it, a
-              // window that reopened an agent's child — after a quit, the only way back — reserved
-              // it as that window's own, and closing the window then ENDED a conversation its parent
-              // still commands. ⚑ A person-created conversation has no parent and is unchanged: its
-              // window's departure still ends it.
               anAgentAskedForIt: parent !== null,
-              // ⚑ **From the LEDGER, because a reopen has no input to read it from** (347) — the same
-              // row `reopenSession` reads a few lines below, asked once more up here so a reopen in
-              // flight is found by `give_work`'s lookup exactly as a fresh launch is.
-              // ⚠️ **Null is a real answer**: an ADOPTED row carries no profile id (see
-              // {@link SessionStore.find}), and a slot that cannot name its identity must not be
-              // allowed to answer a question about identities.
               profileId: this.deps.store.find(sessionId)?.profileId ?? null,
             },
             launchKey,
@@ -517,17 +377,12 @@ export class Resuming {
         true,
       )
       try {
-        // ⛔ **The substitution is HERE and nowhere below** (652, `createSession`'s rule from 336).
-        // Everything under this line takes a real {@link RuntimeEventSink} exactly as it did, and
-        // *"who owns this"* was decided on the reservation above and is read from the slot.
         return await this.host.reopenSession(slot, sink ?? NO_SURFACE, because, page)
       } catch (error) {
         await this.host.cleanUpAFailedStart(slot)
         // Its provider no longer has the thread, and no turn ever went into it: there is nothing to
         // resume, so the conversation starts afresh, as a first message's does.
         if (!(theProviderLostIt(error) && this.deps.store.forgetAThreadNoTurnWentInto(sessionId))) {
-          // 🔴 **710 · R52, at a person's Reopen too** (review of `710`) — see
-          // {@link aRefusalAPersonReads}, which since `716` also says every refusal here of a REOPEN.
           throw this.host.refusalTranslated(this.host.aRefusalAPersonReads(error, sessionId, true))
         }
       } finally {
@@ -569,31 +424,11 @@ export class Resuming {
     )
   }
 
-  /**
-   * ⚑ **D-017 · R2 — a conversation this app is not running that a delivery can start**, described
-   * as the start would reserve it, or null.
-   *
-   * ⚑ **`ownerId` and `commandedBy` are the two fields {@link mayCommand} reads**, spelled as
-   * {@link resumeSession} reserves them for a start with no window: nobody owns it, and its parent's
-   * `agent:` id commands it, re-derived from the recorded parent (373). So an entitlement asked of
-   * this object is the one the started conversation answers.
-   *
-   * ⛔ **Null for one that is running, one with no row, and one this app cannot start**: a bundle, one
-   * of the person's own conversations, a sub-agent with no input end, and one it adopted. ⚠️ **A row
-   * with no ref exists and is admitted**: its start says why it cannot be reopened.
-   */
   startable(sessionId: string): Startable | null {
-    // ⚑ **D-017 · R10** — one that could never be reopened is not started again: a message to it
-    // goes to the one that took its place ({@link theOneInItsPlace}).
     if (this.replacedBy.has(sessionId)) return null
     return this.aStoppedConversation(sessionId)
   }
 
-  /**
-   * ⚑ **{@link startable}'s description of a conversation this app is not running**, whether or not
-   * it could be started again — ⚑ **D-017 · R10**: a conversation that could never be reopened still
-   * holds the work it was given, and its giver may still take that work back.
-   */
   aStoppedConversation(sessionId: string): Startable | null {
     if (this.slots.has(sessionId)) return null
     const row = this.deps.store.recordedOne(sessionId)
@@ -609,10 +444,6 @@ export class Resuming {
     }
   }
 
-  /**
-   * ⚑ **D-024 · R2 — two conversations of one profile** — both run as the same identity. ⛔ A
-   * conversation this app cannot name an identity for is of no profile, not of every one.
-   */
   ofOneIdentity(one: string, other: string): boolean {
     const profile = this.profileOf(one)
     return profile !== null && profile === this.profileOf(other)

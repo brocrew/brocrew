@@ -122,37 +122,12 @@ export interface DeliveryAndWindowHost {
 export class DeliveryAndWindow {
   constructor(private readonly host: DeliveryAndWindowHost) {}
 
-  /**
-   * ⚑ **D-017 · R1 — a delivery to a conversation that is not running: its rails, its start, then
-   * the delivery**, behind whatever arrived before it ({@link afterWhatArrivedFirst}).
-   *
-   * ⛔ **Every rail that applies to the message is asked BEFORE the start**
-   * ({@link refuseBeforeAStart}), so a refused message starts nothing. ⚑ The start belongs to the
-   * person's window when a person wrote (R5); an agent's or this app's starts it with no window.
-   * ⚑ **A start an agent's message asked for that did not happen** is a
-   * {@link AStartThatDidNotHappen}, so `message_agent` answers with its true reason.
-   *
-   * ⛔ **…and before its place in the line is waited for.** A message behind a start already in
-   * flight waits for that start — up to the launch's own bound — so the rails are asked ON ARRIVAL
-   * too, and a refused message is refused at once and wakes nobody. ⚑ The line is still joined as
-   * it arrives, so arrival order holds; the same rails are asked again at its turn, for the facts a
-   * wait can change.
-   *
-   * ⚑ **D-016 · a give's brief takes this path too** ({@link giveWork}), and a new brief
-   * ({@link updateWork}): `says` is `null` for each, and its rails were asked by its door before
-   * anything was sent.
-   */
   deliverWhenItRuns<T>(
     sessionId: string,
     text: string,
     by: Caller,
     attachments: readonly HandedPath[],
-    /**
-     * ⚑ What the caller said these words are — `null`: a brief or a new brief, which names its
-     * piece.
-     */
     _says: AgentMessageKind | null,
-    /** ⚑ **D-017 · R10** — handed the conversation it goes to: the one that took its place, if any. */
     deliver: (to: string) => Promise<T>,
     messageAct?: string,
   ): Promise<T> {
@@ -179,13 +154,6 @@ export class DeliveryAndWindow {
     )
   }
 
-  /**
-   * ⚑ **D-017 · R1 — the line a delivery to a conversation that is not running joins, its rails
-   * asked on arrival and again at its turn** ({@link refuseBeforeAStart}): a refused delivery is
-   * refused at once and starts nothing, and the line keeps arrival order. ⚑ **R10** — `atItsTurn`
-   * is handed the conversation in its place, and whether it runs; one that does not had its rails
-   * asked again just now, for the facts a wait can change.
-   */
   inLineWithItsRails<T>(
     address: string,
     text: string,
@@ -202,15 +170,12 @@ export class DeliveryAndWindow {
       if (!this.host.runsNow(arriving)) await railsFor(arriving)
     })()
     const inLine = this.afterWhatArrivedFirst(address, async () => {
-      // ⚑ A delivery refused on arrival passes its place in the line: nothing is started for it.
       await onArrival
       const to = this.theOneInItsPlace(address)
       if (this.host.runsNow(to)) return atItsTurn(to, true)
       await railsFor(to)
       return atItsTurn(to, false)
     })
-    // ⚑ The caller hears a refusal on arrival at once; the line's own rejection of it is the same
-    // refusal again, already answered.
     return onArrival.then(
       () => inLine,
       (refused: unknown) => {
@@ -220,11 +185,6 @@ export class DeliveryAndWindow {
     )
   }
 
-  /**
-   * ⚑ **D-017 · R10 — the conversation that stands where this id stood**: itself, or — for a
-   * conversation that could never be reopened — the one that took its place, followed to the end
-   * of the chain.
-   */
   theOneInItsPlace(sessionId: string): string {
     let now = sessionId
     for (let hops = 0; hops < 64; hops += 1) {
@@ -235,37 +195,21 @@ export class DeliveryAndWindow {
     return now
   }
 
-  /**
-   * ⚑ **D-017 · R10 — the conversation that took this one's place, or `null` when none did** —
-   * for a receipt that names where a message went.
-   */
   tookItsPlace(sessionId: string): string | null {
     const now = this.theOneInItsPlace(sessionId)
     return now === sessionId ? null : now
   }
 
-  /**
-   * ⚑ **D-017 · R10 — every id this conversation stands for**: itself, and each conversation that
-   * could never be reopened whose chain of replacements ends at it — so the work it gave, the
-   * questions routed to it and the conversations it started under an old id are its own (`05` rule
-   * 3: the new one replaces the old).
-   */
   theIdsItStandsFor(sessionId: string): readonly string[] {
     return [sessionId, ...this.theOnesItTookThePlaceOf(sessionId)]
   }
 
-  /** ⚑ **D-017 · R10** — {@link theIdsItStandsFor}, less itself: the ones it took the place of. */
   private theOnesItTookThePlaceOf(sessionId: string): readonly string[] {
     return [...this.host.replacedBy().keys()].filter(
       (old) => old !== sessionId && this.theOneInItsPlace(old) === sessionId,
     )
   }
 
-  /**
-   * ⚑ **D-017 · R10 — who commands a conversation NOW**: a commander that could never be reopened
-   * commands through the one that took its place, so {@link mayCommand} answers the conversation in
-   * its place as it answered the one it replaced.
-   */
   commandedNow(target: { readonly ownerId: string | null; readonly commandedBy: string | null }): {
     readonly ownerId: string | null
     readonly commandedBy: string | null
@@ -277,20 +221,11 @@ export class DeliveryAndWindow {
     return now === commander ? target : { ownerId: target.ownerId, commandedBy: agentCallerId(now) }
   }
 
-  /**
-   * ⚑ **D-017 · R10 — the conversation that started this one, as it stands now** — the durable
-   * parent ({@link SessionStore.parentOf}), or the one in its place when it could never be
-   * reopened. `null` for a conversation nobody started.
-   */
   theParentInItsPlace(sessionId: string): string | null {
     const parent = this.host.deps().store.parentOf(sessionId)
     return parent === null ? null : this.theOneInItsPlace(parent)
   }
 
-  /**
-   * ⚑ **D-017 · R1 — one conversation's deliveries in the order they arrived**, the one that caused
-   * its start first. ⚑ Each waits for the one ahead to be sent or held, whatever became of it.
-   */
   afterWhatArrivedFirst<T>(sessionId: string, deliver: () => Promise<T>): Promise<T> {
     const ahead = this.host.arrivals().get(sessionId) ?? Promise.resolve()
     const mine = ahead.then(deliver)
@@ -299,14 +234,11 @@ export class DeliveryAndWindow {
       () => undefined,
     )
     this.host.arrivals().set(sessionId, settled)
-    // ⚑ **D-019 · a delivery on its way in is *active***, until the chain drains.
     this.host.stateMayHaveMoved(sessionId)
     void settled.then(() => {
       if (this.host.arrivals().get(sessionId) !== settled) return
       this.host.arrivals().delete(sessionId)
       this.host.stateMayHaveMoved(sessionId)
-      // ⚑ **What a waiting delivery put off is asked again** ({@link aDeliveryIsAboutToDriveIt}):
-      // work it drove is not owed anything, and work it did not is told now.
       if (this.host.askAgainOnceItArrived().delete(sessionId))
         this.host.tellWhoeverGaveTheWork(sessionId)
     })
@@ -343,8 +275,6 @@ export class DeliveryAndWindow {
       }
       return
     }
-    // ⚑ **A conversation starting or on its way out is waited on, and whose it is is asked first**
-    // (203): a stranger is told what a running one tells it, so no phase shows through.
     const slot = this.host.slots().get(sessionId)
     const row = this.host.deps().store.recordedOne(sessionId)
     if (slot !== undefined) {
@@ -352,10 +282,6 @@ export class DeliveryAndWindow {
     } else if (row === null || this.host.startable(sessionId) === null) {
       throw new Error(`unknown session: ${sessionId}`)
     } else if (theSurfaceAsking(by) === null && !this.host.withinMessagingReach(sessionId, by)) {
-      // ⛔ **A caller that is no person's window, no agent and not this app** — a commander (340) —
-      // starts only a conversation it would command as it runs, and a restart hands command to no
-      // caller that did not ask for it ({@link reserve}'s re-derived `commandedBy`): it fails closed,
-      // before anything is started, with the word a conversation this host is not running gave it.
       throw new Error(`unknown session: ${sessionId}`)
     }
     if (theSurfaceAsking(by) === null) return
@@ -366,27 +292,10 @@ export class DeliveryAndWindow {
     if ('refusal' in handed) throw new Error(handed.refusal)
   }
 
-  /**
-   * ⚑ **D-017 · R1 — the one door that starts a conversation for a delivery.**
-   *
-   * ⚑ **One start per conversation**: a second caller joins the start in flight. A conversation
-   * still starting is waited on; one on its way out is waited out and started again — *still
-   * closing* is never the answer while the wait lasts. ⚑ `window` is the person's window the start
-   * belongs to (R5); `null` starts it with no window, claimable, as a spawn is. ⚑ D-042 · whoever
-   * causes it, it starts on its own selected pair ({@link reopenSession}).
-   *
-   * ⛔ **It asks no rail**: every rail a message meets is asked before this is called
-   * ({@link refuseBeforeAStart}). A start that fails rejects with what the reopen threw — its true
-   * reason, never *not running*.
-   */
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string> {
     if (this.host.startupRepairs().has(sessionId)) {
       return this.host.settleBeforeUse(sessionId).then(() => this.ensureRunning(sessionId, window))
     }
-    // ⚑ A conversation put away that a delivery starts comes back from the archive first, as a
-    // committed give brings its destination back: an answer, a message and a question all work in
-    // sight, never out of it. ⚠️ Before this start is made, so what the restore carries on with is
-    // the start this delivery then joins.
     if (!this.host.runsNow(sessionId) && !this.host.startsInFlight().has(sessionId)) {
       this.host.restoreArchiveForADelivery(sessionId)
     }
@@ -401,7 +310,6 @@ export class DeliveryAndWindow {
     const started = inFlight ?? this.startForADelivery(sessionId, window)
     if (inFlight === undefined) {
       this.host.startsInFlight().set(sessionId, started)
-      // ⚑ **D-019 · a start on its way is *active***, until it lands or fails.
       this.host.stateMayHaveMoved(sessionId)
       const done = (): void => {
         if (this.host.startsInFlight().get(sessionId) !== started) return
@@ -416,12 +324,6 @@ export class DeliveryAndWindow {
     })
   }
 
-  /**
-   * ⚑ **D-017 · R1** — {@link ensureRunning}'s one start: wait out what is there, then reopen,
-   * whichever caller's start it is, so every delivery that joins it meets the same outcome. A
-   * conversation whose provider session is gone is refused as `its-session-is-gone`, and the caller
-   * decides. ⚑ An id an earlier version replaced starts the one in its place.
-   */
   async startForADelivery(sessionId: string, window: RuntimeEventSink | null): Promise<string> {
     if (this.host.replacedBy().has(sessionId)) {
       const ran = await this.ensureRunning(this.theOneInItsPlace(sessionId), window)
@@ -434,12 +336,10 @@ export class DeliveryAndWindow {
       if (slot.session === null && !onItsWayOut(slot)) await slot.arrived
       else await this.whenItHasStopped(slot)
       const now = this.host.slots().get(sessionId)
-      // ⚠️ A stop that outlasted its bound: the reservation below says so, in its own words.
       if (now === slot && onItsWayOut(slot)) break
       slot = now
     }
     if (this.host.runsNow(sessionId)) return sessionId
-    // ⚑ **R5** — a life this delivery starts with no window is one a person's window may take.
     const headless = window === null && !this.host.startingForADeliveryWithNoWindow().has(sessionId)
     if (headless) this.host.startingForADeliveryWithNoWindow().add(sessionId)
     const marked = !this.host.startingForADelivery().has(sessionId)
@@ -450,7 +350,6 @@ export class DeliveryAndWindow {
       } else await this.host.resumeSession(sessionId, window, null, undefined, 'not-read')
       return sessionId
     } catch (error) {
-      // ⚑ Another door's start took the reservation first: this delivery rides it.
       const raced = this.host.slots().get(sessionId)
       if (raced !== undefined && raced.session === null && !onItsWayOut(raced)) await raced.arrived
       if (this.host.runsNow(sessionId)) return sessionId
@@ -495,8 +394,6 @@ export class DeliveryAndWindow {
     const recorded = this.host.deps().store.recordedOne(conversation)
     const row = this.host.deps().store.findLive(conversation)
     if (recorded === null || row === null) throw new Error(`unknown session: ${conversation}`)
-    // ⛔ A first launch cut before its provider named it may have begun a record under the id it
-    // asked for: no second first launch is made over it.
     if (this.host.deps().store.aLaunchWentUnnamed(conversation)) {
       throw new Error(`${conversation}'s first launch was cut before its provider named it`)
     }
@@ -592,9 +489,6 @@ export class DeliveryAndWindow {
         type: 'message_unqueued',
         messageId: queued.id,
         reason: 'abandoned',
-        // ⛔ **D-016 · commit 7 · R3 — a durable row names no conversation**: not its id (an agent is
-        // named by the piece it owns) and not that piece's title (a name frozen into a row would
-        // outlive a rename) — {@link whatToCallTheConversation}'s own rule.
         detail: work
           ? `this conversation could never be reopened, and the piece this message carried (${queued.label ?? queued.piece}) was not sent to the conversation that took its place: it is its giver's to give again or take back`
           : itsJobs
@@ -621,11 +515,7 @@ export class DeliveryAndWindow {
         text: held.text,
         ...(held.attachments.length > 0 ? { attachments: [...held.attachments] } : {}),
         ...held.authorship,
-        // ⚑ **D-016 · commit 6 · R4 — the piece they drive, moved with them**: the old
-        // conversation's, or one neither holds — never this one's, since a piece never changes
-        // owner — so here they drive nothing.
         ...(held.drives === undefined ? {} : { drives: held.drives }),
-        // ⚑ **F088 · and the piece they name**, so a start after a quit still says which.
         ...(held.about === undefined ? {} : { about: held.about }),
         ...(held.unansweredQuestion === undefined
           ? {}
@@ -664,10 +554,6 @@ export class DeliveryAndWindow {
     }
   }
 
-  /**
-   * ⚑ **D-017 · R1 — a conversation on its way out, or whose provider has just stopped, waited out**:
-   * its pump, then its teardown — both bounded ({@link settleTeardown}).
-   */
   private async whenItHasStopped(slot: SessionSlot): Promise<void> {
     const session = slot.session
     if (session !== null && session.closing === null && session.finalizing === null) {
@@ -676,12 +562,6 @@ export class DeliveryAndWindow {
     await this.host.settleTeardown(slot.id)
   }
 
-  /**
-   * ⚑ **D-017 · R5 — a person's window takes a conversation nobody spawned that runs with no
-   * window** — one a message or an answer started. A person is unrestricted (HO-005), so their
-   * Reopen, message or answer attaches it rather than meeting `held-by-nobody`. ⛔ Not one an agent
-   * spawned: a person takes that over by their own gesture, as before.
-   */
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null {
     if (window === null || !this.host.aPersonsWindowMayTakeIt(sessionId, window)) return null
     return this.host.attachHeldSession(sessionId, window, 'claim')

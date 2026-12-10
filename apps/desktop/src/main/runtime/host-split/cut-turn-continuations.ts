@@ -107,22 +107,6 @@ export class CutTurnContinuations {
     return this.readDeps()
   }
 
-  /**
-   * 🔴 **On the life that runs it, a cut turn is continued only on the cut's account, and only if
-   * nothing newer has happened in that life** — asked once the life's account is known, and again
-   * at once, before the words are held.
-   *
-   *  - ⚑ **the same account, and nothing newer**: kept as `queued`, then the words are held under
-   *    the cut's own id; they go as the life's first turn, with whatever else this app held for it;
-   *  - ⛔ **another account**: not continued — nor any other cut of that provider and profile this
-   *    launch holds;
-   *  - ⛔ **an account not known in time**: not continued, and never tried again;
-   *  - ⛔ **newer work in the life** — a turn, words of a person or an agent, a stop, a close: not
-   *    continued. A stale "continue" is never sent after newer work.
-   *
-   * ⚑ A life this app started for it, left idle and wanted by nothing else, is stopped again.
-   * ⛔ It never rejects.
-   */
   async continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void> {
     const session = this.host.slots().get(conversation)?.session ?? null
     let why: NotContinuedBecause | null = null
@@ -141,7 +125,6 @@ export class CutTurnContinuations {
       }
       const identity = await this.host.identityOf(session)
       const record = this.host.cutsKept().cuts[conversation]
-      // ⚑ A newer cut of the conversation is not this one's to settle.
       if (record === undefined || record.noticeId !== noticeId || isFinal(record.state)) return
       // Compare confirmed account identities only within their own namespace. Historical
       // credential digests are not evidence of the account now launching.
@@ -150,8 +133,6 @@ export class CutTurnContinuations {
         record.expected !== null &&
         identity !== null &&
         idKind(record.expected) === idKind(identity)
-      // ⚑ Another account, once known, is said for every cut of its provider and profile, whatever
-      // else holds this one back.
       const another = comparable && identity !== record.expected
       if (another) this.endTheCutsOf(record.provider, record.profile, conversation)
       if (
@@ -168,7 +149,6 @@ export class CutTurnContinuations {
       } else if (!comparable) why = 'account-not-known'
       else if (another) why = 'not-same-account'
       else if (this.theCutHasAged(record)) why = 'reset-too-far'
-      // ⚑ At its provider's usage limit the words would wait for the reset, past when they are true.
       else if (this.itsLimitHolds(record, session.provider)) why = 'limited'
       else if (!this.host.moveTheCut(conversation, 'queued')) why = 'never-queued'
       else {
@@ -209,7 +189,6 @@ export class CutTurnContinuations {
     }
   }
 
-  /** ⚑ The first words a cut's start held for its account check go now. ⛔ It never throws. */
   releaseTheFirstBatch(conversation: string): void {
     if (!this.host.cutHoldsTheFirstBatch().delete(conversation)) return
     const session = this.host.slots().get(conversation)?.session
@@ -221,11 +200,6 @@ export class CutTurnContinuations {
     }
   }
 
-  /**
-   * ⚑ **Nothing newer in this life than the cut** — no turn has gone in it, its provider is not
-   * running one of its own, nothing is being sent, stopped or closed, and what waits is this app's
-   * own notices or a held new brief only, which go with the continuation.
-   */
   private freshForTheContinuation(session: HostedSession): boolean {
     const slot = this.host.slots().get(session.id)
     return (
@@ -244,11 +218,6 @@ export class CutTurnContinuations {
     )
   }
 
-  /**
-   * ⚑ A life this app started for a cut, that nothing else now needs: no turn, words, delivery,
-   * background work, job or plan — what an idle conversation is stopped without
-   * ({@link idleEnoughToStop}).
-   */
   private anIdleLifeNobodyNeeds(session: HostedSession): boolean {
     const planning = session.handle.settings.planMode
     const keptBusy =
@@ -266,10 +235,6 @@ export class CutTurnContinuations {
     )
   }
 
-  /**
-   * ⚑ **Another account was found for this provider and profile**, so no other cut of theirs this
-   * launch holds is continued: they would run on it too.
-   */
   private endTheCutsOf(provider: Provider, profile: string, except: string): void {
     for (const [conversation, record] of Object.entries(this.host.cutsKept().cuts)) {
       if (conversation === except || record.state !== 'pending') continue
@@ -278,12 +243,6 @@ export class CutTurnContinuations {
     }
   }
 
-  /**
-   * ⚑ **A cut turn not continued**: its record ends, saying why, and what it leaves stalls
-   * ({@link whatTheCutLeftStalls}) — unless another host runs it. ⚑ Work a job's wake-up still
-   * drives is left to that wake-up ({@link stallWhatItsJobWouldHaveDriven}). ⛔ Once a cut; it never
-   * throws.
-   */
   notContinued(conversation: string, why: NotContinuedBecause): void {
     try {
       const record = this.host.cutsKept().cuts[conversation]
@@ -299,10 +258,6 @@ export class CutTurnContinuations {
     }
   }
 
-  /**
-   * ⚑ What a cut not continued leaves: work this launch's sweep spared for that very cut stalls now
-   * ({@link stallWhatACutLeft}); work a cut turn's own ending stalled in this run is asked about.
-   */
   private whatTheCutLeftStalls(conversation: string): void {
     const spared = this.host.sparedAtTheLaunch().get(conversation)
     this.host.sparedAtTheLaunch().delete(conversation)
@@ -311,10 +266,6 @@ export class CutTurnContinuations {
     } else this.host.tellWhoeverGaveTheWork(conversation)
   }
 
-  /**
-   * ⚑ Whether a program's cut of this conversation, other than `noticeId`'s, still waits for its own
-   * wake ({@link keepWhatItsProgramCut}), which asks its givers then.
-   */
   aProgramsWakeComes(conversation: string, noticeId: string | undefined): boolean {
     const record = this.host.cutsKept().cuts[conversation]
     return (
@@ -325,16 +276,9 @@ export class CutTurnContinuations {
     )
   }
 
-  /**
-   * ⚑ **The work a cut's continuation would have driven, stalled now**, its givers asked — unless the
-   * conversation runs, when its own turns drive it. ⚑ Work a job's wake-up still drives is left to
-   * that wake-up ({@link stallWhatItsJobWouldHaveDriven}).
-   */
   stallWhatACutLeft(conversation: string): void {
     if (this.host.slots().has(conversation)) return
     const forItsJob = this.host.notStalledAtTheLaunch().has(conversation)
-    // ⛔ A service stalls only the piece its cut was on, and nothing once that piece has ended: what
-    // waits in its queue was never handed over, and its callers are not told of a restart.
     const aService = this.host.theServiceOf(conversation) !== null
     const itsPiece = this.host.piecesTheCutsWereOn().get(conversation)
     const held = this.deps.store
@@ -353,11 +297,6 @@ export class CutTurnContinuations {
     this.host.tellWhoeverGaveTheWork(conversation)
   }
 
-  /**
-   * ⚑ **A life this app started only for a cut whose words a usage limit then let go** is stopped
-   * again once its flush has ended, if nothing else needs it, and the work it would have driven
-   * stalls — as when the limit is found before the words are held. ⛔ It never throws.
-   */
   private stopALifeOnlyTheCutNeeded(session: HostedSession): void {
     if (!this.host.cutStartedTheLife().has(session)) return
     const timer = setTimeout(() => {
@@ -380,10 +319,6 @@ export class CutTurnContinuations {
     timer.unref?.()
   }
 
-  /**
-   * ⚑ A cut's continuation reached its provider, from `session`: only the cut whose words they were
-   * is kept as sent, and only that life's binding goes. ⛔ It never throws.
-   */
   theContinuationWasSent(session: HostedSession, noticeId: string): void {
     const record = this.host.cutsKept().cuts[session.id]
     if (record?.noticeId !== noticeId) return
@@ -392,12 +327,6 @@ export class CutTurnContinuations {
     if (record.state === 'queued') this.host.moveTheCut(session.id, 'sent')
   }
 
-  /**
-   * ⚑ **Whether a usage limit of this provider may still stand**, as an automatic continuation asks
-   * it: a stopped wall not yet reset, one with no reset, a wall row that could not be read, or a
-   * read that failed all hold. ⛔ Stricter than the hold an ordinary send meets
-   * ({@link theResetItWaitsFor}), which only a known reset holds.
-   */
   aLimitMayStillHold(
     provider: Provider,
     account: string | null = null,
@@ -426,26 +355,18 @@ export class CutTurnContinuations {
     }
   }
 
-  /** ⚑ Whether a cut's continuation waits on its provider's usage limit, as its kind is held. */
   private itsLimitHolds(record: CutRecord, provider: Provider): boolean {
     return record.kind === 'program' || record.kind === 'limit'
       ? this.aLimitMayStillHold(provider, record.expected)
       : this.host.theResetItWaitsFor(provider, record.expected) !== null
   }
 
-  /** ⚑ Whether a limit's cut is past the longest it is waited for, counted from its cut. */
   theCutHasAged(record: CutRecord): boolean {
     return (
       record.kind === 'limit' && this.host.now() - record.cutAt > A_LIMIT_IS_WAITED_FOR_AT_MOST_MS
     )
   }
 
-  /**
-   * 🔴 **A continuation goes only while it is still true**, asked at each flush and again after its
-   * last wait before the handover: in the life it was confirmed on, with no turn gone in that life,
-   * the cut turn still the conversation's newest, and no usage limit standing. Otherwise its words
-   * end unsent, and what else waits goes as it would have.
-   */
   letGoOfAContinuationNotForThisLife(session: HostedSession): void {
     for (const notice of [...session.mailbox]) {
       if (notice.authorship.appNotice !== 'a-turn-the-app-cut') continue
@@ -462,16 +383,11 @@ export class CutTurnContinuations {
       this.host.publishStateIfChanged(session)
       this.aContinuationLetGo(session.id, notice.id, why)
       if (why === 'limited' || why === 'reset-too-far') this.stopALifeOnlyTheCutNeeded(session)
-      // ⚑ …and a service's, whose piece ended as its words waited: nothing is left for that life.
       else if (!this.host.stillOnThePieceItWasCutOn(session.id))
         this.stopALifeOnlyTheCutNeeded(session)
     }
   }
 
-  /**
-   * ⚑ Why these held words of a continuation would no longer be true now, or `null`: they still go.
-   * ⛔ It never throws: what cannot be read is taken as newer work.
-   */
   private whyAContinuationNoLongerGoes(
     session: HostedSession,
     notice: QueuedMessage,
@@ -501,10 +417,6 @@ export class CutTurnContinuations {
     }
   }
 
-  /**
-   * ⚑ A continuation's words ended unsent: its cut ends, if those words were its own. ⚑ Nothing is
-   * stalled here: the life they were for runs, or is being stopped by whoever stops it.
-   */
   aContinuationLetGo(conversation: string, noticeId: string, why: NotContinuedBecause): void {
     const record = this.host.cutsKept().cuts[conversation]
     if (record?.noticeId !== noticeId) return
@@ -526,11 +438,6 @@ export class CutTurnContinuations {
     }
   }
 
-  /**
-   * ⚑ Whether a service may go on with its cut turn: only on the one piece it is on, which the cut
-   * turn's words named or did not name. `null` for a conversation that is no service; `false` when
-   * it has nothing of its own to go on with.
-   */
   theServicesPieceToGoOnWith(
     conversation: string,
     piecesItNamed: readonly string[],
@@ -542,14 +449,6 @@ export class CutTurnContinuations {
     return on.piece
   }
 
-  /**
-   * 🔴 **A turn its provider's usage limit ended**, kept to be continued once that limit resets
-   * ({@link wakeTheLimitsCuts}), on the usage limit's reset timer ({@link goAtTheReset}). ⛔ Not with
-   * no reset, a reset more than {@link A_LIMIT_IS_WAITED_FOR_AT_MOST_MS} away, or one that needs
-   * credits bought; not a turn a stop was asked of or that waited on a card, nor one a close ends;
-   * and not the third cut after {@link AUTOMATIC_CONTINUATIONS_IN_A_ROW} continuations in a row.
-   * ⛔ It never throws.
-   */
   keepWhatALimitCut(session: HostedSession, turn: OpenTurn, limit: TurnLimit): void {
     if (this.deps.turnsTheAppCut === undefined || this.host.launches().closed) return
     const conversation = session.id
@@ -610,7 +509,6 @@ export class CutTurnContinuations {
         )
         return
       }
-      // ⚑ The cut turn is this life's newest from here: only a turn after it is newer work.
       this.host.aTurnWentIn().delete(session)
       this.host.watchingTheCut().delete(conversation)
       this.host.cutsThisLaunchContinues().add(conversation)
@@ -623,7 +521,6 @@ export class CutTurnContinuations {
     }
   }
 
-  /** ⚑ A cut turn waiting for its limit's reset, of a conversation a person closed, is not continued. */
   aPersonEndedItsWait(conversation: string): void {
     const record = this.host.cutsKept().cuts[conversation]
     if (record?.kind === 'limit' && record.state === 'pending') {

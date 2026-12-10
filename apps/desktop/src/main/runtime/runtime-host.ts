@@ -329,7 +329,6 @@ import type {
 } from '@brobot2/runtime'
 import {
   type UserInputQuestion,
-  // ⚑ **657 · the one half of a refused turn that clears on its own** — `queueMessage` holds it.
   TurnInProgress,
   type AgentToolset,
   type AgentToolAnswer,
@@ -394,8 +393,6 @@ import { asyncAgentCreationBook, asyncAgentRulesBook } from '../database/sqlite/
 import { LinkAnswers, type ReadLinkAnswer } from './link-answers'
 import type { Exchange, ReceivedInATurn, TranscriptAsked } from '../../shared/last-exchange'
 import type { WhatARestartWouldStopIn } from '../../shared/updates'
-// ⚑ **D-016 · commit 7 · a conversation named by the piece it owns** (R1, R3), and a person's
-// rename of a piece (R4) — beside the one spelling of a piece.
 import {
   anAddressOf,
   theConversationCalled,
@@ -529,7 +526,6 @@ import type {
   WorkInterruptedEvent,
   StateWork,
 } from '../../shared/task-contracts'
-// ⚑ **F097** — whose words a turn's messages are, read the same way by the fold.
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { ledgersSkippedOf } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
@@ -547,8 +543,6 @@ import type {
 } from '../db/session-store'
 import type { RowsUnread } from '../../shared/rows-unread'
 import { AGENT_TOOL_SERVER, agentToolsFor } from './agent-tools'
-// ⚑ **516 · the registry's rules and its row shape** — a `src/shared` module, so the renderer names
-// the same row this host writes.
 import { type ExternalMcpServerReach, type ExternalMcpServerRow } from '../../shared/external-mcp'
 import type { RefusalFacts } from '../../shared/refusals'
 import type { ToolName, ToolRefusal } from './agent-tools'
@@ -577,20 +571,8 @@ import {
   type ReplyOutcome,
   type ReplyRefusal,
 } from './reply-rails'
-// ⚑ **`TASK_IS_OPEN` — what *open* means for a piece**, the one predicate every door asks.
-import {
-  // ⚑ **D-016 · commit 6 — a piece a conversation gave**, for every reader that tells, delivers to
-  // or retracts from its giver.
-  givenByAConversation,
-} from '../../shared/tasks'
-import {
-  // ⚑ **603/609 · the ONE composition every surface that reports a task's state reads**
-  // (HO-091 §1). ⛔ It takes ONE source of everything a conversation is waiting on — `HO-088` §5.1:
-  // *one mechanism, three sources — NOT three mechanisms*.
-  composeWhatEachPieceIsWaitingOn,
-} from '../../shared/task-wait-vocabulary'
-// ⚑ **D-022 · R4 — what a delivery row drives**, the fold's own spelling — see
-// `HostedSession.itsTurnDrives`; ⚑ D-027: of a turn that delivered several, the one they share.
+import { givenByAConversation } from '../../shared/tasks'
+import { composeWhatEachPieceIsWaitingOn } from '../../shared/task-wait-vocabulary'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
 import type { AgentMessageKind, WaitOn } from '../../shared/task-contracts'
 import type {
@@ -629,16 +611,12 @@ import {
   WindowReadMissed,
   WindowReadUnavailable,
 } from '../database/window-reads'
-// ⚑ **624 · the app's own report, as a subject a turn carries** — see `app-notice.ts`.
 import { type AppNotice } from '../../shared/app-notice'
-// ⚑ **582 · the `configured` layer.** ⛔ Type-only but for the vocabulary the doors below spell —
-// the fold and the bound live in `shared/` so the wire, the store and the surface read one copy.
 import type {
   AgentInstructionsReading,
   InstructionAskWaiting,
   RulesAuthor,
 } from '../../shared/own-instructions'
-// ⚑ **F009 · how an agent's rules begin**, as its record quotes them.
 import { howTheRulesBegin } from '../../shared/own-instructions'
 import {
   type OwnNotesWrite,
@@ -647,8 +625,6 @@ import {
   type OwnNotesReceipt,
   type AgentOwnNotesReading,
 } from '../../shared/own-notes'
-// ⚑ **625 · the memory door's shapes**, type-only for `own-instructions`' reason exactly: the
-// vocabularies live in `shared/` so the wire, the store and the popup read one copy.
 import type {
   MethodBody,
   MethodLibrary,
@@ -676,8 +652,6 @@ import type {
   AgentRulesWrite,
   RulesBaseline,
 } from '../../shared/agent-rules'
-// ⚑ **543 · the relationship shapes** — types only; the one function in that module builds a work
-// edge from a task row and is the STORE's to call, beside the walk that found it.
 import type { LastReported, SpawnEdge, WhoCalledWhom, WorkEdge } from '../../shared/who-called-whom'
 import {
   type ForestNodesPage,
@@ -685,8 +659,6 @@ import {
   type ForestScope,
 } from '../../shared/the-whole-forest'
 import type { ActedBy } from '../../shared/who-did-it'
-// ⚑ **533** — this host hands the store's rows straight on, so the recogniser and its fold stay
-// where the store is; what a person is told is the account in use's ({@link limitsOfTheAccountInUse}).
 import {
   PROVIDER_WALL_LOOKBACK_MS,
   type ProviderLimitAccountLife,
@@ -733,12 +705,9 @@ import { newQueuedMessageId, rowOfHeldMessage } from './queued-message'
 import { type McpServerRequestWaiting } from '../../shared/mcp-server-requests'
 import type { QueuedMessage } from './queued-message'
 import { DEFAULT_PROFILE_ID, assertProfileMayBeCreated } from '../profiles'
-// ⚑ **575 · the sibling of the line above** — see {@link BeingDoneTracker}, which is fed from the
-// same line of {@link RuntimeHost.deliver} and for the same reason.
 import type { WhatIsBeingDone } from '../../shared/what-is-being-done'
 import { backgroundWhat, scheduleHeld } from '../../shared/agent-state'
 import type { AgentState, ScheduleLevel } from '../../shared/agent-state-contracts'
-// ⚑ **D-029 · a job's time, with its day where that is not today** — {@link scheduleNoticesText}.
 import { clockTimeFrom } from '../../shared/clock'
 import { theZoneReadNow, type LocalZone } from '../../shared/local-time'
 import { type CalendarSource } from '../../shared/schedule-wake'
@@ -882,93 +851,19 @@ import { Resuming } from './host-split/resuming'
 import { HeldQueue } from './host-split/held-queue'
 import { EverythingPaused, NOT_KEPT } from './host-split/everything-paused'
 import { ListingsAndWindowReads } from './host-split/listings-and-window-reads'
-/**
- * The main-process runtime host: it owns every live provider session, drives them
- * through the `SessionHandle` contract, and forwards their event streams to the
- * renderer that asked for them.
- *
- * It holds no provider specifics — those live in the adapters behind
- * {@link RuntimeHostDeps.door} — and it never renders anything. Its whole
- * job is lifecycle: create, pump, address, tear down.
- */
 
 export class RuntimeHost implements LiveHost {
   /**
    * Every session id this host owns — from the moment it is RESERVED, not from the moment a
    * provider answers. See {@link SessionSlot}.
    */
-  /**
-   * The sign-in objects this host can CANCEL, keyed by {@link signInKey}.
-   *
-   * ⚠️ **The key is the RESOURCE and the value remembers the PROFILE** (257 §1). Those were the same
-   * string until `256` measured that they are not: Codex's key is now provider-wide, so the map can
-   * no longer tell you whose gesture it is holding, and the refusal has to. `098`'s per-profile
-   * reading survives inside the value, which is where it was always a fact about the caller rather
-   * than about the thing being contended.
-   *
-   * 🔴 **It is no longer the ADMISSION** (293 §2, from 289 rank 4). Admission is
-   * Connections' process-wide claim (`door.programLogin.claimSignIn`), which outlives a bounded
-   * cancel; this map is what a Cancel button in THIS host's windows reaches, which is correctly
-   * host-local — a window belongs to one host. ⛔ **Two structures with one lifetime is drift, so
-   * the rule is written down rather than assumed: the claim's span is a SUPERSET of this entry's,
-   * and nothing decides whether a gesture may start by reading this map.**
-   */
+  /** The claim outlives bounded cancellation; this map only serves this host’s Cancel buttons. */
   private readonly signIns = new Map<string, { profileId: string; signIn: ProviderSignIn }>()
-  /**
-   * 🟠 **The profile spellings this host is bringing into existence right now** (265 §4, from 259
-   * lens B finding 4).
-   *
-   * ⛔ **A profile has never been an entity, so "does it exist" is a directory listing** — and a
-   * creation in flight is a profile that exists in intent and not yet on disk.
-   * `provisionProviderHome` makes the profile ANCESTOR before it awaits the provider leaf lock,
-   * while `listProfileIds` counts a profile only once a `claude` or `codex` leaf is there. 243 made
-   * that wait yield in-process — correctly; it fixed a real main-thread freeze — and in doing so
-   * turned the half-made state into an interleaving point. Two creations differing only in case then
-   * both passed the uniqueness check: one folder, one credential set and one memory on the shipped
-   * case-insensitive volume, two physical homes on a case-sensitive one, and in both cases a single
-   * folded identity in the database.
-   *
-   * ⚑ **The eighth instance of a correct fix moving a cost somewhere nobody was looking**, which is
-   * now the dominant failure mode in this codebase and is recorded here rather than in a changelog.
-   *
-   * ⚠️ **An array and not a `Set`, because two launches may hold the same spelling** and each must
-   * release exactly its own claim. ⚠️ **And exact spellings, not folded ones**: the fold belongs to
-   * `profileAlreadyNamed`, which is the one implementation of it, and a second fold here would be
-   * the drift 238 paid for.
-   *
-   * ⛔ **What it does NOT cover, said out loud:** the lock that triggers the interleaving can be held
-   * by another PROCESS, and a host-local list protects only the second command in this one. The
-   * complete answer is a profile-level identity on disk — see the 265 response.
-   */
+  /** Keep exact spellings in an array: overlapping launches release their own claim. */
   private readonly profilesBeingCreated: string[] = []
-  /**
-   * 🔴 **Work a surface has asked for that does not own a slot yet** (265 §1, from 259 lens B
-   * finding 1).
-   *
-   * ⛔ **The reservation is what {@link closeSessionsForOwner} can see, and a reopen waits BEFORE it
-   * takes one.** `resumeSession` awaits {@link settleTeardown} first — correctly, since 075 — and for
-   * the whole of that wait the host held nothing bound to the asking window. A reload, a renderer
-   * crash or a destroyed window in that interval released the slots that existed, of which this was
-   * not one; the wait then finished, the reservation was taken, and a provider started for a document
-   * that no longer existed. Reachable by Close → Reopen plus an ordinary reload.
-   *
-   * ⚠️ **And re-checking `sink.alive` would NOT have fixed it**, which is why this is a registration
-   * and not a liveness test. Sink identity is `webContents:<id>` and a reload replaces the document
-   * while keeping both the id and `alive === true`; the release event is the only thing that knows a
-   * generation ended. So the release marks these, and the resume reads the mark.
-   *
-   * ⚑ **Entries, not a counter per owner.** Two reopens from one window must be released together and
-   * each has to be able to end on its own — a count would have to be right in both directions across
-   * every throw path, and the wrong direction leaves a window permanently unable to reopen anything.
-   */
+  /** Reloads keep the window id, so owner release must also cancel pending reopens. */
   private readonly ownedWaits = new Set<{ readonly ownerId: string; released: boolean }>()
   private readonly slots = new Map<string, SessionSlot>()
-  /**
-   * **Every provider spawn this host has asked for, owned before it exists** (070, from 068 findings
-   * 1, 2, 3 and 7). Sessions AND model probes — see `launch-registry.ts` for why those are one
-   * thing. It is also where "the app is shutting down" now lives, because that flag and this
-   * registry were answering the same question in two places.
-   */
   private readonly launches = createLaunchRegistry()
   private readonly libraryImport: LibraryImport
   private readonly closeDrainTimeoutMs: number
@@ -980,7 +875,6 @@ export class RuntimeHost implements LiveHost {
   private readonly recordStartAttempt: ((line: StartAttemptLine) => void) | undefined
   private readonly monotonicNow: () => number
   private readonly deliveryWaitMs: number
-  /** ⚑ 708 · see {@link DEFAULT_COMMAND_LIST_WAIT_MS}. */
   private readonly commandListWaitMs: number
   private readonly afterALimitResetsMs: number
   private readonly lookAtTheLimitAgainMs: number
@@ -995,19 +889,9 @@ export class RuntimeHost implements LiveHost {
    * it is over ({@link resumeSession}), and no notice, held message or schedule asks to.
    */
   private readonly settingAside = new Map<string, SetAsideFor>()
-  /**
-   * A start bringing a conversation back from the archive, until its `reopened` row says so: the
-   * rest of its tree, when each was archived, and the sentence. A start that fails puts them back.
-   */
   private readonly bringingBack = new Map<string, BringingBack>()
   /**
-   * 🔴 **657 · briefs on their way to a conversation, from `queueAs`' idle branch.**
-   *
-   * ⛔ **A brief is handed over first and its piece written down afterwards** (D-016 · R4: the
-   * piece is recorded once the brief is sent) — so between the two, a message handed over meanwhile
-   * would be framed as though that piece did not exist. ⚑ Each entry settles when its handover
-   * does; `queueAs` waits for them before it decides. ⚠️ **Keyed here and not on `HostedSession`**, so the session's shape
-   * — another dispatch's ground — does not move for a fact only this host reads.
+   * Hold deliveries until their piece is recorded, so concurrent messages get the right framing.
    */
   private readonly deliveriesInFlight = new WeakMap<HostedSession, Set<Promise<void>>>()
   private readonly keptFiles: KeptFiles
@@ -1021,30 +905,8 @@ export class RuntimeHost implements LiveHost {
   private readonly now: () => number
   private readonly modelCatalogues: ModelCatalogues
 
-  /**
-   * **The sessions this host is REBUILDING right now** (198, from 194 H1's second failure).
-   *
-   * Not derivable from {@link slots}, and the reason is a rule `rebuildLedger` already enforces:
-   * a session the host is running is refused as `in-use`, so **every in-flight rebuild is a session
-   * no slot names**. Without this set, {@link workInFlight} would answer that question with silence
-   * and a second host would clear the marker of a build that is still writing.
-   *
-   * ⚠️ **A COUNT and not a flag.** Two derives of one session can overlap — an adopt pass and a
-   * rebuild are different doors — and a set would let the first one to finish announce that nothing
-   * is building while the second still is. That is the guard failing in the direction that hides
-   * the defect, which is the shape 186 named.
-   */
+  /** Count overlapping rebuilds: none has a live slot, but each must keep the marker in use. */
   private readonly building = new Map<string, number>()
-
-  /**
-   * ⛔ **612 · `escalationWindowMs` stood here and is GONE** (HO-088 §3.1) — with the deadline it
-   * resolved, the sweep that read it and the timer that armed the look. ⚑ A parent that will not
-   * answer passes the question up now, which is `611`'s verb and an ACT.
-   *
-   * ⚑ **616 · and `proposalBoundMs` stood beside it and went the same way** (HO-093 §2). ⚠️ **The
-   * class holds no window at all now** — see {@link RuntimeHostDeps} for the three, together, and
-   * for the one sentence that is true of all of them.
-   */
 
   /**
    * ⛔ **608 · `whatBecameOfTheQuestion` stood here and is GONE with the wait** (HO-084 §4).
@@ -1064,10 +926,6 @@ export class RuntimeHost implements LiveHost {
    * it, and the reason is written down here so the next dispatch to add one knows the hazard.
    */
 
-  /**
-   * ⚑ **D-017 · R1 — when this host came up, after the launch's repairs**: a stall from before it is
-   * not an in-run one.
-   */
   private readonly upSince: number
 
   private readonly startupRepairs = new Set<string>()
@@ -1078,11 +936,6 @@ export class RuntimeHost implements LiveHost {
   private repairingStartup = false
   private startupBegun = false
 
-  /**
-   * ⚑ **D-017 · R1 — the one start {@link ensureRunning} is making for each conversation**, and the
-   * conversation it comes up as — ⚑ **R10**: the one that took its place, when it could never be
-   * reopened.
-   */
   private readonly startsInFlight = new Map<string, Promise<string>>()
 
   private readonly signInReopens: ReopenQueue
@@ -1093,152 +946,60 @@ export class RuntimeHost implements LiveHost {
   >()
   private readonly signInRestarts = new WeakSet<HostedSession>()
 
-  /**
-   * ⚑ **D-017 · R10 — the conversations that can never be reopened, each with the one that took its
-   * place** — read from the old ledgers' `replaced_by` rows at launch, one scan. ⛔ No index and no
-   * migration: the ledger is the record, and this is its reading.
-   */
   private readonly replacedBy = new Map<string, string>()
 
-  /**
-   * ⚑ **D-019 · the conversations whose state may have moved since the last flush** — see
-   * {@link stateMayHaveMoved}.
-   */
   private readonly statesToAsk = new Set<string>()
 
-  /** ⚑ **D-019 · a flush is already asked for this turn of the loop** ({@link askTheFlush}). */
   private flushAsked = false
   private flushInFlight: Promise<void> | undefined
   private flushAgain = false
 
-  /**
-   * ⚑ **D-026 · the files kept since the last flush** — each piece with the ids its commit wrote;
-   * see {@link filesWereKept}.
-   */
   private readonly filesToSay: { readonly piece: string; readonly resources: readonly string[] }[] =
     []
 
-  /**
-   * ⚑ **D-019 · what the windows were last pushed of each conversation** — its state, as JSON, one
-   * short string per conversation.
-   *
-   * ⛔ **A window's list read tells it a word too, so a listing forgets the row's entry**
-   * ({@link oneReadPerListing}): a read can catch a state that moves back before the next flush —
-   * a start that fails at once — and a push deduped against the word before it would leave that
-   * window drawing the passing one. ⚑ So the first word derived after a read, or after a launch, is
-   * always pushed; a window that already holds it draws it again.
-   */
+  /** Forget the last push after a listing read, which may observe a state that changes back. */
   private readonly stateSaid = new Map<
     string,
     { readonly key?: string; readonly state: AgentState | null }
   >()
 
   /**
-   * ⚑ **D-019 · the two wait reads a RUNNING conversation's state was last derived from** — its
-   * routings and its own questions ({@link ItsLedger}) — so a status, a level, a start or a delivery
-   * re-derives it with no ledger read (0.2–0.4 s on an 88k-event ledger).
-   *
-   * ⚠️ **It departs from {@link oneWaitReadPerAnswer}'s rule — *per answer and never per host* — on
-   * purpose, and that rule's own reason is what it answers**: *"a cache that outlived the call would
-   * report a task as waiting after the answer had landed"* — and here the landing drops it. ⛔ Every
-   * row those reads select that a running conversation's ledger takes passes {@link aRowWasWritten},
-   * which forgets the entry the moment it lands; the slot's end forgets it too. ⚑ So what is kept is
-   * what a read at that instant would answer, and {@link stateOf} says what `get_agent_status` would.
+   * Forget cached waits on ledger writes and slot end, so answered tasks stop reading as waiting.
    */
   private readonly waitAsLastRead = new Map<string, ItsLedger>()
 
-  /**
-   * ⚑ **D-036 · the open work a RUNNING conversation gave out, as its state was last derived from
-   * it** ({@link oneWorkOutReadPerAnswer}) — {@link waitAsLastRead}'s departure from *per answer*, on
-   * the same terms, and kept APART from it because other rows move it: a give, a reply, a take-back
-   * or a close in the ledger of the conversation holding the piece ({@link itsGiversWaitMayHaveMoved}),
-   * a replacement, a rebuild of that ledger. ⛔ Each forgets this entry the moment it lands, and
-   * only this one — so a helper's reply re-reads none of the giver's own ledger, and a row of its own
-   * re-reads no helper's. ⚑ The slot's end forgets it too.
-   */
+  /** Keep work reads separate from waits: different ledger rows invalidate them. */
   private readonly workOutAsLastRead = new Map<string, readonly PieceRow[]>()
 
-  /**
-   * ⚑ **W4.203 · each conversation's newest context reading, as its ledger stood when it was read**
-   * ({@link lastContextOf}) — kept against the ledger's next ordinal, so a conversation whose ledger
-   * has not moved since is not walked again. ⚑ A rebuilt ledger forgets its entry
-   * ({@link rebuildLedger}). ⚠️ One small entry per conversation a read has named.
-   */
   private readonly contextAsLastRead = new Map<
     string,
     { readonly through: number; readonly context: LastReported['context'] }
   >()
 
-  /**
-   * 🔴 **D-033 · each open piece a conversation holds, as its last read found it drawn**
-   * ({@link howItsWorkIsDrawn}) — see {@link sayWhenItsWorkMoved}. ⚑ Taken again as it starts
-   * ({@link takeWhatItHolds}), and kept for the app run.
-   */
   private readonly heldAsLastRead = new Map<string, ReadonlyMap<string, string>>()
 
-  /**
-   * ⚑ **D-019 · whose answer each conversation waits on, as {@link stateOf} last read it**
-   * (`askedOf`) — so what moves THAT conversation's name re-asks the ones waiting on it
-   * ({@link itsNameMayHaveMoved}, {@link namesMayHaveMoved}). ⛔ **Never an input**: a note of an
-   * edge the derivation found.
-   */
+  /** Recorded dependency edges only; never an input to state derivation. */
   private readonly waitsOnTheAnswerOf = new Map<string, string>()
 
-  /**
-   * ⚑ **D-036 · whose conversations hold the open work each conversation gave, as {@link stateOf}
-   * last read it** (`workIsWith`) — so what moves one's name (its piece, its replacement, the
-   * roster), or a rebuild of one's ledger, re-asks the giver ({@link itsNameMayHaveMoved},
-   * {@link namesMayHaveMoved}, {@link rebuildLedger}). ⛔ **Never an input**: a note of the edges the
-   * derivation found.
-   */
+  /** Recorded dependency edges only; never an input to state derivation. */
   private readonly waitsOnTheWorkOf = new Map<string, readonly string[]>()
 
-  /**
-   * ⚑ **F036 · whose questions each conversation owes an answer to, as {@link stateOf} last read
-   * it** (`owedTo`) — so a row in one of those askers' ledgers that moves its questions, or what
-   * moves an asker's name, re-asks the one that owes ({@link aRowWasWritten},
-   * {@link itsNameMayHaveMoved}, {@link namesMayHaveMoved}). ⛔ **Never an input**: a note of the
-   * edges the derivation found.
-   */
+  /** Recorded dependency edges only; never an input to state derivation. */
   private readonly owesTheAnswersOf = new Map<string, readonly string[]>()
 
-  /**
-   * ⚑ **F036 · the questions a RUNNING conversation owes an answer to, as its last read found them**
-   * ({@link oneOwedReadPerAnswer}) — {@link workOutAsLastRead}'s rule: kept while it runs, and
-   * forgotten only by a row that moves them ({@link theAnswersItOwesMoved}), so a status, a level or
-   * a start reads no asker's ledger. ⛔ F071: incremental, never a scan per flush.
-   */
   private readonly owedAsLastRead = new Map<string, readonly OwedQuestion[]>()
 
-  /**
-   * ⚑ **F036 · who has routed a question to whom** — each parent, and the conversations whose
-   * ledgers hold a routing to it: seeded ONCE, on first need, from the routings' own index
-   * ({@link SessionStore.whoRoutedToWhom}), and kept up to date by every routing written since
-   * ({@link aRowWasWritten}). ⚑ It only says WHERE to look: what is owed is folded from those
-   * askers' own ledgers ({@link oneOwedReadPerAnswer}). ⛔ F071: never a scan per read. `null`
-   * until seeded.
-   */
+  /** This index locates ledgers; each answer still folds their current routing rows. */
   private routedTo: Map<string, Set<string>> | null = null
-  /**
-   * The listing's version: advanced by every commit a reader can see and by every live fact the
-   * listing reads — a state, a slot, what is archived, a provider's limits, the services list — so
-   * a composition kept at one version is the answer at that version ({@link theListing}).
-   */
   private listingVersion = 0
   private listingKept:
     | {
         readonly at: number
         readonly resumable: ResumableSessionInfo[]
         readonly unresumable: UnresumableSessionInfo[]
-        /** Every row was read; a kept listing always was. */
         readonly complete: boolean
       }
     | undefined
-  /**
-   * The person's queue's version: advanced by every announcement — which a commit holding a row
-   * the queue reads makes — and every state move, so an answer kept at one version is the answer at
-   * that version ({@link forAPerson}).
-   */
   private personsVersion = 0
   /** This run's publisher, said to every window that asks; `n` moves only on a resync. */
   private publicationEpoch: PublicationEpoch = { run: randomUUID(), n: 0 }
@@ -1255,42 +1016,15 @@ export class RuntimeHost implements LiveHost {
   /** Stops {@link heardACommit} being called, once this host closes. */
   private stopHearingCommits: () => void = () => undefined
 
-  /**
-   * ⚑ **D-019 · the roster as the last roster announcement read it**, first read at launch — what
-   * {@link namesMayHaveMoved} compares the next one with, so an announcement that renamed nobody
-   * asks nobody again. ⚠️ `null` only when it could not be read: then the next announcement asks
-   * every conversation waiting on an answer, ⚑ or on work it gave out (D-036).
-   */
+  /** If the roster could not be read, recheck all dependants on the next announcement. */
   private rosterAsLastAnnounced: readonly AgentIdentity[] | null = null
 
-  /**
-   * 🔴 **D-029 · each stopped conversation's wake-up, while it holds jobs** — what its plan lists
-   * and asks a start for, and the one timer that starts it in time ({@link armItsWakeUp}). ⚑ Its
-   * level is what {@link stateOf} reads for a conversation this app is not running, and what its
-   * next life begins from ({@link register}), whoever starts it. ⛔ One per conversation; it belongs
-   * to this host and dies with it — what it has already done is kept ({@link scheduleAttemptBook}).
-   */
   private readonly wakeUps = new Map<string, WakeUp>()
 
-  /**
-   * ⚑ **D-029 · the conversations whose start in flight is a wake-up's**, not a message's — read by
-   * {@link startForADelivery}, which replaces for no such start. ⚑ A delivery or a person that
-   * joins it takes the mark off.
-   */
   private readonly wakingForItsJobs = new Set<string>()
 
-  /**
-   * Each conversation's scheduling evidence, built once from its ledger and then handed every row
-   * as it is written ({@link aScheduleRowWasKept}) — what its plans are made from. ⛔ At most
-   * {@link SCHEDULES_HELD} conversations; one read longest ago goes, and is built again when asked.
-   */
   private readonly scheduleEvidence = new Map<string, ScheduleEvidence>()
 
-  /**
-   * What this app has already done about each stopped conversation's jobs — the starts it made and
-   * the notices it handed over — as kept across a restart
-   * ({@link RuntimeHostDeps.scheduleAttempts}).
-   */
   private readonly scheduleAttemptBook: ReturnType<typeof createScheduleAttemptsOwner>
   /** How each profile runs its work, as read and settled at the start ({@link takeTheProfileExecution}). */
   private keptProfileExecution: ProfileExecutionRead = {
@@ -1329,7 +1063,6 @@ export class RuntimeHost implements LiveHost {
         this.workerTerminals.set(birth, terminal)
       }
       const terminal = this.workerTerminals.get(birth) ?? null
-      // Historical routes can be loaded after the durable terminal proof was first read.
       return terminal !== null && this.workerTerminalAgreesWithRouting(birth, terminal)
         ? terminal
         : null
@@ -1353,34 +1086,15 @@ export class RuntimeHost implements LiveHost {
     readonly calendar: CalendarSource
   } | null = null
 
-  /**
-   * 🔴 **The conversations a launch is about to start because the restart stopped their background
-   * work** ({@link wakeWhatTheRestartStopped}), or to continue a turn that was cut — at a launch, or
-   * once a program that stopped is started again ({@link keepWhatItsProgramCut}). ⚑ While one is
-   * here, its givers are told nothing about
-   * work it holds ({@link tellIfNobodyHasYet}): its start drives that work, and *"not being worked
-   * on"* would be false a moment after it was read. ⚑ It leaves as its start ends, either way, and its
-   * givers are asked again.
-   */
+  /** Hold stalled notices while a restart or cut continuation is about to drive the work. */
   private readonly startComingAfterTheRestart = new Set<string>()
-  /**
-   * 🔴 **F076 — the conversations a refused login has just stopped, whose reopen on the current one
-   * is being decided** ({@link reopenOnARenewedSignIn}). ⚑ While one is here, its givers are told
-   * nothing about work it holds ({@link tellIfNobodyHasYet}): a reopen that tells it what its turn
-   * was for drives that work, and a reopen that cannot is what its givers are told. ⚑ It leaves as
-   * the reopen is decided, either way, and its givers are asked again.
-   */
+  /** Hold stalled notices until the renewed-login reopen is decided. */
   private readonly aReopenIsBeingDecidedFor = new Map<string, number>()
 
   /** Conversations whose reopen the person's Claude Code renewed the login for, until it launches. */
   private readonly renewedForItsReopen = new Set<string>()
   /** Conversations reopened on a fresh copy of their Codex sign-in, until the reopen is written. */
   private readonly reopenedOnAReplacedCopy = new Set<string>()
-  /**
-   * ⚑ **F020 — answers on their way to their asker**, keyed by {@link questionKey}: written as the
-   * delivery begins and gone once it has decided — held in the asker's mailbox, or sent — so a
-   * withdraw in between is told the answer is coming ({@link whereItsAnswerIs}).
-   */
   private readonly answersOnTheirWay = new Set<string>()
   private readonly providerLimitFacts = new CurrentProviderLimitFacts()
   private readonly providerLimitLives = new Map<
@@ -1391,34 +1105,17 @@ export class RuntimeHost implements LiveHost {
   private providerLimitEpoch = 0
   private providerLimitExpiry: ReturnType<typeof setTimeout> | null = null
 
-  /** ⚑ **F074** — the walls as last read for the hold, and when ({@link theResetItWaitsFor}). */
   private wallsForTheHold: {
     readonly at: number
     readonly rows: readonly ProviderLimitSeen[]
   } | null = null
-  /** ⚑ **F074** — one timer per provider, set for the reset what is held waits for ({@link goAtTheReset}). */
   private readonly theResets = new Map<
     Provider,
     { readonly at: number; readonly timer: ReturnType<typeof setTimeout> }
   >()
-  /**
-   * 🔴 **When this app last saw each provider's sign-in change** ({@link aSignInChanged}). ⚑ A limit
-   * recorded before it was the sign-in before's, so it holds nothing and is not said
-   * (`SessionStore.providerLimitsSeen`). ⚑ W4.172 · kept across a restart (`deps.signInChanges`),
-   * and read back at the start of the next run.
-   */
+  /** Limits recorded before a sign-in change must not hold the new sign-in. */
   private readonly signInChangedAt = new Map<Provider, number>()
-  /**
-   * ⚑ **The conversations whose work the launch's sweep left `working` for a job a wake-up would
-   * start them for** ({@link whoAWakeUpWillStartForAJob}). ⚑ Should that wake-up be dropped — its
-   * conversation can never be reopened — the sweep's row is written after all
-   * ({@link stallWhatItsJobWouldHaveDriven}), so no work reads `working` with nothing to drive it.
-   */
   private readonly notStalledAtTheLaunch = new Set<string>()
-  /**
-   * ⚑ The one line those starts wait in — one at a time ({@link RESTART_WAKE_GAP_MS}) — and the
-   * starts for scheduled jobs with them ({@link itsTimeCame}).
-   */
   private restartWakes: Promise<void> = Promise.resolve()
   private workReconciler: WorkReconciler | undefined
   private initialReconciliation: Promise<void> | undefined
@@ -1426,87 +1123,42 @@ export class RuntimeHost implements LiveHost {
   private windowCheckpointTimer: ReturnType<typeof setTimeout> | undefined
   /** When the last start in that line ended, on a clock that is never set. */
   private lastPacedStart = Number.NEGATIVE_INFINITY
-  /**
-   * 🔴 **The turns cut while they ran, and what was done about each**
-   * ({@link RuntimeHostDeps.turnsTheAppCut}): read as the host starts, written before each step.
-   */
   private cutsKept: KeptCuts = NO_CUTS_KEPT
   private cutsAreReadable = true
-  /** ⚑ The cuts this launch checked and kept to continue: no other is acted on. */
   private readonly cutsThisLaunchContinues = new Set<string>()
-  /** ⚑ Each life's account, once asked: its identity, or `null` when it cannot be told. */
   private readonly itsIdentity = new WeakMap<HostedSession, Promise<string | null>>()
-  /** ⚑ …and once answered, for a reader that cannot wait. */
   private readonly identityKnown = new WeakMap<HostedSession, string | null>()
   private readonly limitAccountLives = new Map<string, Map<number, string | null>>()
-  /** ⚑ The lives this app started only to continue a cut turn, once their words were held. */
   private readonly cutStartedTheLife = new WeakSet<HostedSession>()
-  /** ⚑ Each life's own `launched` row, as it was recorded: what binds its account to its turns. */
   private readonly lifeLaunched = new WeakMap<
     HostedSession,
     { readonly generation: number; readonly launched: number }
   >()
-  /** ⚑ The lives a turn has gone in: a continuation is never sent after newer work. */
   private readonly aTurnWentIn = new WeakSet<HostedSession>()
-  /**
-   * ⚑ **The conversations whose first words wait for their continuation's account check**, so the
-   * continuation and what else was held go as one turn. ⛔ A person's own words never wait for it.
-   */
+  /** Send the held batch with its checked continuation; the person’s own words never wait. */
   private readonly cutHoldsTheFirstBatch = new Set<string>()
-  /** ⚑ The life each continuation was confirmed on: its words are sent in that life only. */
   private readonly continuationLife = new Map<string, HostedSession>()
   /** {@link RuntimeHostDeps.aProgramStartsAgainAfterMs}. */
   private readonly aProgramStartsAgainAfterMs: number
   /** {@link RuntimeHostDeps.limitWakesApartMs}. */
   private readonly limitWakesApartMs: number
-  /** ⚑ Each provider's line of limit continuations, and when its last one went. */
   private readonly limitLines = new Map<Provider, Promise<void>>()
   private readonly lastLimitWake = new Map<Provider, number>()
-  /** ⚑ The limits' cuts already in their provider's line. */
   private readonly limitWakesPlanned = new Set<string>()
-  /** ⚑ The window that watched a conversation when its program stopped: its restart goes onto it. */
   private readonly watchingTheCut = new Map<string, RuntimeEventSink>()
-  /** ⚑ The lives whose event stream broke under this app: their fatal is not their program's. */
   private readonly itsStreamBroke = new WeakSet<HostedSession>()
-  /**
-   * ⚑ The conversations this launch's restart sweep spared for a continuation: one not continued
-   * has that work stalled then ({@link stallWhatACutLeft}).
-   */
   private readonly sparedAtTheLaunch = new Map<string, string>()
   /** How long a woken life's account is waited for ({@link ACCOUNT_WAIT_MS}). */
   private readonly accountWaitMs: number
-  /**
-   * ⚑ The words about its jobs held for each stopped conversation's next start, as they are kept
-   * once a start sends them ({@link theWordsAboutItsJobsWereSent}) — whoever makes it, and whether
-   * or not this app makes one.
-   */
   private readonly wordsHeld = new Map<string, readonly ToldNotice[]>()
-  /**
-   * ⚑ **The windows that have a conversation open while nothing runs it**, by conversation and then
-   * by window ({@link look}): a row this app writes into a ledger nothing runs is shown to them as
-   * it is written ({@link writeWhileNothingRunsIt}). ⚑ A window leaves it when it stops looking
-   * ({@link stopLooking}) and when it goes or reloads ({@link closeSessionsForOwner}); one that has
-   * gone is also dropped as it is next passed over.
-   */
+  /** Publish new ledger rows to windows watching a stopped conversation. */
   private readonly lookingAtItsRecord = new Map<string, Map<string, OneLook>>()
-  /**
-   * ⚑ For each start this app reserved and has not seen register, what was kept before it
-   * ({@link reserveItsStart}).
-   */
   private readonly startsReserved = new Map<string, ScheduleStartReservation>()
-  /** ⚑ The wake-ups whose time came, waiting their turn in that line ({@link itsTimeCame}). */
   private readonly wakeUpsDue = new Map<string, WakeUp>()
   /** Whether a turn in that line is taken for them ({@link takeATurnInTheLine}). */
   private aWakeUpHoldsATurn = false
   private scheduleStartsClosed = false
   private scheduleReservationCompletions = Promise.resolve()
-  /**
-   * ⚑ **The conversations this app stopped to reopen on the current sign-in, until a start answers**
-   * ({@link reopenForWhatWaits}) — kept here, by id, because the start that follows may be any
-   * door's: the one for what it held, or a delivery's that got there first. ⚑ That start's
-   * `reopened` row says why ({@link ReopenedEvent.because}), and so does the conversation that
-   * takes its place; ⛔ a stop no start follows lets it go ({@link startForWhatItHeld}).
-   */
   private readonly reopeningForWhatWaited = new Set<string>()
   /**
    * The conversations this app stopped to reopen for the tools a person approved
@@ -1515,63 +1167,22 @@ export class RuntimeHost implements LiveHost {
   private readonly reopeningForApprovedTools = new Set<string>()
   private readonly mcpServerRequests: McpServerRequests
 
-  /**
-   * ⚑ **D-017 · R5 — the conversations {@link startForADelivery} is reopening with no window**, read
-   * by {@link reserve} into {@link SessionSlot.aDeliveryStartedItWithNoWindow}.
-   */
   private readonly startingForADeliveryWithNoWindow = new Set<string>()
 
   /** Delivery reopens wait out the previous provider launch. */
   private readonly startingForADelivery = new Set<string>()
 
-  /**
-   * ⚑ **W4.175 — the piece {@link giveWork} starts a new conversation from**, read by {@link reserve}
-   * into {@link SessionSlot.startedFrom} — up and lowered with the create's synchronous stretch, as
-   * the field above is.
-   */
   private reservingAStartFrom: string | null = null
 
-  /**
-   * ⚑ **D-017 · R1 — the deliveries waiting on a conversation's start, in the order they arrived**:
-   * the tail of each conversation's chain ({@link afterWhatArrivedFirst}). Gone once the chain drains.
-   */
   private readonly arrivals = new Map<string, Promise<void>>()
 
-  /**
-   * ⚑ **Card 584 · replies being handed to the giver that waits on their piece**, counted by giver and
-   * piece ({@link whileTheReplyIsOnItsWay}): until one settles, the end of that wait is the reply's
-   * to tell, not a reminder's.
-   */
   private readonly repliesOnTheirWay = new Map<string, number>()
 
-  /**
-   * ⚑ **D-017 · R1 — conversations whose givers were told nothing because a delivery waiting in
-   * {@link arrivals} could drive their work** ({@link aDeliveryIsAboutToDriveIt}) — which piece it
-   * drives is known only once it lands (D-016 · commit 6): asked again once that chain drains
-   * ({@link afterWhatArrivedFirst}), so a delivery that did not land, or drove other work, costs the
-   * giver nothing it is owed.
-   */
   private readonly askAgainOnceItArrived = new Set<string>()
 
-  /**
-   * ⚑ **D-017 — the words each conversation's provider failed with, in its latest life**: the first
-   * fatal `error` it delivered, kept past the teardown that follows (the slot goes with it) and
-   * dropped when it registers again. ⚑ Read where a person is told their first message did not go
-   * because the conversation stopped under it ({@link sendTheFirstMessage}), so they read the
-   * failure's own words rather than the door's *unknown session* about the slot it took away.
-   */
   private readonly providerFailedWith = new Map<string, string>()
 
-  /**
-   * ⚑ **D-017 · R3 — messages a stop took out of a conversation's mailbox, in order**, waiting for
-   * its next start ({@link handOnWhatItHeld}); that start puts them back first ({@link reopenSession}).
-   */
   private readonly heldAtAStop = new Map<string, QueuedMessage[]>()
-  /**
-   * Card 613 — a send a stop caught before it reached the provider, waiting for the start it
-   * causes: that start holds what waited for it ({@link putBackWhatWaitedForThisStart}) until the
-   * caught send is handed over or refused, so the person's order is kept.
-   */
   private readonly caughtSendsAwaitingAStart = new Map<string, Set<CaughtSendHold>>()
   // The provider accepted these mailbox entries, but their ledger write exhausted retries.
   private readonly acceptedWithoutReceipt = new Map<string, Set<string>>()
@@ -1588,7 +1199,6 @@ export class RuntimeHost implements LiveHost {
    */
   private readonly servicesHeldBack = new Set<string>()
 
-  /** The piece each service's cut turn was on, as this launch found it: what a continuation goes on. */
   private readonly piecesTheCutsWereOn = new Map<string, string>()
 
   /** Services' lives asked to stop, by how many of those stops are still on their way. */
@@ -1597,22 +1207,11 @@ export class RuntimeHost implements LiveHost {
   /** Services whose next piece's pair is being read: nothing is placed for them meanwhile. */
   private readonly servicesReadingAPair = new Set<string>()
 
-  /**
-   * The pair read for a service's next piece: used only by the life it was read for, and only while
-   * that piece is still next. `failed` says why it could not be read.
-   */
   private readonly pairsReadForTheHead = new Map<
     string,
     { piece: string; life: HostedSession } & ({ pair: ModelAndEffort } | { failed: string })
   >()
 
-  /**
-   * ⚑ **D-017 · R6 — the questions this app asked that were answered in this run and whose decision
-   * row has not landed yet**, keyed by asker and request id, with how they ended. ⛔ A decision for
-   * an asker that is still starting waits for its registration ({@link writeIntoItsLedger}), and
-   * until it lands the fold still reads the question open — so a second answer would be admitted.
-   * Gone once the row is down.
-   */
   private readonly answeredInThisRun = new Map<string, 'answered' | 'rejected'>()
 
   get themes(): RuntimeHostDeps['themes'] {
@@ -1974,19 +1573,13 @@ export class RuntimeHost implements LiveHost {
         this.publishProviderLimitFactsSoon()
       },
     })
-    // ⚑ **F096 — the readings a run before this one kept** ({@link RuntimeHostDeps.usageKept}).
     this.takeTheKeptUsage()
     // …and what it had already done about each stopped conversation's scheduled jobs.
     this.takeTheKeptAttempts()
     // …and how each profile runs its work.
     this.takeTheProfileExecution()
-    // …and the turns cut while they ran, with what was done about each.
     this.takeTheKeptCuts()
     this.takeTheKnownAccount()
-    // 🔴 **W4.172 · the sign-in changes a run before this one saw** — every life of this run starts
-    // on the current sign-in, so none could report them again ({@link aSignInChanged}). ⛔ A moment
-    // still ahead of this clock is set aside, said, and dropped from the file: it would set aside
-    // every limit reached until then, the new sign-in's own among them.
     try {
       const now = this.now()
       let setAside = false
@@ -2010,45 +1603,8 @@ export class RuntimeHost implements LiveHost {
     } catch (error) {
       console.warn(`runtime host could not read the sign-in changes kept: ${errorMessage(error)}`)
     }
-    // 🔴 **FOUR windows were resolved here and there are NONE left** (398 §6, narrowed by 400).
-    //
-    // ⛔ **The guard every one of them passed through was `positiveWindow`**, for one reason: a
-    // zero or negative window is not a shorter deadline, it is a deadline that has always passed —
-    // a guard widened for a test's convenience, failing OPEN while reading as though tightened.
-    //
-    //  1. ⚠️ **the silence window a working child was measured against** — `398` resolved it here
-    //     and HO-018 §2.2 withdrew the criterion it served; nothing durable is written against
-    //     `liveness.windowMs` any more, so it is the header's number again.
-    //  2. ⛔ **`askBoundMs`** — `437`'s wait on an answer, gone with `608`'s hold (HO-084 §4).
-    //  3. ⛔ **`escalationWindowMs`** — `612`, HO-088 §3.1: a parent that will not answer passes
-    //     the question up, which is an ACT rather than a deadline.
-    //  4. ⛔ **`proposalBoundMs`** — `616`, HO-093 §2: a proposal ends when it is decided or
-    //     withdrawn, never on a clock.
-    //
-    // ⚑ **Four withdrawals, one shape** — a clock deciding that somebody failed to answer — and
-    // the PO has now ruled against it for a child, for a parent, for a person and for a model.
-    // ⚠️ **`a-number-can-survive-the-death-of-its-derivation` is the defect this project keeps by
-    // name**, and the reason each removal took its number with it rather than leaving it at a
-    // floor nobody reads.
-    // ⛔ **Before the repair, because the repair is about to ask who else is alive** (198). Joining
-    // first also means the ordering is a line rather than a rule: there is no window in which this
-    // host exists, holds work, and is invisible to a host constructed beside it.
-    //
-    // ⚠️ **And the host never leaves.** The leave `joinLiveHosts` hands back is deliberately dropped
-    // — see `live-hosts.ts` for the measurement that removed the call that used to be in
-    // `closeAll()`: it could not be shown to do anything, and where it COULD have done something it
-    // would have done the wrong thing.
     joinLiveHosts(this)
-    // ⛔ **"Nobody is running this" is not "I am not the one running this"** (198, from 194 H1 and
-    // 191 H6). Both repairs below rest on *at construction nothing is running* — an assumption
-    // about the PROCESS, which `session-store.ts` has recorded as an assumption since 074 and which
-    // a second host in one process makes false. This is that sentence's guard, and it holds
-    // whatever the single-instance lock is doing: the lock removes the second APP, not the second
-    // host. See `live-hosts.ts` for why the answer is read off living objects and not off a durable
-    // claim that can outlive its owner.
     const elsewhere = workRunningElsewhere(this)
-    // ⚑ **The moment this launch began**, before any repair writes a row: what a restart stopped is
-    // timed by the ledger as it stood then ({@link wakeWhatTheRestartStopped}).
     const launchedAt = this.now()
     if (elsewhere.size > 0) {
       console.info(
@@ -2266,8 +1822,6 @@ export class RuntimeHost implements LiveHost {
       sayRepairs()
     }
     this.upSince = this.now()
-    // ⚑ **D-017 · R10 — which conversations were replaced**, so a message to one goes on to the one
-    // that took its place. ⚠️ One bad row never stops the app (R8): an unreadable one is skipped.
     try {
       for (const one of this.deps.store.replacements()) this.replacedBy.set(one.replaced, one.by)
       this.refreshWorkerReadings()
@@ -2276,9 +1830,6 @@ export class RuntimeHost implements LiveHost {
         `runtime host could not read which conversations were replaced: ${errorMessage(error)}`,
       )
     }
-    // ⚑ **D-019 · the names every state from here on is derived with**, so the first roster
-    // announcement asks again only the conversations it renamed someone for
-    // ({@link namesMayHaveMoved}). ⛔ Nobody listening, nothing read.
     if (listening) {
       try {
         this.rosterAsLastAnnounced = this.deps.store.agentIdentities()
@@ -2371,11 +1922,6 @@ export class RuntimeHost implements LiveHost {
     this.stopHearingCommits = this.deps.store.onCommitted((change) => this.heardACommit(change))
   }
 
-  /**
-   * The first full list has been served, so the deferred startup can begin. It waits for the
-   * answer, not for a paint: a hidden page never paints, and the work below must not wait for
-   * someone to look at the window.
-   */
   private beginTheDeferredStartup(): void {
     if (this.startupBegun || this.launches.closed) return
     this.startupBegun = true
@@ -2795,11 +2341,6 @@ export class RuntimeHost implements LiveHost {
     return this.restartCuts.forgetTheirCuts(gone)
   }
 
-  /**
-   * ⚑ **A life's own `launched` row, noted once, as it is recorded** — the first such row of the life,
-   * and never one written after it. Its account, if already known, is kept with it now.
-   * ⛔ It never throws: a life whose row cannot be placed keeps no account.
-   */
   private noteItsLaunchedRow(session: HostedSession, ordinal: number): void {
     if (this.deps.turnsTheAppCut === undefined || this.lifeLaunched.has(session)) return
     try {
@@ -2813,12 +2354,9 @@ export class RuntimeHost implements LiveHost {
     if (identity !== undefined && identity !== null) this.keepItsLife(session, identity)
   }
 
-  /** ⚑ The account a conversation's latest life runs on, kept once known. ⛔ It never throws. */
   private keepItsLife(session: HostedSession, identity: string): void {
-    // ⚑ Only the conversation's current life: an earlier one's late answer is not this one's.
     const slot = this.slots.get(session.id)
     if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return
-    // ⚑ A life whose own `launched` row is not known keeps no account: no crash can be bound to it.
     const begins = this.lifeLaunched.get(session)
     if (begins === undefined) return
     const was = this.cutsKept.lives[session.id]
@@ -2838,30 +2376,7 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  /**
-   * Every session id this host is running or rebuilding right now — the directory's one question.
-   * See {@link LiveHost.workInFlight}.
-   *
-   * {@link slots} keys rather than {@link sessionIds}: that getter deliberately filters to sessions
-   * with a handle to drive, and a RESERVED session whose provider has not arrived is exactly the
-   * one a second host's repair must not walk over.
-   *
-   * 🔴 **And the retained LAUNCH tail, which is the half no slot can name** (265 §3, from 259 lens B
-   * finding 3). A stop that timed out deletes the slot and hands the launch its own termination
-   * promise, so from that moment this host advertised no work for a session whose provider it could
-   * not confirm had died. `reserve` asks two questions about a resume — *"is another host running
-   * it"*, answered from here, and *"has our own registry let it go"*, answered from
-   * {@link LaunchRegistry.refuse} — and only the second could see that state, while only the first
-   * crosses hosts. So host B passed both and started a second provider onto one native transcript.
-   *
-   * ⚠️ **The consequence reaches the startup repair too, and in the right direction.**
-   * `clearOrphanBuilds` and `settleOrphanRuns` exclude what another host holds; a session whose
-   * process is still being waited for is exactly a row a new host must not settle as orphaned.
-   */
   workInFlight(): Iterable<string> {
-    // ⚠️ **Deduplicated, because the three sources overlap by design.** A live session holds a slot
-    // AND a launch, so the raw concatenation names it twice — harmless for the one caller that
-    // builds a `Set` out of it, and a trap for the next one that does not.
     return [
       ...new Set([...this.slots.keys(), ...this.building.keys(), ...this.launches.subjects()]),
     ]
@@ -2875,15 +2390,6 @@ export class RuntimeHost implements LiveHost {
     return this.ledgerIdentity
   }
 
-  /**
-   * Run a derive with this session counted as building for its whole duration — the `building`
-   * marker's live half.
-   *
-   * Wrapped around the CALL and not around the marker, deliberately: the marker is written inside
-   * `deriveLedger` and cleared by promotion or by a stop, and a second host's repair can
-   * land in either of the gaps around those writes. What has to be true is that this host says it
-   * is building from before the marker exists until after it is gone.
-   */
   private async whileBuilding<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
     this.building.set(sessionId, (this.building.get(sessionId) ?? 0) + 1)
     try {
@@ -2895,14 +2401,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * The ids of every REGISTERED session, in creation order.
-   *
-   * ⚠️ Registered, not reserved: a session whose provider is still starting is owned by the host
-   * (062) but has no handle to drive, so it is deliberately not offered here. Shutdown walks
-   * {@link slots} instead, which is the point of the distinction — every caller of this one wants
-   * a session it can talk to.
-   */
   get sessionIds(): string[] {
     return [...this.slots.values()].filter((slot) => slot.session !== null).map((slot) => slot.id)
   }
@@ -2939,46 +2437,14 @@ export class RuntimeHost implements LiveHost {
 
   private reserve(
     id: string,
-    /**
-     * ⛔ **One argument, because two adjacent `string | null`s are a swap waiting to happen** (340).
-     * They are also the two halves of one decision — who this session is FOR and who may drive it —
-     * and every caller answers both or neither.
-     */
     held: {
       readonly ownerId: string | null
-      /**
-       * 🔴 **Whether the owner above is a surface with a person behind it** (349).
-       *
-       * ⛔ **In this bag and not a fourth positional argument, for the reason the bag exists**: it
-       * is the second half of one answer, and a caller that could give the id without the fact
-       * would be a caller that had never decided. See {@link SessionSlot.ownerIsAPerson}.
-       */
       readonly ownerIsAPerson: boolean
       readonly commandedBy: string | null
       readonly spawnedBy: string | null
       readonly provider?: Provider
       readonly connectionId?: string
-      /**
-       * 🔴 **Which identity this slot is going to BE, known before the provider arrives** (347).
-       *
-       * ⛔ **This is what closes 341's named race.** `give_work`'s lookup —
-       * {@link GiveFacts.helperAs} (D-016) — reads it, so a launch in flight into an identity is
-       * found, and two gives issued in the same tick find one conversation rather than starting two.
-       *
-       * ⚠️ **`null` is reachable and means "not known here"**, not "no profile": a resumed row that
-       * was adopted from a provider home carries no profile id, and inventing one would be worse
-       * than admitting the gap. Such a slot simply does not answer the lookup.
-       */
       readonly profileId: string | null
-      /**
-       * 🔴 **Did an AGENT ask for this conversation?** (661, from `656` F2) — the half of
-       * {@link SessionSlot.bornWithoutASurface} a reservation cannot see in its own `ownerId`.
-       *
-       * ⛔ **A durable fact, answered the same on every life.** A create answers it from the spawn
-       * token it was handed; a resume answers it from the provenance row `341` writes in the same
-       * transaction as the conversation — so a window that reopens an agent's child after a quit
-       * gets the same answer the spawn did, and the child is still one a departing window RELEASES.
-       */
       readonly anAgentAskedForIt: boolean
     },
     launchKey: string | null,
@@ -3134,13 +2600,6 @@ export class RuntimeHost implements LiveHost {
     return this.changeTracking.theScheduleLevelsAtTheLaunch()
   }
 
-  /**
-   * How each profile runs its work, read and settled against the database as the host starts
-   * (`reconcileProfileExecution`). ⛔ A file that cannot be read, a missing file while the
-   * database holds a service's conversation, or an entry that cannot be settled, leaves those kinds
-   * unknown: never read as every profile being normal. ⛔ Settled in the file only by the one app
-   * running on this data; another reads it, and an entry the settle would change is unknown to it.
-   */
   private takeTheProfileExecution(): void {
     this.workerTerminals.clear()
     const kept = this.deps.profileExecution
@@ -3244,11 +2703,6 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  /**
-   * The service whose one conversation `conversation` is, made or reserved, by its identity id;
-   * `null` for any other conversation. Independent birth evidence without a sound binding
-   * still identifies a service, with kind information reported as unknown.
-   */
   private theServiceOf(
     conversation: string,
     rootlessReading?: () => boolean | undefined,
@@ -3266,11 +2720,6 @@ export class RuntimeHost implements LiveHost {
     return born ? 'unknown' : null
   }
 
-  /**
-   * Keep one profile's entry, or none (`null`), in this run and in the file. ⛔ With `must`, a
-   * write that fails throws and this run keeps what it had; without, it is said, and the next start
-   * settles it.
-   */
   private keepTheProfileEntry(
     identity: string,
     entry: ProfileExecution | null,
@@ -3749,7 +3198,6 @@ export class RuntimeHost implements LiveHost {
   private planItsWake(
     conversation: string,
     now: number,
-    /** The level it was last known to hold: what is said of its jobs when its plan cannot be. */
     lastKnown: ScheduleLevel | undefined = this.wakeUps.get(conversation)?.level,
   ): PlannedWake | null {
     return this.wakeUpArming.planItsWake(conversation, now, lastKnown)
@@ -3786,12 +3234,7 @@ export class RuntimeHost implements LiveHost {
      * the archive's say so in their own words.
      */
     earlierWordsEndBecause: string = NEWER_WORDS_ABOUT_ITS_JOBS_NOW,
-    /** The level it was last known to hold ({@link planItsWake}). */
     lastKnown: ScheduleLevel | undefined = this.wakeUps.get(conversation)?.level,
-    /**
-     * What the newest level in its ledger says it is not started for, where that was read
-     * ({@link sayWhatItIsNotStartedFor}).
-     */
     itsLedgerSays: Readonly<Record<string, NotStartedBecause>> | undefined = undefined,
   ): void {
     return this.wakeUpArming.armItsWakeUp(
@@ -3839,13 +3282,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * ⚑ **A wake-up whose start its provider's saved key stopped** waits, with no timer, until that
-   * key is saved again or removed ({@link letTheWakeUpsWaitingForItsKeyGo}), or the person starts
-   * the conversation themselves, which goes as ever. ⚑ So a key that cannot be read is read once
-   * a launch for every start of this app's own, not once a retry for each. ⚑ Nothing new is said:
-   * the Providers card already says the key cannot be read.
-   */
   private waitForItsKey(
     conversation: string,
     wakeUp: WakeUp,
@@ -3862,7 +3298,6 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  /** ⚑ A connection's saved key changed: the wake-ups that waited for it are started as owed. */
   private letTheWakeUpsWaitingForItsKeyGo(connectionId: string): void {
     for (const [conversation, wakeUp] of this.wakeUps) {
       if (wakeUp.waitingForItsKey !== connectionId) continue
@@ -3873,7 +3308,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /** ⚑ **D-029 · its wake-up goes**, and its timer and its place in the line with it. */
   private forgetItsWakeUp(conversation: string): void {
     const wakeUp = this.wakeUps.get(conversation)
     if (wakeUp === undefined) return
@@ -3993,12 +3427,6 @@ export class RuntimeHost implements LiveHost {
     return this.launching.cancelLaunch(launchKey, ownerId)
   }
 
-  /**
-   * Start a session and forward its events to the supplied sink.
-   * Resolve cwd before provisioning the home and checking auth, so a rejected path
-   * cannot leave a new home or profile behind. Reserve the id before starting work
-   * so quit and window closure own the pending launch; register only after start resolves.
-   */
   async createSession(
     input: CreateSessionInput,
     /**
@@ -4006,21 +3434,10 @@ export class RuntimeHost implements LiveHost {
      * reach the ledger, and claimSession can attach a window later.
      */
     sink: RuntimeEventSink | null,
-    /**
-     * Persist a caller identity, never the per-command THE_APP_ITSELF authority.
-     * Null gives no agent command authority; a window already owns its session.
-     * This parameter has no wire door.
-     */
     commandedBy: CallerIdentity | null = null,
-    /**
-     * A spawn carries the token minted by the admission rails. Its brand is private,
-     * and the token is also checked at runtime. It already names the commanding caller,
-     * so commandedBy must be null when a spawn is supplied.
-     */
     spawn: AdmittedSpawn | null = null,
     firstGive?: ThePieceWrittenDown,
   ): Promise<CreatedSession> {
-    // ⛔ A service has one conversation, and no start makes another.
     if (this.isAServicesAgent(input.profileId ?? DEFAULT_PROFILE_ID)) {
       throw new Error(NOT_STARTED_A_SERVICE)
     }
@@ -4052,31 +3469,15 @@ export class RuntimeHost implements LiveHost {
       this.recordTheGive(id, firstGive, queued.messageId, null, { conversation, queued })
       input = { ...input, cwd }
     }
-    // Translated on the same rule as the reopen path (100): both refusals land on the same
-    // launcher, and only one of them having a sentence a person can read would be an accident of
-    // which button was pressed. A fresh id cannot collide in practice — which is exactly why this
-    // must not be the one place a raw id could still surface.
     const slot = this.refusalsTranslated(() =>
       this.reserve(
         id,
         {
           ownerId: sink?.ownerId ?? null,
-          // ⛔ **`?? false`, and the absence of a sink is the reason rather than a default** (349).
-          // 336's door is the `?? null` above: a session created with no surface. There is no
-          // surface, so there is nobody behind one, and the answer is the same answer
-          // {@link NO_SURFACE} gives. ⚠️ **Never `?? true`, and never omitted**: a spawned
-          // conversation is precisely the one an agent would want to answer for itself.
           ownerIsAPerson: sink?.aPersonIsBehindIt ?? false,
           commandedBy: commander?.ownerId ?? null,
           spawnedBy: spawn?.parentSessionId ?? null,
-          // ⚑ The token IS the fact here (661): only an admitted spawn carries one.
           anAgentAskedForIt: spawn !== null,
-          // ⛔ **Resolved HERE and not in `startSession`, which is what makes it a fact `give_work`'s
-          // lookup can see** (347; D-016 · R2). `startSession` resolves the same default a few
-          // frames later for the home and the row; doing it once more, synchronously, above the
-          // reservation is what lets a second same-tick give find this one already standing.
-          // ⚠️ The two must not drift — `startSession` reads the same `input.profileId` and applies
-          // the same default, and a census pins that they are spelled the same way.
           profileId: input.profileId ?? DEFAULT_PROFILE_ID,
           provider: input.provider,
           ...(recordingGive
@@ -4096,11 +3497,6 @@ export class RuntimeHost implements LiveHost {
       await this.saveItsProvider(input.profileId ?? DEFAULT_PROFILE_ID, input.provider)
     }
     try {
-      // ⛔ **The substitution is HERE and nowhere below** (336). Every path under this line takes a
-      // real {@link RuntimeEventSink} exactly as it did, so *"who owns this"* is decided once, on
-      // the line above, and read from the slot forever after. Threading `null` down through
-      // `startSession` → `startSessionInProfile` → `register` would put the question at four depths
-      // and make three of them able to answer it differently.
       return await this.startSession(slot, input, sink ?? NO_SURFACE, spawn, recordingGive)
     } catch (error) {
       await this.cleanUpAFailedStart(slot)
@@ -4234,16 +3630,13 @@ export class RuntimeHost implements LiveHost {
 
   /** Read an agent’s conversations and work; keep the existing standing-rules check. */
   agentRecord(profile: string, by: Caller, me: string | null): AgentRecordReading {
-    // ⚑ **The roster's own row**, so the record and `list_profiles` say one thing of the agent.
     const identity = this.deps.store.agentIdentityOf(profile)
     if (identity === null) return { is: 'no-agent-by-that-name' }
     const agent = this.profileReport(identity)
-    // ⚑ **This caller and the conversations it took the place of** — said as `you` (729 · R90).
     const itself = me === null ? [] : this.theIdsItStandsFor(me)
     const unread = rowsUnreadOnce()
     const inReach = this.deps.store.conversationsOf(agent.profile)
     const shown = inReach.slice(0, CONVERSATIONS_ON_A_RECORD)
-    // ⚑ **Each conversation's agent named once a record** — a name reads the whole roster.
     const agentsNamed = new Map<string, string>()
     const agentOf = (conversation: string): string => {
       const known = agentsNamed.get(conversation)
@@ -4271,7 +3664,6 @@ export class RuntimeHost implements LiveHost {
     )
     const pieces = held.rows.map((piece): PieceOnARecord => ({
       held: piece,
-      // ⚑ **F033 · its giver by its own piece above this one** — a sentence about one piece.
       givenBy:
         piece.giver === null
           ? { is: 'a-person' }
@@ -4297,12 +3689,10 @@ export class RuntimeHost implements LiveHost {
         conversations,
         conversationsNotListed: inReach.length - shown.length,
         pieces,
-        // ⚑ Counted off what the read FOUND, so a piece it could not read is never one called older.
         piecesUnread: held.newest - held.rows.length,
         piecesNotListed: held.total - held.newest,
         files: made.made,
         filesNotListed: made.more,
-        // ⚑ Last, after every read has met what it met.
         rowsUnread: unread.count,
         ...ledgersSkippedOf(unread.ledgersSkipped),
         readAt: this.now(),
@@ -4330,10 +3720,6 @@ export class RuntimeHost implements LiveHost {
     starter: string,
     conversation: string | null,
     startedFrom: string | null,
-    /**
-     * ⚑ **W4.209 · its agent's name, when the caller has read the roster already** — an agent's
-     * card ({@link AgentCard.parentCalled}), of which `list_agents` names many.
-     */
     agent: string = this.whatToCallTheConversation(starter),
   ): string {
     return this.agentDirectoryReads.theStarterCalled(starter, conversation, startedFrom, agent)
@@ -4373,26 +3759,12 @@ export class RuntimeHost implements LiveHost {
     return readAllConversationTasks(input, this.deps.store)
   }
 
-  /**
-   * 🔴 **D-024 · R3 — the files this conversation's profile made** — `list_tasks` with `made`: one
-   * indexed read of the newest {@link MADE_FILES_LISTED} and their count, each file's piece by its
-   * label and the title it stands under now, read with the files (`SessionStore.madeBy`, D-026): no
-   * ledger folded, and each piece's newest line about it found by walking its owner's work rows
-   * newest first — ⚠️ all of them for a piece nobody retitled (`SessionStore.filesKept`'s cost).
-   *
-   * ⚑ **Each is readable by its id from any conversation of the profile**: `read_document` asks
-   * nothing about the caller (HO-057), so the list needs no door of its own.
-   */
   madeByItsProfile(sessionId: string): MadeByItsProfile {
     const profile = this.profileOf(sessionId)
     if (profile === null) return { is: 'no-profile' }
     return this.madeFilesOf(profile, MADE_FILES_LISTED)
   }
 
-  /**
-   * ⚑ **The newest `limit` files a profile's conversations made, and how many more** — `list_tasks
-   * {made}`'s read, and ⚑ F009 an agent's record's.
-   */
   private madeFilesOf(
     profile: string,
     limit: number,
@@ -4688,55 +4060,12 @@ export class RuntimeHost implements LiveHost {
     return this.pieceEndings.writeTheRecord(sessionId, table, write)
   }
 
-  /**
-   * 🔴 **Finish a piece, and tell whoever gave it** (393, HO-007 S2, criterion 3; pieces since
-   * D-016).
-   *
-   * ## ⛔ The destination is derived and there is no argument for it
-   *
-   * **HO-015 §1.3, confirmed emphatically by the PO:** *"`reply_to_parent` quotes the task id ONLY.
-   * The runtime derives and validates the destination from the durable task edge. The model names
-   * which task it is finishing, never who to send it to."* ⛔ **A model-supplied parent address is
-   * an addressing primitive an agent could aim.**
-   *
-   * ⚑ **So the edge is read here, off the caller's own ledger**: {@link SessionStore.piecesOwnedBy}
-   * folds the rows of the conversation that is speaking, and {@link PieceRow.giver} on the row it
-   * finds is the destination. ⚠️ **The lookup IS the entitlement** — a caller cannot spell a name
-   * that reaches another conversation's work, because the piece must be one it owns. ⛔ **Its own
-   * root is not a piece it can reply about** (R1): it is its conversation's own work, which never
-   * ends (`a-person-gave-that-piece`). ⚑ **D-016 · commit 6 · a piece it took on for a person is**:
-   * its reply ends it and goes to no conversation (R5) — nothing is queued, told or woken.
-   *
-   * ## ⚠️ The order of the writes, and what each ordering would cost
-   *
-   *  1. **The files, read and hashed, every one of them, before anything is kept** — a refusal of
-   *     any one returns with **nothing kept, nothing recorded and the piece still open**. Then each
-   *     is kept where this app keeps resources ({@link keptFor}).
-   *  2. **Their `work_resource` rows and the `work_replied` row, in ONE transaction, into the
-   *     OWNER's ledger** — the durable fact. From here the piece is closed to every reader, live and
-   *     replayed. ⛔ A file kept with no row, left by a failure between the two, is harmless: nothing
-   *     reads it.
-   *  3. **Delivery, best-effort, AFTER** — and it can neither close nor reopen anything. ⛔ A reply
-   *     that landed into a giver that has since stopped is still a reply; making the ledger row
-   *     conditional on somebody being there to read it would lose the work whenever the giver went
-   *     first. ⚑ **D-030** — a giver that cannot take it now keeps it for its next start.
-   *
-   * 🔴 **D-022 · R2 — a new brief of the piece still held for this conversation as it answers**: the
-   * reply the giver reads says the answer is to the brief before it ({@link replyText}), and the
-   * held new brief is taken back once the answer is written, as with a close.
-   *
-   * ⚑ **The caller is told which of the four happened, by name, and where** — see
-   * {@link ReplyOutcome}.
-   * *"Nothing unwired implies a working state"* (Slice 2 #7): a reply that reached nobody must not
-   * report the same word as one that did.
-   */
   async replyToParent(
     input: {
       /** The piece, as the caller named it — a label or an id. */
       piece: string
       outcome: TaskOutcome
       summary: string
-      /** The owner's own report of a saved method, not proof that a file was written. */
       savedMethod?: string
       /** Files handed in with the reply, as the caller spelled them — relative to its own folder. */
       resourcePaths: readonly string[]
@@ -4745,8 +4074,6 @@ export class RuntimeHost implements LiveHost {
     },
     by: Caller,
   ): Promise<ReplyOutcome> {
-    // ⚠️ **A person reaches `no-piece-by-that-name`, and that is the ordinary answer rather than an
-    // exemption.** Pieces are held by conversations an agent is speaking as; a window holds none.
     const speaking = sessionSpeakingAs(by)
     if (speaking === null) {
       return { ok: false, refusal: refuseReply('no-piece-by-that-name', { piece: input.piece }) }
@@ -4757,14 +4084,10 @@ export class RuntimeHost implements LiveHost {
     const piece = itsOwn
       ? this.deps.store.piecesOwnedBy(speaking).find((one) => one.piece === row.piece)
       : undefined
-    // ⚑ **D-025 · who ended it, by name** — as the notice of that ending names it: asked only when
-    // the piece has ended, off the fold already in hand, so naming it adds no ledger read.
     const refusal = admitReply(input.piece, piece, itsOwn && row.parent === null, (conversation) =>
       this.whatToCallTheConversation(conversation),
     )
     if (refusal !== null) return { ok: false, refusal }
-    // ⛔ **`admitReply` returning null is what proves `piece` is defined**, and TypeScript cannot see
-    // it through the function boundary. The re-check is a bug guard rather than a rail.
     if (piece === undefined) throw new Error('a reply was admitted against no piece (393)')
 
     let resultIndex = -1
@@ -4817,14 +4140,7 @@ export class RuntimeHost implements LiveHost {
     const overflow = summary.overflow
     const overflowIndex = kept.files.length
 
-    // ⚠️ **`THE_APP_ITSELF`, because nobody is asking**: the caller is this very session, and a
-    // session does not command itself. A throw here means the conversation that is executing a tool
-    // call is not live, which is a defect rather than a refusal path.
     const session = this.requireToCommand(speaking, THE_APP_ITSELF)
-    // 🔴 **D-022 · R2 — a new brief of this piece, from its giver, still held for this conversation
-    // as it answers**: the answer is to the brief before it, and the giver is told so in the reply.
-    // ⚑ Read before the reply is written, in the stretch that writes it; ⚑ only a message marked a
-    // new brief counts — one that rode its piece's held give marked none (R1).
     const aNewBriefWaited = [...session.mailbox, ...(this.heldAtAStop.get(session.id) ?? [])].some(
       (one) => one.piece === piece.piece && one.rebrief === true,
     )
@@ -4836,7 +4152,6 @@ export class RuntimeHost implements LiveHost {
       outcome: input.outcome,
       summary: summary.inline,
       ...(input.savedMethod === undefined ? {} : { savedMethod: input.savedMethod }),
-      // ⚑ **Absent, never false** — a reply that did not claim it leaves no key at all.
       ...(input.needsUserAction ? { needsUserAction: true as const } : {}),
     }
     // The resource ids are minted now, so the reply's row names them before anything is written.
@@ -4849,8 +4164,6 @@ export class RuntimeHost implements LiveHost {
       at,
       event: theWorkReplyEvent(reply, toKeep, resultIndex, overflowIndex),
     }
-    // ⚑ **Card 584 · the reply is its giver's wake-up for a wait on this piece** — counted before the
-    // awaited write, so the reminder pass its commit sets off finds it on its way.
     const onItsWay = givenByAConversation(piece)
       ? this.aReplyOnItsWay(piece.giver, piece.piece)
       : null
@@ -4884,14 +4197,7 @@ export class RuntimeHost implements LiveHost {
               file: { ...overflow.file, resource: overflowResource.resource },
             },
           }
-    // 🔴 **638 · work was ANSWERED** — one of the transitions that take a row out of
-    // {@link TASK_IS_OPEN}, so it closes the giver's *waiting on a worker* too. ⚑ Announced before
-    // the delivery is awaited, because what moved is the LEDGER and the delivery is a separate fact.
     this.theWorldMoved('work')
-    // 🔴 **D-016 · commit 6 · R5 — a piece a person gave is answered here and delivered nowhere**:
-    // there is no giver's conversation, so nothing is queued, told or woken, and no notice is
-    // retracted. ⚑ Its summary is its last status line and its resources are kept `made`, as any
-    // reply's.
     if (!givenByAConversation(piece)) {
       return {
         ok: true,
@@ -4912,14 +4218,8 @@ export class RuntimeHost implements LiveHost {
         aNewBriefWaited,
       ),
     )
-    // 🔴 **703 · the answer makes the notices the giver still holds about this work false** (`698`
-    // F-A) — see {@link takeBackWhatALaterFactMadeFalse}. ⚠️ **Only when the answer LANDED**, so it
-    // is what the giver reads in their place.
     const { to, delivered, why } = delivery
     if (REPLY_LANDED[delivered]) this.takeBackWhatALaterFactMadeFalse(piece, 'answered')
-    // ⚑ **D-030 · where it went, by the name every surface says** — its giver, or the one in its
-    // place (D-017 · R10). ⚠️ Read under the delivery's own rule: the reply is recorded, so a name
-    // that cannot be read is said as one, never raised as the tool's error.
     let giver: string
     try {
       giver = this.whatToCallTheConversation(to)
@@ -4988,10 +4288,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * A piece's handed-over files and its overflow texts as one write, all or none: the files in
-   * order, then each overflow named, `null` where none was.
-   */
   private async keptForAPiece(
     piece: string,
     role: ResourceRole,
@@ -5107,16 +4403,7 @@ export class RuntimeHost implements LiveHost {
     piece: PieceAConversationGave,
     input: { outcome: TaskOutcome; summary: string; needsUserAction: boolean },
     resources: readonly ResourceRow[],
-    /**
-     * ⛔ **The conversation that is replying** (415) — the one whose ledger carries
-     * {@link ReplyUndeliveredEvent} when these words reach nobody. ⚠️ Passed rather than re-derived:
-     * {@link replyToParent} has already resolved it from `by`.
-     */
     replier: HostedSession,
-    /**
-     * ⚑ **D-022 · R2** — a new brief of the piece was still held for the replier: see
-     * {@link replyText}.
-     */
     aNewBriefWaited: boolean,
   ): Promise<WhereAReplyWent> {
     return this.questionDelivery.deliverReply(piece, input, resources, replier, aNewBriefWaited)
@@ -5159,12 +4446,7 @@ export class RuntimeHost implements LiveHost {
     return this.ledgerWrites.recordAnAnswerItsGiverNeverGot(giver, ending)
   }
 
-  private writeIntoItsLedger(
-    sessionId: string,
-    row: IntoItsLedger,
-    /** ⚑ **D-017 · R6** — told once the row is down, whenever that is. */
-    landed?: () => void,
-  ): void {
+  private writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void {
     return this.questionDelivery.writeIntoItsLedger(sessionId, row, landed)
   }
 
@@ -5173,9 +4455,7 @@ export class RuntimeHost implements LiveHost {
     text: string,
     facts: FactsAQueueCarries,
     kind: MailboxKind = 'notice',
-    /** ⚑ Told where the words wait, and the id they are held under once they are held. */
     kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    /** ⚑ The id to hold them under, when holding them again must be the same message. */
     id?: string,
     /** Sender and attachment facts when an outbound message is held before starting. */
     left?: WordsForTheNextStart,
@@ -5243,12 +4523,7 @@ export class RuntimeHost implements LiveHost {
       prompt: string
       questions: readonly UserInputQuestion[]
       files?: SendReceipt['attachments']
-      /** ⚑ **D-016 · the label of the piece it is about.** */
       label?: string | null
-      /**
-       * ⚑ **D-016 · commit 6 · R4 — the piece it is about, by id** — what the recipient's turn
-       * drives ({@link thePieceTheseWordsDrive}). ⛔ Absent for a question about no piece.
-       */
       piece?: string | null
     },
   ): Promise<{ readonly to: string; readonly state: SendRecipientState }> {
@@ -5468,10 +4743,7 @@ export class RuntimeHost implements LiveHost {
     repairingStartup: () => this.repairingStartup,
   })
 
-  private tellWhoeverGaveTheWork(
-    /** ⚑ **702 · the conversation HOLDING the work, by id** — this method only ever reads the id. */
-    holder: string,
-  ): void {
+  private tellWhoeverGaveTheWork(holder: string): void {
     return this.stallNotices.tellWhoeverGaveTheWork(holder)
   }
 
@@ -5512,12 +4784,6 @@ export class RuntimeHost implements LiveHost {
     return this.actionsAndTakeBacks.takeBackWhatItsQuestionMadeFalse(input, by)
   }
 
-  /**
-   * One answer of the person's queue, composed once per {@link personsVersion} and shared by every
-   * caller at that version. Another connection's commit is checked for first. An answer that
-   * skipped rows it could not read, or a composition that moved the version, is said once and
-   * composed again at the next ask.
-   */
   /** The listing's inputs moved: what a window holds of it is older than the next answer. */
   private moveTheListing(): void {
     this.listingVersion++
@@ -5531,11 +4797,6 @@ export class RuntimeHost implements LiveHost {
     this.waitingCount.mayHaveMoved()
   }
 
-  /**
-   * 731 · **how much waits on a person**: {@link readWorkspace}'s count, every piece the work list
-   * draws, the agents whose provider must be chosen, and the cards nothing routed. ⚑ One number
-   * for the Dock and every window.
-   */
   waitingOnAPerson(): number {
     const reading = this.forAPerson(
       'waitingOnAPerson',
@@ -5579,7 +4840,6 @@ export class RuntimeHost implements LiveHost {
     return parked
   }
 
-  /** The number now, told to the Dock and the windows if it is not the one they were last told. */
   tellTheWaitingCount(): number | null {
     return this.waitingCount.tell()
   }
@@ -5634,7 +4894,6 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  /** Compose a window answer only after its canonical routing snapshot was read off main. */
   async readForWindow<T>(
     answer: (floor?: ListingReadFloor & { refresh: boolean }) => T,
     kind: 'routes' | 'listing' = 'routes',
@@ -6408,11 +5667,6 @@ export class RuntimeHost implements LiveHost {
     return this.listingsAndWindowReads.forestNodes(drawn, conversations)
   }
 
-  /**
-   * A forest read in the window-read worker. A read the worker missed is refused
-   * ({@link WindowReadUnavailable}) rather than folded here: a whole tree's ledgers are too much
-   * for this thread, and the window asks again. Only a host with no worker reads in place.
-   */
   private async forestRead<T>(
     query: WindowReadQuery,
     compose: (result: WindowReadResult) => T,
@@ -6429,24 +5683,8 @@ export class RuntimeHost implements LiveHost {
     return this.listingsAndWindowReads.spawnEdge(conversation)
   }
 
-  /** ⚑ **D-018 · the read in flight**, shared by every asker while it is out. */
   private processMemoryRead: Promise<ProcessMemory> | null = null
 
-  /**
-   * 🔴 **D-018 · the memory each running conversation's provider process holds** — its resident
-   * size, for a person's card (`05` rule 5, amended for the person only).
-   *
-   * ⚑ **{@link whatIsBeingDone}'s population** — {@link runningStateOf} decides, so a closing slot
-   * and a reservation are out — with the pid its adapter holds ({@link SessionHandle.providerPid}):
-   * a provider with none answers nothing, and its card draws nothing.
-   * ⛔ **Read by pid and never by a pattern, and only the processes this app started for its
-   * conversations** ({@link RuntimeHostDeps.readProcessMemory}); nothing is read when nothing runs.
-   * ⛔ **On the window wire and on NO toolset**: an agent never reads what a process costs.
-   * ⚑ **One read at a time**: askers while one is out share it, so a burst of announcements across
-   * windows forks one `ps` — and its answers reach a window in the order they were asked.
-   * ⚑ **A read that could not be made is said** ({@link ProcessMemory.unmeasured}): where this system
-   * lists no processes, and when the listing failed this once. Never an error to the window.
-   */
   processMemory(): Promise<ProcessMemory> {
     return (this.processMemoryRead ??= this.measureProcessMemory().finally(() => {
       this.processMemoryRead = null
@@ -6518,7 +5756,6 @@ export class RuntimeHost implements LiveHost {
   }
 
   private oneQuestionReadPerAnswer(
-    // ⚑ **676 — handed a set by the one counted caller** ({@link questionsListedFor}).
     unread?: RowsUnread,
   ): (id: string) => ReadonlyMap<string, RaisedQuestion> {
     return this.perAnswerReads.oneQuestionReadPerAnswer(unread)
@@ -6540,10 +5777,6 @@ export class RuntimeHost implements LiveHost {
     return this.perAnswerReads.oneStateLedgerReadPerAnswer(unread)
   }
 
-  /**
-   * ⚑ **F036 · the conversations whose ledgers hold a routing to `parent`** ({@link routedTo}),
-   * seeded on first need.
-   */
   private askersWhoRoutedTo(parent: string): ReadonlySet<string> {
     const snapshot = this.windowRoutingReads.askersOf(parent)
     if (snapshot !== undefined) return snapshot
@@ -6576,19 +5809,12 @@ export class RuntimeHost implements LiveHost {
   }
 
   private oneWorkReadPerAnswer(
-    // ⚑ **474 · handed in when a caller has its own piece memo, and built here when it does not.**
-    // ⛔ Both arms are reached — {@link questionsForAPerson} passes its own because it asks the same
-    // rows a second question, and the two other callers take the default.
     pieces?: (id: string) => readonly PieceRow[],
   ): (id: string) => readonly WorkInHand[] {
     return this.perAnswerReads.oneWorkReadPerAnswer(pieces)
   }
 
-  private oneNamingPerAnswer(
-    // ⚑ **734 · handed in when a caller has already read the roster** — {@link digest} names a
-    // proposer with it too — and built here, lazily, when it has not.
-    identities?: () => readonly AgentIdentity[],
-  ): (id: string) => string {
+  private oneNamingPerAnswer(identities?: () => readonly AgentIdentity[]): (id: string) => string {
     return this.perAnswerReads.oneNamingPerAnswer(identities)
   }
 
@@ -6688,15 +5914,6 @@ export class RuntimeHost implements LiveHost {
     this.theWorldMoved('work')
   }
 
-  /**
-   * 🔴 **F033 · what a sentence about ONE piece calls another conversation** — its root, else its
-   * own piece on that piece's chain (`SessionStore.workThatNamesUnder`): the asker of a question by
-   * the piece it asked under, its answerer by the piece above it that the answerer holds, a
-   * message's sender by the piece the message gave, drove or reported on — ⛔ never by whatever it
-   * holds now. ⚑ With no piece, or none of its own on the chain, by the piece that names it now
-   * ({@link nameByItsWork}). ⚑ **Always as one piece alone** ({@link theWorkAlone}): the sentence
-   * is about a question, a message or a stop, and says what became of it itself.
-   */
   nameByItsWorkUnder(conversation: string, piece: string | null): string {
     return this.calledUnder(conversation, piece).called
   }
@@ -6705,14 +5922,8 @@ export class RuntimeHost implements LiveHost {
   private calledUnder(
     conversation: string,
     piece: string | null,
-    /**
-     * ⚑ **F009 · its agent's name, when the caller has read it already** — a name reads the whole
-     * roster, so a reading that names many conversations (an agent's record) names each one's agent
-     * once.
-     */
     agent: string = this.whatToCallTheConversation(conversation),
   ): { readonly called: string; readonly address: string; readonly service?: true } {
-    // ⚑ A service goes by its agent's name and what it is, as {@link nameByItsWork} says it.
     if (this.itIsAService(conversation)) {
       return { called: `${agent} (a service)`, address: conversation, service: true }
     }
@@ -6723,11 +5934,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * ⚑ **F033 · the work that names a conversation in a sentence about `piece`** —
-   * `SessionStore.workThatNamesUnder` — or, about none, the work that names it now. ⛔ None for a
-   * service's, about any piece: it is never named by a piece it holds ({@link workThatNames}).
-   */
   private theWorkThatNamesUnder(
     conversation: string,
     piece: string | null,
@@ -6772,18 +5978,13 @@ export class RuntimeHost implements LiveHost {
     return this.questionAnswers.questionsVisibleTo(sessionId, unread)
   }
 
-  questionsWaitingOn(
-    sessionId: string,
-    /** ⚑ **676** — see {@link questionsListedFor}, the one caller that passes a set. */
-    unread?: RowsUnread,
-  ): readonly VisibleQuestion[] {
+  questionsWaitingOn(sessionId: string, unread?: RowsUnread): readonly VisibleQuestion[] {
     return this.questionAnswers.questionsWaitingOn(sessionId, unread)
   }
 
   questionsListedFor(sessionId: string): {
     readonly questions: readonly VisibleQuestion[]
     readonly rowsUnread: number
-    /** ⚑ **D-017 · R8** — how many conversations' records it skipped whole, when any. */
     readonly ledgersSkipped?: number
   } {
     return this.questionAnswers.questionsListedFor(sessionId)
@@ -6793,12 +5994,7 @@ export class RuntimeHost implements LiveHost {
     input: {
       questionId: string
       answers: readonly { part: string; answer: readonly string[] }[]
-      /** 🔴 **679 · which conversation asked it**, when the caller said — see {@link theQuestionNamed}. */
       askedBy?: string | null
-      /**
-       * 🔴 **D-009 · F012 — the one asked cannot answer it, and why** (ruling 2: *"a peer answers,
-       * or says it can't"*). ⚑ The fold's `rejected`, and the asker is told the reason.
-       */
       cannot?: string | null
       resources?: readonly string[]
       /**
@@ -6811,8 +6007,6 @@ export class RuntimeHost implements LiveHost {
   ): Promise<AnswerWithItsStop> {
     return this.questionAnswers.answerQuestion(input, by)
   }
-
-  // ── resources (D-016) ────────────────────────────────────────────────────────────────────────────
 
   readResource(
     resourceId: string,
@@ -6894,15 +6088,6 @@ export class RuntimeHost implements LiveHost {
     return this.stallNotices.settleTheNoticesFor(session)
   }
 
-  /**
-   * ⚑ **610 · the roster is a PARAMETER, read once per call by whoever walks the map.**
-   *
-   * ⛔ **{@link SessionStore.agentIdentities} is a whole-table read**, and this method runs once per
-   * slot — so reading it here would put a `SELECT … FROM agent_identity` inside the loop
-   * {@link RuntimeHost.agentsVisibleTo} already prices at *"two ledger reads per slot the caller
-   * did not start"*. ⚠️ **Both callers hand in the same list**, which is also what keeps two cards
-   * in one answer from being named against two different rosters.
-   */
   private readonly workCardReads = new WorkCardReads(() => this.deps, {
     slots: () => this.slots,
     startsInFlight: () => this.startsInFlight,
@@ -6982,13 +6167,6 @@ export class RuntimeHost implements LiveHost {
     return this.workCardReads.itsHolderIsStopped(holder, answer)
   }
 
-  /**
-   * ⚑ **Card 584 · `deliver` hands the giver the reply to its piece**, counted by `onItsWay` from
-   * before the reply was written ({@link aReplyOnItsWay}), so the reminder pass that row set off reads
-   * the giver's wait as ended by a reply on its way ({@link theReplyIsOnItsWay}). Once the delivery settles the
-   * giver is read again: a reply that reached no one, or one only kept for a start that failed
-   * ({@link itsResultWaitsForItsNextStart}), leaves the reminder to wake it.
-   */
   private async whileTheReplyIsOnItsWay<T>(
     onItsWay: () => void,
     deliver: () => Promise<T>,
@@ -7000,10 +6178,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * ⚑ **Card 584** · counts the reply to `piece` as on its way to `giver` until the answer is called,
-   * once; then the giver is read again ({@link whileTheReplyIsOnItsWay}).
-   */
   private aReplyOnItsWay(giver: string, piece: string): () => void {
     const key = `${giver}\n${piece}`
     this.repliesOnTheirWay.set(key, (this.repliesOnTheirWay.get(key) ?? 0) + 1)
@@ -7018,20 +6192,12 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /** ⚑ **Card 584** · whether the reply that ends `owner`'s wait on `on` is being handed to it. */
   private theReplyIsOnItsWay(owner: string, on: WaitOn): boolean {
     return (
       on.kind === 'agent' && 'piece' in on && this.repliesOnTheirWay.has(`${owner}\n${on.piece}`)
     )
   }
 
-  /**
-   * ⚑ **Card 584** · whether the result that ends `owner`'s wait on `on` (the reply to its piece,
-   * or the answer to its question) is held for `owner`'s next start, with nothing running or
-   * starting it. Words kept for a start wake nobody, so the wait's reminder is the wake-up.
-   * ⚑ Read off the held rows (`held`, read at most once per owner), so a relaunch reads it as the
-   * life that kept them did; a wait no reply or answer ends, or a running owner, reads nothing.
-   */
   private itsResultWaitsForItsNextStart(
     owner: string,
     on: WaitOn,
@@ -7084,15 +6250,6 @@ export class RuntimeHost implements LiveHost {
     return this.workCardReads.whatACardSaysItRunsOn(conversation)
   }
 
-  /**
-   * The uniqueness decision, and the claim that has to outlive it (265 §4, from 259 lens B finding
-   * 4) — see {@link profilesBeingCreated}. Split from the launch itself so the claim is released on
-   * every path {@link startSessionInProfile} can leave by.
-   *
-   * ⛔ **Both statements run before the first `await`**, which is what makes them one decision: an
-   * async function's body runs synchronously until it yields, so no second `createSession` can
-   * interleave between reading the list and claiming the name.
-   */
   private async startSession(
     slot: SessionSlot,
     input: CreateSessionInput,
@@ -7103,16 +6260,6 @@ export class RuntimeHost implements LiveHost {
     // Resolved once, here, like the approval mode: absent ⇒ the default profile. Everything
     // downstream — the home, the recorded row, what resume will use — reads this one value.
     const profileId = input.profileId ?? DEFAULT_PROFILE_ID
-    // ⛔ **A launch is what CREATES a profile, so a launch is where uniqueness is decided** (187 §1,
-    // from 168 M5). The wire schema checks the SHAPE of an id and cannot check this one: the
-    // question is which folder the name already is, and zod has no disk. ⚠️ Asked against
-    // {@link profiles} — the same list the launcher's menu is built from, so the boundary and the
-    // menu cannot disagree about what exists. Resume does not come through here, deliberately; see
-    // `assertProfileMayBeCreated` for what refusing there would have stranded.
-    //
-    // ⛔ **And against the creations already in flight**, which is 265 §4: the list on disk does not
-    // name a profile whose ancestor exists and whose provider leaf does not, and since 243 that is a
-    // state a contended home lock can leave a launch sitting in.
     const namedBefore = this.profiles()
     this.refusalsTranslated(() =>
       assertProfileMayBeCreated(profileId, [...namedBefore, ...this.profilesBeingCreated]),
@@ -7150,10 +6297,6 @@ export class RuntimeHost implements LiveHost {
     profileId: string | null,
     cwd: string,
     parentSessionId: string | null,
-    /**
-     * ⚑ **D-016 · the conversation, once it has a row** — its root is read by it. `null` on a first
-     * launch, whose row (and root) is written after these instructions.
-     */
     conversation: string | null,
   ): InstructionContext {
     return this.launchInstructionFacts.instructionContext(
@@ -7271,10 +6414,6 @@ export class RuntimeHost implements LiveHost {
     const id = slot.id
     const parent = recorded ? slot.spawnedBy : (spawn?.parentSessionId ?? null)
     const instructionConversation = recorded ? id : null
-    // The connection it runs on is named from the store alone, so the folder can still be asked
-    // about first, as it always was: a wrong one is refused before the connection is chosen,
-    // before any sign-in copy is waited for and before anything is written. A folder a person or
-    // the give named, else the profile's own home, or on a server the text typed.
     const runsOn = recorded
       ? this.deps.store.connectionOf(id)
       : this.freshConnectionId(input.provider, profileId, input.connectionId)
@@ -7295,36 +6434,10 @@ export class RuntimeHost implements LiveHost {
       pack: this.deps.readTextPack?.(),
     })
     const { cwd, providerHome, loginRenewed, renewal, builtInSkills, instructions } = agent
-    // ⛔ **Asked again now the home exists, because the first answer was about a different disk**
-    // (265 §4). The claim above covers every creation in THIS host; a variant laid down while we
-    // waited — another BroBot tree over the same `userData`, or a person making the directory — is
-    // outside it, and this is the first moment we can see one.
-    //
-    // ⚠️ **Only spellings that APPEARED, and this is the whole of what makes the question a
-    // different one.** Two filters, and each removes a check that could not fail or could only fail
-    // wrongly:
-    //
-    //  - our own spelling, because the launch has just put the leaf on disk and an
-    //    unfiltered list would answer with us every time;
-    //  - ⛔ **everything that was already named before the await**, because `187`'s ruling is that on
-    //    a tree holding BOTH spellings *"the exact one wins"* — and asking this question against the
-    //    whole list would refuse a launch into `dev` on a volume that has long held `dev` and `Dev`
-    //    side by side. That is 149's stranded conversation, arriving through a revalidation.
-    //
-    // ⚠️ **A refusal and not a repair.** Both homes exist by now and this deletes neither; what it
-    // refuses is running a session in one of two directories the database folds to a single agent
-    // identity, which is `65`'s two-identities-over-one-home with the halves the other way round.
     const appeared = this.profiles().filter(
       (named) => named !== profileId && !namedBefore.includes(named),
     )
     this.refusalsTranslated(() => assertProfileMayBeCreated(profileId, appeared))
-    // 🔴 **D-042 · R1 — every start names its model and effort** (024's effort, 038's model): what
-    // the caller named, else this agent's default, else the last pair a person picked on this
-    // provider, else the provider's own default BY NAME — {@link theSelectedModel}, after the home is
-    // prepared, so a list it reads is this home's, and before this launch starts, so a list it asks
-    // (a launch of its own) comes first. Recorded on the row below, which every later start
-    // replays. Nothing runs on an unnamed default; the effort is absent only for a model that
-    // offers none.
     const selected = await this.theSelectedModel(
       input.provider,
       profileId,
@@ -7344,21 +6457,8 @@ export class RuntimeHost implements LiveHost {
     // said "Claude-only, the Codex adapter ignores it" until 057 measured that it does not, and a
     // fresh session is never mid-plan, so nothing is passed for the go-ahead half (060).
     const planMode = input.planMode
-    // The provider's maximum-effort orchestration mode (106) — Claude's `ultracode`.
-    //
-    // ⚠️ **Read here and recorded NOWHERE**, which is the one thing that makes it honest. Every
-    // other launch setting on this page is written to the session row so a reopen can carry it on;
-    // this one must not be, because the provider keeps it for the run and says so — *"interactive
-    // toggles never persist it"*. A column would let `reopenSession` re-ask on the user's behalf for
-    // a mode nobody could confirm had ever taken, which is 085's ended latch with a new subject.
-    // `StartOptions.ultracode` is on the start options and not the launch context, so the resume
-    // path below could not pass it even if someone tried.
     const ultracode = input.ultracode
-    // One toolset for the launch and its record, so the record names what was handed.
     const agentTools = this.agentToolsForSession(id)
-    // Bounded since 102 — see {@link awaitLaunch}. The wait starts HERE and not at the reservation:
-    // provisioning the home and resolving the cwd happen above and can legitimately be slow on a
-    // first run, and a bound that covered them would be a bound on the wrong thing.
     const handle = await this.awaitLaunch(
       slot,
       { provider: input.provider, kind: 'fresh' },
@@ -7382,18 +6482,7 @@ export class RuntimeHost implements LiveHost {
           // The same agent tools for every conversation, built by the common wrapper for start,
           // resume and inventory reads; every call still goes through the host rails.
           agentTools,
-          // 🔴 **516 · the external MCP servers this identity may use** (HO-040 §4.2), **which since
-          // 524 is *everyone's, plus what it was granted*** (`HO-048` §1).
-          //
-          // External servers follow the registry's reach and grants. Unlike BroCrew's own
-          // tools, their calls have no orchestration chokepoint here. A registry with no
-          // rows hands the session no external servers.
-          //
-          // ⚠️ **The sentence that used to be here said *the grant IS the gate* and `HO-048` §1
-          // withdrew it.** The gate is now the server's own `reach`, with the grant table kept as the
-          // mechanism for the exception — *"do not elaborate it"*.
           ...externalMcpContext(this.deps.store, input.provider, profileId),
-          // ⚑ **W4.189** — the folders its open pieces grant it, as on a resume (none on a first start).
           ...workFoldersIn(this.theWorkFoldersALaunchCarries(id)),
         })
       },
@@ -7404,17 +6493,13 @@ export class RuntimeHost implements LiveHost {
       await this.handBack(slot, handle)
       throw new ProviderConnectionUnavailable()
     }
-    // ⚠️ **Nothing may await between here and `register`.** See {@link SessionSlot}: a close that
-    // lands in that gap would mark the slot and then wait for a start that had already registered.
+    // Nothing may await before register: a close in that gap can wait on this start.
     const refused = this.whyNotOurs(slot)
     if (refused !== null) {
       await this.handBack(slot, handle)
       throw new SessionUnavailable('lost-its-place', `session ${id} ${refused}`)
     }
 
-    // 🔴 **F093 · R2 — what this launch gave its agent**, kept on its `launched` row. ⚑ Read off the
-    // one context builder again, for the grants and the build it was composed from; synchronous, so
-    // nothing awaits before `register`.
     if (builtInSkills && !builtInSkills.isCurrent()) {
       await this.handBack(slot, handle)
       throw new Error(BUILT_IN_SKILLS_FAILURE)
@@ -7449,13 +6534,10 @@ export class RuntimeHost implements LiveHost {
       createdApprovalMode: approvalMode,
       handle,
       sink,
-      // ⚑ A conversation's FIRST life: there is nothing before ordinal 0 to leave behind (653),
-      // unless it was recorded first, with work queued in it.
       startingOrdinal: recorded ? this.deps.store.nextOrdinal(id) : 0,
       continuesARecording: recorded,
       instructions: instructions?.instructions,
       ...(builtInSkills ? { builtInSkills } : {}),
-      // ⚑ **D-024 · R1** — see {@link HostedSession.firstTurnLead}.
       ...(instructions?.firstTurnLead === undefined
         ? {}
         : { firstTurnLead: instructions.firstTurnLead }),
@@ -7483,44 +6565,16 @@ export class RuntimeHost implements LiveHost {
               cwd,
               approvalMode,
               profileId,
-              // Recorded like the mode and the profile, and for the same reason: a resumed session
-              // carries on with what it was selected to run, never with today's default.
               ...(reasoningEffort ? { reasoningEffort } : {}),
               model,
               ...(planMode !== undefined ? { planMode } : {}),
-              // 🔴 **The parent, written in the same transaction as the row** (341, criterion 8).
-              // ⛔ **The spread is conditional and the field is genuinely ABSENT when there is no
-              // admitted start** — `a-spread-writes-past-a-declared-type` is the hazard on this line:
-              // a key the store does not read would compile here and write nothing. ⚑ **D-016 · and its
-              // absence is what gives a conversation a person started its ROOT**, in that same
-              // transaction (`NewSessionRecord.parentSessionId`).
               ...(spawn?.parentSessionId == null ? {} : { parentSessionId: spawn.parentSessionId }),
-              // 🔴 **727 · R87 — the id this launch asked for, recorded with the row** — before this
-              // host sends anything, so before the CLI can write a transcript under it. ⛔ A kill,
-              // an error before init or a timed-out close can no longer leave one no row names.
               ...(handle.launchedAs ? { launchedAs: handle.launchedAs } : {}),
             })
           },
           'provider_session',
         )
-        // 🔴 **The launch row, published here and only here** (332).
-        //
-        // ⛔ **Inside `onRegistered`, which `register` invokes on its last synchronous line before
-        // `pumpEvents` starts** — and that placement is the whole of *"one statement per
-        // conversation, at the top of it"*: nothing the provider says can have taken an ordinal yet,
-        // so this one is 0, and no reader can mistake the row for something that happened for an
-        // answer. ⚠️ After `store.create`, because the row it appends references the session row
-        // that call writes.
-        //
-        // ⛔ **`resumeSession` deliberately does NOT do this.** A resume re-reads the store — 158's
-        // live-profile semantic — and would produce a perfectly good second event, and the ledger
-        // already holds this one from the life that opened the conversation. See
-        // {@link MemoryLoadedEvent}: a launch stated twice is a launch that reads as a recurrence.
-        //
-        // ⚑ **`publishOurs`, not `recordOurs` + a later send**, and that is not 320's case: nothing
-        // has been delivered yet, so this ordinal is not being taken inside another event's window.
         if (instructions?.memoryLoaded) this.publishOurs(registered, instructions.memoryLoaded)
-        // ⚑ **D-017 · R4** — this life's questions outlive a stop ({@link LaunchedEvent}).
         this.publishOurs(registered, {
           type: 'launched',
           ...whichServerStarted(connection, handle),
@@ -7547,8 +6601,6 @@ export class RuntimeHost implements LiveHost {
       // first turn's init — the canonical `session` event announces it either way.
       ref: handle.ref,
       config,
-      // What this session was told, ours and the provider's (158) — read at launch, disclosed here,
-      // and never refreshed while it runs. See {@link instructionsFor}.
       instructions: instructionsFor(session),
       ...approvalDisclosure(session),
       // Read from the handle rather than echoed from `planMode` (060): the launcher asks for plan
@@ -7558,33 +6610,11 @@ export class RuntimeHost implements LiveHost {
       // Read from the handle for the same reason (076): the launcher's request and what the session
       // is actually running with are two facts, and only the second may drive a control.
       settings: settingsDisclosure(session),
-      // Nothing can be waiting on a session this new (077); the liveness channel carries it from here.
-      // ⚑ **`[]` is what `null` was** (394) — see `SessionMeta.queued`.
       queued: [],
-      // The one projection (149), here too. Nothing can be superseded on a session whose child was
-      // launched a moment ago from the credential being compared against — but a hand-over that
-      // spells its liveness differently from every other is how the two came apart in the first
-      // place, and there is no second spelling left.
       liveness: livenessFor(session),
       ...this.providerBlockDisclosure(session.id, session.provider),
-      // 🔴 **Off the SLOT, which is the only thing that knows** (349) — see
-      // `CreatedSession.hasACommander`. ⚠️ Read here rather than threaded down from
-      // `createSession`, so the create path and the hand-over path below answer from one field
-      // instead of from two arguments that could come to disagree.
       hasACommander: slot.commandedBy !== null,
-      // 🔴 **Off the SLOT for the same reason, and `523` is what made it reachable** (see
-      // `CreatedSession.startedWithoutAWindow`). ⚠️ It is NOT hard-coded `false` here even though a
-      // session a window asked for is never one of these: that would put the reservation's rule in a
-      // second place, which is exactly the argument `349` made for reading `commandedBy` off the
-      // slot one line above — and `giveWork` reaches this same return with no sink at all.
       startedWithoutAWindow: slot.bornWithoutASurface,
-      // ⛔ **Asked of the same sink every other field here is built for, and it answers `false`
-      // twice over.** A conversation a window just started is not {@link SessionSlot
-      // .bornWithoutASurface}, so the second conjunct fails; and a spawn reaches this line holding
-      // {@link NO_SURFACE}, whose `ownerId` is a sentence no slot can be reserved under, so the
-      // first one fails too. ⚠️ **No special case and no literal `false`** — `349`'s argument for
-      // reading `commandedBy` off the slot applies to a predicate as much as to a field: a hard
-      // `false` here would keep saying `false` if either of those two facts ever changed.
       mayHandItBack: mayHandBack(slot, sink),
     }
   }
@@ -7632,60 +6662,14 @@ export class RuntimeHost implements LiveHost {
     return this.sessionSettings.whatWasReported(sessionId)
   }
 
-  /**
-   * Approve the plan: stop proposing, and say so to the agent — one gesture (060).
-   *
-   * ⚠️ **Three steps, in this order, and the order is the whole design.** The mode change is
-   * recorded in the handle first, so the very turn this command sends is the one that carries
-   * `{mode:'default'}` — the measured thing that ends plan mode. Then it is persisted, so a resume
-   * cannot put the conversation back to proposing. Only then is the message sent.
-   *
-   * Persisting BEFORE the send, deliberately, and it is the same "which way to be wrong" choice
-   * `send()` makes about the approval profile. A send that fails after the write leaves a session
-   * that has genuinely left plan mode and a row that agrees — the user has only to say something
-   * themselves, and their next message carries the switch. Writing afterwards would leave the
-   * opposite: a live session no longer planning beside a row that still says it is, which comes
-   * back from a restart quietly proposing again.
-   *
-   * ⚠️ **It is not a permission and it blocks nothing.** No provider is waiting on it, no turn is
-   * held open by it, and an unattended auto/yolo session nobody ever presses it for runs to
-   * completion exactly as it does today. 056's hazard is a consent surface consulted ABOVE the
-   * auto-approve early return, silently stopping a yolo run; the way this avoids it is by not being
-   * on that path at all — nothing here touches `canUseTool`, the permission broker, or any set the
-   * approval path reads.
-   */
   async endPlanMode(sessionId: string, by: Caller, text?: string): Promise<void> {
     const session = this.require(sessionId, by)
-    // ⚠️ **Refuse before anything moves if the conversation could not take the message anyway**
-    // (060 review). This composes two operations and only the second can fail for ordinary reasons
-    // — a turn already running, a session that has ended — so without this the first would land, be
-    // persisted and be announced, and then the send would throw: a conversation recorded as
-    // released, with its bar gone, that never actually said anything. The button is disabled in
-    // exactly these states, so reaching here means the UI was a moment stale, and the cost of being
-    // right about it is one refused click.
-    //
-    // Leaving planning without sending a message can happen during a running turn: the mode change applies to the next `turn/start`. Only a send needs the idle guard. Refuse an ended session because there is no next turn to carry the change.
     const status = session.handle.status()
     if (text === undefined ? status === 'ended' || status === 'errored' : status !== 'idle') {
       const why = status === 'ended' || status === 'errored' ? 'over' : 'still working'
       const what = text === undefined ? 'leave planning' : 'start work on the plan'
       throw new Error(`cannot ${what}: this conversation is ${why}`)
     }
-    // ⛔ **The go-ahead is a TURN, and until 149 it was the one that skipped the gate** (148 H2).
-    // Everything below sends a message; {@link assertCanTakeTurn} is what every other path calls
-    // before one, and this path called none of it. The failure was not just an ungated turn: the
-    // release is persisted and published FIRST, so a conversation could lose its plan bar durably
-    // and then start work on the very sign-in the machine had moved off.
-    //
-    // ⚠️ **Only for the go-ahead, and the asymmetry is 085's.** Leaving planning with no message
-    // sends nothing, starts no turn and needs no credential — refusing it would make a superseded
-    // sign-in a reason you may not stop steering, which is not a thing it has any business deciding.
-    //
-    // ⚑ **Before `setPlanMode(false)`, not after.** A refusal here costs one click; a refusal after
-    // the release costs the plan bar, durably, for a turn that never happened.
-    // ⚑ `attached: 0` is a FACT here, not a default: the go-ahead carries no attachments (234 §3).
-    // ⚑ **708 · `from: null`, the app's** — the go-ahead is BroBot's own sentence (see the send
-    // below), so it is never a person's command whatever it says.
     let copyWait: ItsSignInMovedOn | undefined
     if (text !== undefined) {
       try {
@@ -7699,13 +6683,6 @@ export class RuntimeHost implements LiveHost {
         copyWait = error
       }
     }
-    // Throws where the gesture does not apply — a session that never planned, one already
-    // released, or a provider whose plan mode ends through its own approval card. The handle owns
-    // that judgement; a second copy of it here would be free to disagree with the button the
-    // renderer drew from the same source.
-    // `setPlanMode(false)`, because 076 established that ending plan mode and turning plan mode off
-    // are the same state transition and gave them one name. What makes THIS still a distinct
-    // command is the composition below — release, then say so — not a distinct transition.
     await session.handle.setPlanMode(false)
     try {
       await this.recordCommand(
@@ -7714,22 +6691,14 @@ export class RuntimeHost implements LiveHost {
         'provider_session',
       )
     } catch (error) {
-      // A release that was not recorded did not happen: the provider goes back to planning, so the
-      // same press can be made again. A session that has ended meanwhile keeps the write's error.
       await session.handle.setPlanMode(true).catch(() => {})
       throw error
     }
-    // ⚑ 740 · what the ledger now holds — {@link recordPlanPhase} compares against it.
     session.planAsRecorded = false
-    // ⚑ **D-018 · no longer planning**: leaving with no message starts no turn, so it is counted.
     this.stateMayHaveMoved(sessionId)
     // Published BEFORE the send as well as after: `send` republishes anyway, but a send that throws
     // must still leave the button gone, because the mode really has changed.
     this.publishStateIfChanged(session)
-    // Leaving stops here, and stopping here is the whole feature: the mode has changed, nothing was
-    // said on the user's behalf, and the next thing the provider hears is whatever they type — which
-    // carries `{mode:'default'}` with it, because that is how this transition has always travelled.
-    // ⚑ Planning is one thing a reopen on the current sign-in waits for ({@link reopenForWhatWaits}).
     if (text === undefined) {
       const key = sessionSignInKey(session)
       const copy = this.homeCopies.get(session.provider)?.get(key)
@@ -7741,49 +6710,13 @@ export class RuntimeHost implements LiveHost {
     const moveHandoff = this.beginMoveHandoff(session, false)
     try {
       if (copyWait !== undefined) throw copyWait
-      // 🔴 **The fourth door, and the ONLY one that must never carry a frame** (414). ⛔ It
-      // reaches no {@link handToProvider} here — a go-ahead has no attachments and hands over no
-      // task — and, more to the point, **these are not the caller's words.** ⚠️ **670 · a held
-      // go-ahead DOES reach it, at the flush**, and carries no frame there because it was held as
-      // {@link THE_APP_ITSELF}'s, which `originOf` answers `null`. `GO_AHEAD_MESSAGE` is a
-      // renderer constant; the line below records the turn as `app_authored` unconditionally, for
-      // exactly that reason, and a frame reading *Sent by `sess_…`* would attribute BroBot's own
-      // sentence to whoever pressed the button.
-      //
-      // ⚠️ **`414` wrote one here first and the by-hand pass took it out.** The rule the frame
-      // follows is *who wrote these words*, and {@link originOf} answers it from the CALLER —
-      // which is right at the three doors that pass a caller's own text through and wrong at the
-      // one that composes its own. ⚑ {@link THE_APP_ITSELF} catches the other three app-composed
-      // producers by caller; this one is app-composed with a caller in front of it, so it is
-      // caught by the text's origin instead, and said out loud rather than inferred.
-      //
-      // 🔴 **662 · and the stamp is the APP's for the same reason** — `null`, which
-      // {@link provenanceOf} answers with no stamp at all. ⛔ **Never `this.originOf(by)`**: a
-      // person pressed the button, but they did not type these words, and `person` means typed.
-      // ⚑ **F093 · R2 — the go-ahead goes as written**, with nothing in front of it.
       session.wordsJustHandedOver = text
       session.wordsItWasHandedFor = [text]
       session.leadJustHandedOver = null
-      // 🔴 **W4.189** — the folders this turn may also work in: a piece that ended while the plan
-      // waited takes its folder with it, as at every other door.
       session.handle.setWorkFolders(this.theWorkFoldersFor(session, []))
-      // ⚑ A person's go-ahead, as its row says ({@link aPersonsOwnWords}): the turn is theirs.
       this.aTurnIsHandedOver(session, { aPersons: true, names: [] }, false)
       await this.sendTheAppsWords(session, text)
     } catch (error) {
-      // 🔴 **670 · two cases past the guard above, told apart by CLASS** (`657` F-b). ⛔ This said
-      // *"a failure here means the session died between the two calls"*, and a lost race is not
-      // that: another sender opened a turn while the release was being written, and the adapter
-      // refused with {@link TurnInProgress} before anything was sent.
-      //
-      // ⚑ **A lost race is HELD, and it FLUSHES as BroBot's own words**: {@link THE_APP_ITSELF},
-      // so it goes out with no frame and no stamp, and its `user_turn` is `app_authored` —
-      // {@link whoseWordsTheseAre} answers exactly the row the line below writes by hand.
-      // 🔴 **687 · and while it waits it IS marked as BroBot's** (R22, `670` F-a): the held rows
-      // carry the whole authorship, so its `message_queued` says `app_authored` with no subject —
-      // the go-ahead's own shape. ⚠️ Drawing that row as the go-ahead's entry is the frontend's. ⚠️ The
-      // hold asks the gates as BroBot because the words are BroBot's; the presser's own wall was
-      // asked at the top of this gesture, and the release it admitted has already happened.
       if (error instanceof TurnInProgress || (copyWait !== undefined && error === copyWait)) {
         try {
           await this.queueAs(
@@ -7801,24 +6734,9 @@ export class RuntimeHost implements LiveHost {
         }
         return
       }
-      // ⚑ **Anything else is a real failure** — the session ended, or the adapter refused the
-      // turn. The handle and the row agree — both say released, which is TRUE — so nothing is
-      // inconsistent; what is lost is the message. Said plainly, because otherwise the vanished bar
-      // is the only visible consequence and it looks exactly like the click having worked.
       throw theGoAheadWasNotSent(error)
     }
     this.publishStateIfChanged(session)
-    // Mark this `user_turn` as `app_authored`: pressing a button sends words BroBot wrote, not words the person typed. Keep sending the sentence because the provider needs it alongside the mode switch to start work.
-    //
-    // ⚠️ **Marked HERE rather than by the renderer**, for the reason `provider_transcript` is: a
-    // transcript that only says whose words these are when a particular window happens to fold it
-    // is one where a query, an export and a replay all still say "You". It is on the recorded event.
-    //
-    // ⚑ **Every `text` that reaches this line is app-authored, not just the button's.** `text` is
-    // the go-ahead's message, and the go-ahead is a control — no composer path arrives here (the
-    // composer calls `send`), so there is no case where this mark would be put on something a
-    // person typed. The endgame's MCP caller would be another machine, not a person, and the mark
-    // stays true for it.
     this.publishOurs(
       session,
       { type: 'user_turn', text, attribution: 'app_authored' },
@@ -7885,19 +6803,7 @@ export class RuntimeHost implements LiveHost {
      * arriving from inside. ⚑ `a-default-no-call-site-reaches`: there is no default.
      */
     handing: ThePieceATurnCarries | null,
-    /**
-     * ⚑ **F033 · the piece these words drive, when they name one** — {@link UserTurnEvent.drives},
-     * as their row and their held entry keep it ({@link QueuedMessage.drives}) — so their sender is
-     * named by the piece they are about ({@link whereTheSenderStands}). ⛔ Required, for
-     * {@link handing}'s reason: `null` beside a piece, and on words that name none.
-     */
     drives: string | null,
-    /**
-     * 🔴 **F088 · the piece an agent's note or follow-up names** — {@link TurnFacts.aboutPiece}, as
-     * its held entry keeps it ({@link QueuedMessage.about}) — so its sender line says which piece the
-     * words are about, as that piece stands now. ⛔ Required, for {@link handing}'s reason: `null` on
-     * words that name none.
-     */
     about: string | null,
     /**
      * 🔴 **Who these words came from, or `null` when the APP composed them** (414, 607) — see
@@ -8038,14 +6944,8 @@ export class RuntimeHost implements LiveHost {
   private whereTheSenderStands(
     sender: ACallerWithAnId,
     receiver: string,
-    /**
-     * ⚑ The piece THESE words give, which has no row yet on the idle branch, or give a new brief —
-     * see `handsYou`.
-     */
     handing: ThePieceATurnCarries | null,
-    /** ⚑ **F033** — the piece these words drive, when they name one: see `handToProvider`. */
     drives: string | null,
-    /** 🔴 **F088** — the piece an agent's note or follow-up names: see `handToProvider`. */
     names: string | null,
     says: AgentMessageKind | undefined,
   ): WhereTheSenderStands {
@@ -8234,11 +7134,6 @@ export class RuntimeHost implements LiveHost {
     this.emitOurs(session, written)
     if (event.type === 'user_turn') this.closeOffersForRecordedHandoff(session, moveHandoff)
 
-    // 🔴 **D-033 · a turn whose `working` status came before its words: compared again, now the words
-    // name what it drives** ({@link HostedSession.itsWorkWasReadBeforeItsWords}) — once, and
-    // announced only when a piece moved ({@link sayWhenItsWorkMoved}). ⛔ One more read of what it
-    // holds, once per turn of ours and never per row; a conversation that holds nothing reads
-    // nothing. Never a scan.
     if (event.type === 'user_turn' && session.itsWorkWasReadBeforeItsWords) {
       session.itsWorkWasReadBeforeItsWords = false
       try {
@@ -8249,16 +7144,8 @@ export class RuntimeHost implements LiveHost {
         )
       }
     }
-    // 🔴 **729 · PM ruling R89 — a held ANSWER that ends without being sent is a lost answer**, and
-    // the record is written HERE and not at each caller, for `318`'s reason two blocks up: every
-    // ending of a held message this host writes comes through this door — a stop that cut its
-    // handover ({@link handOnWhatItHeld}), a path refused, a Cancel at its door
-    // ({@link takeQueuedBack}) — so a later writer cannot come to forget it. ⚑ The crash's ending is the
-    // store's, and it writes the same row (`SessionStore.settleStrandedMessages`).
     if (event.type === 'message_unqueued' && event.reason !== 'sent') {
       this.recordAnAnswerItsGiverNeverGot(session, event)
-      // 🔴 **D-005a · F019 — and the stall a turn's end held for this queue may be owed now** — see
-      // {@link askOnceTheQueueLeftItUndriven}.
       queueMicrotask(() => this.askOnceTheQueueLeftItUndriven(session))
     }
   }
@@ -8311,7 +7198,6 @@ export class RuntimeHost implements LiveHost {
       | WorkReconciliationEvent
       | ProviderFailureReconciliationEvent
       | WorkRecoveryEvent
-      // ⚑ **439's sender-side receipt** — see {@link MessageSentEvent}.
       | MessageSentEvent
       | UserTurnEvent
       | UserDecisionEvent
@@ -8319,16 +7205,9 @@ export class RuntimeHost implements LiveHost {
       | UnqueuedMessageEvent
       | UserCommandEvent
       | MemoryNoteEvent
-      // ⚑ **332's launch row goes through this door like every other row this app authors.** It is
-      // the one caller that publishes BEFORE the pump — see `createSession` — so it takes ordinal 0
-      // and no other event's window can contain it.
       | MemoryLoadedEvent
-      // ⚑ **A piece's reply is the same shape one verb over**: recorded and published like anything
-      // else this app authors, and never with an ordinal taken inside another event's window.
       | WorkRepliedEvent
-      // ⚑ **429's take-back, written like the row above it** — see {@link WorkTakenBackEvent}.
       | WorkTakenBackEvent
-      // ⚑ **D-016 · `update_work`'s rows** — see {@link RuntimeHost.publishOurs}.
       | WorkRetitledEvent
       | ConversationTitledEvent
       | CurrentRulesSetEvent
@@ -8336,61 +7215,30 @@ export class RuntimeHost implements LiveHost {
       | WorkStatusSetEvent
       | WorkRebriefedEvent
       | WorkClosedEvent
-      // ⚑ **D-047 · the giver's own record of a give or a new brief** — see {@link WorkSentEvent}.
       | WorkSentEvent
-      // ⚑ **394's routing row, the same shape one subject over** — recorded where the request it
-      // describes was raised, so the two are adjacent in one ledger and no reader has to join.
       | RequestRoutedEvent
-      // ⚑ **437's question row, recorded beside the routing above for that row's reason exactly.**
       | QuestionAskedEvent
-      // ⚑ **582's rows**, recorded inside the write they belong to and shown once it is kept
-      // (`InstructionDecisions`' publisher); an ask settled offline is the store's own row.
       | InstructionProposedEvent
       | InstructionChangedEvent
       | InstructionSettledEvent
       // An agent's request to register an MCP server — see {@link RuntimeHost.publishOurs}.
       | McpServerRequestedEvent
-      // 🔴 **395's ask, and it is written BEFORE the provider is touched** — see
-      // {@link WorkInterruptedEvent}. The ordinal it takes is inside the turn it stops, which is
-      // what lets `events.turn_id` carry it and `lastTurnStop` narrow to it.
       | WorkInterruptedEvent
-      // ⚑ **723's** — that ask unanswered, inside the turn it was about; see {@link StopUnansweredEvent}.
       | StopUnansweredEvent
-      // ⚑ **397's ending for a card that ask threw away**, written in the same synchronous stretch
-      // and immediately after it, so *what was stopped* and *who stopped it* are neighbouring rows.
       | RequestInterruptedEvent
-      // ⚑ **D-009 · F012** — a question its asker withdrew, and one its recipient never answered.
       | QuestionWithdrawnEvent
-      // ⚑ **398's deadline row**, the only one that arrives carrying a time of its own.
       | RequestEscalatedEvent
-      // ⚑ **400's launch row**, stamped at the launch like everything around it — see
-      // {@link WorkRestartedEvent}. It is written by `SessionStore.settleRestartedWork` and never
-      // through here; the arm exists so a live host CAN say it if a later dispatch needs to.
       | WorkRestartedEvent
-      // 🔴 **404's receipt, and it is the one row this app writes into a conversation ABOUT ANOTHER
-      // ONE** — see {@link WorkStallTold}. It is recorded immediately after the notice it is a
-      // receipt for, so the two are adjacent in the parent's ledger and no reader has to join.
       | WorkStallTold
-      // ⚑ **405's refusal** — see {@link noteRefusal}.
       | ToolRefusedEvent
-      // 🔴 **415's record that a reply landed nowhere** — see {@link ReplyUndeliveredEvent}. ⚠️ It
-      // is written into the ledger of the conversation that REPLIED, immediately after its
-      // `work_replied` when the delivery refused it — or, since `729` (R89), LATER, when an answer
-      // held for its giver ended unsent ({@link recordAnAnswerItsGiverNeverGot}); either way it is in
-      // the replier's own ledger, so no reader has to join.
       | ReplyUndeliveredEvent
-      // ⚑ **673 · the reopen, said by the host** — see {@link ReopenedEvent}.
       | ReopenedEvent
       | LaunchedEvent
-      // ⚑ **D-017 · R10** — this conversation took the place of one that can never be reopened, and
-      // the old one's last row, written while something still holds it.
       | ReplacesEvent
       | ReplacedByEvent
       | QuestionRecipientEndedEvent
       | QuestionEndedWithItsPieceEvent
       | RestoredFromTheArchiveEvent
-      // ⚑ **A level this app states**: what its plan lists, as a receipt or a provider's level
-      // changes it ({@link sayWhatIsScheduled}).
       | Extract<RuntimeEvent, { type: 'scheduled_work' }>,
     /** See {@link publishOurs} — a deadline's moment, when it is not this one. */
     stamped?: number,
@@ -8398,13 +7246,6 @@ export class RuntimeHost implements LiveHost {
     return this.askRecording.recordOurs(session, event, stamped)
   }
 
-  /**
-   * Send a row this app authored, if there is anyone to send it to.
-   *
-   * ⚠️ **Separate from {@link recordOurs} so the CALLER chooses the moment.** Every caller but one
-   * wants both at once and goes through {@link publishOurs}; {@link deliver} is the one that must
-   * record first and send after the event whose window it is inside.
-   */
   private emitOurs(session: HostedSession, message: RuntimeEventMessage): void {
     if (!this.aWindowSeesIt(session)) return
     this.emit(session, message)
@@ -8437,37 +7278,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * 🔴 **The one door every ordinal-bearing message leaves by — and the place that notices when one
-   * leaves out of turn** (320 §4.1).
-   *
-   * ⚠️ **This exists because a count was low.** The dispatch asked for every caller that could
-   * publish from inside another event's window. `main` had **thirteen** callers of
-   * {@link publishOurs} — not the twelve I first counted — and one of them WAS the defect, so twelve
-   * are left here. ⚑ Enumerating them properly turned up a SECOND disorder nobody had reported:
-   * A write-failure notice takes its ordinal at SEND time and used to fire from inside
-   * `publishOurs`, so a turn-ending status on a broken database put **182, 183, 181** on the wire.
-   * Both are closed. ⛔ **But that is a walk of a call graph, not a mechanism.** `runFinalize`
-   * publishes a `message_unqueued` as its FIRST statement, ahead of its own first `await`, and it is
-   * safe today for one reason only: nothing calls `finalize` synchronously from inside `deliver`.
-   * The day something does, it is 320 again through a different door — and nobody would know until
-   * a user photographed two more of them.
-   *
-   * ⚠️ **No test reaches this branch, and saying so is the point** (074). Every path that could
-   * trip it has been closed, so it is a tripwire for a defect that does not exist yet; a mutation row
-   * for it would record as a survivor and mean nothing. It is four lines and one integer compare,
-   * and it is deliberately uncovered rather than covered by a test that proves only itself.
-   *
-   * ⚑ **So the invariant is checked rather than argued.** One integer compare per event, and its
-   * failure mode is a line in the log naming the session and both ordinals — not silence (092 §4),
-   * and not a reordering buffer, which would hide the defect instead of reporting it. The person is
-   * told by a different instrument: `session-record.ts` draws the arrival on the transcript, and
-   * 320 made that sentence true in both directions.
-   *
-   * ⚠️ **Against the HIGHEST sent, not the last one**, for the reason the renderer's `nextOrdinal`
-   * learned the same day: comparing with the previous value makes one reorder report itself again on
-   * the next event that arrives perfectly in sequence.
-   */
   private emit(session: HostedSession, message: RuntimeEventMessage): void {
     if (session.sentOrdinal !== null && message.ordinal < session.sentOrdinal) {
       console.error(
@@ -8715,10 +7525,6 @@ export class RuntimeHost implements LiveHost {
     return this.stopAsks.withWhatItsStopLeft(asked)
   }
 
-  /**
-   * ⚑ **D-017 · R1 — does a delivery go straight in?** Running, registered, not on its way out and
-   * not over, and nothing that arrived before it is still waiting for its start.
-   */
   private takesADeliveryNow(sessionId: string): boolean {
     return !this.arrivals.has(sessionId) && this.runsNow(sessionId)
   }
@@ -8733,7 +7539,6 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  /** ⚑ **D-017 · R1 — running, registered, not on its way out and not over.** */
   private runsNow(sessionId: string): boolean {
     const slot = this.slots.get(sessionId)
     if (slot === undefined || slot.session === null || onItsWayOut(slot)) return false
@@ -8741,48 +7546,6 @@ export class RuntimeHost implements LiveHost {
     return status !== 'ended' && status !== 'errored'
   }
 
-  // ── the give (D-016) ──────────────────────────────────────────────────────────────────────────
-
-  /**
-   * 🔴 **D-016 · the GIVE — a piece of work, to an agent, by its profile** (plan §3.5; R2, R3, R4).
-   *
-   * ⚑ **It goes to the one conversation this giver has with that agent** — woken if it has
-   * stopped, replaced if it can never be reopened (R10) — and a conversation is STARTED only when
-   * the giver has none. ⛔ **One conversation per helper per giver holds with no rule of its own**:
-   * this is the one door that starts a child, and it starts one only when its lookup found none.
-   *
-   * ## ⛔ One synchronous stretch, from the rails to the reservation
-   *
-   * ⚠️ **Nothing is awaited from {@link admitGive} until {@link createSession} has reserved its slot,
-   * or the brief has gone into {@link queueAs} or taken its place in {@link deliverWhenItRuns}' line**
-   * (R2 step 5): two gives in one tick — Codex makes parallel tool calls — find one conversation,
-   * the second finding the first one's reservation. ⚑ The files it hands over are its LAST rail —
-   * kept inside the stretch, before anything is written (R2). ⚑ Inside the stretch and after every
-   * rail: a new agent's identity row (R3), then the number (R4) — so the owner is told its label in
-   * the brief's own sender line.
-   *
-   * ## ⚠️ What is written, and when
-   *
-   * ⛔ **The piece — its `work` row, its inputs' rows and its `work_given` row — once the brief is
-   * sent or held**, in the conversation it actually reached ({@link recordTheGive}, from
-   * {@link queueAs}). A refused or failed send leaves no piece; the number it took is burned, which
-   * is honest — numbers never repeat. The same write records the giver's `work_sent` receipt with the title
-   * and brief.
-   *
-   * ⚠️ **A launch or a delivery that fails after admission still THROWS**, and that is not a rail:
-   * `give_work` classifies it, as `message_agent` and a start do.
-   *
-   * ## 🔴 D-042 · R4 — the giver may choose what the conversation runs on
-   *
-   * ⚑ **A give naming a model or an effort reads that provider's list BEFORE the stretch**
-   * ({@link theListAGiveChoosesFrom}), and is judged inside it, after the rails, by the one seam
-   * (`model-rails.ts`: the list, then the model's efforts) — so nothing awaits between the rails and
-   * the reservation. ⚑ **A start runs on the pair judged; a conversation it has SWITCHES from this
-   * piece on** — applied as the brief is handed over ({@link switchedFor}), and
-   * taken back if the brief then does not arrive — and the provider never changes: ⛔ a conversation
-   * that took its place on ANOTHER provider takes none of it. A give never writes an agent's
-   * default (R2).
-   */
   private grantsOf(conversation: string): readonly HeldGrant[] {
     return grantsOf(this.deps, conversation)
   }
@@ -9032,10 +7795,6 @@ export class RuntimeHost implements LiveHost {
 
   updateWork(
     input: {
-      /**
-       * A label or an id — `null`: the one piece the caller holds that has reached it, when exactly
-       * one has (its root counts; D-022 · R4).
-       */
       readonly piece: string | null
       readonly title: string | null
       readonly status: string | null
@@ -9119,12 +7878,7 @@ export class RuntimeHost implements LiveHost {
     text: string,
     by: Caller,
     attachments: readonly HandedPath[],
-    /**
-     * ⚑ What the caller said these words are — `null`: a brief or a new brief, which names its
-     * piece.
-     */
     _says: AgentMessageKind | null,
-    /** ⚑ **D-017 · R10** — handed the conversation it goes to: the one that took its place, if any. */
     deliver: (to: string) => Promise<T>,
     messageAct?: string,
   ): Promise<T> {
@@ -9388,13 +8142,6 @@ export class RuntimeHost implements LiveHost {
     return this.sendNotices.cancelQueuedMessage(sessionId, messageId, by)
   }
 
-  /**
-   * Take a held message back and stop the turn, as one press: a person's held "stop" means stop,
-   * and its words must never go.
-   *
-   * The message leaves the mailbox before the stop is asked. If cancellation refuses, nothing
-   * is stopped.
-   */
   async takeBackAndStop(sessionId: string, messageId: string, by: Caller): Promise<void> {
     await this.cancelQueuedMessage(sessionId, messageId, by)
     // The same breadcrumb a Stop writes, before the ask, so it lands on the turn it stops.
@@ -9495,7 +8242,6 @@ export class RuntimeHost implements LiveHost {
     return this.heldQueue.workSetsOffTo(session)
   }
 
-  /** ⚑ **657 · is anything on its way here right now** — a work handover, or a flush. Synchronous. */
   private somethingIsOnItsWayTo(session: HostedSession): boolean {
     return (this.deliveriesInFlight.get(session)?.size ?? 0) > 0 || session.flushing !== null
   }
@@ -9515,32 +8261,6 @@ export class RuntimeHost implements LiveHost {
     return this.heldQueue.itTakesAMessageStraightIn(session, mode)
   }
 
-  /**
-   * Send the queued message now that the turn it was waiting for has ended (077).
-   *
-   * ⚠️ **TWO doors keep a queued message away from an open card (acceptance 6), and it is worth
-   * being exact about which one does the work.** The first is the call site: the pump calls this on
-   * a `status: idle` event, and none is emitted while a card is open, so on that path the flush is
-   * never even attempted. The second is the check below, which asks the handle what the session is
-   * doing NOW instead of trusting the event that woke us. ⚠️ **Three call sites do not wait for an
-   * event**: {@link sendInterrupting}'s `finally`; since `657`, every hold `queueAs` makes, which
-   * flushes at once in case the conversation is already free; and since `670`, this method's own
-   * repeat after a flush that ended what it took without a turn. On those, the second door alone
-   * keeps a held message away from an open card.
-   *
-   * ⛔ **The first door's claim was FALSE until 122, and two reviewers measured it.** A turn could
-   * terminalize while a card was still open — the provider's `result` arrives on its own schedule,
-   * and a background workflow makes that ordinary — and the old lease, latched at a count it never
-   * brought to zero, let `completeTurn` publish `idle` straight over the open card. Both doors then
-   * opened in the same instant, because the second reads the same derivation as the first. The
-   * machine now keeps the session on `waiting_permission` until the card is answered, so the
-   * sentence above is true rather than merely intended. See `SessionMachine.takeTurn`.
-   *
-   * The second is defence in depth and it stays, because the two can disagree — the handle's status
-   * is live, the event stream lags it. Mutation-testing found that the first door alone satisfied
-   * every assertion, which is precisely how a guard like this gets deleted by a later refactor as
-   * "unreachable"; there is a test now that pins it by making the two disagree.
-   */
   private flushQueued(session: HostedSession): void {
     if (this.everythingPaused.paused) return
     if (
@@ -9565,58 +8285,26 @@ export class RuntimeHost implements LiveHost {
     ) {
       return
     }
-    // ⚑ **One turn per turn boundary, still** (394). 🔴 **D-027 · and it carries everything held**,
-    // oldest first, up to a person's command, which goes alone ({@link theTurnItTakes}): ONE prompt
-    // with each message under its own heading and sender line, which `045`'s one-prompt-per-turn row
-    // records with the words joined. ⚑ What is left waits for the `idle` that ends this turn.
     if (session.mailbox.length === 0 || session.flushing) return
-    // 🔴 **A continuation of a cut turn goes in the life its account was confirmed on, and no
-    // other** ({@link continueOnItsLife}): one handed on to a later life is ended unsent.
     this.dropObsoleteReconciliationNotices(session)
     this.letGoOfAContinuationNotForThisLife(session)
     if (!somethingRunnableIsHeld(session)) return
-    // 🔴 **The first words of a life started to continue a cut turn wait for its account check**, so
-    // the continuation goes with them as one turn ({@link cutHoldsTheFirstBatch}). ⛔ A person's own
-    // words never wait for it: they go, and the continuation does not follow them.
     if (this.cutHoldsTheFirstBatch.has(session.id) && !session.mailbox.some(aPersonsOwn)) return
-    // 🔴 **F074 — at its provider's usage limit, what is held waits for the reset** — and a
-    // person's own words go, ahead of it ({@link itWaitsForItsLimit}, {@link theTurnItTakes}).
-    // ⚑ **W4.172 · asked before whether it is free**, so the reset and its looks are armed while
-    // what waits is held behind a turn or a card too: the receipt promises them.
     const atItsLimit = this.itWaitsForItsLimit(session, false)
     // The host is deliberately putting a turn on this session right now, so the queue waits its
     // place in the order the user asked for. See {@link sendInterrupting}.
     if (session.holdingQueue) return
     if (session.handle.status() !== 'idle') return
-    // ⛔ A caller's words held for a service whose queue can't be read wait, and what is held with
-    // them, but a person's own words, which go: whether those words still reach it can't be told.
     const itsQueueIsUnread = this.aCallersWordsWaitForItsQueue(session)
     if (atItsLimit && !session.mailbox.some(aPersonsOwn)) {
-      // ⚑ **W4.172 · a sign-in that moved on is reopened all the same**, when nothing is in its
-      // way ({@link reopenForWhatWaits}): what is held then waits for the limit on the current one,
-      // as the receipt says ({@link whyItWaitsForItsSignIn}).
       this.reopenForWhatWaits(session)
       return
     }
-    // 🔴 **670 · and a flush that ended what it took WITHOUT starting a turn flushes again** (`657`
-    // F-d, `394`'s multi-entry hazard). ⛔ A vanished attachment removes what it took and starts
-    // nothing, so no `idle` follows it — and a message held behind it, on a conversation that is
-    // free, waited for a turn boundary that was never coming. ⚑ **Bounded by
-    // the mailbox**: each repeat follows a flush whose messages all LEFT it, and it stops at the
-    // first that starts a turn, stays waiting, or finds nothing.
-    //
-    // ⚠️ **`then` with both arms rather than `finally`**, so `flushing` is cleared in the same job it
-    // always was; ⛔ the rejection is re-thrown, which is what `finally` did with it.
-    //
-    // ⚑ **D-018 · a flush that settles marks**: one that started no turn leaves it idle with no
-    // status row behind it, so its idle minutes are counted again ({@link idleEnoughToStop}).
     session.flushing = this.runFlush(session, atItsLimit || itsQueueIsUnread).then(
       (endedWhatItTookWithoutATurn) => {
         session.flushing = null
         this.stateMayHaveMoved(session.id)
         if (endedWhatItTookWithoutATurn) this.flushQueued(session)
-        // ⚑ **What a sign-in that moved on left held goes at its reopen** — now, if nothing is in
-        // its way ({@link reopenForWhatWaits}, which asks).
         else this.reopenForWhatWaits(session)
       },
       (error: unknown) => {
@@ -9729,17 +8417,6 @@ export class RuntimeHost implements LiveHost {
     return until
   }
 
-  /**
-   * 🔴 **F074 — does a turn the app would start in this conversation wait for its provider's usage
-   * limit to reset?** ⚑ Yes while {@link theResetItWaitsFor} names a reset and none of the words
-   * are a person's own: the app's notices, deliveries and wake-ups, and agents' messages and
-   * replies, wait — a turn started at the limit is refused at once, and nothing would carry what it
-   * held to the provider after the reset. ⛔ **A person's own message goes**, ahead of what waits
-   * ({@link theTurnItTakes}): the person reads the limit on the limits warning and chose to send.
-   *
-   * ⚑ The reset is armed ({@link goAtTheReset}), so a hold always has its end; and the provider
-   * clearing the limit lets it go sooner ({@link lookAtTheLimitAgain}).
-   */
   private itWaitsForItsLimit(session: HostedSession, aPersonsOwn: boolean): boolean {
     if (aPersonsOwn) return false
     const until = this.theResetItWaitsFor(
@@ -9751,12 +8428,6 @@ export class RuntimeHost implements LiveHost {
     return true
   }
 
-  /**
-   * ⚑ **F074 — at the reset, what waits for it goes**: every running conversation of this provider
-   * is flushed again, which asks {@link itWaitsForItsLimit} afresh — so a limit that moved on re-arms
-   * here, and one that ended lets each held turn go. ⚑ One timer per provider, never longer than
-   * {@link LOOK_AT_THE_LIMIT_AGAIN_MS}, and a sooner one replaces it; ⛔ never while the app quits.
-   */
   private goAtTheReset(provider: Provider, until: number): void {
     const now = this.now()
     const at = now + Math.min(until - now + this.afterALimitResetsMs, this.lookAtTheLimitAgainMs)
@@ -9769,9 +8440,7 @@ export class RuntimeHost implements LiveHost {
         this.wallsForTheHold = null
         this.invalidateProviderLimitFacts()
         this.letWhatWaitsGo(provider)
-        // ⚑ …and the turns the limit cut are continued, after what waited.
         this.wakeTheLimitsCuts(provider)
-        // ⚑ **W4.172** — and whether the sign-in moved under what waits ({@link noticeAMovedSignIn}).
         void this.noticeAMovedSignIn(provider)
       },
       Math.max(0, at - now),
@@ -9780,10 +8449,6 @@ export class RuntimeHost implements LiveHost {
     this.theResets.set(provider, { at, timer })
   }
 
-  /**
-   * ⚑ **F074 — the provider cleared a limit**: when no wall is left to wait for, the reset's timer
-   * goes and what waited goes now.
-   */
   private lookAtTheLimitAgain(provider: Provider): void {
     this.wallsForTheHold = null
     this.invalidateProviderLimitFacts()
@@ -9796,35 +8461,6 @@ export class RuntimeHost implements LiveHost {
     this.wakeTheLimitsCuts(provider)
   }
 
-  /**
-   * When the Mac's Claude sign-in changes, stop applying limits reached by the previous sign-in. Observe the change at {@link assertSignInCurrent} and {@link reopenOnARenewedSignIn}; `SessionStore.providerLimitsSeen` excludes the old limits and {@link lookAtTheLimitAgain} releases what waited for them. Conversations still using the old login reopen through {@link reopenForWhatWaits}.
-   *
-   * ⛔ **Not at a sign-in, re-copy or key in this app** ({@link providerLoginChanged}): a conversation
-   * already running keeps what it started with and nothing refuses it, so its held words would meet
-   * the old limit and be spent. Any turn the new login completes retracts the walls (`retractedBy`).
-   *
-   * ⛔ **One change, however many lives report it**: a life that began before the last noted change
-   * holds the login from before it, and reports that same change ({@link HostedSession.lifeSince}) —
-   * moving the moment on would erase a limit the new login reached since.
-   *
-   * ⚠️ **What it costs when the account did not change.** A renewal reads the same (the Keychain
-   * carries no account, {@link assertSignInCurrent}'s note). At a limit that still stands, every
-   * running Claude conversation with something held then sends it, and each turn is refused: its
-   * words are spent, and the refusals record the limit again, which holds what is left. ⚑ Bounded by
-   * the conversations holding words at that moment, once per renewal. ⚠️ **W4.172 · and every
-   * renewal while a limit holds is found** ({@link noticeAMovedSignIn} asks at each look), so at a
-   * limit that lasts days, that is once per token life — about every 8 hours. `HO-080`'s asymmetry,
-   * taken knowingly: the timid side held a team for two days on an account it had left.
-   *
-   * ⚑ **W4.172 · kept across a restart** ({@link noteASignInChange}): every life of a later run
-   * starts on the current login, so no door would report a change made before it, and an old wall
-   * would hold again until a turn of the provider completed after it. ⚠️ **A change made while this
-   * app was closed, or before every life running here started, is not found at all**
-   * ({@link noticeAMovedSignIn}): an old wall holds until a turn of the provider completes after it
-   * (`selectTurnsCompletedSince`), or until its reset. ⚑ The usage readings do not: each is held
-   * with the sign-in it was read on, and a reading from a conversation on another one replaces them
-   * ({@link takeTheUsage}); kept across a restart, they raise no warning until one arrives.
-   */
   private aSignInChanged(
     provider: Provider,
     lifeSince: number,
@@ -9836,13 +8472,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * ⚑ **The noting half of {@link aSignInChanged}** — whether the moment moved. ⚑ **W4.172 · kept
-   * across a restart** (`deps.signInChanges`, `main/sign-in-changes.ts`): a run after this one starts
-   * every life on the current sign-in, so none could report this change again, and an old wall would
-   * otherwise hold until a turn completed after it. ⚠️ A moment that cannot be written is this run's
-   * only, and said so.
-   */
   private noteASignInChange(
     provider: Provider,
     lifeSince: number,
@@ -9916,8 +8545,6 @@ export class RuntimeHost implements LiveHost {
     const noted = this.signInChangedAt.get(provider)
     if (noted !== undefined && lifeSince < noted) return false
     this.signInChangedAt.set(provider, this.now())
-    // ⚑ **F096 — the readings may be the account before's**: they are forgotten, or held in doubt
-    // when they carry the account this computer was last seen on ({@link doubtTheUsage}).
     this.doubtTheUsage(provider)
     this.wallsForTheHold = null
     this.invalidateProviderLimitFacts()
@@ -9929,28 +8556,10 @@ export class RuntimeHost implements LiveHost {
     return true
   }
 
-  /** ⚑ **The releasing half of {@link aSignInChanged}**: what waited for a limit goes, if none is left. */
   private whatWaitedForTheSignInBeforeGoes(provider: Provider): void {
     if (this.theResets.has(provider)) this.lookAtTheLimitAgain(provider)
   }
 
-  /**
-   * 🔴 **W4.172 · F095 — at each look at a limit, whether this Mac's sign-in moved under it**, so a
-   * switch made while everything waits for a limit is found within one look, though nothing new is
-   * sent: what waits holds no flush that would ask.
-   *
-   * ⚑ **One conversation is asked, one Keychain read**: the oldest running one of the provider that
-   * started on or after the last change noted ({@link HostedSession.lifeSince}), whatever it holds —
-   * every Claude child shares the one sign-in, so if the oldest still holds the current one, every
-   * later one does too. ⛔ One that began before that change holds the sign-in from before it, and
-   * could only report that change again ({@link aSignInChanged}); so a change made before every
-   * running conversation started is not found here — the limit's receipt says so
-   * ({@link whatItsLimitHolds}).
-   *
-   * ⚑ The one that answers is marked and published as any moved sign-in is
-   * ({@link assertSignInCurrent}), and reopened for what is held for it ({@link reopenForWhatWaits}).
-   * ⛔ Never while the app quits.
-   */
   private async noticeAMovedSignIn(provider: Provider): Promise<void> {
     if (this.launches.closed) return
     const noted = this.signInChangedAt.get(provider)
@@ -10059,22 +8668,6 @@ export class RuntimeHost implements LiveHost {
     return this.heldQueue.whyItWaitsForItsLimit(sessionId, behindAPerson)
   }
 
-  /**
-   * 🔴 **W4.172 · F095 — what holding at a provider's usage limit really means, in an agent's
-   * words** — or `null`: no limit holds. ⛔ **The reset is the latest it waits, never the only way
-   * out** (W1 read *"until Oct 7"* on words that went eleven minutes later): ⚑ at once when the
-   * provider says that limit has cleared ({@link lookAtTheLimitAgain}); ⚑ at the next look — every
-   * {@link lookAtTheLimitAgainMs} at most — after one of its conversations here completes a turn
-   * (the fold counts it as the provider taking work again); ⚑ where a sign-in change clears the
-   * limit, at once when this app finds it changed ({@link aSignInChanged}) — ⚠️ which it can
-   * only under a conversation running here that started on the sign-in before the change, asked
-   * at every look
-   * ({@link noticeAMovedSignIn}): a change made before every one of them started is not found.
-   *
-   * ⚑ `afterAReopen`: the words wait for a reopen on the current sign-in first
-   * ({@link whyItWaitsForItsSignIn}), and this says what they wait for after it — a change of
-   * sign-in is behind them then, so it is not offered as a way out.
-   */
   private whatItsLimitHolds(
     provider: Provider,
     afterAReopen = false,
@@ -10096,15 +8689,7 @@ export class RuntimeHost implements LiveHost {
     return `${name}’s usage limit is reached, so it waits until the limit resets, at ${at}. ${sooner}`
   }
 
-  private theTurnItTakes(
-    session: HostedSession,
-    /**
-     * ⚑ **F074 — at its provider's usage limit, a person's own words alone**, in their order: what
-     * the app and agents sent waits for the reset ({@link itWaitsForItsLimit}), and a person's
-     * words never wait behind it.
-     */
-    onlyAPersons = false,
-  ): readonly QueuedMessage[] {
+  private theTurnItTakes(session: HostedSession, onlyAPersons = false): readonly QueuedMessage[] {
     return this.heldQueue.theTurnItTakes(session, onlyAPersons)
   }
 
@@ -10127,39 +8712,14 @@ export class RuntimeHost implements LiveHost {
     return this.heldQueue.readyToGo(session, queued)
   }
 
-  /**
-   * ⚑ **Answers whether it ended what it took WITHOUT starting a turn** (670) — see
-   * {@link flushQueued}, which is the only reader. ⛔ `false` when a turn started, or when what it
-   * took is left waiting for a retry.
-   *
-   * 🔴 **D-027 · it takes a turn's worth** ({@link theTurnItTakes}) and hands it over as ONE turn:
-   * one message exactly as it always went ({@link handToProvider}), several each in its own frame
-   * ({@link handTogetherToProvider}). ⚑ Each message is checked and ended on its own
-   * ({@link readyToGo}), and gets its own `sent` ending, all of them written just before the one
-   * `user_turn` that delivers them.
-   */
-  private async runFlush(
-    session: HostedSession,
-    /**
-     * ⚑ **F074** — at its provider's usage limit, or while a caller's words wait for its queue: only
-     * a person's own words go ({@link theTurnItTakes}).
-     */
-    onlyAPersons = false,
-  ): Promise<boolean> {
-    // ⛔ **Oldest first, and order is a fact** (394 §5). Ledger order is arrival order is delivery
-    // order; a question that arrives while an earlier message is still waiting goes after it, and
-    // `mailboxOf` derives that same order from the ledger so it can be read rather than assumed.
+  private async runFlush(session: HostedSession, onlyAPersons = false): Promise<boolean> {
     const took = this.theTurnItTakes(session, onlyAPersons)
     if (took.length === 0) return false
     const checked = await Promise.all(took.map((queued) => this.readyToGo(session, queued)))
-    // ⚑ **Still held once every check is back**: one message's await is another's window, and a
-    // take-back can land in it ({@link theNoticesItWillStillRead}).
     let going = took.flatMap((queued, at) => {
       const handed = checked[at] ?? null
       return handed !== null && this.holdsQueued(session, queued) ? [{ queued, handed }] : []
     })
-    // ⚑ **Nothing of it goes**: each was ended here, or by whoever took it — and what is held
-    // after it may go now.
     if (going.length === 0) return true
     let sending: readonly OneMessageOfATurn[] = []
     let usageRefusableInput: readonly QueuedMessage[] | undefined
@@ -10169,20 +8729,6 @@ export class RuntimeHost implements LiveHost {
     let askAttempt: RecordedAskAttempt | undefined
     let handover: ProviderHandover
     try {
-      // ⚠️ **The one turn that starts without anybody pressing anything, and therefore the one that
-      // most needs the gate** (147). A message queued before the machine credential moved would
-      // otherwise flush afterwards, onto the old child. Throwing here leaves it queued by the rule
-      // below, which is right: the message is still wanted, just not yet.
-      // ⚠️ **`handed.paths`, not `queued.attachments`** — this is the list that is about to go out.
-      // ⛔ **The two counts are provably EQUAL here and the first version of this comment implied
-      // otherwise** (corrected in review). `queueMessage` stores an already-deduped list, and
-      // `recheckHandedPaths` refuses whenever a canonical path changed — so no two survivors can
-      // collide and the flush's count cannot shrink. Naming a shrink that cannot happen is what
-      // would make §3's retry-forever hazard look live when it is not.
-      // ⚑ **708 · `from` is the origin the queue door derived** — the one {@link handToProvider} is
-      // handed below, so the gate and the handover ask about one sender. 🔴 **D-027 · `null` for a
-      // turn of several**: none of them is a person's command ({@link theTurnItTakes} takes each of
-      // those alone), so the gate asks only its questions about the conversation.
       const [only] = going
       await this.assertCanTakeTurn(session, 'send', {
         text: going.map(({ queued }) => queued.text).join('\n\n'),
@@ -10190,25 +8736,10 @@ export class RuntimeHost implements LiveHost {
         from: going.length === 1 && only !== undefined ? (only.queued.origin ?? null) : null,
       })
       if (this.everythingPaused.paused) return false
-      // ⛔ **Two of three** (234 §1). The gate reads the Keychain, so this suspends too — and a
-      // teardown landing inside it would otherwise be followed by handing the provider a message the
-      // ledger had already called `abandoned`, starting a turn on a session that is going away.
-      // ⚠️ `assertCanTakeTurn` refuses a finalizing session on its own, but that is the OTHER
-      // fact: this one is about who owns the message. ⚑ **The owner it can find gone is
-      // `handOnWhatItHeld`, or — D-027 — a take-back of a notice this turn was to carry**:
-      // `cancelQueuedMessage` refuses for the whole life of a flush, and `flushing` is assigned as
-      // `runFlush` returns its promise, so it is non-null at every await in this method.
-      // ⚑ A cut turn's continuation is asked again after the last wait, before anything is handed
-      // over ({@link letGoOfAContinuationNotForThisLife}).
       this.dropObsoleteReconciliationNotices(session)
       this.letGoOfAContinuationNotForThisLife(session)
       going = going.filter(({ queued }) => this.holdsQueued(session, queued))
       if (going.length === 0) return true
-      // ⛔ A caller's words held for a service are asked again after the last wait, in the tick the
-      // handover begins ({@link aCallersWordsGoNow}): the piece they carried may have ended, or the
-      // service's queue gone unread, while the gate read the sign-in.
-      // ⚑ …and while any caller's words wait for their queue, only a person's own go with them, so
-      // nothing overtakes the words that wait.
       const someWait = going.some(
         ({ queued }) => this.theReachOfHeldWords(session.id, queued) === 'unknown',
       )
@@ -10217,17 +8748,6 @@ export class RuntimeHost implements LiveHost {
           this.aCallersWordsGoNow(session, queued) && (!someWait || aPersonsOwn(queued)),
       )
       if (going.length === 0) return true
-      // ⛔ **The one window where "it may have reached the agent" is true** (234 §1) — see
-      // {@link HostedSession.handingOver}. Cleared in the `finally` so a throw cannot leave the
-      // marker standing over a message that never left.
-      //
-      // 🔴 **D-022 · R1 — and what the words carry, read NOW, in the tick the handover begins**: a
-      // held give goes out with its piece's NEWEST brief — a new brief written while it waited rode
-      // it (`work_rebriefed.messageId`) and queued nothing of its own — under the piece's newest
-      // title. ⛔ **Here and nowhere earlier**: from `handingOver` on, a new brief is a message of its
-      // own ({@link itsGiveStillWaits}), held for the next turn's end with whatever else is held
-      // then, so this one read is exactly the line between the two. ⚑ A held new brief carries its
-      // own words: two of them go in order, the second the newest.
       const pieces = going.some(({ queued }) => queued.piece !== undefined)
         ? this.deps.store.piecesOwnedBy(session.id)
         : []
@@ -10236,12 +8756,6 @@ export class RuntimeHost implements LiveHost {
           queued.piece === undefined ? undefined : pieces.find((one) => one.piece === queued.piece)
         let words = queued.text
         if (now !== undefined && queued.rebrief !== true) words = now.brief
-        // ⚑ **The piece rides the held message** (412; D-016) — see {@link QueuedMessage.piece},
-        // and {@link QueuedMessage.authorship} one field over for why a fact left on the queue-time
-        // event alone is dropped by exactly the branch a busy owner takes. ⚑ Its title is the one
-        // it stands under now (D-022), and its inputs are read off their rows — a held brief's were
-        // written beside the message it holds — and {@link QueuedMessage.rebrief} says whether it is
-        // a new brief.
         const handing: ThePieceATurnCarries | null =
           queued.piece === undefined || queued.label === undefined
             ? null
@@ -10336,12 +8850,6 @@ export class RuntimeHost implements LiveHost {
         if (queued.moveHandoverStarted) this.takeQueued(session, queued)
       }
       const still = going.filter(({ queued }) => this.holdsQueued(session, queued))
-      // 🔴 **708 · a person's command that carries attachments is an ENDING, not a retry** — see
-      // {@link ACommandTakesNoAttachments}. ⛔ The same words and the same files meet the same
-      // refusal at every boundary, so *"another attempt at the next turn boundary"* would hold it
-      // forever with nobody told: the vanished path's reason, above, for a different cause. ⚠️ The
-      // queue door refuses it first; this is reached only when the list moved between the two.
-      // ⚑ A command always goes alone ({@link theTurnItTakes}), so it is the one message there is.
       const [command] = still
       if (error instanceof ACommandTakesNoAttachments && command !== undefined) {
         this.endAHeldCommandThatCarriesFiles(session, command.queued, error.message)
@@ -10354,30 +8862,8 @@ export class RuntimeHost implements LiveHost {
             this.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure)
         }
       }
-      // Left queued on purpose. The realistic reasons this throws are that the session went terminal
-      // between the status check and the send — {@link handOnWhatItHeld} then records it as abandoned
-      // during teardown — or that the sign-in check above refused it. Anything else gets another
-      // attempt at the next turn boundary, which is what "it will send when it can" has to mean.
-      // Nothing is dropped either way — and what a turn of several took goes together again then.
-      //
-      // 🔴 **A sign-in that moved on is never retried here** — `ClaudeSessionHandle.checkSignIn`
-      // latches (`643` F1) — **and no longer ENDS what it took** (`648` did, and a parent's answer
-      // given at night was lost with it). ⚑ It stays held, whoever wrote it: the words were taken
-      // before anybody knew, and the reopen {@link flushQueued} asks for once this flush is over
-      // carries them to the new start, which sends them first ({@link reopenForWhatWaits}).
       return false
     }
-    // 🔴 **Three of three, and the one the dispatch is about** (234 §1, from `231`). ⛔ **The
-    // handover is an await, and `handOnWhatItHeld` can land inside it** — it is reached from
-    // finalization, which cannot refuse — so this block used to publish `sent` and `user_turn` over
-    // an `abandoned` that had already gone out for the same message.
-    //
-    // ⚠️ **Losing the race means the messages went and the ledger says otherwise, and that is the
-    // chosen cost** — see {@link holdsQueued}. The conversation was being torn down as they left;
-    // nothing can come back. Warned rather than silent, because it is the one branch where what is
-    // recorded and what happened genuinely differ. ⚑ **All or none** (D-027): while a turn is on
-    // the wire a cancel and a take-back refuse, and a notice's retraction passes over it
-    // ({@link theNoticesItWillStillRead}), so only the teardown can take them — and it takes all.
     const went = sending.filter(({ queued }) => this.holdsQueued(session, queued))
     const [alone] = went
     if (alone === undefined) {
@@ -10421,7 +8907,6 @@ export class RuntimeHost implements LiveHost {
           ({ queued }) => queued.authorship.appNotice === 'a-scheduled-job-that-will-not-run',
         )
       ) {
-        // ⚑ Saved through the attempt book, which a close drains before the database closes.
         void this.theWordsAboutItsJobsWereSent(session.id)
       }
       for (const { queued } of went) {
@@ -10449,18 +8934,10 @@ export class RuntimeHost implements LiveHost {
           }
     if (askReceipt === undefined) finish()
     else session.handingOver = went.map(({ queued }) => queued)
-    // ⚑ After its `user_turn`: the input is noted, and the flush answers at once. ⛔ Never later: a
-    // flush that settled after the turn it started had ended would miss that turn's end, and what
-    // waits behind it would wait for nothing.
     const recorded = (): false => {
       if (askReceipt === undefined) handover.noteInputRecorded?.()
       return false
     }
-    // ⚠️ **`user_turn` LAST, and only now.** This is the event 045 opens a turn row from, so it is
-    // written at the moment the provider actually has the messages — never when they were queued.
-    // 🔴 **D-027 · ONE for the turn, however many messages it delivered** — with each message as a
-    // part ({@link UserTurnEvent.parts}) when there were several.
-    // ⚑ Of the turn, never of a part: whether its words asked for the turn before to be stopped.
     const askedForTheStop = went.some((one) => one.queued.interrupting !== undefined)
     if (went.length > 1) {
       this.publishOurs(
@@ -10469,12 +8946,7 @@ export class RuntimeHost implements LiveHost {
           type: 'user_turn',
           ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
           humanInitiated: went.some((one) => one.queued.authorship.humanInitiated === true),
-          // ⛔ **The words SENT, each message's, oldest first** — `045`'s turn row, the search and a
-          // page's opening line read this; ⚑ who wrote each is on its part and never here.
           text: went.map(({ words }) => words).join('\n\n'),
-          // ⚑ **Each part is the turn that one message would have been** — the lines below, spelled
-          // once more for each: what was sent, the authorship spread whole (413), its piece and
-          // label, and what it drives.
           parts: went.map((one) => ({
             text: one.words,
             ...(one.handed.paths.length > 0 ? { attachments: one.handed.paths } : {}),
@@ -10500,36 +8972,14 @@ export class RuntimeHost implements LiveHost {
       {
         type: 'user_turn',
         ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
-        // ⛔ **D-022 · R1 — the words SENT**: a held give's newest brief, not the words it was held
-        // with — which its `message_unqueued` above repeats, as that row's contract says.
         text: words,
-        // ⛔ **What was SENT, not the queue-time copy** (216, review). `runFlush` re-classifies before
-        // it sends — a folder that became a file, or a path that moved inside the cwd, is corrected on
-        // the wire — so recording the stale list would let the transcript disagree with what the agent
-        // was actually told. `handed.paths` is what went on the wire, and is the only honest source.
         ...(handed.paths.length > 0 ? { attachments: handed.paths } : {}),
-        // 🔴 **The queue-time copy IS the honest source for this one, and the contrast with the line
-        // above is the reason it is spelled out** (406). Attachments are re-classified on the way out
-        // because the filesystem can have moved underneath them; a report is a statement about a task
-        // made at the moment the app decided to say something, and nothing between here and there can
-        // make it truer. ⚑ Same one-writer spread as `send`: authorship and subject, never apart.
-        // ⛔ **413 — spread, never rebuilt.** This used to read *"a report is here, so mark it"*, and
-        // a held message with no report — a routed question, an agent's task — flushed as the
-        // person's. {@link whoseWordsTheseAre} answered that once, at the door, and this is the
-        // value it produced.
         ...queued.authorship,
         ...this.originalAskPart(queued),
-        // 🔴 **671 · the piece rides the held message to the turn it becomes** (`658` G2; D-016) —
-        // see {@link UserTurnEvent.piece}, and {@link QueuedMessage.piece} for why the flush can only
-        // read it here: it has no `by` and no `facts` to derive anything from. ⚑ **687 · with its
-        // label**, so a page that starts here names the piece without its `work_given` row.
         ...(queued.piece === undefined || queued.label === undefined
           ? {}
           : { piece: queued.piece, label: queued.label }),
-        // ⚑ **D-016 · commit 6 · R4 — and what the held words drive**, held with them for the same
-        // reason ({@link QueuedMessage.drives}).
         ...(queued.drives === undefined ? {} : { drives: queued.drives }),
-        // ⚑ And whether they asked for the turn before to be stopped ({@link UserTurnEvent.askedForTheStop}).
         ...(askedForTheStop ? { askedForTheStop } : {}),
       },
       undefined,
@@ -10849,19 +9299,6 @@ export class RuntimeHost implements LiveHost {
     return this.slots.has(sessionId) || this.deps.store.recordedOne(sessionId) !== null
   }
 
-  /**
-   * ⚑ **F084 · what a conversation still has running in the background** — the level
-   * {@link stateOf} reads, each row named as the state names it ({@link backgroundWhat}), so an
-   * answer and the state beside it never call one row two things.
-   *
-   * ⚠️ **A stop leaves this running, on both providers, and it is read after one for that reason.**
-   * Codex: a stop ends the commands its turn started (`CodexSessionHandle.endWhatTheTurnStarted`)
-   * before the turn's ending is written, so what is left is what earlier turns left running — and,
-   * after a stop that only made way for words, what this turn moved on from. Claude: the CLI ends
-   * the Bash a turn is waiting on and leaves one it sent to the background, measured. ⚠️ A
-   * conversation this app is not running, or one on its way out, has none here, as it has none in
-   * {@link stateOf}: a close is taking it down.
-   */
   private whatStillRunsIn(sessionId: string): string[] {
     const slot = this.slots.get(sessionId)
     if (slot === undefined || onItsWayOut(slot)) return []
@@ -11045,13 +9482,6 @@ export class RuntimeHost implements LiveHost {
     return this.providerCredentials.providerSetupCompleted(provider, kind)
   }
 
-  /**
-   * ⚑ **This life's usage is an older login's, and is not kept**: what it runs on changed after it
-   * launched — in this app ({@link providerLoginChanged}) or, F096, on the Mac
-   * ({@link aSignInChanged}) — or its own turn gate found its sign-in moved on
-   * ({@link HostedSession.itsSignInMovedOn}). ⛔ Without the second and third, a turn still running
-   * on the account before would put that account's figures back the moment they were forgotten.
-   */
   private readsAnOlderLogin(session: HostedSession): boolean {
     return session.runsOnAnOlderLogin === true || session.itsSignInMovedOn === true
   }
@@ -11064,7 +9494,6 @@ export class RuntimeHost implements LiveHost {
     return this.usageReadings.forgetTheUsage(provider, connections)
   }
 
-  /** ⚑ {@link RuntimeHostDeps.providersMoved}, warned rather than thrown. */
   private providersMoved(message: ProvidersChangedMessage): void {
     try {
       this.deps.providersMoved?.(message)
@@ -11473,12 +9902,6 @@ export class RuntimeHost implements LiveHost {
 
   private readonly recordDeletions = new Map<Promise<DeleteOutcome>, () => void>()
 
-  /**
-   * Forgets what this host keeps about conversations that no longer exist: what it last read of
-   * them, what it held for them, and every start it had planned for them. A start planned earlier
-   * and waiting its turn finds its plan gone, and does nothing ({@link wakeForStoppedWork},
-   * {@link doReopenOnARenewedSignIn}, {@link startToSendWhatItHeld}, {@link wakeItUp}).
-   */
   private forgetTheConversations(ids: readonly string[]): Promise<void> {
     const gone = new Set(ids)
     const keptByConversation: readonly { delete(id: string): boolean }[] = [
@@ -11514,8 +9937,6 @@ export class RuntimeHost implements LiveHost {
       this.startingForADeliveryWithNoWindow,
       this.askAgainOnceItArrived,
       this.arrivals,
-      // What its plans were made from, the words they held for its next start, and a start of
-      // its own on its way.
       this.scheduleEvidence,
       this.wordsHeld,
       this.startsReserved,
@@ -11543,24 +9964,10 @@ export class RuntimeHost implements LiveHost {
     return attemptsForgotten
   }
 
-  /**
-   * Every session that has a provider ref to resume from, for the resume flow to offer.
-   *
-   * ⚠️ **The one mapped field is the descent** (118), and it is mapped rather than passed through
-   * because the wire and the store disagree about how to say "the provider did not tell us": the
-   * row's `ChildDescent` leaves a field off, and a renderer must not have to check both shapes.
-   * {@link libraryChild} is the library's own answer to that, reused so the two surfaces cannot
-   * describe one conversation's parentage differently — which is the disagreement `116` §5 found.
-   */
   resumableSessions(): ResumableSessionInfo[] {
     return this.theListing().resumable
   }
 
-  /**
-   * Both halves of the listing, composed once at the listing's version and shared by every caller
-   * until anything it reads moves ({@link listingVersion}): a commit — another connection's
-   * included, checked first — or a live fact. A composition that moved its own inputs is not kept.
-   */
   private theListing(): NonNullable<RuntimeHost['listingKept']> {
     this.deps.store.checkCommitted()
     this.prepareInitialProviderLimitFacts()
@@ -11572,8 +9979,6 @@ export class RuntimeHost implements LiveHost {
       resumable: this.resumableHalf(stateOf, itsWork),
       unresumable: this.unresumableHalf(stateOf, itsWork),
     }
-    // ⚑ A read it skipped may have failed only this once, so a listing that skipped one is said
-    // once and composed again at the next ask.
     const complete = unread.count === 0 && unread.ledgersSkipped === 0 && asksUnread === 0
     const composed = { at, ...halves, complete }
     this.listingKept = this.listingVersion === at && complete ? composed : undefined
@@ -11590,7 +9995,6 @@ export class RuntimeHost implements LiveHost {
     return shown.map(({ reportedModel, reportedEffort, ...session }) => ({
       ...session,
       connectionId: this.deps.store.connectionOf(session.sessionId),
-      // ⚑ **D-042 · R5 — what its provider last reported running**, absent until it has said.
       ...(reportedModel === null
         ? {}
         : {
@@ -11600,27 +10004,14 @@ export class RuntimeHost implements LiveHost {
             },
           }),
       child: libraryChild(session.child ?? undefined),
-      // 🔴 **The fact the rail did not have** (421) — see {@link runningStateOf}.
       running: this.runningStateOf(session.sessionId),
       ...this.workerFields(session.sessionId),
-      // ⚑ **D-017b · what it is doing, in the one derivation** — see {@link oneReadPerListing}.
       state: stateOf(session.sessionId),
       ...this.providerBlockDisclosure(session.sessionId, session.provider),
-      // ⚑ **D-016 · commit 7 · R2 — the work that names it** — see
-      // {@link ResumableSessionInfo.named}. ⚑ A root owner's is two probes, and its pieces are read
-      // as anyone's: remembered until its ledger grows, so a listing folds no ledger that has not
-      // moved.
       ...itsWork(session.sessionId),
     }))
   }
 
-  /**
-   * The work that names a listed conversation ({@link workThatNames}), and its newest open piece
-   * when that piece waits on purpose as its card says it — a question, a person's card or a child
-   * of its own about it is said instead ({@link composeWhatEachPieceIsWaitingOn}) — with its status
-   * line bounded as `update_work` bounds one. ⛔ Neither for a service's: it holds its callers'
-   * pieces.
-   */
   private whatTheListSaysOfItsWork(
     conversation: string,
     waiting: (id: string) => WhatAConversationIsWaitingOn,
@@ -11641,8 +10032,6 @@ export class RuntimeHost implements LiveHost {
           }),
     }
     if (waitingOnPurpose === null) return work
-    // ⚑ Said only where the composition left it as its fold reads it: a more specific wait in its
-    // place is what its card says.
     const [piece] = composeWhatEachPieceIsWaitingOn([waitingOnPurpose], waiting)
     const line = waitingOnPurpose.statusLine
     if (piece?.state !== waitingOnPurpose.state || line === null) return work
@@ -11657,12 +10046,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * What to call the agent a wait on an agent names: the conversation holding the piece, or the
-   * one the question went to — a question its holder or the one that set the line raised, where
-   * the wait was admitted from ({@link whatAWaitIsOn}). ⚑ Nothing for any other wait, or one it
-   * cannot name.
-   */
   private theAgentAWaitIsOn(
     on: WaitOn | undefined,
     holder: string,
@@ -11828,18 +10211,6 @@ export class RuntimeHost implements LiveHost {
     return this.libraryImport.setStarredConversation(input)
   }
 
-  /**
-   * ⚑ **Whether a Claude model, as a turn's answer names it, takes a context message** — read off
-   * this build's snapshot of it (`claude-code.json`): one whose parts include the context message
-   * does. `null`: no snapshot of that model, or no snapshots in this host.
-   */
-
-  /**
-   * Locate the row's provider home without preparing a launch.
-   * Only adoptedAt !== null with profileId === null denotes a user-owned home; a null profile
-   * alone keeps the existing managed-profile fallback. Managed rows use their stored route,
-   * while a legacy null route keeps the original provider family.
-   */
   /**
    * Whether a conversation's program runs on a server: the connection it is live on, else the one
    * recorded for it. What it keeps in folders is then on that machine, not on this Mac's disk.
@@ -12183,20 +10554,6 @@ export class RuntimeHost implements LiveHost {
     return this.resuming.reopenForItsTools(conversation, told)
   }
 
-  /**
-   * Reopen a running conversation for the tools a person approved, once nothing would be lost
-   * ({@link whatAReopenWaitsFor}): asked now, again as each turn ends ({@link flushQueued}), and as a
-   * card ends ({@link aCardMayHaveEnded}). Its turn, a card it waits on — by its status, or open in
-   * its record ({@link aCardIsOpenIn}) — or the continuation of a turn the app cut, is let finish
-   * first. While its turn runs, what arrives meanwhile waits, since the end of the turn reopens it
-   * before anything held goes in; while only a card open in its record holds it, what arrives goes
-   * in as a turn, and the reopen is asked again at that turn's end. Background work or planning is
-   * never ended for this: the conversation is told now that it was not reopened, and gets the tools
-   * at its next start. A stop meanwhile hands the words on with what it held
-   * ({@link handOnWhatItHeld}).
-   *
-   * Answers whether a reopen is under way, so a flush leaves what is held for the start.
-   */
   private reopenWhenItsToolsMoved(session: HostedSession): boolean {
     if (session.reopeningForItsTools === true) return true
     const told = session.itsToolsMoved
@@ -12364,17 +10721,6 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.setAgentDisplayName(profileSlug, displayName)
   }
 
-  /**
-   * 🔴 **What one identity has been told by its person, and what anybody is asking** (582) — one
-   * read, one moment.
-   *
-   * ⛔ **Never `null` and never a refusal.** An identity with no row and one with no rules answer
-   * the same empty history, which is `SessionStore.ownInstructionsOf`'s own contract: criterion 12
-   * is enforced on the WRITE, where there is something to refuse.
-   *
-   * ⚠️ **The asks are filtered to THIS identity here rather than in the store**, because the store's
-   * fold is the cross-session one and every other caller of it wants the whole population.
-   */
   agentInstructions(profileSlug: string): AgentInstructionsReading {
     return this.instructionDecisions.agentInstructions(profileSlug)
   }
@@ -12459,27 +10805,6 @@ export class RuntimeHost implements LiveHost {
     return this.agentKnowledge.checkInterruptedMemory(command, by)
   }
 
-  /**
-   * 🔴 **A person writes their own rules for one identity** (582, `HO-009` §2.2) — the feeder
-   * `HO-063` gap 4 named, and the reason the seam stops being empty.
-   *
-   * ## ⛔ It APPENDS, and the surface has no verb that does anything else
-   *
-   * ⚠️ **`HO-009` §1.2 makes *what the rule used to be* the safety property of this layer**, so
-   * there is no update and no delete on this path: clearing writes an empty version and reverting
-   * writes an old text forward. ⚑ `identity_instruction` has no `UPDATE` statement prepared
-   * against it at all.
-   *
-   * ## 🔴 A person's own save SUPERSEDES every ask waiting about this identity
-   *
-   * ⛔ **Otherwise a person answers a card describing a world that moved** — they write their rules,
-   * then approve an agent's older proposal on top of them, and the act they performed last is not
-   * the one in force. ⚑ `superseded` is this app's own word for it and `ENDING_MEANS` says so to
-   * the agent that asked.
-   *
-   * ⚠️ **The asks are settled AFTER the version is written, and only if it was.** A refused write
-   * (no identity row) must not take a person's pending decisions down with it.
-   */
   instructAgent(
     profileSlug: string,
     text: string,
@@ -12515,20 +10840,6 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
   })
 
-  /**
-   * 🔴 **A person approves or refuses one ask an agent made** (582, `HO-009` §2.2: *"A proposal is a
-   * card; approval writes it."*).
-   *
-   * ## ⛔ `requireAPerson` and not `requireToAnswer`, and the difference is where the answer is given
-   *
-   * ⚠️ **A card IN a conversation is answered through `requireToAnswer`**, whose job is to stop one
-   * window settling another's card. ⛔ **This is answered on the IDENTITY**, which is in no
-   * conversation — so the question *may this caller answer* is the
-   * window wire's own *is a person asking*, and the ask is found by its id across every ledger.
-   *
-   * ⚑ **`AnswerAck`, exactly as the answer verbs answer**, including `stillOpen`: an approval that
-   * could not write is a card a person may press again.
-   */
   decideInstruction(askId: string, approve: boolean, by: Caller): Promise<AnswerAck> {
     return this.instructionDecisions.decideInstruction(askId, approve, by)
   }
@@ -12602,20 +10913,6 @@ export class RuntimeHost implements LiveHost {
     return this.agentKnowledge.removeAgent(profileSlug)
   }
 
-  /**
-   * **Set the mode a person's next conversation begins in** (500, HO-036 §3.1), and answer with
-   * where it now stands.
-   *
-   * Read back the saved value. `defaultApprovalMode` answers `'ask'` for a store that could
-   * not write, so replying with what was ASKED FOR would draw a control that says yolo over a row
-   * that says nothing.
-   *
-   * ⚠️ **Nothing running changes, and nothing that has run changes.** A conversation keeps the mode
-   * it began with; `setApprovalMode` is the door that moves a live one, and it takes effect from
-   * that conversation's next message. ⚑ This value is spent at a LAUNCH, by the renderer, and the
-   * host never resolves it — see {@link startSessionInProfile}, which still reads only what the
-   * caller sent. That is what keeps it out of reach of a spawn.
-   */
   async setDefaultApprovalMode(
     mode: 'ask' | 'auto',
   ): Promise<{ defaultApprovalMode: 'ask' | 'auto' }> {
@@ -12728,25 +11025,8 @@ export class RuntimeHost implements LiveHost {
 
   resumeSession(
     sessionId: string,
-    /**
-     * 🔴 **`null` is a reopen nobody is watching** (652) — {@link createSession}'s `null` (336), on
-     * the other door, and for the reason `646` §1 put first: whatever wakes a conversation that is
-     * not a window must get one that is `unwatched` and claimable, exactly as a spawned one is.
-     *
-     * ⛔ **The shortcut was {@link NO_SURFACE}, and it type-checks.** Handing the constant in here
-     * reserves the slot under its `ownerId` — a sentence, not `null` — so {@link runningStateOf}
-     * answers `in-a-window` and a person pressing to take it over is told *"Switch to that window"*
-     * about a window that does not exist (measured, `646` §5). ⚑ So `null` is substituted exactly
-     * where `createSession` substitutes it: the reservation is taken under NO owner, and only the
-     * registered session below it holds {@link NO_SURFACE}.
-     *
-     * ⚑ **One caller passes `null`: {@link ensureRunning}** (D-017, where `663`'s wake passed it
-     * first), a delivery an agent or this
-     * app makes starting a conversation — no window asked for that start either.
-     */
     sink: RuntimeEventSink | null,
     launchKey: string | null = null,
-    /** 🔴 **D-004 · why this app reopened it by itself** — {@link ReopenedEvent.because}. */
     because: ReopenedEvent['because'] = undefined,
     /** Whether the caller hands the page of history on; a start this app makes for itself does not. */
     page: 'handed-on' | 'not-read' = 'handed-on',
@@ -13027,30 +11307,6 @@ export class RuntimeHost implements LiveHost {
     return this.resuming.heldRootCounts()
   }
 
-  /**
-   * Close everything — the app is quitting and no provider child may outlive it.
-   *
-   * ⚠️ **Admission is closed FIRST**, before anything is awaited (062). A `createSession` that
-   * arrives after the map has been read would otherwise start a provider this pass has already
-   * walked past, and the quit would complete with a child still running.
-   *
-   * Every slot, not every session: a provider that is still starting is closed through the same
-   * call, which waits for it to arrive and hands it straight back.
-   *
-   * **Two waits now, not one** (070, from 068 findings 2 and 7), and the second is the one that was
-   * missing entirely. `closeAdmission` refuses AND cancels — so a launch in flight is torn down
-   * rather than merely walked past — and `pending()` then waits for what that cancellation started.
-   * A model probe lives only in that second wait: it has no slot, spends up to fifteen seconds with
-   * a real provider child, and until now was invisible to every part of this method.
-   *
-   * ⚠️ **Beside the sessions, not after them — and the review is why.** Sequentially, a session
-   * whose stop timed out was waited for TWICE: once inside its own teardown, and again here on the
-   * very same `handle.close()` promise, taking the worst-case quit from 2× `closeDrainTimeoutMs` to
-   * 3×. Run together they overlap, so the bound is unchanged and only the launches nothing else was
-   * waiting on — the probes — extend anything. `pending()` is snapshotted BEFORE the sessions close
-   * for the same reason admission is: nothing new can be admitted after this line, so the snapshot
-   * is complete, and taking it late would race a session that finished early out of the picture.
-   */
   recordOpenForQuit(): Promise<void> {
     if (this.quitRecorded) return this.quitClosedRecorded
     this.quitRecorded = true
@@ -13125,10 +11381,7 @@ export class RuntimeHost implements LiveHost {
       )
       for (const result of signInsClosed)
         if (result.status === 'rejected') failures.push(result.reason)
-      // ⚑ **D-029 · no wake-up outlives the quit** — the next launch reads the ledger again. ⚠️ One
-      // that fires first already starts nothing: admission closed on the first line.
       for (const conversation of [...this.wakeUps.keys()]) this.forgetItsWakeUp(conversation)
-      // ⚑ **F074 — nor a reset's timer**: the next launch reads the walls again.
       for (const { timer } of this.theResets.values()) clearTimeout(timer)
       this.theResets.clear()
       const terminated = settledWithin(this.launches.pending(), this.closeDrainTimeoutMs * 2)
@@ -13161,14 +11414,6 @@ export class RuntimeHost implements LiveHost {
       await this.scheduleAttemptBook.drain()
     }
     if (failures.length) throw new AggregateError(failures, 'Runtime shutdown did not finish')
-    // Bounded like every other wait a quit makes, and for the same reason: one adapter that will not
-    // let go must not be able to hold the whole application open. What the bound costs is the same
-    // thing it costs in `doStopProvider` — the guarantee that the child is down BY NOW — and the
-    // registry keeps owning it either way, so nothing is quietly declared dead.
-    //
-    // The size is re-read rather than remembered, and the count is checked before the sentence is
-    // written: entries clear on microtasks, so a launch that settled in the same tick as the bound
-    // expiring would otherwise be announced as an outstanding process that is already gone.
     const outstanding = this.launches.size
     if (!confirmed && outstanding > 0) {
       console.warn(
@@ -13178,25 +11423,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * 🔴 **692 · R34a — the conversations the QUIT is about to close, and only those** (PM ruling
-   * R34).
-   *
-   * Conversations ended solely by a graceful quit must return open on the next launch, including after an update restart. Preserve that cause rather than treating them as conversations the person closed.
-   *
-   * ⚑ **Who is on the list: a registered conversation that nothing else was already ending.**
-   *  - ⛔ **not one still STARTING** — it never held a provider this quit could be said to close; a
-   *    reopen in flight had not opened it yet, and a first launch has no ref a start could resume;
-   *  - ⛔ **not one on its way out** ({@link onItsWayOut}) — a person's Close and a stream that ended
-   *    on its own are both a teardown already running, and R34a keeps each of those closed;
-   *  - ⛔ **not one that has ENDED or FAILED in place** — `ended` and `errored` are what a provider
-   *    that stopped on its own reports before its stream's end reaches the finalizer, and R34a names
-   *    both: *"one that ended on its own, one whose provider failed"*.
-   *
-   * ⚠️ **What is NOT here, and does not need to be:** a conversation that came back open at THIS
-   * launch and was never spoken to has no slot, so it is not taken — and its stamp from the earlier
-   * quit is still true, so it comes back open again. See `SessionStore.closedByTheQuit`.
-   */
   private whatTheQuitCloses(): readonly HostedSession[] {
     return [...this.slots.values()].flatMap((slot) => {
       const session = slot.session
@@ -13303,7 +11529,6 @@ export class RuntimeHost implements LiveHost {
     return this.eventDelivery.pump(session, (event) => this.deliver(session, event))
   }
 
-  /** What a conversation's turn was for, as its reopen tells it ({@link aRefusedLoginStoppedText}). */
   private whatItsTurnWasFor(session: HostedSession): WhatAFailedTurnWasFor {
     return {
       words: session.turnOpened,
@@ -13315,12 +11540,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * A conversation whose turn its provider refused on the login, while it still runs: if its
-   * sign-in has moved since, it is ended by this app, as a child killed by a stale sign-in ends,
-   * and its teardown reopens it on the current one ({@link reopenOnARenewedSignIn}). ⛔ Nothing
-   * when the sign-in has not moved: the refusal stands, as it did.
-   */
   private async endOnAMovedSignIn(
     session: HostedSession,
     wasFor: WhatAFailedTurnWasFor,
@@ -13332,10 +11551,6 @@ export class RuntimeHost implements LiveHost {
     } catch {
       moved = false
     }
-    // The same account, and Codex refused this profile's copy of its sign-in: one fresh copy, where
-    // a later one exists, and the reopen below runs on it. ⛔ Asked first whether this is still the
-    // life that was refused: a refusal that outlived its conversation replaces nothing, and the
-    // home may by now hold the copy a newer life runs on.
     const stillItsLife = (): boolean => {
       const now = this.slots.get(session.id)
       return (
@@ -13363,8 +11578,6 @@ export class RuntimeHost implements LiveHost {
       this.aReopenIsDecided(session.id)
       return
     }
-    // ⚑ Marked and drawn first, as the turn gate marks a moved sign-in: should the end fail, the
-    // conversation shows the bar and its Reopen.
     if (moved) {
       session.itsSignInMovedOn = true
       this.publishStateIfChanged(session)
@@ -13401,10 +11614,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * A reopen this app was deciding is decided: its givers are told where its work stands. None is
-   * being decided once its conversation was deleted, and nobody is left to tell.
-   */
   private aReopenIsDecided(sessionId: string): void {
     if (!this.aReopenIsBeingDecidedFor.has(sessionId)) return
     const deciding = (this.aReopenIsBeingDecidedFor.get(sessionId) ?? 1) - 1
@@ -13420,37 +11629,6 @@ export class RuntimeHost implements LiveHost {
     this.tellWhoeverGaveTheWork(sessionId)
   }
 
-  /**
-   * Reopen a Claude conversation on the new login when it was killed by a machine sign-in renewed elsewhere on the Mac.
-   *
-   * ⚑ **The cause.** A Claude child is handed the machine's access token at launch and cannot renew
-   * it; when any other Claude on this Mac renews the login, the renewal revokes the child's token
-   * (`110`), and the child dies mid-turn on `auth_stale`. The interactive CLI reads the Keychain
-   * itself and never meets this.
-   *
-   * ⚑ **Why an automatic reopen is right HERE**, where {@link assertSignInCurrent} refuses one: that
-   * refusal protects a child that is still alive, whose grants, cards and background work a reopen
-   * would destroy. This child is already dead, so those are already gone — the reopen costs nothing
-   * the death did not.
-   *
-   * ⛔ **Only when the machine login now holds a DIFFERENT valid token** — the handle's own
-   * private process-local comparison ({@link SessionHandle.checkSignIn}). The same token, an
-   * expired or unreadable login: today's stop and today's Reopen, untouched. ⛔ **Never re-sends the
-   * failed turn**: a tool step may already have run. The `reopened` row says why, and the
-   * transcript draws it as one line.
-   *
-   * ⚑ **Onto the window that was watching it, if any** — the conversation stays that person's, and
-   * the window takes it back on the `reopened` row ({@link ReopenedEvent.because}). With none, it
-   * reopens unwatched, as a wake does.
-   *
-   * 🔴 **F076 — and it is told what its turn was for, when nobody's words were behind it.** A turn
-   * its provider began by itself — the wake when background work finished, a scheduled wake-up —
-   * held nothing this app could put back, so the reopen went quiet: measured on 2026-10-02, an agent
-   * whose `/bin/sleep 1500` finished as the login changed. ⚑ So it is held words for the reopen
-   * ({@link aRefusedLoginStoppedText}): what finished, and where its output is. ⛔ A turn this app's
-   * words opened is still not sent again. ⚑ Its givers are asked once this is decided, either way:
-   * told nothing while that notice drives their work, and told Claude refused its login when it cannot.
-   */
   private timedMethod<Args extends unknown[], Result>(
     phase: string,
     method: (...args: Args) => Result,
@@ -13477,16 +11655,6 @@ export class RuntimeHost implements LiveHost {
     return this.doReopenOnARenewedSignIn(session)
   }
 
-  /**
-   * After a repaired sign-in reopened a conversation: one turn with nothing new, so the agent
-   * answers the message its refused turn carried, which its thread still holds. Sending that message
-   * again would put it there twice. ⛔ Only while all of this holds, asked before the sign-in is
-   * checked and again after: the conversation is running, idle, wanted and takes messages; its
-   * provider can start such a turn; nothing is held for it or on its way to it; nothing a person
-   * started is replacing its turn; its provider's usage limit holds no turn this app would start;
-   * its sign-in has not moved; and nothing has come for it since the decision. Its row names no
-   * words and drives what the refused turn drove.
-   */
   private async carryOnAfterARepair(
     sessionId: string,
     decided: RefusedInputReference,
@@ -13555,11 +11723,8 @@ export class RuntimeHost implements LiveHost {
       session.wordsItWasHandedFor = []
       session.leadJustHandedOver = null
       session.handle.setWorkFolders(this.theWorkFoldersFor(session, []))
-      // ⚑ Marked before the turn starts: a refusal of it may arrive before its row is written.
       session.itCarriedOnAfterARepair = true
       if (continuation !== undefined) session.itRetriedRejectedLogin = true
-      // ⚑ Whose turn it is, as its row says: a carry-on is always read as a person's, so a
-      // piece's ending never stops it.
       this.aTurnIsHandedOver(
         session,
         { aPersons: aPersonsOwnWords(turn), names: thePiecesTheTurnNames([turn]) },
@@ -13632,29 +11797,6 @@ export class RuntimeHost implements LiveHost {
     return this.signInReopening.whatAReopenWaitsFor(session)
   }
 
-  /**
-   * 🔴 **A Claude conversation holding a sign-in this Mac has moved on from, with words held for
-   * it, is reopened on the current one by this app — as soon as nothing would be lost**
-   * ({@link whatAReopenWaitsFor}).
-   *
-   * ⚑ **Why.** A Claude child is handed the machine's access token at launch and cannot renew it;
-   * a login renewed anywhere on this Mac leaves every idle child holding a token the turn gate
-   * refuses ({@link assertSignInCurrent}). A team running with nobody watching then stopped dead
-   * until a person pressed Reopen on each conversation (measured: a night's renewal, 2026-10-02).
-   *
-   * ⚑ **How.** This app closes it ({@link THE_APP_ITSELF}, the close D-018's idle stop makes): the
-   * teardown hands what it held on ({@link handOnWhatItHeld}), and it is started again at once for
-   * it ({@link startForWhatItHeld}) — a resume, which reads the current sign-in — and the held words
-   * go first. ⚑ Onto the window that watched it, as any start for what it held.
-   *
-   * ⚑ **Asked whenever what it waits for may have moved**: as words are held for it
-   * ({@link queueAs}), as a flush ends ({@link flushQueued}) — a turn ending is one — as the work it
-   * runs in the background moves ({@link deliver}), and as a person ends its planning
-   * ({@link endPlanMode}). ⛔ Once per life, never while it is already stopping, nor once a quit has
-   * begun; ⛔ never with nothing held for it: a reopen is for a delivery; ⛔ and never again for a
-   * life it started that holds a moved sign-in before anything went in
-   * ({@link HostedSession.reopenedForWhatWaited}).
-   */
   private reopenForWhatWaits(
     session: HostedSession,
     waived: WhatAReopenWaitsFor | null = null,
@@ -13667,7 +11809,6 @@ export class RuntimeHost implements LiveHost {
     if ((!connectionPicked && session.itsSignInMovedOn !== true) || !this.aReopenIsOwedFor(session))
       return
     if (session.reopeningOnTheCurrentSignIn === true || this.launches.closed) return
-    // ⛔ **The loop guard** ({@link HostedSession.reopenedForWhatWaited}).
     if (!connectionPicked && this.itsReopenDidNotHelp(session)) {
       if (session.reopenedForWhatWaited?.stopped === false) {
         session.reopenedForWhatWaited.stopped = true
@@ -13703,8 +11844,6 @@ export class RuntimeHost implements LiveHost {
         await this.timedReopen('runtime sign-in reopen close', () =>
           this.close(session.id, THE_APP_ITSELF),
         )
-        // ⚑ The start reads an agent's notice as it registers; any start that ends without one
-        // leaves none behind ({@link reopenWhatItsBackgroundWorkHolds}).
         const start = (): Promise<void> =>
           this.startForWhatItHeld(session).finally(() =>
             this.stopNoticesForTheReopen.delete(session.id),
@@ -13738,13 +11877,6 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  /**
-   * ⚑ **An agent's interrupt reopens it now** — `interrupt_agent`, or `message_agent` with
-   * `interrupt` ({@link StopAsks}): a conversation held for its moved sign-in whose reopen waits
-   * only for the work it runs in the background is reopened now, and that work stops. ⚑ The
-   * reopened life reads `notice` ({@link explicitNoticeFromItsLastTurn}). ⛔ Nothing else is waived:
-   * a turn, a question open for a person and planning still hold it.
-   */
   private reopenWhatItsBackgroundWorkHolds(
     session: HostedSession,
     notice: ExplicitStopNotice | null,
@@ -13761,22 +11893,10 @@ export class RuntimeHost implements LiveHost {
   /** What an agent's interrupt said, for the life its reopen starts ({@link reopenWhatItsBackgroundWorkHolds}). */
   private readonly stopNoticesForTheReopen = new Map<string, ExplicitStopNotice>()
 
-  /**
-   * ⚑ **Is a reopen this app's to make for what is held?** — yes when anything is held: an agent's
-   * words, this app's, or a person's own. ⛔ Never with nothing held: a moved sign-in alone is the
-   * bar's, and a cancelled message leaves nothing to reopen for.
-   */
   private aReopenIsOwedFor(session: HostedSession): boolean {
     return somethingRunnableIsHeld(session)
   }
 
-  /**
-   * ⛔ **The loop guard's question** — a life this app reopened for what waited whose sign-in read
-   * as moved on again within {@link REOPEN_LOOP_GUARD_MS}, before it ever read as current
-   * ({@link HostedSession.reopenedForWhatWaited}): ⚑ decided as it was found
-   * ({@link assertSignInCurrent}) — and, like the window, it holds for that window only: past it,
-   * this app may reopen it once more, which spends nothing held, since no change was noted.
-   */
   private itsReopenDidNotHelp(session: HostedSession): boolean {
     const reopened = session.reopenedForWhatWaited
     return reopened?.didNotHelp === true && this.now() - reopened.at < REOPEN_LOOP_GUARD_MS
@@ -13845,31 +11965,7 @@ export class RuntimeHost implements LiveHost {
     session.sink.sendLiveness({ sessionId: session.id, liveness: livenessFor(session) })
   }
 
-  /**
-   * Re-publish liveness when what the session PROMPTS FOR — or what it is WAITING FOR — changes
-   * (034, widened by 060).
-   *
-   * The mode moves inside the handle, when a turn adopts a queued change — no command returns at
-   * that moment, so without this the header would sit on "AUTO from your next message" through the
-   * whole turn that actually adopted it, and a user would reasonably conclude the switch had not
-   * worked. Same dedupe as the agent rows: a republish that says nothing new is noise on a channel
-   * the renderer re-renders from.
-   *
-   * ⚠️ **The dedupe key covers EVERY disclosure this publishes, and it has to.** Keyed on the
-   * approval alone, a go-ahead — which changes only the plan half — would compare equal and publish
-   * nothing, leaving the button on screen after it had been pressed.
-   *
-   * ⚠️ **And that is exactly the bug 076 reintroduced with a third disclosure** (found in review).
-   * `settings` was added to {@link sessionDisclosures} and NOT to this key, so a model or effort
-   * change — which moves neither of the other two — compared equal and returned before sending
-   * anything. The window that issued the command patched itself from the command result and looked
-   * right; every OTHER window kept showing the old model for the rest of the session, with nothing
-   * to say they disagreed. The failure is silent by construction and the same shape both times,
-   * which is why the key is now DERIVED from the published object rather than listed by hand: a
-   * fourth disclosure cannot be added to one and forgotten in the other.
-   */
   private publishStateIfChanged(session: HostedSession): void {
-    // ⚑ **W4.189** — the grants its window is shown, read now if a row moved them.
     session.grants ??= this.grantsOf(session.id)
     // One call, feeding both the key and the message. Reading `sessionDisclosures` twice would be
     // two chances to key on something other than what is sent.
@@ -13884,47 +11980,27 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  /**
-   * 🔴 **What is scheduled, said as it changes** — after a scheduling call's receipt, or a level its
-   * provider stated, is written: the plan over this conversation's evidence ({@link planItsSchedule})
-   * becomes the level this life holds, and, when that level is not the one it held, a level row of
-   * this app's own ({@link RECEIPTS_LEVEL_SOURCE}) that every copy follows — the window's fold, the
-   * pieces' fold and the stored level the next launch reads.
-   *
-   * ⚑ **So a job leaves the listing in the turn that cancelled it**, once its cancellation is
-   * confirmed, and one just created is listed before the turn ends; a cancellation with no
-   * confirmation leaves the job listed. ⚑ Each job's row says whether this app would start the
-   * conversation for it once it is stopped ({@link whatItsJobsAreOwed}). ⚑ Answers the row to send after the one that caused it, or
-   * `null`. ⛔ **It never throws** — a plan that cannot be made leaves the level as it was.
-   */
   private sayWhatIsScheduled(
     session: HostedSession,
     at: number,
-    /** The level the row just written stated, when it was its provider's own. */
     stated: ScheduleLevel | null,
   ): RuntimeEventMessage | null {
     if (stated !== null) session.levelWritten = stated
-    // ⚑ A row that could not be written is in no plan: what its provider stated stands.
     const plan = this.planItsSchedule(session.id, at)
-    // ⛔ …nor a plan of a history read only in part with no level of its provider's in it: it
-    // lists less than there may be, and the level this life holds stands.
     const evidence = plan === null ? null : this.itsEvidence(session.id)
     const partOnly = evidence !== null && evidence.historyIsCut && !evidence.readALevel
     if (plan === null || partOnly) {
-      // ⚑ With no plan, what its provider stated stands.
       if (stated !== null) {
         session.scheduled = stated
         this.conversationIdle.countTheIdleMinutes(session.id)
       }
       return null
     }
-    // ⚑ A job that left the listing while this life watched needs no word later.
     this.settleWhatItSaw(session.id, plan, at)
     const { notStarted } = this.whatItsJobsAreOwed(session.id, plan, at)
     const level = this.theLevelItPlans(session.id, plan, at, undefined, notStarted)
     session.scheduled = level
     this.conversationIdle.countTheIdleMinutes(session.id)
-    // ⚑ No row when the newest level in its ledger already says this.
     if (session.levelWritten !== null && theSameLevel(level, session.levelWritten)) {
       this.noteWhatItsNewestLevelSays(session.id, session.levelWritten, at)
       return null
@@ -13940,24 +12016,10 @@ export class RuntimeHost implements LiveHost {
     return written
   }
 
-  /**
-   * 🔴 **A reset of its provider's conversation, marked for its scheduled jobs** — a row of this
-   * app's own that states no level (`reset`), then the level as it now reads: each job from before
-   * the reset says this app does not start the conversation for it, until its provider lists it
-   * again. ⚑ A provider resets on a person's `/clear` and on leaving plan mode, and keeps or drops
-   * its jobs by rules of its own: this app starts for none of them on its old record alone.
-   * ⚑ Nothing for a conversation with no job on record. ⚑ The line is drawn at once in its evidence
-   * where that is held, and none is read here; ⚑ unless the mark is known to be written, the
-   * reset's moment is kept in the attempt book instead (`resetUnmarkedAt`),
-   * and a rebuilt plan reads it there. ⚑ Answers the rows to send, after the reset's own. ⛔ It never
-   * throws.
-   */
   private markItsProvidersReset(session: HostedSession, at: number): RuntimeEventMessage[] {
     if (!scheduleHeld(session.scheduled) && !this.scheduleEvidence.has(session.id)) return []
     let marked: RuntimeEventMessage | null = null
     try {
-      // ⛔ Fenced at once where its evidence is held; none is read here, so nothing here can fail
-      // before the mark: evidence read later reads the mark, or the moment kept below.
       this.scheduleEvidence.get(session.id)?.itsProviderWasReset()
       marked = this.recordOurs(session, {
         type: 'scheduled_work',
@@ -13969,7 +12031,6 @@ export class RuntimeHost implements LiveHost {
         `runtime host could not mark ${session.id}'s reset for its jobs: ${errorMessage(error)}`,
       )
     }
-    // ⚑ A mark not known to be written is kept as its moment, for the plan a restart rebuilds.
     if (marked === null) {
       void this.keepItsAttempts(
         session.id,
@@ -13988,11 +12049,6 @@ export class RuntimeHost implements LiveHost {
     return [marked, level].filter((row): row is RuntimeEventMessage => row !== null)
   }
 
-  /**
-   * What the newest level in a conversation's ledger says this app does not start it for is kept
-   * (`notStartedSaid`), when it changed: what a level written while it
-   * is stopped is compared with. ⛔ It never throws.
-   */
   private noteWhatItsNewestLevelSays(
     conversation: string,
     level: ScheduleLevel,
@@ -14011,14 +12067,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * 🔴 **What this app does not start a stopped conversation for, said in its ledger** — a level
-   * row of this app's own ({@link RECEIPTS_LEVEL_SOURCE}), written when what its plan says of that
-   * is not what its newest level row says, so each job's own row carries it and a view of the
-   * ledger can say it. ⚠️ It says only what this app will do: nothing of whether a job exists or
-   * runs. ⛔ No row when nothing changed, so a launch or a stop that finds the same writes none.
-   * ⛔ It never throws.
-   */
   private sayWhatItIsNotStartedFor(
     conversation: string,
     level: ScheduleLevel,
@@ -14029,9 +12077,6 @@ export class RuntimeHost implements LiveHost {
       const said = whatItSaysIsNotStarted(level)
       const kept = this.scheduleAttemptBook.of(conversation)
       if (theSameIsSaid(said, kept.notStartedSaid)) return
-      // ⚑ Nor when the newest level in its ledger, read at a launch, already says it: a file that
-      // could not be written must not make every launch write the same row again. ⚑ The file is
-      // brought in step, so a later stop compares with what the ledger says.
       if (itsLedgerSays !== undefined && theSameIsSaid(said, itsLedgerSays)) {
         void this.keepItsAttempts(
           conversation,
@@ -14039,8 +12084,6 @@ export class RuntimeHost implements LiveHost {
         )
         return
       }
-      // ⚑ Into its ledger, and to the windows that have it open: it is stopped, so no life of it
-      // can be writing there.
       const written = this.writeWhileNothingRunsIt(conversation, {
         type: 'scheduled_work',
         jobs: [...level.jobs],
@@ -14150,65 +12193,19 @@ export class RuntimeHost implements LiveHost {
     this.eventDelivery.deliver(session, given)
   }
 
-  /**
-   * 🔴 **Say what appeared in this profile's memory store while the turn ran** (318 §2.1).
-   *
-   * ⚠️ **Keyed on the same `idle` this method's neighbour is**, and for 042's reason: `idle` is the
-   * app's own definition of *"we are no longer driving a turn"*, so it fires once per boundary. A
-   * diff taken per event would be one `readdir` per delta for the same answer.
-   *
-   * ⚠️ **A row at every ending of a turn of ours, notes or none.** A missing row cannot tell a check
-   * that found nothing from one that never finished, and a replay has only the row to go on. A
-   * finished check with no notes draws nothing; a store that could not be listed at either end
-   * records `unfinished`.
-   *
-   * 🔴 **Records; does not send** (320). The message goes back to {@link deliver}, which delivers it
-   * after the status that caused it — see {@link recordOurs}. Everything above this line happens in
-   * the same place it did before, which is the constraint 318 left and 320 had to keep.
-   */
   private recordMemoryNotes(session: HostedSession): RuntimeEventMessage | null {
     const { event, names } = notesThatAppeared(
       session.memoryNoteDir,
       session.memoryNotes,
       session.memoryNotesListedAtOpening,
     )
-    // Stored whether or not a row was produced: a snapshot only advanced on the turns that spoke
-    // would re-report every note it had already reported the next time one more arrived.
     session.memoryNotes = names
-    // ⛔ **No turn of ours was open, so there is no window to name and nothing is claimed** (found
-    // reviewing this diff). Every ending publishes this, and an ending can arrive without this app
-    // having sent anything — a session torn down at startup, a provider that goes idle on its own.
-    // The row's sentence says *"between the start and the end of this turn"*, and on that path the
-    // start it would be measuring from is the session's registration, not a turn. ⚑ The listing is
-    // still taken and still stored: resyncing silently is what stops those notes arriving later as
-    // a burst attributed to the first real turn.
     if (!session.turnOpened) return null
     session.turnOpened = false
     return event === null ? null : this.recordOurs(session, event)
   }
 }
 
-/**
- * Which of OUR homes this row's files are in, or `null` when the answer is "none of them" (188 §1,
- * from 168 M6).
- *
- * ⛔ **`profile_id` alone cannot answer this, and that is the whole finding.** The column holds null
- * for two unrelated rows: one swept out of the user's own `~/.claude` / `~/.codex`, whose bytes we
- * never owned, and one written before profiles existed, which ran in `default` like everything else
- * did then. `session-store.ts`'s `foundInUserHome` is the distinction — `adopted_at` non-null AND
- * `profile_id` null — and this is that predicate turned into the value the caller actually wants.
- *
- * ⚠️ **The `?? DEFAULT_PROFILE_ID` half is not new policy.** `providerHomePath`, `resumeSession` and
- * `attachHeldSession` in this file already read a null profile as {@link DEFAULT_PROFILE_ID}
- * (620 · spelled `default` here until `592`); the only thing this
- * adds is refusing to do it for the one row where it would be false.
- */
-/**
- * ⚑ **Where a cut at `limit` UTF-16 units may END without splitting a character** (671) — one unit
- * earlier when the unit before the cut is a HIGH surrogate, whose LOW half would otherwise be cut
- * off; a low surrogate never begins a pair, so one step is enough. ⛔ `limit` itself when the text
- * is no longer than it, so a message within the bound is never shortened.
- */
 function headOf(text: string, limit: number): number {
   if (text.length <= limit) return limit
   const before = text.charCodeAt(limit - 1)
@@ -14225,7 +12222,6 @@ interface StampedIncidents {
   readonly live: string
 }
 
-/** Each long field's kept file, under the resource id its row was given. */
 function overflowsKept(kept: readonly (readonly [SendOverflow | null, ResourceRow | null])[]): {
   readonly overflow?: readonly SendOverflow[]
 } {

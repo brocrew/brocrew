@@ -11,32 +11,10 @@ import { unavailableOf } from '../session-unavailable'
 import type { RecordedSession, SessionStore } from '../../db/session-store'
 import { THE_ROWS_A_REFUSED_TURN_IS_READ_IN } from '../../../shared/refused-turn-window'
 
-/**
- * ⚑ **What a reopen on the current sign-in waits for** ({@link RuntimeHost.whatAReopenWaitsFor}) —
- * each a state in which reopening would lose something: a turn or a start of one, a card a person
- * answers, work running in the background, or planning.
- */
 type WhatAReopenWaitsFor = 'its-turn' | 'a-person' | 'its-background-work' | 'its-planning'
 
-/**
- * ⚑ **How soon after a reopen on the current sign-in a moved sign-in means the reopen did not help**
- * — the loop guard's window ({@link HostedSession.reopenedForWhatWaited}). ⚑ A Claude access token
- * lives 8 hours, so a renewal inside ten minutes of a launch is no renewal: the launch's credential
- * and the machine's are being read differently, and reopening again would loop. ⚠️ Past it, at most
- * one reopen per conversation per window, with something held each time.
- */
 const REOPEN_LOOP_GUARD_MS = 10 * 60_000
 
-/**
- * ⚑ **Why words held for a conversation wait for its reopen, in an agent's words** — after
- * {@link theSignInChanged} ({@link RuntimeHost.whyItWaitsForItsSignIn}). ⚑ `nothing`: the reopen
- * is under way. ⚑ `reopens` says when it is reopened, `then` when what is held goes in with no usage
- * limit in the way, and `sooner` what a person can do first.
- *
- * 🔴 **W4.172 · F095 — at a usage limit, `then` is left out, never added to** (W1 read *"goes in as
- * it starts"* on words that waited for a limit): the reopen is the same, and what is held then waits
- * for the limit in the reopened conversation ({@link RuntimeHost.whyItWaitsForItsSignIn}).
- */
 const A_REOPEN_WAITS_FOR: Readonly<
   Record<
     WhatAReopenWaitsFor | 'nothing' | 'a-person-to-reopen-it',
@@ -47,8 +25,6 @@ const A_REOPEN_WAITS_FOR: Readonly<
     reopens: 'This app is reopening it on the current one',
     then: ', and what is held for it goes in as it starts',
   },
-  // ⚑ **W4.172** — for the loop guard's window only ({@link RuntimeHost.itsReopenDidNotHelp}):
-  // past it, this app may reopen it again, so the words say how long a person is the only way.
   'a-person-to-reopen-it': {
     reopens: `This app reopened it on the current one moments ago, and it read as moved on again before it ever read as current, so this app does not reopen it again within ${String(REOPEN_LOOP_GUARD_MS / 60_000)} minutes of that reopen; until then, what is held for it waits for a person to reopen it`,
   },
@@ -76,15 +52,9 @@ const A_REOPEN_WAITS_FOR: Readonly<
   },
 }
 
-/** ⚑ The first sentence of every {@link A_REOPEN_WAITS_FOR}. */
 const theSignInChanged = (provider: Provider): string =>
   `Its ${PROVIDER_NAME[provider]} sign-in changed after it started.`
 
-/**
- * The rows a turn refused on its sign-in may hold and still have done nothing: how it went, what
- * its provider said of itself, and the recorded job title and task. Any other row, a word
- * of a reply or a tool call among them, means it did something, and then it is not carried on.
- */
 const A_TURN_THAT_DID_NOTHING_HOLDS: ReadonlySet<TranscriptEvent['type']> = new Set([
   'pending_compaction',
   'titled',
@@ -100,11 +70,6 @@ const A_TURN_THAT_DID_NOTHING_HOLDS: ReadonlySet<TranscriptEvent['type']> = new 
   'session',
 ])
 
-/**
- * The rows that may follow a refused turn's ending and still mean nothing has come since: what its
- * provider says of itself, and what a reopen writes. Any other row is something newer, a turn's
- * ending, a turn its provider began by itself, an error or work given among them.
- */
 const WHAT_A_REOPEN_ADDS: ReadonlySet<TranscriptEvent['type']> = new Set([
   'status',
   'provider_usage',
@@ -156,12 +121,6 @@ interface RefusedInputReference {
   readonly piece: string | null
 }
 
-/**
- * Did a reopen fail because its provider no longer has the session? A `ResumeError` its adapter
- * marked `noSuchSession`, read down the cause chain because the reopen's refusal wraps what it met.
- * ⛔ Nothing else: a deleted folder, a damaged transcript and a provider that could not start are
- * failures of this attempt, and a later one can succeed.
- */
 function theProviderLostIt(error: unknown): boolean {
   let seen: unknown = error
   for (let depth = 0; depth < 8 && seen instanceof Error; depth += 1) {
@@ -171,10 +130,6 @@ function theProviderLostIt(error: unknown): boolean {
   return false
 }
 
-/**
- * ⚑ **D-017 · R10 — can the conversation never be reopened?** — its provider no longer has it
- * ({@link theProviderLostIt}), or never named it (`never-started`).
- */
 function itCanNeverBeReopened(error: unknown): boolean {
   if (theProviderLostIt(error)) return true
   let seen: unknown = error
@@ -185,13 +140,6 @@ function itCanNeverBeReopened(error: unknown): boolean {
   return false
 }
 
-/**
- * ⚑ **D-017b · why a setting changed on a conversation nothing runs would not reach it**, or `null`
- * when its next start takes it: one an earlier version replaced has a conversation in its place,
- * and one no message continues has no next start. ⛔ Read by the recorded view
- * (`settingsFixed`) and by the door that writes a setting, so the controls a view offers are the
- * ones the host takes.
- */
 function whyNoSettingForItsNextStart(
   row: RecordedSession,
   replacedBy: ReadonlyMap<string, string>,
@@ -220,20 +168,10 @@ const SET_ASIDE_FOR: Readonly<Record<SetAsideFor, string>> = {
 interface BringingBack {
   /** The rest of its archived tree, which carries on once the start has succeeded. */
   readonly others: readonly string[]
-  /** When each conversation of the tree was archived, to put back if the start fails. */
   readonly archivedAt: ReadonlyMap<string, number>
   readonly saying: string
 }
 
-/**
- * What a reopen after a repaired sign-in would have the agent answer: the conversation's last turn
- * of words, read from its own rows, when that turn was refused on its sign-in before it did
- * anything and only a reopen's rows followed its end. `null` otherwise, and wherever the ledger
- * cannot say: ⛔ a life whose rows stopped being kept, or a row that could not be read, or more
- * rows than are read, which leaves a hole in the ordinals; a hole is not "nothing". ⚑ Read with no
- * await between its reads, so all of them read one ledger. `opened` is that turn's row, so a second
- * read can tell whether anything has come since the first; `drives` is the piece its words drove.
- */
 export function whatACarryOnWouldAnswer(
   store: SessionStore,
   unrecorded: Pick<WeakSet<HostedSession>, 'has'>,

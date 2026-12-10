@@ -103,38 +103,11 @@ export class PerAnswerReads {
     return this.host.profileOf()
   }
 
-  /**
-   * ⚑ **One `piecesOwnedBy` per conversation, memoised across ONE answer** (474) —
-   * {@link oneWorkReadPerAnswer}'s memo, moved down one level so that TWO folds can share a read.
-   *
-   * ⛔ **It exists because `474` asked a second question of the same rows.** *What open work is
-   * this conversation holding* and *which of its work does this question name* are both answered
-   * from a conversation's piece fold; a memo per fold would walk every blocked conversation's ledger
-   * twice on a poll that runs every five seconds for the life of a window.
-   *
-   * ⚠️ **Per answer and never per host**, for {@link oneNamingPerAnswer}'s reason: a piece's state
-   * moves while a window is open, and a cache that outlived the call would draw yesterday's board.
-   */
   onePieceReadPerAnswer(): (id: string) => readonly PieceRow[] {
     return oncePerAnswer((id) => this.deps.store.piecesOwnedBy(id))
   }
 
-  /**
-   * ⚑ **One `questionsRaisedIn` per conversation, memoised across ONE answer** (474) —
-   * {@link onePieceReadPerAnswer}'s shape, over the other ledger read a question row needs.
-   *
-   * ⛔ **It is the read `463` F4 found nobody was doing.** `437` wrote the task a question is about
-   * into the asker's own ledger; {@link questionsForAPerson} never opened it, so the one exact edge
-   * this app records was discarded between the write and the person.
-   *
-   * ⚠️ **Keyed by conversation and then by request id, which is the only sound order** — see
-   * {@link questionsWaitingOn}, whose identical memo this replaces. A provider's request id is
-   * session-local (Codex's is a JSON-RPC id, `number:1` for every connection's first server
-   * request), so a single flat map from request id to question would merge two conversations'
-   * first questions into one row.
-   */
   oneQuestionReadPerAnswer(
-    // ⚑ **676 — handed a set by the one counted caller** ({@link questionsListedFor}).
     unread?: RowsUnread,
   ): (id: string) => ReadonlyMap<string, RaisedQuestion> {
     return oncePerAnswer((id) => this.deps.store.questionsRaisedIn(id, unread))
@@ -162,17 +135,6 @@ export class PerAnswerReads {
     }))
   }
 
-  /**
-   * ⚑ **F036 · the questions a conversation owes an answer to** — routed to it, and to each one it
-   * took the place of ({@link theIdsItStandsFor}), as each asker's OWN ledger folds them (`ledgerOf`,
-   * the read its own state takes — so a listing or a flush folds each ledger once), found through
-   * {@link askersWhoRoutedTo}: the latest routing of each ({@link questionKey}), still open
-   * ({@link REQUEST_IS_OPEN}), not escalated, and put to it as the PARENT or BY NAME — one its asker
-   * addressed to a person is the person's, and one a channel refused is a person's to decide,
-   * whoever may still answer them. ⚑ **Only a question this app raised** is owed by an agent: a
-   * provider's own request is the person's, at its card.
-   * ⚑ Oldest first, memoised across ONE answer, on {@link oneWorkOutReadPerAnswer}'s rule.
-   */
   oneOwedReadPerAnswer(ledgerOf: (id: string) => StateLedger): OwedBy {
     return oncePerAnswer((id) => {
       const ids = this.host.theIdsItStandsFor(id)
@@ -199,11 +161,6 @@ export class PerAnswerReads {
     })
   }
 
-  /**
-   * ⚑ **F036 · a conversation's wait reads as {@link waitAsLastRead} keeps them while it runs** —
-   * else as `read` reads them; ⛔ never written here: what a state was derived from is kept where
-   * that state is derived.
-   */
   ledgerAsKept(read: (id: string) => ItsLedger): (id: string) => ItsLedger {
     if (this.windowRoutingReads.active) return read
     return (id) => (this.slots.has(id) ? this.waitAsLastRead.get(id) : undefined) ?? read(id)
@@ -224,31 +181,7 @@ export class PerAnswerReads {
     )
   }
 
-  /**
-   * 🔴 **The open work one conversation is holding, read once per conversation per answer** (434,
-   * HO-024 criterion 20).
-   *
-   * ⛔ **{@link TASK_IS_OPEN} decides what *open* means**, which is the same predicate
-   * {@link openWorkOf} asks and the reason `stalled` is inside it: nothing is driving that work
-   * and the work has not ended, which is precisely the state a person reading a queue wants to
-   * see beside a frozen child.
-   *
-   * ⚠️ **Memoised for `oneNamingPerAnswer`'s measured reason and not by analogy.** `402`'s shape is
-   * three permission cards on ONE worker, so an unmemoised read would walk that child's task fold
-   * three times for one poll — and this poll already runs every five seconds for the life of a
-   * window.
-   *
-   * ⛔ **It reports and rules nothing.** Which of this work a question is about is not recorded
-   * anywhere, and this does not decide it: see {@link WorkInHand}, whose whole docblock is that
-   * distinction.
-   *
-   * ⚑ **D-016 · its root first, when it owns one** — the work a person gave it is work it holds, and
-   * its owner may ask about it — then its open pieces.
-   */
   oneWorkReadPerAnswer(
-    // ⚑ **474 · handed in when a caller has its own piece memo, and built here when it does not.**
-    // ⛔ Both arms are reached — {@link questionsForAPerson} passes its own because it asks the same
-    // rows a second question, and the two other callers take the default.
     pieces?: (id: string) => readonly PieceRow[],
   ): (id: string) => readonly WorkInHand[] {
     const readPieces = pieces ?? this.onePieceReadPerAnswer()
@@ -256,53 +189,24 @@ export class PerAnswerReads {
       const projected = pieces === undefined ? this.windowRoutingReads.openWork(id) : undefined
       if (projected !== undefined) return projected
       const root = this.deps.store.rootOf(id)
-      // 🔴 **467 · {@link openWorkOf}**, which the store asks too, so the predicate is spelled once
-      // for both.
       return [...(root === null ? [] : [{ label: root.label }]), ...openWorkOf(readPieces(id))]
     })
   }
 
-  /**
-   * ⚑ **Named once per conversation, memoised across ONE answer** — `openQuestionOf`'s reason, one
-   * column over.
-   *
-   * ⛔ **Per answer and never per host.** A conversation's name is its agent's name since `734` —
-   * which a person's rename moves — and its folder where it has no agent, which a move can change;
-   * a cache that outlived the call would print yesterday's name in today's chain. ⚑ Within one
-   * answer it is a fact that cannot move. 🔴 **734 · and the roster is read once per answer too**
-   * ({@link oneRosterPerAnswer}), and only when a conversation with an agent is named — or handed
-   * in, where the caller has read it already: `digest`'s `identities` rule.
-   *
-   * ⚠️ **What the memo saves is different on each of its two callers, and the note said one thing
-   * about both** (the review caught it). {@link questionsForAPerson} calls `chainReading` AND
-   * `chainSentence`, and the second is itself a join of the first — so an unmemoised namer walks
-   * every hop TWICE per question and reads a row each time, and a PM appearing in four escalated
-   * chains is read once here instead of eight times. ⛔ {@link decisionsForAPerson} calls
-   * {@link readingSentence}, which takes a finished reading and names nothing, so `name` runs once
-   * per row there and the saving is only across rows raised by the SAME conversation — which is
-   * `402`'s own measured shape: three cards on one worker.
-   */
   oneNamingPerAnswer(
-    // ⚑ **734 · handed in when a caller has already read the roster** — {@link digest} names a
-    // proposer with it too — and built here, lazily, when it has not.
     identities: () => readonly AgentIdentity[] = this.oneRosterPerAnswer(),
   ): (id: string) => string {
     return oncePerAnswer((id) => this.nameForAPerson(id, identities))
   }
 
   /**
-   * ⚑ **{@link whatToCallTheConversation}, once per conversation per answer** — for the stalled
-   * and stopped rows (card 91). ⛔ Per answer and never per host: a rename
-   * moves a name.
+   * Once per conversation per answer, for the stalled and stopped rows (card 91).
+   * Per answer and never per host: a rename moves a name.
    */
   oneCallingPerAnswer(): (conversation: string) => string {
     return oncePerAnswer((conversation) => this.host.whatToCallTheConversation(conversation))
   }
 
-  /**
-   * ⚑ **The roster, read at most once per answer, and only when an agent is named** (734) —
-   * {@link oneNamingPerAnswer}'s default. ⛔ Per answer and never per host: a rename moves a name.
-   */
   private oneRosterPerAnswer(): () => readonly AgentIdentity[] {
     let roster: readonly AgentIdentity[] | null = null
     return () => (roster ??= this.deps.store.agentIdentities())
@@ -340,66 +244,13 @@ export class PerAnswerReads {
     return agentName(profile, identities())
   }
 
-  /**
-   * ⚑ **The basename of a conversation's working directory, falling back to the id** (398) — what
-   * {@link nameForAPerson} answered for every conversation until `734`, and answers now only for one
-   * with no identity. ⚑ The fallback is the id and never a word like *"a conversation"*.
-   */
   private folderOf(sessionId: string): string {
-    // ⚑ **`recordedOne` and not `find`**: that one drops a conversation with no provider ref yet,
-    // and a chain must be able to name a child whose provider has not answered — which is exactly
-    // the child a person is most likely to be asked about.
     const cwd = this.deps.store.recordedOne(sessionId)?.cwd ?? ''
     const base = pathTail(cwd)
     return base === '' ? sessionId : base
   }
 
-  /**
-   * 🔴 **What the AGENT in a conversation is called, for a sentence this app composes** (624,
-   * `HO-095` §5.3) — {@link whoseConversationIs}, asked by a writer instead of by a card.
-   *
-   * ## ⛔ Why it is not {@link nameForAPerson}, which is the neighbouring method
-   *
-   * Name the agent by its display identity, not the cwd basename: several conversations can share one folder. Both surfaces name known agents alike; without an identity, this method says the category while the person's queue names the folder.
-   *
-   * ## ⚑ The app's ONE naming function, reached the way every other surface reaches it
-   *
-   * ⛔ **{@link agentName} through {@link whoseConversationIs}**, so this sentence and the AGENTS
-   * rail and `list_agents` cannot come to call one identity three things. ⚠️ **The union's second
-   * arm is not folded away here** — a conversation this app holds no identity for gets
-   * {@link AN_AGENT_THIS_APP_CANNOT_NAME}, a category, and never the handle (`413` §4's surviving
-   * clause).
-   *
-   * ## ⚠️ What it costs, stated
-   *
-   * ⛔ **Two reads per call** — `SessionStore.identityOf` and `SessionStore.agentIdentities` —
-   * against {@link tellOneParent}'s existing one. ⚑ A notice is sent at most once per piece
-   * ({@link HostedSession.toldAboutStall}) — so the price is per NOTICE and never per turn, which is
-   * the same bound that method already states for its ledger read.
-   *
-   * 🔴 **724 · `720` F-C — it named whoever ASKED a turn to stop**, in those notices and in
-   * `list_tasks`' line, which is what made it public: `agent-tools.ts` reaches it through
-   * `AgentToolHost`. ⚑ **729 · a person's band names the holder and the giver with it** (`729` F-1,
-   * R41, since `732`) — once per conversation per look. ⚠️ **Not for a durable row**:
-   * `work_interrupted` carries the asker's identity SLUG since `732` ({@link recordTheAsk}), and a
-   * reader names it — a name frozen onto a row would outlive a rename.
-   *
-   * ⚑ **D-016 · commit 7 · R3 — where no piece in the sentence already names the conversation, the
-   * sentence says {@link nameByItsWork}**, which reads this beside the piece it owns: one agent can
-   * hold many conversations, and its name alone could name two of them. ⚑ **So an asker is named
-   * that way now** — in the notices, in `list_tasks`' line (⚑ unless it is the reader, `729`, R90)
-   * and on a person's band — and this names what a piece in the sentence already names: its holder
-   * and its giver, or an agent rather than one of its conversations. ⚠️ `list_tasks` asks
-   * {@link nameByItsWork} once per distinct conversation per call (memoised there), so its price is
-   * per CALL and bounded by the rows that call returns — never per turn either.
-   *
-   * ⚑ **D-025 · a reply refused for an ended piece names who ended it** ({@link replyToParent}) —
-   * once per refusal, and only when that was somebody other than the caller.
-   */
   whatToCallTheConversation(conversation: string): string {
-    // ⚑ **The two READS are this method; the WORD is {@link nameTheConversation}** — a free
-    // function, so the arm this app meets least often is reachable from a test that has no store
-    // to make an identity absent in.
     return nameTheConversation(
       whoseConversationIs(this.profileOf(conversation), this.deps.store.agentIdentities()),
     )

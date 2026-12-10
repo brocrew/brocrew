@@ -43,7 +43,6 @@ import type { TurnWords } from './turn-words'
 /** Card 103 · a turn's words as both provider doors hand them over, with what rode in front. */
 interface AnOrdinaryInput {
   readonly words: string
-  /** The lead this life owed as the words were composed, put back if they are refused unsent. */
   readonly lead: string | null
   readonly is: LeadInFront['is']
   readonly heldNotices: readonly QueuedMessage[]
@@ -111,47 +110,6 @@ export class TurnHandover {
     return handoff
   }
 
-  /**
-   * 🔴 **The message the provider is handed** (262 §2; `726` · R92: and no grant any more).
-   * ⚑ **Since `662` it hands the message over itself, stamped with who wrote it.**
-   *
-   * ## 🔴 708 · and a person's COMMAND goes as typed, decided here first (`R42`)
-   *
-   * ⛔ **Every message that might be a person's command meets here, so this is where `R42` is
-   * decided** — from the `from` the door already derived and the command list this life holds
-   * (`a-command-goes-as-typed.ts`). ⚑ **D-027 · the one other door never carries one**:
-   * {@link handTogetherToProvider} hands over a turn of several held messages, and
-   * {@link theTurnItTakes} sends whatever might be a command alone, through here. A person's
-   * published command leaves with no frame, no task line and no attachment block; 🔴 **713 · a
-   * person's `/compact` on a handle that compacts on request (Codex) leaves as no message at all** —
-   * it is that request, `SessionHandle.compact` (`R59`); everything else leaves as this docblock
-   * describes below. ⚠️ **So *"the sender FIRST, in front of everything"* holds for every message
-   * but those two** — and a PROMPT command (a skill) is expanded by the CLI into a turn a model reads
-   * with no sender line: `R42`'s price, reported in `708` and accepted by `R58` (713).
-   *
-   * ## 🔴 662 · the frame and the stamp are read off ONE `from`, in ONE place
-   *
-   * ⛔ **It used to RETURN the string, and each of its three callers passed that to `handle.send`.**
-   * A stamp added at those callers would be three more places to derive *whose words are these*,
-   * and the one that drifted would put an agent's words through a person's gate while its frame
-   * still said *Sent by `sess_…`*. ⚑ **So the send moved in here.** {@link messageNamingItsSender}
-   * and {@link provenanceOf} are handed the same parameter a few lines apart. 🔴 **D-027 · and ONE
-   * other `handle.send` hands over callers' words**: {@link handTogetherToProvider}, for a turn of
-   * several held messages — each framed there from its own origin, and the turn stamped from the
-   * same origins, `person` only when every one is a person's ({@link stampForATurnOf}). ⚑ **Card
-   * 103 · both doors share one frame ({@link frameOneMessage}), one stamp rule (`stampFor`, which
-   * {@link stampForATurnOf} combines) and one tail ({@link theInputFor}, {@link sendOrdinaryInput})**,
-   * so a change there reaches both.
-   * `whose-words-the-provider-is-told.test.ts` is the census of every `handle.send`.
-   * ⚠️ **Two other doors carry a caller's words, and neither is a user turn.** An answer to an
-   * agent's question reaches its model through `respondUserInput` as a TOOL RESULT, which is
-   * `414`'s unframed fifth path and has no origin field at all. A person's words to a Codex child
-   * go through `childInput`, and Codex has nowhere to put a stamp.
-   *
-   * ⚑ **`726` · R92 — nothing is granted here any more.** From 262 until `726` this also carved each
-   * pasted image out of the app's protected paste root, so the model could read the file it was
-   * handed; with no protected roots there is nothing to carve a file out of.
-   */
   handToProvider(
     session: HostedSession,
     text: string,
@@ -168,19 +126,7 @@ export class TurnHandover {
      * arriving from inside. ⚑ `a-default-no-call-site-reaches`: there is no default.
      */
     handing: ThePieceATurnCarries | null,
-    /**
-     * ⚑ **F033 · the piece these words drive, when they name one** — {@link UserTurnEvent.drives},
-     * as their row and their held entry keep it ({@link QueuedMessage.drives}) — so their sender is
-     * named by the piece they are about ({@link whereTheSenderStands}). ⛔ Required, for
-     * {@link handing}'s reason: `null` beside a piece, and on words that name none.
-     */
     drives: string | null,
-    /**
-     * 🔴 **F088 · the piece an agent's note or follow-up names** — {@link TurnFacts.aboutPiece}, as
-     * its held entry keeps it ({@link QueuedMessage.about}) — so its sender line says which piece the
-     * words are about, as that piece stands now. ⛔ Required, for {@link handing}'s reason: `null` on
-     * words that name none.
-     */
     about: string | null,
     /**
      * 🔴 **Who these words came from, or `null` when the APP composed them** (414, 607) — see
@@ -208,10 +154,7 @@ export class TurnHandover {
     /** Set when somebody asked for this conversation's running turn to be stopped to read these words now. */
     interrupting?: AStopAskedFor,
   ): ProviderHandover {
-    // ⚑ Whose words open the turn, from the moment they are handed over, before its row lands.
     session.aPersonsWordsOpenedIt = from?.who === 'a-person'
-    // ⚑ Whose turn these words are, for the stops that read it: written just before
-    // each provider call, below, and put back if that call throws before anything is handed over.
     const whose: WhoseTurnItIs = {
       aPersons: aPersonsOwnWords(authorship),
       names: thePiecesTheTurnNames([
@@ -222,18 +165,9 @@ export class TurnHandover {
       ]),
     }
     const askedForTheStop = interrupting !== undefined
-    // ⚑ **F093 · R2 — nothing handed over yet**: a person's `/compact` on Codex hands over none.
     session.wordsJustHandedOver = null
     session.wordsItWasHandedFor = [text]
     session.leadJustHandedOver = null
-    // 🔴 **713 · `R59` — a person's `/compact`, on a conversation whose adapter compacts on
-    // request, goes to that request and never to the model as words** — see
-    // `a-command-goes-as-typed.ts`. ⚑ **Here, at the door every message that might be a command
-    // passes**, so the composer, a held message's flush (which sends one alone, D-027) and
-    // interrupt-and-send all reach it. ⛔ **Its attachments and instructions were refused
-    // at the gate every one of those paths passes first** ({@link assertCanTakeTurn}) — the request
-    // carries neither, so nothing is left here to drop. ⚠️ **Returned, not awaited**, for `662`'s
-    // ordering reason below: the person's `/compact` row lands before the compaction does.
     const compaction = aPersonsCompaction(text, from)
     if (compaction !== null) {
       return {
@@ -256,21 +190,6 @@ export class TurnHandover {
           }),
       }
     }
-    // 🔴 **708 · `R42` — a person's command goes to the provider exactly as typed.** See
-    // `a-command-goes-as-typed.ts`, which holds the ruling whole.
-    //
-    // ⛔ **Decided HERE, the door every send path hands a message that might be a command to** —
-    // the composer ({@link sendAs}) and a message held and flushed later ({@link runFlush}) — a
-    // Stop and send's words among them — alone (D-027, {@link theTurnItTakes}) — ⚑ **from
-    // the `from` this door is already handed**, which `413` puts at the door rather than in a
-    // producer that has to remember. ⚠️ **From the list this life HOLDS**: {@link assertCanTakeTurn}
-    // asked for it a moment ago when none was held, so `null` here is `R42`'s *"the list still
-    // cannot be had"*.
-    //
-    // ⛔ **No sender line, no direction line, no piece line, no attachment block — the text, whole.**
-    // A command is read by the CLI before any model, so a frame in front of it was what stopped it
-    // running (`704` §4). ⚠️ A PROMPT command (a skill) is expanded into a turn a model then reads,
-    // without the sender line — `R42`'s price, stated in `a-command-goes-as-typed.ts`.
     const command = aPersonsCommand(
       text,
       from,
@@ -278,14 +197,7 @@ export class TurnHandover {
       PROVIDER_COMMAND_PREFIX[session.provider],
     )
     if (command !== null) {
-      // ⛔ **Never with its attachment block** (`R42`'s fourth clause). The gate refuses this first;
-      // this is the same refusal for a list that MOVED between the gate and here, and it throws
-      // before a word has left.
       if (handed.length > 0) throw new ACommandTakesNoAttachments(command.word, command.listed)
-      // ⚑ **The stamp still rides** — {@link provenanceOf}'s `person`, the SDK's own field rather
-      // than the words, so it cannot stop the command (measured: `probe:claude-command-as-typed`).
-      // ⚠️ **Returned, not awaited**, for the ordering reason written below.
-      // ⚑ **F093 · R2** — the command goes as typed, so that is what was handed over.
       session.wordsJustHandedOver = text
       session.handle.setWorkFolders(this.host.theWorkFoldersFor(session, []))
       const kept = this.host.aTurnIsHandedOver(session, whose, askedForTheStop)
@@ -296,15 +208,6 @@ export class TurnHandover {
         throw error
       }
     }
-    // ⚠️ **The piece line LAST, after the attachment block.** Both are the app's own sentences and
-    // both are appended; this one is about what to do when the work is finished, so it reads after
-    // the things the work is to be done with rather than between the words and their attachments.
-    //
-    // 🔴 **The sender FIRST, in front of everything** (414). ⛔ An attribution that follows the
-    // words it attributes is a footnote; one that precedes them is a frame, and `410` F2 measured
-    // what an unframed turn costs. ⚑ It is the order the SURFACE settled in `413` —
-    // `RelayedEntry` puts the sender above the bubble — and the model reads the same string in the
-    // same direction, so a different rule here would be two answers to *whose words are these*.
     const framed = this.frameOneMessage(session, {
       words: this.withWhereItWasMovedFrom(text, authorship.movedFrom),
       paths: handed,
@@ -315,24 +218,10 @@ export class TurnHandover {
       says: authorship.says,
       interrupting,
     })
-    // 🔴 **D-024 · R1 — and the first turn of a life carries what that life still owes in front**
-    // ({@link withWhatThisLifeOwes}): on Codex, this conversation's own text. ⚑ Never a command's
-    // (it goes as typed, above), so a person's command on a fresh life leaves it for the next turn.
     const input = this.theInputFor(session, framed, drives ?? handing?.piece ?? null, [authorship])
-    // 🔴 **W4.189** — the folders this turn may also work in, the piece it hands over among them.
     session.handle.setWorkFolders(
       this.host.theWorkFoldersFor(session, handing === null ? [] : [handing]),
     )
-    // 🔴 **662 · and the provider is told the same thing in its own field** — see
-    // {@link provenanceOf}. ⛔ **`from` and nothing else**: never the words, so an agent that writes
-    // *ultracode*, or writes like a person, is stamped by what it IS.
-    //
-    // ⛔ **RETURNED, not awaited, and not an `async` method: that is load-bearing.** Each caller
-    // used to `await session.handle.send(…)` directly, then publish its `user_turn`. An `async`
-    // wrapper adds microtask ticks between the handover and that publish, so a provider's first
-    // `status` landed in the ledger AHEAD of the person's own turn. The gate caught it
-    // (`runtime-host.test.ts`, the round-trip's event order). Handing back the adapter's own
-    // promise keeps the timing every caller had before `662`.
     const kept = this.host.aTurnIsHandedOver(session, whose, askedForTheStop)
     try {
       return this.sendOrdinaryInput(session, input, this.host.stampFor(from, handed))
@@ -342,15 +231,6 @@ export class TurnHandover {
     }
   }
 
-  /**
-   * A request a person moved here, with the line that says so in front of their words: the
-   * conversation it came from, linked by the work that names it now, and that they chose to continue
-   * here — so the agent does not ask where to continue again. ⚑ Only a moved request carries
-   * `movedFrom`, and it goes alone ({@link theTurnItTakes}); any other words come back as they are.
-   * ⚑ A name is never a door: where the work that names it can't be read, or none does, the
-   * conversation is named as the move named it. ⚠️ A person's command moved here goes as typed,
-   * without this line, as without every other frame.
-   */
   private withWhereItWasMovedFrom(text: string, movedFrom: MoveOrigin | undefined): string {
     if (movedFrom === undefined) return text
     let title = movedFrom.name
@@ -366,34 +246,13 @@ export class TurnHandover {
     return text.trim() === '' ? line : `${line}\n\n${text}`
   }
 
-  /**
-   * 🔴 **Several held messages, handed over as ONE turn**, each keeping its own tag — each
-   * in the frame {@link handToProvider} gives a message alone: its
-   * sender line and where that sender stands, worked out now; its attachment block; its piece line.
-   * ⚑ W4.187 · a later message names a sender or a piece the turn has already named in full shorter
-   * — by its name, by its label (`turn-origin.ts`'s `WhatThisTurnHasSaid`).
-   * ⚑ Under {@link aTurnOfSeveral}'s lead and headings, with D-024's lead in front of the whole
-   * turn, once ({@link withWhatThisLifeOwes}), and one stamp ({@link stampForATurnOf}).
-   *
-   * ⛔ **No person's command is ever among them**: {@link theTurnItTakes} sends each alone, through
-   * {@link handToProvider} (`R42`). ⛔ **The second door that hands over callers' words** (`662`):
-   * it shares {@link handToProvider}'s frame, stamp rule and tail (card 103), applied per message
-   * where they are per message. ⚠️ **Returned, not awaited**, for {@link handToProvider}'s ordering
-   * reason: the turn's row lands before the provider's first `status`.
-   */
   handTogetherToProvider(
     session: HostedSession,
     messages: readonly OneMessageOfATurn[],
   ): ProviderHandover {
-    // ⚑ Whose words open the turn, from the moment they are handed over, before its row lands.
     session.aPersonsWordsOpenedIt = messages.some(({ queued }) => queued.origin?.who === 'a-person')
-    // ⚑ **F093 · R2** — the words this turn frames ({@link HostedSession.wordsItWasHandedFor}).
     session.wordsItWasHandedFor = messages.map(({ words }) => words)
-    // ⚑ **W4.179 — nothing has ridden in front of them yet** ({@link HostedSession.leadJustHandedOver}).
     session.leadJustHandedOver = null
-    // ⚑ **W4.187 · each sender named in full once a turn**, each piece's title given once
-    // (`turn-origin.ts`'s `WhatThisTurnHasSaid`): the messages are framed in order, so a later one
-    // knows.
     const soFar = aTurnThatHasSaidNothing()
     const turn = aTurnOfSeveral(
       messages.map(({ queued, words, handed, handing }) => ({
@@ -414,7 +273,6 @@ export class TurnHandover {
         theAppWroteIt: queued.origin === undefined,
       })),
     )
-    // 🔴 **W4.189** — the folders this turn may also work in: every piece it hands over among them.
     session.handle.setWorkFolders(
       this.host.theWorkFoldersFor(
         session,
@@ -425,9 +283,6 @@ export class TurnHandover {
       messages.map(({ queued, handing }) => queued.drives ?? handing?.piece ?? null),
     )
     const currentPiece = namedPieces.size === 1 ? [...namedPieces][0]! : null
-    // ⚑ Whose turn these words are, for the stops that read it: written once the
-    // call below has composed them and handed them over, so words that could not be composed leave
-    // it as it was; whether its provider ran a turn is read before that call begins one.
     const nothingRuns = session.handle.status() === 'idle'
     const input = this.theInputFor(
       session,
@@ -448,12 +303,6 @@ export class TurnHandover {
     return handover
   }
 
-  /**
-   * 🔴 **Card 103 · one message's frame, the one rule both doors use** ({@link handToProvider} for a
-   * message alone, {@link handTogetherToProvider} for each message of a turn of several): its
-   * attachment block, then its sender line and where that sender stands, then its piece line.
-   * ⚑ `soFar` only for a turn of several (W4.187): a message alone names everyone in full.
-   */
   private frameOneMessage(
     session: HostedSession,
     message: {
@@ -498,23 +347,12 @@ export class TurnHandover {
     return paths.map((one) => ({ ...one, path: onTheServer.pathOf(one.path), outsideCwd: true }))
   }
 
-  /**
-   * ⚑ **D-027 · {@link stampFor} for each message of a turn, made one** — see
-   * {@link theStampOfSeveral}: a turn is a person's only when every message in it is.
-   */
   private stampForATurnOf(messages: readonly OneMessageOfATurn[]): TurnProvenance | undefined {
     return theStampOfSeveral(
       messages.map(({ queued, handed }) => this.host.stampFor(queued.origin ?? null, handed.paths)),
     )
   }
 
-  /**
-   * ⚑ **W4.179 — each lead its thread was handed and still holds, up to and including the message
-   * at `ordinal`** (`codex-lead.ts`), for the per-message read. `placement` is the kept launch
-   * record's own, never today's descriptor: `null` for a launch whose text sat in the system
-   * prompt, for a launch this app kept no record of (`placement` null), and for a store that
-   * cannot say.
-   */
   async theLeadsItsThreadHolds(
     sessionId: string,
     placement: WhatALaunchGave['placement'] | null,
@@ -558,11 +396,6 @@ export class TurnHandover {
     }
   }
 
-  /**
-   * 🔴 **Card 103 · the tail both doors share**: the held notices these inputs carry
-   * ({@link noticesThatRideThisInput}) go in front, and the lead is read before it is taken, so
-   * {@link sendOrdinaryInput} can put it back if the provider refuses the words before they go.
-   */
   private theInputFor(
     session: HostedSession,
     said: string,

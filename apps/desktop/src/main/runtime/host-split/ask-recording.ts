@@ -129,20 +129,6 @@ export class AskRecording {
     }
   }
 
-  /**
-   * 🔴 **D-005a · F019 — a held message ended unsent: is the work it would have driven owed a
-   * notice?**
-   *
-   * ⛔ The fold holds a turn's stall while a message waits in the holder's own queue, and writes it
-   * the moment the last one leaves unsent (`shared/tasks.ts`, `waitingToDriveIt`). No provider
-   * `turn` or `status` follows that moment, so the pump never asks — and a giver would never be told.
-   *
-   * ⚠️ **One microtask later, for two reasons.** A teardown ends its held messages in
-   * `runFinalize`'s synchronous prefix, before `session.finalizing` is assigned — asked then, it is
-   * the ending's own settle that tells the giver ({@link settleTheNoticesFor}). And the notice
-   * machinery itself retracts stale notices from a giver's queue; asking inside it would re-enter it
-   * mid-walk.
-   */
   askOnceTheQueueLeftItUndriven(session: HostedSession): void {
     const slot = this.slots.get(session.id)
     if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return
@@ -242,34 +228,12 @@ export class AskRecording {
     }
   }
 
-  /**
-   * 🔴 **Take the ordinal and write the row; hand the message BACK rather than sending it** (320).
-   *
-   * ⚠️ **This split is the whole of 320's fix, and the thing it separates is not obvious**: taking an
-   * ordinal and delivering it look like one act, and they were one line apart for the life of this
-   * class. They are two. The ordinal and the ledger row belong to *recording*, which happens whether
-   * or not a window is listening; the `sink.send` belongs to *publishing*, which is ordered.
-   *
-   * Do not send a nested event inside another event's publish window. {@link deliver} once sent a higher-ordinal `memory_note` before the status that caused it, making `session-record.ts` correctly report an event stream gap.
-   *
-   * ⚠️ **623 reworded that sentence and the reorder it reports is unchanged** (`HO-095` §2): the
-   * renderer now says *"1 event of this conversation has not reached this window"*, and says so
-   * again when the late arrival closes the hole. ⛔ **What this class owes is still the ordering**,
-   * and the instrument getting better at describing a disorder is not a reason to publish one.
-   *
-   * ⚑ **The obvious fix is the wrong one.** Moving the observation below `deliver`'s `sink.alive`
-   * gate would order the wire and reintroduce 318's own finding: the note's row would then only be
-   * written while a window was open, and this row's hole is PERMANENT — the next turn retakes the
-   * snapshot, so a note missed while a window was closed can never be reported again. So the
-   * observation and the append stay exactly where 318 put them, and only the delivery moves.
-   */
   recordOurs(
     session: HostedSession,
     event:
       | WorkReconciliationEvent
       | ProviderFailureReconciliationEvent
       | WorkRecoveryEvent
-      // ⚑ **439's sender-side receipt** — see {@link MessageSentEvent}.
       | MessageSentEvent
       | UserTurnEvent
       | UserDecisionEvent
@@ -277,16 +241,9 @@ export class AskRecording {
       | UnqueuedMessageEvent
       | UserCommandEvent
       | MemoryNoteEvent
-      // ⚑ **332's launch row goes through this door like every other row this app authors.** It is
-      // the one caller that publishes BEFORE the pump — see `createSession` — so it takes ordinal 0
-      // and no other event's window can contain it.
       | MemoryLoadedEvent
-      // ⚑ **A piece's reply is the same shape one verb over**: recorded and published like anything
-      // else this app authors, and never with an ordinal taken inside another event's window.
       | WorkRepliedEvent
-      // ⚑ **429's take-back, written like the row above it** — see {@link WorkTakenBackEvent}.
       | WorkTakenBackEvent
-      // ⚑ **D-016 · `update_work`'s rows** — see {@link RuntimeHost.publishOurs}.
       | WorkRetitledEvent
       | ConversationTitledEvent
       | CurrentRulesSetEvent
@@ -294,68 +251,36 @@ export class AskRecording {
       | WorkStatusSetEvent
       | WorkRebriefedEvent
       | WorkClosedEvent
-      // ⚑ **D-047 · the giver's own record of a give or a new brief** — see {@link WorkSentEvent}.
       | WorkSentEvent
-      // ⚑ **394's routing row, the same shape one subject over** — recorded where the request it
-      // describes was raised, so the two are adjacent in one ledger and no reader has to join.
       | RequestRoutedEvent
-      // ⚑ **437's question row, recorded beside the routing above for that row's reason exactly.**
       | QuestionAskedEvent
-      // ⚑ **582's rows**, recorded inside the write they belong to and shown once it is kept
-      // (`InstructionDecisions`' publisher); an ask settled offline is the store's own row.
       | InstructionProposedEvent
       | InstructionChangedEvent
       | InstructionSettledEvent
       // An agent's request to register an MCP server — see {@link RuntimeHost.publishOurs}.
       | McpServerRequestedEvent
-      // 🔴 **395's ask, and it is written BEFORE the provider is touched** — see
-      // {@link WorkInterruptedEvent}. The ordinal it takes is inside the turn it stops, which is
-      // what lets `events.turn_id` carry it and `lastTurnStop` narrow to it.
       | WorkInterruptedEvent
-      // ⚑ **723's** — that ask unanswered, inside the turn it was about; see {@link StopUnansweredEvent}.
       | StopUnansweredEvent
-      // ⚑ **397's ending for a card that ask threw away**, written in the same synchronous stretch
-      // and immediately after it, so *what was stopped* and *who stopped it* are neighbouring rows.
       | RequestInterruptedEvent
-      // ⚑ **D-009 · F012** — a question its asker withdrew, and one its recipient never answered.
       | QuestionWithdrawnEvent
-      // ⚑ **398's deadline row**, the only one that arrives carrying a time of its own.
       | RequestEscalatedEvent
-      // ⚑ **400's launch row**, stamped at the launch like everything around it — see
-      // {@link WorkRestartedEvent}. It is written by `SessionStore.settleRestartedWork` and never
-      // through here; the arm exists so a live host CAN say it if a later dispatch needs to.
       | WorkRestartedEvent
-      // 🔴 **404's receipt, and it is the one row this app writes into a conversation ABOUT ANOTHER
-      // ONE** — see {@link WorkStallTold}. It is recorded immediately after the notice it is a
-      // receipt for, so the two are adjacent in the parent's ledger and no reader has to join.
       | WorkStallTold
-      // ⚑ **405's refusal** — see {@link noteRefusal}.
       | ToolRefusedEvent
-      // 🔴 **415's record that a reply landed nowhere** — see {@link ReplyUndeliveredEvent}. ⚠️ It
-      // is written into the ledger of the conversation that REPLIED, immediately after its
-      // `work_replied` when the delivery refused it — or, since `729` (R89), LATER, when an answer
-      // held for its giver ended unsent ({@link recordAnAnswerItsGiverNeverGot}); either way it is in
-      // the replier's own ledger, so no reader has to join.
       | ReplyUndeliveredEvent
-      // ⚑ **673 · the reopen, said by the host** — see {@link ReopenedEvent}.
       | ReopenedEvent
       | LaunchedEvent
-      // ⚑ **D-017 · R10** — this conversation took the place of one that can never be reopened, and
-      // the old one's last row, written while something still holds it.
       | ReplacesEvent
       | ReplacedByEvent
       | QuestionRecipientEndedEvent
       | QuestionEndedWithItsPieceEvent
       | RestoredFromTheArchiveEvent
-      // ⚑ **A level this app states**: what its plan lists, as a receipt or a provider's level
-      // changes it ({@link sayWhatIsScheduled}).
       | Extract<RuntimeEvent, { type: 'scheduled_work' }>,
     /** See {@link publishOurs} — a deadline's moment, when it is not this one. */
     stamped?: number,
   ): RuntimeEventMessage {
     const ordinal = this.host.takeLedgerOrdinal(session)
-    // One reading of the clock for both the row and the wire, so they cannot disagree. ⚑ **398 may
-    // hand one in**, and only for a row whose moment is a deadline rather than this instant.
+    // Use one clock reading for both the row and the wire.
     const at = stamped ?? this.now()
     this.host.record(session, () => this.deps.store.append(session.id, ordinal, event, at))
     this.host.rememberLedgerOrdinal(session, ordinal)

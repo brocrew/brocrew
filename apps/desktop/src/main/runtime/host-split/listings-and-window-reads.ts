@@ -74,11 +74,7 @@ interface ListingsAndWindowReadsHost {
   askTheFlush(): void
   beginTheDeferredStartup(): void
   incidentsForWindow<T>(compose: () => T, onMain?: () => T): Promise<T>
-  oneNamingPerAnswer(
-    // ⚑ **734 · handed in when a caller has already read the roster** — {@link digest} names a
-    // proposer with it too — and built here, lazily, when it has not.
-    identities?: () => readonly AgentIdentity[],
-  ): (id: string) => string
+  oneNamingPerAnswer(identities?: () => readonly AgentIdentity[]): (id: string) => string
   readConversationIdentity(conversation: string): ConversationIdentity | null
   readForWindow<T>(
     answer: (floor?: ListingReadFloor & { refresh: boolean }) => T,
@@ -203,11 +199,6 @@ export class ListingsAndWindowReads {
     return this.host.workspaceReads()
   }
 
-  /**
-   * Card 359 · the Dock's count, composed by the one composition inside the window worker's
-   * incidents read, after the start-up reconciliation as the person's queue is. Main folds no holder
-   * while a reader runs; with none, it composes on main as before.
-   */
   waitingOnAPersonForTheDock(initial: Promise<void> | undefined): number | Promise<number> {
     if (this.deps.windowReader === undefined) return this.host.waitingOnAPerson()
     return (initial ?? Promise.resolve()).then(() =>
@@ -223,11 +214,6 @@ export class ListingsAndWindowReads {
     )
   }
 
-  /**
-   * The rail can name recent conversations, and every one a person started, before their work and
-   * state are folded: with many agents working, none of a person's own conversations may be among
-   * the most recent.
-   */
   listRecentConversations(): readonly RecentConversation[] {
     const { store } = this.deps
     const catalogued = [
@@ -252,17 +238,11 @@ export class ListingsAndWindowReads {
     }))
   }
 
-  /**
-   * Both halves of one composition, with the worker read's conservative publication floor.
-   * Main-side metadata and live facts may be later; they do not advance that floor. A listing
-   * is complete only if every row was read.
-   */
   async listConversations(): Promise<ListingAnswer> {
     let answer: PublishedListing
     try {
       answer = await this.host.readForWindow((floor): PublishedListing => {
         const { resumable, unresumable, complete } = this.host.theListing()
-        // A successful listing resumes pending state delivery, including when the listing was cached.
         if ([...resumable, ...unresumable].some((row) => this.statesToAsk.has(row.sessionId)))
           this.host.askTheFlush()
         const seq = floor?.seq ?? this.publicationSeq
@@ -364,8 +344,6 @@ export class ListingsAndWindowReads {
         const episode = currentIncident(own)
         const last = episode.at(-1)
         if (last?.step !== 'person') continue
-        // ⚑ Card 589: a circle's incident is listed only while its circle stands, whatever the piece
-        // reads as now; a valid wait is listed only as a circle.
         const circleKey = circleKeyOf(episode)
         if (
           circleKey === undefined
@@ -419,14 +397,6 @@ export class ListingsAndWindowReads {
     return this.workspaceReads.forestNodes(drawn, conversations)
   }
 
-  /**
-   * ⚑ **One end of a spawn edge, named as far as this app can name it** (543).
-   *
-   * ⛔ **A conversation this app holds no row for still gets an edge**, with {@link SpawnEdge.provider}
-   * null — the one null on that shape that is about the READ. ⚠️ Reachable only through a database
-   * this app did not write, and it is a field rather than a refusal because a breadcrumb that
-   * silently vanished would be worse than one saying it cannot name where it points.
-   */
   spawnEdge(conversation: string): SpawnEdge {
     const binding = this.deps.store.conversationBinding(conversation)
     return {
@@ -437,43 +407,7 @@ export class ListingsAndWindowReads {
     }
   }
 
-  /**
-   * 🔴 **The digest: one window, one reading, derived on every call** (438, HO-025 §2 criteria
-   * 16/18/19; one list since D-016).
-   *
-   * ## ⛔ Nothing is stored, and there is nowhere it could be
-   *
-   * ⚑ HO-024 §5.4: *"regenerate it from the ledger and get the same digest."* This issues the
-   * store read, folds it and returns it, on every call. The store keeps the ledger rows it has
-   * already read, since a ledger only grows; nothing keeps the fold's answer, which could differ
-   * from what the ledger says now.
-   *
-   * ## ⚑ Every conversation an agent of this app holds, in one read
-   *
-   * ⛔ **One read, and {@link DigestReading.cost} carries its millisecond figure**, so a person
-   * and a test can both see what is being claimed. ⚠️ What it cannot cover — a conversation no agent
-   * of this app holds — is counted beside it ({@link DigestReading.heldByNoAgent}).
-   *
-   * ## ⚠️ The window is a person's, not an inference about their absence
-   *
-   * ⛔ **`430` searched the schema, the IPC surface and the renderer for a durable per-person
-   * last-view marker and found none.** So this takes `[from, to)` from the caller and echoes it
-   * back; {@link WINDOW_WAS_CHOSEN} is the sentence the surface says instead of *"while you were
-   * away"*, and it lives in `shared/digest.ts` because it is a statement about the LEDGER.
-   *
-   * ## ⚠️ It reports and rules nothing
-   *
-   * ⛔ HO-024 §5.5: the Observer does not decide. This composes sentences out of rows and counts
-   * what it cannot answer. Every act it might invite — answering, clearing, interrupting — is
-   * somewhere else and is unchanged by this dispatch.
-   */
   digest(from: number, to: number): DigestReading {
-    // ⛔ **A window that is not a window is REFUSED, not answered empty.** `[from, to)` with
-    // `to <= from` contains nothing, and a digest returning *"nothing this digest reads was
-    // recorded"* for it would be a false statement about the ledger made out of a bad argument.
-    // ⚠️ No surface can produce one — the card always derives `from` from `to` — so this is a
-    // rail on the WIRE, where a hand-built payload arrives. The renderer turns the rejection
-    // into `null`, which is *the read did not answer*, and that is the true picture.
     if (!(to > from) || to - from > MAX_DIGEST_SPAN_MS) {
       throw new Error(
         `a digest window must end after it starts and span at most ` +
@@ -481,28 +415,14 @@ export class ListingsAndWindowReads {
       )
     }
     const identities = this.deps.store.agentIdentities()
-    // ⚑ **One naming for the WHOLE reading**, which is `oneNamingPerAnswer`'s own rule: a
-    // conversation appearing in many rows is read once, and a name cannot move between two lines of
-    // one digest. 🔴 **734 · over the SAME roster read.**
     const name = this.host.oneNamingPerAnswer(() => identities)
-    // ⛔ **`performance.now()`, not `Date.now()`.** The figure the card offers as criterion 19's
-    // evidence is a sub-millisecond read, so a 1 ms clock reports `0 ms` on an empty database and
-    // `0 ms` on a large one, and a number that cannot move is not evidence of anything.
     const started = performance.now()
-    // 🔴 **D-017 · R8** — a conversation whose rows the fold cannot take is skipped, and said.
     const { read, distilled } = distilSkipping(this.deps.store.digestWindow(from, to), name)
     return {
       window: { from, to },
       limit: { says: WINDOW_WAS_CHOSEN },
       digest: {
-        // ⛔ **Conversations the read actually COVERED**, counted off the rows rather than off a
-        // session query — so a window in which they produced nothing reads zero here, which is
-        // *"this window saw none of them"* and not *"there are none"*.
         sessions: new Set(read.rows.map((row) => row.sessionId)).size,
-        // 🔴 **466 · the walk, minus its rows** — see `DigestRead`. ⛔ The three facts are taken
-        // from the store's own walk and never recomputed here: `453`'s rule is that *"the party
-        // that WALKED is the only one that can say what it walked"*, and a `ledgers` derived up
-        // here off `read.rows` would be the same number as `sessions` wearing another name.
         read: {
           walk: read.walk,
           ledgers: read.ledgers,

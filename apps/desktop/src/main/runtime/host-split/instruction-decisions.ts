@@ -54,7 +54,6 @@ type ShowOnceKept = () => void
 
 const NOTHING_TO_SHOW: ShowOnceKept = () => {}
 
-/** An approval whose request was answered after it was found waiting: nothing of it is kept. */
 class AnsweredFirst extends Error {}
 
 /** Records one request's ending in the write under way; false when it no longer waits. */
@@ -243,11 +242,6 @@ export class InstructionDecisions {
     return this.committedOwnNotes(profile)
   }
 
-  /**
-   * The notes as the database now holds them, for the answer to a write that has committed. A
-   * readback that fails after the commit does not say the write failed, so it is settled by reading
-   * the store itself: what the person is told is what was committed.
-   */
   private committedOwnNotes(profile: string): Promise<OwnNotesReading | null> {
     const key = foldProfileName(profile)
     return this.ops
@@ -596,7 +590,6 @@ export class InstructionDecisions {
           this.ops.now(),
           () =>
             this.inTheWrite((end) => {
-              // Answered since it was found waiting: nothing of this approval is kept.
               if (!end(askId, 'approved', actor)) throw new AnsweredFirst()
               this.supersedeInstructionAsks(waiting.asked.about, actor, end, askId)
             }),
@@ -622,11 +615,6 @@ export class InstructionDecisions {
     return { outcome: 'taken' }
   }
 
-  /**
-   * Removes a profile and ends the requests still waiting about it, in one write. A request ends
-   * with the profile it was about, so a new profile of the same name never inherits it. Answers
-   * what `remove` answered.
-   */
   removeWithItsAsks(profile: string, remove: () => boolean): boolean {
     const about = foldProfileName(profile)
     return this.inOneWrite((end) => {

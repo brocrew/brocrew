@@ -106,20 +106,12 @@ export class FinalizeAndArchive {
   }
 
   async runFinalize(session: HostedSession, ending: SessionEnding): Promise<void> {
-    // ⚠️ **FIRST, before the provider is stopped and before the terminal is recorded** (077).
-    // A message the user queued and this conversation never sent has to be accounted for while the
-    // ledger will still take an entry for it — after `store.terminate` below, this session is over
-    // and an event arriving then would be describing a conversation that had already ended. Every
-    // ending reaches here (closed, stream-ended, stream-failed), so there is no path on which a
-    // queued message quietly ceases to exist.
     try {
       this.host.handOnWhatItHeld(session)
     } catch (error) {
       if (!(error instanceof RecordWriteFailed)) throw error
     }
 
-    // ⚠️ **The termination RECEIPT** (070, from 068 finding 3): whether the provider confirmed it
-    // stopped, which the turn's recorded ending states.
     let stopped = false
     try {
       stopped = await this.host.stopProvider(session)
@@ -161,31 +153,12 @@ export class FinalizeAndArchive {
           const abandoned = await this.host.sessionLives().terminate(
             session.id,
             terminalFor(ending),
-            // ⛔ **The turn's ending is the RECEIPT's to state, not the intention's** (222 §3, from
-            // 208 H3). `stopped` is whether the provider confirmed it stopped inside the bound, or
-            // whether we gave up waiting and let go of the handle. It was hard-coded `'ended'` — *"the session ended underneath this turn"* — on
-            // both branches, so a teardown that could not confirm anything wrote the same durable
-            // ending as one that could, and the Sessions page then said it in the same word.
-            //
-            // ⚑ **H3's own remedy, in the one place 222's scope reaches:** *"timeout should produce
-            // unknown/still owned."* We know the turn produced no `turn` event; we do NOT know it
-            // stopped. `unknown` is the member 045 added for exactly "we did not observe how it went",
-            // and using it here costs nothing else — `launches.finish` still holds the id against the
-            // unbounded `session.terminated`.
-            //
-            // ⚠️ **This does not tri-state the SESSION.** The row is terminal either way: this app has
-            // let go and the conversation is over as far as anything here can act on it. What was
-            // over-claimed is how its last TURN ended, and that is the field being corrected.
             stopped ? 'ended' : 'unknown',
             this.host.now(),
             // A launch its provider never named and no turn went into: its next start is a first
             // start, as a first message's is. Let go in the same write that ends the session.
             this.host.aLaunchThatWroteNothing(session, ending),
           )
-          // Reported on EVERY ending, including a deliberate close. The first version of this line
-          // suppressed the `closed` case as ordinary, which was two mistakes: closing a chat mid-turn is
-          // worth a line, and the condition was very nearly unreachable anyway — see the note on
-          // {@link finalize} about which caller actually gets here first on that path.
           if (abandoned) {
             console.warn(`runtime session ${session.id}: a turn was still open (${ending})`)
           }
@@ -196,22 +169,6 @@ export class FinalizeAndArchive {
       if (!(error instanceof RecordWriteFailed)) throw error
     }
 
-    // 🔴 **The app-side cause, settled where the app writes it** (404, criterion 4).
-    //
-    // ⛔ **Here and not at the pump, because it does not arrive there.**
-    // {@link TaskStallCause.message_never_sent} is {@link handOnWhatItHeld}'s row a few lines above
-    // (a handover the stop cut); `400` measured that such a row is invisible to a hook hanging off a
-    // provider's events. ⚑ The turn a stop interrupted stalls what it drove on the provider's own
-    // rows, which the pump tells; the terminal status moves no piece by being a stop (D-016c).
-    //
-    // ⛔ **AFTER the terminal is recorded**, so the fold has every row this teardown writes and the
-    // cause a parent is told is the last one that stands rather than the first one seen.
-    //
-    // ⚑ **A quit is quiet.** `closeAll` marks every slot `closing` before any teardown resolves, and
-    // {@link tellIfNobodyHasYet} pushes only into a `live` parent and starts a stopped one only while
-    // the app is not quitting ({@link startTheGiverFor}) — so nothing queues a message into a
-    // conversation that is going away, and every notice a quit owes is delivered by
-    // {@link tellAboutWorkItGaveOut} at that giver's next start.
     this.host.settleTheNoticesFor(session)
 
     // Whatever ended the stream, stop watching for silence in it — and let go. These two are the
@@ -229,48 +186,13 @@ export class FinalizeAndArchive {
       () => this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session)),
       () => undefined,
     )
-    // ⚑ **D-019 · stopped: only its ledger speaks for it now**, read afresh when it is next asked.
     this.host.waitAsLastRead().delete(session.id)
     this.host.workOutAsLastRead().delete(session.id)
     this.host.owedAsLastRead().delete(session.id)
     this.host.stateMayHaveMoved(session.id)
-    // 🔴 **534 · the conversation is over, and every list that carries it has a new answer** — the
-    // row's `status` was written by `store.terminate` above and its `running` is now `not-running`
-    // because there is no slot. ⛔ **After the delete, not before it**, which is this channel's one
-    // ordering rule: an announcement that arrives while the slot is still in the map would send a
-    // window to fetch the world it already has.
-    //
-    // ⚠️ **Reached by all four endings** — a close, a stream that simply
-    // ended, a failure, and the quit — which is what makes this the line rather than
-    // {@link RuntimeHost.close}'s.
     this.host.theWorldMoved('conversations')
-    // 🔴 **689 · …and the WORK it held moved with it** (`673` F-7).
-    // ⛔ The turn a stop interrupted stalls what it drove, and the terminal `status` ends a drive that
-    // was still open — rows the PUMP appends, whose read since D-033 announces what they moved (a
-    // stream that failed under the host delivers neither, `derivePieces`) — and a handover it cut
-    // writes `message_never_sent`, which no row of the pump's follows; so a parent's Work tab,
-    // which re-reads only on `work`, would keep the old word for up to 30 s. ⚑ Here for this line's reason: all four
-    // endings reach it. ⚠️ **Its place INSIDE the teardown is not what orders it after the stall** —
-    // the pump delivers the provider's `status: ended` before the teardown begins, on every path
-    // `689` could drive: a row that moved this line to the top survived, and was dropped (see the
-    // `689` table's docstring).
     this.host.announceTheWorkItHolds(session.id)
-    // …and the PROVIDER goes with its own termination, which is a later moment whenever the stop
-    // above timed out (070, from 068 finding 2). Until then the id stays refused — a resume into
-    // that gap is how two providers end up writing one transcript, and it is not a hypothetical:
-    // the UI's Reopen button is one click away from a session that has just failed to close.
-    //
-    // ⚠️ **An adapter whose `close()` NEVER settles therefore refuses that conversation for the rest
-    // of the app run**, and that is the deliberate half of this trade rather than an oversight the
-    // review found — it found it twice, so it is worth stating where it happens. The alternative is
-    // to guess a moment at which an unstoppable provider is assumed dead, and every such moment is a
-    // timeout wearing a number: past it, Reopen starts a second child onto a transcript the first is
-    // still writing. Refusing costs one conversation until the next launch, which clears the
-    // registry with the process that held it. Nothing durable is lost — `store.terminate` above ran
-    // long before this line, so the row is recorded, readable and exportable throughout.
     this.host.launches().finish(session.launch, session.terminated ?? undefined)
-    // ⚑ **D-017 · R3 — what it held is delivered now**: it is started again once its provider has
-    // gone, and those messages go first ({@link putBackWhatWaitedForThisStart}).
     void Promise.resolve(session.terminated).then(
       () => {
         if (
@@ -293,23 +215,9 @@ export class FinalizeAndArchive {
       },
       () => undefined,
     )
-    // 🔴 **D-029 · R1 — and what it had scheduled wakes it**: the wake-up is armed in the same
-    // synchronous stretch as the mark above, so the flush says *scheduled* rather than *idle*.
     this.host.armItsWakeUpAtItsStop(session)
   }
 
-  /**
-   * ⚑ **D-017 · R3 — started again for what it held**; a start that fails leaves them waiting for the
-   * next one.
-   *
-   * ⚑ **Onto the window that owned it, while that window is still there** —
-   * {@link reopenOnARenewedSignIn}'s rule: the conversation stays that person's, and the window takes
-   * it back on the `reopened` row, so a person's own close-and-reopen in that window attaches it
-   * rather than meeting `held-by-nobody` (a conversation an agent spawned is not one
-   * {@link aPersonsWindowTakesIt} may take). ⚑ With none, it starts with no window, claimable. ⚠️
-   * `session.sink` IS the owner's surface: a claim installs it and a release puts {@link NO_SURFACE}
-   * back ({@link release}), whose `alive` is `false`.
-   */
   async startForWhatItHeld(session: HostedSession): Promise<void> {
     const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
     await this.startToSendWhatItHeld(session.id, watching)
@@ -334,8 +242,6 @@ export class FinalizeAndArchive {
       )
       if (theProviderLostIt(error)) this.host.recordItsMissingSessionWake(sessionId)
     } finally {
-      // ⚑ A reopen on the current sign-in is said by the start that answers it, or by none
-      // ({@link reopeningForWhatWaited}).
       this.host.reopeningForWhatWaited().delete(sessionId)
       this.host.reopeningForApprovedTools().delete(sessionId)
     }
@@ -346,12 +252,6 @@ export class FinalizeAndArchive {
     return this.host.archived().has(sessionId) || this.host.settingAside().has(sessionId)
   }
 
-  /**
-   * Archives a conversation and every conversation below it. What runs in them is stopped as the
-   * app stops a conversation; every record and file is kept. They are left out of the rail, Team and
-   * the person's queue. Automatic wakes stay parked. A message, an answer, a question or a give
-   * that starts it brings it back. Reading it leaves it archived.
-   */
   async archiveConversation(sessionId: string): Promise<ArchiveOutcome> {
     if (this.deps.store.recordedOne(sessionId) === null) {
       return { done: false, refusal: 'There is no conversation by that name to archive.' }
@@ -384,7 +284,6 @@ export class FinalizeAndArchive {
       for (const conversation of tree) this.host.settingAside().delete(conversation)
     }
     this.host.tellAskersTheirAnswererWasArchived(tree)
-    // A conversation that was idle says nothing as it is archived, so its givers are asked here.
     for (const conversation of tree) this.host.tellWhoeverGaveTheWork(conversation)
     this.host.theWorldMoved('conversations')
     this.host.announceStarredRecordsChanged(tree)
@@ -497,11 +396,6 @@ export class FinalizeAndArchive {
     this.host.announceStarredRecordsChanged(archived)
   }
 
-  /**
-   * A delivery that starts an archived conversation brings it back first. A restore that is
-   * refused, a conversation being set aside or a failed write, leaves it archived and the delivery
-   * goes on.
-   */
   restoreArchiveForADelivery(conversation: string): void {
     if (!this.host.archived().has(conversation)) return
     if (this.deps.store.recordedOne(conversation) === null) return
@@ -560,11 +454,6 @@ export class FinalizeAndArchive {
     return back
   }
 
-  /**
-   * Puts back in the archive what a start brought back, when that start failed before it could say
-   * so: a conversation never leaves the archive in silence. Only `back` itself, still pending: a
-   * start that rode another's never touches the other's.
-   */
   putBackWhatAFailedStartBroughtBack(sessionId: string, back: BringingBack): void {
     if (this.host.bringingBack().get(sessionId) !== back) return
     this.host.bringingBack().delete(sessionId)
@@ -607,12 +496,6 @@ export class FinalizeAndArchive {
       .filter((conversation) => this.host.archived().has(conversation))
   }
 
-  /**
-   * Carries on with conversations an archive or a delete stopped, as a stop would have: each wakes
-   * as its plan says ({@link armItsWakeUp}), one that holds messages from its stop is started to
-   * send them, and a service looks at its queue again. `earlierWordsEndBecause` ends the words an
-   * earlier stop held about its jobs.
-   */
   carryOnAfterTheStop(conversations: readonly string[], earlierWordsEndBecause: string): void {
     for (const conversation of conversations) {
       try {
@@ -627,11 +510,6 @@ export class FinalizeAndArchive {
     }
   }
 
-  /**
-   * Stops every conversation of a tree as the app stops one, all at once, and forgets each one's
-   * wake-up. Every one is on its way out before any stop is awaited, so a notice one stop sends
-   * finds the others closing rather than starting one.
-   */
   async stopTheTree(tree: readonly string[]): Promise<void> {
     const stops = tree.map((conversation) => {
       this.host.forgetItsWakeUp(conversation)

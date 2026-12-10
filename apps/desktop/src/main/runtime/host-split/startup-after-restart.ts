@@ -40,9 +40,7 @@ interface StartupAfterRestartHost {
     text: string,
     facts: FactsAQueueCarries,
     kind?: MailboxKind,
-    /** ⚑ Told where the words wait, and the id they are held under once they are held. */
     kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    /** ⚑ The id to hold them under, when holding them again must be the same message. */
     id?: string,
     /** Sender and attachment facts when an outbound message is held before starting. */
     left?: WordsForTheNextStart,
@@ -54,7 +52,6 @@ interface StartupAfterRestartHost {
   planItsWake(
     conversation: string,
     now: number,
-    /** The level it was last known to hold: what is said of its jobs when its plan cannot be. */
     lastKnown?: ScheduleLevel | undefined,
   ): PlannedWake | null
   rebuiltFromItsRow(row: WaitingMessage): QueuedMessage
@@ -269,14 +266,6 @@ export class StartupAfterRestart {
     }
   }
 
-  /**
-   * 🔴 **The stopped conversations a wake-up will start for a job still ahead** — what
-   * {@link armTheWakeUpsTheLedgerHolds} will arm, asked before the restart sweep so the work those
-   * jobs drive is not called stalled ({@link SessionStore.settleRestartedWork}). ⚑ A conversation
-   * whose start has a notice to hand over is not here: a job of its passed or went while it was
-   * stopped, so its work stalls, and the words say what it waited on. ⛔ None when nothing is
-   * listening, as no wake-up is armed then. ⛔ **It never throws** — a launch follows.
-   */
   whoAWakeUpWillStartForAJob(
     elsewhere: ReadonlySet<string>,
     levels: ScheduleLevelsAtTheLaunch | null,
@@ -287,7 +276,6 @@ export class StartupAfterRestart {
       const now = this.now()
       for (const { conversation, level } of levels) {
         if (elsewhere.has(conversation)) continue
-        // ⚑ {@link armItsWakeUp}'s own rule: no wake-up for one this app cannot start.
         if (this.host.aStoppedConversation(conversation) === null) continue
         const planned = this.host.planItsWake(conversation, now, level)
         if (planned === null) continue
@@ -330,8 +318,6 @@ export class StartupAfterRestart {
         )
           continue
         if (this.archived.has(conversation)) continue
-        // ⚑ **Told once, however many launches find it**: words an earlier launch held, whose
-        // start never came, go — these take their place.
         this.host.letGoOfItsMissedJobs(
           conversation,
           NEWER_WORDS_ABOUT_WHAT_THE_RESTART_STOPPED,
@@ -359,12 +345,6 @@ export class StartupAfterRestart {
     }
   }
 
-  /**
-   * ⚑ **The launch's own restart row, written late** — for work the sweep left `working` because a
-   * wake-up would start its owner for a job, when that wake-up is dropped
-   * ({@link notStalledAtTheLaunch}). ⚑ Its givers are asked, and the words say what it waited on.
-   * ⛔ Only once, and only for a conversation the launch left so. ⛔ **It never throws.**
-   */
   stallWhatItsJobWouldHaveDriven(conversation: string): void {
     if (!this.notStalledAtTheLaunch.delete(conversation)) return
     try {
@@ -372,8 +352,6 @@ export class StartupAfterRestart {
         .piecesOwnedBy(conversation)
         .filter((piece) => piece.state === 'working' && piece.inTheBackground !== undefined)
         .map((piece) => piece.piece)
-      // ⚠️ Written by the store, which is the one writer of that row: the conversation is not
-      // running — its start just failed — so no ordinal of a live ledger can collide.
       if (held.length === 0 || this.slots.has(conversation)) return
       this.deps.store.restartedWorkLate(conversation, held, this.now())
       this.host.tellWhoeverGaveTheWork(conversation)
@@ -384,7 +362,6 @@ export class StartupAfterRestart {
     }
   }
 
-  /** ⚑ One start from {@link wakeWhatTheRestartStopped}'s line. ⛔ It never rejects. */
   async wakeForStoppedWork(conversation: string): Promise<void> {
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, this.startGapMs)
@@ -392,8 +369,6 @@ export class StartupAfterRestart {
     })
     // Deleted while it waited its turn: its plan went with it, and nobody is left to tell.
     if (!this.startComingAfterTheRestart.has(conversation)) return
-    // ⚑ A limit's cut waits for its reset, whatever starts the conversation meanwhile; words that
-    // start a turn before it end it, as newer work.
     const itsCut = this.host.aCutToContinue(conversation)
       ? this.cutsKept.cuts[conversation]
       : undefined
@@ -409,8 +384,6 @@ export class StartupAfterRestart {
       console.info(
         `runtime host: starting ${conversation} — the restart stopped its background work`,
       )
-      // ⚑ **A turn of it the restart cut is continued on this same start** ({@link
-      // continueOnItsLife}).
       const andItsCut = aCutGoesNow && this.host.theCutsStartBegins(conversation)
       const owned = !this.host.runsOrStartsHere(conversation)
       await this.host.ensureRunning(conversation, null)
@@ -418,7 +391,6 @@ export class StartupAfterRestart {
         await this.host.continueOnItsLife(conversation, owned, itsCut.noticeId)
       }
     } catch (error) {
-      // ⚑ A cut turn it was to continue is not continued.
       this.host.releaseTheFirstBatch(conversation)
       const record = this.cutsKept.cuts[conversation]
       if (record?.state === 'starting' && record.noticeId === itsCut?.noticeId) {
@@ -433,8 +405,6 @@ export class StartupAfterRestart {
       console.warn(
         `runtime host could not start ${conversation} after the restart stopped its background work: ${errorMessage(error)}`,
       )
-      // ⚑ The words it held go with the start that failed: a conversation started later, or one in
-      // its place, must not read about work it never ran.
       this.host.letGoOfItsMissedJobs(
         conversation,
         ITS_START_AFTER_THE_RESTART_FAILED,
@@ -442,8 +412,6 @@ export class StartupAfterRestart {
       )
     } finally {
       this.host.releaseTheFirstBatch(conversation)
-      // ⚑ Its givers are told nothing if its turn is driving their work, and the truth — what
-      // stopped, and the restart — if it could not be started.
       this.host.aPacedStartEnded(conversation, itsCut?.noticeId)
     }
   }
@@ -487,7 +455,6 @@ export class StartupAfterRestart {
     )
   }
 
-  /** ⚑ Its givers are asked again, after a wake's start. ⛔ It never throws. */
   askItsGiversAgain(conversation: string): void {
     try {
       this.host.tellWhoeverGaveTheWork(conversation)

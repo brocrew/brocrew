@@ -71,12 +71,6 @@ export class ActionsAndTakeBacks {
     return this.readDeps()
   }
 
-  /**
-   * A to-do the caller asks the person to do (`request_action`), about a piece it holds: kept as a
-   * question routed to a person, so it is in their queue and its piece waits on it, with `files`
-   * kept for that piece first. The person answers it Done or Can't do it ({@link answerAction}),
-   * and the caller is told once. ⚑ A file kept before a refusal is harmless.
-   */
   async requestAnAction(
     input: {
       readonly piece: string | null
@@ -129,11 +123,6 @@ export class ActionsAndTakeBacks {
     )
   }
 
-  /**
-   * A person's answer to a to-do this app asked them on an agent's behalf: done or not, with a
-   * note. ⚑ Answered as a question is, so the agent that asked is told once. ⛔ A request that is
-   * no to-do is answered as no such question.
-   */
   async answerAction(
     sessionId: string,
     requestId: string,
@@ -162,12 +151,6 @@ export class ActionsAndTakeBacks {
     )
   }
 
-  /**
-   * A piece's ending row, written into its owner's ledger. ⚑ A write that fails is the owner's as
-   * any row of its is: a running owner is no longer recorded and is still shown the row
-   * ({@link publishOurs}); one nothing runs is warned. ⚑ A service whose queued piece ends while it
-   * starts holds its next ordinal, so the row is written once that start lands.
-   */
   endThePiece(owner: string, row: WorkTakenBackEvent | WorkClosedEvent): void {
     this.writeThePiecesEnding(owner, row)()
   }
@@ -184,29 +167,6 @@ export class ActionsAndTakeBacks {
     return this.host.ledgerWrites().appendInTheTransaction(conversation, event)
   }
 
-  /**
-   * 🔴 **703 · the notices a LATER FACT made false — taken back before the giver holding them reads
-   * them** (`698` F-A, under `690`'s R32: *the app may withdraw its own UNREAD notice when a later fact
-   * makes it false*) — the facts are {@link WhatMadeItFalse}, and each reaches every notice about the
-   * work the giver will still read ({@link theNoticesItWillStillRead}).
-   *
-   * ⚑ **The cases, measured** (`703` §1): a busy giver asked the holder about its work, and read
-   * *"…is not being worked on"* while the holder was running on its question; it withdrew the work,
-   * and read *"…It has not been answered"* about it; the holder answered, and the giver read that line
-   * and then the answer. ⚑ **D-016 · and its new brief**, which drives the holder as its question
-   * does.
-   *
-   * ⛔ **No receipt beside them: the push's own stands** — {@link SessionStore.workReportedTo} skips
-   * only an abandoned message's. 🔴 **719 · PM ruling R69 — the giver's own QUESTION is a telling**
-   * (`711` F-1): *"A notice taken back because the GIVER'S OWN act made it false (its question about
-   * the work) is recorded as a telling"* — ⚑ and since D-016 so is its own new brief, by the same
-   * rule. ⚑ A closed piece is owed nothing, so the closings need nothing more. ⚠️ The slot's
-   * {@link HostedSession.toldAboutStall} already holds the piece, so the slot and the ledger agree.
-   *
-   * ⚠️ **Asked INSIDE the giver's chain**, so a notice composed before the fact and queued after it
-   * is found too. It never throws: {@link HostedSession.telling}'s promise that the chain cannot
-   * break — and the name is read before anything is taken back.
-   */
   takeBackWhatALaterFactMadeFalse(piece: PieceAConversationGave, fact: WhatMadeItFalse): void {
     const slot = this.host.slots().get(piece.giver)
     const parent = slot?.phase === 'live' ? slot.session : null
@@ -235,14 +195,6 @@ export class ActionsAndTakeBacks {
     })
   }
 
-  /**
-   * ⚑ **D-017 · R3 — {@link takeBackWhatALaterFactMadeFalse} for a giver that is not live**: on its way
-   * out, or stopped. ⚑ Its notices wait for its next start — still in the mailbox of a stop that has
-   * not handed them on, handed on ({@link heldAtAStop}), or, stopped, recorded by an earlier run of
-   * this app, whose row is all that holds them — and the same ones are taken back, by the same rule:
-   * that start never sends them. ⚠️ Synchronous — nothing is being told to a conversation that is
-   * not running.
-   */
   private takeBackWhatWaitsForTheGiversStart(
     piece: PieceAConversationGave,
     fact: WhatMadeItFalse,
@@ -295,13 +247,6 @@ export class ActionsAndTakeBacks {
     }
   }
 
-  /**
-   * ⚑ **703 · every notice about this work still held for this conversation, but those a flush is
-   * handing over** (`703`'s review). ⛔ What is on the wire cannot be taken back, so it is left
-   * ({@link HostedSession.handingOver}: since D-027 a turn's worth), and a notice that would be read
-   * after the fact made it false is reached — ⚑ one a flush took for its turn and has not handed
-   * over yet included: the flush then sends the rest without it ({@link holdsQueued}).
-   */
   private theNoticesItWillStillRead(parent: WhatAGiverHolds, piece: string): QueuedMessage[] {
     return parent.mailbox.filter(
       (one) =>
@@ -312,13 +257,6 @@ export class ActionsAndTakeBacks {
     )
   }
 
-  /**
-   * 🔴 **703 · F-A — the giver ASKED the holder about its work** (`698` F-A; PM: *"R32's rule
-   * applies"*). ⚑ `message_agent` calls it once a message naming a piece this caller gave has been
-   * SENT — ⛔ never when it is only held (`703`'s review: the holder has not seen it, and the push is
-   * still true). ⚠️ The piece is re-read here, by the caller that gave it, rather than trusted from
-   * the tool.
-   */
   takeBackWhatItsQuestionMadeFalse(
     input: { readonly agent: string; readonly piece: string },
     by: Caller,

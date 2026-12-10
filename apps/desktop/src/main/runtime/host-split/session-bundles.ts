@@ -56,44 +56,20 @@ export class SessionBundles {
     return this.readDeps()
   }
 
-  /**
-   * Write a session back out (089): either as the provider's own file, or as one document that
-   * depends on nothing. Both are read from the provider's own file, line by line, so a native export
-   * is byte-identical to it; when that file is gone there is nothing to export, and the refusal says
-   * so. What the file is good for differs by provider, and the result says which rather than leaving
-   * "exported" to imply "restored".
-   *
-   * **Async since 053**, and the reason is a direct consequence of the bound: a session big enough
-   * to need streaming is a session big enough that assembling it holds the thread that paints the
-   * window for tens of seconds. That could not happen before, because on a session that size the
-   * old whole-string version threw before it got started — so making the export POSSIBLE at that
-   * scale is what made blocking at that scale possible too. It yields between window pulls now,
-   * exactly as the sweep has since 046.
-   */
   async exportSession(said: ExportAsked): Promise<ExportedSession> {
     const { sessionId } = said
     const kind = said.exportKind
     const targetDir = this.deps.exportDirectory()
-    // 🔴 **706 · `recordedOne`, not `find` — `702` H-f's class, at this door** (`702` F-3).
-    // ⛔ `find` answers *can resume use it*, and drops a row whose provider never named it — so the
-    // palette's *"Export this conversation"* on an OPEN Claude conversation before Claude named it
-    // (its first turn) was told *"no recorded session"* about the conversation on screen. ⚑ This
-    // door's first question is *is it recorded*, and a stranger is still refused in the same words.
     if (this.deps.store.recordedOne(sessionId) === null) {
       throw new Error(`no recorded session: ${sessionId}`)
     }
 
-    // ⚑ **706 · the two kinds that carry the PROVIDER's id — and a row with none it can read.** A
-    // native file is named by that id and a bundle is restored under it (`ExportableSession.ref`),
-    // so `find`'s narrower answer is the right one HERE, and its null is said as what it is: the
-    // provider never named the conversation, or its id no longer parses — never *"not recorded"*.
     const row = this.deps.store.find(sessionId)
     if (!row) {
       throw new Error("This conversation can't be exported.")
     }
 
-    // ⚑ The provider's own file, wherever this row's home is — the person's own for a conversation
-    // imported from it. Read a window at a time, never held whole.
+    // Read the provider file a window at a time rather than holding it whole.
     const home = this.host.providerHomeFor(row)
     if (home === null) {
       throw new Error('This conversation ran on a server, so there is nothing to export here.')
@@ -130,7 +106,6 @@ export class SessionBundles {
       return {
         kind,
         path: written.path,
-        // What was written, read off the writer.
         frames: written.frames,
         ledgerEntries: written.ledgerEntries,
         resumable: false,
@@ -152,82 +127,6 @@ export class SessionBundles {
     return { kind, path: written.path, frames: written.frames, ledgerEntries: 0, ...support }
   }
 
-  /**
-   * Take a bundle back in (089), as a session this app did not run — which is what it is.
-   *
-   * Recorded exactly like an adopted session (087), because the provenance is the same: the
-   * conversation happened elsewhere, we hold a copy. Its ledger comes from the bundle rather than
-   * being re-derived, so what comes back is what was exported. The provider's lines in the bundle
-   * are not kept: no home here holds its file, so it can't be rebuilt or exported again.
-   *
-   * **All-or-nothing since 051** (048 §1 finding 5). This wrote the row, then one
-   * committed transaction per ledger entry — and its idempotence check is the row. A failure after
-   * entry N therefore left a conversation that stops mid-sentence behind a row that says "already
-   * imported", so the next attempt returned that id without writing anything: a partial transcript
-   * accepted as the history, permanently, with nothing reporting it. `importSnapshot` puts the
-   * writes in one transaction, which does not make the failure less likely — it makes the state that
-   * survived it impossible. There is no longer a moment when the row exists and the conversation
-   * does not, so the early return below is a true statement rather than a hopeful one.
-   */
-  /**
-   * ⛔ **Bring a bundle back — the half of the round trip that was never built** (214 §1).
-   *
-   * `213`: *"Export succeeded and BroBot described it as a self-contained copy… there was no
-   * bundle/file import action or picker anywhere in the Sessions UI."* ⚑ **{@link importBundle} has
-   * existed since `089` and had NO production caller** — `194` H4 says so in as many words while
-   * reviewing it. The bytes were right the whole time; the door was missing.
-   *
-   * ## What this adds over `importBundle`, and why it is a separate method
-   *
-   * `importBundle` takes a `SessionBundle` — a value that is already known to be one. This takes a
-   * PATH to a file a person chose, which is a completely different trust posture, so the reading
-   * and the refusal live in {@link readBundleFile} and this is the seam that joins them to the
-   * store. Splitting them is what lets the refusal be asserted without a database and the import be
-   * asserted without a filesystem.
-   *
-   * ⚠️ **A refusal is a returned value, not an exception.** Every way this can say no is something
-   * the person did — the wrong file, a file from a newer BroBot — and it belongs on the surface
-   * that asked. The one thing that still throws is a store failure, which is not their business.
-   *
-   * ⚑ **`already: true` is not a failure and is not silence.** Re-importing the same conversation
-   * returns the id it already has.
-   *
-   * ## 🔴 …and it used to say that about a file that was NEWER (236 §1)
-   *
-   * ⛔ **`194` H4 recorded it, `214` re-recorded it while adding the production caller that made it
-   * reachable, and nobody read it back until `231` #7 went looking.** The dedup is by provider ref
-   * and compared nothing else, so a bundle exported after a SECOND life of the conversation was
-   * answered with *"you already have this"* — a sentence that was confidently wrong — and its new
-   * half was dropped without a word.
-   *
-   * ## ⛔ The ruling: COMPARE and report; do not take it in
-   *
-   * ⚠️ **The defect is a false sentence, and what a false sentence needs is a true one.** The
-   * comparison is two integers we already hold — `nextOrdinal` is how far our ledger goes,
-   * `bundle.ledger.length` is how far the file's does — and it was simply never made. The reader
-   * now learns WHICH copy is further on and by how much, which is the fact they were being denied.
-   *
-   * ⛔ **The two "take it in" designs were both rejected, and not for effort.**
-   *  - **As a new generation** — `beginGeneration`/`promoteGeneration` exist and are callable from
-   *    here, so this was available. ⚠️ A generation means *"a projection of the provider's file"*
-   *    (065); a bundle's ledger is not that. Promoting one
-   *    would REPLACE our ledger with the file's — losing anything ours holds that the file does not
-   *    — while `derived`/`normalizerVersion` went on describing a derivation that never happened.
-   *    Using a mechanism for something it does not mean is how `hasEvents` came to answer four
-   *    different questions.
-   *  - **Appending the new half** — two lives of one conversation have overlapping ordinals, and
-   *    nothing in a bundle says which entries we already hold. Merging on a guess would write a
-   *    transcript neither copy ever was. That is a real feature; it needs the store, and the store
-   *    is not this dispatch's to change.
-   *
-   * ⚑ **Reporting forecloses neither.** When one of them is built, this comparison is the thing it
-   * will branch on.
-   *
-   * ⚠️ **Counts, with the times carried alongside rather than deciding.** A count is what says the
-   * conversation CONTINUED; `updatedAt` moves for reasons that are not new entries, so a re-export
-   * of the same life would read as newer on time alone. Both are handed to the surface, because a
-   * person reading *"the file holds 3 more"* wants to know when — and only the count decides.
-   */
   async importBundleFile(path: string): Promise<ImportedBundle> {
     const read = readBundleFile(path)
     if (!read.ok) return { ok: false, reason: read.reason }
@@ -235,9 +134,6 @@ export class SessionBundles {
       read.bundle.meta.provider,
       read.bundle.meta.ref.sessionId,
     )
-    // ⛔ **Read BEFORE the import**, like `existing` itself: on the new-conversation path the row
-    // this would measure is the one we are about to write, and comparing a bundle against the copy
-    // of itself we just made would answer "the same" about every first import.
     const behind = existing === null ? undefined : this.bundleAheadOf(existing, read.bundle)
     try {
       const { sessionId } = await this.importBundle(read.bundle)
@@ -257,23 +153,6 @@ export class SessionBundles {
     }
   }
 
-  /**
-   * ⛔ **Is this file further on than the row we already hold?** (236 §1) — or `undefined` when it
-   * is not, which is every ordinary re-import.
-   *
-   * ⚠️ **Strictly greater, never "different".** A file with FEWER entries is an older export and
-   * needs no sentence of its own; *"you already have this"* is exactly true about it. Only an
-   * ahead-ness a person could act on is worth interrupting them with.
-   *
-   * ⚑ **REACH on both sides, and the first version of this compared two different things** (found
-   * reviewing this diff). `nextOrdinal` is `max(ordinal) + 1` — how far our ledger goes — and it was
-   * being compared against `bundle.ledger.length`, which is how many rows the file has. Those agree
-   * for every ledger this app writes, because ordinals are gap-free per session; they do not agree
-   * for a file that has been edited, and a number in a sentence has to be true about the file it
-   * was handed rather than about the file it expected. ⚠️ `nextOrdinal` is also scoped to the
-   * ACTIVE generation, which is the one a reader is reading — so it is the right side of the
-   * comparison as well as the cheap one.
-   */
   private bundleAheadOf(
     sessionId: string,
     bundle: SessionBundle,
@@ -320,14 +199,6 @@ export class SessionBundles {
             connectionId: this.deps.door.chosen(bundle.meta.provider).id,
             sessionId: bundle.meta.ref.sessionId,
             cwd: bundle.meta.cwd,
-            // ⛔ **An explicit `null` in the bundle SURVIVES; only a missing field defaults** (188 §1,
-            // from 168 L5). `?? DEFAULT_PROFILE_ID` on the bundle's own value could not tell "this
-            // conversation lived in the user's own home" from "this bundle does not say", and answered
-            // `'default'` to both — so a bundle exported from a `~/.claude` row came back claiming a
-            // home of ours while its file still sat in the user's home: two answers for where one
-            // conversation lives. The third
-            // fallback stays for a bundle whose `meta` predates the field, where absent really is
-            // unknown — and `undefined` would otherwise reach a `NOT NULL`-free column as a silent hole.
             profileId:
               profileId ??
               (bundle.meta.profileId === undefined ? DEFAULT_PROFILE_ID : bundle.meta.profileId),
@@ -347,7 +218,6 @@ export class SessionBundles {
     )
     if (taken.already) return { sessionId: taken.sessionId }
     this.host.theWorldMoved('conversations')
-    // A conversation starred before it was here is readable now, as after a home import.
     this.host.announceStarredRecordsChanged([taken.sessionId])
     return { sessionId: taken.sessionId }
   }

@@ -38,11 +38,6 @@ export class WorkspaceAnswers {
     )
   }
 
-  /**
-   * `compose`'s answer, kept in `kept` at the version it was composed at and reused until that
-   * version moves. Another connection's commit is checked for first. An answer that skipped rows it
-   * could not read, or a composition that moved the version, is not kept.
-   */
   private keptUntilItMoves<T>(
     kept: KeptAnswers,
     version: () => number,

@@ -35,12 +35,6 @@ import {
 } from '@brobot2/runtime'
 import type { Caller } from '../conversation-caller'
 
-/**
- * ⚑ **W4.203 · how far back a conversation's ledger is looked through for its newest context
- * reading, the first time a read names it** (`RuntimeHost.lastContextOf`). A conversation this app
- * runs records one with every reply its provider makes, so its newest sits within the last few
- * dozen rows; the bound is what keeps a ledger that holds none from being walked whole.
- */
 const CONTEXT_LOOKBACK_ROWS = 2_000
 
 /** The page a start nobody hands on carries: nothing, and everything before `next` still to read. */
@@ -71,7 +65,6 @@ export function readHistoryPage(
   return { window, through, context }
 }
 
-/** How many lines, ledger rows or archived frames one page of a turn's reading takes (W4.164). */
 const TURN_AS_SENT_PAGE = 2_000
 
 type InspectionStore = Pick<
@@ -124,10 +117,6 @@ export class ConversationInspection {
     }
     const yieldNow = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
-    // ⚑ Which provider conversation each turn was in. ⚠️ Claude names the conversation AFTER the
-    // first turn of it is handed over (its `system/init` raises the `session` or `conversation_reset`
-    // event), so a turn is settled into a conversation by the first of: the conversation named
-    // before its turn ended, or the one in force when it ended.
     interface Turn {
       readonly ordinal: number
       /**
@@ -145,13 +134,6 @@ export class ConversationInspection {
     /** Whether the ledger named any provider conversation at all. */
     let named = false
     let target: Turn | null = null
-    /**
-     * ⚑ Settle every turn not yet in a conversation into `into`. ⚑ **W4.204 · a turn read from the
-     * provider's own record waits for the first conversation the ledger names** (`untilNamed`): a
-     * ledger derived from that record names none, and a reopen's `reopened` and `launched` rows come
-     * before the provider names the one it resumed — which, a resume being checked against it, is
-     * the one the record came from.
-     */
     const settle = (into: string | null, untilNamed = false): void => {
       for (const turn of turns) {
         if (turn.settled) continue
@@ -173,7 +155,6 @@ export class ConversationInspection {
           named = true
           settle(life)
         } else if (event.type === 'turn' || event.type === 'launched') {
-          // ⚑ A turn's end — or a new launch, after a quit that left a turn without one.
           settle(life, true)
         } else if (event.type === 'user_turn' && target === null) {
           const stored: unknown = event.sent
@@ -192,19 +173,14 @@ export class ConversationInspection {
           turns.push(turn)
           if (entry.ordinal === ordinal) target = turn
         }
-        // ⚑ Settled — and, for a turn in no conversation, read on until the ledger names one, if it does.
         if (target?.settled === true && (target.life !== null || named)) break walk
-        // ⚑ Past the place with no message there: nothing to settle.
         if (target === null && entry.ordinal >= ordinal) break walk
       }
       from = (page.at(-1)?.ordinal ?? from) + 1
       await yieldNow()
     }
     if (target === null) return { found: false, why: 'There is no message at that place.' }
-    // ⚑ A turn whose conversation was never named after it: the one in force.
     settle(life)
-    // ⛔ A turn that reached no provider conversation (a send that failed before one began) is in
-    // no provider's file: never matched in some other conversation's.
     if (target.life === null && named) {
       return { found: false, why: 'This message reached no provider conversation.' }
     }
@@ -219,8 +195,6 @@ export class ConversationInspection {
     }
     const of = target
     const before = turns.filter((turn) => turn.ordinal < of.ordinal && turn.life === of.life)
-    // ⛔ An earlier message with the same words and nothing to match it by may be the one the file
-    // holds first: which of the two this is cannot be told.
     if (before.some((turn) => turn.key === null && turn.words === of.words)) {
       return {
         found: false,
@@ -230,16 +204,12 @@ export class ConversationInspection {
     const asked: TurnAsked = {
       ...key,
       life: of.life,
-      // ⚑ **W4.204 · every earlier message with the same text, whichever way each is found** — a
-      // record read from the provider's own file and one this app handed over can carry the same
-      // text, so each takes its own record first ({@link TurnAsked.before}).
       before: before.flatMap((turn) =>
         turn.key !== null && turn.key.text === key.text ? [turn.key.by] : [],
       ),
     }
 
     const home = this.ops.providerHomeFor(row)
-    // ⚑ The file of the provider conversation the turn was in: an earlier one keeps its own.
     const ref = of.life === null ? row.ref : { ...row.ref, sessionId: of.life }
     // A conversation on a server keeps the provider's record there, which this app does not read.
     if (home === null) {
@@ -274,7 +244,6 @@ export class ConversationInspection {
       }
       return reading.answer()
     } catch {
-      // ⚑ A file that went between finding it and reading it.
       return gone
     }
   }
@@ -282,13 +251,6 @@ export class ConversationInspection {
   childWorkRead(sessionId: string, input: ChildWorkInput, unread: RowsUnread): ChildWorkResult {
     const session = this.deps.store.find(sessionId)
     if (session === null || session.ref === null) return { ok: false, reason: 'unknown-agent' }
-    // THE LEDGER FIRST, and nothing about a filesystem — or about what exists — until it has
-    // answered.
-    //
-    // ⚠️ **The shape check used to sit ABOVE this, and review was right that it read wrong**: it
-    // answered "a thread has no journal" for a task id this session had never heard of, which is a
-    // confident statement about a run we do not know. `unknown-agent` is the true sentence there,
-    // and it is the one the allowlist gives.
     const found = childWorkCandidates(this.deps.store, sessionId, input, unread)
     if (found === null) return { ok: false, reason: 'unknown-agent' }
 
@@ -306,27 +268,6 @@ export class ConversationInspection {
     })
   }
 
-  /**
-   * **The four questions that must be answered before a child can be addressed** (296), in the one
-   * order that makes each refusal true.
-   *
-   * ⛔ **THE LEDGER FIRST**, exactly as {@link RuntimeHost.readChildWork} does it and for the same
-   * reason: the renderer supplies an id, and until this session's own record says it reported that
-   * child, this app has no business asking a provider about it or writing anything to it.
-   * `readChildWork`'s own comment records review moving this check ABOVE a shape test because
-   * answering a shape question for an unknown id is *"a confident statement about a run we do not
-   * know"*.
-   *
-   * ⚠️ **Then the PROVIDER, before liveness**, and that order is the one that surprises. A Claude
-   * child in a session that is not running could honestly be told either *"nothing is running"* or
-   * *"this provider has no channel to a child"* — and only the second is still true tomorrow when
-   * the session is running. The stable answer wins; `not-live` is reserved for the case where
-   * starting the session really would change it.
-   *
-   * ⚑ **The handle's optional member is checked too, and it is not redundant.** The capability table
-   * is a declaration and this is the code; `conformance.test.ts` pins them together, and this line
-   * is what happens if that pin is ever wrong — a refusal rather than a `TypeError`.
-   */
   private childChannel(
     sessionId: string,
     agentId: string,
@@ -352,9 +293,6 @@ export class ConversationInspection {
     const { handle } = slot.session
     const { childState, childInput } = handle
     if (childState === undefined || childInput === undefined) return { reason: 'unsupported' }
-    // ⚠️ **Bound to the handle, not extracted from it.** `stopBackgroundWork`'s own comment records
-    // what a bare reference costs: `ClaudeSessionHandle` reads `this.machine` and `this.query`, so a
-    // detached method typechecks, ships, and throws on the first press.
     return {
       handle: {
         childState: (id) => childState.call(handle, id),
@@ -363,17 +301,6 @@ export class ConversationInspection {
     }
   }
 
-  /**
-   * **What one child is doing right now** (296) — the read the viewer's composer draws itself from.
-   *
-   * ⚠️ **Called on a timer while a child viewer is open.** It touches no database and no disk: the
-   * ledger lookup above is an in-memory query the store already answers for every other child verb,
-   * and the rest is one JSON-RPC round trip the adapter budgets at 5 s.
-   *
-   * ⚠️ **A provider that does not answer is `unreachable`, and that is a fourth word rather than a
-   * fourth silence.** `279` §2's rule one level over: an invented `idle` would tell a person the
-   * child is ready to hear them, which is precisely the thing we do not know.
-   */
   async readChildState(sessionId: string, agentId: string, by: Caller): Promise<ChildStateResult> {
     const channel = this.childChannel(sessionId, agentId, by, 'read')
     if ('reason' in channel) return { ok: false, reason: channel.reason }
@@ -384,22 +311,6 @@ export class ConversationInspection {
     }
   }
 
-  /**
-   * **Say something to one child** (296) — the first thing this app writes to one.
-   *
-   * ⛔ **The refusal is re-asked HERE as well as in the adapter, and that is not belt-and-braces.**
-   * {@link childInputRefusal} is the one rule (`169` §1), and this call site exists so the WORD a
-   * person sees comes from the same function the wire write is gated on. The adapter re-reads the
-   * child's state immediately before writing, so the authoritative refusal is still its own; this is
-   * the earlier of the two and it saves a round trip on the ordinary *"it is still working"*.
-   *
-   * ⚠️ **Nothing is written to this session's ledger.** The child's own record is where this message
-   * lands — the provider writes it to the rollout the viewer is already following, so it appears on
-   * screen within one refresh. ⛔ **That is a deliberate limit and it is stated rather than hidden**:
-   * `128`'s ownership defect is a child's words persisted as though the parent said them, and the
-   * cheapest way to not do that is to persist nothing and let the provider's file be the record. A
-   * BroBot-side note about it is the next dispatch's call, not this one's.
-   */
   async sendToChild(
     sessionId: string,
     agentId: string,
@@ -418,8 +329,6 @@ export class ConversationInspection {
     if (refusal !== null) return { ok: false, reason: refusal, state }
     try {
       const sent = await channel.handle.childInput(agentId, text)
-      // ⚠️ The adapter's own re-read can refuse where ours did not — a child that started working in
-      // the gap between the two. That answer is passed through unchanged rather than retried.
       return sent.ok
         ? { ok: true, turnId: sent.turnId }
         : { ok: false, reason: sent.reason, state: sent.state }
@@ -510,8 +419,6 @@ export class ConversationInspection {
       ...(options.before === undefined
         ? { humanAnswers: this.deps.store.latestHumanAnswers(sessionId) }
         : {}),
-      // ⚑ **D-035** — on every page, so a hand-over, a page back and a jump to the latest all begin
-      // with the tools the conversation had there.
       ...(window.toolsInForce === undefined
         ? {}
         : {

@@ -14,13 +14,6 @@ import { AN_AGENT_THIS_APP_CANNOT_NAME } from '../reply-rails'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type { QueuedMessage } from '../queued-message'
 
-/**
- * ⚑ What a gate decided about a person's command — `R42`'s answer ({@link aPersonsCommand}): the
- * command these words are, or `null` for words that are not one — they go with their frame, or, for
- * a person's `/compact` on a handle that compacts on request, to that request (`R59`). Every door
- * decides it at its own gate; a Stop and send's words are held, and their flush asks again against
- * the conversation as it then is.
- */
 interface WhatTheGateDecided {
   readonly command: ReturnType<typeof aPersonsCommand>
 }
@@ -29,28 +22,14 @@ interface WhatTheGateDecided {
 interface WhatTheGateIsAsked {
   text: string
   attached: number
-  /**
-   * 🔴 **708 · who these words are from** — the same `from` {@link handToProvider} will be
-   * handed, so the command this gate refuses is the command that door would have sent bare.
-   * ⛔ **Required**, for {@link handToProvider}'s own reason: a caller that could omit it would
-   * be a door whose person's commands the gate never looks at.
-   */
   from: TurnOrigin | null
 }
 
-/**
- * 🔴 **D-010 · what a message the app or a person sends counts as** — `note`, which opens nothing.
- * ⚑ `says` is RECORDED only for an agent's message (`whoseWordsTheseAre`), and `message_agent`
- * always declares one; this is the host door's value for every other sender, which is never asked
- * to say. ⛔ No message opens a piece of work: only `give_work` gives one (D-016).
- */
 const WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS: AgentMessageKind = 'note'
 
-/** ⚑ **W4.189** — a launch's work folders, absent when there are none. */
 const workFoldersIn = (folders: readonly string[]): { readonly workFolders?: readonly string[] } =>
   folders.length === 0 ? {} : { workFolders: folders }
 
-/** ⚑ **W4.189** — a piece's grant, as {@link ThePieceATurnCarries.grant} spells it. */
 const grantOf = (
   given: GivenFolder | null | undefined,
 ): { readonly grant?: string; readonly outputFolder?: string } => ({
@@ -58,70 +37,9 @@ const grantOf = (
   ...(given?.output === true ? { outputFolder: given.folder } : {}),
 })
 
-/**
- * 🔴 **Whose words a turn is, and what it is about — computed once, for every door** (413).
- *
- * ## ⛔ One writer for all three keys, which is `406`'s rule widened rather than copied
- *
- * ⚠️ **`406` wrote `attribution` and `work` in one spread so neither could travel without the
- * other**, and then had to mark each producer by hand. ⛔ **`410` counted what hand-marking
- * missed** — *"1 unattributed turn on Codex, 2 on Claude"* — and only one of the two was the
- * producer `406` had named. ⚑ **So the marking stopped being per-producer.** Every path that
- * publishes a `user_turn` asks this function, and a producer added tomorrow is app-authored by
- * forgetting.
- *
- * ## ⚠️ `report` is not what decides the attribution any more, and that is a widening
- *
- * ⛔ **A report still forces the marking** — a turn carrying `work` and no `attribution` would
- * render as the person's own bubble with the facts attached, which is `406`'s stated hazard — but
- * it is no longer the only thing that does. ⚑ The first clause is a belt: no caller passes a
- * report from a window today, and if one ever does, the turn is marked rather than credited to
- * the person.
- *
- * ## 🔴 `relayedFrom` comes from the CALLER, except where BroBot is carrying for somebody else
- *
- * ⚠️ **`message_agent` is derived** — {@link sessionSpeakingAs} names the conversation whose model
- * wrote the words, so nothing at that call site has to remember. ⛔ **An `ask_question` delivery
- * passes it**, because there the caller is {@link THE_APP_ITSELF} and the conversation the words
- * belong to is the one that asked, which no property of the caller can name.
- *
- * ## 🔴 545 · and the IDENTITY behind that conversation, written in the same expression
- *
- * ⛔ **`HO-054` §3 reversed `413` §4's second half and left its first half standing**: *"a turn
- * attributed to the app is not a turn attributed to a named agent unless the ledger holds that
- * name"* — so the ledger holds the name. ⚑ **{@link identityOf} is a PARAMETER and not a default**,
- * for {@link handToProvider}'s `from` reason exactly: a producer that may omit the relayer is a
- * producer that will, and the symptom would be a row silently falling back to
- * `AN_UNNAMED_RELAYER` on a hop this app could have named. 🔴 `a-default-no-call-site-reaches`,
- * pointed the same way — the default that would be silent is the wrong one, so there is no
- * default.
- *
- * ⚠️ **Resolved HERE rather than in the renderer, because the renderer cannot.** {@link agentName}
- * takes an identity slug; {@link UserTurnEvent.relayedFrom} is a `sess_…` handle; and no surface
- * that draws a transcript holds a conversation-to-identity map — a relayer is routinely a
- * conversation this window has never opened. ⛔ **The one place that can
- * answer is the door.**
- *
- * ⚑ **The two keys cannot travel apart**, which is this function's whole reason one field over:
- * they are set in one expression, off one value, and the held rows carry the value whole (687).
- */
 export function whoseWordsTheseAre(
   by: Caller,
-  /**
-   * ⛔ **How a conversation is turned into the identity behind it** (545) — `SessionStore.identityOf`'s
-   * `profileSlug`, or `null` when that conversation has no identity.
-   *
-   * ⚠️ **A function and not a store**, so this stays the pure expression `413` made it: the three
-   * host doors pass {@link RuntimeHost.profileOf} and the tests pass a map, and neither can reach
-   * anything else through it.
-   */
   identityOf: (conversation: string) => string | null,
-  /**
-   * ⛔ **A `Pick`, and the keys it leaves out are the statement** (414). {@link TurnFacts.giving}
-   * and {@link TurnFacts.rebriefing} say what work a turn hands over and {@link TurnFacts.aboutPiece}
-   * what a message names; none says anything about whose words these are, and a signature that
-   * accepted them could be read as though it might.
-   */
   facts: Pick<TurnFacts, 'report' | 'carriedFor' | 'appNotice' | 'answeredQuestion'> = {},
   /**
    * 🔴 **What the caller said these words are** (687 · `678` H1) — {@link UserTurnEvent.says}.
@@ -139,11 +57,6 @@ export function whoseWordsTheseAre(
 ): TurnAuthorship {
   const { report, carriedFor, appNotice, answeredQuestion } = facts
   const wroteIt = carriedFor ?? sessionSpeakingAs(by) ?? undefined
-  // ⚑ **624 · a third subject in the same conjunction, and it is a BELT for {@link report}'s
-  // reason** — no caller passes a notice from a window today, and if one ever does the turn is
-  // marked rather than credited to the person. ⛔ **The dangerous default is the one that credits
-  // a person with words they never wrote** (413 §3), and this clause is where a fourth subject
-  // added tomorrow has to be named or a window's turn will swallow it.
   if (
     report === undefined &&
     wroteIt === undefined &&
@@ -151,46 +64,20 @@ export function whoseWordsTheseAre(
     aPersonTypedIt(by)
   )
     return { humanInitiated: true }
-  // ⚑ **545 · asked only when there IS a relayer**, so a person's turn and a go-ahead cost no
-  // ledger read at all — {@link RuntimeHost.originOf}'s own rule one method over. ⛔ **`?? undefined`
-  // and never `?? ''`**: an identity this app cannot name is the ABSENCE of the key, which is what
-  // the renderer's fallback is keyed on, and an empty string would be a name nobody can read.
   const named = wroteIt === undefined ? undefined : (identityOf(wroteIt) ?? undefined)
   return {
     attribution: 'app_authored',
     ...(report === undefined ? {} : { work: report }),
     ...(wroteIt === undefined ? {} : { relayedFrom: wroteIt }),
     ...(named === undefined ? {} : { relayedFromProfile: named }),
-    // ⚑ **624 · the fifth key, in the same one spread** — see {@link TurnFacts.appNotice}. ⛔
-    // Spread and never assigned, so a turn that is not a notice carries no such key at all and
-    // the absence goes on meaning *the plan go-ahead*, which is what every app-authored row in
-    // every ledger written before `624` is.
     ...(appNotice === undefined ? {} : { appNotice }),
     ...(answeredQuestion === undefined ? {} : { answeredQuestion }),
-    // ⚑ **687 · the sixth key, and the only one a CALLER declares** — see the parameter. ⛔ Asked of
-    // `by` and never of `wroteIt`, so a question BroBot carries for a child says nothing.
     ...(says === undefined || sessionSpeakingAs(by) === null ? {} : { says }),
   }
 }
 
-/**
- * ⚠️ **How a refusal spells an owner that is not there** (336, and 074's rule about a third state).
- *
- * Interpolating `null` gives *"held for null"*, which reads as a bug in the sentence rather than as
- * a fact about the session. The two states are told apart because they are different: a session held
- * for a window that is not you, and a session held for nobody, are refused for different reasons and
- * a person acts differently on each.
- */
-/**
- * ⚑ **D-017 · R3 — who sent a held message, read back off its authorship** —
- * {@link whoseWordsTheseAre} the other way: a person's words carry none, an agent's carry the kind it
- * declared beside the conversation that wrote them, and this app's own words have no sender line.
- * ⚑ **D-016 · a brief or a new brief declares no kind and names its piece**: its giver wrote it, so
- * it keeps its sender line across a quit.
- */
 function theSenderItsAuthorshipNames(
   authorship: TurnAuthorship,
-  /** ⚑ Whether the held message delivers a piece — a brief, or a new brief. */
   carriesAPiece: boolean,
   aPersonIsAt: (conversation: string) => boolean,
 ): TurnOrigin | null {
@@ -205,19 +92,14 @@ function theSenderItsAuthorshipNames(
   }
 }
 
-/** ⚑ **F074 — a held message a person wrote**: its origin says so ({@link TurnOrigin}). */
 function aPersonsOwn(queued: QueuedMessage): boolean {
   return queued.origin?.who === 'a-person'
 }
 
 function ownerName(ownerId: string | null): string {
-  // ⚠️ **652 · "no surface asked for it", which is true of both doors.** It read *"it was created
-  // without a surface"*, which was exact while `createSession` was the only door that reserved
-  // under nobody — and is false of a reopen with no sink, which reserves the same way.
   return ownerId ?? 'nobody — no surface asked for it'
 }
 
-/** ⚑ **The arm that carries nothing, as a constant** — see {@link whoseConversationIs}. */
 export const AN_IDENTITY_THIS_APP_CANNOT_NAME: WhoseConversation = {
   is: 'an-identity-this-app-cannot-name',
 }
@@ -292,23 +174,12 @@ export function nameTheConversation(whose: WhoseConversation): string {
   return whose.is === 'an-identity-this-app-holds' ? whose.name : AN_AGENT_THIS_APP_CANNOT_NAME
 }
 
-/**
- * 🔴 **D-026 · R1 — a kept file as a window draws it** ({@link KeptFile}) — the door's row and the
- * push's, from this one mapper, so a file folded in off `runtime:states` is the row the door would
- * have answered.
- *
- * ⚑ Its adder is named as every row in the window names a conversation's agent
- * ({@link whoseConversationIs}, {@link nameTheConversation}), and its form is derived from its name
- * ({@link formOfName}), as a reading's is: one derivation each.
- */
 function keptFileOf(kept: KeptFileRow, roster: readonly AgentIdentity[] | null): KeptFile {
   const { resource, addedByIdentity } = kept
   return {
     ...(kept.group === undefined ? {} : { group: kept.group }),
     ...(kept.mainResult === true ? { mainResult: true as const } : {}),
     resourceId: resource.resource,
-    // ⚑ **D-026 · R2 — a file kept before titles were taken carries none**, and its name is the
-    // rule's own *or else*.
     title: resource.title ?? resource.name,
     name: resource.name,
     form: formOfName(resource.name),

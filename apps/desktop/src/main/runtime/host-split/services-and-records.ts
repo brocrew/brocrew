@@ -1,15 +1,11 @@
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 
-/** ⚑ **F009 · the most of an agent's conversations its record lists**, newest activity first. */
 const CONVERSATIONS_ON_A_RECORD = 10
 
-/** ⚑ **F009 · the most of an agent's pieces its record lists**, the newest given first. */
 const PIECES_ON_A_RECORD = 10
 
-/** ⚑ **F009 · the most of the files an agent made its record lists**, newest first. */
 const FILES_ON_A_RECORD = 5
 
-/** ⚑ **F009 · the most of its standing rules' first line an agent's record quotes.** */
 const RULES_BEGIN_CHARS = 200
 
 /** Why the file of which agents are services is not changed: another app may be running on it. */
@@ -39,7 +35,6 @@ const A_SERVICE_IT_MAY_BE =
   'This may be a service’s conversation, and which agents are services can’t be read, so ' +
   'nothing was deleted.'
 
-/** A service's conversation whose delete could not be noted first, so nothing was deleted. */
 const A_SERVICE_IT_STAYS = 'Not deleted: the services list could not be saved.'
 
 /** An agent not removed: which agents are services can't be read. Why goes to the log. */

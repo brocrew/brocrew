@@ -100,10 +100,8 @@ export class ProviderCredentials {
     return (this.keyChanges.get(connectionId) ?? 0) > mark
   }
 
-  /** How many times each connection was removed in this run. */
   private readonly removals = new Map<string, number>()
 
-  /** A start takes this, to ask before it records whether its connection was removed since. */
   removalsOf(connectionId: string): number {
     return this.removals.get(connectionId) ?? 0
   }
@@ -147,7 +145,6 @@ export class ProviderCredentials {
     }
   }
 
-  /** Forget a refused login once a sign-in or a working turn shows it works; says whether one was. */
   forgetARefusedLogin(key: string | null, provider: Provider): boolean {
     if (key === null || !this.host.rejectedMachineLogins().delete(key)) return false
     this.host.providersMoved({ what: 'login', provider })
@@ -160,13 +157,6 @@ export class ProviderCredentials {
     return this.deps.door.keys.status(provider, connectionId)
   }
 
-  /**
-   * Records what a turn says about the saved key, so the Providers card stops calling a key ready
-   * once its account can't pay, and calls it ready again once a turn on it works. Only a life
-   * started on the current key counts either way: a conversation still running on a key replaced
-   * since says nothing about the new one. A person's local command also completes a turn without
-   * reaching the provider, and so can clear a refusal that the next real turn restores.
-   */
   noteWhatATurnSaysOfTheKey(
     session: HostedSession,
     event: Extract<RuntimeEvent, { type: 'turn' }>,
@@ -195,13 +185,6 @@ export class ProviderCredentials {
       this.host.providersMoved({ what: 'key', provider })
   }
 
-  /**
-   * 🔒 **Keep a person's API key for a provider** — answers where it stands now, and `refused`, in
-   * words to act on, when it was not kept. ⛔ Nothing here echoes the key: not the answer, not an
-   * error, not a log line. ⚑ A conversation applies its recorded mode at launch or reopen; one
-   * already running keeps what it started with. ⚑ No home is rewritten here: a Codex key logs in
-   * on the launch that selects it.
-   */
   async setApiKey(provider: Provider, key: string, connectionId?: string): Promise<ApiKeyChanged> {
     const saved = await this.deps.door.keys.set(provider, key, connectionId)
     if (saved.refused !== undefined) return { ...saved.status, refused: saved.refused }
@@ -269,11 +252,6 @@ export class ProviderCredentials {
     return this.deps.door.recorded().find((one) => one.id === connectionId)!
   }
 
-  /**
-   * Link each conversation that recorded no connection to the one it ran on, so that no later change
-   * of key moves it. With a key saved beside a sign-in, it ran on the key if it completed a turn in
-   * a run started since the key was saved.
-   */
   linkOlderConversations(): void {
     for (const provider of SUPPORTED_PROVIDERS) {
       const { connectionId, keySince } = this.deps.door.unrecorded(provider)
@@ -300,10 +278,6 @@ export class ProviderCredentials {
 
   // --- what the Providers screen reads ---
 
-  /**
-   * ⚑ **Each provider's program as this install bundles it** ({@link RuntimeHostDeps.providerVersions},
-   * which reads each once per run). ⛔ Never rejects: an ask that failed says so.
-   */
   async providerVersions(
     connection?: ProviderConnection,
   ): Promise<Readonly<Record<Provider, ProviderVersion>>> {
@@ -333,15 +307,10 @@ export class ProviderCredentials {
     }
   }
 
-  /** ⚑ **Every rule an *Always allow* kept beyond its conversation** ({@link RuntimeHostDeps.keptRules}). */
   async keptRules(): Promise<KeptRules> {
     return (await this.deps.keptRules?.()) ?? providerRecord(() => [])
   }
 
-  /**
-   * 🔒 **Remove one kept rule from its file** ({@link RuntimeHostDeps.removeKeptRule}) — only one the
-   * list holds, which the dependency checks again. ⛔ Never throws: a failed removal says why.
-   */
   removeKeptRule(input: { provider: Provider; file: string; kept: string }): KeptRuleRemoved {
     const remove = this.deps.removeKeptRule
     if (remove === undefined) {
@@ -373,16 +342,6 @@ export class ProviderCredentials {
     return renewed && text !== null ? { loginRenewed: text } : {}
   }
 
-  /**
-   * ⚑ **What a provider runs on changed** — a key saved or removed (every profile), a sign-in or a
-   * re-copy settled (`profileId`'s). Its usage readings were measured against what it ran on
-   * before, so they are forgotten until the next one arrives, and every window is told both.
-   * ⚑ A conversation already running keeps what it started with, so what it reads from now on is
-   * an older login's and is not kept ({@link HostedSession.runsOnAnOlderLogin}).
-   *
-   * `changedKey` names the connection whose saved key changed; without it the program's own login
-   * did.
-   */
   providerLoginChanged(provider: Provider, profileId?: string, changedKey?: string): void {
     this.deps.limitsReader?.signInChanged()
     this.host.providerLimitFacts().retireHistory()
@@ -417,25 +376,6 @@ export class ProviderCredentials {
     this.providerLoginChanged(provider)
   }
 
-  /**
-   * Whether this profile's credential can run a turn.
-   *
-   * ⚠️ **The home is resolved by the ops, not by `prepareProviderHome`** (review findings 4/17/19).
-   * That function is the SESSION-launch path and copies a credential as a side effect, so asking a
-   * question used to write one — and on a machine with no `~/.codex/auth.json` it threw instead of
-   * answering `absent`, which is the one state this exists to distinguish. A check now makes
-   * the folder only.
-   *
-   * Bounded, like every other provider round trip in this file: for Codex the check spawns a real
-   * app-server, and a spawn that hangs must become "could not ask" rather than a promise the
-   * renderer waits on forever with its buttons disabled.
-   *
-   * ⛔ **And the deadline releases the WAITER, not the work** (185, from 182 H2). `withDeadline`'s
-   * own docblock says so; on this path the work is a detached `codex app-server`, so for the whole limit
-   * the app said `unknown` and then walked away from a live child holding the home's boot gate —
-   * 5/5 trials, surviving the app's own quit. The controller below is what the deadline hands the
-   * child to.
-   */
   checkProviderAuth(
     provider: Provider,
     profileId: string,
@@ -466,15 +406,6 @@ export class ProviderCredentials {
   ): Promise<AuthState> {
     const ops = this.deps.door.programLogin
     if (!ops) return { state: 'unknown', reason: 'this app build cannot check provider sign-ins' }
-    // ⛔ **The one door, and it is the SAME door a session start goes through** (202, from 191 H1).
-    // This method used to make its own `AbortController` and add it to a private set that only
-    // `closeAll` read — so a quit fenced nothing: `closeAdmission()` refused new SESSIONS while this
-    // IPC stayed callable, took a snapshot of that set, and walked on. A renderer command queued
-    // behind the quit could then spawn a detached app-server the shutdown pass had already gone
-    // past, and the app exited with the child and its loopback listener alive.
-    //
-    // `open` throws once admission is closed, so the refusal is the registry's rather than a flag of
-    // ours — and it is the same sentence a refused session gets.
     let launch: Launch
     try {
       let copying: Promise<void> | undefined
@@ -486,15 +417,8 @@ export class ProviderCredentials {
       launch = this.host.launches().open(`${provider} sign-in check`)
       this.host.rememberHomeLaunch(provider, profileId, launch)
     } catch {
-      // ⚠️ `unknown`, in this method's own vocabulary. A quit is one more way of not getting an
-      // answer, and it says nothing at all about the credential (098's rule).
       return { state: 'unknown', reason: 'BroCrew is shutting down, so it did not ask.' }
     }
-    // ⚠️ **`finish` is called immediately and ownership OUTLIVES it** (068 finding 2, and the whole
-    // of 191 H2). `probeCodexAuthInHome` closes its transport in a `finally`, and `close()` is a
-    // bounded stdin→SIGTERM→SIGKILL of the group — so this promise settling IS the child being down,
-    // whereas the ten-second deadline below settles only the waiter. Registering the un-deadlined
-    // promise is what makes `closeAll`'s drain wait for the process rather than for our patience.
     const refusedLogin = this.refusedLoginOfProfile(provider, profileId)
     const rejected =
       refusedLogin === null ? undefined : this.host.rejectedMachineLogins().get(refusedLogin)
@@ -528,19 +452,9 @@ export class ProviderCredentials {
       if (weighed.endsTheRefusal) this.forgetARefusedLogin(refusedLogin, provider)
       return weighed.auth
     } catch (error) {
-      // ⛔ Aborted before the sentence is written, so "we could not ask" and "nothing of ours is
-      // still running" become true in the same breath rather than a whole limit apart.
+      // Abort before writing the sentence so nothing remains running when we report it.
       this.host.launches().cancel(launch)
-      // ⛔ **This app declining to ask is not the provider failing to answer** (197 §2, from 190 H2
-      // and 086). The refusal below carries the whole reason — no such profile, or an existing one
-      // spelled differently — and folding it into *"could not ask"* would describe a spawn that
-      // hung. Still `unknown`, because we genuinely did not ask; the sentence is what differs.
       if (error instanceof ProfileUnopenable) return { state: 'unknown', reason: error.message }
-      // ⚠️ `unknown`, never `absent`: a question we could not get an answer to says nothing about
-      // the credential, and the reason is OURS rather than the provider's — see `probeCodexAuth`
-      // for why a raw transport diagnostic must not become user-facing copy.
-      // A provider that was only too slow is said apart from a question that failed: the first
-      // often answers at the next ask.
       const tooSlow = didNotAnswerInTime(error)
       return {
         state: 'unknown',

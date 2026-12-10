@@ -147,15 +147,8 @@ export class QuestionsItRaises {
     return this.readDeps()
   }
 
-  /**
-   * 🔴 **D-009 · the words of a question this app asked** — ⚑ **D-017 · R6: the asker's own
-   * `question_asked` row**, whether it is running or not and whatever run asked it, so a question
-   * that survived a stop can still be answered and quoted back. ⚑ `undefined` for a provider's own
-   * request, which has no such row: the person answers it at its card.
-   */
   theWordsOf(askedBy: string, requestId: string): TheWordsOfAQuestion | undefined {
     const asked = this.deps.store.questionsRaisedIn(askedBy).get(requestId)
-    // ⛔ **Only this app's own question**: the `raised` read holds the provider's requests too.
     if (asked?.raisedBy !== 'this-app') return undefined
     return {
       asked: askedBy,
@@ -168,51 +161,6 @@ export class QuestionsItRaises {
     }
   }
 
-  /**
-   * 🔴 **Put the ANSWER back into the conversation that asked, when its turn has moved on**
-   * (591, HO-082 §2) — {@link deliverQuestion} pointed down the same edge in the other direction.
-   *
-   * ## ⛔ Why there is a delivery at all
-   *
-   * ⚠️ **`437`'s mechanism is a promise this process holds**, and a promise reaches a model only
-   * while the call awaiting it is still open. ⛔ Once the bound passes, settling it is a no-op that
-   * nobody reads — which is exactly why both answer doors used to REFUSE a late answer rather than
-   * take one. ⚑ **HO-082 §2 ruled that they must take it**: *a question outlives the turn that
-   * asked it, and an answer given hours later reaches the agent.* **The only thing that reaches a
-   * conversation outside a call is a turn.**
-   *
-   * ## ⚑ It goes through `queueMessage`, which is reuse rather than a shortcut
-   *
-   * ⚠️ **{@link deliverQuestion}'s argument, unchanged one direction over**: work arrives as a
-   * `user_turn`, a reply arrives the same way, so does a question — and so does the answer to one.
-   * `queueMessage` already sends when the target is idle, holds when it is busy, records both in
-   * the ledger and renders in both providers' transcripts.
-   *
-   * 🔴 **`'notice'`, and neither of the other two** — see `MAILBOX_KINDS`.
-   *
-   *  - ⛔ **Never `'work'`.** Criterion 13's singleton refuses a second work message to a busy
-   *    child, so the answer would be dropped exactly when the worker has the most going on — the
-   *    shape `394` refused for a question and `400` refused again for a notice.
-   *  - ⛔ **Never `'question'`.** Nothing is blocked on the worker and there is no request id for
-   *    it to answer; the id in the words is the one it ASKED, which it may not answer.
-   *  - ⚑ **A notice is the app telling a conversation something it observed**, and what it
-   *    observed here is that somebody answered. ⚠️ {@link MAILBOX_KINDS}' own note said that was
-   *    *"today, that work it gave out has stopped being driven"*; this is its second producer and
-   *    that note now says so.
-   *
-   * ⚑ **Called as {@link THE_APP_ITSELF}**, so the answer lands as words this app carries — and no
-   * message is work since D-016: a piece is given only by `give_work`.
-   *
-   * ## ⚠️ `carriedFor` only when a CONVERSATION answered
-   *
-   * ⛔ **A person's answer carries none**, which is `reply-rails`' rule about a stall read the
-   * other way: the field says *these words came from that conversation*, and for a person there is
-   * no conversation to name. ⚑ A parent's answer names the parent, exactly as a routed question
-   * names the child.
-   *
-   * The decision precedes delivery. For an ordinary agent answer to its settled, stopped asker,
-   * this commits the decision and held words together, then starts the asker.
-   */
   async deliverAnswer(
     held: {
       readonly asked: string
@@ -224,9 +172,7 @@ export class QuestionsItRaises {
     requestId: string,
     answeredBy: string | null,
     answers: readonly { readonly part: string; readonly answer: readonly string[] }[] | null,
-    /** ⚑ **D-009** — why it could not be answered, in the words of the one that declined. */
     said: string | null = null,
-    /** ⚑ **D-017 · R5** — the window of the person who answered, whose start this is. */
     window: RuntimeEventSink | null = null,
     /**
      * Who answered, unless they said to let the asker's running turn finish: that turn is asked to
@@ -242,13 +188,9 @@ export class QuestionsItRaises {
     readonly delivery?: AnswerDelivery
   }> {
     const nothingToStop = stopAs === null ? null : ({ stop: 'not-needed', askedOf: null } as const)
-    // ⚑ **D-016 · said by its label**, the name the asker knows the piece by.
     const label = held.piece === null ? null : (this.deps.store.workById(held.piece)?.label ?? null)
-    // ⚑ **D-016 · commit 7 · R3 — the answerer by the piece it owns**; `null` is a person. ⚑ F033 ·
-    // the one above the piece it was asked under, when it holds one: the piece it gave it from.
     const answerer =
       answeredBy === null ? null : this.host.nameByItsWorkUnder(answeredBy, held.piece)
-    // ⚑ A to-do answered Done or Can't do it says who answered: the person, or the agent for them.
     const aToDo =
       held.action === undefined || answers === null
         ? null
@@ -260,23 +202,11 @@ export class QuestionsItRaises {
         { id: requestId, prompt: held.prompt, label },
         answers,
         said,
-        // ⚑ **F026 — where an agent's answer came from**, when not from it alone.
         answeredBy === null || answers === null
           ? null
           : this.host.whereAnAnswerCameFromSaid(held.asked, requestId, answeredBy),
       )
     const text = body + sendFilesSaid(files)
-    // 🔴 **624 · the two arms carry DIFFERENT subjects, because the words are different
-    // people's** (`HO-095` §6.1). ⛔ **An agent's answer is that agent's words, carried** —
-    // {@link UserTurnEvent.relayedFrom}, the heading the roster names, `413`'s shape
-    // unchanged. ⚑ **A person's answer has no conversation to attribute to**, so before this
-    // dispatch the arm published `{}` and the row read *You* with **Cancel it** on it, in the
-    // transcript of the worker that had asked the question — `591`'s own delivery meeting
-    // `615`'s defect one door over.
-    //
-    // ⚠️ **Not both**, and the ternary is where that is decided rather than in the renderer:
-    // a row is either somebody's words this app is carrying or this app's own report, and a
-    // row claiming both would be two answers to *whose words are these*.
     const answerOnly = said ?? answers?.map((part) => part.answer.join(', ')).join('\n') ?? ''
     const answeredQuestion: AnsweredQuestion = {
       requestId,
@@ -289,21 +219,14 @@ export class QuestionsItRaises {
       answeredBy === null
         ? { appNotice: 'an-answer-to-a-question' as const, answeredQuestion }
         : { carriedFor: answeredBy, answeredQuestion }
-    // ⚑ **D-016 · commit 6 · R4 — and the piece it is about**, which the asker's turn drives.
     const facts: FactsAQueueCarries =
       held.piece === null || label === null
         ? whose
         : { ...whose, aboutPiece: { piece: held.piece, label } }
-    // ⚑ **D-017 · R10 — an asker that could never be reopened is the one in its place**, as any
-    // delivery reads it: the answer is held for, and starts, the conversation that runs — never a
-    // ledger nothing will start again.
     const asker = this.host.theOneInItsPlace(held.asked)
-    // ⚑ **D-017 · R1 — the asker is running: the answer goes straight in**, as any message to a
-    // running conversation does — and one that stops under it is started again ({@link queueAs}).
     if (this.host.takesADeliveryNow(asker)) {
       let to = asker
       let delivery: QueueOutcome
-      // ⚑ **F020 — on its way** while the delivery decides, so a withdraw meanwhile is told it is.
       const onItsWay = questionKey(asker, requestId)
       this.host.answersOnTheirWay().add(onItsWay)
       try {
@@ -324,8 +247,6 @@ export class QuestionsItRaises {
         console.warn(
           `runtime host could not deliver the answer to ${requestId} into ${asker}: ${errorMessage(error)}`,
         )
-        // ⛔ **Never lost**: it waits for the asker's next start — in its mailbox if it still runs.
-        // ⚑ The notice lane is the hold's default; what it reports is the id it held them under.
         to = this.host.theOneInItsPlace(to)
         const heldAs: { id?: string; where?: WhereHeldWordsWait } = {}
         try {
@@ -355,7 +276,6 @@ export class QuestionsItRaises {
       } finally {
         this.host.answersOnTheirWay().delete(onItsWay)
       }
-      // ⚑ Held behind a running turn, and its answerer did not say to let that turn finish.
       if (delivery.outcome === 'queued') {
         return {
           kept: null,
@@ -393,10 +313,7 @@ export class QuestionsItRaises {
     }
     try {
       await this.host.ensureRunning(asker, window)
-      // ⚑ Unless it landed behind a turn that start began first — words already on their way in, or
-      // a start already under way — where it waits as it would behind any running turn.
       return {
-        // ⚑ Started, but nothing was written for it to read: the answer reached nobody.
         kept:
           heldWhere === 'nowhere'
             ? this.anAnswerKept(asker, null, held.piece, heldWhere, held.action !== undefined)
@@ -412,7 +329,6 @@ export class QuestionsItRaises {
       console.warn(
         `runtime host could not start ${asker} for the answer to ${requestId}: ${errorMessage(error)}`,
       )
-      // ⚑ **Card 584** — the answer waits for a start now: a wait on it is the reminder's to wake.
       this.host.reconcileWork(new Set([asker]))
       return {
         kept: this.anAnswerKept(asker, error, held.piece, heldWhere, held.action !== undefined),
@@ -423,28 +339,22 @@ export class QuestionsItRaises {
     }
   }
 
-  /** ⚑ **D-017 · R1** — {@link anAnswerKeptForItsStart}, with the asker named and the reason read. */
   private anAnswerKept(
     asker: string,
     error: unknown,
-    /** ⚑ **F033** — the piece the question was asked under, if any. */
     piece: string | null,
-    /** Where the answer's words were put; `nowhere` is a record that would not take them. */
     where?: WhereHeldWordsWait,
     /** A to-do's answer is told in a short line on its card. */
     aToDo = false,
   ): string {
     let name: string | null = null
     try {
-      // ⚑ **D-016 · commit 7 · R3 — by the piece it owns**: nothing else in the sentence names it.
-      // ⚑ F033 · the one it asked under.
       name = this.host.nameByItsWorkUnder(asker, piece)
     } catch {
       // ⚠️ A name that cannot be read costs the name, never the sentence.
     }
     if (name === AN_AGENT_THIS_APP_CANNOT_NAME) name = null
     const who = name ?? 'The asking conversation'
-    // ⚑ Kept only if its row is down.
     if (where === 'nowhere') return `${who} wasn't told: saving it failed.`
     if (aToDo) return `${who} gets it on its next start.`
     return anAnswerKeptForItsStart(
@@ -583,19 +493,11 @@ export class QuestionsItRaises {
   async raiseAQuestion(
     input: {
       moveTo?: string
-      /**
-       * ⚑ **D-016 · the piece it is about, by label or id — `null` when it named none.** ⚑ For the
-       * two ends that are about work, `null` is inferred as the one piece the asker holds that has
-       * reached it, when exactly one has (its root counts; D-022 · R4); a question to an agent may
-       * be about none (plan §3.6).
-       */
       piece: string | null
       question: string
       resources?: readonly string[]
       options: readonly string[]
-      /** 🔴 **611 · who the asker said it is for** (HO-088 §2) — see {@link QuestionRecipient}. */
       who: QuestionRecipient
-      /** 🔴 **D-009 · F012 — the agent it is for**, by conversation id, when {@link who} is `an-agent`. */
       agent: string | null
       /** It asks a person to do something, with these files kept for its piece (`request_action`). */
       action?: ActionAsked
@@ -603,9 +505,6 @@ export class QuestionsItRaises {
     },
     by: Caller,
   ): Promise<AskOutcome> {
-    // ⚠️ **A person holds no piece, and that is the ordinary answer rather than an exemption** —
-    // `replyToParent`'s shape exactly. Pieces belong to conversations an agent is speaking as;
-    // nobody else holds any, so there is no such work.
     const speaking = sessionSpeakingAs(by)
     if (speaking === null) {
       return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
@@ -698,17 +597,11 @@ export class QuestionsItRaises {
     const prompt =
       (prepared.preview ?? prepared.text) +
       (optionFiles.length === 0 ? '' : '\n\nRead the full choices before answering.')
-    // Its files were kept while the conversation went on, so it records through the session it has
-    // now, and a stop in between is the same refusal as before.
     const session = this.host.slots().get(speaking)?.session ?? null
     if (session === null) {
       return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
     }
     const requestId = newAskedQuestionId()
-    // ⛔ **One part, built here rather than taken from the caller** (437). ⚑ The shape is
-    // `answer_question`'s per-part payload. ⚠️ **`allowOther` is set only where there is a list to be other THAN**: with no
-    // options the part is free-form already, and claiming an escape from an empty list would be a
-    // second spelling of the same fact.
     const questions: readonly UserInputQuestion[] = [
       {
         id: 'answer',
@@ -724,7 +617,6 @@ export class QuestionsItRaises {
       ...(move === undefined ? {} : { move }),
       ...(input.action === undefined ? { files: attachments } : { action: input.action }),
       requestId,
-      // ⚑ **D-009** — absent for a peer question about no piece (`QuestionAskedEvent.piece`).
       ...(piece === null ? {} : { piece: piece.piece, label: piece.label }),
       prompt,
       questions,
@@ -769,25 +661,10 @@ export class QuestionsItRaises {
         attachments,
       })
     }
-    // ⛔ **No `answered`, no `waitedForMs` and no post-wait ledger read** (608) — see
-    // {@link AskOutcome}. ⚑ All three described the wait: what arrived during it, how long it
-    // lasted, and what the row said at the end of it. ⚠️ A field that can only ever carry one
-    // value is a number that outlived its derivation, which is what this dispatch removed the
-    // constant for.
-    //
-    // ⚠️ **And no `parent`, which `437` returned and nothing ever read** — found reviewing this
-    // dispatch's own diff. ⛔ Surfacing it would be a DISCLOSURE rather than a tidy-up: a worker
-    // is not shown its parent's session id anywhere else, and `437` §2 measures that.
-    // 🔴 **638 · the work moved** — `raiseAQuestion` opens the `answers` half: `question_asked` names
-    // a piece, so that piece reads `waiting-on-an-answer` on the holder's list AND the giver's.
-    // ⛔ **The children half is not the only one that composes a piece's state**: `answers` and
-    // `aPerson` do too, and a surface reading a row cannot tell which half moved it.
     return {
       ok: true,
       question: requestId,
       went,
-      // ⚑ **D-016 · commit 6** — from the root flag: work taken on for a person also has a person
-      // for its giver, and `reply_to_parent` DOES finish it.
       aboutItsRoot: piece !== null && piece.root,
       ...(delivery === undefined ? {} : { delivery }),
       attachments: input.action?.files ?? attachments,

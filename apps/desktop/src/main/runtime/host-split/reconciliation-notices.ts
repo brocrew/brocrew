@@ -260,7 +260,6 @@ export class ReconciliationNotices {
       'recovery-failed': 'its recovery failed',
       'recovery-declined': 'its recovery was declined',
     }
-    // ⚑ Card 589 · W7's words, 27 Nov: "This and W1.3 wait on each other."
     const circle =
       receipt.kind === 'wait-circular' && receipt.other !== undefined
         ? `This and ${receipt.other} wait on each other`
@@ -421,8 +420,6 @@ export class ReconciliationNotices {
         return false
       const current = this.host.reconciliationReading(piece).rows.find((one) => one.piece === piece)
       if (current?.issue === null) {
-        // 789 · its holder has said where the work stands since the reminder was planned: what the
-        // reminder was about has gone. A turn that names no piece says nothing about it.
         const said = this.deps.store
           .openPiecesOf(work.owner)
           .find((one) => one.piece === piece)?.statusLine

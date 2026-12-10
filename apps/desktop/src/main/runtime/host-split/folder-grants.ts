@@ -11,13 +11,6 @@ type FolderGrantDeps = {
   readonly store: Pick<SessionStore, 'openPiecesOf' | 'find'>
 }
 
-/**
- * 🔴 **W4.189 · the grants a conversation's open pieces hold** — each piece whose give granted a
- * folder ({@link GivenFolder}, `use: 'grant'`), read from its ledger, so a piece that ends (a reply,
- * a take-back, a close, its held brief cancelled) takes its grant with it. ⛔ An older give's
- * folder was recorded raw (`WorkRow.folder`) and is never read here. ⚠️ A read that fails grants
- * nothing, and says so.
- */
 export function grantsOf(deps: FolderGrantDeps, conversation: string): readonly HeldGrant[] {
   try {
     return deps.store.openPiecesOf(conversation).flatMap((row) =>
@@ -29,8 +22,6 @@ export function grantsOf(deps: FolderGrantDeps, conversation: string): readonly 
               piece: row.piece,
               label: row.label,
               givenBy: row.giver,
-              // ⛔ Never the fold's `state`: an abandoned brief stalls the piece open, and its
-              // grant would then ride turns that never carried the brief (W4.189 review).
               delivered: row.briefHandedOver === true,
             },
           ]
@@ -44,15 +35,6 @@ export function grantsOf(deps: FolderGrantDeps, conversation: string): readonly 
   }
 }
 
-/**
- * 🔴 **W4.189 · the folders a turn carries** — every open piece's grant whose brief has been
- * handed over, and those of the pieces THIS turn hands over (`carrying`, each with its own grant:
- * ⚠️ a brief that goes straight out is written down AFTER its handover, so its piece is not read
- * yet). ⛔ A grant never reaches the provider before the brief that explains it. ⚑ Read afresh,
- * and handed to the handle as the whole list just before its `send` — next-turn on both
- * providers, so the turn this starts is the first to have it, and the first without a grant whose
- * piece has ended.
- */
 export function theWorkFoldersFor(
   deps: FolderGrantDeps,
   session: HostedSession,
@@ -71,10 +53,6 @@ export function theWorkFoldersFor(
   return [...new Set(folders)]
 }
 
-/**
- * ⚑ **W4.189 · the folders a launch carries** — the grants of its open pieces whose briefs it has
- * had; a held brief adds its own at the handover that delivers it ({@link theWorkFoldersFor}).
- */
 export function theWorkFoldersALaunchCarries(
   deps: FolderGrantDeps,
   conversation: string,
@@ -87,10 +65,6 @@ export function theWorkFoldersALaunchCarries(
   return [...new Set(folders)]
 }
 
-/**
- * ⚑ **W4.189 · what a grant changes for the conversation holding it**, by its provider and its
- * approval mode — see `GiveOutcome.grantReach`.
- */
 export function whatAGrantReaches(
   deps: FolderGrantDeps,
   conversation: string,

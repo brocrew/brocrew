@@ -101,12 +101,6 @@ interface ServiceConversationsHost {
 export class ServiceConversations {
   constructor(private readonly host: ServiceConversationsHost) {}
 
-  /**
-   * The agent `profile` names, as a service: its identity and its one conversation (`null` before
-   * its first give); `normal` for an agent that is not one; `unknown` where its kind can't be told
-   * and the database holds a service's conversation for it. ⚑ An agent whose kind can't be told
-   * with no such conversation is given work and started as today.
-   */
   theServiceAgent(
     profile: string,
   ):
@@ -167,11 +161,6 @@ export class ServiceConversations {
     }
   }
 
-  /**
-   * Record the service's one conversation and standing root without starting the provider.
-   * Reserve the conversation, commit its birth, then bind it. Startup settles an interrupted write
-   * (`reconcileProfileExecution`).
-   */
   recordTheServiceConversation(
     profile: string,
     provider: Provider,
@@ -267,18 +256,9 @@ export class ServiceConversations {
     })
   }
 
-  /**
-   * Hand a service its next piece, once it is free. ⛔ At most one of its pieces is ever handed over
-   * and open: nothing goes while one is being worked on (open, and no longer `waiting`), while a
-   * brief is held for it, or while the conversation runs anything. Its oldest queued piece then
-   * goes, alone ({@link aServiceBrief}), on the pair its give asked for. A service that runs nothing
-   * is started for it ({@link startTheServiceFor}). An archived service's queue waits until it is
-   * out of the archive.
-   */
   private advanceTheService(conversation: string): void {
     if (this.host.deps().profileExecution?.owned !== true) return
     if (this.host.launches().closed) return
-    // ⛔ Only a service whose kind is known: where it can't be told, nothing moves its queue.
     const service = this.host.theServiceOf(conversation)
     if (service === null || service === 'unknown') return
     if (this.host.keptStopped(conversation)) return
@@ -289,7 +269,6 @@ export class ServiceConversations {
     ) {
       return
     }
-    // ⚑ A read is taken by the first look after it: used now, or dropped and read again later.
     const read = this.host.pairsReadForTheHead().get(conversation)
     this.host.pairsReadForTheHead().delete(conversation)
     const queue = this.theQueueOf(conversation)
@@ -301,7 +280,6 @@ export class ServiceConversations {
       .store.messagesWaitingIn(conversation)
       .find((one) => one.piece !== undefined && one.rebrief !== true)
     if (held !== undefined) {
-      // ⚑ A brief held while it ran nothing, and never handed over: its start delivers it.
       if (slot === undefined && !this.host.startsInFlight().has(conversation)) {
         this.host.startTheServiceFor(conversation, held.messageId)
       }
@@ -317,8 +295,6 @@ export class ServiceConversations {
     let pair = head.asked ?? (personChose ? null : this.theServicesOwnPair(conversation))
     let unread: string | null = null
     if (pair === null && session !== null && !personChose) {
-      // ⚑ Its agent names none: the pair it starts on is read first, and nothing is placed until
-      // it is. A read is used only by the life and the piece it was read for.
       if (read === undefined || read.life !== session || read.piece !== head.piece) {
         this.readTheHeadsPair(session, head.piece)
         return
@@ -351,7 +327,6 @@ export class ServiceConversations {
     if (session !== null) {
       this.host.publishOurs(session, row)
       session.mailbox.push(brief)
-      // ⛔ With no pair to run it on, it ends unsent: its piece stalls and its caller is told.
       if (unread !== null) {
         if (!this.endTheServicesBriefUnsent(conversation, brief.id, unread)) {
           this.host.servicesHeldBack().add(conversation)
@@ -370,7 +345,6 @@ export class ServiceConversations {
         .heldAtAStop()
         .set(conversation, [...(this.host.heldAtAStop().get(conversation) ?? []), brief])
       if (pair !== null) this.host.switchedFor(conversation, pair)
-      // ⚑ With none named, its start reads the pair its agent starts on: none a caller before asked.
       else if (!personChose) {
         this.host.thePairSetOn(conversation, null)
       }
@@ -408,11 +382,6 @@ export class ServiceConversations {
       })
   }
 
-  /**
-   * End a service's held brief unsent (`abandoned`): its piece stalls and its caller is told, and
-   * nothing hands it over or starts the service for it again. ⛔ `false` when that ending could not
-   * be written.
-   */
   endTheServicesBriefUnsent(conversation: string, messageId: string, why: string): boolean {
     const session = this.host.slots().get(conversation)?.session ?? null
     if (session !== null) {
@@ -483,11 +452,6 @@ export class ServiceConversations {
     return slot !== undefined && slot.session === null && !onItsWayOut(slot) ? slot.arrived : null
   }
 
-  /**
-   * A service's open pieces as its queue reads them: those that hold it (no longer waiting: handed
-   * over, or ended unsent) and those waiting their turn, each in the order they were given. ⛔ `null`
-   * where a row or a ledger it reads couldn't be read: an unread row may be the piece that holds it.
-   */
   theQueueOf(
     conversation: string,
   ): { readonly blocking: readonly PieceRow[]; readonly waiting: readonly PieceRow[] } | null {
@@ -514,20 +478,11 @@ export class ServiceConversations {
     return { queued: this.theQueueOf(conversation)?.waiting.length ?? null }
   }
 
-  /**
-   * The one piece `service` is on: open, and no longer waiting its turn. ⛔ `null` with none, with
-   * more than one, and where its queue can't be read.
-   */
   thePieceItIsOn(service: string): PieceRow | null {
     const blocking = this.theQueueOf(service)?.blocking
     return blocking?.length === 1 ? (blocking[0] ?? null) : null
   }
 
-  /**
-   * The piece `service` is on, when `by` gave it or stands for the conversation that did: the reach
-   * a caller has to a service, which ends with that piece. ⛔ Asked anew at every door, after any
-   * wait, so it is never a reach to the next caller's piece.
-   */
   thePieceItIsOnFor(service: string, by: Caller): PieceRow | null {
     const speaking = sessionSpeakingAs(by)
     if (speaking === null || speaking === service) return null
@@ -557,7 +512,6 @@ export class ServiceConversations {
     return this.thePieceItIsOnFor(service, by) !== null
   }
 
-  /** Whether the piece `row` waits, queued, at the service it was given: its brief reached nobody. */
   itWaitsQueuedThere(row: WorkRow): boolean {
     if (!this.host.itIsAService(row.owner)) return false
     return this.host

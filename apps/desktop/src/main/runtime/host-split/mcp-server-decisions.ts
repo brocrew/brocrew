@@ -31,10 +31,7 @@ import {
   type McpServerRequestEnding,
 } from '../../../shared/mcp-server-requests'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import {
-  // ⚑ **516 · the one place this app speaks MCP as a client, and the shape a launch is handed.**
-  discoverExternalMcpTools,
-} from '@brobot2/runtime'
+import { discoverExternalMcpTools } from '@brobot2/runtime'
 import { type Caller, whoDidIt } from '../conversation-caller'
 import type { ActedBy } from '../../../shared/who-did-it'
 import type {
@@ -108,16 +105,6 @@ export class McpServerRequests {
     this.book = createSqliteMcpServerBook(deps.store)
   }
 
-  /**
-   * An agent asks the person to register an external MCP server. Any agent may ask: the person's
-   * press is the guard. This writes one `mcp_server_requested` row in the asking conversation and
-   * contacts nothing; the address is first asked what it offers when the person approves
-   * ({@link decideMcpServerRequest}). The caller is not held: it is told when the person decides.
-   *
-   * Refused when a server of that name, or at that address, is registered (a request cannot change
-   * one, and a second name for a registered address could reach agents its own registration does
-   * not), or when an agent it names does not exist.
-   */
   requestMcpServer(me: string, said: McpServerAsked): McpServerRequestOutcome {
     const no = (
       rail: ToolRefusal,
@@ -176,9 +163,6 @@ export class McpServerRequests {
     const url = said.url.trim()
     await this.whatAServerOffers(name, url)
     const row = await this.book.registerExternalMcpServer({ name, url, reach: said.reach })
-    // ⛔ **The store's null is *that name is taken*, and it is the only reason it answers one** — the
-    // creation door's rule one table over (`419`). A sentence naming the folded name is what a
-    // person can act on.
     if (row === null) {
       throw new Error(
         `There is already a server called ${foldProfileName(name)}. ` +
@@ -189,13 +173,6 @@ export class McpServerRequests {
     return row
   }
 
-  /**
-   * The person registered this name themselves: an agent's request for it still waiting is taken
-   * down. The server is registered whatever becomes of that, so this never throws. A request whose
-   * asker is starting is taken down once that start has arrived, if the name is still registered,
-   * without holding up the registration; any press on its card meanwhile takes it down as well
-   * ({@link settleNow}).
-   */
   private async takeDownTheRequestsFor(name: string): Promise<void> {
     let waiting: readonly McpServerRequestWaiting[]
     try {
@@ -242,8 +219,6 @@ export class McpServerRequests {
    * registration makes before it writes anything, the Add form's and an approval's alike.
    */
   private async whatAServerOffers(name: string, url: string): Promise<readonly string[]> {
-    // ⛔ **`AGENT_TOOL_SERVER`, imported and never spelled** — it owns the word `brobot` (`466`), and
-    // a literal here would be a second authority on the one name that must never be taken.
     const badName = externalMcpNameRefusal(name, AGENT_TOOL_SERVER)
     if (badName !== null) throw new Error(badName)
     const badUrl = externalMcpUrlRefusal(url)
@@ -255,24 +230,6 @@ export class McpServerRequests {
     }
   }
 
-  /**
-   * A person approves or refuses one agent's request to register an MCP server. The command
-   * carries only the request's id: what is registered — name, address and who gets it — is read
-   * from the request's own row, so it is exactly what the card showed.
-   *
-   * Approving a request whose name the person has registered meanwhile ends it as `superseded`
-   * without asking the address anything. Otherwise approving asks the address what it offers
-   * ({@link whatAServerOffers}), then commits in one transaction ({@link commitAnApproval}): the
-   * request still waits, no other name holds the address and the name is free; the server's row,
-   * the grants for the agents the request named, and the request settled as approved. Only that
-   * commit answers "Registered". An address that cannot be asked keeps the request open with
-   * nothing written, unless it ended, or its name was registered, while the address was asked. A
-   * different server at the same address ends it as `could-not-register`. The person registering
-   * that name meanwhile ends it as `superseded`. A press that finds its asker starting writes
-   * nothing and says to press again in a moment.
-   * Refusing registers nothing. Every ending is written whole or not at all, and the asker is told
-   * as it commits.
-   */
   async decideMcpServerRequest(
     requestId: string,
     approve: boolean,
@@ -318,9 +275,6 @@ export class McpServerRequests {
         offered = await this.whatAServerOffers(asked.name, asked.url)
       } catch (error) {
         if (error instanceof ServerNotReached) {
-          // Read again, with nothing awaited before the answer but a take-down's own command:
-          // while the address was asked, the request may have ended, or the person registered its
-          // name. Only one still waiting with its name free gets the approve-again answer.
           const endedMeanwhile = this.endedOrTakenDownNow(waiting)
           if (endedMeanwhile !== null) return await endedMeanwhile
           return {
@@ -374,11 +328,6 @@ export class McpServerRequests {
     }
   }
 
-  /**
-   * A press on a request that no longer waits: one that was taken down, because the person
-   * registered its name, says so; any other that was made and has ended was answered first; one
-   * never made, or whose conversation is gone, is not there.
-   */
   private noLongerWaiting(requestId: string): AnswerAck {
     const made = this.store.mcpServerRequestMade(requestId)
     if (made === null) {
@@ -391,13 +340,6 @@ export class McpServerRequests {
     return made.ending === 'superseded' ? takenDownSays(made.name) : ANSWERED_FIRST
   }
 
-  /**
-   * With nothing awaited from its reads to its answer, unless it writes: that a request no longer
-   * waits, or, when the person has registered its name meanwhile, its taking down (or that its
-   * asker is starting, with nothing written); `null`, at once, while it waits with its name free.
-   * Only the taking down awaits, for its own command: a read that finds nothing to do must not
-   * yield, or a same-host Add could commit between it and the answer it decides.
-   */
   private endedOrTakenDownNow(
     waiting: McpServerRequestWaiting,
   ): AnswerAck | Promise<AnswerAck> | null {
@@ -413,11 +355,6 @@ export class McpServerRequests {
     ).then((settled) => this.answerAnEnding(settled, takenDownSays(name), waiting.requested))
   }
 
-  /**
-   * Before the address is asked: when the person has registered the request's name, which only
-   * their own Add form can do, wait out a start of its asker under way, then
-   * {@link endedOrTakenDownNow}. `null` while the name is free.
-   */
   private async ifItsNameIsTaken(waiting: McpServerRequestWaiting): Promise<AnswerAck | null> {
     if (!this.itsNameIsRegistered(waiting.requested.name)) return null
     if (!(await this.untilItsAskerHasArrived(waiting.conversation))) return ITS_ASKER_IS_STARTING
@@ -472,10 +409,6 @@ export class McpServerRequests {
     )
   }
 
-  /**
-   * A press's answer once a request has ended other than by registering it: `says`, or that it was
-   * taken down when the person had registered its name meanwhile ({@link settleNow}).
-   */
   private answerAnEnding(
     ended: RequestSettled,
     says: AnswerAck,
@@ -488,14 +421,6 @@ export class McpServerRequests {
     return { ...answer, reason: `${answer.reason ?? ''} ${THE_ASKER_WAS_NOT_TOLD}`.trim() }
   }
 
-  /**
-   * An approval's one transaction ({@link McpServerBook.approveARequest}), after the server has
-   * answered and with nothing awaited since but that command: the request still waits, no other
-   * name holds its address and its name is free; then the server's row, the grants for the agents
-   * it named, and its settled row. Anything that fails rolls all of it back. `superseded`: the person registered that name meanwhile. `starting`: the
-   * asking conversation began a start meanwhile, whose first ordinal is taken. Neither writes
-   * anything.
-   */
   private async commitAnApproval(
     waiting: McpServerRequestWaiting,
     offered: readonly string[],
@@ -532,11 +457,6 @@ export class McpServerRequests {
     )
   }
 
-  /**
-   * Waits out a start of the asking conversation already under way, which holds its first
-   * ordinal, until it has arrived (card 197: no clock of its own; the start ends on its own
-   * progress window, exit, cancel or the quit). Answers whether no start is under way now.
-   */
   private async untilItsAskerHasArrived(conversation: string): Promise<boolean> {
     for (let waited = 0; waited < 3; waited += 1) {
       const slot = this.host.slotOf(conversation)
@@ -559,14 +479,6 @@ export class McpServerRequests {
     return this.settleNow(waiting, ending, by, said, told)
   }
 
-  /**
-   * End one MCP server request other than by registering it, in the asking conversation's ledger:
-   * one transaction reads it as still waiting first, and the conversation is told `told` as it
-   * commits ({@link tellTheAsker}). When the person has registered its name meanwhile, which only
-   * their own Add form can do, it ends as `superseded` whatever this ending was, and the words say
-   * so. `gone` when it was not waiting, `starting` when that conversation is starting: nothing was
-   * written. A failed write throws, and nothing was written.
-   */
   private async settleNow(
     waiting: McpServerRequestWaiting,
     ending: Exclude<McpServerRequestEnding, 'approved'>,
@@ -630,11 +542,6 @@ export class McpServerRequests {
     }
   }
 
-  /**
-   * What follows a request's settled row, in the same tick as its commit (the command's
-   * `onAppended`): move the running session's counter past the row and tell its session, or tell
-   * the windows looking at a conversation nothing runs.
-   */
   private toShow(
     conversation: string,
     session: HostedSession | null,
@@ -657,13 +564,6 @@ export class McpServerRequests {
     }
   }
 
-  /**
-   * Tell the conversation that asked how its request ended, as this app's notice, held now in its
-   * mailbox or its ledger ({@link holdUntilItStarts}), so no failed start, stop or restart loses
-   * the words. One that is not running is started for them, unless it is archived: then they wait
-   * for its next start, and deciding a request does not bring it back. Answers false when the words
-   * could not be kept. ⛔ Never throws.
-   */
   tellTheAsker(conversation: string, text: string): boolean {
     let asker = conversation
     try {
@@ -695,11 +595,6 @@ export class McpServerRequests {
     return true
   }
 
-  /**
-   * Tell the asker its request was approved. When its own profile now gets the server, the words
-   * go with a reopen, so the server's tools reach it ({@link reopenForItsTools}); otherwise they
-   * say nothing changed for it. Answers false when the words could not be kept.
-   */
   private tellTheAskerItWasApproved(
     waiting: McpServerRequestWaiting,
     row: ExternalMcpServerRow,
@@ -737,15 +632,6 @@ export class McpServerRequests {
     })
   }
 
-  /**
-   * 🔴 **Remove one registered server, and every grant naming it** (516).
-   *
-   * ⛔ **`false` is *there was no such row*, and it is not an error.** A person pressing Remove twice,
-   * or on a row another window has already removed, has asked for a state that already holds.
-   *
-   * ⚠️ **Nothing running is touched.** A conversation's servers are fixed by the query it was
-   * started with (`307`), so this reaches the NEXT launch and the sheet says so.
-   */
   removeExternalMcpServer(serverId: string): Promise<boolean> {
     return this.book.removeExternalMcpServer(serverId)
   }

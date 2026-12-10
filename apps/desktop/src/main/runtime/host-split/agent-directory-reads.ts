@@ -112,18 +112,6 @@ export class AgentDirectoryReads {
     return this.readDeps()
   }
 
-  /**
-   * 🔴 **The conversation a caller speaks as, as this host holds it** — the facts a give or a create
-   * spends, or `null` when this host has no session for it (none, or a reservation whose provider
-   * has not arrived: nothing to spend).
-   *
-   * ⚑ **A conversation whose process is stopping still speaks as itself** (D-016c, ruling b): a stop
-   * changes nothing about a conversation (`05`), `message_agent` and `ask_question` never refuse a
-   * sender for it, and a tool call reaches this host inside a stop — the provider delivers until its
-   * query is closed, after a bounded interrupt. ⚑ **Its approval mode is the EFFECTIVE one** (499,
-   * HO-036) — see `effectiveApprovalOf`: `auto` only while it runs `auto` and is not on its way back
-   * to `ask`.
-   */
   runningAs(sessionId: string): GivingConversation | null {
     const session = this.host.slots().get(sessionId)?.session
     if (session === null || session === undefined) return null
@@ -221,14 +209,9 @@ export class AgentDirectoryReads {
 
   /** Whether this caller's words may reach that conversation, at the send and command doors. */
   withinMessagingReach(sessionId: string, by: Caller, me: string | null = null): boolean {
-    // ⚑ **D-017 · R2 · …or one this app is not running**, whose two fields are the ones
-    // {@link mayCommand} reads below — see {@link startable}. ⚑ It is answered as for a running
-    // one: a message starts it ({@link ensureRunning}).
     const target = this.host.slots().get(sessionId) ?? this.host.startable(sessionId)
     if (target === undefined || target === null) return false
     if (target.id === me) return true
-    // ⚑ **D-017 · R10** — a commander that could never be reopened commands through the one in its
-    // place ({@link commandedNow}).
     if (mayCommand(this.host.commandedNow(target), by)) return true
     const speaking = sessionSpeakingAs(by)
     if (speaking === null || speaking === sessionId) return false
@@ -277,29 +260,6 @@ export class AgentDirectoryReads {
     return admitted ? owner : address
   }
 
-  /**
-   * 🔴 **Which IDENTITIES this caller may be told about** (488, HO-020's `list_profiles`,
-   * HO-031 §2.3) — the population {@link RuntimeHost.agentsVisibleTo} cannot reach.
-   *
-   * ## ⛔ Why it is not that method narrowed, and cannot be
-   *
-   * ⚠️ **`467`'s sentence, one population over:** *"a conversation with nothing waiting on anybody
-   * produces no queue row at all"* — and an identity that has never run produces no CONVERSATION.
-   * ⛔ So the safe direction does not exist: a roster derived from live slots under-reports exactly
-   * the identities nobody has started, which is the set a supervisor asking *who can I hire* is
-   * asking about.
-   *
-   * ## ⚑ Every identity this app holds, and no grant read (D-014)
-   *
-   * ⛔ **Any agent may start a conversation as any agent this app holds**, so the listing is the
-   * whole roster and there is nothing to fold it by. ⚠️ What it adds over a name an agent already
-   * knows: whether this app holds an identity by that name at all (any other is `unknown-profile`),
-   * what each one runs on, and all of it AS IT STANDS — `460` measured that nothing tells a running
-   * conversation anything, so a launch-time line is a snapshot and this is a reading.
-   *
-   * ⚑ The page and its count use the same identity table as Give. A profile with no conversation
-   * still has a row here.
-   */
   profilesVisibleTo(after = ''): ProfileReading {
     const { identities, count } = this.deps.store.agentIdentityPage(after, PROFILES_PER_PAGE + 1)
     const page = identities.slice(0, PROFILES_PER_PAGE)
@@ -329,7 +289,6 @@ export class AgentDirectoryReads {
       profile: one.slug,
       displayName: one.displayName,
       provider: runsOn,
-      // ⚑ **D-042 · R6 — the default in force.**
       defaultModel:
         chosen !== null && aChoiceIsInForce(chosen, runsOn)
           ? { provider: chosen.provider, model: chosen.model, effort: chosen.effort }
@@ -338,12 +297,6 @@ export class AgentDirectoryReads {
     }
   }
 
-  /**
-   * ⚑ **F009 · the conversation standing in the place of one that could never be reopened** — the end
-   * of its chain of replacements (D-017 · R10), with the work that names it — or `null`: it was never
-   * replaced. ⚠️ A chain that loops — only a hand-edited ledger makes one — has no end, so it names
-   * none ({@link theEndOf}'s rule).
-   */
   whoStandsInItsPlace(
     conversation: string,
     unread: RowsUnread,
@@ -354,16 +307,6 @@ export class AgentDirectoryReads {
     return { conversation: standing, named: this.host.workThatNames(standing, unread) }
   }
 
-  /**
-   * ⚑ **F009 · who started a conversation of an agent's record** — a person, when no conversation
-   * did; the reader itself as `you`; else that conversation, named by its own piece above the piece
-   * this one was started with (`SessionStore.pieceItWasStartedWith`: what its first words gave) — the
-   * piece it started it from — as a sentence about one piece names a conversation (F033), with no
-   * mark, ⛔ and never by its work now: a starter that has moved on is not named by work begun after
-   * it started this one. ⚑ **Started with no piece** — by a message, as a conversation standing in
-   * another's place usually is (D-017 · R10), whatever it is given later — **its name alone**, ⚑ but
-   * a root owner's root still: a root names its owner in every sentence and is as old as it is.
-   */
   whoStartedIt(
     one: { readonly conversation: string; readonly parent: string | null },
     itself: readonly string[],
@@ -384,26 +327,10 @@ export class AgentDirectoryReads {
     }
   }
 
-  /**
-   * 🔴 **W4.175 — who started this conversation, as its launch line says it** — by the rule an
-   * agent's record names a starter by ({@link whoStartedIt}): its own piece it started this one
-   * from, as one piece alone with no mark, ⛔ never by its work now. ⚑ On a first launch from a
-   * give, that piece is the give's own ({@link SessionSlot.startedFrom}), since the give is written
-   * down after the brief; on every other launch it is read off the conversation's first words. ⚑
-   * Started with no piece — by a message — a root owner by its root, else its name alone.
-   *
-   * ⚠️ **A first launch can say less than every later one**, and only of a starter that owns no
-   * root: a conversation a second give reaches while it is still starting, whose first words may be
-   * that give's — named by the first give's piece. It reads right from the next launch on.
-   */
   theStarterCalled(
     starter: string,
     conversation: string | null,
     startedFrom: string | null,
-    /**
-     * ⚑ **W4.209 · its agent's name, when the caller has read the roster already** — an agent's
-     * card ({@link AgentCard.parentCalled}), of which `list_agents` names many.
-     */
     agent: string = this.host.whatToCallTheConversation(starter),
   ): string {
     const from =
@@ -414,10 +341,6 @@ export class AgentDirectoryReads {
     return from === null ? agent : this.host.calledUnder(starter, from, agent).called
   }
 
-  /**
-   * ⚑ **W4.209 · {@link AgentCard.parentCalled}** — {@link theStarterCalled}, its agent named off the
-   * roster the card already read ({@link CardReads}).
-   */
   theStarterOnACard(starter: string | null, conversation: string, reads: CardReads): string | null {
     if (starter === null) return null
     const agent = nameTheConversation(

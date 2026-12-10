@@ -45,12 +45,7 @@ interface WakeUpRunsHost {
      * the archive's say so in their own words.
      */
     earlierWordsEndBecause?: string,
-    /** The level it was last known to hold ({@link planItsWake}). */
     lastKnown?: ScheduleLevel | undefined,
-    /**
-     * What the newest level in its ledger says it is not started for, where that was read
-     * ({@link sayWhatItIsNotStartedFor}).
-     */
     itsLedgerSays?: Readonly<Record<string, NotStartedBecause>> | undefined,
   ): void
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
@@ -60,9 +55,7 @@ interface WakeUpRunsHost {
     text: string,
     facts: FactsAQueueCarries,
     kind?: MailboxKind,
-    /** ⚑ Told where the words wait, and the id they are held under once they are held. */
     kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    /** ⚑ The id to hold them under, when holding them again must be the same message. */
     id?: string,
     /** Sender and attachment facts when an outbound message is held before starting. */
     left?: WordsForTheNextStart,
@@ -76,7 +69,6 @@ interface WakeUpRunsHost {
   planItsWake(
     conversation: string,
     now: number,
-    /** The level it was last known to hold: what is said of its jobs when its plan cannot be. */
     lastKnown?: ScheduleLevel | undefined,
   ): PlannedWake | null
   reserveItsStart: ServiceStarts['reserveItsStart']
@@ -206,13 +198,6 @@ export class WakeUpRuns {
     return this.host.wordsHeld()
   }
 
-  /**
-   * ⚑ **A wake-up's timer ran**: not due yet, the clock is read again; due, its start waits its
-   * turn ({@link wakeUpsDue}) in the one line every start this app makes by itself waits in
-   * ({@link restartWakes}): one at a time, each {@link RESTART_WAKE_GAP_MS} after the one before it
-   * ended, so many due together never reach their providers at once. ⛔ It never throws — it runs
-   * from a timer.
-   */
   itsTimeCame(conversation: string, wakeUp: WakeUp): void {
     wakeUp.timer = null
     if (this.scheduleStartAdmissionClosed || this.wakeUps.get(conversation) !== wakeUp) return
@@ -232,21 +217,11 @@ export class WakeUpRuns {
     )[0]
   }
 
-  /**
-   * ⚑ **One turn in the line for the wake-ups due**, taken while any waits and none holds one: at
-   * its turn, after the gap, the one that goes is one armed for a time ahead before one due at
-   * once — a run is kept on time though a launch made many starts due — and then the one due
-   * soonest. ⚑ Starts due at once are spaced wider ({@link AT_ONCE_START_GAPS}): a launch can owe
-   * one to every stopped conversation that holds a job. ⛔ It never throws.
-   */
   takeATurnInTheLine(): void {
     if (this.aWakeUpHoldsATurn || this.wakeUpsDue.size === 0) return
     this.aWakeUpHoldsATurn = true
     this.restartWakes = this.restartWakes
       .then(async () => {
-        // ⚑ The gap is between starts: the first in the line goes at once. ⚑ One due at once waits
-        // out {@link AT_ONCE_START_GAPS} gaps, and is looked at again after each: one armed for a
-        // time ahead that came due meanwhile goes before it.
         let next = this.theNextWakeUpDue()
         while (next !== undefined) {
           const gaps = next[1].forATimeAhead ? 1 : AT_ONCE_START_GAPS
@@ -277,31 +252,6 @@ export class WakeUpRuns {
       })
   }
 
-  /**
-   * 🔴 **D-029 · a wake-up's turn in the line came: start the conversation, if it still needs it** —
-   * through D-017's one start ({@link ensureRunning}), with no message and no window, claimable
-   * (R5), on the model as recorded. ⚑ Its provider resumes the session and restores its own jobs.
-   *
-   *  - ⛔ **its jobs cannot be planned now** — no start is made on what was read before: it counts
-   *    as a start that failed, and is tried again;
-   *  - ⛔ **the start cannot be kept as made before it is made** ({@link reserveItsStart}) — no
-   *    start is made that the next launch could not know of: it counts as a start that failed, and
-   *    is tried again; ⚑ and a start that fails after it was kept is put back
-   *    ({@link letGoOfItsReservation});
-   *  - ⚑ **its plan asks no start any more** — a job cancelled, or its start made, while it waited:
-   *    the wake-up goes;
-   *  - ⚑ **its plan asks only for a later start** — its timer ran late, and the run it was armed
-   *    for has gone: it is armed again, for that start;
-   *  - ⚑ **running, or starting** — it holds its own jobs: that start takes the wake-up
-   *    ({@link register}) and its stop arms the next; looked at again, in case that start fails;
-   *  - ⛔ **replaced, or no longer one a delivery can start** — the wake-up goes;
-   *  - ⚠️ **its last life's provider not gone** — waited for as long as a close drains, and no longer:
-   *    a start it still refuses fails, and is tried again;
-   *  - ⚠️ **a start that fails** — {@link itsStartFailed}.
-   *
-   * ⛔ **It never throws** — it runs from the line. ⛔ A wake-up a later arm or a start replaced says
-   * nothing, and neither does any once a quit has begun.
-   */
   async wakeItUp(conversation: string, wakeUp: WakeUp): Promise<void> {
     if (this.scheduleStartAdmissionClosed || this.wakeUps.get(conversation) !== wakeUp) return
     try {
@@ -315,7 +265,6 @@ export class WakeUpRuns {
         this.host.stateMayHaveMoved(conversation)
         return
       }
-      // 🔴 **F074 — at its provider's usage limit, the wake-up waits for the reset.**
       const until = this.host.theResetItWaitsFor(
         startable.provider,
         this.host.limitAccountOf(conversation, this.now()),
@@ -328,30 +277,24 @@ export class WakeUpRuns {
         )
         return
       }
-      // ⛔ A saved key a start already could not read is not read again for a start of this app's
-      // own: it waits for the key to change ({@link waitForItsKey}).
       if (this.host.itsSavedKeyCannotBeRead(conversation, startable.provider)) {
         this.host.waitForItsKey(conversation, wakeUp, startable.provider, null)
         return
       }
-      // ⚠️ The launch registry refuses the id until its last life's provider has gone.
       await settledWithin(wakeUp.lastLifeEnded, this.closeDrainTimeoutMs)
       if (this.scheduleStartAdmissionClosed || this.wakeUps.get(conversation) !== wakeUp) return
       if (this.slots.has(conversation) || this.startsInFlight.has(conversation)) {
         this.host.setItsWakeUpTimer(conversation, wakeUp, WAKE_CHECK_MS)
         return
       }
-      // ⚑ Planned again now: what it waited for may have been cancelled, or told, meanwhile.
       const now = this.now()
       const planned = this.host.planItsWake(conversation, now)
-      // ⛔ No plan, no start of this app's own: what it was armed for may be gone. Tried again.
       if (planned === null) throw new Error('its scheduled jobs could not be planned')
       if (planned.startAt === null) {
         this.host.forgetItsWakeUp(conversation)
         this.host.stateMayHaveMoved(conversation)
         return
       }
-      // ⚑ Its timer ran late, and the start its plan asks for now is a later one: armed for that.
       if (planned.startAt > now) {
         this.host.armItsWakeUp(conversation, wakeUp.lastLifeEnded, undefined, wakeUp.level)
         this.host.stateMayHaveMoved(conversation)
@@ -403,22 +346,6 @@ export class WakeUpRuns {
     }
   }
 
-  /**
-   * 🔴 **D-029 · a wake-up's start failed** — R1's *started in time* still holds, so the word and the
-   * timer stay together:
-   *
-   *  - **it can never be reopened** — the wake-up goes, and so do the words it held
-   *    ({@link letGoOfItsMissedJobs});
-   *  - ⚑ **nothing scheduled is left** — the wake-up goes: what it was told waits in its ledger for
-   *    its next start;
-   *  - ⛔ **its provider's saved key could not be read** — it waits for that key to change, with no
-   *    timer ({@link waitForItsKey});
-   *  - ⚑ **otherwise it is tried again**, {@link WAKE_CHECK_MS} on, twice as long after each failure,
-   *    up to {@link WAKE_RETRY_MAX_MS}; ⚑ that start judges its jobs again, so one that passed
-   *    meanwhile is told, never promised ({@link judgeItsWakeUpAgain}).
-   *
-   * ⛔ A wake-up a later arm or a start replaced, and any once a quit has begun, is only warned about.
-   */
   itsStartFailed(conversation: string, wakeUp: WakeUp, error: unknown): void {
     if (this.scheduleStartAdmissionClosed || this.wakeUps.get(conversation) !== wakeUp) {
       console.warn(
@@ -469,13 +396,6 @@ export class WakeUpRuns {
     this.host.setItsWakeUpTimer(conversation, wakeUp, wait)
   }
 
-  /**
-   * ⚑ **D-029 · the words a start would have told it of its jobs, ended** — for a conversation that
-   * can never be reopened: no start will send them, and no recorded stand-in scheduled those jobs
-   * ({@link handWhatItHeldTo}); and at a launch that tells its jobs
-   * again ({@link armItsWakeUp}). ⚑ Each is ended in its ledger, `abandoned`, with the sentence that
-   * says why. ⛔ **It never throws** — a warn is the trace, and what it could not read stays held.
-   */
   letGoOfItsMissedJobs(
     conversation: string,
     why: string,
@@ -579,20 +499,6 @@ export class WakeUpRuns {
     })
   }
 
-  /**
-   * 🔴 **D-029 · R4 — a life started from its wake-up's level holds those jobs until its provider
-   * states its own** ({@link register}) — and one its provider did not restore never fires, so no
-   * turn ends to restate it. ⚑ **So once the time this app reads for the last of them has gone by,
-   * and its provider has still stated nothing, the life holds none of them** ({@link heldUntil}),
-   * and D-018 may count again. ⚠️ **A rule about how long this app keeps a life up on its own
-   * reading, and no proof the jobs are gone**: a job its provider did bring back and has not run
-   * yet may be stopped with the life. ⚠️ This writes no row and says nothing of the jobs: the
-   * ledger still lists them, and the next stop plans them again. ⚠️ A fired job whose turn is
-   * still running loses nothing: that turn's end restates the level. ⛔ Anything its provider
-   * said of its jobs since ({@link HostedSession.providerSpokeOfItsJobs}), a life that ended or is
-   * on its way out, and a quit end the watch; ⚑ the zone moving does not. ⚑ The clock is read again
-   * every {@link WAKE_CHECK_MS} at most.
-   */
   letGoOfJobsItNeverRestored(session: HostedSession, until: number): void {
     const timer = setTimeout(
       () => {
@@ -612,26 +518,10 @@ export class WakeUpRuns {
       },
       Math.min(Math.max(until - this.now(), 0), WAKE_CHECK_MS),
     )
-    // ⛔ Never the reason this process stays alive ({@link countTheIdleMinutes}' idiom).
+    // This timer must not keep the process alive.
     if (typeof timer.unref === 'function') timer.unref()
   }
 
-  /**
-   * 🔴 **A conversation that stopped, or was replaced, moved the work it HOLDS** — announced `work`
-   * by its ending (`689`, from `673` F-7) — the turn its stop interrupted and a handover it cut — and
-   * by its replacement (`replaced_by`, D-017 · R10). ⚑ **D-033 · the pump's own read says a turn's
-   * move as it lands** ({@link sayWhenItsWorkMoved}), so this may say it again; it stays for what no
-   * row of the pump's follows — a stream that failed, a handover a stop cut. ⚑ A start moves no
-   * piece (D-016c), so it announces none.
-   *
-   * ⚑ **Only for a conversation holding OPEN work**: an act that moves no work announces none, and
-   * an answered or taken-back piece reads the same whether its owner is running or not. ⛔ A root is
-   * not held work here (D-016 · R1): its state is its conversation's, which the window reads anyway.
-   *
-   * ⚠️ **A read that fails announces anyway** (`673`'s review, round two): over-announcing costs a
-   * window one re-read, and a throw would escape a teardown that still has to release its launch
-   * (`launches.finish`, the line after it).
-   */
   announceTheWorkItHolds(sessionId: string): void {
     let itHoldsWork = true
     try {

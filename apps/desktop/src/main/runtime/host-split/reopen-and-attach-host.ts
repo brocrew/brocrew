@@ -27,7 +27,6 @@ import type { Launching } from './launching'
 import type { TurnHandover } from './turn-handover'
 import type { AgentToLaunch, LaunchedAgent } from '../../agent-launch'
 
-/** Live state and operations used to reopen and attach conversations. */
 export interface ReopenAndAttachHost {
   readonly deps: RuntimeHostDeps
   launchAnAgent(

@@ -26,19 +26,10 @@ function notedInBoth(own: RowsUnread, answer: RowsUnread): RowsUnread {
   }
 }
 
-/**
- * ⚑ **D-037 · hand the main process back** between pages of a search — `setImmediate` and not
- * `await null`, `sweep.ts`'s reason: a resolved promise runs before anything else waiting does.
- */
 function handBackTheMainProcess(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))
 }
 
-/**
- * ⚑ **D-017 · R11 — what every card in one answer is read against** — see
- * `RuntimeHost.cardReads`: the roster that names each conversation, and the conversations whose
- * asks against their rules wait on a person.
- */
 interface CardReads {
   readonly roster: readonly AgentIdentity[]
   readonly askingForRules: ReadonlySet<string>
@@ -47,10 +38,6 @@ interface CardReads {
   readonly nameOf?: (conversation: string) => string
 }
 
-/**
- * ⚑ **One window's look at a conversation nothing runs** — see {@link RuntimeHost.lookingAtItsRecord}.
- * A look takes back only its own, so it is an object of its own even for the same window.
- */
 interface OneLook {
   readonly sink: RuntimeEventSink
   /** The same window's look this one took the place of, until this one's page is drawn. */

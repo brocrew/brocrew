@@ -12,7 +12,6 @@ import { type RuntimeEvent, capabilitiesFor } from '@brobot2/runtime'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
 import {
   aStallItsGiverCanBeToldOf,
-  // ⚑ **D-017 · R1 — the stalls a turn on their holder drives** — see `aDeliveryIsAboutToDriveIt`.
   ITS_OWNER_RUNNING_AGAIN_DRIVES_IT,
 } from '../../../shared/stalled-work'
 import { aPersonsOwn } from './whose-words'
@@ -175,16 +174,8 @@ export class StallNotices {
    * 🔴 **D-033 · its one read decides the windows' push too** — every window hears, once, when a
    * piece it holds moved ({@link sayWhenItsWorkMoved}).
    */
-  tellWhoeverGaveTheWork(
-    /** ⚑ **702 · the conversation HOLDING the work, by id** — this method only ever reads the id. */
-    holder: string,
-  ): void {
+  tellWhoeverGaveTheWork(holder: string): void {
     try {
-      // 🔴 **603/609 · the COMPOSED rows ({@link whatItHolds}), so a worker waiting on an answer, on
-      // a person or on a worker of its own is not reported as having said nothing.**
-      // ⛔ {@link aStallItsGiverCanBeToldOf} answers `false` for a {@link TaskWait} row because
-      // {@link composeWhatEachPieceIsWaitingOn} clears the cause with the state, so this reader needs
-      // no second condition — which is what makes the rule one derivation rather than two.
       const composed = this.whatItHolds(holder)
       this.sayWhenItsWorkMoved(holder, composed)
       for (const piece of composed) this.tellIfNobodyHasYet(piece)
@@ -246,17 +237,6 @@ export class StallNotices {
     if (moved) this.host.theWorldMoved('work')
   }
 
-  /**
-   * 🔴 **D-033 · a background level moved: what work held on it may have stalled** (D-013) — when
-   * nothing it waited on is left running or scheduled, its fold stalls it at that row, and a turn
-   * driving another piece may be running meanwhile, which reads nothing until it ends.
-   *
-   * ⚑ **Read only at the row that can do it**, the fold's own test (`backgroundMoved`): on a
-   * provider whose background wakes it — no other holds work for the background — and only when this
-   * row leaves nothing running and nothing scheduled ({@link takeTheLevels} has applied its level; an
-   * ending names its one row). ⛔ Every other level row moves no piece and reads nothing. ⛔ **It
-   * never throws** — it runs from the pump.
-   */
   sayWhetherALevelMovedItsWork(
     session: HostedSession,
     event: Extract<RuntimeEvent, { type: 'background_work' | 'scheduled_work' }>,
@@ -274,12 +254,6 @@ export class StallNotices {
     }
   }
 
-  /**
-   * 🔴 **D-033 · what a conversation holds as it starts, taken as windows have drawn it** — so the
-   * first row of this life is compared with that ({@link sayWhenItsWorkMoved}), and says nothing
-   * unless the work moved. ⛔ Announces nothing itself. ⚠️ **It never throws** — it runs inside a
-   * registration; a read that fails leaves the last one, or none.
-   */
   takeWhatItHolds(holder: string): void {
     try {
       this.host.heldAsLastRead().set(holder, howItsWorkIsDrawn(this.whatItHolds(holder)))
@@ -310,11 +284,6 @@ export class StallNotices {
     )
   }
 
-  /**
-   * Nothing wakes an archived conversation, so a piece it holds waiting on purpose reads as one
-   * whose turn the archive stopped, and its giver is told as for that turn. The piece keeps its wait,
-   * and reads as waiting again once its holder is out of the archive.
-   */
   private asAnArchiveLeftIt(piece: PieceRow): PieceRow {
     if (piece.state !== 'waiting-on-purpose') return piece
     const archivedAt = this.host.archivedAt(piece.owner)
@@ -322,13 +291,6 @@ export class StallNotices {
     return { ...piece, state: 'stalled', stalledBecause: 'turn_interrupted', stalledAt: archivedAt }
   }
 
-  /**
-   * ⚑ **843 · what each holder waits on, for its stall notice.** An archived holder's questions to
-   * a person are left off the person's lists, so they hold no piece here: its giver is told the
-   * work stalled, once, as for any stalled piece. ⚑ Its questions to agents and its open child
-   * work still hold their pieces, and a holder only being deleted, or losing only its files, reads
-   * as before.
-   */
   private whatEachHolderWaitsOn(): (holder: string) => WhatAConversationIsWaitingOn {
     const ledger = this.host.oneStateLedgerReadPerAnswer()
     return this.host.oneWaitReadPerAnswer((id) => {
@@ -383,40 +345,13 @@ export class StallNotices {
         this.tellIfNobodyHasYet(piece)
       }
     } catch (error) {
-      // ⛔ **Never out through {@link register}**, whose caller is a launch or a resume: a database
-      // that cannot be read must not cost the conversation itself.
+      // Do not escape through register: an unreadable database must not cost the conversation.
       console.warn(
         `runtime host could not report work given out by ${session.id}: ${errorMessage(error)}`,
       )
     }
   }
 
-  /**
-   * 🔴 **One task, one decision: is a parent owed a notice about this, and has it had one?** (404).
-   *
-   * ⛔ **The de-duplicator lives on the PARENT and is seeded from the PARENT's ledger** — see
-   * {@link HostedSession.toldAboutStall}. `400` kept it on the conversation the work was given TO
-   * and seeded it from that conversation's own task rows, which reads *carried into this slot* as
-   * *already told*; for {@link TaskStallCause.app_restarted} the two are opposites, because the row
-   * is written at a launch when nobody could have been told anything.
-   *
-   * ⚑ **D-017 · R1 — a parent this host is not running is STARTED**, when the ledger says it is owed
-   * the notice ({@link startTheGiverFor}): its start asks again ({@link tellAboutWorkItGaveOut}) and
-   * tells it. ⚠️ Not while the app quits, and never from the launch sweep: a giver a quit or a crash
-   * left is told at its next start. ⚠️ A slot that is `closing` is a conversation being torn down,
-   * and a notice queued into it would be handed on by the same teardown — so it is skipped, and its
-   * next start tells it.
-   *
-   * ⚠️ **The id goes in BEFORE the delivery is awaited**, which is what stops a second trigger
-   * landing in the gap and sending the same notice twice. ⛔ **It is not taken out again when the
-   * delivery fails.** ⚑ Nothing durable is written on that path, so the receipt is absent and the
-   * NEXT registration — whose set is seeded from the ledger — is owed the notice again; what a
-   * failure costs is the rest of this app run, and never the fact.
-   *
-   * ⛔ **D-016 · commit 6 · never about a piece a person gave**, whatever stalled it
-   * ({@link aStallItsGiverCanBeToldOf}): there is no conversation to tell, and the person who asked
-   * reads its row.
-   */
   private tellIfNobodyHasYet(piece: PieceRow): void {
     if (!aStallItsGiverCanBeToldOf(piece)) return
     // A quiet turn first gives its holder a chance to settle the work.
@@ -426,39 +361,22 @@ export class StallNotices {
       this.host.piecesCoveredByProviderFailureNotice(piece.owner).has(piece.piece)
     )
       return
-    // 🔴 **Nothing about work whose owner the restart's wake is about to start** — that start drives
-    // it ({@link startComingAfterTheRestart}); its end asks again. ⚑ **Nor, during a quit, about work the
-    // quit's own stop took the background from**: the next launch decides, and wakes its owner.
     if (this.host.startComingAfterTheRestart().has(piece.owner)) return
-    // ⚑ **F076 — nor about work whose owner a refused login just stopped**, until its reopen is
-    // decided: then it is asked again ({@link reopenOnARenewedSignIn}).
     if (this.host.aReopenIsBeingDecidedFor().has(piece.owner)) return
     if (this.host.launches().closed && piece.stalledBecause === 'background_stopped') return
-    // ⚑ **D-017 · R1 — nothing about work a delivery is about to drive** — see
-    // {@link aDeliveryIsAboutToDriveIt}.
     if (this.aDeliveryIsAboutToDriveIt(piece)) return
-    // ⚑ **D-017 · R10 — a giver that could never be reopened is told in the one in its place.**
     const slot = this.host.slots().get(this.host.theOneInItsPlace(piece.giver))
     const parent = slot?.phase === 'live' ? slot.session : null
     if (parent === null) {
       if (slot === undefined) this.startTheGiverFor(piece)
       return
     }
-    // ⛔ **Told once per piece** ({@link HostedSession.toldAboutStall}): a moved cause, a stop and a
-    // start tell nothing (D-016c).
     if (parent.toldAboutStall.has(piece.piece)) return
     parent.toldAboutStall.add(piece.piece)
-    // ⛔ **Behind whatever this parent is already being told**, and never beside it — see
-    // {@link HostedSession.telling}.
     const cause = piece.stalledBecause
     parent.telling = parent.telling.then(() => this.tellOneParent(parent, piece, cause))
   }
 
-  /**
-   * ⚑ **Whether the app's restart is what ended this conversation** — the launch's own sweep
-   * (`app_restarted`), or a quit that closed it and nothing has reopened since
-   * (`SessionStore.whatTheQuitClosed`). ⚠️ A crash leaves no stamp; its stall is the sweep's.
-   */
   private theRestartEnded(conversation: string, cause: TaskStallCause): boolean {
     if (cause === 'app_restarted') return true
     if (cause !== 'background_stopped') return false
@@ -469,29 +387,6 @@ export class StallNotices {
     }
   }
 
-  /**
-   * ⚑ **D-017 · R1 — is this stalled work about to be driven by the delivery its holder was started
-   * for?** A holder that RUNS again, with words waiting to go into it — put back first at its start
-   * ({@link putBackWhatWaitedForThisStart}: held work, an answer, a message a stop handed on) or
-   * waiting in its {@link arrivals} — takes a turn on them as they land, and that turn drives work
-   * its turn or its restart stalled ({@link ITS_OWNER_RUNNING_AGAIN_DRIVES_IT}). ⛔ So a notice about
-   * it now — *"…is not being worked on"* — is false a moment after it is read, and nothing takes it
-   * back: none is pushed. ⚑ The next row that can move the work asks again — the turn's own, a held
-   * message ending unsent ({@link askOnceTheQueueLeftItUndriven}), or the arrivals draining
-   * ({@link askAgainOnceItArrived}). ⚠️ Never for a holder on its way out: what it holds waits for a
-   * start nothing has asked for yet ({@link handOnWhatItHeld}).
-   *
-   * 🔴 **D-016 · commit 6 · R4 — words waiting drive THIS piece only when they name it or name none**
-   * (`derivePieces`' per-piece drive): a held message about another piece drives this one nothing,
-   * and a notice about it is true. ⚠️ **A delivery still arriving is not asked which piece it
-   * names** — the arrivals line carries no facts — so it defers the notice, and the drain asks again
-   * ({@link askAgainOnceItArrived}): a delay, never a false notice. ⚑ **Words a stop was asked for
-   * drive every piece here**: the turn they open carries on with what that stop cut
-   * ({@link UserTurnEvent.askedForTheStop}). ⚑ **And for work an interrupt cut that the turn it made
-   * room for may still go back to** ({@link PieceRow.aTurnMayGoBackToIt}), so does whatever waits,
-   * and so does that turn while it runs (F075) — the notice is asked again at its end, and said if
-   * the work is still left; ⚑ and a person's words about to replace the turn drive it too.
-   */
   private aDeliveryIsAboutToDriveIt(piece: PieceRow): boolean {
     if (!aStallItsGiverCanBeToldOf(piece)) return false
     const cause = piece.stalledBecause
@@ -534,20 +429,12 @@ export class StallNotices {
     )
   }
 
-  /**
-   * ⚑ **D-017 · R1 — start a giver this app is not running, when its ledger holds no receipt for
-   * this work** ({@link SessionStore.workReportedTo}, the set its slot is seeded from). Its
-   * registration tells it ({@link tellAboutWorkItGaveOut}). ⚠️ Only for a stall in this run — never
-   * while the app quits, never one an earlier run left, and never one the launch wrote
-   * (`app_restarted`): the launch starts nobody, so that giver is told at its next start.
-   */
   private startTheGiverFor(
     piece: PieceAConversationGave & { readonly stalledBecause: TaskStallCause },
   ): void {
     if (this.host.launches().closed || piece.stalledBecause === 'app_restarted') return
     if (piece.stalledAt === null || piece.stalledAt < this.host.upSince()) return
     if (this.host.repairingStartup()) return
-    // ⚑ **D-017 · R10** — the giver as it stands now: the one in its place, when it was replaced.
     const giver = this.host.theOneInItsPlace(piece.giver)
     if (this.host.startable(giver) === null) return
     // An archived giver is told when something brings it back.
@@ -560,19 +447,6 @@ export class StallNotices {
     })
   }
 
-  /**
-   * ⚑ **Put the notice into the conversation that gave the work** (400) —
-   * {@link deliverQuestion}'s shape, one subject over, and through the same door for the same
-   * reason: work, replies, questions and this all arrive in a conversation as a `user_turn`.
-   *
-   * ⚑ **D-017 · R1 — a parent this host is not running is started first** ({@link
-   * startTheGiverFor}); its registration comes back here. The row is durable and `list_tasks` is the
-   * door, which is what makes the push an addition rather than the only copy.
-   *
-   * ⚠️ **Called as {@link THE_APP_ITSELF}**, so the notice lands as this app's words and never as a
-   * message an agent sent — and, since D-016, no message is work at all: a piece is given with
-   * `give_work`.
-   */
   private async tellOneParent(
     parent: HostedSession,
     piece: PieceAConversationGave,
@@ -599,47 +473,24 @@ export class StallNotices {
         undrivenWorkText(
           piece,
           cause,
-          // 🔴 **D-012 · the last exchange, previewed** — in place of `614`'s 4 KB quote.
           this.host.theExchangeShownWith(piece),
           this.host.whatToCallTheConversation(piece.owner),
-          // 🔴 **724 · `720` F-C — and whoever ASKED is named too** — ⚑ unless it is the parent
-          // reading this (`729`, R90): then it is said as its own act. ⚑ **D-016 · commit 7 · R3 —
-          // by the piece it owns**: no piece in the sentence names the asker — ⚑ F033 · its piece
-          // on the chain of the one whose turn it stopped.
           theAskNamed(
             piece.stalledBy,
             (conversation) => this.host.nameByItsWorkUnder(conversation, piece.piece),
-            // 🔴 **729 · R90 — the parent this is written to READS it**, so an ask it made itself is
-            // said as its own act — `parent.id`, the conversation the words go to.
             parent.id,
           ),
           (who) => this.host.nameByItsWork(who.conversation),
-          // ⚑ **D-012** — `read_transcript` is named only to a parent it would admit.
           this.host.mayReadTheTranscriptOf(piece.owner),
-          // ⚑ Whether the app's restart ended that conversation: the launch's own sweep, or a quit's
-          // stamp, which a reopen clears.
           this.theRestartEnded(piece.owner, cause),
-          // ⚑ F084 · what it still has running in the background — on a provider whose background
-          // work never wakes it, the piece stalls at its turn's end whatever still runs.
           this.host.whatStillRunsIn(piece.owner),
-          // ⚑ F084 · and what the stop of its last stopped turn ended.
           this.host.slots().get(piece.owner)?.session?.lastStopEnded ?? [],
         ),
         THE_APP_ITSELF,
         [],
         'notice',
-        // ⚑ **The same facts for the other half of what comes back** (406) — see
-        // {@link workUndriven}. A notice and a reply are one surface to a reader: both are *what
-        // happened to work this conversation gave out*, and only one of them had a row.
         { report: workUndriven(piece, cause) },
       )
-      // 🔴 **The receipt, and it is written only when the delivery was accepted** (404) — see
-      // {@link WorkStallTold}. ⛔ A `throw` above leaves no row, so the next launch asks again
-      // rather than inheriting a claim that this conversation was told something it never heard.
-      //
-      // ⚠️ **The held message is NAMED when there was one.** `queueMessage` either sends or holds,
-      // and a held notice can still be abandoned by a quit or by the next launch; naming it is what
-      // lets `SessionStore.workReportedTo` withdraw the receipt instead of standing on it.
       this.host.publishOurs(parent, {
         type: 'work_stall_told',
         piece: piece.piece,
@@ -656,31 +507,13 @@ export class StallNotices {
     }
   }
 
-  /**
-   * 🔴 **The one cause the APP writes as a conversation stops, settled then** (404, criterion 4).
-   *
-   * ⛔ **{@link TaskStallCause.message_never_sent} — {@link handOnWhatItHeld}'s cut handover — never
-   * reaches the pump**, so a parent that is live right now would otherwise learn about it at its
-   * next registration or not at all. ⚑ Every piece this
-   * conversation was given is asked about once, here, after the terminal is recorded — and its giver
-   * is told as the pump tells it ({@link tellIfNobodyHasYet}). ⚑ **D-017 · no stop is anybody's own
-   * act any more** (`end_agent` is gone), so there is no receipt to write in place of the telling.
-   */
   settleTheNoticesFor(session: HostedSession): void {
     try {
-      // ⚑ **603 · composed here too.** ⚠️ A question the worker had raised is ended by the same
-      // teardown, so the two readings agree by the time this runs and the composition costs a read
-      // that almost always answers empty. ⛔ It is here for the case where they do NOT: `close()`
-      // writes the endings in one stretch, and a reader that composed at three of four sites would
-      // be the exception-at-one-depth this dispatch exists to remove.
-      // ⚠️ **676 · F1 — no `RowsUnread` here, on purpose**: a push has no payload to carry a count
-      // in, and a torn row it meets is warned where it is skipped — see {@link oneWaitReadPerAnswer}.
       for (const piece of this.composedForItsGiver(this.deps.store.piecesOwnedBy(session.id))) {
         if (aStallItsGiverCanBeToldOf(piece)) this.tellIfNobodyHasYet(piece)
       }
     } catch (error) {
-      // ⛔ **Never out through the finalizer**, which has to reach the slot's own release. ⚠️ **What a failure here costs is named rather than swallowed**: a push not made is
-      // owed again at the parent's next registration.
+      // Do not escape through the finalizer: it must release the slot.
       console.warn(
         `runtime host could not settle the notices for ${session.id}: ${errorMessage(error)}`,
       )

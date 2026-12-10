@@ -65,9 +65,7 @@ interface ServiceStartsHost {
     text: string,
     facts: FactsAQueueCarries,
     kind?: MailboxKind,
-    /** ⚑ Told where the words wait, and the id they are held under once they are held. */
     kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    /** ⚑ The id to hold them under, when holding them again must be the same message. */
     id?: string,
     /** Sender and attachment facts when an outbound message is held before starting. */
     left?: WordsForTheNextStart,
@@ -250,19 +248,11 @@ export class ServiceStarts {
     return this.serviceConversations.acceptAtTheService(service, giving, messageId, pairAsked)
   }
 
-  /**
-   * Whether `conversation`, a service whose cut turn this launch goes on with, is still on the piece
-   * that turn was on; `true` for any other conversation.
-   */
   stillOnThePieceItWasCutOn(conversation: string): boolean {
     const piece = this.piecesTheCutsWereOn.get(conversation)
     return piece === undefined || this.host.thePieceItIsOn(conversation)?.piece === piece
   }
 
-  /**
-   * The work that names `conversation`, or none. ⛔ None for a service's, or one that may be: it holds
-   * its callers' pieces, so it goes by its agent's name, and no caller reads another's piece in it.
-   */
   workThatNames(conversation: string, unread?: RowsUnread): WorkThatNamesIt | null {
     if (this.host.theServiceOf(conversation) !== null) return null
     return this.deps.store.workThatNames(conversation, unread)
@@ -285,7 +275,6 @@ export class ServiceStarts {
     if (this.deps.profileExecution?.owned !== true) return
     if (this.slots.has(service) || this.startsInFlight.has(service)) return
     if (this.launches.closed || this.host.keptStopped(service)) return
-    // ⚑ A start already coming takes what waits with it: the restart's, a cut turn's, or a wake-up's.
     if (this.startComingAfterTheRestart.has(service) || this.host.aCutToContinue(service)) return
     if (this.wakeUps.has(service)) return
     try {
@@ -389,14 +378,6 @@ export class ServiceStarts {
     return this.host.theServiceOf(conversation) !== null
   }
 
-  /**
-   * Whether `queued`, an agent's words held for `sessionId`, still reach it: `null` for words that
-   * are not an agent's held for a service. `outlived` once the piece its sender gave is not the one
-   * the service is on, and `unknown` where the service's queue, or the services list naming it,
-   * can't be read: such words neither go nor end, and ask no stop. ⚑ A brief reaches it while the
-   * piece it gives waits there: no piece holds the service in the tick its brief goes. ⛔ It never
-   * throws: a read that fails is `unknown`.
-   */
   theReachOfACallersWords(
     sessionId: string,
     queued: Pick<QueuedMessage, 'origin' | 'piece' | 'rebrief'>,
@@ -451,10 +432,6 @@ export class ServiceStarts {
     )
   }
 
-  /**
-   * Start a service that runs nothing, for the brief `messageId` held for it. ⛔ A start that fails
-   * ends that brief unsent, so its piece stalls and its giver is told; nothing starts it again.
-   */
   startTheServiceFor(conversation: string, messageId: string): void {
     if (this.servicesStarting.has(conversation)) return
     this.servicesStarting.add(conversation)
@@ -467,12 +444,10 @@ export class ServiceStarts {
         console.warn(
           `runtime host could not start ${conversation} for its next piece: ${errorMessage(error)}`,
         )
-        // ⚑ Cut by this app's quit, the brief stays held for its next start.
         if (this.launches.closed || this.slots.get(conversation)?.session != null) {
           this.servicesStarting.delete(conversation)
           return
         }
-        // ⛔ An unsent brief that could not be ended keeps its service from starting again.
         if (!this.host.endTheServicesBriefUnsent(conversation, messageId, errorMessage(error))) {
           this.servicesHeldBack.add(conversation)
         }
@@ -481,10 +456,6 @@ export class ServiceStarts {
     )
   }
 
-  /**
-   * Whether `queued` is a service's brief, going on its own as the one piece it is handed: held
-   * under the id its give was recorded with, which only this app sets.
-   */
   aServiceBrief(session: HostedSession, queued: QueuedMessage): boolean {
     if (queued.kind !== 'work' || queued.piece === undefined || queued.rebrief === true) {
       return false
@@ -495,10 +466,6 @@ export class ServiceStarts {
       .some((one) => one.piece === queued.piece && one.messageId === queued.id)
   }
 
-  /**
-   * How many open pieces are ahead of `piece` at the service holding it, in the order they were
-   * given; `null` for a piece no service holds, or one no longer open.
-   */
   queuedAhead(piece: string, owner: string): number | null {
     if (this.host.theServiceOf(owner) === null) return null
     const open = this.deps.store
@@ -508,10 +475,6 @@ export class ServiceStarts {
     return at < 0 ? null : at
   }
 
-  /**
-   * `row`, with how many pieces are ahead of it when it is queued at a service. ⛔ A queued piece
-   * reads as it waits in its service's queue: what that service waits on is its active piece's.
-   */
   withItsPlaceInTheQueue(
     row: PieceRow,
     bounded?: {
@@ -552,10 +515,6 @@ export class ServiceStarts {
     }
   }
 
-  /**
-   * The last exchange said with `piece`: its holder's. ⛔ At a service, only for the piece it is on:
-   * for any other, that exchange is another caller's, and nothing of this piece was received.
-   */
   theExchangeShownWith(piece: PieceRow): Exchange {
     return this.host.ownsTheExchangeShownWith(piece)
       ? this.deps.store.lastExchange(piece.owner)
@@ -590,7 +549,6 @@ export class ServiceStarts {
       if (now === 'going') throw new Error('this is not the conversation kept as the service’s')
       return
     }
-    // ⛔ A service whose entry is unsettled, or which is starting another, keeps this one.
     if (
       now === 'going' &&
       (this.profileExecutionConflicts.includes(identity) || entry.reserved !== undefined)
@@ -678,11 +636,6 @@ export class ServiceStarts {
     this.profileExecution = { readable: true, kept }
   }
 
-  /**
-   * Before an identity's row goes, its kept entry is marked retired, so the entry outlives no
-   * identity, even one made again at the same moment. ⛔ Where what is kept can't be read or
-   * changed, the identity stays. Answers the entry as it was, or `null` for none.
-   */
   retireTheEntryOf(identity: string): ProfileExecution | null {
     const read = this.profileExecution
     if (!read.readable) {
@@ -703,9 +656,6 @@ export class ServiceStarts {
     return entry
   }
 
-  /**
-   * After a removal: a retired entry goes with its identity, or is as it was if the identity stays.
-   */
   settleTheRetiredEntryOf(identity: string, was: ProfileExecution): void {
     try {
       const stays = this.deps.store.agentIdentities().some((one) => one.id === identity)
@@ -715,7 +665,6 @@ export class ServiceStarts {
     }
   }
 
-  /** What was kept of the starts and notices already made, taken as the host starts. */
   takeTheKeptAttempts(): void {
     try {
       this.scheduleAttemptBook.hydrate()
@@ -736,13 +685,6 @@ export class ServiceStarts {
     }
   }
 
-  /**
-   * **A start this app is about to make by itself, kept as made before it is made** — the starts its
-   * plan asks for now and the runs they are for, written to the file first: unkept, a restart could
-   * make the same start again. ⛔ It throws when it cannot be kept, and nothing is changed: no
-   * start is made then. ⚑ What was kept before is held until the start registers
-   * ({@link startsReserved}), so a start that fails puts it back ({@link letGoOfItsReservation}).
-   */
   async reserveItsStart(
     conversation: string,
     planned: PlannedWake,
@@ -765,12 +707,6 @@ export class ServiceStarts {
     }
   }
 
-  /**
-   * ⚑ **A start this app reserved was not made**: what was kept before it is put back, so the start
-   * is asked for again. ⛔ Written first, and put back in memory only once written: if it cannot
-   * be written, the start stays kept as made, in memory as on disk, and no second one is made for
-   * it — the safe side; its jobs then wait for a start from elsewhere. ⛔ It never throws.
-   */
   async letGoOfItsReservation(
     conversation: string,
     reserved = this.startsReserved.get(conversation),
@@ -787,7 +723,6 @@ export class ServiceStarts {
     }
   }
 
-  /** What was kept of the starts made for conversations that are gone goes with them. */
   async forgetTheirAttempts(conversations: readonly string[]): Promise<void> {
     try {
       await this.scheduleAttemptBook.forgetConversations(conversations)

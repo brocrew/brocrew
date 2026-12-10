@@ -152,16 +152,6 @@ export class GiveWorkDoors {
     return this.host.modelCatalogues().itsProvider(profileSlug)
   }
 
-  /**
-   * ⚑ An agent keeps the provider a give first starts it on: saved as the start is reserved, when
-   * nothing was saved for it — its conversations' provider, or this start's when it has none. ⛔ Not
-   * when its conversations ran on both: that is a person's to choose. ⛔ Never for a person's own
-   * launch, which runs where they chose and records no choice of theirs for the agent.
-   *
-   * ⚠️ Best-effort: a save that fails leaves the start to go on, and says so. ⚠️ Not announced: the
-   * start's registration announces the roster ({@link register}), and a start that fails leaves it to
-   * the next read.
-   */
   async saveItsProvider(profileSlug: string, starting: Provider): Promise<void> {
     try {
       const its = this.itsProvider(profileSlug)
@@ -172,10 +162,6 @@ export class GiveWorkDoors {
     }
   }
 
-  /**
-   * ⚑ **D-042 · the provider a conversation runs on** — its running session's, reservation's,
-   * else its row's; `null` when none is known.
-   */
   theProviderOfConversation(conversation: string): Provider | null {
     return (
       this.host.slots().get(conversation)?.session?.provider ??
@@ -185,13 +171,6 @@ export class GiveWorkDoors {
     )
   }
 
-  /**
-   * ⚑ **The pieces that stalled in a conversation, each with its cause**, given by `giver`
-   * or by a conversation it took the place of, so what is named is what it holds from them.
-   * Composed with the waits, so a piece waiting on an answer, a person or a child it gave is not
-   * stalled. ⚑ A stop changes nothing: a piece stalled before its holder stopped is named
-   * all the same.
-   */
   stallsIn(
     conversation: string,
     giver: string,
@@ -217,10 +196,6 @@ export class GiveWorkDoors {
     })
   }
 
-  /**
-   * ⚑ **D-042 · the pair a conversation runs on now** — what its next turn asks for when it runs,
-   * else its row's — or `null` when nothing is selected for it yet.
-   */
   thePairItRunsOn(conversation: string): ModelAndEffort | null {
     const running = this.host.slots().get(conversation)?.session ?? null
     if (running !== null) {
@@ -233,12 +208,6 @@ export class GiveWorkDoors {
     return row?.model == null ? null : { model: row.model, effort: row.reasoningEffort }
   }
 
-  /**
-   * 🔴 **D-042 · R4 — a give's choice, applied to the conversation the brief is handed to** — as it
-   * is handed over, so it holds from this piece on: the running handle asks for it from its next
-   * turn, and the row records it for every later start. ⚑ **A pair it already runs is `unchanged`**,
-   * asked first. The choice was judged against the list of the provider the brief was meant for.
-   */
   switchedFor(conversation: string, choice: ModelAndEffort): WhatItRunsOn['how'] {
     const now = this.thePairItRunsOn(conversation)
     if (now !== null && sameModel(now.model, choice.model) && now.effort === choice.effort) {
@@ -248,22 +217,12 @@ export class GiveWorkDoors {
     return 'switched'
   }
 
-  /**
-   * ⚑ **D-042 · R4 — a give's switch taken back**: its brief did not arrive. ⛔ **Only while the pair
-   * is still the one the give wrote** — a person's change, or a later give's, made since is theirs.
-   */
   switchedBack(conversation: string, wrote: ModelAndEffort, was: ModelAndEffort | null): void {
     const now = this.thePairItRunsOn(conversation)
     if (now === null || now.model !== wrote.model || now.effort !== wrote.effort) return
     this.thePairSetOn(conversation, was)
   }
 
-  /**
-   * ⚑ **D-042 · a pair set on a conversation by a give** — the running handle asks for it from its
-   * next turn, and the row records it for every later start; a stopped one's row alone. ⚠️ `null`
-   * is a row that named none, put back — a running handle always names one, so it is never asked
-   * to stop.
-   */
   thePairSetOn(conversation: string, pair: ModelAndEffort | null): void {
     const running = this.host.slots().get(conversation)?.session ?? null
     if (running === null) {
@@ -272,7 +231,6 @@ export class GiveWorkDoors {
       return
     }
     if (pair === null) return
-    // ⚑ Both record synchronously, and are adopted at the turn boundary the brief's turn starts.
     void running.handle.setModel(pair.model).catch((error: unknown) => {
       console.warn(`give_work: ${conversation} did not take the model: ${errorMessage(error)}`)
     })

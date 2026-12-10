@@ -171,29 +171,18 @@ export class MovesAndAnswers {
     return this.host.startupRepairs()
   }
 
-  /**
-   * ⚑ **How the question a notice asks stopped waiting, or `null` — it still waits** — off its
-   * asker's ledger, or off this run's answer whose row is not down yet ({@link answeredInThisRun}).
-   */
   howItsQuestionEnded(asker: string, requestId: string): Exclude<RequestState, 'open'> | null {
     const answered = this.answeredInThisRun.get(aQuestionKey(asker, requestId))
     if (answered !== undefined) return answered
     const request = [...this.deps.store.routedRequestsOf(asker)]
       .reverse()
       .find((one) => one.requestId === requestId)
-    // ⛔ Asked of {@link REQUEST_IS_OPEN}, the one table; `open` is named so the type narrows.
     if (request === undefined || REQUEST_IS_OPEN[request.state] || request.state === 'open') {
       return null
     }
     return request.state
   }
 
-  /**
-   * ⚑ **D-017 · R3** — a held message rebuilt from its open row, for the mailbox. ⚑ **D-016 · a held
-   * brief or new brief keeps its piece**, read off its own row ({@link WaitingMessage.piece}) — so
-   * the turn it becomes names the piece, and its sender line says whose brief it is. ⚑ **Commit 6 ·
-   * and other words keep the piece they drive** ({@link WaitingMessage.drives}).
-   */
   rebuiltFromItsRow(row: WaitingMessage): QueuedMessage {
     const origin = theSenderItsAuthorshipNames(
       row.authorship,
@@ -211,7 +200,6 @@ export class MovesAndAnswers {
       ...(row.label === undefined ? {} : { label: row.label }),
       ...(row.rebrief === undefined ? {} : { rebrief: row.rebrief }),
       ...(row.drives === undefined ? {} : { drives: row.drives }),
-      // ⚑ **F088 · and the piece they name**, so its sender line still says which.
       ...(row.about === undefined ? {} : { about: row.about }),
       ...(row.retryAfterUsageRefusal === undefined
         ? {}
@@ -496,8 +484,6 @@ export class MovesAndAnswers {
     if (recorded.removedFromTheArchive) this.host.publishArchiveRestoration([offer.destination])
     if (recorded.queued !== null) {
       const queued = recorded.queued
-      // Delivered as it was recorded: words kept for the next start start it, even while a stopping
-      // conversation still holds its slot.
       const session =
         queued.forItsNextStart === true ? null : this.slots.get(offer.destination)?.session
       if (session != null) {
@@ -545,20 +531,6 @@ export class MovesAndAnswers {
     return this.providerAnswers.respondUserInput(sessionId, requestId, response, by)
   }
 
-  /**
-   * ⚑ **D-017 · R6 — a person answers a question this app asked**, whatever state its asker is in.
-   *
-   * ⚑ **Authorised by who it is for, never by who owns the asker**: a question asked of a person or
-   * passed up to one (or escalated) is any person's to answer ({@link aPersonsSince}); one asked of
-   * another conversation is answered here only in the window that holds the asker, as its card is.
-   * ⚑ **Admitted by the ledger** ({@link admitAnswer}): one already answered or taken back is
-   * refused in this app's own words ({@link A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION}), never the
-   * provider's — ⚑ and one answered in this run whose decision has not landed yet is refused the
-   * same way ({@link answeredInThisRun}). ⚑ **Then the decision is written into the asker's ledger,
-   * which closes it, and the answer is delivered** ({@link deliverAnswer}) — held in that ledger
-   * first when the asker is not running, and the asker started, owned by this window (R5).
-   * ⚑ `taken` carries a `reason` when that start did not happen: the answer is kept for the next.
-   */
   async aPersonAnswersAQuestionThisAppAsked(
     askedBy: string,
     requestId: string,
@@ -607,7 +579,6 @@ export class MovesAndAnswers {
     const parts = new Set(response.kind === 'answer' ? Object.keys(response.answers) : asked.parts)
     const missing = asked.parts.filter((part) => !parts.has(part))
     if (response.kind === 'answer' && missing.length > 0) {
-      // ⚑ **`stillOpen: true`** — nothing was written and the same question is still waiting.
       return {
         outcome: 'refused',
         reason: `no answer was given for ${missing.join(', ')}`,
@@ -618,15 +589,13 @@ export class MovesAndAnswers {
       askedBy,
       requestId,
       response.kind === 'answer' ? 'answered' : 'rejected',
-      // 🔴 **477** — the escalation chain's last step, and now the ledger says a person took it.
       by,
       asked.move,
     )
     if (!decided) {
       return { outcome: 'refused', reason: MOVE_WORDS.ended, stillOpen: false }
     }
-    // 🔴 **619 · a STRING is one answer, never its characters** — `UserInputResponse.answers` is
-    // `Record<string, string | string[]>`, and a single-select card sends the string.
+    // A string is one answer, never its individual characters.
     const said =
       response.kind === 'answer'
         ? Object.entries(response.answers).map(([part, answer]) => ({
@@ -634,11 +603,6 @@ export class MovesAndAnswers {
             answer: typeof answer === 'string' ? [answer] : [...answer],
           }))
         : null
-    // ⚑ **`null` for the answerer is a PERSON** — see {@link answerText}. ⚑ **D-017 · R1** — held
-    // in the asker's ledger in this same stretch when it is not running, then delivered.
-    // ⛔ **It asks no stop of the asker's running turn**, where an agent's answer does by default:
-    // every press of a person's says what it does before it is pressed, and the card's Send says
-    // nothing of a stop — while Stop, beside it in the same window, asks one in its own words.
     const delivered = this.host.deliverAnswer(
       asked,
       requestId,
@@ -652,11 +616,6 @@ export class MovesAndAnswers {
     return kept === null ? { outcome: 'taken' } : { outcome: 'taken', reason: kept }
   }
 
-  /**
-   * ⚑ **D-017 · R6 — the decision on a question this app asked, written into its asker's ledger**
-   * whatever state the asker is in — and remembered until the row is down
-   * ({@link answeredInThisRun}), so a second answer meets it however soon it comes.
-   */
   async decideAQuestionThisAppAsked(
     askedBy: string,
     requestId: string,

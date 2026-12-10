@@ -211,21 +211,9 @@ export class HeldQueue {
    * the whole quit open.
    */
   holdsQueued(session: HostedSession, queued: QueuedMessage): boolean {
-    // ⛔ **Identity, not the id** (394). The mailbox holds several now, and `includes` on the object
-    // asks the same question the `===` asked: *is THIS record still the one the mailbox is holding*.
-    // ⚠️ Comparing ids instead would answer yes for a message that had been taken out and — on the
-    // one path where that matters — a re-queued one with the same id could never exist, which is
-    // exactly the kind of *cannot happen today* this guard was written not to rest on.
     return session.mailbox.includes(queued)
   }
 
-  /**
-   * ⚑ **Take one message out of the mailbox, whoever got here first** (394).
-   *
-   * ⛔ **The ownership claim {@link holdsQueued} reads**, extracted because three callers make it and
-   * a fourth spelling of `splice` is a fourth place the index can be wrong. It answers whether THIS
-   * call was the one that took it, which is what makes an ending decidable without waiting.
-   */
   takeQueued(session: HostedSession, queued: QueuedMessage): boolean {
     const index = session.mailbox.indexOf(queued)
     if (index === -1) return false
@@ -238,12 +226,6 @@ export class HeldQueue {
     return true
   }
 
-  /**
-   * 🔴 **657 · a work message is on its way to this conversation** — registered by
-   * `queueMessage`'s idle branch for the length of its handover. See {@link deliveriesInFlight}.
-   * ⚑ `arrived` is idempotent, so the branch can settle it early (a lost race) and again in its
-   * `finally` without a second waiter ever being released twice.
-   */
   workSetsOffTo(session: HostedSession): { arrived: () => void } {
     let release = (): void => {}
     const onItsWay = new Promise<void>((resolve) => {
@@ -259,7 +241,6 @@ export class HeldQueue {
         arrived = true
         inFlight.delete(onItsWay)
         release()
-        // ⚑ **D-018 · a handover that started no turn leaves it idle** — counted again.
         this.host.stateMayHaveMoved(session.id)
       },
     }
@@ -287,11 +268,6 @@ export class HeldQueue {
     )
   }
 
-  /**
-   * ⚑ **657 · wait for what is on its way here, until `giveUpAt` at the latest** (standing rule 13).
-   * ⛔ The caller loops and re-asks {@link somethingIsOnItsWayTo} synchronously, so a handover that
-   * sets off while this one is awaited is waited for too; this only waits.
-   */
   async theWorkOnItsWayTo(session: HostedSession, giveUpAt: number): Promise<void> {
     const onItsWay: Promise<unknown>[] = [...(this.deliveriesInFlight.get(session) ?? [])]
     if (session.flushing !== null) onItsWay.push(session.flushing)
@@ -304,15 +280,6 @@ export class HeldQueue {
     })
   }
 
-  /**
-   * ⚑ **Would a message sent now go straight in, rather than be held?** — `queueAs`'s `idle`, read
-   * ONCE there (415), and asked by the wake since `698`.
-   *
-   * ⛔ **Never on a second attempt** (`657`), which is what stops a lost race recurring, nor for
-   * words that join what waits (D-027, {@link itJoinsWhatWaits}); and ⚠️ **never while a person's
-   * interrupt-and-send holds the queue** (`670`): an arriving message waits behind the replacement
-   * like the queue does.
-   */
   itTakesAMessageStraightIn(
     session: HostedSession,
     mode: 'as-it-finds-it' | 'after-a-lost-race' | 'with-what-waits',
@@ -331,13 +298,6 @@ export class HeldQueue {
     )
   }
 
-  /**
-   * 🔴 **708 · a held person's command that met its flush with files on it — ENDED, with the
-   * sentence** — see {@link ACommandTakesNoAttachments}. ⚑ The vanished-path ending's shape: one
-   * `abandoned`, the words and paths on the row so it can offer them back, and the authorship whole.
-   * ⚠️ **A person's message carries no task**, so there is no task band to move. ⛔ The caller has
-   * already asked {@link holdsQueued}.
-   */
   endAHeldCommandThatCarriesFiles(
     session: HostedSession,
     queued: QueuedMessage,
@@ -356,17 +316,6 @@ export class HeldQueue {
     this.host.publishStateIfChanged(session)
   }
 
-  /**
-   * 🔴 **D-027 · a person's command goes ALONE, as typed** (`R42`; `R59`: a person's `/compact` on
-   * an adapter that compacts on request is that request) — so no turn of several carries one.
-   *
-   * ⚑ **Asked of the words' SHAPE, synchronously**: whatever MIGHT be a person's command on this
-   * provider ({@link mightBeAPersonsCommand}) goes alone, and {@link handToProvider} decides there,
-   * from the list this life holds, whether it is one. ⚠️ So a person's words that only look like a
-   * command go in a turn of their own, as every held message went before D-027, and a list that
-   * arrives between the cut and the handover cannot make a message already inside a turn of several
-   * into a command.
-   */
   goesAlone(session: HostedSession, text: string, from: TurnOrigin | null): boolean {
     return (
       mightBeAPersonsCommand(text, from, PROVIDER_COMMAND_PREFIX[session.provider]) ||
@@ -374,7 +323,6 @@ export class HeldQueue {
     )
   }
 
-  /** ⚑ **F074** — each running conversation of this provider is flushed again; ⛔ never while the app quits. */
   letWhatWaitsGo(provider: Provider): void {
     if (this.launches.closed) return
     for (const slot of this.slots.values()) {
@@ -383,24 +331,14 @@ export class HeldQueue {
     }
   }
 
-  /**
-   * ⚑ **F074 — why words held for this conversation wait for its provider's usage limit**, in an
-   * agent's words — or `null`: they do not. ⚑ For a receipt that says a delivery is held, beside
-   * {@link whyItWaitsForItsSignIn}. ⚑ `behindAPerson`: the turn is stopped on a person's answer,
-   * which the receipt already says ({@link whyItWaitsForAPerson}), so the turn is not said again.
-   */
   whyItWaitsForItsLimit(sessionId: string, behindAPerson = false): string | null {
     const session = this.slots.get(this.host.theOneInItsPlace(sessionId))?.session ?? null
-    // ⚑ Only where something the app or an agent sent is held there: a person's own words go.
     if (session === null || session.mailbox.every(aPersonsOwn)) return null
     const limit = this.host.whatItsLimitHolds(
       session.provider,
       false,
       this.host.limitAccountOf(session.id, this.now()),
     )
-    // ⚑ **W4.172** — and behind a turn, a card in one, or a person's turn about to replace it, it
-    // waits for that too: the receipt says so in place of *"until it is free"*
-    // ({@link whyWhatIsHeldWaits}), so it says both.
     const status = session.handle.status()
     const aTurn =
       status === 'working' || status === 'waiting_permission' || session.holdingQueue > 0
@@ -409,21 +347,7 @@ export class HeldQueue {
       : `${limit} It also waits for the turn this conversation is running to end.`
   }
 
-  /**
-   * 🔴 **What the next turn delivers**: everything waiting goes together, as one turn,
-   * oldest first — every held message up to the first that {@link goesAlone}, and at
-   * most {@link MAX_TURN_PARTS}; ⛔ or that one alone, when it is the oldest. ⚑ What is left waits for
-   * the end of that turn, in order.
-   */
-  theTurnItTakes(
-    session: HostedSession,
-    /**
-     * ⚑ **F074 — at its provider's usage limit, a person's own words alone**, in their order: what
-     * the app and agents sent waits for the reset ({@link itWaitsForItsLimit}), and a person's
-     * words never wait behind it.
-     */
-    onlyAPersons = false,
-  ): readonly QueuedMessage[] {
+  theTurnItTakes(session: HostedSession, onlyAPersons = false): readonly QueuedMessage[] {
     const taking: QueuedMessage[] = []
     session.passedOverAPress = false
     for (const queued of session.mailbox) {
@@ -451,15 +375,6 @@ export class HeldQueue {
     return taking
   }
 
-  /**
-   * 🔴 **Do a person's Stop-and-send words go in with what waits?** (Stop-and-send
-   * stays for a change that can't wait.) ⚑ Yes when something waits and no flush is
-   * already sending it, none of it goes alone, the words do not either ({@link goesAlone}), and the
-   * turn has room: they are then its last message, and the one turn delivers everything, oldest
-   * first. ⛔ Otherwise they are the replacement, held ahead of what waits (behind a replacement
-   * already waiting) and marked to go alone ({@link QueuedMessage.alone}), and what waits follows at
-   * that turn's end. ⚑ Asked as the words are held ({@link queueAs}).
-   */
   itJoinsWhatWaits(session: HostedSession, text: string, from: TurnOrigin | null): boolean {
     return (
       session.flushing === null &&
@@ -509,12 +424,6 @@ export class HeldQueue {
     return reach === 'outlived' || reach === 'unknown'
   }
 
-  /**
-   * Whether `queued`, held for `session`, still goes, asked of a caller's words held for a service
-   * in the tick their handover begins: words whose piece has ended end unsent, on that reading and
-   * no other; words whose reach can't be read stay held, and ask nothing. ⚑ `true` for any other
-   * words.
-   */
   aCallersWordsGoNow(session: HostedSession, queued: QueuedMessage): boolean {
     const reach = this.host.theReachOfHeldWords(session.id, queued)
     if (reach === null || reach === 'reaches') return true
@@ -522,24 +431,10 @@ export class HeldQueue {
     return false
   }
 
-  /**
-   * ⚑ **One held message, checked for the turn it is about to go in** — its paths as they are now,
-   * or `null`: it ended here, or somebody else ended it meanwhile. ⚑ **D-027 · asked of each message
-   * a turn takes, and each ends on its own**: the rest go without it.
-   */
   async readyToGo(
     session: HostedSession,
     queued: QueuedMessage,
   ): Promise<{ readonly paths: HandedPath[] } | null> {
-    // ⛔ **D-016 · a brief or a new brief whose piece has ended is not sent** — the question a start
-    // asks ({@link whyItNoLongerGoes}), asked here of a message that carries a piece: its owner can
-    // answer the piece in the very turn a new brief of it waits behind, and the words would tell it
-    // to finish work its reply already ended. ⚑ An ENDING, not a retry, like the vanished path
-    // below, and asked before the first await — for every message of the turn, in the tick
-    // {@link runFlush} takes them: from there a take-back or a close refuses while it flushes, and
-    // an owner between turns answers nothing. ⚑ **And a question's notice whose question has stopped
-    // waiting is not sent** either — the same question, asked of a message that carries one. ⚑ And
-    // an agent's words held for a service, once the piece its sender gave that service has ended.
     const itNoLongerGoes =
       thePieceHeldWordsEndWith(queued) === undefined &&
       queued.asks === undefined &&
@@ -551,20 +446,6 @@ export class HeldQueue {
       this.endItUnsent(session, queued, itNoLongerGoes)
       return null
     }
-    // ⛔ **Re-checked at the flush too** (216 §3). Queuing and sending can be minutes apart, which
-    // is the widest version of §3's vanishing case.
-    //
-    // ⚠️ **A vanished path is an ENDING, not a retry** (review). Inside the `try` below it threw
-    // into a `catch` that leaves the message queued for another attempt at the next turn boundary —
-    // right for *"not signed in yet"*, wrong for *"the file is gone"*, and the message sat there
-    // forever with no event, no error and nobody told. `abandoned` is the reason `077` built for
-    // *"the conversation ended underneath it"*, and this is the same fact from a different cause:
-    // it never could be sent. The words and the paths ride the event so the surface can offer them
-    // back whole, and `detail` carries the true reason, because `abandoned` on its own renders as
-    // a sentence about the conversation ending that did not happen here.
-    //
-    // ⚑ Ahead of the sign-in gate deliberately: this one cannot be retried, so there is nothing to
-    // be gained by discovering it second, and it does not throw — a refusal is a value here.
     let handed = await recheckHandedPaths(queued.attachments, session.cwd)
     // A program on a server reads copies there; a file that cannot be copied ends the message
     // unsent with the reason, as a file that is gone does.
@@ -575,16 +456,6 @@ export class HeldQueue {
         handed = { refusal: errorMessage(error) }
       }
     }
-    // ⛔ **The queue may have moved while we were asking the filesystem** (found reviewing this
-    // diff — the re-check became an AWAIT in 232 §3). ⚠️ **`handOnWhatItHeld` can land inside that
-    // window** — a Close, a quit, or a stream that ends — and it publishes `abandoned` and nulls the
-    // queue itself. Without this line the refusal below published a SECOND `abandoned` for the same
-    // message, after `store.terminate`, and the transcript's fold rendered the one never-sent
-    // message twice: once with the wrong cause and once with the right one. ⚑ Returning is the
-    // whole fix: whoever moved it has already said so.
-    //
-    // ⚑ **One of three, and {@link holdsQueued} is the rule all three ask** (234 §1). This was the
-    // only suspension point that had it.
     if (!this.holdsQueued(session, queued)) return null
     if ('refusal' in handed) {
       this.takeQueued(session, queued)
@@ -595,11 +466,6 @@ export class HeldQueue {
         text: queued.text,
         detail: handed.refusal,
         ...(queued.attachments.length > 0 ? { attachments: [...queued.attachments] } : {}),
-        // ⚑ **406** — see {@link UnqueuedMessageEvent.work}. A window that paged past the queueing
-        // rebuilds the row from THIS event, and a rebuild with no subject is drawn as the person's.
-        // 🔴 **687 · and the AUTHORSHIP, whole** (R22) — see {@link UnqueuedMessageEvent.attribution}.
-        // ⛔ `413` took `attribution` off here (*"nothing was sent, so there is no turn to author"*),
-        // and a cancelled go-ahead — whose authorship IS `attribution` — rebuilt as the person's.
         ...queued.authorship,
       })
       this.host.publishStateIfChanged(session)
@@ -608,23 +474,6 @@ export class HeldQueue {
     return handed
   }
 
-  /**
-   * ⚑ **D-017 · R3 — what a stopped conversation held is handed on, never ended** (077's acceptance 5
-   * kept: every held message gets exactly one ending, and here it is the one it is sent with).
-   *
-   * ⚑ **The held messages wait for its next start, in order, with their authorship**: a stop other
-   * than a quit starts it again at once ({@link heldAtAStop}, then {@link runFinalize}); at a quit
-   * their `message_queued` rows stay open and its next start takes them back
-   * ({@link putBackWhatWaitedForThisStart}). Nothing is written for them now.
-   *
-   * ⛔ **Only a message caught mid-handover ends here** — `abandoned`, with the one sentence that is
-   * true of it: it may have reached the agent, and nothing can come back either way. ⚠️ **Compared
-   * per entry** (394): the messages mid-handover are one turn's (D-027).
-   *
-   * ⚠️ **The array is emptied FIRST and then walked**, so `publishOurs` — which appends, and can
-   * reach a great deal of this file — cannot see a half-emptied mailbox, and a re-entrant teardown
-   * finds nothing left to hand on.
-   */
   handOnWhatItHeld(session: HostedSession): void {
     this.host.retryAskRecording(session, true)
     // A reopen for the tools a person approved that had not happened yet: its words go with what
@@ -645,12 +494,8 @@ export class HeldQueue {
     for (const queued of held) {
       if (queued.moveHandoverStarted) continue
       const cut = session.handingOver.includes(queued)
-      // ⚑ A continuation of a cut turn belongs to this life alone ({@link continueOnItsLife}): it is
-      // ended here, and never starts the conversation again.
       const aContinuation = queued.authorship.appNotice === 'a-turn-the-app-cut'
       if (!cut && !aContinuation) {
-        // ⚑ A stop asked for it was this life's; the next start owes it no such sentence, and it goes
-        // with what waited for that start.
         delete queued.interrupting
         delete queued.alone
         waiting.push(queued)
@@ -672,7 +517,6 @@ export class HeldQueue {
             }
           : {}),
         ...(queued.attachments.length > 0 ? { attachments: [...queued.attachments] } : {}),
-        // ⚑ **687 · the AUTHORSHIP, whole** (R22) — see {@link UnqueuedMessageEvent.attribution}.
         ...queued.authorship,
       })
     }
@@ -682,20 +526,6 @@ export class HeldQueue {
     if (held.length > 0) this.host.theWorldMoved('work')
   }
 
-  /**
-   * ⚑ **D-017 · R3 — the messages that waited for this start go first**, in the order they were
-   * held: every `message_queued` in its ledger that still has no ending
-   * ({@link SessionStore.messagesWaitingIn}) — ⚑ **at every start, however it stopped**: a quit, a
-   * stop in this run, a person's End of one a quit left open, or words held for it while nothing ran
-   * ({@link holdUntilItStarts}). ⚑ Each is the entry a stop in this run handed on
-   * ({@link heldAtAStop}) where there is one, else rebuilt from its row — the same id, words,
-   * attachments, authorship and task, and the sender their authorship names.
-   *
-   * ⛔ **What is no longer true is not sent** ({@link whyItNoLongerGoes}): a message taken back while
-   * it waited already has its ending, so it is not among them; and one whose work has ended since —
-   * a brief of work that ended, or a notice that the work is not being driven when it has since been
-   * answered, withdrawn or closed — is ended here, in words, instead of being sent.
-   */
   putBackWhatWaitedForThisStart(session: HostedSession): void {
     const handedOn = this.heldAtAStop.get(session.id) ?? []
     this.heldAtAStop.delete(session.id)
@@ -724,10 +554,6 @@ export class HeldQueue {
     }
   }
 
-  /**
-   * ⚑ **D-017 · R3** — {@link putBackWhatWaitedForThisStart}'s list, with the ending written for
-   * each one that is no longer true. ⚠️ A ledger that cannot be read hands on what this run holds.
-   */
   whatWaitedForThisStart(
     session: HostedSession,
     handedOn: readonly QueuedMessage[],
@@ -769,21 +595,6 @@ export class HeldQueue {
     return waiting
   }
 
-  /**
-   * ⚑ **D-017 · R3 — why a message that waited for this start is no longer to be sent**, or `null`.
-   *
-   * ⚑ **A brief or a new brief whose piece has ended some other way than a take-back or a close**
-   * — each ends every held message carrying the piece in the same step, so their briefs never wait
-   * here; ⚑ its owner's reply does not, so this is asked at a flush too, of a message that carries a
-   * piece ({@link runFlush}). ⚑ **A question's notice, when that question has stopped waiting** —
-   * answered, declined, withdrawn or ended some other way since it was held: its words would tell
-   * the reader to answer a question that is over (`retracted`, with why), asked at a flush too.
-   * ⚑ **A notice that a piece of work is still open and not driven, when
-   * that work has since been answered, withdrawn or closed** — the 703 take-back, reached at the
-   * start when it could not reach the message while it waited (`retracted`, with its words).
-   * ⚠️ A reply, and every notice whose report already says the work is closed, is true whatever
-   * came after, and goes.
-   */
   whyItNoLongerGoes(
     sessionId: string,
     queued: QueuedMessage,
@@ -812,11 +623,6 @@ export class HeldQueue {
         if (piece === undefined || TASK_IS_OPEN[piece.state]) return null
         return ITS_PIECE_HAD_ENDED
       }
-      // ⛔ At a service, a caller's words go only while the piece it gave is the one the service is
-      // on: held past that piece's end, they would reach the next caller's. ⚑ Words whose reach
-      // can't be read are not ended here, and no flush takes them while it can't
-      // ({@link aCallersWordsWaitForItsQueue}), asked in the same stretch as this, with nothing
-      // awaited between.
       if (this.host.theReachOfHeldWords(sessionId, queued) === 'outlived')
         return ITS_PIECE_HAD_ENDED
       const question = queued.kind === 'question' ? queued.asks : queued.unansweredQuestion
@@ -856,7 +662,6 @@ export class HeldQueue {
         ),
       }
     } catch (error) {
-      // ⚠️ A read that fails sends it: saying a true thing late beats losing it.
       console.warn(
         `runtime host could not ask whether ${queued.id} is still true: ${errorMessage(error)}`,
       )

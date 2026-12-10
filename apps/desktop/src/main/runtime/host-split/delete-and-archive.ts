@@ -134,12 +134,6 @@ export class DeleteAndArchive {
     return this.host.startupRepairs()
   }
 
-  /**
-   * The id a launch asked for, when nothing can have been written under it: its provider never
-   * named the conversation and no turn of this life went in, and the CLI writes nothing before a
-   * message reaches it. `null` after a close that timed out or a stream that failed, which keep the
-   * id, as a launch the app was killed under does: no finalize runs for it.
-   */
   aLaunchThatWroteNothing(session: HostedSession, ending: SessionEnding): string | null {
     if (ending === 'close-timeout' || ending === 'stream-failed') return null
     const asked = session.handle.launchedAs ?? null
@@ -151,12 +145,6 @@ export class DeleteAndArchive {
     return this.finalizeAndArchive.carryOnAfterTheStop(conversations, earlierWordsEndBecause)
   }
 
-  /**
-   * What deleting a conversation would remove, for a person to tick before it does: its records
-   * (with the helpers below it, whose rows hang off its own), each conversation's own provider files
-   * in its agent's folder, and the memory notes Claude Code stamped as theirs. A helper is deleted
-   * only with the conversation at the top of its tree.
-   */
   deleteVerdict(sessionId: string): DeleteVerdict {
     const refused = (refusal: string): DeleteVerdict => ({ ok: false, refusal })
     if (this.deps.store.recordedOne(sessionId) === null) {
@@ -283,17 +271,6 @@ export class DeleteAndArchive {
     }
   }
 
-  /**
-   * Deletes the parts of a conversation a person ticked, and nothing else. What would be writing
-   * them is stopped and held stopped first: the whole tree for its records, each conversation whose
-   * transcript goes for its files; a memory note, in a folder its agent shares, stops nothing. The
-   * list is read again then, so what is removed is what is there once nothing runs. Files and notes
-   * go first; the records go only when every ticked file went, so a file left behind can still be
-   * found and deleted. The records' going ends the questions others asked it
-   * ({@link QuestionRecipientEndedEvent}); a conversation whose records stay carries on as after
-   * any stop. Each piece a conversation outside the tree holds below its work is first taken back,
-   * as `by` takes work back, then goes with the records.
-   */
   deleteConversation(
     sessionId: string,
     ticked: readonly string[],
@@ -318,12 +295,6 @@ export class DeleteAndArchive {
     }
   }
 
-  /**
-   * Each open piece held outside `tree` below its work, ready for `by` to take back
-   * ({@link aTakeBackReady}), deepest first; or, while one cannot be yet, what to wait for before
-   * asking again: a holder still starting, or a brief on its way.
-   * ⛔ It writes nothing, and any other refusal throws.
-   */
   whatHangsBelowReady(
     tree: readonly string[],
     by: Caller,
@@ -368,8 +339,6 @@ export class DeleteAndArchive {
     if (ticked.length === 0) {
       return { done: false, refusal: 'Nothing was ticked, so nothing was deleted.' }
     }
-    // ⛔ A service's conversation is named in the file as well as the database: one the file
-    // cannot name for certain is not deleted.
     const service = ticked.includes('records') ? this.host.theServiceOf(listed.conversation) : null
     if (service === 'unknown') return { done: false, refusal: A_SERVICE_IT_MAY_BE }
     const changed: DeleteOutcome = {
@@ -542,8 +511,6 @@ export class DeleteAndArchive {
             continue
           }
 
-          // A starting asker has reserved its first ordinal. Read the questions again after it
-          // settles, since it may have answered or withdrawn one while the delete was waiting.
           const settled = Promise.all(
             result.settling.map((asker) => this.host.settledForAPersonsWrite(asker)),
           )

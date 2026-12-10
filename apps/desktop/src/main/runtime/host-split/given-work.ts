@@ -62,13 +62,6 @@ import type { GivenWorkHost } from './given-work-host'
 export class GivenWork {
   constructor(private readonly host: GivenWorkHost) {}
 
-  /**
-   * ⚑ **D-042 · what the give's answer says it runs on** — read after the brief was handed over, so a
-   * start reports the pair its launch named, the provider's default by its name included. ⚑ Its
-   * effort is marked as what its provider REPORTS only when the provider last reported that very
-   * effort (R5) — else it is a request: a pair just switched or started has run no turn yet, and
-   * Claude states its effort only as a turn ends.
-   */
   whatItRunsOnNow(
     conversation: string,
     /** The provider the give judged for — the conversation's own, when its row says nothing. */
@@ -90,7 +83,6 @@ export class GivenWork {
     }
   }
 
-  /** Take personal work under an owned anchor after its request was recorded. */
   async takeOnWork(input: unknown, by: Caller): Promise<TakeOnWorkOutcome> {
     const parsed = takeOnWorkRequestSchema.safeParse(input)
     const malformed = (problems: readonly string[]): TakeOnWorkOutcome => ({
@@ -148,8 +140,6 @@ export class GivenWork {
           return malformed(['Your current work is unclear. Name the parent in piece.'])
         parent = active.length === 1 ? this.host.deps().store.workById(active[0]!.piece) : root
       } else {
-        // A request from a person hangs under the work its turn drives, else the one piece it was
-        // given, else its own root.
         const personParts = theMessagesOf(opening).filter((part) =>
           TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || part[key] === undefined),
         )
@@ -244,7 +234,6 @@ export class GivenWork {
         )
         notice = delivery.outcome === 'sent' ? 'sent' : 'held'
       } catch (error) {
-        // ⚑ Card 103 · kept before a start that failed: the giver's next start reads it.
         notice = error instanceof AStartAfterItsWordsWereKept ? 'held' : 'not-delivered'
       }
     }
@@ -261,18 +250,6 @@ export class GivenWork {
     }
   }
 
-  /**
-   * ⚑ **D-016 · a give's brief, delivered as any message is** — {@link queueMessage}'s two
-   * branches: straight in when the conversation takes a delivery now, and a stop under the handover
-   * waited out and the conversation started again, the brief handed again to `deliver` (D-017 · R1:
-   * *still closing* is never the answer); otherwise {@link deliverWhenItRuns} — woken, replaced,
-   * held or sent. ⚑ A delivery that fails says so by type ({@link ABriefThatDidNotArrive}), so
-   * `give_work` never answers it as a launch.
-   *
-   * ⚠️ **Either branch is ENTERED before this method's first `await`**, so a give that finds a
-   * conversation has handed its brief over, or taken its place in that conversation's line, inside
-   * the give's synchronous stretch.
-   */
   async theBriefTo(
     conversation: string,
     giving: ThePieceWrittenDown,
@@ -349,13 +326,6 @@ export class GivenWork {
     )
   }
 
-  /**
-   * 🔴 **D-016 · the pieces one conversation HOLDS** — its root, when it owns one, then its open
-   * pieces, in the order they were given, each saying whether it is the root. ⛔ **The conversation
-   * itself and never its predecessors**: a piece never changes owner, and a replaced root owner has
-   * its own new root (R11). ⚑ **D-022 · R4 — and whether each has reached it**: its root always
-   * has; a piece has unless its give still waits to be sent to it ({@link itsGiveStillWaits}).
-   */
   heldBy(conversation: string): readonly HeldPiece[] {
     const root = this.host.deps().store.rootOf(conversation)
     return [
@@ -397,19 +367,10 @@ export class GivenWork {
     if (row !== null) await this.host.settleBeforeUse(row.owner)
   }
 
-  /**
-   * ⚑ **D-016 · the piece a caller spelled — by its label (`W1.2`) or its id (`work_…`)** — or `null`.
-   * ⛔ It answers what exists; whether the caller may name it is each door's own question.
-   */
   pieceNamed(spelled: string): WorkRow | null {
     return this.host.deps().store.workByLabel(spelled) ?? this.host.deps().store.workById(spelled)
   }
 
-  /**
-   * ⚑ **D-016 · what a piece a message names is to its sender and that agent** — see
-   * {@link WhatAPieceIsToIt}. ⚠️ The agent id is read through the one in its place (R10), as every
-   * door that takes one reads it.
-   */
   whatAPieceIsTo(sender: string, agent: string, spelled: string): WhatAPieceIsToIt {
     const row = this.host.pieceNamed(spelled)
     if (row === null) return { is: 'none' }
@@ -423,28 +384,18 @@ export class GivenWork {
     if (this.heldBy(sender).some((one) => one.piece === row.piece)) {
       return { is: row.parent === null ? 'its-root' : 'held', piece: row.piece, label: row.label }
     }
-    // 🔴 **F086 · …and one it holds that has ended** — the piece's row names its owner whatever
-    // became of it, as the giver's own branch above reads it. ⛔ **The conversation itself, never one
-    // it took the place of**, as {@link heldBy} reads what it holds: a piece never changes owner.
     if (row.owner === sender) {
       return { is: 'held-and-ended', piece: row.piece, label: row.label }
     }
     return { is: 'known', piece: row.piece, label: row.label }
   }
 
-  /**
-   * What a wait `asked` names, for the piece `row` that `caller` marks: an open piece other than
-   * this one, an open question, a future time, or a scheduled job or background task in
-   * the conversation holding the piece.
-   */
   private whatAWaitIsOn(
     asked: WaitOnAsked,
     row: WorkRow,
     caller: string,
   ): { readonly ok: true; readonly on: WaitOn } | { readonly ok: false; readonly problem: string } {
     const no = (problem: string) => ({ ok: false as const, problem })
-    // ⚑ A question its holder raised, or the caller: a giver may mark its piece waiting on a
-    // question it asked for the holder.
     const itsRequest = (id: string): RoutedRequest | null => {
       for (const one of new Set([
         ...this.host.theIdsItStandsFor(caller),
@@ -536,41 +487,8 @@ export class GivenWork {
     )
   }
 
-  /**
-   * 🔴 **D-016 · name a piece, say where it stands, give it a new brief, close it, or keep files for
-   * it** — `update_work` (plan ruling 7; R1, R2).
-   *
-   * A caller can edit a named task. An open child can also be closed, with a reason and evidence.
-   * An ended piece accepts only a title edit.
-   *
-   * ⛔ **Every refusal is asked before anything is written**: a close asks take back's rails
-   * ({@link whereItsHolderStands}), and the files are read and kept last of all — a kept file a
-   * refusal left behind is harmless. ⚑ **Written into the OWNER's ledger**, whatever state that
-   * conversation is in, in the order title, status line, files, new brief, close — so a status line
-   * set with a close is written first, and a close writes `work_closed` BEFORE it takes back the
-   * held messages that carry the piece: a held brief's `cancelled` ending, landing first, would fold
-   * the piece `withdrawn`. 🔴 **D-047 · a new brief goes into the giver's own ledger too**, whole
-   * ({@link noteWhatItGave}).
-   *
-   * ⚑ **Then the owner is told, once at most**: a new brief as a turn in the giver's words, naming
-   * the piece's inputs — ⚑ **D-022 · R1 · a new brief riding a give that still waits queues
-   * nothing**: the give goes out with it ({@link itsGiveStillWaits}); a close if its first brief
-   * reached it, or files its giver added, as an app notice. The answer says what reached it
-   * (D-022 · R3). A title, a status line and files the owner made are sent to nobody.
-   * ⛔ **A root's lines are read by nothing that folds**
-   * (R1): `rootLines` reads its newest two.
-   *
-   * ⚑ **D-022 · R4 — a piece is inferred only among those whose brief has reached the caller**: one
-   * still held in its mailbox is one it cannot mean. ⛔ No turn-drive tiebreak, unlike `give_work`'s:
-   * a status line landing on the wrong one of several known pieces is worse than a refusal that
-   * names them.
-   */
   async updateWork(
     input: {
-      /**
-       * A label or an id — `null`: the one piece the caller holds that has reached it, when exactly
-       * one has (its root counts; D-022 · R4).
-       */
       readonly piece: string | null
       readonly title: string | null
       readonly status: string | null
@@ -665,34 +583,19 @@ export class GivenWork {
         readAt: this.host.now(),
       }
     }
-    // ⚑ **What a wait is on is checked before anything is written**, and after an ended piece and
-    // whose act it is: a wait names something that will end it, and that something is still open.
     let waitsOn: WaitOn | null = null
     if (input.on !== null) {
       const read = this.whatAWaitIsOn(input.on, row, caller)
       if (!read.ok) return refused('malformed-request', { problems: [read.problem] })
       waitsOn = read.on
     }
-    // ⛔ **A new brief and a close are about the piece's life**, and its opening row is unreadable.
     if (!root && (revises || input.close) && folded === undefined) return notFound
-    // 🔴 **D-022 · R1 — a new brief of a piece whose give still waits rides that give**: its send
-    // reads the newest brief, so nothing of its own is queued. ⚑ Asked here, before anything is
-    // written, and this call's writes follow in the same tick — no handover can begin between the
-    // question and the row.
     const withItsGive = rebriefs && folded !== undefined && this.host.itsGiveStillWaits(folded)
-    // ⛔ A piece queued at a service is changed in its ledger alone: the service is neither started
-    // nor told, and its brief, its files and its close go with it when its turn comes.
     const queued = folded !== undefined && this.host.queuedAtAService(folded)
-    // ⛔ **…and its owner takes the row now**: a launch in flight takes it only once it lands
-    // ({@link writeIntoItsLedger}), after its start may already have handed the give over with the
-    // brief before — close's and take back's word for a launch in flight; the identical call acts
-    // once it lands.
     const owning = this.host.slots().get(row.owner)
     if (withItsGive && owning !== undefined && owning.session === null) {
       return onItsWayOut(owning) ? notFound : refused('that-conversation-has-not-started', named)
     }
-    // ⚑ **A close asks what a take-back asks, in its order**, before anything is written — and, at
-    // a service, reads the turn working on the piece, asked to stop once it is closed.
     let held: TheHeldMessagesCarrying | null = null
     let itsTurn: TheTurnOnAPiece | null = null
     if (input.close && folded !== undefined && queued) {
@@ -707,7 +610,6 @@ export class GivenWork {
       held = stands.held
       itsTurn = this.host.theTurnOnThePieceItIsOn(folded, stands.held.session)
     }
-    // ⚑ **R2 · the files, read, hashed and kept — the last thing that can refuse.**
     const kept = this.host.keptFor(caller, input.resources)
     if (!kept.ok) return { ok: false, resourceRefusal: kept.refusal }
     const brief =
@@ -758,9 +660,6 @@ export class GivenWork {
         ...(waitsOn === null ? {} : { waiting: true, on: waitsOn }),
       })
     }
-    // ⚑ **R2 · their rows, in one transaction, with no ledger row of their own** (D-016 · R3): an
-    // input when its giver hands it over, and what was made when its owner keeps it. ⚑ **D-026 ·
-    // every window is told**, on `runtime:states`, once they are down.
     const role: ResourceRole = itsGiver && !input.close ? 'input' : 'made'
     const at = this.host.now()
     const written =
@@ -785,7 +684,6 @@ export class GivenWork {
         ...(newBrief === null ? {} : { brief: newBrief }),
         ...(newCondition === null ? {} : { definitionOfDone: newCondition }),
         by: caller,
-        // ⚑ **D-022 · R1 — the held give it rides**, said once, as the row is written.
         ...(withItsGive && folded?.messageId != null ? { messageId: folded.messageId } : {}),
         ...(newBrief !== null &&
         folded !== undefined &&
@@ -799,17 +697,14 @@ export class GivenWork {
     let closed: { readonly tookBackTheMessage: boolean; readonly endedQuestions: number } | null =
       null
     if (held !== null && folded !== undefined) {
-      // 🔴 **591 · the owner's questions about it end with it**, counted before the row that ends
-      // them — take back's count exactly.
       const endedQuestions =
         openQuestionsByWork(
           this.host.deps().store.routedRequestsOf(row.owner),
           this.host.deps().store.questionsRaisedIn(row.owner),
         ).get(row.piece)?.length ?? 0
       this.host.endThePiece(row.owner, { type: 'work_closed', piece: row.piece, by: caller })
-      // ⛔ **After `work_closed`, never before** — see this method's docblock.
+      // Take back held messages only after the work_closed write.
       const tookBackTheMessage = this.host.takeBackTheHeldMessages(folded, held)
-      // 🔴 **703 · what its giver still holds about it is false now.**
       if (givenByAConversation(folded)) this.host.takeBackWhatALaterFactMadeFalse(folded, 'closed')
       closed = { tookBackTheMessage, endedQuestions }
     }
@@ -818,18 +713,14 @@ export class GivenWork {
     const live = this.host.slots().get(row.owner)?.session ?? null
     if (live !== null) this.host.publishStateIfChanged(live)
 
-    // ⚑ **The piece as it now stands**, for the words that tell its owner.
     const title = input.title ?? folded?.title ?? row.title
     let told: Told<NewBriefDelivery> | null = null
-    // ⚑ Only its giver gives a new brief, so `folded` was given by a conversation: the guard narrows.
     if (newBrief !== null && folded !== undefined && givenByAConversation(folded)) {
       const rebriefed = {
         ...folded,
         title: input.title ?? folded.title,
         ...(newCondition === null ? {} : { definitionOfDone: newCondition }),
       }
-      // 🔴 **D-047 · its giver keeps the brief it gave, whole, in its own ledger** — before the
-      // words go, so the row is down before this call answers.
       if (itsGiver)
         this.host.noteWhatItGave(caller, {
           piece: folded.piece,
@@ -884,7 +775,6 @@ export class GivenWork {
         [closeOverflow, written.closeOverflowRow],
       ]),
       closed,
-      // ⚑ At a service, its close notice asks the turn working on it to stop, as a take-back's does.
       askedItsTurnToStop:
         closed !== null &&
         itsTurn !== null &&

@@ -17,7 +17,6 @@ import { didIt } from '../../../shared/who-did-it'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { PieceEndings } from './piece-endings'
 
-/** Live state and operations used to record sending and notify a sender of cancellation. */
 interface SendNoticesHost {
   readonly slots: ReadonlyMap<string, SessionSlot>
   writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void
@@ -45,24 +44,9 @@ export class SendNotices {
     origin: TurnOrigin | null,
     target: Pick<HostedSession, 'id'>,
     kind: AgentMessageKind,
-    /**
-     * ⚑ **D-016 · the piece the message named, with its label** — see
-     * {@link MessageSentEvent.piece}. ⛔ `null` when it named none.
-     */
     about: { readonly piece: string; readonly label: string } | null,
     messageId: string | null,
-    /**
-     * 🔴 **657 · read by the caller, BEFORE the handover** — `queueMessage` reads it above its
-     * branch so no identity read runs after the words have left (`650` F5). ⛔ `null` for any
-     * origin this method returns early for, which is the only case the caller does not read it.
-     */
     toProfile: string | null,
-    /**
-     * 🔴 **671 · the words the caller gave, as it gave them** — the receipt carries their head, see
-     * {@link MessageSentEvent.text}. ⛔ Not the provider's copy: {@link handToProvider} composes a
-     * string that names the sender, and that is `216`'s *one string for the model and another in the
-     * ledger*.
-     */
     words: string,
     receiver: {
       readonly messageAct?: string
@@ -137,21 +121,6 @@ export class SendNotices {
    * decided before the store is asked, and {@link THE_PERSON_AT_A_WINDOW} is a constant rather
    * than anything derived — so the only thing that changed is that the answer has a word in it.
    */
-  /**
-   * 🔴 **One conversation, one identity** (545) — `agent_identity.slug`, folded, or `null` when
-   * this app holds no identity for that conversation.
-   *
-   * ⛔ **It is the expression {@link originOf} already runs**, given a name so that
-   * {@link whoseWordsTheseAre} can be handed the question instead of the store. ⚑ **Not a second
-   * reading**: both go through {@link SessionStore.identityOf}, so the string a model reads in
-   * *"Sent by Sam (`x`)"* (D-011) and the string a person reads above a relayed bubble cannot come to
-   * disagree — which is `169` §1's rule, and the reason this is a method rather than a lambda
-   * spelled at four call sites.
-   *
-   * ⚠️ **`null` is three facts sharing one value** — no identity, no such conversation, and a
-   * caller that is not a conversation at all — exactly as {@link ACallerWithAnId.profile} says. ⛔ None
-   * of them is worth refusing a turn over, and the surface says *another agent* for all three.
-   */
   readonly profileOf = (conversation: string): string | null =>
     this.host.deps.store.identityOf(conversation)?.profileSlug ?? null
 
@@ -166,13 +135,6 @@ export class SendNotices {
     // and `whoDidIt`'s `a-person` and this arm cannot come to disagree.
     if (aPersonTypedIt(by)) return THE_PERSON_AT_A_WINDOW
     const conversation = sessionSpeakingAs(by)
-    // ⛔ **A caller that is not a conversation has no slot to read, so no person is claimed**
-    // (439). ⚠️ `false` here is *this app did not see one*, which is the only safe reading: the
-    // caller {@link THE_APP_ITSELF}'s note predicts — an MCP tool with its own prefix — would
-    // otherwise inherit a person by default, which is `413` §3's *"the dangerous default"* exactly.
-    // 🔴 **607 · and the reading it would inherit has CHANGED**: since the person has a word of
-    // their own, an unframed fall-through would now read as the APP's sentence rather than as the
-    // person's. ⚑ A different wrong answer, not a smaller one, and this branch still refuses it.
     if (conversation === null)
       return {
         who: 'a-caller-with-an-id',
@@ -185,60 +147,12 @@ export class SendNotices {
       caller: conversation,
       knownAtSend: true,
       profile: this.host.deps.store.identityOf(conversation)?.profileSlug ?? null,
-      // 🔴 **439 · off the SLOT** — see {@link ACallerWithAnId.aPersonIsBehindIt}. ⛔ A sending
-      // conversation this process is not running has no slot, and `false` is right there too: the
-      // surface a person would be at is gone.
       aPersonIsBehindIt: this.host.slots.get(conversation)?.ownerIsAPerson ?? false,
     }
   }
 
-  /**
-   * Take a queued message back before it goes (077) — **by name** (354).
-   *
-   * ## 🔴 Why the id and not the session
-   *
-   * ⛔ **A cancel that named only the session took back whatever was held when it arrived, which is
-   * not necessarily what the person was looking at.** The window between a queued banner rendering
-   * and its Cancel being pressed is a window in which the held message can go — the running turn
-   * ends, `flushQueued` sends it — and another can be queued behind the turn that message just
-   * started. Nothing in the old shape could tell those two apart, so the press took back a message
-   * nobody had been offered a cancel for. ⚑ Naming it makes that a refusal instead.
-   *
-   * ⚠️ **The answers are asked in this order, and the order is what keeps each of them true:**
-   *
-   *  1. **not one of the held ones** — asked FIRST, while the mailbox still says what this session
-   *     is holding. Asked after the flush check it would have answered *"too late: that message is
-   *     already being sent"* about a message that was never held at all, which is `340`'s finding (a
-   *     reason answering with another reason's sentence) in a new place.
-   *  2. **too late** — a flush already in flight cannot be cancelled, and saying otherwise would be
-   *     a lie in the ledger (077, review). Taking the message out here does NOT stop {@link
-   *     runFlush}: it captured the text into a local before it suspended on `handle.send`, and when
-   *     that resolves it publishes `sent` regardless. Unguarded, the outcome was a transcript
-   *     holding BOTH `cancelled` and `sent` for one message, and a turn row opened for a message the
-   *     user had just taken back, with the provider already answering it.
-   *  3. **nothing to cancel** — reached only when this session holds nothing, which is unchanged.
-   *
-   * ⚠️ **One window is still answered *"too late"* for any id**: between `runFlush` taking what it
-   * sent out and its `finally` clearing `flushing`, a cancel for that id has nothing left to compare
-   * against. That is the same answer the verb gave before this dispatch, it is true of the message
-   * that was held, and it is the one instant in which the session genuinely is mid-send.
-   *
-   * ## ⚑ What `394` changed, and what it deliberately did not
-   *
-   * ⛔ **The refusal names the whole mailbox now rather than the one held message**, because there
-   * can be several and telling a caller about only one would send it to cancel something it was
-   * not asking about. ⚠️ **`flushing` still refuses EVERY id, including ones the flush did not take**
-   * — a coarser answer than the mailbox could give, kept because the alternative is a second rule
-   * about which message a flush owns, and {@link holdsQueued} is already that rule. It is stated
-   * rather than discovered: a person cancelling a message held behind a command (D-027: the flush
-   * takes everything up to one) during the one instant a turn is on the wire is told *too late*
-   * about a message that is not going anywhere, and the press costs them the typing nothing because
-   * the composer keeps the text.
-   */
   async cancelQueuedMessage(sessionId: string, messageId: string, by: Caller): Promise<void> {
     const session = this.host.sessionFor(sessionId, () => {})
-    // ⚑ **D-017 · R3 — a conversation on its way out has handed what it held on** to its next start
-    // ({@link heldAtAStop}); a message is taken back from there too, so that start never sends it.
     const slot = this.host.slots.get(sessionId)
     const handedOn =
       slot !== undefined && onItsWayOut(slot) ? (this.host.heldAtAStop.get(sessionId) ?? []) : []
@@ -251,15 +165,11 @@ export class SendNotices {
           .join(', ')}`,
       )
     }
-    // ⚠️ Only a message in the mailbox can be in a flush; one handed on is in none.
     const inTheMailbox = queued !== undefined && session.mailbox.includes(queued)
     if (session.flushing && (queued === undefined || inTheMailbox)) {
       throw new Error('too late to cancel: that message is already being sent')
     }
     if (!queued) throw new Error('there is no queued message to cancel')
-    // ⚑ **429 · the body moved to {@link takeQueuedBack}, and the three answers above did not.**
-    // A second caller needed the same writer and none of its rails, which is the split this file
-    // already makes between a gate and the thing it gates.
     if (!inTheMailbox) this.host.whatWaitsForItsStart(sessionId, queued.id)
     this.host.takeQueuedBack(session, queued)
     this.host.publishStateIfChanged(session)

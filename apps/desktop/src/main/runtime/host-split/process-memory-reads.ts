@@ -25,14 +25,6 @@ export class ProcessMemoryReads {
     return this.readDeps()
   }
 
-  /**
-   * ⚑ **Whose agent each of these processes is** — for the memory line that names the agents
-   * holding the most (`memory-watch.ts`): a process that is a conversation's provider
-   * ({@link SessionHandle.providerPid}) by what a sentence calls that conversation
-   * ({@link nameByItsWork}). ⛔ **On no window wire and no toolset**, and asked only when that line
-   * is written; it lists nothing — the pids are the line's own. ⚠️ A name that cannot be read is
-   * left out, and the line says the process instead.
-   */
   whoseAgentsAre(pids: readonly number[]): ReadonlyMap<number, string> {
     const wanted = new Set(pids)
     const named = new Map<number, string>()
@@ -48,7 +40,6 @@ export class ProcessMemoryReads {
     return named
   }
 
-  /** ⚑ **D-018 · {@link processMemory}'s one read** — the pids at this instant, then one `ps`. */
   async measureProcessMemory(): Promise<ProcessMemory> {
     const whose = new Map<number, string>()
     for (const [conversation, slot] of this.host.slots()) {
@@ -62,8 +53,6 @@ export class ProcessMemoryReads {
     try {
       bytesOf = await read([...whose.keys()])
     } catch (error) {
-      // ⛔ No figure could be read, and that is the answer: an empty list alone would say that
-      // none of these conversations runs.
       console.warn(`runtime host could not read its conversations' memory: ${errorMessage(error)}`)
       return { conversations: [], unmeasured: NOT_LISTED_JUST_NOW }
     }

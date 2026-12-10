@@ -41,17 +41,9 @@ export interface WaitsStaleAndLevelsHost {
 export class WaitsStaleAndLevels {
   constructor(private readonly host: WaitsStaleAndLevelsHost) {}
 
-  /**
-   * ⚑ **Why words held for this conversation wait for its reopen on the current sign-in**, in an
-   * agent's words ({@link A_REOPEN_WAITS_FOR}) — or `null`: they wait for nothing of the kind. ⚑ For
-   * a receipt that says a delivery is held: the conversation the words went to, as it stands now.
-   */
   whyItWaitsForItsSignIn(sessionId: string): string | null {
     const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session ?? null
     if (session === null || session.itsSignInMovedOn !== true) return null
-    // 🔴 **W4.172 · F095 — and a limit the current sign-in reached holds it after the reopen too**:
-    // the reopen alone does not send it (W1 read *"goes in as it starts"* on words that waited).
-    // ⚑ The reopen is not held for the limit ({@link flushQueued}), so only what follows it changes.
     const limit = this.host.whatItsLimitHolds(
       session.provider,
       true,
@@ -66,8 +58,6 @@ export class WaitsStaleAndLevels {
       return said.join(' ')
     }
     if (session.reopeningOnTheCurrentSignIn === true) return reopens('nothing')
-    // ⚑ Stopping for another reason, or nothing held: the held words go at its next start, and the
-    // ordinary receipt says so.
     if (
       this.host.launches().closed ||
       this.host.itStoppedUnder(session) ||
@@ -81,11 +71,6 @@ export class WaitsStaleAndLevels {
     return reopens(waitsFor)
   }
 
-  /**
-   * Why held words wait for sign-in, a person's answer or a provider usage reset.
-   * Null means the conversation only needs to become free. `itsStopIsSaid` avoids repeating
-   * a stop already shown beside the holder's card in `list_tasks`.
-   */
   whyWhatIsHeldWaits(sessionId: string, itsStopIsSaid = false): string | null {
     if (this.host.paused()) return 'The person paused all work, so it waits until they resume.'
     return (
@@ -95,12 +80,6 @@ export class WaitsStaleAndLevels {
     )
   }
 
-  /**
-   * ⚑ **The pieces whose answer is held for this conversation and has not yet gone into one of its
-   * turns** — a reply queued while it is busy: `list_tasks` lists those whole, since their giver has
-   * not read them. ⛔ Nothing once the words have gone in, and nothing for a conversation that is not
-   * running: what is kept for its next start goes in as it starts.
-   */
   answersHeldFor(sessionId: string): ReadonlySet<string> {
     const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session ?? null
     return new Set(
@@ -134,15 +113,6 @@ export class WaitsStaleAndLevels {
     return limit === null ? stop : `${stop} ${limit}`
   }
 
-  /**
-   * ⚑ **What a running conversation's turn is stopped on until a person answers it** — the newest
-   * open request its PROVIDER raised that went to a person (a permission is always a person's; a
-   * question is, when it could not travel), read off the routings its state reads
-   * ({@link whoOwesIt}), and said by its own row ({@link whatTheRequestAsks}) — or `null`.
-   * ⚑ A request this app raised (`ask_question`) holds no turn: its asker goes on.
-   * ⚑ Nothing, while a request its provider raised that went to another conversation stands: the
-   * turn waits on that one too, and its answer goes straight in.
-   */
   whatItIsStoppedOn(
     sessionId: string,
     ledger?: ItsLedger,
@@ -163,12 +133,6 @@ export class WaitsStaleAndLevels {
     return asks === null ? null : { asks, since: newest.at, readAt: this.host.now() }
   }
 
-  /**
-   * ⚑ **What one request a provider raised asks, as a noun phrase** — *its request to use Bash
-   * (npm test)*, *its question “Which region?”* — from its own row, the newest of its type: the one
-   * the turn is stopped on, which nothing after it in the ledger can be. ⚑ Its row's words, cut to
-   * one line: the card a person answers holds the whole of it.
-   */
   private whatTheRequestAsks(
     sessionId: string,
     requestId: string,
@@ -196,43 +160,10 @@ export class WaitsStaleAndLevels {
     return 'what it asked'
   }
 
-  /**
-   * 🔴 **Is this session still the LIFE the app is running under its id?** (293 §3, from 289 rank 2)
-   *
-   * ## ⛔ The finding: a timed-out pump could write into the next life of the same session
-   *
-   * {@link tearDown} stops waiting for `session.pump` after {@link closeDrainTimeoutMs} and
-   * finalizes anyway — deliberately, since 051, because a provider that will not drain must not hang
-   * the quit. {@link runFinalize} then deletes the slot. ⛔ **But the pump is still inside its
-   * `for await`**, and {@link deliver} checked neither of those things. So:
-   *
-   * > An old handle's close and process-exit receipt settle, but its iterator is held past the drain
-   * > timeout with one buffered event. Finalization removes the old slot and the user reopens the
-   * > recorded id; the new handle begins at ordinal N — {@link resumeSession} snapshots
-   * > `store.nextOrdinal`. The old iterator then yields at ordinal N too.
-   *
-   * ⛔ **Both outcomes are wrong and they are wrong in different directions.** If the stale append
-   * wins, the new life's first event violates `unique(session_id, generation, ordinal)`,
-   * {@link record} marks the session as no longer being recorded, and every later durable event of a
-   * conversation the user is actively having is dropped. If the new append wins, **closed-provider
-   * content is delivered into a reopened conversation** — a real message from a session the app
-   * already said was over.
-   *
-   * ⚑ **Two facts, and the second is not redundant.** `finalizing` is the fence for the timeout
-   * path, which is the reachable one. The slot identity is the fence for anything that replaces a
-   * life without going through it: {@link register} already refuses to complete a reservation whose
-   * slot has moved on, and this is the same rule applied to the events rather than to the handle.
-   */
   isCurrentLife(session: HostedSession): boolean {
     return session.finalizing === null && this.host.slots().get(session.id)?.session === session
   }
 
-  /**
-   * Say once that a life this app has put away is still producing (293 §3).
-   *
-   * ⚠️ **Once per session, not once per event.** The shape this exists for is an iterator nobody can
-   * stop; a warning per yield would be a log flood describing one condition.
-   */
   noteStaleEvent(session: HostedSession): void {
     if (session.staleEventReported) return
     session.staleEventReported = true
@@ -242,11 +173,6 @@ export class WaitsStaleAndLevels {
     )
   }
 
-  /**
-   * ⚑ **D-017 · R11 — what runs in the background, as the provider states it** — see
-   * {@link HostedSession.background}. ⚑ What is scheduled is read after the row is written
-   * ({@link sayWhatIsScheduled}).
-   */
   takeTheLevels(session: HostedSession, event: RuntimeEvent): void {
     if (event.type === 'tool_call' && event.summary !== '') {
       session.toolCallsNamed.set(event.id, { name: event.name, text: event.summary })
@@ -259,7 +185,6 @@ export class WaitsStaleAndLevels {
       const previous = session.background.running
       session.background = {
         running: event.running.map((row) => {
-          // ⚑ The call's own words, else what this row was already known to be running (`251`).
           const command =
             (row.toolCallId === undefined
               ? undefined

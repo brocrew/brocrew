@@ -10,7 +10,6 @@ import { onItsWayOut, type SessionSlot } from './session-slot'
 import { THE_APP_ITSELF, type Caller, type RuntimeEventSink } from '../conversation-caller'
 import {
   type ReprovisionOutcome,
-  // ⚑ **710 · R52 — a machine that ran short**, by the errno's code, at a person's own launch.
   transientSetupFailureOf,
   type SessionHandle,
   type RuntimeEvent,
@@ -201,7 +200,6 @@ export class HomeLaunchesAndSignIns {
     if (current) return current
     const request = rows?.get(key)
     if (rows === undefined || request?.state !== 'pending') return Promise.resolve()
-    // Every pending row was queued with its connection.
     const { profileId, connection } = request as typeof request & { connection: ProviderConnection }
     const notTheProgramLogin = (): boolean =>
       !this.deps.door.runsOnTheProgramLogin(provider, connection.id) ||
@@ -340,19 +338,6 @@ export class HomeLaunchesAndSignIns {
     return restarting
   }
 
-  /**
-   * Re-copy the machine sign-in. Automatic callers stop its servers first and request newerOnly;
-   * an explicit individual request retains its existing replacement behavior.
-   *
-   * 🔴 **716 · `710` F-4 — a machine that ran short is said as one** (R52's class, at this door).
-   * ⛔ Until `716` a person pressing *Copy my machine sign-in* read either the false *"personal Codex
-   * auth.json not found … sign in with the codex CLI first"* (the source read's catch-all, now a
-   * rethrow in `reprovisionCodexAuth`) or Node's errno whole, with a path — *"EMFILE: too many open
-   * files, open '…/codex.lock'"* — from the lock and the temp file, which never had a catch. ⚑ So the
-   * words are made HERE, once, by the CODE on the chain (`transientSetupFailureOf`), for every place
-   * the copy can meet it. ⛔ Anything else goes on as it came (`provider-auth.test.ts` pins a plain
-   * `Error` reaching the window with its own text).
-   */
   async reprovisionProviderAuth(
     provider: Provider,
     profileId: string,
@@ -374,20 +359,11 @@ export class HomeLaunchesAndSignIns {
         { cause: error },
       )
     } finally {
-      // ⚑ The login in this home may have moved, as the copy's own menu drop says ({@link recopy}).
       this.host.providerLoginChanged(provider, profileId)
     }
   }
 
   /** The re-copy itself — {@link reprovisionProviderAuth}'s, whose door says a shortage in words. */
-  /**
-   * A start or reopen whose copy of a Codex sign-in Codex itself refused, started once more after
-   * that copy was replaced ({@link replaceARefusedCopy}). With no fresher copy to take, the refusal
-   * stands; a second refusal is thrown as it came. ⛔ Only on Codex's own answer: a sign-in refused
-   * before Codex was asked, and any other failure, is thrown as it came and nothing is replaced.
-   * ⚑ And only while this launch is still the one wanted, asked before the copy is touched and
-   * again before the second start.
-   */
   async startedAfterARefusedCopy(
     provider: Provider,
     profileId: string | null,
@@ -417,16 +393,6 @@ export class HomeLaunchesAndSignIns {
     }
   }
 
-  /**
-   * A Codex sign-in's refusal, said with what this app does about one: it replaces the refused copy
-   * ({@link replaceARefusedCopy}) and reopens the conversation. ⚑ Said as the error is written,
-   * before any fresher copy is looked for, so a surface can say what follows either way. Under the
-   * conditions the replacement itself has: a selected sign-in (omitted legacy selections keep
-   * saved-key precedence), and the home still holding the copy this conversation's program was
-   * started on, which only a provider that keeps a copy for each profile has. ⛔ Where the home
-   * holds another by now, nothing is replaced from
-   * inside this conversation, and it is not said.
-   */
   sayingARefusedCopyIsReplaced(session: HostedSession, event: RuntimeEvent): RuntimeEvent {
     return event.type === 'error' &&
       event.cause === 'auth' &&
@@ -441,11 +407,6 @@ export class HomeLaunchesAndSignIns {
       : event
   }
 
-  /**
-   * The copy of a Codex sign-in a start was refused for, when Codex itself refused it and this app
-   * replaces such a copy; null for every other failure, and for an API-key mode (a legacy
-   * selection keeps key precedence).
-   */
   private theCopyRefused(
     provider: Provider,
     error: unknown,
@@ -472,12 +433,6 @@ export class HomeLaunchesAndSignIns {
     }
   }
 
-  /**
-   * The program login's `replaceARefusedCopy`, under the admission a person's sign-in or re-copy
-   * takes: a gesture already changing that home leaves it alone. `copy` is the one Codex refused;
-   * a home that holds another by now is left alone. `stillWanted` is asked again by the writer once
-   * it holds the home's lock, which it may have waited for. Says whether a fresh copy is in place. The record names the profile and where the copy came from, and nothing of a sign-in.
-   */
   async replaceARefusedCopy(
     provider: Provider,
     profileId: string,
@@ -514,12 +469,6 @@ export class HomeLaunchesAndSignIns {
   ): Promise<ReprovisionOutcome> {
     const ops = this.deps.door.programLogin
     if (!ops) throw new Error('this app build cannot re-copy provider sign-ins')
-    // ⛔ **A credential landing in this home is an auth change, so the menu for it is dropped**
-    // (257 §2) — the same reason as {@link signInProvider}'s, and this is the other door that moves
-    // one. ⚠️ AFTER the copy settles rather than before it: a probe that starts mid-copy would
-    // otherwise memoize the old account's answer behind the new credential, and dropping the entry
-    // last catches that one too. A refusal drops it as well, which costs one re-probe on the next
-    // ask and is the cheaper direction to be wrong in.
     try {
       return await ops.reprovision(provider, profileId, newerOnly, stillWanted, connection)
     } finally {
@@ -537,21 +486,6 @@ export class HomeLaunchesAndSignIns {
     return door.chosen(provider, named)
   }
 
-  /**
-   * Sign this profile into its own account, and **resolve only when the browser flow has settled**.
-   *
-   * One call rather than two (start → URL → later, completed) because the provider's own flow is one
-   * gesture: the app-server holds a loopback listener for the redirect, so the process must stay up
-   * until it settles anyway, and a surface that had to poll for the answer would be polling a thing
-   * this host is already holding. The renderer awaits it with a Cancel beside it, which is
-   * {@link cancelProviderSignIn}.
-   *
-   * ⚠️ **Every wait here is bounded and the teardown is unconditional.** A person who closes the
-   * browser tab and forgets would otherwise leave an app-server holding a loopback port for the rest
-   * of the app's life — and the review found three ways the "bounded" claim was not true: an
-   * unbounded `openExternal`, an unbounded cancel, and a `finally` that could hang after the
-   * deadline had already fired. All three are raced now.
-   */
   async signInProvider(
     provider: Provider,
     profileId: string,
@@ -561,16 +495,13 @@ export class HomeLaunchesAndSignIns {
     const ops = this.deps.door.programLogin
     if (!ops) throw new Error('this app build cannot start provider sign-ins')
     const key = providerDefinitions[provider].signInKey(profileId)
-    // ⛔ Claimed before the first await and before anything opens a browser (257 §1, 265 §2).
+    // Claim before the first await or opening a browser.
     const admitted = ops.claimSignIn(provider, profileId)
     try {
       return await this.host.runSignIn(admitted, provider, profileId, key, connection)
     } finally {
       // Only a path that started nothing still holds the claims here.
       admitted.release()
-      // ⚑ The provider's login may have moved, as the sign-in's own menu drop says
-      // ({@link runSignIn}) — told once its app-server is gone, so a window that asks again reads
-      // what it left.
       this.host.providerLoginChanged(provider, profileId)
     }
   }

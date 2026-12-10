@@ -175,27 +175,12 @@ export class QuestionDelivery {
     piece: PieceAConversationGave,
     input: { outcome: TaskOutcome; summary: string; needsUserAction: boolean },
     resources: readonly ResourceRow[],
-    /**
-     * ⛔ **The conversation that is replying** (415) — the one whose ledger carries
-     * `ReplyUndeliveredEvent` when these words reach nobody. ⚠️ Passed rather than re-derived:
-     * {@link replyToParent} has already resolved it from `by`.
-     */
     replier: HostedSession,
-    /**
-     * ⚑ **D-022 · R2** — a new brief of the piece was still held for the replier: see
-     * {@link replyText}.
-     */
     aNewBriefWaited: boolean,
   ): Promise<WhereAReplyWent> {
     return this.replyDelivery.deliverReply(piece, input, resources, replier, aNewBriefWaited)
   }
 
-  /**
-   * ⚑ **D-030 · {@link holdUntilItStarts}, awaited** — where a reply's words now wait. ⚑ `'work'`, as
-   * a reply held behind a busy turn is ({@link queueAs}), so its row is that one's and R89 knows it
-   * ({@link recordAnAnswerItsGiverNeverGot}). ⚠️ A hold that throws is warned and answers `nowhere`:
-   * the reply is recorded, so nothing here may become the tool's error.
-   */
   keptForItsNextStart(
     giver: string,
     text: string,
@@ -213,12 +198,7 @@ export class QuestionDelivery {
     })
   }
 
-  writeIntoItsLedger(
-    sessionId: string,
-    row: IntoItsLedger,
-    /** ⚑ **D-017 · R6** — told once the row is down, whenever that is. */
-    landed?: () => void,
-  ): void {
+  writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void {
     return this.ledgerWrites.writeIntoItsLedger(sessionId, row, landed)
   }
 
@@ -227,9 +207,7 @@ export class QuestionDelivery {
     text: string,
     facts: FactsAQueueCarries,
     kind: MailboxKind = 'notice',
-    /** ⚑ Told where the words wait, and the id they are held under once they are held. */
     kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    /** ⚑ The id to hold them under, when holding them again must be the same message. */
     id?: string,
     /** Sender and attachment facts when an outbound message is held before starting. */
     left?: WordsForTheNextStart,
@@ -248,23 +226,6 @@ export class QuestionDelivery {
     return this.ledgerWrites.wordsThisAppHolds(sessionId, text, facts, kind, id, left)
   }
 
-  /**
-   * 🔴 **Where a request this conversation's provider raised goes: to the person, always.**
-   *
-   * ⚑ A provider's own request — a command or file approval, an access grant, a plan consent, a
-   * server's form, or a plain question — is answered at its card, as it would be in the provider on
-   * its own. An agent that wants another conversation's answer asks it with
-   * `ask_question`, which is recorded by {@link raiseAQuestion}, not here.
-   *
-   * ⚑ **The row is written whatever is watching** (`RequestRoutedEvent`), so the host's reads
-   * over every conversation (`questionsForAPerson`, `decisionsForAPerson`) list it whichever window
-   * is open, or none. Its `because` names a shape no agent may answer. If the turn is working on a
-   * given piece, the route also records the conversation that gave it as the notice recipient.
-   *
-   * ⚠️ **The ADAPTER's event, not the wire's**: zod strips a key no adapter declares, and
-   * `a-shape-this-app-has-not-been-taught` is a fact about that key. ⚠️ A degraded event
-   * (`wire.type !== event.type`) is not a request and gets no row.
-   */
   routeRequest(
     session: HostedSession,
     event: RuntimeEvent,
@@ -315,28 +276,6 @@ export class QuestionDelivery {
     )
   }
 
-  /**
-   * ⚑ **Put an agent's `ask_question` question into the conversation it asked** (394).
-   *
-   * ## ⛔ It goes through `queueMessage`, which is reuse rather than a shortcut
-   *
-   * ⚠️ **Work arrives in a child as a `user_turn`; a reply arrives in a parent the same way; so does
-   * a question.** `queueMessage` already sends when the target is idle, holds when it is busy,
-   * records both in the ledger, and renders in both providers' transcripts — which is criterion 9's
-   * *"rendered in both transcripts"* with nothing added.
-   *
-   * 🔴 **`'question'` names what is held**, and {@link MAILBOX_KINDS} argues why. ⚠️ It asked for
-   * a slot beside the work until D-010, which gave every message one.
-   *
-   * ⚑ **Called as {@link THE_APP_ITSELF}**, so the question lands as this app's words about the
-   * asker's question — and no message is work since D-016: a piece is given only by `give_work`.
-   *
-   * ⚠️ **Nothing is rethrown.** The routing row is already written; letting a delivery failure
-   * escape would take it out through `deliver`, which is the event pump for every session.
-   *
-   * ⚑ **D-017 · R1 — a recipient that is not running is started** ({@link deliverWhenItRuns}): it
-   * was skipped here, and the asker was told nothing.
-   */
   async deliverQuestion(
     asked: string,
     parent: string,
@@ -346,19 +285,12 @@ export class QuestionDelivery {
       prompt: string
       questions: readonly UserInputQuestion[]
       files?: SendReceipt['attachments']
-      /** ⚑ **D-016 · the label of the piece it is about.** */
       label?: string | null
-      /**
-       * ⚑ **D-016 · commit 6 · R4 — the piece it is about, by id** — what the recipient's turn
-       * drives ({@link thePieceTheseWordsDrive}). ⛔ Absent for a question about no piece.
-       */
       piece?: string | null
     },
   ): Promise<{ readonly to: string; readonly state: SendRecipientState }> {
-    // ⚑ **D-016 · commit 6 · R4 — the piece it is about**, which the recipient's turn drives.
     const piece = verdict.piece ?? null
     const label = verdict.label ?? null
-    // ⚑ …and the question itself, by its request id (`TurnFacts.asks`).
     const about = {
       asks: { asker: asked, requestId: verdict.id, originalOpening: verdict.originalOpening },
       ...(piece === null || label === null ? {} : { aboutPiece: { piece, label } }),
@@ -550,10 +482,6 @@ export class QuestionDelivery {
     }
   }
 
-  /**
-   * A person archiving a conversation ends what it was doing as a stop does, so each asker whose
-   * question it still owes is told the same way ({@link tellTheAskerItWentUnanswered}).
-   */
   tellAskersTheirAnswererWasArchived(answerers: readonly string[]): void {
     try {
       const ledgerOf = this.host.oneLedgerReadPerAnswer()
@@ -644,11 +572,6 @@ export class QuestionDelivery {
     })
   }
 
-  /**
-   * 🔴 **D-009 · F012 — the asker withdraws a question it asked** (ruling 5). ⚑ The fold's
-   * `withdrawn`; an answer that arrives later is refused as over. ⛔ Only its OWN open question —
-   * one this conversation raised (`question_asked`), never a provider's card or somebody else's.
-   */
   withdrawQuestion(input: { requestId: string }, by: Caller): WithdrawQuestionOutcome {
     const refused: WithdrawQuestionOutcome = {
       ok: false,
@@ -686,22 +609,11 @@ export class QuestionDelivery {
     return { ok: true, question: input.requestId }
   }
 
-  /**
-   * ⚑ **F026 · where an agent's answer to a question `asker` asked came from, when not from it
-   * alone** — the asker had addressed it to a person (its own ledger's routing), and `answerer`
-   * answers in their place; or `answerer` had passed it up (`QuestionAskedEvent.passedUpFrom`)
-   * and a person answered it there, as `answerer`'s own ledger's decision on that question says.
-   * `null` otherwise.
-   */
   whereAnAnswerCameFrom(
     asker: string,
     requestId: string,
     answerer: string,
   ): AnAnswersOrigin | null {
-    // ⚑ **A person's answer where it was passed up, first**: a question asked of a person and passed
-    // up again was still decided by a person. ⚠️ Read in `answerer`'s own ledger only, so a
-    // conversation that took a passer's place (D-017 · R10) is not credited with its answer: a
-    // sentence missed, never a false one.
     for (const [passedUp, words] of this.deps.store.questionsRaisedIn(answerer)) {
       if (words.passedUpFrom !== requestId) continue
       const decided = this.deps.store.theDecisionOn(answerer, passedUp)
@@ -716,10 +628,6 @@ export class QuestionDelivery {
     return routed?.went.is === 'the-person-the-asker-named' ? 'asked-of-a-person' : null
   }
 
-  /**
-   * ⚑ **F026** — {@link whereAnAnswerCameFrom}, read where an answer is about to be delivered: ⛔ a
-   * read that fails costs the sentence about where the answer came from, never the answer.
-   */
   whereAnAnswerCameFromSaid(
     asker: string,
     requestId: string,
@@ -735,14 +643,6 @@ export class QuestionDelivery {
     }
   }
 
-  /**
-   * ⚑ **F020 · where the answer to a question this asker asked is** — held for it, in its mailbox
-   * (found by the words every answer quotes its question by, {@link quotingTheQuestion}, which a held
-   * message keeps across a restart) or still on its way there ({@link answersOnTheirWay}); else
-   * already sent to it. ⚑ A held one comes in when the running turn ends — now, when that turn is
-   * being stopped (an answer's stop since `c118ae04`, or anybody's) — ⚠️ but not at a usage limit,
-   * where only a person's own words go before the reset.
-   */
   whereItsAnswerIs(session: HostedSession, requestId: string): AnAnswerOnItsWay {
     const quoting = quotingTheQuestion(requestId)
     const held =

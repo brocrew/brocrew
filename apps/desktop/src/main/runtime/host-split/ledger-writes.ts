@@ -69,28 +69,6 @@ export class LedgerWrites {
     return this.readDeps()
   }
 
-  /**
-   * 🔴 **729 · PM ruling R89 — an answer held for its giver that ended without being sent** (`724`
-   * F-1): *"Lost is lost, whatever lost it."*
-   *
-   * ⚑ **{@link deliverReply}'s record, written LATER, by the one party that sees the loss.** A reply
-   * `held` for a busy giver, or `kept` for its next start (D-030), is `REPLY_LANDED` when it is
-   * queued — its words are in the giver's mailbox or ledger, and that is what the replying agent was
-   * handed back — and when a stop that cut its handover or a Cancel at its door then ends the
-   * message unsent, the same row is written into the same ledger —
-   * {@link ReplyUndeliveredEvent}, with {@link AN_ANSWER_HELD_THEN_LOST} for `because` — so every
-   * reader of *"did this answer reach its giver"* reads one fact; ⚑ for a crash, the next launch's
-   * repair writes it. ⚠️ A Close, a stop, a stream's end and a quit hand held words on to the next
-   * start ({@link handOnWhatItHeld}), and a moved sign-in keeps them for its reopen
-   * ({@link reopenForWhatWaits}), so none of them loses one.
-   *
-   * ⛔ **Only for the answer itself** ({@link theAnswerItCarries}): the `answered` report, relayed
-   * from the conversation that answered — never the app's own notice about that work.
-   *
-   * ⚠️ **A write deferred for a replier mid-reopen is not durable**: the giver's ending is committed
-   * first, so a crash before the reopen settles leaves an ending the next launch's repair does not
-   * look at, and no record (reported).
-   */
   recordAnAnswerItsGiverNeverGot(giver: HostedSession, ending: UnqueuedMessageEvent): void {
     const answer = theAnswerItCarries(ending)
     if (answer === null) return
@@ -102,27 +80,7 @@ export class LedgerWrites {
     })
   }
 
-  /**
-   * ⛔ **Into a conversation's ledger, whatever state it is in** — {@link endInstructionAsk}'s
-   * choice, and one state more. ⚑ **D-017** — a lost answer, and since D-017 an answer, a withdrawal
-   * and its questions' endings for a conversation this app is not running.
-   *
-   * ⚑ **Live** (a registered session, closing included): through {@link publishOurs}, so a window on
-   * it sees its card stop saying *delivered*, and the row takes the session's own next ordinal.
-   * ⚑ **Not running**: the store's append — the ledger is the fold's, whoever has it open.
-   * 🔴 **STARTING — a reopen in flight — waits for {@link SessionSlot.arrived}**: the reopen took its
-   * first ordinal off the store before it asked the provider (`startingOrdinal`), so a row appended
-   * now would take that same ordinal, and the conversation's first own row would fail to record —
-   * *"no longer being recorded"*, for the rest of its life. ⚠️ Asked once more when the launch has
-   * settled, and to the store if the SAME slot is still there with nothing registered, so a slot that
-   * never registers cannot make this a loop.
-   */
-  writeIntoItsLedger(
-    sessionId: string,
-    row: IntoItsLedger,
-    /** ⚑ **D-017 · R6** — told once the row is down, whenever that is. */
-    landed?: () => void,
-  ): void {
+  writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void {
     if (!this.host.repairingStartup() && this.host.startupRepairs().has(sessionId)) {
       void this.host
         .settleBeforeUse(sessionId)
@@ -167,31 +125,12 @@ export class LedgerWrites {
     if (row.type === 'work_retitled') this.host.theWorldMoved('conversations')
   }
 
-  /**
-   * ⚑ **D-017 · R1 — words this app delivers, held for a conversation that is not running**, so its
-   * next start sends them first ({@link putBackWhatWaitedForThisStart}) — and they are in its LEDGER
-   * now, so no failed start, stop or quit can lose them: an open `message_queued` is what that start
-   * rebuilds from.
-   *
-   * ⚑ **Whatever state it is in**, as {@link writeIntoItsLedger}: ⚑ running or on its way out — into
-   * its mailbox, where a turn's end sends it and a stop hands it on ({@link handOnWhatItHeld}), or,
-   * once that stop has handed on what it held, beside those — ⚑ a sign-in that moved on holds them
-   * in that mailbox for its reopen; ⚑ still starting — once it registers, since its first ordinal is
-   * taken; ⚑ not running — appended, and kept for its next start.
-   * ⛔ **It starts nothing**: the caller decides whether a start follows.
-   *
-   * ⚑ **D-030 — `kept` is told where the words wait** ({@link WhereHeldWordsWait}), once, whatever
-   * happens: ⚠️ a hold deferred to a start that throws is warned and told `nowhere`, never left
-   * unanswered.
-   */
   holdUntilItStarts(
     sessionId: string,
     text: string,
     facts: FactsAQueueCarries,
     kind: MailboxKind = 'notice',
-    /** ⚑ Told where the words wait, and the id they are held under once they are held. */
     kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    /** ⚑ The id to hold them under, when holding them again must be the same message. */
     id?: string,
     /** Sender and attachment facts when an outbound message is held before starting. */
     left?: WordsForTheNextStart,
@@ -245,7 +184,6 @@ export class LedgerWrites {
     id?: string,
     left?: WordsForTheNextStart,
   ): { readonly held: QueuedMessage; readonly row: QueuedMessageEvent } {
-    // ⚑ **D-016 · commit 6 · R4** — the piece of its own these words drive, when they name one.
     const drives = this.host.thePieceTheseWordsDrive(sessionId, facts)
     const from = left === undefined ? null : this.host.originOf(left.by)
     // Keep the exact incident piece with its reminder as well as with an agent note.
@@ -307,14 +245,12 @@ export class LedgerWrites {
     return { held, row }
   }
 
-  /** ⚑ **D-017 · R1** — {@link holdUntilItStarts}' write, for a conversation that is not starting. */
   private holdForTheNextStart(
     sessionId: string,
     session: HostedSession | null,
     text: string,
     facts: FactsAQueueCarries,
     kind: MailboxKind,
-    /** ⚑ **D-030** — see {@link holdUntilItStarts}. */
     kept?: (where: WhereHeldWordsWait, id?: string) => void,
     id?: string,
     left?: WordsForTheNextStart,
@@ -330,8 +266,6 @@ export class LedgerWrites {
       return
     }
     const { held, row } = this.wordsThisAppHolds(sessionId, text, facts, kind, id, left)
-    // ⚑ **D-030 · its mailbox, while it runs** — and a sign-in that moved on holds them there for
-    // its reopen ({@link reopenForWhatWaits}), which the flush asks for.
     if (session !== null && session.finalizing === null && isANoticeForItsNextInput(held)) {
       // Recorded now; it rides the next ordinary input and starts no turn of its own.
       this.host.publishOurs(session, row)
@@ -341,7 +275,6 @@ export class LedgerWrites {
       return
     }
     if (session !== null && session.finalizing === null) {
-      // ⚑ Its mailbox: a turn's end sends it, and a stop that has not yet handed on what it held does.
       this.host.publishOurs(session, row)
       session.mailbox.push(held)
       this.host.publishStateIfChanged(session)
@@ -350,9 +283,6 @@ export class LedgerWrites {
       kept?.('its-mailbox', held.id)
       return
     }
-    // ⚑ **D-030** — kept only once its row is down: the next start reads its ledger, never this
-    // run's memory alone ({@link whatWaitedForThisStart}). ⚑ Held while nothing runs in it, the row
-    // says so, and a launch keeps it ({@link QueuedMessageEvent.forItsNextStart}).
     let down: boolean
     if (session !== null) {
       this.host.publishOurs(session, row)
@@ -363,23 +293,10 @@ export class LedgerWrites {
     kept?.(down ? 'its-ledger' : 'nowhere', held.id)
   }
 
-  /**
-   * ⚠️ **Never throws** — it runs inside another conversation's teardown, and a warn is the trace.
-   * ⛔ **Announces nothing**: the verb that ended the held message already did (`638`'s rule, *at a
-   * verb, after its append*). ⚑ What the row moves in the one state is said on its own
-   * ({@link aRowWasWritten}, D-019). ⚑ **D-030** — answers whether the row is down.
-   */
   appendIntoItsLedger(sessionId: string, row: IntoItsLedger): boolean {
     return this.writeWhileNothingRunsIt(sessionId, row)
   }
 
-  /**
-   * 🔴 **A row written into a ledger nothing runs** — the one writer of it — and shown, as it is
-   * written, to every window that has the conversation open ({@link lookingAtItsRecord}): a window
-   * looking at a conversation nothing runs reads it again on such a row, and draws it from its
-   * ledger as a reopen would. ⛔ It starts nothing. ⚑ A row that could not be written is shown to
-   * nobody. ⚑ Answers whether the row is down. ⛔ It never throws.
-   */
   writeWhileNothingRunsIt(sessionId: string, row: TranscriptEvent): boolean {
     try {
       const written = this.host.writeRecord(sessionId, 'events', () => {
@@ -396,11 +313,6 @@ export class LedgerWrites {
     }
   }
 
-  /**
-   * {@link writeWhileNothingRunsIt} as one awaited command (card 327): the row is down, at the
-   * ledger's next ordinal, and shown, before this answers. Answers whether it is down. ⛔ It never
-   * throws for a write that failed: that is said once, where it failed.
-   */
   async appendWhileNothingRunsIt(sessionId: string, row: TranscriptEvent): Promise<boolean> {
     const at = this.host.now()
     try {
@@ -423,7 +335,6 @@ export class LedgerWrites {
     }
   }
 
-  /** A row of a conversation nothing runs, sent to the windows that have it open. ⛔ Never throws. */
   showTheWindowsLookingAt(sessionId: string, message: RuntimeEventMessage): void {
     if (!this.host.lookingAtItsRecord().has(sessionId)) return
     const provider = this.deps.store.recordedOne(sessionId)?.provider
@@ -432,11 +343,6 @@ export class LedgerWrites {
     )
   }
 
-  /**
-   * A row a running conversation sent the one holding it, sent marked to the windows that draw it
-   * from its ledger and do not hold it ({@link RuntimeEventMessage.notHeldHere}), so their view
-   * follows the turn. ⛔ Never throws.
-   */
   showTheWindowsThatDoNotHoldIt(
     sessionId: string,
     holder: string,
@@ -469,26 +375,12 @@ export class LedgerWrites {
     if (looking.size === 0) this.host.lookingAtItsRecord().delete(sessionId)
   }
 
-  /**
-   * Inside a store transaction, a row this app writes, appended to a conversation's ledger at its
-   * next ordinal — a running one's too when its session is no longer recorded, so the row is in the
-   * store whatever that session's own rows came to. Answers what to do once the transaction
-   * commits, which never throws: move the running session's next ordinal past the row and publish
-   * it, or show it to the windows looking at one nothing runs. ⛔ A conversation whose start is
-   * under way holds its next ordinal, so it is never written here: it throws, as a failed append
-   * does, and the transaction writes nothing. The callers refuse that case before they write.
-   */
   appendInTheTransaction(conversation: string, event: IntoItsLedger): () => void {
     const { row, once } = this.aRowForItsLedger(conversation, event)
     const [ordinal] = appendTheseRowsInTransaction(this.deps.store, [row])
     return () => once(ordinal!)
   }
 
-  /**
-   * {@link appendInTheTransaction}'s row, for an "append these rows" command: refused now for a
-   * conversation whose start is under way, and floored at a running one's next ordinal. Answers it
-   * and what to do once it is down at the ordinal the command says it took.
-   */
   aRowForItsLedger(
     conversation: string,
     event: IntoItsLedger,

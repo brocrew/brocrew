@@ -22,10 +22,6 @@ function externalMcpContext(
   }
 }
 
-/**
- * A server to be registered could not be asked what it offers, so nothing was registered. A class,
- * so a person's approval of an agent's request can keep the request open to be approved again.
- */
 class ServerNotReached extends Error {
   constructor(url: string, cause: unknown) {
     const kind = cause instanceof ExternalMcpDiscoveryError ? cause.kind : 'unreadable'
@@ -42,10 +38,6 @@ class ServerNotReached extends Error {
   }
 }
 
-/**
- * What settling one request came to ({@link RuntimeHost.settleNow}): the ending written, and
- * whether its asker's words were kept.
- */
 type RequestSettled =
   | { readonly is: 'settled'; readonly as: McpServerRequestEnding; readonly told: boolean }
   | { readonly is: 'gone' }
@@ -58,7 +50,6 @@ const ANSWERED_FIRST: AnswerAck = {
   stillOpen: false,
 }
 
-/** A press while the asking conversation is still starting: nothing was written. */
 const ITS_ASKER_IS_STARTING: AnswerAck = {
   outcome: 'refused',
   reason:
@@ -84,7 +75,6 @@ function takenDownSays(name: string): AnswerAck {
  */
 const A_PERSON_DID_IT: ActedBy = { who: 'a-person' }
 
-/** What a conversation's words say, as this app's notice, when a request of its was decided. */
 const TOLD_ABOUT_A_SERVER_REQUEST = { appNotice: 'an-mcp-server-request-decided' } as const
 
 /** How much of a request's own words an agent is told: one line, the card holds the rest. */

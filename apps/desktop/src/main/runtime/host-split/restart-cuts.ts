@@ -239,7 +239,6 @@ export class RestartCuts {
     return this.host.watchingTheCut()
   }
 
-  /** What was kept of the turns this app cut, taken as the host starts. ⛔ It never throws. */
   takeTheKeptCuts(): void {
     const kept = this.deps.turnsTheAppCut
     if (kept === undefined) return
@@ -252,11 +251,6 @@ export class RestartCuts {
     }
   }
 
-  /**
-   * ⚑ Keep `next` as what is known of the turns this app cut — before the step it names is taken.
-   * Answers whether it was written: a step whose record could not be written is not taken.
-   * ⛔ It never throws.
-   */
   keepTheCuts(next: KeptCuts): boolean {
     const kept = this.deps.turnsTheAppCut
     if (kept === undefined) return false
@@ -270,7 +264,6 @@ export class RestartCuts {
     }
   }
 
-  /** ⚑ A cut's record, moved on to `state` and kept. Answers whether it was written. */
   moveTheCut(conversation: string, state: CutState): boolean {
     const record = this.cutsKept.cuts[conversation]
     if (record === undefined) return false
@@ -280,7 +273,6 @@ export class RestartCuts {
     })
   }
 
-  /** ⚑ Whether this launch is to continue a cut turn of the conversation, and has not yet. */
   aCutToContinue(conversation: string): boolean {
     return (
       this.cutsThisLaunchContinues.has(conversation) &&
@@ -288,7 +280,6 @@ export class RestartCuts {
     )
   }
 
-  /** What a crash left running ({@link SessionStore.whatACrashLeftRunning}). ⛔ It never throws. */
   whatACrashLeftRunning(elsewhere: ReadonlySet<string>): readonly LeftRunning[] {
     if (this.deps.turnsTheAppCut === undefined) return []
     try {
@@ -299,12 +290,6 @@ export class RestartCuts {
     }
   }
 
-  /**
-   * 🔴 **What the quit is about to cut, kept before it cuts it** — each conversation it closes whose
-   * turn is running and waits on nobody: that turn's row, the account its life runs on, and the
-   * quit's moment. Kept with the open list before any teardown wait. A quit cut short still
-   * preserves these conversations. It never throws: nothing stops a quit.
-   */
   keepTheTurnsTheQuitCuts(closing: readonly HostedSession[]): void {
     if (this.deps.turnsTheAppCut === undefined) return
     try {
@@ -338,26 +323,6 @@ export class RestartCuts {
     }
   }
 
-  /**
-   * 🔴 **The cut turns this launch continues** — asked before the restart sweep, so the work their
-   * continued turns drive is not called stalled ({@link SessionStore.settleRestartedWork}).
-   *
-   * ⚑ **An earlier run's steps are never taken again**: a start kept as begun is not made again, and
-   * words kept as held are read in the ledger — sent, or never held, or neither, which is never
-   * sent again either.
-   *
-   * ⚑ **Who**: a turn the newest quit kept as cut, one a crash left open and not waiting on a
-   * person (read before the repair: {@link whatACrashLeftRunning}), and one an earlier run kept as
-   * cut by its program stopping or a usage limit, whose continuation had not begun. Each is read
-   * again here: its own row must still say what cut it ({@link theTurnWasCut}), with no stop asked
-   * in it, and it must not be the third cut after {@link AUTOMATIC_CONTINUATIONS_IN_A_ROW}
-   * continuations in a row; it must be at most
-   * {@link A_CUT_TURN_IS_CONTINUED_WITHIN_MS} old — a limit's counted from its reset — with the
-   * account its life ran on known.
-   * ⚑ A crash's moment is the conversation's last recorded activity: a crash leaves none of its own.
-   *
-   * ⛔ **Nothing is continued when what is decided cannot be kept.** ⛔ **It never throws.**
-   */
   theCutsToContinue(
     leftRunning: readonly LeftRunning[],
     launchedAt: number,
@@ -404,7 +369,6 @@ export class RestartCuts {
           inARow: continuationsInARow(cuts[left.sessionId], asItStands?.aContinuation === true),
           provider: recorded.provider,
           profile: recorded.profileId ?? DEFAULT_PROFILE_ID,
-          // ⚑ Only the account of the life the ledger shows opened this turn.
           expected:
             life !== undefined &&
             this.deps.store.aLifeOpenedTheTurn(left.sessionId, left.turn.id, life)
@@ -419,7 +383,6 @@ export class RestartCuts {
       for (const [conversation, record] of Object.entries(cuts)) {
         if (owners !== undefined && !owners.has(conversation)) continue
         if (record.state !== 'pending') continue
-        // ⚑ A limit's is as old as its reset, which may still be ahead.
         const since = record.kind === 'limit' ? (record.resetsAt ?? record.cutAt) : record.cutAt
         if (launchedAt - since > A_CUT_TURN_IS_CONTINUED_WITHIN_MS) {
           end(conversation, 'too-old')
@@ -443,10 +406,6 @@ export class RestartCuts {
           end(conversation, 'account-not-known')
           continue
         }
-        // ⚑ A service goes on only with the piece it was on, which this launch keeps: with none, or
-        // with one that can't be told, or a cut turn whose words named other work, beside it or
-        // not, it has nothing of its own to go on with. ⚑ Words that can't be read leave no piece
-        // to be told: the queue's fold reads every turn's row from a service's first give on.
         const service = this.theServicesPieceToGoOnWith(conversation, turn.piecesItNamed)
         if (service === false) {
           end(conversation, 'a-service')
@@ -471,15 +430,6 @@ export class RestartCuts {
     return continuing
   }
 
-  /**
-   * 🔴 **Each cut turn this launch continues, in the one line the restart's starts wait in** —
-   * {@link AT_ONCE_START_GAPS} gaps after the start before it (about 20 s), a person's own
-   * conversations first, then the newest cut. ⚑ One whose background work the restart also stopped
-   * is started once, by that wake, and continued on that life ({@link wakeForStoppedWork}). ⚑ A
-   * limit's waits for its reset instead, in its provider's line ({@link wakeTheLimitsCuts}).
-   * ⚑ While it waits, its givers are told nothing ({@link startComingAfterTheRestart}).
-   * ⛔ **It never throws** — the launch calls it.
-   */
   continueTheCutTurns(continuing: ReadonlySet<string>, elsewhere: ReadonlySet<string>): void {
     const order = [...continuing]
       .flatMap((conversation) => {
@@ -503,7 +453,6 @@ export class RestartCuts {
         } else if (this.archived.has(conversation) || this.host.keptStopped(conversation)) {
           this.host.notContinued(conversation, 'kept-stopped')
         } else if (record.kind === 'limit') {
-          // ⚑ A limit's waits for its reset, in its provider's own line.
           limits.add(record.provider)
         } else if (!this.startComingAfterTheRestart.has(conversation)) {
           this.startComingAfterTheRestart.add(conversation)
@@ -521,11 +470,6 @@ export class RestartCuts {
     for (const provider of limits) this.wakeTheLimitsCuts(provider)
   }
 
-  /**
-   * 🔴 **A cut turn's start**: this app's own when nothing runs the conversation — kept as begun
-   * first, so no later launch makes it again, with its first words held for the account check — or
-   * the life a person, a delivery or a job started first. ⛔ It never rejects.
-   */
   async startForTheCut(conversation: string, noticeId: string): Promise<void> {
     const watching = this.watchingTheCut.get(conversation)
     this.watchingTheCut.delete(conversation)
@@ -548,15 +492,11 @@ export class RestartCuts {
         return
       }
       let owned = false
-      // ⚑ A life still on its way out is not one that runs it: this start waits it out
-      // ({@link ensureRunning}). A start someone else began is ridden.
       const slot = this.slots.get(conversation)
       if (!this.host.runsOrStartsHere(conversation)) {
         if (!this.theCutsStartBegins(conversation)) return
         owned = true
         console.info(`runtime host: starting ${conversation} — its turn was cut`)
-        // ⚑ Onto the window that watched it when its program stopped, while that window is still
-        // there.
         await this.host.ensureRunning(conversation, watching?.alive === true ? watching : null)
       } else {
         await this.startsInFlight.get(conversation)?.catch(() => undefined)
@@ -576,7 +516,6 @@ export class RestartCuts {
     }
   }
 
-  /** ⚑ Kept as starting first, so no later launch makes it again; its first words wait. */
   theCutsStartBegins(conversation: string): boolean {
     if (!this.moveTheCut(conversation, 'starting')) {
       this.host.notContinued(conversation, 'start-failed')
@@ -586,7 +525,6 @@ export class RestartCuts {
     return true
   }
 
-  /** ⚑ A start in the restart line ended; a program's newer cut asks its givers at its own wake. */
   aPacedStartEnded(conversation: string, noticeId: string | undefined): void {
     this.lastPacedStart = performance.now()
     if (this.host.aProgramsWakeComes(conversation, noticeId)) return
@@ -613,16 +551,6 @@ export class RestartCuts {
     return this.cutTurnContinuations.theServicesPieceToGoOnWith(conversation, piecesItNamed)
   }
 
-  /**
-   * 🔴 **The provider's program stopped while a turn of this conversation ran** — its process exited
-   * or its stream broke, so the conversation is ending `errored`. Asked at the fatal error, before
-   * the turn's own ending is written, so its givers are told nothing while the start comes
-   * ({@link startComingAfterTheRestart}). The cut is kept first; after
-   * {@link A_PROGRAM_IS_STARTED_AGAIN_AFTER_MS} it is started once, in the restart line, and
-   * continued on that life ({@link wakeForACutTurn}). ⛔ Not a turn a stop was asked of, one waiting
-   * on a card, one a close or the quit ends, an archived conversation's, or the third cut after
-   * {@link AUTOMATIC_CONTINUATIONS_IN_A_ROW} continuations in a row. ⛔ It never throws.
-   */
   keepWhatItsProgramCut(session: HostedSession): void {
     if (this.deps.turnsTheAppCut === undefined || this.launches.closed) return
     const conversation = session.id
@@ -677,7 +605,6 @@ export class RestartCuts {
       this.cutsThisLaunchContinues.add(conversation)
       if (typeof service === 'string') this.piecesTheCutsWereOn.set(conversation, service)
       this.startComingAfterTheRestart.add(conversation)
-      // ⚑ Where its restart is delivered: onto the window that watched it stop, or no window.
       const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
       if (watching === null) this.watchingTheCut.delete(conversation)
       else this.watchingTheCut.set(conversation, watching)
@@ -694,14 +621,6 @@ export class RestartCuts {
     }
   }
 
-  /**
-   * 🔴 **At a usage limit's reset, the turns it cut are continued**: each once the reset its own
-   * turn named has passed and no limit of that provider still stands, in the provider's own line,
-   * {@link limitWakesApartMs} apart ({@link wakeForALimitsCut}). ⚑ A limit that still stands — the
-   * reset moved on, or another window holds — re-arms the reset timer for the soonest reset, and a cut
-   * whose wait would pass {@link A_LIMIT_IS_WAITED_FOR_AT_MOST_MS} from its cut is not continued.
-   * ⛔ It never throws.
-   */
   wakeTheLimitsCuts(provider: Provider): void {
     try {
       if (this.launches.closed) return
@@ -730,8 +649,6 @@ export class RestartCuts {
         if (record === undefined) continue
         const mayStillHold =
           walk === undefined || this.aLimitMayStillHold(provider, record.expected, walk)
-        // ⚑ Not before the reset its own turn named, nor while a limit of its provider stands — which
-        // may be another sign-in's, so it only delays — and never past a day from its cut.
         const reset = this.theResetALimitsCutWaitsFor(provider, record, walk !== undefined)
         if (now - record.cutAt > A_LIMIT_IS_WAITED_FOR_AT_MOST_MS) {
           this.host.notContinued(conversation, 'reset-too-far')
@@ -759,21 +676,11 @@ export class RestartCuts {
     }
   }
 
-  /**
-   * 🔴 **747 · the moment a limit's cut is continued at, from the walls: the later of its own turn's
-   * reset and the latest reset of a limit that still stands** ({@link theResetItWaitsFor}). ⚑ The wake
-   * acts at this, and a person's recovery line names it, so the two cannot differ. `0`: neither
-   * names one.
-   */
   theResetALimitsCutWaitsFor(provider: Provider, record: CutRecord, readTheWalls = true): number {
     const standing = readTheWalls ? this.host.theResetItWaitsFor(provider, record.expected) : null
     return Math.max(record.resetsAt ?? 0, standing ?? 0)
   }
 
-  /**
-   * ⚑ One limit's continuation, from {@link wakeTheLimitsCuts}' line, only for the cut it was planned
-   * for. ⛔ It never rejects.
-   */
   async wakeForALimitsCut(
     provider: Provider,
     conversation: string,
@@ -796,7 +703,6 @@ export class RestartCuts {
     }
     if (!this.aCutToContinue(conversation) || this.launches.closed) return
     try {
-      // ⚑ Its wait in the line may have taken it past the longest it is waited for.
       if (this.host.theCutHasAged(record)) {
         this.host.notContinued(conversation, 'reset-too-far')
         return
@@ -810,7 +716,6 @@ export class RestartCuts {
         return
       }
       await this.startForTheCut(conversation, noticeId)
-      // ⚑ The next waits only after one whose words were held or sent.
       const after = this.cutsKept.cuts[conversation]
       if (after?.noticeId === noticeId && (after.state === 'queued' || after.state === 'sent')) {
         this.lastLimitWake.set(provider, performance.now())
@@ -824,18 +729,12 @@ export class RestartCuts {
     }
   }
 
-  /**
-   * ⚑ **Whether what cut this turn still reads as its record says**, asked before a program's or a
-   * limit's cut is started: a program's turn ended in this app's word, or unseen, and a limit's
-   * named a limit; neither was asked to stop, nor refused a login or a bill.
-   */
   theCutStillStands(conversation: string, record: CutRecord): boolean {
     if (record.kind !== 'program' && record.kind !== 'limit') return true
     const turn = this.deps.store.howATurnEnded(conversation, record.turn)
     return turn !== null && theTurnWasCut(record.kind, turn, record.generation)
   }
 
-  /** ⚑ What was kept of deleted conversations' cuts and lives, let go. ⛔ It never throws. */
   forgetTheirCuts(gone: ReadonlySet<string>): void {
     for (const id of gone) this.limitAccountLives.delete(id)
     const left = <T>(rows: Readonly<Record<string, T>>): Record<string, T> =>

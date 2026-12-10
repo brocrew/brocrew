@@ -27,7 +27,6 @@ export interface WaitOnAsked {
   readonly event?: string
 }
 
-/** The recorded take-back and actual delivery outcome, even when its holder was not told. */
 export type TakeBackOutcome =
   | ({
       readonly ok: true
@@ -37,7 +36,6 @@ export type TakeBackOutcome =
 
       readonly owner: string
 
-      /** Whether a held brief or rebrief was actually removed with the piece. */
       readonly tookBackTheMessage: boolean
 
       readonly briefNeverDelivered?: true
@@ -113,18 +111,11 @@ export interface AgentRecord {
   /** Individual rows that could not be read. */
   readonly rowsUnread: number
 
-  /** Whole ledgers skipped because they were unavailable, rather than individual failed rows. */
   readonly ledgersSkipped?: number
 
-  /** When the record was read, in epoch milliseconds. */
   readonly readAt: number
 }
 
-/**
- * Facts written and delivery observed by this update. A null delivery means nothing tells the owner;
- * a title, status line or files its owner made can change without a notice. Written facts stand
- * even when delivery fails.
- */
 export type UpdateWorkOutcome =
   | ({
       readonly ok: true
@@ -142,7 +133,6 @@ export type UpdateWorkOutcome =
       readonly rebriefed: boolean
       readonly definitionOfDone?: string | null
 
-      /** Files actually kept, with their recorded roles; empty when none were kept. */
       readonly kept: readonly {
         readonly resource: string
         readonly name: string
@@ -207,10 +197,8 @@ export type CreateAgentOutcome =
       readonly identity: AgentIdentity
       readonly serviceConversation?: string
 
-      /** The first rules version actually written, or null when none was written. */
       readonly rules: OwnInstructionsVersion | null
 
-      /** Default model and effort read back after creation, or null when none was set. */
       readonly defaultModel: AgentModelChoice | null
     }
   | {
@@ -258,6 +246,5 @@ export interface McpServerAsked {
   readonly name: string
   readonly url: string
   readonly reaches: string
-  /** The caller's own piece, by label or id, or null when none was named. */
   readonly piece: string | null
 }

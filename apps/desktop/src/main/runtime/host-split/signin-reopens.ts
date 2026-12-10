@@ -119,10 +119,7 @@ export class SignInReopens {
 
   async doReopenOnARenewedSignIn(session: HostedSession): Promise<void> {
     if (session.diedOnAStaleSignIn !== true) return
-    // Its reopen was being decided when it was queued. Nobody is deciding one now: its
-    // conversation was deleted while this waited its turn, and there is nothing to reopen.
     if (!this.host.aReopenIsBeingDecidedFor().has(session.id)) return
-    /** ⚑ Whether words were held for its reopen. */
     let recovery: WorkRecoveryEvent | null = null
     try {
       const turn = this.deps.store.theNewestTurn(session.id)
@@ -144,7 +141,6 @@ export class SignInReopens {
     let attempted = false
     let waitsForThePerson = false
     try {
-      // ⚠️ The id is refused as *not confirmed stopped* until the old launch is released.
       if (this.host.launches().closed || this.host.keptStopped(session.id)) return
       if (session.copyToReplaceAfterExit !== undefined) {
         const { refused, replacement } = session.copyToReplaceAfterExit
@@ -231,7 +227,6 @@ export class SignInReopens {
           !this.host.aReopenIsBeingDecidedFor().has(session.id)
         )
           return
-        // ⚑ A copy replaced by a fresh one of the same account: the account's limits still apply.
         if (session.itsCopyWasReplaced !== true) {
           if ((await session.handle.checkSignIn?.()) !== true) return
           const refusedLogin = this.host.refusedLoginOfSession(session)
@@ -242,7 +237,6 @@ export class SignInReopens {
           ) {
             this.host.forgetARefusedLogin(refusedLogin, session.provider)
           }
-          // ⚑ The machine's login moved: the limits the login before reached stop applying.
           this.host.aSignInChanged(
             session.provider,
             session.lifeSince,
@@ -250,7 +244,6 @@ export class SignInReopens {
             session.id,
           )
         }
-        // Deleted while its login was renewed or read: nothing is left to hold words for or reopen.
         if (!this.host.aReopenIsBeingDecidedFor().has(session.id)) return
         const wasFor = session.whatItsFailedTurnWasFor
         if (wasFor !== undefined && !wasFor.words) {
@@ -263,10 +256,7 @@ export class SignInReopens {
           )
           held = true
         }
-        // ⚑ **A start that came first is the reopen** — a start reads the current sign-in — and it
-        // carries what was held.
         if (this.host.slots().has(session.id)) return
-        // An archived conversation keeps what was held for its next start.
         if (this.host.keptStopped(session.id)) return
         // A repaired copy can carry its refused words on. An account change can carry only an
         // accepted give on; the thread retains its input. A carried-on turn is never retried.
@@ -293,7 +283,6 @@ export class SignInReopens {
               )
             : null
         const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
-        // ⚑ Only this reopen says the login was renewed for it.
         if (renewed) this.host.renewedForItsReopen().add(session.id)
         if (session.itsCopyWasReplaced === true) this.host.reopenedOnAReplacedCopy().add(session.id)
         try {
@@ -311,8 +300,6 @@ export class SignInReopens {
           this.host.renewedForItsReopen().delete(session.id)
           this.host.reopenedOnAReplacedCopy().delete(session.id)
         }
-        // ⚑ Before its givers are told where its work stands, below: a piece this turn drives again
-        // is not stalled, so they hear nothing.
         if (carryOn !== null)
           await this.host.carryOnAfterARepair(
             session.id,
@@ -323,7 +310,6 @@ export class SignInReopens {
           )
       })
     } catch (error) {
-      // ⚑ Another door's start took the reservation first: it carries what was held.
       const raced = this.host.slots().get(session.id)
       if (raced !== undefined && raced.session === null && !onItsWayOut(raced)) {
         await raced.arrived
@@ -349,9 +335,6 @@ export class SignInReopens {
             ),
           )
       }
-      // ⚑ **F076 — words held for a reopen no start carries go**: a later start must not read
-      // about a turn it never ran. ⛔ Never from under a life that runs: they are its own now; nor
-      // from an archived conversation, which keeps them for its next start.
       if (held && !this.host.slots().has(session.id) && !this.host.keptStopped(session.id)) {
         this.host.letGoOfItsMissedJobs(
           session.id,
@@ -359,8 +342,6 @@ export class SignInReopens {
           'a-turn-a-refused-login-stopped',
         )
       }
-      // ⚑ …and its givers are asked again — once a start under way has arrived, so a reopen
-      // still starting is never read as none.
       const decided = (): void => {
         if (recovery !== null) {
           try {
@@ -384,37 +365,12 @@ export class SignInReopens {
     }
   }
 
-  /**
-   * ⚑ **Words a reopen on the current sign-in carries** — a refusal by {@link assertSignInCurrent}:
-   * an agent's words, this app's, and a person's own, which are the one press a reopen after a
-   * change of sign-in asks of them. ⛔ A person's are refused, with the bar and its Reopen, only where
-   * this app's reopen has not helped ({@link itsReopenDidNotHelp}): words it took then would wait for
-   * a reopen it will not make.
-   */
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean {
     if (error instanceof TurnInProgress && session.nextConnectionPick() !== undefined) return true
     if (!(error instanceof ItsSignInMovedOn)) return false
     return !aPersonIsAsking(by) || !this.host.itsReopenDidNotHelp(session)
   }
 
-  /**
-   * 🔴 **What a reopen of this conversation would lose right now, or `null` — nothing** — the state
-   * a person's Reopen waits for (`reopeningHeldBy` in `renderer/src/lib/reopening.ts`: no turn, and
-   * no card waiting on a person), and two of the costs `REOPEN_COSTS` lists that the button pays and
-   * this app will not pay for anybody:
-   *
-   *  - **a turn, or one on its way** — running, a flush or a handover under way, a person's
-   *    interrupt-and-send holding the queue, or a brief being handed over;
-   *  - **a card waiting on a person** (`waiting_permission`), which a reopen would settle;
-   *  - **work running in the background**, which a reopen stops;
-   *  - **planning, or asked for**, which a reopen ends (R99) — and the go-ahead with it. ⚑ Read as
-   *    asked for: planning a person has left ends on the handle only at its next turn, and a reopen
-   *    starts it not planning, so nothing of the plan is lost then.
-   *
-   * ⚑ What else the list names is paid, as the button pays it: *"allow for this session"* approvals
-   * are forgotten, so the reopened conversation asks again. ⚠️ Its schedule is the button's too — a
-   * resume restores what it scheduled, less what D-029 names (a `/loop` wake-up still ahead among it).
-   */
   whatAReopenWaitsFor(session: HostedSession): WhatAReopenWaitsFor | null {
     const status = session.handle.status()
     if (status === 'waiting_permission') return 'a-person'
@@ -426,8 +382,6 @@ export class SignInReopens {
     ) {
       return 'its-turn'
     }
-    // ⚑ Planning before background work: when both hold it, the person's planning is what it waits
-    // for, and an agent's interrupt waives only background work (RuntimeHost.reopenWhatItsBackgroundWorkHolds).
     if (session.handle.settings.planMode.requested && session.nextConnectionPick() === undefined)
       return 'its-planning'
     if (somethingRunning(session.background)) return 'its-background-work'

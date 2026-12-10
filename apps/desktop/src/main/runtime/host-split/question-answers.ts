@@ -18,7 +18,6 @@ import {
   ledgersSkippedOf,
   type SessionStore,
 } from '../../db/session-store'
-// ⚑ **679 · the kind of a person's request** — the one fact that lets a shared id be settled.
 import { theChannelRefusalIn } from '../../../shared/questions'
 import {
   type Caller,
@@ -122,24 +121,10 @@ export class QuestionAnswers {
     return this.readDeps()
   }
 
-  /**
-   * 🔴 **Every request raised inside this conversation's family, as it may be read** (394).
-   *
-   * ⛔ **It includes the ones a PERSON has to answer**, and that is `394` §2 rather than a leak —
-   * see `SessionStore.questionsRoutedTo`. ⚑ Nothing here carries a request's TEXT, so what a caller
-   * learns from a routing it may not answer is that one exists, which it could already learn by
-   * spawning the conversation in the first place.
-   */
   questionsVisibleTo(sessionId: string, unread?: RowsUnread): readonly RoutedRequest[] {
     return this.questionsRoutedToWhatItStandsFor(sessionId, unread)
   }
 
-  /**
-   * ⚑ **D-017 · R10 — the questions routed to this conversation, and to every one it took the place
-   * of** ({@link theIdsItStandsFor}) — a question routed to a conversation that could never be
-   * reopened reached the one in its place, and is that one's to list and to answer. ⚑ In routing
-   * order, as `questionsRoutedTo` sorts them.
-   */
   private questionsRoutedToWhatItStandsFor(
     sessionId: string,
     unread?: RowsUnread,
@@ -198,26 +183,7 @@ export class QuestionAnswers {
    * door.
    * ⛔ A reader that dropped them would make the refusal unreachable and the census blind.
    */
-  questionsWaitingOn(
-    sessionId: string,
-    /** ⚑ **676** — see {@link questionsListedFor}, the one caller that passes a set. */
-    unread?: RowsUnread,
-  ): readonly VisibleQuestion[] {
-    // 🔴 **675 · ONE entry per question — the latest routing of it** (`661` F2). ⛔ A question a
-    // reopen routed again is a second row for the same asker and id, and a provider id reused across
-    // a resume of the same asker is another (`396` §3); `list_questions` listed both, one
-    // `abandoned` and one `open`. ⚑ The answer door takes only the LAST row for an id, so the earlier
-    // one is a row no call reaches — and in the `396` case it carried the NEWER request's words.
-    // ⚑ **679 · and that door keys as this listing does** — it used to take the id ALONE, across
-    // askers (`675` F-b), and reached only the newer of two children sharing a session-local id
-    // while this listing showed both. ⚑ Since `679` both doors find a question by
-    // {@link questionKey}, and two askers sharing an id are refused by name rather than guessed.
-    //
-    // ⛔ **Keyed by ASKER and id, never by id alone** — measured by this dispatch's own first draft,
-    // which merged two children's permission cards: a provider's request ids are session-local
-    // (both read `turn_1_perm`), so an id says nothing across conversations
-    // (`a-provider-request-id-is-session-local`). ⚠️ Delete-then-set, so each question sits where its
-    // latest routing does.
+  questionsWaitingOn(sessionId: string, unread?: RowsUnread): readonly VisibleQuestion[] {
     const latest = new Map<string, RoutedRequest>()
     for (const one of this.questionsVisibleTo(sessionId, unread)) {
       const key = questionKey(one.askedBy, one.requestId)
@@ -225,15 +191,7 @@ export class QuestionAnswers {
       latest.set(key, one)
     }
     const rows = [...latest.values()]
-    // ⚑ **One store read per ASKER, not per request** — a parent with one child that asked six
-    // things reads one ledger, and a parent with no children reads none at all. ⛔ **474 · the memo
-    // is {@link oneQuestionReadPerAnswer}'s**, which this method used to spell inline; a second
-    // reader of the same read is what turned it into a method.
     const raised = this.host.oneQuestionReadPerAnswer(unread)
-    // ⚑ **D-016 · commit 7 · R3 — each asker named by the piece it owns, and its label to quote**,
-    // once per asker per answer, as its record is read.
-    // ⚑ **F033 · …by the piece each question was ASKED UNDER** ({@link calledUnder}) — once per
-    // asker and piece per answer; a question whose words are not read names no piece.
     const askers = new Map<string, ReturnType<QuestionAnswersHost['calledUnder']>>()
     const askerOf = (conversation: string, piece: string | null) => {
       const key = `${conversation}\u0000${piece ?? ''}`
@@ -250,11 +208,6 @@ export class QuestionAnswers {
       ...(asker.service === true ? { askerAddress: asker.address } : {}),
     })
     return rows.map((request) => {
-      // 🔴 **611 · the gate is the REFUSED arm, and it used to be `because !== null`** (HO-088
-      // §2.3). ⛔ The two were one set until an asker could address a question to a person, and
-      // they are not now: *"Ada still SEES that Ali asked and sees the answer — she delegated the
-      // asking, not her sight of it."* ⚑ So an addressed question keeps its words here, and the
-      // one thing still withheld is a permission's text, which is what this gate was always for.
       if (request.went.is === 'the-person-the-channel-left-it-with') {
         return { request, words: null, ...askerFields(askerOf(request.askedBy, null)) }
       }
@@ -271,27 +224,13 @@ export class QuestionAnswers {
           ...(stalledRecipient === undefined ? {} : { stalledRecipient }),
         }
       })
-      // 🔴 **D-017 · R8 — the outer net**: words the asker's record cannot give are absent, and a
-      // counted answer says it skipped that record.
       return read ?? { request, words: null, ...askerFields(askerOf(request.askedBy, null)) }
     })
   }
 
-  /**
-   * 🔴 **676 · `list_questions`' answer, and how many ledger rows it could not read** — one
-   * `RowsUnread` under the routing scan, each asker's routings and each asker's question words.
-   *
-   * ⛔ **Until `676` one torn routing ANYWHERE made this RAISE**, and every agent's
-   * `list_questions` and `answer_question` with it (measured). ⚑ Now it answers, and the count is
-   * `list_tasks`' rule: a count, never a cause, and above `0` a question may be missing from the
-   * list or its words may be absent. ⚠️ **The answer door and `pass_question_up` take no set**:
-   * each is a rail over one named id, and a torn routing is one whose id nobody can name — it is
-   * warned where it is skipped, and the refusal it produces is the one a missing question gets.
-   */
   questionsListedFor(sessionId: string): {
     readonly questions: readonly VisibleQuestion[]
     readonly rowsUnread: number
-    /** ⚑ **D-017 · R8** — how many conversations' records it skipped whole, when any. */
     readonly ledgersSkipped?: number
   } {
     const unread = rowsUnreadOnce()
@@ -366,8 +305,6 @@ export class QuestionAnswers {
         refusal: refuseQuestion('person-addressed-request', { question: questionId }),
       }
     }
-    // ⚑ **In routing order**, because `questionsRoutedTo` sorts by `at` — so a refusal names the
-    // askers in the order their requests reached this caller.
     const askers = [...new Set(underTheId.map((one) => one.askedBy))]
     if (askedBy !== null) {
       const theirs = underTheId.filter((one) => one.askedBy === askedBy)
@@ -458,12 +395,7 @@ export class QuestionAnswers {
     input: {
       questionId: string
       answers: readonly { part: string; answer: readonly string[] }[]
-      /** 🔴 **679 · which conversation asked it**, when the caller said — see {@link theQuestionNamed}. */
       askedBy?: string | null
-      /**
-       * 🔴 **D-009 · F012 — the one asked cannot answer it, and why** (ruling 2: *"a peer answers,
-       * or says it can't"*). ⚑ The fold's `rejected`, and the asker is told the reason.
-       */
       cannot?: string | null
       resources?: readonly string[]
       /**
@@ -482,19 +414,6 @@ export class QuestionAnswers {
         refusal: refuseQuestion('no-question-by-that-name', { question: input.questionId }),
       }
     }
-    // 🔴 **The LAST match, and a resume is why** (found by this dispatch's own §5). ⛔ **A request
-    // id is unique per PROVIDER SESSION, and a resumed conversation is a new provider session** — so
-    // one ledger can hold the same id twice, once per life, and taking the first would hand back the
-    // OLDEST, which is always the closed one. ⚑ The most recently routed row is the live one;
-    // anything else refuses a live question by quoting an ending that belongs to a request nobody is
-    // waiting on. ⚠️ Measured on the double, whose counter restarts with the runtime — and true of a
-    // real provider for the same reason, since neither adapter's id is drawn from anything durable.
-    //
-    //
-    // 🔴 **679 · the last match for the ASKER and the id, never for the id alone** — see
-    // {@link theQuestionNamed}, which both doors share. ⛔ A request id is session-local, so two
-    // children's can be one string, and the last row for it across askers is simply the one that
-    // asked most recently: `675` F-b, measured by `679` — the older child's answer, taken by the newer.
     if (this.host.startupRepairs().size > 0) {
       for (const one of this.questionsRoutedToWhatItStandsFor(speaking)) {
         if (one.requestId === input.questionId) await this.host.settleBeforeUse(one.askedBy)
@@ -503,16 +422,9 @@ export class QuestionAnswers {
     const named = this.theQuestionNamed(speaking, input.questionId, input.askedBy ?? null)
     if (named.is === 'refused') return { ok: false, refusal: named.refusal }
     const request = named.request
-    // ⚑ **D-017 · R6 — answered in this run, its decision not down yet** ({@link answeredInThisRun}):
-    // the fold still reads it open, and a second answer would be admitted.
     const refusal = this.admitNow(request)
     if (refusal !== null) return { ok: false, refusal }
-    // ⛔ **`admitAnswer` returning null is what proves `request` is defined**, and TypeScript cannot
-    // see it through the function boundary. A bug guard rather than a rail: if it fires, the door
-    // and this method disagree about what an admission means.
     if (request === undefined) throw new Error('an answer was admitted against no request (394)')
-    // ⚑ **D-017 · R1 — a question this app asked is answered in its asker's ledger, running or not,
-    // and the answer starts it** ({@link deliverAnswer}).
     if (this.host.startupRepairs().has(request.askedBy))
       await this.host.settleBeforeUse(request.askedBy)
     const words = this.host.theWordsOf(request.askedBy, request.requestId)
@@ -524,9 +436,6 @@ export class QuestionAnswers {
         refusal: refuseQuestion('a-person-answers-this-one', { question: request.requestId }),
       }
     }
-    // 🔴 **Words over the bound are refused, and nothing is written** — see {@link oneAgentsAnswer}.
-    // 🔴 **D-009 · F012 — it says it cannot answer.** ⚑ The question is closed `rejected` and its
-    // asker is sent the reason.
     const cannot = input.cannot ?? null
     const questions = words.questions
     if (cannot === null) {
@@ -611,9 +520,6 @@ export class QuestionAnswers {
         : answerPreview(measured.answers, questions, overflow)
     const hasOverflow =
       overflow === undefined ? {} : { overflow: { ...overflow, characters: measured.units } }
-    // 🔴 **A question THIS APP is holding is resolved here and never forwarded** (437): what takes
-    // this answer is its asker's `question_asked` row ({@link theWordsOf}), keyed by the asker and
-    // the id (679).
     const asker = request.askedBy
     const settleWithHeldWords =
       request.went.to !== 'a-person' &&
@@ -652,9 +558,6 @@ export class QuestionAnswers {
       stopAs,
       files.files,
     )
-    // 🔴 **638 · the work moved** — `answerQuestion` closes the `answers` half on its second ending.
-    // ⛔ **The `childrenOpen` half is not the only one that composes a piece's state**: `answers`
-    // and `aPerson` do too, and a surface reading a row cannot tell which half moved it.
     if (!settleWithHeldWords) this.host.theWorldMoved('work')
     const { kept, stop, held: behindItsTurn, delivery } = await told
     return {
@@ -743,43 +646,18 @@ export class QuestionAnswers {
   }
 }
 
-/**
- * 🔴 **One agent's answer, with its OWN words measured as ONE answer** (676 · F4, `671` §7's review
- * finding).
- *
- * ## The whole answer, never each string (`676`'s review)
- *
- * ⚑ `units` is the total of the answerer's own words across every part that is delivered, so ten
- * strings cannot pass as ten short ones. Past `INLINE_TEXT_CHARS` the whole answer is kept as a
- * file and the asker is given its start and a pointer to the file; nothing is refused or lost.
- *
- * ## ⛔ What is NOT the answerer's words, and so is not counted
- *
- * ⚑ **A chosen LABEL is the asker's words.** On a question a provider raised nothing bounds them
- * (`676` §3's third door), and `answerToForward` matches one by exact string — so counting it would
- * refuse a correct choice for words the answerer cannot shorten. ⚠️ Told apart by the adapter's own
- * {@link isOfferedLabel}. ⚑ **A blank string** is `''` here and is not counted: it means nothing to
- * `answerToForward` (`676`'s review).
- *
- * ## ⚠️ A part nobody asked is not delivered
- *
- * ⚑ **The held branch rendered every part the caller named**, the ones the question never asked
- * included; the provider branch already ignored them. Drop them and name them in `notAsked`.
- */
 function oneAgentsAnswer(
   given: readonly { readonly part: string; readonly answer: readonly string[] }[],
   asked: readonly UserInputQuestion[],
 ): {
   readonly answers: readonly { readonly part: string; readonly answer: readonly string[] }[]
   readonly notAsked: readonly string[]
-  /** ⚑ The answerer's own words across every delivered part, in UTF-16 units. */
   readonly units: number
 } {
   const questionOf = (part: string): UserInputQuestion | undefined =>
     asked.find((candidate) => candidate.id === part)
   const delivered = given.filter((one) => questionOf(one.part) !== undefined)
   const notAsked = given.filter((one) => !delivered.includes(one)).map((one) => one.part)
-  // ⚑ **The answerer's own words** — not blank, and not a label the question offered.
   const isItsOwn = (part: string, said: string): boolean => {
     if (said.trim() === '') return false
     const question = questionOf(part)

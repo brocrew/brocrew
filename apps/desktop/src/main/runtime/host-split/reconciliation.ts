@@ -58,9 +58,7 @@ interface ReconciliationHost {
     text: string,
     facts: FactsAQueueCarries,
     kind?: MailboxKind,
-    /** ⚑ Told where the words wait, and the id they are held under once they are held. */
     kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    /** ⚑ The id to hold them under, when holding them again must be the same message. */
     id?: string,
     /** Sender and attachment facts when an outbound message is held before starting. */
     left?: WordsForTheNextStart,
@@ -146,13 +144,6 @@ export class Reconciliation {
     return this.host.workReconciler()
   }
 
-  /**
-   * The open pieces no other list shows a person, with what is wrong with each ({@link
-   * WorkIncident}): a mark of waiting on purpose that names nothing it waits on; and work a person
-   * gave that stopped — nothing drives it, it waits on nothing, and nothing is on its way to its
-   * holder ({@link itsHolderIsStopped}). Oldest first. ⛔ A read: it changes nothing, and a row
-   * leaves when the piece is driven again, says what it waits on, or ends.
-   */
   /** One canonical read per holder, including roots whose waits are not folded pieces. */
   reconciliationReading(
     onlyPiece?: string,
@@ -220,7 +211,6 @@ export class Reconciliation {
           this.aReopenIsBeingDecidedFor.has(owner) ||
           this.reopeningForWhatWaited.has(owner) ||
           this.slots.get(owner)?.session?.reopeningOnTheCurrentSignIn === true
-        // ⚑ **Card 584** — what is held for this owner, read once and only if a wait needs it.
         let heldForIt: readonly WaitingMessage[] | undefined
         const heldOnce = () => (heldForIt ??= this.deps.store.messagesWaitingIn(owner, counting))
         let stoppedByPerson: boolean | undefined
@@ -236,12 +226,10 @@ export class Reconciliation {
             line?.waiting === true && line.on !== undefined
               ? this.reconciliationWaitProblem(work, line.on, line.by, watched, boundary)
               : null
-          // ⚑ **Card 584** — a wait whose reply is being handed to its holder is that reply's to end.
           const itsReplyIsOnItsWay =
             waitProblem === 'wait-target-ended' &&
             line?.on !== undefined &&
             this.host.theReplyIsOnItsWay(owner, line.on)
-          // ⚑ …and a result kept only for its next start wakes nothing: the reminder does.
           const itsResultWaitsForAStart =
             drivingNow &&
             waitProblem === 'wait-target-ended' &&
@@ -307,11 +295,6 @@ export class Reconciliation {
             rows.push(one)
             continue
           }
-          // 🔴 799 · a timed wait fires at its time even while this conversation owes the person
-          // something: an agent waiting on the person still resumes its own timed work. Its newest
-          // word decides (W1): a question about this piece, to the person or another agent, or a
-          // piece it gave out, holds it only when asked or given after the timed wait was set. The
-          // fold's three waits below are these same facts.
           const timedWaitSetAt =
             line?.waiting === true && line.on?.kind === 'time' && waitProblem !== null
               ? line.at
@@ -338,9 +321,6 @@ export class Reconciliation {
             folded.state !== 'waiting-on-an-answer' &&
             folded.state !== 'waiting-on-a-person' &&
             folded.state !== 'waiting-on-a-worker'
-          // ⚑ Card 589: what ties a valid wait to other pieces, for the work check's circles, from facts
-          // this read already holds. A wait on a person, an answer, a time or a job, still to come, is
-          // one no piece ends.
           const circleLinks = (): Pick<ReconciliationPiece, 'links'> => {
             const marked = line?.waiting === true && line.revision !== undefined ? line : null
             const onAPiece =
@@ -514,11 +494,6 @@ export class Reconciliation {
     return this.reconciliationNotices.providerFailureNoticeStillGoes(target, messageId, holder)
   }
 
-  /**
-   * Whether a planned failure notice is sent again: its message was taken back, or (787) an earlier
-   * run planned it and stopped before the message existed. Sending it again keeps a plan of this
-   * run, so a later pass waits for that message instead of sending a second one.
-   */
   plannedNoticeGoesAgain(
     prior: ProviderFailureReconciliationEvent & { readonly at: number },
     progress: ReturnType<SessionStore['providerFailureNoticeProgress']>,
@@ -878,7 +853,6 @@ export class Reconciliation {
               : cut.kind === 'program'
                 ? 'program'
                 : 'app-restart',
-          // 🔴 **747 · what the wake will use**, not the turn's own reset alone.
           resumesAt:
             cut.kind !== 'limit'
               ? null
