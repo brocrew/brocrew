@@ -156,6 +156,7 @@ export async function prepareLaunch(
     model: opencodeModel(asked),
     update: 'disable',
     share: 'disabled',
+    automations: false,
     providers: { [PROVIDER_ID]: connectionProvider(start, models) },
     policies: ONLY_THE_CONNECTION,
     permissions: askRules(Object.keys(servers)),
