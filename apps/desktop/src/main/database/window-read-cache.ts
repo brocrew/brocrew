@@ -16,6 +16,7 @@ import {
 } from './window-reads'
 import {
   windowReadQuery,
+  type WindowListingStates,
   type WindowReadQuery,
   type WindowReadResult,
   type WindowRoutes,
@@ -198,6 +199,15 @@ class WindowReadCache {
           dataVersion: stamp.dataVersion,
           at: stamp.at,
         }
+  }
+
+  currentListing(): WindowListingStates | undefined {
+    const kept = this.windowListingKept
+    if (
+      kept?.result.kind === 'listing' &&
+      sameWindowWriter(kept.stamp, this.sample({ kind: 'listing' }))
+    )
+      return kept.result
   }
 
   /**

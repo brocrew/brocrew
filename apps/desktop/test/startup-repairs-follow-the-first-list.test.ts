@@ -1,6 +1,8 @@
+import { join } from 'node:path'
 import { setImmediate as afterIO } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { RecordingSink, waitFor } from './lib/host-fixture'
 
 const cleanups: (() => Promise<void>)[] = []
@@ -238,6 +240,53 @@ it('keeps canonical message, request and work repair results and their per-owner
       .map(({ event }) => event.type),
   ).toEqual(['message_unqueued', 'request_stranded', 'work_restarted'])
 })
+
+it.each([false, true])(
+  'repairs a stranded request and reuses settled evidence only while current (writer moved: %s)',
+  async (writerMoved) => {
+    const world = filesLibraryFixture()
+    const route = (owner: string) => {
+      world.store.append(
+        owner,
+        world.store.nextOrdinal(owner),
+        { type: 'request_routed', requestId: owner, to: 'a-person' },
+        1,
+      )
+    }
+    for (const owner of ['already-settled', 'stranded']) {
+      world.owner(owner)
+      route(owner)
+    }
+    world.store.append(
+      'already-settled',
+      world.store.nextOrdinal('already-settled'),
+      { type: 'request_resolved', id: 'already-settled' },
+      2,
+    )
+
+    const repair = vi.spyOn(world.store, 'settleStrandedRequests')
+    const host = aLibraryHost(world.directory, {
+      store: world.store,
+      deferStartupUntilFirstList: true,
+      ...snapshotWindowReads(join(world.directory, 'fictional.sqlite'), world.db),
+    })
+    cleanups.push(async () => {
+      await host.closeAll()
+      world.close()
+    })
+
+    expect(await host.listConversations()).not.toHaveProperty('refused')
+    if (writerMoved) route('already-settled')
+    await host.look('stranded', new RecordingSink('window'), false)
+    const stranded = (owner: string) =>
+      world.store.events(owner).filter(({ event }) => event.type === 'request_stranded')
+    expect(stranded('stranded')).toHaveLength(1)
+    expect(stranded('already-settled')).toHaveLength(writerMoved ? 1 : 0)
+    expect(repair.mock.calls.flatMap((call) => [...call[3]!]).sort()).toEqual(
+      writerMoved ? ['already-settled', 'stranded'] : ['stranded'],
+    )
+  },
+)
 
 it.each([
   { foreground: false, failFirst: false, parent: 'conversation-1' },

@@ -2211,9 +2211,24 @@ export class RuntimeHost implements LiveHost {
         }
         waiting += message.value
         yield () => {
-          selected = host.deps.store
-            .startupRepairOwners('requests')
-            .filter((one) => owners.has(one))
+          const routed = host.deps.store.startupRepairOwners('requests')
+          const listing = host.windowReads.currentListing()
+          // The listing carries both folds, including unread rows. Missing or unread evidence
+          // leaves an owner in the writer's repair so it can check and report the ledger itself.
+          const raisedRead = new Set(
+            listing?.work.raised.filter(([, fact]) => fact.skipped.length === 0).map(([id]) => id),
+          )
+          const settled = new Set(
+            listing?.routes
+              .filter(
+                (route) =>
+                  raisedRead.has(route.sessionId) &&
+                  route.skipped.length === 0 &&
+                  route.requests.every((request) => !REQUEST_IS_OPEN[request.state]),
+              )
+              .map((route) => route.sessionId),
+          )
+          selected = routed.filter((one) => owners.has(one) && !settled.has(one))
         }
         for (const owner of selected) {
           yield () => {
