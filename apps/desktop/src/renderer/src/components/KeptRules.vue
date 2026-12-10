@@ -3,7 +3,6 @@ import ProviderLabel from './ProviderLabel.vue'
 import { onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import type { KeptRules, Provider } from '../../../shared/runtime-ipc'
-import { providerDescriptor, type ProviderDescriptor } from '@brobot2/shared'
 import { grantRulesSaid } from '../lib/permission-offer'
 import { readableError } from '../lib/session-record'
 import { usePersistentToggle } from '../composables/usePersistentToggle'
@@ -51,11 +50,6 @@ async function remove(provider: Provider, file: string, rule: string): Promise<v
     removing.value = false
     await read()
   }
-}
-
-const unlisted = (provider: Provider): string | undefined => {
-  const words: ProviderDescriptor['words'] = providerDescriptor(provider).words
-  return words.keptRulesUnlisted
 }
 
 onMounted(read)
@@ -108,7 +102,7 @@ watch(failures, () => (open.value = true))
           class="none"
           data-cy="kept-rules-none"
         >
-          {{ unlisted(provider) ?? 'None kept.' }}
+          None kept.
         </p>
         <div v-for="file in kept?.[provider] ?? []" :key="file.file" class="file">
           <p class="path" data-cy="kept-rules-file">{{ file.file }}</p>
