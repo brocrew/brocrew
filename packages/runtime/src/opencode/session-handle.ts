@@ -12,7 +12,11 @@ import type { RuntimeEvent } from '../events'
 import { AsyncQueue } from '../internal/async-queue'
 import { isProviderWork } from '../internal/provider-work'
 import { RequestBroker } from '../internal/request-broker'
-import { SessionMachine, type RefusedLoginSaid, type TurnOutcome } from '../internal/session-machine'
+import {
+  SessionMachine,
+  type RefusedLoginSaid,
+  type TurnOutcome,
+} from '../internal/session-machine'
 import { NextTurnSetting, requestPlanMode, sessionSettings, type PlanPhase } from '../next-turn'
 import {
   answerToForward,
