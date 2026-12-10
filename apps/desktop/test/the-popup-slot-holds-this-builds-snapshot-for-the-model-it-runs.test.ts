@@ -432,7 +432,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
         versions: {
           claude: saidVersion('0.0.1'),
           codex: saidVersion(SNAPSHOT_FILES.codex!.version),
-          opencode: saidVersion(SNAPSHOT_FILES.codex.version),
+          opencode: saidVersion('2.4.5'),
         },
       })
       const claude = await open(host, 'claude', 'opus')
