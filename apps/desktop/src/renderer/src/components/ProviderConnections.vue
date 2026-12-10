@@ -408,6 +408,8 @@ function serverProgram(row: ConnectionView) {
 }
 const addressLabel = (row: ConnectionView): string =>
   kindOf(row)?.fields.find((field) => field.name === 'baseUrl')?.label ?? 'Address'
+/** A saved address is changed where the name is, so the button says more than Rename there. */
+const editSays = (row: ConnectionView): string => (row.fields?.baseUrl ? 'Edit' : 'Rename')
 function summary(row: ConnectionView): string {
   if (row.fields?.baseUrl) return `${kindName(row)} · ${row.fields.baseUrl}`
   const [, second] = facts(row)
@@ -575,7 +577,7 @@ function status(row: ConnectionView): string {
                 :disabled="props.renameOff"
                 @click="editing = row"
               >
-                Rename
+                {{ editSays(row) }}
               </button>
             </template>
             <ServerConnectionPart
@@ -592,7 +594,7 @@ function status(row: ConnectionView): string {
                 :disabled="props.renameOff"
                 @click="editing = row"
               >
-                Rename
+                {{ editSays(row) }}
               </button>
             </ServerConnectionPart>
             <ProviderKeyPart
@@ -610,7 +612,7 @@ function status(row: ConnectionView): string {
                 :disabled="props.renameOff"
                 @click="editing = row"
               >
-                Rename
+                {{ editSays(row) }}
               </button>
             </ProviderKeyPart>
           </div>

@@ -130,6 +130,7 @@ it('changes a saved address where the name is changed, and checks it again', asy
   await settle()
   const before = checks.mock.calls.length
 
+  expect(said(m.q('connection-edit'))).toBe('Edit')
   m.q('connection-edit').click()
   await settle()
   const field = document.querySelector<HTMLInputElement>(
