@@ -1,7 +1,6 @@
 import {
   compatibilityConnectionId,
   ProviderConnectionUnavailable,
-  hasProgramSignIn,
   providerSchema,
   type Provider,
   type ProviderConnection,
@@ -213,19 +212,15 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
     },
     kinds: (provider): readonly ConnectionKindView[] => kindViews(inputs.kinds, provider),
     async add(input) {
-      if ('key' in input) {
-        return hasProgramSignIn(input.provider)
-          ? keys.add(input)
-          : { refused: 'Choose a connection kind.' }
-      }
       const { provider, name, kindId, fields } = input
       const registered = inputs.kinds.find(
         ({ kind, offered }) =>
           kind.provider === provider && kind.id === kindId && offered !== false,
       )
       const modelUrl = registered?.kind.modelUrl
-      if (!registered || !modelUrl) throw new ProviderConnectionUnavailable()
-      const baseUrl = modelUrl(fields.baseUrl ?? '')
+      if (!registered || (!modelUrl && secretField(registered.kind) === undefined))
+        throw new ProviderConnectionUnavailable()
+      const baseUrl = modelUrl?.(fields.baseUrl ?? '')
       if (secretField(registered.kind) !== undefined)
         return keys.add({ provider, name, key: typedKey(registered, fields) ?? '', baseUrl })
       return { connection: addProviderConnection(db, { provider, name, baseUrl, noKey: true }) }
