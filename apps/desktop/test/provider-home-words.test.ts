@@ -16,7 +16,7 @@ describe('what each folder sentence says instead of “provider home”', () => 
       expect(ALL_PROVIDER_FOLDERS, `${name} must be in the sentence`).toContain(name)
       expect(A_PROVIDER_FOLDER, `${name} must be in the sentence`).toContain(name)
     }
-    expect(ALL_PROVIDER_FOLDERS).toBe("Claude's and Codex's own folders")
+    expect(ALL_PROVIDER_FOLDERS).toBe("Claude's, Codex's and OpenCode's own folders")
     expect(A_PROVIDER_FOLDER).toBe("Claude's or Codex's own folder")
 
     const notImported = STATE_TOGGLES.find((toggle) => toggle.key === 'notImported')

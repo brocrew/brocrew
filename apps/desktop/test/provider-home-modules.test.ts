@@ -360,7 +360,7 @@ describe('bound provider home modules', () => {
 
   it('registers without resolving a program, reading credentials or touching a home', () => {
     const state = fixture()
-    expect(state.pathsFor).toHaveBeenCalledTimes(2)
+    expect(state.pathsFor).toHaveBeenCalledTimes(3)
     for (const operation of [
       state.command,
       state.program,

@@ -18,11 +18,12 @@ const bothLists = async (
   host: RuntimeHost,
   profileId: string = DEFAULT_PROFILE_ID,
 ): Promise<Record<Provider, ModelCatalogue>> => {
-  const [claude, codex] = await Promise.all([
+  const [claude, codex, opencode] = await Promise.all([
     host.providerModels(profileId, 'claude'),
     host.providerModels(profileId, 'codex'),
+    host.providerModels(profileId, 'opencode'),
   ])
-  return { claude, codex }
+  return { claude, codex, opencode }
 }
 
 describe('RuntimeHost — the model catalogue, asked once (058)', () => {

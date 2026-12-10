@@ -357,7 +357,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       expect(runsOnInTheRoster('ana')).toEqual({
         provider: null,
         from: 'its-conversations-differ',
-        startedOn: { claude: 2, codex: 1 },
+        startedOn: { claude: 2, codex: 1, opencode: 0 },
       })
       const giver = await aGiverOn('codex')
       const before = { conversations: conversationsOf('ana'), pieces: piecesGiven() }
@@ -367,7 +367,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       expect(refused).toMatchObject({
         outcome: 'refused',
         rail: 'its-provider-is-not-chosen',
-        detail: { profileId: 'ana', startedOn: { claude: 2, codex: 1 } },
+        detail: { profileId: 'ana', startedOn: { claude: 2, codex: 1, opencode: 0 } },
       })
       expect(String(refused['reason'])).toContain('Ask a person to choose a provider for “ana”')
       expect(String(refused['reason'])).toContain('Claude (2) and Codex (1)')

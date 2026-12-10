@@ -41,6 +41,7 @@ const ROWS: Record<Provider, ModelChoice[]> = {
       defaultEffort: 'high',
     },
   ],
+  opencode: [],
 }
 
 class ListedRuntime extends FakeRuntime {

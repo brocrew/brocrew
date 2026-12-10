@@ -222,6 +222,7 @@ async function nativeFixture(status: 'saved' | 'throws' | 'unset') {
   const bound = providerAuthFromModules({
     claude: { auth: native },
     codex: { auth: native },
+    opencode: { auth: native },
   } as never)
   const direct: HomeAuthOperations['reprovision'] = native.reprovision.bind(native)
   const forwarded: ProviderAuthOps['reprovision'] = bound.reprovision.bind(bound)

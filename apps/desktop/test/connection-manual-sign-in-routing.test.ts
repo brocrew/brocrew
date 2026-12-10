@@ -346,6 +346,7 @@ function nativeFixture(status: 'saved' | 'throws' | 'unset') {
   const bound = providerAuthFromModules({
     claude: { auth: native },
     codex: { auth: native },
+    opencode: { auth: native },
   } as never)
   const direct: HomeStart = native.signIn.bind(native)
   const forwarded: Start = bound.signIn.bind(bound)

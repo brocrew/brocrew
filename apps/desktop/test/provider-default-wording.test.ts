@@ -55,5 +55,5 @@ it('uses supplied counted names and keeps no-provider and service branches intac
   )
   expect(providerTakesEffectNextTime()).toBe('Changes apply to new conversations.')
   expect(providerTakesEffectNextTime(true)).toMatch(/^New work shares one service conversation/)
-  expect(counts).toEqual({ claude: 2, codex: 1 })
+  expect(counts).toEqual({ claude: 2, codex: 1, opencode: 0 })
 })

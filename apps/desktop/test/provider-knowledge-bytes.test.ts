@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { claudeAutoMemoryIndex } from '@brobot2/runtime/claude'
 import { codexAdHocNotesDir, codexMemoryDir } from '@brobot2/runtime/codex'
 import {
@@ -34,7 +33,7 @@ function portable(value: unknown): unknown {
   return value
 }
 
-describe.each(SUPPORTED_PROVIDERS)('%s knowledge bytes on the landed base', (provider) => {
+describe.each(['claude', 'codex'] as const)('%s knowledge bytes on the landed base', (provider) => {
   it.each(['empty', 'profile-and-memory', 'blocked-bundle'] as const)(
     'keeps the exact launch, receipt and memory page for %s',
     (scenario) => {

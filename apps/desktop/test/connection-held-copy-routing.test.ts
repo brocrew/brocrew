@@ -300,6 +300,7 @@ for (const method of ['sign-in', 'api-key'] as const) {
     const bound = providerAuthFromModules({
       claude: { auth: native },
       codex: { auth: native },
+      opencode: { auth: native },
     } as never)
     const selected: ProviderConnection = {
       ...f.a,

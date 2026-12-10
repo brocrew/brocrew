@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { providerSchema } from '@brobot2/shared'
+import { providerSchema, providerDescriptor } from '@brobot2/shared'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { theConversationCalled } from '../src/shared/piece-called'
 import {
@@ -75,9 +75,9 @@ describe('one set of instructions for every agent', () => {
           thisConversation: thisConversationSpans(context),
         })
         const file = readFileSync(bundle.path, 'utf8')
-        const handed = provider === 'claude' ? (read.instructions.composed ?? '') : file
+        const handed = providerDescriptor(provider).contextPlacement === 'system-prompt' ? (read.instructions.composed ?? '') : file
         expect(handed).toContain('## How you work')
-        const itsOwn = (provider === 'claude' ? read.systemHint : read.firstTurnLead) ?? ''
+        const itsOwn = (providerDescriptor(provider).contextPlacement === 'system-prompt' ? read.systemHint : read.firstTurnLead) ?? ''
         return { file, itsOwn, handed }
       })
 

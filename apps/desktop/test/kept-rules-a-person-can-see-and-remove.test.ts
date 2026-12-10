@@ -75,6 +75,7 @@ beforeEach(() => {
         join(root, 'a-folder-with-nothing-kept', '.claude', 'settings.local.json'),
       ],
       codex: [],
+      opencode: [],
     },
     homes: [
       { provider: 'claude', path: claudeHome },
@@ -216,7 +217,11 @@ describe('Remove', () => {
     symlinkSync(real, join(linked, '.claude', 'settings.local.json'))
     const there = {
       ...where,
-      projectFiles: { claude: [join(linked, '.claude', 'settings.local.json')], codex: [] },
+      projectFiles: {
+        claude: [join(linked, '.claude', 'settings.local.json')],
+        codex: [],
+        opencode: [],
+      },
     }
     const said = removeKeptRule(there, {
       provider: 'claude',
@@ -241,7 +246,7 @@ describe('Remove', () => {
     const said = removeKeptRule(
       {
         ...where,
-        projectFiles: { claude: [join(linked, '.claude', 'settings.local.json')], codex: [] },
+        projectFiles: { claude: [join(linked, '.claude', 'settings.local.json')], codex: [], opencode: [] },
       },
       {
         provider: 'claude',
@@ -318,7 +323,7 @@ describe('as the files are written', () => {
     mkdirSync(join(home, '.claude'), { recursive: true })
     const own = join(home, '.claude', 'settings.local.json')
     writeFileSync(own, JSON.stringify({ permissions: { allow: ['Bash(make *)'] } }))
-    const there = { ...where, projectFiles: { claude: [own], codex: [] } }
+    const there = { ...where, projectFiles: { claude: [own], codex: [], opencode: [] } }
     const listed = readKeptRules(there).claude.find((one) => one.file === own)
     expect(listed?.rules.map((one) => one.kept)).toEqual(['Bash(make *)'])
     expect(listed?.notEditedHere).toContain('your own provider folder')

@@ -174,7 +174,7 @@ describe('§1 · ⛔ the read reaches the store with NO conversation open', () =
     const reading = host.agentMemory('BroBot')
     // ⚑ **Folded**, like every other slug argument on this host.
     expect(reading.profileId).toBe('brobot')
-    expect(reading.stores.map((store) => store.provider)).toEqual(['claude', 'codex'])
+    expect(reading.stores.map((store) => store.provider)).toEqual(['claude', 'codex', 'opencode'])
     expect(reading.stores[0]?.entries.map((entry) => entry.text)).toContain(THE_FALSE_NOTE)
     // ⛔ **The OTHER provider is `no-home`, not an empty list** — `EXT-015` §3.4 answered by name.
     expect(reading.stores[1]?.state).toBe('no-home')

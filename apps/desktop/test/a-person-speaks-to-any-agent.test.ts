@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { providerSchema } from '@brobot2/shared'
+import { providerSchema, providerDescriptor } from '@brobot2/shared'
 import {
   composeProfileBundle,
   thisConversationSpans,
@@ -49,9 +49,9 @@ describe('PE-002 · a person can speak directly to any agent', () => {
         thisConversation: thisConversationSpans(context),
       })
       const file = readFileSync(bundle.path, 'utf8')
-      const itsOwn = (provider === 'claude' ? read.systemHint : read.firstTurnLead) ?? ''
+      const itsOwn = (providerDescriptor(provider).contextPlacement === 'system-prompt' ? read.systemHint : read.firstTurnLead) ?? ''
       const delivered =
-        provider === 'claude' ? (read.instructions.composed ?? '') : `${file}\n${itsOwn}`
+        providerDescriptor(provider).contextPlacement === 'system-prompt' ? (read.instructions.composed ?? '') : `${file}\n${itsOwn}`
 
       // The person's word goes, whoever gave the work, and the giver is told.
       expect(delivered).toContain("Follow the person's scope and stops, and tell your giver.")
