@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentMcpDispatch } from '../agent-mcp-server'
 import type { AgentToolset } from '../agent-tools'
-import { openAgentMcpHttp } from '../codex/agent-mcp-http'
-import { SpawnCodexTransport, type CodexTransport } from '../codex/codex-transport'
+import { openAgentMcpHttp } from '../agent-mcp-http'
 import { buildChildEnv } from '../internal/child-env'
+import { SpawnStdioTransport, type StdioTransport } from '../internal/stdio-transport'
 import { managedPluginHttpServers } from '../managed-plugin-mcp'
 import type { ProviderRuntimeContext } from '../runtime'
 import { endpointModels, type EndpointModel } from './models'
@@ -18,14 +18,14 @@ export interface OpencodeLaunch {
 }
 
 /** The ACP child behind an interface, so tests can script it. */
-export type OpencodeTransportFactory = (launch: OpencodeLaunch) => CodexTransport
+export type OpencodeTransportFactory = (launch: OpencodeLaunch) => StdioTransport
 
 /**
  * `opencode acp` speaks line-framed JSON-RPC, so it takes the transport that already owns a
  * child, its descendants and their exit: `acp` runs its server as a child of its own.
  */
 export const spawnOpencodeAcp: OpencodeTransportFactory = ({ program, cwd, env }) =>
-  new SpawnCodexTransport(program, ['acp'], { cwd, env, name: 'opencode acp', jsonrpc: true })
+  new SpawnStdioTransport(program, ['acp'], { cwd, env, name: 'opencode acp', jsonrpc: true })
 
 /**
  * The connection is OpenCode's only source, under an id of this app's own: no saved account and
@@ -91,6 +91,8 @@ export interface PreparedLaunch {
   readonly mcpServers: readonly string[]
   /** The model a conversation that names none runs on: the endpoint's first. */
   readonly defaultModel: string
+  /** The profile's memory folder, as written and as the file system resolves it. */
+  readonly memoryFolders: readonly string[]
   close(): Promise<void>
 }
 
@@ -170,6 +172,7 @@ export async function prepareLaunch(
     },
     mcpServers: Object.keys(servers),
     defaultModel,
+    memoryFolders: [home, await realpath(home)].map((folder) => join(folder, 'memory')),
     async close() {
       await agentTools?.close()
       if (instructions) await rm(instructions, { force: true })

@@ -22,8 +22,8 @@ vi.mock('node:child_process', async () => {
     }),
   }
 })
-vi.mock('../src/codex/windows-tree', async (original) => ({
-  ...(await original<typeof import('../src/codex/windows-tree')>()),
+vi.mock('../src/internal/windows-tree', async (original) => ({
+  ...(await original<typeof import('../src/internal/windows-tree')>()),
   endTree: vi.fn(async () => peers.treeQuiet),
 }))
 afterEach(() => {

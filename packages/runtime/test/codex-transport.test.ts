@@ -8,7 +8,7 @@ import {
   type CodexIncoming,
   type SpawnCodexOptions,
 } from '../src/codex/codex-transport'
-import { readTable, type TableReading } from '../src/codex/windows-tree'
+import { readTable, type TableReading } from '../src/internal/windows-tree'
 import { createSpawnTransportFactory } from '../src/codex/codex-runtime'
 
 /**

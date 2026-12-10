@@ -1,12 +1,13 @@
+import { isAbsolute, relative } from 'node:path'
 import type { SessionStatus } from '@brobot2/shared'
 import { AnswerRefused } from '../answer-refused'
 import { beyondItsRailsOf, type AgentToolset } from '../agent-tools'
 import { ApprovalModeSwitch } from '../approval-mode'
 import {
-  CodexRequestRefused,
-  type CodexIncoming,
-  type CodexTransport,
-} from '../codex/codex-transport'
+  StdioRequestRefused,
+  type StdioIncoming,
+  type StdioTransport,
+} from '../internal/stdio-transport'
 import type { RuntimeEvent } from '../events'
 import { AsyncQueue } from '../internal/async-queue'
 import { isProviderWork } from '../internal/provider-work'
@@ -92,7 +93,7 @@ export class OpencodeSessionHandle implements SessionHandle {
   private closing: Promise<void> | null = null
 
   constructor(
-    private readonly transport: CodexTransport,
+    private readonly transport: StdioTransport,
     private readonly prepared: PreparedLaunch,
     private readonly options: OpencodeSessionOptions,
   ) {
@@ -381,7 +382,7 @@ export class OpencodeSessionHandle implements SessionHandle {
 
   private async refused(error: unknown): Promise<void> {
     // A dead program rejects every request; the reader says so once, as the end of the session.
-    if (!(error instanceof CodexRequestRefused)) return
+    if (!(error instanceof StdioRequestRefused)) return
     await this.readerCaughtUp()
     this.takeInput()
     this.endTurnOutput()
@@ -500,7 +501,7 @@ export class OpencodeSessionHandle implements SessionHandle {
     for (const event of events) this.push(event)
   }
 
-  private async requested(message: Extract<CodexIncoming, { kind: 'request' }>): Promise<void> {
+  private async requested(message: Extract<StdioIncoming, { kind: 'request' }>): Promise<void> {
     const params = isRecord(message.params) ? message.params : {}
     if (message.method === 'session/request_permission') {
       await this.askPermission(message.id, params)
@@ -522,16 +523,31 @@ export class OpencodeSessionHandle implements SessionHandle {
     return server === undefined ? undefined : { server, tool: name.slice(server.length + 1) }
   }
 
-  /** Whether a call needs no card: `auto`, or a BroCrew tool that stays inside this app. */
+  /**
+   * Whether a call needs no card: `auto`, an edit of the agent's own memory, or a BroCrew tool
+   * that stays inside this app.
+   */
   private async allowedUnasked(params: Record<string, unknown>): Promise<boolean> {
     if (this.approvals.effective === 'auto') return true
     const call = isRecord(params['toolCall']) ? params['toolCall'] : {}
+    if (call['kind'] === 'edit' && this.editsOnlyMemory(call)) return true
     const named = this.mcpTool(readString(call, 'name'))
     const tools = this.options.agentTools
     if (named === undefined || named.server !== tools?.server) return false
     const tool = tools.tools.find((one) => one.name === named.tool)
     if (tool === undefined) return false
     return (await beyondItsRailsOf(tool, call['rawInput'])) === 'nothing-its-rails-do-not-cover'
+  }
+
+  private editsOnlyMemory(call: Record<string, unknown>): boolean {
+    const locations = Array.isArray(call['locations']) ? call['locations'] : []
+    return (
+      locations.length > 0 &&
+      locations.every((location) => {
+        const path = readString(location, 'path')
+        return this.prepared.memoryFolders.some((folder) => isInside(folder, path))
+      })
+    )
   }
 
   private async askPermission(
@@ -592,19 +608,24 @@ export class OpencodeSessionHandle implements SessionHandle {
 
 type Phase = 'initialize-sent' | 'initialized' | 'thread-sent' | 'thread-answered' | 'validated'
 
+function isInside(folder: string, path: string): boolean {
+  const below = relative(folder, path)
+  return below !== '' && !below.startsWith('..') && !isAbsolute(below)
+}
+
 function notPending(id: string): AnswerRefused {
   return new AnswerRefused('not-pending', `request ${id} is not pending`)
 }
 
 function codeOf(error: unknown): unknown {
-  return error instanceof CodexRequestRefused && isRecord(error.refusal)
+  return error instanceof StdioRequestRefused && isRecord(error.refusal)
     ? error.refusal['code']
     : undefined
 }
 
 /** The program's own words for a refusal, or the error's. */
 function wordsOf(error: unknown): string {
-  if (error instanceof CodexRequestRefused) {
+  if (error instanceof StdioRequestRefused) {
     return readOptionalString(error.refusal, 'message') ?? error.message
   }
   return error instanceof Error ? error.message : String(error)
@@ -612,6 +633,6 @@ function wordsOf(error: unknown): string {
 
 function isNoSuchSession(error: unknown): boolean {
   if (codeOf(error) !== INVALID_PARAMS) return false
-  const data = (error as CodexRequestRefused).refusal as { data?: unknown }
+  const data = (error as StdioRequestRefused).refusal as { data?: unknown }
   return readOptionalString(data.data, 'sessionId') !== undefined
 }

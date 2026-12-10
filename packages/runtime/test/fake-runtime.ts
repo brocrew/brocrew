@@ -86,7 +86,7 @@ const OPAQUE_OFFER: readonly PermissionOutcome[] = [
  * would offer the button and then ask again, which is `182` H4's contradiction with a new label.
  */
 const CODEX_OFFER: readonly PermissionOutcome[] = ['allow', 'allow_for_session', 'deny', 'cancel']
-const OPENCODE_OFFER: readonly PermissionOutcome[] = ['allow', 'allow_always', 'deny', 'cancel']
+const OPENCODE_OFFER: readonly PermissionOutcome[] = ['allow', 'deny', 'cancel']
 
 /** The decision set the card publishes, keyed by the provider this double is standing in for. */
 function offerFor(provider: Provider): readonly PermissionOutcome[] {
@@ -530,8 +530,7 @@ export class FakeSessionHandle implements SessionHandle {
       action: REPRESENTATIVE_TOOL,
       detail: `run: ${text}`,
       scope: {
-        // Codex and OpenCode name the folder a command runs in; Claude's shell keeps a `cd` between
-        // calls, so its card names none.
+        // Claude's shell keeps a `cd` between calls, so its card names no folder; the others' do.
         cwd: providerValue(this.ref.provider, { claude: false, codex: true, opencode: true })
           ? this.ref.cwd
           : undefined,
