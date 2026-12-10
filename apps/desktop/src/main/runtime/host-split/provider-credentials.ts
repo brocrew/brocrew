@@ -47,6 +47,7 @@ import type { SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import type { RuntimeHostDeps } from '../host-dependencies'
+import { NOTHING_SET_UP, nothingSetUp } from '../host-connections'
 
 /** What ProviderCredentials reaches in RuntimeHost, each read only when called. */
 interface ProviderCredentialsHost {
@@ -390,6 +391,8 @@ export class ProviderCredentials {
     connectionId?: string,
   ): Promise<AuthState> {
     // Unnamed, it is of what a new conversation runs on.
+    if (connectionId === undefined && nothingSetUp(this.deps.door, provider))
+      return Promise.resolve(NOTHING_SET_UP)
     const connection = this.deps.door.chosen(provider, connectionId)
     // Where Connections itself knows how it stands, as for a saved key, the program is not asked.
     const own = this.deps.door.ownStanding(connection.id)
