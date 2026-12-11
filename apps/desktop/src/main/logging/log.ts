@@ -11,6 +11,7 @@ export type LogLevel = 'error' | 'warn' | 'info' | 'debug'
 log.transports.file.level = false
 log.transports.console.level = false
 log.transports.file.maxSize = LOG_MAX_BYTES
+log.transports.file.format = '[{iso}] [{level}]{scope} {text}'
 log.transports.file.inspectOptions = { depth: 4, breakLength: Infinity, compact: true }
 
 // The transport captured the original console methods before these wrappers were installed.

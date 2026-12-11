@@ -229,7 +229,9 @@ it('always keeps errors and info, keeps debug detail only in Debug mode, and sho
   let written = await text(file)
   expect(written).toContain('an info line')
   expect(written).toContain('call: 7')
-  expect(written).toMatch(/\[error\] \(test\) an error line/)
+  expect(written).toMatch(
+    /\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\] \[error\] \(test\) an error line/,
+  )
   expect(written).not.toContain('detail while off')
   setDebug(true)
   expect(debugIsOn()).toBe(true)
