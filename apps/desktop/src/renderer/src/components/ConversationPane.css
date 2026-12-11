@@ -216,3 +216,38 @@
 .sign-in-bar-button:disabled {
   color: var(--faint);
 }
+
+/* The box's drop look, over the whole conversation while a file is dragged across it. */
+.conversation-drop {
+  position: absolute;
+  inset: var(--space-8);
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  padding-top: var(--space-12);
+  border: var(--border-width) solid var(--accent-border);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+/* A tint under the words, so the messages stay readable through it. */
+.conversation-drop::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent-fill);
+  content: '';
+  opacity: 0.6;
+}
+
+.conversation-drop p {
+  position: relative;
+  height: fit-content;
+  margin: 0;
+  padding: var(--space-4) var(--space-12);
+  border-radius: var(--radius-pill);
+  background: var(--accent-fill-strong);
+  color: var(--accent-text);
+  font-size: var(--type-caption);
+  line-height: var(--leading-normal);
+}

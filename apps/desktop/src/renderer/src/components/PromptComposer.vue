@@ -71,7 +71,7 @@ import { attachedForSend } from '../lib/send-after-attaching'
 import { useClientApi } from '../client-provider/injection'
 import type { SendBlock } from '../lib/composer-notice'
 import AttachmentChips from './AttachmentChips.vue'
-import { useComposerHanding } from '../composables/useComposerHanding'
+import { DROP_TO_ATTACH, useComposerHanding } from '../composables/useComposerHanding'
 import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
 
 const props = withDefaults(
@@ -110,6 +110,8 @@ const props = withDefaults(
     cwd?: string
     /** Whether this mount offers the paperclip; off unless the caller can keep what is staged. */
     canAttach?: boolean
+    /** The drop look is shown elsewhere (over the conversation), so the box keeps its own plain. */
+    quietDrop?: boolean
   }>(),
   {
     placeholder: 'Message this conversation…',
@@ -325,6 +327,9 @@ const {
   acquire,
 })
 
+/** The box's own drop look: off while the conversation around it shows the look. */
+const showsDrop = computed(() => dropping.value && !props.quietDrop)
+
 interface ComposerNotice extends SendBlock {
   detail?: string
   key: string
@@ -399,6 +404,12 @@ defineExpose({
   focus(): void {
     box.value?.focus()
   },
+  dropping,
+  /** The conversation pane hands the drags that happen outside the box to the box's own gesture. */
+  onDragEnter,
+  onDragOver,
+  onDragLeave,
+  onDrop,
 })
 </script>
 
@@ -417,7 +428,7 @@ defineExpose({
         frozen: frozenLook,
         busy: state === 'busy',
         starting: state === 'starting',
-        dropping,
+        dropping: showsDrop,
       }"
       @submit.prevent="send()"
       @dragenter="onDragEnter"
@@ -491,8 +502,8 @@ defineExpose({
            `--accent`, the app's blue for *"this is live"* — deliberately NOT amber, which
            `tokens.css` reserves for *"an in-flight run is frozen on YOU"*, and deliberately no new
            token: nothing here is a state the grammar does not already have. -->
-      <p v-if="dropping" class="dropping-here" data-cy="composer-drop-target">
-        Drop to attach — the agent reads it, BroCrew does not
+      <p v-if="showsDrop" class="dropping-here" data-cy="composer-drop-target">
+        {{ DROP_TO_ATTACH }}
       </p>
       <textarea
         ref="box"

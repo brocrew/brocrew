@@ -9,6 +9,9 @@ import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
 import type { useClientApi } from '../client-provider/injection'
 import type { DraftAttachmentVerdict, DraftHanding } from '../lib/drafts'
 
+/** What the drop look says; the box and the whole conversation show the same words. */
+export const DROP_TO_ATTACH = 'Drop to attach — the agent reads it, BroCrew does not'
+
 /**
  * The files a person hands to a message from the composer: the paperclip, a drop, a paste, and
  * taking one back. Every gesture stages through the draft's one handing.

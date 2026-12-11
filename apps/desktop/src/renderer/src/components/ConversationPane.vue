@@ -38,6 +38,7 @@ import SessionTools from './SessionTools.vue'
 import AgentInputPopup from './AgentInputPopup.vue'
 import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
 import PromptComposer from './PromptComposer.vue'
+import { DROP_TO_ATTACH } from '../composables/useComposerHanding'
 import ConversationMain from './ConversationMain.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
@@ -208,6 +209,41 @@ function focus(itemId: string, behavior?: ScrollBehavior): boolean {
 const composer = ref<InstanceType<typeof PromptComposer> | null>(null)
 
 defineExpose({ focus, focusComposer: () => composer.value?.focus() })
+
+/**
+ * A file dropped on the conversation outside the message box goes the box's way. The box keeps its
+ * own drags, so one inside it is not passed on twice.
+ */
+function dragOutsideTheBox(event: DragEvent): boolean {
+  const target = event.target
+  if (!(target instanceof Element) || target.closest('form.composer') !== null) return false
+  return target.closest('[data-cy="main-conversation"]') !== null
+}
+function dragOnTheConversation(
+  event: DragEvent,
+  pass: (box: NonNullable<typeof composer.value>) => void,
+) {
+  if (!dragOutsideTheBox(event)) return
+  if (composer.value) pass(composer.value)
+}
+/** Where the drag is now, so one surface shows the drop look: the box, or the conversation around it. */
+const dragIsOverTheConversation = ref(false)
+const dragsOnTheConversation = {
+  dragenter: (event: DragEvent) => {
+    dragIsOverTheConversation.value = dragOutsideTheBox(event)
+    dragOnTheConversation(event, (box) => box.onDragEnter(event))
+  },
+  dragover: (event: DragEvent) => {
+    dragIsOverTheConversation.value = dragOutsideTheBox(event)
+    dragOnTheConversation(event, (box) => box.onDragOver(event))
+  },
+  dragleave: (event: DragEvent) => dragOnTheConversation(event, (box) => box.onDragLeave()),
+  drop: (event: DragEvent) =>
+    dragOnTheConversation(event, (box) => {
+      event.preventDefault()
+      void box.onDrop(event)
+    }),
+}
 
 /**
  * Drafts live on the record so they survive a card re-mounting; requestDraft creates on first use.
@@ -389,6 +425,10 @@ const fromPane: PanelFromThePane = {
         ref="main"
         class="pane-main"
         data-cy="reading-surface"
+        @dragenter="dragsOnTheConversation.dragenter"
+        @dragover="dragsOnTheConversation.dragover"
+        @dragleave="dragsOnTheConversation.dragleave"
+        @drop="dragsOnTheConversation.drop"
         :conversation="props.record.sessionId"
         :forest="props.forest ?? null"
         :forest-pending="props.forestPending"
@@ -407,6 +447,13 @@ const fromPane: PanelFromThePane = {
       >
         <!-- Key the transcript by conversation so scroll offset and follow state both reset.
              The stick-to-bottom state belongs to the mount and has no setter. -->
+        <div
+          v-if="composer?.dropping && dragIsOverTheConversation"
+          class="conversation-drop"
+          data-cy="conversation-drop-target"
+        >
+          <p>{{ DROP_TO_ATTACH }}</p>
+        </div>
         <TranscriptView
           :key="props.record.sessionId"
           ref="view"
@@ -627,6 +674,7 @@ const fromPane: PanelFromThePane = {
           :handing="props.handing"
           :cwd="props.cwd"
           :can-attach="true"
+          :quiet-drop="dragIsOverTheConversation"
           :has-queued="hasQueued"
           :stop-unanswered="stopUnansweredWords"
           @send="(text, intent, handed) => emit('send', text, intent, handed)"

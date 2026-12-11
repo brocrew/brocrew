@@ -224,6 +224,7 @@ const fileCount = computed(() => library?.count.value ?? null)
 }
 
 .main-conversation {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;
