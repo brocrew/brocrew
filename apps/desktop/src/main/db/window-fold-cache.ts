@@ -49,21 +49,21 @@ function retainedBytes(value: unknown, limit: number): number {
 }
 
 /**
- * One shared retained-byte budget; dropping an answer leaves its canonical fold available. A read
- * walks every conversation in the same order, so a budget below the working set drops each fold
- * before the next read needs it. A 10 GB workspace needs between 192 and 256 MiB with incidents
- * read. Measured in the worker, the heap is about 1.1 times this estimate plus 70 MiB while a read
- * folds, so a full budget stays well under the worker's 512 MiB old generation.
+ * One shared retained-byte budget; an answer left out keeps its canonical fold available. A read
+ * walks every conversation in the same order, so a full budget keeps what it holds and leaves the
+ * rest uncached: dropping the oldest instead would drop each fold just before the next read needs
+ * it. A changed, deleted or reset owner's answer is deleted and frees its place. A 10 GB workspace
+ * needs between 192 and 256 MiB with incidents read. Measured in the worker, the heap is about 1.1
+ * times this estimate plus 70 MiB while a read folds, so a full budget stays well under the
+ * worker's 512 MiB old generation.
  */
 export function windowFoldCache(limit = 320 * 1024 * 1024): SnapshotFoldAnswers {
   type Answer = KeptFold<unknown>
-  type Slot = { owner: string; fold: Answers; bytes: number }
-  const oldest = new Map<Slot, true>()
   const measured = new WeakMap<Answer, number>()
   let bytes = 0
 
   class Answers extends Map<string, Answer> {
-    private readonly slots = new Map<string, Slot>()
+    private readonly slots = new Map<string, number>()
 
     override set(owner: string, answer: Answer): this {
       this.delete(owner)
@@ -73,23 +73,16 @@ export function windowFoldCache(limit = 320 * 1024 * 1024): SnapshotFoldAnswers 
         measured.set(answer, size)
       }
       const cost = size + owner.length * 2 + 128
-      if (cost > limit) return this
-      while (bytes + cost > limit) {
-        const first = oldest.keys().next().value!
-        first.fold.delete(first.owner)
-      }
-      const slot = { owner, fold: this, bytes: cost }
-      this.slots.set(owner, slot)
-      oldest.set(slot, true)
+      if (bytes + cost > limit) return this
+      this.slots.set(owner, cost)
       bytes += cost
       return super.set(owner, answer)
     }
 
     override delete(owner: string): boolean {
-      const slot = this.slots.get(owner)
-      if (slot !== undefined) {
-        bytes -= slot.bytes
-        oldest.delete(slot)
+      const cost = this.slots.get(owner)
+      if (cost !== undefined) {
+        bytes -= cost
         this.slots.delete(owner)
       }
       return super.delete(owner)

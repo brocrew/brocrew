@@ -9,19 +9,53 @@ function aFold(cache: ReturnType<typeof windowFoldCache>, name: string) {
 
 const answer = () => ({ generation: 0, newest: 1, answer: { words: 'Fictional'.repeat(128) } })
 
-it('shares one byte budget across folds and drops the least recently kept answer', () => {
+it('shares one byte budget across folds; when full it keeps what it holds and leaves the new answer out', () => {
   const cache = windowFoldCache(6000)
   const pieces = aFold(cache, 'pieces')
   const questions = aFold(cache, 'questions')
-  const alpha = answer()
-  pieces.set('alpha', alpha)
+  pieces.set('alpha', answer())
   pieces.set('beta', answer())
-  pieces.delete('alpha')
-  pieces.set('alpha', alpha)
   questions.set('gamma', answer())
-  expect(pieces.has('alpha')).toBe(true)
-  expect(pieces.has('beta')).toBe(false)
-  expect(questions.has('gamma')).toBe(true)
+  expect(questions.has('gamma')).toBe(false)
+  // A read walks the same owners in the same order: what was kept is still there to be used.
+  pieces.set('alpha', pieces.get('alpha')!)
+  pieces.set('beta', pieces.get('beta')!)
+  questions.set('gamma', answer())
+  expect([pieces.has('alpha'), pieces.has('beta'), questions.has('gamma')]).toEqual([
+    true,
+    true,
+    false,
+  ])
+})
+
+it("replaces a changed owner's answer even when full, and never keeps the old one", () => {
+  const cache = windowFoldCache(6000)
+  const pieces = aFold(cache, 'pieces')
+  pieces.set('alpha', answer())
+  pieces.set('beta', answer())
+  const newer = { generation: 0, newest: 2, answer: { words: 'Newer'.repeat(230) } }
+  pieces.set('alpha', newer)
+  expect(pieces.get('alpha')).toBe(newer)
+  const tooLarge = { generation: 0, newest: 3, answer: { words: 'Larger'.repeat(400) } }
+  pieces.set('alpha', tooLarge)
+  expect(pieces.has('alpha')).toBe(false)
+  expect(pieces.has('beta')).toBe(true)
+})
+
+it("frees a deleted owner's place in a full budget for another answer", () => {
+  const cache = windowFoldCache(6000)
+  const pieces = aFold(cache, 'pieces')
+  pieces.set('alpha', answer())
+  pieces.set('beta', answer())
+  pieces.set('gamma', answer())
+  expect(pieces.has('gamma')).toBe(false)
+  pieces.delete('beta')
+  pieces.set('gamma', answer())
+  expect([pieces.has('alpha'), pieces.has('beta'), pieces.has('gamma')]).toEqual([
+    true,
+    false,
+    true,
+  ])
 })
 
 it('leaves a single oversized fold uncached without dropping smaller kept answers', () => {

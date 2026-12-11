@@ -21,13 +21,12 @@ function world() {
 }
 
 it.each(['answered', 'withdrawn', 'closed'] as const)(
-  'reuses clean %s proof under byte eviction without dropping walked ledgers',
+  'reuses clean %s proof for holders the full byte budget left uncached',
   (ending) => {
     const w = world()
     w.seed(ending)
     const { canonical, reused } = w.compare()
-    expect(reused.firstAdmitted).toBe(true)
-    expect(reused.firstEvicted).toBe(true)
+    expect(reused.refused.length).toBeGreaterThan(0)
     const queue = reused.answer.queue!
     for (const fact of [queue.stalls, queue.stops]) {
       expect(fact).toEqual({
@@ -120,11 +119,13 @@ it('visits rootful owners through their canonical projection even when their chi
 it('falls back for absent naming instead of treating it as ended', () => {
   const w = world()
   w.seed('closed')
+  // A holder whose fold the full byte budget leaves uncached, so its naming must be read.
+  const holder = w.compare().reused.refused[0]!
   const proofChecks: boolean[] = []
   const { reused } = w.compare((store) => {
     const naming = store.workThatNamesAndItsWait.bind(store)
     vi.spyOn(store, 'workThatNamesAndItsWait').mockImplementation((owner, unread) =>
-      owner === 'holder-00' ? { named: null, waitingOnPurpose: null } : naming(owner, unread),
+      owner === holder ? { named: null, waitingOnPurpose: null } : naming(owner, unread),
     )
     for (const key of [
       'stalledWorkNobodyWasToldAbout',
@@ -132,13 +133,13 @@ it('falls back for absent naming instead of treating it as ended', () => {
     ] as const) {
       const walk = store[key].bind(store)
       vi.spyOn(store, key).mockImplementation((unread, proof) => {
-        if (proof) proofChecks.push(proof('holder-00'))
+        if (proof) proofChecks.push(proof(holder))
         return walk(unread, proof)
       })
     }
     return store
   })
-  expect(reused.reads.stalls).toEqual(['holder-00'])
+  expect(reused.reads.stalls).toEqual([holder])
   expect(proofChecks).toEqual([false, false])
 })
 

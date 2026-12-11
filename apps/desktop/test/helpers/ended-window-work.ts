@@ -70,10 +70,12 @@ export function endedWindowWork() {
     const cache = windowFoldCache(32 * 1024)
     const pieces = cache.get('pieces')!
     const set = pieces.set.bind(pieces)
-    let firstAdmitted = false
+    // Holders whose fold the full byte budget left uncached.
+    const refused = new Set<string>()
     vi.spyOn(pieces, 'set').mockImplementation((owner, value) => {
       set(owner, value)
-      if (owner === 'holder-00' && pieces.has(owner)) firstAdmitted = true
+      if (pieces.has(owner)) refused.delete(owner)
+      else refused.add(owner)
       return pieces
     })
     const reads = { stalls: [] as string[], stops: [] as string[] }
@@ -144,7 +146,7 @@ export function endedWindowWork() {
           return readWindowWork(db, observed)
         })
         .deferred()
-      return { answer, reads, projected, firstAdmitted, firstEvicted: !pieces.has('holder-00') }
+      return { answer, reads, projected, refused: [...refused].sort() }
     } finally {
       observation.mockRestore()
     }
