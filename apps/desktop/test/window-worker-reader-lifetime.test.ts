@@ -5,7 +5,11 @@ import {
   WindowWorkerReader,
   type WindowReadWorker,
 } from '../src/main/db/window-worker-reader'
-import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../src/main/database/window-reads'
+import {
+  WINDOW_READ_BOUNDS,
+  WindowReadUnavailable,
+  whyTheWorkerMissed,
+} from '../src/main/database/window-reads'
 
 class ReadWorker extends EventEmitter implements WindowReadWorker {
   readonly sent: unknown[] = []
@@ -454,4 +458,15 @@ describe('window reader owns its native connection until confirmed exit', () => 
     expect(start).toHaveBeenCalledTimes(2)
     await reader.close()
   })
+})
+
+it('a worker that ran out of memory reaches the window with its headline said once', () => {
+  const lost = 'Worker terminated due to reaching memory limit: JS heap out of memory'
+  const missed = whyTheWorkerMissed(
+    new WindowReadUnavailable('restart', undefined, lost),
+    undefined,
+  )
+  expect((missed as Error).message).toBe(
+    `The window’s record could not be read. Restart BroCrew to try again. Cause: ${lost}`,
+  )
 })

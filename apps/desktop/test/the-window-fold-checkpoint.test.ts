@@ -2,6 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { sameWindowWriter } from '../src/main/database/window-stamps'
 import type { WindowReadResult } from '../src/main/database/window-read-protocol'
+import {
+  WINDOW_CHECKPOINT_CHARS_AT_ONCE,
+  type CheckpointRow,
+} from '../src/main/db/window-fold-checkpoint'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { aFilesWorkspace, aGivenTaskTold } from './helpers/a-given-task-told'
 import { aFoldCountingEngine } from './helpers/fold-counting-engine'
@@ -144,4 +148,57 @@ it('offers checkpoint rows again after the first attempt was not saved', () => {
   const retry = checkpoint()
   expect(retry).toEqual(first)
   expect(f.store.keepWindowFoldCheckpoint(madeBy, retry, seenAt(f.db))).toBe(true)
+})
+
+it('a new build keeps its checkpoint a bounded batch at a time, and a restart from it folds nothing', () => {
+  const f = fixture()
+  // Each of three rows alone is over half a batch, so the three need at least two batches.
+  const brief = 'A long fictional brief. '.repeat(400_000)
+  const holders = (
+    f.db.prepare('SELECT id FROM provider_session ORDER BY id').all() as { id: string }[]
+  )
+    .map((row) => row.id)
+    .filter((id) => f.store.rootOf(id) !== null)
+    .slice(0, 3)
+  expect(holders).toHaveLength(3)
+  for (const [n, holder] of holders.entries()) {
+    const root = f.store.rootOf(holder)!
+    f.store.append(
+      holder,
+      f.store.nextOrdinal(holder),
+      {
+        type: 'work_given',
+        piece: `fictional-long-${n}`,
+        label: `${root.label}.9${n}`,
+        parent: root.piece,
+        givenBy: holders[0],
+        title: 'Fictional long brief',
+        brief,
+      } as never,
+      3,
+    )
+  }
+  const madeBy = 'fictional-build'
+  const { engine } = anEngine(f.file, madeBy)
+  const listing = engine.read({ kind: 'listing' }) as WindowReadResult & { cacheToken: string }
+  const batches: (readonly CheckpointRow[])[] = []
+  for (let n = 0; n < 10; n++) {
+    const kept = engine.read({
+      kind: 'checkpoint',
+      reuse: { token: listing.cacheToken, changed: [] },
+    })
+    if (kept.kind !== 'checkpoint') throw new Error('no checkpoint')
+    if (kept.rows.length === 0) break
+    batches.push(kept.rows)
+    expect(f.store.keepWindowFoldCheckpoint(madeBy, kept.rows, seenAt(f.db))).toBe(true)
+  }
+
+  expect(batches.length).toBeGreaterThan(1)
+  for (const rows of batches) {
+    const chars = rows.reduce((sum, row) => sum + row.answer.length, 0)
+    expect(chars - rows.at(-1)!.answer.length).toBeLessThan(WINDOW_CHECKPOINT_CHARS_AT_ONCE)
+  }
+  const restarted = anEngine(f.file, madeBy)
+  expect(withoutToken(restarted.engine.read({ kind: 'listing' }))).toEqual(withoutToken(listing))
+  expect(restarted.counted.rows).toBe(0)
 })

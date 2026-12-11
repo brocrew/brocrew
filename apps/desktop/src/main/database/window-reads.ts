@@ -58,12 +58,11 @@ class WindowReadMissed extends WindowReadUnavailable {
  */
 function whyTheWorkerMissed(error: unknown, signal: AbortSignal | undefined): unknown {
   if (signal?.aborted === true || !(error instanceof WindowReadUnavailable)) return error
-  if (error.why === 'restart') return new WindowReadMissed('worker-needs-restart', error.message)
-  if (error.why === 'busy') return new WindowReadMissed('worker-busy', error.message)
-  return new WindowReadMissed(
-    error.why === 'failed' ? 'worker-read-failed' : 'worker-gone',
-    error.message,
-  )
+  // The worker's own cause, not its message: the message would repeat the headline.
+  const cause = error.readCause ?? error.reason
+  if (error.why === 'restart') return new WindowReadMissed('worker-needs-restart', cause)
+  if (error.why === 'busy') return new WindowReadMissed('worker-busy', cause)
+  return new WindowReadMissed(error.why === 'failed' ? 'worker-read-failed' : 'worker-gone', cause)
 }
 
 /**

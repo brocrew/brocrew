@@ -14,6 +14,13 @@ const CHECKPOINT_TABLE = 'window_fold_checkpoint'
 /** Rows per checkpoint write; the writer yields between batches. */
 export const WINDOW_CHECKPOINT_ROWS_AT_ONCE = 100
 
+/**
+ * Answer characters after which one checkpoint read stops, the row that reaches them included;
+ * later reads offer the rest. A new build saves nothing yet, and every kept fold as text at once
+ * outgrew the worker.
+ */
+export const WINDOW_CHECKPOINT_CHARS_AT_ONCE = 16 * 1024 * 1024
+
 /** The only folds the checkpoint keeps; rows for any other fold are ignored. */
 const CHECKPOINT_FOLDS: readonly string[] = ['pieces', 'routes', 'question-states']
 
@@ -150,7 +157,8 @@ export function seedFromCheckpoint(
 
 /**
  * Kept folds matching `heads`, less those the checkpoint already holds at that head, so a declined
- * batch is offered again. `heads` must come from the snapshot the kept folds were read in.
+ * batch is offered again, until {@link WINDOW_CHECKPOINT_CHARS_AT_ONCE} is reached. `heads` must
+ * come from the snapshot the kept folds were read in.
  */
 export function checkpointRowsOf(
   db: AppDatabase,
@@ -165,6 +173,7 @@ export function checkpointRowsOf(
       )
     : undefined
   const rows: CheckpointRow[] = []
+  let chars = 0
   for (const fold of CHECKPOINT_FOLDS) {
     for (const [sessionId, kept] of answers.get(fold) ?? new Map<string, KeptFold<unknown>>()) {
       const head = heads.get(sessionId)
@@ -174,14 +183,17 @@ export function checkpointRowsOf(
         saved?.get(sessionId, fold, madeBy, kept.generation, kept.newest, head.rows) !== undefined
       )
         continue
+      const answer = JSON.stringify(kept.answer, tagged)
       rows.push({
         fold,
         sessionId,
         generation: kept.generation,
         newest: kept.newest,
         rows: head.rows,
-        answer: JSON.stringify(kept.answer, tagged),
+        answer,
       })
+      chars += answer.length
+      if (chars >= WINDOW_CHECKPOINT_CHARS_AT_ONCE) return rows
     }
   }
   return rows
