@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   type BigIntStats,
   type Stats,
@@ -8,12 +9,13 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  renameSync,
   statSync,
   unlinkSync,
   writeSync,
 } from 'node:fs'
 import { hostname } from 'node:os'
-import { dirname, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 
 /** Bound the wait for the per-home provisioning lock, then fail rather than hang. */
 const LOCK_TIMEOUT_MS = 10_000
@@ -76,6 +78,22 @@ function removed(path: string): boolean {
   } catch {
     return false
   }
+}
+
+function releaseOwnedLock(path: string): void {
+  if (process.platform !== 'win32') {
+    removed(path)
+    return
+  }
+
+  // Windows can deny exclusive creation while a delete handle still owns the name.
+  const released = join(dirname(path), `.provider-lock-${randomUUID()}`)
+  try {
+    renameSync(path, released)
+  } catch {
+    return
+  }
+  removed(released)
 }
 
 function lstatOrNull(path: string): Stats | null {
@@ -270,7 +288,7 @@ export async function withProviderHomeLock<T>(
     return await fn()
   } finally {
     closeQuietly(fd)
-    removed(lockPath)
+    releaseOwnedLock(lockPath)
   }
 }
 
