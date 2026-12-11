@@ -11,7 +11,6 @@ import type { DoorOfTheHost } from './providers'
 import type { InstructionContext } from './runtime/factory-text'
 import {
   contextForAnotherMachine,
-  isAfterStartRead,
   type AfterStartRead,
   prepareBeforeStart,
   readAfterStart,
@@ -40,7 +39,7 @@ export interface ServerPreparer {
    * The agent's program there. It calls `onStarted` with what that machine read in the agent's
    * folders once the program has started or resumed.
    */
-  runtime(of: ServerTarget, onStarted: (facts: unknown) => void): AgentRuntime
+  runtime(of: ServerTarget, onStarted: (facts: unknown) => void): RemoteRuntime
   /** What a conversation there does with the files attached to its turns. */
   files(of: ServerTarget): HandedOnTheServer
 }
@@ -144,9 +143,10 @@ export function withAgentLaunch(
         )
       if (!servers || !connection || !onAServer(connection)) return undefined
       const target = { host: connection.sshHost!, connection: connection.id, provider }
-      const runtime = servers.runtime(target, () => {})
-      if ('checkStatus' in runtime && 'reconnect' in runtime) {
-        return { connection, runtime: runtime as RemoteRuntime, files: servers.files(target) }
+      return {
+        connection,
+        runtime: servers.runtime(target, () => {}),
+        files: servers.files(target),
       }
     },
     workingFolder: (profileId, asked, connectionId) =>
@@ -176,15 +176,13 @@ export function withAgentLaunch(
           ...answer.builtInSkills,
           isCurrent: agent.isCurrent,
         }
-        // The reading taken while preparing, until the program says what it read after its start.
-        let read: AfterStartRead = answer
-        let savedMethods = answer.savedMethods
+        // The program says what it read, in its answer to the start; nothing asks before that.
+        let read!: AfterStartRead
+        let savedMethods: SavedMethodsReading | undefined
         return {
           runtime: servers.runtime(target, (facts) => {
-            if (!isAfterStartRead(facts)) return
-            read = facts
-            const methods = (facts as { savedMethods?: SavedMethodsReading }).savedMethods
-            if (methods !== undefined) savedMethods = methods
+            read = facts as AfterStartRead
+            savedMethods = (facts as { savedMethods?: SavedMethodsReading }).savedMethods
           }),
           providerHome: answer.providerHome,
           cwd: answer.cwd,

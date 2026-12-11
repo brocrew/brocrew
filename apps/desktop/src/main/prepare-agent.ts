@@ -150,19 +150,6 @@ export interface AfterStartRead {
   readonly memoryNotes: { readonly dir: string | null; readonly names: readonly string[] }
 }
 
-/** Whether something a server answered after a start is a reading of its folders. */
-export function isAfterStartRead(value: unknown): value is AfterStartRead {
-  if (typeof value !== 'object' || value === null) return false
-  const { config, memoryNotes } = value as Partial<AfterStartRead>
-  return (
-    typeof config === 'object' &&
-    config !== null &&
-    typeof memoryNotes === 'object' &&
-    memoryNotes !== null &&
-    Array.isArray(memoryNotes.names)
-  )
-}
-
 /** What is read once the program has started, since it writes some of these files itself. */
 export function readAfterStart(
   folders: AgentFolderOps,
@@ -222,10 +209,6 @@ export type WirePrepareAnswer =
       readonly providerHome: string
       readonly instructions?: PreparedBeforeStart['instructions']
       readonly builtInSkills?: Omit<PreparedBuiltInSkills, 'isCurrent'>
-      readonly savedMethods?: SavedMethodsReading
-      /** Read once the folders were ready; the start answer carries them again after the start. */
-      readonly config: AfterStartRead['config']
-      readonly memoryNotes: AfterStartRead['memoryNotes']
     }
 
 /**
@@ -255,8 +238,6 @@ export async function prepareForTheWire(
       inUseUntil: Promise.resolve(),
     },
   )
-  const savedMethods = folders.readSavedMethodsFor?.(profileId, Date.now())
-  const after = readAfterStart(folders, provider, providerHome)
   return {
     cwd,
     providerHome,
@@ -264,7 +245,5 @@ export async function prepareForTheWire(
     ...(builtInSkills
       ? { builtInSkills: { context: builtInSkills.context, version: builtInSkills.version } }
       : {}),
-    ...(savedMethods ? { savedMethods } : {}),
-    ...after,
   }
 }

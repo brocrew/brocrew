@@ -44,7 +44,15 @@ function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
     }
     return handle
   })
-  const turns = turnOperations({ runtimeFor: () => fake })
+  const serverTurns = () =>
+    turnOperations({
+      runtimeFor: () => fake,
+      afterStart: () => ({
+        config: fixtureProviderConfig('codex', providerHome),
+        memoryNotes: { dir: null, names: [] },
+      }),
+    })
+  const turns = serverTurns()
   let beforeReconnectReply: (() => Promise<void>) | undefined
   let nextInputDropped: (() => void) | undefined
   let nextWriteFails: true | string | undefined
@@ -88,12 +96,10 @@ function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
     aDoor(() => world.folder, [connection, aSignInRecord('codex'), aSignInRecord('claude')]),
     { resolveCwd: () => world.folder, readProviderConfig: fixtureProviderConfig },
     {
-      runtime: () => createRemoteRuntime('codex', client),
+      runtime: (_of, onStarted) => createRemoteRuntime('codex', client, { onStarted }),
       prepare: async () => ({
         cwd,
         providerHome,
-        config: fixtureProviderConfig('codex', providerHome),
-        memoryNotes: { dir: null, names: [] },
       }),
       files: () => ({
         copy: async (paths) => expect(paths).toEqual([]),
@@ -128,7 +134,7 @@ function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
     connection,
     nextLink: (restarted = false) => {
       client.close()
-      client = bridge(restarted ? turnOperations({ runtimeFor: () => fake }) : turns)
+      client = bridge(restarted ? serverTurns() : turns)
       return client
     },
     answerMayLeave,

@@ -431,7 +431,7 @@ describe('starting an agent on a server', () => {
     models: async () => [],
     runtime: (_of, started?: (facts: unknown) => void) => {
       if (started) onStarted = started
-      return theProgram
+      return theProgram as never
     },
     files: () => ({
       copy: async () => {
@@ -454,15 +454,6 @@ describe('starting an agent on a server', () => {
           context: request.context,
         },
         builtInSkills: { context: { root: '/srv/skills' } as never, version: 'v1' },
-        savedMethods: undefined,
-        config: {
-          home: '/home/me/.brocrew/profiles/brobot/codex',
-          homeEnv: 'CODEX_HOME',
-          model: 'm',
-          authNote: null,
-          files: [],
-        },
-        memoryNotes: { dir: '/srv/notes', names: ['a.md'] },
       }
     },
   }
@@ -501,10 +492,6 @@ describe('starting an agent on a server', () => {
       providerHome: '/home/me/.brocrew/profiles/brobot/codex',
       builtInSkills: { root: '/srv/skills' },
     })
-    expect(launched.afterStart().memoryNotes).toEqual({
-      dir: '/srv/notes',
-      names: new Set(['a.md']),
-    })
     expect(launched.folderIsGone('/anything')).toBe(false)
     // Its files are copied there too, which only a program on a server needs.
     expect(launched.handedOnTheServer).toBeDefined()
@@ -519,7 +506,7 @@ describe('starting an agent on a server', () => {
     expect(sent).not.toMatch(/mac-methods|shared-skills|chrome/)
   })
 
-  it('rereads what the program wrote when the started program says what it read', async () => {
+  it('takes what the started program says it read', async () => {
     const launched = await door.launchAgent(agent(''))
     expect(launched.runtime).toBe(theProgram)
     const read = {
@@ -533,9 +520,6 @@ describe('starting an agent on a server', () => {
       memoryNotes: { names: new Set(['a.md', 'written-by-the-program.md']) },
     })
     expect(launched.readSavedMethods('brobot', 0)).toBe(read.savedMethods)
-    // Something that is not a reading changes nothing.
-    onStarted({ nonsense: true })
-    expect(launched.afterStart().config.model).toBe('m2')
   })
 
   it('refuses in the server’s words when the folder is not there', async () => {

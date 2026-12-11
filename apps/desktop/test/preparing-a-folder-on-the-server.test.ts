@@ -36,7 +36,6 @@ it('prepares default and typed folders on the server, with server skills and sta
   expect(answer.builtInSkills?.context.skills.length).toBeGreaterThan(0)
   expect(answer.builtInSkills?.context.root.startsWith(root)).toBe(true)
   expect(answer.instructions?.context.cwd).toBe(answer.providerHome)
-  expect(answer.memoryNotes.names).toEqual([])
   expect(
     folders.afterStart('codex', { cwd: account, providerHome: answer.providerHome }).config.home,
   ).toBe(answer.providerHome)
