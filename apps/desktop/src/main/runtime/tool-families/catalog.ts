@@ -76,6 +76,7 @@ export const TOOL_NAMES = [
   'write_own_notes',
   'compact_agent',
   'rename_conversation',
+  'schedule_work',
 ] as const
 
 export type ToolName = (typeof TOOL_NAMES)[number]
@@ -143,6 +144,10 @@ const TASK_OUTCOME_INPUT = toolInputVocabulary(TASK_OUTCOMES, {
  * member's sentence is in the description.
  */
 export const TOOL_INPUT_ENUMS = {
+  'schedule_work:kind': toolInputVocabulary(['reminder', 'work'], {
+    reminder: 'A reminder delivers a note.',
+    work: 'Work delivers a task or a to-do.',
+  }),
   'reply_to_parent:outcome': TASK_OUTCOME_INPUT,
   'create_agent:provider': PROVIDER_INPUT,
   'give_work:provider': PROVIDER_INPUT,

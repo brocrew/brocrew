@@ -14,6 +14,7 @@ import type { ChosenCwd } from './runtime-ipc'
 import type { AppInfo } from '@brobot2/shared'
 import type { SavedDrafts } from './saved-drafts'
 import type { ClientScreenApi } from './client-screen-api'
+import type { ScheduledWorkClient } from './scheduled-work-contract'
 
 export interface ClientDesktopApi {
   chooseBundle(): Promise<string | null>
@@ -49,4 +50,5 @@ export interface ClientApi extends ClientProviderApi {
   readonly themes: ThemesBridge
   readonly desktop: ClientDesktopApi
   readonly screen: ClientScreenApi
+  readonly scheduledWork: ScheduledWorkClient
 }

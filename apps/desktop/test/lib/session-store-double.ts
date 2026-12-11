@@ -617,6 +617,10 @@ function fakeBridge() {
     readConversationIdentity: async () => null,
     readConversationIdentities: async () => [],
     readConversationTasks: async () => ({ ok: false, reason: 'unknown-conversation' }),
+    readScheduledWork: async () => [],
+    cancelScheduledWork: async () => false,
+    dismissScheduledReminder: async () => false,
+    claimScheduledReminderToast: async () => false,
     readAllConversationTasks: async () => ({ ok: false, reason: 'unknown-conversation' }),
     readConversationTitleHistory: async () => null,
     renameConversation: async () => ({

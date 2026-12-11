@@ -144,6 +144,7 @@ export interface ReconciliationPiece {
 
 export interface ReconciliationReads {
   holders(): readonly string[]
+  scheduledWork?(): number | null
   /** Reads the holders off the writer; the returned step answers them, or `undefined` to read here. */
   prepareHolders?(): Promise<(() => readonly string[] | undefined) | undefined>
   providerFailures?(holders: ReadonlySet<string>): void
@@ -230,6 +231,8 @@ export function whoWasTold(
 export class WorkReconciler {
   private wakeTimer: ReturnType<typeof setTimeout> | undefined
   private wakeDeadline = Infinity
+  private scheduledDeadline = Infinity
+  private armedFor = Infinity
   private running: Promise<void> | null = null
   private pending: Set<string> | undefined | null = null
   private closed = false
@@ -246,6 +249,17 @@ export class WorkReconciler {
   close(): void {
     this.closed = true
     clearTimeout(this.wakeTimer)
+  }
+
+  checkScheduledWork(): void {
+    if (this.closed || this.reads.scheduledWork === undefined) return
+    try {
+      this.scheduledDeadline = this.reads.scheduledWork() ?? Infinity
+    } catch (error) {
+      this.scheduledDeadline = Infinity
+      console.warn('Could not read scheduled work:', error)
+    }
+    this.armWake()
   }
 
   /**
@@ -299,6 +313,7 @@ export class WorkReconciler {
 
   private async walk(holders?: ReadonlySet<string>): Promise<void> {
     if (holders === undefined) {
+      this.checkScheduledWork()
       this.watching.clear()
       const prepared =
         this.reads.prepareHolders === undefined ? undefined : await this.reads.prepareHolders()
@@ -481,15 +496,29 @@ export class WorkReconciler {
 
   private wakeAt(at: number): void {
     if (at >= this.wakeDeadline) return
-    clearTimeout(this.wakeTimer)
     this.wakeDeadline = at
+    this.armWake()
+  }
+
+  private armWake(): void {
+    const at = Math.min(this.wakeDeadline, this.scheduledDeadline)
+    if (this.armedFor === at) return
+    clearTimeout(this.wakeTimer)
+    this.armedFor = at
+    if (at === Infinity) return
     this.wakeTimer = setTimeout(
       () => {
-        this.wakeDeadline = Infinity
         this.wakeTimer = undefined
-        void this.run().catch(() => undefined)
+        this.armedFor = Infinity
+        const now = this.reads.now()
+        if (this.scheduledDeadline <= now) this.checkScheduledWork()
+        if (this.wakeDeadline <= now) {
+          this.wakeDeadline = Infinity
+          void this.run().catch(() => undefined)
+        }
+        this.armWake()
       },
-      Math.min(at - this.reads.now(), 2_147_483_647),
+      Math.max(1, Math.min(at - this.reads.now(), 2_147_483_647)),
     )
     this.wakeTimer.unref?.()
   }

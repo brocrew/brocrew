@@ -2,6 +2,14 @@
 import { computed, useId } from 'vue'
 import { scheduleLine } from '../lib/scheduled-work'
 import {
+  fromAndTo,
+  heldWords,
+  repeatWords,
+  scheduledTimeOf,
+  type ScheduledEntry,
+  type ScheduledSection,
+} from '../lib/scheduled-list'
+import {
   scheduledPromptText,
   scheduledNotStartedWords,
   scheduledRecordedTimeWords,
@@ -9,18 +17,58 @@ import {
 } from '../lib/scheduled-job-details'
 import ListDialogShell from './ListDialogShell.vue'
 
-const props = defineProps<{ job: TimedScheduledJob; now: number }>()
+/** A provider's job (`job`), or a row of BroCrew's own schedule (`own`). */
+const props = defineProps<{
+  job?: TimedScheduledJob
+  own?: { entry: ScheduledEntry; section: ScheduledSection }
+  now: number
+}>()
 const emit = defineEmits<{ close: [] }>()
 const titleId = useId()
-const line = computed(() => scheduleLine(props.job))
-const input = computed(() => props.job.run?.input ?? props.job.prompt)
+const NO_JOB: TimedScheduledJob = { id: '' }
+const job = computed(() => props.job ?? NO_JOB)
+const line = computed(() => scheduleLine(job.value))
+const input = computed(() => job.value.run?.input ?? job.value.prompt)
 const prompt = computed(() => scheduledPromptText(input.value))
-const when = computed(() => scheduledRecordedTimeWords(props.job, props.now))
-const notStarted = computed(() => scheduledNotStartedWords(props.job))
+const when = computed(() => scheduledRecordedTimeWords(job.value, props.now))
+const notStarted = computed(() => scheduledNotStartedWords(job.value))
+
+const own = computed(() => {
+  if (!props.own) return null
+  const { entry, section } = props.own
+  const { row } = entry
+  const time = scheduledTimeOf(entry, section, props.now)
+  const { from, to } = fromAndTo(row)
+  const held = heldWords(row)
+  return {
+    title: row.kind === 'work' ? 'Scheduled work' : 'Reminder',
+    when: ['coming' in time ? time.coming : time.passed, repeatWords(row)]
+      .filter(Boolean)
+      .join(' · '),
+    text: scheduledPromptText(row.text.trim() === '' ? row.title : row.text),
+    note: `From ${from} to ${to}.${held === null ? '' : ` ${held.charAt(0).toUpperCase()}${held.slice(1)}.`}`,
+  }
+})
 </script>
 
 <template>
   <ListDialogShell
+    v-if="own"
+    :title-id="titleId"
+    close-label="Close"
+    close-cy="close-scheduled-job"
+    data-cy="scheduled-job-dialog"
+    @close="emit('close')"
+  >
+    <template #title>{{ own.title }}</template>
+    <div class="job-body">
+      <p class="job-facts" data-cy="scheduled-job-time">{{ own.when }}</p>
+      <div class="bb-reader job-prompt" data-cy="scheduled-job-prompt">{{ own.text }}</div>
+      <p class="bb-caption bb-muted" data-cy="scheduled-job-copy-note">{{ own.note }}</p>
+    </div>
+  </ListDialogShell>
+  <ListDialogShell
+    v-else
     :title-id="titleId"
     close-label="Close scheduled job"
     close-cy="close-scheduled-job"

@@ -347,7 +347,11 @@ export class ReconciliationNotices {
     return accepted
   }
 
-  async wakeReconciliationRecipient(target: string, stillGoes: () => boolean): Promise<boolean> {
+  async wakeReconciliationRecipient(
+    target: string,
+    stillGoes: () => boolean,
+    onStartFailure?: (error: unknown) => void,
+  ): Promise<boolean> {
     // The same paced start chain as restart wakes admits one provider at a time.
     const wake = this.host.restartWakes().then(async () => {
       const wait =
@@ -362,6 +366,9 @@ export class ReconciliationNotices {
       try {
         await this.host.ensureRunning(target, null)
         return true
+      } catch (error) {
+        onStartFailure?.(error)
+        return false
       } finally {
         this.host.setLastPacedStart(performance.now())
       }

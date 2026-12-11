@@ -2,6 +2,7 @@ import { MAX_INSTANT, clockTimeFrom } from '../../shared/clock'
 import { type CurrentRules } from '../../shared/conversation-title'
 import { localFields, localFormat } from '../../shared/local-time'
 import type { PieceRow } from '../../shared/task-contracts'
+import type { ScheduledWorkRow } from '../../shared/scheduled-work-contract'
 import { providerFailureDiagnosis } from '../../shared/work-reconciliation'
 import { CURRENT_RULES_CHARS, INLINE_TEXT_CHARS } from '../../shared/text-budgets'
 
@@ -137,6 +138,7 @@ export function peerActivityText(others: OtherConversations, includeTimes = true
 }
 
 export interface ExtraTurnFacts {
+  readonly scheduledWork?: readonly ScheduledWorkRow[]
   readonly profileChanges?: readonly string[]
   readonly helpers?: {
     readonly rows: readonly AHelperInTheTurn[]
@@ -236,6 +238,18 @@ export function currentWorkLine(current: CurrentWorkInTheTurn, conversation?: st
 
 function extraLines(facts: ExtraTurnFacts, now: number): string[] {
   const lines: string[] = []
+  const scheduled = facts.scheduledWork ?? []
+  if (scheduled.length > 0) {
+    lines.push('Upcoming reminders and scheduled work:')
+    for (const item of scheduled) {
+      if (item.nextDueAt === null) continue
+      const to = item.to.kind === 'person' ? 'the person' : oneLine(item.to.title, 64)
+      const repeat = item.dailyAt === null ? '' : ` (daily at ${item.dailyAt})`
+      lines.push(
+        `- ${nowFormat(item.nextDueAt)}${repeat} · from ${oneLine(item.from.title, 64)} to ${to} · ${oneLine(item.title, 80)}`,
+      )
+    }
+  }
   let nudged = false
   if (facts.helpers !== undefined) {
     const { more } = facts.helpers

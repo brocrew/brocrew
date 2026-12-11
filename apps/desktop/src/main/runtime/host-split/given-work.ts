@@ -59,7 +59,18 @@ import { givenByAConversation } from '../../../shared/tasks'
 import { QUEUED_NEVER_TOLD } from './services-and-records'
 import type { GivenWorkHost } from './given-work-host'
 
+interface GiveFallbacks {
+  settled: Promise<void>
+}
+
+interface LiveGive {
+  readonly settled: Promise<void>
+  beforeSchedule: GiveFallbacks | null
+}
+
 export class GivenWork {
+  private readonly liveGives = new Map<string, Set<LiveGive>>()
+
   constructor(private readonly host: GivenWorkHost) {}
 
   whatItRunsOnNow(
@@ -268,16 +279,40 @@ export class GivenWork {
         ? { outcome: 'sent' }
         : { outcome: 'queued', messageId: queued.messageId }
     }
+    const deliverAfterArrival = async (address: string): Promise<QueueOutcome> => {
+      const to = this.host.theOneInItsPlace(address)
+      if (this.host.startupRepairs().has(to)) await this.host.settleBeforeUse(to)
+      return this.host.runsNow(to) ? deliver(to, recordAndStart) : recordAndStart(to)
+    }
     const inArrivalOrder = (address: string): Promise<QueueOutcome> =>
-      this.host.afterWhatArrivedFirst(address, async () => {
-        const to = this.host.theOneInItsPlace(address)
-        if (this.host.startupRepairs().has(to)) await this.host.settleBeforeUse(to)
-        return this.host.runsNow(to) ? deliver(to, recordAndStart) : recordAndStart(to)
-      })
+      this.host.afterWhatArrivedFirst(address, () => deliverAfterArrival(address))
     try {
-      return await (this.host.takesADeliveryNow(conversation)
-        ? deliver(conversation, inArrivalOrder)
-        : inArrivalOrder(conversation))
+      if (!this.host.takesADeliveryNow(conversation)) return await inArrivalOrder(conversation)
+      const pending = this.liveGives.get(conversation) ?? new Set<LiveGive>()
+      let finished!: () => void
+      const settled = new Promise<void>((resolve) => {
+        finished = resolve
+      })
+      const givingNow: LiveGive = { settled, beforeSchedule: null }
+      pending.add(givingNow)
+      this.liveGives.set(conversation, pending)
+      try {
+        return await deliver(conversation, (address) => {
+          const before = givingNow.beforeSchedule
+          if (before === null) return inArrivalOrder(address)
+          // Keep earlier arrivals ahead of the fallback without waiting on the schedule itself.
+          const fallback = before.settled.then(() => deliverAfterArrival(address))
+          before.settled = fallback.then(
+            () => undefined,
+            () => undefined,
+          )
+          return fallback
+        })
+      } finally {
+        finished()
+        pending.delete(givingNow)
+        if (pending.size === 0) this.liveGives.delete(conversation)
+      }
     } catch (error) {
       if (error instanceof RecordWriteFailed) throw error
       // The reservation may have disappeared before it recorded a conversation.
@@ -294,6 +329,24 @@ export class GivenWork {
           : error,
       )
     }
+  }
+
+  admitScheduledDelivery(
+    conversation: string,
+    earlierArrival: Promise<void> | undefined,
+    record: () => void,
+  ): void | Promise<void> {
+    const activeGives = [...(this.liveGives.get(conversation) ?? [])]
+    if (earlierArrival === undefined && activeGives.length === 0) return record()
+
+    // A usual live give can race another send and let the existing mailbox settle the race.
+    // Capture the arrival ahead of this schedule so a stopped give can finish before it.
+    const beforeSchedule: GiveFallbacks = { settled: earlierArrival ?? Promise.resolve() }
+    for (const give of activeGives) give.beforeSchedule ??= beforeSchedule
+    return this.host.afterWhatArrivedFirst(conversation, async () => {
+      await Promise.all(activeGives.map((give) => give.settled))
+      record()
+    })
   }
 
   briefForTheNextStart(

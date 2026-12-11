@@ -103,6 +103,7 @@ describe('the collapsed menu', () => {
     expect(m.q('side-rail').getBoundingClientRect().right).toBeLessThanOrEqual(column.right + 0.5)
     for (const [cy, word] of [
       ['rail-waiting', 'Waiting on you'],
+      ['rail-scheduled', 'Scheduled'],
       ['rail-away', 'Recent activity'],
       ['rail-sessions', 'All conversations'],
       ['rail-team', 'Team'],

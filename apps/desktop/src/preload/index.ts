@@ -17,6 +17,7 @@ import type { HandedPath, SentFile } from '../shared/attachment-contracts'
 import type { SessionSettingChanged } from '../shared/model-choice-contracts'
 import type { ListingAnswer } from '../shared/listing-published'
 import type { PublicationEpoch } from '../shared/data-version'
+import type { ScheduledOccurrence, ScheduledWorkId } from '../shared/scheduled-work-contract'
 import type { PersonsQueueAnswer } from '../shared/persons-published'
 import { providerSetupBridge } from './provider-setup'
 import type { RulesBaseline } from '../shared/agent-rules'
@@ -285,6 +286,13 @@ const runtime: RuntimeBridge = Object.freeze({
       sessionId: input.sessionId,
     }),
   readWorkspace: (): Promise<WorkspaceReading> => command({ kind: 'readWorkspace' }),
+  readScheduledWork: () => command({ kind: 'readScheduledWork' }),
+  cancelScheduledWork: (input: ScheduledWorkId) =>
+    command({ kind: 'cancelScheduledWork', ...input }),
+  dismissScheduledReminder: (input: ScheduledOccurrence) =>
+    command({ kind: 'dismissScheduledReminder', ...input }),
+  claimScheduledReminderToast: (input: ScheduledOccurrence) =>
+    command({ kind: 'claimScheduledReminderToast', ...input }),
   whatIsBeingDone: (): Promise<WhatIsBeingDone> => command({ kind: 'whatIsBeingDone' }),
   whatEachConversationIsWaitingOn: (): Promise<WhatEachConversationIsWaitingOn> =>
     command({

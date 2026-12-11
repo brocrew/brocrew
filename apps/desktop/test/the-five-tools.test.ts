@@ -954,12 +954,11 @@ describe('347 · the five tools', () => {
       // inventory is exactly this list", which a tool called `assign_work`, `delegate`, `hand_off`
       // or `enqueue_task` would break just as loudly as one called `dispatch`.
       expect(offered).toEqual([...TOOL_NAMES])
-      expect(offered).toHaveLength(33)
-      expect(offered.at(-2)).toBe('compact_agent')
-      expect(offered.at(-1)).toBe('rename_conversation')
+      expect(offered).toHaveLength(34)
+      expect(offered.slice(-3)).toEqual(['compact_agent', 'rename_conversation', 'schedule_work'])
     })
 
-    it('⚠️ no published tool queues work for an agent to pick up later', async () => {
+    it('⚠️ a tool that dispatches work names its recipient', async () => {
       // ⛔ **A dispatch tool is one that hands work to somebody who is not named yet, or that takes
       // work without naming a recipient.** ⚑ `393` is the first dispatch where *"name an agent"*
       // stopped being the whole test, so the rule is written out as WHAT EACH TOOL NAMES rather than
@@ -990,6 +989,7 @@ describe('347 · the five tools', () => {
         | 'an agent that does not exist yet'
         | 'nothing at all'
         | 'a theme'
+        | 'a recipient and time'
         // A server to register: `request_mcp_server` names the server and who would get it, and
         // hands nobody work.
         | 'a server to register'
@@ -1093,6 +1093,7 @@ describe('347 · the five tools', () => {
         // `request_action` names the piece the to-do is about, as `ask_question` does, and hands
         // nobody work: only the person's answer reaches the caller.
         request_action: 'a piece it was given',
+        schedule_work: 'a recipient and time',
       }
       await personOpens(DEFAULT_PROFILE_ID)
       const offered = starts.at(-1)!.agentTools!
@@ -1103,6 +1104,9 @@ describe('347 · the five tools', () => {
           expect(shape, tool.name).toContain(tool.name === 'save_theme' ? 'theme' : 'id')
           for (const aimed of REPLY_ADDRESSING_KEYS)
             expect(shape, `${tool.name} advertises ${aimed}`).not.toContain(aimed)
+        }
+        if (names === 'a recipient and time') {
+          expect(shape, tool.name).toEqual(['kind', 'to', 'title', 'text', 'at', 'daily_at'])
         }
         if (names === 'the agent') expect(shape, tool.name).toContain('agent')
         if (names === 'the conversation') {

@@ -31,6 +31,7 @@ export const HAND_WRITTEN_OBJECTS: readonly {
   { type: 'index', name: 'provider_usage_reading_legacy_uq', guards: true },
   { type: 'index', name: 'provider_usage_read_on_connection_uq', guards: true },
   { type: 'index', name: 'provider_usage_read_on_legacy_uq', guards: true },
+  { type: 'index', name: 'scheduled_work_due_idx', guards: false },
   { type: 'trigger', name: 'skill_version_no_update', guards: true },
   { type: 'trigger', name: 'skill_version_no_delete', guards: true },
 ]

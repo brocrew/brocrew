@@ -34,6 +34,8 @@ import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 import type { ProviderLimitsView } from '../lib/persons-queue'
 import type { ProviderBlockStore } from '../lib/provider-limit-facts'
 import { useMinuteClock } from '../composables/useMinuteClock'
+import { useScheduledWork } from '../composables/useScheduledWork'
+import { upcomingCount } from '../lib/scheduled-list'
 import type { RailSays } from '../composables/useWhoCalledWhom'
 import type { AppInfo } from '@brobot2/shared'
 import type { SessionRecord } from '../lib/session-record'
@@ -121,7 +123,10 @@ const emit = defineEmits<{
   /**
    * The palette's `place` union must stay a subset: fromPalette passes it straight to this emit.
    */
-  go: [place: 'waiting' | 'away' | 'sessions' | 'tools' | 'team' | 'providers' | 'settings']
+  go: [
+    place:
+      'waiting' | 'scheduled' | 'away' | 'sessions' | 'tools' | 'team' | 'providers' | 'settings',
+  ]
   /** A person pressed the toggle that collapses or expands the menu. */
   fold: []
 }>()
@@ -130,6 +135,9 @@ const waitingBadge = computed(() => {
   if (props.needsYouPartial) return props.needsYou > 0 ? `${String(props.needsYou)}*` : '*'
   return props.needsYou > 0 ? String(props.needsYou) : ''
 })
+
+const scheduled = useScheduledWork()
+const scheduledCount = computed(() => upcomingCount(scheduled.rows.value))
 
 const railMinute = useMinuteClock()
 const {
@@ -422,6 +430,24 @@ const platform = platformHere()
             :title="props.needsYouPartial ? PARTIAL_WAITING_COUNT : undefined"
           >
             {{ waitingBadge }}
+          </span>
+        </button>
+
+        <button
+          class="rail-item"
+          :class="{ active: props.place === 'scheduled' }"
+          type="button"
+          data-wired="true"
+          data-cy="rail-scheduled"
+          :title="props.collapsed ? 'Scheduled' : undefined"
+          @click="emit('go', 'scheduled')"
+        >
+          <svg class="icon"><use href="#i-clock" /></svg>
+          <span class="rail-copy">
+            <strong>Scheduled</strong>
+          </span>
+          <span v-if="scheduledCount > 0" class="count" data-cy="scheduled-count">
+            {{ scheduledCount }}
           </span>
         </button>
 

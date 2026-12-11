@@ -554,9 +554,19 @@ export class HeldQueue {
     }
   }
 
+  admitRecordedMessages(session: HostedSession, ids: ReadonlySet<string>): void {
+    const held = new Set([...session.mailbox, ...session.handingOver].map((one) => one.id))
+    const waiting = this.whatWaitedForThisStart(session, [], (id) => ids.has(id) && !held.has(id))
+    if (waiting.length === 0) return
+    session.mailbox.push(...waiting)
+    this.host.publishStateIfChanged(session)
+    this.host.flushQueued(session)
+  }
+
   whatWaitedForThisStart(
     session: HostedSession,
     handedOn: readonly QueuedMessage[],
+    include: (id: string) => boolean = () => true,
   ): QueuedMessage[] {
     const accepted = this.acceptedWithoutReceipt.get(session.id)
     let open: readonly WaitingMessage[]
@@ -571,7 +581,7 @@ export class HeldQueue {
     const inThisRun = new Map(handedOn.map((one) => [one.id, one]))
     const waiting: QueuedMessage[] = []
     for (const row of open) {
-      if (accepted?.has(row.messageId)) continue
+      if (!include(row.messageId) || accepted?.has(row.messageId)) continue
       const queued = inThisRun.get(row.messageId) ?? this.host.rebuiltFromItsRow(row)
       if (isANoticeForItsNextInput(queued)) {
         session.noticesForItsNextInput.push(queued)

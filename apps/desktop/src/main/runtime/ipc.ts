@@ -301,6 +301,16 @@ export async function executeRuntimeCommand(
       }) satisfies Answer<'readWorkspace'>
     case 'whatIsBeingDone':
       return host.whatIsBeingDone() satisfies Answer<'whatIsBeingDone'>
+    case 'readScheduledWork':
+      return host.readScheduledWork() satisfies Answer<'readScheduledWork'>
+    case 'cancelScheduledWork':
+      return host.cancelScheduledWork(command.id) satisfies Answer<'cancelScheduledWork'>
+    case 'dismissScheduledReminder':
+      return host.dismissScheduledReminder(command) satisfies Answer<'dismissScheduledReminder'>
+    case 'claimScheduledReminderToast':
+      return host.claimScheduledReminderToast(
+        command,
+      ) satisfies Answer<'claimScheduledReminderToast'>
     case 'whatEachConversationIsWaitingOn':
       return host.readForWindow(() => {
         return host.whatEachConversationIsWaitingOn()

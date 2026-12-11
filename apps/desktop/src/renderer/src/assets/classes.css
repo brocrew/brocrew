@@ -495,6 +495,7 @@
 .reading-pane.bb-conversation-ground,
 .library.bb-conversation-ground,
 .tools-surface.bb-conversation-ground,
+.scheduled-surface.bb-conversation-ground,
 .waiting-surface.bb-conversation-ground {
   background-color: var(--conversation-bg-color, var(--chat-bg));
   background-image: var(--conversation-bg-image, var(--paper-wash));
@@ -512,6 +513,7 @@
 .reading-pane.bb-conversation-ground > *,
 .library.bb-conversation-ground > *,
 .tools-surface.bb-conversation-ground > *,
+.scheduled-surface.bb-conversation-ground > *,
 .waiting-surface.bb-conversation-ground > * {
   image-rendering: auto;
 }

@@ -36,6 +36,7 @@ export const LAUNCHER = 'new'
 
 type SurfaceName =
   | 'waiting'
+  | 'scheduled'
   /**
    * `away` is limited to a recent-activity time window and `waiting` is not, so they stay
    * separate.
@@ -51,6 +52,7 @@ type SurfaceName =
 /** Written out, not derived from SURFACE_OF_PLACE, because it is that table's key constraint. */
 export const RESERVED_PLACES = [
   'waiting',
+  'scheduled',
   'away',
   'new',
   'sessions',
@@ -66,6 +68,7 @@ type ReservedPlace = (typeof RESERVED_PLACES)[number]
 /** The satisfies clause makes a word added to RESERVED_PLACES fail to compile until mapped here. */
 const SURFACE_OF_PLACE = {
   waiting: 'waiting',
+  scheduled: 'scheduled',
   away: 'away',
   new: 'launcher',
   sessions: 'sessions',

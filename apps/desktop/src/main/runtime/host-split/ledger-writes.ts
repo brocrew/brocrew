@@ -375,7 +375,7 @@ export class LedgerWrites {
     if (looking.size === 0) this.host.lookingAtItsRecord().delete(sessionId)
   }
 
-  appendInTheTransaction(conversation: string, event: IntoItsLedger): () => void {
+  appendInTheTransaction(conversation: string, event: TranscriptEvent): () => void {
     const { row, once } = this.aRowForItsLedger(conversation, event)
     const [ordinal] = appendTheseRowsInTransaction(this.deps.store, [row])
     return () => once(ordinal!)
@@ -383,7 +383,7 @@ export class LedgerWrites {
 
   aRowForItsLedger(
     conversation: string,
-    event: IntoItsLedger,
+    event: TranscriptEvent,
   ): { readonly row: RowToAppend; readonly once: (ordinal: number) => void } {
     const slot = this.host.slots().get(conversation)
     const session = slot?.session ?? null
@@ -403,7 +403,7 @@ export class LedgerWrites {
   private itsRowIsDown(
     conversation: string,
     session: HostedSession | null,
-    event: IntoItsLedger,
+    event: TranscriptEvent,
     ordinal: number,
     at: number,
   ): void {

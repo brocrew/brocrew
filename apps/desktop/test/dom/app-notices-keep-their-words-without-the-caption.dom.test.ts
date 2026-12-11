@@ -24,7 +24,9 @@ describe('App notices keep their words without the explanatory caption', () => {
       expect(m.host.textContent).not.toContain('This app put these words')
       expect(m.q('app-notice-message').textContent?.trim()).toBe(text)
       expect(m.q('app-notice-sender').textContent).toBe('This app')
-      expect(m.q('app-notice-mark').textContent).toBe('reporting what happened')
+      expect(m.q('app-notice-mark').textContent).toBe(
+        notice === 'a-scheduled-reminder' ? 'Scheduled reminder' : 'reporting what happened',
+      )
       // What the model got is one press away, closed by default, and outside the message's words.
       expect(m.all('model-got-switch')).toHaveLength(1)
       expect(m.all('what-the-model-got')).toHaveLength(0)

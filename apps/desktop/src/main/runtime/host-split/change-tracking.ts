@@ -284,7 +284,7 @@ export class ChangeTracking {
   }
 
   theWorldMoved(what: RuntimeChangeMessage['what']): void {
-    if (what !== 'starred-conversations') {
+    if (what !== 'starred-conversations' && what !== 'scheduled-work') {
       this.linkAnswers.invalidate()
       this.host.moveTheListing()
       this.host.moveThePersons()

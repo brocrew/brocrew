@@ -91,6 +91,7 @@ export const APP_NOTICES = [
   // on its schedule, or is one this app does not start it for; its provider says nothing of such a
   // job when it starts again, so this app tells it.
   'a-scheduled-job-that-will-not-run',
+  'a-scheduled-reminder',
   // 🔴 Restarting the app stopped background work this conversation was running, and this app
   // started it again to tell it what stopped.
   'background-work-a-restart-stopped',
@@ -139,6 +140,14 @@ export const THE_APP_IS_THE_AUTHOR = 'This app'
  * left when both of those go.
  */
 export const APP_NOTICE_MARK = 'reporting what happened'
+
+/** The mark a scheduled reminder carries instead, since it reports nothing that happened. */
+const SCHEDULED_REMINDER_MARK = 'Scheduled reminder'
+
+/** The mark beside {@link THE_APP_IS_THE_AUTHOR} for a notice, by its word. */
+export function noticeMark(said: string): string {
+  return said === 'a-scheduled-reminder' ? SCHEDULED_REMINDER_MARK : APP_NOTICE_MARK
+}
 
 /**
  * ⛔ **Why a message nobody typed is in the conversation, rendered from the word** (standing rule
@@ -205,6 +214,7 @@ export const NOTICE_MEANS: Readonly<Record<AppNotice, string>> = {
     'This app put these words here because a job this conversation had scheduled came due while it ' +
     'was stopped, is no longer on its schedule, or is one this app does not start it for. You did ' +
     'not write them, and they were not sent on anybody’s behalf.',
+  'a-scheduled-reminder': 'BroCrew delivered a scheduled reminder to this conversation.',
   'background-work-a-restart-stopped':
     'This app put these words here because restarting the app stopped background work this ' +
     'conversation was running. You did not write them, and they were not sent on anybody’s behalf.',

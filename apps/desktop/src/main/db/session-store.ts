@@ -13,6 +13,8 @@ export {
 import { createSqliteSessionModels } from '../database/sqlite/agents/session-models'
 import { createOwnNotesStore } from '../database/sqlite/agents/own-notes-store'
 import { sqliteStarredConversations } from '../database/sqlite/starred-conversations'
+import { scheduledWorkIn } from '../database/sqlite/workspace/scheduled-work'
+export type { StoredScheduledWork } from '../database/sqlite/workspace/scheduled-work'
 import { createMemoryRecoveryStore } from './memory-recovery'
 export { createMemoryAmendmentObserver } from './memory-recovery'
 import { createMethodChangeStore } from '../database/sqlite/agents/method-changes'
@@ -213,8 +215,12 @@ export function createSessionStore(
   ]) {
     theFoldIndexHolds(read)
   }
+  let scheduledWork: ReturnType<typeof scheduledWorkIn> | undefined
   return {
     ...ownNotesStore,
+    scheduledWork() {
+      return (scheduledWork ??= scheduledWorkIn(connection))
+    },
     ...sqliteStarredConversations(connection),
     ...turnReads.methods,
     ...workStatements.methods,

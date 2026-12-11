@@ -4,7 +4,7 @@ import SystemTranscriptEntryFrame from './SystemTranscriptEntryFrame.vue'
 import ModelGotSwitch from './ModelGotSwitch.vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
-import { APP_NOTICE_MARK, THE_APP_IS_THE_AUTHOR } from '../../../shared/app-notice'
+import { noticeMark, THE_APP_IS_THE_AUTHOR } from '../../../shared/app-notice'
 import { GO_AHEAD_AUTHORSHIP, GO_AHEAD_SENDER } from '../lib/plan-mode'
 import type { AppNoticeItem, ContinuationItem, TranscriptItem } from '../lib/transcript'
 
@@ -14,6 +14,9 @@ const props = defineProps<{
 
 const goAhead = computed(() => props.item.kind === 'continuation')
 const rowHook = computed(() => (goAhead.value ? 'continuation' : 'app-notice'))
+const mark = computed(() =>
+  props.item.kind === 'appNotice' ? noticeMark(props.item.notice) : 'sent for you',
+)
 </script>
 
 <template>
@@ -26,7 +29,7 @@ const rowHook = computed(() => (goAhead.value ? 'continuation' : 'app-notice'))
         :class="[goAhead ? 'on-your-behalf' : 'about', 'system-entry-mark']"
         :data-cy="`${rowHook}-mark`"
       >
-        {{ goAhead ? 'sent for you' : APP_NOTICE_MARK }}
+        {{ mark }}
       </span>
       <span class="time">{{ clockTime(item.at) }}</span>
     </template>

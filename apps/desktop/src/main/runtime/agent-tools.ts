@@ -22,6 +22,7 @@ import {
   createListProfilesTool,
 } from './tool-families/directory'
 import { createRenameConversationTool } from './tool-families/rename-conversation'
+import { createScheduleWorkTool } from './tool-families/scheduled-work'
 import {
   createCompactAgentTool,
   createInterruptAgentTool,
@@ -207,6 +208,7 @@ export function agentToolsFor(
       createWriteOwnNotesTool(host, by, me),
       createCompactAgentTool(host, by, me),
       createRenameConversationTool(host, me),
+      createScheduleWorkTool(host, by),
     ].map((definition) => {
       const tool = recordsWhatItRefused(definition)
       if (

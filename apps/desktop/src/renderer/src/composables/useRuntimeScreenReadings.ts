@@ -681,6 +681,7 @@ export function useRuntimeScreenReadings({
     void readTheFiles()
     stopListening = whenTheWorldMoves((listener) => runtime().onChanged(listener), {
       'starred-conversations': () => void refreshConversationStars(),
+      'scheduled-work': () => undefined,
       conversations: () => {
         void rail.value?.refreshResumable().then(lookAgainIfItMoved)
         void library.value?.reread()

@@ -1,4 +1,5 @@
 import type { ConnectionKindView, ConnectionView } from '../connection-views'
+import type { ScheduledWorkRow } from '../scheduled-work-contract'
 import type { AddedProviderConnection } from '../provider-connection-edit'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type { AgentMemoryAmended, AgentMemoryReading, MemoryChecked } from '../agent-memory'
@@ -208,6 +209,10 @@ export interface RuntimeCommandResults {
   workGivenBy: LedgerWalk<WorkGivenOut>
   whoCalledWhom: WhoCalledWhom
   readWorkspace: WorkspaceReading
+  readScheduledWork: readonly ScheduledWorkRow[]
+  cancelScheduledWork: boolean
+  dismissScheduledReminder: boolean
+  claimScheduledReminderToast: boolean
   /** What each running conversation was last told it is doing. */
   whatIsBeingDone: WhatIsBeingDone
   whatEachConversationIsWaitingOn: WhatEachConversationIsWaitingOn

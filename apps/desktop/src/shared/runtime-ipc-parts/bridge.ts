@@ -61,6 +61,11 @@ import type { LedgerWalk, PersonsDecision } from '../question-contracts'
 import type { RecentActivityReading } from '../recent-activity'
 import type { RuntimeChangeMessage } from './change-notices'
 import type {
+  ScheduledOccurrence,
+  ScheduledWorkId,
+  ScheduledWorkRow,
+} from '../scheduled-work-contract'
+import type {
   MethodBody,
   MethodChangeResult,
   MethodDeleteSelection,
@@ -272,6 +277,10 @@ export interface RuntimeBridge {
   workGivenBy(input: { sessionId: string }): Promise<LedgerWalk<WorkGivenOut>>
   whoCalledWhom(input: { sessionId: string }): Promise<WhoCalledWhom>
   readWorkspace(): Promise<WorkspaceReading>
+  readScheduledWork(): Promise<readonly ScheduledWorkRow[]>
+  cancelScheduledWork(input: ScheduledWorkId): Promise<boolean>
+  dismissScheduledReminder(input: ScheduledOccurrence): Promise<boolean>
+  claimScheduledReminderToast(input: ScheduledOccurrence): Promise<boolean>
   whatIsBeingDone(): Promise<WhatIsBeingDone>
   /**
    * Polled: a wait moves when another conversation's ledger is written, which this conversation's

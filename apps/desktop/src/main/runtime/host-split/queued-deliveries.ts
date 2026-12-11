@@ -373,6 +373,7 @@ export class QueuedDeliveries {
       readonly conversation?: NewSessionRecord
       readonly queued: QueuedMessageEvent
       readonly mailboxEntry?: QueuedMessage
+      readonly recordAlongside?: () => void
     },
   ): void {
     const session = typeof target === 'string' ? null : target
@@ -414,7 +415,9 @@ export class QueuedDeliveries {
     const giverSession = giver === null ? null : (this.slots.get(giver)?.session ?? null)
     const { receipt, publishArchiveRestoration } = this.host.writeRecord(
       owner,
-      'work,work_resource,events,archived_conversation',
+      opening?.recordAlongside === undefined
+        ? 'work,work_resource,events,archived_conversation'
+        : 'work,events,scheduled_work',
       () => {
         this.host.keepAgain(piece.inputBytes)
         if (opening?.conversation !== undefined) this.deps.store.create(opening.conversation)
@@ -440,6 +443,7 @@ export class QueuedDeliveries {
           event,
           at,
         )
+        opening?.recordAlongside?.()
         if (giver === null) return { receipt: null, publishArchiveRestoration: null }
         const sent = workSent({ ...piece, as: 'given', to: owner })
         const giverOrdinal = Math.max(

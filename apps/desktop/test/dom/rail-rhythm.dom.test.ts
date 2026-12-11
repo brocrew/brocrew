@@ -125,7 +125,14 @@ describe('§1 · v2.3’s rhythm, measured where it lands (385 §3)', () => {
     const title = m.q('open-session-sess_0').querySelector<HTMLElement>('.rail-copy strong')!
     expect(parseFloat(getComputedStyle(title).fontSize)).toBe(12)
     expect(getComputedStyle(title).fontWeight).toBe('500')
-    for (const cy of ['rail-waiting', 'rail-away', 'rail-sessions', 'rail-team', 'rail-settings']) {
+    for (const cy of [
+      'rail-waiting',
+      'rail-scheduled',
+      'rail-away',
+      'rail-sessions',
+      'rail-team',
+      'rail-settings',
+    ]) {
       const label = m.q(cy).querySelector('strong')!
       expect(getComputedStyle(label).fontSize).toBe('12px')
       expect(getComputedStyle(label).fontWeight).toBe('400')

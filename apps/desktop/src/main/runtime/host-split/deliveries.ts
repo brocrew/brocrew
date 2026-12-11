@@ -24,8 +24,10 @@ import type {
   RestoredFromTheArchiveEvent,
 } from '../../../shared/conversation-events'
 import type {
+  QuestionAskedEvent,
   QuestionRecipientEndedEvent,
   QuestionEndedWithItsPieceEvent,
+  RequestRoutedEvent,
 } from '../../../shared/question-contracts'
 import type {
   WorkTakenBackEvent,
@@ -193,6 +195,8 @@ type IntoItsLedger =
   | MessageSentEvent
   | UnqueuedMessageEvent
   | QueuedMessageEvent
+  | QuestionAskedEvent
+  | RequestRoutedEvent
   | QuestionRecipientEndedEvent
   // A question passed up ends in the ledger that passed it up when its piece ends.
   | QuestionEndedWithItsPieceEvent

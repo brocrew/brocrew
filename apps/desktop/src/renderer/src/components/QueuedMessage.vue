@@ -10,7 +10,7 @@ import { fullTime } from '../lib/clock'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { QueuedItem, TranscriptItem } from '../lib/transcript'
 import { RELAYED_MARK, relayedSender } from '../lib/relayed-turn'
-import { APP_NOTICE_MARK, THE_APP_IS_THE_AUTHOR } from '../../../shared/app-notice'
+import { noticeMark, THE_APP_IS_THE_AUTHOR } from '../../../shared/app-notice'
 import { WORK_REPORT_MARK, workReading, workSummary } from '../lib/work-report'
 import { GO_AHEAD_HELD_WHY, GO_AHEAD_SENDER, TAKE_BACK_THE_GO_AHEAD } from '../lib/plan-mode'
 import { THE_GO_AHEAD_TAKEN_BACK, THE_GO_AHEAD_WAS_NOT_SENT } from '../../../shared/the-go-ahead'
@@ -350,7 +350,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
           <!-- ⚑ **624** — the same mark `AppNoticeEntry` puts in this position, so the row does not
              change what it says about itself when it stops being held. -->
           <span v-else-if="item.appNotice" class="about" data-cy="queued-about">{{
-            APP_NOTICE_MARK
+            noticeMark(item.appNotice)
           }}</span>
           <!-- The state, in the meta row and in words. `not sent` is the part that matters and it
              leads, because it is what distinguishes this from every other bubble in the column.

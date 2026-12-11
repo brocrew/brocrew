@@ -227,8 +227,8 @@ describe('what an agent was given', () => {
       const ordinary = await open(host, provider, 'wren')
       const ordinaryTools = runtimes.at(-1)?.handed.at(-1)
       for (const [id, expected, count] of [
-        [primary, primaryTools, 33],
-        [ordinary, ordinaryTools, 33],
+        [primary, primaryTools, 34],
+        [ordinary, ordinaryTools, 34],
       ] as const) {
         if (expected === undefined) throw new Error('no runtime toolset captured')
         expect(expected.tools).toHaveLength(count)
@@ -282,7 +282,7 @@ describe('what an agent was given', () => {
       Date.now(),
     )
     const read = await host.whatThisAgentWasGiven(ordinary)
-    expect(read.tools.list).toHaveLength(33)
+    expect(read.tools.list).toHaveLength(34)
     const offered = read.tools.list.map((tool) => tool.name)
     expect(offered).toContain('write_agent_rules')
     expect(offered).toContain('compact_agent')
@@ -304,7 +304,7 @@ describe('what an agent was given', () => {
         .mockImplementation((asked) => (asked === id ? { ...row, profileId } : null))
       try {
         const read = await host.whatThisAgentWasGiven(id)
-        expect(read.tools.list).toHaveLength(33)
+        expect(read.tools.list).toHaveLength(34)
         expect(read.tools.list.map((tool) => tool.name)).toEqual(
           expect.arrayContaining(['read_agent_rules', 'propose_agent_rules', 'write_agent_rules']),
         )

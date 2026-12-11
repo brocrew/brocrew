@@ -199,6 +199,10 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   readConversationIdentity: { kind: 'readConversationIdentity', sessionId: SESSION },
   readConversationIdentities: { kind: 'readConversationIdentities', sessionIds: [SESSION] },
   readConversationTasks: { kind: 'readConversationTasks', sessionId: SESSION },
+  readScheduledWork: { kind: 'readScheduledWork' },
+  cancelScheduledWork: { kind: 'cancelScheduledWork', id: 'schedule' },
+  dismissScheduledReminder: { kind: 'dismissScheduledReminder', id: 'schedule', dueAt: 1 },
+  claimScheduledReminderToast: { kind: 'claimScheduledReminderToast', id: 'schedule', dueAt: 1 },
   readAllConversationTasks: { kind: 'readAllConversationTasks', sessionId: SESSION, filter: 'all' },
   readConversationTitleHistory: { kind: 'readConversationTitleHistory', sessionId: SESSION },
   renameConversation: {

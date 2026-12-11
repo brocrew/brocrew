@@ -13,6 +13,7 @@ export const RUNTIME_CHANGE_SUBJECTS = [
   'work',
   'persons',
   'starred-conversations',
+  'scheduled-work',
   'turn-endings',
   /** What a Files reading reads: a file kept, a task added or retitled, a name, a removal. */
   'files',

@@ -267,6 +267,7 @@ const ARMS: Record<RuntimeChangeSubject, readonly ('workspace' | 'forest')[]> = 
   'turn-endings': [],
   files: [],
   'team-graph': [],
+  'scheduled-work': [],
 }
 
 describe('§2 · reads per act, through `whenTheWorldMoves` and `oneReadAtATime`', () => {
@@ -301,6 +302,7 @@ describe('§2 · reads per act, through `whenTheWorldMoves` and `oneReadAtATime`
           'turn-endings': () => {},
           files: () => {},
           'team-graph': () => {},
+          'scheduled-work': () => {},
         },
         () => false,
       )

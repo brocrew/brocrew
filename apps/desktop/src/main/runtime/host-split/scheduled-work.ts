@@ -1,0 +1,443 @@
+import { randomUUID } from 'node:crypto'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import type {
+  ScheduledDeliveryLink,
+  ScheduledOccurrence,
+  ScheduleWorkInput,
+  ScheduleWorkResult,
+  ScheduledWorkRow,
+} from '../../../shared/scheduled-work-contract'
+import type { SessionStore, StoredScheduledWork } from '../../db/session-store'
+import type { CalendarSource } from '../../../shared/schedule-wake'
+import { newAskedQuestionId, newWorkId } from '../../ids'
+import { agentCallerId } from '../conversation-caller'
+import type { ThePieceWrittenDown } from '../message-records'
+import { nextDailyTime } from '../scheduled-work-time'
+import type { TranscriptEvent } from '../../../shared/conversation-events'
+import type { GivenWork } from './given-work'
+import type { LedgerWrites } from './ledger-writes'
+import type { QueuedDeliveries } from './queued-deliveries'
+
+type Store = Pick<
+  SessionStore,
+  | 'atomically'
+  | 'ensurePersonalRoot'
+  | 'messagesWaitingIn'
+  | 'numberUnder'
+  | 'recordedOne'
+  | 'rootOf'
+  | 'scheduledWork'
+  | 'workById'
+>
+
+interface ScheduleHost {
+  now(): number
+  calendar(): CalendarSource
+  closed(): boolean
+  resolve(name: string): string | null
+  currentConversation(id: string): string
+  name(id: string): string
+  held(id: string): ScheduledWorkRow['held']
+  canWrite(id: string): boolean
+  changed(): void
+  workChanged(): void
+  checkSchedule(): void
+  append: LedgerWrites['appendInTheTransaction']
+  reminder: LedgerWrites['wordsThisAppHolds']
+  brief: GivenWork['briefForTheNextStart']
+  give: QueuedDeliveries['recordTheGive']
+  admit(target: string, record: () => void): void | Promise<void>
+  wake(
+    target: string,
+    messages: ReadonlySet<string>,
+    onStartFailure: (error: unknown) => void,
+  ): Promise<boolean>
+}
+
+export class ScheduledWork {
+  private readonly admitting = new Set<string>()
+  private readonly admittingWakes = new Set<string>()
+  private readonly waking = new Set<string>()
+  private readonly heldTargets = new Set<string>()
+  private recheckQueued = false
+
+  constructor(
+    private readonly store: () => Store,
+    private readonly host: ScheduleHost,
+  ) {}
+
+  create(sender: string, input: ScheduleWorkInput): ScheduleWorkResult {
+    const now = this.host.now()
+    const nextDueAt =
+      input.dailyAt === null ? input.at : nextDailyTime(input.dailyAt, now, this.host.calendar())
+    if (nextDueAt === null || !Number.isFinite(nextDueAt) || nextDueAt <= now) {
+      return { reason: 'Choose a future time or a daily time.' }
+    }
+    const recipient =
+      input.to === 'a-person'
+        ? null
+        : input.to === 'this-conversation'
+          ? sender
+          : this.host.resolve(input.to)
+    if (recipient === null && input.to !== 'a-person') {
+      return { reason: 'Choose a conversation by its label or address, or use a-person.' }
+    }
+    const store = this.store()
+    const id = randomUUID()
+    store.atomically(() => {
+      const parent =
+        input.kind === 'work'
+          ? (store.rootOf(sender) ?? store.ensurePersonalRoot(sender, now)).piece
+          : null
+      store.scheduledWork().add({
+        id,
+        kind: input.kind,
+        sender,
+        recipient,
+        parent,
+        title: input.title,
+        text: input.text,
+        nextDueAt,
+        dailyAt: input.dailyAt,
+      })
+    })
+    this.host.changed()
+    this.host.checkSchedule()
+    return { id, dueAt: nextDueAt }
+  }
+
+  list(): readonly ScheduledWorkRow[] {
+    return this.store()
+      .scheduledWork()
+      .list()
+      .map((row) => this.display(row))
+  }
+
+  upcoming(ids: readonly string[]): readonly ScheduledWorkRow[] {
+    const relevant = new Map<string, StoredScheduledWork>()
+    for (const id of ids) {
+      for (const row of this.store().scheduledWork().upcoming(id)) relevant.set(row.id, row)
+    }
+    return [...relevant.values()]
+      .sort((a, b) => a.nextDueAt! - b.nextDueAt!)
+      .map((row) => this.display(row))
+  }
+
+  cancel(id: string): boolean {
+    const changed = this.store().scheduledWork().cancel(id)
+    if (changed) {
+      this.host.changed()
+      this.host.checkSchedule()
+    }
+    return changed
+  }
+
+  dismiss(occurrence: ScheduledOccurrence): boolean {
+    const changed = this.store().scheduledWork().dismiss(occurrence)
+    if (changed) this.host.changed()
+    return changed
+  }
+
+  claimToast(occurrence: ScheduledOccurrence): boolean {
+    return this.store().scheduledWork().claimToast(occurrence)
+  }
+
+  recipientMayHaveChanged(id?: string): void {
+    if (
+      this.recheckQueued ||
+      (id === undefined ? this.heldTargets.size === 0 : !this.heldTargets.has(id))
+    )
+      return
+    this.recheckQueued = true
+    queueMicrotask(() => {
+      this.recheckQueued = false
+      this.host.checkSchedule()
+    })
+  }
+
+  /** Runs on the deadline, at startup, and on the work reconciliation backstop. */
+  settle(): number | null {
+    if (this.host.closed()) return null
+    const store = this.store()
+    const now = this.host.now()
+    this.heldTargets.clear()
+    const byTarget = new Map<string, StoredScheduledWork[]>()
+    for (const row of store.scheduledWork().due(now)) {
+      if (row.recipient === null) {
+        this.deliverSafely(row, now, null)
+      } else {
+        const target = this.host.currentConversation(row.recipient)
+        const rows = byTarget.get(target) ?? []
+        rows.push(row)
+        byTarget.set(target, rows)
+      }
+    }
+    const waiting = new Set<string>()
+    for (const row of store.scheduledWork().needingWake()) {
+      const link = row.lastDelivery?.link
+      if (link !== null && link !== undefined && link.kind !== 'action') {
+        waiting.add(link.conversation)
+        if (!byTarget.has(link.conversation)) byTarget.set(link.conversation, [])
+      }
+    }
+    for (const [target, rows] of byTarget) this.admit(target, rows, waiting.has(target))
+    return store.scheduledWork().nextAfter(now)
+  }
+
+  private admit(target: string, rows: readonly StoredScheduledWork[], hadWake: boolean): void {
+    const due = rows.filter((row) => !this.admitting.has(row.id))
+    const recoverWake = hadWake && !this.admittingWakes.has(target)
+    if (due.length === 0 && !recoverWake) return
+    // Join the same recipient arrival chain as an ordinary give. Check again on its far side:
+    // earlier arrivals may have stopped or replaced this conversation, or we may have cancelled.
+    let delivered = false
+    const record = () => {
+      if (this.host.closed()) return
+      const store = this.store().scheduledWork()
+      const now = this.host.now()
+      for (const row of due) {
+        if (
+          row.recipient !== null &&
+          row.nextDueAt !== null &&
+          this.host.currentConversation(row.recipient) === target &&
+          store.stillDue({ id: row.id, dueAt: row.nextDueAt })
+        ) {
+          const saved = this.deliverSafely(row, now, target)
+          delivered = delivered || saved
+        }
+      }
+      if (delivered || recoverWake) this.wakeRecordedItems(target)
+    }
+    try {
+      const admission = this.host.admit(target, record)
+      if (admission === undefined) return
+      for (const row of due) this.admitting.add(row.id)
+      if (recoverWake) this.admittingWakes.add(target)
+      void admission
+        .catch((error: unknown) => console.warn('Could not admit scheduled work:', error))
+        .finally(() => {
+          for (const row of due) this.admitting.delete(row.id)
+          if (recoverWake) this.admittingWakes.delete(target)
+          if (delivered) this.host.checkSchedule()
+        })
+    } catch (error) {
+      console.warn('Could not admit scheduled work:', error)
+    }
+  }
+
+  private display(row: StoredScheduledWork): ScheduledWorkRow {
+    const {
+      id,
+      kind,
+      sender,
+      recipient,
+      title,
+      text,
+      nextDueAt,
+      dailyAt,
+      lastDelivery,
+      reminderOccurrences,
+    } = row
+    const target = recipient === null ? null : this.host.currentConversation(recipient)
+    const from = { conversation: sender, title: this.host.name(sender) }
+    const to =
+      target === null
+        ? { kind: 'person' as const }
+        : { kind: 'conversation' as const, conversation: target, title: this.host.name(target) }
+    const held = row.nextDueAt === null ? null : this.held(row, target)
+    return {
+      id,
+      kind,
+      from,
+      to,
+      title,
+      text,
+      nextDueAt,
+      dailyAt,
+      held,
+      lastDelivery,
+      reminderOccurrences,
+    }
+  }
+
+  private held(row: StoredScheduledWork, target: string | null): ScheduledWorkRow['held'] {
+    if (row.kind === 'work' && this.store().recordedOne(row.sender) === null) return 'unavailable'
+    return target === null ? null : this.host.held(target)
+  }
+
+  private deliverSafely(row: StoredScheduledWork, now: number, target: string | null): boolean {
+    try {
+      return this.deliver(row, now, target)
+    } catch (error) {
+      console.warn('Could not deliver scheduled work:', error)
+      return false
+    }
+  }
+
+  private deliver(row: StoredScheduledWork, now: number, target: string | null): boolean {
+    const dueAt = row.nextDueAt
+    if (dueAt === null) return false
+    if (this.held(row, target) !== null || (target !== null && !this.host.canWrite(target))) {
+      if (target !== null) this.heldTargets.add(target)
+      return false
+    }
+    if (row.kind === 'work' && !this.host.canWrite(row.sender)) {
+      this.heldTargets.add(row.sender)
+      return false
+    }
+
+    const nextDueAt =
+      row.dailyAt === null ? null : nextDailyTime(row.dailyAt, now, this.host.calendar(), dueAt)
+    if (row.dailyAt !== null && nextDueAt === null)
+      throw new Error('Could not place the next local occurrence.')
+    const store = this.store()
+    const complete = (link: ScheduledDeliveryLink | null, message: string | null): void => {
+      store
+        .scheduledWork()
+        .markDelivered(
+          { id: row.id, dueAt },
+          now,
+          nextDueAt,
+          link,
+          message,
+          row.kind === 'reminder' && target === null,
+        )
+    }
+    const words = row.title === row.text ? row.title : `${row.title}\n\n${row.text}`
+    if (row.kind === 'reminder') {
+      if (target === null) store.atomically(() => complete(null, null))
+      else {
+        const reminder = this.host.reminder(
+          target,
+          `From ${this.host.name(row.sender)}\n\n${words}`,
+          { appNotice: 'a-scheduled-reminder' },
+          'notice',
+        )
+        this.write(target, [{ ...reminder.row, forItsNextStart: true }], () =>
+          complete({ kind: 'conversation', conversation: target }, reminder.held.id),
+        )
+      }
+    } else {
+      const parent = row.parent === null ? null : store.workById(row.parent)
+      if (parent === null) return false
+      if (target === null) {
+        const requestId = newAskedQuestionId()
+        this.write(
+          row.sender,
+          [
+            {
+              type: 'question_asked',
+              requestId,
+              piece: parent.piece,
+              label: parent.label,
+              prompt: words,
+              questions: [{ id: 'answer', prompt: words, options: [] }],
+              action: { files: [] },
+            },
+            { type: 'request_routed', requestId, to: 'a-person' },
+          ],
+          () => complete({ kind: 'action', conversation: row.sender, requestId }, null),
+        )
+      } else {
+        const number = store.numberUnder(parent.piece)
+        const giving: ThePieceWrittenDown = {
+          piece: newWorkId(),
+          parent: parent.piece,
+          number,
+          label: `${parent.label}.${number}`,
+          giver: row.sender,
+          title: row.title,
+          brief: row.text,
+          definitionOfDone: 'Report the result when the work is done.',
+          folder: null,
+          givenFolder: null,
+          inputs: [],
+          inputBytes: [],
+        }
+        const queued = this.host.brief(giving, { ownerId: agentCallerId(row.sender) })
+        this.host.give(target, giving, queued.messageId, null, {
+          queued,
+          recordAlongside: () =>
+            complete({ kind: 'work', conversation: target, piece: giving.piece }, queued.messageId),
+        })
+      }
+    }
+    this.host.changed()
+    return true
+  }
+
+  private write(
+    conversation: string,
+    events: readonly TranscriptEvent[],
+    complete: () => void,
+  ): void {
+    const publish = this.store().atomically(() => {
+      const afterCommit = events.map((event) => this.host.append(conversation, event))
+      complete()
+      return afterCommit
+    })
+    for (const show of publish) show()
+    this.host.workChanged()
+  }
+
+  private wakeRecordedItems(target: string): void {
+    if (this.waking.has(target)) return
+    const store = this.store()
+    const rows = store
+      .scheduledWork()
+      .needingWake()
+      .filter((row) => {
+        const link = row.lastDelivery?.link
+        return link !== undefined && link !== null && link.conversation === target
+      })
+    if (rows.length === 0) return
+    const pending = new Set(store.messagesWaitingIn(target).map((row) => row.messageId))
+    const messages = new Set<string>()
+    for (const row of rows) {
+      const message = row.wakeMessageId
+      if (message === null) continue
+      if (pending.has(message)) messages.add(message)
+      else store.scheduledWork().clearWake(row.id, message)
+    }
+    if (messages.size === 0) return
+    if (this.host.held(target) !== null) {
+      this.heldTargets.add(target)
+      return
+    }
+    this.waking.add(target)
+    void this.host
+      .wake(target, messages, (error) => this.recordFailedWake(target, rows, error))
+      .then((started) => {
+        if (!started && !this.host.closed() && this.host.held(target) !== null)
+          this.heldTargets.add(target)
+      })
+      .catch((error: unknown) => console.warn('Could not wake scheduled work:', error))
+      .finally(() => this.waking.delete(target))
+  }
+
+  private recordFailedWake(
+    target: string,
+    rows: readonly StoredScheduledWork[],
+    error: unknown,
+  ): void {
+    if (this.host.closed() || this.host.held(target) !== null) return
+    const store = this.store()
+    this.write(
+      target,
+      [
+        {
+          type: 'error',
+          message: errorMessage(error),
+          presentation: { message: 'Couldn’t start. Scheduled delivery is queued.' },
+          fatal: false,
+        },
+      ],
+      () => {
+        // The normal queue keeps the delivery. Only the automatic wake is retired.
+        for (const row of rows) {
+          if (row.wakeMessageId !== null) store.scheduledWork().clearWake(row.id, row.wakeMessageId)
+        }
+      },
+    )
+  }
+}

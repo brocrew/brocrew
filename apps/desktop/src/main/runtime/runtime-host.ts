@@ -838,6 +838,12 @@ import { Teardown } from './host-split/teardown'
 import { ServiceConversations } from './host-split/service-conversations'
 import { PieceEndings, type TakeBackRefused, type TakeBackReady } from './host-split/piece-endings'
 import { Reconciliation } from './host-split/reconciliation'
+import { ScheduledWork } from './host-split/scheduled-work'
+import type {
+  ScheduledOccurrence,
+  ScheduleWorkInput,
+  ScheduleWorkResult,
+} from '../../shared/scheduled-work-contract'
 import { MovesAndAnswers } from './host-split/moves-and-answers'
 import { DeleteAndArchive } from './host-split/delete-and-archive'
 import { ServiceStarts } from './host-split/service-starts'
@@ -1865,6 +1871,7 @@ export class RuntimeHost implements LiveHost {
     }
     this.workReconciler = new WorkReconciler({
       holders: () => this.deps.store.reconciliationOwners(true),
+      scheduledWork: () => this.scheduledWork.settle(),
       providerFailures: (holders) => this.reconcileProviderFailureNotices(holders),
       ...(deps.windowReader === undefined
         ? {}
@@ -2535,7 +2542,8 @@ export class RuntimeHost implements LiveHost {
   })
 
   private theWorldMoved(what: RuntimeChangeMessage['what']): void {
-    return this.changeTracking.theWorldMoved(what)
+    this.changeTracking.theWorldMoved(what)
+    if (what === 'conversations') this.scheduledWork.recipientMayHaveChanged()
   }
 
   private theStateWasAskedFor(conversation: string): void {
@@ -2543,7 +2551,79 @@ export class RuntimeHost implements LiveHost {
   }
 
   private stateMayHaveMoved(conversation: string): void {
-    return this.changeTracking.stateMayHaveMoved(conversation)
+    this.changeTracking.stateMayHaveMoved(conversation)
+    this.scheduledWork.recipientMayHaveChanged(conversation)
+  }
+
+  private readonly scheduledWork = new ScheduledWork(() => this.deps.store, {
+    now: () => this.now(),
+    calendar: () => this.itsCalendar(),
+    closed: () => this.launches.closed,
+    resolve: (name) => {
+      const id = resolveConversationAddress(name, this.deps.store)
+      return this.deps.store.recordedOne(this.theOneInItsPlace(id)) === null ? null : id
+    },
+    currentConversation: (id) => this.theOneInItsPlace(id),
+    name: (id) => this.whatToCallTheConversation(id),
+    held: (id) => {
+      if (this.keptStopped(id)) return 'archived'
+      if (this.deps.store.recordedOne(id) === null) return 'unavailable'
+      return this.everythingPaused.paused || this.reconciliationStoppedByPerson(id)
+        ? 'stopped'
+        : null
+    },
+    canWrite: (id) =>
+      !this.startupRepairs.has(id) &&
+      !workRunningElsewhere(this).has(id) &&
+      this.slots.get(id)?.session !== null,
+    changed: () => this.theWorldMoved('scheduled-work'),
+    workChanged: () => this.theWorldMoved('work'),
+    checkSchedule: () => this.workReconciler?.checkScheduledWork(),
+    append: (...args) => this.ledgerWrites.appendInTheTransaction(...args),
+    reminder: (...args) => this.wordsThisAppHolds(...args),
+    brief: (...args) => this.givenWork.briefForTheNextStart(...args),
+    give: (target, ...args) =>
+      this.queuedDeliveries.recordTheGive(
+        typeof target === 'string' ? (this.slots.get(target)?.session ?? target) : target,
+        ...args,
+      ),
+    admit: (target, record) =>
+      this.givenWork.admitScheduledDelivery(target, this.arrivals.get(target), record),
+    wake: async (target, messages, onStartFailure) => {
+      const session = this.slots.get(target)?.session
+      if (session != null && this.runsNow(target)) {
+        this.heldQueue.admitRecordedMessages(session, messages)
+        return true
+      }
+      return this.wakeReconciliationRecipient(
+        target,
+        () => this.deps.store.messagesWaitingIn(target).some((row) => messages.has(row.messageId)),
+        onStartFailure,
+      )
+    },
+  })
+
+  scheduleWork(input: ScheduleWorkInput, by: Caller): ScheduleWorkResult {
+    const sender = sessionSpeakingAs(by)
+    return sender === null
+      ? { reason: 'Set the schedule from an agent conversation.' }
+      : this.scheduledWork.create(sender, input)
+  }
+
+  readScheduledWork(): ReturnType<ScheduledWork['list']> {
+    return this.scheduledWork.list()
+  }
+
+  cancelScheduledWork(id: string): boolean {
+    return this.scheduledWork.cancel(id)
+  }
+
+  dismissScheduledReminder(occurrence: ScheduledOccurrence): boolean {
+    return this.scheduledWork.dismiss(occurrence)
+  }
+
+  claimScheduledReminderToast(occurrence: ScheduledOccurrence): boolean {
+    return this.scheduledWork.claimToast(occurrence)
   }
 
   private filesWereKept(piece: string, kept: readonly { readonly resource: string }[]): void {
@@ -5221,8 +5301,12 @@ export class RuntimeHost implements LiveHost {
     return this.reconciliation.deliverReconciliation(piece, receipt)
   }
 
-  private wakeReconciliationRecipient(target: string, stillGoes: () => boolean): Promise<boolean> {
-    return this.reconciliationNotices.wakeReconciliationRecipient(target, stillGoes)
+  private wakeReconciliationRecipient(
+    target: string,
+    stillGoes: () => boolean,
+    onStartFailure?: (error: unknown) => void,
+  ): Promise<boolean> {
+    return this.reconciliationNotices.wakeReconciliationRecipient(target, stillGoes, onStartFailure)
   }
 
   private reconciliationNoticeStillGoes(
@@ -6883,6 +6967,7 @@ export class RuntimeHost implements LiveHost {
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
     questionConversation: (conversation) => this.questionConversation(conversation),
     theWorkThatNamesUnder: (conversation, piece) => this.theWorkThatNamesUnder(conversation, piece),
+    upcomingScheduledWork: (id) => this.scheduledWork.upcoming(this.theIdsItStandsFor(id)),
     factsForTheTurnBlock: (session, currentPiece) =>
       this.factsForTheTurnBlock(session, currentPiece),
   })

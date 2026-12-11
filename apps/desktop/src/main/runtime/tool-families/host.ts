@@ -81,6 +81,7 @@ import type { ReplyOutcome } from '../reply-rails'
 import type { ResourceRefusal } from '../../resources/resources'
 import type { ProviderFailureEvidence, ResourceRow } from '../../db/session-store'
 import type { ToolName } from './catalog'
+import type { ScheduleWorkInput, ScheduleWorkResult } from '../../../shared/scheduled-work-contract'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import type { ThemeStore } from '../../themes/store'
 
@@ -100,6 +101,7 @@ export interface AgentToolHost {
     facts: import('../send-receipt').SendFacts,
   ): ReturnType<typeof import('../send-receipt').sendReceipt>
   giveWork(input: unknown, by: Caller): Promise<GiveOutcome>
+  scheduleWork(input: ScheduleWorkInput, by: Caller): ScheduleWorkResult
   takeOnWork(input: unknown, by: Caller): Promise<TakeOnWorkOutcome>
   updateWork(
     input: {

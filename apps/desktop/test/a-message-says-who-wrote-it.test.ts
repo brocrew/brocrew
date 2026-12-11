@@ -630,6 +630,8 @@ describe('624 · a message says who wrote it', () => {
           expect(sentence).toBe(
             "This app added this note because a conversation's turn failed with a recorded provider error.",
           )
+        } else if (notice === 'a-scheduled-reminder') {
+          expect(sentence).toBe('BroCrew delivered a scheduled reminder to this conversation.')
         } else {
           expect(sentence).toContain('not sent on anybody’s behalf')
         }

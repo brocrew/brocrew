@@ -21,6 +21,20 @@ const EMPTY_FOREST_STORE: ForestStore = {
 }
 
 export const NULL_SESSION_STORE: SessionStore = {
+  scheduledWork: () => ({
+    add: () => {},
+    list: () => [],
+    upcoming: () => [],
+    due: () => [],
+    nextAfter: () => null,
+    needingWake: () => [],
+    stillDue: () => false,
+    markDelivered: () => {},
+    cancel: () => false,
+    dismiss: () => false,
+    claimToast: () => false,
+    clearWake: () => {},
+  }),
   starredLibraryIds: () => new Set(),
   setStarredLibraryId: () => false,
   create: () => {},

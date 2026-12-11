@@ -115,6 +115,7 @@ import { appClosing } from '../lib/app-closing'
 import WaitingOnYou from './WaitingOnYou.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
 import RecentActivity from './RecentActivity.vue'
+import ScheduledPage from './ScheduledPage.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
@@ -177,9 +178,7 @@ const agentStore = useAgentStore()
 /**
  * Called on agents and conversations notices; identity rows are also written outside this window.
  */
-function refreshAgents(): void {
-  void agentStore.load()
-}
+const refreshAgents = (): void => void agentStore.load()
 
 const persons = usePersonsQueue()
 
@@ -1189,6 +1188,7 @@ onUnmounted(() => {
             @see-recent-activity="place = 'away'"
           />
 
+          <ScheduledPage v-else-if="surface === 'scheduled'" />
           <!-- Recent activity: what changed, in the chosen window. A line opens as a search result
                does, so an archived conversation opens in its read-only history. -->
           <RecentActivity

@@ -821,6 +821,31 @@ export const scheduleAttempt = sqliteTable('schedule_attempt', {
   at: integer('at').notNull(),
 })
 
+export const scheduledWork = sqliteTable(
+  'scheduled_work',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(),
+    sender: text('sender').notNull(),
+    recipient: text('recipient'),
+    parent: text('parent'),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    nextDueAt: integer('next_due_at'),
+    dailyAt: text('daily_at'),
+    lastDueAt: integer('last_due_at'),
+    deliveredAt: integer('delivered_at'),
+    deliveryLink: text('delivery_link'),
+    wakeMessageId: text('wake_message_id'),
+    reminderOccurrences: text('reminder_occurrences').notNull().default('[]'),
+  },
+  (t) => [
+    index('scheduled_work_due_idx')
+      .on(t.nextDueAt)
+      .where(sql`${t.nextDueAt} IS NOT NULL`),
+  ],
+)
+
 export const cutTurn = sqliteTable('cut_turn', {
   id: text('id').primaryKey(),
   record: text('record').notNull(),
