@@ -1,7 +1,7 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { TurnLimit } from '../../events'
 import type { SessionRef } from '../../session-ref'
-import { decodeClaudeLimitFrame } from '../limit-frame'
+import { EXTRA_USAGE_WINDOW, decodeClaudeLimitFrame } from '../limit-frame'
 import { readField, readString } from '../../wire-values'
 
 export function claudeSessionRef(
@@ -38,7 +38,7 @@ export class ClaudeLimitWatch {
     if (frame === null) return
     const { status, window, resetsAt, creditsRequired } = frame
     if (status === 'allowed') this.rejected = null
-    if (status !== 'rejected') return
+    if (status !== 'rejected' || window === EXTRA_USAGE_WINDOW) return
     this.rejected =
       window === undefined || window === ''
         ? null

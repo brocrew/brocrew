@@ -21,6 +21,12 @@ function limitNumbers(info: Record<string, unknown>) {
   }
 }
 
+/**
+ * Claude's extra-usage allowance, which resets monthly. Refusing it does not stop the plan's own
+ * windows, which Claude reports separately, so its refusal is no wall and no turn limit.
+ */
+export const EXTRA_USAGE_WINDOW = 'overage'
+
 export function decodeClaudeLimitFrame(message: SDKMessage): ClaudeLimitFrame | null {
   if (message.type !== 'rate_limit_event') return null
   const record = (message as unknown as { rate_limit_info?: unknown }).rate_limit_info
@@ -57,6 +63,8 @@ export function rateLimitNotice(frame: ClaudeLimitFrame): RuntimeEvent | null {
   }
   if (status !== 'rejected' && status !== 'allowed_warning') return null
   const stopped = status === 'rejected'
+  if (stopped && window === EXTRA_USAGE_WINDOW)
+    return { type: 'error', message: 'claude refused extra usage', fatal: false }
   const kind = window === undefined ? '' : ` (${window})`
   const reset = resetsAt ? new Date(resetsAt) : null
   const resets = reset === null ? '' : `; resets ${reset.toISOString()}`

@@ -134,6 +134,40 @@ describe('F074 · a usage limit is recorded in the turn’s ending', () => {
     })
   })
 
+  describe('§1b · Claude’s extra usage (card 1135)', () => {
+    /** The usage-limit arm with its refused window renamed, the rest as the CLI sends it. */
+    const refusedOn = (rateLimitType: string): SDKMessage[] =>
+      framesOf('usage-limit').map((frame) =>
+        frame.type === 'rate_limit_event'
+          ? ({
+              ...frame,
+              rate_limit_info: {
+                ...(frame as unknown as { rate_limit_info: object }).rate_limit_info,
+                rateLimitType,
+              },
+            } as unknown as SDKMessage)
+          : frame,
+      )
+
+    it('a turn refused for extra usage names no limit: the plan’s own windows were not refused', () => {
+      expect(endingOf(new ClaudeLimitWatch(), refusedOn('overage'))).toEqual({
+        outcome: 'failed',
+        limit: undefined,
+      })
+    })
+
+    it('a 5-hour refusal earlier in the turn still names the 5-hour limit', () => {
+      const frames = refusedOn('five_hour')
+      const at = frames.findIndex((frame) => frame.type === 'assistant')
+      frames.splice(at, 0, ...refusedOn('overage').filter((one) => one.type === 'rate_limit_event'))
+      expect(endingOf(new ClaudeLimitWatch(), frames)?.limit).toEqual({
+        provider: 'claude',
+        window: 'five_hour',
+        resetsAt: AHEAD_S * 1000,
+      })
+    })
+  })
+
   describe('§2 · Codex', () => {
     const failed = (codexErrorInfo: unknown): unknown => ({
       turn: { id: 't', status: 'failed', error: { message: 'x', codexErrorInfo } },
