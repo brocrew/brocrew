@@ -1,3 +1,4 @@
+import { serialize } from 'node:v8'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -118,7 +119,7 @@ const aFold = (sessionId: string, index: number): CheckpointRow => ({
   generation: 0,
   newest: index,
   rows: 1,
-  answer: '{}',
+  answer: serialize({}),
 })
 
 const keptCheckpointRows = () =>

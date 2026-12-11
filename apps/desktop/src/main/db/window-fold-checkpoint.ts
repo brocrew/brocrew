@@ -1,3 +1,4 @@
+import { deserialize, serialize } from 'node:v8'
 import type { AppDatabase } from './connection'
 import { buildIdentity } from '../build-identity'
 import { FOLD_TERM, FOLD_TYPE_LIST } from './fold-index'
@@ -15,11 +16,11 @@ const CHECKPOINT_TABLE = 'window_fold_checkpoint'
 export const WINDOW_CHECKPOINT_ROWS_AT_ONCE = 100
 
 /**
- * Answer characters after which one checkpoint read stops, the row that reaches them included;
- * later reads offer the rest. A new build saves nothing yet, and every kept fold as text at once
- * outgrew the worker.
+ * Answer bytes after which one checkpoint read stops, the row that reaches them included; later
+ * reads offer the rest. A new build saves nothing yet, and every kept fold at once outgrew the
+ * worker.
  */
-export const WINDOW_CHECKPOINT_CHARS_AT_ONCE = 16 * 1024 * 1024
+export const WINDOW_CHECKPOINT_BYTES_AT_ONCE = 16 * 1024 * 1024
 
 /** The only folds the checkpoint keeps; rows for any other fold are ignored. */
 const CHECKPOINT_FOLDS: readonly string[] = ['pieces', 'routes', 'question-states']
@@ -31,7 +32,7 @@ const TABLE = `CREATE TABLE IF NOT EXISTS ${CHECKPOINT_TABLE} (
   generation INTEGER NOT NULL,
   newest INTEGER,
   fold_rows INTEGER NOT NULL,
-  answer TEXT NOT NULL,
+  answer BLOB NOT NULL,
   PRIMARY KEY (session_id, fold)
 ) WITHOUT ROWID`
 
@@ -42,14 +43,18 @@ export interface FoldHead {
   readonly rows: number
 }
 
-/** One kept fold as written: its answer serialized, with the head it was read at. */
+/**
+ * One kept fold as written, with the head it was read at. The answer is V8-serialized: an object
+ * the answer reaches twice (a piece row in the answer, the fold's rows and its open map) is written
+ * once and read back shared, as the cold fold holds it.
+ */
 export interface CheckpointRow {
   readonly fold: string
   readonly sessionId: string
   readonly generation: number
   readonly newest: number | null
   readonly rows: number
-  readonly answer: string
+  readonly answer: Uint8Array
 }
 
 /**
@@ -72,21 +77,6 @@ export function ensureWindowFoldCheckpoint(db: AppDatabase): void {
   if (db.readonly) return
   db.exec(TABLE)
   db.exec(REWRITTEN)
-}
-
-const tagged = (_key: string, value: unknown): unknown =>
-  value instanceof Map
-    ? { '\u0000map': [...value] }
-    : value instanceof Set
-      ? { '\u0000set': [...value] }
-      : value
-const untagged = (_key: string, value: unknown): unknown => {
-  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-    const held = value as Record<string, unknown>
-    if (Array.isArray(held['\u0000map'])) return new Map(held['\u0000map'] as [unknown, unknown][])
-    if (Array.isArray(held['\u0000set'])) return new Set(held['\u0000set'] as unknown[])
-  }
-  return value
 }
 
 /** Every ledger's newest fold row and fold-row count at its active generation (0 when none). */
@@ -144,7 +134,7 @@ export function seedFromCheckpoint(
       continue
     let answer: unknown
     try {
-      answer = JSON.parse(row.answer, untagged)
+      answer = deserialize(row.answer)
     } catch {
       continue
     }
@@ -157,7 +147,7 @@ export function seedFromCheckpoint(
 
 /**
  * Kept folds matching `heads`, less those the checkpoint already holds at that head, so a declined
- * batch is offered again, until {@link WINDOW_CHECKPOINT_CHARS_AT_ONCE} is reached. `heads` must
+ * batch is offered again, until {@link WINDOW_CHECKPOINT_BYTES_AT_ONCE} is reached. `heads` must
  * come from the snapshot the kept folds were read in.
  */
 export function checkpointRowsOf(
@@ -173,7 +163,7 @@ export function checkpointRowsOf(
       )
     : undefined
   const rows: CheckpointRow[] = []
-  let chars = 0
+  let bytes = 0
   for (const fold of CHECKPOINT_FOLDS) {
     for (const [sessionId, kept] of answers.get(fold) ?? new Map<string, KeptFold<unknown>>()) {
       const head = heads.get(sessionId)
@@ -183,7 +173,7 @@ export function checkpointRowsOf(
         saved?.get(sessionId, fold, madeBy, kept.generation, kept.newest, head.rows) !== undefined
       )
         continue
-      const answer = JSON.stringify(kept.answer, tagged)
+      const answer = serialize(kept.answer)
       rows.push({
         fold,
         sessionId,
@@ -192,8 +182,8 @@ export function checkpointRowsOf(
         rows: head.rows,
         answer,
       })
-      chars += answer.length
-      if (chars >= WINDOW_CHECKPOINT_CHARS_AT_ONCE) return rows
+      bytes += answer.length
+      if (bytes >= WINDOW_CHECKPOINT_BYTES_AT_ONCE) return rows
     }
   }
   return rows

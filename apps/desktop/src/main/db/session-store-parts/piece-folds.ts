@@ -318,7 +318,12 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     return next.value
   }
   const piecesKept = keptUntilItsLedgerGrows(foldPiecesKept, carryThePiecesForward(false), 'pieces')
-  const piecesOfSession = (owner: string, noteSkip?: SkipNote) => piecesKept(owner, noteSkip).answer
+  const piecesOfSession = (owner: string, noteSkip?: SkipNote) => {
+    const kept = piecesKept(owner, noteSkip)
+    // A kept fold read back from the window checkpoint brings its stall evidence with it.
+    pieceStallOrdinals.set(kept.answer, kept.stalled)
+    return kept.answer
+  }
   // Folds into its own 'pieces-given' keeper, not the shared one that `theKeptOnly` readers answer
   // from.
   const piecesGivenKept = keptUntilItsLedgerGrows(
@@ -543,6 +548,8 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     readonly answer: readonly PieceRow[]
     /** `null` when no piece was ever given there, so nothing was folded. */
     readonly fold: PieceFold | null
+    /** The source ordinal of each stall the fold saw, kept with it as `pieceStallOrdinals` holds it. */
+    readonly stalled: ReadonlyMap<string, number>
   }
 
   function foldPiecesKept(owner: string, noteSkip?: SkipNote, trackChanges = false): PiecesKept {
@@ -550,7 +557,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     const answer = foldPiecesOfSession(owner, noteSkip, trackChanges, undefined, (at) => {
       kept.fold = at
     })
-    return { answer, fold: kept.fold ?? null }
+    return { answer, fold: kept.fold ?? null, stalled: pieceStallOrdinals.get(answer) ?? new Map() }
   }
 
   function carryThePiecesForward(trackChanges: boolean) {
@@ -574,7 +581,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         if (!readable) return null
         if (held.fold === null)
           return added.some((entry) => entry.event.type === 'work_given') ? null : held
-        const stalled = new Map(pieceStallOrdinals.get(held.answer))
+        const stalled = new Map(held.stalled)
         const kept: { fold?: PieceFold } = {}
         const answer = derivePieces(owner, added, {
           ...pieceFoldOptions(owner, trackChanges, stalled),
@@ -585,7 +592,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         })
         if (kept.fold === undefined) return null
         pieceStallOrdinals.set(answer, stalled)
-        return { answer, fold: kept.fold }
+        return { answer, fold: kept.fold, stalled }
       } catch {
         return null
       }

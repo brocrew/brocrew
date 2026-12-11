@@ -489,7 +489,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
             generation: z.number().int().nonnegative().safe(),
             newest: z.number().int().nonnegative().safe().nullable(),
             rows: z.number().int().nonnegative().safe(),
-            answer: z.string(),
+            answer: z.instanceof(Uint8Array),
           })
           .strict(),
       ),

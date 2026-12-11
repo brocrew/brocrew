@@ -2,8 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { sameWindowWriter } from '../src/main/database/window-stamps'
 import type { WindowReadResult } from '../src/main/database/window-read-protocol'
+import type { SnapshotFoldAnswers } from '../src/main/db/ledger-fold-state'
 import {
-  WINDOW_CHECKPOINT_CHARS_AT_ONCE,
+  WINDOW_CHECKPOINT_BYTES_AT_ONCE,
   type CheckpointRow,
 } from '../src/main/db/window-fold-checkpoint'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
@@ -35,6 +36,37 @@ const withoutToken = (result: WindowReadResult) => {
   const { cacheToken: _token, ...rest } = result as WindowReadResult & { cacheToken?: string }
   void _token
   return rest
+}
+
+/** The engine's kept checkpoint folds, each conversation's answer as kept. */
+function keptFolds(engine: ReturnType<typeof anEngine>['engine']) {
+  const answers = (engine as unknown as { answers: SnapshotFoldAnswers }).answers
+  return Object.fromEntries(
+    ['pieces', 'routes', 'question-states'].map((fold) => [
+      fold,
+      new Map([...(answers.get(fold) ?? [])].sort(([a], [b]) => (a < b ? -1 : 1))),
+    ]),
+  )
+}
+
+/** Whether each kept piece row is the same object in the answer and in the fold carried on. */
+function sharedRows(folds: ReturnType<typeof keptFolds>) {
+  return [...folds.pieces!].map(([id, kept]) => {
+    const { answer, fold } = kept.answer as {
+      answer: readonly object[]
+      fold: { rows: readonly object[] } | null
+    }
+    return [id, answer.map((row, at) => fold?.rows[at] === row)]
+  })
+}
+
+/** A cold read's kept folds beside a restart's from the checkpoint, after both listed. */
+function coldAndSeeded(f: ReturnType<typeof fixture>, madeBy: string) {
+  const cold = anEngine(f.file)
+  cold.engine.read({ kind: 'listing' })
+  const seeded = anEngine(f.file, madeBy)
+  seeded.engine.read({ kind: 'listing' })
+  return { cold: keptFolds(cold.engine), seeded: keptFolds(seeded.engine), counted: seeded.counted }
 }
 
 const seenAt = (db: AppDatabase) => BigInt(db.pragma('data_version', { simple: true }) as number)
@@ -86,6 +118,98 @@ it('an append, a rewrite in place and another build each fold again and still gi
   const otherBuild = anEngine(f.file, 'another-build')
   expect(withoutToken(otherBuild.engine.read({ kind: 'listing' }))).toEqual(coldNow())
   expect(otherBuild.counted.rows).toBeGreaterThan(0)
+})
+
+it('a restart keeps exactly the folds a cold read keeps, its piece rows shared as the cold ones are', () => {
+  const f = fixture()
+  keepTheCheckpoint(f, 'fictional-build')
+  const { cold, seeded, counted } = coldAndSeeded(f, 'fictional-build')
+  expect(counted.rows).toBe(0)
+  expect(cold.pieces!.size).toBeGreaterThan(0)
+  expect(seeded).toStrictEqual(cold)
+  expect(sharedRows(seeded)).toEqual(sharedRows(cold))
+  expect(sharedRows(cold).flatMap(([, shared]) => shared as boolean[])).toContain(true)
+})
+
+it('folds seeded from the checkpoint and carried on over an append are the cold folds', () => {
+  const f = fixture()
+  keepTheCheckpoint(f, 'fictional-build')
+  const restarted = anEngine(f.file, 'fictional-build')
+  const listing = restarted.engine.read({ kind: 'listing' }) as WindowReadResult & {
+    cacheToken: string
+  }
+  expect(restarted.counted.rows).toBe(0)
+  f.status(f.holder, 'idle')
+  // The same reader, reusing what it seeded: the holder's kept folds are carried on, not refolded.
+  const carried = restarted.engine.read({
+    kind: 'listing',
+    reuse: { token: listing.cacheToken, changed: [] },
+  })
+  const cold = anEngine(f.file)
+  expect(withoutToken(carried)).toEqual(withoutToken(cold.engine.read({ kind: 'listing' })))
+  expect(keptFolds(restarted.engine)).toStrictEqual(keptFolds(cold.engine))
+  // Carried on, not refolded: fewer piece-fold rows walked than the cold fold walks.
+  expect(restarted.counted.rows).toBeLessThan(cold.counted.rows)
+})
+
+it('a restart from the checkpoint keeps the stall evidence a cold read keeps', () => {
+  const f = fixture()
+  const given = f.db
+    .prepare(
+      `SELECT id, given_by_session_id AS giver FROM work
+        WHERE given_by_session_id IS NOT NULL ORDER BY id LIMIT 1`,
+    )
+    .get() as { id: string; giver: string }
+  // The piece stalls when its holder's turn ends, its giver is told, and a legacy cut covers it.
+  f.status(f.holder, 'idle')
+  f.store.append(
+    given.giver,
+    f.store.nextOrdinal(given.giver),
+    { type: 'work_stall_told', piece: given.id, cause: 'turn_ended', how: 'pushed' } as never,
+    3,
+  )
+  f.db
+    .prepare(
+      'INSERT OR REPLACE INTO work_legacy_stall_cut(session_id, generation, through_ordinal) VALUES (?, 0, ?)',
+    )
+    .run(f.holder, 1_000_000)
+  const legacy = (engine: ReturnType<typeof anEngine>['engine']) => {
+    const read = engine.read({ kind: 'incidents' })
+    if (read.kind !== 'incidents') throw new Error('no incidents')
+    return read.owners.find((one) => one.sessionId === f.holder)?.history.legacy
+  }
+  const cold = legacy(anEngine(f.file).engine)
+  expect(cold).toContainEqual([given.id, given.giver, { value: true }])
+  keepTheCheckpoint(f, 'fictional-build')
+  const restarted = anEngine(f.file, 'fictional-build')
+  const listing = restarted.engine.read({ kind: 'listing' }) as WindowReadResult & {
+    cacheToken: string
+  }
+  const reused = () => {
+    const read = restarted.engine.read({
+      kind: 'incidents',
+      reuse: { token: listing.cacheToken, changed: [] },
+    })
+    if (read.kind !== 'incidents') throw new Error('no incidents')
+    return read.owners.find((one) => one.sessionId === f.holder)?.history.legacy
+  }
+  expect(reused()).toEqual(cold)
+  expect(restarted.counted.rows).toBe(0)
+
+  // Carried on from the seeded fold over an append that leaves the stall as it was.
+  f.store.append(
+    f.holder,
+    f.store.nextOrdinal(f.holder),
+    { type: 'work_retitled', piece: given.id, title: 'Fictional retitle', by: null } as never,
+    3,
+  )
+  const carried = reused()
+  const coldEngine = anEngine(f.file)
+  const coldAgain = legacy(coldEngine.engine)
+  expect(coldAgain).toContainEqual([given.id, given.giver, { value: true }])
+  expect(carried).toEqual(coldAgain)
+  // Carried on, not refolded: fewer piece-fold rows walked than the cold fold walks.
+  expect(restarted.counted.rows).toBeLessThan(coldEngine.counted.rows)
 })
 
 it('keeping the checkpoint moves no window answer', () => {
@@ -195,9 +319,13 @@ it('a new build keeps its checkpoint a bounded batch at a time, and a restart fr
 
   expect(batches.length).toBeGreaterThan(1)
   for (const rows of batches) {
-    const chars = rows.reduce((sum, row) => sum + row.answer.length, 0)
-    expect(chars - rows.at(-1)!.answer.length).toBeLessThan(WINDOW_CHECKPOINT_CHARS_AT_ONCE)
+    const bytes = rows.reduce((sum, row) => sum + row.answer.length, 0)
+    expect(bytes - rows.at(-1)!.answer.length).toBeLessThan(WINDOW_CHECKPOINT_BYTES_AT_ONCE)
   }
+  // Each brief is written once, though the answer, the fold's rows and its open map all hold it.
+  const largest = Math.max(...batches.flat().map((row) => row.answer.length))
+  expect(largest).toBeGreaterThan(brief.length)
+  expect(largest).toBeLessThan(1.5 * brief.length)
   const restarted = anEngine(f.file, madeBy)
   expect(withoutToken(restarted.engine.read({ kind: 'listing' }))).toEqual(withoutToken(listing))
   expect(restarted.counted.rows).toBe(0)
