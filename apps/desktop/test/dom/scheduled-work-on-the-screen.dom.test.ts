@@ -111,12 +111,19 @@ interface Stub extends ScheduledWorkClient {
 
 function stub(rows: readonly ScheduledWorkRow[], claim = true): Stub {
   const listeners = new Set<() => void>()
+  // Like the store, a claim is handed out once.
+  const claimed = new Set<string>()
   const made: Stub = {
     rows,
     readScheduledWork: vi.fn(async () => made.rows),
     cancelScheduledWork: vi.fn(async () => true),
     dismissScheduledReminder: vi.fn(async () => true),
-    claimScheduledReminderToast: vi.fn(async () => claim),
+    claimScheduledReminderToast: vi.fn(async ({ id, dueAt }) => {
+      const key = `${id}@${String(dueAt)}`
+      const won = claim && !claimed.has(key)
+      claimed.add(key)
+      return won
+    }),
     onScheduledWorkChanged: vi.fn((listener: () => void) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -379,7 +386,6 @@ describe('a reminder for the person comes due', () => {
     expect(toasts()).toEqual(['Reminder from Ada: check the Atlas release notes'])
     work.changed()
     await settled()
-    expect(work.claimScheduledReminderToast).toHaveBeenCalledTimes(1)
     expect(toasts()).toHaveLength(1)
   })
 

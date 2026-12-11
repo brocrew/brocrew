@@ -8,7 +8,7 @@ export { StorageFailure, storageReason } from './failure'
 import { canonicalStorageRoots } from './root-plan'
 import { StorageAccounting, otherStorageRoots, type StorageRoots } from './accounting'
 import {
-  STORAGE_PART_IDS,
+  OVERVIEW_PART_IDS,
   isStorageLocation,
   type StorageDirectory,
   type StorageError,
@@ -323,13 +323,12 @@ export class StorageEngine {
     try {
       await this.initialise()
       freeBytes = await storageFreeBytes(this.canonicalData)
-      const measured = STORAGE_PART_IDS.filter(
+      const measured = OVERVIEW_PART_IDS.filter(
         (id) =>
-          id !== 'tool-caches' &&
-          (id !== 'other-workspaces' ||
-            this.plan.others.length > 0 ||
-            this.externalError !== undefined ||
-            this.rootErrors.has(id)),
+          id !== 'other-workspaces' ||
+          this.plan.others.length > 0 ||
+          this.externalError !== undefined ||
+          this.rootErrors.has(id),
       )
       let rootsLeft = measured.reduce((n, id) => n + this.plan.paths(id).length, 0)
       for (const id of measured) {

@@ -49,29 +49,21 @@ import.meta.hot?.dispose(forgetScheduledWork)
 function scheduledWorkOver(client: ScheduledWorkClient, notify: (text: string) => void): Holder {
   const rows = shallowRef<readonly ScheduledWorkRow[] | null>(null)
   const failed = shallowRef(false)
-  /** Occurrences already claimed or being claimed, so one is asked for once. */
-  const claimed = new Set<string>()
   let reads = 0
 
   function claimToasts(list: readonly ScheduledWorkRow[]): void {
     for (const row of list) {
       for (const due of row.reminderOccurrences) {
-        if (due.needsToast) claimToast(row, due.dueAt)
+        if (!due.needsToast) continue
+        // The claim is atomic, so a window or read that asks again after the winner gets false.
+        client.claimScheduledReminderToast({ id: row.id, dueAt: due.dueAt }).then(
+          (won) => {
+            if (won) notify(dueToastWords(row))
+          },
+          () => undefined,
+        )
       }
     }
-  }
-
-  function claimToast(row: ScheduledWorkRow, dueAt: number): void {
-    const key = `${row.id}\u0000${String(dueAt)}`
-    if (claimed.has(key)) return
-    claimed.add(key)
-    client.claimScheduledReminderToast({ id: row.id, dueAt }).then(
-      (won) => {
-        if (won) notify(dueToastWords(row))
-      },
-      // Unanswered, so the next read may claim it again.
-      () => claimed.delete(key),
-    )
   }
 
   // Async so a client that throws as it is called fails the read like one that rejects.

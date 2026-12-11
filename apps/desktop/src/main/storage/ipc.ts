@@ -138,7 +138,8 @@ export function registerStorageIpc(
       }
       if (!safe) return fallback
       const request: StorageRequest = { kind: 'children', location }
-      const result = await (isToolCachesRead(request) ? readToolCaches : read)(event, request)
+      const joins = isToolCachesRead(request) && location.segments.length === 0
+      const result = await (joins ? readToolCaches : read)(event, request)
       return result.ok ? (result.value as StorageDirectory) : { ...fallback, error: result.error }
     },
   )

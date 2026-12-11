@@ -70,7 +70,7 @@ export class ScheduledWork {
     const now = this.host.now()
     const nextDueAt =
       input.dailyAt === null ? input.at : nextDailyTime(input.dailyAt, now, this.host.calendar())
-    if (nextDueAt === null || !Number.isFinite(nextDueAt) || nextDueAt <= now) {
+    if (nextDueAt === null || nextDueAt <= now) {
       return { reason: 'Choose a future time or a daily time.' }
     }
     const recipient =

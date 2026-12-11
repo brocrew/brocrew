@@ -13,6 +13,8 @@ export const STORAGE_PART_IDS = [
 ] as const
 
 export type StoragePartId = (typeof STORAGE_PART_IDS)[number]
+/** The parts that make up BroCrew's own total; the tool caches are shown beside it. */
+export const OVERVIEW_PART_IDS = STORAGE_PART_IDS.filter((id) => id !== 'tool-caches')
 
 /** The data folder's folder of per-piece output folders, made by earlier versions of the app. */
 export const WORKER_OUTPUT_DIRNAME = 'worker-output'
