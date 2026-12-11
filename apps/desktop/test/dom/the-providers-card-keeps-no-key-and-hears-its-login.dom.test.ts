@@ -506,6 +506,7 @@ const stopped = (
   said: ['claude is rate-limited (five_hour); resets 2026-10-03T15:50:00.000Z'],
   meaning: [{ word: '5-hour', used: null, untimed: false }],
   resetsAt,
+  recordedAt: NOW,
 })
 
 describe('§4 · b975fa15 · a stopped provider says so at the top of its card', () => {

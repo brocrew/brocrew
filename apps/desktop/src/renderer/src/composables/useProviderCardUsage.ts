@@ -48,7 +48,7 @@ export function useProviderCardUsage(props: Readonly<UsageProps>, name: Readonly
           props.limit !== null && reading !== null
             ? limitsDisplayWords.condition(
                 usageSays(props.limit, reading.evaluatedAt),
-                reading.evaluatedAt,
+                props.limit.recordedAt,
               )
             : warningHistoryLabel(display),
         title: reading === null ? null : limitsDisplayWords.lastReading(reading.evaluatedAt),
@@ -82,7 +82,7 @@ export function useProviderCardUsage(props: Readonly<UsageProps>, name: Readonly
     const words = atItsLimitSays(props.limit, reading?.evaluatedAt ?? props.clock)
     return words === null || reading === undefined || reading === null
       ? words
-      : limitsDisplayWords.condition(words, reading.evaluatedAt)
+      : limitsDisplayWords.condition(words, props.limit.recordedAt)
   })
 
   const kinds = useConnectionKinds()

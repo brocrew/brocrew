@@ -425,7 +425,7 @@ const stillReading = (pill: Pill): boolean =>
                   limitsDisplay?.reading
                     ? limitsDisplayWords.condition(
                         bandSays(wall, limitsDisplay.reading.evaluatedAt),
-                        limitsDisplay.reading.evaluatedAt,
+                        wall.recordedAt,
                       )
                     : bandSays(wall, props.clock)
                 }}</span

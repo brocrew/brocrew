@@ -1236,6 +1236,7 @@ const limit = (
   said: rows.map((one) => one.said),
   meaning: rows.map((one) => one.meaning),
   resetsAt: at(7, 11),
+  recordedAt: at(7, 10),
   ...over,
 })
 

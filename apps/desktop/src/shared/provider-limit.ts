@@ -720,6 +720,8 @@ export interface ProviderCondition {
    * different one of the two resets would be the card disagreeing with itself.
    */
   readonly resetsAt: number | null
+  /** When this app recorded the newest of these records, epoch ms: the date a person is shown. */
+  readonly recordedAt: number
 }
 
 /** See {@link ProviderCondition}. Pure, and ordered by the fold it is given. */
@@ -759,6 +761,7 @@ export function providerConditions(
         : {}),
       said: group.map((one) => one.said),
       resetsAt: known.length === 0 ? null : Math.max(...known),
+      recordedAt: Math.max(...group.map((one) => one.at)),
     }
   })
 }

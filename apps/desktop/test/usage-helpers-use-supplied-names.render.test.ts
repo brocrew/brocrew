@@ -58,6 +58,7 @@ const condition: ProviderCondition = {
   says: 'Opaque native sentence.',
   said: ['raw retained line'],
   resetsAt: RESET,
+  recordedAt: NOW,
   meaning: [{ word: '5-hour', used: 73, untimed: false }],
 }
 const current = {

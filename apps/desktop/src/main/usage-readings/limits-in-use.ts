@@ -74,8 +74,8 @@ export function readingsOfTheAccountInUse<Reading extends ReadOnAnAccount>(
 
 /**
  * Drops a limit recorded on another account, and an about-to-stop warning a newer counted
- * reading of its window supersedes (for a known account, only its own reading). Unconfirmed
- * readings are not counted.
+ * reading of its window supersedes (for a known account, only its own reading). A stopped limit with no reset time is
+ * dropped when the newer counted readings are all well under it. Unconfirmed readings are not counted.
  */
 export function limitsOfTheAccountInUse(
   walk: LedgerWalk<ProviderLimitSeen>,
@@ -93,6 +93,18 @@ export function limitsOfTheAccountInUse(
   // Chosen by the warnings' own rules, at any figure.
   const speaking = usageWarnings(counted, [], now, warningWindow, 0)
   const outdated = (wall: ProviderLimitSeen, account: string | undefined): boolean => {
+    // A refusal that named no reset ends only with a success, so the provider's own figures, newer
+    // than it and none near the limit, end it too. A figure of another window can't clear this one,
+    // so one near its limit keeps it.
+    if (wall.standing === 'stopped' && wall.resetsAt === null) {
+      const newer = counted[wall.provider].filter(
+        (one) => one.at > wall.at && (account === undefined || one.account === account),
+      )
+      return (
+        newer.length > 0 &&
+        newer.every((one) => one.usedPercent !== null && one.usedPercent < USAGE_NEARS_ITS_LIMIT_AT)
+      )
+    }
     if (wall.standing !== 'about-to-stop') return false
     const figure = wallMeaning(wall).used
     return speaking.some(({ reading, wall: its }) => {

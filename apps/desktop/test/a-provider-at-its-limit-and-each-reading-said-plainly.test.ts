@@ -64,6 +64,7 @@ const wall = (
   said,
   meaning: said.map(limitMeaning),
   resetsAt: at(3, 17, 50),
+  recordedAt: at(3, 15, 0),
   ...over,
 })
 

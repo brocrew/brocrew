@@ -31,7 +31,8 @@ export function providerStopNotice(
   const providers = walls.map((wall) => wall.provider)
   const display = limits?.display
   const label = display === undefined ? null : limitsDisplayLabel(display)
-  const at = display?.reading?.evaluatedAt
+  // When the refusal was recorded, not when it was looked for: the newest of the stopped ones.
+  const at = walls.length === 0 ? undefined : Math.max(...walls.map((wall) => wall.recordedAt))
   let text: string
   if (display !== undefined && label !== null) {
     if (at !== undefined && providers.length > 0) {
