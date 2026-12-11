@@ -1,6 +1,7 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, reactive, type Component } from 'vue'
+import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.vue'
 import AgentCard from '../../src/renderer/src/components/AgentCard.vue'
 import UserMessage from '../../src/renderer/src/components/UserMessage.vue'
 import AssistantMessage from '../../src/renderer/src/components/AssistantMessage.vue'
@@ -17,6 +18,7 @@ import { sessionPanel } from '../../src/renderer/src/lib/session-panel'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 
 import { mount, unmountAll, contrast, type Rgba } from './harness'
+import { givenAnswer } from './what-this-agent-was-given.fixture'
 
 const canvas = document.createElement('canvas')
 canvas.width = 1
@@ -59,6 +61,7 @@ function readableContrast(element: Element): number {
 afterEach(() => {
   unmountAll()
   applyTheme(null)
+  delete (window as { api?: unknown }).api
 })
 function stateOf(events: TranscriptEvent[]) {
   const state = reactive(createTranscript())
@@ -169,7 +172,7 @@ describe('human final answer surfaces', () => {
     'Crew Night',
     'Synthwave',
   ] as const)(
-    'reads history and the paired popup using the actual %s theme cascade',
+    'reads history, the paired popup and the input reader using the actual %s theme cascade',
     async (theme) => {
       const base = validateTheme(DEFINED, { assets: new Map(), builtIns: new Map(), builtIn: true })
       if (!base.ok) throw new Error(JSON.stringify(base.problems))
@@ -178,6 +181,22 @@ describe('human final answer surfaces', () => {
       else if (theme === 'BroCrew') applyTheme(resolveTheme(BROCREW as Theme, base.theme))
       else if (theme === 'Synthwave') applyTheme(resolveTheme(SYNTHWAVE as Theme, base.theme))
       else applyTheme(null)
+      const given = givenAnswer()
+      ;(window as { api?: unknown }).api = {
+        runtime: {
+          whatThisAgentWasGiven: async () => ({
+            ...given,
+            tools: {
+              ...given.tools,
+              namespace: {
+                text: 'Tools for this agent.',
+                textIs: 'as-launched',
+                size: { characters: 21, words: 4, tokens: 5 },
+              },
+            },
+          }),
+        },
+      }
       const state = stateOf(first)
       const assistants = state.items.filter((item) => item.kind === 'assistant')
       const person = state.items.find((item) => item.kind === 'user')!
@@ -192,6 +211,14 @@ describe('human final answer surfaces', () => {
               h(UserMessage as Component, { item: person }),
               ...assistants.map((item) => h(AssistantMessage as Component, { item })),
               h(HumanAnswerDialog, { answer: state.humanAnswers.latest! }),
+              h(AgentInputPopup, {
+                sessionId: 'sess_1',
+                provider: 'claude',
+                who: 'Ada',
+                profile: 'designer',
+                state,
+                startLoaded: true,
+              }),
             ],
           ),
       })
@@ -227,6 +254,14 @@ describe('human final answer surfaces', () => {
           4.5,
         )
       }
+      await expect.poll(() => m.all('input-tab-2')).toHaveLength(1)
+      m.q('input-tab-2').click()
+      await nextTick()
+      m.q('input-open-all').click()
+      await nextTick()
+      const reader = m.q('input-tools-namespace')
+      expect(readableContrast(reader), `${theme} input reader text`).toBeGreaterThanOrEqual(4.5)
+
       const dialog = m.q('human-answer-dialog')
       expect(getComputedStyle(dialog).borderTopWidth).toBe('1px')
       for (const selector of [

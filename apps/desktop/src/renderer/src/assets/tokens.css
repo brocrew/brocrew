@@ -641,6 +641,16 @@
   --paper-shadow: var(--shadow-menu);
 }
 
+/* Dark content needs matching code surfaces and text. */
+:where(:root[data-theme]:not([data-theme='classic'])[data-content-scheme='dark'])
+  :is([data-chat-theme='light'], [data-on-white]) {
+  --code-bg: var(--panel-3);
+  --code-bg-weak: var(--panel-2);
+  --code-text: var(--text-soft);
+  --code-text-dim: var(--muted);
+  --code-text-quiet: var(--faint);
+}
+
 /* Both zones: the same formulas, each zone through its own aliases. */
 :root:where([data-theme]:not([data-theme='classic'])),
 :where(:root[data-theme]:not([data-theme='classic']))
