@@ -48,6 +48,13 @@ it.each([
   expect(drop.mock.calls.map(([slots]) => slots)).toEqual(gone)
 })
 
+it('what is open is asked only about the requests whose cards have words', async () => {
+  const openRequests = vi.fn(() => new Set<string>())
+  const drafts = [...CARDS, { slot: 'new', text: 'A launcher draft', attached: [] }]
+  await restoreSavedDrafts({ drafts }, { exists: () => true, openRequests })
+  expect(openRequests.mock.calls).toEqual([[['req_fictional', 'req_other']]])
+})
+
 it('what is open is read only when a card’s words are among the drafts', async () => {
   const openRequests = vi.fn(() => new Set<string>())
   const drafts = [{ slot: 'new', text: 'A launcher draft', attached: [] }]

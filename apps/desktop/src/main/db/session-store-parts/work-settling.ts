@@ -477,10 +477,23 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
 
   const numberUnderTx = db.transaction((parent: string): number => bumpSequence(parent))
 
-  function walkRoutedRequests(unread?: RowsUnread) {
+  // A routing row that names no request keeps its conversation in: it may be one of these, and the
+  // walk counts it unread.
+  const selectSessionsThatRoutedOneOf = db.prepare(
+    `SELECT DISTINCT session_id AS id FROM events
+      WHERE type = 'request_routed'
+        AND (NOT json_valid(payload)
+             OR json_type(payload, '$.requestId') IS NOT 'text'
+             OR json_extract(payload, '$.requestId') = ''
+             OR json_extract(payload, '$.requestId') IN (SELECT value FROM json_each(?)))`,
+  )
+
+  function walkRoutedRequests(unread?: RowsUnread, requests?: readonly string[]) {
     return walkLedgers(
       'every-conversation-that-routed',
-      selectSessionsThatRouted.all() as { id: string }[],
+      (requests === undefined
+        ? selectSessionsThatRouted.all()
+        : selectSessionsThatRoutedOneOf.all(JSON.stringify(requests))) as { id: string }[],
       routedRequestsOfSession,
       unread,
     )
@@ -648,12 +661,12 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
         owners,
       )
     },
-    questionsAPersonMustAnswer(unread) {
+    questionsAPersonMustAnswer(unread, requests) {
       const forThePerson = (request: RoutedRequest): boolean =>
         (request.escalatedAt !== null || request.went.is === 'the-person-the-asker-named') &&
         request.went.is !== 'the-person-the-channel-left-it-with'
 
-      const { rows, ...walk } = walkRoutedRequests(unread)
+      const { rows, ...walk } = walkRoutedRequests(unread, requests)
       return {
         ...walk,
         endings: rows.flatMap((one) => {

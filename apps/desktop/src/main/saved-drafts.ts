@@ -121,10 +121,11 @@ export interface RestoreSavedDraftsDeps {
   /** Whether this app has a record of the conversation — a slot for one it has not is DROPPED. */
   exists: (sessionId: string) => boolean
   /**
-   * The requests still open, an archived asker's among them, or `null` when that cannot be said:
-   * a card's words are dropped only for a request this leaves out ({@link wholeOpenRequests}).
+   * Which of these requests are still open, an archived asker's among them, or `null` when that
+   * cannot be said: a card's words are dropped only for a request this leaves out
+   * ({@link wholeOpenRequests}).
    */
-  openRequests?: () => ReadonlySet<string> | null
+  openRequests?: (requests: readonly string[]) => ReadonlySet<string> | null
   /** Takes the card slots of requests that are over out of what is kept. */
   drop?: (slots: string[]) => void
   isGone?: (path: string) => Promise<boolean>
@@ -149,10 +150,9 @@ export async function restoreSavedDrafts(
   const now = deps.now ?? Date.now
   const until = now() + (deps.restoreWithinMs ?? RESTORE_WITHIN_MS)
   const listed = savedDraftsFrom(raw).drafts
-  // Asked only when a card's words are among them.
-  const open = listed.some((draft) => cardOfSlot(draft.slot) !== null)
-    ? (deps.openRequests?.() ?? null)
-    : null
+  // Asked only about the requests whose cards have words among them.
+  const cards = listed.flatMap((draft) => cardOfSlot(draft.slot)?.request ?? [])
+  const open = cards.length > 0 ? (deps.openRequests?.(cards) ?? null) : null
   const isOver = (slot: string): boolean => {
     const card = cardOfSlot(slot)
     return card !== null && open !== null && !open.has(card.request)

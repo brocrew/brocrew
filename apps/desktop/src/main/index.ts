@@ -724,7 +724,7 @@ function registerIpc(
   ipcMain.handle('app:saved-drafts', () => {
     return restoreSavedDrafts(drafts.read(), {
       exists: (sessionId) => draftLookups?.exists(sessionId) ?? true,
-      openRequests: () => draftLookups?.openRequests?.() ?? null,
+      openRequests: (requests) => draftLookups?.openRequests?.(requests) ?? null,
       drop: (slots) => void writer.retire(slots),
     })
   })

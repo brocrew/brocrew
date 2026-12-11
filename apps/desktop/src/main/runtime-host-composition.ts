@@ -240,8 +240,10 @@ export async function composeRuntimeHost(
   keepDraftLookups({
     exists: (sessionId) => databaseClosed() || store.recordedOne(sessionId) !== null,
     // Read before an archived asker's rows are left out of the person's lists.
-    openRequests: () =>
-      databaseClosed() ? null : wholeOpenRequests(store.questionsAPersonMustAnswer()),
+    openRequests: (requests) =>
+      databaseClosed()
+        ? null
+        : wholeOpenRequests(store.questionsAPersonMustAnswer(undefined, requests)),
   })
   void keepTranscriptsForever(userData).catch((error: unknown) =>
     console.warn('Transcripts could not be marked as kept for good.', error),

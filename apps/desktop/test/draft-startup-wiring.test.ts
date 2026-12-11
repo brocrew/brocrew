@@ -25,13 +25,13 @@ describe('§5 · the wiring — `main.ts`, `RuntimeScreen` and main’s doors, w
     expect(index).toContain('draftReaders.set(reader.id, frame.frameToken)')
     expect(index).toMatch(/if \(outcome === 'failed'\) throw /)
     expect(index).toMatch(
-      /exists: \(sessionId\) => draftLookups\?\.exists\(sessionId\) \?\? true,\n\s+openRequests: \(\) => draftLookups\?\.openRequests\?\.\(\) \?\? null,/,
+      /exists: \(sessionId\) => draftLookups\?\.exists\(sessionId\) \?\? true,\n\s+openRequests: \(requests\) => draftLookups\?\.openRequests\?\.\(requests\) \?\? null,/,
     )
     const composition = read('../src/main/runtime-host-composition.ts')
     // Nothing at start-up deletes or ages the files a person pasted or sent.
     expect(composition).not.toMatch(/sweepPastedImages|pastedImagesRoot|keepDraftedPastes/)
     expect(composition).toMatch(
-      /\n\s+keepDraftLookups\(\{\n\s+exists: \(sessionId\) => databaseClosed\(\) \|\| store\.recordedOne\(sessionId\) !== null,[\s\S]*?wholeOpenRequests\(store\.questionsAPersonMustAnswer\(\)\),\n/,
+      /\n\s+keepDraftLookups\(\{\n\s+exists: \(sessionId\) => databaseClosed\(\) \|\| store\.recordedOne\(sessionId\) !== null,[\s\S]*?wholeOpenRequests\(store\.questionsAPersonMustAnswer\(undefined, requests\)\),\n/,
     )
     expect(index).toMatch(
       /databaseClosed: \(\) => db === null,\n[\s\S]*?\n\s+keepDraftLookups: \(lookups\) => \{\n\s+draftLookups = lookups\n/,

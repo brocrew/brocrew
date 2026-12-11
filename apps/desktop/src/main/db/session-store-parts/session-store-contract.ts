@@ -472,7 +472,11 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     continuing?: ReadonlySet<string>,
     owners?: ReadonlySet<string>,
   ): number
-  questionsAPersonMustAnswer(unread?: RowsUnread): PersonsQuestionsWalk<RoutedRequest>
+  /** With `requests`, it walks only the conversations that routed one of them. */
+  questionsAPersonMustAnswer(
+    unread?: RowsUnread,
+    requests?: readonly string[],
+  ): PersonsQuestionsWalk<RoutedRequest>
   decisionsAwaitingAPerson(unread?: RowsUnread): LedgerWalk<RequestOnlyAPersonCanSettle>
 
   numberUnder(parent: string): number
