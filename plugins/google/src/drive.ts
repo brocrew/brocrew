@@ -90,24 +90,33 @@ export function drive(
       ...(body.nextPageToken ? { nextPage: body.nextPageToken } : {}),
     }
   }
-  /** Multipart upload: the file's details, then its bytes, in one request. */
-  async function upload(name: string, parent: string | undefined, type: string, bytes: Buffer) {
+  /** Multipart upload: the file's details, then its bytes, in one request. The bytes are streamed. */
+  async function upload(
+    name: string,
+    parent: string | undefined,
+    type: string,
+    content: { size: number; open(): AsyncIterable<Uint8Array> },
+  ) {
     const boundary = `brocrew-${randomBytes(12).toString('hex')}`
     const details = JSON.stringify({ name, ...(parent ? { parents: [parent] } : {}) })
-    const body = Buffer.concat([
-      Buffer.from(
-        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${details}\r\n--${boundary}\r\nContent-Type: ${type}\r\n\r\n`,
-      ),
-      bytes,
-      Buffer.from(`\r\n--${boundary}--`),
-    ])
+    const head = Buffer.from(
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${details}\r\n--${boundary}\r\nContent-Type: ${type}\r\n\r\n`,
+    )
+    const tail = Buffer.from(`\r\n--${boundary}--`)
     return shown(
       await google.json<DriveFile>(account, `${endpoints.driveUpload}/files`, {
         method: 'POST',
         query: { uploadType: 'multipart', fields: FIELDS, supportsAllDrives: 'true' },
         headers: { 'content-type': `multipart/related; boundary=${boundary}` },
-        body,
-        timeoutMs: 300_000,
+        stream: {
+          length: head.length + content.size + tail.length,
+          open: async function* () {
+            yield head
+            yield* content.open()
+            yield tail
+          },
+        },
+        timeoutMs: 1_800_000,
         signal,
       }),
     )

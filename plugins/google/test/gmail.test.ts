@@ -89,14 +89,13 @@ it('reads a message: text, or text of the HTML, and its attachments', async () =
   )
 })
 
-it('cuts a very long message and says so', async () => {
+it('returns a very long message whole', async () => {
   const f = await mailbox()
   f.google
     .box(ANA)
     .messages.push({ ...newsletter, id: 'm3', html: undefined, text: 'x'.repeat(150_000) })
   const body: string = (await f.call('gmail_read', { id: 'm3' })).body
-  expect(body.length).toBeLessThan(100_100)
-  expect(body.endsWith('[cut: the message is longer]')).toBe(true)
+  expect(body).toBe('x'.repeat(150_000))
 })
 
 it('lists labels and saves an attachment to downloads, under a name it chooses', async () => {
@@ -246,9 +245,11 @@ it('updates, lists and deletes drafts', async () => {
 it('refuses wrong arguments with a plain line', async () => {
   const f = await mailbox()
   expect(await f.refused('gmail_read', {})).toBe('invalid arguments: "id" is required')
-  expect(await f.refused('gmail_search', { limit: 500 })).toBe(
-    'invalid arguments: "limit" must be between 1 and 50',
+  expect(await f.refused('gmail_search', { limit: 0 })).toBe(
+    'invalid arguments: "limit" must be at least 1',
   )
+  // No ceiling of our own: Google's own page size is the only limit.
+  expect((await f.call('gmail_search', { limit: 500 })).messages).toHaveLength(2)
   expect(await f.refused('gmail_search', { nope: 1 })).toContain('unknown argument')
   expect(
     await f.refused('gmail_create_draft', { to: 'a@example.invalid', subject: 's', body: 'b' }),

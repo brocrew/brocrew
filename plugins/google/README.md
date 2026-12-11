@@ -10,7 +10,7 @@ Gmail drafts and Google Drive for agents, in the Google accounts the person link
 - **Gmail** (`gmail_search`, `gmail_read`, `gmail_labels`, `gmail_download_attachment`, `gmail_list_drafts`, `gmail_create_draft`, `gmail_update_draft`, `gmail_delete_draft`). **There is no send tool**, and no tool that deletes or edits a message (only drafts can be deleted). Drafts can reply into a thread and carry attachments, up to 25 MB in all.
 - **Drive** (`drive_search`, `drive_list`, `drive_get_file`, `drive_download`, `drive_save_file`, `drive_create_folder`). Nothing is changed, deleted or shared: `drive_save_file` only makes new files. Google documents download as text, sheets as csv, slides as pdf, or as the format asked for.
 - **Accounts.** Every tool takes an optional `account` (an email). With one account it is picked; with several the tool says which exist. `list_accounts` lists them. There are no per-agent or per-account switches: a linked account is open to every agent.
-- **Files.** Agents name a file to attach or save by its absolute path, like any other file they can read; Drive saves are read into memory, so they stop at 100 MB. Downloads go to the plugin's `downloads` folder.
+- **Files.** Agents name a file to attach or save by its absolute path, like any other file they can read; a Drive save is streamed from disk, so there is no size limit of our own; attachments are limited to Gmail's 25 MB in all, checked from file sizes before any file is read. Downloads go to the plugin's `downloads` folder.
 
 ## Scopes
 

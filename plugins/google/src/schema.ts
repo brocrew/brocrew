@@ -61,9 +61,8 @@ const validate = argsValidator<Prop>((key, p, v) => {
     case 'number':
       if (typeof v !== 'number' || !Number.isFinite(v) || (p.integer && !Number.isInteger(v)))
         return `"${key}" must be ${p.integer ? 'a whole number' : 'a number'}`
-      return (p.min !== undefined && v < p.min) || (p.max !== undefined && v > p.max)
-        ? `"${key}" must be between ${p.min} and ${p.max}`
-        : null
+      if (p.min !== undefined && v < p.min) return `"${key}" must be at least ${p.min}`
+      return p.max !== undefined && v > p.max ? `"${key}" must be at most ${p.max}` : null
     case 'string':
       if (typeof v !== 'string') return `"${key}" must be a string`
       if (p.minLength !== undefined && v.length < p.minLength)

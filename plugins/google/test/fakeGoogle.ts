@@ -51,6 +51,8 @@ export class FakeGoogle {
   readonly accessTokens = new Map<string, { email: string; expires: number }>()
   readonly revoked: string[] = []
   readonly calls: string[] = []
+  /** Request bodies that arrived as streams: the length declared and the bytes received. */
+  readonly streamed: Array<{ declared: number; received: number }> = []
   readonly authRequests: Array<Record<string, string>> = []
   readonly boxes = new Map<string, Mailbox>()
   /** Set to make the next token endpoint answer fail with this Google error. */
@@ -120,8 +122,21 @@ export class FakeGoogle {
     const who = bearer ? this.accessTokens.get(bearer) : undefined
     if (!who || who.expires < this.now) return fail(401, 'Invalid Credentials')
     const box = this.box(who.email)
-    if (url.pathname.startsWith('/gmail/v1/users/me/')) return this.gmail(url, method, init, box)
-    return this.drive(url, method, init, box)
+    let sent = init
+    if (init.body && typeof init.body !== 'string' && !(init.body instanceof Uint8Array)) {
+      // A streamed body: read it whole here, and note what was declared and what arrived.
+      const chunks: Buffer[] = []
+      for await (const chunk of init.body as unknown as AsyncIterable<Uint8Array>)
+        chunks.push(Buffer.from(chunk))
+      const body = Buffer.concat(chunks)
+      this.streamed.push({
+        declared: Number(new Headers(init.headers).get('content-length')),
+        received: body.length,
+      })
+      sent = { ...init, body }
+    }
+    if (url.pathname.startsWith('/gmail/v1/users/me/')) return this.gmail(url, method, sent, box)
+    return this.drive(url, method, sent, box)
   }
 
   private oauth(url: URL, init: RequestInit): Response {

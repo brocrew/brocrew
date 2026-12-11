@@ -15,7 +15,6 @@ import type { ToolHandler, ToolResult } from './toolServer.js'
 
 /** Gmail's own limit for one message. */
 const ATTACH_BYTES = 25 * 1024 * 1024
-const SAVE_BYTES = 100 * 1024 * 1024
 /** What the person must have allowed at Google for each tool: any one of these. */
 const CAP_OF: Record<string, Cap[]> = {
   gmail_search: ['gmail-read'],
@@ -49,8 +48,7 @@ const limit: Prop = {
   type: 'number',
   integer: true,
   min: 1,
-  max: 50,
-  description: 'How many to return (default 10, at most 50).',
+  description: 'How many to return (default 10).',
 }
 const page: Prop = {
   type: 'string',
@@ -86,11 +84,12 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
     )
   }
   /** The size of a file the agent names by its absolute path, checked before it is read. */
-  function sizeOf(file: string, max: number): number {
+  function sizeOf(file: string, max = Infinity): number {
     if (!path.isAbsolute(file)) throw new PublicToolError('Give the absolute path of the file.')
     try {
       const stat = fs.statSync(file)
       if (!stat.isFile()) throw new PublicToolError('This is not a file.')
+      fs.accessSync(file, fs.constants.R_OK)
       if (stat.size > max)
         throw new PublicToolError(`This file is too big: the limit is ${max / 1024 / 1024} MB.`)
       return stat.size
@@ -112,10 +111,6 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
     if (named.reduce((sum, one) => sum + sizeOf(one, ATTACH_BYTES), 0) > ATTACH_BYTES)
       throw new PublicToolError("The attachments are too big: Gmail's limit is 25 MB in all.")
     return named.map(readFileAt)
-  }
-  const saved = (file: string): Attachment => {
-    sizeOf(file, SAVE_BYTES)
-    return readFileAt(file)
   }
   const saveName = (name: string): string =>
     `${randomBytes(4).toString('hex')}_${name.replace(/[^\p{L}\p{N}._ -]+/gu, '_').slice(0, 100)}`
@@ -407,7 +402,7 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
           file: {
             type: 'string',
             maxLength: 1000,
-            description: 'Absolute path of a file, up to 100 MB.',
+            description: 'Absolute path of a file.',
           },
           folder: id('The folder id to save in (default: My Drive).'),
         },
@@ -416,19 +411,28 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
         const { text, file } = a as { text?: string; file?: string }
         if ((text === undefined) === (file === undefined))
           throw new PublicToolError('invalid arguments: give either "text" or "file"')
-        const source: Attachment =
+        const source =
           file !== undefined
-            ? saved(file)
-            : { name: 'note.txt', type: 'text/plain', bytes: Buffer.from(text!) }
+            ? {
+                name: path.basename(file),
+                size: sizeOf(file),
+                open: () => fs.createReadStream(file),
+              }
+            : {
+                name: 'note.txt',
+                size: Buffer.byteLength(text!),
+                open: () => Readable.from([Buffer.from(text!)]),
+              }
         const name = (a.name as string | undefined) ?? source.name
         const named = typeOfName(name)
+        // A file keeps the type of its own name; a text note with no known extension is plain text.
         const type =
           file !== undefined
-            ? source.type
+            ? typeOfName(source.name)
             : named === 'application/octet-stream'
               ? 'text/plain'
               : named
-        return json(await d.upload(name, a.folder as string | undefined, type, source.bytes))
+        return json(await d.upload(name, a.folder as string | undefined, type, source))
       },
     ),
     disk(

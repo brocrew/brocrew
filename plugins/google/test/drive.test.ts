@@ -140,3 +140,19 @@ it('reads back what it saved with only the save permission', async () => {
     saved.id,
   )
 })
+
+it('saves a big file by streaming it, and again after Google asks for a fresh token', async () => {
+  const f = await drive()
+  const big = path.join(temporary(), 'big.bin')
+  const bytes = Buffer.alloc(3 * 1024 * 1024)
+  for (let i = 0; i < bytes.length; i += 4096) bytes.writeUInt32LE(i, i)
+  fs.writeFileSync(big, bytes)
+  const first = await f.call('drive_save_file', { file: big })
+  f.google.expireAccessTokens()
+  const second = await f.call('drive_save_file', { file: big, name: 'again.bin' })
+  const stored = (id: string) => f.google.box(ANA).files.find((one) => one.id === id)!.bytes
+  expect(stored(first.id)!.equals(bytes)).toBe(true)
+  expect(stored(second.id)!.equals(bytes)).toBe(true)
+  expect(f.google.streamed).toHaveLength(2)
+  for (const one of f.google.streamed) expect(one.declared).toBe(one.received)
+})

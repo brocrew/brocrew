@@ -86,6 +86,8 @@ export interface RequestInitLite {
   method?: string
   headers?: Record<string, string>
   body?: string | Uint8Array
+  /** A body too big to hold: opened afresh for each send, so a refused token can be retried. */
+  stream?: { length: number; open(): AsyncIterable<Uint8Array> }
   json?: unknown
   query?: Record<string, string | number | undefined>
   signal?: AbortSignal
@@ -180,18 +182,22 @@ export class Google {
     const send = async (token: string) =>
       this.deps.fetch(target, {
         method:
-          init.method ?? (init.json !== undefined || init.body !== undefined ? 'POST' : 'GET'),
+          init.method ??
+          (init.json !== undefined || init.body !== undefined || init.stream ? 'POST' : 'GET'),
         headers: {
           authorization: `Bearer ${token}`,
           ...(init.json === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(init.stream ? { 'content-length': String(init.stream.length) } : {}),
           ...init.headers,
         },
         ...(init.json !== undefined
           ? { body: JSON.stringify(init.json) }
-          : init.body !== undefined
-            ? // Node's fetch sends any bytes; its types only name ones backed by a plain ArrayBuffer.
-              { body: init.body as BodyInit }
-            : {}),
+          : init.stream
+            ? { body: init.stream.open() as never, duplex: 'half' }
+            : init.body !== undefined
+              ? // Node's fetch sends any bytes; its types only name ones backed by a plain ArrayBuffer.
+                { body: init.body as BodyInit }
+              : {}),
         signal: AbortSignal.any([
           AbortSignal.timeout(init.timeoutMs ?? REQUEST_MS),
           ...(init.signal ? [init.signal] : []),

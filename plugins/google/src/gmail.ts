@@ -18,7 +18,6 @@ interface Message {
 }
 
 const HEADERS = ['From', 'To', 'Cc', 'Subject', 'Date']
-const MAX_BODY = 100_000
 /** How many messages are fetched at once for a search. */
 const AT_ONCE = 5
 
@@ -70,8 +69,7 @@ function readable(m: Message) {
     ...summary(m),
     cc: header(m.payload, 'Cc'),
     messageId: header(m.payload, 'Message-ID'),
-    body:
-      body.length > MAX_BODY ? body.slice(0, MAX_BODY) + '\n[cut: the message is longer]' : body,
+    body,
     attachments: found.files.map((one) => ({
       attachmentId: one.body!.attachmentId,
       name: one.filename,
