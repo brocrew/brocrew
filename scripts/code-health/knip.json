@@ -175,6 +175,10 @@
         "test/**/*.test.ts",
         "test/**/*.test.mjs"
       ]
+    },
+    "plugins/google": {
+      "project": ["**/*.{ts,js,mjs,cjs,html}"],
+      "entry": ["src/index.ts", "build.mjs", "ui/index.html", "ui/app.js", "test/**/*.test.ts"]
     }
   }
 }

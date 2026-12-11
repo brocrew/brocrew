@@ -1,0 +1,276 @@
+{
+  "format": 2,
+  "id": "google",
+  "version": "0.1.0",
+  "sourceCommit": "0000000000000000000000000000000000000000",
+  "platforms": [
+    {
+      "os": "darwin",
+      "cpu": "arm64"
+    }
+  ],
+  "hostApi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0,
+    "requiredFeatures": ["contributions-v1"]
+  },
+  "toolApi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0,
+    "requiredFeatures": []
+  },
+  "uiApi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0,
+    "requiredFeatures": []
+  },
+  "dataSchema": 1,
+  "files": [],
+  "server": {
+    "entry": "server.mjs",
+    "mcpPath": "/mcp",
+    "adminPath": "/v1"
+  },
+  "skills": [],
+  "removal": {
+    "data": "delete",
+    "beforeRemove": true,
+    "note": "If Google could not be reached, open your Google account's third-party access and remove BroCrew."
+  },
+  "action": {
+    "id": "restart",
+    "kind": "restart",
+    "label": "Restart Google",
+    "note": "Restarts the Google plugin.",
+    "failureAction": "restart Google"
+  },
+  "serviceTemplates": [],
+  "ui": {
+    "entry": "ui/index.html",
+    "assets": [
+      {
+        "path": "ui/index.html",
+        "mime": "text/html"
+      },
+      {
+        "path": "ui/app.js",
+        "mime": "text/javascript"
+      },
+      {
+        "path": "ui/style.css",
+        "mime": "text/css"
+      },
+      {
+        "path": "ui/base.css",
+        "mime": "text/css"
+      },
+      {
+        "path": "ui/rpc.js",
+        "mime": "text/javascript"
+      },
+      {
+        "path": "ui/settings-load-state.js",
+        "mime": "text/javascript"
+      }
+    ],
+    "methodSchemas": {
+      "read": {
+        "type": "object",
+        "properties": {
+          "surface": {
+            "type": "string",
+            "enum": ["google"],
+            "maxLength": 8
+          }
+        },
+        "required": ["surface"],
+        "additionalProperties": false
+      },
+      "subscribe": {
+        "type": "object",
+        "properties": {
+          "surface": {
+            "type": "string",
+            "enum": ["google"],
+            "maxLength": 8
+          }
+        },
+        "required": ["surface"],
+        "additionalProperties": false
+      },
+      "unsubscribe": {
+        "type": "object",
+        "properties": {
+          "subscriptionId": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": ["subscriptionId"],
+        "additionalProperties": false
+      },
+      "proposeConfig": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["connect", "disconnect"],
+            "maxLength": 16
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 320
+          }
+        },
+        "required": ["action"],
+        "additionalProperties": false
+      }
+    },
+    "texts": [
+      {
+        "id": "title",
+        "text": "Google"
+      },
+      {
+        "id": "accounts",
+        "text": "Accounts"
+      },
+      {
+        "id": "linked-count",
+        "text": "linked"
+      },
+      {
+        "id": "none-help",
+        "text": "Link a Google account. Agents then use its Gmail drafts and Drive."
+      },
+      {
+        "id": "help",
+        "text": "Agents can use all of them. Gmail: read, search and drafts, never send. Drive: search, read, save."
+      },
+      {
+        "id": "connect",
+        "text": "Connect account"
+      },
+      {
+        "id": "add",
+        "text": "Add another account"
+      },
+      {
+        "id": "hint",
+        "text": "Your browser opens. Google may say it hasn't verified this app: choose Advanced, then Continue."
+      },
+      {
+        "id": "waiting",
+        "text": "Waiting for Google…"
+      },
+      {
+        "id": "disconnect",
+        "text": "Disconnect"
+      },
+      {
+        "id": "disconnect-confirm",
+        "text": "Disconnect {account}? Agents lose this account."
+      },
+      {
+        "id": "cancel",
+        "text": "Cancel"
+      },
+      {
+        "id": "attention",
+        "text": "Needs attention"
+      },
+      {
+        "id": "ended",
+        "text": "Google ended access. Connect it again."
+      },
+      {
+        "id": "connect-again",
+        "text": "Connect again"
+      },
+      {
+        "id": "not-set-up",
+        "text": "Google sign-in is not set up in this build."
+      },
+      {
+        "id": "denied",
+        "text": "Google was not connected."
+      },
+      {
+        "id": "failed",
+        "text": "Google sign-in failed. Try again."
+      },
+      {
+        "id": "timeout",
+        "text": "Google sign-in timed out. Try again."
+      },
+      {
+        "id": "unavailable",
+        "text": "Plugin unavailable. Try again."
+      },
+      {
+        "id": "none-linked",
+        "text": "No accounts linked."
+      },
+      {
+        "id": "nothing-allowed",
+        "text": "Nothing allowed"
+      },
+      {
+        "id": "gmail",
+        "text": "Gmail"
+      },
+      {
+        "id": "drive",
+        "text": "Drive"
+      },
+      {
+        "id": "gmail-read",
+        "text": "Gmail (read only)"
+      },
+      {
+        "id": "gmail-drafts",
+        "text": "Gmail (drafts only)"
+      },
+      {
+        "id": "drive-read",
+        "text": "Drive (read only)"
+      },
+      {
+        "id": "drive-save",
+        "text": "Drive (saved files only)"
+      },
+      {
+        "id": "damaged",
+        "text": "Linked accounts could not be read. Connect them again."
+      },
+      {
+        "id": "unconfirmed",
+        "text": "Disconnected here. Google did not confirm: remove BroCrew in your Google account’s third-party access."
+      }
+    ]
+  },
+  "permissions": {
+    "description": "Links your Google accounts through Google's own sign-in. Agents can search and read Gmail and make drafts, never send. They can search and read Drive and save new files there. Disconnect ends an account. The sign-in stays in the plugin's private storage.",
+    "resources": [
+      {
+        "id": "google",
+        "label": "Gmail drafts and Google Drive in the accounts you link",
+        "read": true,
+        "write": true
+      }
+    ]
+  },
+  "dataCompatibility": {
+    "minSchema": 1,
+    "maxSchema": 1
+  },
+  "authors": ["brocrew"],
+  "executor": {
+    "kind": "node",
+    "entry": "server.mjs"
+  },
+  "hooks": []
+}

@@ -46,6 +46,7 @@
     ".jscpd.json",
     "docs/dry/**",
     "**/.jscpd-reports/**",
-    "**/release-tooling-lock.json"
+    "**/release-tooling-lock.json",
+    "plugins/*/manifest-template.json"
   ]
 }

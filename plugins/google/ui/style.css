@@ -1,0 +1,131 @@
+:root {
+  --paper: light-dark(#faf9f6, #171a24);
+  --card: light-dark(#ffffff, #202431);
+  --ink: light-dark(#202338, #f1f2f7);
+  --muted: light-dark(#575d70, #bfc5d6);
+  --line: light-dark(#d6d7df, #495064);
+  --soft: light-dark(#f0f1f5, #2e3445);
+  --button: light-dark(#353b54, #e2e6f2);
+  --button-ink: light-dark(#ffffff, #202338);
+  --danger: light-dark(#a3262f, #ff9aa1);
+  --focus: light-dark(#495478, #c1ceff);
+  color: var(--ink);
+  background: var(--paper);
+}
+main {
+  max-width: 720px;
+  margin: auto;
+  padding: 24px;
+}
+.screen-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+#status {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+section {
+  margin-bottom: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+section p {
+  margin: 0 0 12px;
+}
+.help {
+  margin: 6px 0 12px;
+  color: var(--muted);
+}
+ul {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.who b {
+  overflow-wrap: anywhere;
+}
+.who span,
+#waiting {
+  color: var(--muted);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.ask {
+  flex-basis: 100%;
+}
+.ask p {
+  margin: 0 0 10px;
+}
+#problem {
+  color: var(--danger);
+  font-weight: 600;
+}
+button {
+  min-height: 38px;
+  padding: 9px 14px;
+  border: 1px solid var(--button);
+  border-radius: 10px;
+  background: var(--button);
+  color: var(--button-ink);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button.quiet {
+  border-color: var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
+button.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--card);
+}
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+@media (max-width: 480px) {
+  main {
+    padding: 18px;
+  }
+  section {
+    padding: 16px;
+  }
+}

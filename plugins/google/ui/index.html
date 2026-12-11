@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Google</title>
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <header class="screen-heading">
+        <h1>Google</h1>
+        <p id="status" role="status" aria-busy="true">Loading…</p>
+      </header>
+      <section id="accounts" aria-label="Accounts" data-settings-content hidden>
+        <h2>Accounts</h2>
+        <p id="help" class="help"></p>
+        <ul id="list"></ul>
+        <p id="waiting" hidden>Waiting for Google…</p>
+        <p id="problem" data-tone="warn" hidden></p>
+        <div class="actions">
+          <button id="connect" type="button">Connect account</button>
+        </div>
+        <p class="help">
+          Your browser opens. Google may say it hasn't verified this app: choose Advanced, then
+          Continue.
+        </p>
+      </section>
+      <section id="attention-section" aria-label="Needs attention" hidden>
+        <h2>Needs attention</h2>
+        <ul id="attention"></ul>
+      </section>
+    </main>
+    <script src="settings-load-state.js"></script>
+    <script src="rpc.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
