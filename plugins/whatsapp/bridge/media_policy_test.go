@@ -20,7 +20,7 @@ func TestDownloadedMediaIncludesOtherFiles(t *testing.T) {
 		{"unnamed", "", "document", mimeOctet, "bin", []byte{1, 2, 3, 4}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			kind, mime, ext := mediaKind(c.data, c.file)
+			kind, mime, ext := mediaKindAt(bytes.NewReader(c.data), int64(len(c.data)), c.file)
 			if kind != c.kind || mime != c.mime || ext != c.ext {
 				t.Fatalf("got %q %q %q", kind, mime, ext)
 			}

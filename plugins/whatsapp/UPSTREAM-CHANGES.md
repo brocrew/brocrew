@@ -11,7 +11,7 @@
 - **Files to send** are opened without following links, must be in the plugin's files folder, have one name, keep the size and SHA-256 the server measured, and have a type read from their bytes. What is uploaded is checked to be what was measured.
 - **Own sends** are stored, since WhatsApp does not echo them back, and marked as sent for an agent.
 - **Stored messages** are upserted, not replaced, so a later copy keeps what was recorded.
-- **Media download** is bounded (25 MB). The type comes from the bytes, and unknown files are saved as documents. The file is written exclusively in the plugin's downloads folder, and a photo also comes back as a re-encoded preview without its metadata.
+- **Media download** is bounded (500 MB) and streams to disk. The type comes from the bytes, and unknown files are saved as documents. The file is written exclusively in the plugin's downloads folder, and a photo also comes back as a re-encoded preview without its metadata.
 - **Queries** that the Python server ran on the SQLite file directly are now bridge routes; the server never opens the database. Searches escape `%` and `_`.
 - **Not ported:** the terminal QR, the voice-note analysis, broadcast and newsletter chats.
 

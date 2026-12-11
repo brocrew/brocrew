@@ -21,11 +21,13 @@ import (
 )
 
 const (
-	// whatsmeow reads the response whole; these caps bound memory and downloaded disk use.
-	mediaMaxBytes  = 25 << 20
+	// A download streams to disk, so the cap bounds disk use and time, not memory.
+	mediaMaxBytes  = 500 << 20
 	mediaWireLimit = mediaMaxBytes + 1<<20
-	previewSide    = 1600
-	previewBytes   = 1 << 20
+	// Only a photo this small is read into memory to make the preview.
+	previewMaxInput = 25 << 20
+	previewSide     = 1600
+	previewBytes    = 1 << 20
 )
 
 var (
@@ -62,8 +64,8 @@ func mediaDirectPath(rawURL string) string {
 	return "/" + parts[1]
 }
 
-// whatsmeow reads a media response whole, so every response goes through this transport: a declared length over the limit is
-// refused unread, and the body can never deliver more than the limit.
+// Every media response goes through this transport: a declared length over the limit is refused unread, and the body can
+// never deliver more than the limit.
 var errMediaTooLarge = errors.New("media response larger than the limit")
 
 type limitedBody struct {
@@ -126,19 +128,22 @@ type mediaResult struct {
 	Preview string `json:"preview,omitempty"`
 }
 
-// mediaKind reads the file type from its bytes and keeps unknown files as documents.
-func mediaKind(data []byte, fileName string) (kind, mime, ext string) {
+// mediaKindAt reads the file type from its bytes and keeps unknown files as documents.
+func mediaKindAt(r io.ReaderAt, size int64, fileName string) (kind, mime, ext string) {
+	var buf [12]byte
+	n, _ := r.ReadAt(buf[:], 0)
+	head := buf[:n]
 	switch {
-	case bytes.HasPrefix(data, []byte{0xff, 0xd8, 0xff}):
+	case bytes.HasPrefix(head, []byte{0xff, 0xd8, 0xff}):
 		return "image", "image/jpeg", "jpg"
-	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
+	case bytes.HasPrefix(head, []byte("\x89PNG\r\n\x1a\n")):
 		return "image", "image/png", "png"
-	case len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
+	case len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "WEBP":
 		return "image", "image/webp", "webp"
-	case bytes.HasPrefix(data, []byte("%PDF-")):
+	case bytes.HasPrefix(head, []byte("%PDF-")):
 		return "pdf", "application/pdf", "pdf"
 	}
-	if t, ok := sniffAttachment(bytes.NewReader(data), int64(len(data)), fileName); ok {
+	if t, ok := sniffAttachment(r, size, fileName); ok {
 		return t.Kind, t.Mime, t.Ext
 	}
 	_, ext = nameParts(fileName)
@@ -190,7 +195,10 @@ func (s *session) downloadMedia(ctx context.Context, request mediaRequest) (medi
 	if err != nil || info.URL == "" || len(info.MediaKey) == 0 {
 		return mediaResult{}, "no_media"
 	}
-	if info.FileLength == 0 || info.FileLength > mediaMaxBytes {
+	if info.FileLength == 0 {
+		return mediaResult{}, "no_media"
+	}
+	if info.FileLength > mediaMaxBytes {
 		return mediaResult{}, "too_large"
 	}
 	client := s.currentClient()
@@ -210,30 +218,55 @@ func (s *session) downloadMedia(ctx context.Context, request mediaRequest) (medi
 	default:
 		return mediaResult{}, "no_media"
 	}
-	data, err := client.Download(ctx, &MediaDownloader{
+	media := &MediaDownloader{
 		URL: info.URL, DirectPath: mediaDirectPath(info.URL), MediaKey: info.MediaKey, FileLength: info.FileLength,
 		FileSHA256: info.FileSHA256, FileEncSHA256: info.FileEncSHA256, MediaType: kind,
-	})
-	if err != nil || len(data) == 0 || len(data) > mediaMaxBytes {
-		return mediaResult{}, "download_failed"
 	}
-	found, mime, ext := mediaKind(data, info.FileName)
-	out := strings.TrimSuffix(request.Out, filepath.Ext(request.Out)) + "." + ext
-	file, err := openNoFollow(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	return fetchMedia(ctx, func(ctx context.Context, file whatsmeow.File) error {
+		return client.DownloadToFile(ctx, media, file)
+	}, info.FileName, request.Out)
+}
+
+// unallocated hides that the file is an *os.File: whatsmeow then skips its optional space reservation, which fails the whole
+// download on a filesystem that does not support it.
+type unallocated struct{ whatsmeow.File }
+
+// fetchMedia streams the download into a ".part" file next to out, names the finished file by what its bytes are, and moves it
+// there. The ".part" file is created exclusively and never through a link, and it is removed on any failure.
+func fetchMedia(ctx context.Context, download func(context.Context, whatsmeow.File) error, fileName, out string) (mediaResult, string) {
+	part := strings.TrimSuffix(out, filepath.Ext(out)) + ".part"
+	file, err := openNoFollow(part, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return mediaResult{}, "download_failed"
 	}
-	_, err = file.Write(data)
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		_ = os.Remove(out)
+	fail := func() (mediaResult, string) {
+		_ = file.Close()
+		_ = os.Remove(part)
 		return mediaResult{}, "download_failed"
 	}
-	result := mediaResult{Kind: found, Mime: mime, Size: len(data), Path: out}
-	if found == "image" {
-		result.Preview = preview(data)
+	if err := download(ctx, unallocated{file}); err != nil {
+		return fail()
+	}
+	stat, err := file.Stat()
+	if err != nil || stat.Size() == 0 || stat.Size() > mediaMaxBytes {
+		return fail()
+	}
+	found, mime, ext := mediaKindAt(file, stat.Size(), fileName)
+	result := mediaResult{Kind: found, Mime: mime, Size: int(stat.Size())}
+	if found == "image" && stat.Size() <= previewMaxInput {
+		data := make([]byte, stat.Size())
+		if _, err := file.ReadAt(data, 0); err == nil {
+			result.Preview = preview(data)
+		}
+	}
+	if err := file.Close(); err != nil {
+		_ = os.Remove(part)
+		return mediaResult{}, "download_failed"
+	}
+	result.Path = strings.TrimSuffix(out, filepath.Ext(out)) + "." + ext
+	if err := os.Rename(part, result.Path); err != nil {
+		_ = os.Remove(part)
+		return mediaResult{}, "download_failed"
 	}
 	return result, ""
 }

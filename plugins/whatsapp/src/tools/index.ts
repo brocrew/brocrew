@@ -101,7 +101,7 @@ const MEDIA_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   ...BRIDGE_REFUSALS,
   not_found: 'no-media',
   no_media: 'no-media',
-  too_large: 'no-media',
+  too_large: 'too-large',
 })
 const SEND_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   ...BRIDGE_REFUSALS,
