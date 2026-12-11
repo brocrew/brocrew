@@ -635,6 +635,8 @@
   --drawer-solid: var(--drawer-bg);
   --surface-header-bg: var(--z-paper);
   --composer-bg: var(--z-paper);
+  /* A toast's words are the zone's ink, so its box is the zone's paper, as opaque as Classic's. */
+  --toast-bg: color-mix(in srgb, var(--z-paper) 97%, transparent);
   --shadow: var(--shadow-dialog);
   --paper-shadow: var(--shadow-menu);
 }
