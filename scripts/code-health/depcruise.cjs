@@ -1,3 +1,9 @@
+// The agent host's package entries, as its package.json declares them.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- dependency-cruiser loads this config as CommonJS.
+const hostEntries = Object.values(require('../../packages/runtime/package.json').exports)
+  .map((entry) => entry.default.replace(/^\.\//, '').replaceAll('.', '\\.'))
+  .join('|')
+
 const layer = (name, from, to) => ({
   name,
   severity: 'error',
@@ -51,9 +57,21 @@ module.exports = {
       severity: 'error',
       from: {
         path: '^packages/runtime/src/',
-        pathNot: '^packages/runtime/src/(claude|codex)(/|\\.ts$)',
+        // The agent host builds each provider's runtime, so it names both adapters.
+        pathNot: '^packages/runtime/src/((claude|codex)(/|\\.ts$)|host\\.ts$)',
       },
       to: { path: '^packages/runtime/src/(claude|codex)(/|\\.ts$)' },
+    },
+    {
+      // The app, the server program included, reaches the agent host's package only through the
+      // entries its package.json declares.
+      name: 'app-reaches-agent-host-through-its-entries',
+      severity: 'error',
+      from: { path: '^apps/desktop/src/' },
+      to: {
+        path: '^packages/runtime/',
+        pathNot: `^packages/runtime/(${hostEntries})$`,
+      },
     },
     ...['claude', 'codex'].map((provider, index, providers) => ({
       name: `${provider}-not-to-other-provider`,

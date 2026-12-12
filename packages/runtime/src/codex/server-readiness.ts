@@ -20,7 +20,7 @@ import type { AuthState } from '../auth-state'
 import type { AgentRuntime, ModelChoice } from '../runtime'
 import { withProviderHomeLock } from '../internal/provider-home'
 import { probeCodexAuthInHome } from './codex-login'
-import { CodexRuntime, createSpawnTransportFactory } from './codex-runtime'
+import { createSpawnTransportFactory } from './codex-runtime'
 import { CODEX_PROTOCOL_VERSION } from './protocol-version'
 
 /** What Codex needs from the server it runs on, as seams so the steps can be tried without one. */
@@ -195,8 +195,12 @@ export function bindCodexServerRuntime(runtime: AgentRuntime, sharedHome: string
   }
 }
 
-/** Codex on this server, as the server program offers it. */
-export function codexServer(root: string, nodeFolder: string) {
+/** Codex on this server, as the server program offers it; the agent host builds its runtime. */
+export function codexServer(
+  root: string,
+  nodeFolder: string,
+  runtimeFor: (program: string) => AgentRuntime,
+) {
   const seams: CodexServerSeams = {
     root,
     nodeFolder,
@@ -224,12 +228,12 @@ export function codexServer(root: string, nodeFolder: string) {
     runtime: (): AgentRuntime => {
       const { binary, home, installed } = placesOf(seams)
       if (!existsSync(installed)) throw new Error('Codex is not installed.')
-      return bindCodexServerRuntime(new CodexRuntime(createSpawnTransportFactory(binary)), home)
+      return bindCodexServerRuntime(runtimeFor(binary), home)
     },
     models: async (): Promise<ModelChoice[]> => {
       const { binary, home, installed } = placesOf(seams)
       if (!existsSync(installed)) throw new Error('Codex is not installed.')
-      return new CodexRuntime(createSpawnTransportFactory(binary)).listModels({
+      return runtimeFor(binary).listModels({
         providerHome: home,
       })
     },
