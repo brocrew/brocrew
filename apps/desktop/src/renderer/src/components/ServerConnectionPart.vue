@@ -47,6 +47,9 @@ const command = computed(() => {
   return said?.state === 'absent' || said?.state === 'unknown' ? said.command : undefined
 })
 
+/** What the server said is drawn above the models; Check again goes with it, so it is in view. */
+const saysSomething = computed(() => Boolean(line.value || failed.value || command.value))
+
 const copySays = ref<string | null>(null)
 async function copy(): Promise<void> {
   if (command.value === undefined) return
@@ -83,7 +86,7 @@ async function remove(): Promise<void> {
 <template>
   <section
     v-if="props.half === 'said'"
-    v-show="line || failed || command"
+    v-show="saysSomething"
     class="connection-details said"
     data-cy="server-said"
   >
@@ -93,8 +96,19 @@ async function remove(): Promise<void> {
       <div v-if="command" class="setup-command">
         <code data-cy="server-command">{{ command }}</code>
       </div>
-      <div v-if="command" class="actions">
-        <button type="button" data-cy="server-copy" @click="copy">Copy command</button>
+      <div v-if="command || !settingUp" class="actions">
+        <button v-if="command" type="button" data-cy="server-copy" @click="copy">
+          Copy command
+        </button>
+        <button
+          v-if="!settingUp && offers('check')"
+          type="button"
+          data-cy="server-check"
+          :disabled="checking"
+          @click="props.access.check(true)"
+        >
+          {{ checking ? 'Checking…' : 'Check again' }}
+        </button>
       </div>
       <p v-if="copySays" class="line quiet" role="status">{{ copySays }}</p>
     </div>
@@ -123,7 +137,7 @@ async function remove(): Promise<void> {
       </div>
       <div v-else-if="!settingUp" class="actions">
         <button
-          v-if="offers('check')"
+          v-if="offers('check') && !saysSomething"
           type="button"
           data-cy="server-check"
           :disabled="checking"
