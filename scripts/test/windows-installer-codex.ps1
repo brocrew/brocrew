@@ -96,6 +96,21 @@ SectionEnd
             Copy-Item "$work\codex.exe" "$bin\codex.exe"
             if ($kind -eq 'nonzero') { New-Item "$bin\fail" | Out-Null }
         }
+        if ($kind -eq 'truncated' -and -not $update) {
+            $probe = Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList @(
+                '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+                "`"$buildResources\check-codex.ps1`"", '-Program', "`"$bin\codex.exe`"",
+                '-HomeRoot', "`"$work\direct-probe`""
+            ) -PassThru
+            try {
+                if (-not $probe.WaitForExit(10000)) { throw 'Direct truncated executable probe did not finish.' }
+                $probe.Refresh()
+                Write-Host "Direct truncated executable probe exit: $($probe.ExitCode)"
+            } finally {
+                if (-not $probe.HasExited) { $probe.Kill(); $probe.WaitForExit() }
+                $probe.Dispose()
+            }
+        }
         Remove-Item $receipt -ErrorAction SilentlyContinue
         $arguments = @('/S')
         if ($update) { $arguments += @('--updated', "`"--brobot-reopen=$install`"") }
@@ -107,7 +122,7 @@ SectionEnd
             $deadline = [DateTime]::UtcNow.AddSeconds(30)
             while (-not $child.WaitForExit(100)) {
                 $dialog += [InstallerDialog]::Dismiss($child.Id)
-                if ([DateTime]::UtcNow -gt $deadline) { throw 'Installer did not finish.' }
+                if ([DateTime]::UtcNow -gt $deadline) { throw "Installer did not finish. Observed dialogs: $dialog; installer pid: $($child.Id)." }
             }
             $child.Refresh()
             $success = Test-Path "$install\completed"
