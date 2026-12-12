@@ -77,9 +77,22 @@ export async function checkServer(
     if (options.signal?.aborted) throw error
     const reason = (error as Error).message
     return error instanceof SshFailed
-      ? { state: 'cannot-connect', reason, command: `ssh ${pasteQuoted(host)}`, linkFailed: true }
+      ? {
+          state: 'cannot-connect',
+          reason: withLocalNetworkSwitch(reason),
+          command: `ssh ${pasteQuoted(host)}`,
+          linkFailed: true,
+        }
       : { state: 'cannot-connect', reason }
   }
+}
+
+/** macOS answers ssh to an address on the person's own network this way while BroCrew lacks its
+ * Local Network permission, though Terminal, which has it, connects. */
+function withLocalNetworkSwitch(reason: string): string {
+  return process.platform === 'darwin' && reason.includes('No route to host')
+    ? `${reason}. Turn on BroCrew in System Settings → Privacy & Security → Local Network.`
+    : reason
 }
 
 /** The model list the server's provider reads, without installing anything. */
