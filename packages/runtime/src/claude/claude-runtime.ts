@@ -508,7 +508,9 @@ export class ClaudeRuntime implements AgentRuntime {
   private readonly whyNoLogin: () => string
 
   private homeFor(providerHome: string): string {
-    return this.configuration === 'default' ? claudeConfigHome(process.env, homedir()) : providerHome
+    return this.configuration === 'default'
+      ? claudeConfigHome(process.env, homedir())
+      : providerHome
   }
 
   private queryOrWhyNot(params: Parameters<QueryFactory>[0]): ClaudeQuery {

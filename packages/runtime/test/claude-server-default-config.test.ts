@@ -73,29 +73,32 @@ it('launches through the host with the server Claude config and relays its messa
   }
 })
 
-it.each([false, true])('resumes in Claude effective home (inherited config: %s)', async (inherited) => {
-  const { root, profile, fake, options, runtime } = server()
-  vi.stubEnv('HOME', root)
-  vi.stubEnv('USERPROFILE', root)
-  const config = inherited ? join(root, 'account-config') : undefined
-  vi.stubEnv('CLAUDE_CONFIG_DIR', config)
-  const projects = join(config ?? join(root, '.claude'), 'projects', claudeProjectDirName(root))
-  mkdirSync(projects, { recursive: true })
-  writeFileSync(join(projects, 'server-session.jsonl'), '{"type":"user"}\n')
-  const handle = await runtime.resume(
-    { provider: 'claude', sessionId: 'server-session', cwd: root, rotation: 0 },
-    { providerHome: profile },
-  )
-  try {
-    defaultConfig(options[0]!, '/server/bin/claude', config)
-    expect(options[0]!.resume).toBe('server-session')
-    expect(options[0]!.settings).toHaveProperty('autoMemoryDirectory')
-    expect(existsSync(profile)).toBe(false)
-  } finally {
-    fake.end()
-    await handle.close()
-  }
-})
+it.each([false, true])(
+  'resumes in Claude effective home (inherited config: %s)',
+  async (inherited) => {
+    const { root, profile, fake, options, runtime } = server()
+    vi.stubEnv('HOME', root)
+    vi.stubEnv('USERPROFILE', root)
+    const config = inherited ? join(root, 'account-config') : undefined
+    vi.stubEnv('CLAUDE_CONFIG_DIR', config)
+    const projects = join(config ?? join(root, '.claude'), 'projects', claudeProjectDirName(root))
+    mkdirSync(projects, { recursive: true })
+    writeFileSync(join(projects, 'server-session.jsonl'), '{"type":"user"}\n')
+    const handle = await runtime.resume(
+      { provider: 'claude', sessionId: 'server-session', cwd: root, rotation: 0 },
+      { providerHome: profile },
+    )
+    try {
+      defaultConfig(options[0]!, '/server/bin/claude', config)
+      expect(options[0]!.resume).toBe('server-session')
+      expect(options[0]!.settings).toHaveProperty('autoMemoryDirectory')
+      expect(existsSync(profile)).toBe(false)
+    } finally {
+      fake.end()
+      await handle.close()
+    }
+  },
+)
 
 it('lists the server Claude models without making a profile config folder', async () => {
   const { root, profile, fake, options, provider } = server()
