@@ -566,7 +566,9 @@ defineExpose({ focusItem })
     <!-- STICKY at the bottom of the scroll container rather than a sibling below it: it has to stay
          visible while the reader is scrolled anywhere, and putting it outside would change the
          container's height and quietly break the follow-the-bottom signal, which measures exactly
-         that. Rendered only when the newest message is out of the reader's view. -->
+         that. Rendered only when the newest message is out of the reader's view. Shown only
+         because the reader scrolled up, it takes no room, so nothing under the pointer moves when
+         scrolling back makes it go. -->
     <!-- 🔴 **UI-010 (F053) · gated on where the newest message IS, and the two ways it leaves the
          view.** The window let go of the end (`!atTail`, 313: the escape must exist whether or not
          anything arrives, or an idle session strands its reader), or the reader scrolled up a
@@ -576,6 +578,7 @@ defineExpose({ focusItem })
     <div
       v-if="loadingCard || (props.jumpToLatest && (!props.atTail || !endInView))"
       class="behind"
+      :class="{ 'scrolled-up': props.atTail && !loadingCard }"
       data-cy="transcript-behind"
     >
       <p v-if="loadingCard" class="older-note card-loading" role="status">
@@ -700,6 +703,14 @@ defineExpose({ focusItem })
   justify-content: center;
   padding-top: var(--space-4);
   gap: var(--space-2);
+}
+
+/* It comes and goes as the end leaves and enters the view, so any height it added would move
+   every row on screen as it did. */
+.behind.scrolled-up {
+  height: 0;
+  align-items: flex-end;
+  padding-top: 0;
 }
 
 .card-loading {

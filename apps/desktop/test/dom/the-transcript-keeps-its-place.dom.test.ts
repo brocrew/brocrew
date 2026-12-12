@@ -121,6 +121,20 @@ describe('a picture at the end of the transcript', () => {
 const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()))
 
 /**
+ * Until a smooth scroll has stopped: a slow machine can still be moving after a second, and a
+ * write during it is followed by the animation's last step.
+ */
+async function scrollStopped(box: HTMLElement): Promise<void> {
+  let still = 0
+  let last = box.scrollTop
+  for (let tries = 0; still < 10 && tries < 600; tries++) {
+    await frame()
+    still = box.scrollTop === last ? still + 1 : 0
+    last = box.scrollTop
+  }
+}
+
+/**
  * Jump to the first row from the end, let `arrive` send a streamed line, and say where it landed.
  * `pinnedJustBefore` has a streamed line pin the box first, so its scroll event is still queued.
  */
@@ -190,7 +204,7 @@ describe('a jump to one row while a reply streams', () => {
     const box = live.box()
     const target = box.querySelector<HTMLElement>('.entry[data-item]')!
     expect(live.focus(target.dataset.item!)).toBe(true)
-    await new Promise((done) => setTimeout(done, 1_000))
+    await scrollStopped(box)
     expect(fromBottom(box), 'the jump never left the end').toBeGreaterThan(40)
     live.shrink(30)
     await nextTick()
