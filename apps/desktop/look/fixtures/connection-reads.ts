@@ -52,6 +52,7 @@ export function serverKindFixture(provider: Provider, shown = false): Connection
       { name: 'host', label: 'Server', secret: false, placeholder: 'build-box or you@host' },
     ],
     note: 'First run `ssh <server>` once in Terminal.',
+    help: { label: 'Help', url: 'https://brocrew.app/help/remote-server' },
     signIn: false,
     actions: ['check', 'rename', 'remove'],
     attention: { absent: 'Needs attention', stale: 'Needs attention' },
