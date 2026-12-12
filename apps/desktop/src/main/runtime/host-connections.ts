@@ -1,5 +1,5 @@
 import { additionalConnectionId, compatibilityConnectionId, onAServer } from '@brobot2/shared'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import type { ProviderConnection } from '@brobot2/shared'
 import type { SessionSettingsDisclosure } from '../../shared/model-choice-contracts'
 import type { CatalogueConnections } from '../models/catalogues'
 import type { RuntimeHostDeps } from './host-dependencies'

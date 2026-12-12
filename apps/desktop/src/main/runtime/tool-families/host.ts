@@ -67,14 +67,12 @@ import type {
   WhatAPieceIsToIt,
 } from '../work-records'
 import type { MailboxKind } from '../../../shared/conversation-events'
-import type { ModelRefusal } from '../../models/model-rails'
 import type { NewAgent, QueueOutcome } from '../../../shared/runtime-ipc'
 import type {
   PastWorkSearchResult,
   PastWorkTranscriptScope,
 } from '../../../shared/past-work-search'
 import type { ProfileReading } from '../agent-records'
-import type { Provider } from '@brobot2/shared'
 import type { RefusalFacts } from '../../../shared/refusals'
 import type { ReplyOutcome } from '../reply-rails'
 import type { ResourceRefusal } from '../../resources/resources'

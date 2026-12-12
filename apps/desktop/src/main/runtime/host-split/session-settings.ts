@@ -56,10 +56,7 @@ interface SessionSettingsHost {
 }
 
 type SessionSettingsDeps = {
-  readonly store: Pick<
-    SessionStore,
-    'connectionOf' | 'findLive' | 'recordedOne' | 'whatItRunsOn'
-  >
+  readonly store: Pick<SessionStore, 'connectionOf' | 'findLive' | 'recordedOne' | 'whatItRunsOn'>
 } & Pick<RuntimeHostDeps, 'door' | 'readProviderConfig'>
 
 type SettingChange =
@@ -284,12 +281,7 @@ export class SessionSettings {
         thePick:
           list === null || overtaken
             ? null
-            : await this.aPersonPickedItFor(
-                sessionId,
-                recorded.provider,
-                pair,
-                list,
-              ),
+            : await this.aPersonPickedItFor(sessionId, recorded.provider, pair, list),
       }
     }
     const session = this.host.require(sessionId, by)

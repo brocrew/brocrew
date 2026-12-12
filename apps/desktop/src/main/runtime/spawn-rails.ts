@@ -274,10 +274,7 @@ export function theProviderAStartRunsOn(
   if (asked.provider !== undefined) return asked.provider
   if (theNamedModels !== null) return theNamedModels
   if (!known) return giving.provider
-  return theProviderForAnAgentStart(
-    facts.itsProvider(asked.profile),
-    () => giving.provider,
-  )
+  return theProviderForAnAgentStart(facts.itsProvider(asked.profile), () => giving.provider)
 }
 
 /**
@@ -515,10 +512,7 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
   // home.
   let cwd: string | null = null
   if (asked.folder !== undefined && asked.folder.trim() !== '') {
-    const folder = facts.checkFolder(
-      placedFrom(asked.folder, giving.cwd),
-      asked.connectionId,
-    )
+    const folder = facts.checkFolder(placedFrom(asked.folder, giving.cwd), asked.connectionId)
     if (!folder.ok) return no('folder-unusable', { folderReason: folder.reason })
     cwd = folder.path
   }
