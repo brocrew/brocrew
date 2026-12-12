@@ -153,7 +153,7 @@ it.each([
     host.theGiveIsAsWritten = true
 
     await expect(host.createSession(input, new RecordingSink())).rejects.toThrow(
-      /nothing names a model.*no conversation was made/i,
+      /names its connection and its model.*no conversation was made/i,
     )
 
     expect(asked).toEqual([])
