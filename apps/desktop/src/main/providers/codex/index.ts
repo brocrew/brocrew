@@ -6,11 +6,14 @@ import {
   ensureCodexMemoryConfig,
   removeStaleCodexPermissionConfig,
   type CodexLaunch,
+  type CodexStart,
 } from '@brobot2/runtime/codex'
 import type { PreparedConnection } from '@brobot2/runtime/provider-module'
 
 export interface CodexRuntimeSeams {
   readonly command: () => string
+  /** How the connections read a Codex folder's sign-in, for the agent host on this Mac. */
+  readonly signIn?: CodexStart['signIn']
 }
 
 /** Codex's own settings in a folder a conversation runs in. */

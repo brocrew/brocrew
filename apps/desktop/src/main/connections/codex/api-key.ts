@@ -10,7 +10,7 @@ const KEY_CHECK = {
 import type { ApiKeyCheck } from '../../../shared/runtime-ipc'
 import { checkKeyModelList } from '../key-check'
 import { AuthUnavailableError, type AuthState } from '@brobot2/runtime'
-import type { CodexLaunch } from '@brobot2/runtime/codex'
+import { codexFolderSignIn, type CodexLaunch, type CodexStart } from '@brobot2/runtime/codex'
 import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
 import type { ConnectionKind } from '../kind'
 
@@ -26,6 +26,12 @@ async function checkCodexKey(key: string, fetchFor: typeof fetch = fetch): Promi
 export const keyPolicy = {
   check: checkCodexKey,
   loginRunsWithoutAKey: () => true,
+}
+
+/** What a Codex program asks of its connection: the folder's sign-in, and its word on a key. */
+export const codexSignInAsRead: NonNullable<CodexStart['signIn']> = {
+  ...codexFolderSignIn,
+  answersOnAKey: (state) => state.state === 'usable' && state.login === 'api-key',
 }
 
 /** A saved key that cannot be opened is said as the launch's missing sign-in. */
