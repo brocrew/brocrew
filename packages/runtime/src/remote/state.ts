@@ -1,5 +1,5 @@
 import type { RuntimeEvent } from '../events'
-import type { SessionHandle } from '../runtime'
+import type { SessionHandle, StartOptions } from '../runtime'
 
 export interface RemoteSessionState {
   ref: SessionHandle['ref']
@@ -17,6 +17,12 @@ export interface RemoteSessionState {
   signInTag: string | null | undefined
   account: ReturnType<NonNullable<SessionHandle['account']>>
   methods: string[]
+  /** Facts about the host's machine, sent only by a host on the app's machine. */
+  machine?: {
+    providerPid: SessionHandle['providerPid']
+    signInSuperseded: SessionHandle['signInSuperseded']
+    signInCopyAtLaunch: unknown
+  }
 }
 
 export const remoteMethods = [
@@ -42,9 +48,28 @@ export const remoteMethods = [
   'toolAnswer',
 ] as const satisfies readonly (keyof SessionHandle)[]
 
+/** A launch's callbacks into the app; only an app beside its host gives them. */
+export const launchCallbacks = [
+  'startPhases',
+  'beforeSkillDiscovery',
+  'observeManagedPlugins',
+  'onSessionCreated',
+] as const satisfies readonly (keyof StartOptions)[]
+
+export type LaunchCallback = (typeof launchCallbacks)[number]
+
+/** About the host's machine, so offered only by a host on the app's machine. */
+export const machineMethods = [
+  'checkSignIn',
+  'signInCopyAtLaunch',
+  'refreshManagedPlugins',
+  'awaitManagedPlugins',
+  'managedPluginHealth',
+] as const satisfies readonly (keyof SessionHandle)[]
+
 const methodsFor = new WeakMap<SessionHandle, string[]>()
 
-export function sessionState(handle: SessionHandle): RemoteSessionState {
+export function sessionState(handle: SessionHandle, onTheAppsMachine = false): RemoteSessionState {
   let methods = methodsFor.get(handle)
   if (!methods) {
     methods = remoteMethods.filter(
@@ -54,7 +79,17 @@ export function sessionState(handle: SessionHandle): RemoteSessionState {
     )
     methodsFor.set(handle, methods)
   }
+  if (onTheAppsMachine) {
+    methods = [...methods, ...machineMethods.filter((name) => typeof handle[name] === 'function')]
+  }
   return {
+    ...(onTheAppsMachine && {
+      machine: {
+        providerPid: handle.providerPid,
+        signInSuperseded: handle.signInSuperseded,
+        signInCopyAtLaunch: handle.signInCopyAtLaunch?.(),
+      },
+    }),
     ref: handle.ref,
     launchedAs: handle.launchedAs,
     agentInfo: handle.agentInfo,
