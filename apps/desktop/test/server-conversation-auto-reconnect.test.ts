@@ -33,11 +33,12 @@ it('reconnects on the next 30-second check after the network returns, without an
   const f = await disconnected()
   try {
     f.sink.alive = false
-    f.app.stopLooking(f.id, f.sink.ownerId)
+    await f.app.closeSessionsForOwner(f.sink.ownerId, 'it-comes-back')
     f.nextLink()
     const reconnects = vi.fn(async () => {})
     f.holdReconnectReply(reconnects)
     vi.advanceTimersByTime(29_999)
+    expect(reconnects).not.toHaveBeenCalled()
     expect(f.sent).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
     await vi.waitFor(() => expect(reconnects).toHaveBeenCalledOnce())
@@ -72,19 +73,24 @@ it('does not stack retries or take the window owner while a person checks during
     f.holdReconnectReply(reconnects)
     vi.advanceTimersByTime(30_000)
     await vi.waitFor(() => expect(reconnects).toHaveBeenCalledOnce())
+    await f.app.closeSessionsForOwner(f.sink.ownerId, 'it-comes-back')
+    const later = new RecordingSink('later-window')
+    f.app.claimSession(f.id, later)
+    const oldLiveness = f.sink.liveness.length
     vi.advanceTimersByTime(60_000)
-    await expect(f.app.checkServerStatus(f.id, f.sink)).resolves.toMatchObject({
+    await expect(f.app.checkServerStatus(f.id, later)).resolves.toMatchObject({
       sessionId: f.id,
       liveness: { state: 'disconnected' },
     })
     expect(reconnects).toHaveBeenCalledOnce()
     reply.release()
-    await vi.waitFor(() => expect(f.sink.liveness.at(-1)?.state).toBe('live'))
-    await expect(f.app.checkServerStatus(f.id, f.sink)).resolves.toMatchObject({
+    await vi.waitFor(() => expect(later.liveness.at(-1)?.state).toBe('live'))
+    expect(f.sink.liveness).toHaveLength(oldLiveness)
+    await expect(f.app.checkServerStatus(f.id, later)).resolves.toMatchObject({
       liveness: { state: 'live' },
     })
     await expect(
-      executeRuntimeCommand(f.app, f.sink, {
+      executeRuntimeCommand(f.app, later, {
         kind: 'interrupt',
         sessionId: f.id,
       }),
