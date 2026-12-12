@@ -61,9 +61,6 @@ try {
     "Codex's program file looks incomplete. Reinstall BroCrew.",
   )
   assert.equal(await message.getAttribute('data-standing'), 'unreadable')
-  const evidence = join(process.env.RUNNER_TEMP ?? home, 'installer-next-start-evidence')
-  mkdirSync(evidence, { recursive: true })
-  await page.screenshot({ path: join(evidence, 'next-start.png') })
   console.log('PASS: next packaged app start displays the incomplete Codex message, unreadable.')
 } finally {
   if (app) await app.close()

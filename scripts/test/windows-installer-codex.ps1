@@ -19,11 +19,13 @@ public static class InstallerDialog {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int max);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, StringBuilder text);
-    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll", SetLastError=true)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr window, int id);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
+    [DllImport("kernel32.dll")] static extern void SetLastError(uint error);
     public static string Dismiss(int pid) {
         string found = "";
         EnumWindows((window, ignored) => {
@@ -36,16 +38,19 @@ public static class InstallerDialog {
             EnumChildWindows(window, (child, unused) => {
                 var text = new StringBuilder(1024);
                 SendMessage(child, 0xD, new IntPtr(text.Capacity), text);
-                message += text.ToString() + "\n";
+                message += "control=" + GetDlgCtrlID(child) + "; " + text.ToString() + "\n";
                 return true;
             }, IntPtr.Zero);
             found += "visible=" + IsWindowVisible(window) + "; " + message;
             var button = GetDlgItem(window, 1);
             if (IsWindowVisible(window) && message.Contains("Codex could not run. Reinstall BroCrew.")) {
                 SawFailure = true;
+                found += "ok=" + button.ToInt64() + "; enabled=" + IsWindowEnabled(button) + "; ";
                 if (IsWindowEnabled(button)) {
-                    SetForegroundWindow(window);
+                    bool foreground = SetForegroundWindow(window);
+                    SetLastError(0);
                     SendMessage(button, 0xF5, IntPtr.Zero, IntPtr.Zero);
+                    found += "foreground=" + foreground + "; clickError=" + Marshal.GetLastWin32Error() + "; ";
                 }
             }
             return true;
