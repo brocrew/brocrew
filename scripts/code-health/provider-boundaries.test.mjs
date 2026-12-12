@@ -117,6 +117,24 @@ for (const [name, importer, target, rule] of [
   ],
   ['neutral interface', 'apps/desktop/src/main/work.ts', 'packages/runtime/src/index.ts', null],
   [
+    'app reaches past the host entries',
+    'apps/desktop/src/main/work.ts',
+    'packages/runtime/src/runtime.ts',
+    'app-reaches-agent-host-through-its-entries',
+  ],
+  [
+    'app reaches the host entry',
+    'apps/desktop/src/main/work.ts',
+    'packages/runtime/src/host.ts',
+    null,
+  ],
+  [
+    'the host names both adapters',
+    'packages/runtime/src/host.ts',
+    'packages/runtime/src/claude.ts',
+    null,
+  ],
+  [
     'host imports a provider file',
     'apps/desktop/src/main/runtime/host.ts',
     'apps/desktop/src/main/providers/limits-in-use.ts',

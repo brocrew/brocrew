@@ -1,9 +1,8 @@
 import { moduleFacts } from '../provider-facts'
 import { codexFacts } from './registration'
 import type { AgentRuntime } from '@brobot2/runtime'
+import { agentHost } from '@brobot2/runtime/host'
 import {
-  CodexRuntime,
-  createSpawnTransportFactory,
   ensureCodexMemoryConfig,
   removeStaleCodexPermissionConfig,
   type CodexStart,
@@ -12,15 +11,6 @@ import type { PreparedConnection } from '@brobot2/runtime/provider-module'
 
 export interface CodexRuntimeSeams {
   readonly command: () => string
-}
-
-function codexRuntime(seams: CodexRuntimeSeams, start: CodexStart): AgentRuntime {
-  return new CodexRuntime(
-    createSpawnTransportFactory(seams.command()),
-    start.authHealth,
-    start.apiKey,
-    start.signIn,
-  )
 }
 
 /** Codex's own settings in a folder a conversation runs in. */
@@ -38,6 +28,6 @@ export function createCodexModule(seams: {
     ...moduleFacts(codexFacts),
     /** A fresh runtime on the prepared connection; its folder is each conversation's. */
     runtimeFor: (prepared: PreparedConnection<CodexStart>): AgentRuntime =>
-      codexRuntime(seams.runtime, prepared.start),
+      agentHost({ codex: seams.runtime }).runtimeFor('codex', prepared.start),
   }
 }

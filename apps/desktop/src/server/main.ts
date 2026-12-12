@@ -2,11 +2,16 @@ import { dirname } from 'node:path'
 // The wire initialises Zod before the provider's MCP schemas use its constructors.
 import { runServer, serverRoot, systemDeps } from './command'
 import { codexServer } from '@brobot2/runtime/codex'
+import { agentHost } from '@brobot2/runtime/host'
 import { serverAgentFolders } from './agent-folders'
 
 // The server program: its providers are named here and nowhere else in it.
 const deps = systemDeps(
-  { codex: codexServer(serverRoot(), dirname(process.execPath)) },
+  {
+    codex: codexServer(serverRoot(), dirname(process.execPath), (program) =>
+      agentHost({ codex: { command: () => program } }).runtimeFor('codex', {}),
+    ),
+  },
   serverAgentFolders(dirname(process.argv[1]!)),
 )
 

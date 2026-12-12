@@ -1,29 +1,14 @@
 import { moduleFacts } from '../provider-facts'
 import { claudeFacts } from './registration'
 import type { AgentRuntime } from '@brobot2/runtime'
-import { ClaudeRuntime, type ClaudeStart } from '@brobot2/runtime/claude'
+import type { ClaudeStart } from '@brobot2/runtime/claude'
+import { agentHost } from '@brobot2/runtime/host'
 import type { PreparedConnection } from '@brobot2/runtime/provider-module'
 
 export interface ClaudeProgramSeams {
   readonly program: () => string
   readonly managedRoot?: string
   readonly readableFolders?: readonly string[]
-}
-
-function claudeRuntime(seams: ClaudeProgramSeams, start: ClaudeStart): AgentRuntime {
-  return new ClaudeRuntime(
-    undefined,
-    undefined,
-    start.launchTokenProvider,
-    start.authTokenProviderAsync,
-    undefined,
-    start.apiKeyProvider,
-    undefined,
-    start.whyNoLogin,
-    seams.program(),
-    seams.managedRoot,
-    seams.readableFolders,
-  )
 }
 
 export function createClaudeModule(seams: {
@@ -35,6 +20,6 @@ export function createClaudeModule(seams: {
     ...moduleFacts(claudeFacts),
     /** A fresh runtime on the prepared connection; its folder is each conversation's. */
     runtimeFor: (prepared: PreparedConnection<ClaudeStart>): AgentRuntime =>
-      claudeRuntime(seams.runtime, prepared.start),
+      agentHost({ claude: seams.runtime }).runtimeFor('claude', prepared.start),
   }
 }
