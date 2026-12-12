@@ -396,10 +396,7 @@ export class DownloadRouter {
     return false
   }
 }
-function userFileName(
-  suggested: string,
-  platform: NodeJS.Platform = process.platform,
-): string {
+function userFileName(suggested: string, platform: NodeJS.Platform = process.platform): string {
   const base = suggested.split(/[\\/]/).pop() ?? ''
   let name = base
     .normalize('NFC')
