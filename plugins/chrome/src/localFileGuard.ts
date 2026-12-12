@@ -1,7 +1,14 @@
+import {
+  assertFilePath,
+  assertFilePathPrefix,
+  below,
+  pathFor,
+  same,
+  type PathApi,
+} from '../../shared/local-file-path.js'
 import { openResolvedFile } from '../../shared/file-reader.js'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
-import * as path from 'node:path'
 import type { Readable } from 'node:stream'
 export class LocalFileGuardError extends Error {}
 export interface LocalFileGuardConfig {
@@ -38,16 +45,6 @@ export interface GuardedFile {
   close(): void
 }
 export const DEFAULT_MAX_BYTES = 50 * 1024 * 1024
-type PathApi = typeof path.posix
-const pathFor = (platform: NodeJS.Platform): PathApi =>
-  platform === 'win32' ? path.win32 : path.posix
-const same = (a: string, b: string, win: boolean): boolean =>
-  win ? a.toLowerCase() === b.toLowerCase() : a === b
-function below(child: string, parent: string, sep: string, win: boolean): string | null {
-  const n = parent.length
-  if (child.length <= n || !same(child.slice(0, n), parent, win) || child[n] !== sep) return null
-  return child.slice(n + 1)
-}
 export interface ConfigOpts {
   platform?: NodeJS.Platform
   homedir?: () => string
@@ -105,25 +102,13 @@ export function openGuardedFile(
   input: unknown,
   cfg: LocalFileGuardConfig = configFromEnv(),
 ): GuardedFile {
-  if (
-    typeof input !== 'string' ||
-    input.trim() === '' ||
-    input.length > 1000 ||
-    input.includes('\0')
-  ) {
-    refuse('the path is missing or invalid')
-  }
+  assertFilePath(input, refuse)
   const platform = cfg.platform ?? process.platform
   const win = platform === 'win32'
   const P = pathFor(platform)
   const io: GuardFs = cfg.fs ?? fs
   const realpath = (p: string): string => (win ? io.realpathSync.native(p) : io.realpathSync(p))
-  const lead = input.trim()
-  if (/^[\\/]{2}/.test(lead))
-    refuse(
-      'network (UNC) and device paths such as \\\\server\\share, //server/share, \\\\?\\ and \\\\.\\ are not allowed',
-    )
-  if (win && input.slice(2).includes(':')) refuse('the path is missing or invalid')
+  assertFilePathPrefix(input, win, refuse)
   const requested = P.resolve(expand(input.trim(), cfg.hostHome, P, win))
   const mapped = toContainer(requested, cfg, P, win)
   let real: string

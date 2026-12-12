@@ -1,6 +1,11 @@
+import {
+  assertFilePath,
+  assertFilePathPrefix,
+  below,
+  pathFor,
+} from '../../shared/local-file-path.js'
 import { openResolvedFile } from '../../shared/file-reader.js'
 import * as fs from 'node:fs'
-import * as path from 'node:path'
 import type { Readable } from 'node:stream'
 export class LocalFileGuardError extends Error {}
 export interface LocalFileGuardConfig {
@@ -31,39 +36,17 @@ export interface GuardedFile {
   stream(): Readable
   close(): void
 }
-type PathApi = typeof path.posix
-const pathFor = (platform: NodeJS.Platform): PathApi =>
-  platform === 'win32' ? path.win32 : path.posix
-const same = (a: string, b: string, win: boolean): boolean =>
-  win ? a.toLowerCase() === b.toLowerCase() : a === b
-function below(child: string, parent: string, sep: string, win: boolean): string | null {
-  const n = parent.length
-  if (child.length <= n || !same(child.slice(0, n), parent, win) || child[n] !== sep) return null
-  return child.slice(n + 1)
-}
 function refuse(reason: string): never {
   throw new LocalFileGuardError(`This file cannot be used: ${reason}.`)
 }
 export function openGuardedFile(input: unknown, cfg: LocalFileGuardConfig): GuardedFile {
-  if (
-    typeof input !== 'string' ||
-    input.trim() === '' ||
-    input.length > 1000 ||
-    input.includes('\0')
-  ) {
-    refuse('the path is missing or invalid')
-  }
+  assertFilePath(input, refuse)
   const platform = cfg.platform ?? process.platform
   const win = platform === 'win32'
   const P = pathFor(platform)
   const io: GuardFs = cfg.fs ?? fs
   const realpath = (p: string): string => (win ? io.realpathSync.native(p) : io.realpathSync(p))
-  const lead = input.trim()
-  if (/^[\\/]{2}/.test(lead))
-    refuse(
-      'network (UNC) and device paths such as \\\\server\\share, //server/share, \\\\?\\ and \\\\.\\ are not allowed',
-    )
-  if (win && input.slice(2).includes(':')) refuse('the path is missing or invalid')
+  const lead = assertFilePathPrefix(input, win, refuse)
   if (!P.isAbsolute(lead)) refuse('the path is not absolute')
   const requested = P.resolve(lead)
   let real: string
