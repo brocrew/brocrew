@@ -97,6 +97,11 @@ async function codexVersion(
     console.warn(
       `could not ask Codex its version: ${error instanceof Error ? error.message : String(error)}`,
     )
+    // Windows refuses to start an executable that was cut short or damaged; only a reinstall
+    // writes it again.
+    if ((error as NodeJS.ErrnoException).code === 'EFTYPE') {
+      return unreadable("Codex's program file looks incomplete. Reinstall BroCrew.", true)
+    }
     return unreadable(
       `Codex, ${where}, could not be asked its version just now; it is asked again next time.`,
       false,

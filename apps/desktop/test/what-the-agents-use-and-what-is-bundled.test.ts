@@ -1,10 +1,13 @@
 import {
   appendFileSync,
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
+  truncateSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -352,6 +355,63 @@ describe('the Claude and Codex version readers', () => {
       program: { standing: 'tested' },
     })
   })
+
+  const INCOMPLETE = "Codex's program file looks incomplete. Reinstall BroCrew."
+
+  it('🔴 a Codex the computer refuses to start says its file looks incomplete, for the run, and the log keeps the error', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const binary = join(dir, 'codex.exe')
+    let asks = 0
+    versionPrograms.run = (file, _options, callback) => {
+      if (file !== binary) return false
+      asks += 1
+      // What Node gives when Windows refuses to start an executable that was cut short.
+      const refused = Object.assign(new Error(`spawn ${binary} EFTYPE`), {
+        code: 'EFTYPE',
+        errno: -4028,
+        syscall: `spawn ${binary}`,
+        path: binary,
+      })
+      callback(refused, '')
+      return true
+    }
+    const read = providerVersionsReader(() => carried(binary), NO_CLAUDE)
+    expect((await read()).codex).toEqual({
+      version: null,
+      reason: INCOMPLETE,
+      program: {
+        standing: 'unreadable',
+        from: 'carried',
+        path: binary,
+        version: null,
+        tested: null,
+        said: INCOMPLETE,
+        help: null,
+        others: [],
+        update: null,
+        updatedFrom: null,
+      },
+    })
+    expect(warned).toHaveBeenCalledWith(expect.stringContaining(`spawn ${binary} EFTYPE`))
+    await read()
+    expect(asks).toBe(1)
+  })
+
+  it.runIf(process.platform === 'win32')(
+    '🔴 on Windows, a Codex file cut short on a 64 KiB boundary is refused, and said to look incomplete',
+    async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const binary = join(dir, 'codex.exe')
+      copyFileSync(process.execPath, binary)
+      const whole = statSync(binary).size
+      truncateSync(binary, Math.floor((whole * 0.8) / 65_536) * 65_536)
+      const read = providerVersionsReader(() => carried(binary), NO_CLAUDE)
+      expect((await read()).codex).toMatchObject({
+        version: null,
+        program: { standing: 'unreadable', said: INCOMPLETE },
+      })
+    },
+  )
 
   it('⚑ Claude’s version is what the person’s own Claude Code prints, read in a home of its own and told not to update', async () => {
     const path = join(dir, 'claude')
