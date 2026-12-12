@@ -105,7 +105,7 @@ export class RuntimeHost extends ProductRuntimeHost {
   private readonly theDoor: AgentDoor
   private readonly theStore: TestHostDeps['store']
 
-  /** A test of the refusal itself sets this, so a give reaches the host exactly as written. */
+  /** A test of the refusal itself sets this, so a give or a start reaches the host exactly as written. */
   theGiveIsAsWritten = false
 
   constructor(deps: TestHostDeps) {
@@ -158,6 +158,7 @@ export class RuntimeHost extends ProductRuntimeHost {
       ? Rest
       : never
   ): ReturnType<ProductRuntimeHost['createSession']> {
+    if (this.theGiveIsAsWritten) return super.createSession(input, ...rest)
     const connectionId = input.connectionId ?? this.theDoor.chosen(input.provider).id
     if (input.model !== undefined) return super.createSession({ ...input, connectionId }, ...rest)
     const list = await this.modelList(input.provider, input.profileId, connectionId)
