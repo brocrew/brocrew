@@ -1,6 +1,11 @@
 import { z, type ZodRawShape } from 'zod'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
-import { beyondItsRailsOf, type AgentToolAnswer, type AgentToolDefinition, type AgentToolset } from '../agent-tools'
+import {
+  beyondItsRailsOf,
+  type AgentToolAnswer,
+  type AgentToolDefinition,
+  type AgentToolset,
+} from '../agent-tools'
 import { servedInput } from '../agent-mcp-server'
 import { openAgentMcpHttp } from '../agent-mcp-http'
 
@@ -33,10 +38,7 @@ function callTool(
 }
 
 /** The existing MCP endpoint, owned by the conversation on the app's machine. */
-export async function openOwnTools(
-  tools: AgentToolset | undefined,
-  around?: AroundToolCall,
-) {
+export async function openOwnTools(tools: AgentToolset | undefined, around?: AroundToolCall) {
   if (tools === undefined || tools.tools.length === 0) return undefined
   const endpoint = await openAgentMcpHttp(tools, (tool, args) => callTool(tool, args, around))
   return {

@@ -649,7 +649,7 @@ export function createRemoteRuntime(
     const around = callbacks.toolCalls?.(cwd)
     const prior = previous as Partial<RemoteSessionHandle> | undefined
     const retained = prior?.ownToolsRoute
-    const ownTools = retained ?? await openOwnTools(agentTools, around)
+    const ownTools = retained ?? (await openOwnTools(agentTools, around))
     const tools = offerTools(link, key, agentTools, around)
     const session = new RemoteSession(link, key, failure, onTheAppsMachine)
     if (reaches !== undefined || ownTools !== undefined) {
@@ -663,7 +663,10 @@ export function createRemoteRuntime(
         ],
         callbacks.pluginCalls?.(cwd),
       )
-      session.whileItLives.push(() => forwarding.dispose(), () => reaches?.release())
+      session.whileItLives.push(
+        () => forwarding.dispose(),
+        () => reaches?.release(),
+      )
     }
     let attached = false
     try {

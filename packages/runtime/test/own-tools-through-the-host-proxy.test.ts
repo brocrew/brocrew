@@ -157,34 +157,37 @@ it.each(HOSTS)(
   },
 )
 
-it.each(HOSTS)('the existing own-tools connection works again after the Mac link returns %s', async (_where, local) => {
-  const tools = toolset(async (args) => ({ text: String(args['text']) }))
-  const first = await throughTheHost(local, tools)
-  expect(await first.client.callTool({ name: 'echo', arguments: { text: 'before' } })).toEqual({
-    content: [{ type: 'text', text: 'before' }],
-  })
-  first.app.close()
-  const toHost = new PassThrough()
-  const toApp = new PassThrough()
-  const app = new RemoteLink(toApp, toHost)
-  const host = new RemoteLink(toHost, toApp)
-  first.turns.bind(host)
-  const again = await createRemoteRuntime('claude', app, { onTheAppsMachine: local }).reconnect(
-    first.handle.serverSessionKey,
-    tools,
-    '/tmp/x',
-    { servers: async () => [], release() {} },
-    first.handle,
-  )
-  ends.push(async () => {
-    await again.session?.close()
-    app.close()
-    host.close()
-  })
-  expect(await first.client.callTool({ name: 'echo', arguments: { text: 'after' } })).toEqual({
-    content: [{ type: 'text', text: 'after' }],
-  })
-})
+it.each(HOSTS)(
+  'the existing own-tools connection works again after the Mac link returns %s',
+  async (_where, local) => {
+    const tools = toolset(async (args) => ({ text: String(args['text']) }))
+    const first = await throughTheHost(local, tools)
+    expect(await first.client.callTool({ name: 'echo', arguments: { text: 'before' } })).toEqual({
+      content: [{ type: 'text', text: 'before' }],
+    })
+    first.app.close()
+    const toHost = new PassThrough()
+    const toApp = new PassThrough()
+    const app = new RemoteLink(toApp, toHost)
+    const host = new RemoteLink(toHost, toApp)
+    first.turns.bind(host)
+    const again = await createRemoteRuntime('claude', app, { onTheAppsMachine: local }).reconnect(
+      first.handle.serverSessionKey,
+      tools,
+      '/tmp/x',
+      { servers: async () => [], release() {} },
+      first.handle,
+    )
+    ends.push(async () => {
+      await again.session?.close()
+      app.close()
+      host.close()
+    })
+    expect(await first.client.callTool({ name: 'echo', arguments: { text: 'after' } })).toEqual({
+      content: [{ type: 'text', text: 'after' }],
+    })
+  },
+)
 
 it.each(HOSTS)(
   'Claude still asks before a call beyond its rails and a denied call does not run %s',
