@@ -109,7 +109,7 @@ for (const provider of ['claude', 'codex'] as const) {
       name: 'keeps the next piece explicit pair',
       kind: 'asked',
       route: 'endpoint-a',
-      expected: 'shared-model',
+      expected: 'person-model',
       effort: 'medium',
     },
     {
@@ -166,7 +166,7 @@ for (const provider of ['claude', 'codex'] as const) {
         await world.gives(host, caller, 'fern', {
           title: 'Second',
           brief: 'Second fictional piece',
-          ...(scenario.kind === 'asked' ? { model: 'shared-model', effort: 'medium' } : {}),
+          ...(scenario.kind === 'asked' ? { model: 'person-model', effort: 'medium' } : {}),
         }),
       )
       expect(two.owner).toBe(service)

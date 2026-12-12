@@ -219,11 +219,11 @@ describe('682 · a person’s choice holds the whole launch', () => {
     ])
   })
 
-  it('leaves the existing missing model refusal when nothing names a model', async () => {
+  it('refuses a named connection without a model before starting', async () => {
     host.theGiveIsAsWritten = true
     await expect(
       host.createSession({ provider: 'codex', profileId: 'brobot', connectionId: 'codex:sign-in', cwd: root }, window),
-    ).rejects.toThrow(/names its connection and its model/i)
+    ).rejects.toThrow(/nothing names a model.*no conversation was made/i)
     expect(world.started).toEqual([])
   })
 

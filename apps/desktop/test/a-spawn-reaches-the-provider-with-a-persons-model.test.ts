@@ -652,7 +652,7 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
       brief: 'migrate',
       connectionId: 'claude:sign-in',
       model: chosenFirst?.model ?? recorded ?? 'default',
-      ...(chosenFirst?.effort == null ? {} : { effort: chosenFirst.effort }),
+      ...(recorded !== undefined ? {} : { effort: chosenFirst?.effort ?? 'medium' }),
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     expect(given.started, JSON.stringify(given)).toBe(true)
