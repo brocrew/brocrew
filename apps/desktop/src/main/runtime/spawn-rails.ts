@@ -3,7 +3,11 @@ import type { WhereItCameFrom } from '../../shared/model-choice-contracts'
 import { isAbsolute, join } from 'node:path'
 import { afterTheHome } from '../../shared/home-spelling'
 import type { GivenFolder } from '../../shared/work-folders'
-import { ProviderConnectionUnavailable, type Provider } from '@brobot2/shared'
+import {
+  ProviderConnectionUnavailable,
+  type Provider,
+  type ProviderConnection,
+} from '@brobot2/shared'
 import type { ApprovalMode } from '@brobot2/runtime'
 import { foldProfileName } from '../../shared/runtime-ipc'
 import { isTheDefaultProfile } from '../../shared/profile-name'
@@ -132,7 +136,11 @@ export interface GiveFacts {
     readonly rows: readonly RecentConversation[]
     readonly more: boolean
   }
-  readonly connectionIdOf?: (provider: Provider, requested: string) => string
+  readonly connectionNamed?: (
+    requested: string,
+    named: Provider | null,
+    preferred: Provider | null,
+  ) => ProviderConnection
   /** The connections a new conversation may name, one line each, for a refusal to list. */
   readonly connectionChoices?: () => readonly string[]
   /** The models each provider offers, as last read, one line per provider. */
@@ -258,9 +266,8 @@ export type GiveOutcome = ToolOutcome<
 >
 
 /**
- * An explicit provider wins, then the one list holding the named model; an unknown agent takes
- * the giver's; else the agent's own, its saved model's, then the giver's. Null when its
- * conversations differ. Shared by the model-list read and admitGive.
+ * The provider to use when the connection does not identify one: the explicit provider, the
+ * provider of the named model, or the agent's provider with the giver's as a fallback.
  */
 export function theProviderAStartRunsOn(
   asked: Pick<GiveRequest, 'profile' | 'provider'>,
@@ -339,19 +346,24 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     under = inferred
   }
 
-  /** connectionIdOf validates the connection a give names. */
-  const resolveConnection = (provider: Provider): SpawnRefusal | null => {
+  const resolveConnection = (
+    provider: Provider | null,
+    preferred: Provider | null = null,
+  ): ToolOutcome<{ provider: Provider | null }, SpawnRefusal> => {
     const requested = asked.connectionId
-    if (requested === undefined) return null
+    if (requested === undefined) return { ok: true, provider: null }
     try {
-      const id = facts.connectionIdOf?.(provider, requested) ?? requested
-      asked.connectionId = id
-      return null
+      const connection = facts.connectionNamed?.(requested, provider, preferred)
+      if (connection !== undefined) asked.connectionId = connection.id
+      return { ok: true, provider: connection?.provider ?? null }
     } catch (error) {
       if (!(error instanceof ProviderConnectionUnavailable)) throw error
       return {
-        ...refuse('malformed-request', { problems: [error.message] }),
-        reason: error.message,
+        ok: false,
+        refusal: {
+          ...refuse('malformed-request', { problems: [error.message] }),
+          reason: error.message,
+        },
       }
     }
   }
@@ -380,36 +392,35 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
       ...(service.why ? { executionProblem: service.why } : {}),
     })
   if (service?.is === 'service') {
+    const first = service.conversation === null
+    const firstConnection = first ? resolveConnection(null, service.provider) : null
+    const provider = (firstConnection?.ok ? firstConnection.provider : null) ?? service.provider
     const requestedProvider = asked.provider ?? facts.theNamedModelsProvider()
-    if (
-      requestedProvider != null &&
-      service.provider !== null &&
-      requestedProvider !== service.provider
-    ) {
+    if (requestedProvider != null && provider !== null && requestedProvider !== provider) {
       return no('service-provider-is-fixed', {
         profileId: asked.profile,
-        provider: service.provider,
+        provider,
         choices: facts.serviceModels?.() ?? [],
       })
     }
     if (
       asked.to !== undefined &&
       (asked.to === 'new' ||
-        service.conversation === null ||
+        first ||
         facts.conversationAt(asked.to)?.conversation !== service.conversation)
     ) {
       return no('a-service-has-one-conversation', { profileId: asked.profile })
     }
-    if (service.conversation === null && service.provider === null) {
+    const connection = firstConnection ?? resolveConnection(service.provider ?? giving.provider)
+    if (!connection.ok) return connection
+    if (first && provider === null) {
       const its = facts.itsProvider(asked.profile)
       return no('its-provider-is-not-chosen', {
         profileId: asked.profile,
         ...(its.from === 'its-conversations-differ' ? { startedOn: its.startedOn } : {}),
       })
     }
-    const badConnection = resolveConnection(service.provider ?? giving.provider)
-    if (badConnection !== null) return { ok: false, refusal: badConnection }
-    if (service.conversation === null) {
+    if (first) {
       const unnamed = unnamedChoices()
       if (unnamed !== null) return no('name-the-connection-and-model', unnamed)
     }
@@ -427,7 +438,7 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
         to: 'a-service',
         conversation: service.conversation,
         profileId: foldProfileName(asked.profile),
-        provider: service.conversation === null ? service.provider : null,
+        provider: first ? provider : null,
         grant,
         notGranted,
       },
@@ -462,8 +473,8 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
         requestedProvider: requested,
       })
     }
-    const badConnection = resolveConnection(at.provider ?? giving.provider)
-    if (badConnection !== null) return { ok: false, refusal: badConnection }
+    const connection = resolveConnection(at.provider ?? giving.provider)
+    if (!connection.ok) return connection
     // An unusable folder adds no grant and does not refuse the give.
     let grant: string | null = null
     let notGranted: string | null = null
@@ -482,18 +493,10 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
   }
   const title = aConversationTitle(asked.conversation_title)
   if (title === null) return no('conversation-title-needed')
-  const provider = theProviderAStartRunsOn(
-    asked,
-    known,
-    giving,
-    facts,
-    facts.theNamedModelsProvider(),
-  )
-
-  if (provider !== null) {
-    const badConnection = resolveConnection(provider)
-    if (badConnection !== null) return { ok: false, refusal: badConnection }
-  }
+  const preferred = theProviderAStartRunsOn(asked, known, giving, facts, facts.theNamedModelsProvider())
+  const connection = resolveConnection(asked.provider ?? null, preferred)
+  if (!connection.ok) return connection
+  const provider = connection.provider ?? preferred
 
   const approvalMode = giving.approvalMode
 

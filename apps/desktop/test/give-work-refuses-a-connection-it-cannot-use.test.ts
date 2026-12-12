@@ -114,10 +114,10 @@ for (const [label, connectionId] of [
   })
 }
 
-it('a give naming another provider’s connection says so', async () => {
+it('a give naming a provider and another provider’s connection says so', async () => {
   const { give } = await aWorld()
   const before = dispatchState(world)
-  const given = await give({ connectionId: 'codex-a', model: 'fake-claude-a' })
+  const given = await give({ provider: 'claude', connectionId: 'codex-a', model: 'fake-claude-a' })
   expect(problem(given)).toBe(
     `This connection belongs to Codex; the request named Claude. ${choices()}`,
   )

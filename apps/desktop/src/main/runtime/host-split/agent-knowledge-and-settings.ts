@@ -470,7 +470,11 @@ export class AgentKnowledgeAndSettings {
     return theConnectionsSaid(this.deps.door.connections.list())
   }
 
-  theConnectionNamed(requested: string, named: Provider | null): ProviderConnection {
+  theConnectionNamed(
+    requested: string,
+    named: Provider | null,
+    preferred: Provider | null,
+  ): ProviderConnection {
     const resolved = (provider: Provider): ProviderConnection[] => {
       try {
         return [this.deps.door.chosen(provider, requested)]
@@ -485,24 +489,18 @@ export class AgentKnowledgeAndSettings {
     const candidates = (declared === undefined ? SUPPORTED_PROVIDERS : [declared.provider])
       .filter((provider) => provider !== named)
       .flatMap(resolved)
-    const choices = this.theConnectionsAgentsCanUse()
-    const connection = candidates.length === 1 ? candidates[0] : undefined
-    if (connection === undefined)
+    const connection =
+      candidates.length === 1 ? candidates[0] : candidates.find((row) => row.provider === preferred)
+    if (connection === undefined) {
+      const choices = this.theConnectionsAgentsCanUse()
       throw new ProviderConnectionUnavailable(
         `The selected connection is unavailable${choices === '' ? '' : `.${choices}`}`,
       )
-    if (named !== null)
-      throw new ProviderConnectionUnavailable(
-        `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${choices}`,
-      )
-    return connection
-  }
-
-  /** {@link theConnectionNamed}'s id for a give; none named, the one a start takes unasked. */
-  theConnectionIdNamed(named: Provider, requested?: string): string {
-    return requested === undefined
-      ? this.deps.door.chosen(named).id
-      : this.theConnectionNamed(requested, named).id
+    }
+    if (named === null) return connection
+    throw new ProviderConnectionUnavailable(
+      `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${this.theConnectionsAgentsCanUse()}`,
+    )
   }
 
   theListsAsLastRead(sessionId: string): ListsAsLastRead {

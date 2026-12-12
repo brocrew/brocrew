@@ -52,7 +52,7 @@ export interface GiveWorkHost {
   readonly resolveConversationAddress: (address: string) => string
   readonly isAConversation: (conversation: string) => boolean
   readonly profileOf: (conversation: string) => string | null
-  readonly connectionIdOf: (provider: Provider, requested?: string) => string
+  readonly connectionNamed: NonNullable<GiveFacts['connectionNamed']>
   /** The connections a new conversation may name, one line each. */
   readonly connectionChoices: () => readonly string[]
   /** The models each provider offers, as last read, one line per provider. */
@@ -454,25 +454,24 @@ export class GiveWork {
           ? addressed.profileId
           : asked.profile
     const existing = service.is === 'service' ? service.conversation : addressed?.conversation
+    const readList = (provider: Provider, connectionId: string) =>
+      h.modelCatalogues().theListFor(provider, home, connectionId)
     const listFor = (provider: Provider) => {
-      let connectionId: string | null
-      try {
-        connectionId =
-          existing != null
-            ? h.connectionOf(existing)
-            : asked.connectionId === undefined
-              ? null
-              : h.connectionIdOf(provider, asked.connectionId)
-      } catch (error) {
-        if (!(error instanceof ProviderConnectionUnavailable)) throw error
-        return null
-      }
-      return connectionId === null
-        ? null
-        : h.modelCatalogues().theListFor(provider, home, connectionId)
+      const connectionId = existing == null ? null : h.connectionOf(existing)
+      return connectionId === null ? null : readList(provider, connectionId)
     }
     const preferred = startsOn(null)
     return (async () => {
+      if (existing == null && asked.connectionId !== undefined) {
+        try {
+          const named = service.is === 'service' ? null : (asked.provider ?? null)
+          const { provider, id } = h.connectionNamed(asked.connectionId, named, preferred)
+          return { provider, list: await readList(provider, id), theNamedModels: null }
+        } catch (error) {
+          if (!(error instanceof ProviderConnectionUnavailable)) throw error
+          return null
+        }
+      }
       const first = preferred === null ? null : await listFor(preferred)
       if (
         asked.provider !== undefined ||
@@ -520,7 +519,7 @@ export class GiveWork {
       drivenByTheTurn: () => h.theTurnDrives(giving.sessionId),
       agentExists: (profileSlug) => h.store().agentIdentityOf(profileSlug) !== null,
       conversationAt: (address) => this.conversationAt(address),
-      connectionIdOf: h.connectionIdOf,
+      connectionNamed: h.connectionNamed,
       connectionChoices: () => h.connectionChoices(),
       modelChoices: () => h.modelChoices(),
       recentWith: (profileSlug) => {
