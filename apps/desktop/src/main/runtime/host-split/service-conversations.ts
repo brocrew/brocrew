@@ -293,7 +293,7 @@ export class ServiceConversations {
     if (session !== null) {
       this.host.publishOurs(session, row)
       session.mailbox.push(brief)
-      if (pair !== null) this.host.switchedFor(conversation, pair)
+      if (pair !== undefined) this.host.switchedFor(conversation, pair)
       this.host.publishStateIfChanged(session)
       this.host.flushQueued(session)
     } else {
@@ -304,7 +304,7 @@ export class ServiceConversations {
       this.host
         .heldAtAStop()
         .set(conversation, [...(this.host.heldAtAStop().get(conversation) ?? []), brief])
-      if (pair !== null) this.host.switchedFor(conversation, pair)
+      if (pair !== undefined) this.host.switchedFor(conversation, pair)
       this.host.startTheServiceFor(conversation, brief.id)
     }
     this.host.theWorldMoved('work')

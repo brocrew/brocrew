@@ -1358,7 +1358,7 @@ export class RuntimeHost implements LiveHost {
           .list()
           .map((one) => `${one.name} (${one.id}), ${PROVIDER_NAME[one.provider]}`),
       modelChoices: () =>
-        Object.entries(this.modelCatalogues().theListsAsLastRead()).map(
+        Object.entries(this.modelCatalogues.theListsAsLastRead()).map(
           ([provider, rows]) =>
             `${PROVIDER_NAME[provider as Provider]}: ${rows.map((row) => row.id).join(', ') || 'none'}`,
         ),

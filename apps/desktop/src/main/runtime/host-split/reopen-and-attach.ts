@@ -358,7 +358,7 @@ export class ReopenAndAttach {
       }
     }
     this.host.putBackWhatWaitedForThisStart(session)
-    if (model !== recordedModel) {
+    if (model !== undefined && model !== recordedModel) {
       this.host.record(
         session,
         () => this.host.deps.store.setModel(sessionId, model),
