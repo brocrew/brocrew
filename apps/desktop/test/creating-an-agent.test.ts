@@ -132,7 +132,15 @@ describe('419 · creating an agent, and the provider it runs on', () => {
 
   const personOpens = async (profileId: string, provider: Provider = 'codex'): Promise<string> => {
     const { sessionId } = await host.createSession(
-      { provider, profileId, cwd: work, approvalMode: 'ask' },
+      {
+        provider,
+        profileId,
+        cwd: work,
+        approvalMode: 'ask',
+        connectionId: `${provider}:sign-in`,
+        model: `fake-${provider}-a`,
+        reasoningEffort: 'medium',
+      },
       window,
     )
     return sessionId
@@ -411,6 +419,8 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       const given = await callOn(tools, 'give_work', {
         to: 'new',
         conversation_title: 'Its own provider',
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'archivist',
         title: 'Its own provider',
@@ -430,6 +440,8 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       const given = await callOn(tools, 'give_work', {
         to: 'new',
         conversation_title: 'Nobody has said',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'silent',
         title: 'Nobody has said',

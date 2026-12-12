@@ -27,6 +27,13 @@ import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
  * and repeated scans must not duplicate entries.
  */
 
+const chosenClaude = {
+  provider: 'claude',
+  connectionId: 'claude:sign-in',
+  model: 'default',
+  reasoningEffort: 'medium',
+} as const
+
 class NullSink implements RuntimeEventSink {
   readonly aPersonIsBehindIt = false
   readonly ownerId = 'owner:1'
@@ -368,7 +375,7 @@ describe('adopting existing sessions', () => {
     // conversation twice, and the second row would have no ledger behind it.
     const host = buildHost()
     const created = await host.createSession(
-      { provider: 'claude', cwd: '/tmp/live' },
+      { ...chosenClaude, cwd: '/tmp/live' },
       new NullSink(),
     )
     const ref = created.ref
@@ -451,7 +458,7 @@ describe('adopting existing sessions', () => {
       },
     })
     const cwd = join(dir, 'live-work')
-    const created = await host.createSession({ provider: 'claude', cwd }, new NullSink())
+    const created = await host.createSession({ ...chosenClaude, cwd }, new NullSink())
     expect(created.ref).toBeNull()
     writeClaudeTranscript('default', 'the-live-one', cwd)
 
@@ -688,7 +695,7 @@ describe('adopting existing sessions', () => {
     it('a launch closed before its first init is listed ONCE, and its row names its transcript', async () => {
       const { host, query, launched } = claudeHost()
       const window = new APersonsWindow()
-      const created = await host.createSession({ provider: 'claude' }, window)
+      const created = await host.createSession(chosenClaude, window)
       await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
       const { cwd, profile_id } = rowOf(created.sessionId)
       // ⚑ The CLI's transcript — and no `system/init` ever reaches the adapter.
@@ -728,7 +735,7 @@ describe('adopting existing sessions', () => {
       // real path — so neither key matched and the scan adopted the live launch's transcript.
       const { host, query, launched } = claudeHost()
       const window = new APersonsWindow()
-      const created = await host.createSession({ provider: 'claude' }, window)
+      const created = await host.createSession(chosenClaude, window)
       await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
       const { cwd, profile_id } = rowOf(created.sessionId)
       // ⚑ A spelling of the folder that is not the row's — the shape a resolved path has.
@@ -762,7 +769,7 @@ describe('adopting existing sessions', () => {
       // app's own launch, by its id, never a folder or a home.
       const { host, query } = claudeHost()
       const window = new APersonsWindow()
-      const created = await host.createSession({ provider: 'claude' }, window)
+      const created = await host.createSession(chosenClaude, window)
       const { cwd, profile_id } = rowOf(created.sessionId)
       await host.close(created.sessionId, window)
       query.end()
@@ -789,7 +796,7 @@ describe('adopting existing sessions', () => {
         // already name the id this launch asked for.
         const { host, query, launched, prompts } = claudeHost()
         const window = new APersonsWindow()
-        const created = await host.createSession({ provider: 'claude' }, window)
+        const created = await host.createSession(chosenClaude, window)
         const launchedAs = launched[0]?.sessionId
         const first = prompts[0]![Symbol.asyncIterator]().next()
         const namedWhenRead = first.then(
@@ -807,7 +814,7 @@ describe('adopting existing sessions', () => {
       it('🔴 the app KILLED after the CLI wrote: the next launch’s scan knows the transcript as that row’s, and the row can be reopened', async () => {
         const before = claudeHost()
         const window = new APersonsWindow()
-        const created = await before.host.createSession({ provider: 'claude' }, window)
+        const created = await before.host.createSession(chosenClaude, window)
         await before.host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
         const { cwd, profile_id } = rowOf(created.sessionId)
         const transcriptId = before.launched[0]?.sessionId ?? MINTED_BY_THE_CLI
@@ -853,7 +860,7 @@ describe('adopting existing sessions', () => {
       it('⚑ a conversation whose ref has MOVED ON (a `/clear`) keeps it — its first transcript is its own, never renamed and never adopted', async () => {
         const { host, query, launched } = claudeHost()
         const window = new APersonsWindow()
-        const created = await host.createSession({ provider: 'claude' }, window)
+        const created = await host.createSession(chosenClaude, window)
         await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
         const { cwd, profile_id } = rowOf(created.sessionId)
         const launchId = launched[0]?.sessionId ?? MINTED_BY_THE_CLI
@@ -896,7 +903,7 @@ describe('adopting existing sessions', () => {
           announce: (message) => void heard.push(message.what),
         })
         const window = new APersonsWindow()
-        const created = await host.createSession({ provider: 'claude' }, window)
+        const created = await host.createSession(chosenClaude, window)
         await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
         const { cwd, profile_id } = rowOf(created.sessionId)
         const transcriptId = launched[0]?.sessionId ?? MINTED_BY_THE_CLI

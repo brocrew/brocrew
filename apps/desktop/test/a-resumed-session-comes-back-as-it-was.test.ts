@@ -50,7 +50,7 @@ describe('resume', () => {
   async function recordASession(
     approvalMode: 'ask' | 'auto' = 'ask',
     reasoningEffort?: 'low' | 'medium' | 'high',
-    model?: string,
+    model = 'fake-codex-a',
     planMode?: boolean,
   ) {
     const nth = ++recorded
@@ -58,9 +58,10 @@ describe('resume', () => {
     const created = await host.createSession(
       {
         provider: 'codex',
+        connectionId: 'codex:sign-in',
         approvalMode,
         ...(reasoningEffort ? { reasoningEffort } : {}),
-        ...(model ? { model } : {}),
+        model,
         ...(planMode !== undefined ? { planMode } : {}),
       },
       sink,
@@ -264,21 +265,13 @@ describe('resume', () => {
     await relaunched.resumeSession(haiku.created.sessionId, new RecordingSink())
     await relaunched.resumeSession(unset.created.sessionId, new RecordingSink())
     await relaunched.resumeSession(blank.created.sessionId, new RecordingSink())
-    // The second used to be the same honest gap as the effort above: asking for nothing was not a
-    // value to replay, and replaying "whatever is default today" would have been this app inventing
-    // a decision. ⚑ **D-042 moved it**: R1 named `fake-codex-a` at its start and recorded it, so
-    // that is replayed — ⛔ never today's `fake-codex-b`.
-    //
-    // ⚑ **The third is what is left of the gap**: a row that recorded nothing has no decision to
-    // replay, so R1 names one at this start — today's, the last pick — and the provider is told it.
-    expect(models).toEqual(['claude-haiku-4-5-20251001', 'fake-codex-a', 'fake-codex-b'])
-    // …and RECORDS it (R1: *"recorded, and the provider is told it"*), so its next start replays it
-    // whatever the default of that day is.
+    // The legacy row has no model to replay, even after the form's last pick changed.
+    expect(models).toEqual(['claude-haiku-4-5-20251001', 'fake-codex-a', undefined])
     expect(
       db
         .prepare('SELECT model, reasoning_effort FROM provider_session WHERE id = ?')
         .get(blank.created.sessionId),
-    ).toEqual({ model: 'fake-codex-b', reasoning_effort: null })
+    ).toEqual({ model: null, reasoning_effort: null })
     await relaunched.closeAll()
   })
 

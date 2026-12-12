@@ -447,7 +447,14 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
     async function anIdleClaude(): Promise<{ id: string; fq: FakeQuery; providerId: string }> {
       const before = launches.length
       const { sessionId } = await host.createSession(
-        { provider: 'claude', approvalMode: 'auto', cwd },
+        {
+          provider: 'claude',
+          connectionId: 'claude:sign-in',
+          model: 'default',
+          reasoningEffort: 'medium',
+          approvalMode: 'auto',
+          cwd,
+        },
         sink,
       )
       await host.send(sessionId, 'the first thing', sink)

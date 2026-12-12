@@ -127,7 +127,16 @@ describe('the plan phase a provider moved, written down (150 §0)', () => {
 
   /** Start a session, open a turn, and hand back its id. */
   async function turnOpen(planMode: boolean): Promise<string> {
-    const created = await host.createSession({ provider: 'claude', planMode }, sink)
+    const created = await host.createSession(
+      {
+        provider: 'claude',
+        planMode,
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
+      sink,
+    )
     await host.send(created.sessionId, 'plan something', sink)
     fq.emit(init('sess_provider', join(dir, 'scratch', created.sessionId)))
     await waitFor(() => sink.events().some((event) => event.type === 'status'), 'the turn to open')

@@ -186,6 +186,9 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         files: [],
       }),
     })
+    // Recording a form pick also reads the catalogue. This fixture counts only
+    // conversations and their auth reopens, so it substitutes the last-pick write.
+    vi.spyOn(built, 'aPersonPicked').mockResolvedValue(undefined)
     hosts.push(built)
     return built
   }
@@ -215,6 +218,14 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   const holdsTheRecordedHandover = (one: SessionRecord): boolean =>
     one.meta !== null && 'handover' in one.meta && one.meta.handover === 'recorded'
 
+  const launch = () => ({
+    provider: 'claude' as const,
+    cwd: join(dir, 'cwd'),
+    connectionId: keySaved ? 'claude:api-key' : 'claude:sign-in',
+    model: 'default',
+    reasoningEffort: 'medium',
+  })
+
   // Change the synthetic login during the second turn, then refuse auth or end the stream.
   async function killedMidTurn(
     renew: () => void,
@@ -228,7 +239,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     const host = buildHost()
     const window = new Window(host)
     const renderer = createRendererStore(window.bridge())
-    const sessionId = await renderer.create({ provider: 'claude', cwd: join(dir, 'cwd') })
+    const sessionId = await renderer.create(launch())
     if (sessionId === null) throw new Error('the conversation never opened')
     const cwd = join(dir, 'cwd')
     await host.send(sessionId, 'first', window.sink)
@@ -505,8 +516,8 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     const host = buildHost()
     const window = new Window(host)
     const renderer = createRendererStore(window.bridge())
-    const sessionId = await renderer.create({ provider: 'claude', cwd: join(dir, 'cwd') })
-    const second = await renderer.create({ provider: 'claude', cwd: join(dir, 'cwd') })
+    const sessionId = await renderer.create(launch())
+    const second = await renderer.create(launch())
     if (sessionId === null || second === null)
       throw new Error('fictional conversations not created')
     await host.send(sessionId, 'fictional initial first request', window.sink)
@@ -697,7 +708,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       const host = buildHost()
       const window = new Window(host)
       const { sessionId } = await host.createSession(
-        { provider: 'claude', cwd: join(dir, 'cwd') },
+        launch(),
         window.sink,
       )
       await host.send(sessionId, 'first', window.sink)
@@ -830,7 +841,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
 
     machineLogin = 'test-login-after-account-switch'
     const fresh = await host.createSession(
-      { provider: 'claude', cwd: join(dir, 'cwd') },
+      launch(),
       window.sink,
     )
     await host.send(fresh.sessionId, 'a turn on the new login', window.sink)
@@ -1172,7 +1183,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     const host = buildHost()
     const window = new Window(host)
     const renderer = createRendererStore(window.bridge())
-    const sessionId = await renderer.create({ provider: 'claude', cwd: join(dir, 'cwd') })
+    const sessionId = await renderer.create(launch())
     if (sessionId === null) throw new Error('the conversation never opened')
     expect(renewals).toBe(1)
     expect(eventsOf(sessionId)).toContainEqual({

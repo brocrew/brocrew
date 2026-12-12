@@ -105,14 +105,14 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
     expect(rowOf(sessionId).plan_ended_at).not.toBeNull()
   })
 
-  it('a row that named no model has the one its start named when the reopen answers', async () => {
+  it('a legacy row with no model or effort stays that way through reopen', async () => {
     const window = new RecordingSink('webContents:1')
     const sessionId = await aClosedConversation(window)
     scratch.db
       .prepare('UPDATE provider_session SET model = NULL, reasoning_effort = NULL WHERE id = ?')
       .run(sessionId)
     await aHost().reopenForAPerson(sessionId, window, null)
-    expect(rowOf(sessionId).model).not.toBeNull()
+    expect(rowOf(sessionId).model).toBeNull()
   })
 }
 

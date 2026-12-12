@@ -28,7 +28,6 @@ const saved = {
   displayName: 'New name',
   provider: 'codex' as const,
   externalMcpServerIds: ['server'],
-  modelChoiceCleared: { provider: 'claude' as const, model: 'sonnet', effort: 'high' },
 }
 const initial = roster([neighbour, before])
 const missing = `No agent called worker. ${HOW_TO_CREATE_AN_AGENT}`
@@ -47,7 +46,7 @@ const actions: Action[] = [
     name: 'provider',
     invoke: (store) => store.chooseProviderFor('worker', 'codex'),
     input: { profileId: 'worker', provider: 'codex' },
-    success: { ok: true, cleared: saved.modelChoiceCleared },
+    success: { ok: true },
     refusal: (reason) => ({ ok: false, reason }),
     missing: { ok: false, reason: missing },
   },

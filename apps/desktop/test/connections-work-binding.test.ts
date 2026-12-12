@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { providerDescriptor, type Provider } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { PROVIDER_NAME } from '../src/shared/runtime-ipc'
 import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { join } from 'node:path'
@@ -29,6 +28,27 @@ function connectedHost() {
   return host
 }
 
+const openCaller = async (host: ReturnType<typeof connectedHost>): Promise<string> => {
+  const { sessionId } = await host.createSession(
+    {
+      profileId: 'moss',
+      provider: 'claude',
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
+      reasoningEffort: 'medium',
+      cwd: world.folder,
+    },
+    world.window,
+  )
+  return sessionId
+}
+
+const choice = (provider: Provider, auth = 'sign-in') => ({
+  connectionId: `${provider}:${auth}`,
+  model: `fake-${provider}-a`,
+  effort: 'medium',
+})
+
 function boundState() {
   return {
     ...dispatchState(world),
@@ -42,19 +62,17 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
       world.anAgent('fern', 'normal', provider)
       world.anAgent('moss', 'nothing kept')
       const host = connectedHost()
-      const caller = await world.aPersonOpens(host, 'moss')
+      const caller = await openCaller(host)
       let release!: () => void
       world.startsWait = new Promise<void>((resolve) => {
         release = resolve
       })
-      const first = world.gives(host, caller, 'fern', { connectionId: `${provider}:sign-in` })
+      const first = world.gives(host, caller, 'fern', choice(provider))
       try {
         await vi.waitFor(() =>
           expect(world.preparedIn.some((home) => home.endsWith(join('fern', provider)))).toBe(true),
         )
-        const second = world.gives(host, caller, 'fern', {
-          connectionId: `${provider}:${different ? 'api-key' : 'sign-in'}`,
-        })
+        const second = world.gives(host, caller, 'fern', choice(provider, different ? 'api-key' : 'sign-in'))
         release()
         const [one, two] = await Promise.all([first, second])
         expect(one.ok).toBe(true)
@@ -77,15 +95,13 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
     world.anAgent('fern', 'normal', provider)
     world.anAgent('moss', 'nothing kept')
     const host = connectedHost()
-    const caller = await world.aPersonOpens(host, 'moss')
-    const first = await world.gives(host, caller, 'fern')
+    const caller = await openCaller(host)
+    const first = await world.gives(host, caller, 'fern', choice(provider))
     expect(first.ok).toBe(true)
     if (!first.ok) throw new Error(first.refusal.reason)
     expect(world.store.connectionOf(first.owner)).toBe(`${provider}:sign-in`)
 
-    const selected = await world.gives(host, caller, 'fern', {
-      connectionId: `${provider}:api-key`,
-    })
+    const selected = await world.gives(host, caller, 'fern', choice(provider, 'api-key'))
     expect(selected.ok).toBe(true)
     if (!selected.ok) throw new Error(selected.refusal.reason)
     expect(selected.owner).not.toBe(first.owner)
@@ -102,30 +118,19 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
     expect(world.store.connectionOf(first.owner)).toBe(`${provider}:sign-in`)
   })
 
-  for (const explicit of [false, true]) {
-    it(`${provider}: a new service records ${explicit ? 'the explicit connection over its default' : 'its agent default'} before its first start`, async () => {
+  for (const auth of ['sign-in', 'api-key']) {
+    it(`${provider}: a first service give records its named ${auth} connection`, async () => {
       world.anAgent('fern', 'service', provider)
       world.anAgent('moss', 'nothing kept')
-      world.store.setModelChoice('fern', {
-        provider,
-        model: `fake-${provider}-a`,
-        effort: 'medium',
-        connectionId: `${provider}:sign-in`,
-      })
       const host = connectedHost()
-      const caller = await world.aPersonOpens(host, 'moss')
-      const given = await world.gives(
-        host,
-        caller,
-        'fern',
-        explicit ? { connectionId: `${provider}:api-key` } : {},
-      )
+      const caller = await openCaller(host)
+      const selected = choice(provider, auth)
+      const given = await world.gives(host, caller, 'fern', selected)
       expect(given.ok).toBe(true)
       if (!given.ok) throw new Error(given.refusal.reason)
-      const expected = `${provider}:${explicit ? 'api-key' : 'sign-in'}`
-      expect(world.store.connectionOf(given.owner)).toBe(expected)
+      expect(world.store.connectionOf(given.owner)).toBe(selected.connectionId)
       keySaved = false
-      expect(world.store.connectionOf(given.owner)).toBe(expected)
+      expect(world.store.connectionOf(given.owner)).toBe(selected.connectionId)
     })
   }
 
@@ -134,8 +139,8 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
     world.anAgent('fern', 'service', provider)
     world.anAgent('moss', 'nothing kept')
     const host = connectedHost()
-    const caller = await world.aPersonOpens(host, 'moss')
-    const first = await world.gives(host, caller, 'fern')
+    const caller = await openCaller(host)
+    const first = await world.gives(host, caller, 'fern', choice(provider))
     expect(first.ok).toBe(true)
     if (!first.ok) throw new Error(first.refusal.reason)
     await vi.waitFor(() =>
@@ -149,129 +154,13 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
     expect(notice).toEqual(expect.stringContaining(`${provider}:sign-in`))
     expect(String(notice).split('\n')).toHaveLength(1)
   })
-  for (const name of [false, true]) {
-    it(`${provider}: create_agent records ${name ? 'a named connection for a service' : 'a connection ID for a normal agent'} with its default model`, async () => {
-      world.anAgent('moss', 'nothing kept')
-      world.db
-        .prepare('UPDATE provider_connection SET name=? WHERE id=?')
-        .run('Fern subscription', `${provider}:sign-in`)
-      const host = connectedHost()
-      const caller = await world.aPersonOpens(host, 'moss')
-      const tool = agentToolsFor(host, caller).tools.find((entry) => entry.name === 'create_agent')!
-      const result = await tool.call({
-        profile_slug: 'fern',
-        provider,
-        model: `fake-${provider}-a`,
-        effort: 'medium',
-        connectionId: name ? 'Fern subscription' : `${provider}:sign-in`,
-        ...(name ? { kind: 'service' } : {}),
-      })
-      expect(result.structured).toMatchObject({ outcome: 'ok' })
-      expect(world.store.modelChoiceOf('fern')).toMatchObject({
-        provider,
-        model: `fake-${provider}-a`,
-        effort: 'medium',
-        connectionId: `${provider}:sign-in`,
-      })
-      expect(world.startedAs.filter((profile) => profile === 'fern')).toEqual([])
-    })
-  }
-
-  for (const lastPick of [false, true]) {
-    it(`${provider}: a connection-only create_agent records and reports ${lastPick ? 'the current last pick' : 'its provider default'}`, async () => {
-      world.anAgent('moss', 'nothing kept')
-      const host = connectedHost()
-      const caller = await world.aPersonOpens(host, 'moss')
-      const expected = lastPick
-        ? { model: `fake-${provider}-a`, effort: 'high' }
-        : (providerDescriptor(provider).defaultModelByName ?? {
-            model: `fake-${provider}-a`,
-            effort: 'medium',
-          })
-      if (lastPick) world.store.aPersonPicked(provider, expected, world.clock++)
-      const tool = agentToolsFor(host, caller).tools.find((entry) => entry.name === 'create_agent')!
-      const result = await tool.call({
-        profile_slug: 'fern',
-        provider,
-        connectionId: `${provider}:sign-in`,
-      })
-      const choice = { provider, ...expected, connectionId: `${provider}:sign-in` }
-      expect(result.structured).toMatchObject({ outcome: 'ok', default_model: choice })
-      expect(world.store.modelChoiceOf('fern')).toEqual(choice)
-      expect(result.text).toContain(
-        `Its new conversations start on “${expected.model}” at ${expected.effort} effort.`,
-      )
-      expect(world.startedAs.filter((profile) => profile === 'fern')).toEqual([])
-    })
-  }
-
-  for (const invalid of ['unknown', 'disabled', 'cross-provider'] as const) {
-    it(`${provider}: ${invalid} connection returns a selection refusal before create_agent writes an identity`, async () => {
-      world.anAgent('moss', 'nothing kept')
-      const host = connectedHost()
-      const caller = await world.aPersonOpens(host, 'moss')
-      if (invalid === 'disabled')
-        world.db
-          .prepare('UPDATE provider_connection SET enabled=0 WHERE id=?')
-          .run(`${provider}:sign-in`)
-      const selected =
-        invalid === 'unknown'
-          ? 'missing-fern-connection'
-          : invalid === 'disabled'
-            ? `${provider}:sign-in`
-            : `${provider === 'claude' ? 'codex' : 'claude'}:sign-in`
-      const tool = agentToolsFor(host, caller).tools.find((entry) => entry.name === 'create_agent')!
-      const result = await tool.call({
-        profile_slug: 'fern',
-        provider,
-        model: `fake-${provider}-a`,
-        connectionId: selected,
-      })
-      const reason =
-        invalid === 'cross-provider'
-          ? `This connection belongs to ${PROVIDER_NAME[provider === 'claude' ? 'codex' : 'claude']}; the request named ${PROVIDER_NAME[provider]}.`
-          : 'The selected connection is unavailable'
-      expect(result.structured).toMatchObject({
-        outcome: 'refused',
-        rail: 'malformed-request',
-        reason: `Not sent: ${reason}`,
-      })
-      expect(result.text).toContain(reason)
-      expect(world.store.agentIdentities().some((entry) => entry.slug === 'fern')).toBe(false)
-    })
-  }
-
-  it(`${provider}: create_agent preserves an unexpected resolver failure without minting an identity`, async () => {
-    world.anAgent('moss', 'nothing kept')
-    const host = connectedHost()
-    const caller = await world.aPersonOpens(host, 'moss')
-    const error = new TypeError('Fictional connection reader failed')
-    const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
-    deps.door = withADoor({
-      ...deps,
-      connectionFor: (name, connectionId) => {
-        if (connectionId !== undefined) throw error
-        return resolveProviderConnection(world.db, { provider: name, keySaved })
-      },
-    }).door
-    const tool = agentToolsFor(host, caller).tools.find((entry) => entry.name === 'create_agent')!
-    await expect(
-      tool.call({
-        profile_slug: 'fern',
-        provider,
-        model: `fake-${provider}-a`,
-        connectionId: `${provider}:sign-in`,
-      }),
-    ).rejects.toBe(error)
-    expect(world.store.agentIdentities().some((entry) => entry.slug === 'fern')).toBe(false)
-  })
   for (const service of [false, true]) {
     for (const disabled of [false, true]) {
       it(`${provider}: give_work refuses ${disabled ? 'a disabled' : 'an unknown'} connection for ${service ? 'a service' : 'a new normal conversation'} before any dispatch`, async () => {
         world.anAgent('fern', service ? 'service' : 'normal', provider)
         world.anAgent('moss', 'nothing kept')
         const host = connectedHost()
-        const caller = await world.aPersonOpens(host, 'moss')
+        const caller = await openCaller(host)
         if (disabled)
           world.db
             .prepare('UPDATE provider_connection SET enabled=0 WHERE id=?')
@@ -281,6 +170,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
         const result = await tool.call({
           profile: 'fern',
           provider,
+          model: `fake-${provider}-a`,
           ...(service ? {} : { to: 'new', conversation_title: 'Fictional job' }),
           title: 'Fictional refusal proof',
           brief: 'Return a fictional result.',
@@ -303,7 +193,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
       world.anAgent('fern', service ? 'service' : 'normal', provider)
       world.anAgent('moss', 'nothing kept')
       const host = connectedHost()
-      const caller = await world.aPersonOpens(host, 'moss')
+      const caller = await openCaller(host)
       const error = new TypeError('Fictional give connection lookup failed')
       const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
       deps.door = withADoor({
@@ -319,6 +209,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
         tool.call({
           profile: 'fern',
           provider,
+          model: `fake-${provider}-a`,
           ...(service ? {} : { to: 'new', conversation_title: 'Fictional job' }),
           title: 'Fictional resolver proof',
           brief: 'Return a fictional result.',
