@@ -544,3 +544,76 @@ it('on the app’s machine a let-go that comes before a slow close ends still ho
   await closing
   await expect(asked()).rejects.toThrow('The server conversation is gone.')
 })
+
+it('on a server a conversation opened again in a closed one’s place keeps its key, and the closed handle says nothing more under it', async () => {
+  const fake = new FakeRuntime('codex')
+  const { first } = fixture(fake)
+  let setUpFails = false
+  const runtime = createRemoteRuntime('codex', first.client, {
+    toolCalls: () => {
+      if (setUpFails) throw new Error('fictional setup failure')
+      return (_name, args, run) => run(args)
+    },
+  })
+  const old = await runtime.start({ cwd: '/fictional-work', providerHome: '/fictional-home' })
+  const recorded = old.serverSessionKey
+  const again = () => runtime.resume(old.ref!, { providerHome: '/fictional-home', replaces: old })
+  // Still open, it keeps its key: what is opened beside it gets one of its own, as before.
+  const beside = await again()
+  expect(beside.serverSessionKey).not.toBe(recorded)
+  expect(old.status()).toBe('idle')
+  await beside.close()
+  // A wait for a person it began while open is let go only after it has been replaced.
+  const waited = old.waitForAPerson()
+  await old.close()
+  // A launch its host refuses leaves nothing there under the key, so the next one takes it.
+  const resume = fake.resume.bind(fake)
+  const resumed = vi.spyOn(fake, 'resume')
+  resumed.mockRejectedValueOnce(new Error('fictional refusal'))
+  await expect(again()).rejects.toThrow('fictional refusal')
+  // Nor does one that fails here, before its host is asked.
+  setUpFails = true
+  await expect(again()).rejects.toThrow('fictional setup failure')
+  setUpFails = false
+  // It holds the key while still on its way: one begun meanwhile gets a key of its own.
+  let arrive = () => {}
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  resumed.mockImplementationOnce(async (...given) => {
+    await held
+    return resume(...given)
+  })
+  const onItsWay = again()
+  const meanwhile = await again()
+  expect(meanwhile.serverSessionKey).not.toBe(recorded)
+  await meanwhile.close()
+  arrive()
+  const opened = await onItsWay
+  // The app recorded the conversation under this key, and finds it by it after a lost link.
+  expect(opened.serverSessionKey).toBe(recorded)
+  expect((await runtime.checkStatus(recorded)).status).not.toBe('gone')
+  // While that one is open the key is its own, whichever handle the next launch names.
+  const third = await again()
+  expect(third.serverSessionKey).not.toBe(recorded)
+  await third.close()
+  // The handle it replaced says nothing more under that key, however late and however it is let
+  // go: closed again, closed for a quit, disposed, called, or asked to wait for a person.
+  const asked = vi.spyOn(first.client, 'ask')
+  waited()
+  old.waitForAPerson()()
+  await old.close()
+  await old.close('app-quit')
+  old.dispose()
+  await expect(old.interrupt()).rejects.toThrow('gone')
+  expect(asked).not.toHaveBeenCalled()
+  asked.mockRestore()
+  // And it hears its own provider, whose words the old handle's leaving did not take away.
+  const heard: string[] = []
+  void (async () => {
+    for await (const event of opened.events()) heard.push(event.type)
+  })().catch(() => {})
+  await opened.send('go on')
+  await vi.waitFor(() => expect(heard).toContain('assistant_message'))
+  // Once it is closed as well, the key passes on.
+  await opened.close()
+  expect((await again()).serverSessionKey).toBe(recorded)
+})

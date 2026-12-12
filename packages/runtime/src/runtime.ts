@@ -157,6 +157,11 @@ export function isAutoApprove(context: { approvalMode?: ApprovalMode }): boolean
 }
 
 export interface StartOptions extends ProviderRuntimeContext {
+  /**
+   * The handle this one takes the place of, already closed, when a conversation is opened again in
+   * place. A runtime that knows the conversation by more than its ref keeps what it was known by.
+   */
+  replaces?: SessionHandle
   /** So the caller can close a handle whose handshake then fails. */
   onSessionCreated?: (handle: SessionHandle) => void
   /** Working directory the session runs in; becomes part of its `SessionRef`. */
@@ -177,6 +182,8 @@ export interface StartOptions extends ProviderRuntimeContext {
 }
 
 export interface ResumeOptions extends ProviderRuntimeContext {
+  /** As {@link StartOptions.replaces}. */
+  replaces?: SessionHandle
   /** So the caller can close a handle whose handshake then fails. */
   onSessionCreated?: (handle: SessionHandle) => void
   /** Compose instructions again on resume so profile edits take effect instead of replaying an old snapshot. */

@@ -47,7 +47,8 @@ export class RemoteLink {
   handle(op: string, operation: RemoteOperation): () => void {
     this.operations.set(op, operation)
     return () => {
-      this.operations.delete(op)
+      // Its own answer only: the name may have been taken again since.
+      if (this.operations.get(op) === operation) this.operations.delete(op)
     }
   }
 
