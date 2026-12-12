@@ -348,9 +348,8 @@ export function turnOperations(deps: {
         return {
           state,
           facts: deps.afterStart?.(provider, given),
-          ...(onTheAppsMachine && {
-            canRecreateMissingUnusedSession: runtime.canRecreateMissingUnusedSession,
-          }),
+          // About the provider, not the machine: a conversation on a server is started afresh too.
+          canRecreateMissingUnusedSession: runtime.canRecreateMissingUnusedSession,
         }
       }
       operation('turn.start', (raw) => launch(raw, false))
