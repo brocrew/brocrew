@@ -41,10 +41,16 @@ interface Session {
   ending?: Extract<RuntimeEvent, { type: 'turn' }>
 }
 
-function toolLink(link: RemoteLink, key: string, offered: RemoteTools | undefined): ToolLink {
+function toolLink(
+  link: RemoteLink,
+  key: string,
+  offered: RemoteTools | undefined,
+  callsWait: boolean,
+): ToolLink {
   const closed = new AbortController()
   const removeClose = link.onClose(() => closed.abort(TOOL_INTERRUPTED))
-  return { link, closed, removeClose, tools: toolsOnServer(link, key, offered, closed.signal) }
+  const tools = toolsOnServer(link, key, offered, closed.signal, callsWait ? null : undefined)
+  return { link, closed, removeClose, tools }
 }
 
 /** Runs on the Mac the bridge reaches now; a lost bridge gives the interrupted value. */
@@ -150,6 +156,11 @@ function turnStatus(session: Session | undefined) {
 export function turnOperations(deps: {
   runtimeFor(provider: Provider): AgentRuntime
   afterStart?(provider: Provider, options: StartOptions): unknown
+  /**
+   * This host runs on the app's machine: a BroCrew call waits for its answer.
+   * Absent: a server's host, with a server's limit.
+   */
+  onTheAppsMachine?: boolean
 }) {
   const sessions = new Map<string, Session>()
   const launching = new Map<string, AbortController>()
@@ -184,7 +195,9 @@ export function turnOperations(deps: {
         const { key, provider, options, ref, tools } = raw as TurnRequest
         const runtime = deps.runtimeFor(provider)
         const controller = new AbortController()
-        const bridge: Session['bridge'] = { current: toolLink(link, key, tools) }
+        const bridge: Session['bridge'] = {
+          current: toolLink(link, key, tools, deps.onTheAppsMachine === true),
+        }
         launching.set(key, controller)
         const context: ProviderRuntimeContext = {
           ...options,
@@ -247,7 +260,7 @@ export function turnOperations(deps: {
         if (session.approvals.size) await session.handle.interrupt()
         if (sessions.get(key) !== session) return turnStatus(undefined)
         if (!session.handle) return { ...turnStatus(session), released: session.released }
-        const next = toolLink(link, key, session.offered)
+        const next = toolLink(link, key, session.offered, deps.onTheAppsMachine === true)
         if (!next.closed.signal.aborted) {
           detach(session)
           session.bridge.current = next
