@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import type { DoorPieces } from './helpers/a-door'
+import { aSignInRecord, type DoorPieces } from './helpers/a-door'
 import { acceptedGive, aServiceWorld, callAs, type AServiceWorld } from './helpers/a-service-world'
 
 /**
@@ -99,23 +99,41 @@ it('a give to a service records the service’s conversation', async () => {
   expect(world.store.connectionOf(given.owner)).toBe(KEY)
 })
 
-it('a person makes a service with no conversation yet', async () => {
+it('a person makes a service on its named connection', async () => {
   await aHost().createAgent({
     slug: 'browser-driver',
     displayName: null,
     provider: 'claude',
     asAService: true,
+    ...KEY_PICK,
   })
 
-  expect(recordedFor('browser-driver')).toEqual([])
+  expect(recordedFor('browser-driver')).toEqual([KEY])
 })
 
-it('create_agent gives neither a service nor a normal agent a conversation', async () => {
+it('create_agent records the named connection for a service and creates no conversation for a normal agent', async () => {
   const caller = await aCaller()
 
-  await callAs(host, caller, 'create_agent', { profile_slug: 'fetcher', kind: 'service' })
+  await callAs(host, caller, 'create_agent', { profile_slug: 'fetcher', kind: 'service', ...KEY_PICK })
   await callAs(host, caller, 'create_agent', { profile_slug: 'writer' })
 
-  expect(recordedFor('fetcher')).toEqual([])
+  expect(recordedFor('fetcher')).toEqual([KEY])
   expect(recordedFor('writer')).toEqual([])
+})
+
+it('create_agent takes the provider of the service connection', async () => {
+  const caller = await aCaller()
+  const connection = aSignInRecord('codex')
+  vi.spyOn(host['deps'].door, 'recorded').mockReturnValue([connection])
+
+  const created = await callAs(host, caller, 'create_agent', {
+    profile_slug: 'fetcher',
+    kind: 'service',
+    connectionId: connection.id,
+    model: 'fictional-model',
+  })
+
+  expect(created.structured).toMatchObject({ outcome: 'ok', conversation: expect.any(String) })
+  expect(recordedFor('fetcher')).toEqual([connection.id])
+  expect(world.store.agentIdentityOf('fetcher')?.provider).toBe(connection.provider)
 })

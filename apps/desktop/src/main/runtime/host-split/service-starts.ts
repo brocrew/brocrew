@@ -228,12 +228,14 @@ export class ServiceStarts {
     provider: Provider,
     withStandingRoot = true,
     connectionId?: string,
+    pair?: ModelAndEffort,
   ): string {
     return this.serviceConversations.recordTheServiceConversation(
       profile,
       provider,
       withStandingRoot,
       connectionId,
+      pair,
     )
   }
 

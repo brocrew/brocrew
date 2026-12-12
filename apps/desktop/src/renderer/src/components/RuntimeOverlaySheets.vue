@@ -250,7 +250,11 @@ function overlayLabel(overlay: Overlay): string {
     :label="overlayLabel(overlays.overlay.value)"
     @close="closeOverlay()"
   >
-    <NewAgent v-if="overlays.overlay.value.kind === 'newAgent'" @close="overlays.close()" />
+    <NewAgent
+      v-if="overlays.overlay.value.kind === 'newAgent'"
+      @close="overlays.close()"
+      @providers="(provider) => emit('providers', provider)"
+    />
     <!-- Edit the external_mcp_server rows resolved at launch. Which restricted ones an agent may
          use is set on CapabilitiesSheet. -->
     <ExternalMcpRegistry

@@ -152,6 +152,7 @@ export class ServiceConversations {
     provider: Provider,
     withStandingRoot = true,
     connectionId?: string,
+    pair?: ModelAndEffort,
   ): string {
     const agent = this.theServiceAgent(profile)
     if (agent.is !== 'service' || agent.conversation !== null) {
@@ -162,16 +163,15 @@ export class ServiceConversations {
     if (entry === undefined) throw new Error(`${foldProfileName(profile)} is not a service`)
     const id = this.host.deps().newSessionId()
     const itsName = foldProfileName(profile)
-    // Read before the reservation, so nothing between it and the row can leave it standing.
-    const cwd = this.host.deps().door.workingFolder(itsName, undefined)
     const title = withStandingRoot
       ? `${agentName(itsName, this.host.deps().store.agentIdentities())} (standing)`
       : undefined
-    const selected = connectionId
-    if (selected === undefined) {
+    if (connectionId === undefined) {
       throw new Error(`${itsName}: a service's first conversation names its connection`)
     }
-    const connection = this.host.deps().door.chosen(provider, selected)
+    const door = this.host.deps().door
+    const connection = door.chosen(provider, connectionId)
+    const cwd = door.workingFolder(itsName, undefined, connection.id)
     this.host.keepTheProfileEntry(agent.identity, { ...entry, reserved: id }, true)
     try {
       this.host.deps().store.create({
@@ -183,6 +183,8 @@ export class ServiceConversations {
         service: true,
         ...(title === undefined ? {} : { serviceStandingTitle: title }),
         connectionId: connection.id,
+        ...(pair === undefined ? {} : { model: pair.model }),
+        ...(pair?.effort == null ? {} : { reasoningEffort: pair.effort }),
       })
     } catch (error) {
       this.host.keepTheProfileEntry(agent.identity, entry, false)

@@ -275,7 +275,14 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
           slug: said.slug,
           displayName: said.displayName,
           provider: said.provider,
-          ...(said.asAService === true ? { asAService: true as const } : {}),
+          ...(said.asAService === true
+            ? {
+                asAService: true as const,
+                ...(said.connectionId === undefined ? {} : { connectionId: said.connectionId }),
+                ...(said.model === undefined ? {} : { model: said.model }),
+                ...(said.effort === undefined ? {} : { effort: said.effort }),
+              }
+            : {}),
         })
         // Re-read: the database orders identities. load() swallows its own error, so a failed
         // re-read is reported here.

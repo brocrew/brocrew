@@ -1,6 +1,8 @@
-import type { Provider } from '@brobot2/shared'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { AgentIdentity, IdentityCreator, NewAgent } from '../../shared/runtime-ipc'
 import type { AgentRemoved } from '../../shared/agent-roster'
+import type { ModelAndEffort } from '../../shared/model-choice-contracts'
+import { refuse, type SpawnRefusal, type SpawnRefusalDetail } from './spawn-refusals'
 import type { RulesAuthor } from '../../shared/own-instructions'
 import type { AgentCreationBook } from '../database/agents'
 import { foldProfileName } from '../../shared/identity'
@@ -15,12 +17,20 @@ function nameIsTaken(slug: string): string {
   )
 }
 
+type ServiceStart = ModelAndEffort & {
+  readonly connection: ProviderConnection
+}
+
 /** What creating an agent reads from and writes through the host. */
 export interface AgentCreationOperations {
   creation(): AgentCreationBook
   /** The profile a conversation runs as, live or as recorded; `null` when neither says. */
   profileOf(conversation: string): string | null
   keepServiceKind(created: AgentIdentity): void
+  serviceConnection(id: string, provider: Provider | null): ProviderConnection
+  connectionChoices(): readonly string[]
+  modelChoices(connectionId?: string): readonly string[]
+  recordServiceConversation(created: AgentIdentity, start: ServiceStart): string
   removeAgent(profile: string): AgentRemoved
   theProviderOfConversation(conversation: string): Provider | null
   rulesAuthor(me: string, by: Caller): RulesAuthor | null
@@ -39,6 +49,8 @@ export class AgentCreation {
 
   /** The person's door: refusals are thrown, for the window to show. */
   async createAgent(said: NewAgent, by?: Caller): Promise<AgentIdentity> {
+    const start = this.serviceStart(said, said.provider)
+    if (start !== null && 'rail' in start) throw new Error(start.reason)
     const actor = by === undefined ? null : whoDidIt(by)
     const creator: IdentityCreator | null =
       actor?.who === 'a-person'
@@ -48,9 +60,10 @@ export class AgentCreation {
           : actor?.who === 'an-agent'
             ? this.creatorOf(actor.agent)
             : null
-    const created = await this.ops.creation().createAgentIdentity(said, creator)
+    const identity = start === null ? said : { ...said, provider: start.connection.provider }
+    const created = await this.ops.creation().createAgentIdentity(identity, creator)
     if (created === null) throw new Error(nameIsTaken(said.slug))
-    if (said.asAService === true) this.keepItsServiceKind(created)
+    if (start !== null) this.recordItsServiceConversation(created, start)
     // An identity row exists, so every surface that lists identities re-reads.
     this.ops.theWorldMoved('agents')
     return created
@@ -67,7 +80,10 @@ export class AgentCreation {
     itsOwnRules: string | null,
   ): Promise<CreateAgentOutcome> {
     // Its provider: the one it names, else the creator's.
-    const provider = said.provider ?? this.ops.theProviderOfConversation(me)
+    const inherited = this.ops.theProviderOfConversation(me)
+    const start = this.serviceStart(said, inherited)
+    if (start !== null && 'rail' in start) return { ok: false, refusal: start }
+    const provider = start?.connection.provider ?? said.provider ?? inherited
     const created = await this.ops
       .creation()
       .createAgentIdentity({ ...said, provider }, this.creatorOf(me))
@@ -104,20 +120,47 @@ export class AgentCreation {
       this.takeBackNewIdentity(created)
       throw error
     }
-    if (said.asAService === true) this.keepItsServiceKind(created)
+    const serviceConversation =
+      start === null ? undefined : this.recordItsServiceConversation(created, start)
     // Announced after the rules are written, so a re-read sees them.
     this.ops.theWorldMoved('agents')
     return {
       ok: true,
       identity: created,
       rules,
+      ...(serviceConversation === undefined ? {} : { serviceConversation }),
     }
   }
 
-  /** A service is recorded as one; its conversation starts at the first give, which names its connection and model. */
-  private keepItsServiceKind(created: AgentIdentity): void {
+  private serviceStart(
+    said: NewAgent,
+    inherited: Provider | null,
+  ): ServiceStart | SpawnRefusal | null {
+    if (said.asAService !== true) return null
+    const connectionId = said.connectionId?.trim()
+    const model = said.model?.trim()
+    if (!connectionId || !model) {
+      const missing: NonNullable<SpawnRefusalDetail['missing']>[number][] = []
+      if (!connectionId) missing.push('connectionId')
+      if (!model) missing.push('model')
+      return refuse('name-the-connection-and-model', {
+        creatingService: true,
+        missing,
+        connections: this.ops.connectionChoices(),
+        models: this.ops.modelChoices(connectionId),
+      })
+    }
+    return {
+      connection: this.ops.serviceConnection(connectionId, said.provider ?? inherited),
+      model,
+      effort: said.effort?.trim() || null,
+    }
+  }
+
+  private recordItsServiceConversation(created: AgentIdentity, start: ServiceStart): string {
     try {
       this.ops.keepServiceKind(created)
+      return this.ops.recordServiceConversation(created, start)
     } catch (error) {
       this.takeBackNewIdentity(created)
       throw error

@@ -1351,15 +1351,8 @@ export class RuntimeHost implements LiveHost {
       profileOf: (conversation) =>
         this.profileOf(conversation) ?? this.slots.get(conversation)?.profileId ?? null,
       connectionNamed: (...asked) => this.agentBookAndModels.theConnectionNamed(...asked),
-      connectionChoices: () =>
-        this.deps.door.connections
-          .list()
-          .map((one) => `${one.name} (${one.id}), ${PROVIDER_NAME[one.provider]}`),
-      modelChoices: () =>
-        Object.entries(this.modelCatalogues.theListsAsLastRead()).map(
-          ([provider, rows]) =>
-            `${PROVIDER_NAME[provider as Provider]}: ${rows.map((row) => row.id).join(', ') || 'none'}`,
-        ),
+      connectionChoices: () => this.connectionChoices(),
+      modelChoices: () => this.modelChoices(),
       connectionOf: (conversation) =>
         this.slots.get(conversation)?.session?.connection.id ??
         this.deps.store.connectionOf(conversation),
@@ -2927,12 +2920,14 @@ export class RuntimeHost implements LiveHost {
     provider: Provider,
     withStandingRoot = true,
     connectionId?: string,
+    pair?: ModelAndEffort,
   ): string {
     return this.serviceStarts.recordTheServiceConversation(
       profile,
       provider,
       withStandingRoot,
       connectionId,
+      pair,
     )
   }
 
@@ -10401,6 +10396,20 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.createAgentFor(me, said, by, itsOwnRules)
   }
 
+  private connectionChoices(): readonly string[] {
+    return this.deps.door.connections
+      .list()
+      .map((one) => `${one.name} (${one.id}), ${PROVIDER_NAME[one.provider]}`)
+  }
+
+  private modelChoices(connectionId?: string): readonly string[] {
+    const provider = this.deps.door.recorded().find((one) => one.id === connectionId)?.provider
+    return Object.entries(this.modelCatalogues.theListsAsLastRead(provider, connectionId)).map(
+      ([provider, rows]) =>
+        `${PROVIDER_NAME[provider as Provider]}: ${rows.map((row) => row.id).join(', ') || 'none'}`,
+    )
+  }
+
   /** What creating an agent writes, as awaited commands; the store is read when used. */
   private readonly creationBook: AgentCreationBook = asyncAgentCreationBook(() => this.deps.store)
 
@@ -10415,6 +10424,20 @@ export class RuntimeHost implements LiveHost {
         created.id,
         { kind: 'service', identityCreatedAt: created.createdAt },
         true,
+      ),
+    serviceConnection: (id, fallback) => {
+      const provider = this.deps.door.recorded().find((one) => one.id === id)?.provider ?? fallback
+      return this.agentBookAndModels.theConnectionNamed(id, provider)
+    },
+    connectionChoices: () => this.connectionChoices(),
+    modelChoices: (connectionId) => this.modelChoices(connectionId),
+    recordServiceConversation: (created, start) =>
+      this.recordTheServiceConversation(
+        created.slug,
+        start.connection.provider,
+        true,
+        start.connection.id,
+        start,
       ),
     removeAgent: (profile) => this.removeAgent(profile),
     theProviderOfConversation: (conversation) => this.theProviderOfConversation(conversation),
