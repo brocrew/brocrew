@@ -166,3 +166,37 @@ it('lets Check again claim the startup reattachment already in flight', async ()
     await f.done()
   }
 })
+
+it('does not attach a window that leaves while its startup check is waiting', async () => {
+  const f = await beforeRestart()
+  const reply = deferredRelease()
+  try {
+    f.nextLink()
+    const reconnected = vi.fn(async () => {
+      await reply.promise
+    })
+    f.holdReconnectReply(reconnected)
+    const app = f.restart()
+    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
+    const leaving = new RecordingSink('departing-window')
+    const checked = app.checkServerStatus(f.id, leaving).then(
+      () => 'attached',
+      () => 'departed',
+    )
+    leaving.alive = false
+    await app.closeSessionsForOwner(leaving.ownerId, 'it-comes-back')
+    reply.release()
+    expect(await checked).toBe('departed')
+    const later = new RecordingSink('later-window')
+    expect((await app.checkServerStatus(f.id, later)).liveness.state).toBe('live')
+    await expect(
+      executeRuntimeCommand(app, later, { kind: 'interrupt', sessionId: f.id }),
+    ).resolves.toBeUndefined()
+    expect(reconnected).toHaveBeenCalledOnce()
+    expect(f.start).toHaveBeenCalledOnce()
+    expect(f.sent).not.toHaveBeenCalled()
+  } finally {
+    reply.release()
+    await f.done()
+  }
+})
