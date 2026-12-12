@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { beyondItsRailsOf, type AgentToolset } from '../src/agent-tools'
+import { beyondItsRailsOf, type AgentToolAnswer, type AgentToolset } from '../src/agent-tools'
 import { offerTools } from '../src/remote/tools'
 import { turnOperations } from '../src/remote/server'
 import { createRemoteRuntime } from '../src/remote/runtime'
@@ -67,8 +67,8 @@ it.each([false, true])(
     const called = new Promise<void>((resolve) => {
       entered = resolve
     })
-    let answer!: (value: unknown) => void
-    const result = new Promise<unknown>((resolve) => {
+    let answer!: (value: AgentToolAnswer) => void
+    const result = new Promise<AgentToolAnswer>((resolve) => {
       answer = resolve
     })
     const offered: AgentToolset = {
@@ -348,12 +348,11 @@ it('settles a tool call from a dropped link and sends a new call through the new
   const outstanding = tool.call({ path: 'old' })
   const settled = vi.fn()
   outstanding.then(settled, settled)
-  const interrupted = expect(outstanding).resolves.toMatchObject({ text: /interrupted/i })
   await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1))
   await vi.advanceTimersByTimeAsync(120_001)
   expect(settled).not.toHaveBeenCalled()
   first.close()
-  await interrupted
+  await expect(outstanding).resolves.toMatchObject({ text: /interrupted/i })
   vi.useRealTimers()
   expect(await tool.call({ path: 'away' })).toMatchObject({ text: /interrupted/i })
 
