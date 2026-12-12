@@ -77,9 +77,23 @@ export async function checkServer(
     if (options.signal?.aborted) throw error
     const reason = (error as Error).message
     return error instanceof SshFailed
-      ? { state: 'cannot-connect', reason, command: `ssh ${pasteQuoted(host)}`, linkFailed: true }
+      ? {
+          state: 'cannot-connect',
+          reason: withLocalNetworkSwitch(reason),
+          command: `ssh ${pasteQuoted(host)}`,
+          linkFailed: true,
+        }
       : { state: 'cannot-connect', reason }
   }
+}
+
+/** From macOS 15, ssh to an address on the person's own network can fail this way while BroCrew
+ * lacks its Local Network permission, though Terminal, which is exempt, connects. Other causes
+ * give the same words, so the line says when it applies. */
+function withLocalNetworkSwitch(reason: string): string {
+  return process.platform === 'darwin' && reason.includes('No route to host')
+    ? `${reason}. If Terminal connects, allow BroCrew in Privacy & Security → Local Network (macOS 15+).`
+    : reason
 }
 
 /** The model list the server's provider reads, without installing anything. */

@@ -6,11 +6,21 @@ import { describe, expect, it } from 'vitest'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
-describe('the macOS bundle', () => {
-  it('offers one-time-code AutoFill only in fields marked for it, so a focused field starts no AutoFill helper', () => {
-    const config = load(readFileSync(join(here, '../electron-builder.yml'), 'utf8')) as {
+const extendInfo = () =>
+  (
+    load(readFileSync(join(here, '../electron-builder.yml'), 'utf8')) as {
       mac: { extendInfo: Record<string, unknown> }
     }
-    expect(config.mac.extendInfo.NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac).toBe(true)
+  ).mac.extendInfo
+
+describe('the macOS bundle', () => {
+  it('offers one-time-code AutoFill only in fields marked for it, so a focused field starts no AutoFill helper', () => {
+    expect(extendInfo().NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac).toBe(true)
+  })
+
+  // The ssh BroCrew starts for a server on the person's own network needs macOS's Local Network
+  // permission; refused, it fails with "No route to host".
+  it('tells macOS why BroCrew reaches the local network', () => {
+    expect(extendInfo().NSLocalNetworkUsageDescription).toEqual(expect.any(String))
   })
 })

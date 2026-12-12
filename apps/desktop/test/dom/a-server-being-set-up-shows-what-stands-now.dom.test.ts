@@ -97,7 +97,7 @@ async function codexWithServer(id: string, answer: () => Promise<AuthState>) {
 
 const said = (element: Element | null) => element?.textContent?.trim()
 
-it('shows why a server could not be checked, and what to run, without scrolling', async () => {
+it('shows why a server could not be checked, what to run, and Check again, without scrolling', async () => {
   const { m, inPane } = await codexWithServer(
     'codex:fictional-server-host-key',
     async () => HOST_KEY,
@@ -108,7 +108,7 @@ it('shows why a server could not be checked, and what to run, without scrolling'
 
   // Right after the status, before the models.
   const models = inPane('provider-models')!
-  for (const cy of ['server-line', 'server-command', 'server-copy']) {
+  for (const cy of ['server-line', 'server-command', 'server-copy', 'server-check']) {
     expect(
       inPane(cy)!.compareDocumentPosition(models) & Node.DOCUMENT_POSITION_FOLLOWING,
       `${cy} comes before the models`,
@@ -121,7 +121,7 @@ it('shows why a server could not be checked, and what to run, without scrolling'
     surface.getBoundingClientRect().bottom,
     m.host.getBoundingClientRect().bottom,
   )
-  for (const cy of ['server-line', 'server-command', 'server-copy']) {
+  for (const cy of ['server-line', 'server-command', 'server-copy', 'server-check']) {
     expect(inPane(cy)!.getBoundingClientRect().bottom, `${cy} is in view`).toBeLessThanOrEqual(seen)
   }
 })
