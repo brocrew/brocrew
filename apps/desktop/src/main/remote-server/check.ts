@@ -92,7 +92,7 @@ export async function checkServer(
  * give the same words, so the line says when it applies. */
 function withLocalNetworkSwitch(reason: string): string {
   return process.platform === 'darwin' && reason.includes('No route to host')
-    ? `${reason}. If Terminal reaches this server, turn on BroCrew in System Settings → Privacy & Security → Local Network (macOS 15 or later).`
+    ? `${reason}. If Terminal connects, allow BroCrew in Privacy & Security → Local Network (macOS 15+).`
     : reason
 }
 
