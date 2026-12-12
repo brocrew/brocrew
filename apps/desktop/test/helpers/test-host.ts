@@ -13,6 +13,7 @@ import {
   type RuntimeHostDeps,
 } from '../../src/main/runtime/runtime-host'
 import type { AgentDoor, AgentFolderOps } from '../../src/main/agent-launch'
+import { DEFAULT_PROFILE_ID } from '../../src/main/profiles'
 import { aDoor, agentDoorFor, keysOver, ownStandingOver, type KeyPieces } from './a-door'
 
 export * from '../../src/main/runtime/runtime-host'
@@ -140,7 +141,7 @@ export class RuntimeHost extends ProductRuntimeHost {
     const connectionId =
       (asked['connectionId'] as string | undefined) ?? this.theDoor.chosen(provider).id
     if (asked['model'] !== undefined) return super.giveWork({ ...asked, connectionId }, by)
-    const list = await this.modelList(provider, profile, connectionId)
+    const list = await this.modelList(provider, DEFAULT_PROFILE_ID, connectionId)
     const shown = list.lastPicked ?? list.startsOn
     return super.giveWork(
       { ...asked, connectionId, ...(shown === null ? {} : { model: shown.model }) },
@@ -161,7 +162,7 @@ export class RuntimeHost extends ProductRuntimeHost {
     if (this.theGiveIsAsWritten) return super.createSession(input, ...rest)
     const connectionId = input.connectionId ?? this.theDoor.chosen(input.provider).id
     if (input.model !== undefined) return super.createSession({ ...input, connectionId }, ...rest)
-    const list = await this.modelList(input.provider, input.profileId, connectionId)
+    const list = await this.modelList(input.provider, DEFAULT_PROFILE_ID, connectionId)
     const shown = list.lastPicked ?? list.startsOn
     return super.createSession(
       {
