@@ -546,13 +546,7 @@ export function createRemoteRuntime(
     const forwarding = offerForwarding(
       link,
       key,
-      () => [
-        // A host elsewhere is answered with each route's own capability, whatever its provider holds.
-        ...(onTheAppsMachine
-          ? session.plugins
-          : session.plugins.map((one) => ({ ...one, bearer: one.capability }))),
-        ...external,
-      ],
+      () => [...session.plugins.map((one) => ({ ...one, bearer: one.capability })), ...external],
       cwd === undefined ? undefined : callbacks.pluginCalls?.(cwd),
     )
     session.whileItLives.push(() => forwarding.dispose())
