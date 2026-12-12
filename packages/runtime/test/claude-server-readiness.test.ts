@@ -29,13 +29,16 @@ unixIt('is ready when the account’s PATH Claude runs, without checking its sig
   expect(readdirSync(folder).sort()).toEqual(['arguments', 'claude'])
 })
 
-unixIt('says Claude is not installed when it is absent from PATH, without installing it', async () => {
-  expect(await claudeServerReadiness({ env: environment() })).toEqual({
-    state: 'cannot-connect',
-    reason: "Claude isn't installed on the server.",
-  })
-  expect(readdirSync(folder)).toEqual([])
-})
+unixIt(
+  'says Claude is not installed when it is absent from PATH, without installing it',
+  async () => {
+    expect(await claudeServerReadiness({ env: environment() })).toEqual({
+      state: 'cannot-connect',
+      reason: "Claude isn't installed on the server.",
+    })
+    expect(readdirSync(folder)).toEqual([])
+  },
+)
 
 unixIt('does not call an installed Claude ready when its version command fails', async () => {
   writeFileSync(join(folder, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
