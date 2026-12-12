@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { agentHost } from '../src/host'
-import { claudeProjectDirName } from '../src/claude'
+import { claudeProjectDirName, claudeServer } from '../src/claude'
 import { collect, FakeQuery, init } from './fake-claude-query'
 import type { RuntimeEvent } from '../src/index'
 
@@ -35,11 +35,14 @@ function server() {
     'claude',
     'default',
   )
-  return { root, profile, fake, options, runtime }
+  const provider = claudeServer(root, (program) =>
+    agentHost({ claude: { program: () => program } }).runtimeFor('claude', 'default'),
+  )
+  return { root, profile, fake, options, runtime, provider }
 }
 
-function defaultConfig(options: Options) {
-  expect(options.pathToClaudeCodeExecutable).toBe('/server/bin/claude')
+function defaultConfig(options: Options, program = '/server/bin/claude') {
+  expect(options.pathToClaudeCodeExecutable).toBe(program)
   expect(options.env).not.toHaveProperty('CLAUDE_CONFIG_DIR')
   expect(options.env).not.toHaveProperty('CLAUDE_CODE_OAUTH_TOKEN')
   expect(options.env).not.toHaveProperty('ANTHROPIC_API_KEY')
@@ -93,13 +96,14 @@ it('resumes the transcript in Claude default home and keeps the agent profile se
 })
 
 it('lists the server Claude models without making a profile config folder', async () => {
-  const { profile, fake, options, runtime } = server()
+  const { root, profile, fake, options, provider } = server()
   fake.models = [{ value: 'server-model', displayName: 'Server model', description: '' }]
-  await expect(runtime.listModels({ providerHome: profile })).resolves.toEqual([
+  await expect(provider.models()).resolves.toEqual([
     { id: 'server-model', label: 'Server model' },
   ])
-  defaultConfig(options[0]!)
+  defaultConfig(options[0]!, 'claude')
   expect(existsSync(profile)).toBe(false)
+  expect(existsSync(join(root, 'claude'))).toBe(false)
   expect(fake.closeCount).toBe(1)
 })
 

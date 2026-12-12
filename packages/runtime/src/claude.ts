@@ -1,4 +1,5 @@
 export { FileEdits } from './claude/file-edits'
+export { claudeServer } from './claude/server'
 
 export { assistantErrorWords } from './claude/assistant-error'
 

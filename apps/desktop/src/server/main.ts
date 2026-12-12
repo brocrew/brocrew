@@ -3,6 +3,7 @@ import { delimiter, dirname, join } from 'node:path'
 // The wire initialises Zod before the provider's MCP schemas use its constructors.
 import { runServer, serverRoot, systemDeps } from './command'
 import { codexServer } from '@brobot2/runtime/codex'
+import { claudeServer } from '@brobot2/runtime/claude'
 import { agentHost } from '@brobot2/runtime/host'
 import { serverAgentFolders } from './agent-folders'
 
@@ -14,6 +15,9 @@ process.env['PATH'] = [join(homedir(), '.local', 'bin'), process.env['PATH']]
 // The server program: its providers are named here and nowhere else in it.
 const deps = systemDeps(
   {
+    claude: claudeServer(serverRoot(), (program) =>
+      agentHost({ claude: { program: () => program } }).runtimeFor('claude', 'default'),
+    ),
     codex: codexServer(serverRoot(), dirname(process.execPath), (program) =>
       agentHost({ codex: { command: () => program } }).runtimeFor('codex', {}),
     ),
