@@ -85,7 +85,13 @@ afterEach(async () => {
 
 async function open(provider: Provider, connectionId?: string, tag = 'a1'.repeat(16)) {
   const created = await host.createSession(
-    { provider, profileId: 'fern', ...(connectionId === undefined ? {} : { connectionId }) },
+    {
+      provider,
+      profileId: 'fern',
+      model: `fake-${provider}-a`,
+      reasoningEffort: 'medium',
+      ...(connectionId === undefined ? {} : { connectionId }),
+    },
     sink,
   )
   const handle = handles.at(-1)!

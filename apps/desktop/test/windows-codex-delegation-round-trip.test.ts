@@ -105,6 +105,8 @@ describe('Windows-suite Codex delegation round trip', () => {
       await host.createSession(
         {
           provider: 'codex',
+          connectionId: 'codex:sign-in',
+          model: 'fake-codex-a',
           profileId,
           cwd: root,
           approvalMode: holdExit ? 'ask' : 'auto',
@@ -123,6 +125,9 @@ describe('Windows-suite Codex delegation round trip', () => {
       to: 'new',
       conversation_title: `Read ${profile}`,
       profile,
+      provider: 'codex',
+      connectionId: 'codex:sign-in',
+      model: 'fake-codex-a',
       title: `Read ${profile}`,
       brief: `Read the made-up ${profile} note`,
       definition_of_done: 'Return the fictional finding.',

@@ -204,7 +204,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     approvalMode: 'ask' | 'auto' = 'ask',
   ): Promise<string> => {
     const { sessionId } = await host.createSession(
-      { provider, profileId, approvalMode, cwd: root },
+      { provider, profileId, approvalMode, cwd: root, model: `fake-${provider}-a` },
       window,
     )
     return sessionId
@@ -483,7 +483,13 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         const operation =
           opening === 'start'
             ? host.createSession(
-                { provider, profileId: 'worker', approvalMode: 'ask', cwd: root },
+                {
+                  provider,
+                  profileId: 'worker',
+                  approvalMode: 'ask',
+                  cwd: root,
+                  model: `fake-${provider}-a`,
+                },
                 window,
               )
             : host.resumeSession(seeded, window)

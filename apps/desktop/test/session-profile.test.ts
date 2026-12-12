@@ -86,13 +86,16 @@ describe('session profile', () => {
 
   it('shares one home between sessions in the same profile, and separates different ones', async () => {
     const host = buildHost()
-    const first = await host.createSession({ provider: 'codex', profileId: 'work' }, new NullSink())
+    const first = await host.createSession(
+      { provider: 'codex', profileId: 'work', model: 'fake-codex-a' },
+      new NullSink(),
+    )
     const second = await host.createSession(
-      { provider: 'codex', profileId: 'work' },
+      { provider: 'codex', profileId: 'work', model: 'fake-codex-a' },
       new NullSink(),
     )
     const other = await host.createSession(
-      { provider: 'codex', profileId: 'client' },
+      { provider: 'codex', profileId: 'client', model: 'fake-codex-a' },
       new NullSink(),
     )
 
@@ -122,7 +125,7 @@ describe('session profile', () => {
   it('records the profile, and hands it back with the session', async () => {
     const host = buildHost()
     const created = await host.createSession(
-      { provider: 'codex', profileId: 'work' },
+      { provider: 'codex', profileId: 'work', model: 'fake-codex-a' },
       new NullSink(),
     )
 
@@ -140,7 +143,10 @@ describe('session profile', () => {
     // "not found" — a failure that looks like data loss rather than a wrong path.
     const first = buildHost()
     const sink = new NullSink()
-    const created = await first.createSession({ provider: 'codex', profileId: 'work' }, sink)
+    const created = await first.createSession(
+      { provider: 'codex', profileId: 'work', model: 'fake-codex-a' },
+      sink,
+    )
     await first.close(created.sessionId, sink)
     homes.length = 0
 
@@ -156,7 +162,7 @@ describe('session profile', () => {
   it('resumes a row recorded before profiles existed as the default one', async () => {
     const first = buildHost()
     const sink = new NullSink()
-    const created = await first.createSession({ provider: 'codex' }, sink)
+    const created = await first.createSession({ provider: 'codex', model: 'fake-codex-a' }, sink)
     await first.close(created.sessionId, sink)
     // Exactly what migration 0003 leaves behind for rows that predate it.
     db.prepare('UPDATE provider_session SET profile_id = NULL WHERE id = ?').run(created.sessionId)
@@ -200,7 +206,16 @@ describe('session profile', () => {
     // that reaches the host directly must not be able to spell its way out of the root.
     const host = buildHost()
     return expect(
-      host.createSession({ provider: 'codex', profileId: '../escape' }, new NullSink()),
+      host.createSession(
+        {
+          provider: 'codex',
+          profileId: '../escape',
+          connectionId: 'codex:sign-in',
+          model: 'fake-codex-a',
+          reasoningEffort: 'medium',
+        },
+        new NullSink(),
+      ),
     ).rejects.toThrow('invalid profileId')
   })
 
