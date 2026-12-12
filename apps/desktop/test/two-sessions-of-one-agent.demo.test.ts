@@ -144,7 +144,7 @@ describe('two sessions of one agent', () => {
     approvalMode: 'ask' | 'auto' = 'ask',
   ): Promise<string> => {
     const { sessionId } = await host.createSession(
-      { provider: 'codex', profileId, cwd: work, approvalMode },
+      { provider: 'codex', profileId, cwd: work, approvalMode, model: 'fake-codex-a' },
       sinkA,
     )
     return sessionId
@@ -326,7 +326,13 @@ describe('two sessions of one agent', () => {
       const windowB = new DemoWindow(2)
       const sinkB = webContentsSink(windowB as unknown as WebContents)
       const theirs = await host.createSession(
-        { provider: 'codex', profileId: 'other-one', cwd: work, approvalMode: 'ask' },
+        {
+          provider: 'codex',
+          profileId: 'other-one',
+          cwd: work,
+          approvalMode: 'ask',
+          model: 'fake-codex-a',
+        },
         sinkB,
       )
       await expect(host.resumeSession(theirs.sessionId, sinkA)).rejects.toThrow(

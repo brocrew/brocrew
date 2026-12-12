@@ -267,7 +267,7 @@ describe('637 · the whole forest, from the person down', () => {
     it('⚑ `running` is the SLOT MAP’s answer and never the status column', async () => {
       const recorded = conversation('sess_recorded', 'worker')
       const live = await host.createSession(
-        { provider: 'codex', cwd: workspace, profileId: 'pm' },
+        { provider: 'codex', cwd: workspace, profileId: 'pm', model: 'fake-codex-a' },
         new RecordingSink('window:1'),
       )
       const forest = await forestOf(host)
