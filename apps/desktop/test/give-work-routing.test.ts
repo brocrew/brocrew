@@ -31,7 +31,6 @@ const facts: GiveFacts = {
   serviceAt: () => ({ is: 'normal' }),
   itsProvider: () => ({ provider: 'claude', from: 'saved' }),
   theNamedModelsProvider: () => null,
-  modelChoiceOf: () => null,
   checkFolder: (path) => ({ ok: true, path }),
 }
 const task = {
@@ -84,7 +83,14 @@ describe('give_work names where the work goes', () => {
   })
 
   it('starts a new conversation for to: "new", carrying its title', () => {
-    expect(give({ to: 'new', conversation_title: 'Lisbon trip, March' })).toMatchObject({
+    expect(
+      give({
+        to: 'new',
+        conversation_title: 'Lisbon trip, March',
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
+      }),
+    ).toMatchObject({
       ok: true,
       goes: { to: 'a-new-conversation', title: 'Lisbon trip, March' },
     })
@@ -233,7 +239,13 @@ describe('an omitted under selects the task the turn concerns, else the one held
   const own = { piece: 'root', label: 'W1', root: true, giver: null, received: true }
   const under = (held: ReturnType<typeof piece>[], drives: string | null) => {
     const admitted = give(
-      { to: 'new', conversation_title: 'A new one', profile: 'reader' },
+      {
+        to: 'new',
+        conversation_title: 'A new one',
+        profile: 'reader',
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
+      },
       { ...facts, held: () => [own, ...held], drivenByTheTurn: () => drives },
     )
     return admitted.ok ? admitted.under.piece : admitted.refusal.rail
