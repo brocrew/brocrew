@@ -108,7 +108,11 @@ export function withOwnNote(
   const notes = splitOwnNotes(book)
   const next =
     text === null ? [] : [{ title: ownNoteTitle(title), text: text.trimEnd() }]
-  const at = notes.findIndex((note) => note.title === was)
+  const exact = notes.findIndex((note) => note.title === was)
+  const at =
+    exact === -1
+      ? notes.findIndex((note) => ownNoteTitle(note.title) === ownNoteTitle(was))
+      : exact
   if (at === -1) notes.push(...next)
   else notes.splice(at, 1, ...next)
   return joinOwnNotes(notes)
