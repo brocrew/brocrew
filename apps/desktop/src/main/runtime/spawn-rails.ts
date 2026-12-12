@@ -393,7 +393,9 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     })
   if (service?.is === 'service') {
     const first = service.conversation === null
-    const firstConnection = first ? resolveConnection(null, service.provider) : null
+    const firstConnection = first
+      ? resolveConnection(asked.provider ?? null, service.provider)
+      : null
     const provider = (firstConnection?.ok ? firstConnection.provider : null) ?? service.provider
     const requestedProvider = asked.provider ?? facts.theNamedModelsProvider()
     if (requestedProvider != null && provider !== null && requestedProvider !== provider) {

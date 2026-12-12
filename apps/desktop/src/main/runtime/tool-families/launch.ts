@@ -127,14 +127,14 @@ export function createGiveWorkTool(
           ),
         provider: documentedToolEnum(
           TOOL_INPUT_ENUMS['give_work:provider'],
-          'Which provider a new conversation runs on. Leave it out to use the named model’s provider, else the profile’s own provider. An existing conversation keeps its provider.',
-          'Leave it out for the named model’s provider, else the profile’s own provider.',
+          'Optional. For a new conversation, use the named connection’s provider or leave this out. An existing conversation keeps its provider.',
+          'Leave it out to use the named connection’s provider.',
         ).optional(),
         connectionId: z
           .string()
           .optional()
           .describe(
-            'Connection name or ID for a new conversation. An existing conversation keeps its connection.' +
+            'Required for a new conversation. Name a connection or give its ID. An existing conversation keeps its connection.' +
               theConnections,
           ),
         resources: z

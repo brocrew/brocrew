@@ -15,11 +15,8 @@ import { PIECE_TITLE_CHARS } from '../../shared/piece-called'
  * ⛔ **It lives in `main/` and not in `shared/runtime-ipc.ts`.** The renderer's protocol is a wire;
  * this is the one door an agent's tool call reaches.
  *
- * ⚑ **There are no provider or approval arguments** (plan ruling 3): a conversation a give starts
- * runs on the agent's own provider ({@link theProviderAStartRunsOn}), in the giver's mode.
- * 🔴 **D-042 · R4 — a model and an effort ARE arguments**: an agent chooses what its helper's
- * one conversation with it runs on, judged at `model-rails.ts`' seam — the list, then the model's
- * efforts.
+ * A give names the connection and model of the conversation it starts.
+ * The connection's list supplies the model and effort choices.
  */
 export const doneConditionText = z
   .string({ error: WORK_FIELD_WORDS.required })

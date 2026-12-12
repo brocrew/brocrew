@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
 import { aServiceWorld } from './helpers/a-service-world'
 
 it.each(['normal', 'service'] as const)(
@@ -20,6 +21,14 @@ it.each(['normal', 'service'] as const)(
       expect(world.store.recordedOne(given.owner)?.provider).toBe('codex')
       expect(world.store.connectionOf(given.owner)).toBe('codex:sign-in')
       expect(world.store.providerOf('room-booker')).toBe('claude')
+      await vi.waitFor(() => {
+        expect(world.startedIn).toContain(
+          join(world.folder, 'provider-homes', 'room-booker', 'codex'),
+        )
+        expect(world.sent).toContainEqual(
+          expect.objectContaining({ as: 'room-booker', model: 'fake-codex-a' }),
+        )
+      })
     } finally {
       await world.cleanUp()
     }

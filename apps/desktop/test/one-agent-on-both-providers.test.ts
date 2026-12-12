@@ -642,4 +642,24 @@ describe('one normal agent on both providers', () => {
     })
     expect(world.startedAs).toEqual(['review-lead'])
   })
+
+  it('refuses a first service give when its named provider disagrees with the connection', async () => {
+    world.anAgent('room-booker', 'service', 'claude')
+    const host = world.aHost()
+    const giver = await caller(host)
+    const refused = await world.gives(host, giver, 'room-booker', {
+      ...on('codex'),
+      provider: 'claude',
+    })
+    expect(refused).toMatchObject({
+      ok: false,
+      refusal: {
+        rail: 'malformed-request',
+        reason: expect.stringContaining(
+          'This connection belongs to Codex; the request named Claude.',
+        ),
+      },
+    })
+    expect(world.startedAs).toEqual(['review-lead'])
+  })
 })

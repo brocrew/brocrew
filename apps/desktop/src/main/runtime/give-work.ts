@@ -463,14 +463,20 @@ export class GiveWork {
     const preferred = startsOn(null)
     return (async () => {
       if (existing == null && asked.connectionId !== undefined) {
-        try {
-          const named = service.is === 'service' ? null : (asked.provider ?? null)
-          const { provider, id } = h.connectionNamed(asked.connectionId, named, preferred)
-          return { provider, list: await readList(provider, id), theNamedModels: null }
-        } catch (error) {
-          if (!(error instanceof ProviderConnectionUnavailable)) throw error
-          return null
+        const requested = asked.connectionId
+        const connectionFor = (named: Provider | null) => {
+          try {
+            return h.connectionNamed(requested, named, preferred)
+          } catch (error) {
+            if (!(error instanceof ProviderConnectionUnavailable)) throw error
+            return null
+          }
         }
+        const connection =
+          connectionFor(asked.provider ?? null) ?? (serviceConflict ? connectionFor(fixed) : null)
+        if (connection === null) return null
+        const { provider, id } = connection
+        return { provider, list: await readList(provider, id), theNamedModels: null }
       }
       const first = preferred === null ? null : await listFor(preferred)
       if (
