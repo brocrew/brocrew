@@ -55,7 +55,7 @@ it('adds, checks and launches a Claude server without using the Mac login or sav
   ) as unknown as ProviderAccesses
   const runtime = new FakeRuntime('claude')
   const link: ServerLink = {
-    check: vi.fn(async () => ({ state: 'ready', reason: 'Claude is installed.' })),
+    check: vi.fn(async () => ({ state: 'ready' as const, reason: 'Claude is installed.' })),
     models: vi.fn(async () => [{ id: 'server-model', label: 'Server model' }]),
     runtime: vi.fn(() => runtime),
   }
