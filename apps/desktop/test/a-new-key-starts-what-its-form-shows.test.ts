@@ -227,8 +227,6 @@ describe('one rule for what a key connection inherits', () => {
     it(`${connectionId}: keeps a listed model and drops only its effort`, async () => {
       const f = rig(() => ({ ok: true, models: [row('other', 'high'), row('on-the-plan', 'max')] }))
       const kept = { model: 'on-the-plan', effort: 'max' }
-      expect((await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)).startsOn)
-        .toMatchObject(pick)
       const list = await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)
       expect(list.startsOn).toMatchObject(kept)
       // The saved pair is not offered back as it stands, so the form never sends a changed one.

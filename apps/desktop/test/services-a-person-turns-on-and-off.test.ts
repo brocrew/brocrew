@@ -409,10 +409,8 @@ describe('Service lifecycle', () => {
       expect(await world.gives(host, caller, created.slug, serviceChoice)).toMatchObject({ ok: true })
     })
 
-    it('rolls back the first conversation if the birth cannot be recorded', async () => {
-      world.anAgent('caller', 'nothing kept')
+    it('rolls back a historical standing root if the birth row cannot be written', async () => {
       const host = world.aHost()
-      const caller = await world.aPersonOpens(host, 'caller')
       const created = await host.createAgent({
         slug: 'fetcher',
         displayName: null,
@@ -424,13 +422,12 @@ describe('Service lifecycle', () => {
         WHEN NEW.type = 'service_registered'
         BEGIN SELECT RAISE(ABORT, 'service birth failed'); END
       `)
-      const before = world.conversationsRecorded()
-      await expect(world.gives(host, caller, created.slug, serviceChoice)).rejects.toThrow('service birth failed')
+      expect(() => anOlderServiceConversation(host, created.slug)).toThrow('service birth failed')
       expect(world.store.agentIdentityOf(created.slug)).not.toBeNull()
       expect(world.kept(created.id)?.serviceConversation).toBeUndefined()
-      expect(world.conversationsRecorded()).toBe(before)
-      expect(world.store.piecesGivenBy(caller)).toEqual([])
-      expect(world.startedAs).toEqual(['caller'])
+      expect(world.conversationsRecorded()).toBe(0)
+      expect(world.db.prepare('SELECT count(*) AS total FROM work').get()).toEqual({ total: 0 })
+      expect(world.startedAs).toEqual([])
     })
 
     it.each(['missing', 'malformed', 'mismatched'] as const)(

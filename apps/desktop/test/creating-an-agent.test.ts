@@ -211,6 +211,8 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       const refused = await callOn(tools, 'give_work', {
         to: 'new',
         conversation_title: 'A first piece',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'archivist',
         title: 'A first piece',
@@ -226,6 +228,8 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       const given = await callOn(tools, 'give_work', {
         to: 'new',
         conversation_title: 'A first piece',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'archivist',
         title: 'A first piece',
