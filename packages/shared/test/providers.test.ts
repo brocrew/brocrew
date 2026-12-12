@@ -19,7 +19,7 @@ describe('the declared providers', () => {
   })
 
   it('derives ids and boundary validation in declaration order', () => {
-    expect(SUPPORTED_PROVIDERS).toEqual(['claude', 'codex'])
+    expect(SUPPORTED_PROVIDERS).toEqual(['claude', 'codex', 'opencode'])
     expect(providerSchema.options).toEqual(PROVIDER_DESCRIPTORS.map((item) => item.id))
     for (const id of SUPPORTED_PROVIDERS) {
       expect(providerSchema.parse(id)).toBe(id)

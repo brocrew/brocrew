@@ -1,4 +1,10 @@
-import { additionalConnectionId, compatibilityConnectionId, onAServer } from '@brobot2/shared'
+import {
+  additionalConnectionId,
+  compatibilityConnectionId,
+  hasProgramSignIn,
+  onAServer,
+  ProviderConnectionUnavailable,
+} from '@brobot2/shared'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { SessionSettingsDisclosure } from '../../shared/model-choice-contracts'
 import type { CatalogueConnections } from '../models/catalogues'
@@ -7,6 +13,27 @@ import type { SessionHandle } from '@brobot2/runtime'
 import type { LaunchedEvent } from '../../shared/conversation-events'
 import type { ProviderConfigInfo } from '../../shared/runtime-ipc'
 import type { SessionStore } from '../db/session-store'
+
+/** What a provider with nothing set up answers where its sign-in or key would be asked about. */
+export const NOTHING_SET_UP = {
+  state: 'absent',
+  reason: 'Add a connection in Providers.',
+} as const
+
+/**
+ * Whether no connection could take a start. Only a provider with no built-in sign-in can be so;
+ * its reads answer absent or empty, and the person's setup opens on them.
+ */
+export function nothingSetUp(door: Pick<RuntimeHostDeps['door'], 'chosen'>, provider: Provider) {
+  if (hasProgramSignIn(provider)) return false
+  try {
+    door.chosen(provider)
+    return false
+  } catch (error) {
+    if (error instanceof ProviderConnectionUnavailable) return true
+    throw error
+  }
+}
 
 export const NO_PROVIDER_CONFIG: ProviderConfigInfo = {
   home: '',
@@ -57,6 +84,7 @@ export function providerConnections(
     ...(row.description === undefined ? {} : { description: row.description }),
     authMethod: row.authMethod,
     credentialSource: row.credentialSource,
+    ...(row.baseUrl === undefined ? {} : { baseUrl: row.baseUrl }),
     ...(row.sshHost == null ? {} : { sshHost: row.sshHost }),
     enabled: row.enabled,
   }))
@@ -111,9 +139,11 @@ export function catalogueConnections(
       }
     },
     builtIns: (provider) =>
-      (['sign-in', 'api-key'] as const).map((method) =>
-        compatibilityConnectionId(provider, method),
-      ),
+      hasProgramSignIn(provider)
+        ? (['sign-in', 'api-key'] as const).map((method) =>
+            compatibilityConnectionId(provider, method),
+          )
+        : [],
     keepsToItsOwnList: (provider, connectionId) =>
       additionalConnectionId(provider, connectionId) !== undefined ||
       connectionId === compatibilityConnectionId(provider, 'api-key'),

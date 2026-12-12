@@ -34,7 +34,7 @@ const guide = (name: string): ProviderSetup => ({
 })
 const fern = guide('Fern')
 const cedar = guide('Cedar')
-const selected: Guide = { claude: fern, codex: null }
+const selected: Guide = { claude: fern, codex: null, opencode: null }
 const caps = {
   claude: providerDescriptor('claude').capabilities,
   codex: providerDescriptor('codex').capabilities,
@@ -47,6 +47,7 @@ function fixture() {
   const ambient = vi.spyOn(raw, 'providerSetup').mockResolvedValue({
     claude: guide('Ambient'),
     codex: null,
+    opencode: null,
   })
   // The launch choices are judged on the same missing sign-in the card is told.
   vi.spyOn(raw, 'checkProviderAuth').mockResolvedValue({
@@ -59,6 +60,25 @@ function fixture() {
       () => undefined,
     ),
     providerCatalogue: async () => [{ ...providerDescriptor('claude'), displayName: 'Fern' }],
+    providerVersions: async () => ({
+      ...(await raw.providerVersions()),
+      opencode: {
+        version: null,
+        reason: 'OpenCode is not installed.',
+        program: {
+          standing: 'missing' as const,
+          from: null,
+          path: null,
+          version: null,
+          tested: null,
+          said: 'OpenCode is not installed.',
+          help: null,
+          update: null,
+          others: [],
+          updatedFrom: null,
+        },
+      },
+    }),
     providerSetup: vi.fn<RuntimeBridge['providerSetup']>(async function (this: object) {
       expect(this).toBe(api)
       return selected
@@ -124,7 +144,8 @@ it.each(['null', 'error'] as const)(
   'launch guidance %s settles the existing decision without a raw fallback',
   async (kind) => {
     const out = fixture()
-    if (kind === 'null') out.api.providerSetup.mockResolvedValue({ claude: null, codex: null })
+    if (kind === 'null')
+      out.api.providerSetup.mockResolvedValue({ claude: null, codex: null, opencode: null })
     else out.api.providerSetup.mockRejectedValue(new Error('Selected guide unavailable'))
     const open = vi.fn()
     surface(ProviderSetupAtLaunch, out.api, { onOpenProviders: open })
@@ -157,7 +178,7 @@ it('a later Screen guide wins and a rejected reread keeps that last successful a
     window.dispatchEvent(new Event('focus'))
     await settle()
   }
-  out.api.providerSetup.mockResolvedValueOnce({ claude: cedar, codex: null })
+  out.api.providerSetup.mockResolvedValueOnce({ claude: cedar, codex: null, opencode: null })
   await refocus()
   expect(out.api.providerSetup).toHaveBeenCalledTimes(2)
   m.q('setup-sign-in').click()
@@ -177,7 +198,8 @@ it.each(['null', 'error'] as const)(
   'Screen guidance %s stays unavailable without borrowing ambient words',
   async (kind) => {
     const out = fixture()
-    if (kind === 'null') out.api.providerSetup.mockResolvedValue({ claude: null, codex: null })
+    if (kind === 'null')
+      out.api.providerSetup.mockResolvedValue({ claude: null, codex: null, opencode: null })
     else out.api.providerSetup.mockRejectedValue(new Error('Selected guide unavailable'))
     const m = surface(ProvidersScreen, out.api, screenProps())
     await settle()

@@ -179,7 +179,7 @@ describe('Team workspace fold and door', () => {
     await nextTick()
     expect(mounted.q('team-removal-means').textContent).toBe(
       'Removing an agent removes it from the team and clears its server selections. ' +
-        'Its Claude and Codex folders stay on disk, and creating the same name again picks them back up.',
+        'Its Claude, Codex, and OpenCode folders stay on disk, and creating the same name again picks them back up.',
     )
     mounted.q('team-remove-unnamed').click()
     await Promise.resolve()

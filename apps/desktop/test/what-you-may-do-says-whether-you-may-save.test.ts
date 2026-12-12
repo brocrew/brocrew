@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { providerSchema, type Provider } from '@brobot2/shared'
+import { providerSchema, type Provider, providerDescriptor } from '@brobot2/shared'
 import {
   composeProfileBundle,
   MAY_NOT_SAVE_MEMORY,
@@ -65,7 +65,11 @@ function handed(provider: Provider, launch: InstructionContext): string {
     bundle,
     thisConversation: thisConversationSpans(at),
   })
-  return (provider === 'claude' ? read.systemHint : read.firstTurnLead) ?? ''
+  return (
+    (providerDescriptor(provider).contextPlacement === 'system-prompt'
+      ? read.systemHint
+      : read.firstTurnLead) ?? ''
+  )
 }
 
 describe('"What you may do" says whether this conversation may save memory', () => {

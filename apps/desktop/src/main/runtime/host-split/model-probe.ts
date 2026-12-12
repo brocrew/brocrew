@@ -3,6 +3,7 @@ import type { ModelCatalogue } from '../../../shared/model-choice-contracts'
 import { type AgentRuntime, didNotAnswerInTime } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { modelSetupRequired } from '../launch-refusal'
+import { NOTHING_SET_UP, nothingSetUp } from '../host-connections'
 import type { Launch, LaunchRegistry } from '../launch-registry'
 import { profileSignInKey } from './sign-ins'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -35,6 +36,8 @@ export class ModelProbe {
     connectionId?: string,
   ): Promise<ModelCatalogue> {
     if (this.host.launches().closed) return { ok: false, reason: 'closing' }
+    if (connectionId === undefined && nothingSetUp(this.deps.door, provider))
+      return { ok: false, reason: 'refused', detail: NOTHING_SET_UP.reason, setupRequired: true }
     let providerHome: string
     let runtime: AgentRuntime
     try {

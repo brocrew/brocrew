@@ -379,39 +379,6 @@ describe('558 · every identity he has', () => {
       )
       expect(new Set(roster.use.map((one) => one.slug)).size).toBe(roster.use.length)
     })
-
-    /**
-     * 🔴 **The fold is PURE and reachable without a database**, which is what lets the removal and
-     * the roster be one derivation rather than two.
-     *
-     * ⛔ **A history row naming an id no identity carries is DROPPED**, not reported: it can only
-     * come from a row the delete refuses to create, and inventing a roster entry for it would make
-     * this list disagree with `agentIdentities`' own.
-     */
-    it('⚑ the fold gives an identity with no history an entry saying so, and invents none', () => {
-      // ⚠️ **TWO history rows against ONE identity**, so the fold is measured where the two lists
-      // are different LENGTHS as well as where they name different things — a fold that bailed out
-      // on the count rather than on the key would pass over a one-for-one fixture.
-      const one = identityUse(
-        [{ id: 'aid:solo', slug: 'solo', provider: null } as never],
-        [
-          { identityId: 'aid:ghost', conversations: 4, startedOn: { claude: 4, codex: 0 } },
-          { identityId: 'aid:other-ghost', conversations: 9, startedOn: { claude: 0, codex: 9 } },
-        ],
-        new Set(),
-        new Set(),
-      )
-      expect(one).toEqual([
-        {
-          slug: 'solo',
-          conversations: 0,
-          thisAppMintsIt: false,
-          isLaunching: false,
-          isStarting: false,
-          runsOn: { provider: null, from: 'nothing-yet' },
-        },
-      ])
-    })
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────

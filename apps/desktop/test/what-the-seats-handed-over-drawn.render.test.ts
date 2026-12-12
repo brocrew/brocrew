@@ -52,11 +52,13 @@ const CATALOGUE: Record<Provider, ModelChoice[]> = {
       efforts: ['low', 'high'].map((id) => ({ id, label: id })),
     },
   ],
+  opencode: [{ id: 'qwen3.5:9b', label: 'qwen3.5:9b' }],
 }
 
 const HELD_ON: Record<Provider, AgentModelChoice> = {
   claude: { provider: 'claude', model: 'opus', effort: 'high' },
   codex: { provider: 'codex', model: 'gpt-5.6-luna', effort: 'high' },
+  opencode: { provider: 'opencode', model: 'qwen3.5:9b', effort: null },
 }
 
 const PROVIDERS = Object.keys(PROVIDER_NAME) as Provider[]

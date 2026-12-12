@@ -23,7 +23,13 @@ import {
   type ProviderConnection,
   type Provider,
 } from '@brobot2/shared'
-import { freshConnectionId, providerConnections, staysOnItsMachine } from '../host-connections'
+import {
+  freshConnectionId,
+  NOTHING_SET_UP,
+  nothingSetUp,
+  providerConnections,
+  staysOnItsMachine,
+} from '../host-connections'
 import { theConnectionsSaid } from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
@@ -435,6 +441,10 @@ export class AgentKnowledgeAndSettings {
       selected === undefined
         ? await this.host.modelList(provider, profileId)
         : await this.host.modelList(provider, profileId, selected)
+    if (selected === undefined && nothingSetUp(this.deps.door, provider)) {
+      const none = launchChoicesFor(list, NOTHING_SET_UP)
+      return { ...none, connections: [], conversationConnections: [] }
+    }
     // Which connection an unnamed check answers for, as it is when asked: the default can move
     // while the answer is awaited.
     const answers = selected ?? this.deps.door.chosen(provider).id
@@ -482,6 +492,7 @@ export class AgentKnowledgeAndSettings {
         provider,
       )
     }
+    if (nothingSetUp(this.deps.door, resolved.provider)) return resolved
     return { ...resolved, connectionId: this.deps.door.chosen(resolved.provider).id }
   }
 

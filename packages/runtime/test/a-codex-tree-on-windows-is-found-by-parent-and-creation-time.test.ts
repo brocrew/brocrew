@@ -16,7 +16,7 @@ import {
   type TableReading,
   type TableRow,
   type TreeEnding,
-} from '../src/codex/windows-tree'
+} from '../src/internal/windows-tree'
 
 /**
  * On Windows the processes a Codex app-server started are found in the process table: under the
@@ -189,6 +189,7 @@ function aTreeToEnd(over: {
   }
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
   const ending: TreeEnding = {
+    name: 'codex app-server',
     leader: { pid: 4101, startedAt: STARTED },
     leaderEndedAt: () => endedAt,
     awaitLeader: (ms) => Promise.race([exited.then(() => true), sleep(ms).then(() => false)]),

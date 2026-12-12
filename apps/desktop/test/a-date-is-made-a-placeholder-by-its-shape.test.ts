@@ -106,7 +106,7 @@ describe('§2 · the files this build carries', () => {
   // ⚑ Every platform's capture, whichever platform runs this.
   const textsOf = (provider: 'claude' | 'codex'): string[] =>
     Object.values(SNAPSHOT_FILES_BY_PLATFORM).flatMap((files) =>
-      Object.values(files[provider].texts),
+      Object.values(files[provider]!.texts),
     )
 
   /** ⚑ Every value a provider wrote where `pattern` finds it. */

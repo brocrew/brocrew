@@ -48,7 +48,7 @@ function fixture() {
       providerResources: forbidden,
       providerConnections: forbidden,
       apiKeyStatus: forbidden,
-      providerUsage: async () => ({ claude: [], codex: [] }),
+      providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
       onProvidersChanged: () => () => {},
       providerSetup: async () => ({
         claude: {
@@ -59,6 +59,7 @@ function fixture() {
           shell: 'Terminal',
         },
         codex: null,
+        opencode: null,
       }),
       checkProviderAuth: async ({ provider }: { provider: Provider }) =>
         provider === 'claude'
@@ -85,9 +86,14 @@ function fixture() {
         shell: 'Terminal' as const,
       },
       codex: null,
+      opencode: null,
     }),
-    providerUsage: async () => ({ claude: [], codex: [] }),
-    providerVersions: vi.fn(async () => ({ claude: version(false), codex: version(false) })),
+    providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
+    providerVersions: vi.fn(async () => ({
+      claude: version(false),
+      codex: version(false),
+      opencode: version(false),
+    })),
     providerResources: vi.fn(async () => ({
       claude: {
         running: 7,
@@ -103,6 +109,7 @@ function fixture() {
         cpuPercent: null,
         reason: 'No process measurements supplied.',
       },
+      opencode: { running: 0, at: 1, rssBytes: null, cpuPercent: null, reason: 'Not measured.' },
     })),
     providerConnections: vi.fn<ClientApi['providerConnections']>(async () => []),
     connectionKinds: async (provider: Provider) => connectionKindFixtures(provider),
@@ -251,9 +258,10 @@ it.each([false, true])(
     await settle()
     expect(open).toHaveBeenCalledTimes(unreadable ? 1 : 0)
     expect(out.api.providerVersions).toHaveBeenCalledExactlyOnceWith()
-    expect(out.api.apiKeyStatus).toHaveBeenCalledTimes(2)
+    expect(out.api.apiKeyStatus).toHaveBeenCalledTimes(3)
     expect(out.api.apiKeyStatus).toHaveBeenCalledWith({ provider: 'claude' })
     expect(out.api.apiKeyStatus).toHaveBeenCalledWith({ provider: 'codex' })
+    expect(out.api.apiKeyStatus).toHaveBeenCalledWith({ provider: 'opencode' })
     expect(out.forbidden).not.toHaveBeenCalled()
   },
 )

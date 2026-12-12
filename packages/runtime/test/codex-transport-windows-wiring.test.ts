@@ -3,7 +3,7 @@ import { PassThrough } from 'node:stream'
 import { spawn } from 'node:child_process'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SpawnCodexTransport } from '../src/codex/codex-transport'
-import { fileTimeOf, type TableReading, type TableRow } from '../src/codex/windows-tree'
+import { fileTimeOf, type TableReading, type TableRow } from '../src/internal/windows-tree'
 
 vi.mock('node:child_process', () => ({
   spawn: vi.fn(),

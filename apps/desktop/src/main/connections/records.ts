@@ -3,6 +3,7 @@ import {
   additionalConnectionId,
   compatibilityConnectionId,
   ProviderConnectionUnavailable,
+  hasProgramSignIn,
   SUPPORTED_PROVIDERS,
   type ConnectionAuthMethod,
   type Provider,
@@ -32,10 +33,12 @@ function connectionOf(
   if (!row || row.provider !== provider) return null
   const method: ConnectionAuthMethod = row.auth_method === 'api-key' ? 'api-key' : 'sign-in'
   const source = method === 'api-key' ? 'provider-api-key' : 'provider-sign-in'
+  const baseUrl = row.base_url ?? undefined
+  const noKey = baseUrl !== undefined && method === 'sign-in'
   if (
     row.auth_method !== method ||
     row.credential_source !== source ||
-    row.base_url !== null ||
+    (baseUrl !== undefined && hasProgramSignIn(provider)) ||
     row.contract_version !== 1 ||
     !row.name.trim()
   )
@@ -45,8 +48,11 @@ function connectionOf(
     provider,
     name: row.name,
     description: row.description,
-    authMethod: method,
-    credentialSource: source,
+    // The existing no-key row encoding still has the sign-in pair in SQLite. An
+    // inference endpoint on that pair uses no program sign-in.
+    authMethod: noKey ? 'none' : method,
+    credentialSource: noKey ? 'none' : source,
+    ...(baseUrl === undefined ? {} : { baseUrl }),
     ...(row.ssh_host === null ? {} : { sshHost: row.ssh_host }),
     enabled: row.enabled === 1,
   }
@@ -105,7 +111,12 @@ export function resolveProviderConnection(
   const requested = selection.connectionId
   const connectionId =
     requested == null ? requested : (connectionIdNamed(db, provider, requested) ?? requested)
-  const unasked = (): string => {
+  const unasked = (): string | undefined => {
+    if (!hasProgramSignIn(provider))
+      return listProviderConnections(db, provider).find(
+        ({ id, authMethod, baseUrl }) =>
+          baseUrl !== undefined && (authMethod === 'none' || selection.addedKeySaved?.(id)),
+      )?.id
     const keyed = keySaved
       ? compatibilityConnectionId(provider, 'api-key')
       : listProviderConnections(db, provider).find(
@@ -116,23 +127,28 @@ export function resolveProviderConnection(
       ? keyed
       : compatibilityConnectionId(provider, 'sign-in')
   }
-  const record = enabledRecord(db, provider, connectionId ?? unasked())
+  const chosen = connectionId ?? unasked()
+  const record = chosen === undefined ? null : enabledRecord(db, provider, chosen)
   if (!record) throw new ProviderConnectionUnavailable()
   return record
 }
 
-/** Rename an existing supported connection without changing its route or recorded bindings. */
+/** Update stored fields of an existing connection without changing its recorded bindings. */
 export function updateProviderConnection(
   db: AppDatabase,
-  input: UpdateProviderConnectionInput,
+  input: UpdateProviderConnectionInput & { readonly baseUrl?: string },
 ): ProviderConnection {
   const selected = enabledRecord(db, input.provider, input.connectionId)
   if (!selected) throw new ProviderConnectionUnavailable()
   const name = givenName(input.name)
   const description = input.description?.trim() || null
-  if (!nameConnectionRow(db, { id: selected.id, provider: input.provider }, name, description))
-    throw nameTaken()
-  return { ...selected, name, description }
+  if (!nameConnectionRow(db, selected, name, description, input.baseUrl)) throw nameTaken()
+  return {
+    ...selected,
+    name,
+    description,
+    ...(input.baseUrl === undefined ? {} : { baseUrl: input.baseUrl }),
+  }
 }
 
 const nameTaken = (): Error => new Error('A connection with this name already exists.')
@@ -143,10 +159,30 @@ function givenName(name: string): string {
   return trimmed
 }
 
-/** Add a key connection; a provider's one subscription is built in. Its key is saved apart. */
 export function addProviderConnection(
   db: AppDatabase,
-  input: { readonly provider: Provider; readonly name: string },
+  input: {
+    readonly provider: Provider
+    readonly name: string
+    readonly baseUrl?: string
+    readonly noKey?: true
+  },
+): ProviderConnection {
+  return addConnectionRecord(db, {
+    ...input,
+    method: input.noKey ? 'sign-in' : 'api-key',
+  })
+}
+
+function addConnectionRecord(
+  db: AppDatabase,
+  input: {
+    readonly provider: Provider
+    readonly name: string
+    readonly method: 'sign-in' | 'api-key'
+    readonly baseUrl?: string
+    readonly sshHost?: string
+  },
 ): ProviderConnection {
   const id = randomUUID()
   const added = insertConnectionRow(db, {
@@ -154,9 +190,10 @@ export function addProviderConnection(
     provider: input.provider,
     name: givenName(input.name),
     description: null,
-    auth_method: 'api-key',
-    credential_source: 'provider-api-key',
-    base_url: null,
+    auth_method: input.method,
+    credential_source: input.method === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
+    base_url: input.baseUrl ?? null,
+    ssh_host: input.sshHost ?? null,
     enabled: 1,
     contract_version: 1,
   })
@@ -174,21 +211,7 @@ export function addServerConnection(
 ): ProviderConnection {
   const host = input.host.trim()
   if (!host) throw new Error('Give this server an SSH host.')
-  const id = randomUUID()
-  const added = insertConnectionRow(db, {
-    id,
-    provider: input.provider,
-    name: givenName(input.name),
-    description: null,
-    auth_method: 'sign-in',
-    credential_source: 'provider-sign-in',
-    base_url: null,
-    ssh_host: host,
-    enabled: 1,
-    contract_version: 1,
-  })
-  if (!added) throw nameTaken()
-  return enabledRecord(db, input.provider, id)!
+  return addConnectionRecord(db, { ...input, method: 'sign-in', sshHost: host })
 }
 
 /** The first of `Name (removed)`, `Name (removed 2)`, … that `taken` accepts. */
@@ -235,7 +258,7 @@ export async function removeProviderConnection(
     throw new Error('The subscription can’t be removed.')
   const selected = enabledRecord(db, provider, connectionId)
   if (!selected) throw new ProviderConnectionUnavailable()
-  await keys.remove(provider, connectionId)
+  if (selected.authMethod !== 'none') await keys.remove(provider, connectionId)
   const recorded = connectionIsRecorded(db, connectionId)
   if (connectionId === compatibilityConnectionId(provider, 'api-key')) {
     if (recorded) leaveTheBuiltInKey(db, selected)

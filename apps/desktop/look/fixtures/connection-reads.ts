@@ -17,7 +17,9 @@ export function offersFixture(keyed: boolean): Pick<ConnectionKindView, 'actions
 
 /** The kind a recorded connection is of, as the host says it. */
 export const kindFixtureOf = (row: Pick<ProviderConnection, 'provider' | 'authMethod'>): string =>
-  `${row.provider}-${row.authMethod === 'api-key' ? 'api-key' : 'subscription'}`
+  row.authMethod === 'none'
+    ? `${row.provider}-local`
+    : `${row.provider}-${row.authMethod === 'api-key' ? 'api-key' : 'subscription'}`
 
 /** The two kinds each provider offers, as the host supplies them. */
 export function connectionKindFixtures(provider: Provider): ConnectionKindView[] {
@@ -55,6 +57,32 @@ export function serverKindFixture(provider: Provider, shown = false): Connection
     signIn: false,
     actions: ['check', 'rename', 'remove'],
     attention: { absent: 'Needs attention', stale: 'Needs attention' },
+  }
+}
+
+/** A kind that takes an address alone: nothing to sign in to and no key to keep. */
+export function localKindFixture(provider: Provider): ConnectionKindView {
+  return {
+    id: `${provider}-local`,
+    label: 'Local model',
+    fields: [{ name: 'baseUrl', label: 'Address', secret: false }],
+    signIn: false,
+    actions: ['check', 'rename', 'remove'],
+    attention: { absent: 'Needs attention', stale: 'Needs attention' },
+  }
+}
+
+/** A kind that takes an address and the person's own key for it. */
+export function endpointKindFixture(provider: Provider): ConnectionKindView {
+  return {
+    id: `${provider}-endpoint`,
+    label: 'Own key',
+    fields: [
+      { name: 'baseUrl', label: 'Address', secret: false },
+      { name: 'key', label: 'API key', secret: true, placeholder: 'Paste the API key' },
+    ],
+    signIn: false,
+    ...offersFixture(true),
   }
 }
 

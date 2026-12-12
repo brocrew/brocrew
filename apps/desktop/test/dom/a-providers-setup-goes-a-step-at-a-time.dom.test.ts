@@ -138,8 +138,9 @@ function theBridge(over: {
     providerVersions: vi.fn(async () => ({
       claude: over.claude,
       codex: version('tested', 'carried'),
+      opencode: version('missing'),
     })),
-    providerSetup: vi.fn(async () => ({ claude: SETUP, codex: null })),
+    providerSetup: vi.fn(async () => ({ claude: SETUP, codex: null, opencode: null })),
     apiKeyStatus: vi.fn(async ({ provider }: { provider: Provider }): Promise<ApiKeyStatus> => ({
       provider,
       set: false,
@@ -147,9 +148,10 @@ function theBridge(over: {
       inUse: false,
       ...(provider === 'codex' ? over.codexKey : {}),
     })),
-    checkProviderAuth: vi.fn(async ({ provider }: { provider: Provider }) =>
-      provider === 'codex' ? over.codexAuth : over.claudeAuth,
-    ),
+    checkProviderAuth: vi.fn(async ({ provider }: { provider: Provider }) => {
+      const auth = { claude: over.claudeAuth, codex: over.codexAuth, opencode: SIGNED_OUT }
+      return auth[provider]
+    }),
     signInProvider: vi.fn(),
     cancelProviderSignIn: vi.fn(),
     reprovisionProviderAuth: vi.fn(),
@@ -371,8 +373,9 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     await settled()
     expect(addProviderConnection).toHaveBeenCalledWith({
       provider: 'claude',
+      kindId: 'claude-api-key',
       name: 'API key 2',
-      key: 'fictional-second-key',
+      fields: { key: 'fictional-second-key' },
     })
     expect(runtime.setApiKey).not.toHaveBeenCalled()
   })

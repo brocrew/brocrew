@@ -130,6 +130,7 @@ describe('§1 · the readings, kept and imported', () => {
           { window: 'five_hour', usedPercent: null, resetsAt: null, at: 1_000, account: 'a' },
         ],
         codex: [{ window: 'a 7-day window', usedPercent: 12.5, resetsAt: 3_000_000, at: 2_000 }],
+        opencode: [],
       },
       seen: {
         claude: [
@@ -137,6 +138,7 @@ describe('§1 · the readings, kept and imported', () => {
           { window: 'five_hour', first: 400, last: 1_000 },
         ],
         codex: [],
+        opencode: [],
       },
       readOn: { codex: 'api-revision:3' },
     }
@@ -251,6 +253,7 @@ describe('§2–§4 · on a host', () => {
             },
           ],
           codex: [],
+          opencode: [],
         })
       } finally {
         await restarted.closeAll()

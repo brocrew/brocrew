@@ -2,11 +2,13 @@ import type { ConnectionView } from '../../../shared/connection-views'
 import {
   type Provider,
   type ProviderConnection,
+  hasProgramSignIn,
   providerRecord,
   SUPPORTED_PROVIDERS,
 } from '@brobot2/shared'
 import type {
   AddedProviderConnection,
+  AddProviderConnectionInput,
   UpdateProviderConnectionInput,
 } from '../../../shared/provider-connection-edit'
 import type { HostedSession } from './hosted-session'
@@ -45,6 +47,7 @@ import type { SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import type { RuntimeHostDeps } from '../host-dependencies'
+import { NOTHING_SET_UP, nothingSetUp } from '../host-connections'
 
 /** What ProviderCredentials reaches in RuntimeHost, each read only when called. */
 interface ProviderCredentialsHost {
@@ -207,15 +210,9 @@ export class ProviderCredentials {
     return removed.status
   }
 
-  /** A new key connection with its key; a key that is not kept leaves no connection behind. */
-  async addConnection(input: {
-    readonly provider: Provider
-    readonly name: string
-    readonly key: string
-  }): Promise<AddedProviderConnection> {
-    const added = await this.deps.door.keys.add(input)
+  async addConnection(input: AddProviderConnectionInput): Promise<AddedProviderConnection> {
+    const added = await this.deps.door.connections.add(input)
     if ('refused' in added) return added
-    this.theKeyChanged(input.provider, added.connection.id)
     this.host.providersMoved({ what: 'connections', provider: input.provider })
     return added
   }
@@ -242,18 +239,27 @@ export class ProviderCredentials {
   }
 
   async updateConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection> {
-    const { provider, connectionId, name, description } = input
+    const { provider, connectionId, name, description, fields } = input
+    const revision = this.deps.door.keys.revision(provider, connectionId)
     await this.deps.door.connections.update(connectionId, {
       provider,
       name,
       description: description ?? null,
+      ...(fields === undefined ? {} : { fields }),
     })
-    this.host.providersMoved({ what: 'connections', provider })
-    return this.deps.door.recorded().find((one) => one.id === connectionId)!
+    const record = this.deps.door.recorded().find((one) => one.id === connectionId)!
+    if (this.deps.door.keys.revision(provider, connectionId) !== revision) {
+      this.host.modelCatalogues().forgetProviderModels(provider, connectionId)
+      this.theKeyChanged(provider, connectionId)
+    }
+    this.host.providersMoved({ what: 'connections', provider, metadataOnly: true })
+    return record
   }
 
   linkOlderConversations(): void {
     for (const provider of SUPPORTED_PROVIDERS) {
+      // A provider with no built-in sign-in had no conversations before connections were recorded.
+      if (!hasProgramSignIn(provider)) continue
       const { connectionId, keySince } = this.deps.door.unrecorded(provider)
       this.deps.store.linkUnrecordedConversations(provider, connectionId, keySince)
     }
@@ -383,12 +389,15 @@ export class ProviderCredentials {
     connectionId?: string,
   ): Promise<AuthState> {
     // Unnamed, it is of what a new conversation runs on.
+    if (connectionId === undefined && nothingSetUp(this.deps.door, provider))
+      return Promise.resolve(NOTHING_SET_UP)
     const connection = this.deps.door.chosen(provider, connectionId)
     // Where Connections itself knows how it stands, as for a saved key, the program is not asked.
     const own = this.deps.door.ownStanding(connection.id)
     if (own) return own.then((standing) => standing.auth)
     if (!probe) return this.runProviderAuthCheck(provider, profileId, false, connection)
-    const key = JSON.stringify([provider, profileId, connection.id])
+    const revision = this.deps.door.keys.revision(provider, connection.id)
+    const key = JSON.stringify([provider, profileId, connection.id, revision])
     const held = this.manualAuthChecks.get(key)
     if (held !== undefined) return held
     const work = this.runProviderAuthCheck(provider, profileId, true, connection).finally(() => {

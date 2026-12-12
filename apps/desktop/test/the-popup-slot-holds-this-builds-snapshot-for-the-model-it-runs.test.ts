@@ -244,7 +244,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
         version: given.providerParts.version,
         model: 'claude-nonesuch-9',
         snapshot: null,
-        why: `claude-nonesuch-9 was not captured ${SNAPSHOT_FILES.claude.label}.`,
+        why: `claude-nonesuch-9 was not captured ${SNAPSHOT_FILES.claude!.label}.`,
       })
       expect(given.size.provider).toBeNull()
     })
@@ -274,7 +274,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
       const { given, lookups } = await read(host, lead)
       expect(lookups).toEqual([['claude', null]])
       expect(given.providerParts.model).toBeNull()
-      expect(given.providerParts.snapshot?.model).toBe(SNAPSHOT_FILES.claude.defaultModel)
+      expect(given.providerParts.snapshot?.model).toBe(SNAPSHOT_FILES.claude!.defaultModel)
       expect(given.providerParts.why).toBeNull()
     })
 
@@ -298,7 +298,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
       expect(alone.given.providerParts).toMatchObject({
         model: 'opus',
         snapshot: null,
-        why: `opus was not captured ${SNAPSHOT_FILES.codex.label}.`,
+        why: `opus was not captured ${SNAPSHOT_FILES.codex!.label}.`,
       })
     })
 
@@ -363,8 +363,8 @@ describe('F093 · R3 · the popup’s provider slot', () => {
       const loadedOnDemand = 'Loaded only when asked for. '.repeat(80)
       const file: ProviderSnapshotFile = {
         provider: 'claude',
-        version: SNAPSHOT_FILES.claude.version,
-        label: SNAPSHOT_FILES.claude.label,
+        version: SNAPSHOT_FILES.claude!.version,
+        label: SNAPSHOT_FILES.claude!.label,
         defaultModel: 'only',
         notes: [],
         models: {
@@ -431,7 +431,8 @@ describe('F093 · R3 · the popup’s provider slot', () => {
       const host = buildHost({
         versions: {
           claude: saidVersion('0.0.1'),
-          codex: saidVersion(SNAPSHOT_FILES.codex.version),
+          codex: saidVersion(SNAPSHOT_FILES.codex!.version),
+          opencode: saidVersion('2.4.5'),
         },
       })
       const claude = await open(host, 'claude', 'opus')
@@ -439,7 +440,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
       const read1 = (await read(host, claude)).given
       expect(read1.providerParts.version).toBe('0.0.1')
       expect(read1.providerParts.why).toBe(
-        `This app runs Claude Code 0.0.1, and the snapshot is ${SNAPSHOT_FILES.claude.label}.`,
+        `This app runs Claude Code 0.0.1, and the snapshot is ${SNAPSHOT_FILES.claude!.label}.`,
       )
       expect(read1.providerParts.snapshot?.model).toBe('opus')
       expect(read1.size.provider).not.toBeNull()
@@ -448,7 +449,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
       const codex = await open(host, 'codex', 'gpt-5.5')
       runsOn(codex, null, 'gpt-5.5')
       const read2 = (await read(host, codex)).given
-      expect(read2.providerParts.version).toBe(SNAPSHOT_FILES.codex.version)
+      expect(read2.providerParts.version).toBe(SNAPSHOT_FILES.codex!.version)
       expect(read2.providerParts.why).toBeNull()
     })
 
@@ -457,6 +458,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
         versions: {
           claude: { version: null, reason: 'unreadable here' },
           codex: { version: null, reason: 'unreadable here' },
+          opencode: { version: null, reason: 'unreadable here' },
         },
       })
       const lead = await open(host, 'claude', 'opus')
@@ -499,12 +501,16 @@ describe('F093 · R3 · the popup’s provider slot', () => {
       runsOn(lead, null, 'opus')
       const other = buildHost({
         commit: 'bbbbbbb2222',
-        versions: { claude: saidVersion('0.0.1'), codex: saidVersion('0.0.1') },
+        versions: {
+          claude: saidVersion('0.0.1'),
+          codex: saidVersion('0.0.1'),
+          opencode: saidVersion('0.0.1'),
+        },
       })
       const { given } = await read(other, lead)
       expect(given.launch).toMatchObject({ recorded: true, thisBuild: false })
       expect(given.providerParts.why).toBe(
-        `This app runs Claude Code 0.0.1, and the snapshot is ${SNAPSHOT_FILES.claude.label}.`,
+        `This app runs Claude Code 0.0.1, and the snapshot is ${SNAPSHOT_FILES.claude!.label}.`,
       )
     })
   })

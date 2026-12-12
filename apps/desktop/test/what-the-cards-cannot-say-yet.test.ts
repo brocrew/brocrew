@@ -424,6 +424,7 @@ describe('687 · what the cards cannot say yet', () => {
         promptUpdates: {
           'memory:claude:': 'seen',
           'memory:codex:': 'seen',
+          'memory:opencode:': 'seen',
           'memory-nudge': 'checked',
         },
       })

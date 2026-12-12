@@ -71,6 +71,7 @@ import { codexOnItsSignIn } from './codex-on-its-sign-in'
 const CHEAP: Readonly<Record<Provider, string>> = {
   claude: 'claude-haiku-4-5-20251001',
   codex: 'gpt-5.6-luna',
+  opencode: 'qwen3.5:9b',
 }
 
 /** ⛔ Per-process and per-arm, so a match can never be an echo of another run's evidence. */

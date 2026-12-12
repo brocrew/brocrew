@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { accessSync, constants, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { VERSION_TIMEOUT_MS } from './program-policy'
@@ -41,5 +41,16 @@ export async function runVersionInItsOwnHome(
     })
   } finally {
     if (home !== null) rmSync(home, { recursive: true, force: true })
+  }
+}
+
+/** A regular file this process may run. On Windows `X_OK` only checks that it exists. */
+export function runsHere(path: string): boolean {
+  try {
+    if (!statSync(path).isFile()) return false
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
   }
 }

@@ -664,8 +664,9 @@ export function useRuntimeScreenReadings({
   let stopHearingIdentityEvents: (() => void) | null = null
   onMounted(() => {
     stopProviderFacts = runtime().onProvidersChanged((message) => {
-      if (message.what === 'login' || message.what === 'key')
+      if (message.what !== 'usage' && !message.metadataOnly) {
         authChangedFor(DEFAULT_PROFILE_ID, message.provider)
+      }
     })
     stopHearingIdentityEvents = runtime().onEvent((message) => {
       if (message.event.type !== 'user_turn' || firstHumanMessageOf(message.event) === null) return

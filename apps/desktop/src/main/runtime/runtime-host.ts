@@ -92,7 +92,10 @@ import { ConversationIdle } from './conversation-idle'
 import { ModelCatalogues } from '../models/catalogues'
 import { ModelProbe } from './host-split/model-probe'
 import { catalogueConnections, recordedServerLaunch, whichServerStarted } from './host-connections'
-import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
+import type {
+  AddProviderConnectionInput,
+  UpdateProviderConnectionInput,
+} from '../../shared/provider-connection-edit'
 import { AgentKnowledge } from './host-split/agent-knowledge'
 import { AgentInputReads } from './host-split/agent-input-reads'
 import { HomeLaunchesAndSignIns } from './host-split/home-launches-and-sign-ins'
@@ -9469,11 +9472,7 @@ export class RuntimeHost implements LiveHost {
     return this.providerCredentials.checkApiKey(provider, connectionId)
   }
 
-  addProviderConnection(input: {
-    provider: Provider
-    name: string
-    key: string
-  }): Promise<AddedProviderConnection> {
+  addProviderConnection(input: AddProviderConnectionInput): Promise<AddedProviderConnection> {
     return this.providerCredentials.addConnection(input)
   }
 

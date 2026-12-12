@@ -105,7 +105,7 @@ describe('708 · the Claude adapter answers an ask for its commands', () => {
   })
 
   it('⚑ the prefix table answers without any list — `/` for Claude, `$` for Codex (279)', () => {
-    expect(PROVIDER_COMMAND_PREFIX).toEqual({ claude: '/', codex: '$' })
+    expect(PROVIDER_COMMAND_PREFIX).toEqual({ claude: '/', codex: '$', opencode: '/' })
   })
 })
 

@@ -1,3 +1,4 @@
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { listingOf } from '../lib/listing-of'
 import { readingOf } from './forest-fixture'
 import { connectionViewFixtures } from '../../look/fixtures/connection-reads'
@@ -125,6 +126,7 @@ function fixture(
     }),
   }
   const versions = window.api.runtime.providerVersions
+  const readSetup = window.api.runtime.providerSetup
   const checkAuth = vi.fn<RuntimeBridge['checkProviderAuth']>(async ({ provider }) =>
     provider === 'claude' && signedIn ? READY : ABSENT,
   )
@@ -169,6 +171,7 @@ function fixture(
           ]
         : [],
       codex: [],
+      opencode: [],
     }
   })
   const running: ResumableSessionInfo[] = withRunningConnection
@@ -236,6 +239,7 @@ function fixture(
       profiles: async () => [DEFAULT_PROFILE_ID],
       capabilities: async () => CAPABILITY_FIXTURE,
       providerVersions: versions,
+      providerSetup: async () => ({ ...(await readSetup()), opencode: null }),
       modelList: async ({ provider }) => catalogue(provider, provider === 'claude' && signedIn),
       providerLaunchChoices: async (input) =>
         launchFacts(await window.api.runtime.modelList(input), await checkAuth(input)),
@@ -273,6 +277,11 @@ function fixture(
     fail() {
       publish({ phase: 'failed', progress: '', error: 'login-failed' })
     },
+    /** A usable connection was added: the app says only that its connections moved. */
+    addConnection() {
+      signedIn = true
+      for (const one of listeners) one({ what: 'connections', provider: 'claude' })
+    },
     complete(authenticated = true) {
       signedIn = authenticated
       for (const one of listeners) one({ what: 'login', provider: 'claude' })
@@ -287,6 +296,20 @@ afterEach(() => {
   forgetClientModelLists()
   useOverlays().close()
   localStorage.clear()
+})
+
+it('offers the composer once an added connection makes a provider ready', async () => {
+  const { screen, addConnection } = fixture()
+  await settle()
+  screen.q('new-conversation').click()
+  await settle()
+  expect(screen.all('prompt-input')).toHaveLength(0)
+
+  addConnection()
+  await settle()
+  await settle()
+
+  expect(screen.all('prompt-input')).toHaveLength(1)
 })
 
 it('starts on Claude and sends when only Claude is ready on a fresh profile', async () => {
@@ -309,13 +332,16 @@ it('starts on Claude and sends when only Claude is ready on a fresh profile', as
 it('shows one clear provider setup action and no unavailable current provider when none is ready', async () => {
   const { screen } = fixture(false, false, false, (runtime) => {
     const read = runtime.providerLaunchChoices
-    runtime.providerLaunchChoices = async (input) => ({
-      ...(await read(input)),
-      defaultConnectionId: `${input.provider}:sign-in`,
-      connections: offered(
+    runtime.providerLaunchChoices = async (input) => {
+      const connections = offered(
         providerConnectionFixtures().filter((row) => row.provider === input.provider),
-      ).map((row) => ({ ...row, auth: ABSENT })),
-    })
+      ).map((row) => ({ ...row, auth: ABSENT }))
+      return {
+        ...(await read(input)),
+        defaultConnectionId: connections.find((row) => row.authMethod === 'sign-in')?.id,
+        connections,
+      }
+    }
   })
   await settle()
   screen.q('new-conversation').click()
@@ -325,6 +351,7 @@ it('shows one clear provider setup action and no unavailable current provider wh
   expect(screen.all('provider-readiness-failure').map((row) => row.textContent?.trim())).toEqual([
     "Claude isn't signed in.",
     "Codex isn't signed in.",
+    expect.stringContaining('OpenCode'),
   ])
   expect(screen.all('provider-chip')).toHaveLength(0)
   expect(screen.all('model-picker-face')).toHaveLength(0)
@@ -332,7 +359,7 @@ it('shows one clear provider setup action and no unavailable current provider wh
   action.click()
   await settle()
   expect(screen.all('provider-inline-setup')).toHaveLength(0)
-  expect(screen.all('provider-card')).toHaveLength(2)
+  expect(screen.all('provider-card')).toHaveLength(SUPPORTED_PROVIDERS.length)
 })
 /** A front door whose agent default is the Claude key. */
 function startOnTheClaudeKey(runtime: Parameters<NonNullable<Parameters<typeof fixture>[3]>>[0]) {
@@ -457,7 +484,8 @@ it('keeps an explicit ready route when the default is signed out and uses its cu
   connections = connections.map((row) =>
     row.id === selected ? { ...row, name: 'Harbor key' } : row,
   )
-  for (const listener of listeners) listener({ what: 'connections', provider: 'claude' })
+  for (const listener of listeners)
+    listener({ what: 'connections', provider: 'claude', metadataOnly: true })
   await settle()
   expect(route.textContent).toContain('Harbor key')
   expect(read).toHaveBeenCalledTimes(calls)
@@ -816,7 +844,7 @@ const SIGN_INS = ['Claude subscription', 'Codex ChatGPT · subscription']
 it('gives set-up connections idle cards from the screen’s own read on arrival, on every page', async () => {
   const { screen, asked, cards } = await screenWithSetUp()
   const read = asked.mock.calls.length
-  expect(new Set(asked.mock.calls.flat())).toEqual(new Set(['claude', 'codex']))
+  expect(new Set(asked.mock.calls.flat())).toEqual(new Set(SUPPORTED_PROVIDERS))
   screen.q('app-usage').click()
   await settle()
   expect(cards()).toEqual(SIGN_INS)

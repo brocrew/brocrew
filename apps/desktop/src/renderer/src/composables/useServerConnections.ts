@@ -4,7 +4,7 @@ import type { useClientProviders } from '../client-provider/injection'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
 import { signInFact } from './useProfileSignIn'
 
-/** Each server connection's own reading, asked when first listed, as the server answers it. */
+/** The own reading of each connection checked on its own, such as a server, asked when listed. */
 export function useServerConnections(
   client: ReturnType<typeof useClientProviders>,
   provider: () => Provider,

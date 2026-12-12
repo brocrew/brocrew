@@ -26,6 +26,8 @@ import {
 } from './ipc-input'
 import { conversationCommands } from './ipc-conversation-commands'
 
+const connectionFields = z.record(z.string(), z.string().max(4096))
+
 export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   ...conversationCommands,
   z.object({ kind: z.literal('capabilities') }),
@@ -40,6 +42,7 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       connectionId: z.string().min(1),
       name: z.string(),
       description: z.string().nullable(),
+      fields: connectionFields.optional(),
     })
     .strict(),
   z
@@ -47,7 +50,8 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       kind: z.literal('addProviderConnection'),
       provider: providerSchema,
       name: z.string().max(200),
-      key: z.string().max(4096),
+      kindId: z.string().min(1).max(200),
+      fields: connectionFields,
     })
     .strict(),
   z

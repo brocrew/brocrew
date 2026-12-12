@@ -1,3 +1,4 @@
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
@@ -33,6 +34,11 @@ afterEach(async () => {
 async function screen(width: number, versions?: unknown, height = 900): Promise<Mounted> {
   await page.viewport(width, height)
   providersBridge()
+  const checkAuth = window.api.runtime.checkProviderAuth
+  window.api.runtime.checkProviderAuth = async (input) =>
+    input.provider === 'opencode'
+      ? { state: 'absent', reason: 'No fictional endpoint is configured.' }
+      : checkAuth(input)
   const readUsage = window.api.runtime.providerUsage.bind(window.api.runtime)
   window.api.runtime.providerUsage = async () => attributedUsageFixtures(await readUsage())
   if (versions !== undefined)
@@ -93,21 +99,26 @@ describe('the Providers cards fit and each holds every part', () => {
   it.each(WIDTHS)('at %ipx cards share an edge without horizontal overflow', async (width) => {
     const m = await screen(width)
     const cards = m.all('provider-card')
-    expect(cards).toHaveLength(2)
+    expect(cards.map((card) => card.dataset.provider)).toEqual([...SUPPORTED_PROVIDERS])
     const bounds: DOMRect[] = []
-    for (const provider of ['claude', 'codex']) {
+    for (const provider of SUPPORTED_PROVIDERS) {
       await choose(m, provider)
       bounds.push(cardOf(m, provider).getBoundingClientRect())
       expect(m.q('providers-screen').scrollWidth).toBeLessThanOrEqual(
         m.q('providers-screen').clientWidth,
       )
     }
-    expect(bounds[0]!.left).toBeCloseTo(bounds[1]!.left, 1)
-    expect(bounds[0]!.right).toBeCloseTo(bounds[1]!.right, 1)
-    expect(bounds[0]!.right).toBeLessThanOrEqual(m.host.getBoundingClientRect().right)
+    for (const boundsOfCard of bounds) {
+      expect(boundsOfCard.left).toBeCloseTo(bounds[0]!.left, 1)
+      expect(boundsOfCard.right).toBeCloseTo(bounds[0]!.right, 1)
+      expect(boundsOfCard.right).toBeLessThanOrEqual(m.host.getBoundingClientRect().right)
+    }
     for (const provider of ['claude', 'codex']) {
       for (const cy of ['provider-status', 'provider-models-fold'])
         expect(cardOf(m, provider).querySelector(`[data-cy="${cy}"]`)).not.toBeNull()
+    }
+    for (const provider of SUPPORTED_PROVIDERS) {
+      expect(cardOf(m, provider).querySelector('[data-cy="provider-connections"]')).not.toBeNull()
       for (const part of PROVIDER_PARTS)
         expect((await details(m, provider)).querySelector(`[data-cy="${CY[part]}"]`)).not.toBeNull()
     }

@@ -10,7 +10,12 @@ import type { ApiKeyCheck, ApiKeyStatus } from '../../src/shared/runtime-ipc'
 import { reachedByTheProgramLogin } from '../../src/main/connections/program-login'
 import { ownStandingOf, type SavedKeys } from '../../src/main/connections/saved-key-standing'
 import { unrecordedRanOn } from '../../src/main/connections/unrecorded'
-import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
+import {
+  compatibilityConnectionId,
+  ProviderConnectionUnavailable,
+  type Provider,
+  type ProviderConnection,
+} from '@brobot2/shared'
 import type { UpdateProviderConnectionInput } from '../../src/shared/provider-connection-edit'
 import {
   preparedOnARenewedLogin,
@@ -167,7 +172,7 @@ export function aDoor(
 ): HostDoor {
   const saved = (connectionId: string): ProviderConnection => {
     const record = records.find((one) => one.id === connectionId)
-    if (!record) throw new Error('The selected connection is unavailable')
+    if (!record) throw new ProviderConnectionUnavailable()
     return record
   }
   const folder = (connectionId: string, profileId: string) =>
@@ -176,7 +181,7 @@ export function aDoor(
   const door: HostDoor = {
     chosen: (provider, recorded) => {
       const record = saved(recorded ?? compatibilityConnectionId(provider, 'sign-in'))
-      if (record.provider !== provider) throw new Error('The selected connection is unavailable')
+      if (record.provider !== provider) throw new ProviderConnectionUnavailable()
       return record
     },
     removed: () => undefined,
@@ -199,6 +204,7 @@ export function aDoor(
     connections: {
       list: () => [],
       kinds: aSignInKind,
+      add: notInThisTest('add'),
       update: notInThisTest('update'),
       remove: notInThisTest('remove'),
       addServer: notInThisTest('addServer'),
@@ -295,6 +301,12 @@ export function withADoor(
     connections: {
       list: () => [],
       kinds: aSignInKind,
+      add: (input) =>
+        commands.add({
+          provider: input.provider,
+          name: input.name,
+          key: input.fields.key ?? '',
+        }),
       update: async (connectionId, change) => {
         const provider = change.provider!
         const changed = (updateConnectionMetadata ?? notInThisTest('update'))({

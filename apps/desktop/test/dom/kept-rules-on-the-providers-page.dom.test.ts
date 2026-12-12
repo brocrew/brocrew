@@ -39,6 +39,7 @@ const KEPT: Kept = {
       ],
     },
   ],
+  opencode: [],
 }
 
 const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 3, timerMs: 0 })
@@ -85,7 +86,9 @@ describe('kept rules on the Providers page', () => {
   })
 
   it('Remove names the provider, the file and the rule, and the list is read again', async () => {
-    const { m, asked, reads } = aPage([KEPT, { ...KEPT, codex: [] }], { removed: true })
+    const { m, asked, reads } = aPage([KEPT, { ...KEPT, codex: [], opencode: [] }], {
+      removed: true,
+    })
     await settle()
     const remove = m.all('kept-rule-remove')[2]
     if (remove === undefined) throw new Error('no Remove on the Codex rule')
@@ -121,6 +124,7 @@ describe('kept rules on the Providers page', () => {
     const own: Kept = {
       claude: [{ ...KEPT.claude[0]!, notEditedHere: 'it is in your own provider folder' }],
       codex: [],
+      opencode: [],
     }
     const { m } = aPage([own], { removed: true })
     await settle()

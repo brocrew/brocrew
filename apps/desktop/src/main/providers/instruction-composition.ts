@@ -2,6 +2,7 @@ import type {
   InjectedInstruction,
   InjectedInstructionKind,
   RefusedInstruction,
+  SessionInstructions,
 } from '../../shared/instruction-contracts'
 import { THIS_CONVERSATION_HEADER } from '../runtime/instruction-headings'
 import { agentPreamble } from '../runtime/agent-preamble'
@@ -15,6 +16,41 @@ import type {
 } from '../../shared/instruction-types'
 import { INSTRUCTION_TOTAL_CAP } from '../../shared/instruction-limits'
 import { realPath } from './instruction-io'
+
+/**
+ * The read of a provider that takes the composed text as its system prompt and writes memory with
+ * ordinary file edits: the transcript shows those writes, and no call shows a recall.
+ */
+export function readAsSystemHint(
+  inputs: InstructionInputs,
+  read: {
+    readonly memoryLoaded: SessionLaunchRead['memoryLoaded']
+    readonly instructions: Pick<
+      SessionInstructions,
+      'injected' | 'agentMemory' | 'provider' | 'refused' | 'note'
+    >
+    readonly composed: string | null
+    /** The refusals the profile file's own row is read from. */
+    readonly profileRefused: readonly RefusedInstruction[]
+  },
+): SessionLaunchRead {
+  const { composed } = read
+  return {
+    memoryLoaded: read.memoryLoaded,
+    instructions: {
+      ...read.instructions,
+      recallsReported: false,
+      writesReported: true,
+      ...(inputs.thisConversation === undefined
+        ? {}
+        : { thisConversation: inputs.thisConversation }),
+      composed,
+    },
+    systemHint: composed,
+    firstTurnLead: null,
+    profileFile: theProfileFileOf(inputs, read.profileRefused),
+  }
+}
 
 export function theProfileFileOf(
   inputs: InstructionInputs,

@@ -82,8 +82,9 @@ describe('window writer revisions follow the selected facts', () => {
       readings: {
         claude: [{ window: 'seven_day', usedPercent: 1, resetsAt: null, at: 1 }],
         codex: [],
+        opencode: [],
       },
-      seen: { claude: [], codex: [] },
+      seen: { claude: [], codex: [], opencode: [] },
     })
     const after = sample(routes)!
     expect(sameWindowWriter(before, after)).toBe(false)

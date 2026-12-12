@@ -1,3 +1,4 @@
+import { idleOpencode } from './helpers/idle-opencode'
 import { neutralHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -112,6 +113,7 @@ describe('the setup steps name the Claude Code BroBot found', () => {
       {
         claude: { runtime: { program: unread }, home: {}, auth: {}, program },
         codex: { runtime: { command: unread }, home: {}, auth: { command: unread } },
+        opencode: idleOpencode,
       },
     ).modules
     return { paths: providerProgramPathsFromModules(modules), unread }

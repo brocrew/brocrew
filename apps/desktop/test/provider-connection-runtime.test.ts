@@ -1,3 +1,4 @@
+import { idleOpencode } from './helpers/idle-opencode'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   RejectedSessionLaunch,
@@ -190,6 +191,7 @@ function fixture(provider: Provider) {
         home: {},
         auth: { command: () => '/fictional/codex' },
       },
+      opencode: idleOpencode,
     },
     () => ({ list: () => [current], resolve }),
   )

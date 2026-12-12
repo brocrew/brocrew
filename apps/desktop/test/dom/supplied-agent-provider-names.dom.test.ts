@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
-import { providerDescriptor } from '@brobot2/shared'
+import { providerDescriptor, SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import type { ClientApi } from '../../src/shared/client-api'
 import type { ClientAgentApi } from '../../src/shared/client-agent-api'
 import type { AgentModelChoice as Choice } from '../../src/shared/model-choice-contracts'
@@ -32,9 +32,9 @@ function identity(provider: Provider | null): AgentIdentity {
   }
 }
 
-function fixture(names = ['Fern', 'Birch'], held: Choice | null = null) {
+function fixture(names = ['Fern', 'Birch', 'Cedar'], held: Choice | null = null) {
   let row = identity('claude')
-  const catalogue = (['claude', 'codex'] as const).map((id, index) => ({
+  const catalogue = SUPPORTED_PROVIDERS.map((id, index) => ({
     ...providerDescriptor(id),
     displayName: names[index]!,
   }))
@@ -76,9 +76,7 @@ function fixture(names = ['Fern', 'Birch'], held: Choice | null = null) {
     providerCatalogue,
     onProvidersChanged: () => () => {},
   }
-  const rawCatalogue = vi.fn(async () =>
-    (['claude', 'codex'] as const).map((id) => providerDescriptor(id)),
-  )
+  const rawCatalogue = vi.fn(async () => SUPPORTED_PROVIDERS.map((id) => providerDescriptor(id)))
   vi.stubGlobal('api', { runtime: { providerCatalogue: rawCatalogue } })
   return {
     client,
@@ -121,7 +119,7 @@ async function change(element: HTMLElement, value: string, event = 'change') {
   await nextTick()
 }
 
-it('names both NewAgent options from its selected client while retaining the create provider ID', async () => {
+it('names all NewAgent options from its selected client while retaining the create provider ID', async () => {
   const f = fixture()
   await agentStoreForClient(f.client).load()
   const view = mount(
@@ -134,9 +132,10 @@ it('names both NewAgent options from its selected client while retaining the cre
       'Not chosen yet',
       'Fern',
       'Birch',
+      'Cedar',
     ]),
   )
-  expect([...select.options].map((option) => option.value)).toEqual(['', 'claude', 'codex'])
+  expect([...select.options].map((option) => option.value)).toEqual(['', ...SUPPORTED_PROVIDERS])
   await change(view.q('new-agent-slug'), 'another-worker', 'input')
   await change(select, 'codex')
   view.q('new-agent-create').click()
@@ -150,7 +149,7 @@ it('names both NewAgent options from its selected client while retaining the cre
 
 it('keeps two selected clients separate and fills late names without restoring compiled labels', async () => {
   const first = fixture()
-  const second = fixture(['Willow', 'Elm'])
+  const second = fixture(['Willow', 'Elm', 'Alder'])
   let answer!: (rows: typeof first.catalogue) => void
   first.providerCatalogue.mockImplementationOnce(
     () =>
@@ -169,9 +168,10 @@ it('keeps two selected clients separate and fills late names without restoring c
     ancestor(second.client, NewAgent, () => ({})),
     {},
   )
-  expect(a.q('new-agent-provider').textContent).not.toMatch(/Claude|Codex/)
+  expect(a.q('new-agent-provider').textContent).not.toMatch(/Claude|Codex|OpenCode/)
   expect(a.q('new-agent-provider').textContent).toContain('Provider 1 (name not read)')
   expect(a.q('new-agent-provider').textContent).toContain('Provider 2 (name not read)')
+  expect(a.q('new-agent-provider').textContent).toContain('Provider 3 (name not read)')
   await vi.waitFor(() => expect(b.q('new-agent-provider').textContent).toContain('Willow'))
   await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
   answer(first.catalogue)
@@ -313,9 +313,10 @@ it('keeps an answered empty catalogue generic without disabling or changing prov
   )
   await vi.waitFor(() => expect(f.providerCatalogue).toHaveBeenCalledTimes(1))
   const select = view.q('new-agent-provider') as HTMLSelectElement
-  expect([...select.options].map((option) => option.value)).toEqual(['', 'claude', 'codex'])
+  expect([...select.options].map((option) => option.value)).toEqual(['', ...SUPPORTED_PROVIDERS])
   expect(select.textContent).toContain('Provider 1 (name not read)')
   expect(select.textContent).toContain('Provider 2 (name not read)')
-  expect(select.textContent).not.toMatch(/Claude|Codex|Fern|Birch/)
+  expect(select.textContent).toContain('Provider 3 (name not read)')
+  expect(select.textContent).not.toMatch(/Claude|Codex|OpenCode|Fern|Birch|Cedar/)
   expect(select.disabled).toBe(false)
 })

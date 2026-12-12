@@ -218,7 +218,7 @@ const SPAWN_DETAILS: Partial<Record<(typeof SPAWN_RAILS)[number], readonly Spawn
     // ⚑ The act comes before the name, so a name at its longest leaves it inside the cut.
     // ⚑ An agent with no provider saved whose conversations ran on both, at its longest counts.
     'its-provider-is-not-chosen': [
-      { profileId: LONG_SLUG, startedOn: { claude: 9999, codex: 9999 } },
+      { profileId: LONG_SLUG, startedOn: { claude: 9999, codex: 9999, opencode: 0 } },
     ],
     // ⚑ `726` · R92 — `cwd-outside-parent`'s two arms were planted here; the rail is gone.
     'folder-unusable': [{ folderReason: `cwd does not exist: ${LONG_PATH}` }],

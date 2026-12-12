@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { CLAUDE_CODE_SETUP_URL, type ClaudeCopy, type ClaudeProgram } from './program'
 import { runVersionInItsOwnHome } from '../program-version-run'
+import { standingOf } from '../program-policy'
 import TESTED from './claude-code-tested.json'
 
 /**
@@ -138,28 +139,6 @@ function claudeMissing(error: unknown): ProviderVersion {
       updatedFrom: null,
     },
   }
-}
-
-/** `-1`, `0` or `1` as `a` is older than, the same as or newer than `b` — numbers, part by part. */
-function versionOrder(a: string, b: string): number {
-  const parts = (version: string): number[] =>
-    version.split(/[.+-]/, 3).map((part) => Number.parseInt(part, 10) || 0)
-  const [x, y] = [parts(a), parts(b)]
-  for (let i = 0; i < 3; i += 1) {
-    const step = (x[i] ?? 0) - (y[i] ?? 0)
-    if (step !== 0) return Math.sign(step)
-  }
-  return 0
-}
-
-/** How `version` stands against what this build was tested with. */
-function standingOf(
-  version: string,
-  tested: { readonly oldest: string; readonly newest: string } = CLAUDE_CODE_TESTED,
-): 'tested' | 'older-than-tested' | 'newer-than-tested' {
-  if (versionOrder(version, tested.oldest) < 0) return 'older-than-tested'
-  if (versionOrder(version, tested.newest) > 0) return 'newer-than-tested'
-  return 'tested'
 }
 
 /** What one Claude Code program prints for `--version`, or `null` when it does not say. */

@@ -745,10 +745,10 @@ describe('F084 · a stop says which commands it ended, and what still runs', () 
 
   describe('§4 · what each description says a stop ends, per provider', () => {
     const FOR_WORDS =
-      'On Claude, the command that turn is waiting on ends with it, and work it sent to the background keeps running; on Codex, the command that turn ran last ends with it unless it has used another tool since, and its other commands keep running.'
+      'On Claude, the command that turn is waiting on ends with it, and work it sent to the background keeps running; on Codex, the command that turn ran last ends with it unless it has used another tool since, and its other commands keep running; on OpenCode, the command that turn is waiting on ends with it.'
     const FOR_YOUR_ANSWER = 'Stopping the turn may end a command it started.'
     const EXPLICIT =
-      'on Codex, every command that turn started, even one it left running. A command an earlier turn left running keeps running, unless the conversation waits to be reopened on the current sign-in: then it is reopened now, which stops that work.'
+      'on Codex, every command that turn started, even one it left running; on OpenCode, the command it is waiting on. A command an earlier turn left running keeps running, unless the conversation waits to be reopened on the current sign-in: then it is reopened now, which stops that work.'
 
     it('🔴 a stop for words says the waited-command rule; interrupt_agent says the explicit one', async () => {
       const pm = await personOpens('pm-descriptions', 'claude')

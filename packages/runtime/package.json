@@ -55,6 +55,10 @@
       "types": "./src/codex.ts",
       "default": "./src/codex.ts"
     },
+    "./opencode": {
+      "types": "./src/opencode.ts",
+      "default": "./src/opencode.ts"
+    },
     "./remote": {
       "types": "./src/remote.ts",
       "default": "./src/remote.ts"

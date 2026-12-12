@@ -78,7 +78,7 @@ type Answer = readonly ModelChoice[] | Exclude<ModelCatalogue, { ok: true }> | '
  * models a person added by hand (`theList`), as the host composes them.
  */
 function listsOver(answers: { value: Partial<Record<Provider, Answer>> }): ModelLists {
-  const added: Record<Provider, string[]> = { claude: [], codex: [] }
+  const added: Record<Provider, string[]> = { claude: [], codex: [], opencode: [] }
   const listOf = (provider: Provider, answer: Exclude<Answer, 'pending'>): ModelList => {
     const rows = 'ok' in answer ? [] : answer
     return {
@@ -308,7 +308,11 @@ describe('§3 · the choices are reachable from THIS screen, and they reach the 
   it('⚑ …a model the provider never listed is added by hand, and started on (038, `09` §6)', async () => {
     await page.viewport(REAL.width, REAL.height)
     const door = open()
-    door.answers.value = { claude: MEASURED_CLAUDE, codex: REFUSED }
+    door.answers.value = {
+      claude: MEASURED_CLAUDE,
+      codex: REFUSED,
+      opencode: { ...REFUSED, setupRequired: true, detail: 'No fictional endpoint configured.' },
+    }
     await nextTick()
     await openPicker(door.m)
     section(door.m, 'claude')

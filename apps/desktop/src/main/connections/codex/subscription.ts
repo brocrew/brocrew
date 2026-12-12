@@ -160,14 +160,16 @@ async function signInThere(
 
 export function codexSubscription(
   seams: CodexSubscriptionSeams,
-): Required<Omit<ConnectionKind<CodexStart>, 'note' | 'onAServer'>> {
+): ConnectionKind<CodexStart> & Required<Pick<ConnectionKind<CodexStart>, 'signIn'>> {
   return {
     id: 'codex-subscription',
     provider: 'codex',
     label: 'Subscription',
     fields: [],
     async prepare(connection) {
-      await putOnTheSignIn(seams, connection.folder, connection.record !== undefined)
+      // The made folder, so a launch works out the profile's home once.
+      const folder = (await connection.prepareFolder?.()) ?? connection.folder
+      await putOnTheSignIn(seams, folder, connection.record !== undefined)
       return codexStartOnTheFolder
     },
     signIn: (connection, signal) =>

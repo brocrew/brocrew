@@ -45,7 +45,11 @@ installInstructionsFixture()
  * other preloads its memory index into its own system prompt with no tool and no citation at all.
  */
 describe('who may be told a recall will show up (319)', () => {
-  const RECALLS_REPORTED: Record<Provider, boolean> = { claude: false, codex: true }
+  const RECALLS_REPORTED: Record<Provider, boolean> = {
+    claude: false,
+    codex: true,
+    opencode: false,
+  }
 
   for (const provider of SUPPORTED_PROVIDERS) {
     it(`${provider}: recallsReported is ${RECALLS_REPORTED[provider]}`, () => {
@@ -67,7 +71,7 @@ describe('who may be told a recall will show up (319)', () => {
  * represent both; memory actions need a second roster rather than a widened citation roster.
  */
 describe('who may be told a memory write will show up (330)', () => {
-  const WRITES_REPORTED: Record<Provider, boolean> = { claude: true, codex: false }
+  const WRITES_REPORTED: Record<Provider, boolean> = { claude: true, codex: false, opencode: true }
 
   for (const provider of SUPPORTED_PROVIDERS) {
     it(`${provider}: writesReported is ${WRITES_REPORTED[provider]}`, () => {

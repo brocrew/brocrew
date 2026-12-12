@@ -127,6 +127,8 @@ export interface ProvidersChangedMessage {
   /** `key`: whether the saved key's account can pay moved ({@link ApiKeyStatus.refusedForBilling}). */
   readonly what: 'login' | 'usage' | 'key' | 'connections'
   readonly provider: Provider
+  /** The connections notice is for display details. Any readiness change is announced separately. */
+  readonly metadataOnly?: true
 }
 
 export interface ProviderConfigFile {

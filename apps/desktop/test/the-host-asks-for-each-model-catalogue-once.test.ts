@@ -18,11 +18,12 @@ const bothLists = async (
   host: RuntimeHost,
   profileId: string = DEFAULT_PROFILE_ID,
 ): Promise<Record<Provider, ModelCatalogue>> => {
-  const [claude, codex] = await Promise.all([
+  const [claude, codex, opencode] = await Promise.all([
     host.providerModels(profileId, 'claude'),
     host.providerModels(profileId, 'codex'),
+    host.providerModels(profileId, 'opencode'),
   ])
-  return { claude, codex }
+  return { claude, codex, opencode }
 }
 
 describe('RuntimeHost — the model catalogue, asked once (058)', () => {
@@ -93,6 +94,8 @@ describe('RuntimeHost — the model catalogue, asked once (058)', () => {
     // read exactly the same. Now the two lists differ, and the assertion is that they arrived where
     // they were addressed.
     expect(codexRows.map((m) => m.id)).toEqual(['fake-codex-a', 'fake-codex-b'])
+    // OpenCode has nothing set up here, so it is told that and no program of it is asked.
+    expect(a.opencode).toMatchObject({ ok: false, reason: 'refused', setupRequired: true })
   })
 
   it('a provider that cannot answer says WHY, and does NOT take the other one down', async () => {
@@ -250,6 +253,7 @@ describe('one shared model catalogue per provider', () => {
     expect(await bothLists(host, 'a-name-being-typed')).toEqual({
       claude: { ok: false, reason: 'no-profile' },
       codex: { ok: false, reason: 'no-profile' },
+      opencode: { ok: false, reason: 'no-profile' },
     })
     expect(prepared, 'nothing was prepared, so no home and no credential were made').toEqual([])
   })

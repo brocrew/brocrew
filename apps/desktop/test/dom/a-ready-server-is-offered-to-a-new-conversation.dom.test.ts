@@ -197,12 +197,15 @@ it('starts on a server whose check answered after Providers was left', async () 
   held = new Promise<void>((resolve) => {
     answer = resolve
   })
-  addServer(ready)
+  addServer(notSetUp)
   screen.q('new-provider-setup').click()
   const check = () => screen.host.querySelector('[data-cy="server-connection"]')
   await expect.poll(check).not.toBeNull()
+  expect(screen.q('server-line').textContent).toContain('Setting up on the server')
   screen.q('new-conversation').click()
   await expect.poll(check).toBeNull()
+  expect(screen.q('new-provider-setup')).toBeTruthy()
+  server.auth = ready
   answer()
   await new Promise((resolve) => setTimeout(resolve, 0))
   screen.q('new-provider-setup').click()

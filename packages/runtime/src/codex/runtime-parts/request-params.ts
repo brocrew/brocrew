@@ -1,5 +1,6 @@
+import { planPhaseOf } from '../../next-turn'
 import { withCodexCoreMcp } from '../core-mcp'
-import type { AgentMcpLaunch } from '../agent-mcp-http'
+import type { AgentMcpLaunch } from '../../agent-mcp-http'
 import type { PlanPhase } from '../../next-turn'
 export type { PlanPhase } from '../../next-turn'
 import type { LaunchSetting } from '../../launch-settings'
@@ -266,10 +267,7 @@ export function collaborationModeFor(
 
 // Never-planned sends no mode at all; left-plan must keep undoing the sticky provider plan mode.
 
-export function planPhaseOf(options: { planMode?: unknown; planModeEnded?: unknown }): PlanPhase {
-  if (options.planMode !== true) return 'never'
-  return options.planModeEnded === true ? 'left' : 'planning'
-}
+export { planPhaseOf }
 
 // Adopted settings ride this turn together. Omitted model/effort preserve the provider default.
 // A reported model may fill the required collaboration-mode model, but must not become a requested model here.

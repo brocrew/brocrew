@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import { createdSession } from './created-session'
 import { emptyForestBridge } from './forest-fixture'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
@@ -83,7 +84,7 @@ function fakeBridge() {
     }
   }
 
-  function session(sessionId: string, provider: 'claude' | 'codex' = 'claude'): CreatedSession {
+  function session(sessionId: string, provider: Provider = 'claude'): CreatedSession {
     return createdSession({
       sessionId,
       provider,
@@ -536,14 +537,16 @@ function fakeBridge() {
     providerVersions: async () => ({
       claude: { version: null, reason: 'this test bridge bundles nothing' },
       codex: { version: null, reason: 'this test bridge bundles nothing' },
+      opencode: { version: null, reason: 'this test bridge bundles nothing' },
     }),
-    providerSetup: async () => ({ claude: null, codex: null }),
-    keptRules: async () => ({ claude: [], codex: [] }),
+    providerSetup: async () => ({ claude: null, codex: null, opencode: null }),
+    keptRules: async () => ({ claude: [], codex: [], opencode: [] }),
     removeKeptRule: async () => ({ removed: false, why: 'this test bridge keeps no rules' }),
-    providerUsage: async () => ({ claude: [], codex: [] }),
+    providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
     providerResources: async () => ({
       claude: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },
       codex: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },
+      opencode: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },
     }),
     instructAgent: async () => null,
     agentMethods: async () => null,
