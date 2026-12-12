@@ -28,6 +28,7 @@ async function fixture(
   cause: 'auth' | 'auth_stale' = 'auth',
   marksKey = mode === 'api-key',
   throughTheLocalLink = false,
+  onServer = false,
 ) {
   world = aServiceWorld()
   world.anAgent('fern', 'normal', 'claude')
@@ -38,6 +39,7 @@ async function fixture(
     authMethod: mode === 'api-key' ? 'api-key' : 'sign-in',
     credentialSource: mode === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
     enabled: true,
+    ...(onServer ? { sshHost: 'fictional-server' } : {}),
   }
   world.db
     .prepare(
@@ -54,6 +56,7 @@ async function fixture(
   })
   let afterFailure = false
   let moved = false
+  const checkSignIn = vi.fn(async () => moved)
   const order: string[] = []
   const renew = vi.fn<LoginRenewalOperations['renew']>(async () => {
     order.push('renew')
@@ -112,14 +115,23 @@ async function fixture(
       try {
         for await (const event of events()) {
           yield event.type === 'error' && event.fatal && event.message === MARKER
-            ? { ...event, cause, ...(marksKey ? { onAKey: true as const } : {}) }
-            : event
+            ? {
+                ...event,
+                cause,
+                ...(marksKey ? { onAKey: true as const } : {}),
+                ...(onServer
+                  ? { presentation: { message: MARKER, providersWords: true as const } }
+                  : {}),
+              }
+            : onServer && event.type === 'turn' && event.state === 'failed'
+              ? { ...event, loginRefused: true as const }
+              : event
         }
       } finally {
         closed.add(handle)
       }
     })
-    Object.assign(handle, { checkSignIn: vi.fn(async () => moved) })
+    Object.assign(handle, { checkSignIn })
     const index = handles.length
     const send = handle.send.bind(handle)
     vi.spyOn(handle, 'send').mockImplementation(async (text, ...rest) => {
@@ -160,7 +172,7 @@ async function fixture(
         deriveProviderHome(world.folder, { provider, profileId }),
       connectionFor: () => row,
       loginRenewal: (provider) =>
-        provider === 'claude'
+        provider === 'claude' && !onServer
           ? {
               launchLabel: 'Fictional Claude renewal',
               renew,
@@ -209,6 +221,7 @@ async function fixture(
       ),
     )
     afterFailure = true
+    checkSignIn.mockClear()
     handle.simulateError(MARKER, true)
     await vi.waitFor(() => {
       expect(closed.has(handle)).toBe(true)
@@ -249,12 +262,31 @@ async function fixture(
     sent,
     startsOn,
     askedSignIn,
+    checkSignIn,
     appEnd,
     move: () => {
       moved = true
     },
   }
 }
+
+it.each(['auth', 'auth_stale'] as const)(
+  'a server-owned %s failure never schedules desktop sign-in recovery',
+  async (cause) => {
+    const f = await fixture('sign-in', 'unset', cause, false, false, true)
+    const { sessionId } = await f.create()
+    f.clear()
+    await f.fail(sessionId)
+    await f.settled(sessionId, false)
+    expect(world.store.events(sessionId).some(({ event }) => event.type === 'work_recovery')).toBe(
+      false,
+    )
+    expect(f.checkSignIn).not.toHaveBeenCalled()
+    expect(f.renewRejected).not.toHaveBeenCalled()
+    expect(f.renew).not.toHaveBeenCalled()
+    expect(f.resume).not.toHaveBeenCalled()
+  },
+)
 
 for (const mode of ['sign-in', 'api-key'] as const) {
   for (const global of ['saved', 'throws', 'unset'] as const) {

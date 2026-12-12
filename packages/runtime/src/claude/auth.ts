@@ -147,7 +147,7 @@ export function claudeCredentialsFilePath(
 }
 
 /** NFC, as Claude Code normalizes it. */
-function claudeConfigHome(env: NodeJS.ProcessEnv, home: string): string {
+export function claudeConfigHome(env: NodeJS.ProcessEnv, home: string): string {
   const named = env['CLAUDE_CONFIG_DIR']
   return (named !== undefined && named !== '' ? named : join(home, '.claude')).normalize('NFC')
 }

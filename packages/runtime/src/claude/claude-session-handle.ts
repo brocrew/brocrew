@@ -68,6 +68,7 @@ import { sessionAccountFrom, type SessionAccount } from '../session-account'
 import { sessionRefSchema, type SessionRef } from '../session-ref'
 import { AsyncQueue } from '../internal/async-queue'
 import type { ClaudeAuthTokenProviderAsync } from './auth'
+import { providerSignInWords, rejectedCredentialCause } from './credential-rejection'
 import { didNotAnswerInTime, withDeadline, withTimeout } from '../internal/bounded'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
@@ -495,6 +496,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     seedWorkFolders: readonly string[] = [],
     private managedPluginMcp: readonly ManagedPluginMcpServer[] = [],
     private readonly managedPluginObserver?: ManagedPluginObserver,
+    private readonly ownSignIn = false,
   ) {
     this._targetRef = targetRef ?? null
     this._ref = null
@@ -863,7 +865,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     if (this.terminated) return
     this.noteTheCommandsWaitedOn(event)
 
-    this.coalescer.feed(event)
+    this.coalescer.feed(this.ownSignIn ? providerSignInWords(event) : event)
   }
 
   noteSessionCrons(raw: unknown, source: string): void {
@@ -994,7 +996,14 @@ export class ClaudeSessionHandle implements SessionHandle {
         )) {
           const classified =
             said.type === 'error' && said.cause === 'auth_stale'
-              ? { ...said, cause: await this.rejectedCredentialCause() }
+              ? {
+                  ...said,
+                  cause: await rejectedCredentialCause(
+                    this.launchedOnAKey,
+                    this.launchCredential,
+                    this.authTokenProviderAsync,
+                  ),
+                }
               : said
           if (this.terminated) return
           const event =
@@ -1246,19 +1255,6 @@ export class ClaudeSessionHandle implements SessionHandle {
     if (current === this.launchCredential) return false
     this._signInSuperseded = true
     return true
-  }
-
-  private async rejectedCredentialCause(): Promise<'auth' | 'auth_stale'> {
-    if (this.launchedOnAKey || this.launchCredential === null || !this.authTokenProviderAsync) {
-      return 'auth_stale'
-    }
-    try {
-      const current = await this.authTokenProviderAsync()
-      if (current !== null && current === this.launchCredential) return 'auth'
-    } catch {
-      // An unreadable credential cannot prove the rejected token is still current.
-    }
-    return 'auth_stale'
   }
 
   get signInSuperseded(): boolean {

@@ -26,7 +26,7 @@ import {
   type RuntimeEvent,
   type TurnLimit,
 } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
+import { onAServer, type Provider } from '@brobot2/shared'
 import type { QuestionDelivery } from './question-delivery'
 import type { StallNotices } from './stall-notices'
 import type { WakeUpArming } from './wake-up-arming'
@@ -288,6 +288,7 @@ export class EventDelivery {
     if (
       event.type === 'turn' &&
       event.loginRefused === true &&
+      !onAServer(session.connection) &&
       session.itRetriedRejectedLogin !== true &&
       event.onAKey !== true &&
       session.diedOnAStaleSignIn !== true &&
@@ -320,7 +321,7 @@ export class EventDelivery {
       }
     }
     // Existing stale-login handling is unchanged outside the one rejected-turn retry.
-    if (event.type === 'error' && event.fatal) {
+    if (event.type === 'error' && event.fatal && !onAServer(session.connection)) {
       const canRenewRejected =
         (event.cause === 'auth_stale' || event.cause === 'auth') &&
         event.onAKey !== true &&

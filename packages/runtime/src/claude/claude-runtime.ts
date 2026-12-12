@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { claudeBuiltInSkillOptions } from './built-in-skills'
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentMcpLaunch } from '../agent-mcp-http'
@@ -45,6 +46,7 @@ import type { SessionRef } from '../session-ref'
 import { AsyncQueue } from '../internal/async-queue'
 import { AuthUnavailableError } from '../internal/auth'
 import {
+  claudeConfigHome,
   whyNoClaudeLogin,
   type ClaudeApiKeyProviderAsync,
   type ClaudeAuthTokenProvider,
@@ -484,6 +486,7 @@ export class ClaudeRuntime implements AgentRuntime {
     program?: string,
     private readonly managedProviderHomesRoot?: string,
     private readonly readableFolders: readonly string[] = [],
+    private readonly configuration: 'profile' | 'default' = 'profile',
   ) {
     this.queryFactory = queryFactory
     this.sessionExists = sessionExists
@@ -503,6 +506,12 @@ export class ClaudeRuntime implements AgentRuntime {
   }
 
   private readonly whyNoLogin: () => string
+
+  private homeFor(providerHome: string): string {
+    return this.configuration === 'default'
+      ? claudeConfigHome(process.env, homedir())
+      : providerHome
+  }
 
   private queryOrWhyNot(params: Parameters<QueryFactory>[0]): ClaudeQuery {
     const program = this.program
@@ -542,6 +551,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.workFolders,
       opts.managedPluginMcp,
       opts.observeManagedPlugins,
+      this.configuration === 'default',
     )
     handle.noteAlwaysRulesFile()
     const auth = await this.authForALaunch()
@@ -595,7 +605,7 @@ export class ClaudeRuntime implements AgentRuntime {
 
     options.sessionId = launchedAs
     handle.holdLaunchRef(launchedAs, async () =>
-      launchTranscriptCwd(launchedAs, opts.cwd, opts.providerHome),
+      launchTranscriptCwd(launchedAs, opts.cwd, this.homeFor(opts.providerHome)),
     )
     let query: ClaudeQuery | null = null
     try {
@@ -720,7 +730,7 @@ export class ClaudeRuntime implements AgentRuntime {
     try {
       assertNotCancelled(options.signal, 'claude resume')
 
-      if (!(await this.sessionExists(ref.sessionId, ref.cwd, options.providerHome))) {
+      if (!(await this.sessionExists(ref.sessionId, ref.cwd, this.homeFor(options.providerHome)))) {
         throw new ResumeError(ref, `session not found: ${ref.sessionId}`, { noSuchSession: true })
       }
       phase('transcript-found')
@@ -748,6 +758,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.workFolders,
         options.managedPluginMcp,
         options.observeManagedPlugins,
+        this.configuration === 'default',
       )
       handle.noteAlwaysRulesFile()
 
@@ -958,7 +969,7 @@ export class ClaudeRuntime implements AgentRuntime {
 
     const additions: Record<string, string> = {
       ...agentGitHubEnv(providerHome),
-      CLAUDE_CONFIG_DIR: providerHome,
+      ...(this.configuration === 'profile' ? { CLAUDE_CONFIG_DIR: providerHome } : {}),
       ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
     }
 
