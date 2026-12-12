@@ -175,7 +175,14 @@ describe('two sessions of one agent', () => {
   ): Promise<Record<string, unknown>> => {
     const given = await toolsOf(parent)('give_work', {
       to,
-      ...(to === 'new' ? { conversation_title: title } : {}),
+      ...(to === 'new'
+        ? {
+            conversation_title: title,
+            provider: 'codex',
+            connectionId: 'codex:sign-in',
+            model: 'fake-codex-a',
+          }
+        : {}),
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'worker',
       title,
