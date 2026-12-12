@@ -27,12 +27,7 @@ import {
   type WhatItRunsOn,
 } from '../src/main/runtime/spawn-rails'
 import { judgeAnAgentsChoice } from '../src/main/models/model-rails'
-import {
-  MODEL_CHOICE_SAID,
-  judgeAgainstTheList,
-  theList,
-  whatAModelChoiceReaches,
-} from '../src/shared/model-choice'
+import { MODEL_CHOICE_SAID, judgeAgainstTheList, theList } from '../src/shared/model-choice'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink as Window } from './lib/host-fixture'
 
@@ -333,27 +328,6 @@ describe('677 §3 · the list’s verdict — what the provider listed, and noth
     expect(new Set(said).size).toBe(MODEL_CHOICE_RAILS.length)
     for (const sentence of said) expect(sentence.length).toBeGreaterThan(40)
   })
-
-  it('🔴 the sentence beside the control is rendered from the choice, and states every limit', () => {
-    const reach = whatAModelChoiceReaches(OPUS_HIGH)
-    expect(reach).toContain('on Claude')
-    // ⚑ **D-042 · R2 — it is the agent's DEFAULT**: what its NEW conversations start on, whoever
-    // starts them.
-    expect(reach).toContain(
-      'Its new conversations start on this, on Claude — the ones you start and the ones another agent starts for it',
-    )
-    // ⚑ **R2** — a conversation already open keeps its own: a person's change there stays with it.
-    expect(reach).toContain('A conversation already open keeps its own until it is changed there')
-    // 🔴 **D-042 · R4** — `682`'s *"cannot pick another provider or model"* is reversed for the
-    // model: a giver may name one, for its one conversation.
-    expect(reach).toContain(
-      'an agent that gives it work may name another for that one conversation',
-    )
-    expect(reach).not.toContain('cannot pick another provider or model')
-    // ⚑ **D-042** — no stand-in's verdict is said any more: no launch judges a default again.
-    expect(reach).not.toContain('It was checked against')
-    expect(whatAModelChoiceReaches(TERRA_HIGH)).toContain('on Codex')
-  })
 })
 
 /* ─────────────────────────────────────────────────────────────── §4 · the door ── */
@@ -379,10 +353,6 @@ class CatalogueDouble extends FakeRuntime {
     this.launched.push({ provider: this.provider, options })
     return super.start(options)
   }
-}
-
-class NobodyBehindIt extends Window {
-  override readonly aPersonIsBehindIt = false
 }
 
 describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider’s own list', () => {
@@ -457,13 +427,12 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
     profileId: string,
     choice: { provider: Provider | null; model?: string | null; effort?: string | null },
   ) =>
-    executeRuntimeCommand(host, window, {
-      kind: 'setAgentModelAndEffort',
+    host.setAgentModelAndEffort(
       profileId,
-      model: null,
-      effort: null,
-      ...choice,
-    })
+      choice.provider === null || choice.model == null
+        ? null
+        : { provider: choice.provider, model: choice.model, effort: choice.effort ?? null },
+    )
 
   it('keeps the profile default and the last pick together when the save fails', async () => {
     anAgent('fern')
@@ -500,12 +469,11 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
       ok: true,
       choice: { provider: 'claude', model: 'opus', effort: 'max' },
     })
-    expect(
-      await executeRuntimeCommand(host, window, {
-        kind: 'agentModelAndEffort',
-        profileId: 'worker',
-      }),
-    ).toEqual({ provider: 'claude', model: 'opus', effort: 'max' })
+    expect(host.agentModelAndEffort('worker')).toEqual({
+      provider: 'claude',
+      model: 'opus',
+      effort: 'max',
+    })
     // ⚑ The column holds the one serialisation, and the fold reads it back whole.
     const stored = db
       .prepare(`SELECT model_choice FROM agent_identity WHERE slug = 'worker'`)
@@ -676,50 +644,6 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
       rail: 'no-such-agent',
     })
     expect(announced).toEqual(['agents', 'agents'])
-  })
-
-  it('lets a colleague save an offered choice while the window reads it', async () => {
-    anAgent('worker')
-    const sink = new NobodyBehindIt('agent:colleague')
-    const command = {
-      kind: 'setAgentModelAndEffort',
-      profileId: 'worker',
-      provider: 'claude',
-      model: 'opus',
-      effort: null,
-    }
-    expect(await executeRuntimeCommand(host, sink, command)).toMatchObject({ ok: true })
-    expect(store.modelChoiceOf('worker')).toMatchObject({
-      provider: 'claude',
-      model: 'opus',
-      effort: 'high',
-    })
-    expect(
-      await executeRuntimeCommand(host, window, {
-        kind: 'agentModelAndEffort',
-        profileId: 'worker',
-      }),
-    ).toMatchObject({ provider: 'claude', model: 'opus' })
-    expect(await executeRuntimeCommand(host, window, command)).toMatchObject({ ok: true })
-    expect(
-      await executeRuntimeCommand(host, sink, { ...command, profileId: 'missing' }),
-    ).toMatchObject({ ok: false })
-  })
-
-  it('⛔ a model or an effort with NO provider beside it is refused at the wire — and, D-042, a provider with NO model', async () => {
-    anAgent('worker')
-    await expect(save('worker', { provider: null, model: 'opus' })).rejects.toThrow(
-      /a default is a model for a provider/,
-    )
-    await expect(save('worker', { provider: null, effort: 'high' })).rejects.toThrow(
-      /a default is a model for a provider/,
-    )
-    // 🔴 **D-042 · R1 — `682`'s effort-only choice is no default**: a default is a model and the
-    // effort it runs at, and the provider's own default is a model BY NAME, never an absence.
-    await expect(save('worker', { provider: 'claude', effort: 'high' })).rejects.toThrow(
-      /a default is a model for a provider/,
-    )
-    expect(store.modelChoiceOf('worker')).toBeNull()
   })
 
   /* ── §1 over this host · D-042 · R1 — what a give that names nothing starts on, and says ── */

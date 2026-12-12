@@ -51,7 +51,6 @@ afterEach(disposeRuntimeScreenFixture)
 scene('runtime-overlays', async (stage) => {
   Object.assign(runtime, agentBookAnswers().book, {
     checkDeleteConversation: async () => LISTED,
-    agentModelAndEffort: async () => null,
   })
   installRuntimeScreenFixture()
   wearTheme(theme)

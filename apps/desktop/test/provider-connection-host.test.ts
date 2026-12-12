@@ -200,14 +200,12 @@ for (const provider of ['claude', 'codex'] as const) {
     const f = fixture()
     f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
     const command = {
-      kind: 'setAgentModelAndEffort' as const,
-      profileId: 'fern',
       provider,
       model: `fake-${provider}-a`,
       effort: 'medium',
       connectionId: `${provider}:sign-in`,
     }
-    await expect(executeRuntimeCommand(host, sink, command)).resolves.toMatchObject({
+    await expect(host.setAgentModelAndEffort('fern', command)).resolves.toMatchObject({
       ok: true,
       choice: {
         provider,

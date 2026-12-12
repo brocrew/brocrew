@@ -3,12 +3,10 @@ import { defineComponent, h, nextTick, provide, type Component } from 'vue'
 import { providerDescriptor } from '@brobot2/shared'
 import type { ClientApi } from '../../src/shared/client-api'
 import type { ClientAgentApi } from '../../src/shared/client-agent-api'
-import type { AgentModelChoice as Choice } from '../../src/shared/model-choice-contracts'
 import type { AgentIdentities, AgentIdentity, Provider } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { desktopClient } from '../lib/desktop-client'
 import { agentStoreForClient } from '../../src/renderer/src/client-provider/agent-store'
-import AgentModelChoice from '../../src/renderer/src/components/AgentModelChoice.vue'
 import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import NewAgent from '../../src/renderer/src/components/NewAgent.vue'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
@@ -31,7 +29,7 @@ function identity(provider: Provider | null): AgentIdentity {
   }
 }
 
-function fixture(names = ['Fern', 'Birch'], held: Choice | null = null) {
+function fixture(names = ['Fern', 'Birch']) {
   let row = identity('claude')
   const catalogue = (['claude', 'codex'] as const).map((id, index) => ({
     ...providerDescriptor(id),
@@ -47,18 +45,14 @@ function fixture(names = ['Fern', 'Birch'], held: Choice | null = null) {
   const createAgent = vi.fn(async () => row)
   const setAgentProvider = vi.fn(
     async (input: { profileId: string; provider: Provider | null }) => {
-      const cleared =
-        held && input.provider !== null && held.provider !== input.provider ? held : null
       row = { ...row, provider: input.provider }
-      if (cleared) held = null
-      return { ...row, modelChoiceCleared: cleared }
+      return { ...row, modelChoiceCleared: null }
     },
   )
   const agents = {
     agentIdentities: async () => reading(),
     createAgent,
     setAgentProvider,
-    agentModelAndEffort: async () => held,
     agentInstructions: async () => {
       throw new Error('No instruction reading in this fixture')
     },
@@ -180,16 +174,12 @@ it('keeps two selected clients separate and fills late names without restoring c
   expect(second.rawCatalogue).not.toHaveBeenCalled()
 })
 
-it('names the held/default choice and the before/after clear without changing the provider intent', async () => {
-  const held: Choice = { provider: 'claude', model: 'held-model', effort: 'high' }
-  const f = fixture(undefined, held)
+it('names the agent sheet’s provider options from the supplied catalogue and sets the provider once', async () => {
+  const f = fixture()
   const view = await mountedCapabilitiesSheet(f)
   await vi.waitFor(() =>
-    expect(view.q('capabilities-provider-will-clear').textContent).toContain(
-      'Another provider clears this model.',
-    ),
+    expect(view.q('capabilities-provider-select').textContent).toContain('Birch'),
   )
-  expect(view.q('capabilities-provider-select').textContent).toContain('Birch')
   expect(view.q('capabilities-provider-note').textContent).toContain(
     'Changes apply to new conversations.',
   )
@@ -200,32 +190,8 @@ it('names the held/default choice and the before/after clear without changing th
       provider: 'codex',
     }),
   )
-  await vi.waitFor(() =>
-    expect(view.q('capabilities-provider-cleared').textContent).toBe(
-      'Model cleared: provider changed.',
-    ),
-  )
   expect(view.q('capabilities-provider-select').textContent).toContain('Birch')
-  expect(view.host.querySelector('[data-cy="capabilities-provider-will-clear"]')).toBeNull()
   expect(f.rawCatalogue).not.toHaveBeenCalled()
-})
-
-it('uses both supplied names for a held choice that is not in force', async () => {
-  const f = fixture(undefined, { provider: 'claude', model: 'held-model', effort: 'high' })
-  const store = agentStoreForClient(f.client)
-  await store.load()
-  const view = mount(
-    ancestor(f.client, AgentModelChoice, () => ({
-      profileSlug: 'worker',
-      runsOn: 'codex',
-      itsProvider: 'codex',
-      store,
-    })),
-    {},
-  )
-  await vi.waitFor(() => expect(view.q('agent-model-held').textContent).toContain('on Fern'))
-  expect(view.q('agent-model-not-in-force').textContent).toContain('not in force')
-  expect(view.host.querySelector('[data-cy="agent-model-reaches"]')).toBeNull()
 })
 
 it('uses supplied names on the TeamWorkspace engine fact without changing the provider key', async () => {
@@ -241,8 +207,8 @@ it('uses supplied names on the TeamWorkspace engine fact without changing the pr
   expect(f.setAgentProvider).not.toHaveBeenCalled()
 })
 
-it('refreshes an already cleared choice notice when the selected catalogue answers late', async () => {
-  const f = fixture(undefined, { provider: 'claude', model: 'held-model', effort: 'high' })
+it('fills the agent sheet’s provider names when the selected catalogue answers late', async () => {
+  const f = fixture()
   let answer!: (rows: typeof f.catalogue) => void
   f.providerCatalogue.mockImplementationOnce(
     () =>
@@ -251,31 +217,19 @@ it('refreshes an already cleared choice notice when the selected catalogue answe
       }),
   )
   const view = await mountedCapabilitiesSheet(f)
-  await vi.waitFor(() =>
-    expect(view.q('capabilities-provider-will-clear').textContent).toBe(
-      'Another provider clears this model.',
-    ),
-  )
   expect(view.q('capabilities-provider-select').textContent).toContain('Provider 2 (name not read)')
   await change(view.q('capabilities-provider-select'), 'codex')
   await vi.waitFor(() =>
-    expect(view.q('capabilities-provider-cleared').textContent).toBe(
-      'Model cleared: provider changed.',
-    ),
+    expect(f.setAgentProvider).toHaveBeenCalledExactlyOnceWith({
+      profileId: 'worker',
+      provider: 'codex',
+    }),
   )
-  expect(f.setAgentProvider).toHaveBeenCalledExactlyOnceWith({
-    profileId: 'worker',
-    provider: 'codex',
-  })
   answer(f.catalogue)
   await vi.waitFor(() =>
     expect(view.q('capabilities-provider-select').textContent).toContain('Birch'),
   )
-  expect(view.q('capabilities-provider-cleared').textContent).toBe(
-    'Model cleared: provider changed.',
-  )
   expect(f.setAgentProvider).toHaveBeenCalledTimes(1)
-  expect(view.host.querySelector('[data-cy="capabilities-provider-will-clear"]')).toBeNull()
 })
 
 it('keeps an answered empty catalogue generic without disabling or changing provider options', async () => {

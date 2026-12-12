@@ -343,13 +343,12 @@ describe('682 · a person’s choice holds the whole launch', () => {
     profileId: string,
     choice: { provider: Provider | null; model?: string | null; effort?: string | null },
   ) =>
-    executeRuntimeCommand(host, window, {
-      kind: 'setAgentModelAndEffort',
+    host.setAgentModelAndEffort(
       profileId,
-      model: null,
-      effort: null,
-      ...choice,
-    })
+      choice.provider === null || choice.model == null
+        ? null
+        : { provider: choice.provider, model: choice.model, effort: choice.effort ?? null },
+    )
 
   const startOf = (profile: string, provider: Provider): StartOptions => {
     const found = world.started.find(

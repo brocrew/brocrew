@@ -193,23 +193,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     kind: z.literal('closeWork'),
     piece: z.string().min(1).max(200),
   }),
-  z
-    .object({
-      kind: z.literal('setAgentModelAndEffort'),
-      profileId: profileId.unwrap(),
-      provider: providerSchema.nullable(),
-      model: z.string().min(1).max(120).nullable(),
-      effort: z.string().min(1).max(60).nullable(),
-      connectionId: z.string().optional(),
-    })
-    .refine(
-      (command) =>
-        command.provider === null
-          ? command.model === null && command.effort === null
-          : command.model !== null,
-      'a default is a model for a provider; clear it with all three null',
-    ),
-  z.object({ kind: z.literal('agentModelAndEffort'), profileId: profileId.unwrap() }),
   z.object({
     kind: z.literal('modelList'),
     provider: providerSchema,

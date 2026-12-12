@@ -46,7 +46,6 @@ function sheetHost(externalMcpServers: AgentIdentities['externalMcpServers'] = [
         return { ...identity, modelChoiceCleared: null } satisfies AgentProviderSet
       },
     ),
-    agentModelAndEffort: vi.fn(async () => null),
     agentInstructions: vi.fn(async () => ({
       own: { identity: 'fictional-worker', versions: [] },
       waiting: [],

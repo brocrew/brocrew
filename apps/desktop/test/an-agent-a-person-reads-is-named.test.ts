@@ -1,10 +1,9 @@
-import { RecordingSink, syntheticProviderHome, numberedLaunches } from './lib/host-fixture'
+import { syntheticProviderHome, numberedLaunches } from './lib/host-fixture'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
@@ -16,7 +15,6 @@ describe('an agent a person reads is named', () => {
   let store: SessionStore
   let host: RuntimeHost
   let clock: number
-  let window: RecordingSink
   const START = Date.UTC(2030, 0, 1)
   const tick = (): number => clock++
 
@@ -32,7 +30,6 @@ describe('an agent a person reads is named', () => {
       prepareProviderHome: syntheticProviderHome(() => userData),
       ...numberedLaunches(() => userData, tick),
     })
-    window = new RecordingSink('webContents:1')
   })
 
   describe('`not-its-provider` — the identity a person was choosing for', () => {
@@ -44,9 +41,7 @@ describe('an agent a person reads is named', () => {
         ),
       ).not.toBeNull()
       expect(store.setAgentDisplayName('builder', displayName)).toBe(true)
-      const out = (await executeRuntimeCommand(host, window, {
-        kind: 'setAgentModelAndEffort',
-        profileId: 'builder',
+      const out = (await host.setAgentModelAndEffort('builder', {
         provider: 'claude',
         model: 'narrow',
         effort: null,

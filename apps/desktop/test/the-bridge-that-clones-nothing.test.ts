@@ -394,9 +394,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   agentRulesUnread: { how: 'plain-by-construction' },
   undoAgentRules: { how: 'plain-by-construction' },
   markAgentRulesSeen: { how: 'plain-by-construction' },
-  // Flat on purpose: a nested choice object would make this row `handed-over`.
-  setAgentModelAndEffort: { how: 'plain-by-construction' },
-  agentModelAndEffort: { how: 'plain-by-construction' },
   modelList: { how: 'plain-by-construction' },
   providerLaunchChoices: { how: 'plain-by-construction' },
   resolveProviderLaunch: { how: 'plain-by-construction' },

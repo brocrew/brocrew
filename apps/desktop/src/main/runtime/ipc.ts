@@ -514,20 +514,6 @@ export async function executeRuntimeCommand(
       return (await host.takeBackForAPerson(command.piece, sink)) satisfies Answer<'takeBackWork'>
     case 'closeWork':
       return (await host.closeForAPerson(command.piece, sink)) satisfies Answer<'closeWork'>
-    case 'setAgentModelAndEffort':
-      return host.setAgentModelAndEffort(
-        command.profileId,
-        command.provider === null || command.model === null
-          ? null
-          : {
-              provider: command.provider,
-              model: command.model,
-              effort: command.effort,
-              ...(command.connectionId === undefined ? {} : { connectionId: command.connectionId }),
-            },
-      ) satisfies Answer<'setAgentModelAndEffort'>
-    case 'agentModelAndEffort':
-      return host.agentModelAndEffort(command.profileId) satisfies Answer<'agentModelAndEffort'>
     case 'resolveProviderLaunch':
       return host.resolveProviderLaunch(command) satisfies Answer<'resolveProviderLaunch'>
     case 'addHandAddedModel':

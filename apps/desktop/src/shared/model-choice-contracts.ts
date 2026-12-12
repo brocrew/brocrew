@@ -7,13 +7,12 @@ import type { Provider } from '@brobot2/shared'
  * Choose models and reasoning effort consistently across picker surfaces:
  *
  *  - **R1 · every call names its model and effort.** Every conversation holds a selected pair on its
- *    row, and every start, wake and turn names it. Where it comes from, in this order: what a give or
- *    a person named for that conversation; else its agent's default; else the last pair the person
- *    picked on that provider; else the provider's own default, BY NAME — one entry in the list,
- *    never an absence.
- *  - **R2 · defaults.** A person's change to a conversation's model or effort, or to an agent's
- *    sheet, becomes that agent's default ({@link AgentModelChoice}); its other open conversations
- *    keep their own. ⛔ A give never changes a default; `create_agent` may set the new agent's.
+ *    row, and every start, wake and turn names it. A start's pair is what the person or the agent
+ *    that started it named; the new-conversation form shows the last pair the person picked on that
+ *    provider, else the provider's own default, BY NAME — one entry in the list, never an absence.
+ *  - **R2 · the last pick.** A person's change to a conversation's model or effort is remembered as
+ *    their last pick on that provider; its other open conversations keep their own. No agent saves
+ *    a default model.
  *  - **R3 · the list, one door**: the provider's own models (with what an alias points at, and each
  *    model's efforts), then the models a person added by hand ({@link theList}).
  *  - **R4 · agents choose** anything in that list — the person's hand-added ones included. ⚑ The
@@ -41,7 +40,7 @@ export interface ModelAndEffort {
 }
 
 /**
- * 🔴 **An agent's default — a pair FOR a provider** (R2; `agent_identity.model_choice`).
+ * 🔴 **A pair FOR a provider**, as a start names it.
  *
  * ⚑ **The provider is part of it**, because a model name belongs to a provider: a Claude model is
  * never sent to Codex ({@link aChoiceIsInForce}).
@@ -292,10 +291,9 @@ export interface ModelList {
   /** The model and effort the person last picked on this provider, or `null`. */
   readonly lastPicked: ModelAndEffort | null
   /**
-   * What a new conversation of this agent on this provider starts on when nothing is named —
-   * R1's order (its default, else the last pick, else the provider's default) — or `null` only when
-   * nothing can name one (the provider's list could not be read, or marks no default it names an
-   * effort for, and nothing else names a model).
+   * What a new conversation on this provider starts on when nothing is named — the last pick, else
+   * the provider's default — or `null` only when nothing can name one (the provider's list could
+   * not be read, or marks no default it names an effort for, and nothing else names a model).
    */
   readonly startsOn: SelectedModel | null
 }

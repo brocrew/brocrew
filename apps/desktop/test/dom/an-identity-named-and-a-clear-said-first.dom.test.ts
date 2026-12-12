@@ -1,10 +1,4 @@
-import { createModelLists } from '../lib/provider-launch-fixture'
 import { settleTicks } from '../helpers/test-timing'
-import type {
-  AgentModelChoice,
-  ModelCatalogue,
-  ModelList,
-} from '../../src/shared/model-choice-contracts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { answerTheCatalogue } from './answered-catalogue'
@@ -18,11 +12,6 @@ import NoticeEntry from '../../src/renderer/src/components/NoticeEntry.vue'
 import OwnInstructions from '../../src/renderer/src/components/OwnInstructions.vue'
 import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
 import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
-import { type ModelLists } from '../../src/renderer/src/lib/model-lists'
-import {
-  whatAProviderPressWouldClear,
-  whatTheProviderPressCleared,
-} from '../../src/renderer/src/lib/agent-model-choice'
 import { instructionAskedSentence } from '../../src/renderer/src/lib/instruction-asked'
 import {
   applyEvent,
@@ -30,12 +19,6 @@ import {
   type NoticeItem,
   type TranscriptItem,
 } from '../../src/renderer/src/lib/transcript'
-import {
-  judgeAgainstTheList,
-  theDefaultEffortOf,
-  theList,
-  theListedRow,
-} from '../../src/shared/model-choice'
 import type { AgentInstructionsReading } from '../../src/shared/own-instructions'
 import {
   DEFAULT_PROFILE_ID,
@@ -43,23 +26,21 @@ import {
   agentName,
   type AgentIdentities,
   type AgentIdentity,
-  type ModelChoice,
   type Provider,
   type RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
 import { mount, visible, windowCleanup, type Mounted } from './harness'
 
 /**
- * # 🔴 712 — an identity NAMED where a person reads it, and a clear SAID before the press
+ * # 🔴 712 — an identity NAMED where a person reads it
  *
- * ⚑ Two of `712`'s draws, on a real engine: a real `CapabilitiesSheet` over a real `createAgentStore`
+ * ⚑ `712`'s draw 8, on a real engine: a real `CapabilitiesSheet` over a real `createAgentStore`
  * (one fake bridge, answering with main's rules), the real transcript fold, and what a person
  * perceives — a line that is there or is not, where it sits, the register it wears, the words.
  * ⛔ Never a class alone.
  *
  * | § | ordered by | the claim | the control, planted in the same mount |
  * |---|---|---|---|
- * | 1 | **R56** (`696` L2), draw 4 | the provider row says what a press WOULD clear, before it; the `696` after-press line is unchanged | nothing held; the held read refused; a press to *Nobody has said*; the sheet re-pointed |
  * | 2 | **R41** (`707` GAP-5), draw 8 | the notice, the ask line and the capabilities sheet NAME an identity (`agentName`) — ⚑ the proposal card went with proposals (D-016) | the same mount with no roster, or with no display name: the slug stands |
  *
  * ⚠️ **What this file leaves to the node writer, on purpose:** `attention.ts`' `nameOf` and
@@ -102,38 +83,8 @@ const UNNAMED = (): AgentIdentity[] => NAMED().map((one) => ({ ...one, displayNa
 
 /* ═══════════════════════════ the one fake bridge — main's rules ═══════════════════════════ */
 
-const levels = (...ids: string[]): { id: string; label: string }[] =>
-  ids.map((id) => ({ id, label: id }))
-const CLAUDE_ROWS: ModelChoice[] = [
-  { id: 'default', label: 'Default (recommended)', efforts: levels('low', 'medium', 'high') },
-  { id: 'opus', label: 'Opus', efforts: levels('low', 'medium', 'high', 'max') },
-]
-const CODEX_ROWS: ModelChoice[] = [
-  { id: 'gpt-5.6-terra', label: 'terra', efforts: levels('low', 'medium', 'high', 'ultra') },
-]
-const MAP: Record<Provider, ModelCatalogue> = {
-  claude: { ok: true, models: CLAUDE_ROWS },
-  codex: { ok: true, models: CODEX_ROWS },
-}
-
-/**
- * ⚑ The choice §1 is about — a person's, for Claude, in force on a Claude agent. ⚑ **D-042 · the
- * agent's default, whole**: `682`'s `standIn` went with the stand-in re-judge.
- */
-const OPUS_HIGH: AgentModelChoice = {
-  provider: 'claude',
-  model: 'opus',
-  effort: 'high',
-}
-
 interface World {
   roster: AgentIdentity[]
-  /** Each identity's held model choice, by slug — absent is *nobody chose*. */
-  held: Record<string, AgentModelChoice | null>
-  /** Identities whose held-choice read THROWS — *not known*. */
-  readFails: Set<string>
-  /** ⚠️ When set, every held-choice read waits on it — the re-read held back. */
-  gate: Promise<void> | null
   /** What `agentInstructions` answers, or null for a refused read. */
   reading: AgentInstructionsReading | null
 }
@@ -141,21 +92,15 @@ let world: World
 const reset = (over: Partial<World> = {}): void => {
   world = {
     roster: [ident('worker', { provider: 'claude' }), ident('other', { provider: 'claude' })],
-    held: {},
-    readFails: new Set(),
-    gate: null,
     reading: null,
     ...over,
   }
 }
 
 /**
- * ⚑ **A real `createAgentStore` over one fake bridge** — `the-model-control-reads-r31.dom.test.ts`
- * §4's double, keyed by identity. ⛔ `setAgentProvider` clears on MAIN's condition, read off
- * `session-store.ts`' `setAgentProviderTx`: a held choice goes exactly when the new provider is a
- * provider and not the choice's own.
+ * ⚑ **A real `createAgentStore` over one fake bridge**, keyed by identity.
  */
-function storeOver(): { store: AgentStore; lists: ModelLists } {
+function storeOver(): AgentStore {
   const bridge = {
     agentIdentities: async () =>
       ({
@@ -165,65 +110,20 @@ function storeOver(): { store: AgentStore; lists: ModelLists } {
         use: [],
       }) as unknown as AgentIdentities,
     profiles: async () => world.roster.map((one) => one.slug),
-    // ⚑ UI-012 · D-042's list door, answering from `MAP` as the host composes a list.
-    modelList: async ({ provider }: { provider: Provider }): Promise<ModelList> => {
-      const catalogue = MAP[provider]
-      return {
-        provider,
-        notAsked: catalogue.ok ? null : catalogue,
-        standIn: null,
-        models: theList(catalogue.ok ? catalogue.models : [], []),
-        lastPicked: null,
-        startsOn: null,
-      }
-    },
-    agentModelAndEffort: async (input: { profileId: string }) => {
-      if (world.readFails.has(input.profileId)) throw new Error('the ledger could not be read')
-      if (world.gate !== null) await world.gate
-      return world.held[input.profileId] ?? null
-    },
-    setAgentModelAndEffort: async (input: {
-      profileId: string
-      provider: Provider | null
-      model: string | null
-      effort: string | null
-    }) => {
-      if (input.provider === null) {
-        world.held[input.profileId] = null
-        return { ok: true, choice: null }
-      }
-      // ⚑ **D-042 · the real door's rule**: a provider names a model (the wire's refine), a blank
-      // effort is the model's own default, and the list judges the pair — `judgeAgainstTheList`.
-      if (input.model === null) throw new Error('a default is a model for a provider')
-      const catalogue = MAP[input.provider]
-      if (!catalogue.ok) throw new Error('no catalogue in this fixture')
-      const row = theListedRow(catalogue.models, input.model)
-      const pair = { model: input.model, effort: input.effort ?? theDefaultEffortOf(row) }
-      if (judgeAgainstTheList(catalogue.models, pair) !== null) throw new Error('refused')
-      const saved: AgentModelChoice = { provider: input.provider, ...pair }
-      world.held[input.profileId] = saved
-      return { ok: true, choice: saved }
-    },
     setAgentProvider: async (input: { profileId: string; provider: Provider | null }) => {
       const row = world.roster.find((one) => one.slug === input.profileId)
       if (row === undefined) return null
-      const before = world.held[input.profileId] ?? null
       world.roster = world.roster.map((one) =>
         one.slug === input.profileId ? { ...one, provider: input.provider } : one,
       )
-      const cleared =
-        before !== null && input.provider !== null && before.provider !== input.provider
-          ? { provider: before.provider, model: before.model, effort: before.effort }
-          : null
-      if (cleared !== null) world.held[input.profileId] = null
-      return { ...row, provider: input.provider, modelChoiceCleared: cleared }
+      return { ...row, provider: input.provider, modelChoiceCleared: null }
     },
     agentInstructions: async () => {
       if (world.reading === null) throw new Error('no reading in this fixture')
       return world.reading
     },
   } as unknown as RuntimeBridge
-  return { store: createAgentStore(bridge), lists: createModelLists(() => bridge) }
+  return createAgentStore(bridge)
 }
 
 interface Sheet extends Mounted {
@@ -239,7 +139,7 @@ interface Sheet extends Mounted {
  */
 async function theSheet(slug: string): Promise<Sheet> {
   await page.viewport(720, 900)
-  const { store, lists } = storeOver()
+  const store = storeOver()
   await store.load()
   const pointed = ref(slug)
   const catalogueClient = Object.create(desktopProviderApi, {
@@ -253,7 +153,6 @@ async function theSheet(slug: string): Promise<Sheet> {
           profileSlug: pointed.value,
           runsOn: 'claude',
           store,
-          lists,
         })
     },
   })
@@ -269,198 +168,9 @@ async function theSheet(slug: string): Promise<Sheet> {
   }
 }
 
-async function pick(m: Mounted, cy: string, value: string): Promise<void> {
-  const select = m.q(cy) as HTMLSelectElement
-  select.value = value
-  select.dispatchEvent(new Event('change'))
-  await settle()
-}
-
-async function press(m: Mounted, cy: string): Promise<void> {
-  m.q(cy).click()
-  await settle()
-}
-
-/** ⚑ UI-012 · a row or an effort level in the model picker's open panel, clicked. */
-async function choose(
-  m: Mounted,
-  cy: 'model-picker-row' | 'model-picker-effort',
-  id: string,
-): Promise<void> {
-  const one = m.all(cy).find((el) => (el.dataset.model ?? el.dataset.effort) === id)
-  expect(one, `no ${cy} ${id}`).toBeDefined()
-  one!.querySelector('input')!.click()
-  await settle()
-}
-
-/* ═════════════════ §1 · R56 — what a provider press WOULD clear, said before it ═════════════════ */
-
-/**
- * ⚑ **Standing rule 5 — the sentence, pinned BY NAME once, beside the function that builds it.**
- * Every other assertion in §1 derives its words from `whatAProviderPressWouldClear`.
- */
-const WILL_CLEAR_OPUS_HIGH = 'Another provider clears this model.'
-/** ⚑ `696`'s after-press sentence, unchanged by `712` — pinned by name as the r31 file pins it. */
-const CLEARED_OPUS_HIGH_NOW_CODEX = 'Model cleared: provider changed.'
-
 beforeAll(async () => {
   await answerTheCatalogue()
 })
-
-describe('712 §1 · R56 — the provider row says what a press would clear, BEFORE the press', () => {
-  it('🔴 a held Claude choice: the line is there before any press, after the select, in the note’s register — and a press to Codex takes it and says what it took', async () => {
-    reset({ held: { worker: { ...OPUS_HIGH } } })
-    expect(whatAProviderPressWouldClear(OPUS_HIGH)).toBe(WILL_CLEAR_OPUS_HIGH)
-    const m = await theSheet('worker')
-    // ⚑ The premise: the control below has read the choice this line is about.
-    expect(said(m.q('model-picker-face'))).toBe('opus · high')
-
-    const line = m.q('capabilities-provider-will-clear')
-    expect(visible(line)).toBe(true)
-    expect(line.innerText).toBe(whatAProviderPressWouldClear(OPUS_HIGH))
-    // ⚑ Beside the control it is about: inside the provider block, and after its select.
-    const select = m.q('capabilities-provider-select')
-    expect(m.q('capabilities-provider').contains(line)).toBe(true)
-    expect(select.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // ⚑ The note's register — a sentence about the control, not an alarm.
-    const note = m.q('capabilities-provider-note')
-    expect(getComputedStyle(line).color).toBe(getComputedStyle(note).color)
-    expect(getComputedStyle(line).fontSize).toBe(getComputedStyle(note).fontSize)
-    // ⛔ Nothing has been pressed, so nothing says it was cleared.
-    expect(m.all('capabilities-provider-cleared')).toHaveLength(0)
-
-    await pick(m, 'capabilities-provider-select', 'codex')
-    // 🔴 After the door answered: the warning is gone with the choice, and the 696 line says what went.
-    expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
-    const cleared = m.q('capabilities-provider-cleared')
-    expect(visible(cleared)).toBe(true)
-    expect(said(cleared)).toBe(whatTheProviderPressCleared())
-    expect(said(cleared)).toBe(CLEARED_OPUS_HIGH_NOW_CODEX)
-    expect(said(m.q('model-picker-face'))).toBe('Nobody has chosen')
-    expect(m.all('agent-model-held')).toHaveLength(0)
-  })
-
-  it('🔴 the DOOR’s answer alone takes the warning — with the re-read held back, the line is already gone', async () => {
-    reset({ held: { worker: { ...OPUS_HIGH } } })
-    const m = await theSheet('worker')
-    expect(line(m)).toBe(WILL_CLEAR_OPUS_HIGH)
-    let release: () => void = () => {}
-    world.gate = new Promise<void>((resolve) => (release = resolve))
-    try {
-      await pick(m, 'capabilities-provider-select', 'codex')
-      // ⚑ The premise: the control below has NOT re-read — it still draws the choice it last knew —
-      // so the line's absence is the door's answer and nothing else.
-      expect(said(m.q('model-picker-face'))).toBe('opus · high')
-      expect(said(m.q('capabilities-provider-cleared'))).toBe(CLEARED_OPUS_HIGH_NOW_CODEX)
-      expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
-    } finally {
-      world.gate = null
-      release()
-    }
-    await settle()
-    expect(said(m.q('model-picker-face'))).toBe('Nobody has chosen')
-    expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
-  })
-
-  it('⚑ THE CONTROL (a) — nothing held: no line before a press, and none after one', async () => {
-    reset()
-    const m = await theSheet('worker')
-    // ⚑ The premise: the read ANSWERED — *nobody chose* is known, not missing.
-    expect(said(m.q('model-picker-face'))).toBe('Nobody has chosen')
-    expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
-    await pick(m, 'capabilities-provider-select', 'codex')
-    expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
-    expect(m.all('capabilities-provider-cleared')).toHaveLength(0)
-  })
-
-  it('🔴 the control’s OWN Save and Clear move the line — its door’s answer, with no roster re-read between', async () => {
-    reset()
-    const m = await theSheet('worker')
-    expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
-    // ⚑ A person chooses Opus at high effort in the control below the provider row.
-    await press(m, 'model-picker-face')
-    await choose(m, 'model-picker-row', 'opus')
-    await choose(m, 'model-picker-effort', 'high')
-    await press(m, 'model-picker-take')
-    expect(said(m.q('model-picker-face'))).toBe('opus · high')
-    expect(line(m)).toBe(WILL_CLEAR_OPUS_HIGH)
-    // ⚑ …and Clear takes it away again, on the same row.
-    await press(m, 'agent-model-clear')
-    expect(said(m.q('model-picker-face'))).toBe('Nobody has chosen')
-    expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
-  })
-
-  it('⚑ THE CONTROL (b) — the held read REFUSED: no line (not known is not nothing); once the read answers, the same mount draws it', async () => {
-    reset({ held: { worker: { ...OPUS_HIGH } }, readFails: new Set(['worker']) })
-    const m = await theSheet('worker')
-    // ⚑ The premise: the control says it does not know — it does not say *nobody chose*.
-    expect(said(m.q('agent-model-unknown'))).toBe('Not known')
-    expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
-
-    // ⚑ One fact over, same mount: the read answers.
-    world.readFails.delete('worker')
-    await m.store.load()
-    await settle()
-    expect(line(m)).toBe(WILL_CLEAR_OPUS_HIGH)
-
-    // ⚑ And a LATER refused read keeps the last good answer — here and in the control, which agree.
-    world.readFails.add('worker')
-    await m.store.load()
-    await settle()
-    expect(m.all('agent-model-unreadable')).toHaveLength(1)
-    expect(said(m.q('model-picker-face'))).toBe('opus · high')
-    expect(line(m)).toBe(WILL_CLEAR_OPUS_HIGH)
-  })
-
-  it('⚑ THE CONTROL (c) — a press to “Nobody has said”, or to the choice’s own provider, clears nothing: the line stays', async () => {
-    reset({ held: { worker: { ...OPUS_HIGH } } })
-    const m = await theSheet('worker')
-    expect(line(m)).toBe(WILL_CLEAR_OPUS_HIGH)
-
-    await pick(m, 'capabilities-provider-select', '')
-    // ⚑ The premise: the door kept it — main's rule, and the sentence's own last clause.
-    expect(world.held.worker).toEqual(OPUS_HIGH)
-    expect(m.all('capabilities-provider-cleared')).toHaveLength(0)
-    expect(said(m.q('model-picker-face'))).toBe('opus · high')
-    expect(line(m)).toBe(WILL_CLEAR_OPUS_HIGH)
-
-    // ⚑ Back to Claude — the one provider the sentence says keeps it.
-    await pick(m, 'capabilities-provider-select', 'claude')
-    expect(world.held.worker).toEqual(OPUS_HIGH)
-    expect(m.all('capabilities-provider-cleared')).toHaveLength(0)
-    expect(line(m)).toBe(WILL_CLEAR_OPUS_HIGH)
-  })
-
-  it('⚑ THE CONTROL (d) — the sheet re-pointed at another identity: its line is that one’s, never the last one’s', async () => {
-    reset({ held: { worker: { ...OPUS_HIGH } } })
-    const m = await theSheet('worker')
-    expect(line(m)).toBe(WILL_CLEAR_OPUS_HIGH)
-
-    // ⚑ An identity nobody chose for: the line goes.
-    await m.point('other')
-    expect(said(m.q('capabilities-slug'))).toBe('other')
-    expect(said(m.q('model-picker-face'))).toBe('Nobody has chosen')
-    expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
-
-    // ⚑ Back to `worker`: the line is back, from its own read.
-    await m.point('worker')
-    expect(line(m)).toBe(WILL_CLEAR_OPUS_HIGH)
-
-    // 🔴 An identity whose read is REFUSED: nothing this sheet learned about `worker` is warned
-    // about on its row — the reset on re-point, since no read of `other` ever answers.
-    world.readFails.add('other')
-    await m.point('other')
-    expect(said(m.q('capabilities-slug'))).toBe('other')
-    expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
-  })
-})
-
-/** The will-clear line's words, asserted present and visible first. */
-function line(m: Mounted): string {
-  const el = m.q('capabilities-provider-will-clear')
-  expect(visible(el)).toBe(true)
-  return el.innerText
-}
 
 /* ═════════════════ §2 · R41 — every identity a person reads is NAMED ═════════════════ */
 

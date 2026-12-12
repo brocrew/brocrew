@@ -1,4 +1,3 @@
-import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 import type { ClientAgentApi } from '../../../shared/client-agent-api'
 import { ref, type Ref } from 'vue'
 import type { AgentInstructionsReading } from '../../../shared/own-instructions'
@@ -41,17 +40,11 @@ export interface AgentStore {
   }): Promise<string | null>
   /** Answers a sentence to show, or null. A server that was already gone is not a refusal. */
   removeExternalMcp(serverId: string): Promise<string | null>
-  /**
-   * `null` hands the identity back to the app's fallback. On success `cleared` is the model
-   * choice the provider change cleared, or null when none was.
-   */
+  /** `null` hands the identity back to the app's fallback. */
   chooseProviderFor(
     profileId: string,
     provider: Provider | null,
-  ): Promise<
-    | { readonly ok: true; readonly cleared: AgentModelChoice | null }
-    | { readonly ok: false; readonly reason: string }
-  >
+  ): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>
   /** `null` clears the name. Answers the refusal sentence, or null when it wrote. */
   renameTo(profileId: string, displayName: string | null): Promise<string | null>
   /** Null when the read failed. Not kept in store state: only an open sheet draws it. */
@@ -74,19 +67,6 @@ export interface AgentStore {
    * request open, since nothing is known to have been decided.
    */
   decideMcpServerRequest(requestId: string, approve: boolean): Promise<AnswerAck>
-  /** `{ held }`, where `held: null` means no choice was made; `null` when the read failed. */
-  modelChoiceFor(profileId: string): Promise<{ readonly held: AgentModelChoice | null } | null>
-  /**
-   * `{ ok: false }` carries the door's reason, or readableError's sentence when the call threw.
-   * No load(): the model choice is not on AgentIdentity.
-   */
-  chooseModelFor(
-    profileId: string,
-    choice: AgentModelChoice | null,
-  ): Promise<
-    | { readonly ok: true; readonly held: AgentModelChoice | null }
-    | { readonly ok: false; readonly reason: string }
-  >
   /**
    * Answers a sentence to show, or null. The door reports what holds the identity as data,
    * so that refusal is worded here from HOLDING_SAYS.
@@ -193,8 +173,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
           }
         }
         await patchAndRefresh(saved)
-        // What this write cleared, not a re-read that another window may have changed.
-        return { ok: true, cleared: saved.modelChoiceCleared }
+        return { ok: true }
       } catch (error) {
         return { ok: false, reason: sentence(error) }
       }
@@ -261,30 +240,6 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         return await bridge.decideMcpServerRequest({ requestId, approve })
       } catch (error) {
         return { outcome: 'refused', reason: sentence(error), stillOpen: true }
-      }
-    },
-
-    async modelChoiceFor(profileId) {
-      try {
-        return { held: await bridge.agentModelAndEffort({ profileId }) }
-      } catch {
-        return null
-      }
-    },
-
-    async chooseModelFor(profileId, choice) {
-      try {
-        // Project the draft into explicit wire fields; a clear keeps the same three nulls.
-        const saved = await bridge.setAgentModelAndEffort({
-          profileId,
-          provider: choice?.provider ?? null,
-          model: choice?.model ?? null,
-          effort: choice?.effort ?? null,
-          ...(choice?.connectionId === undefined ? {} : { connectionId: choice.connectionId }),
-        })
-        return saved.ok ? { ok: true, held: saved.choice } : { ok: false, reason: saved.reason }
-      } catch (error) {
-        return { ok: false, reason: sentence(error) }
       }
     },
 

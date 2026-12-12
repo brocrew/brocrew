@@ -206,31 +206,6 @@ export function refuseModelChoice(
 }
 
 /**
- * 🔴 **What an agent's default REACHES, said beside the control** (R2; standing rule 8.2: render it
- * from the thing rather than assert it about the thing).
- *
- * ⛔ **The scopes it must not overstate**: it is what the agent's NEW conversations start on —
- * whoever starts them — while a conversation already open keeps its own until it is changed there,
- * and an agent giving work may name another pair for its one conversation with this agent (R4).
- * ⚑ It names the provider it holds (`R31a`). ⛔ **It describes a default IN FORCE**
- * ({@link aChoiceIsInForce}); a surface draws it only for one.
- */
-export function whatAModelChoiceReaches(
-  choice: AgentModelChoice,
-  names?: Readonly<Partial<Record<Provider, string>>>,
-): string {
-  const name =
-    names === undefined
-      ? PROVIDER_NAME[choice.provider]
-      : (names[choice.provider] ?? 'the provider')
-  return (
-    `Its new conversations start on this, on ${name} — the ones you start ` +
-    'and the ones another agent starts for it. A conversation already open keeps its own until it ' +
-    'is changed there, and an agent that gives it work may name another for that one conversation.'
-  )
-}
-
-/**
  * ⚑ **682 · a choice in words** — `“gpt-5.6-terra” at high effort on Codex`, or `“haiku” on Claude`
  * for a model that offers no effort. ⛔ Rendered from the choice, so no sentence can name a half the
  * choice does not hold.

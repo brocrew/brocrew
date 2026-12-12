@@ -7,7 +7,6 @@ import {
   theDraftEffort,
   theFormSends as sendFromFacts,
   theFormStartsOn as startFromFacts,
-  whatAPickBecameSays,
   type PickedModel,
 } from '../src/renderer/src/lib/model-lists'
 import type { SessionRecord } from '../src/renderer/src/lib/session-record'
@@ -15,7 +14,7 @@ import type { SessionRecord } from '../src/renderer/src/lib/session-record'
 /**
  * UI-012 · **the one model picker's holder and its arithmetic** — landing coverage for what the
  * commit's re-aimed tests do not drive: the holder's read/re-read rules, what the form starts on and
- * sends, the order of a pick in a conversation, and the sentence a Take says it reaches.
+ * sends and the order of a pick in a conversation.
  */
 
 const row = (id: string, efforts: string[] = [], extra: object = {}) => ({
@@ -342,38 +341,5 @@ describe('UI-012 · a pick in a conversation', () => {
     const gone = storeOver(null)
     await pickInAConversation(gone.store, 's1', pick)
     expect(gone.setSessionSetting).toHaveBeenCalledTimes(1)
-  })
-
-  // ⚑ D-048 · the prediction went: the host answers what the pick became, and the words say that.
-  it('🔴 what a pick became is said from the host’s answer', () => {
-    expect(whatAPickBecameSays({ itsAgentsDefault: true, theLastPick: true })).toBe(
-      "Also sets this agent's default.",
-    )
-    expect(
-      whatAPickBecameSays({
-        itsAgentsDefault: false,
-        theLastPick: true,
-        because: 'its-agent-runs-on-another-provider',
-      }),
-    ).toBe('This conversation only.')
-    expect(
-      whatAPickBecameSays({
-        itsAgentsDefault: false,
-        theLastPick: false,
-        because: 'the-list-does-not-hold-it',
-      }),
-    ).toBe('This conversation only.')
-  })
-  it('acknowledges scope without depending on a provider name', () => {
-    expect(whatAPickBecameSays({ itsAgentsDefault: true, theLastPick: true })).toBe(
-      "Also sets this agent's default.",
-    )
-    expect(
-      whatAPickBecameSays({
-        itsAgentsDefault: false,
-        theLastPick: false,
-        because: 'the-list-could-not-be-read',
-      }),
-    ).toBe('This conversation only.')
   })
 })

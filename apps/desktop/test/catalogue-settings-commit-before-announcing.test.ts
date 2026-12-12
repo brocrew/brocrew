@@ -148,7 +148,7 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
     `)
 
     const result = await afterWrite('saveModelChoice', () =>
-      run({ kind: 'setAgentModelAndEffort', profileId, ...choice }),
+      host.setAgentModelAndEffort(profileId, choice),
     )
 
     const seen = db.prepare('SELECT value FROM choice_seen_by_pick').get() as { value: string }
@@ -162,13 +162,7 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
     store.aPersonPicked('claude', pick, 100)
 
     const result = await afterWrite('saveModelChoice', () =>
-      run({
-        kind: 'setAgentModelAndEffort',
-        profileId,
-        provider: null,
-        model: null,
-        effort: null,
-      }),
+      host.setAgentModelAndEffort(profileId, null),
     )
 
     expect(announcements).toEqual([

@@ -2,7 +2,7 @@ import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useProviderConnections } from './useProviderConnections'
 import type { CreatedSession, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
-import { whatAPickBecameSays, type PickedModel } from '../lib/model-lists'
+import { WHAT_A_PICK_CHANGED, type PickedModel } from '../lib/model-lists'
 
 /**
  * A conversation's model and effort, chosen in the one model picker: what the picker shows, what
@@ -73,7 +73,7 @@ export function useConversationModelPick(
     const press = ++presses
     const answer = await sources.pickModel()?.(pick)
     if (press === presses && asked === sources.session()?.sessionId && answer) {
-      became.value = whatAPickBecameSays(answer)
+      became.value = WHAT_A_PICK_CHANGED
     }
     return null
   }
