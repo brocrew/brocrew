@@ -359,7 +359,18 @@ describe('524 · a server the workspace has', () => {
     it('⛔ an EVERYONE’S server reaches a CODEX conversation too', async () => {
       const clean = await localMcpServer(['search_logs'])
       await register('kibana', clean.url, 'everyone')
-      await openAndClose('worker', 'codex')
+      const { sessionId } = await host.createSession(
+        {
+          provider: 'codex',
+          profileId: 'worker',
+          connectionId: 'codex:sign-in',
+          model: 'fake-codex-a',
+          cwd: work,
+          approvalMode: 'ask',
+        },
+        window,
+      )
+      await host.close(sessionId, window)
       expect(lastLaunch().provider).toBe('codex')
       expect(lastLaunch().hasField, 'a Codex launch was handed external servers').toBe(true)
       expect(lastLaunch().externalMcp?.servers.map((one) => one.name)).toEqual(['kibana'])

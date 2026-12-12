@@ -194,7 +194,14 @@ describe('538 · a name the app mints for itself', () => {
 
   const personOpens = async (profileId: string, provider: Provider = 'codex'): Promise<string> => {
     const { sessionId } = await host.createSession(
-      { provider, profileId, cwd: work, approvalMode: 'ask' },
+      {
+        provider,
+        profileId,
+        connectionId: `${provider}:sign-in`,
+        model: `fake-${provider}-a`,
+        cwd: work,
+        approvalMode: 'ask',
+      },
       window,
     )
     return sessionId
