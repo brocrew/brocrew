@@ -472,9 +472,19 @@ describe('keptFileToShow · where Finder is pointed, and when it is not', () => 
     expect(resourceBytes(root, row)).toMatchObject({ ok: true, bytes: body })
   })
 
-  it('an untouched kept file is shown where it was kept, and not as changed', () => {
+  it('a kept file is shown where it was kept', () => {
     const row = kept('chart.png', png(1, 1))
-    expect(keptFileToShow(root, row)).toEqual({ ok: true, path: whereItIs(row), changed: false })
+    expect(keptFileToShow(root, row)).toEqual({ ok: true, path: whereItIs(row) })
+  })
+
+  it('showing a kept file reads none of its bytes, and reading it still does', () => {
+    const row = kept('unread.png', png(1, 1))
+    vi.mocked(readSync).mockClear()
+    expect(keptFileToShow(root, row).ok).toBe(true)
+    expect(readSync).not.toHaveBeenCalled()
+    // The spy is live: the read a window draws from goes through it.
+    expect(resourceBytes(root, row).ok).toBe(true)
+    expect(readSync).toHaveBeenCalled()
   })
 
   it('nothing at the place is `gone` — the file, or its whole folder', () => {
@@ -497,11 +507,7 @@ describe('keptFileToShow · where Finder is pointed, and when it is not', () => 
     writeFileSync(stranger, png(3, 3))
     rmSync(whereItIs(linked))
     symlinkSync(stranger, whereItIs(linked))
-    expect(keptFileToShow(root, linked)).toEqual({
-      ok: true,
-      path: whereItIs(linked),
-      changed: false,
-    })
+    expect(keptFileToShow(root, linked)).toEqual({ ok: true, path: whereItIs(linked) })
     // The same link drawn: its target is the person's file, so it is drawn.
     expect(keptPictureOrPdf(root, linked).ok).toBe(true)
   })
