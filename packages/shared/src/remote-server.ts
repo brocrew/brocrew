@@ -72,6 +72,9 @@ export function shellQuoted(text: string): string {
 /** Where BroCrew keeps its files on a server, under the account's home. A socket's path must stay short. */
 export const SERVER_ROOT = '.brocrew'
 
+/** How long the server lets one step run, such as its provider's install; the app's check waits as long. */
+export const SERVER_STEP_LIMIT_MS = 900_000
+
 /** Where one version of Node lives on the server; the program runs on it. */
 export function nodeFolder(home: string, version: string): string {
   return `${home}/${SERVER_ROOT}/node/${version}`

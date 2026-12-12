@@ -22,11 +22,13 @@ export function askServer<T>(
   args: unknown,
   seams: SshSeams,
   signal?: AbortSignal,
+  /** How long to wait for the answer. */
+  wait = 30_000,
 ): Promise<T> {
   const bridge =
     `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" ` +
     `"${serverFolder('$HOME', connection)}/server.mjs" bridge`
-  const deadline = AbortSignal.timeout(30_000)
+  const deadline = AbortSignal.timeout(wait)
   const pending = signal === undefined ? deadline : AbortSignal.any([signal, deadline])
   return new Promise((resolve, reject) => {
     const child = spawnSsh(host, bridge, seams, pending)

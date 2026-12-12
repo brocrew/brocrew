@@ -1,7 +1,21 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
-import { lastLineOf, shellQuoted, type ServerState } from '@brobot2/shared/remote-server'
+import {
+  lastLineOf,
+  SERVER_STEP_LIMIT_MS,
+  shellQuoted,
+  type ServerState,
+} from '@brobot2/shared/remote-server'
 import type { AuthState } from '../auth-state'
 import type { AgentRuntime, ModelChoice } from '../runtime'
 import { withProviderHomeLock } from '../internal/provider-home'
@@ -43,6 +57,8 @@ function placesOf(seams: CodexServerSeams) {
   const prefix = join(seams.root, 'codex', CODEX_PROTOCOL_VERSION)
   return {
     prefix,
+    // Written once npm has finished: an install cut off part-way can leave the program's file.
+    installed: join(prefix, 'installed'),
     // Every Codex call runs in BroCrew's own folder, so the account's `~/.codex` is never touched.
     home: join(seams.root, 'codex-home'),
     binary: join(
@@ -56,32 +72,55 @@ function placesOf(seams: CodexServerSeams) {
   }
 }
 
+/** Installs the pinned Codex afresh; null once it has, or what stopped it. */
+async function installCodex(
+  seams: CodexServerSeams,
+  { prefix, installed, binary, home }: ReturnType<typeof placesOf>,
+): Promise<ServerState | null> {
+  rmSync(prefix, { recursive: true, force: true })
+  const install = await seams.run(
+    join(seams.nodeFolder, 'npm'),
+    [
+      'install',
+      '--prefix',
+      prefix,
+      '--cache',
+      join(seams.root, 'npm-cache'),
+      '--no-audit',
+      '--no-fund',
+      '--loglevel=error',
+      `@openai/codex@${CODEX_PROTOCOL_VERSION}`,
+    ],
+    { PATH: `${seams.nodeFolder}:${process.env['PATH'] ?? ''}` },
+  )
+  if (install.code !== 0) {
+    return {
+      state: 'cannot-connect',
+      reason: `Codex did not install: ${lastLineOf(install.output)}`,
+    }
+  }
+  // npm counts the program's own package as optional and finishes without it if that fails, so
+  // the install counts only once the program itself runs.
+  if ((await seams.run(binary, ['--version'], { CODEX_HOME: home })).code !== 0) {
+    return { state: 'cannot-connect', reason: 'Codex did not install: its program does not run.' }
+  }
+  writeFileSync(installed, '')
+  return null
+}
+
 /** Gets the pinned Codex onto the server and says whether it can run a turn there. */
 export async function codexServerReadiness(seams: CodexServerSeams): Promise<ServerState> {
-  const { prefix, home, binary } = placesOf(seams)
+  const places = placesOf(seams)
+  const { installed, home, binary } = places
   mkdirSync(home, { recursive: true })
-  if (!existsSync(binary)) {
-    const install = await seams.run(
-      join(seams.nodeFolder, 'npm'),
-      [
-        'install',
-        '--prefix',
-        prefix,
-        '--cache',
-        join(seams.root, 'npm-cache'),
-        '--no-audit',
-        '--no-fund',
-        '--loglevel=error',
-        `@openai/codex@${CODEX_PROTOCOL_VERSION}`,
-      ],
-      { PATH: `${seams.nodeFolder}:${process.env['PATH'] ?? ''}` },
+  if (!existsSync(installed)) {
+    // One install at a time, whichever check or connection's service asks: the others wait for it.
+    const failed = await withProviderHomeLock(
+      places.prefix,
+      () => (existsSync(installed) ? null : installCodex(seams, places)),
+      { timeoutMs: SERVER_STEP_LIMIT_MS },
     )
-    if (install.code !== 0) {
-      return {
-        state: 'cannot-connect',
-        reason: `Codex did not install: ${lastLineOf(install.output)}`,
-      }
-    }
+    if (failed !== null) return failed
   }
   const sandbox = await seams.run(binary, ['sandbox', '--', 'true'], { CODEX_HOME: home })
   if (sandbox.code !== 0) {
@@ -109,7 +148,7 @@ function run(
     execFile(
       file,
       [...args],
-      { env: { ...process.env, ...env }, timeout: 900_000 },
+      { env: { ...process.env, ...env }, timeout: SERVER_STEP_LIMIT_MS },
       (error, stdout, stderr) =>
         resolve({
           code: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,
@@ -175,12 +214,13 @@ export function codexServer(root: string, nodeFolder: string) {
   return {
     readiness: () => codexServerReadiness(seams),
     runtime: (): AgentRuntime => {
-      const { binary, home } = placesOf(seams)
+      const { binary, home, installed } = placesOf(seams)
+      if (!existsSync(installed)) throw new Error('Codex is not installed.')
       return bindCodexServerRuntime(new CodexRuntime(createSpawnTransportFactory(binary)), home)
     },
     models: async (): Promise<ModelChoice[]> => {
-      const { binary, home } = placesOf(seams)
-      if (!existsSync(binary)) throw new Error('Codex is not installed.')
+      const { binary, home, installed } = placesOf(seams)
+      if (!existsSync(installed)) throw new Error('Codex is not installed.')
       return new CodexRuntime(createSpawnTransportFactory(binary)).listModels({
         providerHome: home,
       })

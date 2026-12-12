@@ -148,6 +148,23 @@ describe.skipIf(process.platform === 'win32')(
       }
     })
 
+    it('waits for the readiness answer as long as the server lets its provider install run', async () => {
+      say('linger', 'yes')
+      await checkServer(TARGET, program, options())
+      // Every other question still ends at its 30 s, made 2 s here; the readiness answer, like a
+      // provider install on a slow server, takes longer than that.
+      say('readiness-wait', '3000')
+      const timeout = AbortSignal.timeout.bind(AbortSignal)
+      const shorter = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockImplementation((ms) => timeout(ms === 30_000 ? 2_000 : ms))
+      try {
+        expect((await checkServer(TARGET, program, options())).state).toBe('ready')
+      } finally {
+        shorter.mockRestore()
+      }
+    })
+
     it('leaves a program of the same build alone', async () => {
       say('linger', 'yes')
       await checkServer(TARGET, program, options())

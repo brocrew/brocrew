@@ -11,8 +11,11 @@ const read = (name: string): string | null => {
 
 const deps = systemDeps({
   codex: {
-    readiness: async () =>
-      JSON.parse(read('readiness') ?? '{"state":"ready","reason":"Stand-in is ready."}'),
+    readiness: async () => {
+      // A first readiness can take minutes on a real server, while it installs its provider.
+      await new Promise((resolve) => setTimeout(resolve, Number(read('readiness-wait') ?? 0)))
+      return JSON.parse(read('readiness') ?? '{"state":"ready","reason":"Stand-in is ready."}')
+    },
     models: async () => ['stand-in-model'],
   },
 })

@@ -14,10 +14,17 @@ const X64_BINARY = `codex/${CODEX_PROTOCOL_VERSION}/node_modules/@openai/codex-l
 let root: string
 let ran: { file: string; args: readonly string[]; env: Record<string, string | undefined> }[]
 let steps: { npm: number; sandbox: number }
-let outcomes: { npm: number; sandbox: number; installLeavesTheProgram: boolean }
+let outcomes: {
+  npm: number
+  sandbox: number
+  installLeavesTheProgram: boolean
+  version?: number
+}
 let signIn: AuthState
 let sysctl: string | null
 let signedInWith: [string, string] | undefined
+/** While set, the install has written the program's file and has not finished. */
+let installStillRunning: Promise<void> | undefined
 
 const SIGNED_IN: AuthState = { state: 'usable', login: 'account', expiresAt: null }
 
@@ -31,14 +38,18 @@ function seams(arch = 'arm64'): CodexServerSeams {
       ran.push({ file, args, env })
       if (file.endsWith('npm')) {
         steps.npm += 1
-        if (outcomes.npm === 0 && outcomes.installLeavesTheProgram) {
+        if (outcomes.installLeavesTheProgram) {
           const binary = join(root, arch === 'arm64' ? ARM_BINARY : X64_BINARY)
           mkdirSync(dirname(binary), { recursive: true })
           writeFileSync(binary, '#!/bin/sh\n')
         }
+        await installStillRunning
         return outcomes.npm === 0
           ? { code: 0, output: '' }
           : { code: outcomes.npm, output: 'npm warn\nnpm error getaddrinfo EAI_AGAIN\n' }
+      }
+      if (args[0] === '--version') {
+        return { code: existsSync(file) ? (outcomes.version ?? 0) : 127, output: '' }
       }
       steps.sandbox += 1
       return outcomes.sandbox === 0
@@ -52,10 +63,12 @@ function seams(arch = 'arm64'): CodexServerSeams {
   }
 }
 
-function withTheProgram(arch = 'arm64'): void {
-  const binary = join(root, arch === 'arm64' ? ARM_BINARY : X64_BINARY)
-  mkdirSync(dirname(binary), { recursive: true })
-  writeFileSync(binary, '#!/bin/sh\n')
+/** A finished install of the pinned Codex, as an earlier check left it. */
+async function withTheProgram(arch = 'arm64'): Promise<void> {
+  await codexServerReadiness(seams(arch))
+  ran = []
+  steps = { npm: 0, sandbox: 0 }
+  signedInWith = undefined
 }
 
 beforeEach(() => {
@@ -65,11 +78,12 @@ beforeEach(() => {
   outcomes = { npm: 0, sandbox: 0, installLeavesTheProgram: true }
   signIn = SIGNED_IN
   sysctl = '0'
+  installStillRunning = undefined
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 it('is ready when Codex is installed, its sandbox runs and it is signed in', async () => {
-  withTheProgram()
+  await withTheProgram()
   const answer = await codexServerReadiness(seams())
   expect(answer.state).toBe('ready')
   expect(steps).toEqual({ npm: 0, sandbox: 1 })
@@ -94,7 +108,7 @@ it('installs the pinned Codex into its own folder when it is not there', async (
 })
 
 it('finds the x86 program where the x86 package puts it', async () => {
-  withTheProgram('x64')
+  await withTheProgram('x64')
   expect((await codexServerReadiness(seams('x64'))).state).toBe('ready')
   expect(ran.at(-1)!.file).toBe(join(root, X64_BINARY))
 })
@@ -109,7 +123,7 @@ it('says the install failed, in the install own last line', async () => {
 })
 
 it('asks for the Ubuntu sandbox rule when the sandbox is blocked by it', async () => {
-  withTheProgram()
+  await withTheProgram()
   outcomes.sandbox = 1
   sysctl = '1'
   const answer = await codexServerReadiness(seams())
@@ -120,7 +134,7 @@ it('asks for the Ubuntu sandbox rule when the sandbox is blocked by it', async (
 })
 
 it('reports a blocked sandbox as Codex said it when Ubuntu is not the cause', async () => {
-  withTheProgram()
+  await withTheProgram()
   outcomes.sandbox = 1
   sysctl = null
   expect(await codexServerReadiness(seams())).toEqual({
@@ -130,7 +144,7 @@ it('reports a blocked sandbox as Codex said it when Ubuntu is not the cause', as
 })
 
 it('is not signed in when Codex has no sign-in or its sign-in is stale', async () => {
-  withTheProgram()
+  await withTheProgram()
   for (const state of ['absent', 'stale'] as const) {
     signIn = { state, reason: 'This profile has no Codex sign-in yet.' }
     const answer = await codexServerReadiness(seams())
@@ -148,7 +162,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const base = root
     root = join(base, "O'Brien $team `x` \\")
-    withTheProgram()
+    await withTheProgram()
     signIn = { state: 'absent', reason: 'This profile has no Codex sign-in yet.' }
     const answer = await codexServerReadiness(seams())
     writeFileSync(join(root, ARM_BINARY), '#!/bin/sh\nprintf "%s|%s" "$CODEX_HOME" "$*"\n')
@@ -161,7 +175,7 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it('says so when Codex does not say whether it is signed in', async () => {
-  withTheProgram()
+  await withTheProgram()
   signIn = { state: 'unknown', reason: 'Codex did not answer.' }
   expect(await codexServerReadiness(seams())).toEqual({
     state: 'cannot-connect',
@@ -178,4 +192,51 @@ it('runs every Codex call in its own folder, never the account Codex folder', as
   for (const call of calls) {
     expect(call.env['CODEX_HOME']).toBe(own)
   }
+})
+
+it('installs Codex again after an install that was cut short, rather than run what it left', async () => {
+  // Cut off part-way, as when the check that started it gives up, an install can leave the
+  // program's file behind, part-written.
+  outcomes.npm = 143
+  await codexServerReadiness(seams())
+  expect(existsSync(join(root, ARM_BINARY))).toBe(true)
+  outcomes.npm = 0
+  expect((await codexServerReadiness(seams())).state).toBe('ready')
+  expect(steps).toEqual({ npm: 2, sandbox: 1 })
+})
+
+it('lets a check that comes during an install wait for it, rather than install again or run its file', async () => {
+  let finish = () => {}
+  installStillRunning = new Promise((resolve) => (finish = resolve))
+  const first = codexServerReadiness(seams())
+  const second = codexServerReadiness(seams())
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  // The install has written the program's file, but nothing runs it until the install is done.
+  expect(steps).toEqual({ npm: 1, sandbox: 0 })
+  finish()
+  expect((await first).state).toBe('ready')
+  expect((await second).state).toBe('ready')
+  expect(steps).toEqual({ npm: 1, sandbox: 2 })
+})
+
+it('says Codex did not install when npm finished without its program, and installs it again next time', async () => {
+  outcomes = { npm: 0, sandbox: 0, installLeavesTheProgram: false }
+  expect(await codexServerReadiness(seams())).toEqual({
+    state: 'cannot-connect',
+    reason: 'Codex did not install: its program does not run.',
+  })
+  outcomes.installLeavesTheProgram = true
+  expect((await codexServerReadiness(seams())).state).toBe('ready')
+  expect(steps).toEqual({ npm: 2, sandbox: 1 })
+})
+
+it('does not count an install whose program does not run, and installs it again next time', async () => {
+  outcomes.version = 139
+  expect(await codexServerReadiness(seams())).toEqual({
+    state: 'cannot-connect',
+    reason: 'Codex did not install: its program does not run.',
+  })
+  outcomes.version = 0
+  expect((await codexServerReadiness(seams())).state).toBe('ready')
+  expect(steps).toEqual({ npm: 2, sandbox: 1 })
 })
