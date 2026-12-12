@@ -156,16 +156,17 @@ SectionEnd
             Remove-Item Env:INSTALLER_TEST_PRIVATE
         }
     }
-    foreach ($silent in @($true, $false)) {
-        Invoke-Install 'truncated' $false $silent
-        Invoke-Install 'truncated' $true $silent
-        Invoke-Install 'nonzero' $true $silent
-        Invoke-Install 'missing' $false $silent
-        Invoke-Install 'working' $false $silent
-        Invoke-Install 'working' $true $silent
-    }
     if ($InstalledAppDirectory) {
         Invoke-Install 'truncated' $true $true $InstalledAppDirectory
+    } else {
+        foreach ($silent in @($true, $false)) {
+            Invoke-Install 'truncated' $false $silent
+            Invoke-Install 'truncated' $true $silent
+            Invoke-Install 'nonzero' $true $silent
+            Invoke-Install 'missing' $false $silent
+            Invoke-Install 'working' $false $silent
+            Invoke-Install 'working' $true $silent
+        }
     }
 } finally {
     Remove-Item $work -Recurse -Force

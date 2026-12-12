@@ -50,7 +50,10 @@ try {
   await page.locator('[data-cy="settings-tab-providers"]').click()
   const card = page.locator('[data-cy="provider-card"][data-provider="codex"]')
   await card.locator('[data-cy="provider-details"]').click()
-  const message = page.locator('[data-cy="provider-version-said"]')
+  const sheet = page.locator('[data-cy="provider-details-sheet"]')
+  const message = sheet.locator(
+    '[data-cy="provider-version-said"][data-standing="unreadable"]',
+  )
   await message.waitFor({ state: 'visible' })
   assert.equal(
     await message.textContent().then((text) => text.trim()),
