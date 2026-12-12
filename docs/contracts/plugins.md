@@ -72,7 +72,7 @@ The host’s words live in `shared/plugin-settings.ts` and the Plugins screen; t
 | States | “Available”; “Installed”; “Running”; “Needs setup”; “Unavailable”; “Update available”. |
 | Global effects | “Uninstall {plugin} from all workspaces. Its data will be kept.”; “Uninstall {plugin} from all workspaces and delete its local data.” |
 | Failures/login | “{plugin} can't start right now.”; “Try again”; “Restart BroCrew if this keeps happening.”; “Plugin unavailable. Try again.”; “Plugin busy. Try again.”; “Plugin recovery is required. Open Plugins.” |
-| Agent catalogue/trust | “{plugin} — {state}; tools: …; service: ….” followed by its description; “Plugins run with your computer user’s rights; they are not sandboxed.” (agents). |
+| Agent catalogue/trust | “{plugin} — {state}; tools: …; service: ….” followed by its description; “Plugins run with your computer user’s rights; they are not sandboxed.” (agents). To a conversation on a server, also: “Plugins run on the person’s computer, not on this one. For these tools, give a file by its path on this computer, whatever folder the tool names, and BroCrew copies it over for the call: {plugin} {tool}, …. Any other plugin tool reads paths on the person’s computer. When a tool’s answer names a file it saved, BroCrew copies the file here where it can, and the answer then gives its path here.” The tools named are those in `plugins/file-fields.ts` whose plugin the profile has tools from; with none, the second sentence is left out and the third begins “A plugin tool”. |
 
 ## 7 Later lifts and acceptance
 
