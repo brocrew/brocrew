@@ -327,7 +327,8 @@ describe.skipIf(process.platform === 'win32')(
         expect(answer).toMatchObject({ state: 'cannot-connect', command: 'ssh lan-box' })
         expect(answer.reason).toBe(
           'ssh: connect to host lan-box port 22: No route to host. ' +
-            'Turn on BroCrew in System Settings → Privacy & Security → Local Network.',
+            'If Terminal reaches this server, turn on BroCrew in ' +
+            'System Settings → Privacy & Security → Local Network (macOS 15 or later).',
         )
       } finally {
         Object.defineProperty(process, 'platform', { value: platform, configurable: true })

@@ -87,11 +87,12 @@ export async function checkServer(
   }
 }
 
-/** macOS answers ssh to an address on the person's own network this way while BroCrew lacks its
- * Local Network permission, though Terminal, which has it, connects. */
+/** From macOS 15, ssh to an address on the person's own network can fail this way while BroCrew
+ * lacks its Local Network permission, though Terminal, which is exempt, connects. Other causes
+ * give the same words, so the line says when it applies. */
 function withLocalNetworkSwitch(reason: string): string {
   return process.platform === 'darwin' && reason.includes('No route to host')
-    ? `${reason}. Turn on BroCrew in System Settings → Privacy & Security → Local Network.`
+    ? `${reason}. If Terminal reaches this server, turn on BroCrew in System Settings → Privacy & Security → Local Network (macOS 15 or later).`
     : reason
 }
 
