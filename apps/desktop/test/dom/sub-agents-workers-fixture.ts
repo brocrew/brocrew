@@ -5,7 +5,6 @@ import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-ca
 import type { CastReading } from '../../src/renderer/src/lib/working-together'
 import { identities, workerRows, NOW } from './parallel-workers-fixture'
 
-export { NOW }
 export const OWNER = 'ada-owner'
 export const PROFILE = 'document-analyst'
 export const PROFILE_ID = 'aid:document-analyst'

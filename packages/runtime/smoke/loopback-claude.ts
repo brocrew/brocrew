@@ -283,7 +283,7 @@ export interface ReloadSeen {
 }
 
 /** What one launch recorded on its way through the factory. */
-export interface Recorded {
+interface Recorded {
   /** ⚑ The options the PRODUCT built, with the rig's own environment edits applied. */
   options: Options | null
   /** The port the child was configured with — rule 40. */

@@ -19,7 +19,6 @@ import {
   DEFAULT_PROFILE_ID,
   type AgentIdentities,
   type AgentIdentity,
-  type NewAgent,
   type RuntimeBridge,
 } from '../src/shared/runtime-ipc'
 
@@ -505,6 +504,3 @@ describe('§4 · the form and the wire agree about what a creation is', () => {
     expect(form).toContain('[...SUPPORTED_PROVIDERS]')
   })
 })
-
-/** Unused-import guard for the fixture builder above — kept honest rather than deleted. */
-export type { NewAgent }

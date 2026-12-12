@@ -78,10 +78,10 @@ function drawnOpacity(el: Element): number {
 }
 
 /** The least share of a text that must get through for a pixel to count as showing it. */
-export const SHOWS = 0.02
+const SHOWS = 0.02
 
 /** The share of a text that must get through for a pixel by an edge to be read: none blends in. */
-export const WHOLE = 0.95
+const WHOLE = 0.95
 
 /** Whether `el` keeps white space as written, so a line can end in spaces that paint nothing. */
 function keepsSpaces(el: Element): boolean {

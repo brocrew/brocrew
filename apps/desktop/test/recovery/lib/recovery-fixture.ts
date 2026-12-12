@@ -101,7 +101,7 @@ export const THIS_VERSION = '0.1.0'
 export const NEWER_VERSION = '0.2.0'
 
 /** How many migrations a database records: {@link THIS_BUILD} or {@link ONE_NEWER}. */
-export type Schema = number
+type Schema = number
 
 /**
  * What is wrong with a checkpoint, when something is:

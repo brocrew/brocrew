@@ -101,7 +101,7 @@ type Axis = 'x' | 'y'
  * the text is in the DOM and no person will ever read it. `auto`/`scroll` is `by-scrolling`, which
  * is a different (and usually acceptable) fact about a surface.
  */
-export type Reach = 'never' | 'by-scrolling'
+type Reach = 'never' | 'by-scrolling'
 
 /**
  * 🔴 **Three different facts, and collapsing them is what made the first sweep unreadable.**
