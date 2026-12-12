@@ -72,8 +72,8 @@ export class ServerConversationRecovery {
   }
 
   async reattachAfterRestart(elsewhere: ReadonlySet<string>): Promise<void> {
-    this.afterRestart = this.deps.store.recorded().flatMap((row) =>
-      !elsewhere.has(row.id) && !this.host.slot(row.id) && this.needsStatus(row.id) ? [row.id] : [],
+    this.afterRestart = this.deps.store.startupRepairOwners().filter((id) =>
+      !elsewhere.has(id) && !this.host.slot(id) && this.needsStatus(id),
     )
     await this.retryDisconnected()
   }
