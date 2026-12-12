@@ -272,7 +272,8 @@ export function withManagedPluginAttachments(
     let dispatched = false,
       providerActive = false,
       freshAttempted = false,
-      freshRepairPending = false
+      // A reopen closed the provider and none took its place: this life has ended.
+      lost = false
     const settings: Record<string, unknown> = {}
     let settingsRevision = 0
     let changingSettings = 0
@@ -324,8 +325,8 @@ export function withManagedPluginAttachments(
         if (key === 'send')
           return (...args: Parameters<SessionHandle['send']>) => {
             if (pending) return Promise.reject(new TurnInProgress())
+            if (lost) return Promise.reject(new StoppedBeforeSend())
             if (closed || inner.status() !== 'idle') {
-              if (freshRepairPending) return Promise.reject(new StoppedBeforeSend())
               dispatched = true
               return inner.send(...args)
             }
@@ -333,7 +334,6 @@ export function withManagedPluginAttachments(
               const wait = new AbortController()
               pending = wait
               let reopening = false
-              let repairingUnused = false
               let handedInput = false
               // Share the attachment budget across reading routes, checking health and SDK refresh.
               // Once a provider reopen starts, this send owns it through reply, close or Stop.
@@ -426,7 +426,9 @@ export function withManagedPluginAttachments(
                     (await ownership.mayReopen()) &&
                     changingSettings === 0
                   ) {
-                    // Codex has no per-thread MCP configuration update. Reopen only between turns.
+                    // Codex has no per-thread MCP configuration update, and only one app-server
+                    // at a time may write a thread: the old one closes before the thread is
+                    // resumed with the new routes. Reopen only between turns.
                     reopening = true
                     const saved = inner.ref
                     const preparedSettings = settingsRevision
@@ -437,7 +439,6 @@ export function withManagedPluginAttachments(
                       managedPluginMcp: next.servers,
                       signal: wait.signal,
                     }
-                    let freshRepair = false
                     async function reopen(
                       servers: readonly ManagedPluginMcpServer[],
                       fresh = false,
@@ -447,6 +448,7 @@ export function withManagedPluginAttachments(
                         const preparing = {
                           ...resume,
                           managedPluginMcp: servers,
+                          observeManagedPlugins: discoveryObserver(servers),
                           onSessionCreated: (handle: SessionHandle) => {
                             allocated = handle
                             ownership.track(handle)
@@ -464,94 +466,76 @@ export function withManagedPluginAttachments(
                         throw error
                       }
                     }
+                    // The old provider's end is not this conversation's end.
+                    generation++
+                    await ownership
+                      .retire(inner)
+                      .catch((error) => noteUnavailable(error, 'provider-retire'))
                     let replacement: SessionHandle | undefined
+                    let failure: unknown
+                    let threadMissing = false
+                    let fellBack = false
                     try {
-                      try {
-                        replacement = await reopen(next.servers)
-                      } catch (error) {
-                        const missingUnusedThread =
-                          !ref &&
-                          runtime.canRecreateMissingUnusedSession === true &&
-                          !dispatched &&
-                          !providerActive &&
-                          error instanceof ResumeError &&
-                          error.noSuchSession &&
-                          error.ref.provider === saved.provider &&
-                          error.ref.sessionId === saved.sessionId &&
-                          error.ref.cwd === saved.cwd &&
-                          error.ref.rotation === saved.rotation
-                        if (missingUnusedThread) {
-                          freshRepair = true
-                          repairingUnused = true
-                          freshRepairPending = true
-                          if (
-                            freshAttempted ||
-                            closed ||
-                            wait.signal.aborted ||
-                            inner.status() !== 'idle' ||
-                            changingSettings !== 0 ||
-                            settingsRevision !== preparedSettings ||
-                            !(await ownership.mayReopen())
-                          )
-                            throw new StoppedBeforeSend()
-                          // Ownership settles asynchronously; eligibility must still hold now.
-                          if (
-                            closed ||
-                            wait.signal.aborted ||
-                            dispatched ||
-                            providerActive ||
-                            inner.status() !== 'idle' ||
-                            changingSettings !== 0 ||
-                            settingsRevision !== preparedSettings
-                          )
-                            throw new StoppedBeforeSend()
-                          freshAttempted = true
-                          replacement = await reopen(next.servers, true)
-                        } else {
-                          if (closed || wait.signal.aborted) throw error
-                          noteUnavailable(error, 'provider-reopen')
-                        }
-                      }
+                      replacement = await reopen(next.servers)
                     } catch (error) {
-                      if (freshRepair) throw new StoppedBeforeSend()
-                      throw error
+                      failure = error
+                      threadMissing = error instanceof ResumeError && error.noSuchSession
+                      // A thread that never took input has nothing to resume: start it afresh.
+                      const missingUnusedThread =
+                        !ref &&
+                        runtime.canRecreateMissingUnusedSession === true &&
+                        !dispatched &&
+                        !providerActive &&
+                        error instanceof ResumeError &&
+                        error.noSuchSession &&
+                        error.ref.provider === saved.provider &&
+                        error.ref.sessionId === saved.sessionId &&
+                        error.ref.cwd === saved.cwd &&
+                        error.ref.rotation === saved.rotation
+                      if (
+                        missingUnusedThread &&
+                        !freshAttempted &&
+                        !closed &&
+                        !wait.signal.aborted &&
+                        (await ownership.mayReopen())
+                      ) {
+                        freshAttempted = true
+                        replacement = await reopen(next.servers, true).catch((late: unknown) => {
+                          failure = late
+                          return undefined
+                        })
+                      }
                     }
-                    // A setting changed on the live handle must not be replaced by a stale copy.
-                    if (
-                      replacement &&
-                      (changingSettings !== 0 || settingsRevision !== preparedSettings)
-                    ) {
+                    // The new routes were refused: after the refused app-server's close, take the
+                    // thread back on the routes it had, so the message still goes out.
+                    if (!replacement && !threadMissing && !closed && !wait.signal.aborted) {
+                      if (failure instanceof RejectedSessionLaunch)
+                        await failure.closing.catch(() => undefined)
+                      noteUnavailable(failure, 'provider-reopen')
+                      fellBack = true
+                      replacement = await reopen(attachment.servers).catch((late: unknown) => {
+                        failure = late
+                        return undefined
+                      })
+                    }
+                    // A setting changed while no provider was open never reached one.
+                    const settingMissed =
+                      changingSettings !== 0 || settingsRevision !== preparedSettings
+                    if (replacement && (closed || settingMissed)) {
                       await ownership.retire(replacement).catch(() => undefined)
                       replacement = undefined
-                      noteUnavailable(undefined, 'provider-reopen')
-                      if (freshRepair) throw new StoppedBeforeSend()
                     }
-                    if (replacement) {
-                      if (
-                        freshRepair &&
-                        (dispatched || providerActive || replacement.status() !== 'idle')
-                      ) {
-                        await ownership.retire(replacement).catch(() => undefined)
-                        throw new StoppedBeforeSend()
-                      }
-                      if (inner.status() !== 'idle' && !closed) {
-                        await ownership.retire(replacement).catch(() => undefined)
-                        throw freshRepair ? new StoppedBeforeSend() : new TurnInProgress()
-                      }
-                      if (closed || wait.signal.aborted) {
-                        await ownership.retire(replacement).catch(() => undefined)
-                        if (freshRepair) throw new StoppedBeforeSend()
-                        throw new Error('the turn was stopped before its message could be sent')
-                      }
-                      const previous = inner
-                      inner = replacement
-                      attachment = next
-                      freshRepairPending = false
-                      listen(inner)
-                      await ownership
-                        .retire(previous)
-                        .catch((error) => noteUnavailable(error, 'provider-retire'))
+                    if (closed) throw new StoppedBeforeSend()
+                    if (!replacement) {
+                      if (!wait.signal.aborted) noteUnavailable(failure, 'provider-reopen')
+                      // No provider holds the thread now: this life ends, its message unsent.
+                      lost = true
+                      events.close()
+                      throw new StoppedBeforeSend()
                     }
+                    inner = replacement
+                    if (!fellBack) attachment = next
+                    listen(inner)
                   } else {
                     noteUnavailable(undefined, 'provider-reopen')
                   }
@@ -562,16 +546,11 @@ export function withManagedPluginAttachments(
                 if (next && signature(next) === signature(attachment)) attachment = next
                 if (next) inner.awaitManagedPlugins?.(next.servers.filter((one) => !one.retained))
                 pending = undefined
-                if (freshRepairPending) throw new StoppedBeforeSend()
                 dispatched = true
                 handedInput = true
                 return inner.send(...args)
               } catch (error) {
-                if (
-                  !handedInput &&
-                  (repairingUnused || freshRepairPending || (reopening && wait.signal.aborted))
-                )
-                  throw new StoppedBeforeSend()
+                if (!handedInput && reopening && wait.signal.aborted) throw new StoppedBeforeSend()
                 throw error
               } finally {
                 if (pending === wait) pending = undefined

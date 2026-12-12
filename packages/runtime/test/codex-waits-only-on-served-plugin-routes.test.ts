@@ -187,13 +187,15 @@ it('does not wait on the retired route when reopening with its replacement fails
   const location = home()
   const oldWire = new Wire(location)
   const replacementWire = new Wire(location)
+  const fallbackWire = new Wire(location)
   const request = replacementWire.request.bind(replacementWire)
   vi.spyOn(replacementWire, 'request').mockImplementation(async (method, params) => {
     if (method === 'thread/resume') throw new Error('fictional resume failed')
     return request(method, params)
   })
+  const wires = [oldWire, replacementWire, fallbackWire]
   let opened = 0
-  const runtime = new CodexRuntime(() => (opened++ === 0 ? oldWire : replacementWire))
+  const runtime = new CodexRuntime(() => wires[opened++]!)
   const fern = { ...route, pluginId: 'fern' }
   let reply: ManagedPluginAttachment = {
     revision: 'old',
@@ -207,7 +209,7 @@ it('does not wait on the retired route when reopening with its replacement fails
   handles.push(handle)
   const oldRef = handle.ref
   const retired = deferred<unknown>()
-  oldWire.discovery = () => retired.promise
+  fallbackWire.discovery = () => retired.promise
   reply = {
     ...reply,
     revision: 'new',
@@ -220,9 +222,14 @@ it('does not wait on the retired route when reopening with its replacement fails
 
     expect(replacementWire.request).toHaveBeenCalledWith('thread/resume', expect.anything())
     expect(handle.ref).toEqual(oldRef)
+    expect(
+      JSON.stringify(fallbackWire.requests.find(({ method }) => method === 'thread/resume')),
+    ).toContain(route.url)
     expect({
-      retiredRouteReads: oldWire.requests.filter(({ method }) => method === 'mcpServerStatus/list'),
-      ordinaryTurns: oldWire.catalogsAtTurns.length,
+      retiredRouteReads: fallbackWire.requests.filter(
+        ({ method }) => method === 'mcpServerStatus/list',
+      ),
+      ordinaryTurns: fallbackWire.catalogsAtTurns.length,
     }).toEqual({ retiredRouteReads: [], ordinaryTurns: 1 })
   } finally {
     retired.resolve({ data: [] })
