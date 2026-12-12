@@ -102,7 +102,38 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
 
 /** The product's host, behind a door. A test imports this one in place of it. */
 export class RuntimeHost extends ProductRuntimeHost {
+  private readonly theDoor: AgentDoor
+
   constructor(deps: TestHostDeps) {
-    super({ ...deps, door: agentDoorFor(deps.door ?? doorOver(deps), deps) })
+    const door = agentDoorFor(deps.door ?? doorOver(deps), deps)
+    super({ ...deps, door })
+    this.theDoor = door
+  }
+
+  /**
+   * A start that names no connection or model takes what the New conversation form would show and
+   * send: the connection a start takes unasked, and the last pick or the provider's default row.
+   */
+  override async createSession(
+    input: Parameters<ProductRuntimeHost['createSession']>[0],
+    ...rest: Parameters<ProductRuntimeHost['createSession']> extends [unknown, ...infer Rest]
+      ? Rest
+      : never
+  ): ReturnType<ProductRuntimeHost['createSession']> {
+    const connectionId = input.connectionId ?? this.theDoor.chosen(input.provider).id
+    if (input.model !== undefined) return super.createSession({ ...input, connectionId }, ...rest)
+    const list = await this.modelList(input.provider, input.profileId, connectionId)
+    const shown = list.lastPicked ?? list.startsOn
+    return super.createSession(
+      {
+        ...input,
+        connectionId,
+        ...(shown === null ? {} : { model: shown.model }),
+        ...(shown?.effort == null || input.reasoningEffort !== undefined
+          ? {}
+          : { reasoningEffort: shown.effort }),
+      },
+      ...rest,
+    )
   }
 }

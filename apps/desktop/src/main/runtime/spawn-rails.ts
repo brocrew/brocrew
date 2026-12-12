@@ -231,8 +231,6 @@ export type GiveOutcome = ToolOutcome<
     readonly runsOn: WhatItRunsOn
     /** The folder the new conversation works in, when this give started one. */
     readonly startedIn: string | null
-    /** This start used the agent's default provider, rather than a provider or model named in the give. */
-    readonly startedOnDefault?: true
     /**
      * The named folder as used: the new conversation's working folder or a grant on the one it has;
      * null if not used.
