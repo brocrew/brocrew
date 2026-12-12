@@ -6,7 +6,7 @@ import {
 } from '../../profile-execution-file'
 import type { ServiceAtAGive, WhatItRunsOn } from '../spawn-rails'
 import type { Provider } from '@brobot2/shared'
-import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
+import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import { agentName, type RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type { ThePieceWrittenDown } from '../message-records'
 import { onItsWayOut, type SessionSlot } from './session-slot'
@@ -31,18 +31,12 @@ import type { ItsProvider } from '../../../shared/agent-roster'
 import type { LaunchRegistry } from '../launch-registry'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { TurnOrigin } from '../turn-origin'
-import type { AgentKnowledgeAndSettings } from './agent-knowledge-and-settings'
 
 /** The live RuntimeHost state and operations these doors use. */
 interface ServiceConversationsHost {
   appendIntoItsLedger(sessionId: string, row: IntoItsLedger): boolean
   arrivals(): Map<string, Promise<void>>
   deps(): Pick<RuntimeHostDeps, 'door' | 'newSessionId' | 'profileExecution' | 'store'>
-  freshConnectionId(
-    provider: Provider,
-    profile: string,
-    requested: string | undefined,
-  ): string | undefined
   flushQueued(session: HostedSession): void
   freeForItsNextPiece(session: HostedSession): boolean
   heldAtAStop(): Map<string, QueuedMessage[]>
@@ -54,10 +48,6 @@ interface ServiceConversationsHost {
   modelCatalogues(): ModelCatalogues
   now(): number
   originOf(by: Caller): TurnOrigin | null
-  pairsReadForTheHead(): Map<
-    string,
-    { piece: string; life: HostedSession } & ({ pair: ModelAndEffort } | { failed: string })
-  >
   profileExecution(): ProfileExecutionRead
   profileExecutionConflicts(): readonly string[]
   profileOf(): (conversation: string) => string | null
@@ -76,7 +66,6 @@ interface ServiceConversationsHost {
     },
   ): void
   servicesHeldBack(): Set<string>
-  servicesReadingAPair(): Set<string>
   servicesStarting(): Set<string>
   servicesToAdvance(): Set<string>
   settleBeforeUse(owner: string): Promise<void>
@@ -90,7 +79,6 @@ interface ServiceConversationsHost {
   theIdsItStandsFor(sessionId: string): readonly string[]
   thePairSetOn(conversation: string, pair: ModelAndEffort | null): void
   theProviderOfConversation(conversation: string): Provider | null
-  theSelectedModel: AgentKnowledgeAndSettings['theSelectedModel']
   theServiceOf(
     conversation: string,
     rootlessReading?: () => boolean | undefined,
@@ -154,9 +142,7 @@ export class ServiceConversations {
       conversation,
       provider:
         conversation === null
-          ? (this.host.itsProvider(profile).provider ??
-            this.host.deps().store.modelChoiceOf(profile)?.provider ??
-            null)
+          ? (this.host.itsProvider(profile).provider ?? null)
           : this.host.theProviderOfConversation(conversation),
     }
   }
@@ -164,9 +150,9 @@ export class ServiceConversations {
   recordTheServiceConversation(
     profile: string,
     provider: Provider,
-    asked: AgentModelChoice | null = null,
     withStandingRoot = true,
     connectionId?: string,
+    pair?: ModelAndEffort,
   ): string {
     const agent = this.theServiceAgent(profile)
     if (agent.is !== 'service' || agent.conversation !== null) {
@@ -177,22 +163,15 @@ export class ServiceConversations {
     if (entry === undefined) throw new Error(`${foldProfileName(profile)} is not a service`)
     const id = this.host.deps().newSessionId()
     const itsName = foldProfileName(profile)
-    // Read before the reservation, so nothing between it and the row can leave it standing.
-    const cwd = this.host.deps().door.workingFolder(itsName, undefined)
     const title = withStandingRoot
       ? `${agentName(itsName, this.host.deps().store.agentIdentities())} (standing)`
       : undefined
-    const selected = this.host.freshConnectionId(
-      provider,
-      itsName,
-      connectionId ?? asked?.connectionId,
-    )
-    const pair =
-      asked ??
-      (this.host.modelCatalogues().keepsToItsOwnList(provider, selected)
-        ? null
-        : this.host.modelCatalogues().theSelectedPairIfNamed(provider, itsName, selected))
-    const connection = this.host.deps().door.chosen(provider, selected)
+    if (connectionId === undefined) {
+      throw new Error(`${itsName}: a service's first conversation names its connection`)
+    }
+    const door = this.host.deps().door
+    const connection = door.chosen(provider, connectionId)
+    const cwd = door.workingFolder(itsName, undefined, connection.id)
     this.host.keepTheProfileEntry(agent.identity, { ...entry, reserved: id }, true)
     try {
       this.host.deps().store.create({
@@ -201,11 +180,11 @@ export class ServiceConversations {
         cwd,
         approvalMode: this.host.deps().store.defaultApprovalMode(),
         profileId: itsName,
-        ...(pair === null ? {} : { model: pair.model }),
-        ...(pair?.effort == null ? {} : { reasoningEffort: pair.effort }),
         service: true,
         ...(title === undefined ? {} : { serviceStandingTitle: title }),
         connectionId: connection.id,
+        ...(pair === undefined ? {} : { model: pair.model }),
+        ...(pair?.effort == null ? {} : { reasoningEffort: pair.effort }),
       })
     } catch (error) {
       this.host.keepTheProfileEntry(agent.identity, entry, false)
@@ -264,13 +243,10 @@ export class ServiceConversations {
     if (this.host.keptStopped(conversation)) return
     if (
       this.host.servicesStarting().has(conversation) ||
-      this.host.servicesHeldBack().has(conversation) ||
-      this.host.servicesReadingAPair().has(conversation)
+      this.host.servicesHeldBack().has(conversation)
     ) {
       return
     }
-    const read = this.host.pairsReadForTheHead().get(conversation)
-    this.host.pairsReadForTheHead().delete(conversation)
     const queue = this.theQueueOf(conversation)
     if (queue === null || queue.blocking.length > 0) return
     const slot = this.host.slots().get(conversation)
@@ -290,18 +266,8 @@ export class ServiceConversations {
     const head = queue.waiting[0]
     if (head === undefined || head.messageId === null) return
     if (slot !== undefined && (session === null || !this.host.freeForItsNextPiece(session))) return
-    // An omitted choice keeps the person's pair; an explicit Give replaces it.
-    const personChose = this.host.deps().store.whatItRunsOn(conversation)?.aPersonChoseItAt != null
-    let pair = head.asked ?? (personChose ? null : this.theServicesOwnPair(conversation))
-    let unread: string | null = null
-    if (pair === null && session !== null && !personChose) {
-      if (read === undefined || read.life !== session || read.piece !== head.piece) {
-        this.readTheHeadsPair(session, head.piece)
-        return
-      }
-      if ('failed' in read) unread = read.failed
-      else pair = read.pair
-    }
+    // An omitted choice keeps the conversation's pair; an explicit Give replaces it.
+    const pair = head.asked
     const by: Caller = head.giver === null ? THE_APP_ITSELF : { ownerId: agentCallerId(head.giver) }
     const from = this.host.originOf(by)
     const brief: QueuedMessage = {
@@ -327,13 +293,7 @@ export class ServiceConversations {
     if (session !== null) {
       this.host.publishOurs(session, row)
       session.mailbox.push(brief)
-      if (unread !== null) {
-        if (!this.endTheServicesBriefUnsent(conversation, brief.id, unread)) {
-          this.host.servicesHeldBack().add(conversation)
-        }
-        return
-      }
-      if (pair !== null) this.host.switchedFor(conversation, pair)
+      if (pair !== undefined) this.host.switchedFor(conversation, pair)
       this.host.publishStateIfChanged(session)
       this.host.flushQueued(session)
     } else {
@@ -344,42 +304,10 @@ export class ServiceConversations {
       this.host
         .heldAtAStop()
         .set(conversation, [...(this.host.heldAtAStop().get(conversation) ?? []), brief])
-      if (pair !== null) this.host.switchedFor(conversation, pair)
-      else if (!personChose) {
-        this.host.thePairSetOn(conversation, null)
-      }
+      if (pair !== undefined) this.host.switchedFor(conversation, pair)
       this.host.startTheServiceFor(conversation, brief.id)
     }
     this.host.theWorldMoved('work')
-  }
-
-  /** Read scoped defaults before placement; dispatch rechecks the life and piece after the read. */
-  private readTheHeadsPair(life: HostedSession, piece: string): void {
-    const conversation = life.id
-    const agent = this.host.deps().store.identityOf(conversation)?.profileSlug ?? null
-    const connectionId = this.host.deps().door
-      ? this.host.deps().store.connectionOf(conversation)
-      : null
-    this.host.servicesReadingAPair().add(conversation)
-    void this.host
-      .theSelectedModel(life.provider, agent, {}, connectionId ?? undefined)
-      .then(
-        (own) => {
-          this.host.pairsReadForTheHead().set(conversation, { piece, life, pair: own })
-        },
-        (error: unknown) => {
-          console.warn(
-            `runtime host could not read the pair ${conversation} starts on: ${errorMessage(error)}`,
-          )
-          this.host
-            .pairsReadForTheHead()
-            .set(conversation, { piece, life, failed: errorMessage(error) })
-        },
-      )
-      .finally(() => {
-        this.host.servicesReadingAPair().delete(conversation)
-        this.aServiceMayTakeItsNext(conversation)
-      })
   }
 
   endTheServicesBriefUnsent(conversation: string, messageId: string, why: string): boolean {
@@ -421,17 +349,6 @@ export class ServiceConversations {
     this.host.theWorldMoved('work')
     this.host.tellWhoeverGaveTheWork(conversation)
     return true
-  }
-
-  /** The pair a service's agent is set to run on, when it names one. */
-  private theServicesOwnPair(conversation: string): ModelAndEffort | null {
-    const agent = this.host.deps().store.identityOf(conversation)
-    const provider = this.host.theProviderOfConversation(conversation)
-    if (agent === null || provider === null) return null
-    const its = this.host.deps().store.connectionOf(conversation) ?? undefined
-    if (this.host.deps().door && this.host.modelCatalogues().keepsToItsOwnList(provider, its))
-      return null
-    return this.host.modelCatalogues().theSelectedPairIfNamed(provider, agent.profileSlug, its)
   }
 
   /**

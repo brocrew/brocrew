@@ -7,7 +7,7 @@ import type {
 } from '../conversation-listing-contracts'
 import type { RunningState } from '../conversation-running'
 import type { SessionInstructions } from '../instruction-contracts'
-import type { AgentModelChoice, SessionSettingsDisclosure } from '../model-choice-contracts'
+import type { SessionSettingsDisclosure } from '../model-choice-contracts'
 import type { FirstMessageRefusal, LaunchRefusal } from './launch-vocabulary'
 import type { ConversationAtWork } from '../what-is-being-done'
 import type { WorkAncestry } from '../work-ancestry'
@@ -126,13 +126,8 @@ export interface RefusedLaunch {
   }
 }
 
-/**
- * `modelChoiceCleared`: the choice this move cleared, or null. An intersection, so readers
- * of it as an {@link AgentIdentity} are unchanged.
- */
-export type AgentProviderSet = AgentIdentity & {
-  readonly modelChoiceCleared: AgentModelChoice | null
-}
+/** The identity after its provider moved. */
+export type AgentProviderSet = AgentIdentity
 
 /** Paged by ordinal cursor, not page number, because the ledger grows while it is read. */
 export interface HistoryWindow {

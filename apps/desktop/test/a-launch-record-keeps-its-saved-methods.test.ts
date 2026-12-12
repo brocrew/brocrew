@@ -20,7 +20,17 @@ it.each(['claude', 'codex'] as const)(
         savedMethodsFolderFor: () => methods,
         readSavedMethodsFor: (_profile, at) => readSavedMethods(methods, at),
       })
-      const id = await world.open(host, provider, 'fictional-reader')
+      const { sessionId: id } = await host.createSession(
+        {
+          provider,
+          profileId: 'fictional-reader',
+          connectionId: `${provider}:sign-in`,
+          model: `fake-${provider}-a`,
+          approvalMode: 'auto',
+          cwd: world.project,
+        },
+        world.window,
+      )
       const endpoint = world.end.newest()
       await vi.waitFor(() => expect(endpoint.handle.status()).toBe('idle'))
       await host.send(id, 'Read the fictional methods.', world.window)

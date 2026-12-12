@@ -43,10 +43,9 @@ function sheetHost(externalMcpServers: AgentIdentities['externalMcpServers'] = [
       ): Promise<AgentProviderSet> => {
         structuredClone(input)
         identity = { ...identity, provider: input.provider }
-        return { ...identity, modelChoiceCleared: null } satisfies AgentProviderSet
+        return identity satisfies AgentProviderSet
       },
     ),
-    agentModelAndEffort: vi.fn(async () => null),
     agentInstructions: vi.fn(async () => ({
       own: { identity: 'fictional-worker', versions: [] },
       waiting: [],
@@ -146,10 +145,7 @@ it('shows the provider another window saved when the same profile is refreshed',
 
   const otherWindow = createAgentStore(host as unknown as RuntimeBridge)
   await otherWindow.load()
-  expect(await otherWindow.chooseProviderFor('fictional-worker', 'claude')).toEqual({
-    ok: true,
-    cleared: null,
-  })
+  expect(await otherWindow.chooseProviderFor('fictional-worker', 'claude')).toEqual({ ok: true })
   await store.load()
   await nextTick()
 

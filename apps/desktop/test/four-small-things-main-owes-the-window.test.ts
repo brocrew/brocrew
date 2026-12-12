@@ -28,7 +28,7 @@ import type {
   SessionRef,
   StartOptions,
 } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
+import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -188,7 +188,15 @@ describe('689 · four small things main owes the window', () => {
 
   const personOpens = async (profileId: string): Promise<string> => {
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
+      {
+        provider: 'claude',
+        connectionId: compatibilityConnectionId('claude', 'sign-in'),
+        model: 'fake-claude-a',
+        reasoningEffort: 'medium',
+        profileId,
+        approvalMode: 'ask',
+        cwd: root,
+      },
       window,
     )
     return sessionId

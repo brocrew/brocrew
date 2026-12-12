@@ -395,12 +395,8 @@ describe('§3 · the identity’s default provider — every writer, measured', 
     expect(
       updates.filter((each) => each.file.endsWith('.sql') && /\bprovider\b/.test(each.sql)),
     ).toEqual([])
-    // ⚠️ **The app's `.ts` UPDATEs are one per question**: `provider`, `display_name` and
-    // `model_choice` each have their own statement, and no statement writes the retired grant
-    // columns. ⛔ The *one per question* claim is what this measures, so the set lists are spelled
-    // out below rather than left to a length.
+    // The provider and display name each have their own update statement.
     expect(updates.filter((each) => each.file.endsWith('.ts')).map((each) => each.file)).toEqual([
-      'main/db/session-store-parts/work-statements.ts',
       'main/db/session-store-parts/work-statements.ts',
       'main/db/session-store-parts/work-statements.ts',
     ])
@@ -411,11 +407,7 @@ describe('§3 · the identity’s default provider — every writer, measured', 
         .map((each) => setList(each.sql).split(' WHERE')[0]?.trim())
         .sort(),
       'an UPDATE on agent_identity answers a question one of the others already answers',
-    ).toEqual([
-      'SET display_name = ?',
-      'SET model_choice = ?, connection_id = ?',
-      'SET provider = ?',
-    ])
+    ).toEqual(['SET display_name = ?', 'SET provider = ?'])
 
     // ⚑ So the only statement in the product that can put a provider on an identity inserts a NEW
     // row — `ensureIdentityRow`, which every creation and every first launch goes through.

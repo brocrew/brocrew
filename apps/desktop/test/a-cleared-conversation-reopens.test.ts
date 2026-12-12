@@ -114,11 +114,23 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('🔴 a conversation that was /clear’d, ended and reopened resumes the conversation the /clear began', async () => {
+  const openConversation = async () => {
     const host = buildHost()
     const sink = new NullSink()
-    const created = await host.createSession({ provider: 'claude' }, sink)
-    const cwd = join(dir, 'cwd')
+    const created = await host.createSession(
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
+      sink,
+    )
+    return { host, sink, created, cwd: join(dir, 'cwd') }
+  }
+
+  it('🔴 a conversation that was /clear’d, ended and reopened resumes the conversation the /clear began', async () => {
+    const { host, sink, created, cwd } = await openConversation()
     const turn = async (text: string, frames: SDKMessage[]): Promise<void> => {
       const before = sink.messages.filter((m) => m.event.type === 'turn').length
       await host.send(created.sessionId, text, sink)
@@ -151,10 +163,7 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
   })
 
   it('⚑ CONTROL — with no /clear, the row names the conversation it opened, and that reopens', async () => {
-    const host = buildHost()
-    const sink = new NullSink()
-    const created = await host.createSession({ provider: 'claude' }, sink)
-    const cwd = join(dir, 'cwd')
+    const { host, sink, created, cwd } = await openConversation()
     await host.send(created.sessionId, 'hello', sink)
     launches[0]?.fq.emit(init('sess_A', cwd))
     launches[0]?.fq.emit(success())

@@ -75,17 +75,25 @@ it.each([
           }
         }),
     })
-    try {
+    const open = async (profileId?: string): Promise<string> => {
       const { sessionId } = await host.createSession(
-        { provider, approvalMode: 'auto', cwd: folder },
+        {
+          provider,
+          profileId,
+          connectionId: `${provider}:sign-in`,
+          model: `fake-${provider}-a`,
+          approvalMode: 'auto',
+          cwd: folder,
+        },
         window,
       )
+      return sessionId
+    }
+    try {
+      const sessionId = await open()
       const recipient = handles[0]!
       if (author === 'agent') {
-        const { sessionId: caller } = await host.createSession(
-          { provider, profileId: 'agent-b', approvalMode: 'auto', cwd: folder },
-          window,
-        )
+        const caller = await open('agent-b')
         const label = store.rootOf(sessionId)!.label
         const tool = agentToolsFor(host, caller).tools.find(
           (entry) => entry.name === 'message_agent',
@@ -137,10 +145,7 @@ it.each([
           expect(sentWords()).toEqual([MAIL])
         }
         // The adapter detects a moved sign-in via the existing send gate.
-        const { sessionId: peer } = await host.createSession(
-          { provider, approvalMode: 'auto', cwd: folder },
-          window,
-        )
+        const peer = await open()
         for (const handle of [recipient, handles.at(-1)!]) {
           Object.defineProperty(handle, 'checkSignIn', { value: async () => true })
           // A shared Codex sign-in reaches the lives on the account it names, so both lives name one.

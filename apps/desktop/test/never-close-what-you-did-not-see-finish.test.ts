@@ -28,7 +28,7 @@ describe('400 · never close what you did not see finish', () => {
     makeRuntime: (provider, { handles, issued }) => new ProviderDouble(provider, handles, issued),
     hostClass: RuntimeHost,
   })
-  const { tick, personOpens, bringIdentityIntoBeing, buildHost } = world
+  const { tick, bringIdentityIntoBeing, buildHost } = world
 
   const ledger = (sessionId: string): readonly PersistedEventInfo[] => world.store.events(sessionId)
   const events = (sessionId: string): TranscriptEvent[] =>
@@ -53,7 +53,13 @@ describe('400 · never close what you did not see finish', () => {
   ): Promise<Given & { worker: string; delivery: unknown }> => {
     const given = await callOn(tools, 'give_work', {
       to,
-      ...(to === 'new' ? { conversation_title: brief } : {}),
+      ...(to === 'new'
+        ? {
+            conversation_title: brief,
+            connectionId: 'claude:sign-in',
+            model: 'fake-claude-a',
+          }
+        : {}),
       definition_of_done: 'The requested result and its checks are recorded.',
       profile,
       title: brief,
@@ -88,7 +94,17 @@ describe('400 · never close what you did not see finish', () => {
     const pmProfile = `pm-${String(nth)}`
     const workerProfile = `worker-${String(nth)}`
     for (const one of [workerProfile, `${workerProfile}-b`]) await bringIdentityIntoBeing(one)
-    const pm = await personOpens(pmProfile, on, provider)
+    const { sessionId: pm } = await on.createSession(
+      {
+        provider,
+        profileId: pmProfile,
+        connectionId: `${provider}:sign-in`,
+        model: `fake-${provider}-a`,
+        approvalMode: 'ask',
+        cwd: world.root,
+      },
+      world.window,
+    )
     const pmTools = agentToolsFor(on, pm)
     const first = await aGive(pmTools, workerProfile, brief)
     return {

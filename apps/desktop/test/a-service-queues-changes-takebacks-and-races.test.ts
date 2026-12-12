@@ -118,7 +118,6 @@ describe('a service queues the work it is given', () => {
       serviceAt: () => service,
       itsProvider: () => ({ provider: 'claude', from: 'saved' }),
       theNamedModelsProvider: () => null,
-      modelChoiceOf: () => null,
       checkFolder: (path) => ({ ok: true, path }),
     })
     const admitted = (service: ServiceAtAGive, normalGive = {}): string => {
@@ -143,7 +142,12 @@ describe('a service queues the work it is given', () => {
 
     it('a service goes to its one conversation, recorded first when it has none', () => {
       expect(admitted(aService)).toBe('a-service')
-      expect(admitted({ ...aService, conversation: null, provider: 'claude' })).toBe('a-service')
+      expect(
+        admitted(
+          { ...aService, conversation: null, provider: 'claude' },
+          { connectionId: 'claude:sign-in', model: 'fake-claude-a' },
+        ),
+      ).toBe('a-service')
     })
 
     it('refuses if this app does not own the service queue, and where the kind can’t be told', () => {
@@ -152,9 +156,17 @@ describe('a service queues the work it is given', () => {
     })
 
     it('lets a give to a normal agent name a new conversation', () => {
-      expect(admitted({ is: 'normal' }, { to: 'new', conversation_title: 'A job' })).toBe(
-        'a-new-conversation',
-      )
+      expect(
+        admitted(
+          { is: 'normal' },
+          {
+            to: 'new',
+            conversation_title: 'A job',
+            connectionId: 'claude:sign-in',
+            model: 'fake-claude-a',
+          },
+        ),
+      ).toBe('a-new-conversation')
     })
   })
 
@@ -354,7 +366,11 @@ describe('a service queues the work it is given', () => {
 
     it('keeps its place in the queue across a restart, read off the order the pieces were given', async () => {
       const { host, first, second } = await aServiceAndTwoCallers()
-      accepted(await world.gives(host, first, 'browser-driver', { title: 'One' }))
+      const one = accepted(await world.gives(host, first, 'browser-driver', { title: 'One' }))
+      await handedOver(one.owner, one.piece)
+      await vi.waitFor(() => {
+        expect(world.ledger(one.owner).some((row) => row.type === 'permission_request')).toBe(true)
+      })
       accepted(await world.gives(host, second, 'browser-driver', { title: 'Two' }))
       accepted(await world.gives(host, first, 'browser-driver', { title: 'Three' }))
       await host.closeAll()
@@ -362,7 +378,7 @@ describe('a service queues the work it is given', () => {
       const next = world.aHost()
       info.mockRestore()
       expect(next.pieceBoard(first).gave.map((row) => [row.title, row.queuedBehind])).toEqual([
-        ['One', 0],
+        ['One', undefined],
         ['Three', 2],
       ])
       expect(next.pieceBoard(second).gave.map((row) => row.queuedBehind)).toEqual([1])

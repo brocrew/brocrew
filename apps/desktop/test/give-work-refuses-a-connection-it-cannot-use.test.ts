@@ -11,9 +11,9 @@ import { withADoor } from './helpers/a-door'
 import { dispatchState } from './helpers/dispatch-state'
 
 /**
- * A give that names a connection, or leans on its agent's saved one, is refused in the words
- * create_agent refuses with: the choices as `name (id), provider`, and which provider a connection
- * belongs to when it is another's. Made-up names only.
+ * A give that names a connection the app cannot use is refused with the choices as
+ * `name (id), provider`, and which provider a connection belongs to when it is another's.
+ * Made-up names only.
  */
 
 let world: AServiceWorld
@@ -81,13 +81,7 @@ async function aWorld() {
       definition_of_done: 'The result is recorded.',
       ...more,
     })
-  const create = (more: Record<string, unknown>) =>
-    callAs(host, caller, 'create_agent', {
-      profile_slug: 'minted',
-      rules: 'Fictional rules.',
-      ...more,
-    })
-  return { host, give, create }
+  return { host, give }
 }
 
 const problem = (answer: { structured: Record<string, unknown> }): string =>
@@ -102,53 +96,43 @@ for (const [label, connectionId] of [
   ['removed, by its new name', 'Old key (removed)'],
   ['renamed, by its old name', 'Fern team key'],
 ] as const) {
-  it(`a give naming a connection that is ${label} is refused with the choices, as create_agent refuses it`, async () => {
-    const { give, create } = await aWorld()
+  it(`a give naming a connection that is ${label} is refused with the choices`, async () => {
+    const { give } = await aWorld()
     const renamed = label.startsWith('renamed')
     if (renamed)
       world.db
         .prepare("UPDATE provider_connection SET name='Fern renamed key' WHERE id='claude-a'")
         .run()
     const before = dispatchState(world)
-    const given = await give({ connectionId })
+    const given = await give({ connectionId, model: 'fake-claude-a' })
     expect(given.structured).toMatchObject({ outcome: 'refused', rail: 'malformed-request' })
     expect(problem(given)).toBe(
       `The selected connection is unavailable. ${choices(renamed ? 'Fern renamed key' : undefined)}`,
     )
-    const made = await create({ provider: 'claude', connectionId })
-    expect(String(made.structured['reason'])).toBe(`Not sent: ${problem(given)}`)
     expect(dispatchState(world)).toEqual(before)
     expect(world.startedAs).not.toContain('fern')
   })
 }
 
-it('a give naming another provider’s connection says so, as create_agent does', async () => {
-  const { give, create } = await aWorld()
+it('a give naming a provider and another provider’s connection says so', async () => {
+  const { give } = await aWorld()
   const before = dispatchState(world)
-  const given = await give({ connectionId: 'codex-a' })
+  const given = await give({ provider: 'claude', connectionId: 'codex-a', model: 'fake-claude-a' })
   expect(problem(given)).toBe(
     `This connection belongs to Codex; the request named Claude. ${choices()}`,
   )
-  const made = await create({ provider: 'claude', connectionId: 'codex-a' })
-  expect(String(made.structured['reason'])).toBe(`Not sent: ${problem(given)}`)
   expect(dispatchState(world)).toEqual(before)
 })
 
-it('a give leaning on a saved default connection that was removed is refused, and burns no label', async () => {
+it('a give naming a connection that was removed is refused, and burns no label', async () => {
   const { give } = await aWorld()
-  world.store.setModelChoice('fern', {
-    provider: 'claude',
-    model: 'fake-claude-a',
-    effort: null,
-    connectionId: 'claude-a',
-  })
   world.db
     .prepare(
       "UPDATE provider_connection SET enabled=0, name='Fern team key (removed)' WHERE id='claude-a'",
     )
     .run()
   const before = dispatchState(world)
-  const refused = await give({})
+  const refused = await give({ connectionId: 'claude-a', model: 'fake-claude-a' })
   expect(refused.structured).toMatchObject({ outcome: 'refused', rail: 'malformed-request' })
   expect(problem(refused)).toContain(
     'The selected connection is unavailable. Connections you can use: ',
@@ -156,7 +140,7 @@ it('a give leaning on a saved default connection that was removed is refused, an
   expect(problem(refused)).toContain('subscription (claude:sign-in), Claude')
   expect(dispatchState(world)).toEqual(before)
   expect(world.startedAs).not.toContain('fern')
-  const next = await give({ connectionId: 'claude:sign-in' })
+  const next = await give({ connectionId: 'claude:sign-in', model: 'fake-claude-a' })
   expect(next.structured).toMatchObject({ outcome: 'ok', label: 'W1.1' })
 })
 
@@ -175,6 +159,7 @@ it('a name two providers share still means the connection of the agent’s own p
     brief: 'Return a fictional result.',
     definition_of_done: 'The result is recorded.',
     connectionId: 'Shared endpoint',
+    model: 'fake-claude-a',
   })
   expect(given.structured).toMatchObject({ outcome: 'ok' })
   expect(world.store.connectionOf(String(given.structured['agent']))).toBe('claude-shared')

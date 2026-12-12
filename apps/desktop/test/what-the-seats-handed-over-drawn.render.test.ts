@@ -1,5 +1,4 @@
 import { holdTheCatalogue } from './lib/answered-catalogue'
-import type { AgentModelChoice } from '../src/shared/model-choice-contracts'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -13,10 +12,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import {
-  whatAProviderPressWouldClear,
-  whatTheProviderPressCleared,
-} from '../src/renderer/src/lib/agent-model-choice'
 import { createAgentStore, type AgentStore } from '../src/renderer/src/lib/agent-store'
 import {
   instructionAskedSentence,
@@ -26,7 +21,6 @@ import { readableError } from '../src/renderer/src/lib/session-record'
 import { HOLDING_SAYS, type AgentRemoved } from '../src/shared/agent-roster'
 import {
   DEFAULT_PROFILE_ID,
-  PROVIDER_NAME,
   type AgentIdentities,
   type AgentIdentity,
   type RuntimeBridge,
@@ -53,13 +47,6 @@ const CATALOGUE: Record<Provider, ModelChoice[]> = {
     },
   ],
 }
-
-const HELD_ON: Record<Provider, AgentModelChoice> = {
-  claude: { provider: 'claude', model: 'opus', effort: 'high' },
-  codex: { provider: 'codex', model: 'gpt-5.6-luna', effort: 'high' },
-}
-
-const PROVIDERS = Object.keys(PROVIDER_NAME) as Provider[]
 
 holdTheCatalogue()
 
@@ -100,96 +87,6 @@ function runOn(host: RuntimeHost) {
       typeof executeRuntimeCommand
     >[2])) as T
 }
-
-describe('the provider control says what its press will clear, before it', () => {
-  let userData: string
-  let db: AppDatabase
-  let host: RuntimeHost
-  let agents: AgentStore
-  let folders: Set<string>
-
-  beforeEach(async () => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-712-r56-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    const sessions = createSessionStore(db)
-    folders = new Set([DEFAULT_PROFILE_ID])
-    host = catalogueHost(userData, sessions, () => [...folders])
-    const run = runOn(host)
-    const bridge: Partial<RuntimeBridge> = {
-      agentIdentities: () => run('agentIdentities'),
-      profiles: () => run('profiles'),
-      agentModelAndEffort: (input) => run('agentModelAndEffort', { ...input }),
-      setAgentModelAndEffort: (input) => run('setAgentModelAndEffort', { ...input }),
-      setAgentProvider: (input) => run('setAgentProvider', { ...input }),
-    }
-    agents = createAgentStore(everythingOverTheWire(bridge) as RuntimeBridge)
-    expect(
-      sessions.createAgentIdentity(
-        { slug: 'archivist', displayName: null, provider: null },
-        { by: 'a-person' },
-      ),
-    ).not.toBeNull()
-    folders.add('archivist')
-    await agents.load()
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-  })
-
-  it('for every held provider, both ways of holding it and every pick, the words said before the press name exactly what the real `setAgentProvider` then clears', async () => {
-    const SLUG = 'archivist'
-    const table: {
-      held: Provider
-      its: Provider | null
-      pick: Provider | null
-      door: boolean
-    }[] = []
-    for (const heldOn of PROVIDERS) {
-      for (const its of [heldOn, null]) {
-        for (const pick of [...PROVIDERS, null]) {
-          const cell = `held on ${heldOn}, its provider ${its ?? 'none'}, pick ${pick ?? 'none'}`
-          // Reset through the doors: no provider (keeps any choice), the choice, then its own provider.
-          expect((await agents.chooseProviderFor(SLUG, null)).ok, cell).toBe(true)
-          expect(await agents.chooseModelFor(SLUG, HELD_ON[heldOn]), cell).toMatchObject({
-            ok: true,
-          })
-          if (its !== null) expect((await agents.chooseProviderFor(SLUG, its)).ok, cell).toBe(true)
-          const read = await agents.modelChoiceFor(SLUG)
-          expect(read?.held, cell).toEqual(HELD_ON[heldOn])
-          expect(
-            agents.identities.value?.identities.find((one) => one.slug === SLUG)?.provider,
-            cell,
-          ).toBe(its)
-          const held = read?.held ?? null
-
-          const before = whatAProviderPressWouldClear(held)
-          expect(before, cell).toBe('Another provider clears this model.')
-
-          const pressed = await agents.chooseProviderFor(SLUG, pick)
-          if (!pressed.ok) throw new Error(`${cell}: ${pressed.reason}`)
-          const door = pressed.cleared !== null
-          expect((await agents.modelChoiceFor(SLUG))?.held === null, cell).toBe(door)
-          if (pressed.cleared !== null && pick !== null) {
-            expect(pressed.cleared, cell).toEqual(HELD_ON[heldOn])
-            expect(whatTheProviderPressCleared(), cell).toBe('Model cleared: provider changed.')
-          }
-          table.push({ held: heldOn, its, pick, door })
-        }
-      }
-    }
-
-    expect(whatAProviderPressWouldClear(null)).toBeNull()
-    expect(table).toHaveLength(PROVIDERS.length * 2 * (PROVIDERS.length + 1))
-    expect(new Set(table.map((row) => row.door))).toEqual(new Set([true, false]))
-    expect(
-      table.filter((row) => row.door !== (row.pick !== null && row.pick !== row.held)),
-    ).toEqual([])
-  })
-})
 
 const named = (slug: string, displayName: string | null): AgentIdentity =>
   ({ slug, displayName }) as unknown as AgentIdentity

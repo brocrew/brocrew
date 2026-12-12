@@ -333,9 +333,6 @@ describe('534 · a conversation that is born while he is looking at the rail', (
         // ⚑ **618 · *no rules* said explicitly** — the parameter is required, so no call site can
         // fall through to a default nobody chose (`a-default-no-call-site-reaches`).
         null,
-        // ⚑ **D-042 · R2 · *no default model* said explicitly, the same idiom** — `create_agent`
-        // named no model or effort, so the new identity's conversations start on R1's later steps.
-        null,
       )
       expect(
         made,
@@ -343,31 +340,6 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       ).toMatchObject({ ok: true })
       expect(subjectsSaid()).toEqual(['agents'])
       expect(answeredWhenSaid.at(-1)?.identities).toContain('archivist')
-    })
-
-    it('can retry making a profile if its requested default could not be saved', async () => {
-      const brobot = await personOpens(new WindowSink('webContents:1'))
-      const profile = { slug: 'fern', displayName: 'Fern', provider: 'codex' } as const
-      const choice = { provider: 'codex', model: 'fictional-model', effort: 'low' } as const
-      const create = () =>
-        host.createAgentFor(brobot, profile, { ownerId: `agent:${brobot}` }, null, choice)
-
-      db.exec(`
-        CREATE TEMP TRIGGER stop_fern_default
-        BEFORE UPDATE OF model_choice ON agent_identity WHEN NEW.slug = 'fern'
-        BEGIN
-          SELECT RAISE(ABORT, 'fictional interrupted default save');
-        END;
-      `)
-      try {
-        await expect(create()).rejects.toThrow('fictional interrupted default save')
-      } finally {
-        db.exec('DROP TRIGGER stop_fern_default')
-      }
-
-      const retry = await create()
-      expect(retry).toMatchObject({ ok: true, defaultModel: choice })
-      expect(ledger.modelChoiceOf('fern')).toEqual(choice)
     })
 
     it('⛔ a refused creation announces nothing, at either door', async () => {
@@ -383,9 +355,6 @@ describe('534 · a conversation that is born while he is looking at the rail', (
         { ownerId: `agent:${brobot}` },
         // ⚑ **618 · *no rules* said explicitly** — the parameter is required, so no call site can
         // fall through to a default nobody chose (`a-default-no-call-site-reaches`).
-        null,
-        // ⚑ **D-042 · R2 · *no default model* said explicitly, the same idiom** — `create_agent`
-        // named no model or effort, so the new identity's conversations start on R1's later steps.
         null,
       )
       expect(again).toMatchObject({ ok: false, rail: 'agent-name-taken' })
@@ -452,8 +421,6 @@ describe('534 · a conversation that is born while he is looking at the rail', (
               { slug: 'archivist', displayName: null, provider: null },
               { ownerId: `agent:${mine}` },
               null,
-              // ⚑ D-042 · R2: no default model named (the 5th parameter is required).
-              null,
             ),
         ],
         [
@@ -463,8 +430,6 @@ describe('534 · a conversation that is born while he is looking at the rail', (
               mine,
               { slug: 'archivist', displayName: null, provider: null },
               { ownerId: `agent:${mine}` },
-              null,
-              // ⚑ D-042 · R2: no default model named (the 5th parameter is required).
               null,
             ),
         ],

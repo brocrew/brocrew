@@ -44,8 +44,6 @@ function fixture() {
     instructAgent: unused,
     decideInstruction: unused,
     decideMcpServerRequest: unused,
-    agentModelAndEffort: unused,
-    setAgentModelAndEffort: unused,
     removeAgent: unused,
     createAgent: unused,
     registerExternalMcpServer: unused,

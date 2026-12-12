@@ -114,12 +114,7 @@ function fixture(
       newSessionId: () => `fictional-launch-${++number}`,
     }),
   )
-  world.store.setModelChoice('fern', {
-    provider,
-    model: 'model-b',
-    effort: 'high',
-    connectionId: b.id,
-  })
+  world.store.aPersonPicked(b.id, { model: 'model-b', effort: 'high' }, world.clock)
   const launched = () => runtimes.flatMap((runtime) => vi.mocked(runtime.start).mock.calls)
   const resumed = () => runtimes.flatMap((runtime) => vi.mocked(runtime.resume).mock.calls)
   const closedOn = async (connectionId = a.id) => {
@@ -164,119 +159,6 @@ function keptFile(provider: Provider, home: string, thread: string): string {
 }
 
 for (const provider of ['claude', 'codex'] as const) {
-  for (const id of ['Endpoint A', 'endpoint-a']) {
-    it(`${provider}: agent default save resolves ${id} before using A's cached catalogue`, async () => {
-      const f = fixture(provider)
-      await host.modelList(provider, 'fern')
-      await host.modelList(provider, 'fern', f.b.id)
-      await host.modelList(provider, 'fern', f.a.id)
-      f.resolve.mockClear()
-      f.prepare.mockClear()
-      const saved = await host.setAgentModelAndEffort('fern', {
-        provider,
-        model: 'model-a',
-        effort: null,
-        connectionId: id,
-      })
-      expect(saved).toEqual({
-        ok: true,
-        choice: { provider, model: 'model-a', effort: 'medium', connectionId: f.a.id },
-      })
-      expect(host.agentModelAndEffort('fern')).toEqual(saved.ok ? saved.choice : null)
-      expect(f.resolve.mock.calls[0]).toEqual([provider, id])
-      expect(f.prepare).not.toHaveBeenCalled()
-      expect(world.store.lastPicked(provider, f.a.id)).toEqual({
-        model: 'model-a',
-        effort: 'medium',
-      })
-    })
-  }
-
-  it(`${provider}: omitted-ID save and clear keep their existing delegation`, async () => {
-    const f = fixture(provider)
-    await host.modelList(provider, 'fern')
-    f.resolve.mockClear()
-    f.prepare.mockClear()
-    expect(
-      await host.setAgentModelAndEffort('fern', { provider, model: 'shared-model', effort: 'low' }),
-    ).toEqual({
-      ok: true,
-      choice: { provider, model: 'shared-model', effort: 'low', connectionId: f.b.id },
-    })
-    expect(await host.setAgentModelAndEffort('fern', null)).toEqual({ ok: true, choice: null })
-    expect(world.store.modelChoiceOf('fern')).toBeNull()
-    // Only the default is looked up, to find its cached list.
-    expect(f.resolve.mock.calls).toEqual([[provider]])
-    expect(f.prepare).not.toHaveBeenCalled()
-  })
-
-  for (const profile of ['fern', 'missing-agent']) {
-    it(`${provider}: invalid default connection rejects before ${profile} admission, probes or writes`, async () => {
-      const f = fixture(provider)
-      const before = world.store.modelChoiceOf('fern')
-      const error = new Error('The fictional selected connection is unavailable')
-      f.resolve.mockImplementation(() => {
-        throw error
-      })
-      const admitted = vi.spyOn(ModelCatalogues.prototype, 'setAgentModelAndEffort')
-      const written = vi.spyOn(world.store, 'setModelChoice')
-      const lastPicked = vi.spyOn(world.store, 'aPersonPicked')
-      const versions = vi.spyOn(host, 'providerVersions')
-      await expect(
-        host.setAgentModelAndEffort(profile, {
-          provider,
-          model: 'shared-model',
-          effort: 'medium',
-          connectionId: 'missing-route',
-        }),
-      ).rejects.toBe(error)
-      expect(f.resolve).toHaveBeenCalledExactlyOnceWith(provider, 'missing-route')
-      expect(admitted).not.toHaveBeenCalled()
-      expect(f.prepare).not.toHaveBeenCalled()
-      expect(versions).not.toHaveBeenCalled()
-      expect(written).not.toHaveBeenCalled()
-      expect(lastPicked).not.toHaveBeenCalled()
-      expect(world.store.modelChoiceOf('fern')).toEqual(before)
-    })
-  }
-
-  it(`${provider}: a missing agent with a valid default connection keeps its class refusal`, async () => {
-    const f = fixture(provider)
-    const written = vi.spyOn(world.store, 'setModelChoice')
-    expect(
-      await host.setAgentModelAndEffort('missing-agent', {
-        provider,
-        model: 'shared-model',
-        effort: 'medium',
-        connectionId: f.a.id,
-      }),
-    ).toMatchObject({ ok: false, rail: 'no-such-agent' })
-    expect(written).not.toHaveBeenCalled()
-    expect(f.prepare).not.toHaveBeenCalled()
-  })
-
-  it(`${provider}: a valid default connection preserves the identity-provider refusal`, async () => {
-    const f = fixture(provider)
-    const other = provider === 'claude' ? 'codex' : 'claude'
-    world.anAgent('birch', 'normal', other)
-    const written = vi.spyOn(world.store, 'setModelChoice')
-    expect(
-      await host.setAgentModelAndEffort('birch', {
-        provider,
-        model: 'shared-model',
-        effort: 'medium',
-        connectionId: f.a.id,
-      }),
-    ).toMatchObject({
-      ok: false,
-      rail: 'not-its-provider',
-      detail: { profileId: 'birch', provider, itsProvider: other },
-    })
-    expect(written).not.toHaveBeenCalled()
-    expect(f.prepare).not.toHaveBeenCalled()
-    expect(world.store.modelChoiceOf('birch')).toBeNull()
-  })
-
   for (const action of ['preview', 'delete'] as const) {
     it(`${provider}: ${action} on an added connection finds its files in the agent's folder`, async () => {
       const f = fixture(provider, true)
@@ -426,7 +308,7 @@ for (const provider of ['claude', 'codex'] as const) {
       { kind: 'model', model: undefined },
       { kind: 'reasoningEffort', effort: undefined },
     ] as const) {
-      it(`${provider}: ${state} ${change.kind} ${change.kind === 'model' && change.model !== undefined ? 'pick' : 'reset'} reads A and retains the agent's B mode`, async () => {
+      it(`${provider}: ${state} ${change.kind} ${change.kind === 'model' && change.model !== undefined ? 'pick' : 'reset'} reads A and preserves the last pick on B`, async () => {
         const f = fixture(provider)
         const created = await host.createSession(
           {
@@ -455,7 +337,10 @@ for (const provider of ['claude', 'codex'] as const) {
           reasoningEffort: 'medium',
         })
         expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
-        expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(f.b.id)
+        expect(world.store.lastPicked(provider, f.b.id)).toEqual({
+          model: 'model-b',
+          effort: 'high',
+        })
       })
     }
   }
@@ -471,10 +356,10 @@ for (const provider of ['claude', 'codex'] as const) {
     )
     expect(changed.settings).toMatchObject({ model: 'fictional-unlisted', reasoningEffort: 'high' })
     expect(changed.thePick).toMatchObject({
-      itsAgentsDefault: false,
+      theLastPick: false,
       because: 'the-list-does-not-hold-it',
     })
-    expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(f.b.id)
+    expect(world.store.lastPicked(provider, f.b.id)).toEqual({ model: 'model-b', effort: 'high' })
   })
 
   it(`${provider}: a legacy NULL model reset keeps old list-call arity and provider defaults`, async () => {
@@ -495,7 +380,7 @@ for (const provider of ['claude', 'codex'] as const) {
     })
     expect(list).toHaveBeenCalledExactlyOnceWith(provider, 'fern')
     expect(world.store.connectionOf(created.sessionId)).toBeNull()
-    expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(f.b.id)
+    expect(world.store.lastPicked(provider, f.b.id)).toEqual({ model: 'model-b', effort: 'high' })
   })
 
   it(`${provider}: a legacy row with no profile still reads a managed default home`, async () => {
@@ -600,25 +485,23 @@ for (const provider of ['claude', 'codex'] as const) {
         opening === 'fresh'
           ? f.launched().at(-1)?.[0].agentTools
           : f.resumed().at(-1)?.[1].agentTools
-      for (const name of ['give_work', 'create_agent']) {
-        const shape = tools?.tools.find((tool) => tool.name === name)?.input
-        const advertised = z.toJSONSchema(z.looseObject(shape ?? {}))
-        const description = JSON.stringify(advertised.properties?.['model'])
-        expect(description).toContain(opening === 'legacy NULL' ? 'model-legacy' : 'model-a')
-        expect(description).not.toContain('model-b')
-        expect(description).not.toContain(opening === 'legacy NULL' ? 'model-a' : 'model-legacy')
-        expect(advertised.properties?.['effort']).toMatchObject({
-          description: expect.stringContaining(
-            `as last read — ${provider === 'claude' ? 'Claude' : 'Codex'}: ${opening === 'legacy NULL' ? 'low' : 'medium'}.`,
-          ),
-        })
-      }
+      const shape = tools?.tools.find((tool) => tool.name === 'give_work')?.input
+      const advertised = z.toJSONSchema(z.looseObject(shape ?? {}))
+      const description = JSON.stringify(advertised.properties?.['model'])
+      expect(description).toContain(opening === 'legacy NULL' ? 'model-legacy' : 'model-a')
+      expect(description).not.toContain('model-b')
+      expect(description).not.toContain(opening === 'legacy NULL' ? 'model-a' : 'model-legacy')
+      expect(advertised.properties?.['effort']).toMatchObject({
+        description: expect.stringContaining(
+          `as last read — ${provider === 'claude' ? 'Claude' : 'Codex'}: ${opening === 'legacy NULL' ? 'low' : 'medium'}.`,
+        ),
+      })
       expect(f.prepare).toHaveBeenCalledTimes(before + (opening === 'fresh' ? 1 : 2))
     })
   }
 
   for (const named of [false, true]) {
-    it(`${provider}: a fresh ${named ? 'named model' : 'default'} uses the selected endpoint's effort and rows`, async () => {
+    it(`${provider}: a fresh ${named ? 'shared model' : 'endpoint model'} uses the selected endpoint's effort and rows`, async () => {
       const f = fixture(provider)
       const created = await host.createSession(
         {
@@ -626,22 +509,21 @@ for (const provider of ['claude', 'codex'] as const) {
           profileId: 'fern',
           connectionId: 'Endpoint A',
           cwd: world.folder,
-          ...(named ? { model: 'shared-model' } : {}),
+          model: named ? 'shared-model' : 'model-a',
         },
         world.window,
       )
       expect(f.launched()).toHaveLength(1)
-      // The agent's default is never replaced, though A's list lacks it.
       expect(f.launched()[0]?.[0]).toMatchObject(
         named
           ? { model: 'shared-model', reasoningEffort: 'medium' }
-          : { model: 'model-b', reasoningEffort: 'high' },
+          : { model: 'model-a', reasoningEffort: 'medium' },
       )
       expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
       expect(f.prepare.mock.calls.every((call) => call[2]?.id === f.a.id)).toBe(true)
     })
 
-    it(`${provider}: a recorded ${named ? 'named model' : 'missing pair'} resumes from A while the agent defaults to B`, async () => {
+    it(`${provider}: a recorded ${named ? 'named model' : 'missing pair'} resumes from A with a last pick on B`, async () => {
       const f = fixture(provider)
       const created = await host.createSession(
         {
@@ -659,19 +541,19 @@ for (const provider of ['claude', 'codex'] as const) {
       world.store.setReasoningEffort(created.sessionId, null)
       await host.resumeSession(created.sessionId, world.window)
       expect(f.resumed()).toHaveLength(1)
-      expect(f.resumed()[0]?.[1]).toMatchObject(
-        named
-          ? { model: 'shared-model', reasoningEffort: 'medium' }
-          : { model: 'model-b', reasoningEffort: 'high' },
-      )
+      const resumed = f.resumed()[0]?.[1]
+      if (named) expect(resumed).toMatchObject({ model: 'shared-model', reasoningEffort: 'medium' })
+      else {
+        expect(resumed).not.toHaveProperty('model')
+        expect(resumed).not.toHaveProperty('reasoningEffort')
+      }
       expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
       expect(f.prepare.mock.calls.every((call) => call[2]?.id === f.a.id)).toBe(true)
     })
   }
 
-  it(`${provider}: built-in and legacy NULL launches keep the provider family instead of adopting the new default`, async () => {
+  it(`${provider}: built-in and legacy NULL launches keep the provider family with a last pick on another endpoint`, async () => {
     const f = fixture(provider)
-    world.store.setModelChoice('fern', null)
     const pair =
       provider === 'claude'
         ? { model: 'default', effort: 'medium' }
@@ -682,6 +564,7 @@ for (const provider of ['claude', 'codex'] as const) {
           provider,
           profileId: 'fern',
           connectionId: `${provider}:${method}`,
+          model: pair.model,
           cwd: world.folder,
         },
         world.window,
@@ -696,16 +579,9 @@ for (const provider of ['claude', 'codex'] as const) {
         .run(created.sessionId)
       world.store.setModel(created.sessionId, null)
       world.store.setReasoningEffort(created.sessionId, null)
-      world.store.setModelChoice('fern', {
-        provider,
-        ...pair,
-        connectionId: f.b.id,
-      })
       await host.resumeSession(created.sessionId, world.window)
-      expect(f.resumed().at(-1)?.[1]).toMatchObject({
-        model: pair.model,
-        reasoningEffort: pair.effort,
-      })
+      expect(f.resumed().at(-1)?.[1]).not.toHaveProperty('model')
+      expect(f.resumed().at(-1)?.[1]).not.toHaveProperty('reasoningEffort')
       expect(world.store.connectionOf(created.sessionId)).toBeNull()
       await host.close(created.sessionId, world.window)
     }
@@ -813,7 +689,7 @@ for (const action of ['import', 'rebuild'] as const) {
       expect(f.nativePath.mock.calls.every((call) => call[1] === f.home)).toBe(true)
       expect(f.prepare).not.toHaveBeenCalled()
       expect(world.store.connectionOf(f.id)).toBe(scenario.route)
-      expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(f.b.id)
+      expect(world.store.lastPicked('codex', f.b.id)).toEqual({ model: 'model-b', effort: 'high' })
     })
   }
 }

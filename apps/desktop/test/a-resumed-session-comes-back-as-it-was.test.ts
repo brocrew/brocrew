@@ -50,7 +50,7 @@ describe('resume', () => {
   async function recordASession(
     approvalMode: 'ask' | 'auto' = 'ask',
     reasoningEffort?: 'low' | 'medium' | 'high',
-    model?: string,
+    model = 'fake-codex-a',
     planMode?: boolean,
   ) {
     const nth = ++recorded
@@ -58,9 +58,10 @@ describe('resume', () => {
     const created = await host.createSession(
       {
         provider: 'codex',
+        connectionId: 'codex:sign-in',
         approvalMode,
         ...(reasoningEffort ? { reasoningEffort } : {}),
-        ...(model ? { model } : {}),
+        model,
         ...(planMode !== undefined ? { planMode } : {}),
       },
       sink,
@@ -264,21 +265,56 @@ describe('resume', () => {
     await relaunched.resumeSession(haiku.created.sessionId, new RecordingSink())
     await relaunched.resumeSession(unset.created.sessionId, new RecordingSink())
     await relaunched.resumeSession(blank.created.sessionId, new RecordingSink())
-    // The second used to be the same honest gap as the effort above: asking for nothing was not a
-    // value to replay, and replaying "whatever is default today" would have been this app inventing
-    // a decision. ⚑ **D-042 moved it**: R1 named `fake-codex-a` at its start and recorded it, so
-    // that is replayed — ⛔ never today's `fake-codex-b`.
-    //
-    // ⚑ **The third is what is left of the gap**: a row that recorded nothing has no decision to
-    // replay, so R1 names one at this start — today's, the last pick — and the provider is told it.
-    expect(models).toEqual(['claude-haiku-4-5-20251001', 'fake-codex-a', 'fake-codex-b'])
-    // …and RECORDS it (R1: *"recorded, and the provider is told it"*), so its next start replays it
-    // whatever the default of that day is.
+    // The legacy row has no model to replay, even after the form's last pick changed.
+    expect(models).toEqual(['claude-haiku-4-5-20251001', 'fake-codex-a', undefined])
     expect(
       db
         .prepare('SELECT model, reasoning_effort FROM provider_session WHERE id = ?')
         .get(blank.created.sessionId),
-    ).toEqual({ model: 'fake-codex-b', reasoning_effort: null })
+    ).toEqual({ model: null, reasoning_effort: null })
+    await relaunched.closeAll()
+  })
+
+  it('a reopen changes no model: a legacy row names none, a recorded older one names itself', async () => {
+    const legacy = await recordASession('ask')
+    store.setModel(legacy.created.sessionId, null)
+    store.setReasoningEffort(legacy.created.sessionId, null)
+    const older = await recordASession('ask', undefined, 'fake-codex-older')
+    const rowsOf = (id: string) =>
+      db.prepare('SELECT model, reasoning_effort FROM provider_session WHERE id = ?').get(id)
+    const before = [rowsOf(legacy.created.sessionId), rowsOf(older.created.sessionId)]
+
+    // The provider's list now marks a different, newer model as its default.
+    const newer = {
+      id: 'fake-codex-newer',
+      label: 'Newer',
+      isDefault: true as const,
+      efforts: [{ id: 'medium', label: 'medium' }],
+      defaultEffort: 'medium',
+    }
+    const olderRow = { id: 'fake-codex-older', label: 'Older', efforts: newer.efforts }
+    const models: (string | undefined)[] = []
+    const relaunched = buildHost({
+      createRuntime: (provider) => {
+        const runtime = runtimes.get(provider)!
+        const spy: AgentRuntime = {
+          provider,
+          start: (options) => runtime.start(options),
+          listModels: async () => [newer, olderRow],
+          resume: (ref, options) => {
+            models.push(options.model)
+            return runtime.resume(ref, options)
+          },
+        }
+        return spy
+      },
+    })
+
+    await relaunched.resumeSession(legacy.created.sessionId, new RecordingSink())
+    await relaunched.resumeSession(older.created.sessionId, new RecordingSink())
+
+    expect(models).toEqual([undefined, 'fake-codex-older'])
+    expect([rowsOf(legacy.created.sessionId), rowsOf(older.created.sessionId)]).toEqual(before)
     await relaunched.closeAll()
   })
 

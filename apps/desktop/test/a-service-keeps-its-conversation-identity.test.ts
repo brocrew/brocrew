@@ -29,7 +29,11 @@ it('is addressed by its first task, keeps that address and its title across work
     brief: `Complete ${title}.`,
     definition_of_done: 'Record the result.',
   })
-  const one = await callOn(firstTools, 'give_work', give('First caller job'))
+  const one = await callOn(firstTools, 'give_work', {
+    ...give('First caller job'),
+    connectionId: 'claude:sign-in',
+    model: 'fake-claude-a',
+  })
   const two = await callOn(secondTools, 'give_work', give('Second caller job'))
   const service = one.agent as string
   // The first task recorded in the service's conversation names it, whichever caller gave it; a

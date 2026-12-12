@@ -4,7 +4,11 @@ import type { ProviderProgram, RuntimeBridge } from '../../src/shared/runtime-ip
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type { ResolvedProviderLaunch } from '../../src/shared/provider-launch'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
-import { PROVIDER_DESCRIPTORS, type ProviderDescriptor } from '@brobot2/shared'
+import {
+  compatibilityConnectionId,
+  PROVIDER_DESCRIPTORS,
+  type ProviderDescriptor,
+} from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { asClient, desktopClient } from '../lib/desktop-client'
 import { createSessionStore } from '../../src/renderer/src/lib/session-store'
@@ -13,7 +17,8 @@ import { useProfileSignIn } from '../../src/renderer/src/composables/useProfileS
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import { createModelLists as suppliedModelLists } from '../lib/model-lists-fixture'
 import { resolveProviderLaunch } from '../lib/provider-launch-fixture'
-import { providersBridge } from '../../look/fixtures/providers'
+import { providerConnectionFixtures, providersBridge } from '../../look/fixtures/providers'
+import { kindFixtureOf } from '../../look/fixtures/connection-reads'
 import { mount, unmountAll } from './harness'
 import {
   sessions,
@@ -186,7 +191,10 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     }
   })
 
-  async function placedProviderScreen(resolve: ClientProviderApi['resolveProviderLaunch']) {
+  async function placedProviderScreen(
+    resolve: ClientProviderApi['resolveProviderLaunch'],
+    rememberModel = false,
+  ) {
     const original = window.api
     providersBridge()
     const providerRuntime = window.api.runtime
@@ -199,6 +207,23 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     replaceFixtureAgentStore(createAgentStore(window.api.runtime))
     const api: ClientProviderApi = {
       ...windowClient(),
+      providerLaunchChoices: async (input) => {
+        const choices = await window.api.runtime.providerLaunchChoices(input)
+        const connection = providerConnectionFixtures().find(
+          ({ provider, authMethod }) => provider === input.provider && authMethod === 'sign-in',
+        )!
+        const first = choices.list.models[0]
+        const lastPicked =
+          rememberModel && first !== undefined ? { model: first.id, effort: null } : null
+        return {
+          ...choices,
+          list: { ...choices.list, lastPicked },
+          defaultModel: lastPicked,
+          defaultModelToSend: lastPicked,
+          defaultConnectionId: connection.id,
+          connections: [{ ...connection, kind: kindFixtureOf(connection), auth: choices.auth }],
+        }
+      },
       resolveProviderLaunch: (input) =>
         input.profileId === DEFAULT_PROFILE_ID || input.providers.length > 0
           ? providerRuntime.resolveProviderLaunch(input)
@@ -230,22 +255,36 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     const create = vi.spyOn(sessions, 'create').mockResolvedValue(null)
     useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
     await expect.poll(() => screen.all('start-as-agent').length).toBe(1)
-    await expect.poll(() => screen.q('start-as-agent').textContent).toContain('Default: Claude')
+    const sheet = screen.q('start-as-agent')
+    const face = sheet.querySelector<HTMLButtonElement>('[data-cy="model-picker-face"]')!
+    await expect.poll(() => face.textContent).toContain('Choose a model')
     expect(agentStore.identities.value?.identities[0]?.provider).toBe('codex')
     expect(resolve).toHaveBeenCalledWith({
       profileId: 'editor',
       askedProvider: null,
       providers: [],
     })
-    const prompt = screen
-      .q('start-as-agent')
-      .querySelector<HTMLTextAreaElement>('[data-cy="prompt-input"]')!
+    face.click()
+    const model = 'claude-opus-5-5'
+    const row = `[data-cy="model-picker-row"][data-model="${model}"] input`
+    await expect.poll(() => screen.host.querySelector(row)).not.toBeNull()
+    screen.host.querySelector<HTMLInputElement>(row)!.click()
+    await nextTick()
+    screen.q('model-picker-take').click()
+    await expect.poll(() => face.textContent).toContain(model)
+
+    const prompt = sheet.querySelector<HTMLTextAreaElement>('[data-cy="prompt-input"]')!
     prompt.value = 'Read this fictional draft.'
     prompt.dispatchEvent(new Event('input'))
     await nextTick()
     screen.q('start-as-agent').querySelector<HTMLButtonElement>('[data-cy="send-prompt"]')!.click()
     await expect.poll(() => create.mock.calls.length).toBe(1)
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ profileId: 'editor', provider: 'claude' })
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      profileId: 'editor',
+      provider: 'claude',
+      connectionId: compatibilityConnectionId('claude', 'sign-in'),
+      model,
+    })
     expect(runtime.send).not.toHaveBeenCalled()
   })
 
@@ -274,7 +313,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     const resolve = vi.fn<ClientProviderApi['resolveProviderLaunch']>(async () =>
       suppliedPlacedProvider('claude'),
     )
-    const screen = await placedProviderScreen(resolve)
+    const screen = await placedProviderScreen(resolve, true)
     useOverlays().open({ kind: 'agentProfile', profileSlug: 'editor', section: 'settings' })
     await expect.poll(() => screen.all('capabilities-sheet').length).toBe(1)
     expect(screen.q('capabilities-provider-note').textContent).toBe(
@@ -282,7 +321,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     )
     screen.q('capabilities-start-conversation').click()
     await expect.poll(() => screen.all('start-as-agent').length).toBe(1)
-    await expect.poll(() => screen.q('start-as-agent').textContent).toContain('Default: Claude')
+    await expect.poll(() => screen.q('start-as-agent').textContent).toContain('claude-opus-5-5')
     expect(resolve.mock.calls.map(([input]) => input.profileId)).toEqual(['editor', 'editor'])
   })
 
@@ -338,7 +377,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       .fn<ClientProviderApi['resolveProviderLaunch']>()
       .mockRejectedValueOnce(new Error('Fictional launch choice unreadable'))
       .mockResolvedValueOnce(suppliedPlacedProvider('claude'))
-    const screen = await placedProviderScreen(resolve)
+    const screen = await placedProviderScreen(resolve, true)
     useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
     await expect.poll(() => screen.all('overlay-provider-retry').length).toBe(1)
     expect(screen.q('overlay-provider-status').textContent).toContain(
@@ -364,7 +403,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     expect(screen.q('start-as-agent').querySelector('textarea')).toBe(prompt)
     expect(screen.q('start-as-agent').closest('[inert]')).not.toBeNull()
     finish(suppliedPlacedProvider('codex'))
-    await expect.poll(() => screen.q('start-as-agent').textContent).toContain('Default: Codex')
+    await expect.poll(() => screen.q('start-as-agent').textContent).toContain('gpt-5.5')
     expect(prompt.value).toBe('Keep this draft during the roster read.')
     expect(screen.q('start-as-agent').closest('[inert]')).toBeNull()
   })

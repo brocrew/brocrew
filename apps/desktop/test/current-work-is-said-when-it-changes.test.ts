@@ -34,7 +34,17 @@ describe.each(['claude', 'codex'] as const)('current work on %s', (provider: Pro
     footer.split('\n').find((line) => line.startsWith(CURRENT))
 
   it('names the current work once, again after the agent updates it, after a compaction and after a reopen', async () => {
-    const me = await world.open(host, provider, 'lark')
+    const { sessionId: me } = await host.createSession(
+      {
+        provider,
+        profileId: 'lark',
+        connectionId: `${provider}:sign-in`,
+        model: `fake-${provider}-a`,
+        approvalMode: 'auto',
+        cwd: world.project,
+      },
+      world.window,
+    )
     // A fixed name, so a first message does not rename the conversation between turns.
     expect(
       await host.renameConversation({ conversation: me, title: 'Shelf' }, { kind: 'person' }),

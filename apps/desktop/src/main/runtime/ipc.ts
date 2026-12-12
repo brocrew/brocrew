@@ -514,20 +514,6 @@ export async function executeRuntimeCommand(
       return (await host.takeBackForAPerson(command.piece, sink)) satisfies Answer<'takeBackWork'>
     case 'closeWork':
       return (await host.closeForAPerson(command.piece, sink)) satisfies Answer<'closeWork'>
-    case 'setAgentModelAndEffort':
-      return host.setAgentModelAndEffort(
-        command.profileId,
-        command.provider === null || command.model === null
-          ? null
-          : {
-              provider: command.provider,
-              model: command.model,
-              effort: command.effort,
-              ...(command.connectionId === undefined ? {} : { connectionId: command.connectionId }),
-            },
-      ) satisfies Answer<'setAgentModelAndEffort'>
-    case 'agentModelAndEffort':
-      return host.agentModelAndEffort(command.profileId) satisfies Answer<'agentModelAndEffort'>
     case 'resolveProviderLaunch':
       return host.resolveProviderLaunch(command) satisfies Answer<'resolveProviderLaunch'>
     case 'addHandAddedModel':
@@ -602,16 +588,35 @@ export async function executeRuntimeCommand(
       ) satisfies Answer<'deleteConversation'>
     case 'setDefaultApprovalMode':
       return host.setDefaultApprovalMode(command.mode) satisfies Answer<'setDefaultApprovalMode'>
-    case 'createAgent':
-      return host.createAgent(
+    case 'createAgent': {
+      const created = await host.createAgent(
         {
           slug: command.slug,
           displayName: command.displayName,
           provider: command.provider,
           ...(command.asAService === true ? { asAService: true as const } : {}),
+          ...(command.connectionId === undefined ? {} : { connectionId: command.connectionId }),
+          ...(command.model === undefined ? {} : { model: command.model }),
+          ...(command.effort === undefined ? {} : { effort: command.effort }),
         },
         sink,
-      ) satisfies Answer<'createAgent'>
+      )
+      if (
+        command.asAService === true &&
+        sink.aPersonIsBehindIt &&
+        created.provider !== null &&
+        command.connectionId !== undefined &&
+        command.model !== undefined
+      ) {
+        void host.aPersonPicked(
+          created.provider,
+          DEFAULT_PROFILE_ID,
+          { model: command.model, effort: command.effort ?? null },
+          command.connectionId,
+        )
+      }
+      return created satisfies Answer<'createAgent'>
+    }
   }
 }
 

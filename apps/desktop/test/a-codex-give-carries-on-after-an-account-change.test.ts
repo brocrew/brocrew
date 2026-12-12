@@ -154,7 +154,15 @@ describe('a Codex give refused after its profile changed account carries on once
   let watching: Sink
   const start = () => {
     watching = new Sink()
-    return host.createSession({ provider: 'codex', profileId: 'farah' }, watching)
+    return host.createSession(
+      {
+        provider: 'codex',
+        profileId: 'farah',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
+      },
+      watching,
+    )
   }
   describe('a turn of words refused before it did anything is carried on once the sign-in is repaired, never sent again', () => {
     const MESSAGE = 'Please summarise the open pull requests.'
@@ -177,7 +185,11 @@ describe('a Codex give refused after its profile changed account carries on once
         )
         codex.turnModes.push('held-open')
         const result = await host.giveWork(
-          newConversationGive('farah', 'The open pull requests', MESSAGE),
+          {
+            ...newConversationGive('farah', 'The open pull requests', MESSAGE),
+            connectionId: 'codex:sign-in',
+            model: 'fake-codex-a',
+          },
           { ownerId: agentCallerId(giver) },
         )
         if (!result.ok) throw new Error(`refused: ${result.refusal.rail}`)

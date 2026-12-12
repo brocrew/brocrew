@@ -459,14 +459,26 @@ describe('582 · the layer a person writes', () => {
       async (provider) => {
         expect(block.length).toBeLessThan(OWN_INSTRUCTIONS_CHARS)
         const first = await host.createSession(
-          { provider, profileId: 'project-manager', cwd: work, approvalMode: 'auto' },
+          {
+            provider,
+            profileId: 'project-manager',
+            cwd: work,
+            approvalMode: 'auto',
+            model: `fake-${provider}-a`,
+          },
           window,
         )
         await host.close(first.sessionId, window)
         const saved = await host.instructAgent('project-manager', block, undefined, window)
         expect(saved?.own.versions[0]?.text).toBe(block)
         const second = await host.createSession(
-          { provider, profileId: 'project-manager', cwd: work, approvalMode: 'auto' },
+          {
+            provider,
+            profileId: 'project-manager',
+            cwd: work,
+            approvalMode: 'auto',
+            model: `fake-${provider}-a`,
+          },
           window,
         )
         expect(seen.at(-1)?.configured).toBe(block)

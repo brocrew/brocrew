@@ -30,7 +30,7 @@ import type { SessionStore } from './session-store'
 /**
  * # 🔴 UI-012 · the lists the one model picker reads, and the window's one holder of them
  *
- * Use one popover picker wherever a model is chosen: launch form, conversation settings and agent sheet. `modelList` supplies the provider's models followed by models the person added.
+ * Use one popover picker wherever a model is chosen: launch form and conversation settings. `modelList` supplies the provider's models followed by models the person added.
  *
  * Every screen uses the answer held for its provider, profile and connection. Hand-added models
  * are shared by the provider's profiles and a model edit refreshes their held lists.
@@ -476,7 +476,7 @@ export function isNoLongerListed(list: ModelList | null, id: string): boolean {
 /**
  * ⚑ **The efforts a model offers, as the host reads them** — known (possibly none), or UNKNOWN: a
  * model a person added while the provider's list cannot be read offers efforts nobody knows, never
- * *"none"* (`setAgentModelAndEffort`'s reading). ⚑ A model with no row offers the provider's whole
+ * *"none"*. ⚑ A model with no row offers the provider's whole
  * ladder (`model-rails.ts`).
  */
 export type EffortsOffered =
@@ -517,17 +517,17 @@ export function theDraftEffort(
 }
 
 /**
- * 🔴 **R-1 · what the new-conversation form starts on — the last pick** (`09` §8: *"last one
- * picked"*), else what the host would start BroBot on. ⚑ Shown by name, like any choice.
+ * 🔴 **R-1 · what the new-conversation form shows — the last pick** (`09` §8: *"last one
+ * picked"*), else the provider's own default row. ⚑ Shown by name, like any choice.
  */
 export function theFormStartsOn(choices: ProviderLaunchChoices | null): ModelAndEffort | null {
   return choices?.defaultModel ?? null
 }
 
 /**
- * 🔴 **R-1 · what the form SENDS** — a person's pick; else the last pick, only where it is not what
- * the host would start on anyway; else nothing, and the host resolves the same pair. ⚑ So a form
- * nobody touched, with no last pick, puts exactly `{provider, profileId, approvalMode}` on the wire.
+ * 🔴 **What the form SENDS — exactly what its picker shows**: a person's pick, else what
+ * {@link theFormStartsOn} names. ⚑ Nothing is left for the host to decide; `null` only while no list
+ * has answered, and the face then says so.
  */
 export function theFormSends(
   choices: LaunchChoices,
@@ -537,13 +537,13 @@ export function theFormSends(
   if (model !== '') {
     return { model, effort: choices.reasoningEffort === '' ? null : choices.reasoningEffort }
   }
-  return supplied?.defaultModelToSend ?? null
+  return theFormStartsOn(supplied)
 }
 
 /**
  * 🔴 **A person's pick in a conversation — the model, then the effort, in that order** (`09` §7).
  *
- * Always send the model command, even when the model already runs: the person's selection updates the agent default and last pick. Then set effort only if it differs from the updated record. Sending both concurrently could reorder them while the host carries or reseeds effort.
+ * Always send the model command, even when the model already runs: the person's selection updates the last pick. Then set effort only if it differs from the updated record. Sending both concurrently could reorder them while the host carries or reseeds effort.
  *
  * ⚑ A refusal is the conversation's own error line, where every conversation command's refusal goes
  * — so it stops the sequence and is not said twice.
@@ -589,20 +589,8 @@ export async function pickInAConversation(
   if (holds === pick.effort) return became
   const effort = { kind: 'reasoningEffort', value: pick.effort } as const
   const then = await send(effort)
-  // ⚠️ An effort that stayed this conversation's alone does not undo a default the model already
-  // made: the pair standing beyond it is still the one the model's answer named.
-  if (then === undefined || (became?.itsAgentsDefault === true && then?.theLastPick !== true)) {
-    return became
-  }
-  return then
+  return then === undefined ? became : then
 }
 
-/**
- * 🔴 **D-048 · what a person's pick in a conversation became**, from the host's answer — never a
- * prediction. Beyond this conversation, a pick becomes the agent's default (its new conversations
- * that name no model start on it) and the person's last pick on this provider, or it does not, and
- * the sentence says why in plain words.
- */
-export function whatAPickBecameSays(became: WhatAPickBecame): string {
-  return became.itsAgentsDefault ? "Also sets this agent's default." : 'This conversation only.'
-}
+/** What a person's pick in a conversation changed: this conversation, and nothing else of the agent. */
+export const WHAT_A_PICK_CHANGED = 'This conversation only.'

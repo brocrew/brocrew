@@ -57,9 +57,9 @@ function storeOver(): AgentStore {
       structuredClone(input)
       answers.chose.push(input)
       if (answers.chooseFails !== null) throw new Error(answers.chooseFails)
-      // ⚑ **696 · the door's answer since `682`** — the identity AND what it cleared (`AgentProviderSet`).
+      // The door's answer: the identity as it now stands (`AgentProviderSet`).
       const one = answers.list.identities[0]
-      return one === undefined ? null : { ...one, modelChoiceCleared: null }
+      return one === undefined ? null : one
     },
   } as unknown as RuntimeBridge
   return createAgentStore(bridge)

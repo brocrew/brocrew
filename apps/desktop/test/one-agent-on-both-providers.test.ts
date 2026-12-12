@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
+import type { Provider } from '@brobot2/shared'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -12,6 +13,12 @@ import { agentCallerId, toolsToldInTextFor } from '../src/main/runtime/agent-too
 import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+
+const on = (provider: Provider, model = `fake-${provider}-a`) => ({
+  provider,
+  connectionId: `${provider}:sign-in`,
+  model,
+})
 
 describe('one normal agent on both providers', () => {
   let world: AServiceWorld
@@ -30,6 +37,9 @@ describe('one normal agent on both providers', () => {
         {
           profileId: 'review-lead',
           provider: 'claude',
+          connectionId: 'claude:sign-in',
+          model: 'fake-claude-a',
+          reasoningEffort: 'medium',
           cwd: world.folder,
           approvalMode: 'auto',
         },
@@ -37,10 +47,10 @@ describe('one normal agent on both providers', () => {
       )
     ).sessionId
 
-  it('keeps the current default and conversation when nothing chooses another provider', async () => {
+  it('keeps the saved provider and recorded conversation on an addressed give', async () => {
     const host = world.aHost()
     const giver = await caller(host)
-    const first = await world.gives(host, giver, 'draft-reader')
+    const first = await world.gives(host, giver, 'draft-reader', on('claude'))
     expect(first.ok).toBe(true)
     if (!first.ok) throw new Error(first.refusal.reason)
     const again = await world.gives(host, giver, 'draft-reader', { to: first.owner })
@@ -50,11 +60,11 @@ describe('one normal agent on both providers', () => {
     expect(world.startedIn.filter((path) => path.endsWith('/draft-reader/codex'))).toEqual([])
   })
 
-  it('creates and reuses separate conversations without changing the agent default or old row', async () => {
+  it('creates and reuses separate conversations without changing the saved provider or old row', async () => {
     const host = world.aHost()
     const giver = await caller(host)
-    const claude = await world.gives(host, giver, 'draft-reader')
-    const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
+    const claude = await world.gives(host, giver, 'draft-reader', on('claude'))
+    const codex = await world.gives(host, giver, 'draft-reader', on('codex'))
     expect(claude.ok).toBe(true)
     expect(codex.ok).toBe(true)
     if (!claude.ok || !codex.ok) throw new Error('give refused')
@@ -73,11 +83,11 @@ describe('one normal agent on both providers', () => {
     expect(world.startedAs.filter((profile) => profile === 'draft-reader')).toHaveLength(2)
   })
 
-  it('routes a model from the other provider even when a default-provider conversation exists', async () => {
+  it('starts on another provider when the give names it, its connection and its model', async () => {
     const host = world.aHost()
     const giver = await caller(host)
-    const first = await world.gives(host, giver, 'draft-reader')
-    const named = await world.gives(host, giver, 'draft-reader', { model: 'fake-codex-a' })
+    const first = await world.gives(host, giver, 'draft-reader', on('claude'))
+    const named = await world.gives(host, giver, 'draft-reader', on('codex'))
     expect(named.ok).toBe(true)
     if (!first.ok || !named.ok) throw new Error('give refused')
     expect(named.owner).not.toBe(first.owner)
@@ -140,8 +150,8 @@ describe('one normal agent on both providers', () => {
       },
     })
     const giver = await caller(host)
-    const claude = await world.gives(host, giver, 'draft-reader', { provider: 'claude' })
-    const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
+    const claude = await world.gives(host, giver, 'draft-reader', on('claude'))
+    const codex = await world.gives(host, giver, 'draft-reader', on('codex'))
     expect(claude.ok && codex.ok).toBe(true)
     if (!claude.ok || !codex.ok) throw new Error('give refused')
     expect(claude.owner).not.toBe(codex.owner)
@@ -232,13 +242,10 @@ describe('one normal agent on both providers', () => {
       )
       expect(saved).not.toBeNull()
       const v1 = saved!.versions.at(-1)!.version
-      const defaults = {
-        provider: world.store.providerOf('draft-reader'),
-        model: world.store.modelChoiceOf('draft-reader'),
-      }
+      const savedProvider = world.store.providerOf('draft-reader')
       const giver = await caller(host)
-      const claude = await world.gives(host, giver, 'draft-reader', { provider: 'claude' })
-      const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
+      const claude = await world.gives(host, giver, 'draft-reader', on('claude'))
+      const codex = await world.gives(host, giver, 'draft-reader', on('codex'))
       expect(claude.ok && codex.ok).toBe(true)
       if (!claude.ok || !codex.ok) throw new Error('give refused')
       const owners = { claude: claude.owner, codex: codex.owner }
@@ -415,24 +422,21 @@ describe('one normal agent on both providers', () => {
         v2,
         v1,
       ])
-      expect({
-        provider: world.store.providerOf('draft-reader'),
-        model: world.store.modelChoiceOf('draft-reader'),
-      }).toEqual(defaults)
+      expect(world.store.providerOf('draft-reader')).toBe(savedProvider)
     },
   )
 
-  it('uses the default when both providers list a model, and lets an explicit provider disambiguate', async () => {
+  it('uses the saved provider when the named model is shared, and honors an explicit provider', async () => {
     vi.spyOn(FakeRuntime.prototype, 'listModels').mockResolvedValue([
       { id: 'shared-fictional', label: 'Shared fictional', isDefault: true },
     ])
     const host = world.aHost()
     const giver = await caller(host)
-    const implicit = await world.gives(host, giver, 'draft-reader', { model: 'shared-fictional' })
-    const explicit = await world.gives(host, giver, 'draft-reader', {
+    const implicit = await world.gives(host, giver, 'draft-reader', {
+      connectionId: 'claude:sign-in',
       model: 'shared-fictional',
-      provider: 'codex',
     })
+    const explicit = await world.gives(host, giver, 'draft-reader', on('codex', 'shared-fictional'))
     expect(implicit).toMatchObject({ ok: true, runsOn: { provider: 'claude' } })
     expect(explicit).toMatchObject({ ok: true, runsOn: { provider: 'codex' } })
   })
@@ -440,8 +444,8 @@ describe('one normal agent on both providers', () => {
   it('checks a named model against an existing conversation when a legacy identity has two providers and no saved default', async () => {
     const host = world.aHost()
     const giver = await caller(host)
-    expect((await world.gives(host, giver, 'draft-reader')).ok).toBe(true)
-    const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
+    expect((await world.gives(host, giver, 'draft-reader', on('claude'))).ok).toBe(true)
+    const codex = await world.gives(host, giver, 'draft-reader', on('codex'))
     if (!codex.ok) throw new Error('give refused')
     expect(await host.setAgentProvider('draft-reader', null)).toMatchObject({ provider: null })
     await host.closeAll()
@@ -458,15 +462,16 @@ describe('one normal agent on both providers', () => {
     ).toMatchObject({ ok: true, owner: codex.owner, runsOn: { model: 'shared-fictional' } })
   })
 
-  it('a person can start the other provider with a model while old conversations and the identity default stay put', async () => {
+  it('a person can start the other provider with a model while old conversations and the saved provider stay put', async () => {
     const host = world.aHost()
     const giver = await caller(host)
-    const original = await world.gives(host, giver, 'draft-reader')
+    const original = await world.gives(host, giver, 'draft-reader', on('claude'))
     if (!original.ok) throw new Error('give refused')
     const other = await host.createSession(
       {
         provider: 'codex',
         profileId: 'draft-reader',
+        connectionId: 'codex:sign-in',
         model: 'fake-codex-a',
         cwd: world.folder,
         approvalMode: 'ask',
@@ -476,16 +481,12 @@ describe('one normal agent on both providers', () => {
     expect(world.store.recordedOne(other.sessionId)?.provider).toBe('codex')
     expect(world.store.recordedOne(original.owner)?.provider).toBe('claude')
     expect(world.store.providerOf('draft-reader')).toBe('claude')
-    expect(world.store.modelChoiceOf('draft-reader')?.provider).not.toBe('codex')
   })
 
   it('passes an unlisted model to the explicitly requested provider', async () => {
     const host = world.aHost()
     const giver = await caller(host)
-    const given = await world.gives(host, giver, 'draft-reader', {
-      provider: 'codex',
-      model: 'fake-claude-a',
-    })
+    const given = await world.gives(host, giver, 'draft-reader', on('codex', 'fake-claude-a'))
     expect(given).toMatchObject({ ok: true })
     if (!given.ok) throw new Error('give refused')
     expect(world.store.recordedOne(given.owner)?.provider).toBe('codex')
@@ -500,9 +501,9 @@ describe('one normal agent on both providers', () => {
       release = resolve
     })
     const pending = [
-      world.gives(host, giver, 'draft-reader', { provider: 'claude' }),
-      world.gives(host, giver, 'draft-reader', { provider: 'codex' }),
-      world.gives(host, giver, 'draft-reader', { provider: 'codex' }),
+      world.gives(host, giver, 'draft-reader', on('claude')),
+      world.gives(host, giver, 'draft-reader', on('codex')),
+      world.gives(host, giver, 'draft-reader', on('codex')),
     ]
     try {
       await vi.waitFor(() =>
@@ -524,7 +525,7 @@ describe('one normal agent on both providers', () => {
     world.anAgent('room-booker', 'service', 'claude')
     const host = world.aHost()
     const giver = await caller(host)
-    const first = await world.gives(host, giver, 'room-booker')
+    const first = await world.gives(host, giver, 'room-booker', on('claude'))
     const same = await world.gives(host, giver, 'room-booker', { provider: 'claude' })
     expect(first.ok && same.ok).toBe(true)
     if (!first.ok || !same.ok) throw new Error('give refused')
@@ -546,11 +547,11 @@ describe('one normal agent on both providers', () => {
   it('keeps both addressed conversations when another is added later and the host restarts', async () => {
     const host = world.aHost()
     const giver = await caller(host)
-    const claude = await world.gives(host, giver, 'draft-reader')
-    const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
+    const claude = await world.gives(host, giver, 'draft-reader', on('claude'))
+    const codex = await world.gives(host, giver, 'draft-reader', on('codex'))
     expect(claude.ok && codex.ok).toBe(true)
     if (!claude.ok || !codex.ok) throw new Error('give refused')
-    expect(await world.gives(host, giver, 'draft-reader', { provider: 'codex' })).toMatchObject({
+    expect(await world.gives(host, giver, 'draft-reader', on('codex'))).toMatchObject({
       ok: true,
     })
     expect(await world.gives(host, giver, 'draft-reader', { to: claude.owner })).toMatchObject({
@@ -573,15 +574,15 @@ describe('one normal agent on both providers', () => {
   it('reaches an existing conversation while another provider is starting a new one', async () => {
     const host = world.aHost()
     const giver = await caller(host)
-    const claude = await world.gives(host, giver, 'draft-reader')
-    const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
+    const claude = await world.gives(host, giver, 'draft-reader', on('claude'))
+    const codex = await world.gives(host, giver, 'draft-reader', on('codex'))
     expect(claude.ok && codex.ok).toBe(true)
     if (!claude.ok || !codex.ok) throw new Error('setup refused')
     let release = () => {}
     world.startsWait = new Promise<void>((resolve) => {
       release = resolve
     })
-    const pending = world.gives(host, giver, 'draft-reader', { provider: 'claude' })
+    const pending = world.gives(host, giver, 'draft-reader', on('claude'))
     void pending.catch(() => {})
     let ordinary: PromiseSettledResult<Awaited<ReturnType<typeof world.gives>>> | undefined
     const delivery = world.gives(host, giver, 'draft-reader', { to: codex.owner }).then(
@@ -609,26 +610,26 @@ describe('one normal agent on both providers', () => {
     expect(await pending).toMatchObject({ ok: true })
   })
 
-  it.each([{ provider: 'codex' }, { model: 'fake-codex-a' }])(
-    'refuses another service provider before its first birth: %j',
-    async (choice) => {
-      world.anAgent('room-booker', 'service', 'claude')
-      const host = world.aHost()
-      const giver = await caller(host)
-      const before = world.conversationsRecorded()
-      const refused = await world.gives(host, giver, 'room-booker', choice)
-      expect(refused).toMatchObject({
-        ok: false,
-        refusal: {
-          rail: 'service-provider-is-fixed',
-          permanence: 'permanent',
-          detail: { provider: 'claude', choices: ['fake-claude-a', 'fake-claude-b'] },
-        },
-      })
-      expect(world.conversationsRecorded()).toBe(before)
-      expect(world.startedAs).toEqual(['review-lead'])
-    },
-  )
+  it('refuses another service provider before its first birth', async () => {
+    world.anAgent('room-booker', 'service', 'claude')
+    const host = world.aHost()
+    const giver = await caller(host)
+    const before = world.conversationsRecorded()
+    const refused = await world.gives(host, giver, 'room-booker', {
+      ...on('codex'),
+      connectionId: 'claude:sign-in',
+    })
+    expect(refused).toMatchObject({
+      ok: false,
+      refusal: {
+        rail: 'service-provider-is-fixed',
+        permanence: 'permanent',
+        detail: { provider: 'claude', choices: ['fake-claude-a', 'fake-claude-b'] },
+      },
+    })
+    expect(world.conversationsRecorded()).toBe(before)
+    expect(world.startedAs).toEqual(['review-lead'])
+  })
 
   it('does not choose a service’s first provider from an explicit give when no default exists', async () => {
     world.anAgent('room-booker', 'service', 'claude')
@@ -638,6 +639,26 @@ describe('one normal agent on both providers', () => {
     expect(await world.gives(host, giver, 'room-booker', { provider: 'codex' })).toMatchObject({
       ok: false,
       refusal: { rail: 'its-provider-is-not-chosen' },
+    })
+    expect(world.startedAs).toEqual(['review-lead'])
+  })
+
+  it('refuses a first service give when its named provider disagrees with the connection', async () => {
+    world.anAgent('room-booker', 'service', 'claude')
+    const host = world.aHost()
+    const giver = await caller(host)
+    const refused = await world.gives(host, giver, 'room-booker', {
+      ...on('codex'),
+      provider: 'claude',
+    })
+    expect(refused).toMatchObject({
+      ok: false,
+      refusal: {
+        rail: 'malformed-request',
+        reason: expect.stringContaining(
+          'This connection belongs to Codex; the request named Claude.',
+        ),
+      },
     })
     expect(world.startedAs).toEqual(['review-lead'])
   })

@@ -14,7 +14,7 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
  * A person picks one model and then, a moment later, another: in a conversation, running or
  * stopped, or by starting two new conversations that each name one. Each pick waits for the
  * provider's model list before it is written. The later pick must be what stands: the conversation's
- * model, the agent's default and the last pick. The control case shares one read of the list; the
+ * model and the last pick. The control case shares one read of the list; the
  * others have a finished setup forget the list between the two, so the later pick reads it again and
  * its read answers first.
  */
@@ -100,7 +100,14 @@ describe('two quick model picks in one conversation', () => {
     const agent = { slug: 'worker', displayName: null, provider: 'claude' as const }
     expect(scratch.store.createAgentIdentity(agent, { by: 'a-person' })).not.toBeNull()
     const started = await host.createSession(
-      { provider: agent.provider, profileId: agent.slug, cwd: root },
+      {
+        provider: agent.provider,
+        profileId: agent.slug,
+        cwd: root,
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
       window,
     )
     return started.sessionId
@@ -133,7 +140,6 @@ describe('two quick model picks in one conversation', () => {
 
   const theLaterPickStands = (sessionId: string): void => {
     expect(scratch.store.findLive(sessionId)?.model).toBe('fern-small')
-    expect(scratch.store.modelChoiceOf('worker')?.model).toBe('fern-small')
     expect(scratch.store.lastPicked('claude', 'claude:sign-in')?.model).toBe('fern-small')
   }
 
@@ -201,6 +207,7 @@ describe('two quick model picks in one conversation', () => {
         profileId: 'brobot',
         cwd: root,
         approvalMode: 'ask',
+        connectionId: 'claude:sign-in',
         model,
         reasoningEffort: 'low',
       })

@@ -82,6 +82,14 @@ describe('what a person reads at the door', () => {
   /** When set, every start and resume waits for this — a provider that does not answer. */
   let stall: Promise<never> | null
   let counter: number
+  const chosen = () => ({
+    provider: 'codex' as const,
+    approvalMode: 'ask' as const,
+    cwd: userData,
+    connectionId: 'codex:sign-in',
+    model: 'fake-codex-a',
+    reasoningEffort: 'medium',
+  })
 
   beforeEach(() => {
     ;({ dir: userData } = scratch)
@@ -127,10 +135,7 @@ describe('what a person reads at the door', () => {
 
   it('a REOPEN whose agent did not answer is told to send its message again, not to start it', async () => {
     const window = new Sink('webContents:1')
-    const { sessionId } = await host.createSession(
-      { provider: 'codex', cwd: userData, approvalMode: 'ask' },
-      window,
-    )
+    const { sessionId } = await host.createSession(chosen(), window)
     await host.close(sessionId, window)
     stall = new Promise<never>(() => {})
     const failure = await host.resumeSession(sessionId, window).catch((error: Error) => error)
@@ -144,10 +149,7 @@ describe('what a person reads at the door', () => {
   it('a START whose agent did not answer is told to start it again', async () => {
     stall = new Promise<never>(() => {})
     const failure = await host
-      .createSession(
-        { provider: 'codex', cwd: userData, approvalMode: 'ask' },
-        new Sink('webContents:1'),
-      )
+      .createSession(chosen(), new Sink('webContents:1'))
       .catch((error: Error) => error)
     expect((failure as Error).message).toContain('No conversation was made: start it again.')
     expect((failure as Error).message).toContain(
@@ -158,9 +160,7 @@ describe('what a person reads at the door', () => {
   it('the claim door: a start in flight says it opens by itself, or is stopped and says so', async () => {
     stall = new Promise<never>(() => {})
     // The reservation stands as soon as createSession returns, before the 60ms bound ends it.
-    const launching = host
-      .createSession({ provider: 'codex', cwd: userData, approvalMode: 'ask' }, null)
-      .catch(() => {})
+    const launching = host.createSession(chosen(), null).catch(() => {})
     expect(() => host.claimSession('sess_1', new Sink('webContents:2'))).toThrow(
       /It opens by itself when its agent answers; if its agent does not answer in time, BroCrew stops it\./,
     )
@@ -170,9 +170,7 @@ describe('what a person reads at the door', () => {
   it('the claim door: a start a person CLOSED is still closing — not *still opening*', async () => {
     stall = new Promise<never>(() => {})
     const window = new Sink('webContents:1')
-    const launching = host
-      .createSession({ provider: 'codex', cwd: userData, approvalMode: 'ask' }, window)
-      .catch(() => {})
+    const launching = host.createSession(chosen(), window).catch(() => {})
     const closing = host.close('sess_1', window)
     expect(() => host.claimSession('sess_1', new Sink('webContents:2'))).toThrow(
       unavailable.describeUnavailable('still-closing'),

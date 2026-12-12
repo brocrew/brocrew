@@ -95,23 +95,26 @@ export class ReopenAndAttach {
     await this.host.sessionLives().closeOpenTurn(sessionId, 'unknown', this.host.now())
     const recordedEffort = resolveReasoningEffort(row)
     const recordedModel = row.model ?? undefined
-    const selected = await this.host.theSelectedModel(
-      row.provider,
-      row.profileId,
-      {
-        ...(recordedModel === undefined ? {} : { model: recordedModel }),
-        ...(recordedEffort === undefined ? {} : { effort: recordedEffort }),
-      },
-      connection.id,
-    )
-    const model = selected.model
-    const reasoningEffort = selected.effort ?? undefined
+    // A conversation that recorded no model reopens naming none: its provider keeps its own.
+    const selected =
+      recordedModel === undefined
+        ? null
+        : await this.host.theSelectedModel(
+            row.provider,
+            {
+              model: recordedModel,
+              ...(recordedEffort === undefined ? {} : { effort: recordedEffort }),
+            },
+            connection.id,
+          )
+    const model = selected?.model
+    const reasoningEffort = selected === null ? recordedEffort : (selected.effort ?? undefined)
     const planMode = row.planMode ?? undefined
     const planModeEnded = planMode === true
     const leftAtTheReopen = planMode === true && row.planEndedAt === null
     // The profile's shared native file can take current rules, while the conversation keeps
     // its original leading text until a model switch or a compaction calls for a new start.
-    const kept = promptStartFor(this.host.deps.store, sessionId, model, this.host.now())
+    const kept = promptStartFor(this.host.deps.store, sessionId, model ?? null, this.host.now())
     const instructions =
       kept === null || currentInstructions === undefined
         ? currentInstructions
@@ -167,7 +170,7 @@ export class ReopenAndAttach {
             approvalMode,
             signal: slot.launch.signal, // as in `startSession` (070)
             ...(reasoningEffort ? { reasoningEffort } : {}),
-            model,
+            ...(model === undefined ? {} : { model }),
             ...(planMode ? { planMode } : {}),
             ...(planModeEnded ? { planModeEnded } : {}),
             ...(instructions?.systemHint ? { systemHint: instructions.systemHint } : {}),
@@ -264,7 +267,7 @@ export class ReopenAndAttach {
       renewal,
       launchGave,
       promptStart:
-        kept === null ? this.host.keptStart(instructions, model) : { from: kept.ordinal },
+        kept === null ? this.host.keptStart(instructions, model ?? null) : { from: kept.ordinal },
       restorePromptUpdates: true,
       retainedPromptBaseline:
         kept === null ? undefined : { ordinal: kept.ordinal, updates: kept.start.updates },
@@ -355,7 +358,7 @@ export class ReopenAndAttach {
       }
     }
     this.host.putBackWhatWaitedForThisStart(session)
-    if (model !== recordedModel) {
+    if (model !== undefined && model !== recordedModel) {
       this.host.record(
         session,
         () => this.host.deps.store.setModel(sessionId, model),

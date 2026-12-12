@@ -26,7 +26,7 @@ import type {
 } from '../../../shared/question-contracts'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 import type { MoveReceipt } from '../../../shared/move-contracts'
-import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
+import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import type { OwnInstructionsCommit } from '../agent-knowledge-history'
 import type { ThreadLeadRow } from '../../database/sqlite/ledger/thread-lead-reader'
 import type {
@@ -263,8 +263,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     profileSlug: string,
     displayName: string | null,
   ): Promise<AgentIdentity | null>
-  modelChoiceOf(profileSlug: string): AgentModelChoice | null
-  setModelChoice(profileSlug: string, choice: AgentModelChoice | null): boolean
   handAddedModels(provider: Provider): readonly string[]
   addHandAddedModel(provider: Provider, model: string, at: number): readonly string[]
   deleteHandAddedModel(provider: Provider, model: string, at: number): readonly string[]

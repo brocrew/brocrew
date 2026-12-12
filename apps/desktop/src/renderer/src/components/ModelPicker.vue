@@ -224,9 +224,7 @@ const pick = computed<PickedModel | null>(() =>
       },
 )
 const levels = computed(() => (offered.value?.known === true ? offered.value.levels : []))
-const effortWords = computed(() =>
-  words.effort(draft.value, offered.value, draftEffort.value, props.profileId),
-)
+const effortWords = computed(() => words.effort(draft.value, offered.value, draftEffort.value))
 const effortDescription = computed(() => effortWords.value.description)
 const effortSilence = computed(() => effortWords.value.silence)
 const effortWanted = computed(() => effortWords.value.wanted)

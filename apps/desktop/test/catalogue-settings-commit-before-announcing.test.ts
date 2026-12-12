@@ -17,7 +17,6 @@ import {
 } from './lib/host-fixture'
 
 const pick = { model: 'fake-claude-a', effort: 'high' } as const
-const choice = { provider: 'claude', ...pick } as const
 const profileId = 'worker'
 type Write = keyof CatalogueWrites
 
@@ -34,7 +33,6 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
   function settings() {
     return {
       provider: store.providerOf(profileId),
-      choice: store.modelChoiceOf(profileId),
       lastPick: store.lastPicked('claude', 'claude:sign-in'),
       handAdded: store.handAddedModels('claude'),
     }
@@ -84,7 +82,6 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
     const { writes } = catalogues
     catalogues.writes = {
       setAgentProvider: hold('setAgentProvider', writes.setAgentProvider),
-      saveModelChoice: hold('saveModelChoice', writes.saveModelChoice),
       recordLastPick: hold('recordLastPick', writes.recordLastPick),
       addHandAddedModel: hold('addHandAddedModel', writes.addHandAddedModel),
       deleteHandAddedModel: hold('deleteHandAddedModel', writes.deleteHandAddedModel),
@@ -135,59 +132,13 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
     return reply
   }
 
-  it('writes the model default before the last pick, then announces and returns the choice', async () => {
-    // A SQLite trigger sees exactly what the last-pick write saw, even inside a transaction.
-    db.exec(`
-      CREATE TEMP TABLE choice_seen_by_pick (value TEXT);
-      CREATE TEMP TRIGGER see_choice_at_pick AFTER INSERT ON provider_model_setting
-      WHEN NEW.provider = 'claude:sign-in' AND NEW.last_model IS NOT NULL
-      BEGIN
-        INSERT INTO choice_seen_by_pick
-        SELECT model_choice FROM agent_identity WHERE slug = 'worker';
-      END;
-    `)
-
-    const result = await afterWrite('saveModelChoice', () =>
-      run({ kind: 'setAgentModelAndEffort', profileId, ...choice }),
-    )
-
-    const seen = db.prepare('SELECT value FROM choice_seen_by_pick').get() as { value: string }
-    expect(JSON.parse(seen.value)).toEqual(choice)
-    expect(announcements).toEqual([{ provider: 'claude', choice, lastPick: pick, handAdded: [] }])
-    expect(result).toEqual({ ok: true, choice })
-  })
-
-  it('clears the model default before announcing, leaving the last pick in place', async () => {
-    store.setModelChoice(profileId, choice)
-    store.aPersonPicked('claude', pick, 100)
-
-    const result = await afterWrite('saveModelChoice', () =>
-      run({
-        kind: 'setAgentModelAndEffort',
-        profileId,
-        provider: null,
-        model: null,
-        effort: null,
-      }),
-    )
-
-    expect(announcements).toEqual([
-      { provider: 'claude', choice: null, lastPick: pick, handAdded: [] },
-    ])
-    expect(result).toEqual({ ok: true, choice: null })
-  })
-
-  it('announces the new provider and the cleared choice together and reports what was cleared', async () => {
-    store.setModelChoice(profileId, choice)
-
+  it('announces the committed provider and returns the saved identity', async () => {
     const result = await afterWrite('setAgentProvider', () =>
       run({ kind: 'setAgentProvider', profileId, provider: 'codex' }),
     )
 
-    expect(announcements).toEqual([
-      { provider: 'codex', choice: null, lastPick: null, handAdded: [] },
-    ])
-    expect(result).toMatchObject({ slug: profileId, provider: 'codex', modelChoiceCleared: choice })
+    expect(announcements).toEqual([{ provider: 'codex', lastPick: null, handAdded: [] }])
+    expect(result).toMatchObject({ slug: profileId, provider: 'codex' })
     expect(
       await run({
         kind: 'setAgentProvider',
@@ -206,9 +157,7 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
       }),
     )
 
-    expect(announcements).toEqual([
-      { provider: 'claude', choice: null, lastPick: pick, handAdded: [] },
-    ])
+    expect(announcements).toEqual([{ provider: 'claude', lastPick: pick, handAdded: [] }])
   })
 
   it('publishes the same hand-added list that each add and delete returns', async () => {

@@ -74,6 +74,8 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
       provider: 'codex',
       profileId,
       approvalMode: 'ask',
+      connectionId: 'codex:sign-in',
+      model: 'fake-codex-a',
     })) as { sessionId: string; cwd: string }
 
   const toolsOf = (sessionId: string) => {
@@ -101,6 +103,8 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
         profileId: DEFAULT_PROFILE_ID,
         cwd: planted,
         approvalMode: 'ask',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
       })) as { sessionId: string; cwd: string }
       expect(asked.cwd).toBe(planted)
     })
@@ -189,6 +193,9 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
         conversation_title: 'Work in a folder that is not there',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: PROJECT_MANAGER_PROFILE_ID,
+        provider: 'codex',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
         title: 'Work in a folder that is not there',
         brief: 'work in a folder that is not there',
         folder: missing,
@@ -204,6 +211,9 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
         conversation_title: 'Work in the repository',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: PROJECT_MANAGER_PROFILE_ID,
+        provider: 'codex',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
         title: 'Work in the repository',
         brief: 'work in the repository',
         folder: planted,

@@ -13,6 +13,8 @@ import {
   type RuntimeHostDeps,
 } from '../../src/main/runtime/runtime-host'
 import type { AgentDoor, AgentFolderOps } from '../../src/main/agent-launch'
+import { sessionSpeakingAs } from '../../src/main/runtime/conversation-caller'
+import { DEFAULT_PROFILE_ID } from '../../src/main/profiles'
 import { aDoor, agentDoorFor, keysOver, ownStandingOver, type KeyPieces } from './a-door'
 
 export * from '../../src/main/runtime/runtime-host'
@@ -100,9 +102,94 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
   }
 }
 
+/** What a host was built over, as it stands now: a test may swap its door after the host is made. */
+function builtOver(host: ProductRuntimeHost): RuntimeHostDeps & { readonly door: AgentDoor } {
+  return Reflect.get(host, 'deps') as RuntimeHostDeps & { readonly door: AgentDoor }
+}
+
 /** The product's host, behind a door. A test imports this one in place of it. */
 export class RuntimeHost extends ProductRuntimeHost {
+  /** A test of the refusal itself sets this, so a give or a start reaches the host exactly as written. */
+  theGiveIsAsWritten?: boolean
+
   constructor(deps: TestHostDeps) {
-    super({ ...deps, door: agentDoorFor(deps.door ?? doorOver(deps), deps) })
+    const door = agentDoorFor(deps.door ?? doorOver(deps), deps)
+    super({ ...deps, door })
+  }
+
+  /**
+   * A give that starts a new conversation and names no connection or model carries what an agent
+   * would name: the connection a start takes unasked, and the model the list shows first.
+   */
+  override async giveWork(
+    input: unknown,
+    by: Parameters<ProductRuntimeHost['giveWork']>[1],
+  ): ReturnType<ProductRuntimeHost['giveWork']> {
+    const asked =
+      typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : null
+    if (
+      this.theGiveIsAsWritten ||
+      asked === null ||
+      asked['to'] !== 'new' ||
+      (asked['connectionId'] !== undefined && asked['model'] !== undefined)
+    ) {
+      return super.giveWork(input, by)
+    }
+    const profile = typeof asked['profile'] === 'string' ? asked['profile'] : ''
+    const speaker = sessionSpeakingAs(by)
+    const provider: Provider =
+      (asked['provider'] as Provider | undefined) ??
+      builtOver(this).store.providerOf(profile) ??
+      (speaker === null ? null : (builtOver(this).store.recordedOne(speaker)?.provider ?? null)) ??
+      (typeof asked['model'] === 'string' && asked['model'].startsWith('gpt') ? 'codex' : 'claude')
+    const connectionId =
+      (asked['connectionId'] as string | undefined) ?? builtOver(this).door.chosen(provider).id
+    if (asked['model'] !== undefined) return super.giveWork({ ...asked, connectionId }, by)
+    const list = await this.modelList(provider, DEFAULT_PROFILE_ID, connectionId)
+    const shown =
+      list.lastPicked ??
+      list.startsOn ??
+      (() => {
+        const row = list.models.find((one) => one.isDefault === true) ?? list.models[0]
+        return row === undefined ? null : { model: row.id, effort: null }
+      })()
+    return super.giveWork(
+      { ...asked, connectionId, ...(shown === null ? {} : { model: shown.model }) },
+      by,
+    )
+  }
+
+  /**
+   * A start that names no connection or model takes what the New conversation form would show and
+   * send: the connection a start takes unasked, and the last pick or the provider's default row.
+   */
+  override async createSession(
+    input: Parameters<ProductRuntimeHost['createSession']>[0],
+    ...rest: Parameters<ProductRuntimeHost['createSession']> extends [unknown, ...infer Rest]
+      ? Rest
+      : never
+  ): ReturnType<ProductRuntimeHost['createSession']> {
+    if (this.theGiveIsAsWritten) return super.createSession(input, ...rest)
+    const connectionId = input.connectionId ?? builtOver(this).door.chosen(input.provider).id
+    if (input.model !== undefined) return super.createSession({ ...input, connectionId }, ...rest)
+    const list = await this.modelList(input.provider, DEFAULT_PROFILE_ID, connectionId)
+    const shown =
+      list.lastPicked ??
+      list.startsOn ??
+      (() => {
+        const row = list.models.find((one) => one.isDefault === true) ?? list.models[0]
+        return row === undefined ? null : { model: row.id, effort: null }
+      })()
+    return super.createSession(
+      {
+        ...input,
+        connectionId,
+        ...(shown === null ? {} : { model: shown.model }),
+        ...(shown?.effort == null || input.reasoningEffort !== undefined
+          ? {}
+          : { reasoningEffort: shown.effort }),
+      },
+      ...rest,
+    )
   }
 }

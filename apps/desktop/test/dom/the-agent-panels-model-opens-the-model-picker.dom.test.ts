@@ -159,7 +159,7 @@ function thePane(
   if (over.fixed) r.phase = 'recorded'
   const pickModel = async (pick: PickedModel): Promise<WhatAPickBecame> => {
     picks.push(pick)
-    return { itsAgentsDefault: true, theLastPick: true }
+    return { theLastPick: true }
   }
   const Host = defineComponent({
     name: 'AgentPanelModelHost',
@@ -364,7 +364,7 @@ describe('the Agent panel’s model and effort open the model picker', () => {
     expect(document.activeElement?.closest('[data-cy="model-picker-effort"]')).not.toBeNull()
   })
 
-  it('a pick is carried out through the conversation’s own pick, and its answer is said', async () => {
+  it('a pick is carried out through the conversation’s own pick, and says it changed this conversation only', async () => {
     const { m, picks } = thePane()
     await settle()
     m.q('card-run-model').click()
@@ -382,7 +382,7 @@ describe('the Agent panel’s model and effort open the model picker', () => {
     // The effort a person had is kept where the new model offers it, as the picker always does.
     expect(picks).toEqual([{ provider: 'claude', model: 'sonnet', effort: 'high' }])
     expect(panel(m), 'Take left the picker open').toBeNull()
-    expect(m.q('card-pick-became').textContent?.trim()).toBe("Also sets this agent's default.")
+    expect(m.q('card-pick-became').textContent?.trim()).toBe('This conversation only.')
     expect(document.activeElement, 'focus did not come back to the model').toBe(
       m.q('card-run-model'),
     )

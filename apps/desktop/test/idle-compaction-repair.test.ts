@@ -303,7 +303,14 @@ describe('a queued compaction keeps its place across repair reopens and interrup
 
   async function firstTurn(host: RuntimeHost): Promise<string> {
     const { sessionId } = await host.createSession(
-      { provider: 'claude', approvalMode: 'auto', cwd: join(dir, 'cwd') },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+        approvalMode: 'auto',
+        cwd: join(dir, 'cwd'),
+      },
       sink,
     )
     await host.send(sessionId, 'first', sink)

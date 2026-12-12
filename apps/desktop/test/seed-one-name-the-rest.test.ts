@@ -460,10 +460,7 @@ describe('584 · seed one identity, and generate the names', () => {
       // and the claim this line makes is about `display_name`, which is still absent. ⛔ The
       // equality is kept rather than loosened to a `not.toContain`, because a `toEqual` is what
       // makes a FOURTH key somebody adds for another reason arrive as a decision.
-      // ⚑ **D-042 · R2 · `model` and `effort` joined it, as that decision** — the agent's DEFAULT,
-      // what its new conversations start on. ⛔ Neither names the agent, so `display_name` is still
-      // the claim, and still absent.
-      // ⚑ `kind` joined it: a normal agent or a service, fixed when it is made. It names no agent.
+      // Service fields name the connection and model of its one conversation.
       expect(Object.keys(tool?.input ?? {}).sort()).toEqual([
         'connectionId',
         'effort',

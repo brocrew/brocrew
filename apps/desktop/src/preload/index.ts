@@ -435,14 +435,6 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'setCurrentRules', ...input }),
   takeBackWork: (input: { piece: string }) => command({ kind: 'takeBackWork', ...input }),
   closeWork: (input: { piece: string }) => command({ kind: 'closeWork', ...input }),
-  setAgentModelAndEffort: (input: {
-    profileId: string
-    provider: Provider | null
-    model: string | null
-    effort: string | null
-  }) => command({ kind: 'setAgentModelAndEffort', ...input }),
-  agentModelAndEffort: (input: { profileId: string }) =>
-    command({ kind: 'agentModelAndEffort', ...input }),
   modelList: (input: ProviderModelReadInput) => command({ kind: 'modelList', ...input }),
   addHandAddedModel: (input: { provider: Provider; model: string }) =>
     command({ kind: 'addHandAddedModel', ...input }),

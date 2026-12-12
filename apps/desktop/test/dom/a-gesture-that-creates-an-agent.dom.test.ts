@@ -1,5 +1,5 @@
 import { listingOf } from '../lib/listing-of'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref, type Ref } from 'vue'
 import { SUPPORTED_PROVIDERS, providerDescriptor } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -685,11 +685,13 @@ describe('§6 · a conversation started as an identity a person created', () => 
   it('⚑ it names the provider in the same words it will start on', async () => {
     const f = placed()
     await settled()
-    await vi.waitFor(() => expect(f.m.q('start-as-agent').textContent).toContain('Claude'))
     // 151's rule: a provider in running prose is spelled the way a person reads it, and the value
-    // the launch sends is the same prop — so the sentence cannot name one and start the other.
+    // the launch sends is the same prop — so the picker cannot name one and start the other.
+    f.m.q('model-picker-face').click()
+    await settled()
+    const chosen = f.m.q('model-picker-choose-claude') as HTMLInputElement
+    expect(chosen.parentElement?.textContent).toContain('Claude')
     expect(f.m.q('start-as-agent-title').textContent).toContain('archivist')
-    expect((f.m.q('start-as-agent') as HTMLElement).textContent).toContain('Claude')
   })
 
   it('⛔ the door is reached from the identity’s own sheet, in one press', async () => {

@@ -127,7 +127,16 @@ describe('a conversation stopped before its first turn', () => {
   ): Promise<{ sessionId: string; cwd: string; writesOn: RuntimeHost }> => {
     host = aHost(idleStopAfterMs)
     const cwd = scratch.folder('brobot2-before-a-turn-cwd-')
-    const { sessionId } = await host.createSession({ provider, cwd }, window)
+    const { sessionId } = await host.createSession(
+      {
+        provider,
+        cwd,
+        connectionId: `${provider}:sign-in`,
+        model: provider === 'claude' ? 'default' : 'fake-codex-a',
+        reasoningEffort: 'medium',
+      },
+      window,
+    )
     const writesOn = await stop(host, sessionId)
     for (let turn = 0; turn < 20; turn++) await aMacrotask()
     return { sessionId, cwd, writesOn }
@@ -214,7 +223,16 @@ describe('a conversation stopped before its first turn', () => {
     async (_door, type) => {
       host = aHost(600_000)
       const cwd = scratch.folder('brobot2-before-a-turn-cwd-')
-      const { sessionId } = await host.createSession({ provider: 'codex', cwd }, window)
+      const { sessionId } = await host.createSession(
+        {
+          provider: 'codex',
+          cwd,
+          connectionId: 'codex:sign-in',
+          model: 'fake-codex-a',
+          reasoningEffort: 'medium',
+        },
+        window,
+      )
       const thread = theRowOf(sessionId).ref!
       scratch.db
         .prepare(

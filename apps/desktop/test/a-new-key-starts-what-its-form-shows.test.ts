@@ -23,7 +23,7 @@ import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { withADoor, type DoorPieces } from './helpers/a-door'
 
 /**
- * Card 994 follow-up: a key connection never replaces the model of a pick or an agent's default made
+ * A key connection never replaces the model of a pick made
  * elsewhere, whether its list lacks that model or was not read, so what the picker shows starts.
  */
 const here = dirname(fileURLToPath(import.meta.url))
@@ -138,7 +138,7 @@ describe('what a new key’s untouched form shows is what it starts', () => {
     expect(store.lastPicked(provider, key)).toEqual(saved)
   })
 
-  it('a give naming no connection, where the key is the default, keeps the pick', async () => {
+  it('a give naming the key and a model uses that pair', async () => {
     // No sign-in here: a connection nobody names is the key.
     await aHost((provider, id) => builtInConnection(provider, id ?? `${provider}:api-key`))
     // Picked while a sign-in was here, so written as it was then.
@@ -150,13 +150,21 @@ describe('what a new key’s untouched form shows is what it starts', () => {
       { by: 'a-person' },
     )
     const parent = await host.createSession(
-      { provider: 'claude', profileId: 'moss', model: 'on-the-plan', reasoningEffort: 'low' },
+      {
+        provider: 'claude',
+        profileId: 'moss',
+        connectionId: 'claude:sign-in',
+        model: 'on-the-plan',
+        reasoningEffort: 'low',
+      },
       window,
     )
 
     const given = await host.giveWork(
       {
         profile: 'fern',
+        connectionId: 'codex:api-key',
+        ...saved,
         to: 'new',
         conversation_title: 'Fictional job',
         title: 'Fictional check',
@@ -186,7 +194,6 @@ describe('one rule for what a key connection inherits', () => {
         lastPicked: () => pick,
         handAddedModels: () => [...handAdded],
         aPersonPicked: written,
-        setModelChoice: written,
       },
       () => [DEFAULT_PROFILE_ID],
       async () => read(),
@@ -210,7 +217,6 @@ describe('one rule for what a key connection inherits', () => {
     ] as const) {
       it(`${connectionId}: keeps the pick where ${said}, and writes nothing`, async () => {
         const f = rig(answer)
-        expect(await f.holder.theSelectedModel('codex', null, {}, connectionId)).toMatchObject(pick)
         const list = await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)
         expect(list.lastPicked).toEqual(pick)
         expect(list.startsOn).toMatchObject(pick)
@@ -221,7 +227,6 @@ describe('one rule for what a key connection inherits', () => {
     it(`${connectionId}: keeps a listed model and drops only its effort`, async () => {
       const f = rig(() => ({ ok: true, models: [row('other', 'high'), row('on-the-plan', 'max')] }))
       const kept = { model: 'on-the-plan', effort: 'max' }
-      expect(await f.holder.theSelectedModel('codex', null, {}, connectionId)).toMatchObject(kept)
       const list = await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)
       expect(list.startsOn).toMatchObject(kept)
       // The saved pair is not offered back as it stands, so the form never sends a changed one.
@@ -232,29 +237,25 @@ describe('one rule for what a key connection inherits', () => {
     it(`${connectionId}: counts a hand-added model as listed`, async () => {
       const f = rig(read, ['on-the-plan'])
       // Hand-added, so the effort it was picked at stands too.
-      expect(await f.holder.theSelectedModel('codex', null, {}, connectionId)).toMatchObject(pick)
+      expect(
+        (await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)).startsOn,
+      ).toMatchObject(pick)
     })
 
-    it(`${connectionId}: never replaces a named model, or the pick under a named effort`, async () => {
+    it(`${connectionId}: keeps the model and effort a launch names`, async () => {
       const f = rig(read)
       expect(
-        await f.holder.theSelectedModel(
-          'codex',
-          null,
-          { model: 'named', effort: 'low' },
-          connectionId,
-        ),
+        await f.holder.theSelectedModel('codex', { model: 'named', effort: 'low' }, connectionId),
       ).toMatchObject({ model: 'named', effort: 'low' })
-      expect(
-        await f.holder.theSelectedModel('codex', null, { effort: 'low' }, connectionId),
-      ).toMatchObject({ model: 'on-the-plan', effort: 'low' })
     })
   }
 
   it('knows a hand-added model however its letters are spelled', async () => {
     const f = rig(read, ['On-The-Plan'])
     // Hand-added, so the effort it was picked at stands too.
-    expect(await f.holder.theSelectedModel('codex', null, {}, key)).toMatchObject(pick)
+    expect((await f.holder.modelList('codex', DEFAULT_PROFILE_ID, key)).startsOn).toMatchObject(
+      pick,
+    )
   })
 
   it('does not take the provider’s by-name default for a pick on an added connection', async () => {
@@ -270,7 +271,7 @@ describe('one rule for what a key connection inherits', () => {
       undefined,
       noCatalogueConnection,
     )
-    expect(await holder.theSelectedModel('claude', null, {}, added)).toMatchObject({
+    expect((await holder.modelList('claude', DEFAULT_PROFILE_ID, added)).startsOn).toMatchObject({
       model: 'on-the-key',
       effort: 'high',
     })
@@ -278,6 +279,8 @@ describe('one rule for what a key connection inherits', () => {
 
   it('leaves the sign-in’s pick as it was', async () => {
     const f = rig(read)
-    expect(await f.holder.theSelectedModel('codex', null, {}, 'codex:sign-in')).toMatchObject(pick)
+    expect(
+      (await f.holder.modelList('codex', DEFAULT_PROFILE_ID, 'codex:sign-in')).startsOn,
+    ).toMatchObject(pick)
   })
 })
