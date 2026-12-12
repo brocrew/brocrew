@@ -14,9 +14,8 @@ import type { Provider } from '../../../shared/runtime-ipc'
  * on the wire and `model`/`reasoningEffort` are omissions, so *"we did not ask"* is spelled three
  * different ways downstream. It is spelled ONE way here — `null`, `''`, `''` — and each door out of
  * this object converts it exactly once: {@link NO_LAUNCH_CHOICES} is what an untouched front door
- * holds, and an untouched front door must put the same three fields on the wire it put there
- * before this dispatch existed — ⚑ unless the person's last pick is not what the host would start
- * on, which the form then sends (UI-012 · R-1, `theFormSends`). ⚑ A launch spends the model and
+ * holds, and an untouched front door sends what its picker shows — the last pick, else the
+ * provider's own default row (UI-012 · R-1, `theFormSends`). ⚑ A launch spends the model and
  * effort put here: the host made them the last pick, which the form starts on from then.
  *
  * ## ⚠️ It lives above the component, and `210` is why
@@ -49,11 +48,11 @@ export interface LaunchChoices {
    * resolution at whatever it happened to be.
    */
   provider: Provider | null
-  /** Explicit route chosen for the next launch; omission leaves the host default in charge. */
+  /** Explicit route chosen for the next launch; omission leaves the one the form shows. */
   connectionId?: string
   /**
-   * The model id to ask for — `''` for *we did not ask*: then the form names the last pick, or
-   * leaves the host to name what it starts on (`lib/model-lists.ts`' `theFormSends`, UI-012 · R-1).
+   * The model id to ask for — `''` for *we did not ask*: then the form names the last pick, else
+   * the provider's own default row (`lib/model-lists.ts`' `theFormSends`, UI-012 · R-1).
    *
    * ⚠️ **A string and not a union**, because the id vocabulary is the provider's and moves without
    * us — and since UI-012 it is what the model picker's Take put here, a row of a provider's list or
@@ -65,8 +64,7 @@ export interface LaunchChoices {
 }
 
 /**
- * ⛔ **An untouched front door**, and the three values that make its launch byte-identical to the
- * one `417` shipped — where no last pick says otherwise (UI-012 · R-1).
+ * ⛔ **An untouched front door**, and the three values it holds before a person picks (UI-012 · R-1).
  *
  * ⚑ **Frozen**, because it is handed out as the initial value and a caller that mutated it would
  * change what *untouched* means for every later conversation in that run of the app.

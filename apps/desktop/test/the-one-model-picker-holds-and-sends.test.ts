@@ -213,7 +213,7 @@ describe('UI-012 · the window’s holder of the picker’s lists', () => {
 })
 
 describe('UI-012 · what the new-conversation form starts on and sends', () => {
-  it('🔴 starts on the last pick, else what the host would start on, else nothing', () => {
+  it('🔴 starts on the last pick, else the provider’s own start, else nothing', () => {
     expect(theFormStartsOn(null)).toBeNull()
     expect(theFormStartsOn(list())).toBeNull()
     const starts = { model: 'haiku', effort: null, from: 'its-default' as const }
@@ -223,20 +223,20 @@ describe('UI-012 · what the new-conversation form starts on and sends', () => {
     ).toEqual({ model: 'opus', effort: 'low' })
   })
 
-  it('🔴 a person’s pick is sent; the last pick only where the host would not start there anyway', () => {
+  it('🔴 a person’s pick is sent; else exactly what the form starts on', () => {
     const last = { model: 'opus', effort: 'low' }
     const picked = { ...NO_LAUNCH_CHOICES, model: ' haiku ', reasoningEffort: '' }
     expect(theFormSends(picked, list({ lastPicked: last }))).toEqual({
       model: 'haiku',
       effort: null,
     })
-
+    // The last pick is sent even where the host would start there anyway.
     expect(
       theFormSends(
         NO_LAUNCH_CHOICES,
-        list({ lastPicked: last, startsOn: { ...last, from: 'its-default' as const } }),
+        list({ lastPicked: last, startsOn: { ...last, from: 'the-last-pick' as const } }),
       ),
-    ).toBeNull()
+    ).toEqual(last)
     expect(theFormSends(NO_LAUNCH_CHOICES, list({ lastPicked: last, startsOn: null }))).toEqual(
       last,
     )
@@ -245,16 +245,18 @@ describe('UI-012 · what the new-conversation form starts on and sends', () => {
         NO_LAUNCH_CHOICES,
         list({
           lastPicked: last,
-          startsOn: { model: 'opus', effort: 'high', from: 'its-default' as const },
+          startsOn: { model: 'opus', effort: 'high', from: 'the-providers-default' as const },
         }),
       ),
     ).toEqual(last)
+    // With no last pick it sends the start the form shows, and nothing only when none is shown.
     expect(
       theFormSends(
         NO_LAUNCH_CHOICES,
-        list({ startsOn: { ...last, from: 'its-default' as const } }),
+        list({ startsOn: { ...last, from: 'the-providers-default' as const } }),
       ),
-    ).toBeNull()
+    ).toEqual(last)
+    expect(theFormSends(NO_LAUNCH_CHOICES, list())).toBeNull()
   })
 
   it('⚑ a draft on a model no row names keeps the effort it holds', () => {

@@ -14,7 +14,6 @@ import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/draft
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import { TeamLauncherFixture } from './team-launcher.fixture'
-import AgentModelChoice from '../../src/renderer/src/components/AgentModelChoice.vue'
 import { connectionKindFixtures } from '../../look/fixtures/connection-reads'
 import { mount, type Mounted } from './harness'
 import {
@@ -243,6 +242,8 @@ for (const provider of ['claude', 'codex'] as const) {
         profileId: DEFAULT_PROFILE_ID,
         approvalMode: 'ask',
         connectionId: idOf(provider, 'a'),
+        model: modelOf(provider, 'a'),
+        reasoningEffort: 'a-low',
       },
       'Keep these fictional words.',
       [],
@@ -337,13 +338,15 @@ for (const provider of ['claude', 'codex'] as const) {
         profileId: DEFAULT_PROFILE_ID,
         approvalMode: 'ask',
         connectionId: idOf(provider, 'b'),
+        model: modelOf(provider, 'b'),
+        reasoningEffort: 'b-low',
       },
       'Keep these fictional words.',
       [],
     )
   })
 
-  it(`${provider}: Start as agent waits for its inherited connection and keeps the unpicked model omitted`, async () => {
+  it(`${provider}: Start as agent waits for its inherited connection and sends the model the form shows`, async () => {
     const a = pending()
     const out = await fixture(provider, { a })
     const started = vi.fn()
@@ -366,7 +369,14 @@ for (const provider of ['claude', 'codex'] as const) {
     m.q('send-prompt').click()
     await settle()
     expect(started).toHaveBeenCalledExactlyOnceWith(
-      { provider, profileId: 'fern', approvalMode: 'ask', connectionId: idOf(provider, 'a') },
+      {
+        provider,
+        profileId: 'fern',
+        approvalMode: 'ask',
+        connectionId: idOf(provider, 'a'),
+        model: modelOf(provider, 'a'),
+        reasoningEffort: 'a-low',
+      },
       'Keep these fictional words.',
       [],
     )
@@ -376,12 +386,14 @@ for (const provider of ['claude', 'codex'] as const) {
     {
       name: 'a settled unready selected connection keeps the existing agent-launch attempt',
       options: { scopedReady: false },
+      shows: true,
       ready: false,
       reason: 'Fictional selected connection needs sign-in',
     },
     {
       name: 'a settled unread additional route keeps the existing agent-launch attempt',
       options: { unread: true },
+      shows: false,
       ready: null,
       reason: 'Fictional endpoint did not answer',
     },
@@ -402,14 +414,21 @@ for (const provider of ['claude', 'codex'] as const) {
       m.q('send-prompt').click()
       await settle()
       expect(started).toHaveBeenCalledExactlyOnceWith(
-        { provider, profileId: 'fern', approvalMode: 'ask', connectionId: idOf(provider, 'a') },
+        {
+          provider,
+          profileId: 'fern',
+          approvalMode: 'ask',
+          connectionId: idOf(provider, 'a'),
+          // A list that could not be read shows no model, so none is sent.
+          ...(example.shows ? { model: modelOf(provider, 'a'), reasoningEffort: 'a-low' } : {}),
+        },
         'Keep these fictional words.',
         [],
       )
     })
   }
 
-  it(`${provider}: an untouched built-in default keeps the existing Start-as-agent wire omission`, async () => {
+  it(`${provider}: an untouched built-in default sends its connection and the model the form shows`, async () => {
     const out = await fixture(provider, { builtin: true })
     const started = vi.fn()
     const m = asAgent(out, provider, started)
@@ -418,7 +437,14 @@ for (const provider of ['claude', 'codex'] as const) {
     m.q('send-prompt').click()
     await settle()
     expect(started).toHaveBeenCalledExactlyOnceWith(
-      { provider, profileId: 'fern', approvalMode: 'ask' },
+      {
+        provider,
+        profileId: 'fern',
+        approvalMode: 'ask',
+        connectionId: `${provider}:sign-in`,
+        model: modelOf(provider, 'legacy'),
+        reasoningEffort: 'legacy-low',
+      },
       'Keep these fictional words.',
       [],
     )
@@ -439,7 +465,14 @@ for (const provider of ['claude', 'codex'] as const) {
     await settle()
     // Not knowing which connections are built in, it sends the one it shows, never another.
     expect(started).toHaveBeenCalledExactlyOnceWith(
-      { provider, profileId: 'fern', approvalMode: 'ask', connectionId: `${provider}:sign-in` },
+      {
+        provider,
+        profileId: 'fern',
+        approvalMode: 'ask',
+        connectionId: `${provider}:sign-in`,
+        model: modelOf(provider, 'legacy'),
+        reasoningEffort: 'legacy-low',
+      },
       'Keep these fictional words.',
       [],
     )
@@ -457,40 +490,16 @@ for (const provider of ['claude', 'codex'] as const) {
     await settle()
     // An added connection is never taken for a built-in one, whatever has been read.
     expect(started).toHaveBeenCalledExactlyOnceWith(
-      { provider, profileId: 'fern', approvalMode: 'ask', connectionId: idOf(provider, 'a') },
+      {
+        provider,
+        profileId: 'fern',
+        approvalMode: 'ask',
+        connectionId: idOf(provider, 'a'),
+        model: modelOf(provider, 'a'),
+        reasoningEffort: 'a-low',
+      },
       'Keep these fictional words.',
       [],
     )
-  })
-
-  it(`${provider}: the agent default editor names the stand-in from its held connection's list`, async () => {
-    const out = await fixture(provider)
-    window.api.runtime.agentModelAndEffort = vi.fn(async () => ({
-      provider,
-      connectionId: idOf(provider, 'a'),
-      model: modelOf(provider, 'a'),
-      effort: 'a-low',
-    }))
-    const write = vi.fn(window.api.runtime.setAgentModelAndEffort)
-    window.api.runtime.setAgentModelAndEffort = write
-    const m = withProviders(
-      AgentModelChoice,
-      {
-        profileSlug: 'fern',
-        runsOn: provider,
-        itsProvider: provider,
-        store: out.store,
-        lists: out.lists,
-      },
-      out.api,
-    )
-    await settle()
-    m.q('model-picker-face').click()
-    await settle()
-    expect(m.q('model-picker-note').textContent).toBe('Showing BroBot’s model list.')
-    expect(m.all('model-picker-row').map((row) => row.dataset.model)).toEqual([
-      modelOf(provider, 'a'),
-    ])
-    expect(write).not.toHaveBeenCalled()
   })
 }

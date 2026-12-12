@@ -517,17 +517,17 @@ export function theDraftEffort(
 }
 
 /**
- * 🔴 **R-1 · what the new-conversation form starts on — the last pick** (`09` §8: *"last one
- * picked"*), else what the host would start BroBot on. ⚑ Shown by name, like any choice.
+ * 🔴 **R-1 · what the new-conversation form shows — the last pick** (`09` §8: *"last one
+ * picked"*), else the provider's own default row. ⚑ Shown by name, like any choice.
  */
 export function theFormStartsOn(choices: ProviderLaunchChoices | null): ModelAndEffort | null {
   return choices?.defaultModel ?? null
 }
 
 /**
- * 🔴 **R-1 · what the form SENDS** — a person's pick; else the last pick, only where it is not what
- * the host would start on anyway; else nothing, and the host resolves the same pair. ⚑ So a form
- * nobody touched, with no last pick, puts exactly `{provider, profileId, approvalMode}` on the wire.
+ * 🔴 **What the form SENDS — exactly what its picker shows**: a person's pick, else what
+ * {@link theFormStartsOn} names. ⚑ Nothing is left for the host to decide; `null` only while no list
+ * has answered, and the face then says so.
  */
 export function theFormSends(
   choices: LaunchChoices,
@@ -537,7 +537,7 @@ export function theFormSends(
   if (model !== '') {
     return { model, effort: choices.reasoningEffort === '' ? null : choices.reasoningEffort }
   }
-  return supplied?.defaultModelToSend ?? null
+  return theFormStartsOn(supplied)
 }
 
 /**

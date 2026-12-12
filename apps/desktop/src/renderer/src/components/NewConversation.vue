@@ -34,6 +34,7 @@ import { sessionFacets } from '../lib/agent-state'
 import type { ConversationRowView } from '../lib/conversation-row'
 import type { LaunchChoices } from '../lib/launch-choices'
 import { theFormSends, type PickedModel } from '../lib/model-lists'
+import { NO_LAUNCH_CHOICES } from '../lib/launch-choices'
 import { useLaunchConnection } from '../composables/useLaunchConnection'
 import { CHANGEABLE_LIVE_IN, launchFailureWords } from '../lib/front-door-words'
 import { joiningTheBox, shouldRestoreDraft } from '../lib/drafts'
@@ -265,7 +266,6 @@ const {
   readConnectionId,
   launchChoices,
   launchReadiness,
-  connectionToSend,
   connectionPickable,
 } = useLaunchConnection(props, () =>
   choose({ connectionId: undefined, model: '', reasoningEffort: '' }),
@@ -282,7 +282,7 @@ const shownPick = computed<PickedModel | null>(() => {
       ...(readConnectionId.value === undefined ? {} : { connectionId: readConnectionId.value }),
     }
   }
-  const starts = props.team ? null : (launchChoices.value?.defaultModel ?? null)
+  const starts = launchChoices.value?.defaultModel ?? null
   return starts === null
     ? null
     : {
@@ -292,11 +292,7 @@ const shownPick = computed<PickedModel | null>(() => {
       }
 })
 
-const shownEmpty = computed(() =>
-  props.team
-    ? `Default: ${providerName(props.defaultProvider) ?? 'this provider'}`
-    : 'Choose a model',
-)
+const shownEmpty = 'Choose a model'
 
 /**
  * Picking only records the choice, provider included, with the parent. Nothing is sent until
@@ -320,12 +316,10 @@ onMounted(() => {
   if (!props.team) void nextTick(() => composer.value?.focus())
 })
 
-const sends = computed(() => {
-  const supplied = props.team ? null : launchChoices.value
-  return modelMatchesProvider.value
-    ? theFormSends(props.choices, supplied)
-    : (supplied?.defaultModelToSend ?? null)
-})
+/** What the picker's face shows is what the start names. */
+const sends = computed(() =>
+  theFormSends(modelMatchesProvider.value ? props.choices : NO_LAUNCH_CHOICES, launchChoices.value),
+)
 
 const firstApproval = ref<'ask' | 'auto' | null>(null)
 const needsApproval = computed(
@@ -420,7 +414,7 @@ const launchBlocked = computed<SendBlock[]>(() => {
   if (approvalBlocked.value === null) return []
   const choosingServer =
     launchReadiness.value?.[props.defaultProvider] === false && canPickReadyServer.value
-  return [{ words: choosingServer ? shownEmpty.value : approvalBlocked.value }]
+  return [{ words: choosingServer ? shownEmpty : approvalBlocked.value }]
 })
 
 const recentHeadingId = useId()
@@ -436,7 +430,7 @@ const settings = computed<CreateSessionInput & { profileId: string }>(() => ({
   approvalMode: launchMode.value ?? 'ask',
   ...(cwdToSend.value === null ? {} : { cwd: cwdToSend.value }),
   ...(sends.value === null ? {} : { model: sends.value.model }),
-  ...(connectionToSend.value === undefined ? {} : { connectionId: connectionToSend.value }),
+  ...(readConnectionId.value === undefined ? {} : { connectionId: readConnectionId.value }),
   ...(sends.value?.effort == null ? {} : { reasoningEffort: sends.value.effort }),
 }))
 

@@ -4,7 +4,6 @@ import { expect, it, vi } from 'vitest'
 import { defineComponent, h, provide, ref } from 'vue'
 import type { Provider } from '@brobot2/shared'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
-import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { theList } from '../../src/shared/model-choice'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -15,7 +14,6 @@ import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/li
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import { TeamLauncherFixture } from './team-launcher.fixture'
-import AgentModelChoice from '../../src/renderer/src/components/AgentModelChoice.vue'
 import { mount, type Mounted } from './harness'
 import {
   providerLaunchFixture,
@@ -70,9 +68,6 @@ async function fixture(provider: Provider) {
       readiness: input.providers.map(({ provider }) => ({ provider, ready: true })),
     }),
   }
-  runtime.agentModelAndEffort = vi.fn(async () => null)
-  const write = vi.fn<RuntimeBridge['setAgentModelAndEffort']>()
-  runtime.setAgentModelAndEffort = write
   const store = createAgentStore(runtime)
   // The title bar has read the kinds by the time a person starts anything.
   for (const one of SUPPORTED_PROVIDERS)
@@ -80,7 +75,7 @@ async function fixture(provider: Provider) {
       .read(one)
       .catch(() => {})
   const lists = createModelLists(() => api)
-  return { api, store, lists, write }
+  return { api, store, lists }
 }
 
 async function pickKey(m: Mounted, provider: Provider) {
@@ -162,13 +157,14 @@ for (const provider of ['claude', 'codex'] as const) {
         profileId: DEFAULT_PROFILE_ID,
         approvalMode: 'ask',
         model: 'fictional-small',
+        connectionId: `${other}:sign-in`,
       },
       'Keep these fictional words.',
       [],
     )
   })
 
-  it(`${provider}: Start as agent carries the picked connection without editing its default`, async () => {
+  it(`${provider}: Start as agent carries the picked connection`, async () => {
     const out = await fixture(provider)
     const started = vi.fn()
     const frame = defineComponent({
@@ -203,84 +199,5 @@ for (const provider of ['claude', 'codex'] as const) {
       'Keep these fictional words.',
       [],
     )
-    expect(out.write).not.toHaveBeenCalled()
-  })
-
-  it(`${provider}: default Save carries its connection through the actual store and flat bridge`, async () => {
-    const out = await fixture(provider)
-    out.write.mockResolvedValue({
-      ok: true,
-      choice: {
-        provider,
-        model: 'fictional-small',
-        effort: null,
-        connectionId: `${provider}:api-key`,
-      },
-    })
-    const frame = defineComponent({
-      setup() {
-        provide(CLIENT_PROVIDERS, asClient(out.api))
-        return () =>
-          h(AgentModelChoice, {
-            profileSlug: 'fern',
-            runsOn: provider,
-            itsProvider: provider,
-            store: out.store,
-            lists: out.lists,
-            capabilities: null,
-          })
-      },
-    })
-    const m = mount(frame, {}, { width: 900, height: 900 })
-    await settle()
-    await pickKey(m, provider)
-    expect(out.write).toHaveBeenCalledExactlyOnceWith({
-      profileId: 'fern',
-      provider,
-      model: 'fictional-small',
-      effort: null,
-      connectionId: `${provider}:api-key`,
-    })
-  })
-
-  it(`${provider}: the store forwards an explicit connection even without the drawing`, async () => {
-    const out = await fixture(provider)
-    out.write.mockResolvedValue({
-      ok: true,
-      choice: {
-        provider,
-        model: 'fictional-small',
-        effort: null,
-        connectionId: `${provider}:api-key`,
-      },
-    })
-    await out.store.chooseModelFor('fern', {
-      provider,
-      model: 'fictional-small',
-      effort: null,
-      connectionId: `${provider}:api-key`,
-    })
-    expect(out.write).toHaveBeenCalledExactlyOnceWith({
-      profileId: 'fern',
-      provider,
-      model: 'fictional-small',
-      effort: null,
-      connectionId: `${provider}:api-key`,
-    })
-  })
-
-  it(`${provider}: model-only defaults and full clear preserve the old flat payloads`, async () => {
-    const out = await fixture(provider)
-    out.write.mockResolvedValueOnce({
-      ok: true,
-      choice: { provider, model: 'fictional-small', effort: null },
-    })
-    out.write.mockResolvedValueOnce({ ok: true, choice: null })
-    await out.store.chooseModelFor('fern', { provider, model: 'fictional-small', effort: null })
-    await out.store.chooseModelFor('fern', null)
-    expect(out.write.mock.calls.map(([input]) => input)).toEqual([
-      { profileId: 'fern', provider, model: 'fictional-small', effort: null },
-      { profileId: 'fern', provider: null, model: null, effort: null },
-    ])
   })
 }

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
+import { defineComponent, h, nextTick, provide, type Component } from 'vue'
 import { providerDescriptor } from '@brobot2/shared'
 import type { ClientApi } from '../../src/shared/client-api'
 import type { ClientAgentApi } from '../../src/shared/client-agent-api'
@@ -11,7 +11,6 @@ import { agentStoreForClient } from '../../src/renderer/src/client-provider/agen
 import AgentModelChoice from '../../src/renderer/src/components/AgentModelChoice.vue'
 import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import NewAgent from '../../src/renderer/src/components/NewAgent.vue'
-import { TeamLauncherFixture } from './team-launcher.fixture'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
 import { mount, unmountAll, type Mounted } from './harness'
 
@@ -179,30 +178,6 @@ it('keeps two selected clients separate and fills late names without restoring c
   expect(b.q('new-agent-provider').textContent).not.toContain('Fern')
   expect(first.rawCatalogue).not.toHaveBeenCalled()
   expect(second.rawCatalogue).not.toHaveBeenCalled()
-})
-
-it('names the Team launcher’s default provider and follows the live default prop', async () => {
-  const f = fixture()
-  const store = agentStoreForClient(f.client)
-  await store.load()
-  const provider = ref<Provider>('claude')
-  const view = mount(
-    ancestor(f.client, TeamLauncherFixture, () => ({
-      profileSlug: 'worker',
-      agents: store,
-      provider: provider.value,
-      defaultApprovalMode: 'ask',
-      capabilities: null,
-    })),
-    {},
-  )
-  await vi.waitFor(() => expect(view.q('model-picker-face').textContent).toContain('Default: Fern'))
-  provider.value = 'codex'
-  await vi.waitFor(() =>
-    expect(view.q('model-picker-face').textContent).toContain('Default: Birch'),
-  )
-  expect(f.setAgentProvider).not.toHaveBeenCalled()
-  expect(f.rawCatalogue).not.toHaveBeenCalled()
 })
 
 it('names the held/default choice and the before/after clear without changing the provider intent', async () => {
