@@ -47,7 +47,7 @@ export interface HostPrograms {
 
 /** What one launch of each provider runs on: a key or a sign-in, as its connection prepared it. */
 export interface ProviderStarts {
-  readonly claude: ClaudeStart
+  readonly claude: ClaudeStart | 'default'
   readonly codex: CodexStart
 }
 
@@ -59,18 +59,20 @@ export function agentHost(programs: HostPrograms) {
   const build: { [P in keyof ProviderStarts]: (start: ProviderStarts[P]) => AgentRuntime } = {
     claude: (given) => {
       const claude = programs.claude!
+      const start = given === 'default' ? undefined : given
       return new ClaudeRuntime(
         undefined,
         undefined,
-        given.launchTokenProvider,
-        given.authTokenProviderAsync,
+        start?.launchTokenProvider,
+        start?.authTokenProviderAsync,
         undefined,
-        given.apiKeyProvider,
+        start?.apiKeyProvider,
         undefined,
-        given.whyNoLogin,
+        start?.whyNoLogin,
         claude.program(),
         claude.managedRoot,
         claude.readableFolders,
+        given === 'default' ? 'default' : 'profile',
       )
     },
     codex: (given) =>

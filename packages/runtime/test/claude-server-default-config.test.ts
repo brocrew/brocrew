@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { agentHost } from '../src/host'
 import { collect, FakeQuery, init } from './fake-claude-query'
 import type { RuntimeEvent } from '../src/runtime'
@@ -13,8 +13,10 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
 }))
 
 const roots: string[] = []
+beforeEach(() => vi.stubEnv('CLAUDE_CONFIG_DIR', undefined))
 afterEach(() => {
   vi.clearAllMocks()
+  vi.unstubAllEnvs()
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 

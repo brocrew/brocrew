@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { claudeBuiltInSkillOptions } from './built-in-skills'
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentMcpLaunch } from '../agent-mcp-http'
@@ -484,6 +485,7 @@ export class ClaudeRuntime implements AgentRuntime {
     program?: string,
     private readonly managedProviderHomesRoot?: string,
     private readonly readableFolders: readonly string[] = [],
+    private readonly configuration: 'profile' | 'default' = 'profile',
   ) {
     this.queryFactory = queryFactory
     this.sessionExists = sessionExists
@@ -504,6 +506,26 @@ export class ClaudeRuntime implements AgentRuntime {
 
   private readonly whyNoLogin: () => string
 
+  private homeFor(providerHome: string): string {
+    return this.configuration === 'default' ? join(homedir(), '.claude') : providerHome
+  }
+
+  private keptSettings(
+    providerHome: string,
+    localFiles: readonly string[] | null,
+    signal?: AbortSignal,
+  ): Promise<KeptLaunchSettings> {
+    return this.configuration === 'default'
+      ? Promise.resolve({ permissions: {} })
+      : keptSettingsForALaunch(providerHome, localFiles, signal)
+  }
+
+  private configurationSettings(settings: Settings): Settings {
+    if (this.configuration === 'profile') return settings
+    const { autoMemoryDirectory: _memory, cleanupPeriodDays: _retention, ...defaults } = settings
+    return defaults
+  }
+
   private queryOrWhyNot(params: Parameters<QueryFactory>[0]): ClaudeQuery {
     const program = this.program
     if (program !== undefined) params.options.pathToClaudeCodeExecutable = program
@@ -521,6 +543,7 @@ export class ClaudeRuntime implements AgentRuntime {
   }
 
   async start(opts: StartOptions): Promise<SessionHandle> {
+    opts = { ...opts, providerHome: this.homeFor(opts.providerHome) }
     assertNotCancelled(opts.signal, 'claude start')
     const phase = phasesOf(opts.startPhases)
     const input = new AsyncQueue<SDKUserMessage>()
@@ -548,7 +571,7 @@ export class ClaudeRuntime implements AgentRuntime {
     assertNotCancelled(opts.signal, 'claude start')
     phase('credentials-read')
 
-    const kept = await keptSettingsForALaunch(
+    const kept = await this.keptSettings(
       opts.providerHome,
       handle.launchLocalFiles(),
       opts.signal,
@@ -628,11 +651,12 @@ export class ClaudeRuntime implements AgentRuntime {
   }
 
   async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
+    context = { ...context, providerHome: this.homeFor(context.providerHome) }
     assertNotCancelled(context.signal, 'claude model list')
     const auth = await this.authForALaunch()
     assertNotCancelled(context.signal, 'claude model list')
 
-    const { permissions } = await keptSettingsForALaunch(context.providerHome, null, context.signal)
+    const { permissions } = await this.keptSettings(context.providerHome, null, context.signal)
     const options = this.listOptionsFor(context.providerHome, permissions, auth)
 
     const child = this.spawnWitness()
@@ -696,17 +720,18 @@ export class ClaudeRuntime implements AgentRuntime {
       env: buildChildEnv(additions, process.env, this.platform),
       strictMcpConfig: true,
 
-      settingSources: [],
+      settingSources: this.configuration === 'default' ? ['user', 'project', 'local'] : [],
 
-      settings: {
+      settings: this.configurationSettings({
         ...flagSettingsFor(providerHome, kept),
         ...managedTranscriptSettings(providerHome, this.managedProviderHomesRoot),
-      },
+      }),
     }
     return options
   }
 
   async resume(ref: SessionRef, options: ResumeOptions): Promise<SessionHandle> {
+    options = { ...options, providerHome: this.homeFor(options.providerHome) }
     if (ref.provider !== 'claude') {
       throw new ResumeError(ref, `wrong provider: expected claude, got ${ref.provider}`)
     }
@@ -751,7 +776,7 @@ export class ClaudeRuntime implements AgentRuntime {
       )
       handle.noteAlwaysRulesFile()
 
-      const kept = await keptSettingsForALaunch(
+      const kept = await this.keptSettings(
         options.providerHome,
         handle.launchLocalFiles(),
         options.signal,
@@ -893,7 +918,7 @@ export class ClaudeRuntime implements AgentRuntime {
 
       ...(effort && claudeEffort(effort) ? { effort: claudeEffort(effort)! } : {}),
 
-      settingSources: [],
+      settingSources: this.configuration === 'default' ? ['user', 'project', 'local'] : [],
       ...(builtInSkills ? claudeBuiltInSkillOptions(builtInSkills, sharedSkillsRoot) : {}),
       // Card 483: read_document names a kept file by its path, and card 484 a long reply's file, so
       // the agent may read those folders without asking, as `--add-dir` grants; a work-folder change
@@ -915,13 +940,13 @@ export class ClaudeRuntime implements AgentRuntime {
       env: buildChildEnv(additions, process.env, this.platform),
       strictMcpConfig: true,
 
-      settings: {
+      settings: this.configurationSettings({
         ...handle.launchFlagSettings(providerHome, kept.permissions),
         ...managedTranscriptSettings(providerHome, this.managedProviderHomesRoot),
         ...(hooks !== undefined && isManagedClaudeHome(providerHome, this.managedProviderHomesRoot)
           ? { hooks }
           : {}),
-      },
+      }),
 
       canUseTool: (name, toolInput, o) =>
         handle.handleCanUseTool(name, toolInput, o as ToolPermissionOptions),
@@ -949,6 +974,7 @@ export class ClaudeRuntime implements AgentRuntime {
     additions: Record<string, string>
     onAKey: boolean
   } {
+    if (this.configuration === 'default') return { additions: {}, onAKey: false }
     if (!providerHome) {
       throw new Error(
         'refusing to launch Claude without an app-owned provider home: an empty CLAUDE_CONFIG_DIR ' +
