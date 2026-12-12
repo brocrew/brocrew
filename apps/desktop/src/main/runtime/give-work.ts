@@ -53,12 +53,10 @@ export interface GiveWorkHost {
   readonly isAConversation: (conversation: string) => boolean
   readonly profileOf: (conversation: string) => string | null
   readonly connectionIdOf: (provider: Provider, requested?: string) => string
-  readonly freshConnectionId: (
-    provider: Provider,
-    profile: string,
-    requested?: string,
-    giver?: string,
-  ) => string | undefined
+  /** The connections a new conversation may name, one line each. */
+  readonly connectionChoices: () => readonly string[]
+  /** The models each provider offers, as last read, one line per provider. */
+  readonly modelChoices: () => readonly string[]
   readonly connectionOf: (conversation: string) => string | null
   readonly theProviderOfConversation: (conversation: string) => Provider | null
   readonly thePairItRunsOn: (conversation: string) => ModelAndEffort | null
@@ -177,7 +175,7 @@ export class GiveWork {
     )
     if (!admission.ok) return admission
     const { asked, under, goes } = admission
-    const chosen = this.theChoiceOfAGive(asked, goes, choosing, admission.giver)
+    const chosen = this.theChoiceOfAGive(asked, goes, choosing)
     if (chosen !== null && !chosen.ok) return { ok: false, refusal: chosen.refusal }
     // The files it hands over are the last rail: kept before anything is written or sent, and kept
     // again with the give's rows.
@@ -359,24 +357,9 @@ export class GiveWork {
       }
     }
     const { start } = goes
-    const startedOnDefault =
-      asked.provider === undefined &&
-      asked.model === undefined &&
-      h.itsProvider(asked.profile).provider === start.provider
-    const connectionId = h.freshConnectionId(
-      start.provider,
-      start.profileId,
-      asked.connectionId,
-      admission.giver,
-    )
-    // A key connection judges an inherited effort against its list, which the launch reads.
-    const resolved = h.modelCatalogues().keepsToItsOwnList(start.provider, connectionId)
-      ? null
-      : h.modelCatalogues().theSelectedPairIfNamed(start.provider, start.profileId, connectionId)
-    const startsOn: ModelAndEffort | null = choice ?? (resolved?.effort == null ? null : resolved)
-    const from: WhereItCameFrom = named.model
-      ? 'named'
-      : (resolved?.from ?? 'the-providers-default')
+    const connectionId = asked.connectionId
+    const startsOn: ModelAndEffort | null = choice
+    const from: WhereItCameFrom = 'named'
     let sessionId: string
     let startedIn: string | null = null
     let cannotRun: Extract<SendRecipientState, { kind: 'cannot-run' }> | undefined
@@ -413,7 +396,6 @@ export class GiveWork {
         named,
       ),
       startedIn,
-      ...(startedOnDefault && cannotRun === undefined ? { startedOnDefault: true as const } : {}),
       givenFolder: giving.givenFolder,
       folderNotGranted: null,
       grantReach: null,
@@ -473,12 +455,11 @@ export class GiveWork {
       let connectionId: string | null
       try {
         connectionId =
-          existing == null
-            ? h.connectionIdOf(
-                provider,
-                h.freshConnectionId(provider, home, asked.connectionId, giving.sessionId),
-              )
-            : h.connectionOf(existing)
+          existing != null
+            ? h.connectionOf(existing)
+            : asked.connectionId === undefined
+              ? null
+              : h.connectionIdOf(provider, asked.connectionId)
       } catch (error) {
         if (!(error instanceof ProviderConnectionUnavailable)) throw error
         return null
@@ -538,8 +519,8 @@ export class GiveWork {
       agentExists: (profileSlug) => h.store().agentIdentityOf(profileSlug) !== null,
       conversationAt: (address) => this.conversationAt(address),
       connectionIdOf: h.connectionIdOf,
-      freshConnectionId: (provider, profile, requested) =>
-        h.freshConnectionId(provider, profile, requested, giving.sessionId),
+      connectionChoices: () => h.connectionChoices(),
+      modelChoices: () => h.modelChoices(),
       recentWith: (profileSlug) => {
         const recent = h
           .store()
@@ -556,7 +537,6 @@ export class GiveWork {
       itsProvider: (profileSlug) => h.itsProvider(profileSlug),
       theNamedModelsProvider: () => theNamedModels,
       serviceModels: () => models.map(({ id }) => id),
-      modelChoiceOf: (profileSlug) => h.store().modelChoiceOf(profileSlug),
       checkFolder: (path, connectionId) => h.checkCwd(path, connectionId),
     }
   }
@@ -566,11 +546,9 @@ export class GiveWork {
     asked: Extract<GiveAdmission, { ok: true }>['asked'],
     goes: Extract<GiveAdmission, { ok: true }>['goes'],
     choosing: { readonly provider: Provider; readonly list: TheListAsked } | null,
-    giver: string,
   ): ReturnType<typeof judgeAnAgentsChoice> | null {
     if (choosing === null) return null
     const h = this.host
-    const catalogues = h.modelCatalogues()
     const at:
       | { readonly made: { readonly provider: Provider; readonly profile: string } }
       | { readonly existing: string } =
@@ -589,15 +567,7 @@ export class GiveWork {
         refusal: refuseModel('the-provider-moved-meanwhile', { door: 'give', provider }),
       }
     }
-    const profile = 'made' in at ? at.made.profile : h.profileOf(at.existing)
-    const connectionId =
-      'made' in at
-        ? h.freshConnectionId(provider, at.made.profile, asked.connectionId, giver)
-        : (h.connectionOf(at.existing) ?? undefined)
-    const otherwise =
-      ('existing' in at ? h.thePairItRunsOn(at.existing) : null) ??
-      catalogues.theSelectedPairIn(choosing.list, provider, profile, connectionId) ??
-      catalogues.theProvidersDefaultIn(choosing.list, provider, asked.effort, connectionId)
+    const otherwise = 'existing' in at ? h.thePairItRunsOn(at.existing) : null
     return judgeAnAgentsChoice(
       {
         ...(asked.model === undefined ? {} : { model: asked.model }),

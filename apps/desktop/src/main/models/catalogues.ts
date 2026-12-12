@@ -122,90 +122,7 @@ export class ModelCatalogues {
     const result = await this.writes.setAgentProvider(profileSlug, provider)
     if (result === null) return null
     this.agentsMoved()
-    const { identity, modelChoiceCleared } = result
-    return identity === null ? null : { ...identity, modelChoiceCleared }
-  }
-
-  /**
-   * Existence is checked before any list read so a typo never spawns a provider child. A clear is
-   * not validated, so it works while the provider is unreachable. The saved default is also
-   * recorded as its connection's last pick, in the same write.
-   */
-  async setAgentModelAndEffort(
-    profileSlug: string,
-    choice: AgentModelChoice | null,
-  ): Promise<ModelChoiceSaved> {
-    const said = { profileId: profileSlug }
-    if (this.store.agentIdentityOf(profileSlug) === null) {
-      return refuseModelChoice('no-such-agent', said)
-    }
-    const thisChoice = {}
-    this.newestModelChoice.set(profileSlug, thisChoice)
-    if (choice === null) {
-      if (
-        (await this.writes.saveModelChoice(profileSlug, null, this.now(), null)).kind !== 'saved'
-      ) {
-        return refuseModelChoice('no-such-agent', said)
-      }
-      this.agentsMoved()
-      return { ok: true, choice: null }
-    }
-    const about = {
-      ...said,
-      provider: choice.provider,
-      model: choice.model,
-      ...(choice.effort === null ? {} : { effort: choice.effort }),
-    }
-    const itsProvider = this.itsProvider(profileSlug).provider
-    if (!aChoiceIsInForce(choice, itsProvider)) {
-      return refuseModelChoice('not-its-provider', {
-        ...about,
-        ...(itsProvider === null ? {} : { itsProvider }),
-        named: agentName(profileSlug, this.store.agentIdentities()),
-      })
-    }
-    const list = await this.theListFor(choice.provider, profileSlug, choice.connectionId)
-    // A Save or Clear made while the list was read is the later one, and stands.
-    if (this.newestModelChoice.get(profileSlug) !== thisChoice) {
-      return { ok: true, choice: this.store.modelChoiceOf(profileSlug) }
-    }
-    const row = theListedRow(list.rows, choice.model)
-    const pair = {
-      model: row === undefined ? choice.model : theListsSpelling(row, choice.model),
-      effort: choice.effort ?? theEffortWhenNoneIsNamed(row, list.rows) ?? null,
-    }
-    // The pick goes where the saved default sits: the one named, else its own, else the default's.
-    const held = this.store.modelChoiceOf(profileSlug)
-    const pickedOn = this.pickedOn(
-      choice.provider,
-      choice.connectionId ??
-        (held?.provider === choice.provider ? held.connectionId : undefined) ??
-        this.lastDefault.get(choice.provider),
-    )
-    const result = await this.writes.saveModelChoice(
-      profileSlug,
-      {
-        provider: choice.provider,
-        ...pair,
-        ...(choice.connectionId === undefined ? {} : { connectionId: choice.connectionId }),
-      },
-      this.now(),
-      pickedOn,
-    )
-    if (result.kind === 'not-its-provider') {
-      return refuseModelChoice('not-its-provider', {
-        ...about,
-        ...(result.provider === null ? {} : { itsProvider: result.provider }),
-        named: agentName(profileSlug, this.store.agentIdentities()),
-      })
-    }
-    if (result.kind === 'no-such-agent') return refuseModelChoice('no-such-agent', said)
-    this.agentsMoved()
-    return { ok: true, choice: result.choice }
-  }
-
-  agentModelAndEffort(profileSlug: string): AgentModelChoice | null {
-    return this.store.modelChoiceOf(profileSlug)
+    return result.identity
   }
 
   async modelList(
@@ -284,43 +201,6 @@ export class ModelCatalogues {
     const left = await this.writes.deleteHandAddedModel(provider, model, this.now())
     this.agentsMoved()
     return left
-  }
-
-  /**
-   * Judged against the list asked as STAND_IN_PROFILE because the new agent has no folder; the
-   * provider is the one named, else the one whose list alone holds the model, else the caller's.
-   */
-  async judgeTheDefaultItNames(
-    me: string,
-    named: Provider | null,
-    asked: { readonly model?: string; readonly effort?: string; readonly connectionId?: string },
-  ): Promise<
-    | { readonly ok: true; readonly chosen: AgentModelChoice }
-    | { readonly ok: false; readonly refusal: ModelRefusal }
-  > {
-    const provider =
-      named ??
-      (asked.model === undefined ? null : await this.theProviderWhoseListAloneHolds(asked.model)) ??
-      this.theProviderOfConversation(me)
-    // Unreachable from a tool call: the calling conversation is running, so it has a provider.
-    if (provider === null) throw new Error(`create_agent: ${me} runs on no provider`)
-    const list =
-      asked.connectionId === undefined
-        ? await this.theListFor(provider, STAND_IN_PROFILE)
-        : await this.theListFor(provider, STAND_IN_PROFILE, asked.connectionId)
-    const defaultModel =
-      asked.model === undefined && asked.effort !== undefined
-        ? (this.theSelectedPairIn(list, provider, null, asked.connectionId)?.model ??
-          list.rows.find((one) => one.isDefault === true && one.addedBy === 'the-provider')?.id)
-        : undefined
-    const choice = defaultModel === undefined ? asked : { ...asked, model: defaultModel }
-    const otherwise =
-      asked.connectionId !== undefined && asked.model === undefined && asked.effort === undefined
-        ? (this.theSelectedPairIn(list, provider, null, asked.connectionId) ??
-          this.theProvidersDefaultIn(list, provider, undefined, asked.connectionId))
-        : null
-    const verdict = judgeAnAgentsChoice(choice, provider, list, otherwise, 'create')
-    return verdict.ok ? { ok: true, chosen: { provider, ...verdict.chosen } } : verdict
   }
 
   /**
@@ -437,15 +317,6 @@ export class ModelCatalogues {
     profileSlug: string | null,
     connectionId?: string,
   ): SelectedModel | null {
-    const itsDefault = profileSlug === null ? null : this.store.modelChoiceOf(profileSlug)
-    if (
-      profileSlug !== null &&
-      itsDefault !== null &&
-      itsDefault.provider === provider &&
-      aChoiceIsInForce(itsDefault, this.itsProvider(profileSlug).provider)
-    ) {
-      return { model: itsDefault.model, effort: itsDefault.effort, from: 'its-default' }
-    }
     const lastPicked = this.lastPickOn(provider, connectionId)
     if (lastPicked !== null) return { ...lastPicked, from: 'the-last-pick' }
     const byName = theDefaultByName(provider)
@@ -543,52 +414,20 @@ export class ModelCatalogues {
   }
 
   /**
-   * Resolves every launch: the named pair, else the agent's default, else the last pick, else the
-   * provider's default. The list is read only when needed, and when nothing names a model it throws
-   * `nothing-names-a-model`.
+   * Resolves a launch's effort for the model it names: the named effort, else the model's own
+   * default on this connection's list.
    */
   async theSelectedModel(
     provider: Provider,
-    /** The identity whose default is asked — `null` for a conversation no identity holds. */
-    profileSlug: string | null,
-    named: { readonly model?: string; readonly effort?: string },
+    named: { readonly model: string; readonly effort?: string },
     connectionId?: string,
   ): Promise<SelectedModel> {
-    const unnamed = (list: TheListAsked): SessionUnavailable => {
-      const why =
-        list.notAsked === null
-          ? null
-          : list.notAsked.reason === 'refused'
-            ? list.notAsked.detail
-            : list.notAsked.reason
-      return new SessionUnavailable(
-        'nothing-names-a-model',
-        `${provider}: no model is named, and its list names no default model and effort (${why ?? 'answered'})`,
-        { listUnread: { provider, why, model: null } },
-      )
+    if (named.effort !== undefined) {
+      return { model: named.model, effort: named.effort, from: 'named' }
     }
-    let scoped: Promise<TheListAsked> | undefined
-    const readList = (): Promise<TheListAsked> =>
-      (scoped ??= this.theListIn(provider, connectionId))
-    if (named.model !== undefined) {
-      if (named.effort !== undefined) {
-        return { model: named.model, effort: named.effort, from: 'named' }
-      }
-      const list = await readList()
-      const effort = this.theEffortOfAModelNamedAlone(list, provider, named.model, connectionId)
-      return { model: named.model, effort: effort ?? null, from: 'named' }
-    }
-    let selected = this.theSelectedPairIfNamed(provider, profileSlug, connectionId)
-    // Only a key connection needs its list read, for the effort of an inherited pick.
-    if (selected !== null && this.keepsToItsOwnList(provider, connectionId)) {
-      selected = this.theSelectedPairIn(await readList(), provider, profileSlug, connectionId)
-    }
-    if (selected === null) {
-      const list = await readList()
-      selected = this.theProvidersDefaultIn(list, provider, named.effort, connectionId)
-      if (selected === null) throw unnamed(list)
-    }
-    return named.effort === undefined ? selected : { ...selected, effort: named.effort }
+    const list = await this.theListIn(provider, connectionId)
+    const effort = this.theEffortOfAModelNamedAlone(list, provider, named.model, connectionId)
+    return { model: named.model, effort: effort ?? null, from: 'named' }
   }
 
   /**

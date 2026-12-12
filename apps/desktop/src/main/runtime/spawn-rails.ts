@@ -1,5 +1,5 @@
 import type { SendRecipientState, ToolOutcome } from '../../shared/tool-outcome'
-import type { AgentModelChoice, WhereItCameFrom } from '../../shared/model-choice-contracts'
+import type { WhereItCameFrom } from '../../shared/model-choice-contracts'
 import { isAbsolute, join } from 'node:path'
 import { afterTheHome } from '../../shared/home-spelling'
 import type { GivenFolder } from '../../shared/work-folders'
@@ -133,12 +133,10 @@ export interface GiveFacts {
     readonly more: boolean
   }
   readonly connectionIdOf?: (provider: Provider, requested: string) => string
-  /** Asked, else the giver's server connection, else the agent's saved one. */
-  readonly freshConnectionId?: (
-    provider: Provider,
-    profileSlug: string,
-    requested?: string,
-  ) => string | undefined
+  /** The connections a new conversation may name, one line each, for a refusal to list. */
+  readonly connectionChoices?: () => readonly string[]
+  /** The models each provider offers, as last read, one line per provider. */
+  readonly modelChoices?: () => readonly string[]
   /** Whether a give to `profileSlug` reaches a service, and how ({@link ServiceAtAGive}). */
   readonly serviceAt: (profileSlug: string) => ServiceAtAGive
   /** The provider the TARGET agent runs on, and what says so (`theProviderOfAnAgent`). */
@@ -149,8 +147,6 @@ export interface GiveFacts {
    */
   readonly theNamedModelsProvider: () => Provider | null
   readonly serviceModels?: () => readonly string[]
-  /** The target agent's saved default model and effort, or null. */
-  readonly modelChoiceOf: (profileSlug: string) => AgentModelChoice | null
   /** On a server connection the folder is read there, not on this Mac's disk. */
   readonly checkFolder: (
     path: string,
@@ -273,7 +269,7 @@ export function theProviderAStartRunsOn(
   /** Whether that agent exists. */
   known: boolean,
   giving: Pick<GivingConversation, 'provider'>,
-  facts: Pick<GiveFacts, 'modelChoiceOf' | 'itsProvider'>,
+  facts: Pick<GiveFacts, 'itsProvider'>,
   /** {@link GiveFacts.theNamedModelsProvider}'s answer. */
   theNamedModels: Provider | null,
 ): Provider | null {
@@ -282,7 +278,7 @@ export function theProviderAStartRunsOn(
   if (!known) return giving.provider
   return theProviderForAnAgentStart(
     facts.itsProvider(asked.profile),
-    () => facts.modelChoiceOf(asked.profile)?.provider ?? giving.provider,
+    () => giving.provider,
   )
 }
 
@@ -348,14 +344,13 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     under = inferred
   }
 
-  /** For a start naming none, freshConnectionId may supply one; connectionIdOf validates it. */
-  const resolveConnection = (provider: Provider, starting = false): SpawnRefusal | null => {
-    const fresh = starting ? facts.freshConnectionId : undefined
-    const requested = fresh?.(provider, asked.profile, asked.connectionId) ?? asked.connectionId
+  /** connectionIdOf validates the connection a give names. */
+  const resolveConnection = (provider: Provider): SpawnRefusal | null => {
+    const requested = asked.connectionId
     if (requested === undefined) return null
     try {
       const id = facts.connectionIdOf?.(provider, requested) ?? requested
-      if (asked.connectionId !== undefined) asked.connectionId = id
+      asked.connectionId = id
       return null
     } catch (error) {
       if (!(error instanceof ProviderConnectionUnavailable)) throw error
@@ -364,6 +359,21 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
         reason: error.message,
       }
     }
+  }
+
+  /** A new conversation names its connection and its model; what it left out, with the choices. */
+  const unnamedChoices = (): SpawnRefusalDetail | null => {
+    const missing = [
+      ...(asked.connectionId === undefined ? (['connectionId'] as const) : []),
+      ...(asked.model === undefined ? (['model'] as const) : []),
+    ]
+    return missing.length === 0
+      ? null
+      : {
+          missing,
+          connections: facts.connectionChoices?.() ?? [],
+          models: facts.modelChoices?.() ?? [],
+        }
   }
 
   const service = facts.serviceAt(asked.profile)
@@ -402,23 +412,15 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
         ...(its.from === 'its-conversations-differ' ? { startedOn: its.startedOn } : {}),
       })
     }
-    const badConnection = resolveConnection(
-      service.provider ?? giving.provider,
-      service.conversation === null,
-    )
+    const badConnection = resolveConnection(service.provider ?? giving.provider)
     if (badConnection !== null) return { ok: false, refusal: badConnection }
+    if (service.conversation === null) {
+      const unnamed = unnamedChoices()
+      if (unnamed !== null) return no('name-the-connection-and-model', unnamed)
+    }
     const named = asked.folder?.trim() ?? ''
     const checked =
-      named === ''
-        ? null
-        : facts.checkFolder(
-            placedFrom(named, giving.cwd),
-            facts.freshConnectionId?.(
-              service.provider ?? giving.provider,
-              asked.profile,
-              asked.connectionId,
-            ),
-          )
+      named === '' ? null : facts.checkFolder(placedFrom(named, giving.cwd), asked.connectionId)
     const grant = checked?.ok === true ? checked.path : null
     const notGranted = checked !== null && !checked.ok ? checked.reason : null
     return {
@@ -494,7 +496,7 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
   )
 
   if (provider !== null) {
-    const badConnection = resolveConnection(provider, true)
+    const badConnection = resolveConnection(provider)
     if (badConnection !== null) return { ok: false, refusal: badConnection }
   }
 
@@ -508,13 +510,16 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     })
   }
 
+  const unnamed = unnamedChoices()
+  if (unnamed !== null) return no('name-the-connection-and-model', unnamed)
+
   // Checked last. A blank folder counts as none; none starts the conversation in its profile's
   // home.
   let cwd: string | null = null
   if (asked.folder !== undefined && asked.folder.trim() !== '') {
     const folder = facts.checkFolder(
       placedFrom(asked.folder, giving.cwd),
-      facts.freshConnectionId?.(provider, asked.profile, asked.connectionId),
+      asked.connectionId,
     )
     if (!folder.ok) return no('folder-unusable', { folderReason: folder.reason })
     cwd = folder.path

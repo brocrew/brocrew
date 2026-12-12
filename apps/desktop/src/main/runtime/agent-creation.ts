@@ -1,9 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 import type { AgentIdentity, IdentityCreator, NewAgent } from '../../shared/runtime-ipc'
 import type { AgentRemoved } from '../../shared/agent-roster'
-import type { AgentModelChoice } from '../../shared/model-choice-contracts'
 import type { RulesAuthor } from '../../shared/own-instructions'
-import type { SessionStore } from '../db/session-store'
 import type { AgentCreationBook } from '../database/agents'
 import { foldProfileName } from '../../shared/identity'
 import { whoDidIt, type Caller } from './conversation-caller'
@@ -19,17 +17,10 @@ function nameIsTaken(slug: string): string {
 
 /** What creating an agent reads from and writes through the host. */
 export interface AgentCreationOperations {
-  store(): Pick<SessionStore, 'setModelChoice' | 'modelChoiceOf'>
   creation(): AgentCreationBook
   /** The profile a conversation runs as, live or as recorded; `null` when neither says. */
   profileOf(conversation: string): string | null
   keepServiceKind(created: AgentIdentity): void
-  serviceProvider(profile: string): Provider
-  recordServiceConversation(
-    profile: string,
-    provider: Provider,
-    choice: AgentModelChoice | null,
-  ): string
   removeAgent(profile: string): AgentRemoved
   theProviderOfConversation(conversation: string): Provider | null
   rulesAuthor(me: string, by: Caller): RulesAuthor | null
@@ -59,26 +50,24 @@ export class AgentCreation {
             : null
     const created = await this.ops.creation().createAgentIdentity(said, creator)
     if (created === null) throw new Error(nameIsTaken(said.slug))
-    if (said.asAService === true) this.recordItsServiceConversation(created)
+    if (said.asAService === true) this.keepItsServiceKind(created)
     // An identity row exists, so every surface that lists identities re-reads.
     this.ops.theWorldMoved('agents')
     return created
   }
 
   /**
-   * `create_agent`: the name, then the new agent's own rules and default model,
-   * written only on the call that minted the row.
+   * `create_agent`: the name, then the new agent's own rules, written only on the call that
+   * minted the row.
    */
   async createAgentFor(
     me: string,
     said: NewAgent,
     by: Caller,
     itsOwnRules: string | null,
-    /** The default model and effort the call named, already judged; `null` when it named none. */
-    itsDefault: AgentModelChoice | null,
   ): Promise<CreateAgentOutcome> {
-    // Its provider: the one it names, else its default's, else the creator's.
-    const provider = said.provider ?? itsDefault?.provider ?? this.ops.theProviderOfConversation(me)
+    // Its provider: the one it names, else the creator's.
+    const provider = said.provider ?? this.ops.theProviderOfConversation(me)
     const created = await this.ops
       .creation()
       .createAgentIdentity({ ...said, provider }, this.creatorOf(me))
@@ -108,11 +97,6 @@ export class AgentCreation {
               },
               this.ops.now(),
             )
-      if (itsDefault !== null) {
-        const written = this.ops.store().setModelChoice(created.slug, itsDefault)
-        if (!written && said.asAService === true)
-          throw new Error('The service default could not be saved')
-      }
       if (itsOwnRules !== null && rules === null && said.asAService === true)
         throw new Error('The service rules could not be saved')
     } catch (error) {
@@ -120,31 +104,20 @@ export class AgentCreation {
       this.takeBackNewIdentity(created)
       throw error
     }
-    const serviceConversation =
-      said.asAService === true ? this.recordItsServiceConversation(created, itsDefault) : null
-    // Announced after the rules and the default are written, so a re-read sees all of them.
+    if (said.asAService === true) this.keepItsServiceKind(created)
+    // Announced after the rules are written, so a re-read sees them.
     this.ops.theWorldMoved('agents')
     return {
       ok: true,
       identity: created,
-      ...(serviceConversation === null ? {} : { serviceConversation }),
       rules,
-      defaultModel: this.ops.store().modelChoiceOf(created.slug),
     }
   }
 
-  /** Record a service's one conversation before returning its identity to its creator. */
-  private recordItsServiceConversation(
-    created: AgentIdentity,
-    choice: AgentModelChoice | null = null,
-  ): string {
+  /** A service is recorded as one; its conversation starts at the first give, which names its connection and model. */
+  private keepItsServiceKind(created: AgentIdentity): void {
     try {
       this.ops.keepServiceKind(created)
-      return this.ops.recordServiceConversation(
-        created.slug,
-        this.ops.serviceProvider(created.slug),
-        choice,
-      )
     } catch (error) {
       this.takeBackNewIdentity(created)
       throw error

@@ -195,11 +195,7 @@ export type CreateAgentOutcome =
   | {
       readonly ok: true
       readonly identity: AgentIdentity
-      readonly serviceConversation?: string
-
       readonly rules: OwnInstructionsVersion | null
-
-      readonly defaultModel: AgentModelChoice | null
     }
   | {
       readonly ok: false

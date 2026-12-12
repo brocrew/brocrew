@@ -249,16 +249,7 @@ export interface AgentToolHost {
     said: NewAgent,
     by: Caller,
     itsOwnRules: string | null,
-    itsDefault: AgentModelChoice | null,
   ): Promise<CreateAgentOutcome>
-  judgeTheDefaultItNames(
-    me: string,
-    named: Provider | null,
-    asked: { readonly model?: string; readonly effort?: string; readonly connectionId?: string },
-  ): Promise<
-    | { readonly ok: true; readonly chosen: AgentModelChoice }
-    | { readonly ok: false; readonly refusal: ModelRefusal }
-  >
   raiseAQuestion(
     input: {
       moveTo?: string

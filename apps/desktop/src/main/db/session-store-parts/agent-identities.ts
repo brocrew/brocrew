@@ -17,7 +17,7 @@ import {
   type McpServerRequestWaiting,
 } from '../../../shared/mcp-server-requests'
 import { sameModel } from '../../../shared/model-choice'
-import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
+import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import {
   type InstructionAskWaiting,
   type InstructionEnding,
@@ -41,11 +41,7 @@ import { createMethodChangeStore } from '../../database/sqlite/agents/method-cha
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { noteUnreadRow } from '../stored-event-codec'
 import { createWorkerRecordsRead } from '../worker-records-read'
-import {
-  modelChoiceWritten,
-  parseModelChoice,
-  parseProvider,
-} from '../../database/sqlite/agents/model-choice-storage'
+import { parseProvider } from '../../database/sqlite/agents/model-choice-storage'
 import type { SessionStore } from './session-store-contract'
 import type { NewSessionRecord } from './session-store-rows'
 import { parseStrings, theFoldIndexHolds } from './store-helpers'
@@ -122,8 +118,6 @@ type AgentIdentitiesMethods = Pick<
   | 'setAgentProvider'
   | 'setAgentDisplayName'
   | 'renameAgentDisplayName'
-  | 'modelChoiceOf'
-  | 'setModelChoice'
   | 'handAddedModels'
   | 'addHandAddedModel'
   | 'deleteHandAddedModel'
@@ -305,32 +299,9 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
   const setAgentProviderTx = db.transaction(
     (profileSlug: string, provider: Provider | null): boolean => {
       const rowId = agentIdentityRowId(profileSlug)
-      if (spawnSql().writeProvider.run(provider, rowId).changes === 0) return false
-      if (provider === null) return true
-      const held = spawnSql().readModelChoice.get(foldProfileName(profileSlug)) as
-        { model_choice: string | null } | undefined
-      const choice = held === undefined ? null : parseModelChoice(held.model_choice)
-      if (choice !== null && choice.provider !== provider) {
-        spawnSql().writeModelChoice.run(null, null, rowId)
-      }
-      return true
+      return spawnSql().writeProvider.run(provider, rowId).changes > 0
     },
   )
-
-  const setModelChoiceTx = db.transaction((slug: string, choice: AgentModelChoice | null) => {
-    const sql = spawnSql()
-    const rowId = agentIdentityRowId(slug)
-    const held = sql.readModelChoice.get(foldProfileName(slug)) as
-      { model_choice: string | null; connection_id: string | null } | undefined
-    if (held === undefined) return false
-    const before = parseModelChoice(held.model_choice)
-    const connectionId =
-      choice?.connectionId ??
-      (choice !== null && before?.provider === choice.provider ? held.connection_id : null)
-    if (choice !== null && connectionId !== null)
-      assertConnectionProvider(choice.provider, connectionId)
-    return sql.writeModelChoice.run(modelChoiceWritten(choice), connectionId, rowId).changes > 0
-  })
 
   const saveProviderIfNoneIsSavedTx = db.transaction(
     (profileSlug: string, provider: Provider): boolean => {
@@ -796,20 +767,6 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
         const row = spawnSql().identityById.get(id) as IdentityRow | undefined
         return row === undefined ? null : identityFrom(row)
       })
-    },
-
-    modelChoiceOf(profileSlug) {
-      const row = spawnSql().readModelChoice.get(foldProfileName(profileSlug)) as
-        { model_choice: string | null; connection_id: string | null } | undefined
-      if (row === undefined) return null
-      const choice = parseModelChoice(row.model_choice)
-      return choice === null || row.connection_id === null
-        ? choice
-        : { ...choice, connectionId: row.connection_id }
-    },
-
-    setModelChoice(profileSlug, choice) {
-      return setModelChoiceTx(profileSlug, choice)
     },
 
     handAddedModels(provider) {
