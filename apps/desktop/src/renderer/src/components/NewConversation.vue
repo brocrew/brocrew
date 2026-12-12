@@ -273,7 +273,6 @@ const {
 )
 
 const shownPick = computed(() => {
-  if (props.touch && (props.choices.connectionId === undefined || props.choices.model.trim() === '')) return null
   const connectionId = readConnectionId.value
   if (connectionId === undefined) return null
   const heldChoice =
