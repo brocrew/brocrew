@@ -95,11 +95,17 @@ export class WindowLooksAndClaims {
     return this.readDeps()
   }
 
-  async look(sessionId: string, sink: RuntimeEventSink, claim: boolean, arrived?: Promise<void>): Promise<ResumedSession> {
+  async look(
+    sessionId: string,
+    sink: RuntimeEventSink,
+    claim: boolean,
+    arrived?: Promise<void>,
+  ): Promise<ResumedSession> {
     const thisLook = this.startLooking(sessionId, sink)
-    const waiting = arrived !== undefined || this.host.startupRepairs().has(sessionId)
-      ? this.host.beginOwnedWait(sink.ownerId)
-      : null
+    const waiting =
+      arrived !== undefined || this.host.startupRepairs().has(sessionId)
+        ? this.host.beginOwnedWait(sink.ownerId)
+        : null
     try {
       if (waiting !== null) {
         await arrived

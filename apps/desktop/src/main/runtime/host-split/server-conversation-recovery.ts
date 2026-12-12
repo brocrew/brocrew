@@ -40,7 +40,12 @@ interface ConversationHost {
   /** The app's own close: what goes in meanwhile is kept for its next start. */
   close(id: string): Promise<void>
   whatAClosingReopenWaitsFor(session: HostedSession): string | null
-  look(id: string, sink: RuntimeEventSink, claim: boolean, arrived?: Promise<void>): Promise<ResumedSession>
+  look(
+    id: string,
+    sink: RuntimeEventSink,
+    claim: boolean,
+    arrived?: Promise<void>,
+  ): Promise<ResumedSession>
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
 }
 

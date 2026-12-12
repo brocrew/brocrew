@@ -11263,7 +11263,12 @@ export class RuntimeHost implements LiveHost {
     recordedHandover: (sessionId, sink) => this.recordedHandover(sessionId, sink),
   })
 
-  look(sessionId: string, sink: RuntimeEventSink, claim: boolean, arrived?: Promise<void>): Promise<ResumedSession> {
+  look(
+    sessionId: string,
+    sink: RuntimeEventSink,
+    claim: boolean,
+    arrived?: Promise<void>,
+  ): Promise<ResumedSession> {
     return this.windowLooksAndClaims.look(sessionId, sink, claim, arrived)
   }
 
