@@ -7,7 +7,7 @@ import { deferredRelease } from './helpers/test-timing'
 
 afterEach(() => vi.useRealTimers())
 
-async function beforeRestart(ended = false) {
+async function beforeRestart({ ended = false, second = false } = {}) {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const f = fixture('drop')
   const original = f.host()
@@ -19,8 +19,15 @@ async function beforeRestart(ended = false) {
     text: 'Keep working.',
   })
   await vi.waitFor(() => expect(f.world.store.theOpenTurn(id)).not.toBeNull())
-  const handle = await f.start.mock.results[0]!.value
+  const secondId = second ? await create(original, sink, f.connection.id) : undefined
+  if (secondId !== undefined) {
+    await executeRuntimeCommand(original, sink, { kind: 'send', sessionId: secondId, text: 'Other work.' })
+    await vi.waitFor(() => expect(f.world.store.theOpenTurn(secondId)).not.toBeNull())
+  }
+  const handles = await Promise.all(f.start.mock.results.map(({ value }) => value))
+  const handle = handles[0]!
   const sent = vi.spyOn(handle, 'send')
+  const otherSent = handles[1] === undefined ? undefined : vi.spyOn(handles[1], 'send')
   if (ended) await executeRuntimeCommand(original, sink, { kind: 'close', sessionId: id })
   await original.recordOpenForQuit()
   await original.closeAll()
@@ -28,12 +35,14 @@ async function beforeRestart(ended = false) {
   return {
     ...f,
     id,
+    secondId,
     sent,
+    otherSent,
     restart: () => (restarted = f.host(true)),
     done: async () => {
       await restarted?.recordOpenForQuit()
       await restarted?.closeAll()
-      await handle.close()
+      await Promise.all(handles.map((one) => one.close()))
       f.close()
       await f.world.cleanUp()
     },
@@ -90,7 +99,7 @@ it('retries an unreachable startup conversation after 30 seconds without startin
 })
 
 it('leaves an ended server conversation alone at startup and on later retry ticks', async () => {
-  const f = await beforeRestart(true)
+  const f = await beforeRestart({ ended: true })
   try {
     const link = f.nextLink()
     const ask = vi.spyOn(link, 'ask')
@@ -195,6 +204,45 @@ it('does not attach a window that leaves while its startup check is waiting', as
     expect(reconnected).toHaveBeenCalledOnce()
     expect(f.start).toHaveBeenCalledOnce()
     expect(f.sent).not.toHaveBeenCalled()
+  } finally {
+    reply.release()
+    await f.done()
+  }
+})
+
+it('retries another conversation while the first startup reply is still held', async () => {
+  const f = await beforeRestart({ second: true })
+  const reply = deferredRelease()
+  try {
+    const launch = f.world.store.newestOfType?.(f.secondId!, 'launched')?.event
+    if (launch?.type !== 'launched' || !launch.onServer) throw new Error('Missing second server turn.')
+    const secondKey = launch.onServer.serverSessionKey
+    const link = f.nextLink()
+    const ask = link.ask.bind(link)
+    let secondOnline = false
+    const unavailable = vi.fn()
+    vi.spyOn(link, 'ask').mockImplementation(<T>(op: string, args?: unknown, signal?: AbortSignal): Promise<T> => {
+      if (op === 'turn.status' && (args as { key?: string })?.key === secondKey && !secondOnline) {
+        unavailable()
+        return Promise.reject(new Error('The second conversation is temporarily unreachable.'))
+      }
+      return ask<T>(op, args, signal)
+    })
+    const reconnected = vi.fn(async () => {
+      if (reconnected.mock.calls.length === 1) await reply.promise
+    })
+    f.holdReconnectReply(reconnected)
+    const app = f.restart()
+    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(unavailable).toHaveBeenCalledOnce())
+    secondOnline = true
+    vi.advanceTimersByTime(30_000)
+    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledTimes(2))
+    expect((await app.checkServerStatus(f.secondId!, new RecordingSink('later-window'))).liveness.state).toBe('live')
+    expect(f.start).toHaveBeenCalledTimes(2)
+    expect(f.resume).not.toHaveBeenCalled()
+    expect(f.sent).not.toHaveBeenCalled()
+    expect(f.otherSent).not.toHaveBeenCalled()
   } finally {
     reply.release()
     await f.done()
