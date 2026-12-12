@@ -42,7 +42,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
    *
    * Only the parent uses the interim `createSession` IPC door, because the launcher cannot select
    * its profile, model, cwd or approval mode. Every measured child is born through the product's
-   * own `give_work` rail, on the provider and model a person chose for its agent; no request or
+   * own `give_work` rail, on the connection and model named in the give; no request or
    * route is seeded. Settlement is the real queue DOM gesture. Database reads copy this launch's
    * own hot database plus WAL. The only provider-home reads are the configured profile and rollout
    * evidence under this launch's run-owned userData tree. CDP establishes DOM/IPC behaviour, not
@@ -614,8 +614,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
   // What the parts below change as the matrix runs, shared by every part that reads it.
   const state = {
     parentSessionId: null,
-    // The provider a person last chose `project-manager`'s model for; see `giveChild`.
-    childChosenFor: null,
+    childLaunch: null,
     activeCaseChild: null,
   }
   const knownChildren = new Set()

@@ -63,10 +63,8 @@ function outsideWhatAskWrites(cwd, name) {
 const CHEAP_CLAUDE = 'claude-haiku-4-5-20251001'
 
 /**
- * The cheap model as a person picks it: by the id each provider's own list gives it, for
- * {@link aPersonChoosesTheModel}. Not {@link CHEAP_CLAUDE}: a launch takes a full model id, but
- * Claude's list (`supportedModels()`) names models by alias, and its `haiku` row resolves to
- * `claude-haiku-4-5`. Codex's list names `gpt-5.6-luna` as itself.
+ * The cheap model as listed on each provider's connection. Claude lists the `haiku` alias,
+ * which resolves to `claude-haiku-4-5`. Codex lists `gpt-5.6-luna` by its model id.
  */
 const THE_CHEAP_ONE_LISTED = { claude: 'haiku', codex: 'gpt-5.6-luna' }
 
