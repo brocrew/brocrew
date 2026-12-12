@@ -10426,8 +10426,8 @@ export class RuntimeHost implements LiveHost {
         true,
       ),
     serviceConnection: (id, fallback) => {
-      const provider = this.deps.door.recorded().find((one) => one.id === id)?.provider ?? fallback
-      return this.agentBookAndModels.theConnectionNamed(id, provider)
+      const provider = this.deps.door.recorded().find((one) => one.id === id)?.provider ?? null
+      return this.agentBookAndModels.theConnectionNamed(id, provider, fallback)
     },
     connectionChoices: () => this.connectionChoices(),
     modelChoices: (connectionId) => this.modelChoices(connectionId),
