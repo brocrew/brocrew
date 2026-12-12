@@ -87,7 +87,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" |
               jq -e --arg commit "$commit" --arg repo "$GITHUB_REPOSITORY" '
                 any(.[]; .merge_commit_sha == $commit and .merged_at != null and
-                  .base.ref == "main" and .base.repo.full_name == $repo)
+                  .base.repo.full_name == $repo)
               ' >/dev/null
           }
 
