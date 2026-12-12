@@ -111,9 +111,11 @@ describe('each connection keeps its own model list', () => {
     f.useByDefault(key)
     expect(await f.ids()).toEqual(['fictional-key-model'])
     expect(await f.ids(key)).toEqual(['fictional-key-model'])
-    expect(await f.holder.theSelectedModel('codex', null, {}, key)).toMatchObject({
-      model: 'fictional-key-model',
-    })
+    const form = await f.holder.modelList('codex', DEFAULT_PROFILE_ID, key)
+    expect(form.startsOn?.model).toBe('fictional-key-model')
+    await expect(
+      f.holder.theSelectedModel('codex', { model: 'fictional-key-model' }, key),
+    ).resolves.toMatchObject({ model: 'fictional-key-model', effort: null, from: 'named' })
     expect(f.asked()).toEqual([key])
   })
 
@@ -138,15 +140,10 @@ describe('each connection keeps its own model list', () => {
     expect(f.asked()).toEqual([signIn, key, signIn, key])
   })
 
-  /** A person who last picked, and whose agent saved, a model only the subscription lists. */
+  /** A person who last picked a model only the subscription lists. */
   const pickedOnTheSubscription = {
     ...NULL_SESSION_STORE,
     lastPicked: () => ({ model: 'fictional-subscription-model', effort: null }),
-    modelChoiceOf: () => ({
-      provider: 'codex' as const,
-      model: 'fictional-subscription-model',
-      effort: null,
-    }),
   }
 
   it.each([DEFAULT_PROFILE_ID, 'fern'])(

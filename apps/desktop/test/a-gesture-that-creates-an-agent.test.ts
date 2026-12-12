@@ -396,12 +396,8 @@ describe('§3 · the identity’s default provider — every writer, measured', 
     expect(
       updates.filter((each) => each.file.endsWith('.sql') && /\bprovider\b/.test(each.sql)),
     ).toEqual([])
-    // ⚠️ **The app's `.ts` UPDATEs are one per question**: `provider`, `display_name` and
-    // `model_choice` each have their own statement, and no statement writes the retired grant
-    // columns. ⛔ The *one per question* claim is what this measures, so the set lists are spelled
-    // out below rather than left to a length.
+    // The provider and display name each have their own update statement.
     expect(updates.filter((each) => each.file.endsWith('.ts')).map((each) => each.file)).toEqual([
-      'main/db/session-store-parts/work-statements.ts',
       'main/db/session-store-parts/work-statements.ts',
       'main/db/session-store-parts/work-statements.ts',
     ])
@@ -414,7 +410,6 @@ describe('§3 · the identity’s default provider — every writer, measured', 
       'an UPDATE on agent_identity answers a question one of the others already answers',
     ).toEqual([
       'SET display_name = ?',
-      'SET model_choice = ?, connection_id = ?',
       'SET provider = ?',
     ])
 

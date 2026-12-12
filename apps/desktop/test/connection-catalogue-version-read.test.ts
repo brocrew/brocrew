@@ -6,7 +6,7 @@ import { providerLaunchChoices } from '../src/main/models/launch'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { ListsAsLastRead } from '../src/main/models/model-rails'
-import type { ModelList, SelectedModel } from '../src/shared/model-choice-contracts'
+import type { ModelList } from '../src/shared/model-choice-contracts'
 import { noCatalogueConnection } from './lib/no-catalogue-connection'
 
 const firstId = 'fictional-server-a'
@@ -212,26 +212,18 @@ for (const provider of ['claude', 'codex'] as const) {
           effort: wrong === 'effort' ? 'forceful' : 'gentle',
         }),
         aPersonPicked: vi.fn(),
-        setModelChoice: vi.fn(() => false),
       }
       const { holder } = fixture(
         async () => '1',
         () => false,
         store,
       )
-      const selected: (
-        provider: Provider,
-        profile: string | null,
-        named: { model?: string; effort?: string },
-        id?: string,
-      ) => Promise<SelectedModel> = holder.theSelectedModel.bind(holder)
       // The model is never replaced; only a listed model's effort falls.
       const kept = {
         model: wrong === 'model' ? 'another-endpoint-model' : 'a-1',
         effort: 'gentle',
       }
       const expected = { ...kept, from: 'the-last-pick' }
-      expect(await selected(provider, null, {}, firstId)).toEqual(expected)
       const offered = await list(holder, provider, firstId)
       expect(offered.startsOn).toEqual(expected)
       const launch = providerLaunchChoices(offered, {
@@ -242,7 +234,6 @@ for (const provider of ['claude', 'codex'] as const) {
       expect(launch.defaultModelToSend).toBeNull()
       expect(offered.lastPicked).toEqual(wrong === 'model' ? kept : null)
       expect(store.aPersonPicked).not.toHaveBeenCalled()
-      expect(store.setModelChoice).not.toHaveBeenCalled()
     })
   }
 }
