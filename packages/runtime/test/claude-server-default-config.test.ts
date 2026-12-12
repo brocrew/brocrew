@@ -52,7 +52,7 @@ it('launches through the host with the server Claude config and relays its messa
     cwd: root,
     providerHome: profile,
     systemHint: 'These are the agent instructions.',
-    builtInSkills: { root: join(root, 'skills') },
+    builtInSkills: { root: join(root, 'skills'), skills: [] },
   })
   try {
     defaultConfig(options[0]!)
