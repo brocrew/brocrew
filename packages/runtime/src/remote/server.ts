@@ -185,6 +185,14 @@ function turnStatus(session: Session | undefined) {
   }
 }
 
+/** Each server as the provider reaches it: through the proxy, at `at(name)`. */
+function viaTheProxy<T extends { readonly name: string }>(
+  servers: readonly T[],
+  at: (server: string) => string,
+): T[] {
+  return servers.map((one) => ({ ...one, via: at(one.name) }))
+}
+
 /** The session calls whose first argument is the plugin routes the provider is given. */
 const PLUGIN_ROUTE_CALLS = new Set<string>([
   'refreshManagedPlugins',
@@ -292,11 +300,11 @@ export function turnOperations(deps: {
           const at = proxy.serve(key, reached)
           return {
             ...given,
-            managedPluginMcp: plugins.map((one) => ({ ...one, via: at(one.name) })),
+            managedPluginMcp: viaTheProxy(plugins, at),
             ...(given.externalMcp && {
               externalMcp: {
                 ...given.externalMcp,
-                servers: external.map((one) => ({ ...one, via: at(one.name) })),
+                servers: viaTheProxy(external, at),
               },
             }),
           }
@@ -418,11 +426,10 @@ export function turnOperations(deps: {
           if (onTheAppsMachine && PLUGIN_ROUTE_CALLS.has(method) && Array.isArray(parameters[0])) {
             // Listening since the link was bound, so this keeps the call's place in order.
             if (!proxy.listening()) await proxy.ready()
-            const at = proxy.serve(key, () => session.bridge.current?.link)
-            parameters[0] = (parameters[0] as ManagedPluginMcpServer[]).map((one) => ({
-              ...one,
-              via: at(one.name),
-            }))
+            parameters[0] = viaTheProxy(
+              parameters[0] as ManagedPluginMcpServer[],
+              proxy.serve(key, () => session.bridge.current?.link),
+            )
           }
           value = await Reflect.apply(
             handle[method] as (...args: unknown[]) => unknown,
