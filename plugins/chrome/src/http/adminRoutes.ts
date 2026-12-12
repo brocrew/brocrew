@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from 'express'
+import type { Express, Response } from 'express'
 import type { Logger } from '../logger.js'
 import { BrowserNotFoundError, ProfileInUseError } from '../browser/profileBrowser.js'
 import type { ProfileBrowser } from '../browser/profileBrowser.js'
