@@ -1,5 +1,6 @@
 import { MOVE_WORDS } from '../../../shared/move-request'
-import { hasSomethingToSend, type WordsKeptForItsStart } from '../../../shared/runtime-ipc'
+import { type WordsKeptForItsStart } from '../../../shared/runtime-ipc'
+import { hasSomethingToSend } from '../../../shared/something-to-send'
 import { markRequestFailed } from './transcript'
 import { readableError } from './session-record'
 import { overTheWire } from './session-store-wire'

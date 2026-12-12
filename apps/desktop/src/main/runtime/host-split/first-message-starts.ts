@@ -11,10 +11,9 @@ import {
   type LaunchRefusal,
   type ResumedSession,
   A_FIRST_MESSAGE_IS_STARTING_IT,
-  hasSomethingToSend,
-  NOTHING_TO_SEND,
   type WordsKeptForItsStart,
 } from '../../../shared/runtime-ipc'
+import { hasSomethingToSend, NOTHING_TO_SEND } from '../../../shared/something-to-send'
 import { recheckHandedPaths } from '../handed-path'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import { errorMessage } from '@brobot2/runtime/wire-values'

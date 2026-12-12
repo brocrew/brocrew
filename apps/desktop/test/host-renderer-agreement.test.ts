@@ -16,7 +16,7 @@ import { createSessionStore } from '../src/renderer/src/lib/session-store'
 // to another's, which is `HO-095` §2's own hypothesis, and it was aimed at a word the app no longer
 // uses. See `session-record.ts`.
 import { NOT_REACHED_THIS_WINDOW } from '../src/renderer/src/lib/session-record'
-import { NOTHING_TO_SEND } from '../src/shared/runtime-ipc'
+import { NOTHING_TO_SEND } from '../src/shared/something-to-send'
 import type {
   RuntimeBridge,
   RuntimeCommand,
