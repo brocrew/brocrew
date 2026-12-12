@@ -195,7 +195,15 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
   it('a message whose handover lands the instant a Close begins — before finalize — waits out the stop and is delivered again, never told the conversation "is not active"', async () => {
     host = buildHost(40)
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+        profileId: DEFAULT_PROFILE_ID,
+        approvalMode: 'auto',
+        cwd: work,
+      },
       window,
     )
 
@@ -239,7 +247,15 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
   it('control: the same words, sent with nothing closing, go straight out with no reopen at all', async () => {
     host = buildHost(40)
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+        profileId: DEFAULT_PROFILE_ID,
+        approvalMode: 'auto',
+        cwd: work,
+      },
       window,
     )
 
@@ -254,7 +270,15 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
   it('card 103: words this app queues straight in as a Close begins are delivered once to the new start, and the caller hears that start', async () => {
     host = buildHost(40)
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+        profileId: DEFAULT_PROFILE_ID,
+        approvalMode: 'auto',
+        cwd: work,
+      },
       window,
     )
     const recipients: string[] = []
@@ -288,7 +312,15 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
   it('card 103 control: the same queued words with nothing closing go straight out, and the caller hears no start', async () => {
     host = buildHost(40)
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+        profileId: DEFAULT_PROFILE_ID,
+        approvalMode: 'auto',
+        cwd: work,
+      },
       window,
     )
     const recipients: string[] = []
@@ -322,7 +354,15 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
     }
     host = buildHost(1_000, retiring)
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+        profileId: DEFAULT_PROFILE_ID,
+        approvalMode: 'auto',
+        cwd: work,
+      },
       window,
     )
     const first = host.send(sessionId, 'first message', window)
@@ -359,7 +399,15 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
     const replacement = heldRetirement()
     host = buildHost(1_000, original.state, replacement.state)
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+        profileId: DEFAULT_PROFILE_ID,
+        approvalMode: 'auto',
+        cwd: work,
+      },
       window,
     )
     const originalFile = join(work, 'original.txt')

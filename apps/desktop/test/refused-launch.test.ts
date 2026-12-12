@@ -90,6 +90,9 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
     executeRuntimeCommand(host, new NullSink(), {
       kind: 'createSession',
       provider: 'codex',
+      connectionId: 'codex:sign-in',
+      model: 'fake-codex-a',
+      reasoningEffort: 'medium',
       profileId,
       cwd,
     })

@@ -143,7 +143,15 @@ describe('a failed settings apply leaves the conversation usable', () => {
     host = buildHost(exitAfterMs, retiresOn)
     const window = new RecordingSink('webContents:1')
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+        profileId: DEFAULT_PROFILE_ID,
+        approvalMode: 'auto',
+        cwd: work,
+      },
       window,
     )
     return { sessionId, window }

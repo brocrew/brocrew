@@ -105,7 +105,7 @@ it('starts and reopens an agent with what its one launch call answers', async ()
 
   expect(asked).toHaveLength(1)
   // The folder is asked about on the connection the start will run on.
-  expect(folderAskedOn).toEqual([undefined])
+  expect(folderAskedOn).toEqual(['codex:sign-in'])
   expect(created).toMatchObject({
     cwd: FOLDER,
     providerHome: HOME,

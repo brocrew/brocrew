@@ -117,7 +117,10 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
   it('🔴 a conversation that was /clear’d, ended and reopened resumes the conversation the /clear began', async () => {
     const host = buildHost()
     const sink = new NullSink()
-    const created = await host.createSession({ provider: 'claude' }, sink)
+    const created = await host.createSession(
+      { provider: 'claude', connectionId: 'claude:sign-in', model: 'default', reasoningEffort: 'medium' },
+      sink,
+    )
     const cwd = join(dir, 'cwd')
     const turn = async (text: string, frames: SDKMessage[]): Promise<void> => {
       const before = sink.messages.filter((m) => m.event.type === 'turn').length
@@ -153,7 +156,10 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
   it('⚑ CONTROL — with no /clear, the row names the conversation it opened, and that reopens', async () => {
     const host = buildHost()
     const sink = new NullSink()
-    const created = await host.createSession({ provider: 'claude' }, sink)
+    const created = await host.createSession(
+      { provider: 'claude', connectionId: 'claude:sign-in', model: 'default', reasoningEffort: 'medium' },
+      sink,
+    )
     const cwd = join(dir, 'cwd')
     await host.send(created.sessionId, 'hello', sink)
     launches[0]?.fq.emit(init('sess_A', cwd))
