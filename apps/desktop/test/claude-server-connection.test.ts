@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { ProviderAccesses } from '../src/main/connections/access'
-import { createConnections, listProviderConnections, resolveProviderConnection } from '../src/main/connections'
+import {
+  createConnections,
+  listProviderConnections,
+  resolveProviderConnection,
+} from '../src/main/connections'
 import { registeredKinds } from '../src/main/connections/kinds'
 import { ApiKeys } from '../src/main/connections/secrets'
 import type { ServerLink } from '../src/main/connections/server-link'
@@ -31,16 +35,23 @@ it('adds, checks and launches a Claude server without using the Mac login or sav
     throw new Error('A server must not prepare a Mac login or key')
   })
   const access = Object.fromEntries(
-    (['claude', 'codex'] as const).map((provider) => [provider, {
-      auth: { signInHeld: () => true, check: checkLogin },
-      prepareLaunch,
-      connections: {
-        list: () => listProviderConnections(world.db, provider),
-        resolve: (connectionId?: string | null) => resolveProviderConnection(world.db, {
-          provider, connectionId, keySaved: true, signInHeld: () => true,
-        }),
+    (['claude', 'codex'] as const).map((provider) => [
+      provider,
+      {
+        auth: { signInHeld: () => true, check: checkLogin },
+        prepareLaunch,
+        connections: {
+          list: () => listProviderConnections(world.db, provider),
+          resolve: (connectionId?: string | null) =>
+            resolveProviderConnection(world.db, {
+              provider,
+              connectionId,
+              keySaved: true,
+              signInHeld: () => true,
+            }),
+        },
       },
-    }]),
+    ]),
   ) as unknown as ProviderAccesses
   const runtime = new FakeRuntime('claude')
   const link: ServerLink = {
@@ -49,14 +60,23 @@ it('adds, checks and launches a Claude server without using the Mac login or sav
     runtime: vi.fn(() => runtime),
   }
   const door = doorOverModules(access, face, () => undefined, face.revision, apiKeys, link)
-  const added = door.connections.addServer({ provider: 'claude', name: 'Build box', host: ' build-box ' })
+  const added = door.connections.addServer({
+    provider: 'claude',
+    name: 'Build box',
+    host: ' build-box ',
+  })
   expect(added).toMatchObject({ provider: 'claude', kind: 'claude-server', host: 'build-box' })
   expect(door.connections.list('claude')).toContainEqual(added)
   expect(door.connections.kinds('claude').find((one) => one.id === 'claude-server')).toMatchObject({
-    offered: false, signIn: false, actions: ['check', 'rename', 'remove'],
+    offered: false,
+    signIn: false,
+    actions: ['check', 'rename', 'remove'],
   })
   expect(door.reachedByTheProgramLogin('claude').has(added.id)).toBe(false)
-  expect(await door.ownStanding(added.id)).toMatchObject({ offered: true, auth: { state: 'usable' } })
+  expect(await door.ownStanding(added.id)).toMatchObject({
+    offered: true,
+    auth: { state: 'usable' },
+  })
   const launched = await door.launch(added.id, 'fictional-profile')
   expect(launched.folder).toBe('')
   expect(launched).not.toHaveProperty('startsOn')
