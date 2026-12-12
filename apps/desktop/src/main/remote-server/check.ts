@@ -1,6 +1,7 @@
 import type { ModelChoice } from '@brobot2/runtime'
 import {
   programVersion,
+  SERVER_STEP_LIMIT_MS,
   shellQuoted,
   type ServerState,
   type ServerStatus,
@@ -48,8 +49,8 @@ export async function checkServer(
 ): Promise<ServerState> {
   const { host, connection, provider } = target
   const ssh = options.ssh ?? {}
-  const ask = <T>(op: string, args?: unknown) =>
-    askServer<T>(host, connection, op, args, ssh, options.signal)
+  const ask = <T>(op: string, args?: unknown, wait?: number) =>
+    askServer<T>(host, connection, op, args, ssh, options.signal, wait)
   try {
     const running = await ask<ServerStatus>('status').catch((error) => {
       if (error instanceof NoAnswer) return null
@@ -64,7 +65,8 @@ export async function checkServer(
       }
       await installServer(host, connection, program.bytes, ssh, options)
     }
-    const answer = await ask<ServerState>('readiness', { provider })
+    // A first readiness installs the provider on the server, which may take as long as it allows.
+    const answer = await ask<ServerState>('readiness', { provider }, SERVER_STEP_LIMIT_MS)
     // A sign-in or an admin step is done by the person, in a terminal on the Mac: the server's
     // command goes over ssh, with a terminal for sudo to ask its question.
     return (answer.state === 'not-signed-in' || answer.state === 'needs-admin') &&
