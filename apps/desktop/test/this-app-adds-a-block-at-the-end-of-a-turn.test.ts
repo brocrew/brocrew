@@ -481,18 +481,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         const previous =
           opening === 'resume' ? ledger(seeded).filter((one) => one.type === 'launched').length : 0
         const operation =
-          opening === 'start'
-            ? host.createSession(
-                {
-                  provider,
-                  profileId: 'worker',
-                  approvalMode: 'ask',
-                  cwd: root,
-                  model: `fake-${provider}-a`,
-                },
-                window,
-              )
-            : host.resumeSession(seeded, window)
+          opening === 'start' ? personOpens('worker', provider) : host.resumeSession(seeded, window)
         const outcome = operation.then(
           () => true,
           () => false,

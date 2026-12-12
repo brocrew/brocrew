@@ -141,16 +141,10 @@ describe('558 · every identity he has', () => {
     gate?.release()
   })
 
+  const named = { connectionId: 'codex:sign-in', model: 'fake-codex-a' }
   const personOpens = async (profileId: string, provider: Provider = 'codex'): Promise<string> => {
     const { sessionId } = await host.createSession(
-      {
-        provider,
-        profileId,
-        connectionId: `${provider}:sign-in`,
-        model: `fake-${provider}-a`,
-        cwd: work,
-        approvalMode: 'ask',
-      },
+      { provider, profileId, ...named, cwd: work, approvalMode: 'ask' },
       window,
     )
     return sessionId
@@ -642,14 +636,7 @@ describe('558 · every identity he has', () => {
       // typed and the roster's slugs are folded by a database constraint, so a comparison that
       // folded neither side would let this removal through (238).
       const launching = host.createSession(
-        {
-          provider: 'codex',
-          profileId: 'Starting',
-          connectionId: 'codex:sign-in',
-          model: 'fake-codex-a',
-          cwd: work,
-          approvalMode: 'ask',
-        },
+        { provider: 'codex', profileId: 'Starting', ...named, cwd: work, approvalMode: 'ask' },
         window,
       )
       // Test hygiene, not product behaviour: a red assertion below would otherwise leave this
@@ -684,14 +671,7 @@ describe('558 · every identity he has', () => {
       gate = new FakeLaunchGate()
       const launch = (profileId: string): Promise<unknown> => {
         const launching = host.createSession(
-          {
-            provider: 'codex',
-            profileId,
-            connectionId: 'codex:sign-in',
-            model: 'fake-codex-a',
-            cwd: work,
-            approvalMode: 'ask',
-          },
+          { provider: 'codex', profileId, ...named, cwd: work, approvalMode: 'ask' },
           window,
         )
         launching.catch(() => {})
@@ -745,14 +725,7 @@ describe('558 · every identity he has', () => {
       await host.createAgent({ slug: 'leaving', displayName: null, provider: null })
       gate = new FakeLaunchGate()
       const launching = host.createSession(
-        {
-          provider: 'codex',
-          profileId: 'leaving',
-          connectionId: 'codex:sign-in',
-          model: 'fake-codex-a',
-          cwd: work,
-          approvalMode: 'ask',
-        },
+        { provider: 'codex', profileId: 'leaving', ...named, cwd: work, approvalMode: 'ask' },
         window,
       )
       launching.catch(() => {})
