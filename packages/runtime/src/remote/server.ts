@@ -74,11 +74,7 @@ interface Session {
   ending?: Extract<RuntimeEvent, { type: 'turn' }>
 }
 
-function toolLink(
-  link: RemoteLink,
-  key: string,
-  offered: RemoteTools | undefined,
-): ToolLink {
+function toolLink(link: RemoteLink, key: string, offered: RemoteTools | undefined): ToolLink {
   const closed = new AbortController()
   const removeClose = link.onClose(() => closed.abort(TOOL_INTERRUPTED))
   const tools = toolsOnServer(link, key, offered, closed.signal)
