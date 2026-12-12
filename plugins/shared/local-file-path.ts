@@ -29,11 +29,12 @@ export function assertFilePathPrefix(
   input: string,
   win: boolean,
   refuse: (reason: string) => never,
-): void {
+): string {
   const lead = input.trim()
   if (/^[\\/]{2}/.test(lead))
     refuse(
       'network (UNC) and device paths such as \\\\server\\share, //server/share, \\\\?\\ and \\\\.\\ are not allowed',
     )
   if (win && input.slice(2).includes(':')) refuse('the path is missing or invalid')
+  return lead
 }

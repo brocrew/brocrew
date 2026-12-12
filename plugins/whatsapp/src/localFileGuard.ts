@@ -41,8 +41,7 @@ export function openGuardedFile(input: unknown, cfg: LocalFileGuardConfig): Guar
   const P = pathFor(platform)
   const io: GuardFs = cfg.fs ?? fs
   const realpath = (p: string): string => (win ? io.realpathSync.native(p) : io.realpathSync(p))
-  const lead = input.trim()
-  assertFilePathPrefix(input, win, refuse)
+  const lead = assertFilePathPrefix(input, win, refuse)
   if (!P.isAbsolute(lead)) refuse('the path is not absolute')
   const requested = P.resolve(lead)
   let real: string
