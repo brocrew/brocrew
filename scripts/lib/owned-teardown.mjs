@@ -59,7 +59,7 @@ const A_WHOLE_MILLISECOND = 1
  * Two fields, not `command`: this is the input to a BFS, and a command string with embedded
  * whitespace makes such a parse silently drop rows.
  */
-export function readProcessTable() {
+function readProcessTable() {
   return execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })
 }
 

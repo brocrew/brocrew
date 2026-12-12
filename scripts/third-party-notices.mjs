@@ -28,8 +28,8 @@ import { NODE_VERSION } from './prepare-plugin-node.mjs'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DESKTOP = join(ROOT, 'apps', 'desktop')
 export const NOTICES = join(DESKTOP, 'THIRD-PARTY-NOTICES.md')
-export const BEGIN = '<!-- BEGIN GENERATED: node scripts/third-party-notices.mjs -->'
-export const END = '<!-- END GENERATED -->'
+const BEGIN = '<!-- BEGIN GENERATED: node scripts/third-party-notices.mjs -->'
+const END = '<!-- END GENERATED -->'
 
 /** The packages the hand-written sections cover, and the SDK's platform packages the app leaves out. */
 const COVERED_BY_HAND = [

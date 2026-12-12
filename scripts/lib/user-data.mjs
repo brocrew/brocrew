@@ -19,7 +19,7 @@ import { basename, dirname, join } from 'node:path'
 export const DATA_FOLDER_NAME = join('@brobot2', 'desktop')
 
 /** Where Electron puts `userData` for `app` when nothing overrides it. */
-export function userDataFor(app, platform = process.platform, env = process.env) {
+function userDataFor(app, platform = process.platform, env = process.env) {
   switch (platform) {
     case 'darwin':
       return join(homedir(), 'Library', 'Application Support', app)

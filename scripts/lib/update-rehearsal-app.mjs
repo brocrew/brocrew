@@ -284,7 +284,7 @@ export async function waitForLaunchProviders(
 }
 
 /** The text an element shows, trimmed and on one line, or null when the window shows none. */
-export const shown = (cdp, selector) =>
+const shown = (cdp, selector) =>
   cdp.evaluate(
     `return document.querySelector(${JSON.stringify(selector)})?.textContent?.replace(/\\s+/g, ' ').trim() ?? null`,
   )

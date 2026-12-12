@@ -43,7 +43,7 @@ export function stampAfter(previous, now) {
 }
 
 /** The journal, parsed, plus the bytes it arrived as — so a rewrite invents no whitespace. */
-export function readJournal(path) {
+function readJournal(path) {
   const raw = readFileSync(path, 'utf8')
   return { raw, journal: JSON.parse(raw) }
 }
