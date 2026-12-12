@@ -142,7 +142,13 @@ export class RuntimeHost extends ProductRuntimeHost {
       (asked['connectionId'] as string | undefined) ?? this.theDoor.chosen(provider).id
     if (asked['model'] !== undefined) return super.giveWork({ ...asked, connectionId }, by)
     const list = await this.modelList(provider, DEFAULT_PROFILE_ID, connectionId)
-    const shown = list.lastPicked ?? list.startsOn
+    const shown =
+      list.lastPicked ??
+      list.startsOn ??
+      (() => {
+        const row = list.models.find((one) => one.isDefault === true) ?? list.models[0]
+        return row === undefined ? null : { model: row.id, effort: null }
+      })()
     return super.giveWork(
       { ...asked, connectionId, ...(shown === null ? {} : { model: shown.model }) },
       by,
@@ -163,7 +169,13 @@ export class RuntimeHost extends ProductRuntimeHost {
     const connectionId = input.connectionId ?? this.theDoor.chosen(input.provider).id
     if (input.model !== undefined) return super.createSession({ ...input, connectionId }, ...rest)
     const list = await this.modelList(input.provider, DEFAULT_PROFILE_ID, connectionId)
-    const shown = list.lastPicked ?? list.startsOn
+    const shown =
+      list.lastPicked ??
+      list.startsOn ??
+      (() => {
+        const row = list.models.find((one) => one.isDefault === true) ?? list.models[0]
+        return row === undefined ? null : { model: row.id, effort: null }
+      })()
     return super.createSession(
       {
         ...input,
