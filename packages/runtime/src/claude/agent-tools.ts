@@ -82,5 +82,7 @@ export function claudeMcpServersFor(
 /** BroCrew's tools for one Claude launch, at a local address as Codex takes them; none for an empty set. */
 export async function openClaudeAgentTools(toolset: AgentToolset | undefined) {
   if (toolset === undefined || toolset.tools.length === 0) return undefined
+  if (toolset.via !== undefined)
+    return { launch: { name: toolset.server, url: toolset.via }, close: async () => {} }
   return openAgentMcpHttp(toolset, (one, args) => one.call(args))
 }

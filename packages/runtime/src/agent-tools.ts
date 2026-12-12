@@ -65,6 +65,8 @@ export interface AgentToolset {
   readonly server: string
   /** Sent as the MCP server's instructions on both providers. */
   readonly instructions?: string
+  /** The host's proxy route to this toolset's endpoint on the app's machine. */
+  readonly via?: string
   readonly tools: readonly AgentToolDefinition[]
 }
 

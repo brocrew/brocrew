@@ -174,6 +174,7 @@ it.each(HOSTS)('the existing own-tools connection works again after the Mac link
     tools,
     '/tmp/x',
     { servers: async () => [], release() {} },
+    first.handle,
   )
   ends.push(async () => {
     await again.session?.close()

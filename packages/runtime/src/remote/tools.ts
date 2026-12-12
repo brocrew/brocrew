@@ -1,7 +1,8 @@
 import { z, type ZodRawShape } from 'zod'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
-import { beyondItsRailsOf, type AgentToolDefinition, type AgentToolset } from '../agent-tools'
+import { beyondItsRailsOf, type AgentToolAnswer, type AgentToolDefinition, type AgentToolset } from '../agent-tools'
 import { servedInput } from '../agent-mcp-server'
+import { openAgentMcpHttp } from '../agent-mcp-http'
 
 export interface RemoteTools {
   readonly server: string
@@ -20,8 +21,33 @@ export interface RemoteTools {
 export type AroundToolCall = (
   name: string,
   args: Record<string, unknown>,
-  run: (args: Record<string, unknown>) => Promise<unknown>,
-) => Promise<unknown>
+  run: (args: Record<string, unknown>) => Promise<AgentToolAnswer>,
+) => Promise<AgentToolAnswer>
+
+function callTool(
+  tool: AgentToolDefinition,
+  args: Record<string, unknown>,
+  around?: AroundToolCall,
+): Promise<AgentToolAnswer> {
+  return around === undefined ? tool.call(args) : around(tool.name, args, (one) => tool.call(one))
+}
+
+/** The existing MCP endpoint, owned by the conversation on the app's machine. */
+export async function openOwnTools(
+  tools: AgentToolset | undefined,
+  around?: AroundToolCall,
+) {
+  if (tools === undefined || tools.tools.length === 0) return undefined
+  const endpoint = await openAgentMcpHttp(tools, (tool, args) => callTool(tool, args, around))
+  return {
+    route: endpoint.launch,
+    dispose() {
+      void endpoint.close()
+    },
+  }
+}
+
+export type OwnTools = NonNullable<Awaited<ReturnType<typeof openOwnTools>>>
 
 /** Arguments are parsed here, as this Mac's MCP server parses them for an agent on this Mac. */
 export function offerTools(
@@ -51,7 +77,7 @@ export function offerTools(
     const { name, args } = raw as { name: string; args: unknown }
     const { tool, input } = lookup(name)
     const given = (await input.parseAsync(args)) as Record<string, unknown>
-    return around === undefined ? tool.call(given) : around(name, given, (one) => tool.call(one))
+    return callTool(tool, given, around)
   })
   const removeClassify = link.handle(`classify:${key}`, (raw) => {
     const { name, args } = raw as { name: string; args: unknown }
