@@ -9,6 +9,7 @@ import {
   type ApprovalMode,
   type CompactResult,
   type ModelChoice,
+  phasesOf,
   type ProviderRuntimeContext,
   type ResumeOptions,
   type SessionHandle,
@@ -16,7 +17,7 @@ import {
   type StartPhase,
   type TurnProvenance,
 } from '../runtime'
-import type { ManagedPluginDiscovery } from '../managed-plugin-observation'
+import { observeManagedPlugins, type ManagedPluginDiscovery } from '../managed-plugin-observation'
 import type { PermissionDecision, UserInputResponse } from '../permission'
 import type { SessionRef } from '../session-ref'
 import {
@@ -346,21 +347,20 @@ class RemoteSession implements RemoteSessionHandle {
   }
 }
 
-/** How a launch's callbacks into the app went. */
+/** What the app's `onSessionCreated` threw, if it did. */
 interface LaunchFate {
-  /** What a callback threw first while the launch ran. As on this machine, the launch fails with it. */
   threw?: { error: unknown }
-  /** The launch has settled: a callback that throws now ends nothing. */
-  settled: boolean
 }
 
 /**
- * The app's callbacks for one launch, answered here when its host asks. They stay answered while
- * the session lives, as a callback given to a runtime on this machine does; only the early handle
- * is a launch's alone.
+ * The app's callbacks for one launch, answered here when its host asks, each failing as it does
+ * when the provider calls it on this machine:
+ * - a phase report or a plugin sighting never fails, through the same helpers the providers use;
+ * - the skills hook's failure goes back to the provider that asked for it;
+ * - a throwing `onSessionCreated` ends the launch, and its later callbacks go unanswered.
  *
- * A callback that throws while the launch runs ends it, as on this machine: the host is asked to
- * stop starting, and the launch's later callbacks go unanswered.
+ * They stay answered while the session lives, as a callback given to a runtime on this machine
+ * does; only the early handle is a launch's alone.
  */
 function answerTheLaunch(
   link: RemoteLink,
@@ -368,39 +368,30 @@ function answerTheLaunch(
   options: StartOptions | ResumeOptions,
   created: (state: RemoteSessionState) => void,
   fate: LaunchFate,
-  stop: () => void,
 ): { forTheLaunch: (() => void)[]; forTheSession: (() => void)[] } {
-  const { startPhases, beforeSkillDiscovery, observeManagedPlugins, onSessionCreated } = options
   const answer = (op: string, given: unknown, run: (raw: unknown) => unknown) =>
     given === undefined
       ? []
       : [
           link.handle(`${op}:${key}`, async (raw) => {
             if (fate.threw !== undefined) throw fate.threw.error
-            try {
-              return await run(raw)
-            } catch (error) {
-              if (fate.threw === undefined && !fate.settled) {
-                fate.threw = { error }
-                stop()
-              }
-              throw error
-            }
+            return run(raw)
           }),
         ]
+  const reportPhase = phasesOf(options.startPhases)
   return {
-    forTheLaunch: answer('created', onSessionCreated, (raw) =>
+    forTheLaunch: answer('created', options.onSessionCreated, (raw) =>
       created((raw as { state: RemoteSessionState }).state),
     ),
     forTheSession: [
-      ...answer('phase', startPhases, (raw) => {
+      ...answer('phase', options.startPhases, (raw) => {
         const { phase, detail } = raw as { phase: StartPhase; detail?: { bytes?: number } }
-        if (detail === undefined) startPhases!(phase)
-        else startPhases!(phase, detail)
+        if (detail === undefined) reportPhase(phase)
+        else reportPhase(phase, detail)
       }),
-      ...answer('skills', beforeSkillDiscovery, () => beforeSkillDiscovery!()),
-      ...answer('plugins', observeManagedPlugins, (raw) =>
-        observeManagedPlugins!(raw as ManagedPluginDiscovery),
+      ...answer('skills', options.beforeSkillDiscovery, () => options.beforeSkillDiscovery!()),
+      ...answer('plugins', options.observeManagedPlugins, (raw) =>
+        observeManagedPlugins(options.observeManagedPlugins, raw as ManagedPluginDiscovery),
       ),
     ],
   }
@@ -443,7 +434,7 @@ export function createRemoteRuntime(
     }
     // A handle the app took early is the app's to close if the launch then fails.
     let appHoldsIt = false
-    const fate: LaunchFate = { settled: false }
+    const fate: LaunchFate = {}
     const answers = onTheAppsMachine
       ? answerTheLaunch(
           link,
@@ -451,11 +442,17 @@ export function createRemoteRuntime(
           options,
           (state) => {
             session.adopt(state, tools.dispose)
-            options.onSessionCreated?.(session)
+            try {
+              options.onSessionCreated?.(session)
+            } catch (error) {
+              // As on this machine the launch ends here; the host still starting is asked to stop.
+              fate.threw = { error }
+              cancel()
+              throw error
+            }
             appHoldsIt = true
           },
           fate,
-          cancel,
         )
       : { forTheLaunch: [], forTheSession: [] }
     session.whileItLives.push(...answers.forTheSession)
@@ -474,7 +471,7 @@ export function createRemoteRuntime(
       })
       learn(answer)
       session.adopt(answer.state, tools.dispose)
-      // Its host went on, but here the launch ended at the callback.
+      // Its host went on, but here the launch ended at onSessionCreated.
       if (fate.threw !== undefined) throw fate.threw.error
       callbacks.onStarted?.(answer.facts)
       // A host on the app's machine hands the handle over early only if its provider does.
@@ -484,7 +481,7 @@ export function createRemoteRuntime(
       if (error instanceof RemoteCallError) learn(error.details)
       if (!appHoldsIt) {
         // A host keeps the session it made, even when its launch failed, for whoever took it early.
-        // After a callback threw nobody here did, so it is closed there; a host that made none says so.
+        // When onSessionCreated threw, nobody here did, so it is closed there.
         if (fate.threw !== undefined) await session.close().catch(() => {})
         else session.dispose()
         tools.dispose()
@@ -492,7 +489,6 @@ export function createRemoteRuntime(
       if (fate.threw !== undefined) throw fate.threw.error
       throw localFailure(error, provider, onTheAppsMachine)
     } finally {
-      fate.settled = true
       for (const remove of answers.forTheLaunch) remove()
       options.signal?.removeEventListener('abort', cancel)
     }

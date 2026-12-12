@@ -4,8 +4,10 @@ import { RemoteLink } from '@brobot2/shared/remote-link'
 import { AsyncQueue } from '../src/internal/async-queue'
 import type { RuntimeEvent } from '../src/events'
 import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
+import { observeManagedPlugins } from '../src/managed-plugin-observation'
 import {
   folderAPersonMustFixOf,
+  phasesOf,
   ResumeError,
   spawnNoWaitClearsOf,
   StartFailed,
@@ -232,10 +234,16 @@ class StandIn implements AgentRuntime {
   private async launch(options: StartOptions | ResumeOptions, ref: SessionRef | null) {
     this.heard.push(['launch', this.launchValues(options)])
     this.launched = options
-    options.startPhases?.('spawned')
-    options.startPhases?.('thread-answered', { bytes: 42 })
+    // Reported through the helpers both providers use.
+    const phase = phasesOf(options.startPhases)
+    phase('spawned')
+    phase('thread-answered', { bytes: 42 })
     await options.beforeSkillDiscovery?.()
-    options.observeManagedPlugins?.({ server: 'chrome', outcome: 'discovered', tools: ['open'] })
+    observeManagedPlugins(options.observeManagedPlugins, {
+      server: 'chrome',
+      outcome: 'discovered',
+      tools: ['open'],
+    })
     if (this.failWith !== undefined) throw this.failWith
     const handle = new StandInHandle(this.heard, ref)
     if (this.handsOverEarly) options.onSessionCreated?.(handle)
@@ -300,7 +308,7 @@ function launchOptions(seen: unknown[]): StartOptions {
     externalMcp: { servers: [{ name: 'hub', url: 'http://127.0.0.1:3066/mcp' }] } as never,
     managedPluginMcp: [PLUGIN],
     workFolders: ['/elsewhere'],
-    startPhases: (...args) => seen.push(['phase', plain(args)]),
+    startPhases: (...args) => seen.push(['phase', argsOf(args)]),
     beforeSkillDiscovery: async () => {
       seen.push(['before skills'])
     },
@@ -488,13 +496,12 @@ async function failures(runtime: AgentRuntime, standIn: StandIn) {
 }
 
 /**
- * A launch whose own callback throws fails with what it threw and hands the app no handle, whether
- * its provider then answers, is still starting, or fails.
+ * A launch whose `onSessionCreated` throws fails with what it threw and hands the app no handle,
+ * whether its provider then answers, is still starting, or fails.
  */
-async function aCallbackThrows(
+async function anEarlyHandleRefused(
   runtime: AgentRuntime,
   standIn: StandIn,
-  which: 'startPhases' | 'onSessionCreated',
   then: 'answers' | 'is still starting' | 'fails',
 ) {
   standIn.held = then === 'is still starting'
@@ -502,15 +509,14 @@ async function aCallbackThrows(
   if (then === 'fails') standIn.failOnceCreated = new Error('the provider stopped')
   const seen: unknown[] = []
   const thrown = new Error('cannot track this launch')
-  const options = launchOptions(seen)
   const launched = await runtime
     .start({
-      ...options,
-      [which]: () => {
-        seen.push([which])
+      ...launchOptions(seen),
+      onSessionCreated: () => {
+        seen.push(['onSessionCreated'])
         throw thrown
       },
-    } as StartOptions)
+    })
     .then(
       () => 'started',
       (error: unknown) => (error === thrown ? 'what it threw' : String(error)),
@@ -519,28 +525,38 @@ async function aCallbackThrows(
   return seen
 }
 
-/** A callback that throws once its launch has started ends nothing: later calls still reach the app. */
-async function aCallbackThrowsLater(runtime: AgentRuntime, standIn: StandIn) {
+/**
+ * A phase report or a plugin sighting whose callback throws ends nothing, during the launch or
+ * after it: the providers report them through helpers that swallow the error, and later reports
+ * still reach the app.
+ */
+async function aReportThrows(
+  runtime: AgentRuntime,
+  standIn: StandIn,
+  which: 'startPhases' | 'observeManagedPlugins',
+) {
   const seen: unknown[] = []
-  let throwNext = false
   const handle = await runtime.start({
     ...launchOptions(seen),
-    observeManagedPlugins: (event) => {
-      seen.push(['plugin seen', plain(event)])
-      if (!throwNext) return
-      throwNext = false
-      throw new Error('cannot track this plugin')
+    [which]: (...args: unknown[]) => {
+      seen.push([which, argsOf(args)])
+      throw new Error('cannot record this')
     },
-  })
-  throwNext = true
-  for (const tools of [['open'], ['open', 'read']]) {
-    try {
-      standIn.launched!.observeManagedPlugins!({ server: 'chrome', outcome: 'discovered', tools })
-    } catch {
-      // Through the link a sighting is told, so the provider is not thrown at.
-    }
+  } as StartOptions)
+  seen.push(['started'])
+  const later = standIn.launched!
+  if (which === 'startPhases') {
+    phasesOf(later.startPhases)('validated')
+    phasesOf(later.startPhases)('thread-answered', { bytes: 7 })
+  } else {
+    for (const tools of [['open'], ['open', 'read']])
+      observeManagedPlugins(later.observeManagedPlugins, {
+        server: 'chrome',
+        outcome: 'discovered',
+        tools,
+      })
   }
-  // The host's sightings reach the app before its answer to a later call.
+  // The host's reports reach the app before its answer to a later call.
   await handle.checkSignIn?.()
   await handle.close()
   return seen
@@ -581,31 +597,29 @@ it('lists models with their context and cancels a list the same way', async () =
   expect(await modelLists(throughTheLink(hosted), hosted)).toEqual(await modelLists(direct, direct))
 })
 
-it.each([
-  ['startPhases', 'answers'],
-  ['onSessionCreated', 'answers'],
-  ['onSessionCreated', 'is still starting'],
-  ['onSessionCreated', 'fails'],
-] as const)(
-  'fails a launch whose %s throws the same way when its provider then %s',
-  async (which, then) => {
+it.each(['answers', 'is still starting', 'fails'] as const)(
+  'fails a launch whose onSessionCreated throws the same way when its provider then %s',
+  async (then) => {
     const direct = new StandIn()
     const hosted = new StandIn()
-    expect(await aCallbackThrows(throughTheLink(hosted), hosted, which, then)).toEqual(
-      await aCallbackThrows(direct, direct, which, then),
+    expect(await anEarlyHandleRefused(throughTheLink(hosted), hosted, then)).toEqual(
+      await anEarlyHandleRefused(direct, direct, then),
     )
     // The host made its session before the callback threw, and nobody here took it.
-    expect(callsHeard(hosted)).toEqual(which === 'onSessionCreated' ? [['call', 'close', []]] : [])
+    expect(callsHeard(hosted)).toEqual([['call', 'close', []]])
   },
 )
 
-it('goes on answering callbacks after one throws once the launch has started', async () => {
-  const direct = new StandIn()
-  const hosted = new StandIn()
-  expect(await aCallbackThrowsLater(throughTheLink(hosted), hosted)).toEqual(
-    await aCallbackThrowsLater(direct, direct),
-  )
-})
+it.each(['startPhases', 'observeManagedPlugins'] as const)(
+  'ends nothing when %s throws, during the launch or after it, the same way',
+  async (which) => {
+    const direct = new StandIn()
+    const hosted = new StandIn()
+    expect(await aReportThrows(throughTheLink(hosted), hosted, which)).toEqual(
+      await aReportThrows(direct, direct, which),
+    )
+  },
+)
 
 it('hands no handle over early when its provider hands none', async () => {
   const direct = new StandIn()
