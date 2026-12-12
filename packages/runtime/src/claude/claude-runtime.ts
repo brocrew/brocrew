@@ -44,7 +44,6 @@ import {
 import type { LaunchSetting } from '../launch-settings'
 import type { SessionRef } from '../session-ref'
 import { AsyncQueue } from '../internal/async-queue'
-import { claudeChildEnv } from './launch-env'
 import { AuthUnavailableError } from '../internal/auth'
 import {
   whyNoClaudeLogin,
@@ -698,7 +697,7 @@ export class ClaudeRuntime implements AgentRuntime {
     kept: KeptRuleLists,
     auth?: { key: string | null; login?: string | null },
   ): Options {
-    const { additions } = claudeChildEnv(providerHome, auth, this.whyNoLogin, this.configuration)
+    const { additions } = this.childEnvAdditions(providerHome, auth)
     const options: Options = {
       env: buildChildEnv(additions, process.env, this.platform),
       strictMcpConfig: true,
@@ -858,12 +857,7 @@ export class ClaudeRuntime implements AgentRuntime {
 
     const { cwd, providerHome } = confinement
 
-    const { additions, onAKey } = claudeChildEnv(
-      providerHome,
-      auth,
-      this.whyNoLogin,
-      this.configuration,
-    )
+    const { additions, onAKey } = this.childEnvAdditions(providerHome, auth)
     // Undocumented Claude Code option, available since CLI 2.1.248.
     if (startedByAgent === true) additions.CLAUDE_CODE_SILENT_TURN_REMINDER = '0'
     const injected = additions.CLAUDE_CODE_OAUTH_TOKEN
@@ -954,4 +948,39 @@ export class ClaudeRuntime implements AgentRuntime {
     return options
   }
 
+  private childEnvAdditions(
+    providerHome: string,
+    auth?: { key: string | null; login?: string | null },
+  ): {
+    additions: Record<string, string>
+    onAKey: boolean
+  } {
+    if (!providerHome) {
+      throw new Error(
+        'refusing to launch Claude without an app-owned provider home: an empty CLAUDE_CONFIG_DIR ' +
+          'would fall back to the personal ~/.claude',
+      )
+    }
+
+    const additions: Record<string, string> = {
+      ...(this.configuration === 'profile' ? { CLAUDE_CONFIG_DIR: providerHome } : {}),
+      ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+    }
+
+    const apiKey = auth?.key ?? null
+    if (apiKey !== null && apiKey !== '') {
+      additions.ANTHROPIC_API_KEY = apiKey
+      return { additions, onAKey: true }
+    }
+
+    const token = auth?.login
+    if (token !== undefined) {
+      if (!token) {
+        throw new AuthUnavailableError('claude', this.whyNoLogin())
+      }
+
+      additions.CLAUDE_CODE_OAUTH_TOKEN = token
+    }
+    return { additions, onAKey: false }
+  }
 }
