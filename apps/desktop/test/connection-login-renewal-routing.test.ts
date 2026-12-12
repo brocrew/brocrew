@@ -118,7 +118,9 @@ async function fixture(
                 ...event,
                 cause,
                 ...(marksKey ? { onAKey: true as const } : {}),
-                ...(onServer ? { presentation: { message: MARKER, providersWords: true as const } } : {}),
+                ...(onServer
+                  ? { presentation: { message: MARKER, providersWords: true as const } }
+                  : {}),
               }
             : onServer && event.type === 'turn' && event.state === 'failed'
               ? { ...event, loginRefused: true as const }
@@ -273,7 +275,9 @@ it.each(['auth', 'auth_stale'] as const)(
     f.clear()
     await f.fail(sessionId)
     await f.settled(sessionId, false)
-    expect(world.store.events(sessionId).some(({ event }) => event.type === 'work_recovery')).toBe(false)
+    expect(world.store.events(sessionId).some(({ event }) => event.type === 'work_recovery')).toBe(
+      false,
+    )
     expect(f.handles[0]!.checkSignIn).not.toHaveBeenCalled()
     expect(f.renewRejected).not.toHaveBeenCalled()
     expect(f.renew).not.toHaveBeenCalled()
