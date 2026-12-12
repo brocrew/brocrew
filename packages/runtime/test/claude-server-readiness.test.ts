@@ -49,13 +49,20 @@ unixIt('does not call an installed Claude ready when its version command fails',
   expect(readdirSync(folder)).toEqual(['claude'])
 })
 
-unixIt('ends a version probe that exceeds the server step’s time limit', async () => {
-  writeFileSync(join(folder, 'claude'), '#!/bin/sh\nexec /bin/sleep 1\n', { mode: 0o755 })
-  expect(await claudeServerReadiness({ env: environment(), timeoutMs: 20 })).toEqual({
-    state: 'cannot-connect',
-    reason: 'Claude could not run on the server.',
-  })
-})
+unixIt.each([false, true])(
+  'ends an overdue version probe (ignores TERM: %s)',
+  async (ignoresTerm) => {
+    writeFileSync(
+      join(folder, 'claude'),
+      `#!/bin/sh\n${ignoresTerm ? "trap '' TERM\n" : ''}exec /bin/sleep 1\n`,
+      { mode: 0o755 },
+    )
+    expect(await claudeServerReadiness({ env: environment(), timeoutMs: 20 })).toEqual({
+      state: 'cannot-connect',
+      reason: 'Claude could not run on the server.',
+    })
+  },
+)
 
 unixIt('says unavailable when the PATH launcher has no interpreter', async () => {
   writeFileSync(join(folder, 'claude'), '#!/missing-claude-interpreter\n', { mode: 0o755 })
