@@ -1,0 +1,102 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { deferredRelease } from './helpers/test-timing'
+import { create, fixture } from './lib/a-server-conversation'
+import { RecordingSink } from './lib/host-fixture'
+
+afterEach(() => vi.useRealTimers())
+
+async function disconnected() {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const made = fixture('drop')
+  const app = made.host()
+  const sink = new RecordingSink('fictional-window')
+  const id = await create(app, sink, made.connection.id)
+  await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'Keep working.' })
+  await vi.waitFor(() => expect(made.world.store.theOpenTurn(id)).not.toBeNull())
+  const handle = await made.start.mock.results[0]!.value
+  const sent = vi.spyOn(handle, 'send')
+  made.client.close()
+  await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+  const done = async () => {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    await handle.close()
+    made.close()
+    await made.world.cleanUp()
+  }
+  return { ...made, app, sink, id, sent, done }
+}
+
+it('reconnects on the next 30-second check after the network returns, without an open window or another send', async () => {
+  const f = await disconnected()
+  try {
+    f.sink.alive = false
+    f.app.stopLooking(f.id, f.sink.ownerId)
+    f.nextLink()
+    const read = vi.spyOn(f.app, 'checkServerStatus')
+    vi.advanceTimersByTime(29_999)
+    expect(f.sent).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    await vi.waitFor(async () => {
+      expect((await f.app.look(f.id, new RecordingSink('other-window'), false)).liveness.state).toBe('live')
+    })
+    expect(f.start).toHaveBeenCalledOnce()
+    expect(f.resume).not.toHaveBeenCalled()
+    expect(f.sent).not.toHaveBeenCalled()
+    expect(f.turns.running()).toBe(1)
+    expect(f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn')).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(60_000)
+    expect(read).not.toHaveBeenCalled()
+  } finally {
+    await f.done()
+  }
+})
+
+it('does not stack retries or take the window owner while a person checks during a retry', async () => {
+  const f = await disconnected()
+  const entered = deferredRelease()
+  const reply = deferredRelease()
+  try {
+    f.nextLink()
+    const reconnects = vi.fn(async () => {
+      entered.release()
+      await reply.promise
+    })
+    f.holdReconnectReply(reconnects)
+    vi.advanceTimersByTime(30_000)
+    await entered.promise
+    vi.advanceTimersByTime(60_000)
+    await expect(f.app.checkServerStatus(f.id, f.sink)).resolves.toMatchObject({
+      sessionId: f.id, liveness: { state: 'disconnected' },
+    })
+    expect(reconnects).toHaveBeenCalledOnce()
+    reply.release()
+    await vi.waitFor(() => expect(f.sink.liveness.at(-1)?.state).toBe('live'))
+    await expect(f.app.checkServerStatus(f.id, f.sink)).resolves.toMatchObject({
+      liveness: { state: 'live' },
+    })
+    await expect(executeRuntimeCommand(f.app, f.sink, {
+      kind: 'interrupt', sessionId: f.id,
+    })).resolves.toBeDefined()
+    expect(f.sent).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    reply.release()
+    await f.done()
+  }
+})
+
+it('stops the timer when the disconnected conversation ends', async () => {
+  const f = await disconnected()
+  try {
+    expect(vi.getTimerCount()).toBe(1)
+    await executeRuntimeCommand(f.app, f.sink, { kind: 'close', sessionId: f.id })
+    expect(vi.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(60_000)
+    expect(f.sent).not.toHaveBeenCalled()
+  } finally {
+    await f.done()
+  }
+})
