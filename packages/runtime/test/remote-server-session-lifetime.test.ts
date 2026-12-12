@@ -13,6 +13,7 @@ import { FakeLaunchGate, FakeProcessExit, FakeRuntime } from './fake-runtime'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
+  vi.useRealTimers()
   for (const cleanup of cleanups.splice(0)) cleanup()
 })
 
@@ -55,6 +56,56 @@ async function launch(
 const status = (client: RemoteLink) => client.ask('turn.status', { key })
 const send = (client: RemoteLink, text: string) =>
   client.ask('turn.call', { key, method: 'send', args: [text, undefined, 'accepted'] })
+
+it.each([false, true])(
+  'waits for a BroCrew tool answer past two minutes (on the app’s machine: %s)',
+  async (onTheAppsMachine) => {
+  const runtime = new FakeRuntime('codex')
+  const start = vi.spyOn(runtime, 'start')
+  const first = peer(turnOperations({ runtimeFor: () => runtime, onTheAppsMachine }))
+  let entered!: () => void
+  const called = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  let answer!: (value: unknown) => void
+  const result = new Promise<unknown>((resolve) => {
+    answer = resolve
+  })
+  const offered: AgentToolset = {
+    server: 'brobot',
+    tools: [
+      {
+      name: 'read',
+      description: 'Read fictional data.',
+      input: {},
+      beyondItsRails: 'nothing-its-rails-do-not-cover',
+        call: () => {
+          entered()
+          return result
+        },
+      },
+    ],
+  }
+  await launch(first.client, offerTools(first.client, key, offered).offered)
+  const tool = start.mock.calls[0]![0].agentTools!.tools[0]!
+  const handle = await start.mock.results[0]!.value
+  try {
+    vi.useFakeTimers()
+    const response = tool.call({})
+    const settled = vi.fn()
+    response.then(settled, settled)
+    await called
+    await vi.advanceTimersByTimeAsync(120_001)
+    expect(settled).not.toHaveBeenCalled()
+    answer({ text: 'the tool answered' })
+    await expect(response).resolves.toEqual({ text: 'the tool answered' })
+  } finally {
+    vi.useRealTimers()
+    answer({ text: 'finished' })
+    await handle.close()
+  }
+  },
+)
 
 it('checks a live detached session without resending and retains its finished status', async () => {
   const { turns, start, first } = fixture()
@@ -293,11 +344,17 @@ it('settles a tool call from a dropped link and sends a new call through the new
   const handle = await start.mock.results[0]!.value
   handle.holdNextTurn()
   await send(first.client, 'Keep working.')
+  vi.useFakeTimers()
   const outstanding = tool.call({ path: 'old' })
+  const settled = vi.fn()
+  outstanding.then(settled, settled)
   const interrupted = expect(outstanding).resolves.toMatchObject({ text: /interrupted/i })
   await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1))
+  await vi.advanceTimersByTimeAsync(120_001)
+  expect(settled).not.toHaveBeenCalled()
   first.close()
   await interrupted
+  vi.useRealTimers()
   expect(await tool.call({ path: 'away' })).toMatchObject({ text: /interrupted/i })
 
   const next = peer(turns)
