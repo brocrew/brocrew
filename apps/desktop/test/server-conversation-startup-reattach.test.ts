@@ -21,7 +21,11 @@ async function beforeRestart({ ended = false, second = false } = {}) {
   await vi.waitFor(() => expect(f.world.store.theOpenTurn(id)).not.toBeNull())
   const secondId = second ? await create(original, sink, f.connection.id) : undefined
   if (secondId !== undefined) {
-    await executeRuntimeCommand(original, sink, { kind: 'send', sessionId: secondId, text: 'Other work.' })
+    await executeRuntimeCommand(original, sink, {
+      kind: 'send',
+      sessionId: secondId,
+      text: 'Other work.',
+    })
     await vi.waitFor(() => expect(f.world.store.theOpenTurn(secondId)).not.toBeNull())
   }
   const handles = await Promise.all(f.start.mock.results.map(({ value }) => value))
@@ -216,19 +220,26 @@ it('retries another conversation while the first startup reply is still held', a
   const reply = deferredRelease()
   try {
     const launch = f.world.store.newestOfType?.(f.secondId!, 'launched')?.event
-    if (launch?.type !== 'launched' || !launch.onServer) throw new Error('Missing second server turn.')
+    if (launch?.type !== 'launched' || !launch.onServer)
+      throw new Error('Missing second server turn.')
     const secondKey = launch.onServer.serverSessionKey
     const link = f.nextLink()
     const ask = link.ask.bind(link)
     let secondOnline = false
     const unavailable = vi.fn()
-    vi.spyOn(link, 'ask').mockImplementation(<T>(op: string, args?: unknown, signal?: AbortSignal): Promise<T> => {
-      if (op === 'turn.status' && (args as { key?: string })?.key === secondKey && !secondOnline) {
-        unavailable()
-        return Promise.reject(new Error('The second conversation is temporarily unreachable.'))
-      }
-      return ask<T>(op, args, signal)
-    })
+    vi.spyOn(link, 'ask').mockImplementation(
+      <T>(op: string, args?: unknown, signal?: AbortSignal): Promise<T> => {
+        if (
+          op === 'turn.status' &&
+          (args as { key?: string })?.key === secondKey &&
+          !secondOnline
+        ) {
+          unavailable()
+          return Promise.reject(new Error('The second conversation is temporarily unreachable.'))
+        }
+        return ask<T>(op, args, signal)
+      },
+    )
     const reconnected = vi.fn(async () => {
       if (reconnected.mock.calls.length === 1) await reply.promise
     })
@@ -240,7 +251,9 @@ it('retries another conversation while the first startup reply is still held', a
     secondOnline = true
     vi.advanceTimersByTime(30_000)
     await vi.waitFor(() => expect(reconnected).toHaveBeenCalledTimes(2))
-    expect((await app.checkServerStatus(f.secondId!, new RecordingSink('later-window'))).liveness.state).toBe('live')
+    expect(
+      (await app.checkServerStatus(f.secondId!, new RecordingSink('later-window'))).liveness.state,
+    ).toBe('live')
     expect(f.start).toHaveBeenCalledTimes(2)
     expect(f.resume).not.toHaveBeenCalled()
     expect(f.sent).not.toHaveBeenCalled()

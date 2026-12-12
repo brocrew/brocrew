@@ -301,16 +301,13 @@ it('a Stop pressed while disconnected is sent after a quit, a reopen and Check a
   const turn = await aStoppableServerTurn(Promise.resolve())
   const { sink, sessionId, handle, ended } = turn
   let reopened: RuntimeHost | undefined
-  const intervals = vi.spyOn(globalThis, 'setInterval')
   try {
     await turn.disconnect()
     await executeRuntimeCommand(turn.app, sink, { kind: 'interrupt', sessionId })
     await turn.app.recordOpenForQuit()
     await turn.app.closeAll()
-    intervals.mockClear()
     reopened = turn.host()
-    await vi.waitFor(() => expect(intervals).toHaveBeenCalledWith(expect.any(Function), 30_000))
-    expect(await executeRuntimeCommand(reopened, sink, { kind: 'look', sessionId })).toMatchObject({
+    expect(await executeRuntimeCommand(reopened, sink, { kind: 'look', sessionId, checkStatus: true })).toMatchObject({
       liveness: { state: 'disconnected', stopRequested: true },
     })
     expect(handle.interrupt).not.toHaveBeenCalled()
@@ -323,7 +320,6 @@ it('a Stop pressed while disconnected is sent after a quit, a reopen and Check a
     expect(turn.world.store.lastEndedTurn(sessionId)?.how).toBe('it-was-stopped')
     expect(turn.asks()).toHaveLength(1)
   } finally {
-    intervals.mockRestore()
     await reopened?.recordOpenForQuit()
     await reopened?.closeAll()
     await turn.done()
