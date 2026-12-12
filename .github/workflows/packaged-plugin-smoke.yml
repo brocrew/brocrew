@@ -1,5 +1,7 @@
 name: Packaged plugin smoke
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: ['gate/**']
   workflow_dispatch:
