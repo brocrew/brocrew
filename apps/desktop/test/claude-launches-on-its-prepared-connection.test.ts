@@ -53,14 +53,10 @@ it('the agent host starts the program on the prepared key, and another connectio
   expect(args.slice(8)).toEqual(['/fictional/claude', '/fictional/homes', undefined])
 })
 
-it('a launch on the login reads it once, and the agent host starts on that read', async () => {
-  const login = vi.fn(async () => 'fictional-login')
-  const start = await claudeSubscription({ login }).prepare({
-    folder: '/fictional/homes/willow/claude',
-    secret: () => null,
-  })
-  expect(await start.launchTokenProvider()).toBe('fictional-login')
-  const why = vi.spyOn(start, 'whyNoLogin')
+/** What the agent host built the program with, for a launch on the prepared login connection. */
+async function launchedOn(
+  start: Awaited<ReturnType<ReturnType<typeof claudeSubscription>['prepare']>>,
+): Promise<unknown[]> {
   const runtime = createClaudeModule({
     runtime: { program: () => '/fictional/claude' },
   }).runtimeFor({
@@ -72,8 +68,18 @@ it('a launch on the login reads it once, and the agent host starts on that read'
   await expect(
     runtime.start({ cwd: '/fictional/work', providerHome: '/fictional/homes/willow/claude' }),
   ).rejects.toThrow('fictional: the program is not started')
+  return built.at(-1)!
+}
 
-  const args = built.at(-1)!
+it('a launch on the login reads it once, and the agent host starts on that read', async () => {
+  const login = vi.fn(async () => 'fictional-login')
+  const start = await claudeSubscription({ login }).prepare({
+    folder: '/fictional/homes/willow/claude',
+    secret: () => null,
+  })
+  expect(await start.launchTokenProvider()).toBe('fictional-login')
+  const why = vi.spyOn(start, 'whyNoLogin')
+  const args = await launchedOn(start)
   expect(await (args[5] as NonNullable<ClaudeStart['apiKeyProvider']>)()).toBeNull()
   expect(await (args[2] as ClaudeStart['launchTokenProvider'])()).toBe('fictional-login')
   expect(login).toHaveBeenCalledTimes(1)
@@ -85,18 +91,6 @@ it('a launch with neither a key nor a login carries why there is none', async ()
     folder: '/fictional/homes/willow/claude',
     secret: () => null,
   })
-  const runtime = createClaudeModule({
-    runtime: { program: () => '/fictional/claude' },
-  }).runtimeFor({
-    connectionId: 'claude:fern',
-    revision: 0,
-    folder: '/fictional/homes/willow/claude',
-    start,
-  })
-  await expect(
-    runtime.start({ cwd: '/fictional/work', providerHome: '/fictional/homes/willow/claude' }),
-  ).rejects.toThrow('fictional: the program is not started')
-
-  const args = built.at(-1)!
+  const args = await launchedOn(start)
   expect((args[7] as ClaudeStart['whyNoLogin'])()).toBe(start.whyNoLogin())
 })
