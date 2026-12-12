@@ -1174,21 +1174,10 @@ describe('347 · the five tools', () => {
           // negatives below are untouched: a caller still may not name the agent or choose its
           // display name.
           // Roles are absent; the negative below keeps that key out.
-          // 🔴 **D-042 · R2 · `model` and `effort` joined it as its last two (the fourth and fifth,
-          // since `role` left), and they arrived for the agent's DEFAULT** — what its new
-          // conversations start on, judged by `model-rails.ts`' one seam. ⚑ The equality moved
-          // with them as the paragraph above says it would; the three negatives below are
-          // untouched — they still name no agent, display name or role.
-          // Kind selects normal or service; connectionId names its default route.
-          expect(shape, tool.name).toEqual([
-            'profile_slug',
-            'provider',
-            'connectionId',
-            'rules',
-            'model',
-            'effort',
-            'kind',
-          ])
+          // An agent keeps no default model or connection, so neither is a field; the three
+          // negatives below are untouched — they still name no agent, display name or role.
+          // Kind selects normal or service.
+          expect(shape, tool.name).toEqual(['profile_slug', 'provider', 'rules', 'kind'])
           expect(shape, tool.name).not.toContain('agent')
           expect(shape, tool.name).not.toContain('display_name')
           expect(shape, tool.name).not.toContain('role')

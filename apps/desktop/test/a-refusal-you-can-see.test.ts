@@ -237,9 +237,6 @@ describe('405 · a refusal you can see', () => {
     // ⚑ **676 · `list_questions`' counted read** — `questionsWaitingOn` with its unread count.
     questionsListedFor: (...args) => host.questionsListedFor(...args),
     createAgentFor: (...args) => host.createAgentFor(...args),
-    // ⚑ **D-042 · R2 — `create_agent`'s default, judged by the one seam** — added because the
-    // interface gained it, which is what this seam is for.
-    judgeTheDefaultItNames: (...args) => host.judgeTheDefaultItNames(...args),
     // ⚑ **582 · straight through to the real host**, like its neighbour.
     proposeAgentRules: (...args) => host.proposeAgentRules(...args),
     readAgentRules: (...args) => host.readAgentRules(...args),

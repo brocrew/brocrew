@@ -253,12 +253,6 @@ it.each(['removeApiKey', 'removeProviderConnection'])(
     const f = await fixture()
     await f.setKey('fictional-first-key')
     const running = await f.startOn('codex:api-key')
-    world.store.setModelChoice('fern', {
-      provider: 'codex',
-      connectionId: 'codex:api-key',
-      model: 'fictional-small',
-      effort: null,
-    })
 
     await f.run({ kind, provider: 'codex', connectionId: 'codex:api-key' })
     await f.setKey('fictional-second-key')
@@ -266,7 +260,6 @@ it.each(['removeApiKey', 'removeProviderConnection'])(
     const left = world.store.connectionOf(running.sessionId)!
     expect(left).not.toBe('codex:api-key')
     expect(removedProviderConnection(world.db, 'codex', left)?.name).toMatch(/\(removed\)$/)
-    expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(left)
     const choices = await host.providerLaunchChoices('codex', 'fern', left)
     expect(choices.ready).toBe(false)
     // The open conversation is told where it went, so its header stops naming the first key.
@@ -285,7 +278,12 @@ it.each(['removeApiKey', 'removeProviderConnection'])(
       release = resolve
     })
     const starting = host.createSession(
-      { provider: 'codex', profileId: 'fern', connectionId: 'codex:api-key' },
+      {
+        provider: 'codex',
+        profileId: 'fern',
+        connectionId: 'codex:api-key',
+        model: 'fictional-small',
+      },
       world.window,
     )
     const refused = expect(starting).rejects.toThrow('unavailable')

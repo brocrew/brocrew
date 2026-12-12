@@ -216,6 +216,19 @@ function typeFirstMessage(m: Mounted) {
   prompt.dispatchEvent(new Event('input'))
 }
 
+/** What a start sends: the connection and pair the form shows, as the parent hears them. */
+const startOf = (
+  provider: Provider,
+  profileId: string,
+  connectionId: string,
+  model: string,
+  reasoningEffort: string,
+) => ({ provider, profileId, approvalMode: 'ask', connectionId, model, reasoningEffort })
+
+/** The one start the window sent, with the words typed and nothing attached. */
+const expectStartedOnce = (started: ReturnType<typeof vi.fn>, sent: ReturnType<typeof startOf>) =>
+  expect(started).toHaveBeenCalledExactlyOnceWith(sent, 'Keep these fictional words.', [])
+
 for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: the untouched front door waits for its additional default connection and sends its identity`, async () => {
     const a = pending()
@@ -236,17 +249,9 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(m.q('model-picker-face').textContent).toContain(modelOf(provider, 'a'))
     m.q('send-prompt').click()
     await settle()
-    expect(started).toHaveBeenCalledExactlyOnceWith(
-      {
-        provider,
-        profileId: DEFAULT_PROFILE_ID,
-        approvalMode: 'ask',
-        connectionId: idOf(provider, 'a'),
-        model: modelOf(provider, 'a'),
-        reasoningEffort: 'a-low',
-      },
-      'Keep these fictional words.',
-      [],
+    expectStartedOnce(
+      started,
+      startOf(provider, DEFAULT_PROFILE_ID, idOf(provider, 'a'), modelOf(provider, 'a'), 'a-low'),
     )
   })
 
@@ -332,17 +337,9 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(m.q('model-picker-face').textContent).not.toContain(modelOf(provider, 'a'))
     m.q('send-prompt').click()
     await settle()
-    expect(started).toHaveBeenCalledExactlyOnceWith(
-      {
-        provider,
-        profileId: DEFAULT_PROFILE_ID,
-        approvalMode: 'ask',
-        connectionId: idOf(provider, 'b'),
-        model: modelOf(provider, 'b'),
-        reasoningEffort: 'b-low',
-      },
-      'Keep these fictional words.',
-      [],
+    expectStartedOnce(
+      started,
+      startOf(provider, DEFAULT_PROFILE_ID, idOf(provider, 'b'), modelOf(provider, 'b'), 'b-low'),
     )
   })
 
@@ -368,17 +365,9 @@ for (const provider of ['claude', 'codex'] as const) {
     }
     m.q('send-prompt').click()
     await settle()
-    expect(started).toHaveBeenCalledExactlyOnceWith(
-      {
-        provider,
-        profileId: 'fern',
-        approvalMode: 'ask',
-        connectionId: idOf(provider, 'a'),
-        model: modelOf(provider, 'a'),
-        reasoningEffort: 'a-low',
-      },
-      'Keep these fictional words.',
-      [],
+    expectStartedOnce(
+      started,
+      startOf(provider, 'fern', idOf(provider, 'a'), modelOf(provider, 'a'), 'a-low'),
     )
   })
 
@@ -436,17 +425,9 @@ for (const provider of ['claude', 'codex'] as const) {
     await settle()
     m.q('send-prompt').click()
     await settle()
-    expect(started).toHaveBeenCalledExactlyOnceWith(
-      {
-        provider,
-        profileId: 'fern',
-        approvalMode: 'ask',
-        connectionId: `${provider}:sign-in`,
-        model: modelOf(provider, 'legacy'),
-        reasoningEffort: 'legacy-low',
-      },
-      'Keep these fictional words.',
-      [],
+    expectStartedOnce(
+      started,
+      startOf(provider, 'fern', `${provider}:sign-in`, modelOf(provider, 'legacy'), 'legacy-low'),
     )
   })
 
@@ -464,17 +445,9 @@ for (const provider of ['claude', 'codex'] as const) {
     m.q('send-prompt').click()
     await settle()
     // Not knowing which connections are built in, it sends the one it shows, never another.
-    expect(started).toHaveBeenCalledExactlyOnceWith(
-      {
-        provider,
-        profileId: 'fern',
-        approvalMode: 'ask',
-        connectionId: `${provider}:sign-in`,
-        model: modelOf(provider, 'legacy'),
-        reasoningEffort: 'legacy-low',
-      },
-      'Keep these fictional words.',
-      [],
+    expectStartedOnce(
+      started,
+      startOf(provider, 'fern', `${provider}:sign-in`, modelOf(provider, 'legacy'), 'legacy-low'),
     )
     release()
   })
@@ -489,17 +462,9 @@ for (const provider of ['claude', 'codex'] as const) {
     m.q('send-prompt').click()
     await settle()
     // An added connection is never taken for a built-in one, whatever has been read.
-    expect(started).toHaveBeenCalledExactlyOnceWith(
-      {
-        provider,
-        profileId: 'fern',
-        approvalMode: 'ask',
-        connectionId: idOf(provider, 'a'),
-        model: modelOf(provider, 'a'),
-        reasoningEffort: 'a-low',
-      },
-      'Keep these fictional words.',
-      [],
+    expectStartedOnce(
+      started,
+      startOf(provider, 'fern', idOf(provider, 'a'), modelOf(provider, 'a'), 'a-low'),
     )
   })
 }
