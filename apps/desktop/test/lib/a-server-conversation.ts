@@ -119,11 +119,12 @@ export function fixture(
       }),
     },
   )
-  const host = () =>
+  const host = (deferStartupUntilFirstList = false) =>
     new RuntimeHost({
       ...fixtureHostPaths(() => world.folder),
       store: world.store,
       door,
+      deferStartupUntilFirstList,
       listProfiles: () => ['brobot'],
       ...(plugins ? { plugins } : {}),
       pluginAttachments: {

@@ -1845,7 +1845,6 @@ export class RuntimeHost implements LiveHost {
     }
     const activateAfterRepairs = (): void => {
       const foreign = new Set([...elsewhere, ...workRunningElsewhere(this)])
-      void this.serverConversationRecovery.reattachAfterRestart(foreign)
       const running = new Set([...foreign, ...this.slots.keys()])
       if (listening) {
         this.armTheWakeUpsTheLedgerHolds(running, levels)
@@ -1928,6 +1927,7 @@ export class RuntimeHost implements LiveHost {
       reconcileAfterRepairs()
     }
     this.stopHearingCommits = this.deps.store.onCommitted((change) => this.heardACommit(change))
+    void this.serverConversationRecovery.reattachAfterRestart(workRunningElsewhere(this))
   }
 
   private beginTheDeferredStartup(): void {

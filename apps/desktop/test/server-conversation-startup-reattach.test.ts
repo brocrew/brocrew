@@ -22,7 +22,7 @@ async function beforeRestart(ended = false) {
   let restarted: RuntimeHost | undefined
   return {
     ...f, id, sent,
-    restart: () => (restarted = f.host()),
+    restart: () => (restarted = f.host(true)),
     done: async () => {
       await restarted?.recordOpenForQuit()
       await restarted?.closeAll()
