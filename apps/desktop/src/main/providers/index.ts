@@ -1,6 +1,7 @@
 /// <reference types="electron-vite/node" />
 
 import type { AgentRuntime } from '@brobot2/runtime'
+import { theAppsHost } from '@brobot2/runtime/host'
 import { withWorkerMemory } from '../worker-memory'
 import { CLAUDE_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/claude'
 import { CODEX_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/codex'
@@ -310,8 +311,12 @@ const claudeFolder =
   (paths: ProviderHomePaths, provision: ProvisionHome | undefined) => (profileId: string) =>
     prepareStateHome(paths, profileId, provision)
 
-export function bindClaudeModule(paths: ProviderHomePaths, seams: ClaudeModuleSeams) {
-  const provider = createClaudeModule(seams)
+export function bindClaudeModule(
+  paths: ProviderHomePaths,
+  seams: ClaudeModuleSeams,
+  host?: ReturnType<typeof theAppsHost>,
+) {
+  const provider = createClaudeModule(seams, host)
   const folder = claudeFolder(paths, seams.home.provisionHome)
   const connections: ClaudeConnectionSeams = seams
   return {
@@ -332,11 +337,18 @@ const codexFolder =
     return folder
   }
 
-export function bindCodexModule(paths: ProviderHomePaths, seams: CodexModuleSeams) {
-  const provider = createCodexModule({
-    ...seams,
-    runtime: { ...seams.runtime, signIn: codexSignInAsRead },
-  })
+export function bindCodexModule(
+  paths: ProviderHomePaths,
+  seams: CodexModuleSeams,
+  host?: ReturnType<typeof theAppsHost>,
+) {
+  const provider = createCodexModule(
+    {
+      ...seams,
+      runtime: { ...seams.runtime, signIn: codexSignInAsRead },
+    },
+    host,
+  )
   const folder = codexFolder(paths, seams.home.provisionHome)
   const connections: CodexConnectionSeams = seams
   return {
@@ -355,8 +367,12 @@ export function createProviderModules(
   seams: ProviderModuleInputs,
   connectionsFor?: (provider: Provider) => ProviderConnectionOperations,
 ): { readonly modules: ProviderModules; readonly access: ProviderAccesses } {
-  const claude = bindClaudeModule(pathsFor('claude'), seams.claude)
-  const codex = bindCodexModule(pathsFor('codex'), seams.codex)
+  const host = theAppsHost({
+    claude: seams.claude.runtime,
+    codex: { ...seams.codex.runtime, signIn: codexSignInAsRead },
+  })
+  const claude = bindClaudeModule(pathsFor('claude'), seams.claude, host)
+  const codex = bindCodexModule(pathsFor('codex'), seams.codex, host)
   const modules: ProviderModules = { claude: claude.module, codex: codex.module }
   const access: ProviderAccesses = { claude: claude.access, codex: codex.access }
   if (!connectionsFor) return { modules, access }

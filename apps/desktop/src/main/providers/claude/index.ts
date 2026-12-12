@@ -11,11 +11,13 @@ export interface ClaudeProgramSeams {
   readonly readableFolders?: readonly string[]
 }
 
-export function createClaudeModule(seams: {
-  readonly program?: import('../program-policy').ProviderProgramOperations
-  readonly runtime: ClaudeProgramSeams
-}) {
-  const host = theAppsHost({ claude: seams.runtime })
+export function createClaudeModule(
+  seams: {
+    readonly program?: import('../program-policy').ProviderProgramOperations
+    readonly runtime: ClaudeProgramSeams
+  },
+  host = theAppsHost({ claude: seams.runtime }),
+) {
   return {
     ...(seams.program === undefined ? {} : { program: seams.program }),
     ...moduleFacts(claudeFacts),
