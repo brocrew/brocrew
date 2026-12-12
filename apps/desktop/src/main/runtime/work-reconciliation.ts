@@ -472,6 +472,15 @@ export class WorkReconciler {
         continue
       }
       if (!unresolved(piece.disposition, progress)) continue
+      // A quit can leave only the plan. Keep the missing holder outcome before telling the giver.
+      if (
+        receipt.step === 'holder' &&
+        piece.giver !== null &&
+        receipt.outcome === 'planned' &&
+        progress === 'not-delivered' &&
+        !this.reads.keep(piece.holder, { ...receipt, outcome: 'failed' })
+      )
+        continue
       if (
         progress === 'not-delivered' &&
         receipt.kind !== 'stopped' &&
