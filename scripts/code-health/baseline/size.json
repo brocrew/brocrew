@@ -5,7 +5,6 @@
   "apps/desktop/src/main/runtime/host-split/piece-endings.ts": 1421,
   "apps/desktop/src/main/runtime/runtime-host.ts": 14273,
   "apps/desktop/src/renderer/src/components/RuntimeScreen.vue": 2042,
-  "apps/desktop/src/shared/runtime-ipc.ts": 1197,
   "apps/desktop/src/shared/tasks.ts": 1711,
   "apps/desktop/test/a-conversation-reopens-on-a-renewed-sign-in.test.ts": 1244,
   "apps/desktop/test/a-decision-only-a-person-can-make.test.ts": 1081,

@@ -4,10 +4,9 @@ import {
   PATH_SEGMENT_RULE,
   PATH_SEGMENT_MAX_LENGTH,
   AGENT_DISPLAY_NAME_CHARS,
-  NOTHING_TO_SEND,
-  hasSomethingToSend,
   isPathSegment,
 } from '../../shared/runtime-ipc'
+import { NOTHING_TO_SEND, hasSomethingToSend } from '../../shared/something-to-send'
 import { OWN_INSTRUCTIONS_CHARS } from '../../shared/own-instructions'
 import { ownNotesTextFits, OWN_NOTES_TEXT_PROBLEM } from '../../shared/own-notes'
 import { INSTRUCTION_FILE_CAP } from './instructions'

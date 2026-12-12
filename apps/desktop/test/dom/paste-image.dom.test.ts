@@ -9,7 +9,7 @@ import {
   NO_IMAGE_ON_CLIPBOARD,
   noRoomForPastedImage,
   onlyOnePastedImage,
-} from '../../src/shared/runtime-ipc'
+} from '../../src/shared/pasted-images'
 import { createAttachmentBook } from '../../src/renderer/src/lib/drafts'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 import { MAX_HANDED_PATHS } from '../../src/shared/text-budgets'

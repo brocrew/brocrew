@@ -139,8 +139,6 @@ export type {
   UnresumableSessionInfo,
 } from './conversation-listing-contracts'
 import type { TurnAuthorship, UserTurnEvent, UserTurnPart } from './human-answer-contracts'
-import type { PastedImage } from './attachment-contracts'
-import { pathTail } from './path-tail'
 export type { LinkResolution } from './link-resolution'
 import type {
   AuthState,
@@ -624,7 +622,6 @@ export type {
   ProviderProgramCopy,
   ProviderProgramUpdate,
 } from '@brobot2/runtime/provider-module'
-import { MAX_HANDED_PATHS } from './text-budgets'
 
 /**
  * Whether a program's standing is a warning to a person: missing, unreadable, or older than the
@@ -821,83 +818,6 @@ export const A_FIRST_MESSAGE_IS_STARTING_IT = "The previous message hasn't gone 
  */
 export type { ReasoningEffort }
 
-/** ⛔ How a pasted image describes itself on a chip — one wording, so the surfaces cannot drift. */
-export function pastedImageLabel(image: PastedImage | undefined): string {
-  if (image === undefined) return 'an image you pasted'
-  const kb = Math.max(1, Math.round(image.bytes / 1024))
-  return `an image you pasted · ${image.width} × ${image.height} · ${kb} KB`
-}
-
-/**
- * ⛔ **Is there anything to send? — the ONE rule, held by the composer AND by the wire** (221 §1).
- *
- * ## What went wrong
- *
- * `216` decided an attachment-only message is a real thing to send — *"here, look at this"* — and
- * every layer implemented it: `canSend` lit the button, the renderer store let it through,
- * `RuntimeHost.send` composed it, and `messageWithHandedPaths` has a branch for exactly the no-words
- * case. ⚠️ **One line in the middle did not.** `runtimeCommandSchema` held `text` to
- * `z.string().min(1)`, written in `077` — *"an empty message is no more sendable for having
- * waited"* — when a message could only BE words. `220` dropped a file on the launcher, typed
- * nothing, pressed the bright enabled Send, and got `Too small: expected string to have >=1
- * characters` with no turn and an empty conversation row: **the adoption blocker, in one gesture.**
- *
- * ## Why it is a function here rather than a `min(1)` there
- *
- * ⛔ **`169` §1's lesson, applied before the drift instead of after it.** That dispatch is about
- * what happens when one rule is spelled in two places; this rule was spelled in two places and they
- * disagreed for two dispatches. The composer decides whether to LIGHT the button and the wire
- * decides whether to ACCEPT the command, and those must be the same question or the app offers a
- * control that cannot act (`106`). Both call this.
- *
- * ⚠️ **`trim()`, and that is a TIGHTENING as well as a loosening.** `min(1)` counted characters, so
- * a message of nothing but spaces crossed the wire and started a turn — `077`'s own sentence was
- * never actually enforced, only its letter. The renderer never sent one (the store's own early-out
- * trims), but the wire is not the renderer's to trust.
- */
-export function hasSomethingToSend(text: string, attached: number): boolean {
-  return text.trim() !== '' || attached > 0
-}
-
-/**
- * What the wire says when a command arrives with neither (221 §1/§3).
- *
- * ⚑ **A sentence, because it can reach a screen.** A refused command comes back as an ordinary
- * `Error` through `ipcMain.handle`, and the surfaces that make these commands put its message in
- * front of a person — `session-store`'s `forSession` writes `readableError(cause)` onto the record,
- * which the pane renders as `data-cy="session-error"`. So a zod default here is a library talking to
- * a person: `169` §1 / `118`, the reason is a sentence. Declared beside the predicate so the rule
- * and its words cannot part company.
- */
-export const NOTHING_TO_SEND =
-  'that message has no words and nothing attached, so there is nothing to send'
-
-/**
- * **What the BUTTON says while there is nothing to send yet** (223, from `221` §7's named gap).
- *
- * ⛔ **The same rule as {@link NOTHING_TO_SEND}, in the other register, and the difference is not
- * cosmetic.** That one is a refusal: a message was attempted and the wire would not take it, so it
- * speaks in the past tense about a thing that happened. This one is on a control that has not been
- * pressed and cannot be — `169`'s rule that a dark button says why, and `118`'s test that it may
- * only be dark when there genuinely IS a later. Reusing the refusal's words here would put *"that
- * message"* on a launcher where no message exists.
- *
- * ⚑ **Declared beside it so the two cannot come to mean different things.** They are one rule with
- * two audiences. ⚠️ **And nothing asserts that they stay in step** — the first version of this
- * paragraph claimed `send-gate.dom.test.ts` did, which is `219`'s file and references neither
- * constant. `nothing-to-send.dom.test.ts` pins this function's two branches and
- * `host-renderer-agreement.test.ts` pins the wire's refusal; that the WORDS of the two agree is a
- * judgement nobody has instrumented, and saying so is better than a citation that is not true.
- *
- * ⚠️ **`canAttach` is asked rather than assumed.** Both shipped mounts pass `true`, so in the app
- * today the sentence always names both ways — but naming a gesture a mount has switched off is
- * exactly the control-that-cannot-act `106` forbids, one layer down in the prose. The parameter is
- * what keeps the sentence true of whatever mount renders it.
- */
-export function nothingToSendYet(canAttach: boolean): string {
-  return canAttach ? 'Type a message, or attach a file, to send' : 'Type a message to send'
-}
-
 /**
  * # ⛔ Bounds a person can actually reach, spelled ONCE (221 §3)
  *
@@ -970,129 +890,6 @@ export function quotedLiteral(value: string): string {
     REORDERING_ALL,
     (char) => `\\u${char.codePointAt(0)!.toString(16).padStart(4, '0')}`,
   )
-}
-
-/**
- * # ⛔ The three sentences a paste can end in (254 §2)
- *
- * ⚠️ **A paste is a gesture somebody is waiting on**, like a drop and unlike the caption pass — so
- * every way it can fail owes them a sentence rather than a silence (`106`, `118`, `169`). These are
- * the ones the classifier cannot produce, because they are about the CLIPBOARD rather than about a
- * path: by the time `classifyHandedPath` sees anything, the file exists.
- */
-
-/**
- * ⚠️ **The clipboard held something, and it was not a picture.** The renderer knows only that the
- * paste carried an entry with no path on this machine; whether that entry is an image is main's to
- * answer, because main is the only side that may look.
- */
-export const NO_IMAGE_ON_CLIPBOARD =
-  'there is no picture on the clipboard — copy an image, or drop a file in'
-
-/**
- * ⛔ **How large a pasted image BroBot will write.**
- *
- * ⚠️ **This is a DISK bound and it says so.** A full-screen retina grab is a few megabytes; this is
- * generous enough that no screenshot meets it and small enough that a runaway paste cannot fill a
- * disk BroBot is only borrowing. ⚑ **It is NOT a claim about what the agent can read** — the
- * provider's own read has its own limit, which this app does not model and must not pretend to.
- */
-export const MAX_PASTED_IMAGE_BYTES = 32 * 1024 * 1024
-
-/** The action for a picture that exceeds the paste size. */
-export function pastedImageTooBig(): string {
-  return 'Picture too large. Attach it as a file.'
-}
-
-/**
- * ⚠️ **What a paste carrying more than one pathless entry is told** (254 §2).
- *
- * ⛔ **The clipboard holds ONE image.** `clipboard.readImage()` is a single answer, so a paste that
- * arrived with several pathless entries can only become one attachment — and `106`'s rule is that
- * the ones that did not make it are named rather than dropped in silence.
- */
-export function onlyOnePastedImage(extra: number): string {
-  return `only one picture can come off the clipboard at a time — ${extra} more ${
-    extra === 1 ? 'was' : 'were'
-  } not added`
-}
-
-/**
- * ⛔ **The ceiling, checked BEFORE the clipboard is read** (254 §2, from the adversarial pass).
- *
- * ⚠️ **This gesture is the only one whose refusal has a side effect to avoid.** A drop that hits the
- * ceiling costs nothing; a paste that hits it after main has already written the file leaves a PNG
- * on disk that no chip, no draft and no transcript ever referenced. ⛔ The
- * composer's own `stage()` still owns the ceiling — this is a precondition on the WRITE, and it says
- * so, because `106`'s rule is that the person is told what did not happen.
- */
-export function noRoomForPastedImage(): string {
-  return `Up to ${MAX_HANDED_PATHS} attachments per message.`
-}
-
-/**
- * ⛔ **How many pixels BroBot will re-encode** (254 §2, found by the adversarial pass).
- *
- * ⚠️ **{@link MAX_PASTED_IMAGE_BYTES} bounds the DISK and nothing else** — it is checked on the
- * encoded buffer, which only exists after `clipboard.readImage()` has decoded the pasteboard and
- * `toPNG()` has allocated and encoded it, both synchronously, in the process that owns every live
- * session. ⛔ **A 20,000 × 20,000 canvas copied out of a design tool is gigabytes of that, and the
- * refusal sentence is unreachable because the process dies producing the number it would quote.**
- *
- * ⚑ **This is the bound that comes BEFORE the encode**, taken from the size the clipboard reports.
- * A Pro Display XDR is 20.4 megapixels, so this is two of them side by side: past it, the thing on
- * the clipboard is not a screenshot and BroBot will not spend the main process on it.
- *
- * ⚠️ **What it still cannot bound, said plainly: the DECODE.** `readImage()` has already run by the
- * time anything can ask how big the result is, and Electron offers no way to look first.
- */
-export const MAX_PASTED_IMAGE_PIXELS = 40_000_000
-
-/** The same action applies when the picture exceeds the pixel size. */
-export function pastedImageTooManyPixels(): string {
-  return 'Picture too large. Attach it as a file.'
-}
-
-/**
- * # ⛔ The one fact that says "a person pasted this", and it lives in the PATH (254 §2)
- *
- * ⚠️ **The first version of this carried a renderer-side flag, and the adversarial pass took it
- * apart from three directions at once**:
- *
- *  - **it did not survive the queue.** `overTheWire` maps `HandedPath` field by field, so a
- *    screenshot queued behind a running turn and then *"put back in the composer"* came back as its
- *    invented filename, with the file glyph and *"Don't send /…/pasted-a3f9….png"* on the undo —
- *    the exact three things §2 forbids, reachable through one ordinary gesture;
- *  - **it rode the caption wire unchecked.** `app:classify-attachments` applies no schema and
- *    `captionHandedPaths` spreads what it is given, so a flag on an arbitrary path would have made
- *    any file render as *"an image you pasted"* with the real path only in a hover `title`;
- *  - **it was the one field on `HandedPath` main could not re-derive**, which is the whole contract
- *    of that record (232 §1).
- *
- * ⛔ **So the authority is the NAME**, which main chose, which crosses every wire because it IS the
- * path, and which no renderer can invent for a file it did not write. ⚑ **One function, used by
- * both sides** — that is the `197` remedy rather than the `197` defect: `pasted-image.ts` builds
- * names with {@link pastedImageName} and matches with this; the composer asks this and nothing else.
- *
- * ⚠️ **It is a CAPTION rule and never a permission.** Somebody who creates a file with this name by
- * hand gets a chip that says "an image you pasted" about a file they made — which is true enough to
- * be harmless, and is the reason this is allowed to be a name test at all.
- */
-const PASTED_IMAGE_NAME = /^pasted-[0-9a-f]{32}\.png$/
-
-/** The name for a pasted image, from a hex digest of its own bytes — see {@link isPastedImage}. */
-export function pastedImageName(digest: string): string {
-  return `pasted-${digest.slice(0, 32)}.png`
-}
-
-/** ⛔ Is this path one BroBot wrote from the clipboard? — decided by the name, on either side. */
-export function isPastedImage(path: string): boolean {
-  return isPastedImageName(pathTail(path))
-}
-
-/** Directory entries are names, not paths: a literal backslash in one is not a separator. */
-export function isPastedImageName(name: string): boolean {
-  return PASTED_IMAGE_NAME.test(name)
 }
 
 /** Re-exported so renderer components can type their props without reaching for the runtime package. */

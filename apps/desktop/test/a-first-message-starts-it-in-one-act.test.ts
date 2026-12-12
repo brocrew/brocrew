@@ -30,11 +30,8 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import {
-  A_FIRST_MESSAGE_IS_STARTING_IT,
-  NOTHING_TO_SEND,
-  type FirstMessageAnswer,
-} from '../src/shared/runtime-ipc'
+import { A_FIRST_MESSAGE_IS_STARTING_IT, type FirstMessageAnswer } from '../src/shared/runtime-ipc'
+import { NOTHING_TO_SEND } from '../src/shared/something-to-send'
 
 /**
  * 🔴 **735 · `701` F-8 — a first message to a conversation the quit left open, and the start it

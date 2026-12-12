@@ -3,7 +3,8 @@ import { libraryKind } from '../../shared/files-library'
 import { senderOf } from '../../shared/last-exchange'
 import { pathTail } from '../../shared/path-tail'
 import type { UserTurnEvent } from '../../shared/human-answer-contracts'
-import { isPastedImage, pastedImageLabel, theMessagesOf } from '../../shared/runtime-ipc'
+import { theMessagesOf } from '../../shared/runtime-ipc'
+import { isPastedImage, pastedImageLabel } from '../../shared/pasted-images'
 import { MAX_PATH_CHARS } from '../../shared/text-budgets'
 
 /** One keep as the Files library reads it: a `work_resource` row, or a file a person attached. */

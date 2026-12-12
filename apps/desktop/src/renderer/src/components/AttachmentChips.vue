@@ -9,7 +9,7 @@ import { computed, onUnmounted, reactive, ref } from 'vue'
 
 import { assetUrl } from '../../../shared/asset-url'
 import { pathTail } from '../../../shared/path-tail'
-import { isPastedImage, pastedImageLabel } from '../../../shared/runtime-ipc'
+import { isPastedImage, pastedImageLabel } from '../../../shared/pasted-images'
 import { useClientMessagePaths, type PathsHere } from '../composables/useMessagePaths'
 
 const props = defineProps<{

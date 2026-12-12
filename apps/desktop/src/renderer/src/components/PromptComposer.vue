@@ -2,7 +2,7 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 
 import type { SendIntent } from '../lib/session-store'
-import { hasSomethingToSend, nothingToSendYet } from '../../../shared/runtime-ipc'
+import { hasSomethingToSend, nothingToSendYet } from '../../../shared/something-to-send'
 
 export type ComposerState =
   | 'idle'

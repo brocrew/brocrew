@@ -10,13 +10,12 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { AStartThatDidNotHappen } from '../session-unavailable'
 import {
-  hasSomethingToSend,
-  NOTHING_TO_SEND,
   type CreatedSession,
   type ResumedSession,
   type CreateSessionInput,
   type RuntimeChangeMessage,
 } from '../../../shared/runtime-ipc'
+import { hasSomethingToSend, NOTHING_TO_SEND } from '../../../shared/something-to-send'
 import { recheckHandedPaths } from '../handed-path'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import { theProviderLostIt } from './reopens'
