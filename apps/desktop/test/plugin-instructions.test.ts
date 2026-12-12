@@ -126,7 +126,7 @@ it('lists available-only plugins with purpose, approved guidance/trust and no to
     '## Plugins\n\n' +
       'When an available plugin would help, suggest it; the person installs it in Settings → Plugins.' +
       '\n\n' +
-      'Plugins run with your computer user’s rights; they are not sandboxed.' +
+      'Plugins run on the person’s computer with that computer user’s rights; they are not sandboxed.' +
       '\n\n' +
       'Fictional Atlas — Available; tools: none; service: none. Read fictional maps and routes.',
   )

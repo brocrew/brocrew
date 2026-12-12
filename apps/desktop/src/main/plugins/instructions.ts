@@ -23,7 +23,8 @@ export interface PluginInstructionSource {
 export const PLUGINS_HEADING = 'Plugins'
 const PLUGIN_SUGGESTION =
   'When an available plugin would help, suggest it; the person installs it in Settings → Plugins.'
-const PLUGIN_TRUST = 'Plugins run with your computer user’s rights; they are not sandboxed.'
+const PLUGIN_TRUST =
+  'Plugins run on the person’s computer with that computer user’s rights; they are not sandboxed.'
 
 /**
  * For a conversation whose program runs on another machine than the person's plugins. It names the
