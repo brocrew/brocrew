@@ -337,18 +337,17 @@ const codexFolder =
     return folder
   }
 
+const codexRuntimeOnThisMachine = (seams: CodexModuleSeams) => ({
+  ...seams.runtime,
+  signIn: codexSignInAsRead,
+})
+
 export function bindCodexModule(
   paths: ProviderHomePaths,
   seams: CodexModuleSeams,
-  host?: ReturnType<typeof theAppsHost>,
+  host = theAppsHost({ codex: codexRuntimeOnThisMachine(seams) }),
 ) {
-  const provider = createCodexModule(
-    {
-      ...seams,
-      runtime: { ...seams.runtime, signIn: codexSignInAsRead },
-    },
-    host,
-  )
+  const provider = createCodexModule(seams, host)
   const folder = codexFolder(paths, seams.home.provisionHome)
   const connections: CodexConnectionSeams = seams
   return {
@@ -369,7 +368,7 @@ export function createProviderModules(
 ): { readonly modules: ProviderModules; readonly access: ProviderAccesses } {
   const host = theAppsHost({
     claude: seams.claude.runtime,
-    codex: { ...seams.codex.runtime, signIn: codexSignInAsRead },
+    codex: codexRuntimeOnThisMachine(seams.codex),
   })
   const claude = bindClaudeModule(pathsFor('claude'), seams.claude, host)
   const codex = bindCodexModule(pathsFor('codex'), seams.codex, host)
