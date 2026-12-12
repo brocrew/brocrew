@@ -40,7 +40,7 @@ interface ConversationHost {
   /** The app's own close: what goes in meanwhile is kept for its next start. */
   close(id: string): Promise<void>
   whatAClosingReopenWaitsFor(session: HostedSession): string | null
-  look(id: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession>
+  look(id: string, sink: RuntimeEventSink, claim: boolean, arrived?: Promise<void>): Promise<ResumedSession>
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
 }
 
@@ -165,10 +165,10 @@ export class ServerConversationRecovery {
     by: Caller = sink,
   ): Promise<ResumedSession> {
     // An automatic check keeps the existing owner and never attaches a departed window.
-    const look = (claim = false) =>
+    const look = (claim = false, arrived?: Promise<void>) =>
       by === THE_APP_ITSELF
         ? Promise.resolve(this.host.recordedHandover(sessionId, sink))
-        : this.host.look(sessionId, sink, claim)
+        : this.host.look(sessionId, sink, claim, arrived)
     const store = this.deps.store
     const row = store.recordedOne(sessionId)
     const launch = recordedServerLaunch(store, sessionId)
@@ -176,8 +176,7 @@ export class ServerConversationRecovery {
     const live = slot?.session
     if (!row || !launch || row.status === 'ended' || row.status === 'errored') return look()
     if (this.checking.has(sessionId)) {
-      if (by !== THE_APP_ITSELF && slot?.session === null) await slot.arrived
-      return look(true)
+      return look(true, slot?.session === null ? slot.arrived : undefined)
     }
     if (slot && live?.liveness.current.state !== 'disconnected') return look(true)
     if (slot) this.host.assertMayControl(slot, by)
