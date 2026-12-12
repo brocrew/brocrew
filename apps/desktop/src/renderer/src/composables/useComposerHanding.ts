@@ -1,7 +1,7 @@
 import { computed, ref, type ComputedRef } from 'vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { type DroppedPathVerdict } from '../../../shared/runtime-ipc'
-import { noRoomForPastedImage, onlyOnePastedImage } from '../../../shared/pasted-images'
+import { NO_ROOM_FOR_PASTED_IMAGE, onlyOnePastedImage } from '../../../shared/pasted-images'
 import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
 import type { useClientApi } from '../client-provider/injection'
 import type { DraftAttachmentVerdict, DraftHanding } from '../lib/drafts'
@@ -143,7 +143,7 @@ export function useComposerHanding(input: {
           ? []
           : room > 0
             ? [await composer.pasteImage({ cwd: cwd() })]
-            : [{ refusal: noRoomForPastedImage(), summary: noRoomForPastedImage() }]
+            : [{ refusal: NO_ROOM_FOR_PASTED_IMAGE, summary: NO_ROOM_FOR_PASTED_IMAGE }]
       const verdicts = await classify(paths)
       // The clipboard holds one picture; any others are refused out loud.
       const extra =

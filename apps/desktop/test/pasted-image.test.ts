@@ -35,7 +35,7 @@ import {
   MAX_PASTED_IMAGE_PIXELS,
   isPastedImage,
   isPastedImageName,
-  pastedImageTooBig,
+  PASTED_IMAGE_TOO_LARGE,
 } from '../src/shared/pasted-images'
 import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
@@ -191,7 +191,7 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
     if (!('refusal' in verdict)) return
     expect(verdict.refusal).toBe('Picture too large. Attach it as a file.')
     // ⚑ …and the builder really is the thing that produced it, so the two cannot drift apart.
-    expect(verdict.refusal).toBe(pastedImageTooBig())
+    expect(verdict.refusal).toBe(PASTED_IMAGE_TOO_LARGE)
     // ⚑ Not even the directory: a refusal leaves the disk exactly as it found it.
     expect(() => statSync(root)).toThrow()
   })

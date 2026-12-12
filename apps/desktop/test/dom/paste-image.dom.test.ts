@@ -7,7 +7,7 @@ import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue
 import type { DroppedPathVerdict } from '../../src/shared/runtime-ipc'
 import {
   NO_IMAGE_ON_CLIPBOARD,
-  noRoomForPastedImage,
+  NO_ROOM_FOR_PASTED_IMAGE,
   onlyOnePastedImage,
 } from '../../src/shared/pasted-images'
 import { createAttachmentBook } from '../../src/renderer/src/lib/drafts'
@@ -494,8 +494,8 @@ describe('when a paste cannot become an attachment (254 §2)', () => {
     await paste(view, copied('report.pdf', '/work/alpha/report.pdf'), screenshot())
 
     expect(bridge.pasted, 'a file was written into a message that had no room for it').toEqual([])
-    expect(view.q('attach-refused').textContent).toContain(noRoomForPastedImage())
-    expect(view.q('attach-refused').textContent).toBe(noRoomForPastedImage())
+    expect(view.q('attach-refused').textContent).toContain(NO_ROOM_FOR_PASTED_IMAGE)
+    expect(view.q('attach-refused').textContent).toBe(NO_ROOM_FOR_PASTED_IMAGE)
   })
 
   it('🔴 …and a composer that is already full SAYS SO — it does not swallow the gesture', async () => {
@@ -523,8 +523,8 @@ describe('when a paste cannot become an attachment (254 §2)', () => {
     // 🔴 …and now it is SAID, in the same sentence the nine-files-plus-paste case produces.
     const refused = view.q('attach-refused')
     expect(visible(refused)).toBe(true)
-    expect(refused.textContent).toContain(noRoomForPastedImage())
-    expect(refused.textContent).toBe(noRoomForPastedImage())
+    expect(refused.textContent).toContain(NO_ROOM_FOR_PASTED_IMAGE)
+    expect(refused.textContent).toBe(NO_ROOM_FOR_PASTED_IMAGE)
     // ⛔ **…and a Finder-copied FILE at the ceiling is refused BY NAME rather than as "a picture"**
     // (found reviewing this dispatch's own diff). ⚠️ **This is a behaviour change beyond the
     // finding and it is deliberate**: letting the gesture through means main is asked to `stat`
