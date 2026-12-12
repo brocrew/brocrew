@@ -1,9 +1,10 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { agentHost } from '../src/host'
+import { claudeProjectDirName } from '../src/claude'
 import { collect, FakeQuery, init } from './fake-claude-query'
 import type { RuntimeEvent } from '../src/runtime'
 
@@ -42,15 +43,21 @@ function defaultConfig(options: Options) {
   expect(options.env).not.toHaveProperty('CLAUDE_CONFIG_DIR')
   expect(options.env).not.toHaveProperty('CLAUDE_CODE_OAUTH_TOKEN')
   expect(options.env).not.toHaveProperty('ANTHROPIC_API_KEY')
-  expect(options.settingSources).toEqual(['user', 'project', 'local'])
-  expect(options.settings).not.toHaveProperty('autoMemoryDirectory')
+  expect(options.settingSources).toEqual([])
 }
 
 it('launches through the host with the server Claude config and relays its messages', async () => {
   const { root, profile, fake, options, runtime } = server()
-  const handle = await runtime.start({ cwd: root, providerHome: profile })
+  const handle = await runtime.start({
+    cwd: root,
+    providerHome: profile,
+    systemHint: 'These are the agent instructions.',
+    builtInSkills: { root: join(root, 'skills') },
+  })
   try {
     defaultConfig(options[0]!)
+    expect(options[0]!.systemPrompt).toMatchObject({ append: 'These are the agent instructions.' })
+    expect(options[0]!.plugins).toEqual([{ type: 'local', path: join(root, 'skills') }])
     const events: RuntimeEvent[] = []
     const consumed = collect(handle, events)
     fake.emit(init(options[0]!.sessionId!, root))
@@ -59,6 +66,28 @@ it('launches through the host with the server Claude config and relays its messa
     await consumed
     expect(existsSync(profile)).toBe(false)
   } finally {
+    await handle.close()
+  }
+})
+
+it('resumes the transcript in Claude default home and keeps the agent profile settings', async () => {
+  const { root, profile, fake, options, runtime } = server()
+  vi.stubEnv('HOME', root)
+  vi.stubEnv('USERPROFILE', root)
+  const projects = join(root, '.claude', 'projects', claudeProjectDirName(root))
+  mkdirSync(projects, { recursive: true })
+  writeFileSync(join(projects, 'server-session.jsonl'), '{"type":"user"}\n')
+  const handle = await runtime.resume(
+    { provider: 'claude', sessionId: 'server-session', cwd: root, rotation: 0 },
+    { providerHome: profile },
+  )
+  try {
+    defaultConfig(options[0]!)
+    expect(options[0]!.resume).toBe('server-session')
+    expect(options[0]!.settings).toHaveProperty('autoMemoryDirectory')
+    expect(existsSync(profile)).toBe(false)
+  } finally {
+    fake.end()
     await handle.close()
   }
 })

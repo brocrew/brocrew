@@ -6,7 +6,6 @@ export function claudeChildEnv(
   whyNoLogin: () => string,
   configuration: 'profile' | 'default',
 ): { additions: Record<string, string>; onAKey: boolean } {
-  if (configuration === 'default') return { additions: {}, onAKey: false }
   if (!providerHome) {
     throw new Error(
       'refusing to launch Claude without an app-owned provider home: an empty CLAUDE_CONFIG_DIR ' +
@@ -14,7 +13,7 @@ export function claudeChildEnv(
     )
   }
   const additions: Record<string, string> = {
-    CLAUDE_CONFIG_DIR: providerHome,
+    ...(configuration === 'profile' ? { CLAUDE_CONFIG_DIR: providerHome } : {}),
     ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
   }
   const apiKey = auth?.key ?? null
