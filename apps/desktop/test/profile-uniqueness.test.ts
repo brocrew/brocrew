@@ -118,11 +118,18 @@ describe('a profile name is unique at the boundary — since 417, the only place
     })
   }
 
+  const launchChoice = {
+    provider: 'claude',
+    connectionId: aSignInRecord('claude').id,
+    model: 'fake-claude-a',
+    reasoningEffort: 'medium',
+  } as const
+
   /** Launch through the WIRE — schema, dispatch, host. No renderer, no Vue, no component. */
   async function launch(host: RuntimeHost, profileId: string): Promise<void> {
     await executeRuntimeCommand(host, new NullSink(), {
       kind: 'createSession',
-      provider: 'claude',
+      ...launchChoice,
       profileId,
     })
   }
@@ -498,7 +505,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
         // describes happening, and what the create boundary refuses today.
         const sink = new NullSink()
         const created = await host.createSession(
-          { provider: 'claude', profileId: 'Developer' },
+          { ...launchChoice, profileId: 'Developer' },
           sink,
         )
         await host.close(created.sessionId, sink)

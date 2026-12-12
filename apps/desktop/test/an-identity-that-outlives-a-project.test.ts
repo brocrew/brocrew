@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
+import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -147,11 +147,25 @@ describe('an identity that outlives a project', () => {
       try {
         const sink = new NullSink()
         const a = await host.createSession(
-          { provider: 'codex', profileId: 'worker', cwd: work, approvalMode: 'ask' },
+          {
+            provider: 'codex',
+            connectionId: compatibilityConnectionId('codex', 'sign-in'),
+            model: 'fake-codex-a',
+            profileId: 'worker',
+            cwd: work,
+            approvalMode: 'ask',
+          },
           sink,
         )
         const b = await host.createSession(
-          { provider: 'claude', profileId: 'worker', cwd: work, approvalMode: 'ask' },
+          {
+            provider: 'claude',
+            connectionId: compatibilityConnectionId('claude', 'sign-in'),
+            model: 'fake-claude-a',
+            profileId: 'worker',
+            cwd: work,
+            approvalMode: 'ask',
+          },
           sink,
         )
         expect(a.sessionId).not.toBe(b.sessionId)
