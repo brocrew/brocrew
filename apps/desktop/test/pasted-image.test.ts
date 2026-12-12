@@ -335,12 +335,10 @@ describe('files sent as their contents by a client without the Mac’s disk', ()
     expect(readdirSync(root)).toHaveLength(1)
   })
 
-  it('past the paste size it is refused with the paste’s words, and nothing is written', async () => {
-    const [verdict] = await send([
-      { bytes: new Uint8Array(MAX_PASTED_IMAGE_BYTES + 1), name: 'big.mov' },
-    ])
-    expect(verdict).toEqual({ refusal: pastedImageTooBig() })
-    expect(existsSync(root) ? readdirSync(root) : []).toEqual([])
+  it('past the paste size it is still saved whole: a file has no size limit', async () => {
+    const big = new Uint8Array(MAX_PASTED_IMAGE_BYTES + 1)
+    const [verdict] = await send([{ bytes: big, name: 'big.mov' }])
+    expect(readFileSync(handed(verdict).path).length).toBe(big.length)
   })
 
   it('keeps only the last part of its name, and replaces what Windows or macOS cannot hold', async () => {

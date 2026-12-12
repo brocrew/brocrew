@@ -244,7 +244,6 @@ async function saveSentFile(
   file: SentFile,
   cwd: string,
 ): Promise<DroppedPathVerdict> {
-  if (file.bytes.length > MAX_PASTED_IMAGE_BYTES) return { refusal: pastedImageTooBig() }
   const folder = join(root, createHash('sha256').update(file.bytes).digest('hex').slice(0, 32))
   const path = join(folder, sentFileName(file.name))
   try {
