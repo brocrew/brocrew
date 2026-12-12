@@ -94,7 +94,7 @@ function readModelsAgain(): void {
 <template>
   <section class="models-part" data-cy="provider-models">
     <h3 class="models-heading">Models and efforts</h3>
-    <LoadingCards v-if="held === null || held.state === 'asking'" :count="2" />
+    <LoadingCards v-if="held === null || held.state === 'asking'" :count="1" />
     <p
       v-else-if="listSays?.message"
       class="line"

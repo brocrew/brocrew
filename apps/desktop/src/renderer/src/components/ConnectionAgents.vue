@@ -58,7 +58,8 @@ const open = (conversation: string): void => cast.goTo.value?.(conversation)
 /* Taller windows give it their extra height; a row it cannot hold whole is behind "N more". */
 .shown {
   display: flow-root;
-  height: max(22em, 100vh - 53em);
+  flex: 1 1 0;
+  min-height: 0;
   font-size: var(--type-caption);
 }
 :deep(.working) {
@@ -86,12 +87,6 @@ const open = (conversation: string): void => cast.goTo.value?.(conversation)
 :deep(.row > .who) {
   white-space: normal;
   overflow-wrap: anywhere;
-}
-/* Stacked, more stands above the agents, so less of a tall window is left for them. */
-@container (max-width: 940px) {
-  .shown {
-    height: max(22em, 100vh - 70em);
-  }
 }
 .more {
   margin-top: var(--space-3);

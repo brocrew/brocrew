@@ -42,7 +42,7 @@ onMounted(() => {
       {{ beyond > 0 ? `${beyond} more` : '+ Add a model' }}
     </button>
   </div>
-  <ProviderModelsPart v-else-if="!open" v-bind="props" />
+  <ProviderModelsPart v-else-if="!open" v-bind="props" class="holding" />
   <!-- Outside the line above, so reading the list again leaves it open with what was typed. -->
   <ProviderDrawer
     v-if="open"
@@ -61,6 +61,11 @@ onMounted(() => {
 .fold {
   display: flow-root;
   height: max(18em, 100vh - 60em);
+  font-size: var(--type-caption);
+}
+/* Before the list is read, the room it will take is held, so reading it moves nothing. */
+.holding {
+  min-height: max(18em, 100vh - 60em);
   font-size: var(--type-caption);
 }
 .fold :deep(.models) {
@@ -88,6 +93,9 @@ onMounted(() => {
 @container (max-width: 940px) {
   .fold {
     height: 13em;
+  }
+  .holding {
+    min-height: 13em;
   }
 }
 </style>

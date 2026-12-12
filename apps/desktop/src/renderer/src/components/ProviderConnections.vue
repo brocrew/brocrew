@@ -575,7 +575,7 @@ function status(row: ConnectionView): string {
               />
             </div>
           </div>
-          <div class="side">
+          <div class="side" :class="{ bare: !offers(row, 'sign-in') }">
             <ConnectionActivity :group="activity.get(row.id)" :clock="usage.clock.value" />
             <div class="agents" data-cy="connection-working">
               <ConnectionAgents
@@ -806,12 +806,30 @@ h3 {
   padding-top: var(--space-5);
   border-top: var(--border-width) solid var(--line);
 }
+/* A set height, so usage arriving or going takes room from the agents and moves nothing. A
+   connection whose kind has no sign-in holds no room for usage, from the first draw. That stands in
+   for "reports no usage" today (a key); a kind that gains usage windows must hold the room too. */
 .agents {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
   margin-top: var(--space-5);
 }
 .side {
+  display: flex;
+  flex-direction: column;
+  height: calc(max(22em, 100vh - 53em) + 13em);
   padding-left: var(--space-8);
   border-left: var(--border-width) solid var(--line);
+  font-size: var(--type-caption);
+}
+.side.bare {
+  height: auto;
+}
+.side.bare .agents {
+  flex: none;
+  height: max(22em, 100vh - 53em);
 }
 .pane-title {
   display: flex;
@@ -947,10 +965,17 @@ strong {
     min-height: 3.5em;
   }
   .side {
+    height: calc(max(22em, 100vh - 70em) + 13em);
     padding-left: 0;
     padding-top: var(--space-5);
     border-left: 0;
     border-top: var(--border-width) solid var(--line);
+  }
+  .side.bare {
+    height: auto;
+  }
+  .side.bare .agents {
+    height: max(22em, 100vh - 70em);
   }
 }
 </style>
