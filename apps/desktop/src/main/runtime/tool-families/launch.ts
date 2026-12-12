@@ -2,7 +2,6 @@ import { conversationLine } from '../../../shared/conversation-address'
 import { ABriefThatDidNotArrive, AGiveThatGaveNothing } from '../session-unavailable'
 import { RecordWriteFailed } from '../record-write'
 import { sendOverflowSaid } from '../send-overflow'
-import { type AgentModelChoice } from '../../../shared/model-choice-contracts'
 import {
   type AgentToolAnswer,
   type AgentToolDefinition,

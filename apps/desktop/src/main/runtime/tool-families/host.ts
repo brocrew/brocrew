@@ -28,7 +28,6 @@ import type {
   ConversationTitleAuthor,
 } from '../../../shared/conversation-title'
 import type { AgentMessageKind, PieceRow, TaskOutcome } from '../../../shared/task-contracts'
-import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 import type {
   AgentOwnNotesOutcome,
   AgentRecordReading,

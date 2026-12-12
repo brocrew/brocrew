@@ -8,7 +8,6 @@ import type {
 import type { MadeByItsProfile, EndedPieceDetail } from '../work-records'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { OwnInstructionsVersion } from '../../../shared/own-instructions'
-import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 import type { Told, NewBriefDelivery } from '../message-records'
 import type { SendOverflow } from '../send-overflow'
 import type { TaskOutcome } from '../../../shared/task-contracts'

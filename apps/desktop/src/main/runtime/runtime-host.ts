@@ -682,7 +682,6 @@ import type { KnownAccount } from '../provider-accounts-file'
 import { whatTheThreadHolds } from './codex-lead'
 import type { AgentRemoved, ItsProvider } from '../../shared/agent-roster'
 import type {
-  AgentModelChoice,
   ModelAndEffort,
   ModelChoiceSaved,
   SelectedModel,

@@ -6,7 +6,7 @@ import {
 } from '../../profile-execution-file'
 import type { ServiceAtAGive, WhatItRunsOn } from '../spawn-rails'
 import type { Provider } from '@brobot2/shared'
-import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
+import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import { agentName, type RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type { ThePieceWrittenDown } from '../message-records'
 import { onItsWayOut, type SessionSlot } from './session-slot'

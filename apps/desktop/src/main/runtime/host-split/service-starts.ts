@@ -19,7 +19,7 @@ import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type { PieceRow, WhatAConversationIsWaitingOn } from '../../../shared/task-contracts'
-import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
+import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import type { QueuedMessage } from '../queued-message'
 import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
 import {
