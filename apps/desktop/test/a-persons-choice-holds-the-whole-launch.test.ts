@@ -223,7 +223,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
     host.theGiveIsAsWritten = true
     await expect(
       host.createSession({ provider: 'codex', profileId: 'brobot', connectionId: 'codex:sign-in', cwd: root }, window),
-    ).rejects.toThrow(/nothing names a model.*no conversation was made/i)
+    ).rejects.toThrow(/names its connection and its model.*no conversation was made/i)
     expect(world.started).toEqual([])
   })
 
