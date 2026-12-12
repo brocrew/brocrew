@@ -2,11 +2,11 @@ import { expect, it } from 'vitest'
 import {
   LocalFileGuardError as ChromeFileError,
   openGuardedFile as openChromeFile,
-} from '../src/localFileGuard.js'
+} from '../../plugins/chrome/src/localFileGuard.js'
 import {
   LocalFileGuardError as WhatsAppFileError,
   openGuardedFile as openWhatsAppFile,
-} from '../../whatsapp/src/localFileGuard.js'
+} from '../../plugins/whatsapp/src/localFileGuard.js'
 
 const readers = [
   {
