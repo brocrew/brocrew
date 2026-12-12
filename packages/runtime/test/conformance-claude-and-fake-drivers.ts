@@ -221,6 +221,7 @@ const CONTRACT_MEMBERS: Record<keyof SessionHandle, string> = {
   childState: 'what the provider says about one of this session’s children, right now (296)',
   childInput: 'speak to one of them — and refuse while it is working (296)',
   close: 'the teardown barrier (007 P1-1)',
+  letGo: 'the app asks a closed handle nothing more, so whatever keeps it for the app can drop it',
 }
 
 /** The same, for the runtime that issues handles. */
@@ -504,6 +505,7 @@ const claudeDriver: Driver = {
     wholesaleGrant: 'standing',
     unattended: 'no-card',
     gaps: {
+      letGo: 'held directly: nothing keeps a closed handle for the app',
       awaitManagedPlugins:
         'Claude never waits on managed servers before a turn, so there is no set to narrow',
       instructionSources:
@@ -661,6 +663,7 @@ const fakeDriver: Driver = {
     wholesaleGrant: 'standing',
     unattended: 'no-card',
     gaps: {
+      letGo: 'held directly: nothing keeps a closed handle for the app',
       isRetiring:
         'the base Fake has no adapter-initiated retirement; host close and terminal status cover its lifecycle',
       refreshManagedPlugins:

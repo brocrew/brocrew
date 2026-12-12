@@ -275,6 +275,7 @@ const codexDriver: Driver = {
       'the approval profile rides on `turn/start`, so the SERVER does the not-asking and there is ' +
       'no card for this adapter to suppress (034, measured on the live app-server)',
     gaps: {
+      letGo: 'held directly: nothing keeps a closed handle for the app',
       isRetiring:
         'Codex has no adapter-initiated closing interval before a terminal status; host-initiated closes carry the host closing state',
       refreshManagedPlugins:

@@ -12206,8 +12206,13 @@ export class RuntimeHost implements LiveHost {
     streamBroke: (session) => {
       this.itsStreamBroke.add(session)
     },
-    finishStream: (session, ending) =>
-      this.finalize(session, ending).then(() => this.reopenOnARenewedSignIn(session)),
+    finishStream: (session, ending) => {
+      // A reopen asks the closed handle whether its sign-in moved; after it, nothing asks it.
+      const { handle } = session
+      return this.finalize(session, ending)
+        .then(() => this.reopenOnARenewedSignIn(session))
+        .finally(() => handle.letGo?.())
+    },
     confirmedTurn: (session) => this.serverConversations.refreshStop(session),
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
     aTurnWentIn: () => this.aTurnWentIn,

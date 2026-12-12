@@ -87,6 +87,14 @@ async function fixture(
     onTheAppsMachine: true,
   }).bind(new RemoteLink(toHost, toApp))
   const appEnd = new RemoteLink(toApp, toHost)
+  // The launches the app asked whether their sign-in moved.
+  const askedSignIn = new Set<string>()
+  const ask = appEnd.ask.bind(appEnd)
+  vi.spyOn(appEnd, 'ask').mockImplementation((operation, payload, ...rest) => {
+    const call = payload as { key?: string; method?: string }
+    if (operation === 'turn.call' && call.method === 'checkSignIn') askedSignIn.add(call.key!)
+    return ask(operation, payload, ...rest)
+  })
   const facing = (): AgentRuntime => {
     if (!throughTheLocalLink) return runtime
     const read = login
@@ -240,6 +248,8 @@ async function fixture(
     handles,
     sent,
     startsOn,
+    askedSignIn,
+    appEnd,
     move: () => {
       moved = true
     },
@@ -341,4 +351,12 @@ it('through the local link, a turn refused for an expired login is renewed and i
   expect(f.sent.map(([handle]) => handle)).toEqual([0])
   expect(f.sent[0]![1]).toContain('Fictional request before login refusal')
   expect(world.store.recordedOne(id)?.status).not.toBe('errored')
+  // Once the reopen is decided the app lets go of the closed launch, and its host stops answering.
+  const [closedLaunch] = f.askedSignIn
+  expect(closedLaunch).toBeDefined()
+  await vi.waitFor(() =>
+    expect(
+      f.appEnd.ask('turn.call', { key: closedLaunch, method: 'checkSignIn', args: [] }),
+    ).rejects.toThrow('The server conversation is gone.'),
+  )
 })
