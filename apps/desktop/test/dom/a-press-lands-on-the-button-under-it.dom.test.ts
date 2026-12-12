@@ -5,6 +5,7 @@ import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue
 import { foldWindow } from '../../src/renderer/src/lib/transcript-window'
 import type { PermissionItem, PermissionOutcome } from '../../src/renderer/src/lib/transcript'
 import { mount, unmountAll } from './harness'
+import { drawnReady } from './drawn'
 
 /**
  * A pending card at the end of a transcript the reader has scrolled up. Scrolling back to it
@@ -62,6 +63,7 @@ async function aCardAtTheEnd(atTail: boolean) {
     },
   })
   const mounted = mount(Host, {}, { width: 900, height: 500 })
+  await drawnReady()
   await settle()
   return mounted
 }
