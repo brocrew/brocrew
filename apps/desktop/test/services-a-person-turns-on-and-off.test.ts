@@ -93,6 +93,29 @@ describe('Service lifecycle', () => {
   })
 
   describe('making a service', () => {
+    it.each([
+      [{}, ['connectionId', 'model']],
+      [{ model: serviceChoice.model }, ['connectionId']],
+      [{ connectionId: serviceChoice.connectionId }, ['model']],
+    ])('refuses a service create with incomplete choices %j', async (choices, missing) => {
+      world.anAgent('caller', 'nothing kept')
+      const host = world.aHost()
+      const caller = await world.aPersonOpens(host, 'caller')
+      const refused = await call(host, caller, 'create_agent', {
+        profile_slug: 'fetcher',
+        kind: 'service',
+        ...choices,
+      })
+      expect(refused.structured).toMatchObject({
+        rail: 'name-the-connection-and-model',
+        detail: { missing },
+      })
+      expect(refused.text).toContain(serviceChoice.connectionId)
+      expect(refused.text).toContain(serviceChoice.model)
+      expect(world.store.agentIdentities().some((identity) => identity.slug === 'fetcher')).toBe(false)
+      expect(world.conversationsRecorded()).toBe(1)
+    })
+
     it('makes a service at both doors and lists it as a service', async () => {
       world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
