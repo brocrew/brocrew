@@ -23,11 +23,13 @@ export function createClaudeModule(seams: {
     runtimeFor: (prepared: PreparedConnection<ClaudeLaunch>): AgentRuntime =>
       host.runtimeFor('claude', async () => {
         const apiKey = (await prepared.start.apiKeyProvider?.()) ?? null
+        // The launch's one read of the login, which its folder check has already made.
+        const login = apiKey ? undefined : await prepared.start.launchTokenProvider()
+        // Why there is no login is worked out only when there is neither a key nor a login.
         return {
           apiKey,
-          // The launch's one read of the login, which its folder check has already made.
-          login: apiKey ? undefined : await prepared.start.launchTokenProvider(),
-          whyNoLogin: prepared.start.whyNoLogin(),
+          login,
+          whyNoLogin: apiKey || login ? undefined : prepared.start.whyNoLogin(),
         }
       }),
   }
