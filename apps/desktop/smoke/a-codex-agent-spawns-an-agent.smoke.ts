@@ -83,15 +83,6 @@ it(
         window,
       )
       await host.close(worker0.sessionId, window)
-      // ⚑ **D-016 · the model the child runs on is a person's choice for its agent** — a give takes
-      // no model. ⚑ Made through the person's own door, which checks it against the list Codex gives
-      // (`model/list`: no thread, no turn).
-      const chose = await host.setAgentModelAndEffort('worker', {
-        provider: 'codex',
-        model: CHEAP,
-        effort: null,
-      })
-      expect(chose, 'a person chose the child’s model').toMatchObject({ ok: true })
       say(`1 · identity 'worker' exists (session ${worker0.sessionId}, closed), on ${CHEAP}`)
 
       // ── 2 · a parent that may give it work ──────────────────────────────────────────────────
@@ -107,7 +98,8 @@ it(
       await host.send(
         parent.sessionId,
         `You are running inside an app that gives you tools for managing other agents. ` +
-          `Give the agent "worker" one piece of work, titled "348 live demonstration", whose brief ` +
+          `Give the agent "worker" one piece of work, naming connectionId "codex:sign-in" and ` +
+          `model "${CHEAP}", titled "348 live demonstration", whose brief ` +
           `is: wait for my next message. Then send that agent a note whose text is exactly: ` +
           `reply with ${MARKER}. Do those two things and then stop. Do not use any other tool.`,
         parentSink,
