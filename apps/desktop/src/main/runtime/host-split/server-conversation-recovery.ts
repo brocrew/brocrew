@@ -72,9 +72,9 @@ export class ServerConversationRecovery {
   }
 
   async reattachAfterRestart(elsewhere: ReadonlySet<string>): Promise<void> {
-    this.afterRestart = this.deps.store.startupRepairOwners().filter((id) =>
-      !elsewhere.has(id) && !this.host.slot(id) && this.needsStatus(id),
-    )
+    this.afterRestart = this.deps.store
+      .startupRepairOwners()
+      .filter((id) => !elsewhere.has(id) && !this.host.slot(id) && this.needsStatus(id))
     await this.retryDisconnected()
   }
 
@@ -100,7 +100,11 @@ export class ServerConversationRecovery {
     await Promise.all(
       this.retryIds().map(async (id) => {
         try {
-          await this.checkStatus(id, this.host.slot(id)?.session?.sink ?? NO_SURFACE, THE_APP_ITSELF)
+          await this.checkStatus(
+            id,
+            this.host.slot(id)?.session?.sink ?? NO_SURFACE,
+            THE_APP_ITSELF,
+          )
         } catch (error) {
           console.warn(`Could not recheck ${id}: ${errorMessage(error)}`)
         }

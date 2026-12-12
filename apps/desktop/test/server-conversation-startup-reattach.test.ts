@@ -12,7 +12,11 @@ async function beforeRestart(ended = false) {
   const original = f.host()
   const sink = new RecordingSink('original-window')
   const id = await create(original, sink, f.connection.id)
-  await executeRuntimeCommand(original, sink, { kind: 'send', sessionId: id, text: 'Keep working.' })
+  await executeRuntimeCommand(original, sink, {
+    kind: 'send',
+    sessionId: id,
+    text: 'Keep working.',
+  })
   await vi.waitFor(() => expect(f.world.store.theOpenTurn(id)).not.toBeNull())
   const handle = await f.start.mock.results[0]!.value
   const sent = vi.spyOn(handle, 'send')
@@ -21,7 +25,9 @@ async function beforeRestart(ended = false) {
   await original.closeAll()
   let restarted: RuntimeHost | undefined
   return {
-    ...f, id, sent,
+    ...f,
+    id,
+    sent,
     restart: () => (restarted = f.host(true)),
     done: async () => {
       await restarted?.recordOpenForQuit()
@@ -42,13 +48,17 @@ it('reattaches an unfinished server conversation at startup without a window, st
     const app = f.restart()
     await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
     await vi.waitFor(async () => {
-      expect((await app.look(f.id, new RecordingSink('later-window'), true)).liveness.state).toBe('live')
+      expect((await app.look(f.id, new RecordingSink('later-window'), true)).liveness.state).toBe(
+        'live',
+      )
     })
     expect(f.start).toHaveBeenCalledOnce()
     expect(f.resume).not.toHaveBeenCalled()
     expect(f.sent).not.toHaveBeenCalled()
     expect(f.turns.running()).toBe(1)
-    expect(f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn')).toHaveLength(1)
+    expect(
+      f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn'),
+    ).toHaveLength(1)
   } finally {
     await f.done()
   }
@@ -66,7 +76,9 @@ it('retries an unreachable startup conversation after 30 seconds without startin
     vi.advanceTimersByTime(30_000)
     await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
     await vi.waitFor(async () => {
-      expect((await app.look(f.id, new RecordingSink('later-window'), true)).liveness.state).toBe('live')
+      expect((await app.look(f.id, new RecordingSink('later-window'), true)).liveness.state).toBe(
+        'live',
+      )
     })
     expect(f.start).toHaveBeenCalledOnce()
     expect(f.resume).not.toHaveBeenCalled()
