@@ -137,6 +137,8 @@ describe('two verbs, one sentence', () => {
         conversation_title: 'The work it was made for',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'nobody-made-this',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
         title: 'The work it was made for',
         brief: 'the work it was made for',
       })

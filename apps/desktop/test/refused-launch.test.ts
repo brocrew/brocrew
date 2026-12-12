@@ -92,7 +92,6 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
       provider: 'codex',
       connectionId: 'codex:sign-in',
       model: 'fake-codex-a',
-      reasoningEffort: 'medium',
       profileId,
       cwd,
     })
@@ -135,6 +134,7 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
     // The pairing. Without it, a host that refused every launch would pass the test above.
     const host = buildHost()
     const created = await launch(host, 'painter', work)
+    await host.closeAll()
     expect((created as { cwd: string }).cwd).toBe(work)
 
     expect(existsSync(homeOf('painter'))).toBe(true)
@@ -145,7 +145,6 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
       DEFAULT_PROFILE_ID,
       'painter',
     ])
-    await host.closeAll()
   })
 
   it('a launch that fails for a reason of its OWN still leaves the home — the order fixes one thing', async () => {
