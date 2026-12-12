@@ -20,6 +20,7 @@ import type { Launching } from './launching'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
 import { externalMcpContext } from './server-requests'
+import { NO_SURFACE } from './unclaimed-sessions'
 
 interface ConversationHost {
   slot(id: string): SessionSlot | undefined
@@ -47,6 +48,7 @@ export class ServerConversationRecovery {
   private readonly checking = new Set<string>()
   private retryTimer: ReturnType<typeof setInterval> | undefined
   private closed = false
+  private afterRestart: string[] = []
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
 
@@ -69,8 +71,20 @@ export class ServerConversationRecovery {
     )
   }
 
+  async reattachAfterRestart(elsewhere: ReadonlySet<string>): Promise<void> {
+    this.afterRestart = this.deps.store.recorded().flatMap((row) =>
+      !elsewhere.has(row.id) && !this.host.slot(row.id) && this.needsStatus(row.id) ? [row.id] : [],
+    )
+    await this.retryDisconnected()
+  }
+
+  private retryIds(): string[] {
+    this.afterRestart = this.afterRestart.filter((id) => this.needsStatus(id))
+    return [...new Set([...this.afterRestart, ...this.disconnected().map((session) => session.id)])]
+  }
+
   refreshRetry(): void {
-    if (!this.closed && !this.host.quitting() && this.disconnected().length > 0) {
+    if (!this.closed && !this.host.quitting() && this.retryIds().length > 0) {
       this.retryTimer ??= setInterval(() => {
         void this.retryDisconnected()
       }, 30_000)
@@ -84,11 +98,11 @@ export class ServerConversationRecovery {
   async retryDisconnected(): Promise<void> {
     if (this.closed || this.host.quitting()) return
     await Promise.all(
-      this.disconnected().map(async (session) => {
+      this.retryIds().map(async (id) => {
         try {
-          await this.checkStatus(session.id, session.sink, THE_APP_ITSELF)
+          await this.checkStatus(id, this.host.slot(id)?.session?.sink ?? NO_SURFACE, THE_APP_ITSELF)
         } catch (error) {
-          console.warn(`Could not recheck ${session.id}: ${errorMessage(error)}`)
+          console.warn(`Could not recheck ${id}: ${errorMessage(error)}`)
         }
       }),
     )
@@ -164,8 +178,8 @@ export class ServerConversationRecovery {
     const held =
       slot ??
       this.host.reserve(sessionId, {
-        ownerId: sink.ownerId,
-        ownerIsAPerson: sink.aPersonIsBehindIt,
+        ownerId: by === THE_APP_ITSELF ? null : sink.ownerId,
+        ownerIsAPerson: by !== THE_APP_ITSELF && sink.aPersonIsBehindIt,
         commandedBy: parent === null ? null : agentCallerId(parent),
         spawnedBy: parent,
         anAgentAskedForIt: parent !== null,

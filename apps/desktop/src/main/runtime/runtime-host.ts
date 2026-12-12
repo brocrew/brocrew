@@ -1845,6 +1845,7 @@ export class RuntimeHost implements LiveHost {
     }
     const activateAfterRepairs = (): void => {
       const foreign = new Set([...elsewhere, ...workRunningElsewhere(this)])
+      void this.serverConversationRecovery.reattachAfterRestart(foreign)
       const running = new Set([...foreign, ...this.slots.keys()])
       if (listening) {
         this.armTheWakeUpsTheLedgerHolds(running, levels)
