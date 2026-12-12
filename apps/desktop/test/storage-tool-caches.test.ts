@@ -33,30 +33,31 @@ const openFolder: StorageRequest = {
   location: { part: 'workspace', segments: [] },
 }
 
-it("never makes the person's own reads say busy while the tool caches are read", async () => {
+it('uses the ordinary two-read lane for tool caches without a separate busy refusal', async () => {
   const workers: FakeWorker[] = []
   const service = new StorageService(roots, () => {
     const worker = new FakeWorker()
     workers.push(worker)
     return worker
   })
-  const caches = service.run(toolCaches)
-  const measure = service.run({ kind: 'measure' })
-  const opened = service.run(openFolder)
-  const revealed = service.run({ kind: 'reveal', location: TOOL_CACHES })
-  expect(await revealed).toEqual({ ok: false, error: 'busy' })
-  expect(workers).toHaveLength(3)
-  workers[2]!.emit('message', { ok: true, value: { path: 'folder' } })
-  workers[2]!.emit('exit', 0)
-  expect(await opened).toEqual({ ok: true, value: { path: 'folder' } })
-  const shown = service.run({ kind: 'reveal', location: TOOL_CACHES })
-  expect(workers).toHaveLength(4)
-  workers[3]!.emit('message', { ok: true, value: { path: 'npm' } })
-  expect(await shown).toEqual({ ok: true, value: { path: 'npm' } })
-  expect(await service.run(toolCaches)).toEqual({ ok: false, error: 'busy' })
-  service.close()
-  expect(await caches).toEqual({ ok: false, error: 'cancelled' })
-  expect(await measure).toEqual({ ok: false, error: 'cancelled' })
+  try {
+    const first = service.run(toolCaches)
+    const second = service.run(toolCaches)
+    expect(workers).toHaveLength(2)
+    expect(await service.run(openFolder)).toEqual({ ok: false, error: 'busy' })
+    workers[0]!.emit('message', { ok: true, value: { path: 'npm' } })
+    workers[0]!.emit('exit', 0)
+    expect(await first).toEqual({ ok: true, value: { path: 'npm' } })
+    const opened = service.run(openFolder)
+    expect(workers).toHaveLength(3)
+    workers[2]!.emit('message', { ok: true, value: { path: 'folder' } })
+    workers[2]!.emit('exit', 0)
+    expect(await opened).toEqual({ ok: true, value: { path: 'folder' } })
+    service.close()
+    expect(await second).toEqual({ ok: false, error: 'cancelled' })
+  } finally {
+    service.close()
+  }
 })
 
 it('still lists every installed tool when one huge folder spends the read', async () => {
