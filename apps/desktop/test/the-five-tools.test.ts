@@ -1174,10 +1174,16 @@ describe('347 · the five tools', () => {
           // negatives below are untouched: a caller still may not name the agent or choose its
           // display name.
           // Roles are absent; the negative below keeps that key out.
-          // An agent keeps no default model or connection, so neither is a field; the three
-          // negatives below are untouched — they still name no agent, display name or role.
-          // Kind selects normal or service.
-          expect(shape, tool.name).toEqual(['profile_slug', 'provider', 'rules', 'kind'])
+          // A service records its conversation's connection, model and optional effort at creation.
+          expect(shape, tool.name).toEqual([
+            'profile_slug',
+            'provider',
+            'rules',
+            'kind',
+            'connectionId',
+            'model',
+            'effort',
+          ])
           expect(shape, tool.name).not.toContain('agent')
           expect(shape, tool.name).not.toContain('display_name')
           expect(shape, tool.name).not.toContain('role')
