@@ -1,13 +1,12 @@
 import type { TranscriptEvent } from '../../shared/conversation-events'
 
-import type {
-  ImportedTranscript as PortableTranscript,
-  ImportedEntry as PortableEntry,
-} from '@brobot2/runtime/provider-module'
-import type { DesktopProviderValues } from '../providers/desktop-values'
+import type { Provider } from '@brobot2/shared'
+import type { providerDefinitions } from '../providers/provider-table'
 
-export type ImportedEntry = PortableEntry<DesktopProviderValues>
-export type ImportedTranscript = PortableTranscript<DesktopProviderValues>
+export type ImportedTranscript = ReturnType<
+  (typeof providerDefinitions)[Provider]['transcripts']['parse']
+>
+export type ImportedEntry = ImportedTranscript['entries'][number]
 
 /** Whether an imported entry is CONVERSATION, as opposed to the file's own bookkeeping. */
 export function isConversation(event: TranscriptEvent): boolean {
