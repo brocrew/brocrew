@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Provider } from '@brobot2/shared'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
@@ -17,20 +18,32 @@ describe('a pick still on its way when the app quits', () => {
   let world: AServiceWorld
   afterEach(async () => world.cleanUp())
 
+  const waitForHeldList = (provider: Provider) =>
+    vi.waitFor(() => expect(world.listedOn).toContain(provider))
+
   /** A conversation on `fake-claude-a` at `low`, and a wait the test answers when it likes. */
   async function aConversation(runs: 'running' | 'stopped') {
     world = aServiceWorld()
     world.anAgent('helper', 'normal')
     // The quit's own wait for a launch still pending, the list's here, is twice this.
     const host = world.aHost({ closeDrainTimeoutMs: 25 })
-    const conversation = await world.aPersonOpens(host, 'helper')
+    // Naming the effort as well leaves the list unread until the pick.
+    const { sessionId: conversation } = await host.createSession(
+      {
+        provider: 'claude',
+        profileId: 'helper',
+        cwd: world.folder,
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
+        reasoningEffort: 'low',
+      },
+      world.window,
+    )
     await host.send(conversation, 'A fictional first message.', world.window)
     await settle()
-    world.db
-      .prepare(`UPDATE provider_session SET model = ?, reasoning_effort = ? WHERE id = ?`)
-      .run('fake-claude-a', 'low', conversation)
     if (runs === 'stopped') await host.close(conversation, world.window)
     await settle()
+    expect(world.listedOn).toEqual([])
     let answer = (): void => {}
     const held = new Promise<void>((done) => (answer = done))
     return { host, conversation, held, answer: () => answer() }
@@ -92,7 +105,7 @@ describe('a pick still on its way when the app quits', () => {
         const { host, conversation, held, answer } = await aConversation(runs)
         world.listsWait = held
         const pick = host.setSessionSetting(conversation, change, world.window)
-        await settle()
+        await waitForHeldList('claude')
 
         const atQuit = await quitThenAnswer(host, conversation, pick, answer, database)
 
@@ -112,7 +125,7 @@ describe('a pick still on its way when the app quits', () => {
         { kind: 'reasoningEffort', effort: undefined },
         world.window,
       )
-      await settle()
+      await waitForHeldList('claude')
 
       const atQuit = await quitThenAnswer(host, conversation, pick, answer, database)
 
@@ -128,19 +141,25 @@ describe('a pick still on its way when the app quits', () => {
     const { host, held, answer } = await aConversation('running')
     world.anAgent('coder', 'normal', 'codex')
     const { sessionId } = await host.createSession(
-      { provider: 'codex', profileId: 'coder', cwd: world.folder, approvalMode: 'ask' },
+      {
+        provider: 'codex',
+        profileId: 'coder',
+        cwd: world.folder,
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
+        reasoningEffort: 'low',
+      },
       world.window,
     )
     await settle()
-    // The list its start read is forgotten, so the pick has to wait for a new one.
-    ;(host as unknown as { forgetModels(provider: 'codex'): void }).forgetModels('codex')
+    expect(world.listedOn).not.toContain('codex')
     world.listsWait = held
     const pick = host.setSessionSetting(
       sessionId,
       { kind: 'model', model: undefined },
       world.window,
     )
-    await settle()
+    await waitForHeldList('codex')
     const before = row(world.db, sessionId)
 
     const atQuit = await quitThenAnswer(host, sessionId, pick, answer, 'closed')
@@ -181,7 +200,7 @@ describe('a pick still on its way when the app quits', () => {
       { kind: 'model', model: 'fake-claude-b' },
       world.window,
     )
-    await settle()
+    await waitForHeldList('claude')
 
     const atQuit = await quitThenAnswer(host, conversation, later, answer, 'open')
     await replaced
