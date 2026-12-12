@@ -89,7 +89,13 @@ describe('Service lifecycle', () => {
         ...serviceChoice,
       })
       expect(created).toEqual([
-        { slug: 'fetcher', displayName: null, provider: 'claude', asAService: true, ...serviceChoice },
+        {
+          slug: 'fetcher',
+          displayName: null,
+          provider: 'claude',
+          asAService: true,
+          ...serviceChoice,
+        },
       ])
     })
   })
@@ -104,8 +110,15 @@ describe('Service lifecycle', () => {
       const host = world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
       await host.modelList('claude', 'caller')
-      const connections = vi.spyOn(host['deps'].door.connections, 'list')
-        .mockReturnValue([aSignInRecord('claude')])
+      const connections = vi
+        .spyOn(host['deps'].door.connections, 'list')
+        .mockReturnValue([
+          {
+            ...aSignInRecord('claude'),
+            kind: 'subscription',
+            status: { state: 'usable', expiresAt: null },
+          },
+        ])
       const refused = await call(host, caller, 'create_agent', {
         profile_slug: 'fetcher',
         kind: 'service',
@@ -118,7 +131,7 @@ describe('Service lifecycle', () => {
       })
       expect(refused.text).toContain(serviceChoice.connectionId)
       expect(refused.text).toContain(serviceChoice.model)
-      expect(world.store.agentIdentities().some((identity) => identity.slug === 'fetcher')).toBe(false)
+      expect(world.store.agentIdentityOf('fetcher')).toBeNull()
       expect(world.conversationsRecorded()).toBe(1)
     })
 
