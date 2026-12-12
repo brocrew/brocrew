@@ -120,7 +120,8 @@ SectionEnd
         try {
             $deadline = [DateTime]::UtcNow.AddSeconds(30)
             while (-not $child.WaitForExit(100)) {
-                $dialog += [InstallerDialog]::Dismiss($child.Id)
+                $seen = [InstallerDialog]::Dismiss($child.Id)
+                if ($seen) { $dialog = $seen }
                 if ([DateTime]::UtcNow -gt $deadline) {
                     $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($child.Id)" |
                         Select-Object ProcessId, ParentProcessId, Name
@@ -135,7 +136,10 @@ SectionEnd
                 $lines = Get-Content $receipt
                 if ($lines[0] -ne '--version' -or $lines[1] -eq '' -or
                     $lines[1] -ne $lines[2] -or $lines[1] -ne $lines[3] -or
-                    $lines[1] -ne $lines[4] -or $lines[5] -ne 'absent') { throw 'Version check was not isolated.' }
+                    $lines[1] -ne $lines[4] -or $lines[5] -ne 'absent') {
+                    Write-Host "Stand-in invocation fields: $($lines | ConvertTo-Json -Compress)"
+                    throw 'Version check was not isolated.'
+                }
                 if (Test-Path $lines[1]) { throw 'Temporary Codex home was left behind.' }
                 if ($update -and -not (Test-Path "$install\reopened")) { throw 'Successful update did not reopen.' }
             } else {
