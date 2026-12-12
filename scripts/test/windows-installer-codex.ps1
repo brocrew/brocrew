@@ -23,6 +23,7 @@ public static class InstallerDialog {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr window, int id);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     public static string Dismiss(int pid) {
         string found = "";
         EnumWindows((window, ignored) => {
@@ -42,7 +43,10 @@ public static class InstallerDialog {
             var button = GetDlgItem(window, 1);
             if (IsWindowVisible(window) && message.Contains("Codex could not run. Reinstall BroCrew.")) {
                 SawFailure = true;
-                if (IsWindowEnabled(button)) SendMessage(window, 0x111, new IntPtr(1), button);
+                if (IsWindowEnabled(button)) {
+                    SetForegroundWindow(window);
+                    SendMessage(button, 0xF5, IntPtr.Zero, IntPtr.Zero);
+                }
             }
             return true;
         }, IntPtr.Zero);
@@ -57,24 +61,20 @@ try {
     @"
 using System;
 using System.IO;
-using System.Text;
-using System.Runtime.InteropServices;
 class Codex {
-    [DllImport("kernel32.dll", CharSet=CharSet.Unicode)]
-    static extern uint GetLongPathName(string path, StringBuilder buffer, int size);
-    static string Canonical(string path) {
-        var buffer = new StringBuilder(32768);
-        if (GetLongPathName(path, buffer, buffer.Capacity) == 0) throw new IOException("Cannot resolve test home.");
-        return buffer.ToString();
-    }
     static int Main(string[] args) {
-        File.WriteAllLines(@"$escapedReceipt", new[] {
-            string.Join(" ", args), Canonical(Environment.GetEnvironmentVariable("HOME")),
-            Canonical(Environment.GetEnvironmentVariable("USERPROFILE")), Canonical(Environment.GetEnvironmentVariable("CODEX_HOME")),
-            Canonical(Environment.CurrentDirectory), Environment.GetEnvironmentVariable("INSTALLER_TEST_PRIVATE") ?? "absent"
-        });
+        var marker = Guid.NewGuid().ToString();
+        File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("HOME"), marker), marker);
+        var sameDirectory = File.Exists(marker) && File.ReadAllText(marker) == marker;
+        var result = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fail")) ? 42 : 0;
         Console.WriteLine("codex-cli 1.2.3");
-        return File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fail")) ? 42 : 0;
+        File.WriteAllLines(@"$escapedReceipt", new[] {
+            string.Join(" ", args), Environment.GetEnvironmentVariable("HOME"),
+            Environment.GetEnvironmentVariable("USERPROFILE"), Environment.GetEnvironmentVariable("CODEX_HOME"),
+            sameDirectory.ToString(), Environment.GetEnvironmentVariable("INSTALLER_TEST_PRIVATE") ?? "absent",
+            result.ToString()
+        });
+        return result;
     }
 }
 "@ | Set-Content (Join-Path $work 'codex.cs')
@@ -148,7 +148,7 @@ SectionEnd
                 $lines = Get-Content $receipt
                 if ($lines[0] -ne '--version' -or $lines[1] -eq '' -or
                     $lines[1] -ne $lines[2] -or $lines[1] -ne $lines[3] -or
-                    $lines[1] -ne $lines[4] -or $lines[5] -ne 'absent') {
+                    $lines[4] -ne 'True' -or $lines[5] -ne 'absent') {
                     Write-Host "Stand-in invocation fields: $($lines | ConvertTo-Json -Compress)"
                     throw 'Version check was not isolated.'
                 }
@@ -157,6 +157,9 @@ SectionEnd
             } else {
                 if ($child.ExitCode -ne 2 -or $success -or (Test-Path "$install\reopened")) {
                     throw "$kind Codex was counted as a successful install (update=$update)."
+                }
+                if ($kind -eq 'nonzero' -and (Get-Content $receipt)[6] -ne '42') {
+                    throw 'The stand-in did not reach its deliberate nonzero return.'
                 }
                 if (-not $silent -and -not [InstallerDialog]::SawFailure) {
                     throw "Install failed without the visible failure message: $dialog"
