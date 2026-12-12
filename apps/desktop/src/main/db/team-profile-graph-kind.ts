@@ -1,4 +1,4 @@
-import type { ProfileExecutionRead } from '../profile-execution-file'
+import type { ProfileExecutionRead } from '../database/sqlite/workspace/profile-execution'
 import type { GraphNode, KindQuality } from '../../shared/team-profile-graph'
 
 /** How profiles run, as the graph read them in its own snapshot, and when. */

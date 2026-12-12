@@ -5,6 +5,23 @@ const layer = (name, from, to) => ({
   to: { path: `^apps/desktop/src/(${to})/` },
 })
 
+const databaseEntries = [
+  '^apps/desktop/src/main/database/index\\.ts$',
+  '^apps/desktop/src/main/db/session-store\\.ts$',
+  '^apps/desktop/src/main/database/sqlite/evidence/provider-database\\.ts$',
+  '^apps/desktop/src/main/database/sqlite/workspace/provider-connection-rows\\.ts$',
+  '^apps/desktop/src/main/database/sqlite/evidence/recovery\\.ts$',
+  '^apps/desktop/src/main/db/open-workspace-database\\.ts$',
+  '^apps/desktop/src/main/db/event-retention\\.ts$',
+  '^apps/desktop/src/main/db/compact\\.ts$',
+]
+
+const databaseTypeEntries = [
+  ...databaseEntries,
+  '^apps/desktop/src/main/db/connection\\.ts$',
+  '^apps/desktop/src/main/db/conversation-tree\\.ts$',
+]
+
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
@@ -78,11 +95,10 @@ module.exports = {
       to: { path: '(^|/)node_modules/.*better-sqlite3/' },
     },
     {
-      // Outside code reaches the layer through its entry, `db/session-store.ts`: every other import
-      // of the layer's files from outside is in the baseline, and the count can only go down. The
-      // three files that wire the app (its start-up, the composition file and the runtime host)
-      // build the layer's readers and adapters, so they may name them. Values and types are
-      // counted apart.
+      // Session contracts use the named entries; provider evidence, connection rows and workspace
+      // lifecycle keep their narrow entries to avoid cycles and loading recovery with sessions.
+      // The three composition files build the layer's readers and adapters. Values and types
+      // are counted apart; other outside imports must use one of the exact entries above.
       name: 'database-internals-not-imported-by-value',
       severity: 'error',
       from: {
@@ -96,7 +112,7 @@ module.exports = {
       },
       to: {
         path: '^apps/desktop/src/main/(db|database)/',
-        pathNot: '^apps/desktop/src/main/db/session-store\\.ts$',
+        pathNot: databaseEntries,
         dependencyTypesNot: ['type-only'],
       },
     },
@@ -114,7 +130,7 @@ module.exports = {
       },
       to: {
         path: '^apps/desktop/src/main/(db|database)/',
-        pathNot: '^apps/desktop/src/main/db/session-store\\.ts$',
+        pathNot: databaseTypeEntries,
         dependencyTypes: ['type-only'],
       },
     },

@@ -1,9 +1,18 @@
 import type { WorkspacePluginAttachments } from '../plugins/attachments'
-import type { FilesLibraryWindows } from '../database/files-library-windows'
-import type { TeamProfileGraphWindows } from '../database/team-profile-graph-windows'
+import type {
+  FilesLibraryWindows,
+  TeamProfileGraphWindows,
+  PastWorkSearchReader,
+  LimitsReaderLifetime,
+  WorkSearchReader,
+  LimitsWriterStamp,
+  WindowWriterStamp,
+  WindowReadQuery,
+  WindowStoreReader,
+} from '../database/index'
+import type { SessionStore } from '../db/session-store'
 import type { PluginInstructionSource } from '../plugins/instructions'
 import type { SkillsWindow } from '../../shared/skills-window'
-import type { PastWorkSearchReader } from '../database/past-work-search-reader'
 import type { SkillImportNotice } from '../../shared/recent-activity'
 import type { StartAttemptLine } from '../start-attempt-line'
 import type { ThemeStore } from '../themes/store'
@@ -27,12 +36,6 @@ import type {
 } from '../../shared/runtime-ipc'
 import type { Discovery, ProviderDescription } from '../adopt/discover-sessions'
 import type { UserHomeDiscovery } from '../adopt/user-homes'
-import type { SessionStore } from '../db/session-store'
-import type { LimitsReaderLifetime } from '../database/limits-reader-lifetime'
-import type { WorkSearchReader } from '../database/work-search-reader'
-import type { LimitsWriterStamp } from '../database/limits-checks'
-import type { WindowWriterStamp } from '../database/window-writer-stamp'
-import type { WindowReadQuery, WindowStoreReader } from '../database/window-read-protocol'
 import type { SavedMethodService } from '../saved-method-service'
 import type { PromptSkillsReading } from '../skills/shared-discovery'
 import type { MemoryService } from './agent-memory'

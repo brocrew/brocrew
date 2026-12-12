@@ -19,21 +19,23 @@ import type {
   ResourceReading,
   ResourceReveal,
 } from '../../shared/runtime-ipc'
-import { filesKeptWithRoster } from '../db/session-store'
-import type {
-  KeptFileRow,
-  KeptFilesAsked,
-  KeptFilesPaged,
-  ResourceRow,
-  SessionStore,
-  WorkRow,
+import {
+  filesKeptWithRoster,
+  type KeptFileRow,
+  type KeptFilesAsked,
+  type KeptFilesPaged,
+  type ResourceRow,
+  type SessionStore,
+  type WorkRow,
 } from '../db/session-store'
 import {
   type WindowReadQuery,
   type WindowReadResult,
   type WindowStoreReader,
-} from '../database/window-read-protocol'
-import { WindowReadUnavailable } from '../database/window-reads'
+  type ResourceToKeep,
+  type KeptResources,
+  WindowReadUnavailable,
+} from '../database/index'
 import {
   MOST_BYTES_A_WINDOW_DRAWS,
   MOST_PIXELS_A_WINDOW_DRAWS,
@@ -53,8 +55,6 @@ import {
   type OfferedFileBytes,
 } from '../resources/resources'
 import type { ReplyRefusal } from './reply-rails'
-import type { ResourceToKeep } from '../database/work-replies'
-import type { KeptResources } from '../database/kept-resources'
 import { newResourceId } from '../ids'
 import { keepPlainSendFile, type SendOverflow } from './send-overflow'
 import {

@@ -8,10 +8,13 @@ import {
   type SessionStore,
   type ThreadLeadRow,
 } from '../../db/session-store'
+import {
+  type WindowReadQuery,
+  type WindowReadResult,
+  WindowReadUnavailable,
+} from '../../database/index'
 import type { LiveHistoryState } from './hosted-session'
 import type { RowsUnread } from '../../../shared/rows-unread'
-import { type WindowReadQuery, type WindowReadResult } from '../../database/window-read-protocol'
-import { WindowReadUnavailable } from '../../database/window-reads'
 import { providerDefinitions } from '../../providers/index'
 import { transcriptMessageForDisplay } from '../../error-presentation'
 import { isTheProvidersRecord, readLines } from '../../archive/native-file'

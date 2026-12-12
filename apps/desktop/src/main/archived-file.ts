@@ -1,1 +1,2 @@
-export * from './database/sqlite/workspace/archived'
+export { archivedConversationsIn, archivedInMemory } from './database/index'
+export type { ArchivedConversations } from './database/index'

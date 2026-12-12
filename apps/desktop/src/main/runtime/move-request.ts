@@ -3,19 +3,19 @@ import type { HandedPath } from '../../shared/attachment-contracts'
 import type { QueuedMessageEvent, UserDecisionEvent } from '../../shared/conversation-events'
 import type { ActedBy } from '../../shared/who-did-it'
 import type { ArchivedConversations } from '../archived-file'
-import type { SessionStore } from '../db/session-store'
-import type { RowToAppend } from '../database/ledger-appends'
 import { REQUEST_IS_OPEN } from '../../shared/questions'
 import { moveReceiptLine } from '../../shared/move-request'
 import { conversationLink } from '../../shared/links'
 import type { RuntimeEventMessage } from '../../shared/runtime-ipc'
-import type { MovedRequests } from '../database/moved-requests'
-import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
+import type { SessionStore } from '../db/session-store'
 import {
+  type RowToAppend,
+  type MovedRequests,
+  sqliteMovedRequests,
   moveOffersForTurn,
   originalMoveRequest,
   type MoveDecision,
-} from '../database/sqlite/ledger/move-reads'
+} from '../database/index'
 
 export function moveOfferDecisions(
   store: SessionStore,

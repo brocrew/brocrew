@@ -22,8 +22,11 @@ import { transcriptMessageForDisplay } from '../../error-presentation'
 import type { TurnOrigin } from '../turn-origin'
 import type { OneLook } from './answer-reads'
 import type { SessionStore } from '../../db/session-store'
-import type { LedgerAppends, RowToAppend } from '../../database/ledger-appends'
-import { appendTheseRowsInTransaction } from '../../database/sqlite/ledger/appends'
+import {
+  type LedgerAppends,
+  type RowToAppend,
+  appendTheseRowsInTransaction,
+} from '../../database/index'
 
 /** What LedgerWrites reaches in RuntimeHost, each read only when called. */
 interface LedgerWritesHost {

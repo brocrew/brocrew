@@ -28,12 +28,12 @@ import {
 } from '../../../shared/model-choice'
 import { additionalConnectionId, type Provider } from '@brobot2/shared'
 import type { RecordedSession, SessionStore } from '../../db/session-store'
+import type { SessionSettingRows } from '../../database/index'
 import { whyNoSettingForItsNextStart } from './reopens'
 import type { HostedSession } from './hosted-session'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { SessionSettingRows } from '../../database/session-settings'
 
 /** What SessionSettings reaches in RuntimeHost, each read only when called. */
 interface SessionSettingsHost {

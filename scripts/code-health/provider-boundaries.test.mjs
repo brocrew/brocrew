@@ -12,6 +12,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const cli = path.join(here, 'node_modules/dependency-cruiser/bin/dependency-cruise.mjs')
 
 const TYPE_ONLY = new Set([
+  'database handle type entry',
+  'provider session type entry',
   'window types',
   'engine names a storage read type',
   'host names a provider type',
@@ -24,6 +26,84 @@ for (const [name, importer, target, rule] of [
     'apps/desktop/src/main/runtime/host.ts',
     'apps/desktop/src/main/db/window-read-engine.ts',
     ['database-internals-not-imported-by-value', 'engine-not-to-storage-read-machinery'],
+  ],
+  [
+    'new session database entry',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/database/index.ts',
+    null,
+  ],
+  [
+    'database handle type entry',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/db/connection.ts',
+    null,
+  ],
+  [
+    'provider session type entry',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/db/conversation-tree.ts',
+    null,
+  ],
+  [
+    'database handle value stays private',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/db/connection.ts',
+    'database-internals-not-imported-by-value',
+  ],
+  [
+    'provider session value stays private',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/db/conversation-tree.ts',
+    'database-internals-not-imported-by-value',
+  ],
+  [
+    'session database entry',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/db/session-store.ts',
+    null,
+  ],
+  [
+    'provider evidence entry',
+    'apps/desktop/src/main/providers/codex/native-database.ts',
+    'apps/desktop/src/main/database/sqlite/evidence/provider-database.ts',
+    null,
+  ],
+  [
+    'connection rows entry',
+    'apps/desktop/src/main/connections/records.ts',
+    'apps/desktop/src/main/database/sqlite/workspace/provider-connection-rows.ts',
+    null,
+  ],
+  [
+    'recovery snapshot entry',
+    'apps/desktop/src/main/recovery/checkpoint.ts',
+    'apps/desktop/src/main/database/sqlite/evidence/recovery.ts',
+    null,
+  ],
+  [
+    'workspace opening entry',
+    'apps/desktop/src/main/storage/workspace-opening.ts',
+    'apps/desktop/src/main/db/open-workspace-database.ts',
+    null,
+  ],
+  [
+    'workspace retention entry',
+    'apps/desktop/src/main/storage/event-retention.ts',
+    'apps/desktop/src/main/db/event-retention.ts',
+    null,
+  ],
+  [
+    'workspace compact entry',
+    'apps/desktop/src/main/storage/event-retention.ts',
+    'apps/desktop/src/main/db/compact.ts',
+    null,
+  ],
+  [
+    'private evidence sibling',
+    'apps/desktop/src/main/providers/codex/native-database.ts',
+    'apps/desktop/src/main/database/sqlite/evidence/private-reading.ts',
+    'database-internals-not-imported-by-value',
   ],
   [
     'engine names a storage read type',

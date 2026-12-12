@@ -45,13 +45,14 @@ import type { WhereHeldWordsWait } from './deliveries'
 import type { GivingConversation, HeldPiece } from '../spawn-rails'
 import type { FactsAQueueCarries } from '../message-records'
 import type { SessionStore } from '../../db/session-store'
-import type {
-  McpServerBook,
-  RequestApproval,
-  SettledRowAppended,
-  TheAsker,
-} from '../../database/mcp-servers'
-import { createSqliteMcpServerBook, type McpServerStore } from '../../database/sqlite/mcp-servers'
+import {
+  type McpServerBook,
+  type RequestApproval,
+  type SettledRowAppended,
+  type TheAsker,
+  createSqliteMcpServerBook,
+  type McpServerStore,
+} from '../../database/index'
 
 /** What the server-request commands reach in RuntimeHost, each read only when called. */
 interface ServerRequestHost {

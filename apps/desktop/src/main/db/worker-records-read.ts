@@ -1,5 +1,5 @@
 import type { AppDatabase, AppStatement } from './connection'
-import type { WorkerBorn } from '../profile-execution-file'
+import type { WorkerBorn } from '../database/sqlite/workspace/profile-execution'
 import { workerRegistrationOf } from '../worker-registration'
 import { FOLD_TERM } from './fold-index'
 import { aStoredObject, isAStoredId } from './stored-event-codec'
