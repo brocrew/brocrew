@@ -1,9 +1,11 @@
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { type AgentToolset } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { openClaudeAgentTools } from '../../../packages/runtime/src/claude/agent-tools'
 import { agentMcpCatalogue } from '../../../packages/runtime/test/helpers/agent-mcp-catalogue'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
@@ -164,40 +166,18 @@ async function codexDescriptions(toolset: AgentToolset): Promise<Record<string, 
   return Object.fromEntries(catalogue.tools.map((one) => [one.name, one.description ?? '']))
 }
 
+/** What the Claude child lists at its local tool address. */
 async function claudeDescriptions(toolset: AgentToolset): Promise<Record<string, string>> {
-  const servers = claudeMcpServersFor(toolset)
-  const low = (servers?.['brobot'] as { instance: { server: unknown } } | undefined)?.instance
-    .server as { connect(transport: unknown): Promise<void> }
-  const out: Record<string, unknown>[] = []
-  const transport: Record<string, unknown> = {
-    start: async () => {},
-    send: async (message: Record<string, unknown>) => {
-      out.push(message)
-    },
-    close: async () => {},
+  const address = await openClaudeAgentTools(toolset)
+  const client = new Client({ name: 'fictional-claude-child', version: '1' })
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(address!.launch.url)))
+    const { tools } = await client.listTools()
+    return Object.fromEntries(tools.map((one) => [one.name, one.description ?? '']))
+  } finally {
+    await client.close()
+    await address?.close()
   }
-  await low.connect(transport)
-  const post = (message: unknown): void => {
-    ;(transport['onmessage'] as (m: unknown) => void)(message)
-  }
-  post({
-    jsonrpc: '2.0',
-    id: 1,
-    method: 'initialize',
-    params: {
-      protocolVersion: '2025-06-18',
-      capabilities: {},
-      clientInfo: { name: 'test', version: '1' },
-    },
-  })
-  await vi.waitFor(() => expect(out.some((m) => m['id'] === 1)).toBe(true))
-  post({ jsonrpc: '2.0', method: 'notifications/initialized' })
-  post({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
-  await vi.waitFor(() => expect(out.some((m) => m['id'] === 2)).toBe(true))
-  const listed = out.find((m) => m['id'] === 2) as {
-    result?: { tools?: { name: string; description: string }[] }
-  }
-  return Object.fromEntries((listed.result?.tools ?? []).map((one) => [one.name, one.description]))
 }
 
 const NOTHING_INJECTED: SessionInstructions = {

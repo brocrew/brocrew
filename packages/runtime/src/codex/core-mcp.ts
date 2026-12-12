@@ -1,6 +1,6 @@
 import type { AgentToolAnswer } from '../agent-tools'
 import { answerCodexToolCall } from './agent-tools'
-import { openAgentMcpHttp, type AgentMcpLaunch } from './agent-mcp-http'
+import { openAgentMcpHttp, type AgentMcpLaunch } from '../agent-mcp-http'
 import { CORE_TOOL_WAIT_SECONDS } from './core-tool-deadline'
 import { handleAgentToolCall, type AgentCallContext } from './runtime-parts/agent-tool-call'
 import { isRecord, readString, requestKey } from '../wire-values'

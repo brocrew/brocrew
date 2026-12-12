@@ -6,7 +6,8 @@ import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { claudeMcpServersFor } from './agent-tools'
+import type { AgentMcpLaunch } from '../agent-mcp-http'
+import { claudeMcpServersFor, openClaudeAgentTools } from './agent-tools'
 import type { ExternalMcpReach } from '../external-mcp'
 import { qualifyWith } from '../tool-inventory'
 import { CLAUDE_TOOL_NAMING } from './tool-naming'
@@ -552,24 +553,33 @@ export class ClaudeRuntime implements AgentRuntime {
     )
     assertNotCancelled(opts.signal, 'claude start')
     opts.startPhases?.('rules-read')
-    const options = this.optionsFor(
-      handle,
-      confinementFor(opts.cwd, opts),
-      opts.model,
-      opts.systemHint,
-      effort,
-      opts.planMode,
+    const tools = await openClaudeAgentTools(opts.agentTools)
+    handle.closeWithSession(tools?.close)
+    let options: ReturnType<typeof this.optionsFor>
+    try {
+      options = this.optionsFor(
+        handle,
+        confinementFor(opts.cwd, opts),
+        opts.model,
+        opts.systemHint,
+        effort,
+        opts.planMode,
 
-      opts.agentTools,
+        opts.agentTools,
+        tools?.launch,
 
-      opts.externalMcp,
-      auth,
-      kept,
-      opts.builtInSkills,
-      opts.sharedSkillsRoot,
-      opts.managedPluginMcp,
-      opts.startedByAgent,
-    )
+        opts.externalMcp,
+        auth,
+        kept,
+        opts.builtInSkills,
+        opts.sharedSkillsRoot,
+        opts.managedPluginMcp,
+        opts.startedByAgent,
+      )
+    } catch (error) {
+      await tools?.close()
+      throw error
+    }
     handle.noteSharedSkills(opts.sharedSkillsRoot)
 
     if (opts.ultracode === true) {
@@ -605,6 +615,7 @@ export class ClaudeRuntime implements AgentRuntime {
       input.close()
 
       await child.close()
+      await tools?.close()
       const spawnFailure = await child.spawnFailure()
       if (spawnFailure === null) throw error
       throw spawnFailure
@@ -702,6 +713,7 @@ export class ClaudeRuntime implements AgentRuntime {
     let query: ClaudeQuery | null = null
 
     let child: ClaudeChildWitness | null = null
+    let tools: Awaited<ReturnType<typeof openClaudeAgentTools>>
     try {
       assertNotCancelled(options.signal, 'claude resume')
 
@@ -744,6 +756,8 @@ export class ClaudeRuntime implements AgentRuntime {
       assertNotCancelled(options.signal, 'claude resume')
       options.startPhases?.('rules-read')
 
+      tools = await openClaudeAgentTools(options.agentTools)
+      handle.closeWithSession(tools?.close)
       const built = this.optionsFor(
         handle,
 
@@ -756,6 +770,7 @@ export class ClaudeRuntime implements AgentRuntime {
         stillPlanning,
 
         options.agentTools,
+        tools?.launch,
 
         options.externalMcp,
         auth,
@@ -794,6 +809,7 @@ export class ClaudeRuntime implements AgentRuntime {
       }
       input?.close()
       await child?.close()
+      await tools?.close()
 
       if (
         error instanceof ResumeError ||
@@ -817,6 +833,7 @@ export class ClaudeRuntime implements AgentRuntime {
     effort?: ReasoningEffort,
     planMode?: boolean,
     agentTools?: AgentToolset,
+    toolAddress?: AgentMcpLaunch,
     externalMcp?: ExternalMcpReach,
 
     auth?: { key: string | null; login?: string | null },
@@ -838,9 +855,13 @@ export class ClaudeRuntime implements AgentRuntime {
     if (injected) handle.noteLaunchCredential(injected)
     if (onAKey) handle.noteLaunchedOnAKey()
 
-    const mcpServers = claudeMcpServersFor(agentTools, externalMcp?.servers ?? [], managedPluginMcp)
+    const mcpServers = claudeMcpServersFor(
+      toolAddress,
+      externalMcp?.servers ?? [],
+      managedPluginMcp,
+    )
     handle.configurePluginRefresh(
-      (next) => claudeMcpServersFor(agentTools, externalMcp?.servers ?? [], next) ?? {},
+      (next) => claudeMcpServersFor(toolAddress, externalMcp?.servers ?? [], next) ?? {},
     )
 
     handle.noteDeclaredToolset(agentTools)

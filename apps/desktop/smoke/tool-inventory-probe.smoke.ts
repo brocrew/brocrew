@@ -10,7 +10,10 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 import { expect, it } from 'vitest'
 import { claudeKeychainTokenProvider, claudeProjectDirName } from '@brobot2/runtime/claude'
-import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
+import {
+  claudeMcpServersFor,
+  openClaudeAgentTools,
+} from '../../../packages/runtime/src/claude/agent-tools'
 import { buildChildEnv } from '../../../packages/runtime/src/internal/child-env'
 import {
   describeHits,
@@ -239,7 +242,9 @@ it('358 · which door publishes the tool inventory, and when', async () => {
   ).not.toBeNull()
 
   const toolset = realToolset()
-  const mcpServers = claudeMcpServersFor(toolset)
+  // The app's real launch: the toolset at its local tool address.
+  const address = await openClaudeAgentTools(toolset)
+  const mcpServers = claudeMcpServersFor(address?.launch)
   expect(mcpServers, 'the real product translation must produce a server to measure').toBeDefined()
 
   const home = join(tmpdir(), `brobot2-tool-inventory-${process.pid}`)
@@ -254,7 +259,7 @@ it('358 · which door publishes the tool inventory, and when', async () => {
   let isolatedHits: Hit[]
   let configBornAt: number
   try {
-    // a · the app's real launch: the whole published toolset attached as an in-process MCP server.
+    // a · the app's real launch: the whole published toolset at its local tool address.
     withTools = await readInventory(home, cwd, token as string, { mcpServers })
     // b · the control: identical, minus the one option under test.
     without = await readInventory(home, cwd, token as string, {})
@@ -294,6 +299,7 @@ it('358 · which door publishes the tool inventory, and when', async () => {
     isolatedHits = pathsNaming(home, markers).hits
     configBornAt = firstStartTimeOf(join(home, '.claude.json'))
   } finally {
+    await address?.close()
     rmSync(home, { recursive: true, force: true })
     rmSync(cwd, { recursive: true, force: true })
   }
@@ -314,22 +320,22 @@ it('358 · which door publishes the tool inventory, and when', async () => {
 
   // ⛔ **THE TRAP, and it is why this app reads `system/init` and not this call** (358). The SAME
   // method, on the SAME session, answers twice and differently: before the stream has been
-  // consumed it returns `[]` — *answered, and named no server* — which is byte-identical to the
-  // honest answer for a conversation that really has none. A surface built on it at launch would
-  // say "no tools" about a conversation holding the whole toolset.
+  // consumed it lists no tools: with BroCrew's tools in-process it returned `[]`, and at the local
+  // address (one path, step 2) it names `brobot` as `pending` with none. Either way a surface built
+  // on it at launch would say "no tools" about a conversation holding the whole toolset.
   expect(
     withTools.statusBeforeTurnError,
     'mcpServerStatus() before a turn does not refuse — it ANSWERS, which is the hazard',
   ).toBeNull()
   expect(
-    withTools.statusBeforeTurn,
-    'and the answer is the empty list, on a session that has the whole toolset',
+    (withTools.statusBeforeTurn ?? []).flatMap((s) => s.tools ?? []),
+    'and the answer lists no tools, on a session that has the whole toolset',
   ).toEqual([])
   // …and the divergence: the same call after `system/init` names the server. Without this half the
   // assertion above is satisfied by a session that simply has nothing.
   expect(
     (withTools.statusAfterInit ?? []).map((s) => s.name),
-    'after system/init the very same call names the in-process server',
+    'after system/init the very same call names BroCrew’s server',
   ).toEqual(['brobot'])
   expect(
     (withTools.statusAfterInit ?? []).flatMap((s) => (s.tools ?? []).map((t) => t.name)),

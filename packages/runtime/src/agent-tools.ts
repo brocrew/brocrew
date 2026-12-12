@@ -1,8 +1,7 @@
 import { z, type ZodRawShape } from 'zod'
 
 /**
- * Provider-neutral toolset. Claude serves it through the in-process SDK MCP server; Codex
- * serves the same factory over a loopback HTTP MCP endpoint.
+ * Provider-neutral toolset. Both providers take it from the same loopback HTTP MCP endpoint.
  */
 
 /**

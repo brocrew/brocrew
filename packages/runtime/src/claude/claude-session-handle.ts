@@ -314,6 +314,17 @@ export class ClaudeSessionHandle implements SessionHandle {
   configurePluginRefresh(build: NonNullable<ClaudeSessionHandle['pluginRefresh']>): void {
     this.pluginRefresh = build
   }
+
+  /** BroCrew's tool address for this session: it closes when the session ends. */
+  private closeToolAddress?: () => Promise<void>
+  closeWithSession(close: (() => Promise<void>) | undefined): void {
+    this.closeToolAddress = close
+  }
+  private toolAddressClosed?: Promise<void>
+  /** One close for every end, so a later close waits for the first one. */
+  private endToolAddress(): Promise<void> {
+    return (this.toolAddressClosed ??= this.closeToolAddress?.() ?? Promise.resolve())
+  }
   async managedPluginHealth(
     servers: readonly ManagedPluginMcpServer[],
   ): Promise<readonly string[] | undefined> {
@@ -1126,6 +1137,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     this.detachQuery()
     this.input.close()
     this.terminated = true
+    void this.endToolAddress()
     this.eventQueue.close()
   }
 
@@ -1451,6 +1463,7 @@ export class ClaudeSessionHandle implements SessionHandle {
       await this.detachQueryAwaitingExit()
       this.input.close()
       this.terminated = true
+      await this.endToolAddress()
       this.eventQueue.close()
       return
     }
@@ -1482,6 +1495,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     this._ref ??= await this.launchRefIfRecorded()
     this.machine.closeSession(this._ref)
     this.terminated = true
+    await this.endToolAddress()
     this.eventQueue.close()
   }
 

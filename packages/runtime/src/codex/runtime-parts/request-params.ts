@@ -1,5 +1,5 @@
 import { withCodexCoreMcp } from '../core-mcp'
-import type { AgentMcpLaunch } from '../agent-mcp-http'
+import type { AgentMcpLaunch } from '../../agent-mcp-http'
 import type { PlanPhase } from '../../next-turn'
 export type { PlanPhase } from '../../next-turn'
 import type { LaunchSetting } from '../../launch-settings'

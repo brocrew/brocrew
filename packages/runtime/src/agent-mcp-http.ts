@@ -2,9 +2,9 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { createServer, type ServerResponse } from 'node:http'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { createAgentMcpServer, type AgentMcpDispatch } from '../agent-mcp-server'
-import type { AgentToolset } from '../agent-tools'
-import { readString } from '../wire-values'
+import { createAgentMcpServer, type AgentMcpDispatch } from './agent-mcp-server'
+import type { AgentToolset } from './agent-tools'
+import { readString } from './wire-values'
 
 export interface AgentMcpLaunch {
   readonly name: string
@@ -33,7 +33,7 @@ function discoveryMs(discovery: Discovery, at = performance.now()): number {
   return Math.round(at - discovery.initializedAt)
 }
 
-// One child owns the endpoint and the tool closures, just as one Claude query owns its SDK server.
+// BroCrew's tools at a local address: one provider child owns the endpoint and the tool closures.
 export async function openAgentMcpHttp(toolset: AgentToolset, dispatch: AgentMcpDispatch) {
   const clients = new Set<ReturnType<typeof createAgentMcpServer>['instance']>()
   const sessions = new Map<

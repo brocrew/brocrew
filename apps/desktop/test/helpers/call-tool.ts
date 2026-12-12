@@ -1,6 +1,6 @@
 import { expect, vi } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
-import type { claudeMcpServersFor } from '../../../../packages/runtime/src/claude/agent-tools'
+import { createAgentMcpServer } from '../../../../packages/runtime/src/agent-mcp-server'
 import {
   agentToolsFor,
   type AgentToolHost,
@@ -81,20 +81,19 @@ export type Packet = {
 }
 
 /**
- * Connects a hand-written client to the Claude MCP server a toolset was configured as, over a
- * transport that keeps every answer, and returns its two requests. The server is closed with the
- * test, through `closes`.
+ * Connects a hand-written client to the MCP server a toolset is served as at its local tool address,
+ * over a transport that keeps every answer, and returns its two requests. The server is closed with
+ * the test, through `closes`.
  */
 export async function rawMcpWire(
-  configured: NonNullable<ReturnType<typeof claudeMcpServersFor>>,
+  toolset: AgentToolset,
   name: string,
   closes: (() => Promise<void>)[],
 ) {
-  const low = (
-    configured.brobot as unknown as {
-      instance: { server: { connect(transport: unknown): Promise<void>; close(): Promise<void> } }
-    }
-  ).instance.server
+  const low = createAgentMcpServer(toolset).instance.server as unknown as {
+    connect(transport: unknown): Promise<void>
+    close(): Promise<void>
+  }
   const out: Packet[] = []
   const transport: Record<string, unknown> = {
     start: async () => {},
