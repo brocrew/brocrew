@@ -41,7 +41,7 @@ export async function enrolledGitHubShellOverrides(
   }
   const include = policy.include_only
   if (!Array.isArray(include) || include.length === 0) return
-  return { 'shell_environment_policy.include_only': [...new Set<string>([...include, ...keys])] }
+  return { 'shell_environment_policy.include_only': [...new Set([...include, ...keys])] }
 }
 
 // Both fresh and resumed threads discover the current owned MCP toolset.
