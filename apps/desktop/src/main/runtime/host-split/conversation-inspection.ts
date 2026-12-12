@@ -9,10 +9,10 @@ import {
   type ThreadLeadRow,
   type WindowReadQuery,
   type WindowReadResult,
+  WindowReadUnavailable,
 } from '../../db/session-store'
 import type { LiveHistoryState } from './hosted-session'
 import type { RowsUnread } from '../../../shared/rows-unread'
-import { WindowReadUnavailable } from '../../database/window-reads'
 import { providerDefinitions } from '../../providers/index'
 import { transcriptMessageForDisplay } from '../../error-presentation'
 import { isTheProvidersRecord, readLines } from '../../archive/native-file'

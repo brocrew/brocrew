@@ -24,7 +24,7 @@ import {
   type GraphCoverage,
 } from '../../shared/team-profile-graph'
 import { readIdentityCreator, agentIdentityRowId } from '../../shared/identity'
-import { readProfileExecution } from '../profile-execution-file'
+import { readProfileExecution } from '../database/sqlite/workspace/profile-execution'
 import { graphKindOf, type GraphKindEvidence } from './team-profile-graph-kind'
 import { graphLineage } from './team-profile-graph-lineage'
 import { aStoredObject } from './stored-event-codec'

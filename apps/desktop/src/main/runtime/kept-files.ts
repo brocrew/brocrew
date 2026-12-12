@@ -32,8 +32,8 @@ import {
   type WindowStoreReader,
   type ResourceToKeep,
   type KeptResources,
+  WindowReadUnavailable,
 } from '../db/session-store'
-import { WindowReadUnavailable } from '../database/window-reads'
 import {
   MOST_BYTES_A_WINDOW_DRAWS,
   MOST_PIXELS_A_WINDOW_DRAWS,

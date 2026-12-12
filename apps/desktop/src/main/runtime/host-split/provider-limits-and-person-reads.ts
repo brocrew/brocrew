@@ -9,7 +9,13 @@ import {
   type LimitsWriterStamp,
   completeCanonicalLimits,
   freshLimitsSnapshot,
-} from '../../database/limits-checks'
+  type LimitsReadInput,
+  type LimitsReadResult,
+  type SessionStore,
+  ledgersSkippedOf,
+  type WindowRoutingReads,
+  WindowReadUnavailable,
+} from '../../db/session-store'
 import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
 import type { Provider } from '@brobot2/shared'
 import type { ProviderLimitAccountLife, ProviderLimitSeen } from '../../../shared/provider-limit'
@@ -19,16 +25,8 @@ import { type ReadingInUse, limitsOfTheAccountInUse } from '../../usage-readings
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type SessionSlot, onItsWayOut } from './session-slot'
-import {
-  type LimitsReadInput,
-  type LimitsReadResult,
-  type SessionStore,
-  ledgersSkippedOf,
-  type WindowRoutingReads,
-} from '../../db/session-store'
 import { aStallItsGiverCanBeToldOf, type StalledWork } from '../../../shared/stalled-work'
 import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
-import { WindowReadUnavailable } from '../../database/window-reads'
 import { aPersonsOwn } from './whose-words'
 import { aPersonsStopStands } from './reconciliation-notices'
 import { limitsForDisplay } from '../../usage-readings/limit-meaning'

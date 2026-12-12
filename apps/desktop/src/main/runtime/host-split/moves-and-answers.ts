@@ -2,7 +2,6 @@ import type { QuestionsItRaises } from './questions-a-conversation-raises'
 import { ProviderAnswers } from './provider-answers'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { MovedRequests, WaitingMessage } from '../../db/session-store'
 import {
   mayAnswerAsAHuman,
   aPersonTypedIt,
@@ -20,7 +19,12 @@ import {
   recordMovedRequest,
   rejectOpenMoveOffersForTurn,
 } from '../move-request'
-import { originalMoveRequest, previousMoveDecision } from '../../database/sqlite/ledger/move-reads'
+import {
+  type MovedRequests,
+  type WaitingMessage,
+  originalMoveRequest,
+  previousMoveDecision,
+} from '../../db/session-store'
 import { DO_IT_HERE, MOVE_WORDS } from '../../../shared/move-request'
 import type {
   MoveOffer,

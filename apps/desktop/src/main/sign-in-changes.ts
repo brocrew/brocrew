@@ -1,1 +1,2 @@
-export * from './database/sqlite/workspace/sign-in-changes'
+export { signInChangesIn } from './db/session-store'
+export type { SignInChanges } from './db/session-store'

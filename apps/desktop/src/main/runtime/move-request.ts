@@ -3,17 +3,19 @@ import type { HandedPath } from '../../shared/attachment-contracts'
 import type { QueuedMessageEvent, UserDecisionEvent } from '../../shared/conversation-events'
 import type { ActedBy } from '../../shared/who-did-it'
 import type { ArchivedConversations } from '../archived-file'
-import type { SessionStore, RowToAppend, MovedRequests } from '../db/session-store'
 import { REQUEST_IS_OPEN } from '../../shared/questions'
 import { moveReceiptLine } from '../../shared/move-request'
 import { conversationLink } from '../../shared/links'
 import type { RuntimeEventMessage } from '../../shared/runtime-ipc'
-import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
 import {
+  type SessionStore,
+  type RowToAppend,
+  type MovedRequests,
+  sqliteMovedRequests,
   moveOffersForTurn,
   originalMoveRequest,
   type MoveDecision,
-} from '../database/sqlite/ledger/move-reads'
+} from '../db/session-store'
 
 export function moveOfferDecisions(
   store: SessionStore,

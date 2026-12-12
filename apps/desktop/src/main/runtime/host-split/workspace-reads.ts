@@ -22,6 +22,10 @@ import {
   ledgersSkippedOf,
   type ForestedConversation,
   type ForestListingAsked,
+  WindowReadUnavailable,
+  type ForestFirstRead,
+  readTheForestFirst,
+  listedInOrder,
 } from '../../db/session-store'
 import {
   theWaitAConversationIsIn,
@@ -36,12 +40,6 @@ import type {
   ForestReading,
   ForestNodesPage,
 } from '../../../shared/the-whole-forest'
-import { WindowReadUnavailable } from '../../database/window-reads'
-import {
-  type ForestFirstRead,
-  readTheForestFirst,
-  listedInOrder,
-} from '../../database/forest-first-read'
 import type { HostedSession } from './hosted-session'
 import type { WorkspaceReadsHost } from './workspace-reads-host'
 
