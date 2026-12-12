@@ -141,13 +141,15 @@ function fixture(
       newSessionId: () => `fictional-held-copy-${++nextSession}`,
     }),
   )
-  const running = async (connectionId?: string) => {
+  const running = async (connectionId: string) => {
     const created = await host.createSession(
       {
         provider,
         profileId: 'fern',
         cwd: world.folder,
-        ...(connectionId === undefined ? {} : { connectionId }),
+        connectionId,
+        model: `fake-${provider}-a`,
+        reasoningEffort: 'medium',
       },
       world.window,
     )
@@ -185,19 +187,15 @@ function fixture(
 }
 
 for (const id of ['Endpoint A', 'endpoint-a']) {
-  it(`a refused ${id} keeps its selected route after the agent default moves to B`, async () => {
+  it(`a refused ${id} keeps its selected route after a model pick on B`, async () => {
     const f = fixture('codex')
     const { created, refuse, handle } = await f.running(id)
-    world.store.setModelChoice('fern', {
-      provider: 'codex',
-      model: 'model-b',
-      effort: null,
-      connectionId: f.b.id,
-    })
+    const pickOnB = { model: 'fake-codex-b', effort: null }
+    world.store.aPersonPicked(f.b.id, pickOnB, Date.now())
     await refuse()
     expect(f.credentialHome).not.toHaveBeenCalled()
     expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
-    expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(f.b.id)
+    expect(world.store.lastPicked('codex', f.b.id)).toEqual(pickOnB)
     const events = handle as unknown as { push(event: RuntimeEvent): void }
     events.push({
       type: 'error',
@@ -248,7 +246,14 @@ for (const keyState of [undefined, 'saved', 'throws'] as const) {
         )
         await expect(
           host.createSession(
-            { provider: 'codex', profileId: 'fern', connectionId: f.a.id, cwd: world.folder },
+            {
+              provider: 'codex',
+              profileId: 'fern',
+              connectionId: f.a.id,
+              model: 'fake-codex-a',
+              reasoningEffort: 'medium',
+              cwd: world.folder,
+            },
             world.window,
           ),
         ).rejects.toThrow('Fictional refused start')

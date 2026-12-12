@@ -30,7 +30,7 @@ function aHostOffering(...efforts: string[]) {
   })
 }
 
-it('shows and starts BroBot at the provider default in a fresh workspace', async () => {
+it('shows the provider default and starts BroBot on the pair the person sends', async () => {
   const host = aHostOffering('low', 'medium', 'high')
   const { provider } = host.resolveProviderLaunch({
     askedProvider: null,
@@ -47,37 +47,65 @@ it('shows and starts BroBot at the provider default in a fresh workspace', async
     list: { models: [expect.objectContaining({ id: 'harbour', defaultEffort: 'low' })] },
   })
 
-  const session = await world.open(host, provider, DEFAULT_PROFILE_ID, { inTheWorkspace: true })
+  const { sessionId } = await host.createSession(
+    {
+      provider,
+      profileId: DEFAULT_PROFILE_ID,
+      connectionId: choices.defaultConnectionId,
+      model: 'harbour',
+      reasoningEffort: 'low',
+    },
+    world.window,
+  )
   expect(world.end.newest()).toMatchObject({
     provider: 'codex',
     options: { model: 'harbour', reasoningEffort: 'low' },
   })
-  expect(world.store.whatItRunsOn(session)).toMatchObject({
+  expect(world.store.whatItRunsOn(sessionId)).toMatchObject({
     model: 'harbour',
     reasoningEffort: 'low',
   })
 })
 
-it('uses an explicit effort and honours a saved last pick for later launches', async () => {
+it('uses an explicit effort and offers the saved pick for the next named launch', async () => {
   const host = aHostOffering('low', 'medium', 'high')
-  await host.createSession({ provider: 'codex', reasoningEffort: 'low' }, world.window)
+  await host.createSession(
+    { provider: 'codex', connectionId: 'codex:sign-in', model: 'harbour', reasoningEffort: 'low' },
+    world.window,
+  )
   expect(world.end.newest().options.reasoningEffort).toBe('low')
 
   await host.aPersonPicked('codex', DEFAULT_PROFILE_ID, { model: 'harbour', effort: 'high' })
-  expect((await host.providerLaunchChoices('codex')).defaultModel).toEqual({
+  const choices = await host.providerLaunchChoices('codex')
+  expect(choices.defaultModel).toEqual({
     model: 'harbour',
     effort: 'high',
   })
-  await world.open(host, 'codex', DEFAULT_PROFILE_ID)
+  await host.createSession(
+    {
+      provider: 'codex',
+      profileId: DEFAULT_PROFILE_ID,
+      connectionId: 'codex:sign-in',
+      model: 'harbour',
+      reasoningEffort: 'high',
+    },
+    world.window,
+  )
   expect(world.end.newest().options.reasoningEffort).toBe('high')
 })
 
 it('keeps the provider effort for other profiles or a model without medium', async () => {
   let host = aHostOffering('low', 'medium')
-  await world.open(host, 'codex', 'reader')
+  await host.createSession(
+    { provider: 'codex', profileId: 'reader', connectionId: 'codex:sign-in', model: 'harbour' },
+    world.window,
+  )
   expect(world.end.newest().options.reasoningEffort).toBe('low')
 
   host = aHostOffering('low', 'high')
-  await world.open(host, 'codex', DEFAULT_PROFILE_ID)
+  await host.createSession(
+    { provider: 'codex', connectionId: 'codex:sign-in', model: 'harbour' },
+    world.window,
+  )
   expect(world.end.newest().options.reasoningEffort).toBe('low')
 })
