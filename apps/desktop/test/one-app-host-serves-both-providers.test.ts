@@ -58,8 +58,12 @@ it('one app host serves both providers with their own programs and prepared conn
     start: { apiKey: 'fictional-codex-key' },
   })
   await Promise.all([
-    expect(claude.start({ cwd: '/fictional/work' })).rejects.toThrow('fictional Claude launch'),
-    expect(codex.start({ cwd: '/fictional/work' })).rejects.toThrow('fictional Codex launch'),
+    expect(
+      claude.start({ cwd: '/fictional/work', providerHome: '/fictional/homes/claude' }),
+    ).rejects.toThrow('fictional Claude launch'),
+    expect(
+      codex.start({ cwd: '/fictional/work', providerHome: '/fictional/homes/codex' }),
+    ).rejects.toThrow('fictional Codex launch'),
   ])
 
   expect(built.claude).toHaveLength(1)
