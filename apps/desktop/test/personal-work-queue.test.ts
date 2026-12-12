@@ -116,7 +116,11 @@ describe('personal work joins existing queues and preserves its recorded ownersh
     const caller = await world.aPersonOpens(host, 'caller')
     const folder = join(world.folder, 'caller-work')
     mkdirSync(folder)
-    const given = await world.gives(host, caller, 'service-worker', { folder })
+    const given = await world.gives(host, caller, 'service-worker', {
+      folder,
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
+    })
     if (!given.ok) throw new Error('fictional service give failed')
     await vi.waitFor(() => {
       expect(

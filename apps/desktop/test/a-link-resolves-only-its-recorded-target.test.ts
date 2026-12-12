@@ -220,6 +220,8 @@ describe('a link resolves only its recorded target', () => {
     )
     const given = await world.gives(host, conversation, 'service', {
       title: 'Private caller title',
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
     })
     expect(given.ok).toBe(true)
     if (!given.ok) throw new Error(given.refusal.reason)

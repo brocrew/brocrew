@@ -48,7 +48,15 @@ describe('two verbs, one sentence', () => {
 
   const brobotsTools = async (): Promise<AgentToolset> => {
     await host.createSession(
-      { provider: 'codex', profileId: DEFAULT_PROFILE_ID, cwd: work, approvalMode: 'ask' },
+      {
+        provider: 'codex',
+        profileId: DEFAULT_PROFILE_ID,
+        cwd: work,
+        approvalMode: 'ask',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
+        reasoningEffort: 'medium',
+      },
       window,
     )
     const one = handed.at(-1)
@@ -63,7 +71,15 @@ describe('two verbs, one sentence', () => {
       provider: null,
     })
     await host.createSession(
-      { provider: 'codex', profileId: PROJECT_MANAGER_PROFILE_ID, cwd: work, approvalMode: 'ask' },
+      {
+        provider: 'codex',
+        profileId: PROJECT_MANAGER_PROFILE_ID,
+        cwd: work,
+        approvalMode: 'ask',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
+        reasoningEffort: 'medium',
+      },
       window,
     )
     const one = handed.at(-1)
@@ -92,7 +108,7 @@ describe('two verbs, one sentence', () => {
 
       expect(fromClaude).toEqual(fromCodex)
       expect(fromCodex['create_agent']).toContain(
-        'reuse it with give_work. Choose a provider if needed for a new conversation.',
+        'naming the connection and model of each new conversation',
       )
     })
   })
@@ -109,6 +125,8 @@ describe('two verbs, one sentence', () => {
         conversation_title: 'The work it was made for',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'archivist',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
         title: 'The work it was made for',
         brief: 'the work it was made for',
       })
@@ -150,7 +168,7 @@ describe('two verbs, one sentence', () => {
       expect(Object.keys(give?.input ?? {})).toContain('brief')
       const model = give?.input['model']
       expect(model && z.globalRegistry.get(model)?.description).toContain(
-        "The model from this task on. The provider decides which models it accepts. Leave it out: a new conversation starts on the profile's default, an existing one keeps what it runs on.",
+        "The model from this task on. The provider decides which models it accepts. Required for a new conversation; an existing one keeps what it runs on when you leave it out.",
       )
       expect(Object.keys(create?.input ?? {})).not.toContain('brief')
       expect(Object.keys(create?.input ?? {})).not.toContain('purpose')

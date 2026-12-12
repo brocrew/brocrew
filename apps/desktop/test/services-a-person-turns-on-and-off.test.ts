@@ -1,4 +1,3 @@
-import { DEFAULT_CONVERSATION_PROVIDER } from '@brobot2/shared'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
@@ -11,6 +10,13 @@ import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { aHeldNoticeWent } from './helpers/held-notices'
 
 type Given = Extract<GiveOutcome, { ok: true }>
+
+const serviceChoice = {
+  to: undefined,
+  connectionId: 'claude:sign-in',
+  model: 'fake-claude-a',
+  effort: 'high',
+} as const
 
 describe('Service lifecycle', () => {
   let world: AServiceWorld
@@ -98,56 +104,41 @@ describe('Service lifecycle', () => {
         asAService: true,
       })
       expect(world.kept(byAPerson.id)).toMatchObject({ kind: 'service' })
-      const personConversation = world.kept(byAPerson.id)?.serviceConversation
-      expect(personConversation).toBeTypeOf('string')
-      expect(world.store.recordedOne(personConversation!)?.provider).toBe('claude')
-      expect(world.store.parentOf(personConversation!)).toBeNull()
-      const personRoot = world.store.rootOf(personConversation!)
-      expect(personRoot).toMatchObject({ title: 'Browser Driver (standing)' })
-      expect(host.addressOf(personConversation!)).toBe(personRoot?.label)
-      expect(world.store.piecesOwnedBy(personConversation!)).toEqual([])
-      expect(host.agentCard(personConversation!, world.window, null)?.agent).toBe(
-        personConversation,
-      )
+      expect(world.kept(byAPerson.id)?.serviceConversation).toBeUndefined()
       const made = await call(host, caller, 'create_agent', {
         profile_slug: 'fetcher',
         kind: 'service',
-        model: 'fake-claude-a',
-        effort: 'high',
       })
       expect(made.structured).toMatchObject({ outcome: 'ok' })
+      expect(made.structured).not.toHaveProperty('conversation')
       const fetcher = world.store.agentIdentities().find((one) => one.slug === 'fetcher')
       if (fetcher === undefined) throw new Error('fetcher was not made')
       expect(world.kept(fetcher.id)).toMatchObject({ kind: 'service' })
-      const toolConversation = world.kept(fetcher.id)?.serviceConversation
-      expect(toolConversation).toBeTypeOf('string')
-      const root = world.store.rootOf(toolConversation!)
-      const address = host.addressOf(toolConversation!)
-      expect(address).toMatch(/^W[0-9]+$/)
-      expect(made.structured['conversation']).toBe(address)
-      expect(root).toMatchObject({
-        label: address,
-        title: `${host.whatToCallTheConversation(toolConversation!)} (standing)`,
-      })
-      expect(world.store.recordedOne(toolConversation!)?.provider).toBe('claude')
-      expect(world.store.findLive(toolConversation!)).toMatchObject({
-        model: 'fake-claude-a',
-        reasoningEffort: 'high',
-      })
-      expect(made.text).toContain(`conversation ${address}`)
-      expect(world.store.parentOf(toolConversation!)).toBeNull()
+      expect(world.kept(fetcher.id)?.serviceConversation).toBeUndefined()
       expect(world.startedAs).toEqual(['caller'])
-      const before = world.conversationsRecorded()
-      const given = await call(host, caller, 'give_work', {
-        profile: 'fetcher',
-        to: address,
-        title: 'Book the room',
-        brief: 'Book the meeting room for Tuesday.',
-        definition_of_done: 'The room is booked and the confirmation is recorded.',
-      })
-      expect(given.structured).toMatchObject({ outcome: 'ok', agent: toolConversation })
-      expect(host.addressOf(toolConversation!)).toBe(address)
-      expect(world.conversationsRecorded()).toBe(before)
+      expect(world.conversationsRecorded()).toBe(1)
+
+      for (const profile of [byAPerson, fetcher]) {
+        const first = accepted(await world.gives(host, caller, profile.slug, serviceChoice))
+        const conversation = first.owner
+        const address = host.addressOf(conversation)
+        expect(address).toBe(first.label)
+        expect(world.kept(profile.id)?.serviceConversation).toBe(conversation)
+        expect(world.store.recordedOne(conversation)?.provider).toBe('claude')
+        expect(world.store.connectionOf(conversation)).toBe(serviceChoice.connectionId)
+        await vi.waitFor(() =>
+          expect(world.store.findLive(conversation)).toMatchObject({
+            model: serviceChoice.model,
+            reasoningEffort: serviceChoice.effort,
+          }),
+        )
+        expect(world.store.parentOf(conversation)).toBeNull()
+        const before = world.conversationsRecorded()
+        const again = accepted(await world.gives(host, caller, profile.slug, { to: address }))
+        expect(again.owner).toBe(conversation)
+        expect(host.addressOf(conversation)).toBe(address)
+        expect(world.conversationsRecorded()).toBe(before)
+      }
       // A normal agent made beside them is not one.
       const normal = await call(host, caller, 'create_agent', { profile_slug: 'writer' })
       expect(normal.structured).toMatchObject({ outcome: 'ok' })
@@ -163,7 +154,20 @@ describe('Service lifecycle', () => {
     })
   })
 
-  describe('recording the service before any request', () => {
+  describe('recording and addressing a service', () => {
+    // Older builds reserved a standing conversation when the service identity was created.
+    const anOlderServiceConversation = (host: RuntimeHost, profile: string): string => {
+      const sessionId = host['recordTheServiceConversation'](
+        profile,
+        'claude',
+        true,
+        serviceChoice.connectionId,
+      )
+      world.store.setModel(sessionId, serviceChoice.model)
+      world.store.setReasoningEffort(sessionId, serviceChoice.effort)
+      return sessionId
+    }
+
     const rootedFetcher = async () => {
       const host = world.aHost()
       const created = await host.createAgent({
@@ -172,13 +176,12 @@ describe('Service lifecycle', () => {
         provider: 'claude',
         asAService: true,
       })
-      const conversation = world.kept(created.id)?.serviceConversation
-      if (conversation === undefined) throw new Error('missing service conversation')
+      const conversation = anOlderServiceConversation(host, created.slug)
       return { host, created, conversation }
     }
 
     it.each(['address', 'profile'] as const)(
-      'answers an Ask by %s before its first Give',
+      'an older rooted service answers an Ask by %s before its first Give',
       async (by) => {
         world.anAgent('caller', 'nothing kept')
         world.store.setDefaultApprovalMode('auto')
@@ -190,8 +193,7 @@ describe('Service lifecycle', () => {
           provider: 'claude',
           asAService: true,
         })
-        const service = world.kept(created.id)?.serviceConversation
-        if (service === undefined) throw new Error('the service has no conversation')
+        const service = anOlderServiceConversation(host, created.slug)
         const before = world.conversationsRecorded()
         const asked = await call(host, caller, 'ask_question', {
           who_answers: 'an-agent',
@@ -231,7 +233,7 @@ describe('Service lifecycle', () => {
       },
     )
 
-    it('lists a rooted service question at the address Create published and answers it there', async () => {
+    it('lists a rooted service question at the address its first Give published and answers it there', async () => {
       world.anAgent('caller', 'nothing kept')
       world.store.setDefaultApprovalMode('auto')
       const host = world.aHost()
@@ -241,10 +243,10 @@ describe('Service lifecycle', () => {
         kind: 'service',
       })
       expect(created.structured).toMatchObject({ outcome: 'ok' })
-      const address = String(created.structured.conversation)
-      expect(address).toMatch(/^W[0-9]+$/)
-      const service = accepted(await world.gives(host, caller, 'fetcher', { to: address })).owner
-      expect(world.store.rootOf(service)?.label).toBe(address)
+      const first = accepted(await world.gives(host, caller, 'fetcher', serviceChoice))
+      const service = first.owner
+      const address = first.label
+      expect(host.addressOf(service)).toBe(address)
       await vi.waitFor(() => {
         expect(
           world.sent.some(
@@ -290,68 +292,56 @@ describe('Service lifecycle', () => {
       expect((await answer(second, service)).structured).toMatchObject({ outcome: 'ok' })
     })
 
-    it.each(['writeOwnInstructions', 'setModelChoice'] as const)(
-      'keeps a failed %s setup unaddressable and lets creation retry',
-      async (method) => {
-        world.anAgent('caller', 'nothing kept')
-        let fails = true
-        const store = new Proxy(world.store, {
-          get(target, key) {
-            if (key === method && fails)
-              return () => {
-                throw new Error('setup write failed')
-              }
-            const value: unknown = Reflect.get(target, key)
-            return typeof value === 'function' ? value.bind(target) : value
-          },
-        })
-        const host = world.aHost({ store })
-        const caller = await world.aPersonOpens(host, 'caller')
-        const before = world.conversationsRecorded()
-        const args = {
-          profile_slug: 'fetcher',
-          kind: 'service',
-          rules: 'Use the existing queue.',
-          model: 'fake-claude-a',
-          effort: 'high',
-        }
-        await expect(call(host, caller, 'create_agent', args)).rejects.toThrow('setup write failed')
-        expect(host.questionDestination('fetcher')).toBeNull()
-        expect(world.store.agentIdentities().some((one) => one.slug === 'fetcher')).toBe(false)
-        expect(world.conversationsRecorded()).toBe(before)
-        expect(world.startedAs).toEqual(['caller'])
-        fails = false
-        const retry = await call(host, caller, 'create_agent', args)
-        expect(retry.structured).toMatchObject({ outcome: 'ok', conversation: expect.any(String) })
-        expect(world.conversationsRecorded()).toBe(before + 1)
-        expect(world.store.ownInstructionsOf('fetcher').versions).toHaveLength(1)
-        expect(world.store.modelChoiceOf('fetcher')).toMatchObject({
-          model: 'fake-claude-a',
-          effort: 'high',
-        })
-      },
-    )
+    it('keeps a failed rules write unaddressable and lets creation retry', async () => {
+      world.anAgent('caller', 'nothing kept')
+      let fails = true
+      const store = new Proxy(world.store, {
+        get(target, key) {
+          if (key === 'writeOwnInstructions' && fails)
+            return () => {
+              throw new Error('setup write failed')
+            }
+          const value: unknown = Reflect.get(target, key)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+      const host = world.aHost({ store })
+      const caller = await world.aPersonOpens(host, 'caller')
+      const before = world.conversationsRecorded()
+      const args = {
+        profile_slug: 'fetcher',
+        kind: 'service',
+        rules: 'Use the existing queue.',
+      }
+      await expect(call(host, caller, 'create_agent', args)).rejects.toThrow('setup write failed')
+      expect(host.questionDestination('fetcher')).toBeNull()
+      expect(world.store.agentIdentities().some((one) => one.slug === 'fetcher')).toBe(false)
+      expect(world.conversationsRecorded()).toBe(before)
+      expect(world.startedAs).toEqual(['caller'])
+      fails = false
+      const retry = await call(host, caller, 'create_agent', args)
+      expect(retry.structured).toMatchObject({ outcome: 'ok' })
+      expect(retry.structured).not.toHaveProperty('conversation')
+      expect(world.conversationsRecorded()).toBe(before)
+      expect(world.store.ownInstructionsOf('fetcher').versions).toHaveLength(1)
+    })
 
-    it('keeps its saved settings when defaults change before its first Ask', async () => {
+    it('an older rooted service keeps its recorded settings when the next pick changes', async () => {
       world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
-      const made = await call(host, caller, 'create_agent', {
-        profile_slug: 'fetcher',
-        kind: 'service',
-        model: 'fake-claude-a',
-        effort: 'high',
+      const created = await host.createAgent({
+        slug: 'fetcher',
+        displayName: null,
+        provider: 'claude',
+        asAService: true,
       })
-      const address = String(made.structured.conversation)
-      const service = world.store.workByLabel(address)?.owner
-      if (service === undefined) throw new Error('service address did not resolve')
-      expect(
-        world.store.setModelChoice('fetcher', {
-          provider: 'claude',
-          model: 'fake-claude-b',
-          effort: null,
-        }),
-      ).toBe(true)
+      const service = anOlderServiceConversation(host, created.slug)
+      world.store.aPersonPicked(
+        serviceChoice.connectionId,
+        { model: 'fake-claude-b', effort: null },
+        world.clock++,
+      )
       await host.setDefaultApprovalMode('auto')
       const asked = await call(host, caller, 'ask_question', {
         who_answers: 'an-agent',
@@ -378,58 +368,69 @@ describe('Service lifecycle', () => {
       })
     })
 
-    it('records the existing launch fallback when a person leaves its provider unset', async () => {
+    it('leaves a providerless service unstarted until its provider is set', async () => {
+      world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
+      const caller = await world.aPersonOpens(host, 'caller')
       const created = await host.createAgent({
         slug: 'fetcher',
         displayName: null,
         provider: null,
         asAService: true,
       })
-      const conversation = world.kept(created.id)?.serviceConversation
-      expect(conversation).toBeTypeOf('string')
-      expect(world.store.recordedOne(conversation!)?.provider).toBe(DEFAULT_CONVERSATION_PROVIDER)
-      expect(host.agentCard(conversation!, world.window, null)?.provider).toBe(
-        DEFAULT_CONVERSATION_PROVIDER,
-      )
-      expect(world.startedAs).toEqual([])
+      expect(world.kept(created.id)?.serviceConversation).toBeUndefined()
+      expect(await world.gives(host, caller, created.slug, serviceChoice)).toMatchObject({
+        ok: false,
+        refusal: { rail: 'its-provider-is-not-chosen' },
+      })
+      expect(world.startedAs).toEqual(['caller'])
+      await host.setAgentProvider(created.slug, 'claude')
+      const first = accepted(await world.gives(host, caller, created.slug, serviceChoice))
+      expect(world.store.recordedOne(first.owner)?.provider).toBe('claude')
     })
 
-    it('removes the new identity if its conversation reservation cannot be kept', async () => {
+    it('keeps the identity available to retry if its first conversation reservation fails', async () => {
+      world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
+      const caller = await world.aPersonOpens(host, 'caller')
+      const created = await host.createAgent({
+        slug: 'fetcher',
+        displayName: null,
+        provider: 'claude',
+        asAService: true,
+      })
+      const before = world.conversationsRecorded()
       world.writesFail = 'reserved'
-      await expect(
-        host.createAgent({
-          slug: 'fetcher',
-          displayName: null,
-          provider: 'claude',
-          asAService: true,
-        }),
-      ).rejects.toThrow('the disk is full')
-      expect(world.store.agentIdentities().some((one) => one.slug === 'fetcher')).toBe(false)
-      expect(world.conversationsRecorded()).toBe(0)
-      expect(world.startedAs).toEqual([])
+      await expect(world.gives(host, caller, created.slug, serviceChoice)).rejects.toThrow('the disk is full')
+      expect(world.kept(created.id)?.serviceConversation).toBeUndefined()
+      expect(world.conversationsRecorded()).toBe(before)
+      expect(world.startedAs).toEqual(['caller'])
+      world.writesFail = 'none'
+      expect(await world.gives(host, caller, created.slug, serviceChoice)).toMatchObject({ ok: true })
     })
 
-    it('rolls back the conversation and standing root if the birth cannot be recorded', async () => {
+    it('rolls back the first conversation if the birth cannot be recorded', async () => {
+      world.anAgent('caller', 'nothing kept')
+      const host = world.aHost()
+      const caller = await world.aPersonOpens(host, 'caller')
+      const created = await host.createAgent({
+        slug: 'fetcher',
+        displayName: null,
+        provider: 'claude',
+        asAService: true,
+      })
       world.db.exec(`
         CREATE TEMP TRIGGER fail_service_birth BEFORE INSERT ON events
         WHEN NEW.type = 'service_registered'
         BEGIN SELECT RAISE(ABORT, 'service birth failed'); END
       `)
-      const host = world.aHost()
-      await expect(
-        host.createAgent({
-          slug: 'fetcher',
-          displayName: null,
-          provider: 'claude',
-          asAService: true,
-        }),
-      ).rejects.toThrow('service birth failed')
-      expect(world.store.agentIdentityOf('fetcher')).toBeNull()
-      expect(world.conversationsRecorded()).toBe(0)
-      expect(world.db.prepare('SELECT count(*) AS total FROM work').get()).toEqual({ total: 0 })
-      expect(world.startedAs).toEqual([])
+      const before = world.conversationsRecorded()
+      await expect(world.gives(host, caller, created.slug, serviceChoice)).rejects.toThrow('service birth failed')
+      expect(world.store.agentIdentityOf(created.slug)).not.toBeNull()
+      expect(world.kept(created.id)?.serviceConversation).toBeUndefined()
+      expect(world.conversationsRecorded()).toBe(before)
+      expect(world.store.piecesGivenBy(caller)).toEqual([])
+      expect(world.startedAs).toEqual(['caller'])
     })
 
     it.each(['missing', 'malformed', 'mismatched'] as const)(
@@ -499,6 +500,7 @@ describe('Service lifecycle', () => {
         provider: 'claude',
         asAService: true,
       })
+      anOlderServiceConversation(host, created.slug)
       const conversation = world.store
         .servicesBorn()
         .find((one) => one.identity === created.id)?.conversation
@@ -534,7 +536,7 @@ describe('Service lifecycle', () => {
     const other = await world.aPersonOpens(host, 'other-caller')
     const turn = aGate()
     world.turnsWait = turn.held
-    const one = accepted(await world.gives(host, caller, 'browser-driver', { title: 'One' }))
+    const one = accepted(await world.gives(host, caller, 'browser-driver', { ...serviceChoice, title: 'One' }))
     const two = accepted(await world.gives(host, other, 'browser-driver', { title: 'Two' }))
     const service = one.owner
     await vi.waitFor(() => {

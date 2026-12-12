@@ -917,6 +917,8 @@ it('a Give receipt says held and carries its place in line and the task folder',
     const given = await give({
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'browser-driver',
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
       title: 'Book the room',
       brief: 'book the meeting room for Tuesday',
       folder: world.folder,

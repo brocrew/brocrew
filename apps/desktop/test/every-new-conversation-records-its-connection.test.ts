@@ -11,8 +11,8 @@ import { acceptedGive, aServiceWorld, callAs, type AServiceWorld } from './helpe
  * a-conversation-taken-into-the-library-records-its-connection.test.ts.
  */
 
-/** With a key saved and no sign-in, a choice nobody made is the built-in key, as the app resolves it. */
-const UNASKED = 'claude:api-key'
+const KEY = 'claude:api-key'
+const KEY_PICK = { connectionId: KEY, model: 'fake-claude-a', effort: 'medium' }
 
 let world: AServiceWorld
 let host: RuntimeHost
@@ -49,22 +49,33 @@ const recordedFor = (profile: string): (string | null)[] =>
 async function aCaller(): Promise<string> {
   world.anAgent('caller', 'nothing kept')
   world.store.setDefaultApprovalMode('auto')
-  return world.aPersonOpens(aHost(), 'caller')
+  const { sessionId } = await aHost().createSession(
+    {
+      provider: 'claude',
+      profileId: 'caller',
+      cwd: world.folder,
+      connectionId: KEY,
+      model: KEY_PICK.model,
+      reasoningEffort: KEY_PICK.effort,
+    },
+    world.window,
+  )
+  return sessionId
 }
 
 it('a person starts one', async () => {
   await aCaller()
-  expect(recordedFor('caller')).toEqual([UNASKED])
+  expect(recordedFor('caller')).toEqual([KEY])
 })
 
 it('give_work starts one', async () => {
   const caller = await aCaller()
   world.anAgent('helper', 'normal')
 
-  const given = acceptedGive(await world.gives(host, caller, 'helper'))
+  const given = acceptedGive(await world.gives(host, caller, 'helper', KEY_PICK))
 
   expect(world.startedAs).toContain('helper')
-  expect(world.store.connectionOf(given.owner)).toBe(UNASKED)
+  expect(world.store.connectionOf(given.owner)).toBe(KEY)
 })
 
 it('a give records one that is still waiting for its first start', async () => {
@@ -72,10 +83,10 @@ it('a give records one that is still waiting for its first start', async () => {
   world.anAgent('helper', 'normal')
   world.startsFail = true
 
-  const given = acceptedGive(await world.gives(host, caller, 'helper'))
+  const given = acceptedGive(await world.gives(host, caller, 'helper', KEY_PICK))
 
   expect(world.store.messagesWaitingIn(given.owner)).toHaveLength(1)
-  expect(world.store.connectionOf(given.owner)).toBe(UNASKED)
+  expect(world.store.connectionOf(given.owner)).toBe(KEY)
 })
 
 it('a give to a service records the service’s conversation', async () => {
@@ -83,12 +94,12 @@ it('a give to a service records the service’s conversation', async () => {
   const caller = await aCaller()
   expect(recordedFor('browser-driver')).toEqual([])
 
-  const given = acceptedGive(await world.gives(host, caller, 'browser-driver'))
+  const given = acceptedGive(await world.gives(host, caller, 'browser-driver', KEY_PICK))
 
-  expect(world.store.connectionOf(given.owner)).toBe(UNASKED)
+  expect(world.store.connectionOf(given.owner)).toBe(KEY)
 })
 
-it('a person makes a service', async () => {
+it('a person makes a service with no conversation yet', async () => {
   await aHost().createAgent({
     slug: 'browser-driver',
     displayName: null,
@@ -96,15 +107,15 @@ it('a person makes a service', async () => {
     asAService: true,
   })
 
-  expect(recordedFor('browser-driver')).toEqual([UNASKED])
+  expect(recordedFor('browser-driver')).toEqual([])
 })
 
-it('create_agent makes a service, and a normal agent gets no conversation yet', async () => {
+it('create_agent gives neither a service nor a normal agent a conversation', async () => {
   const caller = await aCaller()
 
   await callAs(host, caller, 'create_agent', { profile_slug: 'fetcher', kind: 'service' })
   await callAs(host, caller, 'create_agent', { profile_slug: 'writer' })
 
-  expect(recordedFor('fetcher')).toEqual([UNASKED])
+  expect(recordedFor('fetcher')).toEqual([])
   expect(recordedFor('writer')).toEqual([])
 })
