@@ -1,4 +1,9 @@
-import { assertFilePath, assertFilePathPrefix, below, pathFor } from '../../shared/local-file-path.js'
+import {
+  assertFilePath,
+  assertFilePathPrefix,
+  below,
+  pathFor,
+} from '../../shared/local-file-path.js'
 import { openResolvedFile } from '../../shared/file-reader.js'
 import * as fs from 'node:fs'
 import type { Readable } from 'node:stream'
