@@ -1,4 +1,3 @@
-import { metadataEditBaseline } from './lib/connection-metadata-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -63,7 +62,7 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true })
 })
 for (const provider of ['claude', 'codex'] as const) {
-  it(`${provider}: public metadata save persists without retargeting recorded, legacy or default bindings`, async () => {
+  it(`${provider}: public metadata save persists without retargeting recorded or legacy bindings or the last pick`, async () => {
     const store = createSessionStore(db)
     const selected = `${provider}:sign-in`
     for (const [id, connectionId] of [
@@ -78,7 +77,9 @@ for (const provider of ['claude', 'codex'] as const) {
         approvalMode: 'ask',
         ...(connectionId === null ? {} : { connectionId }),
       })
-    const { sessions, defaults } = metadataEditBaseline(db, store, provider, selected)
+    const pair = { model: 'fictional-small', effort: null }
+    store.aPersonPicked(selected, pair, 100)
+    const sessions = db.prepare('SELECT * FROM provider_session ORDER BY id').all()
     const old = db
       .prepare('SELECT * FROM provider_connection WHERE id = ?')
       .get(selected) as Record<string, unknown>
@@ -102,7 +103,7 @@ for (const provider of ['claude', 'codex'] as const) {
       description: 'Writing and research',
     })
     expect(db.prepare('SELECT * FROM provider_session ORDER BY id').all()).toEqual(sessions)
-    expect(db.prepare('SELECT * FROM agent_identity ORDER BY slug').all()).toEqual(defaults)
+    expect(createSessionStore(db).lastPicked(provider, selected)).toEqual(pair)
     await host.closeAll()
     db.close()
     db = openDatabase(file)
@@ -122,7 +123,7 @@ for (const provider of ['claude', 'codex'] as const) {
     )
     expect(createSessionStore(db).connectionOf('fictional-recorded')).toBe(selected)
     expect(createSessionStore(db).connectionOf('fictional-legacy')).toBeNull()
-    expect(db.prepare('SELECT * FROM agent_identity ORDER BY slug').all()).toEqual(defaults)
+    expect(createSessionStore(db).lastPicked(provider, selected)).toEqual(pair)
     expect(create).not.toHaveBeenCalled()
     expect(prepare).not.toHaveBeenCalled()
     expect(resolve).not.toHaveBeenCalled()

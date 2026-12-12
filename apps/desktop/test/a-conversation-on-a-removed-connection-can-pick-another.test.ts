@@ -11,8 +11,7 @@ let world: AServiceWorld
 let host: RuntimeHost
 closeAfterEach(() => ({ host, world }))
 
-/** With `agentsDefault`, the agent's own model and effort is set on the connection too. */
-async function fixture(agentsDefault = false, removed = true) {
+async function fixture() {
   const codex = aFernCodexWorld(true)
   world = codex.world
   const { native, homeOf } = codex
@@ -38,20 +37,9 @@ async function fixture(agentsDefault = false, removed = true) {
     { provider: 'codex', profileId: 'fern', connectionId: added.id, model: 'fictional-small' },
     world.window,
   )
-  if (agentsDefault)
-    expect(
-      await host.setAgentModelAndEffort('fern', {
-        provider: 'codex',
-        model: 'fictional-small',
-        effort: null,
-        connectionId: added.id,
-      }),
-    ).toMatchObject({ ok: true })
-  // What `removeProviderConnection` leaves of a connection a conversation records.
-  if (removed)
-    world.db
-      .prepare('UPDATE provider_connection SET name = ?, enabled = 0 WHERE id = ?')
-      .run('Fictional bakery (removed)', added.id)
+  world.db
+    .prepare('UPDATE provider_connection SET name = ?, enabled = 0 WHERE id = ?')
+    .run('Fictional bakery (removed)', added.id)
   return { added, sessionId: created.sessionId, restart }
 }
 
@@ -84,39 +72,7 @@ it('moves the conversation only when someone picks another connection', async ()
   expect(world.store.connectionOf(sessionId)).toBe('codex:sign-in')
 })
 
-it('still says how an agent starts when its own default is on the removed connection', async () => {
-  const { added } = await fixture(true)
-
-  expect(
-    host.resolveProviderLaunch({ profileId: 'fern', askedProvider: null, providers: [] }),
-  ).toMatchObject({ connectionId: added.id })
-  const choices = await host.providerLaunchChoices('codex', 'fern')
-  expect(choices.defaultConnectionId).toBe(added.id)
-  expect(choices.connections?.map((row) => row.id)).toContain('codex:sign-in')
-})
-
-it('refuses a start on the removed default until another is saved, and moves nothing itself', async () => {
-  await fixture(true)
-  const before = host.agentModelAndEffort('fern')
-
-  await expect(
-    host.createSession({ provider: 'codex', profileId: 'fern' }, world.window),
-  ).rejects.toThrow('unavailable')
-  expect(host.agentModelAndEffort('fern')).toEqual(before)
-
-  expect(
-    await host.setAgentModelAndEffort('fern', {
-      provider: 'codex',
-      model: 'fictional-small',
-      effort: null,
-      connectionId: 'codex:sign-in',
-    }),
-  ).toMatchObject({ ok: true })
-  const started = await host.createSession({ provider: 'codex', profileId: 'fern' }, world.window)
-  expect(started.connectionId).toBe('codex:sign-in')
-})
-
-it('offers the removed first key by that name only, not its emptied row', async () => {
+it('shows a recorded first key as removed and offers a spare after restart', async () => {
   const codex = aFernCodexWorld(true)
   world = codex.world
   const keys = await ApiKeys.open(world.folder)
@@ -130,14 +86,10 @@ it('offers the removed first key by that name only, not its emptied row', async 
       }),
     )
   host = started()
-  expect(
-    await host.setAgentModelAndEffort('fern', {
-      provider: 'codex',
-      model: 'fictional-small',
-      effort: null,
-      connectionId: 'codex:api-key',
-    }),
-  ).toMatchObject({ ok: true })
+  const { sessionId } = await host.createSession(
+    { provider: 'codex', profileId: 'fern', model: 'fictional-small', connectionId: 'codex:api-key' },
+    world.window,
+  )
   const spare = addProviderConnection(world.db, { provider: 'codex', name: 'Fictional spare' })
   await keys.set('codex', 'fictional-spare-key', spare.id) // gitleaks:allow — a made-up key
   await removeProviderConnection(world.db, keys, {
@@ -148,73 +100,23 @@ it('offers the removed first key by that name only, not its emptied row', async 
   // As a later build finds the data: the app starts over it.
   await host.closeAll()
   host = started()
-  const choices = await host.providerLaunchChoices('codex', 'fern')
-  expect(
-    host.resolveProviderLaunch({ profileId: 'fern', askedProvider: null, providers: [] })
-      .connectionId,
-  ).toBe(choices.defaultConnectionId)
-
+  const recorded = world.store.connectionOf(sessionId)
+  expect(recorded).not.toBe('codex:api-key')
+  const choices = await host.providerLaunchChoices('codex', 'fern', recorded ?? undefined)
   const ids = choices.connections?.map((row) => row.id)
   expect(ids).toContain(spare.id)
   expect(ids).not.toContain('codex:api-key')
-  expect(choices.defaultConnectionId).toBe(host.agentModelAndEffort('fern')?.connectionId)
-  expect(choices.connections?.find((row) => row.id === choices.defaultConnectionId)?.name).toBe(
-    'API key (removed)',
-  )
-  expect(
-    await host.setAgentModelAndEffort('fern', {
-      provider: 'codex',
-      model: 'fictional-small',
-      effort: null,
-      connectionId: spare.id,
-    }),
-  ).toMatchObject({ ok: true })
-  expect(host.agentModelAndEffort('fern')?.connectionId).toBe(spare.id)
+  expect(choices.connections?.find((row) => row.id === recorded)?.name).toBe('API key (removed)')
 })
 
-it('says the same after a restart, and keeps the default picked in its place', async () => {
-  const { added, restart } = await fixture(true)
+it('refuses a named removed connection and starts on a newly named connection after restart', async () => {
+  const { added, sessionId, restart } = await fixture()
   await restart()
-
-  expect(
-    host.resolveProviderLaunch({ profileId: 'fern', askedProvider: null, providers: [] }),
-  ).toMatchObject({ connectionId: added.id })
-  expect(
-    await host.setAgentModelAndEffort('fern', {
-      provider: 'codex',
-      model: 'fictional-small',
-      effort: null,
-      connectionId: 'codex:sign-in',
-    }),
-  ).toMatchObject({ ok: true })
-
-  await restart()
-
-  const resolved = host.resolveProviderLaunch({
-    profileId: 'fern',
-    askedProvider: null,
-    providers: [],
-  })
-  expect(resolved.connectionId).toBe('codex:sign-in')
-  const next = await host.createSession({ provider: 'codex', profileId: 'fern' }, world.window)
+  const input = { provider: 'codex', profileId: 'fern', model: 'fictional-small' } as const
+  await expect(
+    host.createSession({ ...input, connectionId: added.id }, world.window),
+  ).rejects.toThrow('unavailable')
+  const next = await host.createSession({ ...input, connectionId: 'codex:sign-in' }, world.window)
   expect(next.connectionId).toBe('codex:sign-in')
+  expect(world.store.connectionOf(sessionId)).toBe(added.id)
 })
-
-for (const removed of [true, false]) {
-  const says = removed ? 'takes the place of a removed default’s' : 'leaves a live default’s'
-  it(`a pick in a conversation ${says} connection`, async () => {
-    const { added, sessionId } = await fixture(true, removed)
-
-    const { thePick } = await host.setSessionSetting(
-      sessionId,
-      { kind: 'model', model: 'fake-codex-a', connectionId: 'codex:sign-in' },
-      world.window,
-    )
-
-    expect(thePick).toMatchObject({ itsAgentsDefault: true })
-    expect(host.agentModelAndEffort('fern')).toMatchObject({
-      model: 'fake-codex-a',
-      connectionId: removed ? 'codex:sign-in' : added.id,
-    })
-  })
-}

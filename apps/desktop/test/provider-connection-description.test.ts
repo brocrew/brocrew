@@ -1,4 +1,3 @@
-import { metadataEditBaseline } from './lib/connection-metadata-fixture'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -54,7 +53,9 @@ for (const provider of ['claude', 'codex'] as const) {
       profileId: 'fern',
       model: 'fictional-small',
     })
-    const { sessions, defaults } = metadataEditBaseline(db, store, provider, selected)
+    const pair = { model: 'fictional-small', effort: null }
+    store.aPersonPicked(selected, pair, 100)
+    const sessions = db.prepare('SELECT * FROM provider_session ORDER BY id').all()
     db.prepare('UPDATE provider_connection SET name=?, description=? WHERE id=?').run(
       'Fictional work account',
       'Writing and research',
@@ -75,7 +76,7 @@ for (const provider of ['claude', 'codex'] as const) {
       description: 'Writing and research',
     })
     expect(db.prepare('SELECT * FROM provider_session ORDER BY id').all()).toEqual(sessions)
-    expect(db.prepare('SELECT * FROM agent_identity ORDER BY slug').all()).toEqual(defaults)
+    expect(createSessionStore(db).lastPicked(provider, selected)).toEqual(pair)
     expect(createSessionStore(db).connectionOf('fictional-legacy')).toBeNull()
   })
 
