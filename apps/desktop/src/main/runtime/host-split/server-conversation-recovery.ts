@@ -80,6 +80,7 @@ export class ServerConversationRecovery {
     this.afterRestart = this.deps.store
       .startupRepairOwners('unfinished')
       .filter((id) => !elsewhere.has(id) && !this.host.slot(id) && this.needsStatus(id))
+    this.refreshRetry()
     await this.retryDisconnected()
   }
 
