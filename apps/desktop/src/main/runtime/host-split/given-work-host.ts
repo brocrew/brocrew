@@ -2,7 +2,7 @@ import type { AgentCard } from '../agent-directory'
 import type { Provider } from '@brobot2/shared'
 import type { SessionSlot } from './session-slot'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { WorkRow, NewSessionRecord, ResourceRow } from '../../db/session-store'
+import type { WorkRow, NewSessionRecord, ResourceRow, WorkRecords } from '../../db/session-store'
 import type {
   PieceRow,
   WorkTakenBackEvent,
@@ -11,7 +11,6 @@ import type {
   WorkSentEvent,
 } from '../../../shared/task-contracts'
 import type { OfferedFile, ResourceRefusal } from '../../resources/resources'
-import type { WorkRecords } from '../../database/work-records'
 import type { HostedSession, TheTurnOnAPiece } from './hosted-session'
 import type {
   RuntimeEventMessage,

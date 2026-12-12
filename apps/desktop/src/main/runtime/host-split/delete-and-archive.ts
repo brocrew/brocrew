@@ -13,12 +13,11 @@ import {
   providerFilesOf,
   removeFromHome,
 } from '../../conversation-files'
-import type { TreeDeleted } from '../../db/conversation-tree'
+import type { TreeDeleted, ResumableSession, WorkRow } from '../../db/session-store'
 import type { DeleteOutcome, DeletePart, DeleteVerdict } from '../../../shared/conversation-archive'
 import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { LinkAnswers } from '../link-answers'
-import type { ResumableSession, WorkRow } from '../../db/session-store'
 import { type WhatMadeItFalse } from '../reply-rails'
 import type { PieceAConversationGave } from '../../../shared/task-contracts'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'

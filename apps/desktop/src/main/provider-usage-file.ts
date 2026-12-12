@@ -1,6 +1,6 @@
 import { providerRecord, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import type { ProviderUsageReading, UsageWindowSeen } from '../shared/runtime-ipc'
-import type { AppDatabase } from './db/connection'
+import type { AppDatabase } from './db/session-store'
 
 /** Newest readings per connection/window, and provider-wide reported windows, across a restart. */
 export interface KeptUsage {

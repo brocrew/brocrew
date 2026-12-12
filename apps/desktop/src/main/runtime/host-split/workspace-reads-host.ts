@@ -2,8 +2,13 @@ import type { WorkReads } from '../work-reads'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { LaunchRegistry } from '../launch-registry'
 import type { SessionSlot } from './session-slot'
-import type { SessionSettingRows } from '../../database/session-settings'
-import type { ResumableSession, SessionStore } from '../../db/session-store'
+import type {
+  SessionSettingRows,
+  ResumableSession,
+  SessionStore,
+  WindowReadQuery,
+  WindowReadResult,
+} from '../../db/session-store'
 import type { RuntimeChangeMessage, RunningState } from '../../../shared/runtime-ipc'
 import type { LastReported } from '../../../shared/who-called-whom'
 import type { ArchivedConversations } from '../../archived-file'
@@ -12,7 +17,6 @@ import type { RowsUnread } from '../../../shared/rows-unread'
 import type { ItsLedger, WorkOutOf, StateLedger } from '../work-records'
 import type { WhatAConversationIsWaitingOn, StateWork } from '../../../shared/task-contracts'
 import type { CardReads } from './answer-reads'
-import type { WindowReadQuery, WindowReadResult } from '../../database/window-read-protocol'
 import type { WorkCardReads } from './work-card-reads'
 
 /** The live RuntimeHost state and operations the workspace and forest reads use. */

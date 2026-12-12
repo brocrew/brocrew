@@ -1,4 +1,4 @@
-import type { WorkRow, SessionStore } from '../../db/session-store'
+import type { WorkRow, SessionStore, WindowIncidentReads } from '../../db/session-store'
 import type { WaitOn } from '../../../shared/task-events'
 import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
@@ -29,7 +29,6 @@ import type {
 import type { RoutedRequest } from '../../../shared/question-contracts'
 import type { SessionSlot } from './session-slot'
 import type { QueuedMessage } from '../queued-message'
-import type { WindowIncidentReads } from '../../db/window-incident-reads'
 import type { FactsAQueueCarries } from '../message-records'
 import type { RuntimeEventSink } from '../conversation-caller'
 import type { HowItWasTakenBack, IntoItsLedger, WhereHeldWordsWait } from './deliveries'

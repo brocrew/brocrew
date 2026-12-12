@@ -7,10 +7,11 @@ import {
   type ResumableSession,
   type SessionStore,
   type ThreadLeadRow,
+  type WindowReadQuery,
+  type WindowReadResult,
 } from '../../db/session-store'
 import type { LiveHistoryState } from './hosted-session'
 import type { RowsUnread } from '../../../shared/rows-unread'
-import { type WindowReadQuery, type WindowReadResult } from '../../database/window-read-protocol'
 import { WindowReadUnavailable } from '../../database/window-reads'
 import { providerDefinitions } from '../../providers/index'
 import { transcriptMessageForDisplay } from '../../error-presentation'

@@ -27,13 +27,12 @@ import {
   theListsSpelling,
 } from '../../../shared/model-choice'
 import { additionalConnectionId, type Provider } from '@brobot2/shared'
-import type { RecordedSession, SessionStore } from '../../db/session-store'
+import type { RecordedSession, SessionStore, SessionSettingRows } from '../../db/session-store'
 import { whyNoSettingForItsNextStart } from './reopens'
 import type { HostedSession } from './hosted-session'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { SessionSettingRows } from '../../database/session-settings'
 
 /** What SessionSettings reaches in RuntimeHost, each read only when called. */
 interface SessionSettingsHost {

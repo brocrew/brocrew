@@ -21,6 +21,7 @@ import {
   readOrSkip,
   ledgersSkippedOf,
   type ForestedConversation,
+  type ForestListingAsked,
 } from '../../db/session-store'
 import {
   theWaitAConversationIsIn,
@@ -35,7 +36,6 @@ import type {
   ForestReading,
   ForestNodesPage,
 } from '../../../shared/the-whole-forest'
-import type { ForestListingAsked } from '../../database/forest-listing'
 import { WindowReadUnavailable } from '../../database/window-reads'
 import {
   type ForestFirstRead,

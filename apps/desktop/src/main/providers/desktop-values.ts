@@ -1,5 +1,5 @@
 import type { TranscriptEvent } from '../../shared/conversation-events'
-import type { ProviderSessionOf } from '../db/conversation-tree'
+import type { ProviderSessionOf } from '../db/session-store'
 import type { ProviderFile, MemoryNote } from '../conversation-file-io'
 import type { ChildWorkPart } from '../child-work-file'
 import type { ChildWorkResult } from '../../shared/runtime-ipc'

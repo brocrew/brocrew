@@ -1,6 +1,6 @@
 import type { WebContents, WebFrameMain } from 'electron'
 import { cardOfSlot, conversationOfSlot, type SavedDrafts } from '../shared/saved-drafts'
-import type { DraftStorage } from './database/drafts'
+import type { DraftStorage } from './db/session-store'
 import { savedDraftsFrom } from './saved-drafts'
 
 export interface DraftWriter {

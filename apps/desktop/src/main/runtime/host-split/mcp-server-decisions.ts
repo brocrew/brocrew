@@ -44,13 +44,13 @@ import type { SessionSlot } from './session-slot'
 import type { WhereHeldWordsWait } from './deliveries'
 import type { GivingConversation, HeldPiece } from '../spawn-rails'
 import type { FactsAQueueCarries } from '../message-records'
-import type { SessionStore } from '../../db/session-store'
 import type {
+  SessionStore,
   McpServerBook,
   RequestApproval,
   SettledRowAppended,
   TheAsker,
-} from '../../database/mcp-servers'
+} from '../../db/session-store'
 import { createSqliteMcpServerBook, type McpServerStore } from '../../database/sqlite/mcp-servers'
 
 /** What the server-request commands reach in RuntimeHost, each read only when called. */

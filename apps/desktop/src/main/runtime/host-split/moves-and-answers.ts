@@ -2,7 +2,7 @@ import type { QuestionsItRaises } from './questions-a-conversation-raises'
 import { ProviderAnswers } from './provider-answers'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { MovedRequests } from '../../database/moved-requests'
+import type { MovedRequests, WaitingMessage } from '../../db/session-store'
 import {
   mayAnswerAsAHuman,
   aPersonTypedIt,
@@ -41,7 +41,6 @@ import {
   type RuntimeEventMessage,
 } from '../../../shared/runtime-ipc'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
-import type { WaitingMessage } from '../../db/session-store'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { THE_PERSON_AT_A_WINDOW, type TurnOrigin } from '../turn-origin'
 import { REQUEST_IS_OPEN, aPersonsSince } from '../../../shared/questions'

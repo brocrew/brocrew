@@ -1,5 +1,4 @@
 import { WorkspaceAnswers } from './workspace-answers'
-import type { WindowReadCache } from '../../database/window-read-cache'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { RegistrationAndLedger } from './registration-and-ledger'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -13,9 +12,12 @@ import {
   type UnresumableSessionInfo,
 } from '../../../shared/runtime-ipc'
 import type { ReopenedEvent } from '../../../shared/conversation-events'
-import { aRowADeliveryCanStart } from '../../db/session-store'
+import {
+  type WindowReadCache,
+  aRowADeliveryCanStart,
+  type RecordedSession,
+} from '../../db/session-store'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
-import type { RecordedSession } from '../../db/session-store'
 import type { PieceRow } from '../../../shared/task-contracts'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import type { LastReported } from '../../../shared/who-called-whom'

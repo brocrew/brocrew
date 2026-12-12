@@ -1,5 +1,5 @@
 import type { Provider } from '@brobot2/shared'
-import type { ProviderSessionOf } from './db/conversation-tree'
+import type { ProviderSessionOf } from './db/session-store'
 import type { ProviderFile, MemoryNote } from './conversation-file-io'
 import { providerDefinitions } from './providers/index'
 export {

@@ -1,5 +1,5 @@
 import type { Worker, WorkerOptions } from 'node:worker_threads'
-import type { AppDatabase } from '../db/connection'
+import type { AppDatabase } from '../db/session-store'
 
 type CloseReply = { ready: true } | { ok: true } | { ok: false; error: string }
 

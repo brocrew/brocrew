@@ -14,13 +14,11 @@ import { parseSavedMethodLine } from './saved-method-index'
 import type {
   MethodChangeStore,
   MethodChangeReconciler,
-} from './database/sqlite/agents/method-changes'
-import type {
   MethodChangeIntent,
   MethodChangeRecord,
   MethodFileState,
   MethodFileChange,
-} from './database/methods'
+} from './db/session-store'
 import {
   captureSavedMethodDeletion,
   captureMethodFileGuard,

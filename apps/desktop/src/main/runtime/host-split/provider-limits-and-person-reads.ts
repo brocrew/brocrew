@@ -5,7 +5,6 @@ import type { HostedSession } from './hosted-session'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { LedgerWalk } from '../../../shared/question-contracts'
 import type { LimitsDisplayAnswer } from '../../../shared/limits-display'
-import type { LimitsReadInput, LimitsReadResult } from '../../database/limits-read-protocol'
 import {
   type LimitsWriterStamp,
   completeCanonicalLimits,
@@ -20,11 +19,16 @@ import { type ReadingInUse, limitsOfTheAccountInUse } from '../../usage-readings
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type SessionSlot, onItsWayOut } from './session-slot'
-import { type SessionStore, ledgersSkippedOf } from '../../db/session-store'
+import {
+  type LimitsReadInput,
+  type LimitsReadResult,
+  type SessionStore,
+  ledgersSkippedOf,
+  type WindowRoutingReads,
+} from '../../db/session-store'
 import { aStallItsGiverCanBeToldOf, type StalledWork } from '../../../shared/stalled-work'
 import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
 import { WindowReadUnavailable } from '../../database/window-reads'
-import type { WindowRoutingReads } from '../../db/window-routing-reads'
 import { aPersonsOwn } from './whose-words'
 import { aPersonsStopStands } from './reconciliation-notices'
 import { limitsForDisplay } from '../../usage-readings/limit-meaning'

@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
-import type { AppDatabase } from '../db/connection'
+import type { AppDatabase } from '../db/session-store'
 import { personalSkillRowsPage } from '../database/sqlite/workspace/personal-skill-rows'
 import {
   SharedSkillLibrary,

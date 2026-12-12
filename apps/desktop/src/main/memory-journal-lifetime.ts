@@ -1,4 +1,4 @@
-import type { AppDatabase } from './db/connection'
+import type { AppDatabase } from './db/session-store'
 import type { CloseMemoryJournal } from './runtime/agent-memory'
 
 /** The root can stop startup before a journal or Host has been returned. */

@@ -21,8 +21,7 @@ import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import type { SessionSlot } from './session-slot'
 import type { LaunchRegistry } from '../launch-registry'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { SessionStore } from '../../db/session-store'
-import type { SessionLives } from '../../database/session-lives'
+import type { SessionStore, SessionLives } from '../../db/session-store'
 import { whichServerStarted } from '../host-connections'
 
 /** What FinalizeAndArchive reaches in RuntimeHost, each read only when called. */

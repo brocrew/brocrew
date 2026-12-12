@@ -36,9 +36,12 @@ import type {
 } from '../../../shared/agent-rules'
 import { THE_APP_DID_IT, type ActedBy } from '../../../shared/who-did-it'
 import type { IdentityCreator } from '../../../shared/agent-identity-contracts'
-import type { OwnInstructionsCommit } from '../../db/agent-knowledge-history'
-import type { SessionStore } from '../../db/session-store'
-import type { AgentNotes, AgentRulesBook } from '../../database/agents'
+import type {
+  OwnInstructionsCommit,
+  SessionStore,
+  AgentNotes,
+  AgentRulesBook,
+} from '../../db/session-store'
 import { foldProfileName } from '../../../shared/identity'
 import { newInstructionAskId } from '../../ids'
 import { whoDidIt, type Caller } from '../conversation-caller'

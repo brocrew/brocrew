@@ -2,7 +2,7 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { AgentRuntime, AgentToolset, SessionHandle } from '@brobot2/runtime'
 import type { SessionSlot } from './session-slot'
-import type { ThreadLeadRow } from '../../db/session-store'
+import type { ThreadLeadRow, SessionLives } from '../../db/session-store'
 import type {
   HistoryWindow,
   RuntimeChangeMessage,
@@ -18,7 +18,6 @@ import type {
 } from '../../../shared/conversation-events'
 import type { ProviderLimitReads } from './provider-limits-and-person-reads'
 import type { RuntimeEventSink } from '../conversation-caller'
-import type { SessionLives } from '../../database/session-lives'
 import type { AgentInputReads } from './agent-input-reads'
 import type { AgentKnowledgeAndSettings } from './agent-knowledge-and-settings'
 import type { ConversationInspection } from './conversation-inspection'

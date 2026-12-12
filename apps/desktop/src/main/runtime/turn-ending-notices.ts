@@ -1,6 +1,6 @@
 import type { RuntimeChangeMessage } from '../../shared/runtime-ipc'
 import { committedChangesOf } from '../database/committed-changes'
-import type { AppDatabase } from '../db/connection'
+import type { AppDatabase } from '../db/session-store'
 
 /**
  * Tells the windows how each turn ended, out of what the write that closed it already held, so

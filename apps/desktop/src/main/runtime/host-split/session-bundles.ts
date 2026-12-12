@@ -18,9 +18,8 @@ import {
 import { readBundleFile } from '../../archive/read-bundle'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
-import type { ResumableSession, SessionStore } from '../../db/session-store'
+import type { ResumableSession, SessionStore, BundleImports } from '../../db/session-store'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { BundleImports } from '../../database/bundle-imports'
 
 type SessionBundlesDeps = {
   readonly store: Pick<

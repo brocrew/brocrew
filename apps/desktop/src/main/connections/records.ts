@@ -8,7 +8,7 @@ import {
   type Provider,
   type ProviderConnection,
 } from '@brobot2/shared'
-import type { AppDatabase } from '../db/connection'
+import type { AppDatabase } from '../db/session-store'
 import {
   connectionIdNamed,
   connectionIsRecorded,

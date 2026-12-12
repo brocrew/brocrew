@@ -1,3 +1,61 @@
+export type { AgentCreationBook, AgentNotes, AgentRulesBook } from '../database/agents'
+export type { BundleImports } from '../database/bundle-imports'
+export type { CatalogueWrites } from '../database/catalogue-writes'
+export type {
+  Committed,
+  CommittedRow,
+  CommittedWrite,
+  WholeChange,
+} from '../database/committed-changes'
+export type { DraftStorage } from '../database/drafts'
+export type { FilesLibraryWindows } from '../database/files-library-windows'
+export type { ForestListingAsked } from '../database/forest-listing'
+export type { KeptResources } from '../database/kept-resources'
+export type { MemoryAmendmentJournal } from '../database/knowledge'
+export type { LedgerAppends, RowToAppend } from '../database/ledger-appends'
+export type { LedgerGenerations } from '../database/ledger-generations'
+export type { DiscoveredRowTerms, LibraryAdoption } from '../database/library-adoption'
+export type { LimitsWriterStamp } from '../database/limits-checks'
+export type { LimitsReadInput, LimitsReadResult } from '../database/limits-read-protocol'
+export type { LimitsReaderLifetime } from '../database/limits-reader-lifetime'
+export type {
+  McpServerBook,
+  RequestApproval,
+  SettledRowAppended,
+  TheAsker,
+} from '../database/mcp-servers'
+export type {
+  MethodChangeIntent,
+  MethodChangeRecord,
+  MethodFileChange,
+  MethodFileState,
+} from '../database/methods'
+export type { MovedRequests } from '../database/moved-requests'
+export type { PastWorkSearchReader } from '../database/past-work-search-reader'
+export type { SessionLives } from '../database/session-lives'
+export type { SessionSettingRows } from '../database/session-settings'
+export type {
+  MethodChangeReconciler,
+  MethodChangeStore,
+} from '../database/sqlite/agents/method-changes'
+export type { StarredConversations } from '../database/starred-conversations'
+export type { TeamProfileGraphWindows } from '../database/team-profile-graph-windows'
+export type { ListingReadFloor, WindowReadCache } from '../database/window-read-cache'
+export type {
+  WindowReadQuery,
+  WindowReadResult,
+  WindowStoreReader,
+} from '../database/window-read-protocol'
+export type { WindowWriterStamp } from '../database/window-writer-stamp'
+export type { WorkRecords } from '../database/work-records'
+export type { ResourceToKeep } from '../database/work-replies'
+export type { WorkSearchReader } from '../database/work-search-reader'
+export type { OwnInstructionsCommit } from './agent-knowledge-history'
+export type { AppDatabase } from './connection'
+export type { ProviderSessionOf, TreeDeleted } from './conversation-tree'
+export type { WindowIncidentReads } from './window-incident-reads'
+export type { WindowRoutingReads } from './window-routing-reads'
+export type { CompactionFacts } from './workspace-compaction'
 export type { ResumableSession, LiveSessionRow, RecordedSession } from './session-catalogue-read'
 export type { DigestRow, EventRow, PersistedEvent } from './ledger-row-types'
 export { toPersistedEvents } from './stored-event-codec'

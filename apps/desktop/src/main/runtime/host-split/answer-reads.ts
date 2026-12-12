@@ -1,7 +1,7 @@
 import { type RuntimeEventSink } from '../conversation-caller'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { RowsUnread } from '../../../shared/rows-unread'
-import type { ListingReadFloor } from '../../database/window-read-cache'
+import type { ListingReadFloor } from '../../db/session-store'
 
 /**
  * `own`, whose notes also reach `answer`: a read that decides from what it alone could not read,

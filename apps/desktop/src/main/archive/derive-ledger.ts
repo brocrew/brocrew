@@ -1,5 +1,5 @@
 import { type Provider } from '@brobot2/shared'
-import type { LedgerGenerations } from '../database/ledger-generations'
+import type { LedgerGenerations } from '../db/session-store'
 import { isConversation } from './transcript-types'
 import type { ResolveImagePath } from './transcript-types'
 import { providerDefinitions } from '../providers/index'
