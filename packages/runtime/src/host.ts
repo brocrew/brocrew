@@ -1,6 +1,23 @@
 import type { AgentRuntime } from './runtime'
-import { ClaudeRuntime, type ClaudeStart } from './claude'
-import { CodexRuntime, createSpawnTransportFactory, type CodexStart } from './codex'
+import type { FailureTypes } from './remote/errors'
+import { ClaudeRuntime, ClaudeUnavailableError, type ClaudeStart } from './claude'
+import {
+  CodexRuntime,
+  CodexUnavailableError,
+  createSpawnTransportFactory,
+  NoCodexSignInOnThisComputerError,
+  type CodexStart,
+} from './codex'
+
+/**
+ * The failures of a launch on this machine that the app tells apart by type: a missing program,
+ * and no sign-in on this computer to copy. A link to a host here carries them as themselves.
+ */
+export const failureTypesOnThisMachine: FailureTypes = {
+  ClaudeUnavailableError,
+  CodexUnavailableError,
+  NoCodexSignInOnThisComputerError,
+}
 
 /** Where each provider's program is on this machine, and what it may read there. */
 export interface HostPrograms {

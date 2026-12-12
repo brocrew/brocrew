@@ -27,7 +27,7 @@ import {
   type RemoteSessionState,
 } from './state'
 import { offerTools, type AroundToolCall } from './tools'
-import { localFailure, RemoteSessionDisconnected } from './errors'
+import { localFailure, RemoteSessionDisconnected, type FailureTypes } from './errors'
 
 /** These cross their own way: the signal as a cancel, the tools as the relay, callbacks as asks. */
 const NOT_DATA = new Set<string>(['signal', 'agentTools', ...launchCallbacks])
@@ -117,7 +117,8 @@ class RemoteSession implements RemoteSessionHandle {
   constructor(
     private readonly link: RemoteLink,
     private readonly key: string,
-    private readonly provider: Provider,
+    /** What a failed call is, as the app reads it. */
+    private readonly failure: (error: unknown) => unknown,
     private readonly onTheAppsMachine: boolean,
   ) {
     this.removeEvents = link.handle(`event:${key}`, (raw) => {
@@ -254,7 +255,7 @@ class RemoteSession implements RemoteSessionHandle {
     } catch (error) {
       if (method === 'send' && this.link.lost(error))
         throw new RemoteSessionDisconnected(error as Error)
-      throw localFailure(error, this.provider, this.onTheAppsMachine)
+      throw this.failure(error)
     }
   }
 
@@ -409,9 +410,16 @@ export function createRemoteRuntime(
      * Absent: a server's host, where they keep running.
      */
     onTheAppsMachine?: boolean
+    /**
+     * The failure classes the app tells apart by type, built again as themselves from a host on
+     * the app's machine: the agent host's `failureTypesOnThisMachine`.
+     */
+    failureTypes?: FailureTypes
   } = {},
 ): RemoteRuntime {
   const onTheAppsMachine = callbacks.onTheAppsMachine === true
+  const failure = (error: unknown) =>
+    localFailure(error, provider, onTheAppsMachine, callbacks.failureTypes)
   // Learnt from the host's answers; unknown until the first one, as a server's has always been.
   let canRecreateMissingUnusedSession: boolean | undefined
   const learn = (facts: Record<string, unknown> | undefined) => {
@@ -421,7 +429,7 @@ export function createRemoteRuntime(
   const launch = async (options: StartOptions | ResumeOptions, ref?: SessionRef) => {
     options.signal?.throwIfAborted()
     const key = randomUUID()
-    const session = new RemoteSession(link, key, provider, onTheAppsMachine)
+    const session = new RemoteSession(link, key, failure, onTheAppsMachine)
     const cwd = ref?.cwd ?? ('cwd' in options ? options.cwd : undefined)
     const tools = offerTools(
       link,
@@ -487,7 +495,7 @@ export function createRemoteRuntime(
         tools.dispose()
       }
       if (fate.threw !== undefined) throw fate.threw.error
-      throw localFailure(error, provider, onTheAppsMachine)
+      throw failure(error)
     } finally {
       for (const remove of answers.forTheLaunch) remove()
       options.signal?.removeEventListener('abort', cancel)
@@ -510,14 +518,14 @@ export function createRemoteRuntime(
         ),
       })
     } catch (error) {
-      throw localFailure(error, provider, onTheAppsMachine)
+      throw failure(error)
     } finally {
       context.signal?.removeEventListener('abort', cancel)
     }
   }
   const reconnect: RemoteRuntime['reconnect'] = async (key, agentTools, cwd) => {
     const tools = offerTools(link, key, agentTools, callbacks.toolCalls?.(cwd))
-    const session = new RemoteSession(link, key, provider, onTheAppsMachine)
+    const session = new RemoteSession(link, key, failure, onTheAppsMachine)
     let attached = false
     try {
       const { state, released, ...status } = await link.ask<
@@ -532,7 +540,7 @@ export function createRemoteRuntime(
       attached = true
       return { ...status, session }
     } catch (error) {
-      throw localFailure(error, provider, onTheAppsMachine)
+      throw failure(error)
     } finally {
       if (!attached) {
         tools.dispose()

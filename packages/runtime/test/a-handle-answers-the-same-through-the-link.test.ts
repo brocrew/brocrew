@@ -1,7 +1,12 @@
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it } from 'vitest'
 import { RemoteLink } from '@brobot2/shared/remote-link'
+import { ClaudeUnavailableError } from '../src/claude/claude-binary'
+import { NoCodexSignInOnThisComputerError } from '../src/codex/auth'
+import { CodexUnavailableError } from '../src/codex/codex-unavailable'
+import { failureTypesOnThisMachine } from '../src/host'
 import { AsyncQueue } from '../src/internal/async-queue'
+import { AuthUnavailableError } from '../src/internal/auth'
 import type { RuntimeEvent } from '../src/events'
 import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
 import { observeManagedPlugins } from '../src/managed-plugin-observation'
@@ -256,15 +261,21 @@ class StandIn implements AgentRuntime {
   }
 }
 
-/** The same stand-in behind a host on the app's machine, reached through a linked pair. */
-function throughTheLink(standIn: StandIn): AgentRuntime {
+/**
+ * The same stand-in behind a host reached through a linked pair: by default a host on the app's
+ * machine, or a server's host.
+ */
+function throughTheLink(standIn: StandIn, onTheAppsMachine = true): AgentRuntime {
   const toHost = new PassThrough()
   const toApp = new PassThrough()
   const app = new RemoteLink(toApp, toHost)
   const host = new RemoteLink(toHost, toApp)
   links.push(app, host)
-  turnOperations({ runtimeFor: () => standIn, onTheAppsMachine: true }).bind(host)
-  return createRemoteRuntime('codex', app, { onTheAppsMachine: true })
+  turnOperations({ runtimeFor: () => standIn, onTheAppsMachine }).bind(host)
+  return createRemoteRuntime('codex', app, {
+    onTheAppsMachine,
+    failureTypes: failureTypesOnThisMachine,
+  })
 }
 
 /** The calls that reached a stand-in's handles. */
@@ -627,6 +638,60 @@ it('hands no handle over early when its provider hands none', async () => {
   expect(await noEarlyHandle(throughTheLink(hosted), hosted)).toEqual(
     await noEarlyHandle(direct, direct),
   )
+})
+
+/** The launch failures the app tells apart by type: a missing program, a missing sign-in to copy. */
+const MACHINE_FAILURES = [
+  () =>
+    new ClaudeUnavailableError('Claude Code isn’t installed on this Mac.', {
+      cause: new Error('spawn claude ENOENT'),
+    }),
+  () => new CodexUnavailableError('Codex isn’t available in this build.'),
+  () => new NoCodexSignInOnThisComputerError('this workspace has no Codex sign-in yet'),
+]
+
+/** What the app can read of a failed launch: each type it checks, the words and the fields. */
+async function aFailureReadByType(runtime: AgentRuntime, standIn: StandIn, failure: () => Error) {
+  standIn.failWith = failure()
+  const error = (await runtime.start({ cwd: '/work', providerHome: '/homes/codex' }).then(
+    () => new Error('it started'),
+    (thrown: unknown) => thrown,
+  )) as Error
+  return {
+    types: [
+      ClaudeUnavailableError,
+      CodexUnavailableError,
+      NoCodexSignInOnThisComputerError,
+      AuthUnavailableError,
+    ]
+      .filter((type) => error instanceof type)
+      .map((type) => type.name),
+    name: error.name,
+    message: error.message,
+    provider: (error as { provider?: unknown }).provider,
+    cause: (error.cause as Error | undefined)?.message,
+  }
+}
+
+it.each(MACHINE_FAILURES.map((failure) => [failure().name, failure] as const))(
+  'fails a launch with %s as the same type, words and fields',
+  async (_name, failure) => {
+    const direct = new StandIn()
+    const hosted = new StandIn()
+    expect(await aFailureReadByType(throughTheLink(hosted), hosted, failure)).toEqual(
+      await aFailureReadByType(direct, direct, failure),
+    )
+  },
+)
+
+it("keeps a server's failure kinds as they are today", async () => {
+  const onAServer = new StandIn()
+  const read = await aFailureReadByType(
+    throughTheLink(onAServer, false),
+    onAServer,
+    MACHINE_FAILURES[2]!,
+  )
+  expect(read.types).toEqual(['AuthUnavailableError'])
 })
 
 it('fails a launch the same way, as the app reads a failure', async () => {

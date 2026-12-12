@@ -34,9 +34,18 @@ function kindOf(error: unknown): Record<string, unknown> {
   return {}
 }
 
+/**
+ * The failure classes the app tells apart by type, by the name each gives itself. A host on the
+ * app's machine names every failure, and the app's end builds again each one it is given here.
+ */
+export type FailureTypes = Readonly<
+  Record<string, new (message: string, options?: { readonly cause?: unknown }) => Error>
+>
+
 function machineFacts(error: unknown, depth: number): Record<string, unknown> {
   if (typeof error !== 'object' || error === null) return {}
   const facts: Record<string, unknown> = {}
+  if (error instanceof Error) facts['name'] = error.name
   for (const field of ERRNO_FIELDS) {
     const value = (error as Record<string, unknown>)[field]
     if (typeof value === 'string') facts[field] = value
@@ -57,10 +66,10 @@ function machineFacts(error: unknown, depth: number): Record<string, unknown> {
  */
 export function remoteFailure(error: unknown, onTheAppsMachine = false): RemoteCallError {
   if (onTheAppsMachine && error instanceof RemoteCallError) return error
-  return new RemoteCallError(error instanceof Error ? error.message : String(error), {
-    ...kindOf(error),
-    ...(onTheAppsMachine ? machineFacts(error, 0) : {}),
-  })
+  return new RemoteCallError(
+    error instanceof Error ? error.message : String(error),
+    onTheAppsMachine ? { ...kindOf(error), ...machineFacts(error, 0) } : kindOf(error),
+  )
 }
 
 /** A refused launch also says whether its runtime can start an unused session afresh. */
@@ -76,6 +85,7 @@ export function localFailure(
   error: unknown,
   provider: Provider,
   onTheAppsMachine = false,
+  types: FailureTypes = {},
 ): unknown {
   if (!(error instanceof RemoteCallError)) return error
   const details = error.details ?? {}
@@ -84,18 +94,31 @@ export function localFailure(
   const cause =
     told === undefined
       ? undefined
-      : localFailure(new RemoteCallError(told.message, told.details), provider, onTheAppsMachine)
+      : localFailure(
+          new RemoteCallError(told.message, told.details),
+          provider,
+          onTheAppsMachine,
+          types,
+        )
   const errno = Object.fromEntries(
     ERRNO_FIELDS.flatMap((field) =>
       typeof details[field] === 'string' ? [[field, details[field]]] : [],
     ),
   )
-  const rebuilt = typed(error, details, provider, cause, onTheAppsMachine)
+  const named = onTheAppsMachine ? namedType(types, details['name']) : undefined
+  const rebuilt =
+    named === undefined
+      ? typed(error, details, provider, cause, onTheAppsMachine)
+      : new named(error.message, cause === undefined ? undefined : { cause })
   if (rebuilt instanceof Error) {
     Object.assign(rebuilt, errno)
     if (cause !== undefined && rebuilt.cause === undefined) rebuilt.cause = cause
   }
   return rebuilt
+}
+
+function namedType(types: FailureTypes, name: unknown) {
+  return typeof name === 'string' && Object.hasOwn(types, name) ? types[name] : undefined
 }
 
 function typed(
