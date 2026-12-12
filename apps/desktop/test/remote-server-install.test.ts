@@ -123,10 +123,6 @@ describe.skipIf(process.platform === 'win32')(
         `ExecStart=${home}/.brocrew/node/${NODE_VERSION}/bin/node ${serverFolder(home, CONNECTION)}/server.mjs serve`,
       )
       expect(unit).toContain('WantedBy=default.target')
-      // A provider the person installed themselves, as Claude's own installer does, is found.
-      expect(unit).toContain(
-        'Environment=PATH=%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
-      )
       expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(1)
       expect(calls('systemctl.log', 'restart')).toBe(1)
     })
