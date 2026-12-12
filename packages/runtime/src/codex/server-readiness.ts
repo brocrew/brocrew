@@ -75,7 +75,7 @@ function placesOf(seams: CodexServerSeams) {
 /** Installs the pinned Codex afresh; null once it has, or what stopped it. */
 async function installCodex(
   seams: CodexServerSeams,
-  { prefix, installed, binary }: ReturnType<typeof placesOf>,
+  { prefix, installed, binary, home }: ReturnType<typeof placesOf>,
 ): Promise<ServerState | null> {
   rmSync(prefix, { recursive: true, force: true })
   const install = await seams.run(
@@ -99,9 +99,10 @@ async function installCodex(
       reason: `Codex did not install: ${lastLineOf(install.output)}`,
     }
   }
-  // npm counts the program's own package as optional, and finishes without it if that fails.
-  if (!existsSync(binary)) {
-    return { state: 'cannot-connect', reason: 'Codex did not install: its program is missing.' }
+  // npm counts the program's own package as optional and finishes without it if that fails, so
+  // the install counts only once the program itself runs.
+  if ((await seams.run(binary, ['--version'], { CODEX_HOME: home })).code !== 0) {
+    return { state: 'cannot-connect', reason: 'Codex did not install: its program does not run.' }
   }
   writeFileSync(installed, '')
   return null
