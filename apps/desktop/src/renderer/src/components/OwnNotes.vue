@@ -181,11 +181,7 @@ function remove(title: string) {
 /** The note as one change left it, or as it was before a removal. */
 const restorable = (one: OwnNoteChange) => one.after ?? one.before ?? ''
 function restore(one: OwnNoteChange) {
-  const existing =
-    notes.value.find((note) => note.title === one.title) ??
-    notes.value.find((note) => ownNoteTitle(note.title) === ownNoteTitle(one.title))
-  const title = existing?.title ?? one.title
-  return write(withOwnNote(book.value, title, restorable(one)), `Restored “${one.title}”`)
+  return write(withOwnNote(book.value, one.title, restorable(one)), `Restored “${one.title}”`)
 }
 function undo() {
   return change(
