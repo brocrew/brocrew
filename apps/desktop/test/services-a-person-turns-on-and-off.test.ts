@@ -154,6 +154,9 @@ describe('Service lifecycle', () => {
     })
   })
 
+  const createFetcher = (host: RuntimeHost) =>
+    host.createAgent({ slug: 'fetcher', displayName: null, provider: 'claude', asAService: true })
+
   describe('recording and addressing a service', () => {
     // Older builds reserved a standing conversation when the service identity was created.
     const anOlderServiceConversation = (host: RuntimeHost, profile: string): string => {
@@ -170,12 +173,7 @@ describe('Service lifecycle', () => {
 
     const rootedFetcher = async () => {
       const host = world.aHost()
-      const created = await host.createAgent({
-        slug: 'fetcher',
-        displayName: null,
-        provider: 'claude',
-        asAService: true,
-      })
+      const created = await createFetcher(host)
       const conversation = anOlderServiceConversation(host, created.slug)
       return { host, created, conversation }
     }
@@ -187,12 +185,7 @@ describe('Service lifecycle', () => {
         world.store.setDefaultApprovalMode('auto')
         const host = world.aHost()
         const caller = await world.aPersonOpens(host, 'caller')
-        const created = await host.createAgent({
-          slug: 'fetcher',
-          displayName: null,
-          provider: 'claude',
-          asAService: true,
-        })
+        const created = await createFetcher(host)
         const service = anOlderServiceConversation(host, created.slug)
         const before = world.conversationsRecorded()
         const asked = await call(host, caller, 'ask_question', {
@@ -330,12 +323,7 @@ describe('Service lifecycle', () => {
       world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
-      const created = await host.createAgent({
-        slug: 'fetcher',
-        displayName: null,
-        provider: 'claude',
-        asAService: true,
-      })
+      const created = await createFetcher(host)
       const service = anOlderServiceConversation(host, created.slug)
       world.store.aPersonPicked(
         serviceChoice.connectionId,
@@ -393,12 +381,7 @@ describe('Service lifecycle', () => {
       world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
-      const created = await host.createAgent({
-        slug: 'fetcher',
-        displayName: null,
-        provider: 'claude',
-        asAService: true,
-      })
+      const created = await createFetcher(host)
       const before = world.conversationsRecorded()
       world.writesFail = 'reserved'
       await expect(world.gives(host, caller, created.slug, serviceChoice)).rejects.toThrow('the disk is full')
@@ -411,12 +394,7 @@ describe('Service lifecycle', () => {
 
     it('rolls back a historical standing root if the birth row cannot be written', async () => {
       const host = world.aHost()
-      const created = await host.createAgent({
-        slug: 'fetcher',
-        displayName: null,
-        provider: 'claude',
-        asAService: true,
-      })
+      const created = await createFetcher(host)
       world.db.exec(`
         CREATE TEMP TRIGGER fail_service_birth BEFORE INSERT ON events
         WHEN NEW.type = 'service_registered'
@@ -491,12 +469,7 @@ describe('Service lifecycle', () => {
       const host = world.aHost()
       world.writesFail = 'serviceConversation'
       const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const created = await host.createAgent({
-        slug: 'fetcher',
-        displayName: null,
-        provider: 'claude',
-        asAService: true,
-      })
+      const created = await createFetcher(host)
       anOlderServiceConversation(host, created.slug)
       const conversation = world.store
         .servicesBorn()

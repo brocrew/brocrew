@@ -136,6 +136,11 @@ describe('through the host: a give never changes an agent’s provider', () => {
     rmSync(work, { recursive: true, force: true })
   })
 
+  const on = (provider: Provider, model = `fake-${provider}-a`) => ({
+    connectionId: `${provider}:sign-in`,
+    model,
+  })
+
   const personOpens = async (profileId: string, provider: Provider): Promise<string> => {
     const { sessionId } = await host.createSession(
       {
@@ -143,8 +148,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
         profileId,
         cwd: work,
         approvalMode: 'ask',
-        connectionId: `${provider}:sign-in`,
-        model: `fake-${provider}-a`,
+        ...on(provider),
         reasoningEffort: 'medium',
       },
       window,
@@ -159,11 +163,6 @@ describe('through the host: a give never changes an agent’s provider', () => {
     if (tools === undefined) throw new Error('no launch was handed a toolset')
     return tools
   }
-
-  const on = (provider: Provider, model = `fake-${provider}-a`) => ({
-    connectionId: `${provider}:sign-in`,
-    model,
-  })
 
   const give = (
     tools: AgentToolset,

@@ -46,11 +46,11 @@ describe('two verbs, one sentence', () => {
     window = new Sink('webContents:1')
   })
 
-  const brobotsTools = async (): Promise<AgentToolset> => {
+  const toolsFor = async (profileId: string): Promise<AgentToolset> => {
     await host.createSession(
       {
         provider: 'codex',
-        profileId: DEFAULT_PROFILE_ID,
+        profileId,
         cwd: work,
         approvalMode: 'ask',
         connectionId: 'codex:sign-in',
@@ -64,27 +64,15 @@ describe('two verbs, one sentence', () => {
     return one
   }
 
+  const brobotsTools = () => toolsFor(DEFAULT_PROFILE_ID)
+
   const projectManagersTools = async (): Promise<AgentToolset> => {
     await host.createAgent({
       slug: PROJECT_MANAGER_PROFILE_ID,
       displayName: null,
       provider: null,
     })
-    await host.createSession(
-      {
-        provider: 'codex',
-        profileId: PROJECT_MANAGER_PROFILE_ID,
-        cwd: work,
-        approvalMode: 'ask',
-        connectionId: 'codex:sign-in',
-        model: 'fake-codex-a',
-        reasoningEffort: 'medium',
-      },
-      window,
-    )
-    const one = handed.at(-1)
-    if (one === undefined) throw new Error('no launch was handed a toolset')
-    return one
+    return toolsFor(PROJECT_MANAGER_PROFILE_ID)
   }
 
   const callOn = async (
