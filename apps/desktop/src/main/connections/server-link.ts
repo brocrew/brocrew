@@ -22,6 +22,9 @@ export function aServerRuntime(of: ServerTarget, link: ServerLink): AgentRuntime
   }
 }
 
+/** The help page for adding a server; the one place its address is written. */
+const REMOTE_SERVER_HELP_URL = 'https://brocrew.app/help/remote-server'
+
 /** The kind of connection that runs on a server, as a provider offers it. */
 export function serverKind(provider: Provider): ConnectionKind<never> {
   return {
@@ -32,6 +35,7 @@ export function serverKind(provider: Provider): ConnectionKind<never> {
       { name: 'host', label: 'Server', secret: false, placeholder: 'build-box or you@host' },
     ],
     note: 'First run `ssh <server>` once in Terminal.',
+    help: { label: 'Help', url: REMOTE_SERVER_HELP_URL },
     onAServer: true,
     prepare: async () => {
       throw new Error('A server runs its own program, so there is nothing to prepare here.')

@@ -105,6 +105,7 @@ export function kindViews(
       label: kind.label,
       fields: kind.fields,
       ...(kind.note === undefined ? {} : { note: kind.note }),
+      ...(kind.help === undefined ? {} : { help: kind.help }),
       ...(offered === false ? { offered } : {}),
       signIn: kind.signIn !== undefined,
       ...(kind.onAServer
