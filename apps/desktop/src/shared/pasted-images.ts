@@ -29,10 +29,8 @@ export const NO_IMAGE_ON_CLIPBOARD =
  */
 export const MAX_PASTED_IMAGE_BYTES = 32 * 1024 * 1024
 
-/** The action for a picture that exceeds the paste size. */
-export function pastedImageTooBig(): string {
-  return 'Picture too large. Attach it as a file.'
-}
+/** What a picture over either paste limit, bytes or pixels, is told to do. */
+export const PASTED_IMAGE_TOO_LARGE = 'Picture too large. Attach it as a file.'
 
 /**
  * ⚠️ **What a paste carrying more than one pathless entry is told** (254 §2).
@@ -56,9 +54,7 @@ export function onlyOnePastedImage(extra: number): string {
  * composer's own `stage()` still owns the ceiling — this is a precondition on the WRITE, and it says
  * so, because `106`'s rule is that the person is told what did not happen.
  */
-export function noRoomForPastedImage(): string {
-  return `Up to ${MAX_HANDED_PATHS} attachments per message.`
-}
+export const NO_ROOM_FOR_PASTED_IMAGE = `Up to ${MAX_HANDED_PATHS} attachments per message.`
 
 /**
  * ⛔ **How many pixels BroBot will re-encode** (254 §2, found by the adversarial pass).
@@ -77,11 +73,6 @@ export function noRoomForPastedImage(): string {
  * time anything can ask how big the result is, and Electron offers no way to look first.
  */
 export const MAX_PASTED_IMAGE_PIXELS = 40_000_000
-
-/** The same action applies when the picture exceeds the pixel size. */
-export function pastedImageTooManyPixels(): string {
-  return 'Picture too large. Attach it as a file.'
-}
 
 /**
  * # ⛔ The one fact that says "a person pasted this", and it lives in the PATH (254 §2)

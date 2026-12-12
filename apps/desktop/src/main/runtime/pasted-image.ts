@@ -9,8 +9,7 @@ import {
   MAX_PASTED_IMAGE_BYTES,
   MAX_PASTED_IMAGE_PIXELS,
   pastedImageName,
-  pastedImageTooBig,
-  pastedImageTooManyPixels,
+  PASTED_IMAGE_TOO_LARGE,
 } from '../../shared/pasted-images'
 import { MAX_HANDED_PATHS } from '../../shared/text-budgets'
 import { classifyDroppedPaths, classifyHandedPath, tooManyDropped } from './handed-path'
@@ -143,7 +142,7 @@ export function pngSize(png: Buffer): PastedImage | null {
  * multiplied by its scale factors, and only then calls `toPNG()`.
  */
 export function tooManyPixels(width: number, height: number): string | null {
-  return width * height > MAX_PASTED_IMAGE_PIXELS ? pastedImageTooManyPixels() : null
+  return width * height > MAX_PASTED_IMAGE_PIXELS ? PASTED_IMAGE_TOO_LARGE : null
 }
 
 /**
@@ -165,8 +164,8 @@ export async function pastePicture(
   // ⛔ **The bound is checked BEFORE the directory is made**, so a refused paste leaves nothing
   // behind at all — not an empty folder, and certainly not a partial file somebody could later
   // attach. ⚠️ `length` is the encoded size, which is the number that lands on the disk and the one
-  // {@link pastedImageTooBig} quotes.
-  if (png.length > MAX_PASTED_IMAGE_BYTES) return { refusal: pastedImageTooBig() }
+  // {@link PASTED_IMAGE_TOO_LARGE} quotes.
+  if (png.length > MAX_PASTED_IMAGE_BYTES) return { refusal: PASTED_IMAGE_TOO_LARGE }
   // ⚠️ **An unreadable buffer is a refusal rather than a file.** `nativeImage` answers with nothing
   // for a clipboard holding an image it cannot decode, and a 0-byte `.png` staged as an attachment
   // would spend a whole turn to learn that. ⚑ {@link pngSize} is the same question asked precisely:
