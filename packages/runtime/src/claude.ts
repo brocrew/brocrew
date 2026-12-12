@@ -78,3 +78,5 @@ export { summarizeToolInput, summarizeToolResult } from './claude/tool-summary'
 export { ClaudeToolRuns } from './claude/native-runs'
 
 export { takeAssistantNotice } from './claude/assistant-notice'
+
+export { claudeServerReadiness, type ClaudeServerSeams } from './claude/server-readiness'
