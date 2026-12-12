@@ -17,7 +17,7 @@ export function projectFixtureManifest(source) {
   )
   return JSON.stringify(manifest) + '\n'
 }
-function releaseBundler(exported) {
+export function releaseBundler(exported) {
   // esbuild belongs to the Chrome package's locked install, not the desktop app.
   return createRequire(path.join(exported, 'plugins/chrome/package.json'))('esbuild')
 }
