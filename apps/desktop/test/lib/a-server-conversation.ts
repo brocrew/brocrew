@@ -138,6 +138,7 @@ export function fixture(
     })
   return {
     host,
+    fake,
     world,
     start,
     resume,

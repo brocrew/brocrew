@@ -288,8 +288,9 @@ export function turnOperations(deps: {
             } finally {
               started.awaitingEnding = false
               releaseIfIdle(started, onTheAppsMachine)
-              // Its provider is gone, so nothing dials its addresses again.
-              proxy.forget(key)
+              // Its provider is gone, so nothing dials its addresses again. A session opened in
+              // its place under the same key keeps its own.
+              if (sessions.get(key) === started) proxy.forget(key)
             }
           })()
           return started

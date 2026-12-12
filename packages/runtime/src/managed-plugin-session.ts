@@ -458,6 +458,8 @@ export function withManagedPluginAttachments(
                           ...resume,
                           managedPluginMcp: servers,
                           observeManagedPlugins: discoveryObserver(servers),
+                          // Retired above: what takes its place keeps what it was known by.
+                          replaces: inner,
                           onSessionCreated: (handle: SessionHandle) => {
                             allocated = handle
                             ownership.track(handle)
