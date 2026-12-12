@@ -180,6 +180,30 @@ it.each([
   })
 })
 
+it("matches a refreshed plugin at its host's proxy, the address Claude was given for it", async () => {
+  // Through a host's proxy the program is given the proxy's address and reports that one. The
+  // route's own address stays what it is known by.
+  const proxied = { ...fern, via: 'http://127.0.0.1:9100/fictional-session/plugin-fern' }
+  const f = await fixture({
+    mcpServerStatus: vi.fn(async () => [
+      {
+        name: fern.name,
+        status: 'connected',
+        tools: [{ name: 'list' }],
+        config: { type: 'http', url: proxied.via },
+      },
+    ]) as ClaudeQuery['mcpServerStatus'],
+  })
+  await f.handle.refreshManagedPlugins!([proxied])
+  await vi.waitFor(() => expect(f.observations).toHaveLength(1))
+  expect(f.observations[0]).toEqual({
+    server: fern.name,
+    outcome: 'discovered',
+    tools: ['list'],
+    route: route(fern),
+  })
+})
+
 it('two names sharing a URL match separately and ambiguous rows give no attribution', async () => {
   const f = await fixture({
     mcpServerStatus: async () => [
