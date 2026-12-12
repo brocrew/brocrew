@@ -131,8 +131,8 @@ export interface SpawnRefusalDetail {
   provider?: Provider
   requestedProvider?: Provider
   choices?: readonly string[]
-  /** `name-the-connection-and-model` — what was left out, and the connections and models to choose from. */
   creatingService?: true
+  /** `name-the-connection-and-model` — what was left out, and the connections and models to choose from. */
   missing?: readonly ('connectionId' | 'model')[]
   connections?: readonly string[]
   models?: readonly string[]
