@@ -28,7 +28,7 @@ export function matchesPin(pinned, built) {
   )
 }
 
-export function buildWhatsAppRelease(out, node22, go) {
+function buildWhatsAppRelease(out, node22, go) {
   if (![out, node22, go].every(path.isAbsolute) || fs.existsSync(out))
     throw new Error('Supply a fresh output folder, Node 22 and Go')
   const pinned = JSON.parse(

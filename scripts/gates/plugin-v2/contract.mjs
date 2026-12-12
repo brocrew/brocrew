@@ -8,7 +8,6 @@ export const once = (text, before, after) => {
   demand(text.split(before).length === 2)
   return text.replace(before, after)
 }
-export { readOwnedFile } from './owned-files.mjs'
 import { readOwnedFile } from './owned-files.mjs'
 export const readFile = (file, maximum = 16 * 1024 * 1024) => readOwnedFile(file, maximum)
 export function below(root, child) {

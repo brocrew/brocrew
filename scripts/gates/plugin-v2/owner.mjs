@@ -71,7 +71,7 @@ export async function stage() {
     cleanup,
   })
 }
-export async function install(root, diagnostic = {}) {
+async function install(root, diagnostic = {}) {
   demand(
     process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted',
   )
@@ -164,7 +164,7 @@ async function packageProof(repo, app, appVersion) {
   demand(hash(owner) === built('resources/plugin-supervisor/entry.cjs'))
   return inventory(app)
 }
-export async function run(root) {
+async function run(root) {
   demand(
     process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted',
   )

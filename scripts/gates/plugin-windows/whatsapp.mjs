@@ -39,7 +39,7 @@ export const checks = [
   'bridgeStopped',
   'noPluginProcessLeft',
 ]
-export const steps = [
+const steps = [
   'bootstrap',
   'scratch',
   'archive',
@@ -71,7 +71,7 @@ export function safeSummary(value, depth = 0) {
     )
   )
 }
-export function safeFailure(value) {
+function safeFailure(value) {
   const keys = value && typeof value === 'object' ? Object.keys(value).sort().join(',') : ''
   return (
     keys === 'category,step' &&
@@ -114,7 +114,7 @@ async function step(name, work) {
   return work()
 }
 
-export async function gate(release) {
+async function gate(release) {
   requireHosted()
   // A below-normal runner process would pass its class to every child; the app starts from normal.
   setPriority(0)

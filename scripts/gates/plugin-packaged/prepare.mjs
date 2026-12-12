@@ -8,7 +8,7 @@ import { directoryPackageArguments, hostedBuilder } from './packaging.mjs'
 import { requireDrained } from './processes.mjs'
 import { buildSources, projectBuild, loopbackSandbox, report } from './contract.mjs'
 import { requireCI, ownedRoot } from './fixture-guards.mjs'
-export async function prepare(root, { node22, pnpm, go }) {
+async function prepare(root, { node22, pnpm, go }) {
   requireCI()
   return prepareBuild(root, { node22, pnpm, go })
 }
