@@ -56,6 +56,7 @@ async function fixture(
   })
   let afterFailure = false
   let moved = false
+  const checkSignIn = vi.fn(async () => moved)
   const order: string[] = []
   const renew = vi.fn<LoginRenewalOperations['renew']>(async () => {
     order.push('renew')
@@ -130,7 +131,7 @@ async function fixture(
         closed.add(handle)
       }
     })
-    Object.assign(handle, { checkSignIn: vi.fn(async () => moved) })
+    Object.assign(handle, { checkSignIn })
     const index = handles.length
     const send = handle.send.bind(handle)
     vi.spyOn(handle, 'send').mockImplementation(async (text, ...rest) => {
@@ -220,6 +221,7 @@ async function fixture(
       ),
     )
     afterFailure = true
+    checkSignIn.mockClear()
     handle.simulateError(MARKER, true)
     await vi.waitFor(() => {
       expect(closed.has(handle)).toBe(true)
@@ -260,6 +262,7 @@ async function fixture(
     sent,
     startsOn,
     askedSignIn,
+    checkSignIn,
     appEnd,
     move: () => {
       moved = true
@@ -278,7 +281,7 @@ it.each(['auth', 'auth_stale'] as const)(
     expect(world.store.events(sessionId).some(({ event }) => event.type === 'work_recovery')).toBe(
       false,
     )
-    expect(f.handles[0]!.checkSignIn).not.toHaveBeenCalled()
+    expect(f.checkSignIn).not.toHaveBeenCalled()
     expect(f.renewRejected).not.toHaveBeenCalled()
     expect(f.renew).not.toHaveBeenCalled()
     expect(f.resume).not.toHaveBeenCalled()
