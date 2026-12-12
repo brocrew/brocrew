@@ -288,10 +288,11 @@ describe('resume', () => {
     const newer = {
       id: 'fake-codex-newer',
       label: 'Newer',
-      isDefault: true,
+      isDefault: true as const,
       efforts: [{ id: 'medium', label: 'medium' }],
       defaultEffort: 'medium',
     }
+    const olderRow = { id: 'fake-codex-older', label: 'Older', efforts: newer.efforts }
     const models: (string | undefined)[] = []
     const relaunched = buildHost({
       createRuntime: (provider) => {
@@ -299,7 +300,7 @@ describe('resume', () => {
         const spy: AgentRuntime = {
           provider,
           start: (options) => runtime.start(options),
-          listModels: async () => [newer, { ...newer, id: 'fake-codex-older', isDefault: false }],
+          listModels: async () => [newer, olderRow],
           resume: (ref, options) => {
             models.push(options.model)
             return runtime.resume(ref, options)
