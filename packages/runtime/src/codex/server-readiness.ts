@@ -209,7 +209,15 @@ export function codexServer(root: string, nodeFolder: string) {
       }
     },
     run,
-    signIn: (binary, home) => probeCodexAuthInHome(createSpawnTransportFactory(binary), home, home),
+    // A slow Codex on the server is not reported as failed: it may take as long as any server step.
+    signIn: (binary, home) =>
+      probeCodexAuthInHome(
+        createSpawnTransportFactory(binary),
+        home,
+        home,
+        undefined,
+        SERVER_STEP_LIMIT_MS,
+      ),
   }
   return {
     readiness: () => codexServerReadiness(seams),
