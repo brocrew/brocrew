@@ -60,11 +60,13 @@ const CAPABILITY = 'c'.repeat(64)
  * Shaped like a plugin's broker route: stateless, behind a bearer capability, and cancelling a
  * held call itself when a later request cancels it, as the broker does.
  */
-async function aPlugin(answersInJson = false) {
+async function aPlugin(answersInJson = false, capability = CAPABILITY) {
   const seen: string[] = []
+  const authorizations: (string | undefined)[] = []
   const held = new Map<string | number, () => void>()
   const url = await listen(async (incoming, reply) => {
-    if (incoming.headers.authorization !== `Bearer ${CAPABILITY}`) {
+    authorizations.push(incoming.headers.authorization)
+    if (incoming.headers.authorization !== `Bearer ${capability}`) {
       reply.writeHead(401).end()
       return
     }
@@ -155,7 +157,7 @@ async function aPlugin(answersInJson = false) {
     await mcp.connect(transport)
     await transport.handleRequest(incoming, reply, body)
   })
-  return { url, seen }
+  return { url, seen, authorizations }
 }
 
 /** Shaped like a person's own server: it keeps an MCP session and its own event stream. */
@@ -840,19 +842,28 @@ it('keeps one pause open at a time for a provider that reads slowly', async () =
   expect(warnings).not.toContain('MaxListenersExceededWarning')
 })
 
-it("answers a host on a server with each plugin route's own capability, whatever its provider holds", async () => {
-  const plugin = await aPlugin()
-  const stale = 'd'.repeat(64)
-  const there = await throughTheHost([routeOf(plugin.url)], { servers: [] }, false)
-  const client = await connected(there.given.managedPluginMcp![0]!.via!, stale)
-  expect(await client.callTool({ name: 'echo', arguments: { text: 'reached' } })).toEqual({
-    content: [{ type: 'text', text: 'reached' }],
-  })
-  // On the app's machine the provider's own capability passes through, as it does directly.
-  const here = await throughTheHost([routeOf(plugin.url)], { servers: [] }, true)
-  await expect(connected(here.given.managedPluginMcp![0]!.via!, stale)).rejects.toThrow()
-  await expect(connected(plugin.url, stale)).rejects.toThrow()
-})
+it.each(HOSTS)(
+  "presents the current plugin route's capability after its routes change, on the provider's existing connection %s",
+  async (_where, onTheAppsMachine) => {
+    const before = await aPlugin(true)
+    const capability = 'd'.repeat(64)
+    const after = await aPlugin(true, capability)
+    const routes = [routeOf(before.url)]
+    const { given } = await throughTheHost(routes, { servers: [] }, onTheAppsMachine)
+    const client = await connected(given.managedPluginMcp![0]!.via!, CAPABILITY)
+    expect(await client.callTool({ name: 'echo', arguments: { text: 'before' } })).toEqual({
+      content: [{ type: 'text', text: 'before' }],
+    })
+
+    // The app has new routes, while the provider keeps its configuration from before the change.
+    routes[0] = { ...routeOf(after.url), capability }
+    expect(await client.callTool({ name: 'echo', arguments: { text: 'after' } })).toEqual({
+      content: [{ type: 'text', text: 'after' }],
+    })
+    expect(before.authorizations).toContain(`Bearer ${CAPABILITY}`)
+    expect(after.authorizations).toEqual([`Bearer ${capability}`])
+  },
+)
 
 it('keeps an event stream whole when it rewrites one event, whatever its line endings and length', async () => {
   // A plugin-shaped server that answers in one event with bare carriage returns and a length.
