@@ -23,10 +23,7 @@ if [ ! -x "$dest/bin/node" ]; then
   mv "$tmp" "$dest"
 fi`
 
-/**
- * Puts the program (read from stdin) in place, as a user service that starts at boot. A user
- * service's PATH leaves out ~/.local/bin, where Claude's own installer puts `claude`.
- */
+/** Puts the program (read from stdin) in place, as a user service that starts at boot. */
 function putProgram(connection: string, startWait: number): string {
   const dir = serverFolder('$HOME', connection)
   const service = serviceName(connection)
@@ -40,7 +37,6 @@ cat > "$HOME/.config/systemd/user/${service}.service" <<UNIT
 Description=BroCrew server program (${connection})
 [Service]
 ExecStart=${nodeFolder('$HOME', NODE_VERSION)}/bin/node $dir/server.mjs serve
-Environment=PATH=%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Restart=on-failure
 [Install]
 WantedBy=default.target

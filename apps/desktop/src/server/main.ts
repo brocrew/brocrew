@@ -1,9 +1,15 @@
-import { dirname } from 'node:path'
+import { homedir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 // The wire initialises Zod before the provider's MCP schemas use its constructors.
 import { runServer, serverRoot, systemDeps } from './command'
 import { codexServer } from '@brobot2/runtime/codex'
 import { agentHost } from '@brobot2/runtime/host'
 import { serverAgentFolders } from './agent-folders'
+
+// A user service's PATH leaves out ~/.local/bin, where Claude's own installer puts `claude`.
+process.env['PATH'] = [join(homedir(), '.local', 'bin'), process.env['PATH']]
+  .filter(Boolean)
+  .join(delimiter)
 
 // The server program: its providers are named here and nowhere else in it.
 const deps = systemDeps(
