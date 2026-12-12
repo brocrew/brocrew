@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { codexAuthHealth, codexSignInAsRead } from '@brobot2/runtime/codex'
-import { codexApiKey } from '../src/main/connections/codex/api-key'
+import { codexAuthHealth } from '@brobot2/runtime/codex'
+import { codexApiKey, codexSignInAsRead } from '../src/main/connections/codex/api-key'
 import { createCodexModule } from '../src/main/providers/codex'
 
 const built = vi.hoisted(() => [] as unknown[][])
@@ -26,7 +26,9 @@ it('the agent host starts the program on the prepared key, and another connectio
     folder: '/fictional/homes/willow/codex',
     secret: () => keys.get('codex:moss') ?? null,
   })
-  const module = createCodexModule({ runtime: { command: () => '/fictional/codex' } })
+  const module = createCodexModule({
+    runtime: { command: () => '/fictional/codex', signIn: codexSignInAsRead },
+  })
   keys.set('codex:fern', 'fictional-fern-key-changed')
   const runtime = module.runtimeFor({
     connectionId: 'codex:moss',

@@ -23,6 +23,7 @@ import {
   codexAuth,
   codexConnectionInputs,
   codexHomeStrategy,
+  codexSignInAsRead,
   prepareCodexLaunch,
   type CodexAuthSeams,
   type CodexConnectionDesktopSeams,
@@ -332,7 +333,10 @@ const codexFolder =
   }
 
 export function bindCodexModule(paths: ProviderHomePaths, seams: CodexModuleSeams) {
-  const provider = createCodexModule(seams)
+  const provider = createCodexModule({
+    ...seams,
+    runtime: { ...seams.runtime, signIn: codexSignInAsRead },
+  })
   const folder = codexFolder(paths, seams.home.provisionHome)
   const connections: CodexConnectionSeams = seams
   return {

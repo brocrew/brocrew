@@ -12,7 +12,6 @@ import {
 } from './claude'
 import {
   codexAuthHealth,
-  codexSignInAsRead,
   CodexRuntime,
   CodexUnavailableError,
   createSpawnTransportFactory,
@@ -39,7 +38,11 @@ export interface HostPrograms {
     readonly managedRoot?: string
     readonly readableFolders?: readonly string[]
   }
-  readonly codex?: { readonly command: () => string }
+  readonly codex?: {
+    readonly command: () => string
+    /** How the app's connections read a Codex folder's sign-in; absent: none is read. */
+    readonly signIn?: CodexStart['signIn']
+  }
 }
 
 /** What one launch of each provider runs on: a key or a sign-in, as its connection prepared it. */
@@ -53,35 +56,37 @@ export interface ProviderStarts {
  * app and the server program both ask it; each passes the programs of the machine it runs on.
  */
 export function agentHost(programs: HostPrograms) {
+  const build: { [P in keyof ProviderStarts]: (start: ProviderStarts[P]) => AgentRuntime } = {
+    claude: (given) => {
+      const claude = programs.claude!
+      return new ClaudeRuntime(
+        undefined,
+        undefined,
+        given.launchTokenProvider,
+        given.authTokenProviderAsync,
+        undefined,
+        given.apiKeyProvider,
+        undefined,
+        given.whyNoLogin,
+        claude.program(),
+        claude.managedRoot,
+        claude.readableFolders,
+      )
+    },
+    codex: (given) =>
+      new CodexRuntime(
+        createSpawnTransportFactory(programs.codex!.command()),
+        given.authHealth,
+        given.apiKey,
+        given.signIn,
+      ),
+  }
   return {
     runtimeFor<P extends keyof ProviderStarts>(
       provider: P,
       start: ProviderStarts[P],
     ): AgentRuntime {
-      if (provider === 'claude') {
-        const claude = programs.claude!
-        const given = start as ClaudeStart
-        return new ClaudeRuntime(
-          undefined,
-          undefined,
-          given.launchTokenProvider,
-          given.authTokenProviderAsync,
-          undefined,
-          given.apiKeyProvider,
-          undefined,
-          given.whyNoLogin,
-          claude.program(),
-          claude.managedRoot,
-          claude.readableFolders,
-        )
-      }
-      const given = start as CodexStart
-      return new CodexRuntime(
-        createSpawnTransportFactory(programs.codex!.command()),
-        given.authHealth,
-        given.apiKey,
-        given.signIn,
-      )
+      return (build[provider] as (start: ProviderStarts[P]) => AgentRuntime)(start)
     },
   }
 }
@@ -96,24 +101,23 @@ export interface StartsOn {
   readonly whyNoLogin?: string
 }
 
-/** A launch's start, built here from this machine's own sign-in readers and what the app gave. */
-function startOnThisMachine(
-  provider: Provider,
-  on: StartsOn,
-): ProviderStarts[keyof ProviderStarts] {
-  if (provider === 'codex') {
-    return {
+/** Each launch's start, built here from this machine's own sign-in readers and what the app gave. */
+function startsOnThisMachine(programs: HostPrograms): {
+  [P in keyof ProviderStarts]: (on: StartsOn) => ProviderStarts[P]
+} {
+  return {
+    claude: (on) => ({
+      apiKeyProvider: () => on.apiKey ?? null,
+      launchTokenProvider: () => on.login ?? null,
+      authTokenProviderAsync: claudeKeychainTokenProviderAsync(),
+      whyNoLogin: () => on.whyNoLogin ?? whyNoClaudeLogin(),
+    }),
+    codex: (on) => ({
       ...(on.apiKey ? { apiKey: on.apiKey } : {}),
       authHealth: codexAuthHealth,
-      signIn: codexSignInAsRead,
-    } satisfies CodexStart
+      signIn: programs.codex?.signIn,
+    }),
   }
-  return {
-    apiKeyProvider: () => on.apiKey ?? null,
-    launchTokenProvider: () => on.login ?? null,
-    authTokenProviderAsync: claudeKeychainTokenProviderAsync(),
-    whyNoLogin: () => on.whyNoLogin ?? whyNoClaudeLogin(),
-  } satisfies ClaudeStart
 }
 
 /**
@@ -126,12 +130,12 @@ export function theAppsHost(programs: HostPrograms) {
   const toApp = new PassThrough()
   const app = new RemoteLink(toApp, toHost)
   const builder = agentHost(programs)
+  const starts = startsOnThisMachine(programs)
   turnOperations({
-    runtimeFor: (provider, startsOn) =>
-      builder.runtimeFor(
-        provider as keyof ProviderStarts,
-        startOnThisMachine(provider, (startsOn ?? {}) as StartsOn),
-      ),
+    runtimeFor: (provider, startsOn) => {
+      const which = provider as keyof ProviderStarts
+      return builder.runtimeFor(which, starts[which]((startsOn ?? {}) as StartsOn))
+    },
     onTheAppsMachine: true,
   }).bind(new RemoteLink(toHost, toApp))
   return {
