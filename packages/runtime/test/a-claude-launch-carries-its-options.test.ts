@@ -156,9 +156,22 @@ describe('ClaudeRuntime — config-independent prompting (007 P1-6)', () => {
     return captured?.env ?? {}
   }
 
-  it('inherits the person’s environment, so git, gh and aws work in the agent', async () => {
-    const inherited = { GITHUB_TOKEN: 'x', AWS_SECRET_ACCESS_KEY: 'x', SSH_AUTH_SOCK: '/x' }
-    expect(await launchEnvWith(inherited)).toMatchObject(inherited)
+  it('inherits unrelated settings and isolates GitHub CLI in the profile home', async () => {
+    const inherited = {
+      GH_TOKEN: 'gh-placeholder',
+      GITHUB_TOKEN: 'github-placeholder',
+      AWS_SECRET_ACCESS_KEY: 'x',
+      SSH_AUTH_SOCK: '/x',
+    }
+    expect(await launchEnvWith(inherited)).toMatchObject({
+      ...inherited,
+      GH_CONFIG_DIR: join('/tmp/x/home', 'github-cli'),
+      GH_TOKEN: 'brocrew-agent-use-brocrew-pr',
+      GITHUB_TOKEN: '',
+      GH_ENTERPRISE_TOKEN: 'brocrew-agent-use-brocrew-pr',
+      GITHUB_ENTERPRISE_TOKEN: '',
+    })
+    expect(process.env.GH_TOKEN).toBe(inherited.GH_TOKEN)
   })
 
   it('on Windows the profile’s home and sign-in replace inherited ones spelled in any case', async () => {

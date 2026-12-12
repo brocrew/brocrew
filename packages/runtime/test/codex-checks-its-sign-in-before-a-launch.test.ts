@@ -622,9 +622,8 @@ describe('CodexRuntime — every launch keeps Codex’s own agents (D-014)', () 
     expect(codexAppServerArgs()).toEqual(['app-server'])
   })
 
-  // ⚑ **Landing D-014 · `1014 M16`**: the argv the real factory SPAWNS, not only the function it
-  // calls. A `codex` that records its own arguments and exits stands in for the CLI.
-  it('the real factory launches exactly that argv — nothing appended at the call site', async () => {
+  // A stand-in executable records the actual arguments used for the app-server.
+  it('the real factory only adds GitHub CLI isolation to the app-server launch', async () => {
     const root = mkdtempSync(join(tmpdir(), 'brobot2-d014-argv-'))
     try {
       const out = join(root, 'argv.json')
@@ -643,8 +642,19 @@ describe('CodexRuntime — every launch keeps Codex’s own agents (D-014)', () 
       }
       await transport.exited
       const argv = JSON.parse(readFileSync(out, 'utf8')) as string[]
-      expect(argv).toEqual(codexAppServerArgs())
-      expect(argv.join(' ')).not.toContain('agents.enabled')
+      expect(argv).toEqual([
+        ...codexAppServerArgs(),
+        '-c',
+        `shell_environment_policy.set.GH_CONFIG_DIR=${JSON.stringify(join(home, 'github-cli'))}`,
+        '-c',
+        'shell_environment_policy.set.GH_TOKEN="brocrew-agent-use-brocrew-pr"',
+        '-c',
+        'shell_environment_policy.set.GITHUB_TOKEN=""',
+        '-c',
+        'shell_environment_policy.set.GH_ENTERPRISE_TOKEN="brocrew-agent-use-brocrew-pr"',
+        '-c',
+        'shell_environment_policy.set.GITHUB_ENTERPRISE_TOKEN=""',
+      ])
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { AsyncQueue } from '../internal/async-queue'
-import { buildChildEnv } from '../internal/child-env'
+import { agentGitHubEnv, buildChildEnv } from '../internal/child-env'
 import {
   endTree,
   fileTimeOf,
@@ -640,9 +640,16 @@ export function codexAppServerArgs(apiKeyBound = false): string[] {
 /** The desktop app passes an absolute path: a Finder launch has a minimal PATH without codex. */
 export function createSpawnTransportFactory(command = 'codex'): TransportFactory {
   return (context: CodexLaunchContext): CodexTransport => {
-    return new SpawnCodexTransport(command, codexAppServerArgs(context.apiKeyBound), {
+    const github = agentGitHubEnv(context.providerHome)
+    // Codex's shell environment policy can filter tokens inherited from the app-server.
+    const shellEnv = Object.entries(github).flatMap(([key, value]) => [
+      '-c',
+      `shell_environment_policy.set.${key}=${JSON.stringify(value)}`,
+    ])
+    return new SpawnCodexTransport(command, [...codexAppServerArgs(context.apiKeyBound), ...shellEnv], {
       cwd: context.cwd,
       env: buildChildEnv({
+        ...github,
         CODEX_HOME: context.providerHome,
         CODEX_SQLITE_HOME: context.providerHome,
       }),
