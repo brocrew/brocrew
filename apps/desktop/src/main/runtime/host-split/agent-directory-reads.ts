@@ -32,7 +32,6 @@ import type {
   UsageWindowSeen,
 } from '../../../shared/runtime-ipc'
 import { kindOf, type ProfileExecutionRead } from '../../profile-execution-file'
-import { aChoiceIsInForce } from '../../../shared/model-choice'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { CardReads } from './answer-reads'
 import { nameTheConversation, whoseConversationIs } from './whose-words'

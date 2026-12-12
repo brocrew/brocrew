@@ -337,7 +337,10 @@ for (const provider of ['claude', 'codex'] as const) {
           reasoningEffort: 'medium',
         })
         expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
-        expect(world.store.lastPicked(provider, f.b.id)).toEqual({ model: 'model-b', effort: 'high' })
+        expect(world.store.lastPicked(provider, f.b.id)).toEqual({
+          model: 'model-b',
+          effort: 'high',
+        })
       })
     }
   }

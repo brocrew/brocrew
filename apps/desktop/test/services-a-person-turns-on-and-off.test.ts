@@ -384,12 +384,16 @@ describe('Service lifecycle', () => {
       const created = await createFetcher(host)
       const before = world.conversationsRecorded()
       world.writesFail = 'reserved'
-      await expect(world.gives(host, caller, created.slug, serviceChoice)).rejects.toThrow('the disk is full')
+      await expect(world.gives(host, caller, created.slug, serviceChoice)).rejects.toThrow(
+        'the disk is full',
+      )
       expect(world.kept(created.id)?.serviceConversation).toBeUndefined()
       expect(world.conversationsRecorded()).toBe(before)
       expect(world.startedAs).toEqual(['caller'])
       world.writesFail = 'none'
-      expect(await world.gives(host, caller, created.slug, serviceChoice)).toMatchObject({ ok: true })
+      expect(await world.gives(host, caller, created.slug, serviceChoice)).toMatchObject({
+        ok: true,
+      })
     })
 
     it('rolls back a historical standing root if the birth row cannot be written', async () => {
@@ -506,7 +510,9 @@ describe('Service lifecycle', () => {
     const other = await world.aPersonOpens(host, 'other-caller')
     const turn = aGate()
     world.turnsWait = turn.held
-    const one = accepted(await world.gives(host, caller, 'browser-driver', { ...serviceChoice, title: 'One' }))
+    const one = accepted(
+      await world.gives(host, caller, 'browser-driver', { ...serviceChoice, title: 'One' }),
+    )
     const two = accepted(await world.gives(host, other, 'browser-driver', { title: 'Two' }))
     const service = one.owner
     await vi.waitFor(() => {

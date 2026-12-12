@@ -1,10 +1,6 @@
 import { theDefaultByName } from '@brobot2/runtime'
 import { additionalConnectionId, compatibilityConnectionId, type Provider } from '@brobot2/shared'
-import {
-  DEFAULT_PROFILE_ID,
-  PROVIDER_NAME,
-  type AgentProviderSet,
-} from '../../shared/runtime-ipc'
+import { DEFAULT_PROFILE_ID, PROVIDER_NAME, type AgentProviderSet } from '../../shared/runtime-ipc'
 import type { ModelCatalogue, ModelList } from '../../shared/model-choice-contracts'
 import { foldProfileName } from '../../shared/identity'
 import type { SessionStore } from '../db/session-store'
@@ -17,15 +13,8 @@ import {
   theListedRow,
   theListsSpelling,
 } from '../../shared/model-choice'
-import type {
-  ModelAndEffort,
-  SelectedModel,
-} from '../../shared/model-choice-contracts'
-import {
-  type ListsAsLastRead,
-  type TheListAsked,
-} from './model-rails'
-import { SessionUnavailable } from '../runtime/session-unavailable'
+import type { ModelAndEffort, SelectedModel } from '../../shared/model-choice-contracts'
+import { type ListsAsLastRead, type TheListAsked } from './model-rails'
 import type { CatalogueWrites } from '../database/catalogue-writes'
 import { createCatalogueWrites } from '../database/sqlite/agents/catalogue-writes'
 
@@ -301,10 +290,7 @@ export class ModelCatalogues {
    * What the New conversation form preselects: the connection's last pick, else the provider's
    * by-name default; `null` means it comes from the provider's list. Nothing starts on it unasked.
    */
-  theSelectedPairIfNamed(
-    provider: Provider,
-    connectionId?: string,
-  ): SelectedModel | null {
+  theSelectedPairIfNamed(provider: Provider, connectionId?: string): SelectedModel | null {
     const lastPicked = this.lastPickOn(provider, connectionId)
     if (lastPicked !== null) return { ...lastPicked, from: 'the-last-pick' }
     const byName = theDefaultByName(provider)

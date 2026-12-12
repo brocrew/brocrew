@@ -222,7 +222,10 @@ describe('682 · a person’s choice holds the whole launch', () => {
   it('refuses a named connection without a model before starting', async () => {
     host.theGiveIsAsWritten = true
     await expect(
-      host.createSession({ provider: 'codex', profileId: 'brobot', connectionId: 'codex:sign-in', cwd: root }, window),
+      host.createSession(
+        { provider: 'codex', profileId: 'brobot', connectionId: 'codex:sign-in', cwd: root },
+        window,
+      ),
     ).rejects.toThrow(/names its connection and its model.*no conversation was made/i)
     expect(world.started).toEqual([])
   })
@@ -289,7 +292,14 @@ describe('682 · a person’s choice holds the whole launch', () => {
    */
   const aPmOn = async (provider: Provider, approvalMode: 'ask' | 'auto'): Promise<string> => {
     const { sessionId } = await host.createSession(
-      { provider, profileId: 'pm', connectionId: `${provider}:sign-in`, model: 'narrow', approvalMode, cwd: root },
+      {
+        provider,
+        profileId: 'pm',
+        connectionId: `${provider}:sign-in`,
+        model: 'narrow',
+        approvalMode,
+        cwd: root,
+      },
       window,
     )
     return sessionId
@@ -702,5 +712,4 @@ describe('682 · a person’s choice holds the whole launch', () => {
       expect(menu.codex.ok).toBe(true)
     })
   })
-
 })

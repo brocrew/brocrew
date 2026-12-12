@@ -43,7 +43,7 @@ function sheetHost(externalMcpServers: AgentIdentities['externalMcpServers'] = [
       ): Promise<AgentProviderSet> => {
         structuredClone(input)
         identity = { ...identity, provider: input.provider }
-        return { ...identity, modelChoiceCleared: null } satisfies AgentProviderSet
+        return identity satisfies AgentProviderSet
       },
     ),
     agentInstructions: vi.fn(async () => ({

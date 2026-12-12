@@ -1,4 +1,3 @@
-import { conversationLine } from '../../../shared/conversation-address'
 import { ABriefThatDidNotArrive, AGiveThatGaveNothing } from '../session-unavailable'
 import { RecordWriteFailed } from '../record-write'
 import { sendOverflowSaid } from '../send-overflow'
@@ -16,19 +15,13 @@ import {
 } from '../agent-tool-answer-words'
 import { type Caller } from '../conversation-caller'
 import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
-import {
-  type NewAgent,
-  PATH_SEGMENT_RULE,
-  profileLabel,
-  isPathSegment,
-} from '../../../shared/runtime-ipc'
+import { type NewAgent, PATH_SEGMENT_RULE, isPathSegment } from '../../../shared/runtime-ipc'
 import { OWN_INSTRUCTIONS_CHARS } from '../../../shared/own-instructions'
 import { PIECE_TITLE_CHARS } from '../../../shared/piece-called'
-import { ProviderConnectionUnavailable, type Provider, providerSchema } from '@brobot2/shared'
+import { type Provider, providerSchema } from '@brobot2/shared'
 import { TOOL_INPUT_ENUMS, type ToolName, documentedToolEnum } from './catalog'
 import { whatADeliveryMet } from './delivery'
 import { WORK_FIELD_WORDS } from '../../../shared/work-fields'
-import { aPairInWords } from '../../../shared/model-choice'
 import { answer, itsLabelIsNotUsed, refusalAnswer, sendAnswer } from './answers'
 import { carryRailRefusal, refuseTool, type PublishedRefusal } from './refusals'
 import { z } from 'zod'
@@ -154,7 +147,7 @@ export function createGiveWorkTool(
           .string()
           .optional()
           .describe(
-            "The model from this task on. The provider decides which models it accepts. Required for a new conversation; an existing one keeps what it runs on when you leave it out." +
+            'The model from this task on. The provider decides which models it accepts. Required for a new conversation; an existing one keeps what it runs on when you leave it out.' +
               theModels,
           ),
         effort: z

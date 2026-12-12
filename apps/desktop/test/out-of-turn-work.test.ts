@@ -197,7 +197,12 @@ describe('the provider working outside a turn (123)', () => {
   /** A live session whose foreground turn has ended. */
   async function afterTheTurnEnded(): Promise<string> {
     const created = await host.createSession(
-      { provider: 'claude', connectionId: 'claude:sign-in', model: 'default', reasoningEffort: 'medium' },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
       sink,
     )
     await host.send(created.sessionId, 'kick off the long thing in the background', sink)
@@ -271,7 +276,12 @@ describe('the provider working outside a turn (123)', () => {
 
   it('an ordinary turn is unchanged — the paired positive', async () => {
     const created = await host.createSession(
-      { provider: 'claude', connectionId: 'claude:sign-in', model: 'default', reasoningEffort: 'medium' },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
       sink,
     )
     await host.send(created.sessionId, 'do the thing', sink)
@@ -471,7 +481,12 @@ describe('the provider working outside a turn (123)', () => {
   it('the previous burst’s terminal does not close the turn that replaced it', async () => {
     // ⛔ **The live defect, reproduced: `sess_0bc12ca1` 410-415 and `sess_6b4380fa` turn 1.**
     const created = await host.createSession(
-      { provider: 'claude', connectionId: 'claude:sign-in', model: 'default', reasoningEffort: 'medium' },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
       sink,
     )
     await host.send(created.sessionId, 'make a plan', sink)
@@ -517,7 +532,12 @@ describe('the provider working outside a turn (123)', () => {
     // one — 122's stranding, arriving from the other side. It is handed to the turn that opens next
     // and to no other: the machine carries it on the turn, not on itself.
     const created = await host.createSession(
-      { provider: 'claude', connectionId: 'claude:sign-in', model: 'default', reasoningEffort: 'medium' },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
       sink,
     )
     await host.send(created.sessionId, 'first', sink)

@@ -145,7 +145,10 @@ for (const alias of [false, true]) {
     expect(f.credentialHome).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
     expect(f.recopy).toHaveBeenCalledExactlyOnceWith('codex', 'fern', undefined, undefined, f.a)
     expect(readFileSync(f.file(), 'utf8')).toBe(f.fresh)
-    expect(world.store.lastPicked('codex', f.b.id)).toEqual({ model: 'fake-codex-a', effort: 'medium' })
+    expect(world.store.lastPicked('codex', f.b.id)).toEqual({
+      model: 'fake-codex-a',
+      effort: 'medium',
+    })
     expect(f.noGesture).not.toHaveBeenCalled()
   })
 }

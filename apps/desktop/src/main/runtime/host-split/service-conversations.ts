@@ -31,7 +31,6 @@ import type { ItsProvider } from '../../../shared/agent-roster'
 import type { LaunchRegistry } from '../launch-registry'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { TurnOrigin } from '../turn-origin'
-import type { AgentKnowledgeAndSettings } from './agent-knowledge-and-settings'
 
 /** The live RuntimeHost state and operations these doors use. */
 interface ServiceConversationsHost {
@@ -143,8 +142,7 @@ export class ServiceConversations {
       conversation,
       provider:
         conversation === null
-          ? (this.host.itsProvider(profile).provider ??
-            null)
+          ? (this.host.itsProvider(profile).provider ?? null)
           : this.host.theProviderOfConversation(conversation),
     }
   }
@@ -309,7 +307,6 @@ export class ServiceConversations {
     }
     this.host.theWorldMoved('work')
   }
-
 
   endTheServicesBriefUnsent(conversation: string, messageId: string, why: string): boolean {
     const session = this.host.slots().get(conversation)?.session ?? null

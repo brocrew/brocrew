@@ -168,7 +168,10 @@ for (const alias of [false, true]) {
     expect(f.start).toHaveBeenCalledExactlyOnceWith('codex', 'fern', expect.any(AbortSignal), f.a)
     expect(f.start.mock.calls[0]?.[3]).toBe(f.a)
     expect(f.browser).toHaveBeenCalledExactlyOnceWith('https://login.example.invalid/fictional')
-    expect(world.store.lastPicked('codex', f.b.id)).toEqual({ model: 'fake-codex-a', effort: 'medium' })
+    expect(world.store.lastPicked('codex', f.b.id)).toEqual({
+      model: 'fake-codex-a',
+      effort: 'medium',
+    })
     expect(f.unexpected).not.toHaveBeenCalled()
   })
 }

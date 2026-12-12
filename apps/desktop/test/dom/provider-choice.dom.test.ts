@@ -32,7 +32,7 @@ const list = (provider: Provider): ModelList => ({
     },
   ],
   lastPicked: null,
-  startsOn: { model: `${provider}-default`, effort: null, from: 'its-default' },
+  startsOn: { model: `${provider}-default`, effort: null, from: 'the-providers-default' },
 })
 const missing = (): ModelList => ({
   ...list('codex'),

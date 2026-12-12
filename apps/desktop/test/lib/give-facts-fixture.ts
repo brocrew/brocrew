@@ -19,7 +19,6 @@ export function giveFactsForTest(
         ? { provider: null, from: 'nothing-yet' }
         : { provider: childProvider, from: 'saved' },
     theNamedModelsProvider: () => null,
-    modelChoiceOf: () => null,
     checkFolder: (path) => ({ ok: true, path }),
     ...override,
   }

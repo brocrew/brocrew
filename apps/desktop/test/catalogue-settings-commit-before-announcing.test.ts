@@ -137,9 +137,7 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
       run({ kind: 'setAgentProvider', profileId, provider: 'codex' }),
     )
 
-    expect(announcements).toEqual([
-      { provider: 'codex', lastPick: null, handAdded: [] },
-    ])
+    expect(announcements).toEqual([{ provider: 'codex', lastPick: null, handAdded: [] }])
     expect(result).toMatchObject({ slug: profileId, provider: 'codex' })
     expect(
       await run({
@@ -159,9 +157,7 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
       }),
     )
 
-    expect(announcements).toEqual([
-      { provider: 'claude', lastPick: pick, handAdded: [] },
-    ])
+    expect(announcements).toEqual([{ provider: 'claude', lastPick: pick, handAdded: [] }])
   })
 
   it('publishes the same hand-added list that each add and delete returns', async () => {

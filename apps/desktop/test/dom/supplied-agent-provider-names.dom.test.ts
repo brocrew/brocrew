@@ -46,7 +46,7 @@ function fixture(names = ['Fern', 'Birch']) {
   const setAgentProvider = vi.fn(
     async (input: { profileId: string; provider: Provider | null }) => {
       row = { ...row, provider: input.provider }
-      return { ...row, modelChoiceCleared: null }
+      return row
     },
   )
   const agents = {

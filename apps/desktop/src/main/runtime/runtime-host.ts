@@ -375,7 +375,7 @@ import type {
   PendingCompactionEvent,
 } from '../../shared/conversation-events'
 import { SessionUnavailable } from './session-unavailable'
-import type { ListsAsLastRead, ModelRefusal } from '../models/model-rails'
+import type { ListsAsLastRead } from '../models/model-rails'
 import type {
   AdmittedSpawn,
   AStallAGiveNames,
@@ -683,7 +683,6 @@ import { whatTheThreadHolds } from './codex-lead'
 import type { AgentRemoved, ItsProvider } from '../../shared/agent-roster'
 import type {
   ModelAndEffort,
-  ModelChoiceSaved,
   SelectedModel,
   WhereItCameFrom,
 } from '../../shared/model-choice-contracts'
@@ -1377,8 +1376,7 @@ export class RuntimeHost implements LiveHost {
         let service: string
         if (conversation !== null) service = conversation
         else if (provider === null) throw new Error(`${profileId} has no provider`)
-        else
-          service = this.recordTheServiceConversation(profileId, provider, false, connectionId)
+        else service = this.recordTheServiceConversation(profileId, provider, false, connectionId)
         return this.startupRepairs.has(service)
           ? this.settleBeforeUse(service).then(() => service)
           : service
@@ -6480,9 +6478,7 @@ export class RuntimeHost implements LiveHost {
     const id = slot.id
     const parent = recorded ? slot.spawnedBy : (spawn?.parentSessionId ?? null)
     const instructionConversation = recorded ? id : null
-    const runsOn = recorded
-      ? this.deps.store.connectionOf(id)
-      : input.connectionId
+    const runsOn = recorded ? this.deps.store.connectionOf(id) : input.connectionId
     if (!recorded && (runsOn === undefined || input.model === undefined)) {
       throw new SessionUnavailable(
         'nothing-names-a-model',

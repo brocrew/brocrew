@@ -83,14 +83,6 @@ it(
         window,
       )
       await host.close(worker0.sessionId, window)
-      // ⚑ **D-016 · the model the worker runs on is a person's choice for it** — a give names none.
-      // Made through the person's own door, which checks it against the provider's list (no turn).
-      const chose = await host.setAgentModelAndEffort('worker', {
-        provider: 'claude',
-        model: CHEAP_LISTED,
-        effort: null,
-      })
-      expect(chose, 'a person chose the worker’s model').toMatchObject({ ok: true })
       say(`1 · identity 'worker' exists (session ${worker0.sessionId}, closed)`)
 
       const parentSink = new SmokeRecorder('webContents:2')
@@ -201,7 +193,8 @@ it(
       await host.send(
         parent.sessionId,
         `You are running inside an app that gives you tools for managing other agents. ` +
-          `Do exactly one thing and then stop: call give_work with profile "worker", title ` +
+          `Do exactly one thing and then stop: call give_work with profile "worker", ` +
+          `connectionId "claude:sign-in", model "${CHEAP_LISTED}", title ` +
           `"429 live demonstration", and brief exactly: Finish this piece with reply_to_parent, ` +
           `outcome done and summary ${MARKER}. Do not use any other tool.`,
         parentSink,
@@ -261,7 +254,8 @@ it(
       // ── 6 · the verb, called by a real model, on work that is open ──────────────────────────
       // ⚑ **The same give reaches the same conversation** — the one this parent has with `worker`.
       performed.askedForSecondWork = await sendWhenIdle(
-        `Do exactly one thing and then stop: call give_work with profile "worker", title ` +
+        `Do exactly one thing and then stop: call give_work with profile "worker", ` +
+          `connectionId "claude:sign-in", model "${CHEAP_LISTED}", title ` +
           `"429 second piece", and brief exactly: wait and do nothing.`,
         'the second piece of work',
       )

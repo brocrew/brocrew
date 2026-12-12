@@ -275,6 +275,49 @@ describe('resume', () => {
     await relaunched.closeAll()
   })
 
+  it('a reopen changes no model: a legacy row names none, a recorded older one names itself', async () => {
+    const legacy = await recordASession('ask')
+    store.setModel(legacy.created.sessionId, null)
+    store.setReasoningEffort(legacy.created.sessionId, null)
+    const older = await recordASession('ask', undefined, 'fake-codex-older')
+    const rowsOf = (id: string) =>
+      db.prepare('SELECT model, reasoning_effort FROM provider_session WHERE id = ?').get(id)
+    const before = [rowsOf(legacy.created.sessionId), rowsOf(older.created.sessionId)]
+
+    // The provider's list now marks a different, newer model as its default.
+    const newer = {
+      id: 'fake-codex-newer',
+      label: 'Newer',
+      isDefault: true as const,
+      efforts: [{ id: 'medium', label: 'medium' }],
+      defaultEffort: 'medium',
+    }
+    const olderRow = { id: 'fake-codex-older', label: 'Older', efforts: newer.efforts }
+    const models: (string | undefined)[] = []
+    const relaunched = buildHost({
+      createRuntime: (provider) => {
+        const runtime = runtimes.get(provider)!
+        const spy: AgentRuntime = {
+          provider,
+          start: (options) => runtime.start(options),
+          listModels: async () => [newer, olderRow],
+          resume: (ref, options) => {
+            models.push(options.model)
+            return runtime.resume(ref, options)
+          },
+        }
+        return spy
+      },
+    })
+
+    await relaunched.resumeSession(legacy.created.sessionId, new RecordingSink())
+    await relaunched.resumeSession(older.created.sessionId, new RecordingSink())
+
+    expect(models).toEqual([undefined, 'fake-codex-older'])
+    expect([rowsOf(legacy.created.sessionId), rowsOf(older.created.sessionId)]).toEqual(before)
+    await relaunched.closeAll()
+  })
+
   it('a turn open when the app quit does not come back running (045)', async () => {
     // The durable half of `markReopened`'s renderer rule. Nothing else would ever close that turn —
     // its ending is simply not in the ledger — so resume closes it with the only truthful reason,

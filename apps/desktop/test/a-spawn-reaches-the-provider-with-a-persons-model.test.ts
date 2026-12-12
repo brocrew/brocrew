@@ -1,4 +1,3 @@
-import type { AgentModelChoice } from '../src/shared/model-choice-contracts'
 import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -183,6 +182,13 @@ class RecordingTransport implements CodexTransport {
   }
 }
 
+/** A provider's model at an effort, as these tests name one for a give. */
+interface AgentModelChoice {
+  readonly provider: Provider
+  readonly model: string
+  readonly effort: string | null
+}
+
 const OPUS_HIGH: AgentModelChoice = { provider: 'claude', model: 'opus', effort: 'high' }
 const TERRA_HIGH: AgentModelChoice = { provider: 'codex', model: 'gpt-5.6-terra', effort: 'high' }
 
@@ -296,7 +302,10 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
 
   /** `pm`, opened by a person on Claude, and the named identities it will start brought into being. */
   const aPmThatMayStart = async (...slugs: string[]): Promise<string> => {
-    const { sessionId } = await host.createSession({ provider: 'claude', profileId: 'pm', connectionId: 'claude:sign-in', model: 'default' }, window)
+    const { sessionId } = await host.createSession(
+      { provider: 'claude', profileId: 'pm', connectionId: 'claude:sign-in', model: 'default' },
+      window,
+    )
     for (const slug of slugs) {
       store.createAgentIdentity(
         {
@@ -386,14 +395,26 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
   it('🔴 §1 · D-042 · R2 — a person’s two launches carry the two pairs they name', async () => {
     await aPmThatMayStart('worker')
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: 'worker', connectionId: 'claude:sign-in', model: 'opus', reasoningEffort: 'high' },
+      {
+        provider: 'claude',
+        profileId: 'worker',
+        connectionId: 'claude:sign-in',
+        model: 'opus',
+        reasoningEffort: 'high',
+      },
       window,
     )
     const launched = optionsIn('worker')
     expect([launched.model, launched.effort]).toEqual(['opus', 'high'])
     expect(rowOf(sessionId)).toEqual({ model: 'opus', reasoning_effort: 'high' })
     const named = await host.createSession(
-      { provider: 'claude', profileId: 'worker', connectionId: 'claude:sign-in', model: 'sonnet', reasoningEffort: 'low' },
+      {
+        provider: 'claude',
+        profileId: 'worker',
+        connectionId: 'claude:sign-in',
+        model: 'sonnet',
+        reasoningEffort: 'low',
+      },
       window,
     )
     const both = claudeLaunches.filter(
@@ -634,12 +655,26 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
     chosenFirst?: AgentModelChoice,
   ): Promise<{ pm: string; worker: string; piece: string }> => {
     const opened = await host.createSession(
-      { provider: 'claude', profileId: 'worker', connectionId: 'claude:sign-in', model: 'default', approvalMode: 'auto', cwd: root },
+      {
+        provider: 'claude',
+        profileId: 'worker',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        approvalMode: 'auto',
+        cwd: root,
+      },
       window,
     )
     await host.close(opened.sessionId, window)
     const { sessionId: pm } = await host.createSession(
-      { provider: 'claude', profileId: 'pm', connectionId: 'claude:sign-in', model: 'default', approvalMode: 'auto', cwd: root },
+      {
+        provider: 'claude',
+        profileId: 'pm',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        approvalMode: 'auto',
+        cwd: root,
+      },
       window,
     )
     // ⚑ **D-016** — the give starts the worker and its brief is the first turn: the work itself.
@@ -698,7 +733,14 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
     // ⛔ **Reversed by D-042 · R4** — D-016's plan ruling 3 took `spawn_agent`'s `model` away; a give
     // now chooses what its helper's one conversation runs on, judged by `model-rails.ts`' seam.
     const { sessionId: pm } = await host.createSession(
-      { provider: 'claude', profileId: 'pm', connectionId: 'claude:sign-in', model: 'default', approvalMode: 'auto', cwd: root },
+      {
+        provider: 'claude',
+        profileId: 'pm',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        approvalMode: 'auto',
+        cwd: root,
+      },
       window,
     )
     const spawnTool = agentToolsFor(host, pm).tools.find((one) => one.name === 'give_work')
@@ -706,7 +748,14 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
     expect(Object.keys(spawnTool.input)).toContain('model')
     expect(Object.keys(spawnTool.input)).toContain('effort')
     const opened = await host.createSession(
-      { provider: 'claude', profileId: 'worker', connectionId: 'claude:sign-in', model: 'default', approvalMode: 'auto', cwd: root },
+      {
+        provider: 'claude',
+        profileId: 'worker',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        approvalMode: 'auto',
+        cwd: root,
+      },
       window,
     )
     await host.close(opened.sessionId, window)

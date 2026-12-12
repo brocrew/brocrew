@@ -215,7 +215,7 @@ describe('UI-012 · what the new-conversation form starts on and sends', () => {
   it('🔴 starts on the last pick, else the provider’s own start, else nothing', () => {
     expect(theFormStartsOn(null)).toBeNull()
     expect(theFormStartsOn(list())).toBeNull()
-    const starts = { model: 'haiku', effort: null, from: 'its-default' as const }
+    const starts = { model: 'haiku', effort: null, from: 'the-providers-default' as const }
     expect(theFormStartsOn(list({ startsOn: starts }))).toEqual({ model: 'haiku', effort: null })
     expect(
       theFormStartsOn(list({ startsOn: starts, lastPicked: { model: 'opus', effort: 'low' } })),

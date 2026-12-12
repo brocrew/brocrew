@@ -159,7 +159,7 @@ function thePane(
   if (over.fixed) r.phase = 'recorded'
   const pickModel = async (pick: PickedModel): Promise<WhatAPickBecame> => {
     picks.push(pick)
-    return { itsAgentsDefault: true, theLastPick: true }
+    return { theLastPick: true }
   }
   const Host = defineComponent({
     name: 'AgentPanelModelHost',

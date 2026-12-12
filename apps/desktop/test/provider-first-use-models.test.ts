@@ -61,7 +61,10 @@ describe('a model lookup before the first use of another provider', () => {
   it('an own-provider model probes no other provider', async () => {
     const { host, giver } = await setup()
     world.listedOn.length = 0
-    const given = await world.gives(host, giver, 'draft-reader', { model: 'fake-claude-a' })
+    const given = await world.gives(host, giver, 'draft-reader', {
+      model: 'fake-claude-a',
+      connectionId: 'claude:sign-in',
+    })
     expect(given).toMatchObject({ ok: true, runsOn: { provider: 'claude' } })
     expect(world.listedOn).not.toContain('codex')
   })

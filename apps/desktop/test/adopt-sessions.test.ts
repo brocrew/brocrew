@@ -374,10 +374,7 @@ describe('adopting existing sessions', () => {
     // The row already exists with the same provider ref; adopting again would offer the same
     // conversation twice, and the second row would have no ledger behind it.
     const host = buildHost()
-    const created = await host.createSession(
-      { ...chosenClaude, cwd: '/tmp/live' },
-      new NullSink(),
-    )
+    const created = await host.createSession({ ...chosenClaude, cwd: '/tmp/live' }, new NullSink())
     const ref = created.ref
     expect(ref).not.toBeNull()
     writeClaudeTranscript('default', ref?.sessionId ?? 'x', '/tmp/live')

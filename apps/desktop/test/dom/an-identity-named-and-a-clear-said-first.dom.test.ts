@@ -116,7 +116,7 @@ function storeOver(): AgentStore {
       world.roster = world.roster.map((one) =>
         one.slug === input.profileId ? { ...one, provider: input.provider } : one,
       )
-      return { ...row, provider: input.provider, modelChoiceCleared: null }
+      return { ...row, provider: input.provider }
     },
     agentInstructions: async () => {
       if (world.reading === null) throw new Error('no reading in this fixture')

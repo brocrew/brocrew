@@ -72,7 +72,12 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
         await vi.waitFor(() =>
           expect(world.preparedIn.some((home) => home.endsWith(join('fern', provider)))).toBe(true),
         )
-        const second = world.gives(host, caller, 'fern', choice(provider, different ? 'api-key' : 'sign-in'))
+        const second = world.gives(
+          host,
+          caller,
+          'fern',
+          choice(provider, different ? 'api-key' : 'sign-in'),
+        )
         release()
         const [one, two] = await Promise.all([first, second])
         expect(one.ok).toBe(true)

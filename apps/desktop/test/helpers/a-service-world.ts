@@ -563,7 +563,10 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
         kept?.readable === true &&
         kept.kept.profiles[service.id]?.serviceConversation === undefined &&
         provider !== null
-          ? { connectionId: compatibilityConnectionId(provider, 'sign-in'), model: `fake-${provider}-a` }
+          ? {
+              connectionId: compatibilityConnectionId(provider, 'sign-in'),
+              model: `fake-${provider}-a`,
+            }
           : {}
       return host.giveWork(
         {

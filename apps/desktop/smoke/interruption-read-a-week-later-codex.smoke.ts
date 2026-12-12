@@ -226,21 +226,17 @@ it(
           new Recorder('webContents:443:codex-parent', false),
         ),
       )
-      // ⚑ **D-016 · the child's effort is a PERSON's choice for its agent, made before the give** —
-      // the give starts the conversation with the brief as its first turn, so a session setting made
-      // after it would reach only the second turn. ⚑ The person's own door, checked against the list
-      // Codex gives (`model/list`: no thread, no turn).
-      const chose = await within(
-        'child low-effort choice',
-        host.setAgentModelAndEffort('worker', { provider: 'codex', model: MODEL, effort: 'low' }),
-      )
-      expect(chose, 'a person chose the worker’s model and effort').toMatchObject({ ok: true })
       const marker = `BROBOT_443_CODEX_${randomUUID()}`
       const given = await within(
         'child launch with its work',
         host.giveWork(
           {
             profile: 'worker',
+            to: 'new',
+            conversation_title: '443 relay 1 live Codex interrupt probe',
+            connectionId: 'codex:sign-in',
+            model: MODEL,
+            effort: 'low',
             title: '443 relay 1 live Codex interrupt probe',
             brief: `Remember this task marker: ${marker}. Your pending next action after the command is to draft a one-sentence change summary for this marker. First use your shell tool to run exactly this foreground timed command and wait: for i in $(seq 1 ${TICK_SECONDS}); do echo tick $i; sleep 1; done. This is an automated interruption timing test, so do not shorten, background, or simulate it. Whether the command completes or is interrupted, on the next message "continue" first state the exact task marker and the pending next action; do not retry the command.`,
           },

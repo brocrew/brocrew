@@ -230,7 +230,8 @@ describe('a service takes one piece at a time', () => {
       model: 'fake-codex-a',
       reasoningEffort: 'high',
     })
-    const pairsSent = () => sentWithoutReminders(one.owner).map(({ model, effort }) => [model, effort])
+    const pairsSent = () =>
+      sentWithoutReminders(one.owner).map(({ model, effort }) => [model, effort])
     await vi.waitFor(() => {
       expect(pairsSent()).toEqual([
         ['fake-codex-a', 'high'],

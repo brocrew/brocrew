@@ -179,9 +179,6 @@ describe('524 · a server the workspace has', () => {
         // ⚑ **618 · *no rules* said explicitly** — the parameter is required, so no call site can
         // fall through to a default nobody chose (`a-default-no-call-site-reaches`).
         null,
-        // ⚑ **D-042 · R2 · *no default model* said explicitly, the same idiom** — the population
-        // the PO named is one created with nothing chosen, so it names no model or effort either.
-        null,
       )
       expect(
         made,

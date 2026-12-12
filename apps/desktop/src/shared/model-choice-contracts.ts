@@ -39,19 +39,8 @@ export interface ModelAndEffort {
   readonly effort: string | null
 }
 
-/**
- * 🔴 **A pair FOR a provider**, as a start names it.
- *
- * ⚑ **The provider is part of it**, because a model name belongs to a provider: a Claude model is
- * never sent to Codex ({@link aChoiceIsInForce}).
- */
-export interface AgentModelChoice extends ModelAndEffort {
-  readonly provider: Provider
-  readonly connectionId?: string
-}
-
 /** ⚑ **D-042 · R1 — where a conversation's selected pair came from**, in the ruling's order. */
-export type WhereItCameFrom = 'named' | 'its-default' | 'the-last-pick' | 'the-providers-default'
+export type WhereItCameFrom = 'named' | 'the-last-pick' | 'the-providers-default'
 
 /** ⚑ **D-042 · a conversation's selected pair, and where it came from.** */
 export interface SelectedModel extends ModelAndEffort {
@@ -65,41 +54,6 @@ export interface SelectedModel extends ModelAndEffort {
 export interface ListedModel extends ModelChoice {
   readonly addedBy: 'the-provider' | 'a-person'
 }
-
-export type ModelChoiceRail = (typeof MODEL_CHOICE_RAILS)[number]
-
-/** The facts a refusal may carry, as data beside the sentence (`UnavailableContext`'s rule, 100). */
-export interface ModelChoiceRefusalDetail {
-  readonly profileId: string
-  readonly provider?: Provider
-  readonly model?: string
-  readonly effort?: string
-  /** `effort-not-offered`: what the model's row DOES offer, so a person can pick one of them. */
-  readonly offered?: readonly string[]
-  /** 682 · `not-its-provider`: the provider the identity itself runs on. */
-  readonly itsProvider?: Provider
-  /**
-   * 🔴 **707 · R41 — `not-its-provider`: the identity by the roster's NAME** (`agentName`), resolved
-   * by the caller — this module reads no roster. ⚠️ {@link profileId} stays the KEY.
-   */
-  readonly named?: string
-}
-
-/**
- * ⚑ **What the door answers** — the saved default read back, or the rail that stopped it.
- *
- * ⛔ **A refusal is a VALUE**, `AgentRemoved`'s shape: every one of these is a person's ordinary
- * mistake or an ordinary state of the machine. ⚠️ **`requireAPerson` still THROWS**: a caller that is
- * not a person reaching this door is the one thing it exists to prevent.
- */
-export type ModelChoiceSaved =
-  | { readonly ok: true; readonly choice: AgentModelChoice | null }
-  | {
-      readonly ok: false
-      readonly rail: ModelChoiceRail
-      readonly reason: string
-      readonly detail: ModelChoiceRefusalDetail
-    }
 
 /**
  * The three settings a user can change mid-conversation, as the UI sees them (076).
@@ -297,19 +251,3 @@ export interface ModelList {
    */
   readonly startsOn: SelectedModel | null
 }
-
-/**
- * ⛔ **Why a person's choice was not saved** — each a fact the door can state, never a sentence the
- * door has to invent. ⚑ See {@link MODEL_CHOICE_SAID} for what each says.
- */
-export const MODEL_CHOICE_RAILS = [
-  /** ⛔ Criterion 12: a name with no identity row is not a thing to configure into existence. */
-  'no-such-agent',
-  /**
-   * 🔴 **682 · the choice names another provider than the identity's own** (`R31b`). ⛔ Asked before
-   * any provider is, because it needs none. ⚑ An identity with NO provider of its own takes either.
-   */
-  'not-its-provider',
-  /** The model's row does not offer the effort — or offers efforts and none was named. */
-  'effort-not-offered',
-] as const

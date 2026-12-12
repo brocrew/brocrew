@@ -2,30 +2,18 @@ import type { ModelChoice } from '@brobot2/runtime'
 import { describe, expect, it } from 'vitest'
 import {
   aPairInWords,
-  refuseModelChoice,
+  theEffortToPick,
   theEffortWhenNoneIsNamed,
   theListsSpelling,
 } from '../src/shared/model-choice'
 
-const reason = (...args: Parameters<typeof refuseModelChoice>) => {
-  const refused = refuseModelChoice(...args)
-  return refused.ok ? null : refused.reason
-}
-
-describe('a refusal says what it could not name in plain words', () => {
-  it('a choice for another provider, when the provider chosen for is not known', () => {
-    expect(reason('not-its-provider', { profileId: 'fictional', itsProvider: 'claude' })).toBe(
-      'Choose a Claude model: “fictional” runs on Claude, and a choice is always for its own ' +
-        'provider — change its provider first to choose for another. Nothing was saved.',
+describe('the effort control says what it asks for in plain words', () => {
+  it('an effort the model does not offer', () => {
+    expect(theEffortToPick('fictional', [])).toBe(
+      'Leave the effort out: “fictional” offers no effort level.',
     )
-  })
-
-  it('an effort the model does not offer, when the model is not known', () => {
-    expect(reason('effort-not-offered', { profileId: 'fictional' })).toBe(
-      'Leave the effort out: “?” offers no effort level.',
-    )
-    expect(reason('effort-not-offered', { profileId: 'fictional', offered: ['low'] })).toBe(
-      'Pick an effort “?” offers: “low”.',
+    expect(theEffortToPick('fictional', ['low', 'high'])).toBe(
+      'Pick an effort “fictional” offers: “low”, “high”.',
     )
   })
 })

@@ -20,7 +20,10 @@ const facts = (over: Partial<GiveFacts> = {}): GiveFacts => ({
   itsProvider: () => ({ provider: 'claude', from: 'saved' }),
   theNamedModelsProvider: () => null,
   checkFolder: (path) => ({ ok: true, path }),
-  connectionChoices: () => ['subscription (claude:sign-in), Claude', 'Codex (codex:sign-in), Codex'],
+  connectionChoices: () => [
+    'subscription (claude:sign-in), Claude',
+    'Codex (codex:sign-in), Codex',
+  ],
   modelChoices: () => ['Claude: sonnet, opus', 'Codex: gpt-6.2-sol'],
   ...over,
 })

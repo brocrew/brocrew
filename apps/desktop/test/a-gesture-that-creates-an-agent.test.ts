@@ -408,10 +408,7 @@ describe('§3 · the identity’s default provider — every writer, measured', 
         .map((each) => setList(each.sql).split(' WHERE')[0]?.trim())
         .sort(),
       'an UPDATE on agent_identity answers a question one of the others already answers',
-    ).toEqual([
-      'SET display_name = ?',
-      'SET provider = ?',
-    ])
+    ).toEqual(['SET display_name = ?', 'SET provider = ?'])
 
     // ⚑ So the only statement in the product that can put a provider on an identity inserts a NEW
     // row — `ensureIdentityRow`, which every creation and every first launch goes through.

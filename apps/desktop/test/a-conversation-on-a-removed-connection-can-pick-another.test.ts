@@ -87,7 +87,12 @@ it('shows a recorded first key as removed and offers a spare after restart', asy
     )
   host = started()
   const { sessionId } = await host.createSession(
-    { provider: 'codex', profileId: 'fern', model: 'fictional-small', connectionId: 'codex:api-key' },
+    {
+      provider: 'codex',
+      profileId: 'fern',
+      model: 'fictional-small',
+      connectionId: 'codex:api-key',
+    },
     world.window,
   )
   const spare = addProviderConnection(world.db, { provider: 'codex', name: 'Fictional spare' })

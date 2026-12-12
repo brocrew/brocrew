@@ -26,7 +26,7 @@ function facts(provider: Provider, id?: string, profile?: string): ProviderLaunc
       notAsked: null,
       standIn: null,
       lastPicked: null,
-      startsOn: { ...pair, from: 'its-default' },
+      startsOn: { ...pair, from: 'the-providers-default' },
     },
     auth: { state: 'usable', login: 'account', expiresAt: null },
     defaultConnectionId: id ?? `${provider}:sign-in`,

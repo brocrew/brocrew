@@ -2,7 +2,7 @@ import type { ProviderConnection } from '@brobot2/shared'
 import type { Provider, ProviderProgram } from '../../../shared/runtime-ipc'
 import type { ModelList, ReportedModel } from '../../../shared/model-choice-contracts'
 import type { OfferedConnection } from '../../../shared/provider-launch'
-import { MODEL_CHOICE_SAID, sameModel, theListedRow } from '../../../shared/model-choice'
+import { sameModel, theEffortToPick, theListedRow } from '../../../shared/model-choice'
 import { statusSaid } from './connection-kinds'
 import { modelField } from './model-field'
 import {
@@ -215,7 +215,6 @@ export function modelPickerWords(providerName: (provider: Provider) => string | 
     draft: { readonly provider: Provider; readonly model: string } | null,
     offered: ReturnType<typeof theEffortsOffered> | null,
     effort: string | null | undefined,
-    profileId: string | undefined,
   ) {
     const model = draft?.model ?? null
     const levels = offered?.known === true ? offered.levels : []
@@ -230,11 +229,10 @@ export function modelPickerWords(providerName: (provider: Provider) => string | 
             : null
     const wanted =
       model !== null && effort === undefined
-        ? MODEL_CHOICE_SAID['effort-not-offered']({
-            profileId: profileId ?? '',
+        ? theEffortToPick(
             model,
-            offered: levels.map((level) => level.id),
-          })
+            levels.map((level) => level.id),
+          )
         : null
     return { description, silence, wanted }
   }

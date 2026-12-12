@@ -264,7 +264,11 @@ describe('341 · the rails, before anything can reach them', () => {
     it('⚑ THE POSITIVE · a give that passes every rail opens a conversation nobody is watching', async () => {
       const parent = await ready()
       const outcome = await give(
-        aPiece('worker', { connectionId: 'claude:sign-in', model: 'fake-claude-a', effort: 'medium' }),
+        aPiece('worker', {
+          connectionId: 'claude:sign-in',
+          model: 'fake-claude-a',
+          effort: 'medium',
+        }),
         as(parent),
       )
       expect(outcome).toEqual({
