@@ -102,19 +102,19 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
   }
 }
 
+/** What a host was built over, as it stands now: a test may swap its door after the host is made. */
+function builtOver(host: ProductRuntimeHost): RuntimeHostDeps & { readonly door: AgentDoor } {
+  return Reflect.get(host, 'deps') as RuntimeHostDeps & { readonly door: AgentDoor }
+}
+
 /** The product's host, behind a door. A test imports this one in place of it. */
 export class RuntimeHost extends ProductRuntimeHost {
-  private readonly theDoor: AgentDoor
-  private readonly theStore: TestHostDeps['store']
-
   /** A test of the refusal itself sets this, so a give or a start reaches the host exactly as written. */
-  theGiveIsAsWritten = false
+  theGiveIsAsWritten?: boolean
 
   constructor(deps: TestHostDeps) {
     const door = agentDoorFor(deps.door ?? doorOver(deps), deps)
     super({ ...deps, door })
-    this.theDoor = door
-    this.theStore = deps.store
   }
 
   /**
@@ -125,7 +125,8 @@ export class RuntimeHost extends ProductRuntimeHost {
     input: unknown,
     by: Parameters<ProductRuntimeHost['giveWork']>[1],
   ): ReturnType<ProductRuntimeHost['giveWork']> {
-    const asked = typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : null
+    const asked =
+      typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : null
     if (
       this.theGiveIsAsWritten ||
       asked === null ||
@@ -138,11 +139,11 @@ export class RuntimeHost extends ProductRuntimeHost {
     const speaker = sessionSpeakingAs(by)
     const provider: Provider =
       (asked['provider'] as Provider | undefined) ??
-      this.theStore.providerOf(profile) ??
-      (speaker === null ? null : (this.theStore.recordedOne(speaker)?.provider ?? null)) ??
+      builtOver(this).store.providerOf(profile) ??
+      (speaker === null ? null : (builtOver(this).store.recordedOne(speaker)?.provider ?? null)) ??
       (typeof asked['model'] === 'string' && asked['model'].startsWith('gpt') ? 'codex' : 'claude')
     const connectionId =
-      (asked['connectionId'] as string | undefined) ?? this.theDoor.chosen(provider).id
+      (asked['connectionId'] as string | undefined) ?? builtOver(this).door.chosen(provider).id
     if (asked['model'] !== undefined) return super.giveWork({ ...asked, connectionId }, by)
     const list = await this.modelList(provider, DEFAULT_PROFILE_ID, connectionId)
     const shown =
@@ -169,7 +170,7 @@ export class RuntimeHost extends ProductRuntimeHost {
       : never
   ): ReturnType<ProductRuntimeHost['createSession']> {
     if (this.theGiveIsAsWritten) return super.createSession(input, ...rest)
-    const connectionId = input.connectionId ?? this.theDoor.chosen(input.provider).id
+    const connectionId = input.connectionId ?? builtOver(this).door.chosen(input.provider).id
     if (input.model !== undefined) return super.createSession({ ...input, connectionId }, ...rest)
     const list = await this.modelList(input.provider, DEFAULT_PROFILE_ID, connectionId)
     const shown =
