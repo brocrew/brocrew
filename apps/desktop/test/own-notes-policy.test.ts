@@ -919,7 +919,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
     ])
   })
 
-  it('refuses a page over the limit and says so, and caps a note history at 20', async () => {
+  it('refuses a page over the limit and says so, and returns the whole history of a note', async () => {
     const me = await start('lark')
     const write = (current_version: number, title: string, note: string) =>
       call(me, 'write_own_notes', { ...input(note), current_version, title })
@@ -942,6 +942,6 @@ describe('own notes tools bind to their caller and person controls stay in the w
     for (let version = 2; version < 30; version += 1)
       await write(version, 'Big', `Revision ${version}.`)
     const history = (await call(me, 'read_own_notes', { title: 'Big' }))['history'] as unknown[]
-    expect(history).toHaveLength(20)
+    expect(history).toHaveLength(30)
   })
 })

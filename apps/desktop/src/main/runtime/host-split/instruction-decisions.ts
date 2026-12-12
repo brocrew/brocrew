@@ -143,7 +143,6 @@ export class InstructionDecisions {
     const reading = await this.ops.notes().ownNotesOf(profile)
     return ownNoteChanges(reading?.versions ?? [])
       .filter((change) => change.title === title)
-      .slice(0, 20)
       .map(({ version, after }) => ({
         version: version.version,
         text: after,
