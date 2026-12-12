@@ -49,9 +49,14 @@ const PLUGIN: ManagedPluginMcpServer = {
   capability: 'browse',
 }
 
-/** Trailing absent arguments and absent values read the same either way. */
+/**
+ * Trailing absent arguments and absent values read the same either way. The proxy's address
+ * (`via`), which only a host gives its provider, is left out; its own test covers it.
+ */
 function plain(value: unknown): unknown {
-  return value === undefined ? null : JSON.parse(JSON.stringify(value))
+  return value === undefined
+    ? null
+    : JSON.parse(JSON.stringify(value, (key, one: unknown) => (key === 'via' ? undefined : one)))
 }
 function argsOf(args: unknown[]): unknown {
   const kept = [...args]

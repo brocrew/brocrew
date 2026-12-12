@@ -7,6 +7,8 @@ export interface ManagedPluginMcpServer {
   readonly capability: string
   readonly pluginId?: string
   readonly retained?: true
+  /** Where the provider reaches it, when not at `url`: its agent host's proxy. `url` stays its identity. */
+  readonly via?: string
 }
 /** The same route as a provider is configured with it: name, address and capability. */
 export const sameManagedRoute = (a: ManagedPluginMcpServer, b: ManagedPluginMcpServer) =>
@@ -36,7 +38,7 @@ export function managedPluginHttpServers(servers: readonly ManagedPluginMcpServe
       throw new Error('Plugin unavailable. Try again.')
     result[server.name] = {
       type: 'http',
-      url: url.href,
+      url: server.via ?? url.href,
       headers: { Authorization: `Bearer ${server.capability}` },
     }
   }

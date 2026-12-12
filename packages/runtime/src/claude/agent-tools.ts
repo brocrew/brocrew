@@ -44,7 +44,7 @@ export function claudeToolCallLimitMs(env: NodeJS.ProcessEnv = process.env): num
  */
 export function claudeMcpServersFor(
   tools: AgentMcpLaunch | undefined,
-  external: readonly { readonly name: string; readonly url: string }[] = [],
+  external: readonly { readonly name: string; readonly url: string; readonly via?: string }[] = [],
   managed: readonly ManagedPluginMcpServer[] = [],
 ): Record<string, McpServerConfig> | undefined {
   // An empty toolset gets no address of its own: one advertising nothing would still show in the
@@ -65,7 +65,7 @@ export function claudeMcpServersFor(
     taken.add(one.name)
   }
   for (const one of external) {
-    servers[one.name] = { type: 'http', url: one.url }
+    servers[one.name] = { type: 'http', url: one.via ?? one.url }
   }
   for (const [name, config] of Object.entries(pluginServers)) {
     if ([...taken].some((existing) => existing.toLowerCase() === name.toLowerCase()))

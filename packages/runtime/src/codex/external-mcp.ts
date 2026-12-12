@@ -36,9 +36,9 @@ export function codexExternalMcpConfig(
     )
     servers[one.name] =
       always.length === 0
-        ? { url: one.url }
+        ? { url: one.via ?? one.url }
         : {
-            url: one.url,
+            url: one.via ?? one.url,
             tools: Object.fromEntries(
               always.map((approval) => [approval.tool, { approval_mode: 'approve' }]),
             ),

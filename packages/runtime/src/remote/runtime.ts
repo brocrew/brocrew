@@ -27,6 +27,8 @@ import {
   type RemoteSessionState,
 } from './state'
 import { offerTools, type AroundToolCall } from './tools'
+import { offerForwarding } from './forward'
+import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import { localFailure, RemoteSessionDisconnected, type FailureTypes } from './errors'
 
 /** These cross their own way: the signal as a cancel, the tools as the relay, callbacks as asks. */
@@ -113,6 +115,8 @@ class RemoteSession implements RemoteSessionHandle {
   private adopted = false
   /** Answers to the launch's callbacks that live as long as the session, such as plugin sightings. */
   readonly whileItLives: (() => void)[] = []
+  /** The plugin routes the provider was last given, which the app's end of the proxy reaches. */
+  plugins: readonly ManagedPluginMcpServer[] = []
 
   constructor(
     private readonly link: RemoteLink,
@@ -152,11 +156,21 @@ class RemoteSession implements RemoteSessionHandle {
       'commandOutput',
       'toolAnswer',
       'checkSignIn',
-      'refreshManagedPlugins',
       'managedPluginHealth',
     ] as const) {
       if (state.methods.includes(name))
         Object.assign(this, { [name]: (...args: unknown[]) => this.call(name, args) })
+    }
+    if (state.methods.includes('refreshManagedPlugins')) {
+      Object.assign(this, {
+        refreshManagedPlugins: (
+          servers: readonly ManagedPluginMcpServer[],
+          reconnect?: unknown,
+        ) => {
+          this.plugins = servers
+          return this.call('refreshManagedPlugins', [servers, reconnect])
+        },
+      })
     }
     if (state.methods.includes('awaitManagedPlugins')) {
       Object.assign(this, {
@@ -469,6 +483,12 @@ export function createRemoteRuntime(
         )
       : { forTheLaunch: [], forTheSession: [] }
     session.whileItLives.push(...answers.forTheSession)
+    if (onTheAppsMachine) {
+      session.plugins = options.managedPluginMcp ?? []
+      const external = options.externalMcp?.servers ?? []
+      const forwarding = offerForwarding(link, key, () => [...session.plugins, ...external])
+      session.whileItLives.push(() => forwarding.dispose())
+    }
     options.signal?.addEventListener('abort', cancel, { once: true })
     try {
       const answer = await link.ask<{
