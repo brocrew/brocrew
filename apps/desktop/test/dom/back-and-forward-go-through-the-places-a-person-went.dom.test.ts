@@ -904,7 +904,7 @@ it('keeps the model a person picked when changing the front-door provider', asyn
     notAsked: null,
     standIn: null,
     lastPicked: null,
-    startsOn: { model: `${provider}-default`, effort: 'high', from: 'its-default' },
+    startsOn: { model: `${provider}-default`, effort: 'high', from: 'the-providers-default' },
     models: [
       {
         id: `${provider}-default`,

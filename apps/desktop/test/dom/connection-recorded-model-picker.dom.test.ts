@@ -148,7 +148,6 @@ async function fixture(
     ...(connectionId === undefined ? {} : { connectionId }),
   }
   const take = vi.fn<(pick: PickedModel) => Promise<WhatAPickBecame>>(async () => ({
-    itsAgentsDefault: true,
     theLastPick: true,
   }))
   const frame = defineComponent({

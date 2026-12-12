@@ -68,7 +68,7 @@ function launchChoices(provider: Provider, connectionId?: string): ProviderLaunc
       models: usable
         ? [{ id: pair.model, label: 'Fictional model', isDefault: true, addedBy: 'the-provider' }]
         : [],
-      startsOn: usable ? { ...pair, from: 'its-default' } : null,
+      startsOn: usable ? { ...pair, from: 'the-providers-default' } : null,
     },
     auth,
     ready: usable,

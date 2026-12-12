@@ -78,7 +78,9 @@ function catalogue(provider: Provider, ready: boolean): ModelList {
           },
         ]
       : [],
-    startsOn: ready ? { model: 'harbor-default', effort: null, from: 'its-default' } : null,
+    startsOn: ready
+      ? { model: 'harbor-default', effort: null, from: 'the-providers-default' }
+      : null,
   }
 }
 function fixture(
@@ -677,7 +679,7 @@ it('immediately disowns an old account model reply when another login notice joi
   const accountModels = (id: string): ModelList => ({
     ...known,
     models: [{ id, label: id, addedBy: 'the-provider', efforts: [] }],
-    startsOn: { model: id, effort: null, from: 'its-default' },
+    startsOn: { model: id, effort: null, from: 'the-providers-default' },
   })
   try {
     notice()
