@@ -42,13 +42,17 @@ it('reconnects on the next 30-second check after the network returns, without an
     vi.advanceTimersByTime(1)
     await vi.waitFor(() => expect(reconnects).toHaveBeenCalledOnce())
     await vi.waitFor(async () => {
-      expect((await f.app.look(f.id, new RecordingSink('other-window'), true)).liveness.state).toBe('live')
+      expect(
+        (await f.app.look(f.id, new RecordingSink('other-window'), true)).liveness.state,
+      ).toBe('live')
     })
     expect(f.start).toHaveBeenCalledOnce()
     expect(f.resume).not.toHaveBeenCalled()
     expect(f.sent).not.toHaveBeenCalled()
     expect(f.turns.running()).toBe(1)
-    expect(f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn')).toHaveLength(1)
+    expect(
+      f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn'),
+    ).toHaveLength(1)
     expect(vi.getTimerCount()).toBe(f.timerBaseline)
     vi.advanceTimersByTime(60_000)
     expect(reconnects).toHaveBeenCalledOnce()
@@ -70,7 +74,8 @@ it('does not stack retries or take the window owner while a person checks during
     await vi.waitFor(() => expect(reconnects).toHaveBeenCalledOnce())
     vi.advanceTimersByTime(60_000)
     await expect(f.app.checkServerStatus(f.id, f.sink)).resolves.toMatchObject({
-      sessionId: f.id, liveness: { state: 'disconnected' },
+      sessionId: f.id,
+      liveness: { state: 'disconnected' },
     })
     expect(reconnects).toHaveBeenCalledOnce()
     reply.release()
@@ -78,9 +83,12 @@ it('does not stack retries or take the window owner while a person checks during
     await expect(f.app.checkServerStatus(f.id, f.sink)).resolves.toMatchObject({
       liveness: { state: 'live' },
     })
-    await expect(executeRuntimeCommand(f.app, f.sink, {
-      kind: 'interrupt', sessionId: f.id,
-    })).resolves.toBeUndefined()
+    await expect(
+      executeRuntimeCommand(f.app, f.sink, {
+        kind: 'interrupt',
+        sessionId: f.id,
+      }),
+    ).resolves.toBeUndefined()
     expect(f.sent).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(f.timerBaseline)
   } finally {
