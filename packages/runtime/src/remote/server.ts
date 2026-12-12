@@ -74,15 +74,10 @@ interface Session {
   ending?: Extract<RuntimeEvent, { type: 'turn' }>
 }
 
-function toolLink(
-  link: RemoteLink,
-  key: string,
-  offered: RemoteTools | undefined,
-  callsWait: boolean,
-): ToolLink {
+function toolLink(link: RemoteLink, key: string, offered: RemoteTools | undefined): ToolLink {
   const closed = new AbortController()
   const removeClose = link.onClose(() => closed.abort(TOOL_INTERRUPTED))
-  const tools = toolsOnServer(link, key, offered, closed.signal, callsWait ? null : undefined)
+  const tools = toolsOnServer(link, key, offered, closed.signal)
   return { link, closed, removeClose, tools }
 }
 
@@ -204,10 +199,7 @@ const PLUGIN_ROUTE_CALLS = new Set<string>([
 export function turnOperations(deps: {
   runtimeFor(provider: Provider, startsOn?: unknown): AgentRuntime
   afterStart?(provider: Provider, options: StartOptions): unknown
-  /**
-   * This host runs on the app's machine: a BroCrew call waits for its answer.
-   * Absent: a server's host, with a server's limit.
-   */
+  /** This host runs on the app's machine. */
   onTheAppsMachine?: boolean
 }) {
   const sessions = new Map<string, Session>()
@@ -255,7 +247,7 @@ export function turnOperations(deps: {
         const runtime = deps.runtimeFor(provider, startsOn)
         const controller = new AbortController()
         const bridge: Session['bridge'] = {
-          current: toolLink(link, key, tools, onTheAppsMachine),
+          current: toolLink(link, key, tools),
         }
         // A handle the provider hands over early is the app's to close if the launch then fails.
         let session: Session | undefined
@@ -391,7 +383,7 @@ export function turnOperations(deps: {
         if (session.approvals.size) await session.handle.interrupt()
         if (sessions.get(key) !== session) return turnStatus(undefined)
         if (!session.handle) return { ...turnStatus(session), released: session.released }
-        const next = toolLink(link, key, session.offered, onTheAppsMachine)
+        const next = toolLink(link, key, session.offered)
         if (!next.closed.signal.aborted) {
           detach(session)
           session.bridge.current = next
