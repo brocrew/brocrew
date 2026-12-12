@@ -112,6 +112,8 @@ const props = withDefaults(
     canAttach?: boolean
     /** A touch screen: Send and Stop say their word, and no line names a key. */
     touch?: boolean
+    sendLabel?: string
+    reserveNotice?: boolean
     /** The drop look is shown elsewhere (over the conversation), so the box keeps its own plain. */
     quietDrop?: boolean
   }>(),
@@ -127,6 +129,8 @@ const props = withDefaults(
     cwd: '',
     canAttach: false,
     touch: false,
+    sendLabel: 'Send',
+    reserveNotice: false,
   },
 )
 
@@ -465,7 +469,7 @@ defineExpose({
         Saving what you attached — Send waits for it
       </p>
       <!-- One notice for every problem: the first one, and the rest behind "+N more". -->
-      <div v-if="notices.length > 0" class="composer-notice" data-cy="composer-notice">
+      <div v-if="notices.length > 0 || reserveNotice" class="composer-notice" :class="{ reserved: reserveNotice, empty: notices.length === 0 }" data-cy="composer-notice">
         <svg class="icon" aria-hidden="true"><use href="#i-alert" /></svg>
         <ul class="notice-rows">
           <li
@@ -671,7 +675,7 @@ defineExpose({
           data-cy="send-prompt"
         >
           <svg class="icon"><use href="#i-send" /></svg>
-          <template v-if="touch">Send</template>
+          <template v-if="touch">{{ sendLabel }}</template>
         </button>
       </div>
     </form>

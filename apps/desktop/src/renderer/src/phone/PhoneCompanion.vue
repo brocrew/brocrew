@@ -21,10 +21,10 @@ const props = defineProps<{
   /** The conversation on screen, drawn beside Back; null until it is listed. */
   conversationHead?: ConversationRowView | null
 }>()
-const emit = defineEmits<{ open: [id: string] }>()
-defineSlots<{ waiting(): unknown; conversation(): unknown }>()
+const emit = defineEmits<{ open: [id: string]; new: [] }>()
+defineSlots<{ waiting(): unknown; conversation(): unknown; new(): unknown }>()
 
-type Screen = 'waiting' | 'conversations' | 'conversation' | 'status'
+type Screen = 'waiting' | 'conversations' | 'conversation' | 'status' | 'new'
 const screen = ref<Screen>('waiting')
 const pages = ref<HTMLElement | null>(null)
 const client = useClientApi()
@@ -123,6 +123,11 @@ function open(row: ConversationRowView): void {
   showConversation(row.id)
 }
 
+function newConversation(): void {
+  emit('new')
+  go('new')
+}
+
 function showConversation(id: string): void {
   go('conversation', id)
 }
@@ -168,6 +173,7 @@ defineExpose({ showConversation })
       >
         <div class="phone-title">
           <h1>Conversations</h1>
+          <button type="button" :disabled="!connected" @click="newConversation">New conversation</button>
           <span v-if="conversations?.length" class="phone-count">{{ conversations.length }}</span>
         </div>
         <div class="phone-scroll">
@@ -188,6 +194,19 @@ defineExpose({ showConversation })
             <ConversationRow :row="row" id-prefix="phone-list" />
           </div>
         </div>
+      </section>
+      <section
+        v-if="screen === 'new'"
+        class="phone-page"
+        aria-label="New conversation"
+        data-screen="new"
+        tabindex="-1"
+      >
+        <div class="phone-title">
+          <button type="button" class="phone-back" @click="back"><span aria-hidden="true">‹</span> Back</button>
+          <h1>New conversation</h1>
+        </div>
+        <div class="phone-conversation-body" :inert="!connected || undefined"><slot name="new" /></div>
       </section>
       <section
         v-show="screen === 'conversation'"
@@ -269,7 +288,7 @@ defineExpose({ showConversation })
       </button>
       <button
         type="button"
-        :aria-current="screen === 'conversation' || screen === 'conversations' ? 'page' : undefined"
+        :aria-current="screen === 'conversation' || screen === 'conversations' || screen === 'new' ? 'page' : undefined"
         @click="go('conversations')"
       >
         Conversations
