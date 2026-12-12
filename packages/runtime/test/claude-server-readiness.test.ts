@@ -1,0 +1,47 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { claudeServerReadiness } from '../src/claude'
+
+const unixIt = it.skipIf(process.platform === 'win32')
+let folder: string
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), 'claude-server-'))
+})
+
+afterEach(() => rmSync(folder, { recursive: true, force: true }))
+
+const environment = () => ({ PATH: folder, HOME: folder })
+
+unixIt('is ready when the account’s PATH Claude runs, without checking its sign-in', async () => {
+  writeFileSync(
+    join(folder, 'claude'),
+    '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/arguments"\nprintf "stand-in Claude\\n"\n',
+    { mode: 0o755 },
+  )
+  expect(await claudeServerReadiness({ env: environment() })).toEqual({
+    state: 'ready',
+    reason: 'Claude is installed.',
+  })
+  expect(readFileSync(join(folder, 'arguments'), 'utf8')).toBe('--version\n')
+  expect(readdirSync(folder).sort()).toEqual(['arguments', 'claude'])
+})
+
+unixIt('says Claude is not installed when it is absent from PATH, without installing it', async () => {
+  expect(await claudeServerReadiness({ env: environment() })).toEqual({
+    state: 'cannot-connect',
+    reason: "Claude isn't installed on the server.",
+  })
+  expect(readdirSync(folder)).toEqual([])
+})
+
+unixIt('does not call an installed Claude ready when its version command fails', async () => {
+  writeFileSync(join(folder, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  expect(await claudeServerReadiness({ env: environment() })).toEqual({
+    state: 'cannot-connect',
+    reason: 'Claude could not run on the server.',
+  })
+  expect(readdirSync(folder)).toEqual(['claude'])
+})
