@@ -13,6 +13,7 @@ import {
   type RuntimeHostDeps,
 } from '../../src/main/runtime/runtime-host'
 import type { AgentDoor, AgentFolderOps } from '../../src/main/agent-launch'
+import { sessionSpeakingAs } from '../../src/main/runtime/conversation-caller'
 import { DEFAULT_PROFILE_ID } from '../../src/main/profiles'
 import { aDoor, agentDoorFor, keysOver, ownStandingOver, type KeyPieces } from './a-door'
 
@@ -134,15 +135,23 @@ export class RuntimeHost extends ProductRuntimeHost {
       return super.giveWork(input, by)
     }
     const profile = typeof asked['profile'] === 'string' ? asked['profile'] : ''
+    const speaker = sessionSpeakingAs(by)
     const provider: Provider =
       (asked['provider'] as Provider | undefined) ??
       this.theStore.providerOf(profile) ??
+      (speaker === null ? null : (this.theStore.recordedOne(speaker)?.provider ?? null)) ??
       (typeof asked['model'] === 'string' && asked['model'].startsWith('gpt') ? 'codex' : 'claude')
     const connectionId =
       (asked['connectionId'] as string | undefined) ?? this.theDoor.chosen(provider).id
     if (asked['model'] !== undefined) return super.giveWork({ ...asked, connectionId }, by)
     const list = await this.modelList(provider, DEFAULT_PROFILE_ID, connectionId)
-    const shown = list.lastPicked ?? list.startsOn
+    const shown =
+      list.lastPicked ??
+      list.startsOn ??
+      (() => {
+        const row = list.models.find((one) => one.isDefault === true) ?? list.models[0]
+        return row === undefined ? null : { model: row.id, effort: null }
+      })()
     return super.giveWork(
       { ...asked, connectionId, ...(shown === null ? {} : { model: shown.model }) },
       by,
@@ -163,7 +172,13 @@ export class RuntimeHost extends ProductRuntimeHost {
     const connectionId = input.connectionId ?? this.theDoor.chosen(input.provider).id
     if (input.model !== undefined) return super.createSession({ ...input, connectionId }, ...rest)
     const list = await this.modelList(input.provider, DEFAULT_PROFILE_ID, connectionId)
-    const shown = list.lastPicked ?? list.startsOn
+    const shown =
+      list.lastPicked ??
+      list.startsOn ??
+      (() => {
+        const row = list.models.find((one) => one.isDefault === true) ?? list.models[0]
+        return row === undefined ? null : { model: row.id, effort: null }
+      })()
     return super.createSession(
       {
         ...input,
