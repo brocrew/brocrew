@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { Logger } from '../logger.js'
 import { silentLogger } from '../logger.js'
 import { MAX_DOWNLOAD_BYTES, WINDOWS_DEVICE } from '../files.js'
-export interface DownloadSession {
+interface DownloadSession {
   send(method: 'Browser.cancelDownload', params: { guid: string }): Promise<unknown>
   on(event: string, cb: (params: Record<string, unknown>) => void): unknown
 }
@@ -396,10 +396,7 @@ export class DownloadRouter {
     return false
   }
 }
-export function userFileName(
-  suggested: string,
-  platform: NodeJS.Platform = process.platform,
-): string {
+function userFileName(suggested: string, platform: NodeJS.Platform = process.platform): string {
   const base = suggested.split(/[\\/]/).pop() ?? ''
   let name = base
     .normalize('NFC')
@@ -485,7 +482,7 @@ function copyIntoSync(src: string, dest: string, files: PrivateDownloadFiles): v
     files.remove(tmp)
   }
 }
-export async function placeFile(
+async function placeFile(
   src: string,
   dir: string,
   suggested: string,
@@ -516,7 +513,7 @@ export async function placeFile(
   }
   throw new Error('no free file name')
 }
-export function placeFileSync(
+function placeFileSync(
   src: string,
   dir: string,
   suggested: string,

@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from 'express'
+import type { Express, Response } from 'express'
 import type { Logger } from '../logger.js'
 import { BrowserNotFoundError, ProfileInUseError } from '../browser/profileBrowser.js'
 import type { ProfileBrowser } from '../browser/profileBrowser.js'
@@ -27,7 +27,7 @@ export interface AdminDeps {
   version: string
   tabs: TabRegistry
 }
-export const ADMIN_ERRORS = {
+const ADMIN_ERRORS = {
   body: 'The request body must be a JSON object with only the allowed fields.',
   name: 'Profile names are 1-32 characters of a-z, 0-9 and dash.',
   unknown: 'There is no such profile.',
@@ -48,8 +48,6 @@ type AdminCommand = (
   res: Response,
   signal: AbortSignal,
 ) => void | Promise<void>
-export const actorOf = (req: Request): 'panel' | 'direct-bearer' =>
-  req.headers['x-brocrew-actor'] === 'panel' ? 'panel' : 'direct-bearer'
 export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
   const { store, browser } = deps
   app.use('/v1/profiles', (req, res, next) => {
@@ -65,7 +63,7 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
         deps.logger.info('admin action', {
           action: parts[1] ?? 'create',
           profile: target,
-          actor: actorOf(req),
+          actor: req.headers['x-brocrew-actor'] === 'panel' ? 'panel' : 'direct-bearer',
           origin: 'none',
           status: res.statusCode,
         })
@@ -359,7 +357,7 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
   )
 }
 
-export interface AdminTab {
+interface AdminTab {
   id: string
   profile: string
   url: string

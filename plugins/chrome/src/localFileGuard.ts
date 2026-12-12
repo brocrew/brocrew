@@ -44,7 +44,7 @@ export interface GuardedFile {
   readAll(): Buffer
   close(): void
 }
-export const DEFAULT_MAX_BYTES = 50 * 1024 * 1024
+const DEFAULT_MAX_BYTES = 50 * 1024 * 1024
 interface ConfigOpts {
   platform?: NodeJS.Platform
   homedir?: () => string
@@ -56,11 +56,11 @@ function homeOf(env: NodeJS.ProcessEnv, opts: ConfigOpts, win: boolean): string 
 }
 const mountOf = (env: NodeJS.ProcessEnv): string =>
   env.HOST_HOME_MOUNT !== undefined ? env.HOST_HOME_MOUNT : env.HOST_HOME ? '/host-home' : ''
-export function defaultRoots(env: NodeJS.ProcessEnv = process.env): string[] {
+function defaultRoots(env: NodeJS.ProcessEnv = process.env): string[] {
   const chosen = env.LOCAL_FILE_WORKSPACE?.trim()
   return chosen ? [chosen] : []
 }
-export function configFromEnv(
+function configFromEnv(
   env: NodeJS.ProcessEnv = process.env,
   opts: ConfigOpts = {},
 ): LocalFileGuardConfig {

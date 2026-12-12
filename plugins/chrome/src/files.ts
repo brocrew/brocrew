@@ -4,7 +4,7 @@ import { PRIVATE } from './privateModes.js'
 export const MAX_UPLOAD_FILES = 10
 export const MAX_UPLOAD_TOTAL_BYTES = 100 * 1024 * 1024
 export const MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
-export const MAX_DOWNLOAD_NAME = 120
+const MAX_DOWNLOAD_NAME = 120
 const MIME: Record<string, string> = {
   '.txt': 'text/plain',
   '.csv': 'text/csv',
@@ -48,7 +48,7 @@ export function sanitizeDownloadName(
   }
   return name
 }
-export function uniqueName(name: string, exists: (candidate: string) => boolean): string {
+function uniqueName(name: string, exists: (candidate: string) => boolean): string {
   if (!exists(name)) return name
   const ext = path.extname(name)
   const stem = name.slice(0, name.length - ext.length)

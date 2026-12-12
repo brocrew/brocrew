@@ -10,7 +10,7 @@ export interface ExtensionInfo {
   /** The BroCrew helper, which this plugin installs and updates itself. */
   builtIn?: true
 }
-export const EXTENSION_ID = /^[a-p]{32}$/
+const EXTENSION_ID = /^[a-p]{32}$/
 /** The BroCrew helper's fixed id, from the public key in its manifest. */
 export const HELPER_ID = 'inepmalcpnmbpdjooamdnkhojadimbgn'
 const MAX_JSON_BYTES = 20 * 1024 * 1024
