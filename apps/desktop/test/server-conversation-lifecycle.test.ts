@@ -705,57 +705,72 @@ it("keeps the host's own words for a go-ahead whose own send is what's lost", as
   }
 })
 
-it("gives a conversation on a server the profile's plugins, reached through its host's proxy", async () => {
-  const { host, start, connection, close } = fixture('normal', [A_ROUTE])
-  const app = host()
-  try {
-    await create(app, new RecordingSink('fictional-window'), connection.id)
-    expect(start.mock.calls[0]![0].managedPluginMcp).toEqual([
-      { ...A_ROUTE, via: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/.+\/plugin-chrome$/) },
-    ])
-  } finally {
-    await app.closeAll()
-    close()
-  }
-})
+/** Whichever program runs the conversation on the server: its plugins reach it the same way. */
+const PROGRAMS = ['codex', 'claude'] as const
 
-it('tells a server conversation where its plugins run when their catalogue is first read after its launch', async () => {
-  let catalogue: ReturnType<PluginInstructionSource['instructionCatalogue']> = null
-  const { host, world, start, connection, close } = fixture('normal', [A_ROUTE], {
-    instructionCatalogue: () => catalogue,
-  })
-  const app = host()
-  const sink = new RecordingSink('fictional-window')
-  try {
-    const sessionId = await create(app, sink, connection.id)
-    const handle = await start.mock.results[0]!.value
-    const sent = vi.spyOn(handle, 'send')
-    const turn = async (text: string) => {
-      await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text })
-      await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).toBeNull())
-      await vi.waitFor(() => expect(handle.status()).toBe('idle'))
-      return String(sent.mock.calls.at(-1)?.[0])
+it.each(PROGRAMS)(
+  "gives a %s conversation on a server the profile's plugins, reached through its host's proxy",
+  async (provider) => {
+    const { host, start, connection, close } = fixture('normal', [A_ROUTE], undefined, provider)
+    const app = host()
+    try {
+      await create(app, new RecordingSink('fictional-window'), connection.id, undefined, provider)
+      expect(start.mock.calls[0]![0].managedPluginMcp).toEqual([
+        {
+          ...A_ROUTE,
+          via: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/.+\/plugin-chrome$/),
+        },
+      ])
+    } finally {
+      await app.closeAll()
+      close()
     }
-    expect(await turn('Keep working.')).not.toContain('not on this one')
-    catalogue = [
-      { id: 'chrome', name: 'Chrome', state: 'Running', tools: 'all agents', service: 'chrome' },
-    ]
-    const told = await turn('Go on.')
-    expect(told).toContain('Plugin information')
-    expect(told).toContain(
-      'Plugins run on the person’s computer, not on this one. For these tools, give a file by ' +
-        'its path on this computer, whatever folder the tool names, and BroCrew copies it over ' +
-        'for the call: Chrome upload_file.',
+  },
+)
+
+it.each(PROGRAMS)(
+  'tells a %s conversation on a server where its plugins run when their catalogue is first read after its launch',
+  async (provider) => {
+    let catalogue: ReturnType<PluginInstructionSource['instructionCatalogue']> = null
+    const { host, world, start, connection, close } = fixture(
+      'normal',
+      [A_ROUTE],
+      { instructionCatalogue: () => catalogue },
+      provider,
     )
-    // Told once: a turn with the same catalogue does not repeat it.
-    expect(await turn('And on.')).not.toContain('not on this one')
-  } finally {
-    await app.recordOpenForQuit()
-    await app.closeAll()
-    close()
-    await world.cleanUp()
-  }
-})
+    const app = host()
+    const sink = new RecordingSink('fictional-window')
+    try {
+      const sessionId = await create(app, sink, connection.id, undefined, provider)
+      const handle = await start.mock.results[0]!.value
+      const sent = vi.spyOn(handle, 'send')
+      const turn = async (text: string) => {
+        await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text })
+        await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).toBeNull())
+        await vi.waitFor(() => expect(handle.status()).toBe('idle'))
+        return String(sent.mock.calls.at(-1)?.[0])
+      }
+      expect(await turn('Keep working.')).not.toContain('not on this one')
+      catalogue = [
+        { id: 'chrome', name: 'Chrome', state: 'Running', tools: 'all agents', service: 'chrome' },
+      ]
+      const told = await turn('Go on.')
+      expect(told).toContain('Plugin information')
+      expect(told).toContain(
+        'Plugins run on the person’s computer, not on this one. For these tools, give a file by ' +
+          'its path on this computer, whatever folder the tool names, and BroCrew copies it over ' +
+          'for the call: Chrome upload_file.',
+      )
+      // Told once: a turn with the same catalogue does not repeat it.
+      expect(await turn('And on.')).not.toContain('not on this one')
+    } finally {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      close()
+      await world.cleanUp()
+    }
+  },
+)
 
 it('finds a server conversation by its recorded key after it was opened again for a changed plugin', async () => {
   const routes = [A_ROUTE]

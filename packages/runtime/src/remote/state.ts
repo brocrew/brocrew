@@ -46,6 +46,10 @@ export const remoteMethods = [
   'awaitProcessExit',
   'commandOutput',
   'toolAnswer',
+  // The plugin routes a provider is given are reached through its host's proxy, wherever it runs.
+  'refreshManagedPlugins',
+  'awaitManagedPlugins',
+  'managedPluginHealth',
 ] as const satisfies readonly (keyof SessionHandle)[]
 
 /** A launch's callbacks into the app; only an app beside its host gives them. */
@@ -62,9 +66,6 @@ export type LaunchCallback = (typeof launchCallbacks)[number]
 export const machineMethods = [
   'checkSignIn',
   'signInCopyAtLaunch',
-  'refreshManagedPlugins',
-  'awaitManagedPlugins',
-  'managedPluginHealth',
 ] as const satisfies readonly (keyof SessionHandle)[]
 
 const methodsFor = new WeakMap<SessionHandle, string[]>()

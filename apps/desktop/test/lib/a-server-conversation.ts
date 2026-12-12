@@ -28,14 +28,15 @@ export function fixture(
   how: 'drop' | 'quit' | 'approval' | 'normal',
   routes: readonly (typeof A_ROUTE)[] = [],
   plugins?: PluginInstructionSource,
+  provider: 'codex' | 'claude' = 'codex',
 ) {
   const world = aServiceWorld()
   const connection = addServerConnection(world.db, {
-    provider: 'codex',
+    provider,
     name: 'Build box',
     host: 'fictional-host',
   })
-  const fake = new FakeRuntime('codex')
+  const fake = new FakeRuntime(provider)
   const resume = vi.spyOn(fake, 'resume')
   const answerMayLeave = deferredRelease()
   const start = vi.spyOn(fake, 'start').mockImplementation(async (options) => {
@@ -56,7 +57,7 @@ export function fixture(
     turnOperations({
       runtimeFor: () => fake,
       afterStart: () => ({
-        config: fixtureProviderConfig('codex', providerHome),
+        config: fixtureProviderConfig(provider, providerHome),
         memoryNotes: { dir: null, names: [] },
       }),
     })
@@ -107,7 +108,7 @@ export function fixture(
     aDoor(() => world.folder, [connection, aSignInRecord('codex'), aSignInRecord('claude')]),
     { resolveCwd: () => world.folder, readProviderConfig: fixtureProviderConfig },
     {
-      runtime: (_of, onStarted) => createRemoteRuntime('codex', client, { onStarted }),
+      runtime: (_of, onStarted) => createRemoteRuntime(provider, client, { onStarted }),
       prepare: async () => ({
         cwd,
         providerHome,
@@ -174,10 +175,11 @@ export async function create(
   sink: RecordingSink,
   connectionId: string,
   launch: { approvalMode?: 'auto'; planMode?: boolean } = { approvalMode: 'auto' },
+  provider: 'codex' | 'claude' = 'codex',
 ): Promise<string> {
   const opened = await executeRuntimeCommand(app, sink, {
     kind: 'createSession',
-    provider: 'codex',
+    provider,
     profileId: 'brobot',
     connectionId,
     ...launch,

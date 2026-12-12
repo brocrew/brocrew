@@ -394,10 +394,10 @@ export class ClaudeSessionHandle implements SessionHandle {
     generation: number,
     servers: readonly ManagedPluginMcpServer[],
   ): void {
-    const offered = servers.map(({ name, url, pluginId }) => ({
-      name,
-      url,
-      ...(pluginId === undefined ? {} : { pluginId }),
+    const offered = servers.map(({ name, url, via, pluginId }) => ({
+      route: { name, url, ...(pluginId === undefined ? {} : { pluginId }) },
+      // Where the program was told to reach it: its host's proxy, when it is behind one.
+      dials: via ?? url,
     }))
     // This inventory read never joins refresh, Send or close.
     void (async () => {
@@ -405,7 +405,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         if (!query.mcpServerStatus) return
         const rows = await query.mcpServerStatus()
         if (!Array.isArray(rows)) return
-        for (const route of offered) {
+        for (const { route, dials } of offered) {
           if (
             this.query !== query ||
             this.managedPluginGeneration !== generation ||
@@ -414,9 +414,7 @@ export class ClaudeSessionHandle implements SessionHandle {
             return
           const matches = rows.filter(
             (row) =>
-              row.name === route.name &&
-              row.config?.type === 'http' &&
-              row.config.url === route.url,
+              row.name === route.name && row.config?.type === 'http' && row.config.url === dials,
           )
           const row = matches.length === 1 ? matches[0] : undefined
           const tools =
