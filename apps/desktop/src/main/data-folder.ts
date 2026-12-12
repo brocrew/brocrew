@@ -15,6 +15,28 @@ export function defaultDataFolder(appData: string): string {
   return join(appData, ...DATA_FOLDER)
 }
 
+/**
+ * A private build names its own data root in its bundle's package.json (`brocrewAppData`), so
+ * everything it keeps, workspaces and plugins included, lives apart from an installed BroCrew's.
+ * Absent, as in every released build: the machine's own appData.
+ */
+export function placeAPrivateBuildApart(app: {
+  readonly isPackaged: boolean
+  getAppPath(): string
+  getPath(name: 'appData'): string
+  setPath(name: 'appData', path: string): void
+}): void {
+  if (!app.isPackaged) return
+  const { brocrewAppData: name } = JSON.parse(
+    readFileSync(join(app.getAppPath(), 'package.json'), 'utf8'),
+  ) as { brocrewAppData?: unknown }
+  if (typeof name !== 'string' || name === '') return
+  const appData = join(app.getPath('appData'), name)
+  // Electron refuses a path that is not there yet.
+  mkdirSync(appData, { recursive: true })
+  app.setPath('appData', appData)
+}
+
 /** The part of Electron's `app` the pin uses. */
 export interface PinnableApp {
   getPath(name: 'appData' | 'userData'): string

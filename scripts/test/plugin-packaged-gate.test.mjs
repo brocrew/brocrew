@@ -120,7 +120,9 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     const scratchSelection = projected.entry.indexOf(
       'app.setPath(\'appData\', "/private/tmp/fictional/a")',
     )
-    const reopenRead = projected.entry.indexOf('const updateReopenAtLaunch =')
+    const reopenRead = projected.entry.indexOf(
+      'const { settingsFile, updateReopenAtLaunch } = updateAtLaunch(app)',
+    )
     expect(scratchSelection).toBeGreaterThan(-1)
     expect(scratchSelection).toBeLessThan(reopenRead)
     expect(reopenRead).toBeLessThan(projected.entry.indexOf('pinTheDataFolder(app'))
@@ -149,7 +151,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
         projectBuild(entry, changed, '/private/tmp/fictional/a', '/private/tmp/fictional/browser'),
       ).toThrow('Build anchor changed')
     for (const [inEntry, anchor] of [
-      [true, 'const updateReopenAtLaunch ='],
+      [true, 'const { settingsFile, updateReopenAtLaunch } = updateAtLaunch(app)'],
       [true, 'pinTheDataFolder(app,'],
       [false, 'door: withAgentLaunch(\n      doorOverModules(\n        providerAccess,'],
     ]) {

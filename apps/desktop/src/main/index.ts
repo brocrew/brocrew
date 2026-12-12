@@ -186,14 +186,14 @@ import { startWorkspaces } from './workspaces-in-the-app'
 import {
   closesAfterAnUpdateThatOpensNone,
   takeUpdateWorkspaces,
-  updateSettingsOf,
-  updateWorkspacesToReopen,
+  updateAtLaunch,
 } from './update-settings'
 import { createPlacedWindow } from './placed-window'
 import {
   defaultDataFolder,
   nameTheAppToWindows,
   pinTheDataFolder,
+  placeAPrivateBuildApart,
   workspaceStartup,
   workspaceOf,
 } from './data-folder'
@@ -204,15 +204,8 @@ import { composeRuntimeHost } from './runtime-host-composition'
 import { CHOOSE_WORKSPACE_OPTIONS, registerPickerIpc } from './desktop-pickers'
 import { attentionCounted, startAttentionSignals } from './attention-signals-ipc'
 
-const settingsFile = updateSettingsOf({
-  appData: app.getPath('appData'),
-  userData: app.getPath('userData'),
-  hidden: false,
-}).file
-const updateReopenAtLaunch =
-  app.isPackaged && !app.commandLine.hasSwitch('brobot-hidden')
-    ? updateWorkspacesToReopen(settingsFile, process.execPath, app.getVersion())
-    : null
+placeAPrivateBuildApart(app)
+const { settingsFile, updateReopenAtLaunch } = updateAtLaunch(app)
 if (updateReopenAtLaunch !== null && closesAfterAnUpdateThatOpensNone(settingsFile)) app.exit(0)
 
 try {
