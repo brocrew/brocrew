@@ -118,7 +118,12 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
     const host = buildHost()
     const sink = new NullSink()
     const created = await host.createSession(
-      { provider: 'claude', connectionId: 'claude:sign-in', model: 'default', reasoningEffort: 'medium' },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
       sink,
     )
     const cwd = join(dir, 'cwd')
@@ -157,7 +162,12 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
     const host = buildHost()
     const sink = new NullSink()
     const created = await host.createSession(
-      { provider: 'claude', connectionId: 'claude:sign-in', model: 'default', reasoningEffort: 'medium' },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
       sink,
     )
     const cwd = join(dir, 'cwd')

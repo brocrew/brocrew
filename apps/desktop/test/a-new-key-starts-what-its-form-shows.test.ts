@@ -237,18 +237,15 @@ describe('one rule for what a key connection inherits', () => {
     it(`${connectionId}: counts a hand-added model as listed`, async () => {
       const f = rig(read, ['on-the-plan'])
       // Hand-added, so the effort it was picked at stands too.
-      expect((await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)).startsOn)
-        .toMatchObject(pick)
+      expect(
+        (await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)).startsOn,
+      ).toMatchObject(pick)
     })
 
     it(`${connectionId}: keeps the model and effort a launch names`, async () => {
       const f = rig(read)
       expect(
-        await f.holder.theSelectedModel(
-          'codex',
-          { model: 'named', effort: 'low' },
-          connectionId,
-        ),
+        await f.holder.theSelectedModel('codex', { model: 'named', effort: 'low' }, connectionId),
       ).toMatchObject({ model: 'named', effort: 'low' })
     })
   }
@@ -256,7 +253,9 @@ describe('one rule for what a key connection inherits', () => {
   it('knows a hand-added model however its letters are spelled', async () => {
     const f = rig(read, ['On-The-Plan'])
     // Hand-added, so the effort it was picked at stands too.
-    expect((await f.holder.modelList('codex', DEFAULT_PROFILE_ID, key)).startsOn).toMatchObject(pick)
+    expect((await f.holder.modelList('codex', DEFAULT_PROFILE_ID, key)).startsOn).toMatchObject(
+      pick,
+    )
   })
 
   it('does not take the provider’s by-name default for a pick on an added connection', async () => {
@@ -280,7 +279,8 @@ describe('one rule for what a key connection inherits', () => {
 
   it('leaves the sign-in’s pick as it was', async () => {
     const f = rig(read)
-    expect((await f.holder.modelList('codex', DEFAULT_PROFILE_ID, 'codex:sign-in')).startsOn)
-      .toMatchObject(pick)
+    expect(
+      (await f.holder.modelList('codex', DEFAULT_PROFILE_ID, 'codex:sign-in')).startsOn,
+    ).toMatchObject(pick)
   })
 })

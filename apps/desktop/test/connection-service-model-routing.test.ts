@@ -93,7 +93,12 @@ for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: the first give records its named service connection`, async () => {
     fixture(provider, 'endpoint-a')
     const caller = await world.aPersonOpens(host, 'caller')
-    const given = accepted(await world.gives(host, caller, 'fern', { connectionId: 'endpoint-b', model: 'shared-model' }))
+    const given = accepted(
+      await world.gives(host, caller, 'fern', {
+        connectionId: 'endpoint-b',
+        model: 'shared-model',
+      }),
+    )
     expect(world.store.connectionOf(given.owner)).toBe('endpoint-b')
   })
 

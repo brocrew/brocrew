@@ -22,7 +22,13 @@ for (const provider of ['claude', 'codex'] as const) {
   /** A conversation from before connections were recorded. */
   async function unrecorded(): Promise<string> {
     const created = await host.createSession(
-      { provider, profileId: 'fern', connectionId: `${provider}:sign-in`, model: `fake-${provider}-a`, reasoningEffort: 'medium' },
+      {
+        provider,
+        profileId: 'fern',
+        connectionId: `${provider}:sign-in`,
+        model: `fake-${provider}-a`,
+        reasoningEffort: 'medium',
+      },
       sink,
     )
     await host.close(created.sessionId, sink)
@@ -105,7 +111,13 @@ for (const provider of ['claude', 'codex'] as const) {
 
     host.linkOlderConversations()
     const started = await host.createSession(
-      { provider, profileId: 'moss', connectionId: first, model: `fake-${provider}-a`, reasoningEffort: 'medium' },
+      {
+        provider,
+        profileId: 'moss',
+        connectionId: first,
+        model: `fake-${provider}-a`,
+        reasoningEffort: 'medium',
+      },
       sink,
     )
     const given = await host.giveWork(
@@ -143,7 +155,13 @@ for (const provider of ['claude', 'codex'] as const) {
       const f = fixture(keys)
 
       const started = await host.createSession(
-        { provider, profileId: 'moss', connectionId: `${provider}:${method}`, model: `fake-${provider}-a`, reasoningEffort: 'medium' },
+        {
+          provider,
+          profileId: 'moss',
+          connectionId: `${provider}:${method}`,
+          model: `fake-${provider}-a`,
+          reasoningEffort: 'medium',
+        },
         sink,
       )
 
@@ -193,11 +211,27 @@ for (const provider of ['claude', 'codex'] as const) {
     const keys = await ApiKeys.open(dir)
     const f = fixture(keys)
     f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
-    await host.createSession({ provider, profileId: 'fern', connectionId: `${provider}:sign-in`, model: `fake-${provider}-a` }, sink)
+    await host.createSession(
+      {
+        provider,
+        profileId: 'fern',
+        connectionId: `${provider}:sign-in`,
+        model: `fake-${provider}-a`,
+      },
+      sink,
+    )
 
     await host.setApiKey(provider, 'fictional-first-key')
     saved.add(provider)
-    const next = await host.createSession({ provider, profileId: 'fern', connectionId: `${provider}:sign-in`, model: `fake-${provider}-a` }, sink)
+    const next = await host.createSession(
+      {
+        provider,
+        profileId: 'fern',
+        connectionId: `${provider}:sign-in`,
+        model: `fake-${provider}-a`,
+      },
+      sink,
+    )
 
     expect(f.store.connectionOf(next.sessionId)).toBe(`${provider}:sign-in`)
   })

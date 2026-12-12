@@ -158,7 +158,7 @@ describe('two verbs, one sentence', () => {
       expect(Object.keys(give?.input ?? {})).toContain('brief')
       const model = give?.input['model']
       expect(model && z.globalRegistry.get(model)?.description).toContain(
-        "The model from this task on. The provider decides which models it accepts. Required for a new conversation; an existing one keeps what it runs on when you leave it out.",
+        'The model from this task on. The provider decides which models it accepts. Required for a new conversation; an existing one keeps what it runs on when you leave it out.',
       )
       expect(Object.keys(create?.input ?? {})).not.toContain('brief')
       expect(Object.keys(create?.input ?? {})).not.toContain('purpose')
