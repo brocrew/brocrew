@@ -26,6 +26,8 @@ interface TurnRequest {
   options: StartOptions & { callsBack?: readonly LaunchCallback[] }
   ref?: SessionRef
   tools?: RemoteTools
+  /** What this launch's runtime starts on, as the app prepared it; a server's host has its own. */
+  startsOn?: unknown
 }
 
 /** The app's own callbacks for one launch, each answered over the link. */
@@ -183,7 +185,7 @@ function turnStatus(session: Session | undefined) {
 
 /** Live handles and the most recent result belong to the service, not a bridge. */
 export function turnOperations(deps: {
-  runtimeFor(provider: Provider): AgentRuntime
+  runtimeFor(provider: Provider, startsOn?: unknown): AgentRuntime
   afterStart?(provider: Provider, options: StartOptions): unknown
   /**
    * This host runs on the app's machine: a BroCrew call waits for its answer.
@@ -224,9 +226,9 @@ export function turnOperations(deps: {
         return { session, handle: session.handle }
       }
       const launch = async (raw: unknown, resume: boolean) => {
-        const { key, provider, options, ref, tools } = raw as TurnRequest
+        const { key, provider, options, ref, tools, startsOn } = raw as TurnRequest
         const { callsBack = [], ...given } = options
-        const runtime = deps.runtimeFor(provider)
+        const runtime = deps.runtimeFor(provider, startsOn)
         const controller = new AbortController()
         const bridge: Session['bridge'] = {
           current: toolLink(link, key, tools, onTheAppsMachine),
@@ -312,16 +314,17 @@ export function turnOperations(deps: {
       })
       // A model list asked for a connection on the app's machine, with its own context.
       operation('turn.models', async (raw) => {
-        const { key, provider, context } = raw as {
+        const { key, provider, context, startsOn } = raw as {
           key: string
           provider: Provider
           context: ProviderRuntimeContext
+          startsOn?: unknown
         }
         const controller = new AbortController()
         listing.set(key, controller)
         try {
           return await deps
-            .runtimeFor(provider)
+            .runtimeFor(provider, startsOn)
             .listModels({ ...context, signal: controller.signal })
         } finally {
           listing.delete(key)

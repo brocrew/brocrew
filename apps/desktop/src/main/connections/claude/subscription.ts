@@ -9,7 +9,6 @@ import {
 import {
   claudeCommandIn,
   claudeCredentialsFilePath,
-  claudeKeychainTokenProviderAsync,
   claudeKeychainTokenProviderForALaunch,
   claudeLoginNeedsRenewal,
   claudeLoginNotRenewed,
@@ -17,8 +16,8 @@ import {
   defaultKeychainReaderForALaunch,
   KeychainNotRead,
   whyNoClaudeLogin,
+  type ClaudeLaunch,
   type ClaudeLoginRenewal,
-  type ClaudeStart,
 } from '@brobot2/runtime/claude'
 import type { LoginRenewalOperations, LoginRenewalOutcome } from '@brobot2/runtime/provider-module'
 import type { ConnectionKind } from '../kind'
@@ -182,7 +181,7 @@ export async function probeClaudeLogin(
   )
 }
 
-export function claudeSubscription(seams: ClaudeSignInSeams): ConnectionKind<ClaudeStart> {
+export function claudeSubscription(seams: ClaudeSignInSeams): ConnectionKind<ClaudeLaunch> {
   return {
     id: 'claude-subscription',
     provider: 'claude',
@@ -195,7 +194,6 @@ export function claudeSubscription(seams: ClaudeSignInSeams): ConnectionKind<Cla
       return {
         apiKeyProvider: () => null,
         launchTokenProvider: loginOnce(seams),
-        authTokenProviderAsync: claudeKeychainTokenProviderAsync(),
         whyNoLogin: whyNoLoginFor(seams),
       }
     },

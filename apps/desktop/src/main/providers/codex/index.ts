@@ -1,11 +1,11 @@
 import { moduleFacts } from '../provider-facts'
 import { codexFacts } from './registration'
 import type { AgentRuntime } from '@brobot2/runtime'
-import { agentHost } from '@brobot2/runtime/host'
+import { theAppsHost } from '@brobot2/runtime/host'
 import {
   ensureCodexMemoryConfig,
   removeStaleCodexPermissionConfig,
-  type CodexStart,
+  type CodexLaunch,
 } from '@brobot2/runtime/codex'
 import type { PreparedConnection } from '@brobot2/runtime/provider-module'
 
@@ -23,11 +23,12 @@ export function createCodexModule(seams: {
   readonly program?: import('../program-policy').ProviderProgramOperations
   readonly runtime: CodexRuntimeSeams
 }) {
+  const host = theAppsHost({ codex: seams.runtime })
   return {
     ...(seams.program === undefined ? {} : { program: seams.program }),
     ...moduleFacts(codexFacts),
-    /** A fresh runtime on the prepared connection; its folder is each conversation's. */
-    runtimeFor: (prepared: PreparedConnection<CodexStart>): AgentRuntime =>
-      agentHost({ codex: seams.runtime }).runtimeFor('codex', prepared.start),
+    /** A runtime on the prepared connection, built by the agent host; its folder is each conversation's. */
+    runtimeFor: (prepared: PreparedConnection<CodexLaunch>): AgentRuntime =>
+      host.runtimeFor('codex', () => ({ apiKey: prepared.start.apiKey ?? null })),
   }
 }

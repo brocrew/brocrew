@@ -58,7 +58,7 @@ export {
   CLAUDE_LOGIN_RENEWED,
 } from './claude/auth'
 
-export type { ClaudeStart } from './claude/start'
+export type { ClaudeLaunch, ClaudeStart } from './claude/start'
 
 export {
   claudeLoginRenewer,

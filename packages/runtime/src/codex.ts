@@ -78,5 +78,5 @@ export {
 
 export { CODEX_LAUNCH_SETTING_KEYS } from './codex/launch-setting-keys'
 
-export { codexFolderSignIn } from './codex/folder-sign-in'
-export type { CodexStart } from './codex/start'
+export { codexFolderSignIn, codexSignInAsRead } from './codex/folder-sign-in'
+export type { CodexLaunch, CodexStart } from './codex/start'
