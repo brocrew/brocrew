@@ -156,38 +156,22 @@ export interface SessionSettingChanged {
 
 /**
  * ⚑ **What a person's model and effort for one conversation became beyond it**, so a window draws
- * what happened rather than a guess. Either it became the agent's default — its new conversations
- * that name no model start on it — and the person's last pick on this provider, or it did not, and
- * `because` says why. A default is only ever for the agent's own provider (or an agent that has
- * none of its own), and only for a pair the provider's list holds.
+ * what happened rather than a guess. Either it became the person's last pick on this provider, the
+ * one a new conversation's form preselects, or it did not, and `because` says why. Only a pair the
+ * provider's list holds is kept.
  */
 export type WhatAPickBecame =
-  | { itsAgentsDefault: true; theLastPick: true }
+  | { theLastPick: true }
   | {
-      itsAgentsDefault: false
+      theLastPick: false
       /**
-       * The person's last pick on this provider now: a new conversation that names no model, of
-       * an agent with no default of its own on this provider, starts on it.
-       */
-      theLastPick: boolean
-      /**
-       * Why it is not the agent's default:
-       *  - `its-agent-runs-on-another-provider` — a default is always for the agent's own provider;
-       *    it is still the last pick;
-       *  - `it-names-no-agent` — the conversation names no agent of its own (an adopted one, or one
-       *    from before agents); it is still the last pick;
        *  - `the-list-does-not-hold-it` — the provider's list holds no such model, or the model offers
        *    no such effort: it is this conversation's alone;
        *  - `the-list-could-not-be-read` — nothing could be checked: it is this conversation's alone;
        *  - `no-model-is-named` — the conversation names no model to keep: it is this conversation's
        *    alone.
        */
-      because:
-        | 'its-agent-runs-on-another-provider'
-        | 'it-names-no-agent'
-        | 'the-list-does-not-hold-it'
-        | 'the-list-could-not-be-read'
-        | 'no-model-is-named'
+      because: 'the-list-does-not-hold-it' | 'the-list-could-not-be-read' | 'no-model-is-named'
     }
 
 /** ⚑ **D-042 · R5 — the model a provider reported running, and its effort where it reports one.** */

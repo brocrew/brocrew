@@ -489,8 +489,7 @@ export class GiveWork {
     })()
   }
 
-  private readonly whatAStartsProviderReads: Pick<GiveFacts, 'modelChoiceOf' | 'itsProvider'> = {
-    modelChoiceOf: (profileSlug) => this.host.store().modelChoiceOf(profileSlug),
+  private readonly whatAStartsProviderReads: Pick<GiveFacts, 'itsProvider'> = {
     itsProvider: (profileSlug) => this.host.itsProvider(profileSlug),
   }
 

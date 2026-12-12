@@ -1,7 +1,6 @@
 import { theDefaultByName } from '@brobot2/runtime'
 import { additionalConnectionId, compatibilityConnectionId, type Provider } from '@brobot2/shared'
 import {
-  agentName,
   DEFAULT_PROFILE_ID,
   PROVIDER_NAME,
   type AgentProviderSet,
@@ -12,24 +11,18 @@ import type { SessionStore } from '../db/session-store'
 import { theProviderOfAnAgent, type ItsProvider } from '../../shared/agent-roster'
 import {
   STAND_IN_PROFILE,
-  aChoiceIsInForce,
   judgeAgainstTheList,
-  refuseModelChoice,
   theEffortWhenNoneIsNamed,
   theList,
   theListedRow,
   theListsSpelling,
 } from '../../shared/model-choice'
 import type {
-  AgentModelChoice,
   ModelAndEffort,
-  ModelChoiceSaved,
   SelectedModel,
 } from '../../shared/model-choice-contracts'
 import {
-  judgeAnAgentsChoice,
   type ListsAsLastRead,
-  type ModelRefusal,
   type TheListAsked,
 } from './model-rails'
 import { SessionUnavailable } from '../runtime/session-unavailable'
@@ -39,7 +32,6 @@ import { createCatalogueWrites } from '../database/sqlite/agents/catalogue-write
 type CatalogueReads = Pick<
   SessionStore,
   | 'agentIdentities'
-  | 'modelChoiceOf'
   | 'agentIdentityOf'
   | 'lastPicked'
   | 'handAddedModels'
@@ -81,8 +73,6 @@ export class ModelCatalogues {
   private readonly askedAt = new WeakMap<Promise<ModelCatalogue>, number>()
   /** The connection an unnamed ask last resolved to, so a quit reads no record. */
   private readonly lastDefault = new Map<Provider, string>()
-  /** Each identity's newest Save or Clear of its default, so an older one does not write after it. */
-  private readonly newestModelChoice = new Map<string, object>()
 
   private readonly store: CatalogueReads
   readonly writes: CatalogueWrites
@@ -145,7 +135,7 @@ export class ModelCatalogues {
           ? null
           : lastPicked,
       startsOn:
-        this.theSelectedPairIn(list, provider, profileId, connectionId) ??
+        this.theSelectedPairIn(list, provider, connectionId) ??
         this.theProvidersDefaultIn(list, provider, undefined, connectionId),
     }
   }
@@ -308,13 +298,11 @@ export class ModelCatalogues {
   }
 
   /**
-   * The agent's default (in force, for this provider), else the connection's last pick, else the
-   * provider's by-name default; `null` means the default must come from the provider's list.
-   * Synchronous because give-work and service conversations call it without awaiting.
+   * What the New conversation form preselects: the connection's last pick, else the provider's
+   * by-name default; `null` means it comes from the provider's list. Nothing starts on it unasked.
    */
   theSelectedPairIfNamed(
     provider: Provider,
-    profileSlug: string | null,
     connectionId?: string,
   ): SelectedModel | null {
     const lastPicked = this.lastPickOn(provider, connectionId)
@@ -327,10 +315,9 @@ export class ModelCatalogues {
   theSelectedPairIn(
     list: TheListAsked,
     provider: Provider,
-    profileSlug: string | null,
     connectionId?: string,
   ): SelectedModel | null {
-    const selected = this.theSelectedPairIfNamed(provider, profileSlug, connectionId)
+    const selected = this.theSelectedPairIfNamed(provider, connectionId)
     if (selected === null) return null
     const asked = connectionId ?? this.lastDefault.get(provider)
     // The by-name default is nobody's choice: an added connection whose list lacks it names its own.
