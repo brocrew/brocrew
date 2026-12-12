@@ -45,7 +45,7 @@ function printReloadFailure(error, records, phase, result) {
     console.error(tails.stderr)
   }
 }
-export async function stageReload() {
+async function stageReload() {
   demand(process.platform === 'win32' && process.arch === 'x64')
   return stage()
 }
@@ -107,7 +107,7 @@ async function packageBinding(repo, app, bundle, appVersion) {
   console.error('Reload packaged main chunks bound:', JSON.stringify(bundle.mainChunks))
   return inventory(app)
 }
-export async function runReload(root) {
+async function runReload(root) {
   demand(
     process.platform === 'win32' &&
       process.arch === 'x64' &&

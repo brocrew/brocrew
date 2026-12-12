@@ -65,7 +65,7 @@ export const checks = [
   'otherAccountRemoved',
   'noPluginProcessLeft',
 ]
-export const steps = [
+const steps = [
   'bootstrap',
   'scratch',
   'archive',
@@ -118,7 +118,7 @@ export function safeSummary(value, depth = 0) {
     )
   )
 }
-export const details = [
+const details = [
   'permission',
   'not-found',
   'network',
@@ -150,7 +150,7 @@ function detailOf(error) {
     return 'plugin-page'
   return undefined
 }
-export function safeFailure(value) {
+function safeFailure(value) {
   const keys = value && typeof value === 'object' ? Object.keys(value).sort().join(',') : ''
   return (
     (keys === 'category,step' ||
@@ -197,7 +197,7 @@ export async function ps(script, timeout = 60_000) {
   return stdout.trim()
 }
 export const quote = (text) => `'${String(text).replaceAll("'", "''")}'`
-export async function command(program, args, options = {}) {
+async function command(program, args, options = {}) {
   try {
     return (
       await run(program, args, {
@@ -731,7 +731,7 @@ async function step(name, work) {
   return work()
 }
 
-export async function gate(node22) {
+async function gate(node22) {
   requireHosted()
   // A below-normal runner process would pass its class to every child; the app starts from normal.
   setPriority(0)

@@ -256,7 +256,7 @@ function childRun(program, args, env, cwd, abort, maximum, phase) {
     },
   }
 }
-export async function run(control, node22, pnpm, go) {
+async function run(control, node22, pnpm, go) {
   requireHosted()
   const meta = readOwner(control),
     root = ownedRoot(meta.root),
@@ -430,7 +430,7 @@ export async function run(control, node22, pnpm, go) {
   if (failure) printFailure(failure)
   return readSummary(control).passed
 }
-export async function clean(control) {
+async function clean(control) {
   requireHosted()
   const meta = readOwner(control),
     summary = readSummary(control)

@@ -49,7 +49,7 @@ export function requireCheck(summary, key, value) {
   if (!checks.includes(key) || value !== true) throw new Error('Gate assertion failed')
   summary.checks[key] = true
 }
-export function safeCleanup(value) {
+function safeCleanup(value) {
   return (
     value !== null &&
     typeof value === 'object' &&

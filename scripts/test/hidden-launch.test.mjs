@@ -33,7 +33,7 @@ const IN_ARGV = /(^|[[,(])\s*HIDDEN_LAUNCH_ARG\s*[,\]]/m
 
 const IMPORT = /import\s*\{[^}]*\}\s*from\s*['"][^'"]+['"]/g
 
-export function verdictOf(text) {
+function verdictOf(text) {
   const code = codeLines(text).join('\n')
   const imported = [...code.matchAll(IMPORT)].some((one) => /\bHIDDEN_LAUNCH_ARG\b/.test(one[0]))
   const body = code.replace(IMPORT, '')
@@ -43,7 +43,7 @@ export function verdictOf(text) {
   return null
 }
 
-export function showsAWindow(text) {
+function showsAWindow(text) {
   const code = codeLines(text).join('\n')
   if (/\bshow\s*:\s*true\b/.test(code)) return true
   if (/\.(?:show|showInactive|maximize|focus|moveTop)\s*\(\s*\)/.test(code)) return true
@@ -246,14 +246,14 @@ describe('the Electron binary on install', () => {
 const README_LAUNCH =
   /\belectron-vite\b|\belectron\s+\S|\b(?:pnpm|npm|yarn)\b[^\n]*\b(?:dev|preview|start)\b|remoteDebuggingPort|remote-debugging-port/
 
-export function readmeLaunches(markdown) {
+function readmeLaunches(markdown) {
   const fenced = [...markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((one) => one[1])
   return fenced
     .flatMap((block) => block.replace(/\s*\\\n\s*/g, ' ').split('\n'))
     .filter((line) => README_LAUNCH.test(line))
 }
 
-export function readmeLaunchFaults(markdown) {
+function readmeLaunchFaults(markdown) {
   return readmeLaunches(markdown).flatMap((line) => {
     const faults = []
     for (const port of [FORBIDDEN_DEFAULT_PORT, FORBIDDEN_PERSON_PORT]) {
