@@ -1927,7 +1927,7 @@ export class RuntimeHost implements LiveHost {
       reconcileAfterRepairs()
     }
     this.stopHearingCommits = this.deps.store.onCommitted((change) => this.heardACommit(change))
-    void this.serverConversationRecovery.reattachAfterRestart(workRunningElsewhere(this))
+    void this.serverConversations.reattachAfterRestart(workRunningElsewhere(this))
   }
 
   private beginTheDeferredStartup(): void {
