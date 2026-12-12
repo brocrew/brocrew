@@ -68,7 +68,6 @@ import {
 } from '../wire-values'
 import {
   initializeParams,
-  phasesOf,
   sayingTheRelease,
   aFailedStart,
   planPhaseOf,
@@ -102,6 +101,7 @@ import {
   type AgentInfo,
   type ApprovalMode,
   isAutoApprove,
+  phasesOf,
   type ReasoningEffort,
   type SessionSettingsState,
   type TurnProvenance,

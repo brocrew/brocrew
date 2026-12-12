@@ -31,6 +31,7 @@ import {
   type ApprovalMode,
   isAutoApprove,
   type ModelChoice,
+  phasesOf,
   type ProviderRuntimeContext,
   type ReasoningEffort,
   resolveReasoningEffort,
@@ -521,6 +522,7 @@ export class ClaudeRuntime implements AgentRuntime {
 
   async start(opts: StartOptions): Promise<SessionHandle> {
     assertNotCancelled(opts.signal, 'claude start')
+    const phase = phasesOf(opts.startPhases)
     const input = new AsyncQueue<SDKUserMessage>()
 
     const effort = claudeEffort(resolveReasoningEffort(opts) ?? '') ?? undefined
@@ -544,7 +546,7 @@ export class ClaudeRuntime implements AgentRuntime {
     handle.noteAlwaysRulesFile()
     const auth = await this.authForALaunch()
     assertNotCancelled(opts.signal, 'claude start')
-    opts.startPhases?.('credentials-read')
+    phase('credentials-read')
 
     const kept = await keptSettingsForALaunch(
       opts.providerHome,
@@ -552,7 +554,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.signal,
     )
     assertNotCancelled(opts.signal, 'claude start')
-    opts.startPhases?.('rules-read')
+    phase('rules-read')
     const tools = await openClaudeAgentTools(opts.agentTools)
     handle.closeWithSession(tools?.close)
     let options: ReturnType<typeof this.optionsFor>
@@ -603,7 +605,7 @@ export class ClaudeRuntime implements AgentRuntime {
       if (refusedAfterItsPipes !== null) throw refusedAfterItsPipes
 
       assertNotCancelled(opts.signal, 'claude start')
-      if (child.pid !== undefined) opts.startPhases?.('spawned')
+      if (child.pid !== undefined) phase('spawned')
     } catch (error) {
       if (query !== null) {
         try {
@@ -709,6 +711,7 @@ export class ClaudeRuntime implements AgentRuntime {
       throw new ResumeError(ref, `wrong provider: expected claude, got ${ref.provider}`)
     }
 
+    const phase = phasesOf(options.startPhases)
     let input: AsyncQueue<SDKUserMessage> | null = null
     let query: ClaudeQuery | null = null
 
@@ -720,11 +723,11 @@ export class ClaudeRuntime implements AgentRuntime {
       if (!(await this.sessionExists(ref.sessionId, ref.cwd, options.providerHome))) {
         throw new ResumeError(ref, `session not found: ${ref.sessionId}`, { noSuchSession: true })
       }
-      options.startPhases?.('transcript-found')
+      phase('transcript-found')
       const auth = await this.authForALaunch()
 
       assertNotCancelled(options.signal, 'claude resume')
-      options.startPhases?.('credentials-read')
+      phase('credentials-read')
 
       const stillPlanning = options.planMode === true && options.planModeEnded !== true
       input = new AsyncQueue<SDKUserMessage>()
@@ -754,7 +757,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.signal,
       )
       assertNotCancelled(options.signal, 'claude resume')
-      options.startPhases?.('rules-read')
+      phase('rules-read')
 
       tools = await openClaudeAgentTools(options.agentTools)
       handle.closeWithSession(tools?.close)
@@ -795,7 +798,7 @@ export class ClaudeRuntime implements AgentRuntime {
       if (spawnFailed !== null) throw spawnFailed
 
       assertNotCancelled(options.signal, 'claude resume')
-      if (child.pid !== undefined) options.startPhases?.('spawned')
+      if (child.pid !== undefined) phase('spawned')
       handle.attachQuery(query, child)
       handle.begin('resumed')
       return handle

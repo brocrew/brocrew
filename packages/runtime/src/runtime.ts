@@ -40,6 +40,17 @@ export type StartPhase =
 /** Told each {@link StartPhase} as a launch reaches it; `bytes` is the size of the thread's answer. */
 export type StartPhaseSink = (phase: StartPhase, detail?: { readonly bytes?: number }) => void
 
+/** Reporting a launch phase must never throw into the launch it describes. */
+export function phasesOf(sink: StartPhaseSink | undefined): StartPhaseSink {
+  return (phase, detail) => {
+    try {
+      sink?.(phase, detail)
+    } catch {
+      // Reporting a phase must never stop the launch it reports on.
+    }
+  }
+}
+
 export interface ProviderRuntimeContext {
   /** Whether another agent started this conversation; supplied again on resume. */
   startedByAgent?: boolean

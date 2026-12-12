@@ -180,17 +180,6 @@ export function threadOpeningParams(
     : { threadId: resumeThread, cwd, excludeTurns: true, ...settings, ...hint, config }
 }
 
-// Reporting a launch phase must never throw into the launch it describes.
-export function phasesOf(sink: StartPhaseSink | undefined): StartPhaseSink {
-  return (phase, detail) => {
-    try {
-      sink?.(phase, detail)
-    } catch {
-      // Reporting a phase must never stop the launch it reports on.
-    }
-  }
-}
-
 // Report release once, but always invoke the existing idempotent settlement callback.
 export function sayingTheRelease(settled: () => void, phase: StartPhaseSink): () => void {
   let said = false
