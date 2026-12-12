@@ -1,0 +1,79 @@
+import { expect, it, vi } from 'vitest'
+import { defineComponent, h, provide, ref } from 'vue'
+import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
+import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
+import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
+import { createAttachmentBook } from '../../src/renderer/src/lib/drafts'
+import type { ClientSessionApi } from '../../src/shared/client-session-api'
+import { createSessionStore } from '../../src/renderer/src/lib/session-store'
+import { createModelLists } from '../lib/model-lists-fixture'
+import { desktopClient } from '../lib/desktop-client'
+import { mount } from './harness'
+import { providerLaunchFixture, settleProviderLaunch as settle } from './provider-launch.fixture'
+
+providerLaunchFixture()
+
+it('keeps Start unavailable until an explicit pair, then uses the shared create path', async () => {
+  const createSession = vi.fn<ClientSessionApi['createSession']>(async () => ({ refused: { reason: 'launch', said: 'Try again.' } }))
+  const api = desktopClient(() => window.api.runtime)
+  const read = api.providerLaunchChoices
+  api.providerLaunchChoices = async (input) => {
+    const answer = await read(input)
+    return {
+      ...answer,
+      ready: true,
+      defaultConnectionId: 'codex:sign-in',
+      defaultModel: { model: 'remembered-model', effort: null },
+      list: { ...answer.list, lastPicked: { model: 'remembered-model', effort: null } },
+    }
+  }
+  const lists = createModelLists(() => api)
+  await lists.read('codex')
+  const store = createSessionStore({ ...api.sessions, createSession })
+  const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
+  const m = mount(defineComponent({
+    setup() {
+      provide(CLIENT_PROVIDERS, api)
+      return () => h(NewConversation, {
+        touch: true,
+        busy: false,
+        error: null,
+        defaultProvider: 'codex',
+        defaultApprovalMode: 'ask',
+        capabilities: null,
+        draft: 'Make a simple website.',
+        handing: createAttachmentBook().handing('phone-new'),
+        choices: choices.value,
+        lists,
+        'onUpdate:choices': (next) => { choices.value = next },
+        submit: async (input) => { await store.create(input) },
+      })
+    },
+  }), {}, { width: 390, height: 844 })
+  await settle()
+  const start = m.q('send-prompt') as HTMLButtonElement
+  const field = m.host.querySelector('textarea')!
+  expect(start.textContent).toBe('Start')
+  expect(start.disabled).toBe(true)
+  expect(m.q('model-picker-face').textContent).toContain('Choose connection and model')
+  const y = field.getBoundingClientRect().top
+  choices.value = { provider: 'codex', connectionId: 'codex:sign-in', model: '', reasoningEffort: '' }
+  await settle()
+  expect(start.disabled).toBe(true)
+  choices.value = { provider: 'codex', model: 'chosen-model', reasoningEffort: '' }
+  await settle()
+  expect(start.disabled).toBe(true)
+  expect(createSession).not.toHaveBeenCalled()
+  choices.value = { provider: 'codex', connectionId: 'codex:sign-in', model: 'chosen-model', reasoningEffort: '' }
+  await settle()
+  expect(start.disabled).toBe(false)
+  expect(field.getBoundingClientRect().top).toBe(y)
+  expect(m.q('model-picker-face').getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  start.click()
+  await settle()
+  expect(createSession).toHaveBeenCalledOnce()
+  expect(createSession.mock.calls[0]?.[0]).toMatchObject({
+    provider: 'codex', connectionId: 'codex:sign-in', model: 'chosen-model', approvalMode: 'ask',
+  })
+  store.dispose()
+})

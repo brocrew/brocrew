@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watchEffect } from 'vue'
 import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
+import NewConversation from '../components/NewConversation.vue'
+import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
+import type { AgentIdentities, CreateSessionInput } from '../../../shared/runtime-ipc'
 import ConversationPane from '../components/ConversationPane.vue'
 import IconSprite from '../components/IconSprite.vue'
 import WaitingOnYou from '../components/WaitingOnYou.vue'
@@ -81,6 +85,36 @@ const active = computed(() =>
   selected.value ? conversationStore.value?.get(selected.value) : null,
 )
 const drafts = createDraftBook()
+const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
+const identities = shallowRef<AgentIdentities | null>(null)
+const starting = ref(false)
+const newDraft = draftSlot(null)
+const defaultProvider = computed(() => choices.value.provider ?? SUPPORTED_PROVIDERS[0])
+function newConversation(): void {
+  choices.value = { ...NO_LAUNCH_CHOICES }
+}
+async function start(input: CreateSessionInput, text: string, attachments: HandedPath[]): Promise<void> {
+  const store = conversationStore.value
+  if (!store || !connected.value) return
+  starting.value = true
+  try {
+    await drafts.send(newDraft, async () => {
+      const id = await store.create(input)
+      if (!id) return false
+      selected.value = id
+      companion.value?.showConversation(id)
+      const sent = await store.send(id, text, 'now', attachments)
+      if (!sent) {
+        drafts.write(draftSlot(id), text)
+        drafts.paths.handing(draftSlot(id)).stage(attachments)
+      }
+      choices.value = { ...NO_LAUNCH_CHOICES }
+      return true
+    })
+  } finally {
+    starting.value = false
+  }
+}
 const draftKey = computed(() => draftSlot(selected.value))
 let socket: WebSocket | undefined
 let restoring: Promise<void> | undefined
@@ -290,6 +324,7 @@ function connect(): void {
               if (socket === next && selected.value === showing) selected.value = restored
             })
       void refresh()
+      void wire.agentIdentities().then((read) => { if (socket === next) identities.value = read })
       void followTheme()
     },
     theme: () => void followTheme(),
@@ -345,6 +380,7 @@ onUnmounted(() => {
     :conversation-head="conversationHead"
     :notice="notice"
     @open="open"
+    @new="newConversation"
   >
     <template #waiting>
       <WaitingOnYou
@@ -353,6 +389,24 @@ onUnmounted(() => {
         :attention="homeNeedsYou"
         @decide="decideFromOverview"
         @open-request="(request) => open(request.sessionId)"
+      />
+    </template>
+    <template #new>
+      <NewConversation
+        touch
+        :busy="starting"
+        :error="conversationStore?.launchError.value ?? null"
+        :refused-as="conversationStore?.launchRefusal.value ?? null"
+        :draft="drafts.read(newDraft)"
+        :handing="drafts.paths.handing(newDraft)"
+        :default-provider="defaultProvider"
+        :default-approval-mode="identities?.defaultApprovalMode ?? null"
+        :capabilities="null"
+        :choices="choices"
+        :submit="start"
+        @update:choices="choices = $event"
+        @update:draft="drafts.write(newDraft, $event)"
+        @cancel="conversationStore?.cancelLaunch()"
       />
     </template>
     <template #conversation>

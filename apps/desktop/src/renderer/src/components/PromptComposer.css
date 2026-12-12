@@ -416,3 +416,11 @@
 .composer:focus-within {
   border-color: var(--accent);
 }
+
+.composer-notice.reserved {
+  min-height: 36px;
+  box-sizing: border-box;
+}
+.composer-notice.empty {
+  visibility: hidden;
+}
