@@ -160,7 +160,7 @@ async function signInThere(
 
 export function codexSubscription(
   seams: CodexSubscriptionSeams,
-): Required<Omit<ConnectionKind<CodexStart>, 'note' | 'onAServer'>> {
+): Required<Omit<ConnectionKind<CodexStart>, 'note' | 'help' | 'onAServer'>> {
   return {
     id: 'codex-subscription',
     provider: 'codex',

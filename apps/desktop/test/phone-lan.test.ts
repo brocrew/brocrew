@@ -1,0 +1,811 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { expect, it } from 'vitest'
+import type { PhoneAccess } from '../src/main/phone/phone-access'
+import { handAttachments, pastedImagesRoot } from '../src/main/runtime/pasted-image'
+import { PERSONS_PARTS, type PersonsQueue } from '../src/shared/persons-published'
+import type { ListingAnswer } from '../src/shared/listing-published'
+import type { RespondUserInputInput, RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import type { HandedPath } from '../src/shared/attachment-contracts'
+import {
+  askedOfAPerson,
+  handover,
+  nothingElseWaits,
+  PENDING,
+  permissionDecisionRow,
+  REQUEST,
+  routedPermission,
+  routedProviderQuestion,
+  SESSION,
+} from './helpers/queue-fixtures'
+import { listed, servePhoneOver } from './helpers/phone-fixtures'
+import { deferred } from './helpers/test-timing'
+
+it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
+  'pairs one browser, reads and answers through the existing queue, and disconnects',
+  async () => {
+    const asked = askedOfAPerson({ requestId: 'req_fictional', askedBy: 'sess_fictional' })
+    const question = routedProviderQuestion(asked, () => 'Ada', undefined, {
+      raisedBy: 'this-app',
+      offered: { part: 'answer', options: ['Meet the crew', 'Built together'] },
+    })
+    let answer: RespondUserInputInput['response'] | undefined
+    const epoch = { run: 'fictional', n: 0 }
+    const covered = { population: 'persons', complete: true } as const
+    const data = await mkdtemp(join(tmpdir(), 'brocrew-phone-'))
+    const opened = handover([
+      { ordinal: 0, at: 1, event: { type: 'assistant_message', text: 'Earlier fictional reply' } },
+    ])
+    const otherId = 'sess_fictional_reviewer'
+    const snapshotId = 'sess_fictional_snapshot'
+    const approvalId = 'sess_fictional_approval'
+    const permission = PENDING[1]!
+    if (permission.event.type !== 'permission_request') throw new Error('Expected a permission')
+    const snapshot = {
+      sessionId: snapshotId,
+      asked: permission.event,
+      at: permission.at,
+      provider: 'claude' as const,
+      profileId: 'worker',
+      cwd: data,
+      hasACommander: false,
+    }
+    const approval = { ...handover(PENDING.slice(0, 1)), sessionId: approvalId }
+    let snapshotApproved = false
+    let transcriptReads = 0
+    let approvalStarted = false
+    let approved = false
+    let partialQueue = false
+    const other = {
+      ...opened,
+      sessionId: otherId,
+      history: {
+        ...opened.history,
+        entries: [
+          {
+            ordinal: 0,
+            at: 1,
+            event: { type: 'assistant_message' as const, text: 'Other fictional conversation' },
+          },
+        ],
+      },
+    }
+    const listing = listed(opened, data)
+    let sent: { sessionId: string; text: string; attachments: HandedPath[] } | undefined
+    let refuseLook = false
+    let afterSleep = false
+    let listWorker = true
+    let access: PhoneAccess | undefined
+    const deliver = (message: RuntimeEventMessage) => access?.publish({ kind: 'event', message })
+    const host = {
+      closing: false,
+      providerCatalogue: () => [],
+      currentEpoch: () => epoch,
+      attachOpenSessions: () => {
+        transcriptReads += 1
+        return approvalStarted && !approved ? [approval] : []
+      },
+      openCardAt: () => undefined,
+      respondPermission: (sessionId: string, requestId: string, decision: { outcome: string }) => {
+        if (requestId === REQUEST && decision.outcome === 'allow') {
+          if (sessionId === snapshotId) snapshotApproved = true
+          if (sessionId === approvalId) approved = true
+        }
+        return { outcome: 'taken' }
+      },
+      look: (sessionId: string) => {
+        transcriptReads += 1
+        if (refuseLook) throw new Error('This fictional conversation is unavailable.')
+        if (sessionId === otherId) return other
+        if (sessionId === approvalId) return approval
+        if (!afterSleep) return opened
+        return {
+          ...opened,
+          history: {
+            ...opened.history,
+            entries: [
+              ...opened.history.entries,
+              {
+                ordinal: 1,
+                at: 2,
+                event: { type: 'assistant_message' as const, text: 'Reply during phone sleep' },
+              },
+            ],
+          },
+        }
+      },
+      personsQueue: (): PersonsQueue => ({
+        questions: {
+          rows: answer ? [] : [question],
+          walk: 'every-conversation-that-routed',
+          ledgers: 1,
+          rowsUnread: 0,
+        },
+        decisions: partialQueue
+          ? null
+          : {
+              rows:
+                !approvalStarted || approved
+                  ? []
+                  : [
+                      permissionDecisionRow(
+                        routedPermission(approvalId, REQUEST, 1, SESSION),
+                        () => 'Ada',
+                      ),
+                    ],
+              walk: 'every-conversation-that-routed',
+              ledgers: 1,
+              rowsUnread: 0,
+            },
+        ...nothingElseWaits(),
+        pendingCards: partialQueue
+          ? null
+          : [
+              ...(snapshotApproved ? [] : [snapshot]),
+              ...(approvalStarted && !approved
+                ? [{ ...snapshot, sessionId: approvalId, routed: true as const }]
+                : []),
+            ],
+        published: {
+          epoch,
+          seq: answer ? 2 : 1,
+          covers: Object.fromEntries(
+            PERSONS_PARTS.map((part) => [
+              part,
+              part === 'decisions' && partialQueue ? { ...covered, complete: false } : covered,
+            ]),
+          ) as PersonsQueue['published']['covers'],
+        },
+      }),
+      listConversations: (): ListingAnswer => ({
+        resumable: [
+          ...(listWorker ? [listing] : []),
+          { ...listing, sessionId: otherId, profileId: 'reviewer' },
+        ],
+        unresumable: [],
+        published: { epoch, seq: 1, covers: { population: 'listing', complete: true } },
+      }),
+      respondUserInput: (
+        _sessionId: string,
+        _requestId: string,
+        response: RespondUserInputInput['response'],
+      ) => {
+        answer = response
+        return { outcome: 'taken' }
+      },
+      send(
+        sessionId: string,
+        text: string,
+        sink: { send: typeof deliver },
+        attachments: HandedPath[] = [],
+      ) {
+        sent = { sessionId, text, attachments }
+        sink.send({
+          sessionId,
+          ordinal: 3,
+          at: 4,
+          event: { type: 'user_turn', text, sent: text },
+        })
+      },
+    }
+    try {
+      access = await servePhoneOver(host, {
+        handFile: (file, cwd) => handAttachments({ files: [file] }, cwd, pastedImagesRoot(data)),
+      })
+      const origin = new URL(access.scanUrl).origin
+      expect(access.qr.startsWith('data:image/png;base64,')).toBe(true)
+      const browser = await chromium.launch()
+      try {
+        const paired = await browser.newPage({ viewport: { width: 390, height: 844 } })
+        paired.setDefaultTimeout(8_000)
+        await paired.addInitScript({
+          content: `
+            window.WebSocket = class extends window.WebSocket {
+              constructor(...args) {
+                super(...args)
+                window.addEventListener('test:drop-phone-link', () => this.close(), { once: true })
+                if (window.testPhoneFailures > 0) {
+                  window.testPhoneFailures -= 1
+                  this.close()
+                }
+              }
+            }
+          `,
+        })
+        const steps: string[] = []
+        const pageErrors: string[] = []
+        paired.on('response', (reply) => {
+          const path = new URL(reply.url()).pathname
+          if (path.startsWith('/api/')) steps.push(`${path} ${reply.status()}`)
+        })
+        paired.on('pageerror', (error) => {
+          steps.push(error.message)
+          pageErrors.push(error.message)
+        })
+        const unpaired = await browser.newPage()
+        const refuseUnpaired = async (data: object) => {
+          const reply = await unpaired.request.post(origin + '/api/command', {
+            data,
+            headers: { Origin: origin },
+          })
+          expect(reply.status()).toBe(401)
+        }
+        await refuseUnpaired({ kind: 'personsQueue' })
+        await refuseUnpaired({
+          kind: 'respondUserInput',
+          sessionId: asked.askedBy,
+          requestId: asked.requestId,
+          at: asked.at,
+          response: { kind: 'answer', answers: { answer: ['Meet the crew'] } },
+        })
+        const upload = await unpaired.request.post(origin + '/api/attachment?name=unpaired.txt', {
+          data: Buffer.from('Unpaired bytes'),
+          headers: { Origin: origin, 'Content-Type': 'application/octet-stream' },
+        })
+        expect(upload.status()).toBe(401)
+        expect(answer).toBeUndefined()
+        await paired.goto(access.scanUrl).catch(() => {
+          throw new Error('The fictional scan could not open the phone view.')
+        })
+        try {
+          await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        } catch {
+          throw new Error(`Phone did not connect. ${steps.join('; ')}`)
+        }
+        expect(new URL(paired.url()).hash).toBe('')
+        const waitingOnYou = paired.locator('section[aria-label="Waiting on you"]')
+        const allow = waitingOnYou.locator('[data-permission-decision="allow"]')
+        await paired.getByRole('button', { name: /^Waiting on you/ }).click()
+        await allow.click()
+        await expect.poll(() => snapshotApproved).toBe(true)
+        await allow.waitFor({ state: 'hidden' })
+        expect(transcriptReads).toBe(0)
+        const handoverRead = paired.waitForRequest(
+          (request) =>
+            new URL(request.url()).pathname === '/api/command' &&
+            request.postDataJSON().kind === 'attachOpen',
+        )
+        const handoverSampled = deferred()
+        const releaseHandover = deferred()
+        await paired.route('**/api/command', async (route) => {
+          if (route.request().postDataJSON().kind !== 'attachOpen') {
+            await route.continue()
+            return
+          }
+          const response = await route.fetch()
+          handoverSampled.resolve()
+          await releaseHandover.promise
+          await route.fulfill({ response })
+        })
+        try {
+          approvalStarted = true
+          deliver({ sessionId: approvalId, ...permission })
+          access.publish({ kind: 'change', message: { what: 'persons' } })
+          await handoverRead
+          await handoverSampled.promise
+          deliver({
+            sessionId: approvalId,
+            ordinal: 2,
+            at: permission.at + 1,
+            event: { type: 'assistant_message', text: 'Reply during phone handover' },
+          })
+        } finally {
+          releaseHandover.resolve()
+        }
+        await paired.unrouteAll({ behavior: 'wait' })
+        await paired.getByRole('button', { name: /^Waiting on you/ }).click()
+        const openApproval = paired.locator(`[data-cy="persons-queue-go-${approvalId}:${REQUEST}"]`)
+        await openApproval.click()
+        await paired.getByText('Reply during phone handover', { exact: true }).waitFor()
+        await paired.getByRole('button', { name: /^Waiting on you/ }).click()
+        await openApproval.click()
+        await paired.getByText('Reply during phone handover', { exact: true }).waitFor()
+        const approvalSent = deferred()
+        const releaseApproval = deferred()
+        await paired.route('**/api/command', async (route) => {
+          if (route.request().postDataJSON().kind === 'respondPermission') {
+            approvalSent.resolve()
+            await releaseApproval.promise
+          }
+          await route.continue()
+        })
+        // A card already answered here may still show, as sent, but never offers its buttons again.
+        const offered = async () => (await allow.isVisible()) && (await allow.isEnabled())
+        try {
+          const transcript = paired.locator('section[aria-label="Conversation"]')
+          await transcript.locator('[data-permission-decision="allow"]').click()
+          await approvalSent.promise
+          await paired.getByRole('button', { name: /^Waiting on you/ }).click()
+          expect(await offered()).toBe(false)
+          // A read that leaves the decisions out keeps the last ones and says newer may be missing.
+          const short = paired.locator('[data-cy="waiting-list-short"]')
+          partialQueue = true
+          access.publish({ kind: 'change', message: { what: 'persons' } })
+          await short.waitFor()
+          expect(await openApproval.isVisible()).toBe(true)
+          expect(await offered()).toBe(false)
+          partialQueue = false
+          access.publish({ kind: 'change', message: { what: 'persons' } })
+          await short.waitFor({ state: 'hidden' })
+          await openApproval.waitFor()
+          expect(await offered()).toBe(false)
+        } finally {
+          releaseApproval.resolve()
+        }
+        await paired.unrouteAll({ behavior: 'wait' })
+        await expect.poll(() => approved).toBe(true)
+        const option = paired.getByRole('button', { name: 'Meet the crew', includeHidden: true })
+        await option.waitFor()
+        const afterDrop = paired.waitForEvent('websocket')
+        await paired.evaluate(`(() => {
+          window.testPhoneFailures = 2
+          window.dispatchEvent(new Event('test:drop-phone-link'))
+        })()`)
+        await afterDrop
+        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        const reloading = deferred()
+        const releaseListing = deferred()
+        await paired.route('**/api/command', async (route) => {
+          if (route.request().postDataJSON().kind === 'listConversations') {
+            reloading.resolve()
+            await releaseListing.promise
+          }
+          await route.continue()
+        })
+        const reopened = paired.waitForEvent('websocket')
+        try {
+          await paired.evaluate(`(() => {
+            window.dispatchEvent(new Event('test:drop-phone-link'))
+            window.dispatchEvent(new Event('online'))
+          })()`)
+          await reopened
+          await reloading.promise
+          await paired.getByText('Mac · Disconnected', { exact: true }).waitFor()
+          expect(await option.evaluate((button) => button.closest('[inert]') !== null)).toBe(true)
+        } finally {
+          releaseListing.resolve()
+        }
+        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await option.click()
+        await expect
+          .poll(() => answer)
+          .toEqual({
+            kind: 'answer',
+            answers: { answer: ['Meet the crew'] },
+          })
+        await refuseUnpaired({ kind: 'personsQueue' })
+        await paired.getByRole('button', { name: 'Conversations', exact: true }).click()
+        const conversations = paired.locator('section[aria-label="Conversations"]')
+        const worker = conversations.getByRole('button', { name: /worker/i })
+        listWorker = false
+        await worker.click()
+        await paired.getByText('Earlier fictional reply', { exact: true }).waitFor()
+        const standing = paired.locator('[data-cy="session-status"]')
+        expect(await standing.getAttribute('data-standing')).toBe('unknown')
+        access.publish({
+          kind: 'states',
+          message: {
+            moved: [{ conversation: SESSION, state: { is: 'idle' } }],
+            kept: [],
+            published: { epoch, seq: 2 },
+          },
+        })
+        await expect.poll(() => standing.textContent()).toBe('Idle')
+        listWorker = true
+        deliver({
+          sessionId: SESSION,
+          ordinal: 1,
+          at: 2,
+          event: { type: 'assistant_message', text: 'Live fictional update' },
+        })
+        await paired.getByText('Live fictional update', { exact: true }).waitFor()
+        await paired.getByRole('button', { name: 'Back', exact: true }).click()
+        await conversations.getByRole('button', { name: /reviewer/i }).click()
+        await paired.getByText('Other fictional conversation', { exact: true }).waitFor()
+        deliver({
+          sessionId: SESSION,
+          ordinal: 2,
+          at: 3,
+          event: { type: 'assistant_message', text: 'While another conversation was open' },
+        })
+        deliver({
+          sessionId: otherId,
+          ordinal: 1,
+          at: 2,
+          event: { type: 'assistant_message', text: 'Second conversation stays live' },
+        })
+        await paired.getByText('Second conversation stays live', { exact: true }).waitFor()
+        await paired.getByRole('button', { name: 'Back', exact: true }).click()
+        await worker.click()
+        await paired.getByText('While another conversation was open', { exact: true }).waitFor()
+        const chooser = paired.waitForEvent('filechooser')
+        await paired.getByRole('button', { name: 'Attach files' }).click()
+        await (
+          await chooser
+        ).setFiles({
+          name: 'phone-note.txt',
+          mimeType: 'text/plain',
+          buffer: Buffer.from('A fictional phone attachment'),
+        })
+        await paired.getByText('phone-note.txt', { exact: true }).waitFor()
+        await paired.locator('textarea').fill('Sent from the fictional phone')
+        await paired.locator('[data-cy="send-prompt"]').click()
+        await expect.poll(() => sent?.text).toBe('Sent from the fictional phone')
+        expect(sent?.sessionId).toBe(SESSION)
+        expect(sent?.attachments).toHaveLength(1)
+        expect(await readFile(sent!.attachments[0]!.path, 'utf8')).toBe(
+          'A fictional phone attachment',
+        )
+        await paired.getByRole('button', { name: 'Back', exact: true }).click()
+        await conversations.getByRole('button', { name: /reviewer/i }).click()
+        await paired.getByText('Other fictional conversation', { exact: true }).waitFor()
+        afterSleep = true
+        const woke = paired.waitForEvent('websocket')
+        await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
+        await woke
+        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByText('Other fictional conversation', { exact: true }).waitFor()
+        await paired.getByRole('button', { name: 'Back', exact: true }).click()
+        await worker.click()
+        await paired.getByText('Reply during phone sleep', { exact: true }).waitFor()
+        await paired.getByRole('button', { name: /^Status/ }).click()
+        refuseLook = true
+        const restoredSocket = paired.waitForEvent('websocket')
+        await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
+        await restoredSocket
+        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByRole('button', { name: 'Back', exact: true }).click()
+        await paired.getByRole('heading', { name: 'Conversations' }).waitFor()
+        expect(pageErrors).toEqual([])
+        await access.stop()
+        await paired.getByText('Mac · Disconnected', { exact: true }).waitFor()
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      await access?.stop()
+      await rm(data, { recursive: true, force: true })
+    }
+  },
+  30_000,
+)
+
+it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
+  'shows cards answered on the Mac as answered, and walks Back, scroll and focus at phone size',
+  async () => {
+    const permission = PENDING[1]!
+    if (permission.event.type !== 'permission_request') throw new Error('Expected a permission')
+    const asked = permission.event
+    const data = await mkdtemp(join(tmpdir(), 'brocrew-phone-'))
+    const epoch = { run: 'fictional', n: 0 }
+    const staleId = 'sess_fictional_stale'
+    const noLongerWaiting = 'the agent is no longer waiting for an answer to this'
+    const opened = handover([
+      ...Array.from({ length: 40 }, (_, n) => ({
+        ordinal: n,
+        at: n + 1,
+        event: { type: 'assistant_message' as const, text: `Fictional reply ${n + 1}` },
+      })),
+      { ...permission, ordinal: 40 },
+    ])
+    const reviewerId = 'sess_fictional_reviewer'
+    const reviewer = {
+      ...handover([
+        {
+          ordinal: 0,
+          at: 1,
+          event: { type: 'assistant_message', text: 'Reviewer fictional reply' },
+        },
+      ]),
+      sessionId: reviewerId,
+    }
+    const brokenId = 'sess_fictional_broken'
+    let brokenLooks = 0
+    const answeredOnTheMac = new Set<string>()
+    const unlisted = new Set<string>()
+    const answers: string[] = []
+    const question = routedProviderQuestion(
+      askedOfAPerson({ requestId: 'req_fictional_note', askedBy: 'sess_fictional_asker' }),
+      () => 'Ada',
+      undefined,
+      { raisedBy: 'this-app', offered: { part: 'answer', options: ['Ship the note'] } },
+    )
+    let askQuestion = false
+    let questionsLeftOut = false
+    const walk = {
+      rows: [],
+      walk: 'every-conversation-that-routed' as const,
+      ledgers: 1,
+      rowsUnread: 0,
+    }
+    const host = {
+      closing: false,
+      providerCatalogue: () => [],
+      currentEpoch: () => epoch,
+      attachOpenSessions: () => [],
+      look: (sessionId: string) => {
+        if (sessionId === brokenId) {
+          brokenLooks += 1
+          throw new Error('This fictional conversation is unavailable.')
+        }
+        return sessionId === reviewerId ? reviewer : opened
+      },
+      personsQueue: (): PersonsQueue => ({
+        questions: questionsLeftOut ? null : { ...walk, rows: askQuestion ? [question] : [] },
+        decisions: walk,
+        ...nothingElseWaits(),
+        pendingCards: [staleId, SESSION]
+          .filter((sessionId) => !unlisted.has(sessionId))
+          .map((sessionId) => ({
+            sessionId,
+            asked,
+            at: permission.at,
+            provider: 'claude' as const,
+            profileId: 'worker',
+            cwd: data,
+            hasACommander: false,
+          })),
+        published: {
+          epoch,
+          seq: 1,
+          covers: Object.fromEntries(
+            PERSONS_PARTS.map((part) => [
+              part,
+              { population: 'persons', complete: !(questionsLeftOut && part === 'questions') },
+            ]),
+          ) as PersonsQueue['published']['covers'],
+        },
+      }),
+      listConversations: (): ListingAnswer => ({
+        resumable: [
+          listed(opened, data),
+          {
+            ...listed(opened, data),
+            sessionId: reviewerId,
+            profileId: 'reviewer',
+            state: { is: 'active' } as const,
+            named: { label: 'W5', title: 'Illustration notes' },
+          },
+          { ...listed(opened, data), sessionId: brokenId, profileId: 'broken' },
+        ],
+        unresumable: [],
+        published: { epoch, seq: 1, covers: { population: 'listing', complete: true } },
+      }),
+      openCardAt: () => undefined,
+      processMemory: () => ({
+        conversations: [{ conversation: reviewerId, bytes: 314 * 1024 ** 2 }],
+      }),
+      respondPermission: (sessionId: string) => {
+        answers.push(sessionId)
+        return answeredOnTheMac.has(sessionId)
+          ? { outcome: 'refused', reason: noLongerWaiting, stillOpen: false }
+          : { outcome: 'taken' }
+      },
+    }
+    let access: PhoneAccess | undefined
+    // Each check is soft, so one red run names every gap at once.
+    const soon = async (check: () => Promise<boolean>): Promise<boolean> => {
+      for (let tries = 0; tries < 30; tries += 1) {
+        if (await check()) return true
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      return false
+    }
+    try {
+      access = await servePhoneOver(host, {
+        handFile: (file, cwd) => handAttachments({ files: [file] }, cwd, pastedImagesRoot(data)),
+      })
+      const browser = await chromium.launch()
+      try {
+        const phone = await browser.newPage({ viewport: { width: 390, height: 844 } })
+        phone.setDefaultTimeout(8_000)
+        const pageErrors: string[] = []
+        phone.on('pageerror', (error) => pageErrors.push(error.message))
+        await phone.goto(access.scanUrl)
+        await phone.getByText('Mac · Connected', { exact: true }).waitFor()
+        const phoneUrl = phone.url()
+        const waitingCard = (sessionId: string) =>
+          phone
+            .locator('section[aria-label="Waiting on you"]')
+            .locator(`[data-cy="attention-request-${sessionId}"]`)
+        await waitingCard(staleId).waitFor()
+        await waitingCard(SESSION).waitFor()
+        expect
+          .soft(
+            await phone.getByRole('button', { name: 'Waiting on you 2', exact: true }).isVisible(),
+            'the bottom tab counts what waits',
+          )
+          .toBe(true)
+
+        answeredOnTheMac.add(staleId)
+        unlisted.add(staleId)
+        await waitingCard(staleId).locator('[data-permission-decision="allow"]').click()
+        await waitingCard(staleId).waitFor({ state: 'hidden' })
+        expect
+          .soft(
+            await soon(() => phone.getByText(noLongerWaiting).isVisible()),
+            'a stale card answered on the Mac says why it went',
+          )
+          .toBe(true)
+        expect(answers).toEqual([staleId])
+
+        await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+        const list = phone.locator('section[aria-label="Conversations"]')
+        const workerRow = list.getByRole('button', { name: /worker/i })
+        await workerRow.focus()
+        await phone.keyboard.press('Enter')
+        const conversation = phone.locator('section[aria-label="Conversation"]')
+        await conversation.getByText('Fictional reply 40', { exact: true }).waitFor()
+        expect
+          .soft(
+            await soon(async () =>
+              phone
+                .evaluate(
+                  `document.querySelector('section[aria-label="Conversation"]').contains(document.activeElement)`,
+                )
+                .then((inside) => inside === true),
+            ),
+            'focus follows a conversation opened from the keyboard',
+          )
+          .toBe(true)
+
+        const draft = conversation.locator('textarea')
+        const onScreen = async (height: number): Promise<boolean> => {
+          const box = await draft.boundingBox()
+          return box !== null && box.y >= 0 && box.y + box.height <= height
+        }
+        expect.soft(await soon(() => onScreen(844)), 'the composer is on screen').toBe(true)
+        expect
+          .soft(
+            await conversation
+              .locator('[data-cy="transcript"]')
+              .evaluate((stream) => stream.scrollHeight > stream.clientHeight),
+            'the transcript scrolls inside its pane',
+          )
+          .toBe(true)
+
+        const allowHere = conversation.locator('[data-permission-decision="allow"]')
+        await allowHere.waitFor()
+        access.publish({
+          kind: 'event',
+          message: {
+            sessionId: SESSION,
+            ordinal: 41,
+            at: 42,
+            event: {
+              type: 'user_decision',
+              requestId: asked.id,
+              outcome: 'allow',
+              by: { who: 'a-person' },
+            },
+          },
+        })
+        await allowHere.waitFor({ state: 'hidden' })
+        await draft.fill('Kept on Back')
+        await phone.setViewportSize({ width: 390, height: 520 })
+        expect
+          .soft(await soon(() => onScreen(520)), 'the composer stays above the keyboard')
+          .toBe(true)
+        await phone.setViewportSize({ width: 390, height: 844 })
+        await phone.getByRole('button', { name: /^Waiting on you/ }).click()
+        expect
+          .soft(
+            await soon(async () => (await waitingCard(SESSION).count()) === 0),
+            'a card answered on the Mac leaves Waiting on you',
+          )
+          .toBe(true)
+        expect(answers).toEqual([staleId])
+
+        await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+        await workerRow.click()
+        await phone.getByRole('button', { name: /^Status/ }).click()
+        await phone.goBack()
+        expect
+          .soft(
+            await soon(async () => phone.url() === phoneUrl && (await conversation.isVisible())),
+            'phone Back from Status returns to the conversation',
+          )
+          .toBe(true)
+        await phone.goBack()
+        expect
+          .soft(
+            await soon(async () =>
+              phone.getByRole('heading', { name: 'Conversations' }).isVisible(),
+            ),
+            'phone Back from a conversation returns to the list',
+          )
+          .toBe(true)
+        if (phone.url() === phoneUrl) {
+          await workerRow.click()
+          expect.soft(await draft.inputValue(), 'Back keeps the draft').toBe('Kept on Back')
+        }
+
+        // Each conversation's history entry brings back that conversation, also past Status.
+        const showing = (text: string) => conversation.getByText(text, { exact: true }).isVisible()
+        await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+        await list.getByRole('button', { name: /reviewer/i }).click()
+        await conversation.getByText('Reviewer fictional reply', { exact: true }).waitFor()
+        await phone.getByRole('button', { name: /^Status/ }).click()
+        for (let step = 0; step < 3; step += 1) await phone.goBack()
+        expect
+          .soft(
+            await soon(
+              async () =>
+                (await showing('Fictional reply 40')) &&
+                !(await showing('Reviewer fictional reply')),
+            ),
+            'Back from B through the list returns to A',
+          )
+          .toBe(true)
+        await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+        await list.getByRole('button', { name: /broken/i }).click()
+        await expect.poll(() => brokenLooks).toBe(1)
+        await phone.getByRole('heading', { name: 'Conversations' }).waitFor()
+        await phone.goBack()
+        await phone.goBack()
+        expect
+          .soft(
+            await soon(() => showing('Fictional reply 40')),
+            'Back past a conversation that failed to open returns to A',
+          )
+          .toBe(true)
+
+        // A read that leaves the questions out keeps the last ones, saying newer may be missing.
+        askQuestion = true
+        access.publish({ kind: 'change', message: { what: 'persons' } })
+        await phone.getByRole('button', { name: /^Waiting on you/ }).click()
+        const option = phone.getByRole('button', { name: 'Ship the note', includeHidden: true })
+        await option.waitFor()
+        const staleLine = phone.locator('[data-cy="waiting-list-short"]')
+        questionsLeftOut = true
+        access.publish({ kind: 'change', message: { what: 'persons' } })
+        expect
+          .soft(await soon(() => staleLine.isVisible()), 'a part left out says it may be short')
+          .toBe(true)
+        expect.soft(await option.isVisible(), 'a part left out keeps its last answer').toBe(true)
+        questionsLeftOut = false
+        access.publish({ kind: 'change', message: { what: 'persons' } })
+        expect
+          .soft(await soon(async () => !(await staleLine.isVisible())), 'a full read clears it')
+          .toBe(true)
+        await option.waitFor()
+
+        // Status as approved: large figures, then each running agent by name with its memory.
+        await phone.getByRole('button', { name: /^Status/ }).click()
+        const status = phone.locator('section[aria-label="Status"]')
+        await status.getByText('314 MB', { exact: true }).first().waitFor()
+        expect
+          .soft(
+            await status.getByRole('heading', { name: 'Running agents' }).isVisible(),
+            'Status names the running agents list',
+          )
+          .toBe(true)
+        expect
+          .soft(
+            await status.locator('.conversation-row strong').first().textContent(),
+            'a running agent leads with its name',
+          )
+          .toBe('reviewer')
+        expect
+          .soft(
+            Number(
+              await phone.evaluate(
+                `parseFloat(getComputedStyle(document.querySelector('section[aria-label="Status"] dd')).fontSize)`,
+              ),
+            ),
+            'the totals are large figures',
+          )
+          .toBeGreaterThanOrEqual(24)
+        expect(pageErrors).toEqual([])
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      await access?.stop()
+      await rm(data, { recursive: true, force: true })
+    }
+  },
+  30_000,
+)

@@ -194,11 +194,9 @@ watch(
   },
   { immediate: true },
 )
-/** The kinds a person may add; one the host has not offered yet is only drawn on its rows. */
-const offered = computed(() => kinds.value.filter((kind) => kind.offered !== false))
 /** A kind that signs in is offered until it is set up; a key can be added again and again. */
 const addable = computed(() =>
-  offered.value.filter(
+  kinds.value.filter(
     (kind) => takesAKey(kind) || !rows.value.some((row) => row.id === kind.connectionId),
   ),
 )
@@ -649,7 +647,7 @@ function status(row: ConnectionView): string {
       </p>
       <div class="choices">
         <button
-          v-for="kind in offered"
+          v-for="kind in kinds"
           :key="kind.id"
           type="button"
           class="choice"
@@ -673,6 +671,7 @@ function status(row: ConnectionView): string {
       :name="props.name"
       :fields="addingKind?.fields"
       :note="addingKind?.note"
+      :help="addingKind?.help"
       :suggested-name="addingAs"
       :check-spends="
         addingKind === undefined || takesAKey(addingKind)

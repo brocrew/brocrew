@@ -1,0 +1,212 @@
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer, ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import express, { type Request, type Response } from 'express'
+import QRCode from 'qrcode'
+import { WebSocket, WebSocketServer } from 'ws'
+import type { DroppedPathVerdict } from '../../shared/runtime-ipc'
+import type { SentFile } from '../../shared/attachment-contracts'
+import type { LocalZone } from '../../shared/local-time'
+import { PHONE_LINK_HEADER, type PhoneNotice } from '../../shared/phone-commands'
+import { THEME_SCHEME } from '../../shared/themes/css'
+import { themeAssetResponse } from '../themes/asset-protocol'
+import type { ThemeStore } from '../themes/store'
+import { phoneSession } from './phone-session'
+
+export interface PhoneAccess {
+  readonly scanUrl: string
+  readonly qr: string
+  publish(notice: PhoneNotice): void
+  /** Ends every phone link and refuses new ones until wake(), keeping the pairing. */
+  endLinks(): void
+  wake(): void
+  stop(): Promise<void>
+}
+
+export async function servePhone(options: {
+  host: string
+  assets: string
+  themes: Pick<ThemeStore, 'refresh' | 'reading' | 'asset'>
+  /** The window's own command dispatcher, which checks each command as it does the window's. */
+  command: (input: unknown) => Promise<unknown>
+  localZone: () => LocalZone | null
+  handFile?: (file: SentFile, cwd: string) => Promise<DroppedPathVerdict[]>
+  port?: number
+  beat?: number
+}): Promise<PhoneAccess> {
+  const beat = options.beat ?? 4_000
+  const app = express()
+  const server = createServer(app)
+  const sockets = new WebSocketServer({ noServer: true })
+  const access = phoneSession()
+  let origin = ''
+  let stopped = false
+  let closing: Promise<void> | undefined
+  let asleep = false
+  const links = new Map<string, WebSocket>()
+  const answered = new WeakSet<WebSocket>()
+  // ws's heartbeat: a link that did not answer the last ping is ended. Pages cannot see pings,
+  // so each tick also sends the phone a beat.
+  const heartbeat = setInterval(() => {
+    for (const client of sockets.clients) {
+      if (!answered.delete(client)) {
+        client.terminate()
+        continue
+      }
+      client.ping()
+      client.send(JSON.stringify({ kind: 'beat' } satisfies PhoneNotice))
+    }
+  }, beat)
+
+  function terminateLinks(): void {
+    for (const client of sockets.clients) client.terminate()
+  }
+
+  function stop(): Promise<void> {
+    stopped = true
+    clearInterval(heartbeat)
+    closing ??= new Promise<void>((resolve, reject) => {
+      terminateLinks()
+      sockets.close()
+      server.close((error) => (error ? reject(error) : resolve()))
+      server.closeAllConnections()
+    })
+    return closing
+  }
+
+  function onOpenLink(request: Request, response: Response, id: string | undefined): boolean {
+    if (!access.paired(request)) {
+      response.sendStatus(401)
+      return false
+    }
+    if (links.get(id ?? '')?.readyState !== WebSocket.OPEN) {
+      response.sendStatus(410)
+      return false
+    }
+    return true
+  }
+
+  app.get('/theme/*asset', access.read, async (request, response) => {
+    response.set('Cache-Control', 'no-store')
+    if (!onOpenLink(request, response, request.query.link as string | undefined)) return
+    const url = new URL(request.originalUrl, origin)
+    url.searchParams.delete('link')
+    const asset = await themeAssetResponse(
+      `${THEME_SCHEME}://${url.pathname.slice('/theme/'.length)}${url.search}`,
+      options.themes,
+    )
+    if (!asset) return void response.sendStatus(404)
+    response.set({
+      'Content-Type': asset.contentType,
+      'Content-Length': String(asset.bytes.length),
+    })
+    response.send(asset.bytes)
+  })
+
+  app.set('env', 'production')
+  // No size cap of its own: a long message goes as it would from the window.
+  app.use('/api', access.read, express.json({ limit: Infinity }))
+  app.post('/api/pair', async (request, response) => {
+    response.sendStatus((await access.accept(request, request.body?.scan)) ? 204 : 403)
+  })
+  app.post('/api/command', async (request, response) => {
+    if (!onOpenLink(request, response, request.get(PHONE_LINK_HEADER))) return
+    try {
+      if (request.body?.kind === 'theme') {
+        await options.themes.refresh()
+        return void response.json({ value: options.themes.reading() })
+      }
+      const value = await options.command(request.body)
+      response.json({ value })
+    } catch (error) {
+      response
+        .status(409)
+        .json({ error: error instanceof Error ? error.message : 'Request failed.' })
+    }
+  })
+  app.post(
+    '/api/attachment',
+    (request, response, next) => {
+      if (!access.paired(request)) response.sendStatus(401)
+      else next()
+    },
+    // No cap of its own: the shared save answers a file as it answers one from the window.
+    express.raw({ limit: Infinity }),
+    async (request, response) => {
+      const { name, cwd } = request.query
+      if (!options.handFile || typeof name !== 'string' || !Buffer.isBuffer(request.body)) {
+        return void response.sendStatus(400)
+      }
+      const verdicts = await options.handFile(
+        { name, bytes: request.body },
+        typeof cwd === 'string' ? cwd : '',
+      )
+      response.json(verdicts)
+    },
+  )
+  app.get('/', (_request, response) => response.sendFile('phone.html', { root: options.assets }))
+  app.use(express.static(options.assets))
+
+  server.on('upgrade', (request, socket, head) => {
+    socket.on('error', () => socket.destroy())
+    if (request.url !== '/events') {
+      socket.destroy()
+      return
+    }
+    // Same session parser as the HTTP endpoints, following ws's Express session example.
+    const incoming = request as Request
+    access.read(incoming, new ServerResponse(request) as Response, (error?: unknown) => {
+      if (asleep) return void socket.destroy()
+      if (error || stopped || !access.paired(incoming)) {
+        socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
+        return
+      }
+      sockets.handleUpgrade(request, socket, head, (client) => {
+        const id = randomUUID()
+        links.set(id, client)
+        answered.add(client)
+        client.on('pong', () => answered.add(client))
+        client.on('close', () => links.delete(id))
+        client.on('error', () => client.terminate())
+        client.send(
+          JSON.stringify({
+            kind: 'link',
+            id,
+            beat,
+            zone: options.localZone(),
+          } satisfies PhoneNotice),
+        )
+      })
+    })
+  })
+
+  const listening = once(server, 'listening')
+  server.listen(options.port ?? 0, options.host)
+  await listening
+  origin = `http://${options.host}:${(server.address() as AddressInfo).port}`
+  const scanUrl = `${origin}/#${access.scan}`
+  try {
+    const qr = await QRCode.toDataURL(scanUrl)
+    return {
+      scanUrl,
+      qr,
+      publish(message) {
+        const notice = JSON.stringify(message)
+        for (const client of sockets.clients)
+          if (client.readyState === WebSocket.OPEN) client.send(notice)
+      },
+      endLinks() {
+        asleep = true
+        terminateLinks()
+      },
+      wake() {
+        asleep = false
+      },
+      stop,
+    }
+  } catch (error) {
+    await stop()
+    throw error
+  }
+}

@@ -3,7 +3,7 @@ import { nextTick } from 'vue'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { WINDOW_MAX_EVENTS } from '../src/renderer/src/lib/transcript-window'
-import { fakeBridge, hello, reply } from './lib/session-store-double'
+import { drawnAt, fakeBridge, hello, reply } from './lib/session-store-double'
 
 /**
  * The renderer's session store, continued: reopening, attachments and what a send carries.
@@ -479,7 +479,7 @@ describe('the session store', () => {
     const store = createSessionStore(bridge)
     const id = (await store.create({ provider: 'claude' })) ?? ''
 
-    await store.respondPermission(id, 'req_1', { outcome: 'allow' })
+    await store.respondPermission(id, 'req_1', 1_000, { outcome: 'allow' })
 
     expect(store.get(id)?.requests.get('req_1')?.sent).toBe(true)
     store.dispose()
@@ -495,7 +495,7 @@ describe('the session store', () => {
     const id = (await store.create({ provider: 'claude' })) ?? ''
     bridge.respondPermission = () => Promise.reject(new Error('nope'))
 
-    await store.respondPermission(id, 'req_1', { outcome: 'allow' })
+    await store.respondPermission(id, 'req_1', 1_000, { outcome: 'allow' })
 
     expect(store.get(id)?.requests.get('req_1')?.sent).toBe(false)
     store.dispose()
@@ -551,7 +551,7 @@ describe('the session store', () => {
         new Error("Error invoking remote method 'x': Error: request req_1 is not pending"),
       )
 
-    await store.respondPermission(id, 'req_1', { outcome: 'allow' })
+    await store.respondPermission(id, 'req_1', drawnAt(store, id, 'req_1'), { outcome: 'allow' })
 
     const card = store.get(id)?.transcript.items.find((item) => item.kind === 'permission')
     expect(card).toMatchObject({ outcome: null })

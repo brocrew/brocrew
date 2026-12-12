@@ -59,6 +59,9 @@ export default defineConfig(({ command }) => {
   const build = describeBuild(command)
   const define = {
     __BROCREW_RELEASE_BUILD__: JSON.stringify(process.env.BROCREW_RELEASE_BUILD === '1'),
+    __BROCREW_PRIVATE_PHONE_BUILD__: JSON.stringify(
+      process.env.BROCREW_PRIVATE_PHONE_BUILD === '1',
+    ),
     __BUILD_ID__: JSON.stringify(build.id),
     __BUILD_COMMIT__: JSON.stringify(build.commit),
     __BUILD_DIRTY__: JSON.stringify(build.dirty),

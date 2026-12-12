@@ -429,7 +429,7 @@ defineExpose({ focusItem })
           :take-back="props.takeBack"
           @open-conversation="(sessionId, briefOf) => $emit('openConversation', sessionId, briefOf)"
           @open-document="(resourceId) => $emit('openDocument', resourceId)"
-          @respond="(id, response) => $emit('respond', id, response)"
+          @respond="(id, response) => $emit('respond', id, row.item.at!, response)"
           @move="(id, decision) => $emit('move', id, decision)"
           @open-answer="(callId, name) => $emit('openToolAnswer', callId, name)"
         />
@@ -460,7 +460,7 @@ defineExpose({ focusItem })
           :provider="props.provider ?? null"
           :taken-without-this-window="props.takenWithoutThisWindow"
           :paths="props.paths"
-          @decide="(id, decision) => $emit('decide', id, decision)"
+          @decide="(id, decision) => $emit('decide', id, row.item.at!, decision)"
           @take-it-over="$emit('takeItOver')"
         />
         <QuestionCard
@@ -471,7 +471,7 @@ defineExpose({ focusItem })
           :own-agent="props.ownAgent ?? null"
           :taken-without-this-window="props.takenWithoutThisWindow"
           :paths="props.paths"
-          @respond="(id, response) => $emit('respond', id, response)"
+          @respond="(id, response) => $emit('respond', id, row.item.at!, response)"
           @take-it-over="$emit('takeItOver')"
         />
         <ThinkingEntry v-else-if="row.item.kind === 'thinking'" :item="row.item" />

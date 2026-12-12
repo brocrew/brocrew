@@ -20,10 +20,7 @@ it('Add connection offers the server kind and draws its form from its fields', a
     status: { state: 'unknown', reason: 'Not checked.' },
   }))
   Object.assign(window.api.runtime, {
-    connectionKinds: async () => [
-      ...connectionKindFixtures('codex'),
-      serverKindFixture('codex', true),
-    ],
+    connectionKinds: async () => [...connectionKindFixtures('codex'), serverKindFixture('codex')],
     addServerConnection: added,
     onProvidersChanged: () => () => {},
   })
@@ -45,9 +42,13 @@ it('Add connection offers the server kind and draws its form from its fields', a
   expect(sheet.querySelector('[data-cy=provider-key-input]')).toBeNull()
   const note = sheet.querySelector('[data-cy=connection-sheet-note]')
   expect(note?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-    'First run ssh <server> once in Terminal.',
+    'First run ssh <server> once in Terminal. · Help',
   )
   expect(said(note!.querySelector('code'))).toBe('ssh <server>')
+  const help = sheet.querySelector<HTMLAnchorElement>('[data-cy=connection-sheet-help]')!
+  expect(said(help)).toBe('Help')
+  expect(help.getAttribute('href')).toBe('https://brocrew.app/help/remote-server')
+  expect(help.target).toBe('_blank')
   const save = sheet.querySelector<HTMLButtonElement>('[data-cy=connection-key-save]')!
   expect(said(save)).toBe('Save')
   expect(save.disabled).toBe(true)

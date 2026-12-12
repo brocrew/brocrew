@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,13 +26,22 @@ const keys = [
  */
 function callsOf(command, run, env) {
   const record = `${command}() { printf '%s\\0' "$@"; printf '\\n'; }\n`
-  return execFileSync('bash', ['-c', record + run], {
-    env: { ...process.env, ...env },
-    encoding: 'utf8',
-  })
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => line.split('\0').slice(0, -1))
+  // The step checks that the phone page was built; the stand-in build writes nothing.
+  const checkout = mkdtempSync(join(tmpdir(), 'brocrew-signed-mac-'))
+  mkdirSync(join(checkout, 'apps/desktop/out/phone'), { recursive: true })
+  writeFileSync(join(checkout, 'apps/desktop/out/phone/phone.html'), '<!doctype html>')
+  try {
+    return execFileSync('bash', ['-c', record + run], {
+      cwd: checkout,
+      env: { ...process.env, ...env },
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => line.split('\0').slice(0, -1))
+  } finally {
+    rmSync(checkout, { recursive: true, force: true })
+  }
 }
 
 function argumentsFor(overrides = {}) {
@@ -52,6 +61,7 @@ function argumentsFor(overrides = {}) {
 it('keeps the release builder arguments unchanged with the default inputs', { timeout: 0 }, () => {
   expect(argumentsFor()).toEqual([
     ['--filter', '@brobot2/desktop', 'run', 'build'],
+    ['-C', 'apps/desktop', 'run', 'build:phone'],
     [
       '--filter',
       '@brobot2/desktop',
@@ -90,13 +100,13 @@ it('uses the same signing command with generic or private rehearsal feeds', () =
     feed_url: 'http://127.0.0.1:47123/',
     marker: 'fictional marker',
     output: 'dist-mac-update/a',
-  })[1]
+  })[2]
   expect(generic).toContain('-c.publish.provider=generic')
   expect(generic).toContain('-c.publish.url=http://127.0.0.1:47123/')
   expect(generic).toContain('-c.extraMetadata.rehearsalMarker=fictional marker')
   expect(generic).toContain('-c.directories.output=dist-mac-update/a')
   expect(generic).not.toContain('-c.publish.provider=github')
-  expect(argumentsFor({ feed_private: 'true' })[1]).toContain('-c.publish.private=true')
+  expect(argumentsFor({ feed_private: 'true' })[2]).toContain('-c.publish.private=true')
 })
 
 it('forwards the five signing secrets explicitly and shares the existing signing action', () => {

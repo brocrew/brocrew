@@ -11,6 +11,7 @@ import {
   type RuntimeBridge,
 } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
+import { drawnAt } from './lib/session-store-double'
 
 /**
  * # 🔴 739 · Draw 4 — a command that has had no answer lets go of `busy`, and says so (`737` F-6)
@@ -479,7 +480,11 @@ const guardUp = (record: SessionRecord): boolean | undefined => record.requests.
 describe('§5 · an ANSWER with no answer: `busy` comes down, and the card keeps its own guard (`739` #23)', () => {
   it('⚑ the control: past the bound the card’s guard (`sent`) is still up — only the host’s answer takes it off', async () => {
     const { store, record, answers } = await aConversationWhoseAnswerWaits()
-    const answer = watch(store.respondPermission('sess_1', 'req_1', { outcome: 'allow' }))
+    const answer = watch(
+      store.respondPermission('sess_1', 'req_1', drawnAt(store, 'sess_1', 'req_1'), {
+        outcome: 'allow',
+      }),
+    )
     expect(answers, 'the answer reached the host').toHaveLength(1)
     expect(guardUp(record), 'the press put the guard up').toBe(true)
 
@@ -493,7 +498,11 @@ describe('§5 · an ANSWER with no answer: `busy` comes down, and the card keeps
 
   it('🔴 …while the ANSWER, like any command, lets go of `busy` at the bound and is counted unanswered', async () => {
     const { store, record, answers } = await aConversationWhoseAnswerWaits()
-    const answer = watch(store.respondPermission('sess_1', 'req_1', { outcome: 'allow' }))
+    const answer = watch(
+      store.respondPermission('sess_1', 'req_1', drawnAt(store, 'sess_1', 'req_1'), {
+        outcome: 'allow',
+      }),
+    )
     expect(answers, 'the answer reached the host').toHaveLength(1)
     expect(record.busy, 'the answer is out').toBe(true)
 

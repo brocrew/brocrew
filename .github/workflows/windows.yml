@@ -89,7 +89,10 @@ jobs:
         env:
           PACKAGE_VERSION: ${{ inputs.package_version || '0.1.8' }}
         shell: bash
-        run: pnpm --filter @brobot2/desktop package:win "-c.extraMetadata.version=$PACKAGE_VERSION"
+        run: |
+          pnpm -C apps/desktop run build:phone
+          test -s apps/desktop/out/phone/phone.html
+          BROCREW_PRIVATE_PHONE_BUILD=1 pnpm --filter @brobot2/desktop package:win "-c.extraMetadata.version=$PACKAGE_VERSION"
 
       - name: Install Claude Code (the newest tested version) outside the app
         id: claude

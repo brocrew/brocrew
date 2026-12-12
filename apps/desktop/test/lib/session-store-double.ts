@@ -6,6 +6,7 @@ import type { PersistedEventInfo, TranscriptEvent } from '../../src/shared/conve
 import { allProviderCapabilities } from '@brobot2/runtime'
 import { runtimeCommandSchema } from '../../src/main/runtime/ipc'
 import { asTheWireWouldCarry } from './the-wire'
+import type { TranscriptState } from '../../src/renderer/src/lib/transcript'
 import type {
   CreatedSession,
   ResumedSession,
@@ -21,6 +22,19 @@ import type {
  * performs, then runtimeCommandSchema on { kind: name, ...body }. A failure rejects, as an
  * invoke does. onEvent/onLiveness are subscriptions and skipped.
  */
+/** When a store drew the card it holds under this id: the `at` a press on that card carries. */
+export function drawnAt(
+  store: { get(sessionId: string): { control: TranscriptState } | null | undefined },
+  sessionId: string,
+  requestId: string,
+): number {
+  const control = store.get(sessionId)?.control
+  const itemId = control?.requestItems.get(requestId)
+  const at = control?.items.find((item) => item.id === itemId)?.at
+  if (at === undefined) throw new Error(`no card ${requestId} is drawn in ${sessionId}`)
+  return at
+}
+
 function throughTheWire(impl: RuntimeBridge): RuntimeBridge {
   const subscriptions = new Set(['onEvent', 'onLiveness'])
   const checked: Record<string, unknown> = { ...impl }

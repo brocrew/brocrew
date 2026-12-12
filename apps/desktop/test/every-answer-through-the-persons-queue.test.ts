@@ -348,6 +348,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
         kind: 'respondPermission',
         sessionId: request.sessionId,
         requestId: request.requestId,
+        at: request.at!,
         decision: answer.permission,
       }
     } else {
@@ -355,6 +356,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
         kind: 'respondUserInput',
         sessionId: request.sessionId,
         requestId: request.requestId,
+        at: request.at!,
         response: answer.userInput,
       }
     }
@@ -624,6 +626,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
           kind: 'respondPermission' as const,
           sessionId: request.sessionId,
           requestId: request.requestId,
+          at: request.at!,
           decision: permissionDecisionFor(outcome),
         })
         expect(isProxy(carried)).toBe(false)
@@ -645,6 +648,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
             kind: 'respondPermission',
             sessionId: request.sessionId,
             requestId: request.requestId,
+            at: request.at!,
             decision: { outcome },
           }),
         ).resolves.toEqual({
@@ -663,6 +667,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
         kind: 'respondPermission',
         sessionId: request.sessionId,
         requestId: request.requestId,
+        at: request.at!,
         decision: { outcome: 'deny' },
       })
       assertDecisionRow(session.sessionId, WITHHELD, 'deny')

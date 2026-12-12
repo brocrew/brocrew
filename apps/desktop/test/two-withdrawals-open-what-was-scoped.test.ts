@@ -267,12 +267,12 @@ describe('two withdrawals — open what was scoped', () => {
       expect(held.outcome, JSON.stringify(held)).toBe('ok')
       expect(held.agent).toBe(reader)
       expect(held.delivery, JSON.stringify(held)).toBe('held')
-      const card = store
+      const raised = store
         .events(reader)
-        .map((entry) => entry.event)
-        .filter((event) => event.type === 'permission_request')
+        .filter((entry) => entry.event.type === 'permission_request')
         .at(-1)
-      if (card === undefined || card.type !== 'permission_request') {
+      const card = raised?.event
+      if (raised === undefined || card?.type !== 'permission_request') {
         throw new Error('the reader’s turn raised no card')
       }
       await ask({ kind: 'claim', sessionId: reader })
@@ -280,6 +280,7 @@ describe('two withdrawals — open what was scoped', () => {
         kind: 'respondPermission',
         sessionId: reader,
         requestId: card.id,
+        at: raised.at,
         decision: { outcome: 'allow' },
       })
       const itsBriefIsATurn = (): boolean =>

@@ -15,6 +15,7 @@ import type { ActivityLine, AgentFacets } from './agent-state'
 
 /** What `SessionHeader` is given (moved out of `SessionHeader.vue` unchanged). */
 export interface SessionHeaderProps {
+  desktopActions?: boolean
   /** The running session, or null for a thread that has not been started. */
   session: CreatedSession | null
   status: SessionStatus | null

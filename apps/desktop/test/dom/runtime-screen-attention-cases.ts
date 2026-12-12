@@ -67,6 +67,7 @@ export function registerRootAttentionCases(RuntimeScreen: Component) {
           expect(refusal).toHaveBeenCalledWith({
             sessionId: 'sess_elsewhere',
             requestId: 'perm_1',
+            at: held.at,
             decision: { outcome: 'deny' },
           })
         }

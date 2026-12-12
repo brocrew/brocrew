@@ -127,6 +127,12 @@ function tag(html: string, cy: string): string {
 }
 
 describe('the top bar states and does not act (079 §1)', () => {
+  it('keeps the header readable when the phone explicitly hides desktop actions', async () => {
+    const html = await pane({ desktopActions: false })
+    expect(html).toContain('data-cy="session-status"')
+    expect(html).not.toContain('data-cy="toggle-session-panel"')
+  })
+
   it('carries the read-only indicators and exactly three affordances', async () => {
     const html = await pane()
 

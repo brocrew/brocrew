@@ -9198,6 +9198,11 @@ export class RuntimeHost implements LiveHost {
     return this.movesAndAnswers.respondPermission(sessionId, requestId, decision, by)
   }
 
+  /** When the provider raised the card it now waits on under this id, if it waits on one. */
+  openCardAt(sessionId: string, requestId: string): number | undefined {
+    return this.slots.get(sessionId)?.session?.openCards.get(requestId)?.at
+  }
+
   private readonly linkAnswers = new LinkAnswers(
     () => this.windowReads.sample({ kind: 'routes' }),
     () => this.deps.limitsWriterStamp?.() ?? null,

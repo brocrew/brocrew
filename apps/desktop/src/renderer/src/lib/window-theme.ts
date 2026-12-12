@@ -11,11 +11,17 @@ import { applyTheme, type AppliedTheme, type ThemeDocument } from './apply-theme
 /** How long the first draw waits for the theme; after that the window draws and the theme follows. */
 export const FIRST_THEME_WAIT_MS = 1500
 
-export function readingAssetUrl(reading: ThemeReading): (path: string) => string {
+/** Where a theme's file loads from: the window's theme scheme unless given. */
+export type ThemeFileUrl = (id: string, path: string, version?: string) => string
+
+export function readingAssetUrl(
+  reading: ThemeReading,
+  fileUrl: ThemeFileUrl = themeAssetUrl,
+): (path: string) => string {
   const id = reading.theme?.id ?? reading.active
   return (path) => {
     const owner = assetOwner(path, id)
-    return themeAssetUrl(owner.id, owner.path, reading.assetVersions[owner.id])
+    return fileUrl(owner.id, owner.path, reading.assetVersions[owner.id])
   }
 }
 
@@ -23,10 +29,14 @@ export function readingAssetUrl(reading: ThemeReading): (path: string) => string
 export function applyReading(
   reading: ThemeReading | ThemeRefused | null,
   doc?: ThemeDocument,
+  fileUrl?: ThemeFileUrl,
 ): AppliedTheme {
   const theme = reading && !('outcome' in reading) ? reading.theme : null
   if (!reading || 'outcome' in reading || !theme) return applyTheme(null, doc ? { doc } : {})
-  return applyTheme(theme, { assetUrl: readingAssetUrl(reading), ...(doc ? { doc } : {}) })
+  return applyTheme(theme, {
+    assetUrl: readingAssetUrl(reading, fileUrl),
+    ...(doc ? { doc } : {}),
+  })
 }
 
 export interface WindowThemeOptions {

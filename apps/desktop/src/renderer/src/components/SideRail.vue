@@ -7,7 +7,7 @@ import { providerNamesIn } from '../lib/front-door-words'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 
 import { chordKeys, chordSaid, platformHere } from '../lib/this-computer'
-import crewMark from '../assets/brocrew-mark.svg'
+import BrandMark from './BrandMark.vue'
 import { computed, ref } from 'vue'
 import { NEEDS_YOU } from '../lib/agent-state'
 import {
@@ -324,10 +324,7 @@ const platform = platformHere()
 <template>
   <aside class="rail" data-cy="side-rail" :data-collapsed="props.collapsed">
     <div class="brand-row">
-      <!-- The crew mark: three circles, the name beside it says what it is. -->
-      <div class="brand-mark">
-        <img class="crew-mark" :src="crewMark" alt="" data-cy="brand-crew-mark" />
-      </div>
+      <BrandMark />
       <div class="brand-copy" title="BroCrew · Control room">
         <strong>BroCrew</strong><span>Control room</span>
       </div>

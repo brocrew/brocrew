@@ -20,7 +20,11 @@ import { join } from 'node:path'
 import { app, BrowserWindow, shell } from 'electron'
 import { providerRecord, SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { withDeadline } from '@brobot2/runtime'
-import { PROVIDERS_CHANGED_CHANNEL, RUNTIME_STATES_CHANNEL } from '../shared/runtime-ipc'
+import {
+  PROVIDERS_CHANGED_CHANNEL,
+  RUNTIME_STATES_CHANNEL,
+  type RuntimeStatesMessage,
+} from '../shared/runtime-ipc'
 import { buildIdentity } from './build-identity'
 import { LIMITS_DISPLAY_CHANGED_CHANNEL } from '../shared/limits-display'
 import { LimitsReaderLifetime } from './database/limits-reader-lifetime'
@@ -115,6 +119,7 @@ export interface RuntimeHostWiring {
   pluginController: ReturnType<typeof productionPluginController>
   pluginSupervisor: PluginSupervisorAttachment
   windowChangeNotices: ReturnType<typeof changeNotices>
+  phoneStatesMoved?: (message: RuntimeStatesMessage) => void
   waitingCountMoved: (count: number, unread: number) => void
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
@@ -462,7 +467,7 @@ export async function composeRuntimeHost(
     announce: (change) => windowChangeNotices.announce(change),
     waitingCountMoved,
     pause: pauseKeptIn(userData),
-    statesMoved: (message) =>
+    statesMoved: (message) => {
       broadcastRuntime(
         () => BrowserWindow.getAllWindows(),
         RUNTIME_STATES_CHANNEL,
@@ -470,7 +475,9 @@ export async function composeRuntimeHost(
         (error) => console.error('BroCrew could not tell a window what moved:', error),
         mainThreadWork,
         'window state broadcast',
-      ),
+      )
+      wiring.phoneStatesMoved?.(message)
+    },
     readProcessMemory: (pids: readonly number[]) =>
       process.platform === 'win32'
         ? listProcesses().then((rows) => memoryOf(pids, rows))

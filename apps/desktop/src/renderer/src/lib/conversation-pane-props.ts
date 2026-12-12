@@ -41,6 +41,9 @@ import type { ProviderBlockFacts } from './provider-limit-status'
 
 export interface ConversationPaneProps {
   record: SessionRecord
+  desktopActions?: boolean
+  /** A touch screen: the message box names its buttons and no key. */
+  touch?: boolean
   /** The main panel reads the forest lazily; `null` means it has not been read. */
   forest?: ForestView | null | (() => ForestView | null)
   forestPending?: boolean
@@ -135,9 +138,9 @@ export interface ConversationPaneEmits {
   openBook: [profileSlug: string]
   /** One event, so the text, intent and paths cannot part. */
   send: [text: string, intent: SendIntent, attachments: HandedPath[]]
-  decide: [requestId: string, decision: PermissionDecision]
+  decide: [requestId: string, at: number, decision: PermissionDecision]
   move: [requestId: string, decision: 'move' | 'here']
-  respond: [requestId: string, response: UserInputResponse]
+  respond: [requestId: string, at: number, response: UserInputResponse]
   interrupt: []
   /**
    * The drawer's confirmed Compact now. Not `send`: the person did not type these words,

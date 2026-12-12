@@ -1,4 +1,13 @@
-import { KEY, NOTHING, NOW, REQUEST, SESSION, handover, walkOver } from './helpers/queue-fixtures'
+import {
+  KEY,
+  NOTHING,
+  NOW,
+  PENDING,
+  REQUEST,
+  SESSION,
+  handover,
+  walkOver,
+} from './helpers/queue-fixtures'
 import type { LedgerWalk, PersonsQuestion } from '../src/shared/question-contracts'
 import { describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
@@ -158,7 +167,7 @@ describe('§1 · the press is answered in ONE tick, and this is where that is me
 
     // ⛔ **Not awaited.** The promise this returns is held open by the fake; every assertion below
     // lands while the press is in flight, which is the only window the claim is about.
-    void store.respondPermission(SESSION, REQUEST, { outcome: 'allow' })
+    void store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, { outcome: 'allow' })
     await nextTick()
 
     const during = theRow(records())
@@ -172,7 +181,7 @@ describe('§1 · the press is answered in ONE tick, and this is where that is me
 
   it('⛔ nothing was remembered to do it · the flag is the SESSION RECORD’s, not the queue’s', async () => {
     const { store, records } = await aWindowHoldingThePendingCard()
-    void store.respondPermission(SESSION, REQUEST, { outcome: 'allow' })
+    void store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, { outcome: 'allow' })
     await nextTick()
 
     // 🔴 The queue is a pure fold over what it is handed; the fact lives one layer down, on the
@@ -193,7 +202,7 @@ describe('§1 · the press is answered in ONE tick, and this is where that is me
 describe('§2 · once the card here closes, the row must not send a person back to it', () => {
   it('🔴 a card this window answered says so, instead of “open it to answer”', async () => {
     const { store, answer, emit, records } = await aWindowHoldingThePendingCard()
-    void store.respondPermission(SESSION, REQUEST, { outcome: 'allow' })
+    void store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, { outcome: 'allow' })
     answer({ outcome: 'taken' })
     await nextTick()
 
@@ -254,7 +263,7 @@ describe('§3 · answeredFromHere keys what this window SENT, and nothing else',
     // ⛔ **Empty before the press**, which is the control: a set that always answered the row's key
     // would pass every case below.
     expect([...answeredFromHere(store.live.value)]).toEqual([])
-    void store.respondPermission(SESSION, REQUEST, { outcome: 'allow' })
+    void store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, { outcome: 'allow' })
     await nextTick()
     // ⚠️ **The whole key and not the request id.** Two conversations can be handed the same
     // provider request id — `itemKey`'s own note says both adapters refuse it and that the
@@ -275,7 +284,7 @@ describe('§3 · answeredFromHere keys what this window SENT, and nothing else',
    */
   it('⛔ a refusal that leaves the card open takes the key back — and the row offers its buttons', async () => {
     const { store, answer, records } = await aWindowHoldingThePendingCard()
-    void store.respondPermission(SESSION, REQUEST, { outcome: 'allow' })
+    void store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, { outcome: 'allow' })
     await nextTick()
     expect(answeredFromHere(store.live.value).has(KEY)).toBe(true)
 
@@ -332,7 +341,7 @@ describe('§3 · answeredFromHere keys what this window SENT, and nothing else',
 describe('§4 · a refusal the host left open comes back with its reason', () => {
   it('🔴 the buttons return AND the sentence the card got is on the row', async () => {
     const { store, answer, records } = await aWindowHoldingThePendingCard()
-    void store.respondPermission(SESSION, REQUEST, { outcome: 'allow' })
+    void store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, { outcome: 'allow' })
     await nextTick()
     expect(theRow(records()).row.noAnswerHere).toBe<NoAnswerHere>('answer-sent')
 
@@ -364,7 +373,7 @@ describe('§4 · a refusal the host left open comes back with its reason', () =>
    */
   it('🔴 a refusal that CLOSES the card says the card is over — not “open it to answer”', async () => {
     const { store, answer, records } = await aWindowHoldingThePendingCard()
-    void store.respondPermission(SESSION, REQUEST, { outcome: 'allow' })
+    void store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, { outcome: 'allow' })
     await nextTick()
 
     answer({
@@ -392,7 +401,7 @@ describe('§4 · a refusal the host left open comes back with its reason', () =>
 
   it('⛔ a taken answer puts no sentence anywhere · the control for the row above', async () => {
     const { store, answer, records } = await aWindowHoldingThePendingCard()
-    void store.respondPermission(SESSION, REQUEST, { outcome: 'allow' })
+    void store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, { outcome: 'allow' })
     answer({ outcome: 'taken' })
     await nextTick()
     await nextTick()

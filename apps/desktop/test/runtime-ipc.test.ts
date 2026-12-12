@@ -241,11 +241,13 @@ describe('runtime IPC boundary', () => {
       () => sink.messages.some((message) => message.event.type === 'permission_request'),
       'the permission card',
     )
+    const card = sink.messages.find((message) => message.event.type === 'permission_request')
 
     await executeRuntimeCommand(host, sink, {
       kind: 'respondPermission',
       sessionId: created.sessionId,
       requestId: 'turn_1_perm',
+      at: card?.at,
       decision: { outcome: 'allow' },
     })
     await waitFor(
@@ -286,6 +288,7 @@ describe('runtime IPC boundary', () => {
       kind: 'respondUserInput',
       sessionId: created.sessionId,
       requestId: 'ui_1',
+      at: 1_000,
       response: { kind: 'reject' },
     }).catch((error: unknown) => `THREW — ${(error as Error).message}`)
 
@@ -312,6 +315,7 @@ describe('runtime IPC boundary', () => {
       kind: 'respondUserInput',
       sessionId: 'sess_1',
       requestId: 'toolu_1',
+      at: 1_000,
       response: { kind: 'answer', answers: { q0: ['rendering', 'agents'], q1: 'a subfolder' } },
     })
     expect(many.success).toBe(true)
@@ -358,7 +362,17 @@ describe('runtime IPC boundary', () => {
         kind: 'respondPermission',
         sessionId: 'sess_1',
         requestId: 'r',
+        at: 1_000,
         decision: { outcome: 'always' },
+      },
+    ],
+    [
+      'an answer that names no card',
+      {
+        kind: 'respondPermission',
+        sessionId: 'sess_1',
+        requestId: 'r',
+        decision: { outcome: 'allow' },
       },
     ],
     [
@@ -367,6 +381,7 @@ describe('runtime IPC boundary', () => {
         kind: 'respondUserInput',
         sessionId: 'sess_1',
         requestId: 'r',
+        at: 1_000,
         response: { kind: 'answer', answers: 'yes' },
       },
     ],
@@ -563,6 +578,7 @@ describe('runtime IPC boundary', () => {
           kind: 'respondPermission',
           sessionId: 's',
           requestId: 'r',
+          at: 1_000,
           decision: { outcome },
         }).success,
       ).toBe(true)

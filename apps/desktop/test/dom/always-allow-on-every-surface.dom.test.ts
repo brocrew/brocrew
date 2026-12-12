@@ -343,7 +343,8 @@ describe('§2 · the press, through the conversation', () => {
   async function pressIn(outcome: 'allow' | 'allow_always'): Promise<PermissionDecision[]> {
     const decided: PermissionDecision[] = []
     const m = await pane(conversation('sess_1', codexToolCard(), waiting), {
-      onDecide: (_requestId: string, decision: PermissionDecision) => decided.push(decision),
+      onDecide: (_requestId: string, _at: number, decision: PermissionDecision) =>
+        decided.push(decision),
     })
     m.q(`permission-${outcome}`).click()
     await nextTick()

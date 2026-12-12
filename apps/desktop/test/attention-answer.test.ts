@@ -135,6 +135,7 @@ describe('answering from the overview', () => {
       kind: 'respondPermission',
       sessionId: row!.sessionId,
       requestId: row!.requestId,
+      at: row!.at!,
       decision: (answer as { permission: never }).permission,
     })
 
@@ -231,6 +232,7 @@ describe('answering from the overview', () => {
       kind: 'respondPermission',
       sessionId: row!.sessionId,
       requestId: row!.requestId,
+      at: row!.at!,
       decision: (second as { permission: never }).permission,
     })
 
@@ -274,6 +276,7 @@ describe('answering from the overview', () => {
       kind: 'respondPermission',
       sessionId: row.sessionId,
       requestId: row.requestId,
+      at: row.at!,
       decision: { outcome: 'allow_all_for_session' },
     })
     await waitFor(
