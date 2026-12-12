@@ -23,6 +23,8 @@ interface ExternalMcpServer {
   readonly name: string
   /** ⛔ The endpoint, immutable for the life of the row — see the desktop's `external-mcp.ts`. */
   readonly url: string
+  /** Where the provider reaches it, when not at `url`: its agent host's proxy. `url` stays its identity. */
+  readonly via?: string
 }
 
 /** External servers available to one provider launch. */

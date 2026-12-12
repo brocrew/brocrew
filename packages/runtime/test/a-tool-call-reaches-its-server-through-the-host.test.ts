@@ -1,0 +1,371 @@
+import { randomUUID } from 'node:crypto'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { PassThrough } from 'node:stream'
+import { afterEach, expect, it } from 'vitest'
+import { z } from 'zod'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js'
+import { RemoteLink } from '@brobot2/shared/remote-link'
+import { managedPluginHttpServers, type ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
+import { claudeMcpServersFor } from '../src/claude/agent-tools'
+import { codexExternalMcpConfig } from '../src/codex/external-mcp'
+import { createRemoteRuntime } from '../src/remote/runtime'
+import { turnOperations } from '../src/remote/server'
+import type { ExternalMcpReach } from '../src/external-mcp'
+import { FakeRuntime } from './fake-runtime'
+import type { SessionHandle, StartOptions } from '../src/runtime'
+
+/**
+ * On the app's machine a provider reaches the plugin tools and the person's own servers through
+ * its agent host's proxy, and gets what it would get from them directly: the listing, every
+ * result, progress in order, cancellation, sessions and their event streams, and no time limit.
+ */
+
+const ends: (() => unknown)[] = []
+afterEach(async () => {
+  for (const end of ends.splice(0).reverse()) await end()
+})
+
+async function listen(handler: (incoming: IncomingMessage, reply: ServerResponse) => void) {
+  const server: Server = createServer(handler)
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  ends.push(() => {
+    server.closeAllConnections()
+    return new Promise((resolve) => server.close(resolve))
+  })
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`
+}
+
+const CAPABILITY = 'c'.repeat(64)
+
+/**
+ * Shaped like a plugin's broker route: stateless, behind a bearer capability, and cancelling a
+ * held call itself when a later request cancels it, as the broker does.
+ */
+async function aPlugin() {
+  const seen: string[] = []
+  const held = new Map<string | number, () => void>()
+  const url = await listen(async (incoming, reply) => {
+    if (incoming.headers.authorization !== `Bearer ${CAPABILITY}`) {
+      reply.writeHead(401).end()
+      return
+    }
+    const chunks: Buffer[] = []
+    for await (const chunk of incoming) chunks.push(chunk as Buffer)
+    // A GET for the event stream or a DELETE that closes the session carries no body.
+    const body =
+      chunks.length === 0
+        ? undefined
+        : (JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+            method?: string
+            params?: { requestId?: string | number }
+          })
+    if (body?.method === 'notifications/cancelled') {
+      held.get(body.params!.requestId!)?.()
+      reply.writeHead(202).end()
+      return
+    }
+    reply.on('close', () => {
+      if (!reply.writableEnded) seen.push('the reply was closed early')
+    })
+    const mcp = new McpServer({ name: 'plugin-fictional', version: '1' })
+    mcp.registerTool('echo', { inputSchema: { text: z.string() } }, async ({ text }) => ({
+      content: [{ type: 'text', text }],
+    }))
+    mcp.registerTool('picture', {}, async () => ({
+      content: [
+        {
+          type: 'image',
+          data: Buffer.from('fictional png').toString('base64'),
+          mimeType: 'image/png',
+        },
+      ],
+    }))
+    mcp.registerTool('counted', { inputSchema: {} }, async (_args, extra) => {
+      for (let progress = 1; progress <= 3; progress++) {
+        await extra.sendNotification({
+          method: 'notifications/progress',
+          params: { progressToken: extra._meta!.progressToken!, progress, total: 3 },
+        })
+      }
+      return { content: [{ type: 'text', text: 'counted' }] }
+    })
+    mcp.registerTool('held', { inputSchema: {} }, async (_args, extra) => {
+      seen.push('held started')
+      await new Promise<void>((resolve) => {
+        held.set(extra.requestId, resolve)
+        reply.on('close', () => resolve())
+      })
+      if (!reply.writableEnded && !reply.destroyed) seen.push('held call cancelled')
+      return { content: [{ type: 'text', text: 'cancelled' }] }
+    })
+    mcp.registerTool('quiet', {}, async () => {
+      // Silent for longer than any idle timeout a client agent might bring (5 s).
+      await new Promise((resolve) => setTimeout(resolve, 7_000))
+      return { content: [{ type: 'text', text: 'answered after 7 s' }] }
+    })
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+    await mcp.connect(transport)
+    await transport.handleRequest(incoming, reply, body)
+  })
+  return { url, seen }
+}
+
+/** Shaped like a person's own server: it keeps an MCP session and its own event stream. */
+async function aPersonsServer() {
+  const sessions = new Map<string, StreamableHTTPServerTransport>()
+  const servers: McpServer[] = []
+  const url = await listen(async (incoming, reply) => {
+    const id = incoming.headers['mcp-session-id']
+    let transport = typeof id === 'string' ? sessions.get(id) : undefined
+    if (transport === undefined) {
+      const mcp = new McpServer({ name: 'hub', version: '1' })
+      mcp.registerTool('lookup', { inputSchema: { word: z.string() } }, async ({ word }) => ({
+        content: [{ type: 'text', text: `looked up ${word}` }],
+      }))
+      servers.push(mcp)
+      transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: randomUUID,
+        onsessioninitialized: (sessionId) => {
+          sessions.set(sessionId, transport!)
+        },
+      })
+      await mcp.connect(transport)
+    }
+    await transport.handleRequest(incoming, reply)
+  })
+  /** Every session's server learns of one more tool and says so on its event stream. */
+  const addATool = () => {
+    // The session the last client opened; an earlier one already has the tool.
+    servers
+      .at(-1)!
+      .registerTool('another', {}, async () => ({ content: [{ type: 'text', text: 'more' }] }))
+  }
+  return { url, addATool }
+}
+
+/** A session through a host on the app's machine, and the addresses its provider was given. */
+async function throughTheHost(
+  plugins: readonly ManagedPluginMcpServer[],
+  external: ExternalMcpReach,
+) {
+  const toHost = new PassThrough()
+  const toApp = new PassThrough()
+  const app = new RemoteLink(toApp, toHost)
+  const host = new RemoteLink(toHost, toApp)
+  ends.push(
+    () => app.close(),
+    () => host.close(),
+  )
+  const fake = new FakeRuntime('codex')
+  let given: StartOptions | undefined
+  const start = fake.start.bind(fake)
+  fake.start = async (options) => {
+    given = options
+    return start(options)
+  }
+  turnOperations({ runtimeFor: () => fake, onTheAppsMachine: true }).bind(host)
+  const handle: SessionHandle = await createRemoteRuntime('codex', app, {
+    onTheAppsMachine: true,
+  }).start({
+    cwd: '/fictional-work',
+    providerHome: '/fictional-home',
+    managedPluginMcp: plugins,
+    externalMcp: external,
+  })
+  return { handle, given: given!, app, fake }
+}
+
+async function connected(url: string, bearer?: string) {
+  const client = new Client({ name: 'fictional-provider', version: '1' })
+  ends.push(() => client.close())
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: bearer === undefined ? {} : { headers: { Authorization: `Bearer ${bearer}` } },
+    }),
+  )
+  return client
+}
+
+/** What a provider observes of one plugin: listing, results and progress. */
+async function observed(client: Client) {
+  const progress: unknown[] = []
+  return {
+    tools: (await client.listTools()).tools.map((tool) => tool.name),
+    echo: await client.callTool({ name: 'echo', arguments: { text: 'hello' } }),
+    picture: await client.callTool({ name: 'picture', arguments: {} }),
+    counted: await client.callTool({ name: 'counted', arguments: {} }, undefined, {
+      onprogress: (one) => progress.push(one),
+    }),
+    progress,
+  }
+}
+
+const routeOf = (url: string): ManagedPluginMcpServer => ({
+  name: 'plugin-fictional',
+  url,
+  capability: CAPABILITY,
+})
+
+it('gives the provider the proxy for each server and keeps the registered address as its name', async () => {
+  const plugin = await aPlugin()
+  const person = await aPersonsServer()
+  const { given } = await throughTheHost([routeOf(plugin.url)], {
+    servers: [{ name: 'hub', url: person.url }],
+  })
+  const [route] = given.managedPluginMcp!
+  const [server] = given.externalMcp!.servers
+  expect(route!.url).toBe(plugin.url)
+  expect(route!.via).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/.+\/plugin-fictional$/)
+  expect(server!.url).toBe(person.url)
+  expect(server!.via).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/.+\/hub$/)
+  // Both providers dial the proxy, with the plugin's capability as before.
+  expect(managedPluginHttpServers([route!])['plugin-fictional']).toEqual({
+    type: 'http',
+    url: route!.via,
+    headers: { Authorization: `Bearer ${CAPABILITY}` },
+  })
+  // Claude's entries dial the proxy too.
+  expect(
+    claudeMcpServersFor(undefined, given.externalMcp!.servers, given.managedPluginMcp),
+  ).toEqual({
+    hub: { type: 'http', url: server!.via },
+    'plugin-fictional': {
+      type: 'http',
+      url: route!.via,
+      headers: { Authorization: `Bearer ${CAPABILITY}` },
+    },
+  })
+  // Codex keeps the person's saved approval, which names the registered address.
+  const kept = [{ server: 'hub', url: person.url, tool: 'lookup' }] as never
+  expect(codexExternalMcpConfig(given.externalMcp, kept)).toEqual({
+    mcp_servers: { hub: { url: server!.via, tools: { lookup: { approval_mode: 'approve' } } } },
+  })
+})
+
+it('answers a plugin call through the proxy as the plugin answers it directly', async () => {
+  const plugin = await aPlugin()
+  const { given } = await throughTheHost([routeOf(plugin.url)], { servers: [] })
+  const direct = await observed(await connected(plugin.url, CAPABILITY))
+  const proxied = await observed(await connected(given.managedPluginMcp![0]!.via!, CAPABILITY))
+  expect(proxied).toEqual(direct)
+  expect(direct.progress).toHaveLength(3)
+})
+
+it('cancels a plugin call through the proxy as directly, by cancelling or by closing the request', async () => {
+  const plugin = await aPlugin()
+  const { given } = await throughTheHost([routeOf(plugin.url)], { servers: [] })
+  const run = async (url: string) => {
+    plugin.seen.length = 0
+    // Cancelled the MCP way.
+    const client = await connected(url, CAPABILITY)
+    const asked = new AbortController()
+    const call = client
+      .callTool({ name: 'held', arguments: {} }, undefined, { signal: asked.signal })
+      .catch(() => 'stopped')
+    await until(() => plugin.seen.includes('held started'), 'held started')
+    asked.abort()
+    expect(await call).toBe('stopped')
+    await until(() => plugin.seen.includes('held call cancelled'), 'cancelled')
+    // Closed by the provider letting go of the request.
+    const closed = new AbortController()
+    const raw = fetch(url, {
+      method: 'POST',
+      signal: closed.signal,
+      headers: {
+        authorization: `Bearer ${CAPABILITY}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: { name: 'held', arguments: {} },
+      }),
+    }).catch(() => 'let go')
+    await until(
+      () => plugin.seen.filter((one) => one === 'held started').length === 2,
+      'held again',
+    )
+    closed.abort()
+    await raw
+    await until(() => plugin.seen.includes('the reply was closed early'), 'closed early')
+    return [...plugin.seen].sort()
+  }
+  const direct = await run(plugin.url)
+  const proxied = await run(given.managedPluginMcp![0]!.via!)
+  expect(proxied).toEqual(direct)
+})
+
+it('waits for a quiet plugin call with no time limit', { timeout: 20_000 }, async () => {
+  const plugin = await aPlugin()
+  const { given } = await throughTheHost([routeOf(plugin.url)], { servers: [] })
+  const client = await connected(given.managedPluginMcp![0]!.via!, CAPABILITY)
+  expect(await client.callTool({ name: 'quiet', arguments: {} })).toEqual({
+    content: [{ type: 'text', text: 'answered after 7 s' }],
+  })
+})
+
+it("keeps a person's server's session and event stream through the proxy", async () => {
+  const person = await aPersonsServer()
+  const { given } = await throughTheHost([], { servers: [{ name: 'hub', url: person.url }] })
+  const run = async (url: string) => {
+    const client = await connected(url)
+    const changed = new Promise<string>((resolve) =>
+      client.setNotificationHandler(ToolListChangedNotificationSchema, () => resolve('changed')),
+    )
+    const answer = await client.callTool({ name: 'lookup', arguments: { word: 'tide' } })
+    // The server speaks on its own stream, outside any call.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    person.addATool()
+    return {
+      answer,
+      changed: await changed,
+      tools: (await client.listTools()).tools.map((t) => t.name),
+    }
+  }
+  const direct = await run(person.url)
+  const proxied = await run(given.externalMcp!.servers[0]!.via!)
+  expect(proxied).toEqual(direct)
+})
+
+it('ends a call it is carrying when the session ends or the link is lost', async () => {
+  for (const ending of ['the session closes', 'the link is lost'] as const) {
+    const plugin = await aPlugin()
+    const { given, handle, app } = await throughTheHost([routeOf(plugin.url)], { servers: [] })
+    const call = fetch(given.managedPluginMcp![0]!.via!, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${CAPABILITY}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 8,
+        method: 'tools/call',
+        params: { name: 'held', arguments: {} },
+      }),
+    })
+      .then((reply) => reply.text())
+      .catch(() => 'ended')
+    await until(() => plugin.seen.includes('held started'), 'held started')
+    if (ending === 'the session closes') await handle.close()
+    else app.close()
+    await call
+    await until(() => plugin.seen.includes('the reply was closed early'), ending)
+  }
+})
+
+async function until(done: () => boolean, what: string) {
+  for (let tries = 0; tries < 200; tries++) {
+    if (done()) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error(`waited for ${what}`)
+}

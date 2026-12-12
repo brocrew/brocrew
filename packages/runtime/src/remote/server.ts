@@ -19,6 +19,8 @@ import {
 } from './state'
 import { TOOL_INTERRUPTED, toolsOnServer, type RemoteTools } from './tools'
 import { remoteFailure, withRuntimeFacts } from './errors'
+import { toolProxy } from './forward'
+import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 
 interface TurnRequest {
   key: string
@@ -183,6 +185,13 @@ function turnStatus(session: Session | undefined) {
   }
 }
 
+/** The session calls whose first argument is the plugin routes the provider is given. */
+const PLUGIN_ROUTE_CALLS = new Set<string>([
+  'refreshManagedPlugins',
+  'awaitManagedPlugins',
+  'managedPluginHealth',
+])
+
 /** Live handles and the most recent result belong to the service, not a bridge. */
 export function turnOperations(deps: {
   runtimeFor(provider: Provider, startsOn?: unknown): AgentRuntime
@@ -198,12 +207,16 @@ export function turnOperations(deps: {
   const listing = new Map<string, AbortController>()
   const onTheAppsMachine = deps.onTheAppsMachine === true
   const stateOf = (handle: SessionHandle) => sessionState(handle, onTheAppsMachine)
+  // On the app's machine a provider reaches the plugin tools and the person's servers here.
+  const proxy = toolProxy()
   const statusOf = (key: string) =>
     launching.has(key) ? { status: 'working' as const } : turnStatus(sessions.get(key))
   return {
     running: () => launching.size + [...sessions.values()].filter(isWorking).length,
     bind(link: RemoteLink): void {
+      if (onTheAppsMachine) void proxy.ready().catch(() => {})
       link.onClose(() => {
+        proxy.lose(link)
         for (const session of sessions.values()) {
           if (session.bridge.current?.link !== link) continue
           detach(session)
@@ -269,8 +282,27 @@ export function turnOperations(deps: {
           return started
         }
         launching.set(key, controller)
-        const context: ProviderRuntimeContext = {
-          ...given,
+        const reached = () => bridge.current?.link
+        /** Each plugin and each of the person's servers, reached through the proxy. */
+        const proxied = async (): Promise<typeof given> => {
+          const plugins = given.managedPluginMcp ?? []
+          const external = given.externalMcp?.servers ?? []
+          if (!onTheAppsMachine || plugins.length + external.length === 0) return given
+          await proxy.ready()
+          const at = proxy.serve(key, reached)
+          return {
+            ...given,
+            managedPluginMcp: plugins.map((one) => ({ ...one, via: at(one.name) })),
+            ...(given.externalMcp && {
+              externalMcp: {
+                ...given.externalMcp,
+                servers: external.map((one) => ({ ...one, via: at(one.name) })),
+              },
+            }),
+          }
+        }
+        const context = (launched: typeof given): ProviderRuntimeContext => ({
+          ...launched,
           ...callsBackOver(
             () => bridge.current?.link,
             key,
@@ -282,14 +314,16 @@ export function turnOperations(deps: {
           ),
           signal: controller.signal,
           agentTools: attachedTools(bridge),
-        }
+        })
         let handle: SessionHandle
         try {
+          const launched = await proxied()
           handle = resume
-            ? await runtime.resume(ref!, context)
-            : await runtime.start({ ...given, ...context })
+            ? await runtime.resume(ref!, context(launched))
+            : await runtime.start({ ...launched, ...context(launched) })
         } catch (error) {
           bridge.current?.removeClose()
+          if (session === undefined) proxy.forget(key)
           throw onTheAppsMachine ? withRuntimeFacts(error, runtime) : error
         } finally {
           launching.delete(key)
@@ -380,6 +414,16 @@ export function turnOperations(deps: {
         } else {
           // Positional arguments omitted in JSON arrive as null.
           const parameters = args.map((one) => (one === null ? undefined : one))
+          // Plugin routes given later are reached through the proxy too.
+          if (onTheAppsMachine && PLUGIN_ROUTE_CALLS.has(method) && Array.isArray(parameters[0])) {
+            // Listening since the link was bound, so this keeps the call's place in order.
+            if (!proxy.listening()) await proxy.ready()
+            const at = proxy.serve(key, () => session.bridge.current?.link)
+            parameters[0] = (parameters[0] as ManagedPluginMcpServer[]).map((one) => ({
+              ...one,
+              via: at(one.name),
+            }))
+          }
           value = await Reflect.apply(
             handle[method] as (...args: unknown[]) => unknown,
             handle,
@@ -391,6 +435,7 @@ export function turnOperations(deps: {
         }
         if (method === 'close') {
           sessions.delete(key)
+          proxy.forget(key)
           // Closed once: its ended events must not close it again.
           session.handle = undefined
           detach(session)
