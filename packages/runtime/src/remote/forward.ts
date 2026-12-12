@@ -16,7 +16,8 @@ import type { RemoteLink } from '@brobot2/shared/remote-link'
  * The tool proxy: a provider reaches the plugin tools and the person's own servers at its agent
  * host, and each request goes over the link to the app, which sends it to the server's own address
  * and passes the reply back as it came. Nothing here reads MCP: status, headers and body bytes
- * cross unchanged and in order.
+ * cross unchanged and in order. The one exception is a plugin tool call from a server, when a file
+ * mapper is given: its arguments and its JSON or event-stream answer may be rewritten for files.
  */
 
 /** Headers that belong to one connection, so each side sets its own. */
