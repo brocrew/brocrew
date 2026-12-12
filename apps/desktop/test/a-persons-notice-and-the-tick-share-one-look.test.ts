@@ -3,7 +3,7 @@ import ts from 'typescript'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { oneReadAtATime } from '../src/renderer/src/lib/one-read-at-a-time'
 import { LOOK_EVERY_MS, limitsReadCadence } from '../src/renderer/src/lib/persons-queue'
-import { readScreenModules } from './lib/runtime-screen-source'
+import { queueReadingFor, readScreenModules } from './lib/runtime-screen-source'
 
 /**
  * The window's look at what a person must answer is asked for by the five-second tick, by the
@@ -110,6 +110,7 @@ function aScreen(readMs = 0) {
   const readTheWorkspace = vi.fn(async () => {})
   const context: Record<string, unknown> = {
     ...refs,
+    queueReading: queueReadingFor(refs),
     store,
     oneReadAtATime,
     lookAtLimits: limitsReadCadence(),

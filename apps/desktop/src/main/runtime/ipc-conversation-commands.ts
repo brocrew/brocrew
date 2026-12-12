@@ -98,10 +98,12 @@ export const conversationCommands = [
   // message nobody named.
   z.object({ kind: z.literal('cancelQueuedMessage'), sessionId, messageId }),
   z.object({ kind: z.literal('takeBackAndStop'), sessionId, messageId }),
+  // `at` names the card pressed on and is required, so an older shape is refused, not stripped.
   z.object({
     kind: z.literal('respondPermission'),
     sessionId,
     requestId,
+    at: z.number(),
     decision: permissionDecisionSchema,
   }),
   z.object({ kind: z.literal('resolveLink'), target: z.string().max(LINK_TARGET_LIMIT) }),
@@ -115,6 +117,7 @@ export const conversationCommands = [
     kind: z.literal('respondUserInput'),
     sessionId,
     requestId,
+    at: z.number(),
     response: userInputResponseSchema,
   }),
   z.object({

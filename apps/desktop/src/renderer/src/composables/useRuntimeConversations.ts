@@ -1,3 +1,4 @@
+import { sendFromConversation } from '../lib/send-from-conversation'
 import { computed, inject, nextTick, onBeforeUnmount, type Ref } from 'vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
@@ -259,16 +260,13 @@ export function useRuntimeConversations({
     choice?: ConversationStartChoice,
   ): Promise<void> {
     if (!sessionId) return
-    const submit = async (): Promise<boolean> => {
-      const starting = store.isLaunching(sessionId)
-      const record = store.get(sessionId)
-      if ((record === null || record.phase === 'recorded') && !starting) {
+    const submit = () =>
+      sendFromConversation(store, sessionId, text, intent, attachments, () => {
+        const record = store.get(sessionId)
         const selected = choice ?? firstChoice.choiceFor(record) ?? undefined
-        if (firstChoice.needsChoice(record) && selected === undefined) return false
+        if (firstChoice.needsChoice(record) && selected === undefined) return Promise.resolve(false)
         return continueIt(sessionId, text, attachments, true, true, selected)
-      }
-      return store.send(sessionId, text, starting ? 'queue' : intent, attachments)
-    }
+      })
     await drafts.send(draftKey(sessionId), submit, intent === 'queue')
   }
 

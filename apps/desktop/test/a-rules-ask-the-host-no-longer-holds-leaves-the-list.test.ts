@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { oneReadAtATime } from '../src/renderer/src/lib/one-read-at-a-time'
 import { limitsReadCadence } from '../src/renderer/src/lib/persons-queue'
 import type { AnswerAck } from '../src/shared/runtime-ipc'
-import { readScreenModules } from './lib/runtime-screen-source'
+import { QUEUE_READING_REFS, queueReadingFor, readScreenModules } from './lib/runtime-screen-source'
 
 /**
  * 352 · *Waiting on you* keeps the last good asks when its look is refused. An ask that was ended
@@ -25,8 +25,13 @@ function slice(from: string, to: string): string {
 
 const LOOK = slice('let queueNoticePending = false', 'async function refreshLimitsDisplay(')
 const DECIDE = slice('async function decideInstructionAsk(', 'async function decideInstructionAsk(')
-/** Every ref the look and the decision write, each handed in as `{ value: null }`. */
-const REFS = [...new Set([...`${LOOK}${DECIDE}`.matchAll(/\b(\w+)\.value\b/g)].map((m) => m[1]!))]
+/** Every ref the look, its queue reading and the decision write, each handed in as `{ value: null }`. */
+const REFS = [
+  ...new Set([
+    ...[...`${LOOK}${DECIDE}`.matchAll(/\b(\w+)\.value\b/g)].map((m) => m[1]!),
+    ...QUEUE_READING_REFS,
+  ]),
+]
 
 function javascript(source: string): string {
   return ts.transpileModule(source, {
@@ -69,6 +74,7 @@ function aScreen(asks: readonly ReturnType<typeof anAsk>[], ack: AnswerAck) {
   const agentStore = { decideInstruction: vi.fn(async () => ack) }
   const context: Record<string, unknown> = {
     ...refs,
+    queueReading: queueReadingFor(refs),
     store,
     agentStore,
     say: (words: string) => said.push(words),

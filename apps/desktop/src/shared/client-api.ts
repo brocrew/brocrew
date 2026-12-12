@@ -14,6 +14,7 @@ import type { ChosenCwd } from './runtime-ipc'
 import type { AppInfo } from '@brobot2/shared'
 import type { SavedDrafts } from './saved-drafts'
 import type { ClientScreenApi } from './client-screen-api'
+import type { PhoneAccessClient } from './phone-access-setting'
 import type { ScheduledWorkClient } from './scheduled-work-contract'
 
 export interface ClientDesktopApi {
@@ -31,6 +32,8 @@ export interface ClientDesktopApi {
     read(): Promise<boolean>
     write(signals: boolean): Promise<boolean>
   }
+  /** Only where phone access exists. */
+  readonly phoneAccess?: PhoneAccessClient
   savedDrafts?(): Promise<SavedDrafts | null>
   saveDrafts?(saved: SavedDrafts): Promise<void>
   onLastDraftSave?(listener: () => void): () => void

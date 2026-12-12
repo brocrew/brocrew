@@ -73,13 +73,16 @@ function decision(askedBy: string, requestId: string, age: number): PersonsDecis
   }
 }
 
+/** A card as these rows draw it, with no time recorded. */
+type DrawnCard = Omit<CardNobodyHolds, 'at'>
+
 /** The card the host read in that conversation's record: a shell command, with a conversation grant. */
 function card(
   id: string,
   detail: string,
   available: readonly string[],
   because?: string,
-): CardNobodyHolds {
+): DrawnCard {
   return {
     asked: {
       type: 'permission_request',
@@ -105,7 +108,7 @@ function card(
 }
 
 /** The row a card nobody holds offers, built the way the screen builds it. */
-function fromTheRecord(sessionId: string, held: CardNobodyHolds): AttentionRequest {
+function fromTheRecord(sessionId: string, held: DrawnCard): AttentionRequest {
   const row = attentionToACardNobodyHolds(sessionId, held, { sent: false, refused: null }, (s) => s)
   if (row === undefined) throw new Error('the record drew no row')
   return row
@@ -226,7 +229,7 @@ it('uses the conversation permission card for the same request in both queues', 
 })
 
 it('uses the conversation question card for the same provider question in both queues', async () => {
-  const held: CardNobodyHolds = {
+  const held: DrawnCard = {
     ...card('q', '', []),
     asked: {
       type: 'user_input_request',

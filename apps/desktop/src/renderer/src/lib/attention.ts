@@ -357,7 +357,7 @@ export interface ConversationWithCards {
  */
 export function attentionToACardNobodyHolds(
   sessionId: string,
-  card: CardNobodyHolds & Partial<Pick<PendingCard, 'at' | 'cwd' | 'hasACommander'>>,
+  card: Omit<CardNobodyHolds, 'at'> & Partial<Pick<PendingCard, 'at' | 'cwd' | 'hasACommander'>>,
   press: CardPress,
   nameOf: (slug: string) => string,
 ): AttentionRequest | undefined {

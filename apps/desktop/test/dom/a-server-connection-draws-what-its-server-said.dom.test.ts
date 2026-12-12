@@ -230,7 +230,7 @@ it('a remove that fails says so in one line, with why behind Details', async () 
   expect(inPane('error-details-text')?.textContent).toContain('fictional refusal from the host')
 })
 
-it('Add connection leaves out a kind the host has not offered yet, whose rows still draw', async () => {
+it('Add connection lists Remote server beside the other kinds, with server rows drawn as before', async () => {
   const { m, inPane } = serverPage(async () => ({
     state: 'usable',
     login: 'account',
@@ -240,6 +240,8 @@ it('Add connection leaves out a kind the host has not offered yet, whose rows st
   expect(said(inPane('server-check'))).toBe('Check again')
   m.q('connection-add').click()
   await settle()
-  expect(document.querySelector('[data-cy=connection-add-codex-server]')).toBeNull()
+  expect(said(document.querySelector('[data-cy=connection-add-codex-server]'))).toBe(
+    'Remote server',
+  )
   expect(document.querySelector('[data-cy=connection-add-api-key]')).not.toBeNull()
 })

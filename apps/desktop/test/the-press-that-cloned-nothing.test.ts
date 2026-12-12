@@ -441,10 +441,10 @@ describe('§2 · the Deny press crosses a real wire and arrives (473 §0, 469 F1
     // The two lines `RuntimeScreen.decideFromOverview` is.
     const answer = answerFor(deny)
     if (!('permission' in answer)) throw new Error('Deny is not a permission answer')
-    await store.respondPermission(SESSION, REQUEST, answer.permission)
+    await store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, answer.permission)
 
     expect(seen).toEqual([
-      { sessionId: SESSION, requestId: REQUEST, decision: { outcome: 'deny' } },
+      { sessionId: SESSION, requestId: REQUEST, at: PENDING[1]!.at, decision: { outcome: 'deny' } },
     ])
     // ⚠️ **The half that says a wire ran rather than a passthrough**: the far side holds a copy.
     expect((seen[0] as { decision: unknown }).decision).not.toBe(answer.permission)
@@ -466,7 +466,7 @@ describe('§2 · the Deny press crosses a real wire and arrives (473 §0, 469 F1
     if (deny?.kind !== 'permission') throw new Error('the row does not offer Deny')
 
     // ⛔ `{ permission: decision.decision }`, which is the line this dispatch replaced.
-    await store.respondPermission(SESSION, REQUEST, deny.decision)
+    await store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, deny.decision)
     await nextTick()
 
     expect(seen, 'the wire delivered a payload the shipped app would have refused').toEqual([])
@@ -490,7 +490,7 @@ describe('§3 · a rejected answer is drawn as a rejection, not as a settlement'
     const { store } = windowOverAWire(() => Promise.reject(new Error('the channel is gone')))
     await store.claim(SESSION)
 
-    await store.respondPermission(SESSION, REQUEST, permissionDecisionFor('deny'))
+    await store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, permissionDecisionFor('deny'))
     await nextTick()
 
     const record = store.get(SESSION)
@@ -513,7 +513,7 @@ describe('§3 · a rejected answer is drawn as a rejection, not as a settlement'
   it('⚑ …and the row a person is looking at offers the answers again', async () => {
     const { store } = windowOverAWire(() => Promise.reject(new Error('the channel is gone')))
     await store.claim(SESSION)
-    await store.respondPermission(SESSION, REQUEST, permissionDecisionFor('deny'))
+    await store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, permissionDecisionFor('deny'))
     await nextTick()
 
     const live = attentionQueue(store.live.value, () => 'waiting: permission')
@@ -537,7 +537,7 @@ describe('§3 · a rejected answer is drawn as a rejection, not as a settlement'
     }))
     await store.claim(SESSION)
 
-    await store.respondPermission(SESSION, REQUEST, permissionDecisionFor('deny'))
+    await store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, permissionDecisionFor('deny'))
     await nextTick()
 
     const record = store.get(SESSION)
@@ -581,7 +581,7 @@ describe('§3a · the press reports itself in flight, and nothing reports it don
 
     // ⛔ **Not awaited** — the wire is holding the answer, so every assertion below lands in the
     // gap between the press and the record.
-    void store.respondPermission(SESSION, REQUEST, permissionDecisionFor('deny'))
+    void store.respondPermission(SESSION, REQUEST, PENDING[1]!.at, permissionDecisionFor('deny'))
     await nextTick()
 
     const record = store.get(SESSION)

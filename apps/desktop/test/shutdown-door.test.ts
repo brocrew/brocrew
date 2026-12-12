@@ -37,6 +37,7 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     kind: 'respondPermission',
     sessionId: SESSION,
     requestId: REQUEST,
+    at: 1_000,
     decision: { outcome: 'cancel' },
   },
   decideMoveRequest: {
@@ -49,6 +50,7 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     kind: 'respondUserInput',
     sessionId: SESSION,
     requestId: REQUEST,
+    at: 1_000,
     response: { kind: 'reject' },
   },
   answerAction: { kind: 'answerAction', sessionId: SESSION, request: REQUEST, done: true },

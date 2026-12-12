@@ -181,9 +181,9 @@ export interface TranscriptViewProps {
 export interface TranscriptViewEmits {
   signIn: []
   retrySignIn: []
-  decide: [requestId: string, decision: PermissionDecision]
+  decide: [requestId: string, at: number, decision: PermissionDecision]
   move: [requestId: string, decision: 'move' | 'here']
-  respond: [requestId: string, response: UserInputResponse]
+  respond: [requestId: string, at: number, response: UserInputResponse]
   /** A card's "Take it over to answer here". */
   takeItOver: []
   /** The full-size overlay is the pane's. */

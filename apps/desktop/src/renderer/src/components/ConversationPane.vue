@@ -63,7 +63,7 @@ import { useComposerFacts } from '../composables/useComposerFacts'
 import type { ConversationPaneEmits, ConversationPaneProps } from '../lib/conversation-pane-props'
 
 /** Reused across records without a key, so each open viewer names its session. */
-const props = defineProps<ConversationPaneProps>()
+const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopActions: true })
 
 const emit = defineEmits<ConversationPaneEmits>()
 
@@ -263,15 +263,20 @@ const overlays = reactive(
 )
 
 /** Provided here because this pane knows the session; WhatTheModelGot injects it. */
-provide(READ_WHAT_THE_MODEL_GOT, (ordinal: number) =>
-  signInClient.sessions.whatTheModelGot(props.record.sessionId, ordinal),
-)
+if (props.desktopActions !== false) {
+  provide(READ_WHAT_THE_MODEL_GOT, (ordinal: number) =>
+    signInClient.sessions.whatTheModelGot(props.record.sessionId, ordinal),
+  )
+}
 
 const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
-const messagePaths = useClientMessagePaths(() => props.record.sessionId)
+const messagePaths = useClientMessagePaths(
+  () => props.record.sessionId,
+  () => props.desktopActions !== false,
+)
 
 async function openResource(resourceId: string): Promise<void> {
   // The tree or card row, when either lists this resource, gives the viewer its header details.
@@ -397,6 +402,7 @@ const fromPane: PanelFromThePane = {
     data-chat-theme="light"
   >
     <SessionHeader
+      :desktop-actions="props.desktopActions"
       :session="props.record.meta"
       :status="control.status"
       :drawer-open="props.drawerOpen"
@@ -408,7 +414,7 @@ const fromPane: PanelFromThePane = {
       :capabilities="props.capabilities"
       :named="props.named ?? null"
       :identity="props.identity"
-      :open-task="showTaskSection"
+      :open-task="props.desktopActions === false ? undefined : showTaskSection"
       :rename="props.rename"
       :archive="props.archive"
       :activity="activity"
@@ -515,9 +521,9 @@ const fromPane: PanelFromThePane = {
           :turn-running="control.status === 'working'"
           :still-thinking="stillThinking"
           :can-stop-turn="(composerState === 'busy' || composerState === 'frozen') && interruptible"
-          @decide="(id, decision) => emit('decide', id, decision)"
+          @decide="(id, at, decision) => emit('decide', id, at, decision)"
           @move="(id, decision) => emit('move', id, decision)"
-          @respond="(id, response) => emit('respond', id, response)"
+          @respond="(id, at, response) => emit('respond', id, at, response)"
           @take-it-over="emit('takeItOver')"
           @open-image="overlays.openImage"
           @open-conversation="(sessionId, briefOf) => emit('openConversation', sessionId, briefOf)"
@@ -602,6 +608,7 @@ const fromPane: PanelFromThePane = {
             <p class="sign-in-bar-cost" data-cy="sign-in-cost">{{ signInBarCost }}</p>
           </div>
           <button
+            v-if="props.desktopActions !== false"
             class="sign-in-bar-button"
             type="button"
             :disabled="!canReopenSignIn"
@@ -625,7 +632,11 @@ const fromPane: PanelFromThePane = {
 
         <!-- Go-ahead belongs beside the composer because it can precede a plan document and
              survives re-proposals. It neither holds a turn open nor blocks an unattended run. -->
-        <div v-if="needsGoAhead" class="plan-bar" data-cy="plan-go-ahead">
+        <div
+          v-if="needsGoAhead && props.desktopActions !== false"
+          class="plan-bar"
+          data-cy="plan-go-ahead"
+        >
           <p class="plan-bar-note">{{ goAheadNote }}</p>
           <button
             class="plan-bar-button"
@@ -689,6 +700,7 @@ const fromPane: PanelFromThePane = {
           :quiet-drop="dragIsOverTheConversation"
           :has-queued="hasQueued"
           :stop-unanswered="stopUnansweredWords"
+          :touch="props.touch"
           @send="(text, intent, handed) => emit('send', text, intent, handed)"
           @interrupt="emit('interrupt')"
           @update:draft="(text) => emit('update:draft', text)"

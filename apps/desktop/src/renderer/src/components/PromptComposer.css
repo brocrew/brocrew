@@ -343,6 +343,16 @@
   background: var(--danger-fill-hover);
 }
 
+.touch .send-button,
+.touch .interrupt-button {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  padding: 0 var(--space-7);
+  gap: var(--space-4);
+  font-weight: var(--fw-semibold);
+}
+
 .icon {
   width: 14px;
   height: 14px;

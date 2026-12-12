@@ -193,8 +193,9 @@ describe('431 · the message that crosses a project', () => {
       // refusal-shaped assertion could never prove.
       expect(eventKinds(manager)).toContain('user_turn')
 
-      const permission = () =>
-        store.events(manager).find(({ event }) => event.type === 'permission_request')?.event
+      const raised = () =>
+        store.events(manager).find(({ event }) => event.type === 'permission_request')
+      const permission = () => raised()?.event
       await waitFor(() => permission() !== undefined, 'the first turn’s permission request')
 
       // A second identity, not BroBot: reach reads no slug and no grant.
@@ -218,6 +219,7 @@ describe('431 · the message that crosses a project', () => {
         kind: 'respondPermission',
         sessionId: manager,
         requestId: request.id,
+        at: raised()!.at,
         decision: { outcome: 'allow' },
       })
       const delivered = () =>

@@ -831,21 +831,23 @@ it.each([
     const sessionId = await create(app, sink, connection.id, { planMode: name === 'a go-ahead' })
     await vi.waitFor(() => expect(start).toHaveBeenCalledOnce())
     let requestId = ''
+    let at = 0
     if (name === 'a Stop' || name === 'a card answer') {
       await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Keep working.' })
       await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).not.toBeNull())
     }
     if (name === 'a card answer')
       await vi.waitFor(() => {
-        const card = sink.find('permission_request')
+        const card = sink.messages.find(({ event }) => event.type === 'permission_request')
         expect(card).toBeDefined()
-        requestId = card!.id
+        requestId = (card!.event as { id: string }).id
+        at = card!.at
       })
 
     failNextWrite()
     const { kept } = await refusalOf({
       ...command,
-      ...(requestId ? { requestId } : {}),
+      ...(requestId ? { requestId, at } : {}),
       sessionId,
     })
 

@@ -205,8 +205,11 @@ describe('480 permission-matrix source boundaries', () => {
     expect(renderer('SideRail.vue')).toContain('data-cy="rail-waiting"')
     const waiting = renderer('WaitingOnYou.vue')
     expect(waiting).toContain('data-cy="waiting-on-you"')
-    expect(waiting).toMatch(/<AttentionQueue\b/)
-    expect(waiting).toMatch(/<PersonsQueue\b[^>]*\/>/)
+    // Each card on the page is drawn by the one card component the phone shares.
+    expect(waiting).toMatch(/<WaitingCard\b/)
+    const card = renderer('WaitingCard.vue')
+    expect(card).toMatch(/<AttentionQueue\b/)
+    expect(card).toMatch(/<PersonsQueue\b[^>]*\/>/)
     expect(renderer('PersonsQueue.vue')).toContain(
       `:data-place="props.floating ? 'overlay' : 'in-flow'"`,
     )

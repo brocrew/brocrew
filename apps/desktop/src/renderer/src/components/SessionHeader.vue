@@ -22,6 +22,7 @@ import { useProviderConnections } from '../composables/useProviderConnections'
  * about a session are left out rather than drawn blank.
  */
 const props = withDefaults(defineProps<SessionHeaderProps>(), {
+  desktopActions: true,
   plate: true,
   drawerOpen: false,
   waiting: 0,
@@ -47,7 +48,9 @@ const emit = defineEmits<{
  * Reads the host's mayHandItBack rather than re-deriving it, so the button and the
  * host's own check agree.
  */
-const handBack = computed(() => handBackOffer(props.session))
+const handBack = computed(() =>
+  props.desktopActions === false ? null : handBackOffer(props.session),
+)
 
 const moreId = `conversation-more-${useId()}`
 
@@ -90,7 +93,7 @@ watch(
  * conversation starts on.
  */
 const providerChip = computed(() => props.session?.provider ?? props.defaultProvider ?? '')
-const connections = useProviderConnections()
+const connections = useProviderConnections(() => props.desktopActions !== false)
 const connectionName = computed(
   () =>
     connections.value.find(
@@ -294,7 +297,14 @@ const panelToggleName = computed(() =>
       </span>
       <template v-if="liveness?.state === 'disconnected'">
         <span class="liveness waiting">Disconnected.</span>
-        <button type="button" class="bb-button" @click="emit('checkStatus')">Check again</button>
+        <button
+          v-if="props.desktopActions !== false"
+          type="button"
+          class="bb-button"
+          @click="emit('checkStatus')"
+        >
+          Check again
+        </button>
       </template>
       <span v-if="liveness?.stopRequested" class="liveness waiting">Stop requested</span>
 
@@ -386,7 +396,7 @@ const panelToggleName = computed(() =>
       <!-- The drawer, and the badge that is the point of it. Attention trace #1: it is OUTSIDE the
          drawer, so a shut drawer hides the list and never the fact. -->
       <button
-        v-if="session"
+        v-if="session && props.desktopActions !== false"
         class="icon-button badged"
         :class="{ on: props.drawerOpen, urgent }"
         type="button"

@@ -54,6 +54,10 @@ import {
 import { LOGGING_CHANNELS } from '../shared/logging'
 import { broadcastRuntime } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
+import { startRuntimeMaintenance } from './runtime/start-maintenance'
+import { desktopPhoneAccess } from './phone/desktop-phone-access'
+import { registerPhoneAccessIpc } from './phone/phone-access-ipc'
+import { PHONE_ACCESS_CHANNELS, PHONE_ACCESS_WINDOW_ARGUMENT } from '../shared/phone-access-setting'
 import { execFile } from 'node:child_process'
 import { writeSync } from 'node:fs'
 import { inspect } from 'node:util'
@@ -488,6 +492,7 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     pluginController,
     pluginSupervisor,
     windowChangeNotices,
+    phoneStatesMoved: privatePhone?.statesMoved,
     migrationsAppliedOrNull,
     themes: () => themes,
     soleAtThisLaunch: () => soleAtThisLaunch,
@@ -506,8 +511,22 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
 
 const presentation = launchPresentation((name) => app.commandLine.hasSwitch(name))
 
+declare const __BROCREW_PRIVATE_PHONE_BUILD__: boolean
+const privatePhone =
+  (app.isPackaged && __BROCREW_PRIVATE_PHONE_BUILD__) ||
+  app.commandLine.hasSwitch('brocrew-private-phone')
+    ? desktopPhoneAccess(join(__dirname, '../phone'), () => themes!)
+    : undefined
+privatePhone?.onAccess((state) => {
+  for (const window of BrowserWindow.getAllWindows())
+    if (!window.webContents.isDestroyed() && appSetupWindows.has(window.webContents))
+      window.webContents.send(PHONE_ACCESS_CHANNELS.changed, state)
+})
+let showPhoneAccess: ((owner: WebContents) => void) | undefined
+
 const windowChangeNotices = changeNotices(
-  (message) =>
+  (message) => {
+    privatePhone?.changed(message)
     broadcastRuntime(
       () => BrowserWindow.getAllWindows(),
       RUNTIME_CHANGED_CHANNEL,
@@ -515,7 +534,8 @@ const windowChangeNotices = changeNotices(
       (error) => console.error('BroCrew could not tell a window that something moved:', error),
       mainThreadWork,
       'window change broadcast',
-    ),
+    )
+  },
   (flush) => setImmediate(flush),
 )
 
@@ -691,6 +711,14 @@ function registerIpc(
     }),
   )
   ipcMain.handle('app:info', () => readAppInfo())
+  if (privatePhone) {
+    const phone = registerPhoneAccessIpc(ipcMain, {
+      start: (owner: WebContents) => privatePhone.start(runtimeHost, owner),
+      stop: privatePhone.stop,
+      state: privatePhone.state,
+    })
+    showPhoneAccess = (owner) => void phone.show(owner)
+  }
   startAttentionSignals(presentation.hidden, firstWindowLoad, runtimeHost)
   if (db === null) throw new Error('Database not initialised')
   const writer = createDraftWriter(drafts)
@@ -767,7 +795,9 @@ function registerIpc(
     },
     host: runtimeHost,
     sinkFor: (event) => {
-      const sink = webContentsSink(event.sender, mainThreadWork)
+      const sink = privatePhone
+        ? privatePhone.sinkFor(event.sender, mainThreadWork)
+        : webContentsSink(event.sender, mainThreadWork)
       if (!libraryWindows.has(event.sender)) {
         libraryWindows.add(event.sender)
         const closeLibrary = () => {
@@ -795,6 +825,7 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      ...(privatePhone ? { additionalArguments: [PHONE_ACCESS_WINDOW_ARGUMENT] } : {}),
     },
   }))
   appSetupWindows.add(window.webContents)
@@ -832,13 +863,19 @@ function createWindow(): void {
     Menu.buildFromTemplate(menu).popup({ window }),
   )
 
-  const ownerId = sinkOwnerId(window.webContents)
+  const contents = window.webContents
+  const ownerId = sinkOwnerId(contents)
   const releaseSessions = (): void => {
     void host?.closeSessionsForOwner(ownerId)
   }
-  installSessionRelease(window.webContents, releaseSessions, () => {
+  const letGoOfSessions = (): void => {
     void host?.closeSessionsForOwner(ownerId, 'it-comes-back')
+  }
+  installSessionRelease(contents, releaseSessions, () => {
+    if (contents.isDestroyed() && privatePhone?.keepAfterClose(contents, letGoOfSessions)) return
+    letGoOfSessions()
   })
+  privatePhone?.opened(contents)
 
   if (entry.devServerUrl !== undefined) {
     void window.loadURL(entry.devServerUrl)
@@ -1238,52 +1275,6 @@ function endTheProcess(code: number): void {
   app.quit()
 }
 
-function startRecordingWhatTheOlderOnesRan(runtimeHost: RuntimeHost): void {
-  void runtimeHost
-    .recordWhatTheOlderOnesRan()
-    .then(({ recorded, noRecordLeft }) => {
-      if (recorded > 0) console.info(`recorded the model of ${recorded} older conversation(s)`)
-      if (noRecordLeft > 0) {
-        console.info(
-          `${noRecordLeft} older conversation(s) have no transcript left that names a model`,
-        )
-      }
-    })
-    .catch((error: unknown) => {
-      console.warn('recording what the older conversations ran failed:', error)
-    })
-}
-
-function startTitlingTheOlderFiles(runtimeHost: RuntimeHost): void {
-  void runtimeHost
-    .titleTheOlderFiles()
-    .then(({ titled, retitled }) => {
-      if (titled > 0) console.info(`titled ${titled} file(s) kept before titles were taken`)
-      if (retitled > 0) {
-        console.info(`titled again ${retitled} file(s) an older reader had titled`)
-      }
-    })
-    .catch((error: unknown) => {
-      console.warn('titling the files kept before titles were taken failed:', error)
-    })
-}
-
-function startRederive(runtimeHost: RuntimeHost): void {
-  const sessionId = process.env['BROBOT_REDERIVE']
-  if (sessionId === undefined || sessionId === '') return
-  void runtimeHost
-    .rebuildLedger(sessionId)
-    .then((result) => {
-      console.info(
-        `re-derive ${sessionId}: ${result.outcome}` +
-          (result.status ? ` (now ${result.status.derived ?? 'not derived'})` : ''),
-      )
-    })
-    .catch((error: unknown) => {
-      console.warn('re-derive failed:', error)
-    })
-}
-
 function showTheLogoInTheDock(): void {
   if (!app.dock) return
   const logo = join(__dirname, '../../build/icon-1024.png')
@@ -1368,6 +1359,7 @@ function start(ownership: HostGateVerdict): void {
   )
 
   app.on('before-quit', () => {
+    privatePhone?.stop()
     if (checkingTheData) sayClosedWhileChecking()
   })
   app.on('before-quit', (event) => lifetime.beforeQuit(event))
@@ -1390,6 +1382,15 @@ function start(ownership: HostGateVerdict): void {
           appMenuTemplate({
             appName: PERSONS_TITLE,
             devTools: !app.isPackaged,
+            ...(privatePhone === undefined
+              ? {}
+              : {
+                  phoneAccess: () => {
+                    const window = BrowserWindow.getFocusedWindow()
+                    if (window && appSetupWindows.has(window.webContents))
+                      showPhoneAccess?.(window.webContents)
+                  },
+                }),
             defaultLook: () => {
               void themes?.showDefault().catch(() => undefined)
             },
@@ -1421,8 +1422,14 @@ function start(ownership: HostGateVerdict): void {
           theScreenIsLocked = false
           lookAtTheWindow()
         })
-        powerMonitor.on('suspend', () => whatTheAppWasDoing.asleep())
-        powerMonitor.on('resume', () => whatTheAppWasDoing.awake())
+        powerMonitor.on('suspend', () => {
+          privatePhone?.endLinks()
+          whatTheAppWasDoing.asleep()
+        })
+        powerMonitor.on('resume', () => {
+          privatePhone?.wake()
+          whatTheAppWasDoing.awake()
+        })
       } catch (error) {
         console.warn('the stall watch could not start:', error)
       }
@@ -1438,6 +1445,7 @@ function start(ownership: HostGateVerdict): void {
       if (closedWhileCheckingSaid || recoveryCaptureAbort.signal.aborted) return
       const startBegan = performance.now()
       const localZone = keepTheSystemZone((moved) => {
+        privatePhone?.zoneMoved(moved)
         for (const window of BrowserWindow.getAllWindows()) {
           try {
             if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
@@ -1476,6 +1484,7 @@ function start(ownership: HostGateVerdict): void {
       if (memoryJournal.closing) return
       workspaceStartup(app)?.assertDatabase()
       stopThemeIpc = registerThemeIpc(ipcMain, themes, (change) => {
+        privatePhone?.themeChanged(change)
         for (const window of BrowserWindow.getAllWindows()) {
           if (window.isDestroyed() || window.webContents.isDestroyed()) continue
           try {
@@ -1575,9 +1584,7 @@ function start(ownership: HostGateVerdict): void {
       createWindow()
       handOverToTheAppWindow()
 
-      startRederive(host)
-      startTitlingTheOlderFiles(host)
-      startRecordingWhatTheOlderOnesRan(host)
+      startRuntimeMaintenance(host)
       let itself = whatTheAppItselfHolds([])
       let agentsApart = ''
       const intoTheMemoryLog = (message: string): void => logWarn('memory', message)

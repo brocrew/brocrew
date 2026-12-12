@@ -110,6 +110,8 @@ const props = withDefaults(
     cwd?: string
     /** Whether this mount offers the paperclip; off unless the caller can keep what is staged. */
     canAttach?: boolean
+    /** A touch screen: Send and Stop say their word, and no line names a key. */
+    touch?: boolean
     /** The drop look is shown elsewhere (over the conversation), so the box keeps its own plain. */
     quietDrop?: boolean
   }>(),
@@ -124,6 +126,7 @@ const props = withDefaults(
     handing: () => createAttachmentBook().handing('composer'),
     cwd: '',
     canAttach: false,
+    touch: false,
   },
 )
 
@@ -185,6 +188,17 @@ const sendRefusal = computed<string | null>(() => {
 const platform = typeof navigator === 'undefined' ? '' : navigator.platform
 const sendKey = sendKeyLabel(platform)
 const interruptKey = interruptKeyLabel(platform)
+
+/** On a touch screen the idle line only names keys, so it is left out. */
+const onlyKeys = computed(
+  () =>
+    props.touch &&
+    !props.awaitingSend &&
+    !voiceActive.value &&
+    props.state !== 'frozen' &&
+    props.state !== 'starting' &&
+    props.state !== 'busy',
+)
 
 const busyChoices = computed(
   () => props.state === 'busy' && !props.awaitingSend && canSendNow.value,
@@ -418,7 +432,7 @@ defineExpose({
        the header at the other end of the conversation (080). The two are the top and bottom edges
        of one reading surface, and a run where they disagree is a theme scope that lost one of
        them — which is a thing you see instantly and no SSR test can. -->
-  <div class="composer-wrap" data-cy="composer-band">
+  <div class="composer-wrap" :class="{ touch }" data-cy="composer-band">
     <!-- Call send() so Vue does not pass the SubmitEvent as a truthy interrupt request. -->
     <!-- The whole composer accepts drops when canStage, matching the paperclip's opt-in. -->
     <!-- The form's frozen colour follows the visible reason. -->
@@ -602,7 +616,7 @@ defineExpose({
             data-cy="queue-prompt"
           >
             <svg class="icon"><use href="#i-clock" /></svg>
-            Queue <kbd>{{ sendKey }}</kbd>
+            Queue <kbd v-if="!touch">{{ sendKey }}</kbd>
           </button>
           <!-- A box holding only "stop" means stop the turn, not queue the word or send it. -->
           <button
@@ -644,6 +658,7 @@ defineExpose({
           @click="emit('interrupt')"
         >
           <svg class="icon"><use href="#i-square" /></svg>
+          <template v-if="touch">Stop</template>
         </button>
         <!-- The button and tooltip share the sendability check, including content and blocking.
              The disabled reason is also available on the control where the pointer is. -->
@@ -656,6 +671,7 @@ defineExpose({
           data-cy="send-prompt"
         >
           <svg class="icon"><use href="#i-send" /></svg>
+          <template v-if="touch">Send</template>
         </button>
       </div>
     </form>
@@ -681,7 +697,7 @@ defineExpose({
       <!-- A blocking reason replaces the send hint. The launcher keeps its in-flight feedback,
            and a frozen or ended conversation keeps its more actionable state. -->
       <p
-        v-if="props.awaitingSend || blockedWords === null"
+        v-if="(props.awaitingSend || blockedWords === null) && !onlyKeys"
         class="composer-hint"
         :class="{ frozen: frozenLook }"
         :role="props.awaitingSend ? 'status' : undefined"
@@ -694,7 +710,7 @@ defineExpose({
         <!-- The frozen hint names answering and, when available, Stop. -->
         <template v-else-if="state === 'frozen'">
           Answer the request above to continue. A message won't answer it<template
-            v-if="canInterrupt"
+            v-if="canInterrupt && !touch"
             >, but <strong>Esc</strong> is Stop: {{ A_STOP_ASKS_THE_TURN }}</template
           >.
         </template>
@@ -711,12 +727,18 @@ defineExpose({
         <template
           v-else-if="state === 'busy' && props.interruptible && props.stopUnanswered !== null"
         >
-          {{ props.stopUnanswered }}. <strong>Esc</strong> is Stop; type to queue a message.
+          <template v-if="touch">{{ props.stopUnanswered }}. Type to queue a message.</template>
+          <template v-else>
+            {{ props.stopUnanswered }}. <strong>Esc</strong> is Stop; type to queue a message.
+          </template>
         </template>
         <!-- R43's words describe Stop and D-010's words describe queueing. -->
         <template v-else-if="state === 'busy' && props.interruptible">
-          {{ who }} is working — type to queue a message. <strong>Esc</strong> is Stop:
-          {{ A_STOP_ASKS_THE_TURN }}.
+          <template v-if="touch">{{ who }} is working — type to queue a message.</template>
+          <template v-else>
+            {{ who }} is working — type to queue a message. <strong>Esc</strong> is Stop:
+            {{ A_STOP_ASKS_THE_TURN }}.
+          </template>
         </template>
         <template v-else-if="state === 'busy'">{{ who }} is working…</template>
         <!-- The launch's own feedback, beside its own way out. -->
