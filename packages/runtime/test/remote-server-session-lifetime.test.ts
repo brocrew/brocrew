@@ -355,6 +355,33 @@ it.each([
   }
 })
 
+it('closes a running conversation on quit when its host runs on the same machine', async () => {
+  const exit = new FakeProcessExit()
+  const { turns, start, first } = fixture(new FakeRuntime('codex', { exit }))
+  const runtime = createRemoteRuntime('codex', first.client, { onTheAppsMachine: true })
+  const session = await runtime.start({ cwd: '/fictional-work', providerHome: '/fictional-home' })
+  const handle = await start.mock.results[0]!.value
+  const closed = vi.spyOn(handle, 'close')
+  try {
+    handle.holdNextTurn()
+    await session.send('Keep working')
+    expect(turns.running()).toBe(1)
+
+    await session.close('app-quit')
+
+    expect(closed).toHaveBeenCalledWith('app-quit')
+    expect(turns.running()).toBe(0)
+    const exited = session.awaitProcessExit?.()
+    expect(exited).toBeInstanceOf(Promise)
+    exit.confirm()
+    await expect(exited).resolves.toBeUndefined()
+    await expect(status(first.client)).resolves.toEqual({ status: 'gone' })
+  } finally {
+    exit.confirm()
+    await handle.close()
+  }
+})
+
 it('checks detached work and reconnects without replaying or resending', async () => {
   const { turns, start, first } = fixture()
   const session = await createRemoteRuntime('codex', first.client).start({

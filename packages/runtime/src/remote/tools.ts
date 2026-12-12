@@ -79,7 +79,8 @@ export function offerTools(
 }
 
 export const TOOL_INTERRUPTED = new Error('The BroCrew call was interrupted.')
-const TOOL_CALL_LIMIT_MS = 120_000
+/** How long a server waits for the Mac to answer one BroCrew call. */
+const SERVER_TOOL_CALL_LIMIT_MS = 120_000
 
 /**
  * Each field is listed exactly as the Mac lists it and lets any value through to the Mac's check.
@@ -107,11 +108,14 @@ export function toolsOnServer(
   key: string,
   offered: RemoteTools | undefined,
   disconnected?: AbortSignal,
+  /** null: a call waits for its answer, as a call on this Mac does. */
+  limitMs: number | null = SERVER_TOOL_CALL_LIMIT_MS,
 ): AgentToolset | undefined {
   if (!offered) return undefined
   async function askMac<T>(op: string, args: unknown): Promise<T> {
     const call = new AbortController()
-    const timer = setTimeout(() => call.abort(TOOL_INTERRUPTED), TOOL_CALL_LIMIT_MS)
+    const timer =
+      limitMs === null ? undefined : setTimeout(() => call.abort(TOOL_INTERRUPTED), limitMs)
     const signal =
       disconnected === undefined ? call.signal : AbortSignal.any([disconnected, call.signal])
     try {

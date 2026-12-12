@@ -10,7 +10,7 @@ afterEach(() => {
   for (const link of links.splice(0)) link.close()
 })
 
-function classificationOverALink(dynamic = true) {
+function classificationOverALink(dynamic = true, limitMs?: null) {
   const outgoing = new PassThrough()
   const incoming = new PassThrough()
   const mac = new RemoteLink(incoming, outgoing)
@@ -41,7 +41,12 @@ function classificationOverALink(dynamic = true) {
       },
     ],
   })
-  return { mac, entered, call, tools: toolsOnServer(server, 'classification', offered.offered)! }
+  return {
+    mac,
+    entered,
+    call,
+    tools: toolsOnServer(server, 'classification', offered.offered, undefined, limitMs)!,
+  }
 }
 
 it('keeps a static classification local after the link closes', async () => {
@@ -103,6 +108,21 @@ it('ends one timed-out classification while the bridge still serves another call
     await expect(remote.tools.tools[0]!.call({})).resolves.toEqual({
       text: 'must wait for approval',
     })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('waits as long as a classification takes on a link whose calls wait', async () => {
+  const remote = classificationOverALink(true, null)
+  const classified = Promise.resolve(beyondItsRailsOf(remote.tools.tools[0]!, {}))
+  const settled = vi.fn()
+  classified.then(settled, settled)
+  try {
+    vi.useFakeTimers()
+    await remote.entered
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(settled).not.toHaveBeenCalled()
   } finally {
     vi.useRealTimers()
   }

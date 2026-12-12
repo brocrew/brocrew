@@ -92,6 +92,7 @@ class RemoteSession implements RemoteSessionHandle {
     private readonly link: RemoteLink,
     private readonly key: string,
     private readonly provider: Provider,
+    private readonly onTheAppsMachine: boolean,
   ) {
     this.removeEvents = link.handle(`event:${key}`, (raw) => {
       const message = raw as RemoteEvent
@@ -270,7 +271,7 @@ class RemoteSession implements RemoteSessionHandle {
   }
   async close(reason?: 'app-quit'): Promise<void> {
     if (this.released) return
-    if (reason === 'app-quit') {
+    if (reason === 'app-quit' && !this.onTheAppsMachine) {
       this.detachedForQuit = true
       this.dispose()
       this.link.close()
@@ -298,12 +299,17 @@ export function createRemoteRuntime(
     onStarted?(facts: unknown): void
     /** How a BroCrew tool call from the server runs, given the folder the conversation is in. */
     toolCalls?(cwd: string): AroundToolCall
+    /**
+     * The host runs on the app's machine: the app's quit closes its conversations.
+     * Absent: a server's host, where they keep running.
+     */
+    onTheAppsMachine?: boolean
   } = {},
 ): RemoteRuntime {
   const launch = async (options: StartOptions | ResumeOptions, ref?: SessionRef) => {
     options.signal?.throwIfAborted()
     const key = randomUUID()
-    const session = new RemoteSession(link, key, provider)
+    const session = new RemoteSession(link, key, provider, callbacks.onTheAppsMachine === true)
     const cwd = ref?.cwd ?? ('cwd' in options ? options.cwd : undefined)
     const tools = offerTools(
       link,
@@ -340,7 +346,7 @@ export function createRemoteRuntime(
   }
   const reconnect: RemoteRuntime['reconnect'] = async (key, agentTools, cwd) => {
     const tools = offerTools(link, key, agentTools, callbacks.toolCalls?.(cwd))
-    const session = new RemoteSession(link, key, provider)
+    const session = new RemoteSession(link, key, provider, callbacks.onTheAppsMachine === true)
     let attached = false
     try {
       const { state, released, ...status } = await link.ask<
