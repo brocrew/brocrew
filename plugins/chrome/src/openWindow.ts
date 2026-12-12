@@ -1,7 +1,7 @@
 import type { ProfileBrowser } from './browser/profileBrowser.js'
 import type { Logger } from './logger.js'
 import { watchWindow } from './tools/showTab.js'
-export const OPEN_START_URL = 'https://www.google.com/'
+const OPEN_START_URL = 'https://www.google.com/'
 export interface ProfileOpener {
   open(profile: string, signal?: AbortSignal): Promise<void>
 }

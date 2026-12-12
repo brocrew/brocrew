@@ -1,4 +1,4 @@
-export type ShutdownSignal = 'SIGTERM' | 'SIGINT' | 'SIGBREAK'
+type ShutdownSignal = 'SIGTERM' | 'SIGINT' | 'SIGBREAK'
 export interface ShutdownDeps {
   closeAll: () => Promise<void>
   exit?: (code: number) => void

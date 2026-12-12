@@ -19,7 +19,6 @@ import {
   type CallReceipts,
 } from '../../../shared/call-receipts.js'
 export { PublicToolError } from '../../../shared/tool-dispatch.js'
-export type { ToolDefinition } from '../../../shared/tool-dispatch.js'
 export type ToolActivity =
   | 'browser-ready'
   | 'page-ready'
@@ -48,7 +47,7 @@ export interface ToolHandler {
   definition: ToolDefinition
   execute(args: Record<string, unknown>, context: ToolContext): ToolResult | Promise<ToolResult>
 }
-export interface StaticResource {
+interface StaticResource {
   uri: string
   name: string
   description?: string

@@ -126,7 +126,7 @@ export function checkDownloadUrl(raw: string): string {
 }
 export const timeoutOf = (args: Record<string, unknown>): number =>
   typeof args.timeoutMs === 'number' ? args.timeoutMs : DEFAULT_TIMEOUT_MS
-export function capped(text: string): string {
+function capped(text: string): string {
   return text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) + '\n[truncated at 100 KB]' : text
 }
 export function jsonValue(value: unknown): string {

@@ -20,7 +20,7 @@ export interface LocalFileGuardConfig {
   platform?: NodeJS.Platform
   fs?: GuardFs
 }
-export type GuardFs = Pick<
+type GuardFs = Pick<
   typeof fs,
   | 'lstatSync'
   | 'fstatSync'
@@ -45,7 +45,7 @@ export interface GuardedFile {
   close(): void
 }
 export const DEFAULT_MAX_BYTES = 50 * 1024 * 1024
-export interface ConfigOpts {
+interface ConfigOpts {
   platform?: NodeJS.Platform
   homedir?: () => string
   exists?: (p: string) => boolean
