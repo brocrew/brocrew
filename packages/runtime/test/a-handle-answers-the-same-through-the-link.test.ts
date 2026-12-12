@@ -669,7 +669,7 @@ it("waits as long as a BroCrew call takes, with no time limit, for a host on the
   await handle.close()
 })
 
-it("gives a server's host today's launch values and asks it nothing about its machine", async () => {
+it("gives a server's host today's launch values with the servers its proxy reaches, and asks it nothing about its machine", async () => {
   const standIn = new StandIn()
   const toHost = new PassThrough()
   const toApp = new PassThrough()
@@ -689,6 +689,8 @@ it("gives a server's host today's launch values and asks it nothing about its ma
       'approvalMode',
       'builtInSkills',
       'cwd',
+      'externalMcp',
+      'managedPluginMcp',
       'model',
       'providerHome',
       'reasoningEffort',
@@ -696,7 +698,12 @@ it("gives a server's host today's launch values and asks it nothing about its ma
       'systemHint',
     ].sort(),
   )
-  expect(wire).not.toContain('127.0.0.1')
+  // Each keeps its address on the Mac as its name for itself; the provider dials its host's proxy,
+  // which the proxy's own test covers.
+  expect(launched['managedPluginMcp']).toEqual([PLUGIN])
+  expect(launched['externalMcp']).toEqual({
+    servers: [{ name: 'hub', url: 'http://127.0.0.1:3066/mcp' }],
+  })
   expect(wire).not.toContain('/shared-skills')
   expect(seen).toEqual([['created']])
   expect(handle.providerPid).toBeUndefined()

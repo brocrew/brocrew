@@ -12,7 +12,11 @@ type Target = ServerTarget
  * The server side as the connections ask for it. The program it installs is the one this build
  * carries; a build that carries none says so as the reason the server cannot be set up.
  */
-export function serverLinkOver(programFile: string) {
+export function serverLinkOver(
+  programFile: string,
+  /** The folder this Mac's plugin host keeps for a plugin, when there is one. */
+  pluginHome?: (plugin: string) => string | undefined,
+) {
   const program = () => readFile(programFile).then(serverProgramFrom)
   return {
     check: async (of: Target, signal?: AbortSignal) => {
@@ -38,6 +42,10 @@ export function serverLinkOver(programFile: string) {
           return (name, args, run) =>
             files.aroundToolCall(name, args, run as Parameters<typeof files.aroundToolCall>[2])
         },
+        // A plugin call from the server meets its files the same way.
+        pluginCalls: (cwd) =>
+          serverFiles({ host: of.host, connection: of.connection, cwd }, { pluginHome })
+            .pluginCalls,
       }),
     /** What a conversation there does with the files attached to its turns. */
     files: (of: Target) =>

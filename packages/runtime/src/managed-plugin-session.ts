@@ -9,6 +9,7 @@ import { managedPluginHttpServers, sameManagedRoute } from './managed-plugin-mcp
 import { AsyncQueue } from './internal/async-queue'
 import { ManagedPluginOwnership } from './managed-plugin-ownership'
 import { RejectedSessionLaunch } from './rejected-session-launch'
+import { RemoteSessionDisconnected } from './remote/errors'
 import {
   ManagedPluginFailure,
   managedPluginFailure,
@@ -307,8 +308,11 @@ export function withManagedPluginAttachments(
                 providerActive = true
               events.push(event)
             }
-        } catch {
-          /* The provider's normalized events own its error reporting. */
+        } catch (error) {
+          // The provider's normalized events own its error reporting. A lost link to its host is
+          // not the provider's: it passes on, so the conversation reads as disconnected.
+          if (current === generation && error instanceof RemoteSessionDisconnected)
+            events.fail(error)
         } finally {
           if (current === generation) events.close()
         }
@@ -317,6 +321,8 @@ export function withManagedPluginAttachments(
     listen(inner)
     const seed = { ...options }
     const proxy = new Proxy({} as SessionHandle, {
+      // What its handle has, it has: a conversation on a server is known by its handle's key.
+      has: (_target, key) => Reflect.has(inner, key),
       get(_target, key) {
         if (key === 'events') return () => events
         if (key === 'awaitProcessExit') return () => ownership.awaitProcessExit()

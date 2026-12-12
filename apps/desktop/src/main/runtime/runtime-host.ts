@@ -6465,7 +6465,7 @@ export class RuntimeHost implements LiveHost {
     connection: ProviderConnection,
     profileId: string | null,
   ): AgentRuntime {
-    if (onAServer(connection) || !this.deps.pluginAttachments) return runtime
+    if (!this.deps.pluginAttachments) return runtime
     try {
       return withManagedPluginAttachments(
         runtime,

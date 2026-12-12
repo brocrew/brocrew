@@ -20,7 +20,18 @@ import { fixtureHostPaths, fixtureProviderConfig, RecordingSink } from './lib/ho
 const cwd = '/fictional-work'
 const providerHome = '/fictional-provider-home'
 
-function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
+/** A plugin route as this Mac's plugin host serves one to an agent. */
+const A_ROUTE = {
+  name: 'plugin-chrome',
+  url: 'http://127.0.0.1:4100/mcp',
+  capability: 'a'.repeat(64),
+  pluginId: 'chrome',
+}
+
+function fixture(
+  how: 'drop' | 'quit' | 'approval' | 'normal',
+  routes: readonly (typeof A_ROUTE)[] = [],
+) {
   const world = aServiceWorld()
   const connection = addServerConnection(world.db, {
     provider: 'codex',
@@ -115,7 +126,7 @@ function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
       listProfiles: () => ['brobot'],
       pluginAttachments: {
         agent: () => ({
-          read: async () => ({ revision: '', servers: [] }),
+          read: async () => ({ revision: '', servers: routes }),
           close: async () => {},
         }),
       },
@@ -877,5 +888,19 @@ it("keeps the host's own words for a go-ahead whose own send is what's lost", as
     await app.closeAll()
     close()
     await world.cleanUp()
+  }
+})
+
+it("gives a conversation on a server the profile's plugins, reached through its host's proxy", async () => {
+  const { host, start, connection, close } = fixture('normal', [A_ROUTE])
+  const app = host()
+  try {
+    await create(app, new RecordingSink('fictional-window'), connection.id)
+    expect(start.mock.calls[0]![0].managedPluginMcp).toEqual([
+      { ...A_ROUTE, via: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/.+\/plugin-chrome$/) },
+    ])
+  } finally {
+    await app.closeAll()
+    close()
   }
 })

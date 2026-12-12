@@ -113,6 +113,8 @@ export interface RuntimeHostWiring {
   mainThreadWork: MainThreadWork
   pluginController: ReturnType<typeof productionPluginController>
   pluginSupervisor: PluginSupervisorAttachment
+  /** The root this workspace's plugins are kept under, or none; it throws when it cannot be told. */
+  pluginRoot?: () => string | null
   windowChangeNotices: ReturnType<typeof changeNotices>
   waitingCountMoved: (count: number, unread: number) => void
   migrationsAppliedOrNull: () => number | null
@@ -322,7 +324,15 @@ export async function composeRuntimeHost(
       beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
     },
   })
-  const serverLink = serverLinkOver(serverProgramFile())
+  const serverLink = serverLinkOver(serverProgramFile(), (plugin) => {
+    try {
+      const root = wiring.pluginRoot?.()
+      // Where the plugin host keeps each plugin's own folders.
+      return root ? join(root, 'data', plugin) : undefined
+    } catch {
+      return undefined
+    }
+  })
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
     pluginAttachments: {
