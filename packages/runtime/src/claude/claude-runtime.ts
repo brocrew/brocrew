@@ -46,6 +46,7 @@ import type { SessionRef } from '../session-ref'
 import { AsyncQueue } from '../internal/async-queue'
 import { AuthUnavailableError } from '../internal/auth'
 import {
+  claudeConfigHome,
   whyNoClaudeLogin,
   type ClaudeApiKeyProviderAsync,
   type ClaudeAuthTokenProvider,
@@ -507,7 +508,7 @@ export class ClaudeRuntime implements AgentRuntime {
   private readonly whyNoLogin: () => string
 
   private homeFor(providerHome: string): string {
-    return this.configuration === 'default' ? join(homedir(), '.claude') : providerHome
+    return this.configuration === 'default' ? claudeConfigHome(process.env, homedir()) : providerHome
   }
 
   private queryOrWhyNot(params: Parameters<QueryFactory>[0]): ClaudeQuery {
