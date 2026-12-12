@@ -641,6 +641,19 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
     return answer.structured as Record<string, unknown>
   }
 
+  const openConversation = (profileId: 'pm' | 'worker') =>
+    host.createSession(
+      {
+        provider: 'claude',
+        profileId,
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        approvalMode: 'auto',
+        cwd: root,
+      },
+      window,
+    )
+
   /**
    * ⚑ A PM a person opened in `auto`, a worker it gave work to, the brief's turn over, and then
    * STOPPED: exactly what a wake is for. ⚑ **D-017 — nothing ends a conversation** (`end_agent` is
@@ -654,29 +667,9 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
     recorded?: string,
     chosenFirst?: AgentModelChoice,
   ): Promise<{ pm: string; worker: string; piece: string }> => {
-    const opened = await host.createSession(
-      {
-        provider: 'claude',
-        profileId: 'worker',
-        connectionId: 'claude:sign-in',
-        model: 'default',
-        approvalMode: 'auto',
-        cwd: root,
-      },
-      window,
-    )
+    const opened = await openConversation('worker')
     await host.close(opened.sessionId, window)
-    const { sessionId: pm } = await host.createSession(
-      {
-        provider: 'claude',
-        profileId: 'pm',
-        connectionId: 'claude:sign-in',
-        model: 'default',
-        approvalMode: 'auto',
-        cwd: root,
-      },
-      window,
-    )
+    const { sessionId: pm } = await openConversation('pm')
     // ⚑ **D-016** — the give starts the worker and its brief is the first turn: the work itself.
     const given = await callOn(pm, 'give_work', {
       definition_of_done: 'The requested result and its checks are recorded.',
@@ -732,32 +725,12 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
   it('🔴 `give_work` NAMES a model and an effort (D-042 · R4), and its answer SAYS what the child runs on', async () => {
     // ⛔ **Reversed by D-042 · R4** — D-016's plan ruling 3 took `spawn_agent`'s `model` away; a give
     // now chooses what its helper's one conversation runs on, judged by `model-rails.ts`' seam.
-    const { sessionId: pm } = await host.createSession(
-      {
-        provider: 'claude',
-        profileId: 'pm',
-        connectionId: 'claude:sign-in',
-        model: 'default',
-        approvalMode: 'auto',
-        cwd: root,
-      },
-      window,
-    )
+    const { sessionId: pm } = await openConversation('pm')
     const spawnTool = agentToolsFor(host, pm).tools.find((one) => one.name === 'give_work')
     if (spawnTool === undefined) throw new Error('no give_work')
     expect(Object.keys(spawnTool.input)).toContain('model')
     expect(Object.keys(spawnTool.input)).toContain('effort')
-    const opened = await host.createSession(
-      {
-        provider: 'claude',
-        profileId: 'worker',
-        connectionId: 'claude:sign-in',
-        model: 'default',
-        approvalMode: 'auto',
-        cwd: root,
-      },
-      window,
-    )
+    const opened = await openConversation('worker')
     await host.close(opened.sessionId, window)
     const answered = await spawnTool.call({
       definition_of_done: 'The requested result and its checks are recorded.',
