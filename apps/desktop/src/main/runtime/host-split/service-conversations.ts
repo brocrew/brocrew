@@ -152,6 +152,7 @@ export class ServiceConversations {
     provider: Provider,
     withStandingRoot = true,
     connectionId?: string,
+    pair?: ModelAndEffort,
   ): string {
     const agent = this.theServiceAgent(profile)
     if (agent.is !== 'service' || agent.conversation !== null) {
@@ -183,6 +184,8 @@ export class ServiceConversations {
         service: true,
         ...(title === undefined ? {} : { serviceStandingTitle: title }),
         connectionId: connection.id,
+        ...(pair === undefined ? {} : { model: pair.model }),
+        ...(pair?.effort == null ? {} : { reasoningEffort: pair.effort }),
       })
     } catch (error) {
       this.host.keepTheProfileEntry(agent.identity, entry, false)

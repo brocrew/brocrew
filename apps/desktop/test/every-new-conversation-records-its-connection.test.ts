@@ -99,23 +99,24 @@ it('a give to a service records the service’s conversation', async () => {
   expect(world.store.connectionOf(given.owner)).toBe(KEY)
 })
 
-it('a person makes a service with no conversation yet', async () => {
+it('a person makes a service on its named connection', async () => {
   await aHost().createAgent({
     slug: 'browser-driver',
     displayName: null,
     provider: 'claude',
     asAService: true,
+    ...KEY_PICK,
   })
 
-  expect(recordedFor('browser-driver')).toEqual([])
+  expect(recordedFor('browser-driver')).toEqual([KEY])
 })
 
-it('create_agent gives neither a service nor a normal agent a conversation', async () => {
+it('create_agent records the named connection for a service and creates no conversation for a normal agent', async () => {
   const caller = await aCaller()
 
-  await callAs(host, caller, 'create_agent', { profile_slug: 'fetcher', kind: 'service' })
+  await callAs(host, caller, 'create_agent', { profile_slug: 'fetcher', kind: 'service', ...KEY_PICK })
   await callAs(host, caller, 'create_agent', { profile_slug: 'writer' })
 
-  expect(recordedFor('fetcher')).toEqual([])
+  expect(recordedFor('fetcher')).toEqual([KEY])
   expect(recordedFor('writer')).toEqual([])
 })

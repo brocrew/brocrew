@@ -7,12 +7,12 @@ import type { GiveOutcome, RuntimeHost } from '../src/main/runtime/runtime-host'
 import { createAgentStore } from '../src/renderer/src/lib/agent-store'
 import { theMessagesOf, type AgentIdentity, type RuntimeBridge } from '../src/shared/runtime-ipc'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+import { aSignInRecord } from './helpers/a-door'
 import { aHeldNoticeWent } from './helpers/held-notices'
 
 type Given = Extract<GiveOutcome, { ok: true }>
 
 const serviceChoice = {
-  to: undefined,
   connectionId: 'claude:sign-in',
   model: 'fake-claude-a',
   effort: 'high',
@@ -63,6 +63,7 @@ describe('Service lifecycle', () => {
         displayName: null,
         provider: 'claude',
         asAService: true,
+        ...serviceChoice,
       })) as AgentIdentity
       expect(world.kept(made.id)).toMatchObject({ kind: 'service' })
       expect(host.agentIdentities().services).toEqual(['browser-driver'])
@@ -85,9 +86,10 @@ describe('Service lifecycle', () => {
         displayName: null,
         provider: 'claude',
         asAService: true,
+        ...serviceChoice,
       })
       expect(created).toEqual([
-        { slug: 'fetcher', displayName: null, provider: 'claude', asAService: true },
+        { slug: 'fetcher', displayName: null, provider: 'claude', asAService: true, ...serviceChoice },
       ])
     })
   })
@@ -101,11 +103,15 @@ describe('Service lifecycle', () => {
       world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
+      await host.modelList('claude', 'caller')
+      const connections = vi.spyOn(host['deps'].door.connections, 'list')
+        .mockReturnValue([aSignInRecord('claude')])
       const refused = await call(host, caller, 'create_agent', {
         profile_slug: 'fetcher',
         kind: 'service',
         ...choices,
       })
+      connections.mockRestore()
       expect(refused.structured).toMatchObject({
         rail: 'name-the-connection-and-model',
         detail: { missing },
@@ -125,43 +131,44 @@ describe('Service lifecycle', () => {
         displayName: 'Browser Driver',
         provider: 'claude',
         asAService: true,
+        ...serviceChoice,
       })
       expect(world.kept(byAPerson.id)).toMatchObject({ kind: 'service' })
-      expect(world.kept(byAPerson.id)?.serviceConversation).toBeUndefined()
+      expect(world.kept(byAPerson.id)?.serviceConversation).toBeTypeOf('string')
       const made = await call(host, caller, 'create_agent', {
         profile_slug: 'fetcher',
         kind: 'service',
+        ...serviceChoice,
       })
       expect(made.structured).toMatchObject({ outcome: 'ok' })
-      expect(made.structured).not.toHaveProperty('conversation')
+      expect(made.structured.conversation).toMatch(/^W[0-9]+$/)
       const fetcher = world.store.agentIdentities().find((one) => one.slug === 'fetcher')
       if (fetcher === undefined) throw new Error('fetcher was not made')
       expect(world.kept(fetcher.id)).toMatchObject({ kind: 'service' })
-      expect(world.kept(fetcher.id)?.serviceConversation).toBeUndefined()
+      expect(world.kept(fetcher.id)?.serviceConversation).toBeTypeOf('string')
       expect(world.startedAs).toEqual(['caller'])
-      expect(world.conversationsRecorded()).toBe(1)
+      expect(world.conversationsRecorded()).toBe(3)
 
       for (const profile of [byAPerson, fetcher]) {
-        const first = accepted(await world.gives(host, caller, profile.slug, serviceChoice))
-        const conversation = first.owner
+        const conversation = serviceOf(profile)
         const address = host.addressOf(conversation)
-        expect(address).toBe(first.label)
-        expect(world.kept(profile.id)?.serviceConversation).toBe(conversation)
-        expect(world.store.recordedOne(conversation)?.provider).toBe('claude')
+        expect(world.store.recordedOne(conversation)).toMatchObject({
+          provider: 'claude',
+          neverStarted: true,
+        })
+        expect(world.store.whatItRunsOn(conversation)).toMatchObject({
+          model: serviceChoice.model,
+          reasoningEffort: serviceChoice.effort,
+        })
         expect(world.store.connectionOf(conversation)).toBe(serviceChoice.connectionId)
-        await vi.waitFor(() =>
-          expect(world.store.findLive(conversation)).toMatchObject({
-            model: serviceChoice.model,
-            reasoningEffort: serviceChoice.effort,
-          }),
-        )
         expect(world.store.parentOf(conversation)).toBeNull()
         const before = world.conversationsRecorded()
-        const again = accepted(await world.gives(host, caller, profile.slug, { to: address }))
-        expect(again.owner).toBe(conversation)
+        const first = accepted(await world.gives(host, caller, profile.slug, { to: address }))
+        expect(first.owner).toBe(conversation)
         expect(host.addressOf(conversation)).toBe(address)
         expect(world.conversationsRecorded()).toBe(before)
       }
+      expect(made.structured.conversation).toBe(host.addressOf(serviceOf(fetcher)))
       // A normal agent made beside them is not one.
       const normal = await call(host, caller, 'create_agent', { profile_slug: 'writer' })
       expect(normal.structured).toMatchObject({ outcome: 'ok' })
@@ -178,38 +185,36 @@ describe('Service lifecycle', () => {
   })
 
   const createFetcher = (host: RuntimeHost) =>
-    host.createAgent({ slug: 'fetcher', displayName: null, provider: 'claude', asAService: true })
+    host.createAgent({
+      slug: 'fetcher',
+      displayName: null,
+      provider: 'claude',
+      asAService: true,
+      ...serviceChoice,
+    })
+
+  const serviceOf = (created: AgentIdentity): string => {
+    const conversation = world.kept(created.id)?.serviceConversation
+    if (conversation === undefined) throw new Error('The service conversation was not recorded')
+    return conversation
+  }
 
   describe('recording and addressing a service', () => {
-    // Older builds reserved a standing conversation when the service identity was created.
-    const anOlderServiceConversation = (host: RuntimeHost, profile: string): string => {
-      const sessionId = host['recordTheServiceConversation'](
-        profile,
-        'claude',
-        true,
-        serviceChoice.connectionId,
-      )
-      world.store.setModel(sessionId, serviceChoice.model)
-      world.store.setReasoningEffort(sessionId, serviceChoice.effort)
-      return sessionId
-    }
-
     const rootedFetcher = async () => {
       const host = world.aHost()
       const created = await createFetcher(host)
-      const conversation = anOlderServiceConversation(host, created.slug)
-      return { host, created, conversation }
+      return { host, created, conversation: serviceOf(created) }
     }
 
     it.each(['address', 'profile'] as const)(
-      'an older rooted service answers an Ask by %s before its first Give',
+      'a newly created service answers an Ask by %s before its first Give',
       async (by) => {
         world.anAgent('caller', 'nothing kept')
         world.store.setDefaultApprovalMode('auto')
         const host = world.aHost()
         const caller = await world.aPersonOpens(host, 'caller')
         const created = await createFetcher(host)
-        const service = anOlderServiceConversation(host, created.slug)
+        const service = serviceOf(created)
         const before = world.conversationsRecorded()
         const asked = await call(host, caller, 'ask_question', {
           who_answers: 'an-agent',
@@ -249,7 +254,7 @@ describe('Service lifecycle', () => {
       },
     )
 
-    it('lists a rooted service question at the address its first Give published and answers it there', async () => {
+    it('lists a rooted service question at the address Create published and answers it there', async () => {
       world.anAgent('caller', 'nothing kept')
       world.store.setDefaultApprovalMode('auto')
       const host = world.aHost()
@@ -257,12 +262,16 @@ describe('Service lifecycle', () => {
       const created = await call(host, caller, 'create_agent', {
         profile_slug: 'fetcher',
         kind: 'service',
+        ...serviceChoice,
       })
       expect(created.structured).toMatchObject({ outcome: 'ok' })
-      const first = accepted(await world.gives(host, caller, 'fetcher', serviceChoice))
-      const service = first.owner
-      const address = first.label
-      expect(host.addressOf(service)).toBe(address)
+      const profile = world.store.agentIdentityOf('fetcher')
+      if (profile === null) throw new Error('The service was not created')
+      const service = serviceOf(profile)
+      const address = host.addressOf(service)
+      expect(created.structured.conversation).toBe(address)
+      const first = accepted(await world.gives(host, caller, 'fetcher', { to: address }))
+      expect(first.owner).toBe(service)
       await vi.waitFor(() => {
         expect(
           world.sent.some(
@@ -327,6 +336,7 @@ describe('Service lifecycle', () => {
       const args = {
         profile_slug: 'fetcher',
         kind: 'service',
+        ...serviceChoice,
         rules: 'Use the existing queue.',
       }
       await expect(call(host, caller, 'create_agent', args)).rejects.toThrow('setup write failed')
@@ -337,17 +347,17 @@ describe('Service lifecycle', () => {
       fails = false
       const retry = await call(host, caller, 'create_agent', args)
       expect(retry.structured).toMatchObject({ outcome: 'ok' })
-      expect(retry.structured).not.toHaveProperty('conversation')
-      expect(world.conversationsRecorded()).toBe(before)
+      expect(retry.structured.conversation).toMatch(/^W[0-9]+$/)
+      expect(world.conversationsRecorded()).toBe(before + 1)
       expect(world.store.ownInstructionsOf('fetcher').versions).toHaveLength(1)
     })
 
-    it('an older rooted service keeps its recorded settings when the next pick changes', async () => {
+    it('a newly created service keeps its recorded settings when the next pick changes', async () => {
       world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
       const created = await createFetcher(host)
-      const service = anOlderServiceConversation(host, created.slug)
+      const service = serviceOf(created)
       world.store.aPersonPicked(
         serviceChoice.connectionId,
         { model: 'fake-claude-b', effort: null },
@@ -379,57 +389,40 @@ describe('Service lifecycle', () => {
       })
     })
 
-    it('leaves a providerless service unstarted until its provider is set', async () => {
-      world.anAgent('caller', 'nothing kept')
+    it('requires the window to name a connection and model before creating a service', async () => {
       const host = world.aHost()
-      const caller = await world.aPersonOpens(host, 'caller')
-      const created = await host.createAgent({
+      await expect(executeRuntimeCommand(host, world.window, {
+        kind: 'createAgent',
         slug: 'fetcher',
         displayName: null,
         provider: null,
         asAService: true,
-      })
-      expect(world.kept(created.id)?.serviceConversation).toBeUndefined()
-      expect(await world.gives(host, caller, created.slug, serviceChoice)).toMatchObject({
-        ok: false,
-        refusal: { rail: 'its-provider-is-not-chosen' },
-      })
-      expect(world.startedAs).toEqual(['caller'])
-      await host.setAgentProvider(created.slug, 'claude')
-      const first = accepted(await world.gives(host, caller, created.slug, serviceChoice))
-      expect(world.store.recordedOne(first.owner)?.provider).toBe('claude')
+      })).rejects.toThrow('name the connectionId and model')
+      expect(world.store.agentIdentityOf('fetcher')).toBeNull()
+      expect(world.conversationsRecorded()).toBe(0)
     })
 
-    it('keeps the identity available to retry if its first conversation reservation fails', async () => {
-      world.anAgent('caller', 'nothing kept')
+    it('removes the new identity if its conversation reservation cannot be kept', async () => {
       const host = world.aHost()
-      const caller = await world.aPersonOpens(host, 'caller')
-      const created = await createFetcher(host)
-      const before = world.conversationsRecorded()
       world.writesFail = 'reserved'
-      await expect(world.gives(host, caller, created.slug, serviceChoice)).rejects.toThrow(
-        'the disk is full',
-      )
-      expect(world.kept(created.id)?.serviceConversation).toBeUndefined()
-      expect(world.conversationsRecorded()).toBe(before)
-      expect(world.startedAs).toEqual(['caller'])
+      await expect(createFetcher(host)).rejects.toThrow('the disk is full')
+      expect(world.store.agentIdentityOf('fetcher')).toBeNull()
+      expect(world.conversationsRecorded()).toBe(0)
+      expect(world.startedAs).toEqual([])
       world.writesFail = 'none'
-      expect(await world.gives(host, caller, created.slug, serviceChoice)).toMatchObject({
-        ok: true,
-      })
+      expect(serviceOf(await createFetcher(host))).toBeTypeOf('string')
+      expect(world.conversationsRecorded()).toBe(1)
     })
 
-    it('rolls back a historical standing root if the birth row cannot be written', async () => {
+    it('rolls back the identity, conversation and standing root if the birth cannot be recorded', async () => {
       const host = world.aHost()
-      const created = await createFetcher(host)
       world.db.exec(`
         CREATE TEMP TRIGGER fail_service_birth BEFORE INSERT ON events
         WHEN NEW.type = 'service_registered'
         BEGIN SELECT RAISE(ABORT, 'service birth failed'); END
       `)
-      expect(() => anOlderServiceConversation(host, created.slug)).toThrow('service birth failed')
-      expect(world.store.agentIdentityOf(created.slug)).not.toBeNull()
-      expect(world.kept(created.id)?.serviceConversation).toBeUndefined()
+      await expect(createFetcher(host)).rejects.toThrow('service birth failed')
+      expect(world.store.agentIdentityOf('fetcher')).toBeNull()
       expect(world.conversationsRecorded()).toBe(0)
       expect(world.db.prepare('SELECT count(*) AS total FROM work').get()).toEqual({ total: 0 })
       expect(world.startedAs).toEqual([])
@@ -497,7 +490,6 @@ describe('Service lifecycle', () => {
       world.writesFail = 'serviceConversation'
       const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const created = await createFetcher(host)
-      anOlderServiceConversation(host, created.slug)
       const conversation = world.store
         .servicesBorn()
         .find((one) => one.identity === created.id)?.conversation
@@ -534,7 +526,7 @@ describe('Service lifecycle', () => {
     const turn = aGate()
     world.turnsWait = turn.held
     const one = accepted(
-      await world.gives(host, caller, 'browser-driver', { ...serviceChoice, title: 'One' }),
+      await world.gives(host, caller, 'browser-driver', { ...serviceChoice, to: undefined, title: 'One' }),
     )
     const two = accepted(await world.gives(host, other, 'browser-driver', { title: 'Two' }))
     const service = one.owner

@@ -30,6 +30,9 @@ export interface NewAgent {
    * Absent, it is a normal agent.
    */
   readonly asAService?: true
+  readonly connectionId?: string
+  readonly model?: string
+  readonly effort?: string
 }
 
 /**

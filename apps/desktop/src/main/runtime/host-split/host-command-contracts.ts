@@ -1,3 +1,4 @@
+import type { SpawnRefusal } from '../spawn-refusals'
 import type { ToolRefusal } from '../../../shared/refusals'
 import type {
   ProfileReport,
@@ -195,7 +196,9 @@ export type CreateAgentOutcome =
       readonly ok: true
       readonly identity: AgentIdentity
       readonly rules: OwnInstructionsVersion | null
+      readonly serviceConversation?: string
     }
+  | { readonly ok: false; readonly refusal: SpawnRefusal }
   | {
       readonly ok: false
       readonly rail: ToolRefusal

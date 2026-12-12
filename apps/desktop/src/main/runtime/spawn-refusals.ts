@@ -132,6 +132,7 @@ export interface SpawnRefusalDetail {
   requestedProvider?: Provider
   choices?: readonly string[]
   /** `name-the-connection-and-model` — what was left out, and the connections and models to choose from. */
+  creatingService?: true
   missing?: readonly ('connectionId' | 'model')[]
   connections?: readonly string[]
   models?: readonly string[]
@@ -245,8 +246,9 @@ export function describeRail(rail: SpawnRail, detail: SpawnRefusalDetail = {}): 
       const left = (detail.missing ?? ['connectionId', 'model']).join(' and ')
       const connections = (detail.connections ?? []).join('; ')
       const models = (detail.models ?? []).join(' · ')
+      const retry = detail.creatingService === true ? 'call create_agent' : 'give'
       return (
-        `Not sent: name the ${left} for a new conversation. Nothing starts on a default, so give again with ` +
+        `Not sent: name the ${left} for a new conversation. Nothing starts on a default, so ${retry} again with ` +
         `${left} set.` +
         (connections === '' ? '' : ` Connections: ${connections}.`) +
         (models === '' ? '' : ` Models, as last read: ${models}.`)

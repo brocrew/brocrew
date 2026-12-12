@@ -13,6 +13,8 @@ import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
+import NewAgent from '../../src/renderer/src/components/NewAgent.vue'
+import type { ClientAgentApi } from '../../src/shared/client-agent-api'
 import { TeamLauncherFixture } from './team-launcher.fixture'
 import { mount, type Mounted } from './harness'
 import {
@@ -90,6 +92,67 @@ async function pickKey(m: Mounted, provider: Provider) {
   m.q('model-picker-take').click()
   await settle()
 }
+
+it.each(['sign-in', 'api-key'] as const)(
+  'the new service form sends the %s connection and model it shows',
+  async (route) => {
+    const provider = 'codex'
+    const out = await fixture(provider)
+    const create = vi.fn<ClientAgentApi['createAgent']>().mockRejectedValue(new Error('Fixture stop'))
+    const lastPicked = { model: 'fictional-last-pick', effort: 'low' }
+    const api = asClient({
+      ...out.api,
+      providerLaunchChoices: async (input) => {
+        const answer = await out.api.providerLaunchChoices(input)
+        return {
+          ...answer,
+          list: {
+            ...answer.list,
+            lastPicked,
+            models: [
+              ...answer.list.models,
+              ...theList([{
+                id: lastPicked.model,
+                label: 'Fictional last pick',
+                efforts: [{ id: 'low', label: 'Low' }],
+                defaultEffort: 'low',
+              }], []),
+            ],
+          },
+          defaultModel: lastPicked,
+          defaultModelToSend: lastPicked,
+          defaultConnectionId: input.connectionId ?? `${provider}:sign-in`,
+        }
+      },
+    })
+    const frame = defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, { ...api, agents: { ...api.agents, createAgent: create } })
+        return () => h(NewAgent)
+      },
+    })
+    const m = mount(frame, {}, { width: 1000, height: 900 })
+    const slug = m.q('new-agent-slug') as HTMLInputElement
+    slug.value = 'fictional-service'
+    slug.dispatchEvent(new Event('input'))
+    m.q('new-agent-kind-service').click()
+    await settle()
+    expect(m.q('model-picker-face').textContent).toContain(lastPicked.model)
+    if (route === 'api-key') await pickKey(m, provider)
+    expect(m.q('model-picker-face').textContent).toContain(lastPicked.model)
+    m.q('new-agent-create').click()
+    await settle()
+    expect(create).toHaveBeenCalledExactlyOnceWith({
+      slug: 'fictional-service',
+      displayName: null,
+      asAService: true,
+      provider,
+      connectionId: `${provider}:${route}`,
+      model: lastPicked.model,
+      effort: lastPicked.effort,
+    })
+  },
+)
 
 function typeFirstMessage(m: Mounted) {
   const prompt = m.q('prompt-input') as HTMLTextAreaElement

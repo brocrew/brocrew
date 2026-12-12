@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import SheetShell from './SheetShell.vue'
-import { computed, ref } from 'vue'
+import ModelPicker from './ModelPicker.vue'
+import { computed, ref, watch } from 'vue'
 import {
   AGENT_DISPLAY_NAME_CHARS,
   DEFAULT_PROFILE_ID,
@@ -16,6 +17,9 @@ import { noProviderSavedSays, providerNamesIn } from '../lib/front-door-words'
 import { useAgentStore } from '../composables/useAgentStore'
 import { useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
+import { useModelLists } from '../composables/useModelLists'
+import { theFormStartsOn, type PickedModel } from '../lib/model-lists'
+import { readableError } from '../lib/session-record'
 
 /**
  * 🔴 **A person brings an agent into existence** (423, HO-023 §3) — the gesture `417` removed and
@@ -41,7 +45,7 @@ import { useProviderNames } from '../composables/useProviderNames'
  *  - **No folder.** A folder is chosen when a conversation starts. An identity's home is laid down
  *    by the first LAUNCH, which is what keeps `416`'s four `provider-homes` call sites harmless — see
  *    `RuntimeHost.createAgent` for why creation writes no locator at all.
- *  - **No conversation.** Creation writes one row. Nothing is started.
+ *  - A service also records its standing conversation. Creation sends no work.
  *
  * ## ⚠️ The one sentence this file does NOT compose
  *
@@ -51,10 +55,12 @@ import { useProviderNames } from '../composables/useProviderNames'
  * wording away from telling a person something the database did not say. ⛔ So Create stays lit
  * over a taken name, the press is made, and what a person reads is the host's own bytes.
  */
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; providers: [provider: Provider] }>()
 
 const store = useAgentStore()
-const nameOf = useProviderNames(useClientProviders())
+const providerApi = useClientProviders()
+const nameOf = useProviderNames(providerApi)
+const lists = useModelLists(providerApi)
 const names = computed(() => providerNamesIn(nameOf))
 
 const slug = ref('')
@@ -151,20 +157,67 @@ const namingBroBot = computed(
 )
 
 const kind = ref<'normal' | 'service'>('normal')
+const asAService = computed(() => kind.value === 'service' && !namingBroBot.value)
+const initialProvider = ref<Provider>()
+const servicePick = ref<PickedModel | null>(null)
+const serviceProvider = computed(() => servicePick.value?.provider ?? initialProvider.value)
+
+watch(asAService, async (service, _, onCleanup) => {
+  if (!service || initialProvider.value !== undefined) return
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const { provider } = await lists.resolve({ askedProvider: null, providers: [] })
+    await lists.read(provider, undefined, { once: true })
+    if (current) initialProvider.value = provider
+  } catch (error) {
+    if (current) createRefusal.value = readableError(error)
+  }
+})
+
+const serviceConnection = computed(() =>
+  servicePick.value?.connectionId ??
+  (initialProvider.value === undefined
+    ? undefined
+    : lists.choices(initialProvider.value)?.defaultConnectionId),
+)
+const shownServicePick = computed(() => {
+  if (servicePick.value !== null) return servicePick.value
+  const provider = serviceProvider.value
+  const connectionId = serviceConnection.value
+  if (provider === undefined || connectionId === undefined) return null
+  const pair = theFormStartsOn(lists.choices(provider))
+  return pair === null ? null : { provider, connectionId, ...pair }
+})
+
+function chooseServiceModel(pick: PickedModel): Promise<null> {
+  servicePick.value = pick
+  touched()
+  return Promise.resolve(null)
+}
 
 const creating = ref(false)
 /** The refusal the create came back with, or null. Cleared when anything is edited. */
 const createRefusal = ref<string | null>(null)
 
 async function create(): Promise<void> {
+  if (blocked.value) return
+  const pick = asAService.value ? shownServicePick.value : null
   creating.value = true
   createRefusal.value = await store.create({
     slug: folded.value,
     // ⚑ **A blank box is `null`, never `''`** — clearing a field says *there is nothing to say* —
     // and the host folds a blank one again on the far side so it holds for every caller rather than only for this sheet.
     displayName: name.value.trim() === '' ? null : name.value.trim(),
-    provider: provider.value === '' ? null : provider.value,
-    ...(kind.value === 'service' && !namingBroBot.value ? { asAService: true as const } : {}),
+    provider: pick?.provider ?? (provider.value === '' ? null : provider.value),
+    ...(pick === null
+      ? {}
+      : {
+          asAService: true as const,
+          connectionId: pick.connectionId,
+          model: pick.model,
+          ...(pick.effort === null ? {} : { effort: pick.effort }),
+        }),
   })
   creating.value = false
   // ⛔ **Closes only on success**: a sheet that closed over a refusal would take the sentence away
@@ -177,7 +230,13 @@ async function create(): Promise<void> {
  * the whole of what a creation is, so there is nothing for the far side to refuse when it is blank;
  * a taken one is not here, for the reason in this file's docblock.
  */
-const blocked = computed(() => creating.value || folded.value === '' || slugRefusal.value !== null)
+const blocked = computed(
+  () =>
+    creating.value ||
+    folded.value === '' ||
+    slugRefusal.value !== null ||
+    (asAService.value && shownServicePick.value?.connectionId === undefined),
+)
 
 /** `Mod+Enter` creates, the way every other confirming surface in this app does. */
 function onKey(event: KeyboardEvent): void {
@@ -257,7 +316,7 @@ const providers = computed<Provider[]>(() => [...SUPPORTED_PROVIDERS])
         />
       </label>
 
-      <label class="field">
+      <label v-if="!asAService" class="field">
         <span class="lbl">Provider</span>
         <select v-model="provider" data-cy="new-agent-provider" @change="touched">
           <option value="">{{ noProviderSavedSays(null, names) }}</option>
@@ -291,9 +350,22 @@ const providers = computed<Provider[]>(() => [...SUPPORTED_PROVIDERS])
         </label>
       </fieldset>
 
-      <!-- ⛔ **What this does NOT create, said out loud** (criterion 7's other half: nothing may
-           imply work it did not do). -->
-      <p class="note" data-cy="new-agent-scope">Creates the agent. No conversation starts.</p>
+      <div v-if="asAService" class="field" data-cy="new-agent-service-model">
+        <span class="lbl">Model</span>
+        <ModelPicker
+          choose-connection
+          :providers="providers"
+          :shown="shownServicePick"
+          :connection-id="serviceConnection"
+          :connection-provider="serviceProvider"
+          empty="Choose a model"
+          take-words="Use this model"
+          :take="chooseServiceModel"
+          :set-up="(provider) => emit('providers', provider)"
+          :lists="lists"
+        />
+      </div>
+      <p v-else class="note" data-cy="new-agent-scope">Creates the agent. No conversation starts.</p>
 
       <p v-if="createRefusal" class="note err block" data-cy="new-agent-refusal" role="alert">
         <svg class="icon"><use href="#i-alert" /></svg>

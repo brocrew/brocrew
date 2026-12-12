@@ -84,7 +84,7 @@ async function settled(read: () => boolean) {
 }
 
 describe('queued compaction uses the conversation history', () => {
-  it('accepts an older never-started service without a compaction row, mailbox entry or provider start', async () => {
+  it('accepts a never-started service without a compaction row, mailbox entry or provider start', async () => {
     const rig = app()
     const host = rig.makeHost()
     await host.createAgent({
@@ -92,8 +92,11 @@ describe('queued compaction uses the conversation history', () => {
       displayName: null,
       provider: 'codex',
       asAService: true,
+      connectionId: 'codex:sign-in',
+      model: 'fictional-model',
     })
-    const target = host['recordTheServiceConversation']('service', 'codex', true, 'codex:sign-in')
+    const target = rig.store.servicesBorn()[0]?.conversation
+    if (target === undefined) throw new Error('The service conversation was not recorded')
     expect(await host.compactConversation({ conversation: target, agent: target })).toMatchObject({
       ok: true,
       empty: true,

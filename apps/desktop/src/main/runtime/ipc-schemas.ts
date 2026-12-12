@@ -410,5 +410,8 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     displayName: agentDisplayName.nullable(),
     provider: providerSchema.nullable(),
     asAService: z.literal(true).optional(),
+    connectionId: z.string().optional(),
+    model: z.string().optional(),
+    effort: z.string().optional(),
   }),
 ]) satisfies z.ZodType<RuntimeCommand>
