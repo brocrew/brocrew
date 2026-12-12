@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { agentHost } from '../src/host'
 import { claudeProjectDirName } from '../src/claude'
 import { collect, FakeQuery, init } from './fake-claude-query'
-import type { RuntimeEvent } from '../src/runtime'
+import type { RuntimeEvent } from '../src/index'
 
 vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
   ...(await original<typeof import('@anthropic-ai/claude-agent-sdk')>()),
@@ -28,7 +28,7 @@ function server() {
   const fake = new FakeQuery()
   const options: Options[] = []
   vi.mocked(query).mockImplementation((params) => {
-    options.push(params.options)
+    options.push(params.options!)
     return fake as unknown as ReturnType<typeof query>
   })
   const runtime = agentHost({ claude: { program: () => '/server/bin/claude' } }).runtimeFor(
