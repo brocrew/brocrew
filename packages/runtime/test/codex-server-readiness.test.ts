@@ -14,7 +14,12 @@ const X64_BINARY = `codex/${CODEX_PROTOCOL_VERSION}/node_modules/@openai/codex-l
 let root: string
 let ran: { file: string; args: readonly string[]; env: Record<string, string | undefined> }[]
 let steps: { npm: number; sandbox: number }
-let outcomes: { npm: number; sandbox: number; installLeavesTheProgram: boolean }
+let outcomes: {
+  npm: number
+  sandbox: number
+  installLeavesTheProgram: boolean
+  version?: number
+}
 let signIn: AuthState
 let sysctl: string | null
 let signedInWith: [string, string] | undefined
@@ -42,6 +47,9 @@ function seams(arch = 'arm64'): CodexServerSeams {
         return outcomes.npm === 0
           ? { code: 0, output: '' }
           : { code: outcomes.npm, output: 'npm warn\nnpm error getaddrinfo EAI_AGAIN\n' }
+      }
+      if (args[0] === '--version') {
+        return { code: existsSync(file) ? (outcomes.version ?? 0) : 127, output: '' }
       }
       steps.sandbox += 1
       return outcomes.sandbox === 0
@@ -215,9 +223,20 @@ it('says Codex did not install when npm finished without its program, and instal
   outcomes = { npm: 0, sandbox: 0, installLeavesTheProgram: false }
   expect(await codexServerReadiness(seams())).toEqual({
     state: 'cannot-connect',
-    reason: 'Codex did not install: its program is missing.',
+    reason: 'Codex did not install: its program does not run.',
   })
   outcomes.installLeavesTheProgram = true
+  expect((await codexServerReadiness(seams())).state).toBe('ready')
+  expect(steps).toEqual({ npm: 2, sandbox: 1 })
+})
+
+it('does not count an install whose program does not run, and installs it again next time', async () => {
+  outcomes.version = 139
+  expect(await codexServerReadiness(seams())).toEqual({
+    state: 'cannot-connect',
+    reason: 'Codex did not install: its program does not run.',
+  })
+  outcomes.version = 0
   expect((await codexServerReadiness(seams())).state).toBe('ready')
   expect(steps).toEqual({ npm: 2, sandbox: 1 })
 })
