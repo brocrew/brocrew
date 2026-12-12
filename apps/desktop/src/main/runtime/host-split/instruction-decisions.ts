@@ -27,7 +27,12 @@ import {
   type OwnNotesReceipt,
   type AgentOwnNotesReading,
 } from '../../../shared/own-notes'
-import { ownNoteChanges, splitOwnNotes, withOwnNote } from '../../../shared/own-note-entries'
+import {
+  ownNoteChanges,
+  ownNoteTitle,
+  splitOwnNotes,
+  withOwnNote,
+} from '../../../shared/own-note-entries'
 import type {
   AgentRulesReading,
   AgentRulesReceipt,
@@ -168,7 +173,7 @@ export class InstructionDecisions {
       rail: 'malformed-request' as const,
       detail: { problems: [problem] },
     })
-    const title = said.title.trim().replace(/\s+/g, ' ')
+    const title = ownNoteTitle(said.title)
     const notes = this.ops.notes()
     const page = await notes.currentOwnNotesOf(author.profile)
     if (page === null || (page.current?.version ?? 0) !== said.expectedVersion)

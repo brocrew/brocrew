@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   datedOwnNotes,
   ownNoteChanges,
+  ownNoteTitle,
   splitOwnNotes,
   withOwnNote,
   type OwnNoteChange,
@@ -30,7 +31,7 @@ const view = ref<'notes' | 'history'>('notes')
 const opened = ref<string | null>(null)
 /** The note being written: `was` is its saved title and `from` its saved text. */
 const draft = ref<{ was: string | null; from: string; title: string; text: string } | null>(null)
-const removing = ref<string | null>(null)
+const confirming = ref<string | null>(null)
 const versions = computed(() => reading.value?.versions ?? [])
 const current = computed(() => versions.value[0] ?? null)
 const book = computed(() => current.value?.text ?? '')
@@ -46,14 +47,20 @@ const nextBook = computed(() => {
   const written = draft.value
   return written === null
     ? book.value
-    : withOwnNote(book.value, written.title, written.text, written.was ?? written.title)
+    : withOwnNote(
+        book.value,
+        ownNoteTitle(written.title),
+        written.text,
+        written.was ?? ownNoteTitle(written.title),
+      )
 })
 const characters = computed(() => [...nextBook.value].length.toLocaleString('en-US'))
 const problem = computed(() => {
   const written = draft.value
   if (written === null) return null
-  const title = written.title.trim()
-  if (title !== written.was && savedText(title) !== null) return 'A note already has this title.'
+  const title = ownNoteTitle(written.title)
+  if (notes.value.some((note) => note.title !== written.was && ownNoteTitle(note.title) === title))
+    return 'A note already has this title.'
   if (!ownNotesTextFits(nextBook.value)) return 'All notes together are too long.'
   return null
 })
@@ -143,7 +150,7 @@ async function change(
     if (result == null || result.profile !== profileId) throw new Error('Notes not saved')
     adopt(result)
     draft.value = null
-    removing.value = null
+    confirming.value = null
     acknowledge(current.value?.version ?? 0, generation)
   } catch {
     if (generation === epoch) {
@@ -164,7 +171,7 @@ function write(text: string, why: string) {
 async function save() {
   const written = draft.value
   if (!canSave.value || written === null) return
-  const title = written.title.trim()
+  const title = ownNoteTitle(written.title)
   await write(nextBook.value, `${written.was === null ? 'Added' : 'Edited'} “${title}”`)
   if (draft.value === null) opened.value = title
 }
@@ -209,11 +216,11 @@ function keepMine() {
   draft.value = theirs === null ? { ...written, was: null, from: '' } : { ...written, from: theirs }
 }
 function toggle(key: string) {
-  removing.value = null
+  confirming.value = null
   opened.value = opened.value === key ? null : key
 }
 function showHistory(show: boolean) {
-  removing.value = null
+  confirming.value = null
   opened.value = null
   view.value = show ? 'history' : 'notes'
 }
@@ -238,7 +245,7 @@ watch(
     seeing = new Set()
     reading.value = null
     draft.value = null
-    removing.value = null
+    confirming.value = null
     opened.value = null
     view.value = 'notes'
     unreadable.value = false
@@ -334,12 +341,24 @@ onBeforeUnmount(() => {
             >
               Undo this change
             </button>
+            <template v-else-if="confirming === keyOf(one)">
+              <span>Restore this note?</span>
+              <button
+                type="button"
+                :disabled="busy || unreadable"
+                data-cy="own-notes-restore-confirm"
+                @click="restore(one)"
+              >
+                Restore
+              </button>
+              <button type="button" :disabled="busy" @click="confirming = null">Cancel</button>
+            </template>
             <button
               v-else
               type="button"
               :disabled="busy || unreadable"
               data-cy="own-notes-restore"
-              @click="restore(one)"
+              @click="confirming = keyOf(one)"
             >
               Restore
             </button>
@@ -363,7 +382,7 @@ onBeforeUnmount(() => {
         >
           <MarkdownWords :text="note.text" />
           <template #actions>
-            <template v-if="removing === note.title">
+            <template v-if="confirming === note.title">
               <span>Remove this note?</span>
               <button
                 type="button"
@@ -374,7 +393,7 @@ onBeforeUnmount(() => {
               >
                 Remove
               </button>
-              <button type="button" :disabled="busy" @click="removing = null">Cancel</button>
+              <button type="button" :disabled="busy" @click="confirming = null">Cancel</button>
             </template>
             <template v-else>
               <button
@@ -389,7 +408,7 @@ onBeforeUnmount(() => {
                 type="button"
                 :disabled="busy || unreadable"
                 data-cy="own-notes-remove"
-                @click="removing = note.title"
+                @click="confirming = note.title"
               >
                 Remove
               </button>

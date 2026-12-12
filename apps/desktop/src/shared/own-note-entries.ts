@@ -92,9 +92,12 @@ function joinOwnNotes(notes: readonly OwnNote[]): string {
     .join('\n\n')
 }
 
+/** The title used when saving and identifying a note. */
+export const ownNoteTitle = (title: string): string => title.trim().replace(/\s+/g, ' ')
+
 /**
  * The page with one note set: replaced in place, added at the end, or removed when `text` is null.
- * `was` names the note being renamed.
+ * `was` names the note being renamed. Callers normalize new titles; stored titles stay literal.
  */
 export function withOwnNote(
   book: string,
@@ -103,8 +106,7 @@ export function withOwnNote(
   was: string = title,
 ): string {
   const notes = splitOwnNotes(book)
-  const next =
-    text === null ? [] : [{ title: title.trim().replace(/\s+/g, ' '), text: text.trimEnd() }]
+  const next = text === null ? [] : [{ title, text: text.trimEnd() }]
   const at = notes.findIndex((note) => note.title === was)
   if (at === -1) notes.push(...next)
   else notes.splice(at, 1, ...next)
