@@ -98,7 +98,9 @@ it.each(['sign-in', 'api-key'] as const)(
   async (route) => {
     const provider = 'codex'
     const out = await fixture(provider)
-    const create = vi.fn<ClientAgentApi['createAgent']>().mockRejectedValue(new Error('Fixture stop'))
+    const create = vi
+      .fn<ClientAgentApi['createAgent']>()
+      .mockRejectedValue(new Error('Fixture stop'))
     const lastPicked = { model: 'fictional-last-pick', effort: 'low' }
     const api = asClient({
       ...out.api,
@@ -111,12 +113,17 @@ it.each(['sign-in', 'api-key'] as const)(
             lastPicked,
             models: [
               ...answer.list.models,
-              ...theList([{
-                id: lastPicked.model,
-                label: 'Fictional last pick',
-                efforts: [{ id: 'low', label: 'Low' }],
-                defaultEffort: 'low',
-              }], []),
+              ...theList(
+                [
+                  {
+                    id: lastPicked.model,
+                    label: 'Fictional last pick',
+                    efforts: [{ id: 'low', label: 'Low' }],
+                    defaultEffort: 'low',
+                  },
+                ],
+                [],
+              ),
             ],
           },
           defaultModel: lastPicked,

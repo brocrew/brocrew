@@ -495,7 +495,13 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
   }
   const title = aConversationTitle(asked.conversation_title)
   if (title === null) return no('conversation-title-needed')
-  const preferred = theProviderAStartRunsOn(asked, known, giving, facts, facts.theNamedModelsProvider())
+  const preferred = theProviderAStartRunsOn(
+    asked,
+    known,
+    giving,
+    facts,
+    facts.theNamedModelsProvider(),
+  )
   const connection = resolveConnection(asked.provider ?? null, preferred)
   if (!connection.ok) return connection
   const provider = connection.provider ?? preferred

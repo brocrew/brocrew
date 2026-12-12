@@ -860,10 +860,12 @@ describe('adopting existing sessions', () => {
         const fixture = claudeHost()
         const { host, query } = fixture
         const window = new APersonsWindow()
-        const { created, cwd, profile_id, transcriptId: launchId } = await sendBeforeInit(
-          fixture,
-          window,
-        )
+        const {
+          created,
+          cwd,
+          profile_id,
+          transcriptId: launchId,
+        } = await sendBeforeInit(fixture, window)
         writeClaudeTranscript(profile_id, launchId, cwd, {
           records: theCLIsTranscript(launchId, cwd),
         })

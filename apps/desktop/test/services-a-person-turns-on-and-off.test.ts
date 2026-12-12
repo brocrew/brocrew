@@ -110,15 +110,13 @@ describe('Service lifecycle', () => {
       const host = world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
       await host.modelList('claude', 'caller')
-      const connections = vi
-        .spyOn(host['deps'].door.connections, 'list')
-        .mockReturnValue([
-          {
-            ...aSignInRecord('claude'),
-            kind: 'subscription',
-            status: { state: 'usable', expiresAt: null },
-          },
-        ])
+      const connections = vi.spyOn(host['deps'].door.connections, 'list').mockReturnValue([
+        {
+          ...aSignInRecord('claude'),
+          kind: 'subscription',
+          status: { state: 'usable', expiresAt: null },
+        },
+      ])
       const refused = await call(host, caller, 'create_agent', {
         profile_slug: 'fetcher',
         kind: 'service',
@@ -404,13 +402,15 @@ describe('Service lifecycle', () => {
 
     it('requires the window to name a connection and model before creating a service', async () => {
       const host = world.aHost()
-      await expect(executeRuntimeCommand(host, world.window, {
-        kind: 'createAgent',
-        slug: 'fetcher',
-        displayName: null,
-        provider: null,
-        asAService: true,
-      })).rejects.toThrow('name the connectionId and model')
+      await expect(
+        executeRuntimeCommand(host, world.window, {
+          kind: 'createAgent',
+          slug: 'fetcher',
+          displayName: null,
+          provider: null,
+          asAService: true,
+        }),
+      ).rejects.toThrow('name the connectionId and model')
       expect(world.store.agentIdentityOf('fetcher')).toBeNull()
       expect(world.conversationsRecorded()).toBe(0)
     })
@@ -539,7 +539,11 @@ describe('Service lifecycle', () => {
     const turn = aGate()
     world.turnsWait = turn.held
     const one = accepted(
-      await world.gives(host, caller, 'browser-driver', { ...serviceChoice, to: undefined, title: 'One' }),
+      await world.gives(host, caller, 'browser-driver', {
+        ...serviceChoice,
+        to: undefined,
+        title: 'One',
+      }),
     )
     const two = accepted(await world.gives(host, other, 'browser-driver', { title: 'Two' }))
     const service = one.owner

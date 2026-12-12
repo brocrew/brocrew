@@ -114,7 +114,11 @@ it('a person makes a service on its named connection', async () => {
 it('create_agent records the named connection for a service and creates no conversation for a normal agent', async () => {
   const caller = await aCaller()
 
-  await callAs(host, caller, 'create_agent', { profile_slug: 'fetcher', kind: 'service', ...KEY_PICK })
+  await callAs(host, caller, 'create_agent', {
+    profile_slug: 'fetcher',
+    kind: 'service',
+    ...KEY_PICK,
+  })
   await callAs(host, caller, 'create_agent', { profile_slug: 'writer' })
 
   expect(recordedFor('fetcher')).toEqual([KEY])

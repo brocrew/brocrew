@@ -363,7 +363,9 @@ const providers = computed<Provider[]>(() => [...SUPPORTED_PROVIDERS])
           :lists="lists"
         />
       </div>
-      <p v-else class="note" data-cy="new-agent-scope">Creates the agent. No conversation starts.</p>
+      <p v-else class="note" data-cy="new-agent-scope">
+        Creates the agent. No conversation starts.
+      </p>
 
       <p v-if="createRefusal" class="note err block" data-cy="new-agent-refusal" role="alert">
         <svg class="icon"><use href="#i-alert" /></svg>
