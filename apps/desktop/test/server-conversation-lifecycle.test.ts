@@ -309,9 +309,7 @@ it('a Stop pressed while disconnected is sent after a quit, a reopen and Check a
     await turn.app.closeAll()
     intervals.mockClear()
     reopened = turn.host()
-    await vi.waitFor(() =>
-      expect(intervals).toHaveBeenCalledWith(expect.any(Function), 30_000),
-    )
+    await vi.waitFor(() => expect(intervals).toHaveBeenCalledWith(expect.any(Function), 30_000))
     expect(await executeRuntimeCommand(reopened, sink, { kind: 'look', sessionId })).toMatchObject({
       liveness: { state: 'disconnected', stopRequested: true },
     })
