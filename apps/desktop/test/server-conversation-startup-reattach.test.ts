@@ -69,7 +69,7 @@ it('retries an unreachable startup conversation after 30 seconds without startin
   try {
     f.close()
     const app = f.restart()
-    await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(1))
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
     f.nextLink()
     const reconnected = vi.fn(async () => {})
     f.holdReconnectReply(reconnected)
