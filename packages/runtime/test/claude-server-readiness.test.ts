@@ -30,11 +30,11 @@ unixIt('is ready when the account’s PATH Claude runs, without checking its sig
 })
 
 unixIt(
-  'says Claude is not installed when it is absent from PATH, without installing it',
+  'says Claude is unavailable when it is absent from PATH, without installing it',
   async () => {
     expect(await claudeServerReadiness({ env: environment() })).toEqual({
       state: 'cannot-connect',
-      reason: "Claude isn't installed on the server.",
+      reason: "Claude isn't available on the server.",
     })
     expect(readdirSync(folder)).toEqual([])
   },
@@ -54,5 +54,25 @@ unixIt('ends a version probe that exceeds the server step’s time limit', async
   expect(await claudeServerReadiness({ env: environment(), timeoutMs: 20 })).toEqual({
     state: 'cannot-connect',
     reason: 'Claude could not run on the server.',
+  })
+})
+
+unixIt('says unavailable when the PATH launcher has no interpreter', async () => {
+  writeFileSync(join(folder, 'claude'), '#!/missing-claude-interpreter\n', { mode: 0o755 })
+  expect(await claudeServerReadiness({ env: environment() })).toEqual({
+    state: 'cannot-connect',
+    reason: "Claude isn't available on the server.",
+  })
+})
+
+unixIt.each(['stdout', 'stderr'])('keeps Claude’s own error from %s', async (stream) => {
+  writeFileSync(
+    join(folder, 'claude'),
+    `#!/bin/sh\nprintf 'version could not load\\n' ${stream === 'stderr' ? '>&2' : ''}\nexit 1\n`,
+    { mode: 0o755 },
+  )
+  expect(await claudeServerReadiness({ env: environment() })).toEqual({
+    state: 'cannot-connect',
+    reason: 'Claude could not run on the server: version could not load',
   })
 })
