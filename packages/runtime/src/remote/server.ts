@@ -215,7 +215,7 @@ export function turnOperations(deps: {
   const listing = new Map<string, AbortController>()
   const onTheAppsMachine = deps.onTheAppsMachine === true
   const stateOf = (handle: SessionHandle) => sessionState(handle, onTheAppsMachine)
-  // On the app's machine a provider reaches the plugin tools and the person's servers here.
+  // A provider reaches the plugin tools and the person's servers here, wherever its host runs.
   const proxy = toolProxy()
   const statusOf = (key: string) =>
     launching.has(key) ? { status: 'working' as const } : turnStatus(sessions.get(key))
@@ -285,6 +285,8 @@ export function turnOperations(deps: {
             } finally {
               started.awaitingEnding = false
               releaseIfIdle(started, onTheAppsMachine)
+              // Its provider is gone, so nothing dials its addresses again.
+              proxy.forget(key)
             }
           })()
           return started
@@ -295,7 +297,7 @@ export function turnOperations(deps: {
         const proxied = async (): Promise<typeof given> => {
           const plugins = given.managedPluginMcp ?? []
           const external = given.externalMcp?.servers ?? []
-          if (!onTheAppsMachine || plugins.length + external.length === 0) return given
+          if (plugins.length + external.length === 0) return given
           await proxy.ready()
           const at = proxy.serve(key, reached)
           return {
@@ -423,7 +425,7 @@ export function turnOperations(deps: {
           // Positional arguments omitted in JSON arrive as null.
           const parameters = args.map((one) => (one === null ? undefined : one))
           // Plugin routes given later are reached through the proxy too.
-          if (onTheAppsMachine && PLUGIN_ROUTE_CALLS.has(method) && Array.isArray(parameters[0])) {
+          if (PLUGIN_ROUTE_CALLS.has(method) && Array.isArray(parameters[0])) {
             // Listening since the link was bound, so this keeps the call's place in order.
             if (!proxy.listening()) await proxy.ready()
             parameters[0] = viaTheProxy(

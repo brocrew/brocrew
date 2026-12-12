@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, posix } from 'node:path'
+import { basename, join, posix, sep } from 'node:path'
+import type { PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
 import { lastLineOf, serverFolder } from '@brobot2/shared/remote-server'
 import { pathSaid } from '../runtime/tool-families/documents'
 import { CONNECTION_OPTIONS, type SshSeams } from './ssh'
@@ -39,6 +40,39 @@ interface BroughtFile {
 /** The argument fields a BroCrew tool names files in. */
 const PATH_LISTS = ['resources', 'resource_paths', 'inputs'] as const
 const PATH_FIELDS = ['result_document'] as const
+
+/**
+ * The argument fields a plugin's tool names files in, by plugin and tool. A request does not say
+ * which of its strings is a path on the server, so these are named. What a plugin hands back needs
+ * no list: it is a file in that plugin's `downloads` folder.
+ */
+const PLUGIN_FILE_FIELDS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  chrome: { upload_file: ['paths'] },
+  whatsapp: { send_to_group: ['file'] },
+  google: {
+    gmail_create_draft: ['attachments'],
+    gmail_update_draft: ['attachments'],
+    drive_save_file: ['file'],
+  },
+}
+
+/** Every string in a value, however deep. */
+function stringsIn(value: unknown, found: Set<string> = new Set()): Set<string> {
+  if (typeof value === 'string') found.add(value)
+  else if (typeof value === 'object' && value !== null)
+    for (const one of Object.values(value)) stringsIn(one, found)
+  return found
+}
+
+/** A value with each string that names a copied file replaced by its copy's path. */
+function withCopies(value: unknown, copies: ReadonlyMap<string, string>): unknown {
+  if (typeof value === 'string') return copies.get(value) ?? value
+  if (Array.isArray(value)) return value.map((one) => withCopies(one, copies))
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(
+    Object.entries(value).map(([name, one]) => [name, withCopies(one, copies)]),
+  )
+}
 
 /** sftp reads a command line: a path in double quotes, with `\` and `"` escaped. */
 const quoted = (path: string): string => `"${path.replace(/["\\]/g, '\\$&')}"`
@@ -77,12 +111,17 @@ const whyNot = (result: { stdout: string; stderr: string }): string =>
  */
 export function serverFiles(
   target: FilesTarget,
-  options: { ssh?: SshSeams; signal?: AbortSignal } = {},
+  options: {
+    ssh?: SshSeams
+    signal?: AbortSignal
+    /** The folder this Mac's plugin host keeps for a plugin: its `files` and `downloads` are in it. */
+    pluginHome?: (plugin: string) => string | undefined
+  } = {},
 ) {
   const seams = options.ssh ?? {}
   const { host, connection, cwd } = target
 
-  async function put(localPath: string): Promise<string> {
+  async function put(localPath: string, signal = options.signal): Promise<string> {
     const name = basename(localPath)
     try {
       // Each put has a folder of its own, so a copy that dies half-way is never named to anyone.
@@ -97,7 +136,7 @@ export function serverFiles(
           `put ${quoted(localPath)} ${quoted(`${folder}/${name}`)}`,
         ],
         seams,
-        options.signal,
+        signal,
       )
       if (result.code !== 0) throw new Error(whyNot(result))
       const home = /^Remote working directory: (.+)$/m.exec(result.stdout)?.[1]
@@ -110,19 +149,18 @@ export function serverFiles(
     }
   }
 
-  async function bring(serverPath: string): Promise<BroughtFile> {
+  async function bring(
+    serverPath: string,
+    into: string = tmpdir(),
+    signal = options.signal,
+  ): Promise<BroughtFile> {
     const remote = posix.isAbsolute(serverPath) ? serverPath : posix.join(cwd, serverPath)
     const name = posix.basename(remote)
-    const folder = mkdtempSync(join(tmpdir(), 'brocrew-server-file-'))
+    const folder = mkdtempSync(join(into, 'brocrew-server-file-'))
     const release = () => rmSync(folder, { recursive: true, force: true })
     const path = join(folder, name)
     try {
-      const result = await runSftp(
-        host,
-        [`get ${quoted(remote)} ${quoted(path)}`],
-        seams,
-        options.signal,
-      )
+      const result = await runSftp(host, [`get ${quoted(remote)} ${quoted(path)}`], seams, signal)
       if (result.code !== 0) throw new Error(whyNot(result))
     } catch (error) {
       release()
@@ -197,7 +235,83 @@ export function serverFiles(
     }
   }
 
-  return { put, bring, aroundToolCall }
+  /**
+   * The files of a plugin call from an agent on the server. A file it names there is brought into
+   * that plugin's own `files` folder, where the plugin takes an agent's files from, for the length
+   * of the call. A file the plugin saved in its `downloads` folder is copied to the server, and the
+   * answer names the copy.
+   */
+  const pluginCalls: PluginCallFiles = {
+    async given(plugin, tool, args, signal) {
+      const fields = PLUGIN_FILE_FIELDS[plugin]?.[tool] ?? []
+      const home = options.pluginHome?.(plugin)
+      const named = new Set<string>()
+      for (const field of fields)
+        for (const one of [args[field]].flat()) if (typeof one === 'string') named.add(one)
+      if (named.size === 0 || home === undefined) return { args, release() {} }
+      const brought = new Map<string, BroughtFile>()
+      const release = () => {
+        for (const file of brought.values()) file.release()
+      }
+      try {
+        for (const one of named) brought.set(one, await bring(one, join(home, 'files'), signal))
+      } catch (error) {
+        release()
+        throw error
+      }
+      const copies = new Map([...brought].map(([there, here]) => [there, here.path]))
+      const inside: Record<string, unknown> = { ...args }
+      for (const field of fields) if (field in args) inside[field] = withCopies(args[field], copies)
+      return { args: inside, release }
+    },
+    async returned(plugin, _tool, result, signal) {
+      const home = options.pluginHome?.(plugin)
+      if (home === undefined) return result
+      let downloads: string
+      try {
+        downloads = realpathSync(join(home, 'downloads')) + sep
+      } catch {
+        return result
+      }
+      const saved = (path: string): boolean => {
+        try {
+          return realpathSync(path).startsWith(downloads) && statSync(path).isFile()
+        } catch {
+          return false
+        }
+      }
+      const texts = (result.content ?? []).map((one) => {
+        const item = one as { type?: unknown; text?: unknown } | null
+        if (item?.type !== 'text' || typeof item.text !== 'string') return undefined
+        try {
+          return JSON.parse(item.text) as unknown
+        } catch {
+          return undefined
+        }
+      })
+      const local = [...stringsIn([texts, result.structuredContent])].filter(saved)
+      if (local.length === 0) return result
+      const copies = new Map<string, string>()
+      for (const one of local) copies.set(one, await put(one, signal))
+      const names = (value: unknown) => [...stringsIn(value)].some((one) => copies.has(one))
+      return {
+        ...result,
+        ...(result.content && {
+          content: result.content.map((one, index) =>
+            // Only the words that name a copied file are written again, each value whole.
+            names(texts[index])
+              ? { ...(one as object), text: JSON.stringify(withCopies(texts[index], copies)) }
+              : one,
+          ),
+        }),
+        ...('structuredContent' in result && {
+          structuredContent: withCopies(result.structuredContent, copies),
+        }),
+      } satisfies PluginCallResult
+    },
+  }
+
+  return { put, bring, aroundToolCall, pluginCalls }
 }
 
 /** The copies a conversation on a server hands its program, in place of the files' paths here. */

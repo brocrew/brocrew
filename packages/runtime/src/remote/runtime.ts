@@ -27,7 +27,7 @@ import {
   type RemoteSessionState,
 } from './state'
 import { offerTools, type AroundToolCall } from './tools'
-import { offerForwarding } from './forward'
+import { offerForwarding, type ForwardedServer, type PluginCallFiles } from './forward'
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import { localFailure, RemoteSessionDisconnected, type FailureTypes } from './errors'
 
@@ -36,7 +36,8 @@ const NOT_DATA = new Set<string>(['signal', 'agentTools', ...launchCallbacks])
 
 /**
  * A host on the app's machine is given every launch value and the callbacks the app gave. A
- * server's host is given only the selections and paths prepared on the server.
+ * server's host is given the selections and paths prepared on the server, and the plugin routes
+ * and the person's servers its proxy reaches on this Mac.
  */
 function launchOptions(
   options: ProviderRuntimeContext & { cwd?: string; systemHint?: string; ultracode?: boolean },
@@ -62,6 +63,8 @@ function launchOptions(
     systemHint,
     ultracode,
     builtInSkills,
+    managedPluginMcp,
+    externalMcp,
   } = options
   return {
     providerHome,
@@ -75,6 +78,9 @@ function launchOptions(
     systemHint,
     ultracode,
     builtInSkills,
+    // Reached through the host's proxy, so their addresses on this Mac are right for it too.
+    managedPluginMcp,
+    externalMcp,
   }
 }
 
@@ -100,6 +106,11 @@ export interface RemoteRuntime extends AgentRuntime {
     key: string,
     agentTools: AgentToolset | undefined,
     cwd: string,
+    /**
+     * The plugin routes and the person's servers its proxy reaches on this Mac now, read when the
+     * first call arrives and let go when the conversation is.
+     */
+    reaches?: { servers(): Promise<readonly ForwardedServer[]>; release(): void },
   ): Promise<RemoteTurnStatus & { session?: RemoteSessionHandle }>
 }
 
@@ -419,6 +430,8 @@ export function createRemoteRuntime(
     onStarted?(facts: unknown): void
     /** How a BroCrew tool call from the server runs, given the folder the conversation is in. */
     toolCalls?(cwd: string): AroundToolCall
+    /** The files a plugin call from the server names, given the folder the conversation is in. */
+    pluginCalls?(cwd: string): PluginCallFiles
     /**
      * The host runs on the app's machine: the app's quit closes its conversations.
      * Absent: a server's host, where they keep running.
@@ -483,12 +496,21 @@ export function createRemoteRuntime(
         )
       : { forTheLaunch: [], forTheSession: [] }
     session.whileItLives.push(...answers.forTheSession)
-    if (onTheAppsMachine) {
-      session.plugins = options.managedPluginMcp ?? []
-      const external = options.externalMcp?.servers ?? []
-      const forwarding = offerForwarding(link, key, () => [...session.plugins, ...external])
-      session.whileItLives.push(() => forwarding.dispose())
-    }
+    session.plugins = options.managedPluginMcp ?? []
+    const external = options.externalMcp?.servers ?? []
+    const forwarding = offerForwarding(
+      link,
+      key,
+      () => [
+        // A host elsewhere is answered with each route's own capability, whatever its provider holds.
+        ...(onTheAppsMachine
+          ? session.plugins
+          : session.plugins.map((one) => ({ ...one, bearer: one.capability }))),
+        ...external,
+      ],
+      cwd === undefined ? undefined : callbacks.pluginCalls?.(cwd),
+    )
+    session.whileItLives.push(() => forwarding.dispose())
     options.signal?.addEventListener('abort', cancel, { once: true })
     try {
       const answer = await link.ask<{
@@ -552,9 +574,14 @@ export function createRemoteRuntime(
       context.signal?.removeEventListener('abort', cancel)
     }
   }
-  const reconnect: RemoteRuntime['reconnect'] = async (key, agentTools, cwd) => {
+  const reconnect: RemoteRuntime['reconnect'] = async (key, agentTools, cwd, reaches) => {
     const tools = offerTools(link, key, agentTools, callbacks.toolCalls?.(cwd))
     const session = new RemoteSession(link, key, failure, onTheAppsMachine)
+    if (reaches !== undefined) {
+      // Its provider still dials its host's proxy; this link answers it from here on.
+      const forwarding = offerForwarding(link, key, reaches.servers, callbacks.pluginCalls?.(cwd))
+      session.whileItLives.push(() => forwarding.dispose(), reaches.release)
+    }
     let attached = false
     try {
       const { state, released, ...status } = await link.ask<

@@ -1,9 +1,11 @@
 import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
+import type { ForwardedServer } from '@brobot2/runtime/remote'
+import type { Provider } from '@brobot2/shared'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { ResumedSession } from '../../../shared/runtime-ipc'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
-import { agentCallerId } from '../agent-tools'
+import { AGENT_TOOL_SERVER, agentCallerId } from '../agent-tools'
 import type { RuntimeEventSink } from '../conversation-caller'
 import {
   NO_PROVIDER_CONFIG,
@@ -17,6 +19,7 @@ import { livenessFor, type HostedSession } from './hosted-session'
 import type { Launching } from './launching'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
+import { externalMcpContext } from './server-requests'
 
 interface ConversationHost {
   slot(id: string): SessionSlot | undefined
@@ -40,12 +43,51 @@ export class ServerConversationRecovery {
   private readonly checking = new Set<string>()
 
   constructor(
-    private readonly readDeps: () => Pick<RuntimeHostDeps, 'store' | 'door'>,
+    private readonly readDeps: () => Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'>,
     private readonly host: ConversationHost,
   ) {}
 
-  private get deps(): Pick<RuntimeHostDeps, 'store' | 'door'> {
+  private get deps(): Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'> {
     return this.readDeps()
+  }
+
+  /**
+   * What a conversation met again on a server reaches through its host's proxy: the profile's
+   * plugin routes as they are now, each with its own capability, and the person's servers. Its
+   * provider still holds the addresses and capabilities of its launch.
+   */
+  private reaches(provider: Provider, profileId: string) {
+    const external =
+      externalMcpContext(this.deps.store, provider, profileId).externalMcp?.servers ?? []
+    let source: ReturnType<NonNullable<RuntimeHostDeps['pluginAttachments']>['agent']> | undefined
+    let read: Promise<readonly ForwardedServer[]> | undefined
+    return {
+      servers: () =>
+        (read ??= (async () => {
+          let routes: Awaited<ReturnType<NonNullable<typeof source>['read']>>['servers'] = []
+          try {
+            source = this.deps.pluginAttachments?.agent([
+              AGENT_TOOL_SERVER,
+              ...external.map((one) => one.name),
+            ])
+            routes = (await source?.read())?.servers ?? []
+          } catch {
+            // Plugins that cannot be read now are not reached; the person's servers still are.
+          }
+          return [
+            ...routes.map((one) => ({
+              name: one.name,
+              url: one.url,
+              ...(one.pluginId === undefined ? {} : { pluginId: one.pluginId }),
+              bearer: one.capability,
+            })),
+            ...external,
+          ]
+        })()),
+      release: () => {
+        void source?.close().catch(() => {})
+      },
+    }
   }
 
   async checkStatus(sessionId: string, sink: RuntimeEventSink): Promise<ResumedSession> {
@@ -87,6 +129,7 @@ export class ServerConversationRecovery {
           launch.serverSessionKey,
           this.host.tools(sessionId),
           row.cwd,
+          this.reaches(row.provider, profileId),
         )
         return { status: connected, server, session: connected.session }
       })().catch((error: unknown) => {
