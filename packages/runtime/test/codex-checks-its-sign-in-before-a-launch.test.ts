@@ -673,28 +673,35 @@ describe('CodexRuntime — every launch keeps Codex’s own agents (D-014)', () 
       const home = mkdtempSync(join(tmpdir(), 'codex-github-policy-'))
       mkdirSync(join(home, 'brocrew-github-cli'))
       const transport = new FakeTransport()
-      const policy = { inherit: 'core', include_only: ['HOME', 'PATH'], exclude: ['EXCLUDED'] }
+      const set = { UNRELATED_TOKEN: 'fixture-credential' }
+      const policy =
+        opening === 'start'
+          ? { inherit: 'core', include_only: ['HOME', 'PATH'], set }
+          : {
+              inherit: 'core',
+              filters: { HOME: 'include', PATH: 'include', EXCLUDED: 'exclude' },
+              set,
+            }
       transport.onRequest('config/read', (params) => {
         expect(params).toEqual({ cwd: home })
         return { config: { shell_environment_policy: policy } }
       })
       transport.onRequest(`thread/${opening}`, (params) => {
-        expect(params).toMatchObject({
-          config: {
-            shell_environment_policy: {
-              ...policy,
-              include_only: [
-                'HOME',
-                'PATH',
-                'GH_CONFIG_DIR',
-                'GH_TOKEN',
-                'GITHUB_TOKEN',
-                'GH_ENTERPRISE_TOKEN',
-                'GITHUB_ENTERPRISE_TOKEN',
-              ],
-            },
-          },
-        })
+        const isolationKeys = [
+          'GH_CONFIG_DIR',
+          'GH_TOKEN',
+          'GITHUB_TOKEN',
+          'GH_ENTERPRISE_TOKEN',
+          'GITHUB_ENTERPRISE_TOKEN',
+        ]
+        const override =
+          opening === 'start'
+            ? { 'shell_environment_policy.include_only': ['HOME', 'PATH', ...isolationKeys] }
+            : Object.fromEntries(
+                isolationKeys.map((key) => [`shell_environment_policy.filters.${key}`, 'include']),
+              )
+        expect(params).toMatchObject({ config: override })
+        expect(JSON.stringify(params)).not.toContain('fixture-credential')
         return okThread('th_github', home)
       })
       const runtime = onItsSignIn((context) => {

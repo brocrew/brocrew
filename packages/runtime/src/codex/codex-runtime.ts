@@ -31,7 +31,7 @@ import {
 import {
   assertAuthHealthy,
   logInWithCodexKey,
-  enrolledGitHubShellPolicy,
+  enrolledGitHubShellOverrides,
   openingParams,
   assertPromptingProfile,
   grantKeptTools,
@@ -424,8 +424,6 @@ export class CodexSessionHandle implements SessionHandle {
   ): Promise<unknown> {
     const effort = this.efforts.requested
     if (effort !== undefined) params.config = { ...params.config, model_reasoning_effort: effort }
-    const shellPolicy = await enrolledGitHubShellPolicy(this.transport, this.providerHome, this.cwd)
-    if (shellPolicy) params.config = { ...params.config, shell_environment_policy: shellPolicy }
     this._launchSettings = launchSettingsFor(
       params,
       this.memoryConfig,
@@ -434,6 +432,12 @@ export class CodexSessionHandle implements SessionHandle {
       CODEX_TOOLS_TURNED_OFF,
       CODEX_TOOLS_LEFT_ON,
     )
+    const shellOverrides = await enrolledGitHubShellOverrides(
+      this.transport,
+      this.providerHome,
+      this.cwd,
+    )
+    if (shellOverrides) params.config = { ...params.config, ...shellOverrides }
     return this.transport.request(method, params)
   }
 
