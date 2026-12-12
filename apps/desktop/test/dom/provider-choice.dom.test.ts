@@ -298,8 +298,10 @@ it('blocks an unknown provider even with retained models, and never relabels its
   m.q('send-prompt').click()
   await settle()
   expect(sent).toHaveBeenCalledTimes(1)
-  expect(sent.mock.calls[0]?.[0]).toMatchObject({ provider: 'claude' })
-  expect(sent.mock.calls[0]?.[0]).not.toHaveProperty('model')
+  expect(sent.mock.calls[0]?.[0]).toMatchObject({
+    provider: 'claude',
+    model: 'claude-default',
+  })
   expect(sent.mock.calls[0]?.[0]).not.toHaveProperty('reasoningEffort')
   expect(take).not.toHaveBeenCalled()
 })

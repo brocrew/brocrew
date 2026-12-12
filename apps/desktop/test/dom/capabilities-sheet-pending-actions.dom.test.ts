@@ -145,10 +145,7 @@ it('shows the provider another window saved when the same profile is refreshed',
 
   const otherWindow = createAgentStore(host as unknown as RuntimeBridge)
   await otherWindow.load()
-  expect(await otherWindow.chooseProviderFor('fictional-worker', 'claude')).toEqual({
-    ok: true,
-    cleared: null,
-  })
+  expect(await otherWindow.chooseProviderFor('fictional-worker', 'claude')).toEqual({ ok: true })
   await store.load()
   await nextTick()
 
