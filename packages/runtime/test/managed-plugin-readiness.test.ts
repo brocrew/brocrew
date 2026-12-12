@@ -674,7 +674,8 @@ it.each(['Stop', 'Close'] as const)(
       await stopping
       expect(wires[1]!.requests.some((one) => one.method === 'thread/resume')).toBe(false)
       expect(wires.flatMap((wire) => wire.catalogsAtTurns)).toEqual([])
-      if (end === 'Stop') expect(handle.status()).toBe('idle')
+      // No provider holds the thread after a reopen that did not finish.
+      if (end === 'Stop') expect(handle.status()).toBe('ended')
     } finally {
       preparation.resolve()
       await sending

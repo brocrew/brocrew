@@ -47,6 +47,9 @@ export const ready = (name = route.name) => ({
 })
 export const tick = () => vi.advanceTimersByTimeAsync(0)
 
+/** Like Codex, one open app-server per home may write a thread: its writer until it closes. */
+const writers = new Map<string, Wire>()
+
 export class Wire implements CodexTransport {
   readonly queue = new AsyncQueue<CodexIncoming>()
   private readonly terminal = new AbortController()
@@ -65,8 +68,19 @@ export class Wire implements CodexTransport {
       }
     if (method === 'getAuthStatus') return { authMethod: 'apikey', requiresOpenaiAuth: true }
     if (method === 'account/read') return { account: { type: 'apiKey' } }
-    if (method === 'thread/start' || method === 'thread/resume')
+    if (method === 'thread/start' || method === 'thread/resume') {
+      const thread = `${this.location.providerHome}:fictional-thread`
+      const writer = writers.get(thread)
+      if (writer !== undefined && writer !== this && !writer.closedSignal.aborted)
+        throw new Error(
+          JSON.stringify({
+            code: -32600,
+            message: 'thread fictional-thread already has an active writer',
+          }),
+        )
+      writers.set(thread, this)
       return threadStartResponse('fictional-thread', this.location.cwd)
+    }
     if (method === 'mcpServerStatus/list') return this.discovery(params)
     if (method === 'turn/start') {
       this.catalogsAtTurns.push([...this.catalog])

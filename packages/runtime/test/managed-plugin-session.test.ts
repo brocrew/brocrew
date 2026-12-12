@@ -67,10 +67,10 @@ it.each(['used', 'resumed', 'unknown', 'other-ref'] as const)(
     vi.mocked(f.raw.resume).mockRejectedValue(refusal)
     f.change({ revision: 'next', servers: [{ ...route, capability: 'b'.repeat(64) }] })
     try {
-      await handle.send('one new input')
+      await expect(handle.send('one new input')).rejects.toBeInstanceOf(StoppedBeforeSend)
       expect(f.raw.start).toHaveBeenCalledTimes(kind === 'resumed' ? 0 : 1)
       expect(f.opened).toHaveLength(1)
-      expect(f.opened[0]!.send).toHaveBeenLastCalledWith('one new input')
+      expect(f.opened[0]!.send).not.toHaveBeenCalledWith('one new input')
     } finally {
       await handle.close()
       await handle.awaitProcessExit?.()
@@ -87,7 +87,7 @@ it('does not replace provider-originated history before any caller input', async
     new ResumeError(handle.ref!, 'missing', { noSuchSession: true }),
   )
   f.change({ revision: 'next', servers: [] })
-  await handle.send('one new input')
+  await expect(handle.send('one new input')).rejects.toBeInstanceOf(StoppedBeforeSend)
   expect(f.raw.start).toHaveBeenCalledTimes(1)
   await handle.close()
 })
@@ -107,7 +107,7 @@ it.each(['carryOn', 'compact'] as const)(
       new ResumeError(handle.ref!, 'missing', { noSuchSession: true }),
     )
     f.change({ revision: 'next', servers: [] })
-    await handle.send('later input')
+    await expect(handle.send('later input')).rejects.toBeInstanceOf(StoppedBeforeSend)
     expect(f.raw.start).toHaveBeenCalledTimes(1)
     await handle.close()
   },
@@ -125,7 +125,7 @@ it('never forgets a fast-path send whose synchronous failure leaves acceptance u
     new ResumeError(handle.ref!, 'missing', { noSuchSession: true }),
   )
   f.change({ revision: 'next', servers: [] })
-  await handle.send('later input')
+  await expect(handle.send('later input')).rejects.toBeInstanceOf(StoppedBeforeSend)
   expect(f.raw.start).toHaveBeenCalledTimes(1)
   await handle.close()
 })
@@ -201,7 +201,7 @@ it('carries the latest settings, grants and original first-turn lead to the comm
   await handle.close()
 })
 
-it.each(['interrupt', 'close', 'settings', 'provider activity', 'late rejection'] as const)(
+it.each(['close', 'settings', 'late rejection'] as const)(
   'owns a held fresh candidate through %s without publishing it or sending the input',
   async (change) => {
     let exited!: () => void
@@ -237,10 +237,6 @@ it.each(['interrupt', 'close', 'settings', 'provider activity', 'late rejection'
     let closing: Promise<void> | undefined
     if (change === 'settings') await handle.setModel('latest-model')
     else if (change === 'close') closing = handle.close()
-    else if (change === 'provider activity') {
-      f.opened[0]!.queue.push({ type: 'provider_turn' })
-      await Promise.resolve()
-    } else await handle.interrupt()
     finish()
     await expect(sending).rejects.toBeInstanceOf(StoppedBeforeSend)
     await closing
@@ -525,26 +521,6 @@ it('malformed plugin routes are omitted while the person server and ordinary tur
   await a.close()
 })
 
-it('a failed managed reopen keeps the old live inventory and retries at the next turn boundary', async () => {
-  const f = fixture(),
-    a = await f.runtime.start(initial)
-  const saved = a.ref
-  const before = f.opened[0]!
-  vi.mocked(f.raw.resume).mockRejectedValueOnce(new Error('fictional plugin unavailable'))
-  f.change({ revision: 'two', servers: [{ ...route, capability: 'b'.repeat(64) }] })
-  await a.send('first fictional turn')
-  expect(before.close).not.toHaveBeenCalled()
-  expect(before.send).toHaveBeenCalledWith('first fictional turn')
-  expect(before.options).toMatchObject({ managedPluginMcp: [route] })
-  expect(f.raw.resume).toHaveBeenCalledTimes(1)
-  expect(a.ref).toEqual(saved)
-  await a.send('next fictional turn')
-  expect(f.raw.resume).toHaveBeenCalledTimes(2)
-  for (const [ref] of vi.mocked(f.raw.resume).mock.calls) expect(ref).toEqual(saved)
-  expect(f.opened[1]!.send).toHaveBeenCalledWith('next fictional turn')
-  expect(before.close).toHaveBeenCalledOnce()
-  await a.close()
-})
 it('held discovery resolved inside the bound is offered on the first provider start', async () => {
   const f = fixture()
   let release!: (value: ManagedPluginAttachment) => void
@@ -622,8 +598,8 @@ it.each(['ready', 'Stop'] as const)(
         await sending
         expect(f.opened[1]!.send).toHaveBeenCalledExactlyOnceWith('fictional words')
       }
-      expect(f.opened[0]!.send).not.toHaveBeenCalled()
-      expect(f.opened[end === 'Stop' ? 1 : 0]!.close).toHaveBeenCalledOnce()
+      expect(f.opened[0]!.close).toHaveBeenCalledOnce()
+      expect(f.opened[1]!.close).not.toHaveBeenCalled()
     } finally {
       finish()
       await handle.close()
@@ -809,16 +785,21 @@ it('a turn may wait only on what the latest read served, even when its routes co
   const a = await f.runtime.start(initial)
   const awaited = vi.fn()
   Object.assign(f.opened[0]!.handle, { awaitManagedPlugins: awaited })
-  vi.mocked(f.raw.resume).mockRejectedValueOnce(new Error('fictional plugin unavailable'))
+  // A setting still being applied keeps the routes from being applied at this turn.
+  const applying = deferred<void>()
+  vi.mocked(f.opened[0]!.handle.setModel).mockReturnValueOnce(applying.promise)
+  const setting = a.setModel('fictional-next')
   f.change({
     revision: 'two',
     servers: [aster],
     plugins: { pending: ['fern'], none: [], unknown: false },
   })
   await a.send('fictional words')
-  expect(f.raw.resume).toHaveBeenCalledTimes(1)
+  expect(f.raw.resume).not.toHaveBeenCalled()
   expect(f.opened[0]!.send).toHaveBeenCalledWith('fictional words')
   expect(awaited).toHaveBeenLastCalledWith([aster])
+  applying.resolve()
+  await setting
   await a.close()
 })
 it('a read that fails says nothing new about what a turn may wait on', async () => {
@@ -922,9 +903,9 @@ it.each([undefined, false] as const)(
     )
     f.change({ revision: 'next', servers: [] })
     try {
-      await handle.send('original request')
+      await expect(handle.send('original request')).rejects.toBeInstanceOf(StoppedBeforeSend)
       expect(f.raw.start).toHaveBeenCalledTimes(1)
-      expect(f.opened[0]!.send).toHaveBeenCalledExactlyOnceWith('original request')
+      expect(f.opened[0]!.send).not.toHaveBeenCalled()
     } finally {
       await handle.close()
     }

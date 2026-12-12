@@ -32,7 +32,7 @@ import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import { localFailure, RemoteSessionDisconnected, type FailureTypes } from './errors'
 
 /** These cross their own way: the signal as a cancel, the tools as the relay, callbacks as asks. */
-const NOT_DATA = new Set<string>(['signal', 'agentTools', ...launchCallbacks])
+const NOT_DATA = new Set<string>(['signal', 'agentTools', 'replaces', ...launchCallbacks])
 
 /**
  * A host on the app's machine is given every launch value and the callbacks the app gave. A
@@ -129,6 +129,14 @@ class RemoteSession implements RemoteSessionHandle {
   readonly whileItLives: (() => void)[] = []
   /** The plugin routes the provider was last given, which the app's end of the proxy reaches. */
   plugins: readonly ManagedPluginMcpServer[] = []
+  /**
+   * Its host on a server closed it when asked: it says nothing more under its key, which is free
+   * for the session that takes its place. On the app's machine a closed handle is still asked its
+   * sign-in until the app lets go of it, and no key is kept.
+   */
+  private closedThere = false
+  /** What was next launched there under this one's key, in its place. */
+  private inItsPlace: RemoteSession | undefined
 
   constructor(
     private readonly link: RemoteLink,
@@ -217,6 +225,30 @@ class RemoteSession implements RemoteSessionHandle {
     return this.key
   }
 
+  /** The last session launched there under this one's key: this one, if none was since. */
+  private holdsItsKey(): RemoteSession {
+    return this.inItsPlace?.holdsItsKey() ?? this
+  }
+  /**
+   * The key a session that takes this one's place is known by: its own, once its host has closed
+   * it and whatever was launched there in its place since.
+   */
+  keyForWhatReplacesIt(): string | undefined {
+    const holder = this.holdsItsKey()
+    return holder.closedThere ? holder.key : undefined
+  }
+  /**
+   * `next` is being launched there. Given this one's key, it holds that key from now on; what is
+   * returned lets go of it for a launch that came to nothing there.
+   */
+  replacedBy(next: RemoteSession): () => void {
+    const holder = this.holdsItsKey()
+    if (next.key === holder.key) holder.inItsPlace = next
+    return () => {
+      if (holder.inItsPlace === next) holder.inItsPlace = undefined
+    }
+  }
+
   get ref() {
     return this.state.ref
   }
@@ -270,6 +302,8 @@ class RemoteSession implements RemoteSessionHandle {
   }
 
   private async call<T>(method: string, args: unknown[] = []): Promise<T> {
+    // Another session may be known by its key by now, and would take this for its own.
+    if (this.closedThere) throw this.failure(new Error('The server conversation is gone.'))
     try {
       const reply = await this.link.ask<{ value: T; state: RemoteSessionState }>('turn.call', {
         key: this.key,
@@ -337,13 +371,14 @@ class RemoteSession implements RemoteSessionHandle {
     }
   }
   waitForAPerson(): () => void {
+    if (this.closedThere) return () => {}
     const wait = randomUUID()
     void this.link
       .ask('turn.wait', { key: this.key, wait, waiting: true })
       .catch((error) => this.queue.fail(error))
     let released = false
     return () => {
-      if (released) return
+      if (released || this.closedThere) return
       released = true
       void this.link
         .ask('turn.wait', { key: this.key, wait, waiting: false })
@@ -351,7 +386,7 @@ class RemoteSession implements RemoteSessionHandle {
     }
   }
   async close(reason?: 'app-quit' | 'sign-in-asked-after'): Promise<void> {
-    if (this.released) return
+    if (this.released || this.closedThere) return
     if (reason === 'app-quit' && !this.onTheAppsMachine) {
       this.detachedForQuit = true
       this.dispose()
@@ -360,6 +395,7 @@ class RemoteSession implements RemoteSessionHandle {
     }
     try {
       await this.call('close', [reason])
+      this.closedThere = !this.onTheAppsMachine
     } finally {
       this.dispose()
     }
@@ -464,7 +500,12 @@ export function createRemoteRuntime(
     // Read before anything is registered, so a launch cancelled meanwhile sends nothing.
     const startsOn = await callbacks.startsOn?.()
     options.signal?.throwIfAborted()
-    const key = randomUUID()
+    // Opened again in place on a server, it stays known by the key its conversation was recorded
+    // under, which is how the app finds it after a lost link. One whose close did not succeed
+    // keeps its key, and what is opened beside it gets a new one, as every launch did before.
+    const replaced =
+      !onTheAppsMachine && options.replaces instanceof RemoteSession ? options.replaces : undefined
+    const key = replaced?.keyForWhatReplacesIt() ?? randomUUID()
     const session = new RemoteSession(link, key, failure, onTheAppsMachine)
     const cwd = ref?.cwd ?? ('cwd' in options ? options.cwd : undefined)
     const tools = offerTools(
@@ -516,6 +557,10 @@ export function createRemoteRuntime(
     )
     session.whileItLives.push(() => forwarding.dispose())
     options.signal?.addEventListener('abort', cancel, { once: true })
+    // Nothing was awaited since the key was chosen. It holds the key from here on, unless its
+    // launch fails: refused there, it left nothing under the key, and a link that failed it
+    // launches nothing more.
+    let unanswered = replaced?.replacedBy(session)
     try {
       const answer = await link.ask<{
         state: RemoteSessionState
@@ -529,6 +574,7 @@ export function createRemoteRuntime(
         tools: tools.offered,
         startsOn,
       })
+      unanswered = undefined
       learn(answer)
       session.adopt(answer.state, tools.dispose)
       // Its host went on, but here the launch ended at onSessionCreated.
@@ -538,6 +584,7 @@ export function createRemoteRuntime(
       if (!appHoldsIt && !onTheAppsMachine) options.onSessionCreated?.(session)
       return session
     } catch (error) {
+      unanswered?.()
       if (error instanceof RemoteCallError) learn(error.details)
       if (!appHoldsIt) {
         // A host keeps the session it made, even when its launch failed, for whoever took it early.

@@ -1,3 +1,4 @@
+import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { IpcMainInvokeEvent } from 'electron'
 import { expect, it, vi } from 'vitest'
 import type { PluginInstructionSource } from '../src/main/plugins/instructions'
@@ -748,6 +749,52 @@ it('tells a server conversation where its plugins run when their catalogue is fi
     )
     // Told once: a turn with the same catalogue does not repeat it.
     expect(await turn('And on.')).not.toContain('not on this one')
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    close()
+    await world.cleanUp()
+  }
+})
+
+it('finds a server conversation by its recorded key after it was opened again for a changed plugin', async () => {
+  const routes = [A_ROUTE]
+  const { host, fake, world, start, resume, client, turns, connection, nextLink, close } = fixture(
+    'normal',
+    routes,
+  )
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  try {
+    const sessionId = await create(app, sink, connection.id)
+    const first = await start.mock.results[0]!.value
+    const recorded = world.store.newestOfType?.(sessionId, 'launched')?.event
+    expect(recorded).toMatchObject({ onServer: { serverSessionKey: expect.any(String) } })
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Keep working.' })
+    await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).toBeNull())
+    await vi.waitFor(() => expect(first.status()).toBe('idle'))
+    // A plugin's route changes between turns, so its provider is closed and opened again with it.
+    routes[0] = { ...A_ROUTE, url: 'http://127.0.0.1:4101/mcp' }
+    resume.mockImplementationOnce(async (ref, options) => {
+      const again = await FakeRuntime.prototype.resume.call(fake, ref, options)
+      again.holdNextTurn()
+      return again
+    })
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Go on.' })
+    await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).not.toBeNull())
+    expect(resume).toHaveBeenCalledOnce()
+    expect(first.status()).toBe('ended')
+    expect(turns.running()).toBe(1)
+    // The app was told of no new launch: its record still names the first key.
+    expect(world.store.newestOfType?.(sessionId, 'launched')?.event).toEqual(recorded)
+    client.close()
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+    nextLink()
+    // By that key the turn is found still running, not read as a conversation that is gone.
+    expect(
+      await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true }),
+    ).toMatchObject({ liveness: { state: 'live' } })
+    expect(turns.running()).toBe(1)
   } finally {
     await app.recordOpenForQuit()
     await app.closeAll()

@@ -8,7 +8,7 @@ import {
 } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { PassThrough, Transform } from 'node:stream'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -768,6 +768,26 @@ it('answers a conversation met again on a new link, with each plugin route as it
   })
   again.session!.dispose()
   expect(released).toBe(1)
+})
+
+it('gives the same plugin addresses, still answering, to a conversation opened again in a closed one’s place on a server', async () => {
+  const plugin = await aPlugin()
+  const first = await throughTheHost([routeOf(plugin.url)], { servers: [] }, false)
+  const via = first.given.managedPluginMcp![0]!.via!
+  const resumed = vi.spyOn(first.fake, 'resume')
+  await first.handle.close()
+  await expect(connected(via, CAPABILITY)).rejects.toThrow()
+  await first.runtime.resume(first.handle.ref!, {
+    providerHome: '/fictional-home',
+    managedPluginMcp: [routeOf(plugin.url)],
+    externalMcp: { servers: [] },
+    replaces: first.handle,
+  })
+  expect(resumed.mock.calls[0]![1].managedPluginMcp![0]!.via).toBe(via)
+  const client = await connected(via, CAPABILITY)
+  expect(await client.callTool({ name: 'echo', arguments: { text: 'again' } })).toEqual({
+    content: [{ type: 'text', text: 'again' }],
+  })
 })
 
 it('keeps one pause open at a time for a provider that reads slowly', async () => {
