@@ -31,12 +31,16 @@ async function throughTheHost(onTheAppsMachine: boolean, tools: AgentToolset) {
   const host = new RemoteLink(toHost, toApp)
   const fq = new FakeQuery()
   let options!: Options
-  const runtime = new ClaudeRuntime((params) => {
-    options = params.options
-    fq.cli.listen(params.prompt)
-    return fq
-  }, async () => true)
-  turnOperations({ runtimeFor: () => runtime, onTheAppsMachine }).bind(host)
+  const runtime = new ClaudeRuntime(
+    (params) => {
+      options = params.options
+      fq.cli.listen(params.prompt)
+      return fq
+    },
+    async () => true,
+  )
+  const turns = turnOperations({ runtimeFor: () => runtime, onTheAppsMachine })
+  turns.bind(host)
   const asks = vi.spyOn(host, 'ask')
   const handle = await createRemoteRuntime('claude', app, { onTheAppsMachine }).start({
     cwd: '/tmp/x',
@@ -63,7 +67,7 @@ async function throughTheHost(onTheAppsMachine: boolean, tools: AgentToolset) {
   const client = new Client({ name: 'fictional-claude', version: '1' })
   ends.push(() => client.close())
   await client.connect(new StreamableHTTPClientTransport(new URL(config.url)))
-  return { app, handle, client, config, asks, events, options }
+  return { app, handle, client, config, asks, events, options, turns }
 }
 
 function toolset(call: AgentToolset['tools'][number]['call']): AgentToolset {
@@ -152,6 +156,34 @@ it.each(HOSTS)(
     expect(await answer).toEqual({ content: [{ type: 'text', text: 'finished' }] })
   },
 )
+
+it.each(HOSTS)('the existing own-tools connection works again after the Mac link returns %s', async (_where, local) => {
+  const tools = toolset(async (args) => ({ text: String(args['text']) }))
+  const first = await throughTheHost(local, tools)
+  expect(await first.client.callTool({ name: 'echo', arguments: { text: 'before' } })).toEqual({
+    content: [{ type: 'text', text: 'before' }],
+  })
+  first.app.close()
+  const toHost = new PassThrough()
+  const toApp = new PassThrough()
+  const app = new RemoteLink(toApp, toHost)
+  const host = new RemoteLink(toHost, toApp)
+  first.turns.bind(host)
+  const again = await createRemoteRuntime('claude', app, { onTheAppsMachine: local }).reconnect(
+    first.handle.serverSessionKey,
+    tools,
+    '/tmp/x',
+    { servers: async () => [], release() {} },
+  )
+  ends.push(async () => {
+    await again.session?.close()
+    app.close()
+    host.close()
+  })
+  expect(await first.client.callTool({ name: 'echo', arguments: { text: 'after' } })).toEqual({
+    content: [{ type: 'text', text: 'after' }],
+  })
+})
 
 it.each(HOSTS)(
   'Claude still asks before a call beyond its rails and a denied call does not run %s',
