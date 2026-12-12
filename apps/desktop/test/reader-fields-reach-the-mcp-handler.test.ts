@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentToolAnswer } from '@brobot2/runtime'
-import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
 import { answerCodexToolCall } from '../../../packages/runtime/src/codex/agent-tools'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
@@ -74,7 +73,7 @@ describe('reader tools answer field failures through Claude MCP', () => {
 
   async function server(name: ToolName, strict = false) {
     const selected = toolOf(name)
-    const configured = claudeMcpServersFor({
+    const configured = {
       server: 'brobot',
       tools: [
         {
@@ -90,7 +89,7 @@ describe('reader tools answer field failures through Claude MCP', () => {
           },
         },
       ],
-    })!
+    }
     return rawMcpWire(configured, name, closes)
   }
 

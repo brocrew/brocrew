@@ -143,11 +143,14 @@ const TOOLSET: AgentToolset = {
   ],
 }
 
+/** Where the launch's own toolset is served. */
+const OWN = { name: TOOLSET.server, url: 'http://127.0.0.1:9/mcp' }
+
 describe('516 §2 · Claude’s known-server union', () => {
-  it('🔴 an external server arrives BESIDE the in-process one, never instead of it', () => {
-    const servers = claudeMcpServersFor(TOOLSET, [{ name: 'jira', url: 'http://127.0.0.1:1/mcp' }])
+  it('🔴 an external server arrives BESIDE BroCrew’s own, never instead of it', () => {
+    const servers = claudeMcpServersFor(OWN, [{ name: 'jira', url: 'http://127.0.0.1:1/mcp' }])
     expect(Object.keys(servers ?? {}).sort()).toEqual(['brobot', 'jira'])
-    expect(servers?.brobot).toMatchObject({ type: 'sdk' })
+    expect(servers?.brobot).toMatchObject({ type: 'http', url: OWN.url })
     // ⛔ **`{type:'http', url}` and nothing else.** No `headers` — there is no credential anywhere in
     // this build — and no `tools` policy, because an external tool is not auto-allowed: it reaches
     // `canUseTool` like every other consequential call (HO-040 §4.1).
@@ -156,17 +159,17 @@ describe('516 §2 · Claude’s known-server union', () => {
 
   it('⛔ an external row named `brobot` REFUSES the launch rather than replacing the toolset', () => {
     // 🔴 **The substitution nothing downstream could see.** Written as a spread, this row would
-    // overwrite the in-process server and every one of this app's own tools would be answered by
+    // overwrite BroCrew's own server and every one of this app's own tools would be answered by
     // somebody else's endpoint. ⚠️ Registration reserves the name, so the only way here is a
     // hand-edited database — and failing loudly is the answer to that.
     expect(() =>
-      claudeMcpServersFor(TOOLSET, [{ name: 'brobot', url: 'http://127.0.0.1:1/mcp' }]),
+      claudeMcpServersFor(OWN, [{ name: 'brobot', url: 'http://127.0.0.1:1/mcp' }]),
     ).toThrow(/collides with a server this launch already has/)
   })
 
   it('⛔ …and so does a second external row with the same name', () => {
     expect(() =>
-      claudeMcpServersFor(TOOLSET, [
+      claudeMcpServersFor(OWN, [
         { name: 'jira', url: 'http://127.0.0.1:1/mcp' },
         { name: 'jira', url: 'http://127.0.0.1:2/mcp' },
       ]),

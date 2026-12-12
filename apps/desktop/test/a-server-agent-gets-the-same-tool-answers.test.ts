@@ -1,13 +1,13 @@
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { CallToolResultSchema, ListToolsResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
-import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
+import { openClaudeAgentTools } from '../../../packages/runtime/src/claude/agent-tools'
 import { declaredToolsetOf } from '../../../packages/runtime/src/tool-inventory'
 import { agentToolsFor, type AgentToolHost } from '../src/main/runtime/agent-tools'
 import { codexAround } from './lib/a-codex-runtime-around'
@@ -40,19 +40,12 @@ function echoing(toolset: AgentToolset): AgentToolset {
 }
 
 async function served(toolset: AgentToolset) {
-  const configured = claudeMcpServersFor(toolset)!
-  const low = (
-    configured[toolset.server] as unknown as {
-      instance: { server: { connect(transport: unknown): Promise<void>; close(): Promise<void> } }
-    }
-  ).instance.server
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  const address = (await openClaudeAgentTools(toolset))!
   const client = new Client({ name: 'fictional-agent', version: '1' })
-  await low.connect(serverTransport)
-  await client.connect(clientTransport, { timeout: 5000 })
+  await client.connect(new StreamableHTTPClientTransport(new URL(address.launch.url)))
   closes.push(async () => {
     await client.close()
-    await low.close()
+    await address.close()
   })
   // What a provider reads is the JSON on the wire.
   const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value))

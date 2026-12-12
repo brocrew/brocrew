@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { codexToolAnswerParts } from '../src/codex/normalize'
 import { normalizeMessage, TOOL_SUMMARY_MAX } from '../src/claude/normalize'
-import { claudeMcpServersFor } from '../src/claude/agent-tools'
+import { createAgentMcpServer } from '../src/agent-mcp-server'
 import {
   MAX_TOOL_ANSWER_PART,
   MAX_TOOL_ANSWER_PARTS,
@@ -384,12 +384,11 @@ describe('§4 · the Claude claim — what the app SENDS, and what `675` measure
         },
       ],
     }
-    // ⚑ **Driven through the SDK's OWN registry, not through a copy of the closure.** `347`'s whole
-    // argument is that `createSdkMcpServer` builds a live in-process server; asserting on a handler
-    // this test reconstructed would be asserting on a thing the child never reaches.
-    const servers = claudeMcpServersFor(toolset)
+    // ⚑ **Driven through the SDK's OWN registry, not through a copy of the closure.** The local
+    // tool address serves this same server to the Claude child; asserting on a handler this test
+    // reconstructed would be asserting on a thing the child never reaches.
     const registered = (
-      servers?.['brobot'] as unknown as {
+      createAgentMcpServer(toolset) as unknown as {
         instance?: {
           _registeredTools?: Record<
             string,
