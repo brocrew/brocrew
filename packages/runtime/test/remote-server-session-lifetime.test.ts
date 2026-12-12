@@ -8,7 +8,9 @@ import { turnOperations } from '../src/remote/server'
 import { createRemoteRuntime } from '../src/remote/runtime'
 import { RemoteSessionDisconnected } from '../src/remote/errors'
 import type { RemoteEvent } from '../src/remote/state'
-import type { StartOptions } from '../src/runtime'
+import { ResumeError, type StartOptions } from '../src/runtime'
+import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
+import { withManagedPluginAttachments } from '../src/managed-plugin-session'
 import { FakeLaunchGate, FakeProcessExit, FakeRuntime } from './fake-runtime'
 
 const cleanups: (() => void)[] = []
@@ -616,4 +618,43 @@ it('on a server a conversation opened again in a closed one’s place keeps its 
   // Once it is closed as well, the key passes on.
   await opened.close()
   expect((await again()).serverSessionKey).toBe(recorded)
+})
+
+it('hands a plugin that was not ready at its launch to a conversation on a server before its first message', async () => {
+  // As the real Codex: its program's exit can be awaited, a thread that never took input cannot
+  // be resumed, and such a thread is started afresh.
+  const exit = new FakeProcessExit()
+  exit.confirm()
+  const fake = new FakeRuntime('codex', { exit })
+  Object.assign(fake, { canRecreateMissingUnusedSession: true })
+  vi.spyOn(fake, 'resume').mockImplementation(async (ref) => {
+    throw new ResumeError(ref, 'fictional empty rollout', { noSuchSession: true })
+  })
+  const { start, first } = fixture(fake)
+  let served: ManagedPluginMcpServer[] = []
+  const runtime = withManagedPluginAttachments(createRemoteRuntime('codex', first.client), {
+    read: async () => ({ revision: String(served.length), servers: served }),
+    close: async () => {},
+  })
+  const session = await runtime.start({
+    cwd: '/fictional-work',
+    providerHome: '/fictional-home',
+    approvalMode: 'auto',
+  })
+  expect(start.mock.calls[0]![0].managedPluginMcp).toEqual([])
+  // Its route opens after the launch, as a plugin's does for a new conversation.
+  served = [
+    {
+      name: 'plugin-fictional',
+      url: 'http://127.0.0.1:8123/mcp',
+      capability: 'c'.repeat(64),
+      pluginId: 'fictional',
+    },
+  ]
+  await session.send('use the plugin')
+  expect(start).toHaveBeenCalledTimes(2)
+  expect(start.mock.calls[1]![0].managedPluginMcp).toMatchObject([
+    { name: 'plugin-fictional', via: expect.stringMatching(/\/plugin-fictional$/) },
+  ])
+  await session.close()
 })
