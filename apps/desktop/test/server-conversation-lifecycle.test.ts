@@ -6,6 +6,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { withAgentLaunch } from '../src/main/agent-launch'
 import { addServerConnection } from '../src/main/connections/records'
+import type { PluginInstructionSource } from '../src/main/plugins/instructions'
 import { createSqliteDraftStorage } from '../src/main/database/sqlite/workspace/drafts'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, registerRuntimeIpc } from '../src/main/runtime/ipc'
@@ -31,6 +32,7 @@ const A_ROUTE = {
 function fixture(
   how: 'drop' | 'quit' | 'approval' | 'normal',
   routes: readonly (typeof A_ROUTE)[] = [],
+  plugins?: PluginInstructionSource,
 ) {
   const world = aServiceWorld()
   const connection = addServerConnection(world.db, {
@@ -124,6 +126,7 @@ function fixture(
       store: world.store,
       door,
       listProfiles: () => ['brobot'],
+      ...(plugins ? { plugins } : {}),
       pluginAttachments: {
         agent: () => ({
           read: async () => ({ revision: '', servers: routes }),
@@ -902,5 +905,43 @@ it("gives a conversation on a server the profile's plugins, reached through its 
   } finally {
     await app.closeAll()
     close()
+  }
+})
+
+it('tells a server conversation where its plugins run when their catalogue is first read after its launch', async () => {
+  let catalogue: ReturnType<PluginInstructionSource['instructionCatalogue']> = null
+  const { host, world, start, connection, close } = fixture('normal', [A_ROUTE], {
+    instructionCatalogue: () => catalogue,
+  })
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  try {
+    const sessionId = await create(app, sink, connection.id)
+    const handle = await start.mock.results[0]!.value
+    const sent = vi.spyOn(handle, 'send')
+    const turn = async (text: string) => {
+      await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text })
+      await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).toBeNull())
+      await vi.waitFor(() => expect(handle.status()).toBe('idle'))
+      return String(sent.mock.calls.at(-1)?.[0])
+    }
+    expect(await turn('Keep working.')).not.toContain('not on this one')
+    catalogue = [
+      { id: 'chrome', name: 'Chrome', state: 'Running', tools: 'all agents', service: 'chrome' },
+    ]
+    const told = await turn('Go on.')
+    expect(told).toContain('Plugin information')
+    expect(told).toContain(
+      'Plugins run on the person’s computer, not on this one. For these tools, give a file by ' +
+        'its path on this computer, whatever folder the tool names, and BroCrew copies it over ' +
+        'for the call: Chrome upload_file.',
+    )
+    // Told once: a turn with the same catalogue does not repeat it.
+    expect(await turn('And on.')).not.toContain('not on this one')
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    close()
+    await world.cleanUp()
   }
 })

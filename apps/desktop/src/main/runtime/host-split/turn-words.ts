@@ -28,6 +28,7 @@ import {
   savedMethodsRefusalNotice,
 } from '../../saved-methods'
 import { SUPPORTED_PROVIDERS, type RuntimeEvent, type TurnProvenance } from '@brobot2/runtime'
+import { onAServer } from '@brobot2/shared'
 import { providerKnowledge } from '../../providers/index'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import {
@@ -211,7 +212,10 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     const profile = foldProfileName(profileId)
     const notes = this.deps.store.currentOwnNotesOf(profile)?.current
     const rules = this.host.currentRulesOf(profile)
-    const plugins = pluginInstructionSection(readPluginInstructions(this.deps.plugins))
+    const plugins = pluginInstructionSection(
+      readPluginInstructions(this.deps.plugins),
+      onAServer(session.connection),
+    )
     const starter = this.host.promptStarter(this.host.slots().get(session.id)?.spawnedBy ?? null)
     const roster = this.profilePeers(profile, session.id)
     const peers = peerActivityText(roster)

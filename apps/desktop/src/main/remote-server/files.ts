@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, posix, sep } from 'node:path'
 import type { PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
 import { lastLineOf, serverFolder } from '@brobot2/shared/remote-server'
+import { PLUGIN_FILE_FIELDS } from '../plugins/file-fields'
 import { pathSaid } from '../runtime/tool-families/documents'
 import { CONNECTION_OPTIONS, type SshSeams } from './ssh'
 
@@ -40,21 +41,6 @@ interface BroughtFile {
 /** The argument fields a BroCrew tool names files in. */
 const PATH_LISTS = ['resources', 'resource_paths', 'inputs'] as const
 const PATH_FIELDS = ['result_document'] as const
-
-/**
- * The argument fields a plugin's tool names files in, by plugin and tool. A request does not say
- * which of its strings is a path on the server, so these are named. What a plugin hands back needs
- * no list: it is a file in that plugin's `downloads` folder.
- */
-const PLUGIN_FILE_FIELDS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
-  chrome: { upload_file: ['paths'] },
-  whatsapp: { send_to_group: ['file'] },
-  google: {
-    gmail_create_draft: ['attachments'],
-    gmail_update_draft: ['attachments'],
-    drive_save_file: ['file'],
-  },
-}
 
 /** Every string in a value, however deep. */
 function stringsIn(value: unknown, found: Set<string> = new Set()): Set<string> {

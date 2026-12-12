@@ -238,6 +238,8 @@ export interface InstructionContext {
   readonly ownNotes?: { readonly version: number; readonly text: string } | null
   /** The real controller's current catalogue; null/absent means no Plugins section. */
   readonly plugins?: readonly PluginInstructionEntry[] | null
+  /** The conversation's program runs on another machine than those plugins: a server. */
+  readonly pluginsRunElsewhere?: true
   readonly cwd: string
   /** How the text names the conversation that started this one; null when a person did. */
   readonly startedBy: string | null
@@ -428,7 +430,7 @@ function thisConversationSections(
     sections.push({
       whose: 'dynamic',
       heading: `## ${PLUGINS_HEADING}`,
-      blocks: pluginInstructionParagraphs(context.plugins),
+      blocks: pluginInstructionParagraphs(context.plugins, context.pluginsRunElsewhere === true),
     })
   }
   return sections
