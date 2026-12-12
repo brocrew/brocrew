@@ -1,13 +1,15 @@
-import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { applyMigrations } from '../src/main/db/migrate'
 import Database from 'better-sqlite3'
 import { expect, it } from 'vitest'
 
 it('keeps existing daily rows unchanged when hourly repetition is added', () => {
   const db = new Database(':memory:')
-  const migration = (file: string) =>
-    readFileSync(new URL(`../src/main/db/migrations/${file}`, import.meta.url), 'utf8')
+  const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.meta.url))
   try {
-    db.exec(migration('0039_scheduled_work.sql'))
+    applyMigrations(db, migrations)
+    db.exec('ALTER TABLE scheduled_work DROP COLUMN every_hours')
+    db.exec('ALTER TABLE scheduled_work DROP COLUMN hourly_due_at')
     db.prepare(
       `INSERT INTO scheduled_work
       (id, kind, sender, title, body, next_due_at, daily_at, last_due_at, delivered_at)
@@ -24,12 +26,12 @@ it('keeps existing daily rows unchanged when hourly repetition is added', () => 
       1796961600010,
     )
     const before = db.prepare('SELECT * FROM scheduled_work').get()
-    db.exec(migration('0040_hourly_scheduled_work.sql'))
-    const { every_hours, ...after } = db.prepare('SELECT * FROM scheduled_work').get() as Record<
-      string,
-      unknown
-    >
+    applyMigrations(db, migrations)
+    const { every_hours, hourly_due_at, ...after } = db
+      .prepare('SELECT * FROM scheduled_work')
+      .get() as Record<string, unknown>
     expect(every_hours).toBeNull()
+    expect(hourly_due_at).toBeNull()
     expect(after).toEqual(before)
   } finally {
     db.close()

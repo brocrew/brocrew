@@ -99,11 +99,28 @@ export function isLineagePrefix(
   )
 }
 
+/** The known additive interval was briefly recorded as a numbered migration. */
+export function isRetiredHourlyLineage(
+  applied: readonly Migration[],
+  lineage: readonly BuildMigration[],
+): boolean {
+  const last = applied.at(-1)
+  return (
+    applied.length === 41 &&
+    isLineagePrefix(applied.slice(0, -1), lineage) &&
+    last?.createdAt === 1797050129161 &&
+    [
+      'a76103f748e4551eb72e31acd99a52104cc31f05f0ce8fc2340207dbc280cfb0',
+      '00a0bf053f9c212da3dc3ce3a9b87b76bd48a0fddf3fe3a345633241b6956e62',
+    ].includes(last.hash)
+  )
+}
+
 export function lineageFit(
   applied: readonly Migration[],
   lineage: readonly BuildMigration[],
 ): LineageFit {
-  if (isLineagePrefix(applied, lineage)) return 'fits'
+  if (isLineagePrefix(applied, lineage) || isRetiredHourlyLineage(applied, lineage)) return 'fits'
   return latestOf(applied) > latestOf(lineage) ? 'newer' : 'foreign'
 }
 

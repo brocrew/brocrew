@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fcaef5ed-d6ff-4541-9ec4-714ab9cdaef7",
+  "id": "87d7f94f-c5ee-4683-a949-804a0c19651b",
   "prevId": "1a7a1a19-42f1-43dd-88e2-79e916a7bc38",
   "tables": {
     "agent_identity": {
@@ -2356,6 +2356,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'[]'"
+        },
+        "every_hours": {
+          "name": "every_hours",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hourly_due_at": {
+          "name": "hourly_due_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {

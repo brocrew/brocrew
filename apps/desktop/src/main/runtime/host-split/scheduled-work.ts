@@ -166,6 +166,10 @@ export class ScheduledWork {
     const store = this.store()
     const now = this.host.now()
     this.heldTargets.clear()
+    for (const row of store.scheduledWork().hourlyToResume()) {
+      const next = nextHourlyTime(row.hours, row.deliveredAt, row.dueAt)
+      if (next !== null) store.scheduledWork().resumeHourly(row.id, row.dueAt, next)
+    }
     const byTarget = new Map<string, StoredScheduledWork[]>()
     for (const row of store.scheduledWork().due(now)) {
       if (row.recipient === null) {

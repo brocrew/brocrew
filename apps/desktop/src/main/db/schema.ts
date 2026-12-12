@@ -834,6 +834,7 @@ export const scheduledWork = sqliteTable(
     nextDueAt: integer('next_due_at'),
     dailyAt: text('daily_at'),
     everyHours: real('every_hours'),
+    hourlyDueAt: integer('hourly_due_at'),
     lastDueAt: integer('last_due_at'),
     deliveredAt: integer('delivered_at'),
     deliveryLink: text('delivery_link'),

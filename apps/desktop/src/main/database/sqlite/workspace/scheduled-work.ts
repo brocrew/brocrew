@@ -62,8 +62,8 @@ function toWork(row: StoredRow): StoredScheduledWork {
 
 export function scheduledWorkIn(db: AppDatabase) {
   const insert = db.prepare(`INSERT INTO scheduled_work
-    (id, kind, sender, recipient, parent, title, body, next_due_at, daily_at, every_hours)
-    VALUES (@id, @kind, @sender, @recipient, @parent, @title, @text, @nextDueAt, @dailyAt, @everyHours)`)
+    (id, kind, sender, recipient, parent, title, body, next_due_at, daily_at, every_hours, hourly_due_at)
+    VALUES (@id, @kind, @sender, @recipient, @parent, @title, @text, @nextDueAt, @dailyAt, @everyHours, CASE WHEN @everyHours IS NOT NULL THEN @nextDueAt END)`)
   const all = db.prepare(`${READ} WHERE next_due_at IS NOT NULL OR delivered_at IS NOT NULL
     ORDER BY coalesce(next_due_at, delivered_at), id`)
   const forConversation = db.prepare(`${READ}
@@ -74,14 +74,21 @@ export function scheduledWorkIn(db: AppDatabase) {
   const wake = db.prepare(`${READ} WHERE wake_message_id IS NOT NULL ORDER BY last_due_at, id`)
   const pending = db.prepare(`SELECT 1 FROM scheduled_work WHERE id = @id AND next_due_at = @dueAt`)
   const delivered = db.prepare(`UPDATE scheduled_work SET
-      next_due_at = @next, last_due_at = @dueAt, delivered_at = @at, delivery_link = @link,
+      next_due_at = @next, hourly_due_at = CASE WHEN every_hours IS NOT NULL THEN @next END, last_due_at = @dueAt, delivered_at = @at, delivery_link = @link,
       wake_message_id = @messageId,
       reminder_occurrences = CASE WHEN @toast = 1 THEN json_insert(
         reminder_occurrences, '$[#]', json_object('dueAt', @dueAt, 'deliveredAt', @at, 'needsToast', json('true'))
       ) ELSE reminder_occurrences END
     WHERE id = @id AND next_due_at = @dueAt`)
-  const cancel = db.prepare(`UPDATE scheduled_work SET next_due_at = NULL
+  const cancel = db.prepare(`UPDATE scheduled_work SET next_due_at = NULL, hourly_due_at = NULL
     WHERE id = ? AND next_due_at IS NOT NULL`)
+  const interruptedHourly = db.prepare(`SELECT id, every_hours AS hours, hourly_due_at AS dueAt,
+    delivered_at AS deliveredAt
+    FROM scheduled_work WHERE next_due_at IS NULL AND every_hours IS NOT NULL
+      AND last_due_at = hourly_due_at`)
+  const resumeHourly =
+    db.prepare(`UPDATE scheduled_work SET next_due_at = @next, hourly_due_at = @next
+    WHERE id = @id AND next_due_at IS NULL AND last_due_at = @dueAt AND hourly_due_at = @dueAt`)
   const reminder = db.prepare(`SELECT reminder_occurrences AS occurrences FROM scheduled_work
     WHERE id = ? AND recipient IS NULL AND kind = 'reminder'`)
   const replaceReminders = db.prepare(
@@ -111,6 +118,16 @@ export function scheduledWorkIn(db: AppDatabase) {
       insert.run(work)
     },
     list: () => (all.all() as StoredRow[]).map(toWork),
+    hourlyToResume: () =>
+      interruptedHourly.all() as {
+        id: string
+        hours: number
+        dueAt: number
+        deliveredAt: number
+      }[],
+    resumeHourly: (id: string, dueAt: number, next: number): void => {
+      resumeHourly.run({ id, dueAt, next })
+    },
     upcoming: (conversation: string) =>
       (forConversation.all(conversation, conversation) as StoredRow[]).map(toWork),
     due: (now: number) => (due.all(now) as StoredRow[]).map(toWork),

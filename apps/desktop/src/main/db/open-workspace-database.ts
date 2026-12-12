@@ -1,9 +1,18 @@
 import { refuseSideFilesBefore0218 } from '../database/sqlite/workspace/side-file-import'
-import type { BuildMigration } from '../recovery/database-facts'
+import {
+  isRetiredHourlyLineage,
+  migrationsRecordedIn,
+  type BuildMigration,
+} from '../recovery/database-facts'
 import { WorkspaceUnavailable } from '../workspace-startup'
 import { openDatabase, type AppDatabase } from './connection'
-import { applyMigrations } from './migrate'
-import { NewerDatabaseError, openOrRefuse, UnreadableDatabaseError } from './newer-database'
+import { addHourlyColumns, applyMigrations } from './migrate'
+import {
+  howTheDatabaseFits,
+  NewerDatabaseError,
+  openOrRefuse,
+  UnreadableDatabaseError,
+} from './newer-database'
 import { createRoutingParentIndex } from './routing-parent-index'
 
 export class MigrationFailed extends Error {}
@@ -40,7 +49,27 @@ export function openWorkspaceDatabase(opening: WorkspaceDatabaseOpening): AppDat
   })()
   openOrRefuse(database, opening.build, { folder: opening.folder })
   refuseSideFilesBefore0218(database, opening.folder)
-  const apply = () => applyMigrations(database, opening.migrationsFolder)
+  const apply = () => {
+    database
+      .transaction(() => {
+        const fit = howTheDatabaseFits(database, opening.build)
+        if (fit.kind === 'newer') throw new NewerDatabaseError(opening.folder, fit)
+        if (fit.kind === 'unreadable') throw new UnreadableDatabaseError(opening.folder, fit.detail)
+        const recorded = migrationsRecordedIn(database)
+        if (
+          recorded.kind !== 'recorded' ||
+          !isRetiredHourlyLineage(recorded.migrations, opening.build)
+        )
+          return
+        addHourlyColumns(database)
+        const retired = recorded.migrations.at(-1)!
+        database
+          .prepare('DELETE FROM __drizzle_migrations WHERE created_at = ? AND hash = ?')
+          .run(retired.createdAt, retired.hash)
+      })
+      .immediate()
+    applyMigrations(database, opening.migrationsFolder)
+  }
   try {
     if (opening.migrate === undefined) apply()
     else opening.migrate(apply)
@@ -50,6 +79,7 @@ export function openWorkspaceDatabase(opening: WorkspaceDatabaseOpening): AppDat
     } catch {
       // A failed close must not hide the migration error.
     }
+    if (error instanceof NewerDatabaseError || error instanceof UnreadableDatabaseError) throw error
     throw new MigrationFailed(
       `BroCrew could not update this workspace's data: ${error instanceof Error ? error.message : String(error)}`,
       { cause: error },

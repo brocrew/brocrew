@@ -4,7 +4,7 @@
  */
 import { join } from 'node:path'
 import { parseManifest, parseWorkspaceId, type CheckpointManifest } from './contract'
-import { isLineagePrefix, type BuildMigration } from './database-facts'
+import { lineageFit, type BuildMigration } from './database-facts'
 import {
   errorCode,
   nodeFs,
@@ -184,7 +184,7 @@ export function couldBeOffered(
 ): boolean {
   const { manifest } = checkpoint
   return (
-    isLineagePrefix(manifest.database.migrations, lineage) &&
+    lineageFit(manifest.database.migrations, lineage) === 'fits' &&
     manifest.files.every((file) => REGISTRY.has(file.name))
   )
 }
