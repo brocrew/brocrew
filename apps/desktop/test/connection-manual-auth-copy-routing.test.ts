@@ -50,12 +50,7 @@ function fixture() {
         'INSERT INTO provider_connection(id,provider,name,auth_method,credential_source) VALUES(?,?,?,?,?)',
       )
       .run(row.id, row.provider, row.name, row.authMethod, row.credentialSource)
-  world.store.setModelChoice('fern', {
-    provider: 'codex',
-    model: 'fake-codex-a',
-    effort: 'medium',
-    connectionId: b.id,
-  })
+  world.store.aPersonPicked(b.id, { model: 'fake-codex-a', effort: 'medium' }, 100)
   const home = (provider: Provider, profileId: string) =>
     deriveProviderHome(world.folder, { provider, profileId })
   /** The one sign-in file in fern's folder, whichever connection is chosen. */
@@ -143,14 +138,14 @@ function fixture() {
 }
 
 for (const alias of [false, true]) {
-  it(`the public re-copy command qualifies ${alias ? 'alias' : 'ID'} A despite the agent default B`, async () => {
+  it(`the public re-copy command qualifies ${alias ? 'alias' : 'ID'} A with a last pick on B`, async () => {
     const f = fixture()
     expect(await f.run(alias ? f.a.name : f.a.id)).toBe('replaced')
     expect(f.resolve).toHaveBeenCalledExactlyOnceWith('codex', alias ? f.a.name : f.a.id)
     expect(f.credentialHome).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
     expect(f.recopy).toHaveBeenCalledExactlyOnceWith('codex', 'fern', undefined, undefined, f.a)
     expect(readFileSync(f.file(), 'utf8')).toBe(f.fresh)
-    expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(f.b.id)
+    expect(world.store.lastPicked('codex', f.b.id)).toEqual({ model: 'fake-codex-a', effort: 'medium' })
     expect(f.noGesture).not.toHaveBeenCalled()
   })
 }

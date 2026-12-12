@@ -22,7 +22,7 @@ for (const provider of ['claude', 'codex'] as const) {
   /** A conversation from before connections were recorded. */
   async function unrecorded(): Promise<string> {
     const created = await host.createSession(
-      { provider, profileId: 'fern', model: `fake-${provider}-a`, reasoningEffort: 'medium' },
+      { provider, profileId: 'fern', connectionId: `${provider}:sign-in`, model: `fake-${provider}-a`, reasoningEffort: 'medium' },
       sink,
     )
     await host.close(created.sessionId, sink)
@@ -105,12 +105,14 @@ for (const provider of ['claude', 'codex'] as const) {
 
     host.linkOlderConversations()
     const started = await host.createSession(
-      { provider, profileId: 'moss', model: `fake-${provider}-a`, reasoningEffort: 'medium' },
+      { provider, profileId: 'moss', connectionId: first, model: `fake-${provider}-a`, reasoningEffort: 'medium' },
       sink,
     )
     const given = await host.giveWork(
       {
         profile: 'fern',
+        connectionId: first,
+        model: `fake-${provider}-a`,
         to: 'new',
         conversation_title: 'Fictional job',
         title: 'Fictional check',
@@ -130,7 +132,7 @@ for (const provider of ['claude', 'codex'] as const) {
     ['the sign-in', false, true, 'sign-in'],
     ['the built-in key', true, false, 'api-key'],
   ] as const) {
-    it(`${provider}: an added key changes no unnamed choice beside ${setUp}`, async () => {
+    it(`${provider}: an added key leaves the named compatibility connection usable beside ${setUp}`, async () => {
       const keys = await ApiKeys.open(dir)
       if (keySaved) {
         await keys.set(provider, 'fictional-first-key')
@@ -141,7 +143,7 @@ for (const provider of ['claude', 'codex'] as const) {
       const f = fixture(keys)
 
       const started = await host.createSession(
-        { provider, profileId: 'moss', model: `fake-${provider}-a`, reasoningEffort: 'medium' },
+        { provider, profileId: 'moss', connectionId: `${provider}:${method}`, model: `fake-${provider}-a`, reasoningEffort: 'medium' },
         sink,
       )
 
@@ -187,16 +189,15 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.store.connectionOf(older)).toBe(said)
   })
 
-  it(`${provider}: an existing agent's new work stays on the sign-in after a first key`, async () => {
+  it(`${provider}: a new conversation can still name sign-in after a first key`, async () => {
     const keys = await ApiKeys.open(dir)
     const f = fixture(keys)
     f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
-    f.store.setModelChoice('fern', { provider, model: `fake-${provider}-a`, effort: 'medium' })
-    await host.createSession({ provider, profileId: 'fern' }, sink)
+    await host.createSession({ provider, profileId: 'fern', connectionId: `${provider}:sign-in`, model: `fake-${provider}-a` }, sink)
 
     await host.setApiKey(provider, 'fictional-first-key')
     saved.add(provider)
-    const next = await host.createSession({ provider, profileId: 'fern' }, sink)
+    const next = await host.createSession({ provider, profileId: 'fern', connectionId: `${provider}:sign-in`, model: `fake-${provider}-a` }, sink)
 
     expect(f.store.connectionOf(next.sessionId)).toBe(`${provider}:sign-in`)
   })
