@@ -66,6 +66,7 @@ async function fixture(
   })
   let resumeAttempts = 0
   let reads = 0
+  const hooks: { fresh?: (one: (typeof opened)[number]) => void; closing?: () => void } = {}
   const opened: Array<{
     ref: SessionRef
     options: StartOptions
@@ -142,7 +143,10 @@ async function fixture(
             },
             send,
             close: async () => {
-              if (index === 0 && holdRetirement) await retired
+              if (index === 0 && holdRetirement) {
+                hooks.closing?.()
+                await retired
+              }
               end()
             },
             awaitProcessExit: () => exited,
@@ -163,6 +167,7 @@ async function fixture(
               busy = value
             },
           })
+          if (index > 0) hooks.fresh?.(opened[index]!)
           options.onSessionCreated?.(handle)
           queue.push({ type: 'session', state: 'started', ref })
           queue.push({ type: 'status', state: 'idle' })
@@ -266,6 +271,7 @@ async function fixture(
     finishRead,
     releaseRetirement,
     releaseResumeExit,
+    hooks,
   }
 }
 
@@ -332,7 +338,7 @@ it('does not automatically redeliver a later input when closing after an earlier
   await f.laterReadStarted
   const closing = f.host.close(f.created.sessionId, f.sink)
   try {
-    await expect(later).rejects.toBeInstanceOf(StoppedBeforeSend)
+    await expect(later).resolves.toMatchObject({ kept: expect.anything() })
     await closing
     expect(f.opened).toHaveLength(2)
     expect(f.opened.every((one) => one.send.mock.calls.length === 0)).toBe(true)
@@ -342,37 +348,34 @@ it('does not automatically redeliver a later input when closing after an earlier
   }
 })
 
-it('preserves the nonempty host lead for a successful explicit retry after adopted B was unsent', async () => {
+it('Stop while the old provider closes leaves the first input unsent, and the next Send carries the lead once', async () => {
   const f = await fixture(false, false, true)
+  const closing = new Promise<void>((resolve) => {
+    f.hooks.closing = resolve
+  })
   const first = f.host.send(f.created.sessionId, 'Original unsent input.', f.sink)
   void first.catch(() => {})
   try {
-    await vi.waitFor(() =>
-      expect(f.store.find(f.created.sessionId)?.ref?.sessionId).toBe('fixture-thread-1'),
-    )
+    await closing
     await f.host.interrupt(f.created.sessionId, f.sink)
     f.releaseRetirement()
     await expect(first).rejects.toBeInstanceOf(StoppedBeforeSend)
-    expect(f.opened).toHaveLength(2)
-    expect(f.opened.every((one) => one.send.mock.calls.length === 0)).toBe(true)
-    expect(f.store.find(f.created.sessionId)?.ref?.sessionId).toBe('fixture-thread-1')
+    expect(f.opened).toHaveLength(1)
+    expect(f.opened[0]!.send).not.toHaveBeenCalled()
+    expect(f.store.find(f.created.sessionId)?.ref?.sessionId).toBe('fixture-thread-0')
+    expect(
+      f.store.events(f.created.sessionId).filter((one) => one.event.type === 'user_turn'),
+    ).toHaveLength(0)
     await f.host.send(f.created.sessionId, 'Explicit retry input.', f.sink)
-    expect(f.opened).toHaveLength(2)
-    expect(f.opened[1]!.send).toHaveBeenCalledTimes(1)
-    const sent = f.opened[1]!.send.mock.calls[0]![0] as string
-    expect(sent.split('FICTIONAL NONEMPTY FIRST TURN LEAD')).toHaveLength(2)
+    const sent = f.opened.flatMap((one) => one.send.mock.calls.map(([words]) => words as string))
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.split('FICTIONAL NONEMPTY FIRST TURN LEAD')).toHaveLength(2)
+    expect(sent[0]).not.toContain('Original unsent input.')
     const turns = f.store
       .events(f.created.sessionId)
       .filter((one) => one.event.type === 'user_turn')
     expect(turns).toHaveLength(1)
-    expect((turns[0]!.event as { sent: string }).sent).toBe(sent)
-    await vi.waitFor(() =>
-      expect(f.store.events(f.created.sessionId).some((one) => one.event.type === 'turn')).toBe(
-        true,
-      ),
-    )
-    await f.host.send(f.created.sessionId, 'Next ordinary input.', f.sink)
-    expect(f.opened[1]!.send.mock.calls[1]![0]).not.toContain('FICTIONAL NONEMPTY FIRST TURN LEAD')
+    expect((turns[0]!.event as { sent: string }).sent).toBe(sent[0])
   } finally {
     f.releaseRetirement()
     await first.catch(() => {})
@@ -380,29 +383,23 @@ it('preserves the nonempty host lead for a successful explicit retry after adopt
 })
 
 it('restores the nonempty host lead after a synchronous typed unsent refusal', async () => {
-  const f = await fixture(false, false, true)
-  const first = f.host.send(f.created.sessionId, 'Synchronously unsent.', f.sink)
-  void first.catch(() => {})
-  try {
-    await vi.waitFor(() => expect(f.opened).toHaveLength(2))
-    f.opened[1]!.send.mockImplementationOnce(() => {
+  const f = await fixture()
+  f.hooks.fresh = (one) =>
+    one.send.mockImplementationOnce(() => {
       throw new StoppedBeforeSend()
     })
-    f.releaseRetirement()
-    await expect(first).rejects.toBeInstanceOf(StoppedBeforeSend)
-    await f.host.send(f.created.sessionId, 'Explicit successful retry.', f.sink)
-    expect(f.opened[1]!.send.mock.calls[1]![0]).toContain('FICTIONAL NONEMPTY FIRST TURN LEAD')
-    expect(
-      f.store.events(f.created.sessionId).filter((one) => one.event.type === 'user_turn'),
-    ).toHaveLength(1)
-  } finally {
-    f.releaseRetirement()
-    await first.catch(() => {})
-  }
+  await expect(
+    f.host.send(f.created.sessionId, 'Synchronously unsent.', f.sink),
+  ).rejects.toBeInstanceOf(StoppedBeforeSend)
+  await f.host.send(f.created.sessionId, 'Explicit successful retry.', f.sink)
+  expect(f.opened[1]!.send.mock.calls[1]![0]).toContain('FICTIONAL NONEMPTY FIRST TURN LEAD')
+  expect(
+    f.store.events(f.created.sessionId).filter((one) => one.event.type === 'user_turn'),
+  ).toHaveLength(1)
 })
 
 it('a late typed refusal cannot restore consumed lead over a newer handover', async () => {
-  const f = await fixture(false, false, true)
+  const f = await fixture()
   let rejectFirst!: (error: unknown) => void, sentFirst!: () => void
   const arrived = new Promise<void>((resolve) => {
     sentFirst = resolve
@@ -410,15 +407,14 @@ it('a late typed refusal cannot restore consumed lead over a newer handover', as
   const refused = new Promise<void>((_resolve, reject) => {
     rejectFirst = reject
   })
-  const first = f.host.send(f.created.sessionId, 'Late unsent refusal.', f.sink)
-  void first.catch(() => {})
-  try {
-    await vi.waitFor(() => expect(f.opened).toHaveLength(2))
-    f.opened[1]!.send.mockImplementationOnce(() => {
+  f.hooks.fresh = (one) =>
+    one.send.mockImplementationOnce(() => {
       sentFirst()
       return refused
     })
-    f.releaseRetirement()
+  const first = f.host.send(f.created.sessionId, 'Late unsent refusal.', f.sink)
+  void first.catch(() => {})
+  try {
     await arrived
     f.opened[1]!.emit({
       type: 'compaction',
@@ -440,7 +436,6 @@ it('a late typed refusal cannot restore consumed lead over a newer handover', as
       f.store.events(f.created.sessionId).filter((one) => one.event.type === 'user_turn'),
     ).toHaveLength(2)
   } finally {
-    f.releaseRetirement()
     rejectFirst(new StoppedBeforeSend())
     await first.catch(() => {})
   }

@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { StoppedBeforeSend } from '../src/managed-plugin-session'
 import type { SessionHandle } from '../src/runtime'
-import { TurnInProgress } from '../src/turn-in-progress'
 import { ManagedPluginOwnership } from '../src/managed-plugin-ownership'
 import { fixture, initial, route } from './fixtures/managed-plugin-session'
 
@@ -20,41 +19,61 @@ it('unchanged actual inventory never reopens, including revision-only or orderin
   expect(f.opened[0]!.close).not.toHaveBeenCalled()
   await a.close()
 })
-it('a changed inventory prepares the same thread before closing its previous handle', async () => {
+it('a changed inventory closes the previous handle before it resumes the same thread', async () => {
   const f = fixture(),
     a = await f.runtime.start(initial)
   const saved = a.ref
   const opening = vi.mocked(f.raw.resume).getMockImplementation()!
-  let preparedWhileOldOpen = false
+  let oldClosedFirst = false
   let resumedRef: unknown
   vi.mocked(f.raw.resume).mockImplementationOnce(async (ref, options) => {
     resumedRef = ref
-    preparedWhileOldOpen = vi.mocked(f.opened[0]!.close).mock.calls.length === 0
+    oldClosedFirst = vi.mocked(f.opened[0]!.close).mock.calls.length === 1
     return opening(ref, options)
   })
   f.change({ revision: 'changed', servers: [] })
   await a.send('fictional continuation')
   expect(resumedRef).toEqual(saved)
-  expect(preparedWhileOldOpen).toBe(true)
+  expect(oldClosedFirst).toBe(true)
   expect(a.ref).toEqual(saved)
   expect(f.opened[0]!.close).toHaveBeenCalledOnce()
   expect(f.opened[1]!.send).toHaveBeenCalledWith('fictional continuation')
   await a.close()
 })
-it('an unsuccessful replacement emits one fixed unavailable notice and leaves every turn runnable', async () => {
+it('an unsuccessful replacement takes the thread back on its routes, with one unavailable notice, and the turn runs', async () => {
   const f = fixture(),
     a = await f.runtime.start(initial)
-  vi.mocked(f.raw.resume).mockRejectedValue(new Error('fictional unavailable'))
+  const saved = a.ref
+  vi.mocked(f.raw.resume).mockRejectedValueOnce(new Error('fictional unavailable'))
   f.change({ revision: 'changed', servers: [] })
   await a.send('first fictional turn')
-  await a.send('next fictional turn')
-  expect(f.opened[0]!.send).toHaveBeenCalledTimes(2)
-  expect(f.opened[0]!.close).not.toHaveBeenCalled()
+  expect(f.opened[0]!.close).toHaveBeenCalledOnce()
   expect(f.raw.resume).toHaveBeenCalledTimes(2)
+  expect(vi.mocked(f.raw.resume).mock.calls[1]![0]).toEqual(saved)
+  expect(f.opened[1]!.options).toMatchObject({ managedPluginMcp: [route] })
+  expect(f.opened[1]!.send).toHaveBeenCalledWith('first fictional turn')
+  expect(a.ref).toEqual(saved)
   await a.close()
   const events = []
   for await (const event of a.events()) events.push(event)
   expect(events.filter((one) => JSON.stringify(one).includes('plugin/attachment'))).toHaveLength(1)
+})
+
+it('when the way back is refused too, this life ends with one unavailable notice, its message unsent', async () => {
+  const f = fixture(),
+    a = await f.runtime.start(initial)
+  vi.mocked(f.raw.resume).mockRejectedValue(new Error('fictional unavailable'))
+  f.change({ revision: 'changed', servers: [] })
+  await expect(a.send('first fictional turn')).rejects.toBeInstanceOf(StoppedBeforeSend)
+  await expect(a.send('next fictional turn')).rejects.toBeInstanceOf(StoppedBeforeSend)
+  expect(f.opened[0]!.send).not.toHaveBeenCalled()
+  expect(f.opened[0]!.close).toHaveBeenCalledOnce()
+  expect(f.raw.resume).toHaveBeenCalledTimes(2)
+  expect(a.status()).toBe('ended')
+  const events = []
+  for await (const event of a.events()) events.push(event)
+  expect(events.filter((one) => JSON.stringify(one).includes('plugin/attachment'))).toHaveLength(1)
+  await a.close()
 })
 
 it('app Quit closes a replacement that returns after cancellation without sending a turn', async () => {
@@ -88,11 +107,11 @@ it('app Quit closes a replacement that returns after cancellation without sendin
   await refusal
   expect(f.opened).toHaveLength(2)
   expect(f.opened.every(({ send }) => send.mock.calls.length === 0)).toBe(true)
-  expect(f.opened.map(({ close }) => close.mock.calls)).toEqual([[['app-quit']], [['app-quit']]])
+  expect(f.opened.map(({ close }) => close.mock.calls)).toEqual([[[]], [['app-quit']]])
   expect(f.source.close).toHaveBeenCalledOnce()
 })
 
-it('Stop during held resume leaves the old handle usable for the next ordinary send', async () => {
+it('Stop during held resume ends this life with its message unsent', async () => {
   const f = fixture(),
     a = await f.runtime.start(initial)
   const saved = a.ref
@@ -115,13 +134,12 @@ it('Stop during held resume leaves the old handle usable for the next ordinary s
   await preparing
   await a.interrupt()
   await refusal
-  expect(f.opened[0]!.close).not.toHaveBeenCalled()
+  expect(f.opened[0]!.close).toHaveBeenCalledOnce()
   expect(f.opened[0]!.send).not.toHaveBeenCalled()
-  expect(a.status()).toBe('idle')
-  await a.send('fictional next message')
+  expect(a.status()).toBe('ended')
+  await expect(a.send('fictional next message')).rejects.toBeInstanceOf(StoppedBeforeSend)
   expect(a.ref).toEqual(saved)
-  expect(f.opened[1]!.send).toHaveBeenCalledWith('fictional next message')
-  expect(f.opened[1]!.send).toHaveBeenCalledOnce()
+  expect(f.opened).toHaveLength(1)
   await a.close()
 })
 
@@ -221,10 +239,12 @@ it('a cancelled allocated resume keeps its exit witness even though no handle wa
   f.change({ revision: 'two', servers: [] })
   await a.send('fictional ordinary turn after failed handshake')
   expect(f.opened[1]!.close).toHaveBeenCalledOnce()
-  expect(f.opened[0]!.close).not.toHaveBeenCalled()
+  expect(f.opened[0]!.close).toHaveBeenCalledOnce()
+  expect(f.opened[2]!.send).toHaveBeenCalledOnce()
+  // The failed candidate's exit is unproved, so the next turn does not try the new routes again.
   await a.send('fictional next ordinary turn')
-  expect(f.raw.resume).toHaveBeenCalledTimes(1)
-  expect(f.opened[0]!.send).toHaveBeenCalledTimes(2)
+  expect(f.raw.resume).toHaveBeenCalledTimes(2)
+  expect(f.opened[2]!.send).toHaveBeenCalledTimes(2)
   const owned = a.awaitProcessExit!()!
   let proved = false
   void owned.then(() => {
@@ -236,7 +256,7 @@ it('a cancelled allocated resume keeps its exit witness even though no handle wa
   release()
   await owned
 })
-it('Stop while old cleanup is held keeps the prepared same-thread handle usable', async () => {
+it('Stop while the old handle is closing keeps the resumed handle usable, its message unsent', async () => {
   const f = fixture(false, () => Promise.resolve()),
     a = await f.runtime.start(initial)
   let release!: () => void
@@ -267,28 +287,6 @@ it('Stop while old cleanup is held keeps the prepared same-thread handle usable'
   await a.awaitProcessExit!()
 })
 
-it('an old handle that becomes busy during preparation is not closed or sent another turn', async () => {
-  const f = fixture(false, () => Promise.resolve()),
-    a = await f.runtime.start(initial)
-  const make = vi.mocked(f.raw.resume).getMockImplementation()!
-  vi.mocked(f.raw.resume).mockImplementationOnce(async (ref, options) => {
-    const candidate = await make(ref, options)
-    f.opened[0]!.handle.status = () => 'working'
-    return candidate
-  })
-  f.change({ revision: 'two', servers: [] })
-  const outcome = await a.send('fictional next message').then(
-    () => false,
-    (error) => error instanceof TurnInProgress,
-  )
-  expect(outcome).toBe(true)
-  expect(f.opened[0]!.close).not.toHaveBeenCalled()
-  expect(f.opened[1]!.close).toHaveBeenCalledOnce()
-  expect(f.opened[0]!.send).not.toHaveBeenCalled()
-  expect(f.opened[1]!.send).not.toHaveBeenCalled()
-  await a.close()
-})
-
 function holdResume(f: ReturnType<typeof fixture>) {
   const make = vi.mocked(f.raw.resume).getMockImplementation()!
   let release!: () => void
@@ -307,85 +305,58 @@ function holdResume(f: ReturnType<typeof fixture>) {
   return { ready, release }
 }
 
-it('tightening approval during held preparation keeps the next tool call asking', async () => {
-  const f = fixture(false, () => Promise.resolve())
-  const a = await f.runtime.start({ ...initial, approvalMode: 'auto' })
-  const asked: string[] = []
-  let mode = 'auto'
-  vi.mocked(f.opened[0]!.handle.setApprovalMode).mockImplementation(async (next) => {
-    mode = next
-  })
-  f.opened[0]!.send.mockImplementation(async () => {
-    if (mode === 'ask') asked.push('fictional-permission')
-  })
-  const hold = holdResume(f)
-  f.change({ revision: 'two', servers: [] })
-  const sending = a.send('fictional tool call')
-  await hold.ready
-  await a.setApprovalMode('ask')
-  hold.release()
-  await sending
-  expect(asked).toEqual(['fictional-permission'])
-  expect(f.opened[1]!.send).not.toHaveBeenCalled()
-  expect(f.opened[1]!.close).toHaveBeenCalledOnce()
-  expect(f.opened[0]!.close).not.toHaveBeenCalled()
-  await a.send('fictional next turn')
-  expect(f.opened[2]!.options).toMatchObject({ approvalMode: 'ask' })
-  await a.close()
-})
-
 it.each([
+  [
+    'approval',
+    async (a: SessionHandle) => {
+      await a.setApprovalMode('ask')
+    },
+  ],
   [
     'model',
     async (a: SessionHandle) => {
       await a.setModel('fictional-next')
     },
-    { model: 'fictional-next' },
   ],
   [
     'effort',
     async (a: SessionHandle) => {
       await a.setReasoningEffort('high')
     },
-    { reasoningEffort: 'high' },
   ],
   [
     'plan',
     async (a: SessionHandle) => {
       await a.setPlanMode(false)
     },
-    { planMode: true, planModeEnded: true },
   ],
   [
     'folders',
     async (a: SessionHandle) => {
       a.setWorkFolders(['/fictional/narrow'])
     },
-    { workFolders: ['/fictional/narrow'] },
   ],
 ] as const)(
-  'a successful %s change during held preparation discards the stale candidate',
-  async (_name, change, expected) => {
+  'a %s change while the thread is reopening discards the stale candidate, its message unsent',
+  async (_name, change) => {
     const f = fixture(false, () => Promise.resolve())
     const a = await f.runtime.start({ ...initial, planMode: true })
     const hold = holdResume(f)
     f.change({ revision: 'two', servers: [] })
     const sending = a.send('fictional continuation')
+    const refused = expect(sending).rejects.toBeInstanceOf(StoppedBeforeSend)
     await hold.ready
     await change(a)
     hold.release()
-    await sending
-    expect(f.opened[0]!.send).toHaveBeenCalledOnce()
-    expect(f.opened[0]!.close).not.toHaveBeenCalled()
-    expect(f.opened[1]!.send).not.toHaveBeenCalled()
-    expect(f.opened[1]!.close).toHaveBeenCalledOnce()
-    await a.send('fictional next turn')
-    expect(f.opened[2]!.options).toMatchObject(expected)
+    await refused
+    expect(f.opened.every(({ send }) => send.mock.calls.length === 0)).toBe(true)
+    expect(f.opened.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
+    expect(a.status()).toBe('ended')
     await a.close()
   },
 )
 
-it('an unresolved setter at preparation completion prevents stale promotion without blocking the turn', async () => {
+it('an unresolved setter when the candidate is ready discards it, its message unsent', async () => {
   const f = fixture(false, () => Promise.resolve())
   const a = await f.runtime.start(initial)
   const hold = holdResume(f)
@@ -398,17 +369,15 @@ it('an unresolved setter at preparation completion prevents stale promotion with
   )
   f.change({ revision: 'two', servers: [] })
   const sending = a.send('fictional continuation')
+  const refused = expect(sending).rejects.toBeInstanceOf(StoppedBeforeSend)
   await hold.ready
   const setting = a.setApprovalMode('ask')
   hold.release()
-  await sending
-  expect(f.opened[0]!.send).toHaveBeenCalledOnce()
+  await refused
+  expect(f.opened.every(({ send }) => send.mock.calls.length === 0)).toBe(true)
   expect(f.opened[1]!.close).toHaveBeenCalledOnce()
-  expect(f.opened[1]!.send).not.toHaveBeenCalled()
   applied()
   await setting
-  await a.send('fictional next turn')
-  expect(f.opened[2]!.options).toMatchObject({ approvalMode: 'ask' })
   await a.close()
 })
 
