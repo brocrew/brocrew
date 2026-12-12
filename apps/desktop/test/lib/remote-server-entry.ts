@@ -10,6 +10,11 @@ const read = (name: string): string | null => {
 }
 
 const deps = systemDeps({
+  claude: {
+    readiness: async () =>
+      JSON.parse(read('readiness') ?? '{"state":"ready","reason":"Claude is installed."}'),
+    models: async () => ['claude-stand-in-model'],
+  },
   codex: {
     readiness: async () => {
       // A first readiness can take minutes on a real server, while it installs its provider.

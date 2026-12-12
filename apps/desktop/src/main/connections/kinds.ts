@@ -61,6 +61,7 @@ export function registeredKinds({ claude, codex }: KindSeams): readonly Register
       held: () => codexSignInHeld(codex.paths),
     },
     { kind: codexApiKey(), checkKey: codexKeyPolicy.check },
+    { kind: serverKind('claude'), offered: false },
     { kind: serverKind('codex'), offered: false },
   ]
 }

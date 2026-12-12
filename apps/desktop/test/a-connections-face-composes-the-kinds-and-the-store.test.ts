@@ -77,6 +77,7 @@ describe('the registered kinds', () => {
     ).toEqual([
       ['claude-subscription', false, 'claude:sign-in'],
       ['claude-api-key', false, 'claude:api-key'],
+      ['claude-server', false, undefined],
       ['codex-subscription', true, 'codex:sign-in'],
       ['codex-api-key', false, 'codex:api-key'],
       ['codex-server', false, undefined],
