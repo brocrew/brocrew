@@ -422,7 +422,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     messageId: string,
     keepRestartedBrief?: boolean,
   ): 'sent' | 'ended' | 'waiting' | 'absent'
-  startupRepairOwners(phase?: 'builds' | 'runs' | 'requests' | 'work'): readonly string[]
+  startupRepairOwners(phase?: 'builds' | 'runs' | 'requests' | 'work' | 'unfinished'): readonly string[]
   settleStrandedMessagesInSteps(
     at: number,
     running: ReadonlySet<string>,

@@ -73,13 +73,13 @@ export class ServerConversationRecovery {
 
   async reattachAfterRestart(elsewhere: ReadonlySet<string>): Promise<void> {
     this.afterRestart = this.deps.store
-      .startupRepairOwners()
+      .startupRepairOwners('unfinished')
       .filter((id) => !elsewhere.has(id) && !this.host.slot(id) && this.needsStatus(id))
     await this.retryDisconnected()
   }
 
   private retryIds(): string[] {
-    this.afterRestart = this.afterRestart.filter((id) => this.needsStatus(id))
+    this.afterRestart = this.afterRestart.filter((id) => this.checking.has(id) || this.needsStatus(id))
     return [...new Set([...this.afterRestart, ...this.disconnected().map((session) => session.id)])]
   }
 
@@ -173,8 +173,11 @@ export class ServerConversationRecovery {
     const slot = this.host.slot(sessionId)
     const live = slot?.session
     if (!row || !launch || row.status === 'ended' || row.status === 'errored') return look()
-    if (this.checking.has(sessionId) || (slot && live?.liveness.current.state !== 'disconnected'))
-      return look()
+    if (this.checking.has(sessionId)) {
+      if (by !== THE_APP_ITSELF && slot?.session === null) await slot.arrived
+      return look(true)
+    }
+    if (slot && live?.liveness.current.state !== 'disconnected') return look(true)
     if (slot) this.host.assertMayControl(slot, by)
 
     const parent = store.parentOf(sessionId)

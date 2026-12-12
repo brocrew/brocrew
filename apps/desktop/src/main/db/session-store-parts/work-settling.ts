@@ -153,6 +153,9 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     workRowWalked,
     workSql,
   } = deps
+  const selectUnfinishedSessions = db.prepare(
+    `SELECT id FROM provider_session WHERE status NOT IN ('ended', 'errored')`,
+  )
   const serviceBirth = (owner: string, readPayload = false): string =>
     `SELECT ${readPayload ? "CASE WHEN length(payload) <= 2048 THEN payload ELSE '{}' END" : '1'}
        FROM events INDEXED BY events_kind_owner_idx
@@ -618,6 +621,8 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     },
 
     startupRepairOwners(phase) {
+      if (phase === 'unfinished')
+        return (selectUnfinishedSessions.all() as { id: string }[]).map(({ id }) => id)
       if (phase === 'builds')
         return (selectBuildingSessions.all() as { session_id: string }[]).map(
           (row) => row.session_id,
