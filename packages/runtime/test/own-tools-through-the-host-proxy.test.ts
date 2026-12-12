@@ -74,8 +74,9 @@ async function throughTheHost(
   if (config.type !== 'http') throw new Error('Expected the own tools HTTP route')
   const client = new Client({ name: 'fictional-claude', version: '1' })
   ends.push(() => client.close())
-  await client.connect(new StreamableHTTPClientTransport(new URL(config.url)))
-  return { app, handle, client, config, asks, events, options, turns }
+  const transport = new StreamableHTTPClientTransport(new URL(config.url))
+  await client.connect(transport)
+  return { app, handle, client, config, asks, events, options, turns, transport }
 }
 
 function toolset(call: AgentToolset['tools'][number]['call']): AgentToolset {
@@ -215,6 +216,8 @@ it.each(HOSTS)(
   async (_where, local) => {
     const tools = toolset(async (args) => ({ text: String(args['text']) }))
     const first = await throughTheHost(local, tools)
+    const mcpSession = first.transport.sessionId
+    expect(mcpSession).toBeTypeOf('string')
     expect(await first.client.callTool({ name: 'echo', arguments: { text: 'before' } })).toEqual({
       content: [{ type: 'text', text: 'before' }],
     })
@@ -239,6 +242,7 @@ it.each(HOSTS)(
     expect(await first.client.callTool({ name: 'echo', arguments: { text: 'after' } })).toEqual({
       content: [{ type: 'text', text: 'after' }],
     })
+    expect(first.transport.sessionId).toBe(mcpSession)
   },
 )
 
