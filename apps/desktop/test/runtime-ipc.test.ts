@@ -99,12 +99,16 @@ describe('runtime IPC boundary', () => {
       cwd: join(userData, 'work'),
       approvalMode: 'auto',
       profileId: 'work',
+      connectionId: 'codex:sign-in',
+      model: 'fake-codex-a',
     })) as CreatedSession
 
     expect(created.profileId).toBe('work')
     expect(created.providerHome).toBe(join(userData, 'provider-homes', 'work', 'codex'))
     expect(created.cwd).toBe(join(userData, 'work'))
     expect(created.approvalMode).toBe('auto')
+    expect(created.connectionId).toBe('codex:sign-in')
+    expect(startOptions.at(-1)?.model).toBe('fake-codex-a')
   })
 
   it('the chosen reasoning effort reaches the ADAPTER, not just the schema (024)', async () => {
@@ -121,21 +125,18 @@ describe('runtime IPC boundary', () => {
   })
 
   it('an effort nobody chose is not invented on the way through (024)', async () => {
-    // ⚑ **D-042 reversed the half that read `undefined`, by ruling** (R1: every launch names its
-    // model and effort). A launch that names none is named by the HOST, once, as the provider's own
-    // default by name — on Codex the row its `model/list` marks `isDefault` (the Fake's `-a`), at
-    // that row's own default effort, `medium`. ⛔ What still holds is the title: nothing on the way
-    // through INVENTS one — the command carries no effort, and what reaches the adapter is the
-    // provider's own answer.
-    const input = { kind: 'createSession', provider: 'codex', profileId: 'worker' } as const
+    const input = {
+      kind: 'createSession',
+      provider: 'codex',
+      profileId: 'worker',
+      connectionId: 'codex:sign-in',
+      model: 'fake-codex-a',
+    } as const
     startOptions.length = 0
     await executeRuntimeCommand(host, sink, input)
     expect(startOptions.at(-1)).toMatchObject({ model: 'fake-codex-a', reasoningEffort: 'medium' })
 
-    // ⛔ …and `medium` is that ANSWER, not a middle rung a boundary picked that happens to agree
-    // with the Fake: the same launch on a host whose provider marks its default row `low` reaches
-    // the adapter at `low`. Only the list-driven answer produces it — the paired negative the old
-    // `toBeUndefined()` was, now that an absence no longer crosses.
+    // A different catalogue default must be carried through for the same named model.
     const lowByDefault = new RuntimeHost({
       ...deps,
       createRuntime: (provider) => {
