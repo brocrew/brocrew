@@ -48,8 +48,6 @@ type AdminCommand = (
   res: Response,
   signal: AbortSignal,
 ) => void | Promise<void>
-const actorOf = (req: Request): 'panel' | 'direct-bearer' =>
-  req.headers['x-brocrew-actor'] === 'panel' ? 'panel' : 'direct-bearer'
 export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
   const { store, browser } = deps
   app.use('/v1/profiles', (req, res, next) => {
@@ -65,7 +63,7 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
         deps.logger.info('admin action', {
           action: parts[1] ?? 'create',
           profile: target,
-          actor: actorOf(req),
+          actor: req.headers['x-brocrew-actor'] === 'panel' ? 'panel' : 'direct-bearer',
           origin: 'none',
           status: res.statusCode,
         })
