@@ -210,3 +210,14 @@ it('lets a check that comes during an install wait for it, rather than install a
   expect((await second).state).toBe('ready')
   expect(steps).toEqual({ npm: 1, sandbox: 2 })
 })
+
+it('says Codex did not install when npm finished without its program, and installs it again next time', async () => {
+  outcomes = { npm: 0, sandbox: 0, installLeavesTheProgram: false }
+  expect(await codexServerReadiness(seams())).toEqual({
+    state: 'cannot-connect',
+    reason: 'Codex did not install: its program is missing.',
+  })
+  outcomes.installLeavesTheProgram = true
+  expect((await codexServerReadiness(seams())).state).toBe('ready')
+  expect(steps).toEqual({ npm: 2, sandbox: 1 })
+})
