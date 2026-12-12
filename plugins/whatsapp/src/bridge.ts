@@ -11,7 +11,7 @@ import { writeAtomicallySync } from '../../shared/atomic-file.js'
 
 export type BridgeState =
   'starting' | 'unlinked' | 'pairing' | 'connecting' | 'linked' | 'unavailable'
-export interface BridgeQr {
+interface BridgeQr {
   size: number
   bits: string
   expiresAt: number

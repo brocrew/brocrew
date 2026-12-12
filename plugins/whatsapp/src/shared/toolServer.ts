@@ -8,7 +8,6 @@ import {
   type CallReceipts,
 } from '../../../shared/call-receipts.js'
 export { PublicToolError } from '../../../shared/tool-dispatch.js'
-export type { ToolDefinition } from '../../../shared/tool-dispatch.js'
 export type ToolResult = {
   isError?: boolean
   content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>

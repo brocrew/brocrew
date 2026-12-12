@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 /** What the person chose on the settings page. Every choice applies to all agents. */
-export interface Settings {
+interface Settings {
   /** Agents may read all chats, messages, contacts and media. Off until the person turns it on. */
   read: boolean
   /** Messages agents send begin with 🤖. */

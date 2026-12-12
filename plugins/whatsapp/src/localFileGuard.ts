@@ -14,7 +14,7 @@ export interface LocalFileGuardConfig {
   platform?: NodeJS.Platform
   fs?: GuardFs
 }
-export type GuardFs = Pick<
+type GuardFs = Pick<
   typeof fs,
   | 'lstatSync'
   | 'fstatSync'

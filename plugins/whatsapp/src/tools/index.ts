@@ -10,7 +10,7 @@ import { PublicToolError, type ToolHandler, type ToolResult } from '../shared/to
 import { jsonSchemaOf, parseArgs, type PropSpec, type ToolSpec } from './schema.js'
 
 /** What begins every message an agent sends while the 🤖 option is on. */
-export const MARK = '🤖'
+const MARK = '🤖'
 const CHAT = /^[0-9A-Za-z._:-]{1,64}@(?:s\.whatsapp\.net|g\.us|lid)$/
 const MESSAGE = /^[0-9A-Za-z_-]{5,64}$/
 

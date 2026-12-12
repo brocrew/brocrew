@@ -10,9 +10,9 @@ import {
 export const ROWING = { jid: '120363000000000001@g.us', name: 'Harbour Rowing Club' }
 export const ALLOTMENT = { jid: '120363000000000002@g.us', name: 'Allotment Society' }
 export const ALTOS = { jid: '120363000000000003@g.us', name: 'Choir Altos' }
-export const ALTOS_TWO = { jid: '120363000000000004@g.us', name: 'choir altos' }
+const ALTOS_TWO = { jid: '120363000000000004@g.us', name: 'choir altos' }
 export const INES = '15550000001@s.whatsapp.net'
-export const TOMAS = '15550000002@s.whatsapp.net'
+const TOMAS = '15550000002@s.whatsapp.net'
 
 interface FakeMessage {
   id: string

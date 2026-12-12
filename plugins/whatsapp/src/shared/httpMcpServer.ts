@@ -4,7 +4,6 @@ import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
 import type { Express, RequestHandler } from 'express'
 import { startMcpHttp } from '../../../shared/mcp-http.js'
-export { canPing, DEFAULT_SSE_PING_MS } from '../../../shared/mcp-http.js'
 interface McpServer {
   connect(transport: StreamableHTTPServerTransport): Promise<void>
 }
