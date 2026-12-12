@@ -108,6 +108,23 @@ afterEach(() => {
 describe.skipIf(process.platform === 'win32')(
   'BroCrew installs its server program over ssh',
   () => {
+    it('checks Claude and reads its models through the same server paths', async () => {
+      say('linger', 'yes')
+      const target = { ...TARGET, provider: 'claude' }
+      expect(await checkServer(target, program, options())).toEqual({
+        state: 'ready',
+        reason: 'Claude is installed.',
+      })
+      expect(await serverModels(target, options())).toEqual(['claude-stand-in-model'])
+      const missing: ServerState = {
+        state: 'cannot-connect',
+        reason: "Claude isn't installed on the server.",
+      }
+      say('readiness', JSON.stringify(missing))
+      expect(await checkServer(target, program, options())).toEqual(missing)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
     it('installs and starts the program on the first check, then reports what it says', async () => {
       say('linger', 'yes')
       expect(await checkServer(TARGET, program, options())).toEqual({
