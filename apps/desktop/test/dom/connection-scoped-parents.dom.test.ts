@@ -190,12 +190,9 @@ function front(
   )
 }
 
-function asAgent(
-  out: Awaited<ReturnType<typeof fixture>>,
-  provider: Provider,
-  started: ReturnType<typeof vi.fn>,
-) {
-  return withProviders(
+function asAgent(out: Awaited<ReturnType<typeof fixture>>, provider: Provider) {
+  const started = vi.fn()
+  const m = withProviders(
     TeamLauncherFixture,
     {
       profileSlug: 'fern',
@@ -208,12 +205,29 @@ function asAgent(
     },
     out.api,
   )
+  typeFirstMessage(m)
+  return { m, started }
 }
 
 function typeFirstMessage(m: Mounted) {
   const prompt = m.q('prompt-input') as HTMLTextAreaElement
   prompt.value = 'Keep these fictional words.'
   prompt.dispatchEvent(new Event('input'))
+}
+
+async function sendAgentPrompt(
+  m: Mounted,
+  started: ReturnType<typeof vi.fn>,
+  provider: Provider,
+  choice: { connectionId: string; model?: string; reasoningEffort?: string },
+) {
+  m.q('send-prompt').click()
+  await settle()
+  expect(started).toHaveBeenCalledExactlyOnceWith(
+    { provider, profileId: 'fern', approvalMode: 'ask', ...choice },
+    'Keep these fictional words.',
+    [],
+  )
 }
 
 for (const provider of ['claude', 'codex'] as const) {
@@ -349,9 +363,7 @@ for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: Start as agent waits for its inherited connection and sends the model the form shows`, async () => {
     const a = pending()
     const out = await fixture(provider, { a })
-    const started = vi.fn()
-    const m = asAgent(out, provider, started)
-    typeFirstMessage(m)
+    const { m, started } = asAgent(out, provider)
     try {
       await settle()
       expect(out.read).toHaveBeenCalledWith({
@@ -366,20 +378,11 @@ for (const provider of ['claude', 'codex'] as const) {
       a.resolve(out.answer(idOf(provider, 'a')))
       await settle()
     }
-    m.q('send-prompt').click()
-    await settle()
-    expect(started).toHaveBeenCalledExactlyOnceWith(
-      {
-        provider,
-        profileId: 'fern',
-        approvalMode: 'ask',
-        connectionId: idOf(provider, 'a'),
-        model: modelOf(provider, 'a'),
-        reasoningEffort: 'a-low',
-      },
-      'Keep these fictional words.',
-      [],
-    )
+    await sendAgentPrompt(m, started, provider, {
+      connectionId: idOf(provider, 'a'),
+      model: modelOf(provider, 'a'),
+      reasoningEffort: 'a-low',
+    })
   })
 
   for (const example of [
@@ -400,9 +403,7 @@ for (const provider of ['claude', 'codex'] as const) {
   ]) {
     it(`${provider}: ${example.name}`, async () => {
       const out = await fixture(provider, example.options)
-      const started = vi.fn()
-      const m = asAgent(out, provider, started)
-      typeFirstMessage(m)
+      const { m, started } = asAgent(out, provider)
       await settle()
       expect(out.lists.choices(provider, 'fern')?.ready).toBe(example.ready === null)
       expect(out.lists.readiness(provider, 'fern', idOf(provider, 'a'))).toMatchObject({
@@ -411,43 +412,23 @@ for (const provider of ['claude', 'codex'] as const) {
         reason: example.reason,
       })
       expect((m.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
-      m.q('send-prompt').click()
-      await settle()
-      expect(started).toHaveBeenCalledExactlyOnceWith(
-        {
-          provider,
-          profileId: 'fern',
-          approvalMode: 'ask',
-          connectionId: idOf(provider, 'a'),
-          // A list that could not be read shows no model, so none is sent.
-          ...(example.shows ? { model: modelOf(provider, 'a'), reasoningEffort: 'a-low' } : {}),
-        },
-        'Keep these fictional words.',
-        [],
-      )
+      await sendAgentPrompt(m, started, provider, {
+        connectionId: idOf(provider, 'a'),
+        // A list that could not be read shows no model, so none is sent.
+        ...(example.shows ? { model: modelOf(provider, 'a'), reasoningEffort: 'a-low' } : {}),
+      })
     })
   }
 
   it(`${provider}: an untouched built-in default sends its connection and the model the form shows`, async () => {
     const out = await fixture(provider, { builtin: true })
-    const started = vi.fn()
-    const m = asAgent(out, provider, started)
-    typeFirstMessage(m)
+    const { m, started } = asAgent(out, provider)
     await settle()
-    m.q('send-prompt').click()
-    await settle()
-    expect(started).toHaveBeenCalledExactlyOnceWith(
-      {
-        provider,
-        profileId: 'fern',
-        approvalMode: 'ask',
-        connectionId: `${provider}:sign-in`,
-        model: modelOf(provider, 'legacy'),
-        reasoningEffort: 'legacy-low',
-      },
-      'Keep these fictional words.',
-      [],
-    )
+    await sendAgentPrompt(m, started, provider, {
+      connectionId: `${provider}:sign-in`,
+      model: modelOf(provider, 'legacy'),
+      reasoningEffort: 'legacy-low',
+    })
   })
 
   it(`${provider}: a start sent before the kinds arrive names the connection the form shows`, async () => {
@@ -457,49 +438,27 @@ for (const provider of ['claude', 'codex'] as const) {
         release = () => resolve(connectionKindFixtures(kindsOf))
       })
     const out = await fixture(provider, { builtin: true })
-    const started = vi.fn()
-    const m = asAgent(out, provider, started)
-    typeFirstMessage(m)
-    await settle()
-    m.q('send-prompt').click()
+    const { m, started } = asAgent(out, provider)
     await settle()
     // Not knowing which connections are built in, it sends the one it shows, never another.
-    expect(started).toHaveBeenCalledExactlyOnceWith(
-      {
-        provider,
-        profileId: 'fern',
-        approvalMode: 'ask',
-        connectionId: `${provider}:sign-in`,
-        model: modelOf(provider, 'legacy'),
-        reasoningEffort: 'legacy-low',
-      },
-      'Keep these fictional words.',
-      [],
-    )
+    await sendAgentPrompt(m, started, provider, {
+      connectionId: `${provider}:sign-in`,
+      model: modelOf(provider, 'legacy'),
+      reasoningEffort: 'legacy-low',
+    })
     release()
   })
 
   it(`${provider}: a start sent before the kinds arrive keeps an added default connection`, async () => {
     window.api.runtime.connectionKinds = () => new Promise(() => {})
     const out = await fixture(provider)
-    const started = vi.fn()
-    const m = asAgent(out, provider, started)
-    typeFirstMessage(m)
-    await settle()
-    m.q('send-prompt').click()
+    const { m, started } = asAgent(out, provider)
     await settle()
     // An added connection is never taken for a built-in one, whatever has been read.
-    expect(started).toHaveBeenCalledExactlyOnceWith(
-      {
-        provider,
-        profileId: 'fern',
-        approvalMode: 'ask',
-        connectionId: idOf(provider, 'a'),
-        model: modelOf(provider, 'a'),
-        reasoningEffort: 'a-low',
-      },
-      'Keep these fictional words.',
-      [],
-    )
+    await sendAgentPrompt(m, started, provider, {
+      connectionId: idOf(provider, 'a'),
+      model: modelOf(provider, 'a'),
+      reasoningEffort: 'a-low',
+    })
   })
 }

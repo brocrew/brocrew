@@ -1,3 +1,4 @@
+import { openPersonSession } from './helpers/fake-launch-choice'
 import { latestToolset, type RecordingSink } from './lib/host-fixture'
 import type { Provider } from '@brobot2/shared'
 import { openPolicySessionFixture } from './helpers/policy-session'
@@ -87,18 +88,8 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   afterEach(() => fixture.close())
 
-  const start = async (profileId: string, provider: Provider = 'codex'): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      {
-        provider,
-        profileId,
-        connectionId: `${provider}:sign-in`,
-        model: `fake-${provider}-a`,
-        cwd: work,
-        approvalMode: 'ask',
-      },
-      window,
-    )
+  const start = async (profileId: string, provider?: Provider): Promise<string> => {
+    const { sessionId } = await openPersonSession(host, window, work, profileId, provider)
     tools.set(sessionId, latestToolset(handed))
     return sessionId
   }

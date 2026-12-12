@@ -688,14 +688,18 @@ describe('adopting existing sessions', () => {
       },
     ]
 
-    const openBeforeInit = async (
-      { host, launched }: ReturnType<typeof claudeHost>,
-      window: APersonsWindow,
-    ) => {
+    type ClaudeFixture = ReturnType<typeof claudeHost>
+
+    const sendBeforeInit = async ({ host, launched }: ClaudeFixture, window: APersonsWindow) => {
       const created = await host.createSession(chosenClaude, window)
       await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
       const { cwd, profile_id } = rowOf(created.sessionId)
       const transcriptId = launched[0]?.sessionId ?? MINTED_BY_THE_CLI
+      return { created, cwd, profile_id, transcriptId }
+    }
+
+    const openBeforeInit = async (fixture: ClaudeFixture, window: APersonsWindow) => {
+      const { created, cwd, profile_id, transcriptId } = await sendBeforeInit(fixture, window)
       writeClaudeTranscript(profile_id, transcriptId, cwd, {
         records: theCLIsTranscript(transcriptId, cwd),
       })
@@ -736,14 +740,12 @@ describe('adopting existing sessions', () => {
       // ⚑ The `722` review: the scan's live-set had the ref (still `null` before init) and the cwd
       // as it was typed. The CLI records the folder it RESOLVED — a `/tmp` or symlinked one as its
       // real path — so neither key matched and the scan adopted the live launch's transcript.
-      const { host, query, launched } = claudeHost()
+      const fixture = claudeHost()
+      const { host, query } = fixture
       const window = new APersonsWindow()
-      const created = await host.createSession(chosenClaude, window)
-      await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
-      const { cwd, profile_id } = rowOf(created.sessionId)
+      const { created, cwd, profile_id, transcriptId } = await sendBeforeInit(fixture, window)
       // ⚑ A spelling of the folder that is not the row's — the shape a resolved path has.
       const recorded = cwd.startsWith('/private/') ? cwd.slice('/private'.length) : `/private${cwd}`
-      const transcriptId = launched[0]?.sessionId ?? MINTED_BY_THE_CLI
       writeClaudeTranscript(profile_id, transcriptId, recorded)
 
       const report = await host.adoptSessions()
@@ -817,10 +819,7 @@ describe('adopting existing sessions', () => {
       it('🔴 the app KILLED after the CLI wrote: the next launch’s scan knows the transcript as that row’s, and the row can be reopened', async () => {
         const before = claudeHost()
         const window = new APersonsWindow()
-        const created = await before.host.createSession(chosenClaude, window)
-        await before.host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
-        const { cwd, profile_id } = rowOf(created.sessionId)
-        const transcriptId = before.launched[0]?.sessionId ?? MINTED_BY_THE_CLI
+        const { created, cwd, profile_id, transcriptId } = await sendBeforeInit(before, window)
         writeClaudeTranscript(profile_id, transcriptId, cwd, {
           records: theCLIsTranscript(transcriptId, cwd),
         })
@@ -861,12 +860,13 @@ describe('adopting existing sessions', () => {
       })
 
       it('⚑ a conversation whose ref has MOVED ON (a `/clear`) keeps it — its first transcript is its own, never renamed and never adopted', async () => {
-        const { host, query, launched } = claudeHost()
+        const fixture = claudeHost()
+        const { host, query } = fixture
         const window = new APersonsWindow()
-        const created = await host.createSession(chosenClaude, window)
-        await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
-        const { cwd, profile_id } = rowOf(created.sessionId)
-        const launchId = launched[0]?.sessionId ?? MINTED_BY_THE_CLI
+        const { created, cwd, profile_id, transcriptId: launchId } = await sendBeforeInit(
+          fixture,
+          window,
+        )
         writeClaudeTranscript(profile_id, launchId, cwd, {
           records: theCLIsTranscript(launchId, cwd),
         })
