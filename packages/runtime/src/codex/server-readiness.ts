@@ -72,14 +72,10 @@ function placesOf(seams: CodexServerSeams) {
   }
 }
 
-/** The install running on this server now, by its folder: a check meanwhile waits for it. */
-const installing = new Map<string, Promise<ServerState | null>>()
-
 /** Installs the pinned Codex afresh; null once it has, or what stopped it. */
 async function installCodex(
   seams: CodexServerSeams,
-  prefix: string,
-  installed: string,
+  { prefix, installed, binary }: ReturnType<typeof placesOf>,
 ): Promise<ServerState | null> {
   rmSync(prefix, { recursive: true, force: true })
   const install = await seams.run(
@@ -103,21 +99,26 @@ async function installCodex(
       reason: `Codex did not install: ${lastLineOf(install.output)}`,
     }
   }
+  // npm counts the program's own package as optional, and finishes without it if that fails.
+  if (!existsSync(binary)) {
+    return { state: 'cannot-connect', reason: 'Codex did not install: its program is missing.' }
+  }
   writeFileSync(installed, '')
   return null
 }
 
 /** Gets the pinned Codex onto the server and says whether it can run a turn there. */
 export async function codexServerReadiness(seams: CodexServerSeams): Promise<ServerState> {
-  const { prefix, installed, home, binary } = placesOf(seams)
+  const places = placesOf(seams)
+  const { installed, home, binary } = places
   mkdirSync(home, { recursive: true })
   if (!existsSync(installed)) {
-    let running = installing.get(prefix)
-    if (running === undefined) {
-      running = installCodex(seams, prefix, installed).finally(() => installing.delete(prefix))
-      installing.set(prefix, running)
-    }
-    const failed = await running
+    // One install at a time, whichever check or connection's service asks: the others wait for it.
+    const failed = await withProviderHomeLock(
+      places.prefix,
+      () => (existsSync(installed) ? null : installCodex(seams, places)),
+      { timeoutMs: SERVER_STEP_LIMIT_MS },
+    )
     if (failed !== null) return failed
   }
   const sandbox = await seams.run(binary, ['sandbox', '--', 'true'], { CODEX_HOME: home })
