@@ -47,6 +47,8 @@ describe('conformance · the gap ledger (186)', () => {
       [
         'fake',
         [
+          // A handle held directly is kept by nothing once closed, so it has nothing to let go.
+          'letGo',
           'isRetiring',
           'refreshManagedPlugins',
           'awaitManagedPlugins',
@@ -109,6 +111,7 @@ describe('conformance · the gap ledger (186)', () => {
       [
         'claude',
         [
+          'letGo',
           'awaitManagedPlugins',
           'instructionSources',
           'signInCopyAtLaunch',
@@ -127,7 +130,14 @@ describe('conformance · the gap ledger (186)', () => {
       // between `start()` and the first init, and a Codex thread id is in `thread/start`'s answer.
       [
         'codex',
-        ['isRetiring', 'refreshManagedPlugins', 'launchedAs', 'providerCommands', 'account'],
+        [
+          'letGo',
+          'isRetiring',
+          'refreshManagedPlugins',
+          'launchedAs',
+          'providerCommands',
+          'account',
+        ],
       ],
     ])
     // Every gap carries a REASON, and a blank one is not a reason. This is what stops the list

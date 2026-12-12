@@ -496,7 +496,8 @@ it('sends nothing for a launch or a model list cancelled while what it starts on
   expect(runtimeFor).not.toHaveBeenCalled()
 })
 
-it('on the app’s machine a closed session still answers its sign-in check until the app lets go', async () => {
+/** A launch on a host on the app's machine, and asking its handle's sign-in by its key. */
+async function aLaunchOnTheAppsMachine() {
   const runtime = new FakeRuntime('claude')
   const start = vi.spyOn(runtime, 'start')
   const { client } = peer(turnOperations({ runtimeFor: () => runtime, onTheAppsMachine: true }))
@@ -505,17 +506,41 @@ it('on the app’s machine a closed session still answers its sign-in check unti
     providerHome: '/fictional-home',
   })
   const handle = await start.mock.results[0]!.value
-  let moved = false
-  Object.assign(handle, { checkSignIn: async () => moved })
-  await session.close()
-  moved = true
-  const ask = () =>
+  Object.assign(handle, { checkSignIn: async () => true })
+  const asked = () =>
     client.ask<{ value: unknown }>('turn.call', {
       key: session.serverSessionKey,
       method: 'checkSignIn',
       args: [],
     })
-  await expect(ask()).resolves.toMatchObject({ value: true })
-  await client.ask('turn.forget', { key: session.serverSessionKey })
-  await expect(ask()).rejects.toThrow('The server conversation is gone.')
+  return { session, handle, asked }
+}
+
+it('on the app’s machine a closed session answers its sign-in check only when the app said it would ask, until it lets go', async () => {
+  const plain = await aLaunchOnTheAppsMachine()
+  await plain.session.close()
+  await expect(plain.asked()).rejects.toThrow('The server conversation is gone.')
+
+  const kept = await aLaunchOnTheAppsMachine()
+  await kept.session.close('sign-in-asked-after')
+  await expect(kept.asked()).resolves.toMatchObject({ value: true })
+  kept.session.letGo()
+  await vi.waitFor(() => expect(kept.asked()).rejects.toThrow('The server conversation is gone.'))
+})
+
+it('on the app’s machine a let-go that comes before a slow close ends still holds once it ends', async () => {
+  const { session, handle, asked } = await aLaunchOnTheAppsMachine()
+  const close = handle.close.bind(handle)
+  let finish = () => {}
+  Object.assign(handle, {
+    close: () => new Promise<void>((resolve) => (finish = () => void close().then(resolve))),
+  })
+  const closing = session.close('sign-in-asked-after')
+  await vi.waitFor(() => expect(asked()).resolves.toMatchObject({ value: true }))
+  session.letGo()
+  // Until its close ends the live session answers; asked after the let-go, this follows it in.
+  await expect(asked()).resolves.toMatchObject({ value: true })
+  finish()
+  await closing
+  await expect(asked()).rejects.toThrow('The server conversation is gone.')
 })

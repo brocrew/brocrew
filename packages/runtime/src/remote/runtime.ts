@@ -96,6 +96,7 @@ interface RemoteSessionHandle extends SessionHandle {
   readonly released: boolean
   /** Release this client's registrations while the transport and server session stay open. */
   dispose(): void
+  letGo(): void
 }
 
 export interface RemoteRuntime extends AgentRuntime {
@@ -113,14 +114,6 @@ export interface RemoteRuntime extends AgentRuntime {
     reaches?: { servers(): Promise<readonly ForwardedServer[]>; release(): void },
   ): Promise<RemoteTurnStatus & { session?: RemoteSessionHandle }>
 }
-
-/**
- * When the app lets go of a session on its own machine, its host lets go of the closed handle it
- * kept answering for it, so the handle lives as long as it would if the app held it directly.
- */
-const lettingGo = new FinalizationRegistry<{ link: RemoteLink; key: string }>(({ link, key }) => {
-  void link.ask('turn.forget', { key }).catch(() => {})
-})
 
 class RemoteSession implements RemoteSessionHandle {
   private readonly queue = new AsyncQueue<RuntimeEvent>()
@@ -144,7 +137,6 @@ class RemoteSession implements RemoteSessionHandle {
     private readonly failure: (error: unknown) => unknown,
     private readonly onTheAppsMachine: boolean,
   ) {
-    if (onTheAppsMachine) lettingGo.register(this, { link, key })
     this.removeEvents = link.handle(`event:${key}`, (raw) => {
       const message = raw as RemoteEvent
       this.state = message.state
@@ -358,7 +350,7 @@ class RemoteSession implements RemoteSessionHandle {
         .catch((error) => this.queue.fail(error))
     }
   }
-  async close(reason?: 'app-quit'): Promise<void> {
+  async close(reason?: 'app-quit' | 'sign-in-asked-after'): Promise<void> {
     if (this.released) return
     if (reason === 'app-quit' && !this.onTheAppsMachine) {
       this.detachedForQuit = true
@@ -371,6 +363,9 @@ class RemoteSession implements RemoteSessionHandle {
     } finally {
       this.dispose()
     }
+  }
+  letGo(): void {
+    if (this.onTheAppsMachine) void this.link.ask('turn.forget', { key: this.key }).catch(() => {})
   }
   dispose(): void {
     this.removeEvents()

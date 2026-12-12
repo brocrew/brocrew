@@ -274,6 +274,9 @@ export class Teardown {
     // this can catch rather than an exception that escapes teardown entirely.
     const closing = (async () => {
       if (this.host.quitRecorded()) await session.handle.close('app-quit')
+      // A sign-in refused mid-turn is asked again after the close, to decide its reopen.
+      else if (session.diedOnAStaleSignIn === true)
+        await session.handle.close('sign-in-asked-after')
       else await session.handle.close()
     })().catch((error: unknown) => {
       const home = this.host.homeLaunches().get(session.launch)

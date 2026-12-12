@@ -213,8 +213,8 @@ export function turnOperations(deps: {
   const sessions = new Map<string, Session>()
   const launching = new Map<string, AbortController>()
   const listing = new Map<string, AbortController>()
-  // On the app's machine a closed handle still answers its machine calls, as it does called
-  // directly, until the app lets go of it.
+  // On the app's machine a handle the app will ask its sign-in after closing it still answers its
+  // machine calls, as it does called directly, until the app lets go of it.
   const closedHere = new Map<string, SessionHandle>()
   const onTheAppsMachine = deps.onTheAppsMachine === true
   const stateOf = (handle: SessionHandle) => sessionState(handle, onTheAppsMachine)
@@ -415,9 +415,10 @@ export function turnOperations(deps: {
           args: unknown[]
         }
         const closed = closedHere.get(key)
-        if (closed !== undefined && !sessions.has(key)) {
-          if (!machineMethods.includes(method as (typeof machineMethods)[number]))
-            throw new Error('The server conversation is gone.')
+        if (
+          closed !== undefined &&
+          machineMethods.includes(method as (typeof machineMethods)[number])
+        ) {
           const value: unknown = await Reflect.apply(
             closed[method] as (...args: unknown[]) => unknown,
             closed,
@@ -426,6 +427,9 @@ export function turnOperations(deps: {
           return { value, state: stateOf(closed) }
         }
         const { session, handle } = attached(key)
+        // Kept from the start of its close, so a let-go before the close ends still holds.
+        if (method === 'close' && onTheAppsMachine && args[0] === 'sign-in-asked-after')
+          closedHere.set(key, handle)
         let value: unknown
         if (method === 'send') {
           value = await handle.send(
@@ -461,7 +465,6 @@ export function turnOperations(deps: {
         }
         if (method === 'close') {
           sessions.delete(key)
-          if (onTheAppsMachine) closedHere.set(key, handle)
           proxy.forget(key)
           // Closed once: its ended events must not close it again.
           session.handle = undefined
