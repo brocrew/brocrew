@@ -1,0 +1,192 @@
+import { PassThrough, Transform } from 'node:stream'
+import { RemoteLink } from '@brobot2/shared/remote-link'
+import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
+import { FakeRuntime } from '@brobot2/runtime/testing'
+import { expect, vi } from 'vitest'
+import { withAgentLaunch } from '../../src/main/agent-launch'
+import { addServerConnection } from '../../src/main/connections/records'
+import type { PluginInstructionSource } from '../../src/main/plugins/instructions'
+import { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import { executeRuntimeCommand } from '../../src/main/runtime/ipc'
+import { aDoor, aSignInRecord } from '../helpers/a-door'
+import { aServiceWorld } from '../helpers/a-service-world'
+import { deferredRelease } from '../helpers/test-timing'
+import { fixtureHostPaths, fixtureProviderConfig, RecordingSink } from './host-fixture'
+
+const cwd = '/fictional-work'
+const providerHome = '/fictional-provider-home'
+
+/** A plugin route as this Mac's plugin host serves one to an agent. */
+export const A_ROUTE = {
+  name: 'plugin-chrome',
+  url: 'http://127.0.0.1:4100/mcp',
+  capability: 'a'.repeat(64),
+  pluginId: 'chrome',
+}
+
+export function fixture(
+  how: 'drop' | 'quit' | 'approval' | 'normal',
+  routes: readonly (typeof A_ROUTE)[] = [],
+  plugins?: PluginInstructionSource,
+) {
+  const world = aServiceWorld()
+  const connection = addServerConnection(world.db, {
+    provider: 'codex',
+    name: 'Build box',
+    host: 'fictional-host',
+  })
+  const fake = new FakeRuntime('codex')
+  const resume = vi.spyOn(fake, 'resume')
+  const answerMayLeave = deferredRelease()
+  const start = vi.spyOn(fake, 'start').mockImplementation(async (options) => {
+    const handle = await FakeRuntime.prototype.start.call(fake, options)
+    if (how === 'drop') handle.holdNextTurn()
+    if (how === 'quit') {
+      const events = handle.events()
+      handle.events = async function* () {
+        for await (const event of events) {
+          if (event.type === 'assistant_message') await answerMayLeave.promise
+          yield event
+        }
+      }
+    }
+    return handle
+  })
+  const serverTurns = () =>
+    turnOperations({
+      runtimeFor: () => fake,
+      afterStart: () => ({
+        config: fixtureProviderConfig('codex', providerHome),
+        memoryNotes: { dir: null, names: [] },
+      }),
+    })
+  const turns = serverTurns()
+  let beforeReconnectReply: (() => Promise<void>) | undefined
+  let beforeCloseReply: (() => Promise<void>) | undefined
+  let nextInputDropped: (() => void) | undefined
+  let nextWriteFails: true | string | undefined
+  const bridge = (operations = turns) => {
+    const toServer = new Transform({
+      transform(chunk, _encoding, done) {
+        if (
+          nextWriteFails === true ||
+          (nextWriteFails && JSON.parse(String(chunk)).args?.method === nextWriteFails)
+        ) {
+          nextWriteFails = undefined
+          return done(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))
+        }
+        if (!nextInputDropped) return done(null, chunk)
+        const request = JSON.parse(String(chunk)) as { op?: string; args?: { method?: string } }
+        if (request.op !== 'turn.call' || request.args?.method !== 'send') return done(null, chunk)
+        const dropped = nextInputDropped
+        nextInputDropped = undefined
+        dropped()
+        done()
+      },
+    })
+    const toApp = new PassThrough()
+    const client = new RemoteLink(toApp, toServer)
+    const server = new RemoteLink(toServer, toApp)
+    const handle = server.handle.bind(server)
+    vi.spyOn(server, 'handle').mockImplementation((operation, run) => {
+      if (operation !== 'turn.reconnect' && operation !== 'turn.call') return handle(operation, run)
+      return handle(operation, async (args, link) => {
+        const result = await run(args, link)
+        if (operation === 'turn.reconnect') await beforeReconnectReply?.()
+        else if ((args as { method?: string }).method === 'close') await beforeCloseReply?.()
+        return result
+      })
+    })
+    operations.bind(server)
+    return client
+  }
+  let client = bridge()
+  let launches = 0
+  const pluginsLetGo = vi.fn(async () => {})
+  const door = withAgentLaunch(
+    aDoor(() => world.folder, [connection, aSignInRecord('codex'), aSignInRecord('claude')]),
+    { resolveCwd: () => world.folder, readProviderConfig: fixtureProviderConfig },
+    {
+      runtime: (_of, onStarted) => createRemoteRuntime('codex', client, { onStarted }),
+      prepare: async () => ({
+        cwd,
+        providerHome,
+      }),
+      files: () => ({
+        copy: async (paths) => expect(paths).toEqual([]),
+        pathOf: (path) => path,
+      }),
+    },
+  )
+  const host = () =>
+    new RuntimeHost({
+      ...fixtureHostPaths(() => world.folder),
+      store: world.store,
+      door,
+      listProfiles: () => ['brobot'],
+      ...(plugins ? { plugins } : {}),
+      pluginAttachments: {
+        agent: () => ({
+          read: async () => ({ revision: '', servers: routes }),
+          close: pluginsLetGo,
+        }),
+      },
+      readProviderConfig: () => {
+        throw new Error('A server conversation must not read config from this Mac.')
+      },
+      newSessionId: () => `fictional-conversation-${++launches}`,
+    })
+  return {
+    host,
+    world,
+    start,
+    resume,
+    client,
+    turns,
+    connection,
+    nextLink: (restarted = false) => {
+      client.close()
+      client = bridge(restarted ? serverTurns() : turns)
+      return client
+    },
+    answerMayLeave,
+    holdReconnectReply: (wait: () => Promise<void>) => {
+      beforeReconnectReply = wait
+    },
+    holdCloseReply: (wait: () => Promise<void>) => {
+      beforeCloseReply = wait
+    },
+    pluginsLetGo,
+    dropNextInput: (dropped: () => void) => {
+      nextInputDropped = dropped
+    },
+    /** Break the pipe at the next write, or at the next call of this session method. */
+    failNextWrite: (method?: string) => {
+      nextWriteFails = method ?? true
+    },
+    close: () => client.close(),
+  }
+}
+
+export async function create(
+  app: RuntimeHost,
+  sink: RecordingSink,
+  connectionId: string,
+  launch: { approvalMode?: 'auto'; planMode?: boolean } = { approvalMode: 'auto' },
+): Promise<string> {
+  const opened = await executeRuntimeCommand(app, sink, {
+    kind: 'createSession',
+    provider: 'codex',
+    profileId: 'brobot',
+    connectionId,
+    ...launch,
+  })
+  if (
+    !opened ||
+    typeof opened !== 'object' ||
+    !('sessionId' in opened) ||
+    typeof opened.sessionId !== 'string'
+  )
+    throw new Error('Missing session id.')
+  return opened.sessionId
+}

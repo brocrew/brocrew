@@ -709,7 +709,7 @@ it('answers a plugin call whose file cannot be copied with the reason, and never
   expect(plugin.seen).toEqual([])
 })
 
-it("reads nothing of a person's server, and nothing for an agent on the app's machine", async () => {
+it("reads nothing of a person's server, and nothing when given no file mapper", async () => {
   const person = await aPersonsServer()
   const plugin = await aPlugin()
   const { files, heard } = carriedFiles()

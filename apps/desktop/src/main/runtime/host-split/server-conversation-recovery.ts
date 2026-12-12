@@ -35,12 +35,17 @@ interface ConversationHost {
   sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
   terminate(id: string): Promise<boolean>
+  /** The app's own close: what goes in meanwhile is kept for its next start. */
+  close(id: string): Promise<void>
+  whatAClosingReopenWaitsFor(session: HostedSession): string | null
   look(id: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession>
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
 }
 
 export class ServerConversationRecovery {
   private readonly checking = new Set<string>()
+  /** Conversations met again on a new link, which carry no plugin refresh of their own. */
+  private readonly metAgain = new WeakSet<HostedSession>()
 
   constructor(
     private readonly readDeps: () => Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'>,
@@ -184,6 +189,7 @@ export class ServerConversationRecovery {
         live.handle = handle
         if (!handle.released) live.pump = this.host.pump(live)
       }
+      if (!handle.released) this.metAgain.add(session)
       this.refreshStop(session)
       this.host.sendTheStopStillOwed(session, result.status.status === 'working')
       const raised = store.questionsRaisedIn(sessionId)
@@ -250,6 +256,20 @@ export class ServerConversationRecovery {
     if (!launch) return false
     const row = this.deps.store.recordedOne(sessionId)
     return row !== null && row.status !== 'ended' && row.status !== 'errored'
+  }
+
+  /**
+   * A conversation met again is closed once it is idle and nothing waits to go in, as the app
+   * closes one of its own accord to open it again, and by the same test. Its next message reopens
+   * it as any other's does, with its profile's plugins as they are then.
+   */
+  closeIfMetAgain(session: HostedSession): void {
+    if (!this.metAgain.has(session) || session.mailbox.length > 0 || this.host.quitting()) return
+    if (this.host.whatAClosingReopenWaitsFor(session) !== null) return
+    this.metAgain.delete(session)
+    void this.host.close(session.id).catch((error: unknown) => {
+      console.warn(`Could not close ${session.id} after meeting it again: ${errorMessage(error)}`)
+    })
   }
 
   refreshStop(session: HostedSession): void {
