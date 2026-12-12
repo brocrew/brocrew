@@ -17,7 +17,7 @@ import type {
   StartOptions,
 } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
+import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
 import { openDatabase, type AppDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
@@ -555,6 +555,16 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
       return id
     },
     gives(host, caller, profile, more = {}) {
+      const service = services.has(profile) ? world.store.agentIdentityOf(profile) : null
+      const kept = service === null ? null : readProfileExecution(db)
+      const provider = service === null ? null : world.store.providerOf(profile)
+      const firstGive =
+        service !== null &&
+        kept?.readable === true &&
+        kept.kept.profiles[service.id]?.serviceConversation === undefined &&
+        provider !== null
+          ? { connectionId: compatibilityConnectionId(provider, 'sign-in'), model: `fake-${provider}-a` }
+          : {}
       return host.giveWork(
         {
           profile,
@@ -564,6 +574,7 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
           ...(services.has(profile) || 'to' in more
             ? {}
             : { to: 'new', conversation_title: 'Room booking' }),
+          ...firstGive,
           ...more,
         },
         { ownerId: agentCallerId(caller) },

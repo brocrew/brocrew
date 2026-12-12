@@ -118,7 +118,6 @@ describe('a service queues the work it is given', () => {
       serviceAt: () => service,
       itsProvider: () => ({ provider: 'claude', from: 'saved' }),
       theNamedModelsProvider: () => null,
-      modelChoiceOf: () => null,
       checkFolder: (path) => ({ ok: true, path }),
     })
     const admitted = (service: ServiceAtAGive, normalGive = {}): string => {
@@ -143,7 +142,12 @@ describe('a service queues the work it is given', () => {
 
     it('a service goes to its one conversation, recorded first when it has none', () => {
       expect(admitted(aService)).toBe('a-service')
-      expect(admitted({ ...aService, conversation: null, provider: 'claude' })).toBe('a-service')
+      expect(
+        admitted(
+          { ...aService, conversation: null, provider: 'claude' },
+          { connectionId: 'claude:sign-in', model: 'fake-claude-a' },
+        ),
+      ).toBe('a-service')
     })
 
     it('refuses if this app does not own the service queue, and where the kind can’t be told', () => {
@@ -152,9 +156,17 @@ describe('a service queues the work it is given', () => {
     })
 
     it('lets a give to a normal agent name a new conversation', () => {
-      expect(admitted({ is: 'normal' }, { to: 'new', conversation_title: 'A job' })).toBe(
-        'a-new-conversation',
-      )
+      expect(
+        admitted(
+          { is: 'normal' },
+          {
+            to: 'new',
+            conversation_title: 'A job',
+            connectionId: 'claude:sign-in',
+            model: 'fake-claude-a',
+          },
+        ),
+      ).toBe('a-new-conversation')
     })
   })
 
