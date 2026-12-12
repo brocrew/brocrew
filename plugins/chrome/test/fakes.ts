@@ -18,7 +18,7 @@ import { createWindowTasks } from '../src/windows.js'
 import type { WindowTasks } from '../src/windows.js'
 import type { ToolDeps } from '../src/tools/index.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
-export function tmpDir(prefix = 'agent-chrome-test-'): string {
+function tmpDir(prefix = 'agent-chrome-test-'): string {
   return fs.mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', prefix))
 }
 export class FakeLocator {
@@ -447,7 +447,7 @@ export class FakeBrowser implements ProfileBrowser {
     void this.close(profile)
   }
 }
-export const simpleSerializer: KeyedSerializer = {
+const simpleSerializer: KeyedSerializer = {
   activeKeys: () => 0,
   hasPending: () => false,
   runExclusive: (_key, fn) => fn(),

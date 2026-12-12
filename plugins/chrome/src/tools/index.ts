@@ -51,15 +51,8 @@ import { buildFileToolDefs } from './fileTools.js'
 import { buildProfileToolDefs } from './profileTools.js'
 import { buildShowTabDefs } from './showTab.js'
 import { DESCRIPTION_MAX, ProfileStoreError } from '../profiles/store.js'
-export {
-  DEFAULT_TIMEOUT_MS,
-  MAX_SCREENSHOT_BYTES,
-  checkUrl,
-  describeError,
-  jsonValue,
-} from './common.js'
 import { retryAsync } from '../../../shared/atomic-file.js'
-export type { ToolDeps, ToolOutput } from './common.js'
+export type { ToolDeps } from './common.js'
 export function buildToolDefs(): ToolDef[] {
   return fenceToolDefs([
     {
@@ -920,11 +913,10 @@ export function buildToolDefs(): ToolDef[] {
     },
   ])
 }
-export const MAX_PROFILES = 20
-export function allToolDefs(): ToolDef[] {
+const MAX_PROFILES = 20
+function allToolDefs(): ToolDef[] {
   return [...buildToolDefs(), ...buildProfileToolDefs(), ...buildShowTabDefs()]
 }
-export const TOOL_NAMES = allToolDefs().map((d) => d.spec.name)
 export function createAgentChromeTools(deps: ToolDeps): ToolHandler[] {
   const roots = (): string => {
     try {

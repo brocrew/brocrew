@@ -4,18 +4,17 @@ import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
 import type { Express, RequestHandler } from 'express'
 import { startMcpHttp } from '../../../shared/mcp-http.js'
-export { canPing, DEFAULT_SSE_PING_MS } from '../../../shared/mcp-http.js'
 interface McpServer {
   connect(transport: StreamableHTTPServerTransport): Promise<void>
 }
-export const DEFAULT_BIND_HOST = '127.0.0.1'
-export const DEFAULT_ALLOWED_HOSTS: readonly string[] = [
+const DEFAULT_BIND_HOST = '127.0.0.1'
+const DEFAULT_ALLOWED_HOSTS: readonly string[] = [
   'localhost',
   '127.0.0.1',
   '[::1]',
   'host.docker.internal',
 ]
-export const BIND_HOST_ENV = 'MCP_BIND_HOST'
+const BIND_HOST_ENV = 'MCP_BIND_HOST'
 const VALID_BIND_HOST = /^(?:[A-Za-z0-9.-]+|[0-9A-Fa-f:]+)$/
 export function resolveBindHost(optionHost?: string, env: NodeJS.ProcessEnv = process.env): string {
   const fromEnv = env[BIND_HOST_ENV]?.trim()

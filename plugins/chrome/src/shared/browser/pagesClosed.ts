@@ -1,4 +1,4 @@
-export interface ClosablePage {
+interface ClosablePage {
   on(event: 'close', listener: () => void): unknown
 }
 export interface PagesSource {
