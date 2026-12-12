@@ -9,7 +9,7 @@ export interface AdminDeps {
   logger: Logger
   version: string
 }
-export interface AdminSettings {
+interface AdminSettings {
   read: boolean
   prefix: boolean
   groups: Array<{ jid: string; name: string; canWrite: boolean }>
