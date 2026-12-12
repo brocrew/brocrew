@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resourceTitle } from '../src/main/resources/resources'
+import { resourceTitle } from '../src/main/resources/resource-title'
 import { formOfName, type DocumentForm } from '../src/shared/documents'
 
 /**

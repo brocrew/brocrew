@@ -44,8 +44,6 @@ import {
   keptPictureOrPdf,
   refuseResource,
   resourceBytes,
-  resourceTitle,
-  resourceTitleBeforeFrontMatter,
   type ResourceRefusal,
   keepResource,
   resolveResource,
@@ -54,6 +52,7 @@ import {
   type OfferedFile,
   type OfferedFileBytes,
 } from '../resources/resources'
+import { resourceTitle, resourceTitleBeforeFrontMatter } from '../resources/resource-title'
 import type { ReplyRefusal } from './reply-rails'
 import { newResourceId } from '../ids'
 import { keepPlainSendFile, type SendOverflow } from './send-overflow'
