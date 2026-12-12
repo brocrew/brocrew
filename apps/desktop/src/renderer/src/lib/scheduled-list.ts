@@ -1,6 +1,7 @@
 import { clockTime, dayAndClockFormat } from '../../../shared/clock'
 import { sameLocalDay } from '../../../shared/local-time'
 import type { ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
+import { scheduledRepeatWords } from '../../../shared/scheduled-work-words'
 import { comingTimeWords, scheduledPromptPreview } from './scheduled-job-details'
 import type { ScheduleLine } from './scheduled-work'
 
@@ -98,7 +99,7 @@ export function scheduledTimeOf(
 }
 
 export function repeatWords(row: ScheduledWorkRow): string | undefined {
-  return row.dailyAt === null ? undefined : `every day ${row.dailyAt}`
+  return scheduledRepeatWords(row)
 }
 
 export interface ScheduledRowLine extends ScheduleLine {

@@ -38,6 +38,7 @@ function row(over: Partial<ScheduledWorkRow> & Pick<ScheduledWorkRow, 'id'>): Sc
     text: 'Check the Atlas release notes before the launch call.',
     nextDueAt: null,
     dailyAt: null,
+    everyHours: null,
     held: null,
     lastDelivery: null,
     reminderOccurrences: [],
@@ -70,9 +71,10 @@ const ROWS: ScheduledWorkRow[] = [
     from: BROBOT,
     to: to('sess_bo', 'Bo'),
     title: 'Run the weekly report',
+    everyHours: 2,
     nextDueAt: at(2, 14),
   }),
-  row({ id: 'ada-to-you', nextDueAt: at(1, 9) }),
+  row({ id: 'ada-to-you', nextDueAt: at(1, 9), everyHours: 2 }),
   row({
     id: 'ada-to-ali',
     to: to('sess_ali', 'Ali'),
@@ -242,6 +244,11 @@ describe('the Scheduled page', () => {
       rowIn(m, 'upcoming', 'brobot-to-bo').querySelector('[data-cy="schedule-asks-brobot-to-bo"]')!
         .textContent,
     ).toBe('BroBot → Bo · Work: Run the weekly report')
+    for (const id of ['ada-to-you', 'brobot-to-bo']) {
+      expect(
+        rowIn(m, 'upcoming', id).querySelector(`[data-cy="schedule-repeat-${id}"]`)!.textContent,
+      ).toBe('every 2 hours')
+    }
     const due = rowIn(m, 'due', STANDUP_DUE)
     expect(due.querySelector(`[data-cy="schedule-when-${STANDUP_DUE}"]`)!.textContent).toBe(
       `due today ${clockTime(at(0, 6))}`,
@@ -345,7 +352,7 @@ describe('the Scheduled page', () => {
     expect(dialog).not.toBeNull()
     expect(dialog.querySelector('h2')!.textContent).toContain('Reminder')
     expect(dialog.querySelector('[data-cy="scheduled-job-time"]')!.textContent!.trim()).toBe(
-      dayAndClockFormat(at(1, 9)),
+      `${dayAndClockFormat(at(1, 9))} · every 2 hours`,
     )
     expect(dialog.querySelector('[data-cy="scheduled-job-prompt"]')!.textContent).toBe(
       'Check the Atlas release notes before the launch call.',

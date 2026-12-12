@@ -281,6 +281,13 @@
       "when": 1796951790000,
       "tag": "0039_scheduled_work",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1797050129161,
+      "tag": "0040_hourly_scheduled_work",
+      "breakpoints": true
     }
   ]
 }

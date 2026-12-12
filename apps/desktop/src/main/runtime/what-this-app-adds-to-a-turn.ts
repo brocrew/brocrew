@@ -1,3 +1,4 @@
+import { scheduledRepeatWords } from '../../shared/scheduled-work-words'
 import { MAX_INSTANT, clockTimeFrom } from '../../shared/clock'
 import { type CurrentRules } from '../../shared/conversation-title'
 import { localFields, localFormat } from '../../shared/local-time'
@@ -244,7 +245,8 @@ function extraLines(facts: ExtraTurnFacts, now: number): string[] {
     for (const item of scheduled) {
       if (item.nextDueAt === null) continue
       const to = item.to.kind === 'person' ? 'the person' : oneLine(item.to.title, 64)
-      const repeat = item.dailyAt === null ? '' : ` (daily at ${item.dailyAt})`
+      const recurrence = scheduledRepeatWords(item)
+      const repeat = recurrence === undefined ? '' : ` (${recurrence})`
       lines.push(
         `- ${nowFormat(item.nextDueAt)}${repeat} · from ${oneLine(item.from.title, 64)} to ${to} · ${oneLine(item.title, 80)}`,
       )

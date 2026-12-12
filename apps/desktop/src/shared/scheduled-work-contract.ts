@@ -23,6 +23,7 @@ export interface ScheduledWorkRow {
   readonly text: string
   readonly nextDueAt: number | null
   readonly dailyAt: string | null
+  readonly everyHours: number | null
   readonly reminderOccurrences: readonly ScheduledReminderOccurrence[]
   readonly held: 'stopped' | 'archived' | 'unavailable' | null
   readonly lastDelivery: {
@@ -38,6 +39,7 @@ export type ScheduleWorkInput = Pick<ScheduledWorkRow, 'kind' | 'title' | 'text'
   readonly to: string
   readonly at: number | null
   readonly dailyAt: string | null
+  readonly everyHours: number | null
 }
 
 export type ScheduleWorkResult = { id: string; dueAt: number } | { reason: string }

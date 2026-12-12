@@ -61,13 +61,13 @@ const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
  * sealed API keys; `0034_starred_conversations`: saved stars; `0039_scheduled_work`: reminders
  * and scheduled work) make the sentence name what is gone.
  * The rest only drop columns or rows or add indexes, or add a nullable column to a table the
- * sentence already names (`0002`, `0004` to `0009`, `0011`, `0033`, `0035`, `0036`), or rebuild
+ * sentence already names (`0002`, `0004` to `0009`, `0011`, `0033`, `0035`, `0036`, `0040`), or rebuild
  * a table that a fresh base leaves empty (`0037`), or drop objects a fresh base never had
  * (`0038`), so the sentence names nothing more.
  */
 // A fresh database recreates compatibility connection rows with empty descriptions.
 // Retained usage and its connection identities start empty.
-const MIGRATIONS = 40
+const MIGRATIONS = 41
 
 const FLAGS = new Set([
   '--dry-run',

@@ -1106,7 +1106,15 @@ describe('347 · the five tools', () => {
             expect(shape, `${tool.name} advertises ${aimed}`).not.toContain(aimed)
         }
         if (names === 'a recipient and time') {
-          expect(shape, tool.name).toEqual(['kind', 'to', 'title', 'text', 'at', 'daily_at'])
+          expect(shape, tool.name).toEqual([
+            'kind',
+            'to',
+            'title',
+            'text',
+            'at',
+            'daily_at',
+            'every_hours',
+          ])
         }
         if (names === 'the agent') expect(shape, tool.name).toContain('agent')
         if (names === 'the conversation') {

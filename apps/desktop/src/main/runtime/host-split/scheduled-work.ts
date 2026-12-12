@@ -12,7 +12,7 @@ import type { CalendarSource } from '../../../shared/schedule-wake'
 import { newAskedQuestionId, newWorkId } from '../../ids'
 import { agentCallerId } from '../conversation-caller'
 import type { ThePieceWrittenDown } from '../message-records'
-import { nextDailyTime } from '../scheduled-work-time'
+import { nextDailyTime, nextHourlyTime } from '../scheduled-work-time'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 import type { GivenWork } from './given-work'
 import type { LedgerWrites } from './ledger-writes'
@@ -69,9 +69,13 @@ export class ScheduledWork {
   create(sender: string, input: ScheduleWorkInput): ScheduleWorkResult {
     const now = this.host.now()
     const nextDueAt =
-      input.dailyAt === null ? input.at : nextDailyTime(input.dailyAt, now, this.host.calendar())
+      input.everyHours !== null
+        ? nextHourlyTime(input.everyHours, now)
+        : input.dailyAt === null
+          ? input.at
+          : nextDailyTime(input.dailyAt, now, this.host.calendar())
     if (nextDueAt === null || nextDueAt <= now) {
-      return { reason: 'Choose a future time or a daily time.' }
+      return { reason: 'Choose a future time, a daily time, or an hourly interval.' }
     }
     const recipient =
       input.to === 'a-person'
@@ -99,6 +103,7 @@ export class ScheduledWork {
         text: input.text,
         nextDueAt,
         dailyAt: input.dailyAt,
+        everyHours: input.everyHours,
       })
     })
     this.host.changed()
@@ -235,6 +240,7 @@ export class ScheduledWork {
       text,
       nextDueAt,
       dailyAt,
+      everyHours,
       lastDelivery,
       reminderOccurrences,
     } = row
@@ -254,6 +260,7 @@ export class ScheduledWork {
       text,
       nextDueAt,
       dailyAt,
+      everyHours,
       held,
       lastDelivery,
       reminderOccurrences,
@@ -287,7 +294,11 @@ export class ScheduledWork {
     }
 
     const nextDueAt =
-      row.dailyAt === null ? null : nextDailyTime(row.dailyAt, now, this.host.calendar(), dueAt)
+      row.everyHours !== null
+        ? nextHourlyTime(row.everyHours, now, dueAt)
+        : row.dailyAt === null
+          ? null
+          : nextDailyTime(row.dailyAt, now, this.host.calendar(), dueAt)
     if (row.dailyAt !== null && nextDueAt === null)
       throw new Error('Could not place the next local occurrence.')
     const store = this.store()

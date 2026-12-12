@@ -16,6 +16,7 @@ export interface NewScheduledWork {
   readonly text: string
   readonly nextDueAt: number
   readonly dailyAt: string | null
+  readonly everyHours: number | null
 }
 
 export interface StoredScheduledWork extends Omit<NewScheduledWork, 'nextDueAt'> {
@@ -33,7 +34,7 @@ type StoredRow = Omit<StoredScheduledWork, 'lastDelivery' | 'reminderOccurrences
 }
 
 const READ = `SELECT id, kind, sender, recipient, parent, title, body AS text,
-  next_due_at AS nextDueAt, daily_at AS dailyAt, last_due_at AS lastDueAt,
+  next_due_at AS nextDueAt, daily_at AS dailyAt, every_hours AS everyHours, last_due_at AS lastDueAt,
   delivered_at AS deliveredAt, delivery_link AS deliveryLink, wake_message_id AS wakeMessageId,
   reminder_occurrences AS reminderOccurrences FROM scheduled_work`
 
@@ -61,8 +62,8 @@ function toWork(row: StoredRow): StoredScheduledWork {
 
 export function scheduledWorkIn(db: AppDatabase) {
   const insert = db.prepare(`INSERT INTO scheduled_work
-    (id, kind, sender, recipient, parent, title, body, next_due_at, daily_at)
-    VALUES (@id, @kind, @sender, @recipient, @parent, @title, @text, @nextDueAt, @dailyAt)`)
+    (id, kind, sender, recipient, parent, title, body, next_due_at, daily_at, every_hours)
+    VALUES (@id, @kind, @sender, @recipient, @parent, @title, @text, @nextDueAt, @dailyAt, @everyHours)`)
   const all = db.prepare(`${READ} WHERE next_due_at IS NOT NULL OR delivered_at IS NOT NULL
     ORDER BY coalesce(next_due_at, delivered_at), id`)
   const forConversation = db.prepare(`${READ}

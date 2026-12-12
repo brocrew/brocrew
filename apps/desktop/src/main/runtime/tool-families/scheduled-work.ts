@@ -17,11 +17,15 @@ const input = {
   at: z
     .string()
     .optional()
-    .describe('Future ISO date and time with an offset or Z. Supply this or daily_at.'),
+    .describe('Future ISO date and time with an offset or Z. Supply at, daily_at, or every_hours.'),
   daily_at: z
     .string()
     .optional()
-    .describe('A local time in 24-hour HH:MM, every day. Supply this or at.'),
+    .describe('A local time in 24-hour HH:MM, every day. Supply at, daily_at, or every_hours.'),
+  every_hours: z
+    .number()
+    .optional()
+    .describe('Repeat every N hours, starting N hours from now. Fractional hours are accepted.'),
 }
 const fields = z.object({
   ...input,
@@ -31,6 +35,7 @@ const fields = z.object({
   text: z.string().trim().min(1),
   at: z.iso.datetime({ offset: true }).optional(),
   daily_at: z.string().regex(DAILY_TIME).optional(),
+  every_hours: z.number().positive().optional(),
 })
 
 export function createScheduleWorkTool(
@@ -41,7 +46,7 @@ export function createScheduleWorkTool(
     name: 'schedule_work',
     description:
       'Schedule a reminder or work for the person, this conversation, or another conversation. ' +
-      'BroCrew keeps it across a restart. Use at for one occurrence, or daily_at for a time every day. ' +
+      'BroCrew keeps it across a restart. Use at once, daily_at every day, or every_hours to repeat at an hourly interval. ' +
       'Upcoming items appear in each relevant conversation and under Scheduled.',
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input,
@@ -56,16 +61,21 @@ export function createScheduleWorkTool(
           }),
         )
       }
-      const { at, daily_at: dailyAt, ...item } = parsed.data
-      if ((at === undefined) === (dailyAt === undefined)) {
+      const { at, daily_at: dailyAt, every_hours: everyHours, ...item } = parsed.data
+      if ([at, dailyAt, everyHours].filter((value) => value !== undefined).length !== 1) {
         return refusalAnswer(
           refuseTool('malformed-request', {
-            problems: ['Supply exactly one of at or daily_at.'],
+            problems: ['Supply exactly one of at, daily_at, or every_hours.'],
           }),
         )
       }
       const saved = host.scheduleWork(
-        { ...item, at: at === undefined ? null : Date.parse(at), dailyAt: dailyAt ?? null },
+        {
+          ...item,
+          at: at === undefined ? null : Date.parse(at),
+          dailyAt: dailyAt ?? null,
+          everyHours: everyHours ?? null,
+        },
         by,
       )
       if ('reason' in saved) {

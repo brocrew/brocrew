@@ -16,7 +16,7 @@ describe('BroCrew scheduled work', () => {
     sender: string,
     kind: 'reminder' | 'work',
     to: string,
-    when: { at: string } | { daily_at: string },
+    when: { at: string } | { daily_at: string } | { every_hours: number },
     title: string,
   ) {
     const tool = agentToolsFor(world.host, sender).tools.find(
@@ -277,39 +277,60 @@ describe('BroCrew scheduled work', () => {
     }
   })
 
-  it('keeps the scheduled work behind an earlier arrival still opening the recipient', async () => {
-    const at = world.clock + 60_000
-    const [, target] = await world.aFirstLife(
-      async ([sender, recipient]) => {
-        await schedule(sender!, 'work', recipient!, when(at), 'Later scheduled work')
-      },
-      'scheduler',
-      'recipient',
-    )
-    const resume = deferredRelease()
-    world.control.holdResume = resume.promise
-    const host = world.restartsAt(at - 60_000)
-    const arrival = host.send(target!, 'Earlier arrival', world.window)
-    try {
-      await waitFor(() => world.control.resumedAt.length === 1, 'the earlier send to start opening')
-      world.clock = at
-      clock(host).checkScheduledWork()
-      expect(read()[0]?.lastDelivery).toBeNull()
-    } finally {
-      resume.release()
-    }
-    await arrival
-    await waitFor(() => read()[0]?.lastDelivery != null, 'scheduled work to enter the queue')
-    const rows = world.ledger(target!)
-    const earlier = rows.findIndex(
-      (row) => row.type === 'user_turn' && row.text.startsWith('Earlier arrival'),
-    )
-    const scheduled = rows.findIndex(
-      (row) => row.type === 'work_given' && row.title === 'Later scheduled work',
-    )
-    expect(earlier).toBeGreaterThanOrEqual(0)
-    expect(scheduled).toBeGreaterThan(earlier)
-  })
+  it.each([false, true])(
+    'keeps the scheduled work behind an earlier arrival (hourly clock rollback: %s)',
+    async (hourly) => {
+      let at = world.clock + 60_000
+      const [, target] = await world.aFirstLife(
+        async ([sender, recipient]) => {
+          const saved = await schedule(
+            sender!,
+            'work',
+            recipient!,
+            hourly ? { every_hours: 2 } : when(at),
+            'Later scheduled work',
+          )
+          if (hourly) at = saved.dueAt
+        },
+        'scheduler',
+        'recipient',
+      )
+      const resume = deferredRelease()
+      world.control.holdResume = resume.promise
+      const host = world.restartsAt(at - 60_000)
+      const arrival = host.send(target!, 'Earlier arrival', world.window)
+      try {
+        await waitFor(
+          () => world.control.resumedAt.length === 1,
+          'the earlier send to start opening',
+        )
+        world.clock = at
+        clock(host).checkScheduledWork()
+        expect(read()[0]?.lastDelivery).toBeNull()
+        if (hourly) world.clock = at - 100
+      } finally {
+        resume.release()
+      }
+      await arrival
+      await waitFor(() => read()[0]?.lastDelivery != null, 'scheduled work to enter the queue')
+      const rows = world.ledger(target!)
+      const earlier = rows.findIndex(
+        (row) => row.type === 'user_turn' && row.text.startsWith('Earlier arrival'),
+      )
+      const scheduled = rows.findIndex(
+        (row) => row.type === 'work_given' && row.title === 'Later scheduled work',
+      )
+      expect(earlier).toBeGreaterThanOrEqual(0)
+      expect(scheduled).toBeGreaterThan(earlier)
+      if (hourly) {
+        expect(read()[0]?.nextDueAt).toBe(at + 2 * 3_600_000)
+        world.clock = at + 1000
+        clock(host).checkScheduledWork()
+        await settle()
+        expect(world.ledger(target!).filter((row) => row.type === 'work_given')).toHaveLength(1)
+      }
+    },
+  )
 
   async function liveGiveFixture() {
     const sender = await world.opens('planner')
