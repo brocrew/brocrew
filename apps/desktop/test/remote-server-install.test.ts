@@ -46,6 +46,9 @@ host="$1"; shift
 if [ "$host" = unreachable ]; then
   echo "ssh: Could not resolve hostname unreachable: Name or service not known" >&2; exit 255
 fi
+if [ "$host" = lan-box ]; then
+  echo "ssh: connect to host lan-box port 22: No route to host" >&2; exit 255
+fi
 [ -f "${root}/noise" ] && echo "Welcome to the server"
 echo "$*" >> "${root}/ssh.log"
 HOME="${root}/h" PATH="${root}/bin:$PATH" exec sh -c "$*"
@@ -314,6 +317,21 @@ describe.skipIf(process.platform === 'win32')(
         command: 'ssh unreachable',
         linkFailed: true,
       })
+    })
+
+    it("names macOS's Local Network switch when ssh finds no route on a Mac", async () => {
+      const platform = process.platform
+      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+      try {
+        const answer = await checkServer({ ...TARGET, host: 'lan-box' }, program, options())
+        expect(answer).toMatchObject({ state: 'cannot-connect', command: 'ssh lan-box' })
+        expect(answer.reason).toBe(
+          'ssh: connect to host lan-box port 22: No route to host. ' +
+            'Turn on BroCrew in System Settings → Privacy & Security → Local Network.',
+        )
+      } finally {
+        Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+      }
     })
 
     it('says why the install failed', async () => {
