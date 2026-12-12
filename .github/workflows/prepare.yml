@@ -1,6 +1,6 @@
 # Preparation for a freeze, on GitHub's Linux runners instead of a Mac: format the changed files,
 # lint the formatted tree, and typecheck.
-# Started by a push to a `gate/prepare-*` branch, or by hand once this file
+# Started by a pull request to main, a push to a gate branch, or by hand once this file
 # is on the default branch (`gh workflow run prepare.yml --ref <branch>`). A push needs no
 # registration, so it works from any branch that carries this file.
 #
@@ -10,6 +10,8 @@
 name: Prepare
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: ['gate/prepare-*']
   workflow_dispatch:

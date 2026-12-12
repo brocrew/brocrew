@@ -1,4 +1,4 @@
-# CI on every push to `main`: Linux runners, the checks in parallel, the tests sharded.
+# CI on pull requests to `main` and pushes to `main`: Linux runners, the checks in parallel, the tests sharded.
 #
 # Not here, on purpose: the Electron window checks (`window:check`, `quit:check`), `build`, the
 # `gate-only` tests and every live smoke. They stay local, run by the test lane. The whole gate is still `pnpm run ci` on a Mac.
@@ -11,6 +11,8 @@
 name: CI
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   # By hand, on any branch that carries this file: `gh workflow run CI --ref <branch>`.

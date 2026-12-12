@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   commits:
@@ -68,14 +69,50 @@ jobs:
 
       - name: Commits are by BroCrew and carry no agent signature
         env:
+          GH_TOKEN: ${{ github.token }}
           REVISIONS: ${{ steps.commits.outputs.revisions }}
         run: |
+          set -euo pipefail
           id='BroCrew <343827643+brocrew@users.noreply.github.com>'
-          other=$(git log --format="%h %an <%ae> %cn <%ce>" "$REVISIONS" | awk -v want="$id $id" '{ rest = substr($0, index($0, " ") + 1) } rest != want')
+          github_id='GitHub <noreply@github.com>'
+
+          github_squash() {
+            local commit="$1"
+            gh api "repos/$GITHUB_REPOSITORY/commits/$commit" |
+              jq -e --arg commit "$commit" '
+                .sha == $commit and .committer.login == "web-flow" and
+                .commit.committer.email == "noreply@github.com" and
+                .commit.verification.verified and (.parents | length == 1)
+              ' >/dev/null || return 1
+            gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" |
+              jq -e --arg commit "$commit" --arg repo "$GITHUB_REPOSITORY" '
+                any(.[]; .merge_commit_sha == $commit and .merged_at != null and
+                  .base.ref == "main" and .base.repo.full_name == $repo)
+              ' >/dev/null
+          }
+
+          identities=$(git log --format="%H%x09%an <%ae>%x09%cn <%ce>" "$REVISIONS")
+          bad=0
+          while IFS=$'\t' read -r commit author committer; do
+            [[ -n "$commit" ]] || continue
+            if [[ "$author" == "$id" ]]; then
+              if [[ "$committer" == "$id" ]]; then
+                continue
+              fi
+              if [[ "$committer" == "$github_id" ]] && github_squash "$commit"; then
+                continue
+              fi
+            fi
+            echo "Commit $commit must use the BroCrew author and committer or be a GitHub squash with the BroCrew author."
+            bad=1
+          done <<< "$identities"
+
           signed=$(git log --format=%h -i -E --grep='^co-authored-by:' --grep='generated with \[claude code\]' "$REVISIONS")
-          [ -z "$other" ] || { echo "Not authored and committed by BroCrew:"; echo "$other"; }
-          [ -z "$signed" ] || { echo "Agent signature in:"; echo "$signed"; }
-          [ -z "$other$signed" ]
+          if [ -n "$signed" ]; then
+            echo "Agent signature in: $signed"
+            bad=1
+          fi
+          exit "$bad"
 
   secrets:
     name: secret scan
