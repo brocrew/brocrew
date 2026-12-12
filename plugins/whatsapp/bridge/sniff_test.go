@@ -5,29 +5,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
-	"errors"
-	"io"
-	"net/http"
 	"strings"
 	"testing"
-	"time"
 )
-
-func TestGroupLimiterHourlyCap(t *testing.T) {
-	limiter := &groupLimiter{}
-	now := time.Now()
-	for i := 0; i < groupSendHourlyLimit; i++ {
-		if !limiter.reserve(now.Add(time.Duration(i) * 3 * time.Second)) {
-			t.Fatalf("reserve %d refused too early", i)
-		}
-	}
-	if limiter.reserve(now.Add(10 * time.Minute)) {
-		t.Fatal("hourly cap not enforced")
-	}
-	if !limiter.reserve(now.Add(61 * time.Minute)) {
-		t.Fatal("cap did not expire")
-	}
-}
 
 func TestMediaDirectPathKeepsTheQuery(t *testing.T) {
 	got := mediaDirectPath("https://mmg.whatsapp.net/v/t62.7118-24/1234_n.enc?ccb=11-4&oh=abc&oe=def")
@@ -36,71 +16,6 @@ func TestMediaDirectPathKeepsTheQuery(t *testing.T) {
 	}
 	if mediaDirectPath("not a whatsapp url") != "not a whatsapp url" {
 		t.Fatal("unexpected rewrite")
-	}
-}
-
-type fakeTransport struct {
-	body          io.Reader
-	contentLength int64
-	closed        bool
-}
-
-func (f *fakeTransport) RoundTrip(*http.Request) (*http.Response, error) {
-	return &http.Response{StatusCode: 200, ContentLength: f.contentLength, Body: io.NopCloser(f.body), Header: http.Header{}}, nil
-}
-
-// endless serves zeros forever: what a hostile CDN could do when a sender controls the declared length.
-type endless struct{ served int64 }
-
-func (e *endless) Read(p []byte) (int, error) {
-	for i := range p {
-		p[i] = 0
-	}
-	e.served += int64(len(p))
-	return len(p), nil
-}
-
-func TestMediaTransportBoundsTheBodyWhateverIsDeclared(t *testing.T) {
-	const limit = 1024
-	// 1. an endless body with an unknown length: reading stops at the limit with an error, never buffering more
-	source := &endless{}
-	client := &http.Client{Transport: limitedTransport{base: &fakeTransport{body: source, contentLength: -1}, limit: limit}}
-	resp, err := client.Get("http://example.invalid/x")
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := io.ReadAll(resp.Body)
-	if !errors.Is(err, errMediaTooLarge) || len(data) > limit {
-		t.Fatalf("endless body not bounded: %d bytes, err=%v", len(data), err)
-	}
-	if source.served > limit+4096 {
-		t.Fatalf("read far past the limit: %d", source.served)
-	}
-	// 2. a declared length over the limit is refused before reading
-	big := &endless{}
-	client = &http.Client{Transport: limitedTransport{base: &fakeTransport{body: big, contentLength: limit + 1}, limit: limit}}
-	if _, err := client.Get("http://example.invalid/x"); err == nil || big.served != 0 {
-		t.Fatal("an over-limit Content-Length was not refused unread")
-	}
-	// 3. a declared length that lies (small header, big body) is still bounded
-	liar := &endless{}
-	client = &http.Client{Transport: limitedTransport{base: &fakeTransport{body: liar, contentLength: 10}, limit: limit}}
-	resp, err = client.Get("http://example.invalid/x")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if data, err := io.ReadAll(resp.Body); !errors.Is(err, errMediaTooLarge) || len(data) > limit {
-		t.Fatalf("a lying Content-Length was trusted: %d bytes", len(data))
-	}
-	// 4. a body of exactly the limit is delivered whole
-	exact := strings.Repeat("a", limit)
-	client = &http.Client{Transport: limitedTransport{base: &fakeTransport{body: strings.NewReader(exact), contentLength: limit}, limit: limit}}
-	resp, err = client.Get("http://example.invalid/x")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if data, err := io.ReadAll(resp.Body); err != nil || len(data) != limit {
-		t.Fatalf("an at-limit body was damaged: %d bytes, err=%v", len(data), err)
 	}
 }
 
@@ -300,14 +215,11 @@ func TestSniffSizeRules(t *testing.T) {
 		{"mp3 at the audio limit", []byte("ID3\x04\x00\x00\x00\x00\x00\x00"), audioMaxBytes, "a.mp3", "audio"},
 		{"mp3 over it", []byte("ID3\x04\x00\x00\x00\x00\x00\x00"), audioMaxBytes + 1, "a.mp3", "document"},
 		{"a 99 MB build", fakePE(), 99 << 20, "a.exe", "document"},
-		{"the biggest document", fakePE(), fileMaxBytes, "a.exe", "document"},
+		{"a document over the former cap", fakePE(), 101 << 20, "a.exe", "document"},
 	} {
 		if got, ok := kindOf(c.head, c.size, c.file); !ok || got != c.want {
 			t.Fatalf("%s: got %q ok=%v", c.name, got, ok)
 		}
-	}
-	if _, ok := kindOf(fakePE(), fileMaxBytes+1, "a.exe"); ok {
-		t.Fatal("a file over the document limit was accepted")
 	}
 }
 

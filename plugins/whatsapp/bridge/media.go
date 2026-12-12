@@ -9,7 +9,6 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,9 +20,6 @@ import (
 )
 
 const (
-	// A download streams to disk, so the cap bounds disk use and time, not memory.
-	mediaMaxBytes  = 500 << 20
-	mediaWireLimit = mediaMaxBytes + 1<<20
 	// Only a photo this small is read into memory to make the preview.
 	previewMaxInput = 25 << 20
 	previewSide     = 1600
@@ -62,56 +58,6 @@ func mediaDirectPath(rawURL string) string {
 		return rawURL
 	}
 	return "/" + parts[1]
-}
-
-// Every media response goes through this transport: a declared length over the limit is refused unread, and the body can
-// never deliver more than the limit.
-var errMediaTooLarge = errors.New("media response larger than the limit")
-
-type limitedBody struct {
-	body      io.ReadCloser
-	remaining int64
-}
-
-func (b *limitedBody) Read(p []byte) (int, error) {
-	if b.remaining <= 0 {
-		var probe [1]byte
-		n, err := b.body.Read(probe[:])
-		if n > 0 {
-			return 0, errMediaTooLarge
-		}
-		return 0, err
-	}
-	if int64(len(p)) > b.remaining {
-		p = p[:b.remaining]
-	}
-	n, err := b.body.Read(p)
-	b.remaining -= int64(n)
-	return n, err
-}
-
-func (b *limitedBody) Close() error { return b.body.Close() }
-
-type limitedTransport struct {
-	base  http.RoundTripper
-	limit int64
-}
-
-func (t limitedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	resp, err := t.base.RoundTrip(r)
-	if err != nil {
-		return nil, err
-	}
-	if resp.ContentLength > t.limit {
-		_ = resp.Body.Close()
-		return nil, errMediaTooLarge
-	}
-	resp.Body = &limitedBody{body: resp.Body, remaining: t.limit}
-	return resp, nil
-}
-
-func boundedMediaClient() *http.Client {
-	return &http.Client{Transport: limitedTransport{base: http.DefaultTransport.(*http.Transport).Clone(), limit: mediaWireLimit}}
 }
 
 type mediaRequest struct {
@@ -198,9 +144,6 @@ func (s *session) downloadMedia(ctx context.Context, request mediaRequest) (medi
 	if info.FileLength == 0 {
 		return mediaResult{}, "no_media"
 	}
-	if info.FileLength > mediaMaxBytes {
-		return mediaResult{}, "too_large"
-	}
 	client := s.currentClient()
 	if client == nil || !s.linked() {
 		return mediaResult{}, "not_connected"
@@ -248,7 +191,7 @@ func fetchMedia(ctx context.Context, download func(context.Context, whatsmeow.Fi
 		return fail()
 	}
 	stat, err := file.Stat()
-	if err != nil || stat.Size() == 0 || stat.Size() > mediaMaxBytes {
+	if err != nil || stat.Size() == 0 {
 		return fail()
 	}
 	found, mime, ext := mediaKindAt(file, stat.Size(), fileName)

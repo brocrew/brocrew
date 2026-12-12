@@ -10,12 +10,11 @@ import (
 	"unicode/utf8"
 )
 
-// A photo, audio or video above these goes as a document; a document up to fileMaxBytes.
+// A photo, audio or video above these goes as a document.
 const (
 	imageMaxBytes = 16 << 20
 	audioMaxBytes = 64 << 20
 	videoMaxBytes = 64 << 20
-	fileMaxBytes  = 100 << 20
 )
 
 type attachType struct {
@@ -217,10 +216,10 @@ func tarHeaderOK(block []byte) bool {
 }
 
 // sniffKnown decides the type from the bytes: sniffOK with the type, sniffUnknown when the bytes match none of the known types,
-// sniffRefused for an empty or too big file or an invalid archive. fileName separates look-alikes and names compound archive types.
+// sniffRefused for an empty file or an invalid archive. fileName separates look-alikes and names compound archive types.
 func sniffKnown(r io.ReaderAt, size int64, fileName string) (attachType, sniffResult) {
 	lower, ext := nameParts(fileName)
-	if size <= 0 || size > fileMaxBytes {
+	if size <= 0 {
 		return attachType{}, sniffRefused
 	}
 	head := readAt(r, size, 0, 4096)

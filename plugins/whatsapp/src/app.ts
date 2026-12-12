@@ -8,7 +8,6 @@ import { createAuthMiddleware } from './http/auth.js'
 import { registerAdminRoutes } from './http/adminRoutes.js'
 import { createLogger } from './logger.js'
 import type { Logger } from './logger.js'
-import { createSendPolicy } from './policy.js'
 import { createSettingsStore } from './settings.js'
 import type { SettingsStore } from './settings.js'
 import { createWhatsAppTools } from './tools/index.js'
@@ -19,7 +18,6 @@ export interface AppDeps {
   bridge: Bridge
   settings?: SettingsStore
   logger?: Logger
-  now?: () => number
 }
 export interface RunningWhatsApp {
   httpServer: RunningHttpMcpServer['httpServer']
@@ -36,7 +34,6 @@ export async function startWhatsApp(
     config,
     bridge: deps.bridge,
     settings,
-    policy: createSendPolicy(deps.now),
   })
   const receipts = new CallReceipts()
   const server = await startHttpMcpServer({

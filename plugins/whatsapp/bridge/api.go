@@ -44,13 +44,13 @@ func statusFor(code string) int {
 	switch code {
 	case "unsupported_media_type":
 		return http.StatusUnsupportedMediaType
-	case "payload_too_large", "too_large":
+	case "payload_too_large":
 		return http.StatusRequestEntityTooLarge
 	case "unknown_group", "not_found":
 		return http.StatusNotFound
 	case "not_connected", "unavailable":
 		return http.StatusServiceUnavailable
-	case "rate_limited", "busy":
+	case "busy":
 		return http.StatusTooManyRequests
 	case "send_failed", "download_failed":
 		return http.StatusBadGateway
@@ -231,10 +231,6 @@ func newAPI(cfg config, s *session, unlinked func()) http.Handler {
 		jid, ok := groupJID(request.Group)
 		if !ok {
 			writeCode(w, "unknown_group")
-			return
-		}
-		if !s.sends.reserve(time.Now()) {
-			writeCode(w, "rate_limited")
 			return
 		}
 		timeout := groupSendTimeout

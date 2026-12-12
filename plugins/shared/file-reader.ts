@@ -65,7 +65,7 @@ type ResolvedFileFs = Pick<
 
 export function openResolvedFile(
   real: string,
-  cfg: { maxBytes: number; beforeOpen?: () => void },
+  cfg: { maxBytes?: number; beforeOpen?: () => void },
   io: ResolvedFileFs,
   win: boolean,
   FileError: new (message: string) => Error,
@@ -99,7 +99,7 @@ export function openResolvedFile(
     if (info.dev !== pre.dev || info.ino !== pre.ino)
       refuse('the file changed while it was being opened')
     if (Number(info.nlink) > 1) refuse('it is a hard-linked file (it has more than one name)')
-    if (Number(info.size) > cfg.maxBytes) {
+    if (cfg.maxBytes !== undefined && Number(info.size) > cfg.maxBytes) {
       refuse(`it is larger than the limit (${Math.round(cfg.maxBytes / 1048576)} MB)`)
     }
     let opened: string | null = null

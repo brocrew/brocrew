@@ -48,7 +48,6 @@ type session struct {
 	cfg       config
 	container *sqlstore.Container
 	store     *MessageStore
-	sends     groupLimiter
 	unlinked  func()
 
 	mu      sync.Mutex
@@ -91,7 +90,6 @@ func (s *session) setClient(device *wastore.Device) {
 	client := whatsmeow.NewClient(device, waLog.Noop)
 	// A first connection that fails, say while the Mac is offline, keeps retrying instead of staying down.
 	client.InitialAutoReconnect = true
-	client.SetMediaHTTPClient(boundedMediaClient())
 	client.AddEventHandler(func(evt interface{}) { s.handleEvent(client, evt) })
 	s.mu.Lock()
 	s.client = client

@@ -326,3 +326,20 @@ func TestTheAPIAnswersOnlyItsToken(t *testing.T) {
 		t.Fatalf("an unknown field: %d", response.Code)
 	}
 }
+
+func TestOutgoingFileOverFormerSizeCap(t *testing.T) {
+	root := realDir(t)
+	file := fileRequest(t, filepath.Join(root, "large.pdf"), []byte("%PDF-1.7\n"), "large.pdf")
+	file.Size = 101 << 20
+	if err := os.Truncate(file.Path, file.Size); err != nil {
+		t.Fatal(err)
+	}
+	att, code := openAttachment(root, file)
+	if code != "" {
+		t.Fatalf("over-100-MiB outgoing file refused: %q", code)
+	}
+	defer att.File.Close()
+	if att.Size != file.Size || att.Kind != "document" || att.Mime != "application/pdf" {
+		t.Fatalf("outgoing file: %+v", att)
+	}
+}

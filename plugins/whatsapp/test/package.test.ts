@@ -1,7 +1,6 @@
 import { packageTestHelpers } from '../../shared/test/package-helpers.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -34,11 +33,9 @@ async function boot(options: { read?: boolean; writable?: string[]; prefix?: boo
   if (options.prefix === false) settings.setPrefix(false)
   for (const group of options.writable ?? []) settings.setWritable(group, true)
   const bridge = new FakeBridge()
-  let clock = 1_800_000_000_000
   const server = await startWhatsApp(config, {
     bridge,
     logger: silentLogger,
-    now: () => clock,
   })
   cleanup.push(() => server.close())
   const url = `http://127.0.0.1:${(server.httpServer.address() as { port: number }).port}`
@@ -69,7 +66,6 @@ async function boot(options: { read?: boolean; writable?: string[]; prefix?: boo
     call,
     text,
     tools: async () => (await client.listTools()).tools,
-    tick: (ms: number) => (clock += ms),
   }
 }
 const refused = (line: string) => `Error: ${line}`
@@ -516,6 +512,20 @@ describe('reading', () => {
 })
 
 describe('sending', () => {
+  it.each(['repeated', 'distinct'])('sends 45 %s texts without waiting', async (kind) => {
+    const { call, bridge } = await boot({ writable: [ROWING.jid] })
+    for (let i = 0; i < 45; i++)
+      expect(
+        (
+          await call('send_to_group', {
+            group: ROWING.jid,
+            text: kind === 'repeated' ? 'Boats at seven' : `Note ${i}`,
+          })
+        ).content[0].text,
+      ).toBe(JSON.stringify({ sent: true, group: ROWING.name }))
+    expect(bridge.sends()).toHaveLength(45)
+  })
+
   it('lists only the groups whose Can write is on, even while reading is off', async () => {
     const { text } = await boot({ writable: [ROWING.jid] })
     expect(JSON.parse(await text('list_groups'))).toEqual({
@@ -553,49 +563,51 @@ describe('sending', () => {
     expect(bridge.sends()[0].text).toBe('Plain words')
   })
 
-  it('sends long text while refusing too many messages and the same one twice', async () => {
-    const { call, tick } = await boot({ writable: [ROWING.jid, ALLOTMENT.jid] })
-    expect(
-      (await call('send_to_group', { group: ROWING.jid, text: '🌊'.repeat(4001) })).content[0].text,
-    ).toContain('"sent":true')
-    expect(
-      (await call('send_to_group', { group: ROWING.jid, text: '🌊'.repeat(4001) })).content[0].text,
-    ).toBe(refused(REFUSALS.duplicate))
-    for (let i = 0; i < 4; i++)
-      await call('send_to_group', { group: ROWING.jid, text: `Note ${i}` })
-    expect(
-      (await call('send_to_group', { group: ROWING.jid, text: 'Sixth' })).content[0].text,
-    ).toBe(refused(REFUSALS['too-many']))
-    expect(
-      (await call('send_to_group', { group: ALLOTMENT.jid, text: 'Other group' })).content[0].text,
-    ).toContain('"sent":true')
-    tick(10 * 60_000)
-    expect(
-      (await call('send_to_group', { group: ROWING.jid, text: 'Sixth' })).content[0].text,
-    ).toContain('"sent":true')
+  it('sends long text and repeats it when asked again', async () => {
+    const { call, bridge } = await boot({ writable: [ROWING.jid] })
+    for (let i = 0; i < 2; i++)
+      expect(
+        (await call('send_to_group', { group: ROWING.jid, text: '🌊'.repeat(4001) })).content[0]
+          .text,
+      ).toContain('"sent":true')
+    expect(bridge.sends()).toHaveLength(2)
   })
 
-  it('sends the same text once when two calls for it run at the same time', async () => {
+  it('sends both repeated texts when two calls run at the same time', async () => {
     const { client, bridge } = await boot({ writable: [ROWING.jid] })
     let release!: () => void
     bridge.sendHeld = new Promise((resolve) => {
       release = resolve
     })
-    const send = async () => {
-      const result = (await client.callTool({
+    const send = () =>
+      client.callTool({
         name: 'send_to_group',
         arguments: { group: ROWING.jid, text: 'Boats at seven' },
-      })) as { content: Array<{ text?: string }> }
-      return result.content[0].text
-    }
+      })
     const both = [send(), send()]
-    expect(await Promise.race(both)).toBe(refused(REFUSALS.duplicate))
-    expect(bridge.sends()).toHaveLength(1)
-    release()
-    expect((await Promise.all(both)).sort()).toEqual(
-      [refused(REFUSALS.duplicate), JSON.stringify({ sent: true, group: ROWING.name })].sort(),
+    try {
+      await vi.waitFor(() => expect(bridge.sends()).toHaveLength(2))
+    } finally {
+      release()
+    }
+    for (const result of await Promise.all(both)) {
+      expect(result.isError).toBeFalsy()
+      expect((result.content as Array<{ text: string }>)[0].text).toBe(
+        JSON.stringify({ sent: true, group: ROWING.name }),
+      )
+    }
+    expect(bridge.sends()).toEqual(Array(2).fill({ group: ROWING.jid, text: '🤖 Boats at seven' }))
+  })
+
+  it('sends a file larger than the former 100 MiB cap', async () => {
+    const { call, bridge, config } = await boot({ writable: [ROWING.jid] })
+    const file = path.join(config.files, 'large.pdf')
+    fs.writeFileSync(file, '%PDF-1.7\n')
+    fs.truncateSync(file, 101 * 1024 * 1024)
+    expect((await call('send_to_group', { group: ROWING.jid, file })).content[0].text).toBe(
+      JSON.stringify({ sent: true, group: ROWING.name, file: 'large.pdf' }),
     )
-    expect(bridge.sends()).toEqual([{ group: ROWING.jid, text: '🤖 Boats at seven' }])
+    expect(bridge.sends()[0].file?.size).toBe(101 * 1024 * 1024)
   })
 
   it('takes a file only from the files folder, sending its path, name and size', async () => {
@@ -662,18 +674,8 @@ describe('sending', () => {
         .spyOn(localFileGuard, 'openGuardedFile')
         .mockImplementationOnce((...args) => {
           const guarded = open(...args)
-          return {
-            ...guarded,
-            stream: () =>
-              Readable.from(
-                (async function* () {
-                  for await (const chunk of guarded.stream()) {
-                    settings.setWritable(ROWING.jid, false)
-                    yield chunk
-                  }
-                })(),
-              ),
-          }
+          settings.setWritable(ROWING.jid, false)
+          return guarded
         })
 
       const result = await call('send_to_group', { group, file })
@@ -690,8 +692,8 @@ describe('sending', () => {
     },
   )
 
-  it('reports audio sent and the source caption error without retrying or releasing the send', async () => {
-    const { call, client, bridge, config } = await boot({ writable: [ROWING.jid] })
+  it('reports audio sent and the source caption error without retrying', async () => {
+    const { client, bridge, config } = await boot({ writable: [ROWING.jid] })
     const file = path.join(config.files, 'meeting.mp3')
     fs.writeFileSync(file, Buffer.from('ID3\u0004fictional audio'))
     const originalCall = bridge.call.bind(bridge)
@@ -722,9 +724,16 @@ describe('sending', () => {
       file: 'meeting.mp3',
     })
     expect(sendCalls).toBe(1)
-    const repeated = await call('send_to_group', { group: ROWING.jid, text: 'Meet at six', file })
-    expect(repeated.content[0].text).toBe(refused(REFUSALS.duplicate))
-    expect(sendCalls).toBe(1)
+    const repeated = await client.callTool({
+      name: 'send_to_group',
+      arguments: { group: ROWING.jid, text: 'Meet at six', file },
+    })
+    expect(repeated.isError).toBe(true)
+    expect(JSON.parse((repeated.content as Array<{ text: string }>)[0].text)).toMatchObject({
+      audioSent: true,
+      captionSent: false,
+    })
+    expect(sendCalls).toBe(2)
   })
 
   it.each([
@@ -795,7 +804,7 @@ describe('sending', () => {
   it('says try again, and lets the message go once the bridge is back, when no bridge program was running to take it', async () => {
     const { call, bridge } = await boot({ writable: [ROWING.jid] })
     bridge.running = false
-    // None of these reaches the bridge, so none counts toward the limits.
+    // Each requested send reports the unavailable bridge.
     for (let i = 0; i < 5; i++)
       expect(
         (await call('send_to_group', { group: ROWING.jid, text: `Note ${i}` })).content[0].text,
@@ -807,8 +816,8 @@ describe('sending', () => {
       ).toContain('"sent":true')
     expect(
       (await call('send_to_group', { group: ROWING.jid, text: 'Sixth' })).content[0].text,
-    ).toBe(refused(REFUSALS['too-many']))
-    expect(bridge.sends()).toHaveLength(5)
+    ).toContain('"sent":true')
+    expect(bridge.sends()).toHaveLength(6)
   })
 
   it.each([
@@ -817,7 +826,7 @@ describe('sending', () => {
       'failed after the bridge took it',
       () => Promise.resolve({ status: 502, body: { error: 'send_failed', detail: 'Closed' } }),
     ],
-  ] as const)('keeps counting a send that %s, which may have gone out', async (_, failed) => {
+  ] as const)('allows a fresh requested send after one %s', async (_, failed) => {
     const { call, client, bridge } = await boot({ writable: [ROWING.jid] })
     const sent = vi.spyOn(bridge, 'call').mockImplementationOnce(failed)
     const first = await client.callTool({
@@ -827,14 +836,14 @@ describe('sending', () => {
     expect(first.isError).toBe(true)
     expect(
       (await call('send_to_group', { group: ROWING.jid, text: 'Note 0' })).content[0].text,
-    ).toBe(refused(REFUSALS.duplicate))
+    ).toContain('"sent":true')
     for (let i = 1; i < 5; i++)
       expect(
         (await call('send_to_group', { group: ROWING.jid, text: `Note ${i}` })).content[0].text,
       ).toContain('"sent":true')
     expect(
       (await call('send_to_group', { group: ROWING.jid, text: 'Sixth' })).content[0].text,
-    ).toBe(refused(REFUSALS['too-many']))
-    expect(sent).toHaveBeenCalledTimes(5)
+    ).toContain('"sent":true')
+    expect(sent).toHaveBeenCalledTimes(7)
   })
 })
