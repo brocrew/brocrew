@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { ownsRecord, newestStateDatabase } from './native-record'
 import { readCodexRolloutPaths } from './native-database'
-import type { ProviderSessionOf } from '../../db/session-store'
+import type { ProviderSessionOf } from '../../db/conversation-tree'
 import {
   entryAt,
   isOneSegment,

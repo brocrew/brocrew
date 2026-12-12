@@ -12,11 +12,8 @@ import {
   type UnresumableSessionInfo,
 } from '../../../shared/runtime-ipc'
 import type { ReopenedEvent } from '../../../shared/conversation-events'
-import {
-  type WindowReadCache,
-  aRowADeliveryCanStart,
-  type RecordedSession,
-} from '../../db/session-store'
+import type { WindowReadCache } from '../../database/index'
+import { aRowADeliveryCanStart, type RecordedSession } from '../../db/session-store'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { PieceRow } from '../../../shared/task-contracts'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'

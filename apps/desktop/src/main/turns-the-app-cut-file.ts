@@ -4,12 +4,5 @@ export {
   isFinal,
   withoutOldCuts,
   turnsTheAppCutIn,
-} from './db/session-store'
-export type {
-  NotContinuedBecause,
-  CutState,
-  CutKind,
-  CutRecord,
-  KeptCuts,
-  CutsKept,
-} from './db/session-store'
+} from './database/index'
+export type { NotContinuedBecause, CutState, CutKind, CutRecord, KeptCuts } from './database/index'

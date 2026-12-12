@@ -6,7 +6,7 @@ import {
   type WindowWriterStamp,
   sameWindowContent,
   type WindowContentStamp,
-} from '../db/session-store'
+} from '../database/index'
 
 export const LINK_ANSWER_LIMIT = 512
 

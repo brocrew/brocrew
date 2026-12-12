@@ -6,7 +6,7 @@ export {
   readAgainstTheDatabase,
   reconcileProfileExecution,
   kindOf,
-} from './db/session-store'
+} from './database/index'
 export type {
   ProfileKind,
   NormalWorkerAssignment,
@@ -19,4 +19,4 @@ export type {
   WorkerBorn,
   WhatTheDatabaseHolds,
   Reconciled,
-} from './db/session-store'
+} from './database/index'

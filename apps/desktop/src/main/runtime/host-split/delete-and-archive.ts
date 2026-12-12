@@ -13,7 +13,8 @@ import {
   providerFilesOf,
   removeFromHome,
 } from '../../conversation-files'
-import type { TreeDeleted, ResumableSession, WorkRow } from '../../db/session-store'
+import type { TreeDeleted } from '../../database/index'
+import type { ResumableSession, WorkRow } from '../../db/session-store'
 import type { DeleteOutcome, DeletePart, DeleteVerdict } from '../../../shared/conversation-archive'
 import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'

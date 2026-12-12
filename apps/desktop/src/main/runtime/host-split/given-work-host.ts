@@ -2,7 +2,8 @@ import type { AgentCard } from '../agent-directory'
 import type { Provider } from '@brobot2/shared'
 import type { SessionSlot } from './session-slot'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { WorkRow, NewSessionRecord, ResourceRow, WorkRecords } from '../../db/session-store'
+import type { WorkRow, NewSessionRecord, ResourceRow } from '../../db/session-store'
+import type { WorkRecords } from '../../database/index'
 import type {
   PieceRow,
   WorkTakenBackEvent,

@@ -1,2 +1,2 @@
-export { signInChangesIn } from './db/session-store'
-export type { SignInChanges } from './db/session-store'
+export { signInChangesIn } from './database/index'
+export type { SignInChanges } from './database/index'

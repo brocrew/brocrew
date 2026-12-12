@@ -3,14 +3,14 @@ import type {
   FilesLibraryWindows,
   TeamProfileGraphWindows,
   PastWorkSearchReader,
-  SessionStore,
   LimitsReaderLifetime,
   WorkSearchReader,
   LimitsWriterStamp,
   WindowWriterStamp,
   WindowReadQuery,
   WindowStoreReader,
-} from '../db/session-store'
+} from '../database/index'
+import type { SessionStore } from '../db/session-store'
 import type { PluginInstructionSource } from '../plugins/instructions'
 import type { SkillsWindow } from '../../shared/skills-window'
 import type { SkillImportNotice } from '../../shared/recent-activity'

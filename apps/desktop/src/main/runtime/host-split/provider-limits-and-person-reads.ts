@@ -11,11 +11,10 @@ import {
   freshLimitsSnapshot,
   type LimitsReadInput,
   type LimitsReadResult,
-  type SessionStore,
-  ledgersSkippedOf,
   type WindowRoutingReads,
   WindowReadUnavailable,
-} from '../../db/session-store'
+} from '../../database/index'
+import { type SessionStore, ledgersSkippedOf } from '../../db/session-store'
 import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
 import type { Provider } from '@brobot2/shared'
 import type { ProviderLimitAccountLife, ProviderLimitSeen } from '../../../shared/provider-limit'

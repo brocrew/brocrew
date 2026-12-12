@@ -7,15 +7,15 @@ import { REQUEST_IS_OPEN } from '../../shared/questions'
 import { moveReceiptLine } from '../../shared/move-request'
 import { conversationLink } from '../../shared/links'
 import type { RuntimeEventMessage } from '../../shared/runtime-ipc'
+import type { SessionStore } from '../db/session-store'
 import {
-  type SessionStore,
   type RowToAppend,
   type MovedRequests,
   sqliteMovedRequests,
   moveOffersForTurn,
   originalMoveRequest,
   type MoveDecision,
-} from '../db/session-store'
+} from '../database/index'
 
 export function moveOfferDecisions(
   store: SessionStore,

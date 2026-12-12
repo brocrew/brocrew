@@ -8,7 +8,7 @@ import {
   type TeamProfileGraphRequest,
   type TeamProfileGraphResult,
 } from '../../shared/team-profile-graph'
-import type { FilesLibraryWindows, TeamProfileGraphWindows } from '../db/session-store'
+import type { FilesLibraryWindows, TeamProfileGraphWindows } from '../database/index'
 
 type FilesWindow = { readonly ownerId: string; readonly alive: boolean }
 type FilesRead = {

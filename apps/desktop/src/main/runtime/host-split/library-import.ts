@@ -12,9 +12,8 @@ import {
 } from '../../../shared/runtime-ipc'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type DeriveOutcome, deriveLedger } from '../../archive/derive-ledger'
+import type { ResumableSession, SessionStore } from '../../db/session-store'
 import {
-  type ResumableSession,
-  type SessionStore,
   type LedgerGenerations,
   type DiscoveredRowTerms,
   type LibraryAdoption,
@@ -22,7 +21,7 @@ import {
   asyncLedgerGenerations,
   asyncLibraryAdoption,
   asyncStarredConversations,
-} from '../../db/session-store'
+} from '../../database/index'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import type { Provider } from '@brobot2/shared'
 import { readLines } from '../../archive/native-file'

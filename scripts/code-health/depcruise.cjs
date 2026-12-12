@@ -6,6 +6,7 @@ const layer = (name, from, to) => ({
 })
 
 const databaseEntries = [
+  '^apps/desktop/src/main/database/index\\.ts$',
   '^apps/desktop/src/main/db/session-store\\.ts$',
   '^apps/desktop/src/main/database/sqlite/evidence/provider-database\\.ts$',
   '^apps/desktop/src/main/database/sqlite/workspace/provider-connection-rows\\.ts$',
@@ -13,6 +14,12 @@ const databaseEntries = [
   '^apps/desktop/src/main/db/open-workspace-database\\.ts$',
   '^apps/desktop/src/main/db/event-retention\\.ts$',
   '^apps/desktop/src/main/db/compact\\.ts$',
+]
+
+const databaseTypeEntries = [
+  ...databaseEntries,
+  '^apps/desktop/src/main/db/connection\\.ts$',
+  '^apps/desktop/src/main/db/conversation-tree\\.ts$',
 ]
 
 module.exports = {
@@ -88,7 +95,7 @@ module.exports = {
       to: { path: '(^|/)node_modules/.*better-sqlite3/' },
     },
     {
-      // Session contracts use session-store; provider evidence, connection rows and workspace
+      // Session contracts use the named entries; provider evidence, connection rows and workspace
       // lifecycle keep their narrow entries to avoid cycles and loading recovery with sessions.
       // The three composition files build the layer's readers and adapters. Values and types
       // are counted apart; other outside imports must use one of the exact entries above.
@@ -123,7 +130,7 @@ module.exports = {
       },
       to: {
         path: '^apps/desktop/src/main/(db|database)/',
-        pathNot: databaseEntries,
+        pathNot: databaseTypeEntries,
         dependencyTypes: ['type-only'],
       },
     },

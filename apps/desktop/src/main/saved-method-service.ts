@@ -18,7 +18,7 @@ import type {
   MethodChangeRecord,
   MethodFileState,
   MethodFileChange,
-} from './db/session-store'
+} from './database/index'
 import {
   captureSavedMethodDeletion,
   captureMethodFileGuard,

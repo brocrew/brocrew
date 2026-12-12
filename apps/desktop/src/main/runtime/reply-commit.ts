@@ -1,5 +1,5 @@
 import type { TranscriptEvent } from '../../shared/conversation-events'
-import type { ResourceToKeep } from '../db/session-store'
+import type { ResourceToKeep } from '../database/index'
 import { textWithOverflowResource } from './send-overflow'
 
 type WorkRepliedEvent = Extract<TranscriptEvent, { type: 'work_replied' }>

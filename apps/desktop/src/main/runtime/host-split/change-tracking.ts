@@ -31,7 +31,7 @@ import {
   type WholeChange,
   whatACommitShows,
   WindowReadUnavailable,
-} from '../../db/session-store'
+} from '../../database/index'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { PieceRow } from '../../../shared/task-contracts'
 import { aWaitReads } from '../../../shared/questions'

@@ -9,7 +9,8 @@ import {
   type MethodLibraryInputs,
 } from '../saved-method-library'
 import { type Provider } from '@brobot2/shared'
-import type { MemoryAmendmentJournal, SessionStore } from '../db/session-store'
+import type { MemoryAmendmentJournal } from '../database/index'
+import type { SessionStore } from '../db/session-store'
 import { isPathSegment } from '../../shared/runtime-ipc'
 import type { ActedBy } from '../../shared/who-did-it'
 import type {

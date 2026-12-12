@@ -32,7 +32,8 @@ import {
   type TheListAsked,
 } from './model-rails'
 import { SessionUnavailable } from '../runtime/session-unavailable'
-import { type SessionStore, type CatalogueWrites, createCatalogueWrites } from '../db/session-store'
+import type { SessionStore } from '../db/session-store'
+import { type CatalogueWrites, createCatalogueWrites } from '../database/index'
 
 type CatalogueReads = Pick<
   SessionStore,

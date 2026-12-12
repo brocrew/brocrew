@@ -2,7 +2,8 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { AgentRuntime, AgentToolset, SessionHandle } from '@brobot2/runtime'
 import type { SessionSlot } from './session-slot'
-import type { ThreadLeadRow, SessionLives } from '../../db/session-store'
+import type { ThreadLeadRow } from '../../db/session-store'
+import type { SessionLives } from '../../database/index'
 import type {
   HistoryWindow,
   RuntimeChangeMessage,

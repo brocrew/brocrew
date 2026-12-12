@@ -19,12 +19,8 @@ import {
   recordMovedRequest,
   rejectOpenMoveOffersForTurn,
 } from '../move-request'
-import {
-  type MovedRequests,
-  type WaitingMessage,
-  originalMoveRequest,
-  previousMoveDecision,
-} from '../../db/session-store'
+import { type MovedRequests, originalMoveRequest, previousMoveDecision } from '../../database/index'
+import type { WaitingMessage } from '../../db/session-store'
 import { DO_IT_HERE, MOVE_WORDS } from '../../../shared/move-request'
 import type {
   MoveOffer,

@@ -27,7 +27,8 @@ import {
   theListsSpelling,
 } from '../../../shared/model-choice'
 import { additionalConnectionId, type Provider } from '@brobot2/shared'
-import type { RecordedSession, SessionStore, SessionSettingRows } from '../../db/session-store'
+import type { RecordedSession, SessionStore } from '../../db/session-store'
+import type { SessionSettingRows } from '../../database/index'
 import { whyNoSettingForItsNextStart } from './reopens'
 import type { HostedSession } from './hosted-session'
 import { onItsWayOut, type SessionSlot } from './session-slot'

@@ -2,7 +2,7 @@ import type { Worker } from 'node:worker_threads'
 import * as fs from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { flushFile, retrying, syncFolder } from '@brobot2/runtime/atomic-write'
-import type { CompactionFacts } from '../db/session-store'
+import type { CompactionFacts } from '../database/index'
 
 type Request =
   | { readonly kind: 'inspect'; readonly file: string }

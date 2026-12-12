@@ -2,13 +2,8 @@ import type { WorkReads } from '../work-reads'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { LaunchRegistry } from '../launch-registry'
 import type { SessionSlot } from './session-slot'
-import type {
-  SessionSettingRows,
-  ResumableSession,
-  SessionStore,
-  WindowReadQuery,
-  WindowReadResult,
-} from '../../db/session-store'
+import type { SessionSettingRows, WindowReadQuery, WindowReadResult } from '../../database/index'
+import type { ResumableSession, SessionStore } from '../../db/session-store'
 import type { RuntimeChangeMessage, RunningState } from '../../../shared/runtime-ipc'
 import type { LastReported } from '../../../shared/who-called-whom'
 import type { ArchivedConversations } from '../../archived-file'

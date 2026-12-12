@@ -21,12 +21,12 @@ import type { RuntimeEventMessage, RuntimeChangeMessage } from '../../../shared/
 import { transcriptMessageForDisplay } from '../../error-presentation'
 import type { TurnOrigin } from '../turn-origin'
 import type { OneLook } from './answer-reads'
+import type { SessionStore } from '../../db/session-store'
 import {
-  type SessionStore,
   type LedgerAppends,
   type RowToAppend,
   appendTheseRowsInTransaction,
-} from '../../db/session-store'
+} from '../../database/index'
 
 /** What LedgerWrites reaches in RuntimeHost, each read only when called. */
 interface LedgerWritesHost {

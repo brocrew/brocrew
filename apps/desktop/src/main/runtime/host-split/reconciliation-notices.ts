@@ -1,4 +1,5 @@
-import type { WorkRow, SessionStore, WindowIncidentReads } from '../../db/session-store'
+import type { WorkRow, SessionStore } from '../../db/session-store'
+import type { WindowIncidentReads } from '../../database/index'
 import type { WaitOn } from '../../../shared/task-events'
 import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'

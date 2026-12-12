@@ -1,2 +1,2 @@
-export { archivedConversationsIn, archivedInMemory } from './db/session-store'
-export type { ArchivedConversations } from './db/session-store'
+export { archivedConversationsIn, archivedInMemory } from './database/index'
+export type { ArchivedConversations } from './database/index'

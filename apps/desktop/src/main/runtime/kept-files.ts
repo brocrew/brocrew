@@ -27,13 +27,15 @@ import {
   type ResourceRow,
   type SessionStore,
   type WorkRow,
+} from '../db/session-store'
+import {
   type WindowReadQuery,
   type WindowReadResult,
   type WindowStoreReader,
   type ResourceToKeep,
   type KeptResources,
   WindowReadUnavailable,
-} from '../db/session-store'
+} from '../database/index'
 import {
   MOST_BYTES_A_WINDOW_DRAWS,
   MOST_PIXELS_A_WINDOW_DRAWS,

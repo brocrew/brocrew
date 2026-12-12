@@ -12,6 +12,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const cli = path.join(here, 'node_modules/dependency-cruiser/bin/dependency-cruise.mjs')
 
 const TYPE_ONLY = new Set([
+  'database handle type entry',
+  'provider session type entry',
   'window types',
   'engine names a storage read type',
   'host names a provider type',
@@ -24,6 +26,36 @@ for (const [name, importer, target, rule] of [
     'apps/desktop/src/main/runtime/host.ts',
     'apps/desktop/src/main/db/window-read-engine.ts',
     ['database-internals-not-imported-by-value', 'engine-not-to-storage-read-machinery'],
+  ],
+  [
+    'new session database entry',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/database/index.ts',
+    null,
+  ],
+  [
+    'database handle type entry',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/db/connection.ts',
+    null,
+  ],
+  [
+    'provider session type entry',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/db/conversation-tree.ts',
+    null,
+  ],
+  [
+    'database handle value stays private',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/db/connection.ts',
+    'database-internals-not-imported-by-value',
+  ],
+  [
+    'provider session value stays private',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/db/conversation-tree.ts',
+    'database-internals-not-imported-by-value',
   ],
   [
     'session database entry',

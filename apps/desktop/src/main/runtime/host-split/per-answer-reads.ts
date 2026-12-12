@@ -34,7 +34,8 @@ import type {
 } from '../../../shared/conversation-title'
 import { renameConversation } from '../rename-conversation'
 import type { SessionSlot } from './session-slot'
-import type { WindowRoutingReads, SessionStore } from '../../db/session-store'
+import type { WindowRoutingReads } from '../../database/index'
+import type { SessionStore } from '../../db/session-store'
 import type { WorkReads } from '../work-reads'
 
 type PerAnswerReadsDeps = { readonly store: SessionStore }

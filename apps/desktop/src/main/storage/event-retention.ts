@@ -1,7 +1,7 @@
 import type { Worker } from 'node:worker_threads'
 import { logInfo } from '../logging/log'
 import { eventTrimWriter, type EventTrimBatch, type EventTrimResult } from '../db/event-retention'
-import type { AppDatabase } from '../db/session-store'
+import type { AppDatabase } from '../db/connection'
 import { incrementallyCompact } from '../db/compact'
 
 const SWEEP_EVERY_MS = 60 * 60 * 1000
