@@ -144,7 +144,9 @@ it('lets Check again claim the startup reattachment already in flight', async ()
   const reply = deferredRelease()
   try {
     f.nextLink()
-    const reconnected = vi.fn(async () => { await reply.promise })
+    const reconnected = vi.fn(async () => {
+      await reply.promise
+    })
     f.holdReconnectReply(reconnected)
     const app = f.restart()
     await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
@@ -153,7 +155,9 @@ it('lets Check again claim the startup reattachment already in flight', async ()
     reply.release()
     expect((await checked).liveness.state).toBe('live')
     expect((await app.checkServerStatus(f.id, later)).liveness.state).toBe('live')
-    await expect(executeRuntimeCommand(app, later, { kind: 'interrupt', sessionId: f.id })).resolves.toBeUndefined()
+    await expect(
+      executeRuntimeCommand(app, later, { kind: 'interrupt', sessionId: f.id }),
+    ).resolves.toBeUndefined()
     expect(reconnected).toHaveBeenCalledOnce()
     expect(f.start).toHaveBeenCalledOnce()
     expect(f.sent).not.toHaveBeenCalled()

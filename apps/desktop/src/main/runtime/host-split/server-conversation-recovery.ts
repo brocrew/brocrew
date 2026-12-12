@@ -79,7 +79,9 @@ export class ServerConversationRecovery {
   }
 
   private retryIds(): string[] {
-    this.afterRestart = this.afterRestart.filter((id) => this.checking.has(id) || this.needsStatus(id))
+    this.afterRestart = this.afterRestart.filter(
+      (id) => this.checking.has(id) || this.needsStatus(id),
+    )
     return [...new Set([...this.afterRestart, ...this.disconnected().map((session) => session.id)])]
   }
 
