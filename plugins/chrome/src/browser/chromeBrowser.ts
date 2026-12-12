@@ -44,11 +44,11 @@ import type { requestMacProfileQuit } from './macProfileQuit.js'
 import { untilAbort } from './waitForBrowser.js'
 // A native lock can belong to another Chrome whose exit we do not control. Allow a brief
 // handoff before reporting it busy. The managed close of our own context is awaited separately.
-export const LOCK_WAIT_MS = 5000
-export const CLOSE_MS = 10000
-export const EXIT_GRACE_MS = 1500
-export const KILL_GRACE_MS = 3000
-export const WAIT_POLL_MS = 1500
+const LOCK_WAIT_MS = 5000
+const CLOSE_MS = 10000
+const EXIT_GRACE_MS = 1500
+const KILL_GRACE_MS = 3000
+const WAIT_POLL_MS = 1500
 export interface ChromeBrowserOptions {
   dirOf: (profile: string) => string
   /** Synchronous admission; release must retain its token while Chrome termination is uncertain. */

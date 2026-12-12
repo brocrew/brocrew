@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import path from 'node:path'
 export type Platform = NodeJS.Platform
-export type Signal = 'SIGTERM' | 'SIGKILL'
+type Signal = 'SIGTERM' | 'SIGKILL'
 export type RunProgram = (
   file: string,
   args: readonly string[],
@@ -97,7 +97,7 @@ export function parseCimRows(csv: string): CimProcessRow[] | undefined {
   return result
 }
 /** Command-bearing adapter for positive process matching; never use its count as an absence proof. */
-export function parseCimCsv(csv: string): string {
+function parseCimCsv(csv: string): string {
   return (parseCimRows(csv) ?? [])
     .filter((row) => row.command)
     .map((row) => `${row.pid} ${row.command.replace(/\s+/g, ' ')}`)
@@ -169,7 +169,7 @@ export interface EndDeps {
   now?: () => number
   mainWaitMs?: number
 }
-export const MAIN_TERM_WAIT_MS = 1500
+const MAIN_TERM_WAIT_MS = 1500
 const isMain = (p: BrowserProcess): boolean => !/ --type=/.test(p.command)
 const sleepFor = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 /**

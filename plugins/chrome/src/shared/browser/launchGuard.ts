@@ -1,7 +1,7 @@
 import os from 'node:os'
 import { privateFolder } from '../../privatePaths.js'
 import path from 'node:path'
-export class LaunchGuardError extends Error {
+class LaunchGuardError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'LaunchGuardError'

@@ -1,13 +1,13 @@
 import type { Dialog, Download, Page } from 'playwright-core'
 import type { ProfileBrowser } from './browser/profileBrowser.js'
 export class TabError extends Error {}
-export const RING_SIZE = 200
+const RING_SIZE = 200
 interface Ring<T> {
   push(entry: Omit<T, 'seq'>): T
   since(since?: number): T[]
   readonly lastSeq: number
 }
-export function createRing<
+function createRing<
   T extends {
     seq: number
   },

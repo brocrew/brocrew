@@ -27,7 +27,7 @@ export interface AdminDeps {
   version: string
   tabs: TabRegistry
 }
-export const ADMIN_ERRORS = {
+const ADMIN_ERRORS = {
   body: 'The request body must be a JSON object with only the allowed fields.',
   name: 'Profile names are 1-32 characters of a-z, 0-9 and dash.',
   unknown: 'There is no such profile.',
@@ -48,7 +48,7 @@ type AdminCommand = (
   res: Response,
   signal: AbortSignal,
 ) => void | Promise<void>
-export const actorOf = (req: Request): 'panel' | 'direct-bearer' =>
+const actorOf = (req: Request): 'panel' | 'direct-bearer' =>
   req.headers['x-brocrew-actor'] === 'panel' ? 'panel' : 'direct-bearer'
 export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
   const { store, browser } = deps
@@ -359,7 +359,7 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
   )
 }
 
-export interface AdminTab {
+interface AdminTab {
   id: string
   profile: string
   url: string

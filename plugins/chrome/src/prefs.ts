@@ -4,7 +4,7 @@ import path from 'node:path'
 import { ToolError } from './toolError.js'
 import { writeAtomicallySync } from '../../shared/atomic-file.js'
 export type SettingKind = 'bool' | 'languages' | 'content'
-export const SETTINGS: Readonly<Record<string, SettingKind>> = {
+const SETTINGS: Readonly<Record<string, SettingKind>> = {
   'download.prompt_for_download': 'bool',
   'intl.accept_languages': 'languages',
   'translate.enabled': 'bool',

@@ -20,7 +20,7 @@ export interface AgentChromeConfig {
   noTestType?: boolean
 }
 
-export function privateDirectory(dir: string): void {
+function privateDirectory(dir: string): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   if (!lstatSync(dir).isDirectory()) throw new ConfigError('Plugin unavailable. Try again.')
 }
