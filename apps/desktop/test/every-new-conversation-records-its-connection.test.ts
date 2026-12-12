@@ -89,7 +89,7 @@ it('a phone-shaped restart keeps the recorded connection and model without new c
     },
   })
   expect(world.store.connectionOf(sessionId)).toBe(KEY)
-  expect(world.store.whatItRunsOn(sessionId).model).toBe(model)
+  expect(world.store.whatItRunsOn(sessionId)).toMatchObject({ model })
 })
 
 it('give_work starts one', async () => {
