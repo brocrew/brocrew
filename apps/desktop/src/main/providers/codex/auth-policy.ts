@@ -1,6 +1,5 @@
 import { refusalWords } from './refusal-words'
-import { CodexUnavailableError } from './program'
-import { NoCodexSignInOnThisComputerError } from '@brobot2/runtime/codex'
+import { CodexUnavailableError, NoCodexSignInOnThisComputerError } from '@brobot2/runtime/codex'
 import type {
   IdentityHandle,
   IdentityFact,

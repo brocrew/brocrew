@@ -57,6 +57,8 @@ export { CODEX_CONFIG_LAYOUT } from './codex/configuration'
 
 export { CODEX_TOOL_NAMING } from './codex/tool-naming'
 
+export { CodexUnavailableError } from './codex/codex-unavailable'
+
 export {
   NoCodexSignInOnThisComputerError,
   CodexRefusedItsSignInError,

@@ -11,10 +11,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { CODEX_PROTOCOL_VERSION, type TransportFactory } from '@brobot2/runtime/codex'
+import {
+  CODEX_PROTOCOL_VERSION,
+  CodexUnavailableError,
+  type TransportFactory,
+} from '@brobot2/runtime/codex'
 import {
   BUNDLED_CODEX,
-  CodexUnavailableError,
   PACKAGED_CODEX_DIR,
   resolveCodexBinary,
   resolveCodexProgram,
