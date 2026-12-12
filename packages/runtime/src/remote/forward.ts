@@ -6,7 +6,9 @@ import {
   type IncomingHttpHeaders,
   type IncomingMessage,
   type Server,
+  type ServerResponse,
 } from 'node:http'
+import { Agent as SecureAgent, request as secureRequest } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
 
@@ -69,7 +71,7 @@ export function toolProxy() {
   let listening: Promise<string> | undefined
   let at: string | undefined
 
-  const answer = async (incoming: IncomingMessage, reply: import('node:http').ServerResponse) => {
+  const answer = async (incoming: IncomingMessage, reply: ServerResponse) => {
     const url = new URL(incoming.url ?? '/', 'http://127.0.0.1')
     const [, key = '', server = ''] = url.pathname.split('/').map(decodeURIComponent)
     const route = routes.get(key)
@@ -78,24 +80,31 @@ export function toolProxy() {
       reply.writeHead(404).end()
       return
     }
-    const body = await bodyOf(incoming)
     const id = randomUUID()
-    const removeHead = link.handle(`forward-head:${id}`, (raw) => {
-      const { status, headers } = raw as { status: number; headers: Headers }
-      reply.writeHead(status, headers)
-    })
-    const removeChunk = link.handle(`forward-chunk:${id}`, (raw) => {
-      reply.write(Buffer.from((raw as { data: string }).data, 'base64'))
-    })
-    const stop = () => {
+    // Open from its first byte: the session's end or the link's loss ends even an upload.
+    route.open.set(id, () => {
       if (!reply.writableEnded) reply.destroy()
-    }
-    route.open.set(id, stop)
-    reply.on('close', () => {
-      // The provider let go before the reply ended: the app ends its request to the server.
-      if (!reply.writableEnded) link.tell(`forward-abort:${id}`, {})
     })
+    let removeHead = () => {}
+    let removeChunk = () => {}
     try {
+      const body = await bodyOf(incoming)
+      removeHead = link.handle(`forward-head:${id}`, (raw) => {
+        const { status, headers } = raw as { status: number; headers: Headers }
+        // Sent at once, as the server sent them: a quiet event stream still opens.
+        reply.writeHead(status, headers).flushHeaders()
+      })
+      removeChunk = link.handle(`forward-chunk:${id}`, (raw) => {
+        // A provider reading slowly holds the server back, as it would reading it directly.
+        if (!reply.write(Buffer.from((raw as { data: string }).data, 'base64'))) {
+          link.tell(`forward-pause:${id}`, {})
+          reply.once('drain', () => link.tell(`forward-resume:${id}`, {}))
+        }
+      })
+      reply.on('close', () => {
+        // The provider let go before the reply ended: the app ends its request to the server.
+        if (!reply.writableEnded) link.tell(`forward-abort:${id}`, {})
+      })
       await link.ask(`forward:${key}`, {
         id,
         server,
@@ -106,7 +115,7 @@ export function toolProxy() {
       } satisfies Forwarded)
       reply.end()
     } catch (error) {
-      if (reply.headersSent) reply.destroy()
+      if (reply.headersSent || reply.destroyed) reply.destroy()
       else reply.writeHead(502, { 'content-type': 'text/plain' }).end((error as Error).message)
     } finally {
       removeHead()
@@ -117,7 +126,10 @@ export function toolProxy() {
 
   const base = () =>
     (listening ??= new Promise<string>((resolve, reject) => {
-      const server: Server = createServer((incoming, reply) => void answer(incoming, reply))
+      const server: Server = createServer((incoming, reply) => {
+        // A path that isn't one of ours, such as one that can't be decoded, ends there.
+        answer(incoming, reply).catch(() => reply.destroy())
+      })
       server.once('error', reject)
       server.listen(0, '127.0.0.1', () => {
         // The host's life is the app's; an idle proxy keeps nothing running.
@@ -172,29 +184,45 @@ export function offerForwarding(
   key: string,
   servers: () => readonly ForwardedServer[],
 ): { dispose(): void } {
-  // Its own agent: no idle timeout ends a quiet reply, as none ends one called directly.
-  const agent = new Agent({ keepAlive: true })
+  // Its own agents: no idle timeout ends a quiet reply, as none ends one called directly.
+  const plain = new Agent({ keepAlive: true })
+  const secure = new SecureAgent({ keepAlive: true })
   const open = new Map<string, AbortController>()
-  const send = (asked: Forwarded, to: string, signal: AbortSignal) =>
+  const send = (
+    asked: Forwarded,
+    to: string,
+    signal: AbortSignal,
+    flow: { pause: () => void; resume: () => void },
+  ) =>
     new Promise<void>((resolve, reject) => {
       const url = new URL(to)
-      url.search = asked.search
-      const outgoing = request(
-        url,
-        { method: asked.method, headers: asked.headers, agent, signal },
-        (incoming) => {
-          link.tell(`forward-head:${asked.id}`, {
-            status: incoming.statusCode ?? 502,
-            headers: forwardable(incoming.headers),
-          })
-          incoming.on('data', (chunk: Buffer) =>
-            link.tell(`forward-chunk:${asked.id}`, { data: chunk.toString('base64') }),
-          )
-          incoming.on('close', () =>
-            incoming.complete ? resolve() : reject(new Error('The server ended its reply early.')),
-          )
-        },
-      )
+      // The registered address keeps its own query; the provider's, if any, is added to it.
+      for (const [name, value] of new URLSearchParams(asked.search))
+        url.searchParams.append(name, value)
+      const options = { method: asked.method, headers: asked.headers, signal }
+      const answered = (incoming: IncomingMessage) => {
+        flow.pause = () => {
+          incoming.pause()
+        }
+        flow.resume = () => {
+          incoming.resume()
+        }
+        link.tell(`forward-head:${asked.id}`, {
+          status: incoming.statusCode ?? 502,
+          headers: forwardable(incoming.headers),
+        })
+        incoming.on('data', (chunk: Buffer) =>
+          link.tell(`forward-chunk:${asked.id}`, { data: chunk.toString('base64') }),
+        )
+        incoming.on('error', reject)
+        incoming.on('close', () =>
+          incoming.complete ? resolve() : reject(new Error('The server ended its reply early.')),
+        )
+      }
+      const outgoing =
+        url.protocol === 'https:'
+          ? secureRequest(url, { ...options, agent: secure }, answered)
+          : request(url, { ...options, agent: plain }, answered)
       outgoing.on('error', reject)
       outgoing.end(asked.body === undefined ? undefined : Buffer.from(asked.body, 'base64'))
     })
@@ -205,10 +233,20 @@ export function offerForwarding(
     const controller = new AbortController()
     open.set(asked.id, controller)
     const removeAbort = link.handle(`forward-abort:${asked.id}`, () => controller.abort())
+    const flow = { pause: () => {}, resume: () => {} }
+    // Each answers nothing: the link sends a handler's value back as its reply.
+    const removePause = link.handle(`forward-pause:${asked.id}`, () => {
+      flow.pause()
+    })
+    const removeResume = link.handle(`forward-resume:${asked.id}`, () => {
+      flow.resume()
+    })
     try {
-      await send(asked, to, controller.signal)
+      await send(asked, to, controller.signal, flow)
     } finally {
       removeAbort()
+      removePause()
+      removeResume()
       open.delete(asked.id)
     }
   })
@@ -221,7 +259,8 @@ export function offerForwarding(
       removeForward()
       removeClose()
       abortAll()
-      agent.destroy()
+      plain.destroy()
+      secure.destroy()
     },
   }
 }

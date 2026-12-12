@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import {
+  createServer,
+  request,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it } from 'vitest'
@@ -103,6 +109,14 @@ async function aPlugin() {
       if (!reply.writableEnded && !reply.destroyed) seen.push('held call cancelled')
       return { content: [{ type: 'text', text: 'cancelled' }] }
     })
+    mcp.registerTool('big', {}, async () => ({
+      content: [{ type: 'text', text: 'b'.repeat(4_000_000) }],
+    }))
+    mcp.registerTool('cut', {}, async () => {
+      // The server goes away in the middle of its reply.
+      reply.socket?.destroy()
+      return { content: [{ type: 'text', text: 'never read' }] }
+    })
     mcp.registerTool('quiet', {}, async () => {
       // Silent for longer than any idle timeout a client agent might bring (5 s).
       await new Promise((resolve) => setTimeout(resolve, 7_000))
@@ -119,7 +133,9 @@ async function aPlugin() {
 async function aPersonsServer() {
   const sessions = new Map<string, StreamableHTTPServerTransport>()
   const servers: McpServer[] = []
+  const asked: string[] = []
   const url = await listen(async (incoming, reply) => {
+    asked.push(incoming.url ?? '')
     const id = incoming.headers['mcp-session-id']
     let transport = typeof id === 'string' ? sessions.get(id) : undefined
     if (transport === undefined) {
@@ -145,7 +161,7 @@ async function aPersonsServer() {
       .at(-1)!
       .registerTool('another', {}, async () => ({ content: [{ type: 'text', text: 'more' }] }))
   }
-  return { url, addATool }
+  return { url, addATool, asked }
 }
 
 /** A session through a host on the app's machine, and the addresses its provider was given. */
@@ -163,10 +179,26 @@ async function throughTheHost(
   )
   const fake = new FakeRuntime('codex')
   let given: StartOptions | undefined
+  const refreshed: (readonly ManagedPluginMcpServer[])[] = []
+  const order: string[] = []
   const start = fake.start.bind(fake)
   fake.start = async (options) => {
     given = options
-    return start(options)
+    const started = await start(options)
+    const send = started.send.bind(started)
+    // A provider that takes new plugin routes between turns, as Claude's does.
+    return Object.assign(started, {
+      refreshManagedPlugins: async (servers: readonly ManagedPluginMcpServer[]) => {
+        refreshed.push(servers)
+      },
+      awaitManagedPlugins: () => {
+        order.push('wait for plugins')
+      },
+      send: (...args: Parameters<typeof send>) => {
+        order.push('send')
+        return send(...args)
+      },
+    })
   }
   turnOperations({ runtimeFor: () => fake, onTheAppsMachine: true }).bind(host)
   const handle: SessionHandle = await createRemoteRuntime('codex', app, {
@@ -177,7 +209,7 @@ async function throughTheHost(
     managedPluginMcp: plugins,
     externalMcp: external,
   })
-  return { handle, given: given!, app, fake }
+  return { handle, given: given!, app, fake, refreshed, order }
 }
 
 async function connected(url: string, bearer?: string) {
@@ -369,3 +401,128 @@ async function until(done: () => boolean, what: string) {
   }
   throw new Error(`waited for ${what}`)
 }
+
+it("keeps the query of a person's server's registered address", async () => {
+  const person = await aPersonsServer()
+  const { given } = await throughTheHost([], {
+    servers: [{ name: 'hub', url: `${person.url}?tenant=fern` }],
+  })
+  const client = await connected(given.externalMcp!.servers[0]!.via!)
+  await client.callTool({ name: 'lookup', arguments: { word: 'tide' } })
+  expect(person.asked.length).toBeGreaterThan(0)
+  expect(person.asked.every((one) => one === '/mcp?tenant=fern')).toBe(true)
+})
+
+it('ends a call the same way when its server goes away mid-reply', async () => {
+  const plugin = await aPlugin()
+  const { given } = await throughTheHost([routeOf(plugin.url)], { servers: [] })
+  const outcome = async (url: string) =>
+    (await connected(url, CAPABILITY)).callTool({ name: 'cut', arguments: {} }).then(
+      () => 'answered',
+      () => 'failed',
+    )
+  expect(await outcome(given.managedPluginMcp![0]!.via!)).toBe(await outcome(plugin.url))
+})
+
+it('lets a provider give up an upload half-sent, and goes on serving', async () => {
+  const plugin = await aPlugin()
+  const { given } = await throughTheHost([routeOf(plugin.url)], { servers: [] })
+  const via = new URL(given.managedPluginMcp![0]!.via!)
+  await new Promise<void>((resolve) => {
+    const half = request(via, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${CAPABILITY}`, 'content-length': '1000' },
+    })
+    half.on('error', () => resolve())
+    half.write('{"jsonrpc":"2.0",')
+    setTimeout(() => {
+      half.destroy()
+      resolve()
+    }, 100)
+  })
+  const client = await connected(via.href, CAPABILITY)
+  expect(await client.callTool({ name: 'echo', arguments: { text: 'still here' } })).toEqual({
+    content: [{ type: 'text', text: 'still here' }],
+  })
+})
+
+it('passes a large result whole to a provider that reads it slowly', async () => {
+  const plugin = await aPlugin()
+  const { given } = await throughTheHost([routeOf(plugin.url)], { servers: [] })
+  const slowly = (url: string) =>
+    new Promise<string>((resolve, reject) => {
+      const asked = request(
+        new URL(url),
+        {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${CAPABILITY}`,
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+          },
+        },
+        (reply) => {
+          const chunks: Buffer[] = []
+          reply.pause()
+          setTimeout(() => {
+            reply.on('data', (chunk: Buffer) => chunks.push(chunk))
+            reply.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+            reply.resume()
+          }, 300)
+        },
+      )
+      asked.on('error', reject)
+      asked.end(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 9,
+          method: 'tools/call',
+          params: { name: 'big', arguments: {} },
+        }),
+      )
+    })
+  const proxied = await slowly(given.managedPluginMcp![0]!.via!)
+  expect(proxied).toBe(await slowly(plugin.url))
+  expect(proxied.length).toBeGreaterThan(4_000_000)
+})
+
+it('reaches a plugin the session is given later through the proxy too', async () => {
+  const first = await aPlugin()
+  const later = await aPlugin()
+  const { handle, refreshed } = await throughTheHost([routeOf(first.url)], { servers: [] })
+  const added = { ...routeOf(later.url), name: 'plugin-later' }
+  await handle.refreshManagedPlugins!([routeOf(first.url), added])
+  const [, given] = refreshed.at(-1)!
+  expect(given!.url).toBe(later.url)
+  const client = await connected(given!.via!, CAPABILITY)
+  expect(await client.callTool({ name: 'echo', arguments: { text: 'later' } })).toEqual({
+    content: [{ type: 'text', text: 'later' }],
+  })
+})
+
+it('keeps a plugin call in its place before the next send', async () => {
+  const plugin = await aPlugin()
+  const { handle, order } = await throughTheHost([routeOf(plugin.url)], { servers: [] })
+  handle.awaitManagedPlugins!([routeOf(plugin.url)])
+  await handle.send('go on')
+  expect(order).toEqual(['wait for plugins', 'send'])
+})
+
+it('opens a quiet event stream at once, before its first event', async () => {
+  // A server that sends its head and then nothing, as a long-lived event stream may.
+  const url = await listen((_incoming, reply) => {
+    reply.writeHead(200, { 'content-type': 'text/event-stream' }).flushHeaders()
+  })
+  const { given } = await throughTheHost([], { servers: [{ name: 'quiet-stream', url }] })
+  const opened = (to: string) =>
+    new Promise<string>((resolve, reject) => {
+      const asked = request(new URL(to), { method: 'GET' }, (reply) => {
+        resolve(`${reply.statusCode} ${reply.headers['content-type']}`)
+        reply.destroy()
+      })
+      asked.on('error', () => {})
+      setTimeout(() => reject(new Error('no head within a second')), 1_000)
+      asked.end()
+    })
+  expect(await opened(given.externalMcp!.servers[0]!.via!)).toBe(await opened(url))
+})
