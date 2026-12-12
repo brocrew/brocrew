@@ -21,6 +21,8 @@ const props = defineProps<{
   fields?: readonly KindField[]
   /** The kind's line under the form. */
   note?: string
+  /** A link drawn after the note. */
+  help?: { readonly label: string; readonly url: string }
   /** Offered for a new connection; a replaced key keeps the name it has. */
   suggestedName?: string
   /** What checking the key sends, said before it is pressed. */
@@ -121,6 +123,12 @@ function close(): void {
             <template v-for="(part, at) in noteParts" :key="at">
               <code v-if="at % 2 === 1">{{ part }}</code>
               <template v-else>{{ part }}</template>
+            </template>
+            <template v-if="help">
+              ·
+              <a :href="help.url" target="_blank" rel="noopener" data-cy="connection-sheet-help">{{
+                help.label
+              }}</a>
             </template>
           </p>
           <p v-else-if="takesAKey">Only this connection uses this key.</p>

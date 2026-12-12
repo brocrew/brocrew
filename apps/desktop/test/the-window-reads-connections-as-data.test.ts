@@ -75,6 +75,7 @@ it('answers a provider’s kinds with their fields and sign-in', async () => {
         { name: 'host', label: 'Server', secret: false, placeholder: 'build-box or you@host' },
       ],
       note: 'First run `ssh <server>` once in Terminal.',
+      help: { label: 'Help', url: 'https://brocrew.app/help/remote-server' },
       offered: false,
       signIn: false,
       actions: ['check', 'rename', 'remove'],
