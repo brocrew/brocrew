@@ -1,14 +1,5 @@
 import { execFile } from 'node:child_process'
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   lastLineOf,
@@ -19,24 +10,21 @@ import {
 import type { AuthState } from '../auth-state'
 import type { AgentRuntime, ModelChoice } from '../runtime'
 import { withProviderHomeLock } from '../internal/provider-home'
+import {
+  installPinned,
+  isInstalled,
+  type InstallSeams,
+  type PinnedProgram,
+} from '../server-install'
 import { probeCodexAuthInHome } from './codex-login'
 import { createSpawnTransportFactory } from './codex-runtime'
 import { CODEX_PROTOCOL_VERSION } from './protocol-version'
 
 /** What Codex needs from the server it runs on, as seams so the steps can be tried without one. */
-export interface CodexServerSeams {
-  /** BroCrew's folder on the server. Codex, its npm cache and its sign-in live in it. */
-  readonly root: string
-  /** The folder with the server program's own `node` and `npm`. */
-  readonly nodeFolder: string
+export interface CodexServerSeams extends InstallSeams {
   readonly arch: string
   /** What Ubuntu's switch on unprivileged namespaces says, where the server has one. */
   readonly sysctl: () => string | null
-  readonly run: (
-    file: string,
-    args: readonly string[],
-    env: Readonly<Record<string, string | undefined>>,
-  ) => Promise<{ code: number; output: string }>
   readonly signIn: (binary: string, home: string) => Promise<AuthState>
 }
 
@@ -55,73 +43,32 @@ function placesOf(seams: CodexServerSeams) {
   // The server program runs only on x64 and arm64: its Node download refuses the rest.
   const platform = PACKAGES[seams.arch]!
   const prefix = join(seams.root, 'codex', CODEX_PROTOCOL_VERSION)
-  return {
+  // Every Codex call runs in BroCrew's own folder, so the account's `~/.codex` is never touched.
+  const home = join(seams.root, 'codex-home')
+  const binary = join(
     prefix,
-    // Written once npm has finished: an install cut off part-way can leave the program's file.
-    installed: join(prefix, 'installed'),
-    // Every Codex call runs in BroCrew's own folder, so the account's `~/.codex` is never touched.
-    home: join(seams.root, 'codex-home'),
-    binary: join(
-      prefix,
-      'node_modules/@openai',
-      platform.name,
-      'vendor',
-      platform.triple,
-      'bin/codex',
-    ),
-  }
-}
-
-/** Installs the pinned Codex afresh; null once it has, or what stopped it. */
-async function installCodex(
-  seams: CodexServerSeams,
-  { prefix, installed, binary, home }: ReturnType<typeof placesOf>,
-): Promise<ServerState | null> {
-  rmSync(prefix, { recursive: true, force: true })
-  const install = await seams.run(
-    join(seams.nodeFolder, 'npm'),
-    [
-      'install',
-      '--prefix',
-      prefix,
-      '--cache',
-      join(seams.root, 'npm-cache'),
-      '--no-audit',
-      '--no-fund',
-      '--loglevel=error',
-      `@openai/codex@${CODEX_PROTOCOL_VERSION}`,
-    ],
-    { PATH: `${seams.nodeFolder}:${process.env['PATH'] ?? ''}` },
+    'node_modules/@openai',
+    platform.name,
+    'vendor',
+    platform.triple,
+    'bin/codex',
   )
-  if (install.code !== 0) {
-    return {
-      state: 'cannot-connect',
-      reason: `Codex did not install: ${lastLineOf(install.output)}`,
-    }
+  const program: PinnedProgram = {
+    name: 'Codex',
+    spec: `@openai/codex@${CODEX_PROTOCOL_VERSION}`,
+    prefix,
+    binary,
+    env: { CODEX_HOME: home },
   }
-  // npm counts the program's own package as optional and finishes without it if that fails, so
-  // the install counts only once the program itself runs.
-  if ((await seams.run(binary, ['--version'], { CODEX_HOME: home })).code !== 0) {
-    return { state: 'cannot-connect', reason: 'Codex did not install: its program does not run.' }
-  }
-  writeFileSync(installed, '')
-  return null
+  return { program, home, binary }
 }
 
 /** Gets the pinned Codex onto the server and says whether it can run a turn there. */
 export async function codexServerReadiness(seams: CodexServerSeams): Promise<ServerState> {
-  const places = placesOf(seams)
-  const { installed, home, binary } = places
+  const { program, home, binary } = placesOf(seams)
   mkdirSync(home, { recursive: true })
-  if (!existsSync(installed)) {
-    // One install at a time, whichever check or connection's service asks: the others wait for it.
-    const failed = await withProviderHomeLock(
-      places.prefix,
-      () => (existsSync(installed) ? null : installCodex(seams, places)),
-      { timeoutMs: SERVER_STEP_LIMIT_MS },
-    )
-    if (failed !== null) return failed
-  }
+  const failed = await installPinned(seams, program)
+  if (failed !== null) return failed
   const sandbox = await seams.run(binary, ['sandbox', '--', 'true'], { CODEX_HOME: home })
   if (sandbox.code !== 0) {
     return seams.sysctl() === '1'
@@ -226,13 +173,13 @@ export function codexServer(
   return {
     readiness: () => codexServerReadiness(seams),
     runtime: (): AgentRuntime => {
-      const { binary, home, installed } = placesOf(seams)
-      if (!existsSync(installed)) throw new Error('Codex is not installed.')
+      const { program, binary, home } = placesOf(seams)
+      if (!isInstalled(program)) throw new Error('Codex is not installed.')
       return bindCodexServerRuntime(runtimeFor(binary), home)
     },
     models: async (): Promise<ModelChoice[]> => {
-      const { binary, home, installed } = placesOf(seams)
-      if (!existsSync(installed)) throw new Error('Codex is not installed.')
+      const { program, binary, home } = placesOf(seams)
+      if (!isInstalled(program)) throw new Error('Codex is not installed.')
       return runtimeFor(binary).listModels({
         providerHome: home,
       })
