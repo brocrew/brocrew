@@ -17,7 +17,7 @@ import { archivedConversationsIn } from '../../src/main/archived-file'
 import { RuntimeHost } from './test-host'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 
-export function deferred() {
+function deferred() {
   let release!: () => void
   const promise = new Promise<void>((resolve) => {
     release = resolve

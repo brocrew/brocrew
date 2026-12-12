@@ -42,7 +42,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrationsDir = join(here, '../../src/main/db/migrations')
 
 /** 2026-10-11 15:00 UTC. */
-export const NOW = 1_791_730_800_000
+const NOW = 1_791_730_800_000
 
 /** Which writes of the services list fail: none, every one, or those holding this field. */
 type WritesFail = 'none' | 'all' | keyof ProfileExecution

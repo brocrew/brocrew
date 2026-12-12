@@ -87,7 +87,7 @@ export function threadStartedNotification(id: string, cwd = '/tmp/x'): ThreadSta
 }
 
 /** A full, protocol-valid `Thread` for the handshake response. */
-export function thread(id: string, cwd: string, overrides: Partial<Thread> = {}): Thread {
+function thread(id: string, cwd: string, overrides: Partial<Thread> = {}): Thread {
   return {
     id,
     extra: null,

@@ -1,10 +1,6 @@
 import type { Provider } from './providers'
 import type { ConnectionAuthMethod, ConnectionCredentialSource } from './provider-capabilities'
-export type {
-  ConnectionAuthMethod,
-  ConnectionCredentialSource,
-  ProviderConnectionCapabilities,
-} from './provider-capabilities'
+export type { ConnectionAuthMethod, ProviderConnectionCapabilities } from './provider-capabilities'
 
 /** A reference to configuration; never a credential or a provider/agent state directory. */
 export interface ProviderConnection {

@@ -110,7 +110,7 @@ function chunkText(text: string): string[] {
  * {@link FakeSessionHandle.simulateProviderCommands} publishes and what
  * {@link FakeSessionHandle.providerCommands} answers cannot come to differ.
  */
-export const FAKE_PROVIDER_COMMANDS: readonly ProviderCommand[] = [
+const FAKE_PROVIDER_COMMANDS: readonly ProviderCommand[] = [
   {
     name: 'compact',
     description: 'Free up context by summarizing the conversation so far',

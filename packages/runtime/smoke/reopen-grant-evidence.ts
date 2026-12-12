@@ -23,7 +23,7 @@ export interface CardSeen {
 }
 
 /** A turn's cards of one kind. */
-export function cardsIn(cards: readonly CardSeen[], turn: string, kind: string): CardSeen[] {
+function cardsIn(cards: readonly CardSeen[], turn: string, kind: string): CardSeen[] {
   return cards.filter((card) => card.turn === turn && card.kind === kind)
 }
 

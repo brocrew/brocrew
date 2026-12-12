@@ -629,7 +629,7 @@ export async function allTasks(m: Mounted): Promise<Mounted> {
 }
 
 /** ⚑ A {@link Mounted} scoped to one element under it, found by `data-cy`. */
-export function within(m: Mounted, cy: string): Mounted {
+function within(m: Mounted, cy: string): Mounted {
   const host = m.q(cy)
   return {
     host,

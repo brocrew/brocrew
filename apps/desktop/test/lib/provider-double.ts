@@ -216,7 +216,7 @@ export function claudeOnAResume<Handle extends SessionHandle>(
  * (Codex's shape, the same file's §2.4), where the two cards
  * are told apart by their ORDER on the page rather than by id.
  */
-export const WOKEN = 'woken:'
+const WOKEN = 'woken:'
 function ownIds(event: RuntimeEvent): RuntimeEvent {
   // ⚠️ **Every request a card is raised for, and its resolution** (`673`'s review): renaming the
   // resolution of a request that was NOT renamed would settle nothing on the page.
@@ -234,7 +234,7 @@ function ownIds(event: RuntimeEvent): RuntimeEvent {
  * ⛔ **A handle whose `close` waits on `held`** (`663`, moved here by `673` so both files spell it
  * once) — a conversation on its way out for exactly as long as the test holds it, with no clock in it.
  */
-export function closingOnlyWhenReleased<Handle extends SessionHandle>(
+function closingOnlyWhenReleased<Handle extends SessionHandle>(
   handle: Handle,
   held: Promise<void>,
 ): Handle {

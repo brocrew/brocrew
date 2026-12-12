@@ -22,7 +22,7 @@ export function inputOf(body: unknown): readonly unknown[] {
 }
 
 /** The text of a message item, its parts joined; empty for anything that is not a message. */
-export function messageText(item: unknown): string {
+function messageText(item: unknown): string {
   if (!isRecord(item) || !Array.isArray(item['content'])) return ''
   return item['content']
     .map((part: unknown) =>

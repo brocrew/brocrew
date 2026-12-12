@@ -12,7 +12,7 @@
  * rather than asked of `taskCalled`. ⚠️ **Widened by `672`'s review**, which planted seven shapes
  * the first four patterns missed.
  */
-export const SPELLINGS = [
+const SPELLINGS = [
   /#\s*\$\{/,
   /#\s*\{\{/,
   /#['"`]\s*\+/,
