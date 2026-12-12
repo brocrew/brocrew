@@ -165,7 +165,7 @@ export const SCENARIOS = [
 ]
 
 /** Controls a recorded row draws only where a pane can serve them: pictures, child work, workflows, held messages. */
-export const DEAD_CONTROLS = [
+const DEAD_CONTROLS = [
   'open-image',
   'subagent-open-transcript',
   'workflow-agent-label',
@@ -180,13 +180,13 @@ export const DEAD_CONTROLS = [
  * command still running, and the door to the whole answer. A copy runs nothing and holds no answer
  * to open, so the recovery window draws neither.
  */
-export const DEAD_CONTROL_PREFIXES = ['tool-stop-', 'tool-answer-open-']
+const DEAD_CONTROL_PREFIXES = ['tool-stop-', 'tool-answer-open-']
 
 /** The event types whose rows would draw {@link DEAD_CONTROLS} in an ordinary pane. */
 export const ROWS_WITH_CONTROLS = ['image', 'sub_agent', 'workflow_run', 'message_queued']
 
 /** What the recovery window draws for those rows, so the controls' absence is not an empty pane. */
-export const ROWS_DRAWN = [
+const ROWS_DRAWN = [
   'image-unavailable',
   'subagent-entry',
   'tool-entry',

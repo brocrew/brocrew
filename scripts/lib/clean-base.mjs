@@ -8,16 +8,16 @@ import { defaultUserData } from './user-data.mjs'
 export const LEDGER = 'ledger'
 export const WORKSPACE = 'workspace'
 export const EXPORTS = 'exports'
-export const RESOURCES = 'resources'
+const RESOURCES = 'resources'
 export const HOMES = 'provider homes'
-export const GATE = 'one-host gate'
-export const OTHER = 'other'
-export const PASTED = 'pasted images'
+const GATE = 'one-host gate'
+const OTHER = 'other'
+const PASTED = 'pasted images'
 export const DRAFTS = 'unsent drafts'
 export const UPDATES = 'updates'
 export const WORKSPACES = 'workspaces'
-export const USAGE = 'usage readings'
-export const RECOVERY = 'recovery copies'
+const USAGE = 'usage readings'
+const RECOVERY = 'recovery copies'
 
 export const REPORT_ORDER = Object.freeze([
   LEDGER,
@@ -181,12 +181,12 @@ export const DRAFTS_PART = /^drafts\.json\.[0-9a-f]{12}\.part$/
 export const UPDATE_SETTINGS_PART = /^update-settings\.json\.(?:\d+|[0-9a-f]{12})\.tmp$/
 
 export const DOCK_LABEL_PART = /^dock-label\.json\.(?:\d+\.[0-9a-f-]{36}|[0-9a-f]{12})\.tmp$/
-export const TRANSCRIPT_RETENTION_PART =
+const TRANSCRIPT_RETENTION_PART =
   /^transcript-retention\.json\.(?:\d+\.[0-9a-f-]{36}|[0-9a-f]{12})\.tmp$/
 
 export const WORKSPACES_PART = /^workspaces?\.json\.(?:\d+|[0-9a-f]{12})\.tmp$/
 
-export const PROVIDER_USAGE_PART = /^provider-accounts\.json\.(?:\d+|[0-9a-f]{12})\.tmp$/
+const PROVIDER_USAGE_PART = /^provider-accounts\.json\.(?:\d+|[0-9a-f]{12})\.tmp$/
 
 const API_KEYS_PART = /^api-keys\.json\.(?:[0-9a-f]{12}\.tmp|unreadable-\d+)$/
 
@@ -194,14 +194,14 @@ export const PATH_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 export const PATH_SEGMENT_MAX = 64
 
 /** The two provider leaves, and nothing else may sit at that depth. */
-export const PROVIDERS = Object.freeze(['claude', 'codex'])
+const PROVIDERS = Object.freeze(['claude', 'codex'])
 
 export const HOME_FOLDER = 'default'
 
 export const DEFAULT_PROFILE_LABEL = 'BroBot'
 
 /** `<provider>.lock` and its steal remnant — siblings of the leaf, not children of it. */
-export const HOME_LOCK = /^(claude|codex)\.lock(\.stale-\d+-\d+)?$/
+const HOME_LOCK = /^(claude|codex)\.lock(\.stale-\d+-\d+)?$/
 
 /** The finished clipboard copy — `shared/runtime-ipc.ts:3141`, character for character. */
 export const PASTED_IMAGE_NAME = /^pasted-[0-9a-f]{32}\.png$/
@@ -209,7 +209,7 @@ export const PASTED_PART = /^pasted-[0-9a-f]{32}\.png\.[0-9a-f]{12}\.(?:part|tmp
 
 /** The credential kept by default: a regular file at exactly this mode, or the run refuses. */
 export const CODEX_AUTH = 'auth.json'
-export const CODEX_AUTH_MODE = 0o600
+const CODEX_AUTH_MODE = 0o600
 
 /** The directory name, so the string is spelled once. */
 export const HOMES_DIRNAME = 'provider-homes'
@@ -290,7 +290,7 @@ export function aLinkThatLeadsNowhere(lexical) {
   return null
 }
 
-export function firstNestedSign(root, rel) {
+function firstNestedSign(root, rel) {
   const stack = [[rel, root]]
   while (stack.length > 0) {
     const [at, path] = stack.pop()

@@ -25,7 +25,7 @@ export const GATE_SOCKET = 'one-host.sock'
  * How long a live host has to say its token: the app's own bound (`one-host-gate.ts:85`), not a
  * longer one, since this runs before every reset.
  */
-export const ANSWER_MS = 1500
+const ANSWER_MS = 1500
 
 /**
  * The only two errnos that mean nothing is listening: `ENOENT` (no name) and `ECONNREFUSED` (a name
@@ -37,7 +37,7 @@ export const ANSWER_MS = 1500
 export const NOT_LISTENING_CODES = Object.freeze(['ENOENT', 'ECONNREFUSED'])
 
 /** How long `ps` has to answer before the answer is `unknown`. */
-export const PS_TIMEOUT_MS = 5000
+const PS_TIMEOUT_MS = 5000
 /** How much of a process table this will hold. Beyond it, `unknown` — never a partial table. */
 const PS_MAX_BUFFER = 16 * 1024 * 1024
 
