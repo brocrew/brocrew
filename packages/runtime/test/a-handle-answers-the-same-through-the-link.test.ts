@@ -1,15 +1,17 @@
 import { PassThrough } from 'node:stream'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { ClaudeUnavailableError } from '../src/claude/claude-binary'
 import { NoCodexSignInOnThisComputerError } from '../src/codex/auth'
 import { CodexUnavailableError } from '../src/codex/codex-unavailable'
 import { failureTypesOnThisMachine } from '../src/host'
 import { AsyncQueue } from '../src/internal/async-queue'
-import { AuthUnavailableError } from '../src/internal/auth'
+import { AnswerRefused } from '../src/answer-refused'
 import type { RuntimeEvent } from '../src/events'
+import { AuthUnavailableError } from '../src/internal/auth'
 import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
 import { observeManagedPlugins } from '../src/managed-plugin-observation'
+import { TurnInProgress } from '../src/turn-in-progress'
 import {
   folderAPersonMustFixOf,
   phasesOf,
@@ -60,6 +62,12 @@ function argsOf(args: unknown[]): unknown {
 /** What reached the stand-in: launch values, model-list contexts and handle calls, in order. */
 type Heard = unknown[]
 
+/** What a stand-in's handles throw instead of answering. */
+interface Refusals {
+  send?: unknown
+  respondPermission?: unknown
+}
+
 class StandInHandle implements SessionHandle {
   private readonly queue = new AsyncQueue<RuntimeEvent>()
   private requested: readonly string[] = []
@@ -67,6 +75,7 @@ class StandInHandle implements SessionHandle {
   constructor(
     private readonly heard: Heard,
     readonly ref: SessionRef | null,
+    private readonly refusals: Refusals,
   ) {}
   private note(name: string, ...args: unknown[]): void {
     this.heard.push(['call', name, argsOf(args)])
@@ -76,7 +85,7 @@ class StandInHandle implements SessionHandle {
   readonly providerPid = 4242
   readonly instructionSources = ['/work/AGENTS.md']
   readonly launchSettings = [{ name: 'sandbox', value: 'workspace-write' }] as never
-  readonly signInSuperseded = false
+  signInSuperseded = false
   readonly blanketGrants = ['Read']
   readonly planNeedsGoAhead = false
   get approval() {
@@ -139,6 +148,7 @@ class StandInHandle implements SessionHandle {
   endEverythingTheTurnStarted = () => this.note('endEverythingTheTurnStarted')
   async send(text: string, origin?: unknown, onInputAccepted?: () => void): Promise<void> {
     this.note('send', text, origin)
+    if (this.refusals.send !== undefined) throw this.refusals.send
     onInputAccepted?.()
     this.queue.push({ type: 'assistant_message', text: `heard ${text}` } as unknown as RuntimeEvent)
     this.queue.push({ type: 'turn', outcome: 'completed' } as unknown as RuntimeEvent)
@@ -152,6 +162,7 @@ class StandInHandle implements SessionHandle {
   }
   async respondPermission(id: string, decision: unknown) {
     this.note('respondPermission', id, decision)
+    if (this.refusals.respondPermission !== undefined) throw this.refusals.respondPermission
   }
   async respondUserInput(id: string, response: unknown) {
     this.note('respondUserInput', id, response)
@@ -202,6 +213,7 @@ class StandIn implements AgentRuntime {
   readonly provider = 'codex' as const
   readonly canRecreateMissingUnusedSession = true
   readonly heard: Heard = []
+  readonly refusals: Refusals = {}
   held = false
   failWith: unknown
   /** Fails its launch after handing its handle over early. */
@@ -210,6 +222,8 @@ class StandIn implements AgentRuntime {
   handsOverEarly = true
   /** The latest launch's options, so a test can call its callbacks once it has started. */
   launched: StartOptions | ResumeOptions | undefined
+  /** The latest handle it made, so a test can change it during the session. */
+  made: StandInHandle | undefined
   reached!: () => void
   private launchValues(options: ProviderRuntimeContext): unknown {
     return plain(
@@ -250,7 +264,8 @@ class StandIn implements AgentRuntime {
       tools: ['open'],
     })
     if (this.failWith !== undefined) throw this.failWith
-    const handle = new StandInHandle(this.heard, ref)
+    const handle = new StandInHandle(this.heard, ref, this.refusals)
+    this.made = handle
     if (this.handsOverEarly) options.onSessionCreated?.(handle)
     if (this.failOnceCreated !== undefined) throw this.failOnceCreated
     if (this.held) {
@@ -380,6 +395,8 @@ async function everythingObserved(runtime: AgentRuntime, standIn: StandIn): Prom
   seen.push(['answer', plain(await handle.toolAnswer?.('t1'))])
   seen.push(['commands', plain(await handle.providerCommands?.())])
   await handle.carryOn?.()
+  handle.endEverythingTheTurnStarted?.()
+  seen.push(['exited', await handle.awaitProcessExit?.()])
   let accepted = false
   await handle.send('hello', { kind: 'person' }, () => {
     accepted = true
@@ -390,6 +407,8 @@ async function everythingObserved(runtime: AgentRuntime, standIn: StandIn): Prom
     ['event', plain((await events.next()).value)],
   )
   seen.push(['accepted', accepted])
+  // A sign-in that changes during the session reads changed after the next call.
+  standIn.made!.signInSuperseded = true
   await handle.interrupt()
   handle.waitForAPerson()()
   seen.push(['read again', read()])
@@ -456,7 +475,7 @@ async function modelLists(runtime: AgentRuntime, standIn: StandIn) {
   return seen
 }
 
-/** What the app's failure readers make of a refusal and a failed start. */
+/** What the app's failure readers make of refusals, failed starts and refused calls. */
 async function failures(runtime: AgentRuntime, standIn: StandIn) {
   const seen: unknown[] = []
   const resumed = await runtime
@@ -503,6 +522,31 @@ async function failures(runtime: AgentRuntime, standIn: StandIn) {
       requiredToolsTimedOut: refused.requiredToolsTimedOut,
     },
   ])
+  standIn.failWith = new AuthUnavailableError('codex', 'Codex has no sign-in in this folder.')
+  const unsigned = await runtime
+    .start({ cwd: '/work', providerHome: '/homes/codex' })
+    .catch((error: unknown) => error)
+  seen.push([
+    'no sign-in',
+    unsigned instanceof AuthUnavailableError && {
+      message: unsigned.message,
+      provider: unsigned.provider,
+    },
+  ])
+  standIn.failWith = undefined
+  const handle = await runtime.start({ cwd: '/work', providerHome: '/homes/codex' })
+  standIn.refusals.send = new TurnInProgress()
+  standIn.refusals.respondPermission = new AnswerRefused('not-pending', 'That question has gone.')
+  const busy = await handle.send('hello').catch((error: unknown) => error)
+  seen.push(['busy', busy instanceof TurnInProgress && busy.message])
+  const answered = await handle
+    .respondPermission('p1', { outcome: 'allow' } as never)
+    .catch((error: unknown) => error)
+  seen.push([
+    'answer refused',
+    answered instanceof AnswerRefused && { message: answered.message, refusal: answered.refusal },
+  ])
+  await handle.close()
   return seen
 }
 
@@ -582,6 +626,81 @@ async function noEarlyHandle(runtime: AgentRuntime, standIn: StandIn) {
   await handle.close()
   return seen
 }
+
+it("waits as long as a BroCrew call takes, with no time limit, for a host on the app's machine", async () => {
+  const standIn = new StandIn()
+  let finish!: (text: string) => void
+  const handle = await throughTheLink(standIn).start({
+    cwd: '/work',
+    providerHome: '/homes/codex',
+    agentTools: {
+      server: 'brobot',
+      tools: [
+        {
+          name: 'slow',
+          description: 'Answers when the app is done.',
+          input: {},
+          beyondItsRails: 'nothing-its-rails-do-not-cover',
+          call: () =>
+            new Promise((resolve) => {
+              finish = (text) => resolve({ text })
+            }),
+        },
+      ],
+    },
+  })
+  const answered = standIn.launched!.agentTools!.tools[0]!.call({})
+  const settled = vi.fn()
+  answered.then(settled, settled)
+  vi.useFakeTimers()
+  try {
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(settled).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+  finish('done')
+  await expect(answered).resolves.toEqual({ text: 'done' })
+  await handle.close()
+})
+
+it("gives a server's host today's launch values and asks it nothing about its machine", async () => {
+  const standIn = new StandIn()
+  const toHost = new PassThrough()
+  const toApp = new PassThrough()
+  const app = new RemoteLink(toApp, toHost)
+  const host = new RemoteLink(toHost, toApp)
+  links.push(app, host)
+  let wire = ''
+  toHost.on('data', (chunk) => {
+    wire += chunk
+  })
+  turnOperations({ runtimeFor: () => standIn }).bind(host)
+  const seen: unknown[] = []
+  const handle = await createRemoteRuntime('codex', app).start(launchOptions(seen))
+  const [, launched] = standIn.heard[0] as [string, Record<string, unknown>]
+  expect(Object.keys(launched).sort()).toEqual(
+    [
+      'approvalMode',
+      'builtInSkills',
+      'cwd',
+      'model',
+      'providerHome',
+      'reasoningEffort',
+      'startedByAgent',
+      'systemHint',
+    ].sort(),
+  )
+  expect(wire).not.toContain('127.0.0.1')
+  expect(wire).not.toContain('/shared-skills')
+  expect(seen).toEqual([['created']])
+  expect(handle.providerPid).toBeUndefined()
+  expect(handle.signInSuperseded).toBeUndefined()
+  expect(handle.checkSignIn).toBeUndefined()
+  expect(handle.signInCopyAtLaunch).toBeUndefined()
+  expect(handle.refreshManagedPlugins).toBeUndefined()
+  await handle.close()
+})
 
 it('answers every member and event of a handle the same, called directly or through the link', async () => {
   const direct = new StandIn()
@@ -694,7 +813,7 @@ it("keeps a server's failure kinds as they are today", async () => {
   expect(read.types).toEqual(['AuthUnavailableError'])
 })
 
-it('fails a launch the same way, as the app reads a failure', async () => {
+it('fails a launch and refuses a call the same way, as the app reads a failure', async () => {
   const direct = new StandIn()
   const hosted = new StandIn()
   expect(await failures(throughTheLink(hosted), hosted)).toEqual(await failures(direct, direct))
