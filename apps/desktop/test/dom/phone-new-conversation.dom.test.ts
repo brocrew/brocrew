@@ -13,7 +13,7 @@ import { providerLaunchFixture, settleProviderLaunch as settle } from './provide
 
 providerLaunchFixture()
 
-it('keeps Start unavailable until an explicit pair, then uses the shared create path', async () => {
+it.each([false, true])('uses the shared create path, with a remembered pick: %s', async (remembered) => {
   const createSession = vi.fn<ClientSessionApi['createSession']>(async () => ({ refused: { reason: 'launch', said: 'Try again.' } }))
   const api = desktopClient(() => window.api.runtime)
   const read = api.providerLaunchChoices
@@ -23,8 +23,8 @@ it('keeps Start unavailable until an explicit pair, then uses the shared create 
       ...answer,
       ready: true,
       defaultConnectionId: 'codex:sign-in',
-      defaultModel: { model: 'remembered-model', effort: null },
-      list: { ...answer.list, lastPicked: { model: 'remembered-model', effort: null } },
+      defaultModel: remembered ? { model: 'remembered-model', effort: null } : null,
+      list: { ...answer.list, lastPicked: remembered ? { model: 'remembered-model', effort: null } : null },
     }
   }
   const lists = createModelLists(() => api)
@@ -54,9 +54,10 @@ it('keeps Start unavailable until an explicit pair, then uses the shared create 
   const start = m.q('send-prompt') as HTMLButtonElement
   const field = m.host.querySelector('textarea')!
   expect(start.textContent).toBe('Start')
-  expect(start.disabled).toBe(true)
-  expect(m.q('model-picker-face').textContent).toContain('Choose connection and model')
+  expect(start.disabled).toBe(!remembered)
+  expect(m.q('model-picker-face').textContent).toContain(remembered ? 'remembered-model' : 'Choose connection and model')
   const y = field.getBoundingClientRect().top
+  if (!remembered) {
   choices.value = { provider: 'codex', connectionId: 'codex:sign-in', model: '', reasoningEffort: '' }
   await settle()
   expect(start.disabled).toBe(true)
@@ -66,6 +67,7 @@ it('keeps Start unavailable until an explicit pair, then uses the shared create 
   expect(createSession).not.toHaveBeenCalled()
   choices.value = { provider: 'codex', connectionId: 'codex:sign-in', model: 'chosen-model', reasoningEffort: '' }
   await settle()
+  }
   expect(start.disabled).toBe(false)
   expect(field.getBoundingClientRect().top).toBe(y)
   expect(m.q('model-picker-face').getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
@@ -73,7 +75,7 @@ it('keeps Start unavailable until an explicit pair, then uses the shared create 
   await settle()
   expect(createSession).toHaveBeenCalledOnce()
   expect(createSession.mock.calls[0]?.[0]).toMatchObject({
-    provider: 'codex', connectionId: 'codex:sign-in', model: 'chosen-model', approvalMode: 'ask',
+    provider: 'codex', connectionId: 'codex:sign-in', model: remembered ? 'remembered-model' : 'chosen-model', approvalMode: 'ask',
   })
   store.dispose()
 })
