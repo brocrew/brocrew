@@ -26,7 +26,8 @@ export function createAgentMcpServer(
       tool(
         one.name,
         one.description,
-        looseShape(one.input, one.handlerOwnsMissingInput === true),
+        // The SDK types inputSchema as a raw shape, but a schema instance passes through unchanged.
+        servedInput(one) as unknown as ZodRawShape,
         async (args, extra) => {
           // A refusal is an ordinary answer without isError. Only message_agent answers carry the
           // receipt _meta.
@@ -55,12 +56,19 @@ export function createAgentMcpServer(
   })
 }
 
-/** Loose so the SDK's argument parse keeps unknown keys and the handler can refuse them by name. */
-function looseShape(shape: ZodRawShape, missingAtHandler = false): ZodRawShape {
-  // The SDK types inputSchema as a raw shape, but a schema instance passes through unchanged; hence
-  // the cast.
-  const loose = missingAtHandler ? agentToolHandlerObject(shape) : z.looseObject(shape)
-  if (missingAtHandler) {
+/**
+ * The schema the MCP server lists and parses a tool's arguments with. Loose so the parse keeps
+ * unknown keys and the handler can refuse them by name.
+ */
+export function servedInput(one: AgentToolDefinition): z.ZodType<unknown> {
+  const shape = one.input
+  const loose =
+    one.inputIssues !== undefined
+      ? checkedWhereItRuns(shape, one.inputIssues)
+      : one.handlerOwnsMissingInput === true
+        ? agentToolHandlerObject(shape)
+        : z.looseObject(shape)
+  if (loose._zod.def.type !== 'object') {
     // The SDK only accepts a def of type object or with a shape; without this alias tools/list
     // advertises an empty schema. The catch still does the parsing.
     Object.defineProperty(loose._zod.def, 'shape', { value: shape })
@@ -101,5 +109,24 @@ function looseShape(shape: ZodRawShape, missingAtHandler = false): ZodRawShape {
     for (const member of Object.values(candidate)) registerReachable(member)
   }
   for (const child of Object.values(shape)) registerReachable(child)
-  return loose as unknown as ZodRawShape
+  return loose
+}
+
+/**
+ * Lists the fields as advertised and lets every argument through as sent to the check where the
+ * tool runs, which answers with the issues that parse found.
+ */
+function checkedWhereItRuns(
+  shape: ZodRawShape,
+  issuesOf: NonNullable<AgentToolDefinition['inputIssues']>,
+): z.ZodType<unknown> {
+  return (
+    z
+      .looseObject(shape)
+      // JSON Schema conversion asks for a static fallback; no default is advertised.
+      .catch((failure) => (failure === undefined ? undefined : failure.input) as never)
+      .check(async (payload) => {
+        for (const issue of await issuesOf(payload.value)) payload.issues.push(issue)
+      })
+  )
 }

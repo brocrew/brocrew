@@ -1,6 +1,7 @@
-import { z } from 'zod'
+import { z, type ZodRawShape } from 'zod'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
 import { beyondItsRailsOf, type AgentToolDefinition, type AgentToolset } from '../agent-tools'
+import { servedInput } from '../agent-mcp-server'
 
 export interface RemoteTools {
   readonly server: string
@@ -8,10 +9,10 @@ export interface RemoteTools {
   readonly tools: readonly {
     name: string
     description: string
+    /** As this Mac's MCP server lists it. */
     input: z.core.JSONSchema.JSONSchema
     beyondItsRails: AgentToolDefinition['beyondItsRails']
     classifiesArguments?: boolean
-    handlerOwnsMissingInput?: boolean
   }[]
 }
 
@@ -22,6 +23,7 @@ export type AroundToolCall = (
   run: (args: Record<string, unknown>) => Promise<unknown>,
 ) => Promise<unknown>
 
+/** Arguments are parsed here, as this Mac's MCP server parses them for an agent on this Mac. */
 export function offerTools(
   link: RemoteLink,
   key: string,
@@ -32,34 +34,44 @@ export function offerTools(
   dispose(): void
 } {
   if (!tools) return { offered: undefined, dispose() {} }
+  const served = new Map(
+    tools.tools.map((one) => [one.name, { tool: one, input: servedInput(one) }]),
+  )
   const lookup = (name: string) => {
-    const tool = tools.tools.find((one) => one.name === name)
-    if (!tool) throw new Error(`No such BroCrew tool: ${name}`)
-    return tool
+    const one = served.get(name)
+    if (!one) throw new Error(`No such BroCrew tool: ${name}`)
+    return one
   }
-  const removeCall = link.handle(`tool:${key}`, (raw) => {
-    const { name, args } = raw as { name: string; args: Record<string, unknown> }
-    const tool = lookup(name)
-    return around === undefined ? tool.call(args) : around(name, args, (given) => tool.call(given))
+  const removeCheck = link.handle(`input:${key}`, async (raw) => {
+    const { name, args } = raw as { name: string; args: unknown }
+    const parsed = await lookup(name).input.safeParseAsync(args)
+    return parsed.success ? [] : parsed.error.issues
+  })
+  const removeCall = link.handle(`tool:${key}`, async (raw) => {
+    const { name, args } = raw as { name: string; args: unknown }
+    const { tool, input } = lookup(name)
+    const given = (await input.parseAsync(args)) as Record<string, unknown>
+    return around === undefined ? tool.call(given) : around(name, given, (one) => tool.call(one))
   })
   const removeClassify = link.handle(`classify:${key}`, (raw) => {
     const { name, args } = raw as { name: string; args: unknown }
-    return beyondItsRailsOf(lookup(name), args)
+    return beyondItsRailsOf(lookup(name).tool, args)
   })
   return {
     offered: {
       server: tools.server,
       instructions: tools.instructions,
-      tools: tools.tools.map((one) => ({
-        name: one.name,
-        description: one.description,
-        input: z.toJSONSchema(z.looseObject(one.input)),
-        beyondItsRails: one.beyondItsRails,
-        ...(one.beyondItsRailsWhen ? { classifiesArguments: true } : {}),
-        handlerOwnsMissingInput: one.handlerOwnsMissingInput,
+      tools: [...served.values()].map(({ tool, input }) => ({
+        name: tool.name,
+        description: tool.description,
+        // With the options this Mac's MCP server lists it with.
+        input: z.toJSONSchema(input, { target: 'draft-07', io: 'input' }),
+        beyondItsRails: tool.beyondItsRails,
+        ...(tool.beyondItsRailsWhen ? { classifiesArguments: true } : {}),
       })),
     },
     dispose() {
+      removeCheck()
       removeCall()
       removeClassify()
     },
@@ -69,7 +81,27 @@ export function offerTools(
 export const TOOL_INTERRUPTED = new Error('The BroCrew call was interrupted.')
 const TOOL_CALL_LIMIT_MS = 120_000
 
-/** Both classification and execution stay with the same host handlers. */
+/**
+ * Each field is listed exactly as the Mac lists it and lets any value through to the Mac's check.
+ * Whether it is required, before or after the parse, only shows.
+ */
+function advertised(input: z.core.JSONSchema.JSONSchema): ZodRawShape {
+  const required = new Set(input.required)
+  return Object.fromEntries(
+    Object.entries(input.properties ?? {}).map(([name, listed]) => {
+      const field = required.has(name)
+        ? z.custom()
+        : // The Mac's parse fills a listed default in, so the field is there after it.
+          typeof listed === 'object' && 'default' in listed
+          ? z.custom().default(undefined)
+          : z.custom().optional()
+      field._zod.toJSONSchema = () => structuredClone(listed)
+      return [name, field]
+    }),
+  )
+}
+
+/** Checking, classification and execution stay with the same host handlers. */
 export function toolsOnServer(
   link: RemoteLink,
   key: string,
@@ -92,7 +124,8 @@ export function toolsOnServer(
     ...offered,
     tools: offered.tools.map((one) => ({
       ...one,
-      input: (z.fromJSONSchema(one.input) as z.ZodObject).shape,
+      input: advertised(one.input),
+      inputIssues: (args) => askMac(`input:${key}`, { name: one.name, args }),
       ...(one.classifiesArguments
         ? {
             beyondItsRailsWhen: (args: Readonly<Record<string, unknown>>) =>

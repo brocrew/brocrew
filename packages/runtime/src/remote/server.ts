@@ -47,6 +47,22 @@ function toolLink(link: RemoteLink, key: string, offered: RemoteTools | undefine
   return { link, closed, removeClose, tools: toolsOnServer(link, key, offered, closed.signal) }
 }
 
+/** Runs on the Mac the bridge reaches now; a lost bridge gives the interrupted value. */
+async function onTheCurrentMac<T>(
+  bridge: Session['bridge'],
+  run: (tools: AgentToolset) => Promise<T>,
+  interrupted: T,
+): Promise<T> {
+  const current = bridge.current
+  if (!current?.tools || current.closed.signal.aborted) return interrupted
+  try {
+    return await run(current.tools)
+  } catch (error) {
+    if (current.closed.signal.aborted || error === TOOL_INTERRUPTED) return interrupted
+    throw error
+  }
+}
+
 function attachedTools(bridge: Session['bridge']): AgentToolset | undefined {
   const initial = bridge.current?.tools
   if (!initial) return undefined
@@ -54,18 +70,15 @@ function attachedTools(bridge: Session['bridge']): AgentToolset | undefined {
     ...initial,
     tools: initial.tools.map((tool, index) => ({
       ...tool,
-      async call(args) {
-        const current = bridge.current
-        if (!current?.tools || current.closed.signal.aborted)
-          return { text: TOOL_INTERRUPTED.message }
-        try {
-          return await current.tools.tools[index]!.call(args)
-        } catch (error) {
-          if (current.closed.signal.aborted || error === TOOL_INTERRUPTED)
-            return { text: TOOL_INTERRUPTED.message }
-          throw error
-        }
-      },
+      call: (args) =>
+        onTheCurrentMac(bridge, (tools) => tools.tools[index]!.call(args), {
+          text: TOOL_INTERRUPTED.message,
+        }),
+      // An interrupted check lets the call say that it was interrupted.
+      ...(tool.inputIssues && {
+        inputIssues: (args: unknown) =>
+          onTheCurrentMac(bridge, (tools) => tools.tools[index]!.inputIssues!(args), []),
+      }),
       ...(tool.beyondItsRailsWhen && {
         beyondItsRailsWhen(args: Readonly<Record<string, unknown>>) {
           const current = bridge.current

@@ -42,6 +42,11 @@ export interface AgentToolDefinition {
   readonly input: ZodRawShape
   /** Missing declared fields reach this tool's own validator, with its typed schema still advertised. */
   readonly handlerOwnsMissingInput?: boolean
+  /**
+   * Set when the arguments are checked where the tool runs, as a server agent's are on this Mac:
+   * the issues its parse there found, none when they pass. The input then only advertises.
+   */
+  readonly inputIssues?: (args: unknown) => Promise<readonly z.core.$ZodRawIssue[]>
   /** Must not throw; see AgentToolAnswer. */
   readonly call: (args: Record<string, unknown>) => Promise<AgentToolAnswer>
 }
