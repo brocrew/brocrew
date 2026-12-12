@@ -13,6 +13,7 @@ import {
   type RuntimeHostDeps,
 } from '../../src/main/runtime/runtime-host'
 import type { AgentDoor, AgentFolderOps } from '../../src/main/agent-launch'
+import { sessionSpeakingAs } from '../../src/main/runtime/conversation-caller'
 import { DEFAULT_PROFILE_ID } from '../../src/main/profiles'
 import { aDoor, agentDoorFor, keysOver, ownStandingOver, type KeyPieces } from './a-door'
 
@@ -134,9 +135,11 @@ export class RuntimeHost extends ProductRuntimeHost {
       return super.giveWork(input, by)
     }
     const profile = typeof asked['profile'] === 'string' ? asked['profile'] : ''
+    const speaker = sessionSpeakingAs(by)
     const provider: Provider =
       (asked['provider'] as Provider | undefined) ??
       this.theStore.providerOf(profile) ??
+      (speaker === null ? null : (this.theStore.recordedOne(speaker)?.provider ?? null)) ??
       (typeof asked['model'] === 'string' && asked['model'].startsWith('gpt') ? 'codex' : 'claude')
     const connectionId =
       (asked['connectionId'] as string | undefined) ?? this.theDoor.chosen(provider).id
