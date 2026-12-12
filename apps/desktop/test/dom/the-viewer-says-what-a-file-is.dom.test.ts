@@ -243,7 +243,7 @@ describe('the viewer says what a file is', () => {
   })
 
   it('a Show in the file manager press that settles after a later one does not speak for it', async () => {
-    type Said = { ok: true; changed: boolean } | { ok: false; reason: 'gone' }
+    type Said = { ok: true } | { ok: false; reason: 'gone' }
     const answers: ((said: Said) => void)[] = []
     const reveal = vi.fn(
       () =>
