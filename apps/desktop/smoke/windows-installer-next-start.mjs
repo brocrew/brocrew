@@ -48,6 +48,7 @@ try {
   const page = await app.firstWindow()
   await page.locator('[data-cy="rail-settings"]').click()
   await page.locator('[data-cy="settings-tab-providers"]').click()
+  await page.locator('[data-cy="provider-tile-codex"]').click()
   const card = page.locator('[data-cy="provider-card"][data-provider="codex"]')
   await card.locator('[data-cy="provider-details"]').click()
   const sheet = page.locator('[data-cy="provider-details-sheet"]')

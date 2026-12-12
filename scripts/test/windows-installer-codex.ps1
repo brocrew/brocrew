@@ -12,6 +12,7 @@ using System;
 using System.Text;
 using System.Runtime.InteropServices;
 public static class InstallerDialog {
+    public static bool SawFailure;
     delegate bool EnumProc(IntPtr window, IntPtr ignored);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr ignored);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc callback, IntPtr ignored);
@@ -39,9 +40,10 @@ public static class InstallerDialog {
             }, IntPtr.Zero);
             found += "visible=" + IsWindowVisible(window) + "; " + message;
             var button = GetDlgItem(window, 1);
-            if (IsWindowVisible(window) && IsWindowEnabled(button) &&
-                message.Contains("Codex could not run. Reinstall BroCrew."))
-                SendMessage(window, 0x111, new IntPtr(1), button);
+            if (IsWindowVisible(window) && message.Contains("Codex could not run. Reinstall BroCrew.")) {
+                SawFailure = true;
+                if (IsWindowEnabled(button)) SendMessage(window, 0x111, new IntPtr(1), button);
+            }
             return true;
         }, IntPtr.Zero);
         return found;
@@ -55,12 +57,21 @@ try {
     @"
 using System;
 using System.IO;
+using System.Text;
+using System.Runtime.InteropServices;
 class Codex {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode)]
+    static extern uint GetLongPathName(string path, StringBuilder buffer, int size);
+    static string Canonical(string path) {
+        var buffer = new StringBuilder(32768);
+        if (GetLongPathName(path, buffer, buffer.Capacity) == 0) throw new IOException("Cannot resolve test home.");
+        return buffer.ToString();
+    }
     static int Main(string[] args) {
         File.WriteAllLines(@"$escapedReceipt", new[] {
-            string.Join(" ", args), Environment.GetEnvironmentVariable("HOME"),
-            Environment.GetEnvironmentVariable("USERPROFILE"), Environment.GetEnvironmentVariable("CODEX_HOME"),
-            Environment.CurrentDirectory, Environment.GetEnvironmentVariable("INSTALLER_TEST_PRIVATE") ?? "absent"
+            string.Join(" ", args), Canonical(Environment.GetEnvironmentVariable("HOME")),
+            Canonical(Environment.GetEnvironmentVariable("USERPROFILE")), Canonical(Environment.GetEnvironmentVariable("CODEX_HOME")),
+            Canonical(Environment.CurrentDirectory), Environment.GetEnvironmentVariable("INSTALLER_TEST_PRIVATE") ?? "absent"
         });
         Console.WriteLine("codex-cli 1.2.3");
         return File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fail")) ? 42 : 0;
@@ -117,6 +128,7 @@ SectionEnd
         $env:INSTALLER_TEST_PRIVATE = 'must-not-reach-codex'
         $child = Start-Process "$work\setup.exe" -ArgumentList $arguments -PassThru
         $dialog = ''
+        [InstallerDialog]::SawFailure = $false
         try {
             $deadline = [DateTime]::UtcNow.AddSeconds(30)
             while (-not $child.WaitForExit(100)) {
@@ -146,11 +158,11 @@ SectionEnd
                 if ($child.ExitCode -ne 2 -or $success -or (Test-Path "$install\reopened")) {
                     throw "$kind Codex was counted as a successful install (update=$update)."
                 }
-                if (-not $silent -and $dialog -notlike '*Codex could not run. Reinstall BroCrew.*') {
+                if (-not $silent -and -not [InstallerDialog]::SawFailure) {
                     throw "Install failed without the visible failure message: $dialog"
                 }
             }
-            if ($silent -and $dialog -like '*Codex could not run. Reinstall BroCrew.*') {
+            if ($silent -and [InstallerDialog]::SawFailure) {
                 throw 'Silent install displayed a blocking failure dialog.'
             }
             Write-Host "PASS: $kind Codex; update=$update; silent=$silent; exit=$($child.ExitCode)"
