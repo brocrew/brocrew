@@ -82,7 +82,7 @@ it('leaves an ended server conversation alone at startup and on later retry tick
     const link = f.nextLink()
     const ask = vi.spyOn(link, 'ask')
     const app = f.restart()
-    await app.list()
+    await app.recheckDisconnectedServers()
     vi.advanceTimersByTime(60_000)
     expect(ask).not.toHaveBeenCalled()
     expect(f.world.store.recordedOne(f.id)?.status).toBe('ended')
