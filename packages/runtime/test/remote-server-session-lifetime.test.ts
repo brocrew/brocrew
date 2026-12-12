@@ -60,50 +60,50 @@ const send = (client: RemoteLink, text: string) =>
 it.each([false, true])(
   'waits for a BroCrew tool answer past two minutes (on the app’s machine: %s)',
   async (onTheAppsMachine) => {
-  const runtime = new FakeRuntime('codex')
-  const start = vi.spyOn(runtime, 'start')
-  const first = peer(turnOperations({ runtimeFor: () => runtime, onTheAppsMachine }))
-  let entered!: () => void
-  const called = new Promise<void>((resolve) => {
-    entered = resolve
-  })
-  let answer!: (value: unknown) => void
-  const result = new Promise<unknown>((resolve) => {
-    answer = resolve
-  })
-  const offered: AgentToolset = {
-    server: 'brobot',
-    tools: [
-      {
-      name: 'read',
-      description: 'Read fictional data.',
-      input: {},
-      beyondItsRails: 'nothing-its-rails-do-not-cover',
-        call: () => {
-          entered()
-          return result
+    const runtime = new FakeRuntime('codex')
+    const start = vi.spyOn(runtime, 'start')
+    const first = peer(turnOperations({ runtimeFor: () => runtime, onTheAppsMachine }))
+    let entered!: () => void
+    const called = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    let answer!: (value: unknown) => void
+    const result = new Promise<unknown>((resolve) => {
+      answer = resolve
+    })
+    const offered: AgentToolset = {
+      server: 'brobot',
+      tools: [
+        {
+          name: 'read',
+          description: 'Read fictional data.',
+          input: {},
+          beyondItsRails: 'nothing-its-rails-do-not-cover',
+          call: () => {
+            entered()
+            return result
+          },
         },
-      },
-    ],
-  }
-  await launch(first.client, offerTools(first.client, key, offered).offered)
-  const tool = start.mock.calls[0]![0].agentTools!.tools[0]!
-  const handle = await start.mock.results[0]!.value
-  try {
-    vi.useFakeTimers()
-    const response = tool.call({})
-    const settled = vi.fn()
-    response.then(settled, settled)
-    await called
-    await vi.advanceTimersByTimeAsync(120_001)
-    expect(settled).not.toHaveBeenCalled()
-    answer({ text: 'the tool answered' })
-    await expect(response).resolves.toEqual({ text: 'the tool answered' })
-  } finally {
-    vi.useRealTimers()
-    answer({ text: 'finished' })
-    await handle.close()
-  }
+      ],
+    }
+    await launch(first.client, offerTools(first.client, key, offered).offered)
+    const tool = start.mock.calls[0]![0].agentTools!.tools[0]!
+    const handle = await start.mock.results[0]!.value
+    try {
+      vi.useFakeTimers()
+      const response = tool.call({})
+      const settled = vi.fn()
+      response.then(settled, settled)
+      await called
+      await vi.advanceTimersByTimeAsync(120_001)
+      expect(settled).not.toHaveBeenCalled()
+      answer({ text: 'the tool answered' })
+      await expect(response).resolves.toEqual({ text: 'the tool answered' })
+    } finally {
+      vi.useRealTimers()
+      answer({ text: 'finished' })
+      await handle.close()
+    }
   },
 )
 

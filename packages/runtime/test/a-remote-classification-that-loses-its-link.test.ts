@@ -127,11 +127,11 @@ it('keeps a classification waiting while the bridge serves another call, until t
 
 it('waits as long as a classification takes and returns its answer', async () => {
   const remote = classificationOverALink()
+  vi.useFakeTimers()
   const classified = Promise.resolve(beyondItsRailsOf(remote.tools.tools[0]!, {}))
   const settled = vi.fn()
   classified.then(settled, settled)
   try {
-    vi.useFakeTimers()
     await remote.entered
     await vi.advanceTimersByTimeAsync(60 * 60_000)
     expect(settled).not.toHaveBeenCalled()
