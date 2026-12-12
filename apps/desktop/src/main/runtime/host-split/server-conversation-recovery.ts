@@ -6,7 +6,7 @@ import type { ResumedSession } from '../../../shared/runtime-ipc'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { AGENT_TOOL_SERVER, agentCallerId } from '../agent-tools'
-import type { RuntimeEventSink } from '../conversation-caller'
+import { THE_APP_ITSELF, type Caller, type RuntimeEventSink } from '../conversation-caller'
 import {
   NO_PROVIDER_CONFIG,
   recordedServerLaunch,
@@ -23,8 +23,9 @@ import { externalMcpContext } from './server-requests'
 
 interface ConversationHost {
   slot(id: string): SessionSlot | undefined
+  slots(): Iterable<SessionSlot>
   quitting(): boolean
-  assertMayControl(slot: SessionSlot, sink: RuntimeEventSink): void
+  assertMayControl(slot: SessionSlot, by: Caller): void
   reserve(id: string, held: Parameters<Launching['reserve']>[1]): SessionSlot
   finishReservation(slot: SessionSlot): Promise<void>
   register: RegistrationAndLedger['register']
@@ -44,6 +45,8 @@ interface ConversationHost {
 
 export class ServerConversationRecovery {
   private readonly checking = new Set<string>()
+  private retryTimer: ReturnType<typeof setInterval> | undefined
+  private closed = false
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
 
@@ -54,6 +57,40 @@ export class ServerConversationRecovery {
 
   private get deps(): Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'> {
     return this.readDeps()
+  }
+
+  private disconnected(): HostedSession[] {
+    return Array.from(this.host.slots()).flatMap(({ phase, session }) =>
+      phase === 'live' && session?.liveness.current.state === 'disconnected' &&
+      whichServerStarted(session.connection, session.handle).onServer ? [session] : [],
+    )
+  }
+
+  refreshRetry(): void {
+    if (!this.closed && !this.host.quitting() && this.disconnected().length > 0) {
+      this.retryTimer ??= setInterval(() => { void this.retryDisconnected() }, 30_000)
+      this.retryTimer.unref()
+    } else if (this.retryTimer !== undefined) {
+      clearInterval(this.retryTimer)
+      this.retryTimer = undefined
+    }
+  }
+
+  async retryDisconnected(): Promise<void> {
+    if (this.closed || this.host.quitting()) return
+    await Promise.all(this.disconnected().map(async (session) => {
+      try {
+        await this.checkStatus(session.id, session.sink, THE_APP_ITSELF)
+      } catch (error) {
+        console.warn(`Could not recheck ${session.id}: ${errorMessage(error)}`)
+      }
+    }))
+    this.refreshRetry()
+  }
+
+  stop(): void {
+    this.closed = true
+    this.refreshRetry()
   }
 
   /**
@@ -95,17 +132,21 @@ export class ServerConversationRecovery {
     }
   }
 
-  async checkStatus(sessionId: string, sink: RuntimeEventSink): Promise<ResumedSession> {
+  async checkStatus(sessionId: string, sink: RuntimeEventSink, by: Caller = sink): Promise<ResumedSession> {
+    // An automatic check keeps the existing owner and never attaches a departed window.
+    const look = (claim = false) => by === THE_APP_ITSELF
+      ? Promise.resolve(this.host.recordedHandover(sessionId, sink))
+      : this.host.look(sessionId, sink, claim)
     const store = this.deps.store
     const row = store.recordedOne(sessionId)
     const launch = recordedServerLaunch(store, sessionId)
     const slot = this.host.slot(sessionId)
     const live = slot?.session
     if (!row || !launch || row.status === 'ended' || row.status === 'errored')
-      return this.host.look(sessionId, sink, false)
+      return look()
     if (this.checking.has(sessionId) || (slot && live?.liveness.current.state !== 'disconnected'))
-      return this.host.look(sessionId, sink, false)
-    if (slot) this.host.assertMayControl(slot, sink)
+      return look()
+    if (slot) this.host.assertMayControl(slot, by)
 
     const parent = store.parentOf(sessionId)
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
@@ -159,7 +200,7 @@ export class ServerConversationRecovery {
         }
       }
       if (!result?.session) {
-        const handover = await this.host.look(sessionId, sink, false)
+        const handover = await look()
         return failure === undefined
           ? handover
           : { ...handover, liveness: { ...handover.liveness, detail: failure } }
@@ -239,7 +280,7 @@ export class ServerConversationRecovery {
           session,
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
-      return this.host.look(sessionId, sink, true)
+      return look(true)
     } finally {
       this.checking.delete(sessionId)
       if (!slot) {

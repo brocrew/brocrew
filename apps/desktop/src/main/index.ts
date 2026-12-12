@@ -1426,7 +1426,10 @@ function start(ownership: HostGateVerdict): void {
           lookAtTheWindow()
         })
         powerMonitor.on('suspend', () => whatTheAppWasDoing.asleep())
-        powerMonitor.on('resume', () => whatTheAppWasDoing.awake())
+        powerMonitor.on('resume', () => {
+          whatTheAppWasDoing.awake()
+          void host?.recheckDisconnectedServers()
+        })
       } catch (error) {
         console.warn('the stall watch could not start:', error)
       }

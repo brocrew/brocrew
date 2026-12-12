@@ -46,6 +46,7 @@ interface RegistrationHost {
   providerLimitFacts(): CurrentProviderLimitFacts
   providerLimitLives(): Map<string, { readonly provider: Provider; readonly life: object }>
   slots(): Map<string, SessionSlot>
+  livenessChanged(): void
   wakeUps(): Map<string, WakeUp>
   now(): number
   close(sessionId: string, by: Caller): Promise<void>
@@ -246,6 +247,7 @@ export class RegistrationAndLedger {
       stopStillAsked: null,
       handingOver: [],
       liveness: new LivenessTracker(() => {
+        this.host.livenessChanged()
         if (session.sink.alive) {
           session.sink.sendLiveness({ sessionId: id, liveness: livenessFor(session) })
         }

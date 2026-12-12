@@ -9931,7 +9931,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private runFinalize(session: HostedSession, ending: SessionEnding): Promise<void> {
-    return this.finalizeAndArchive.runFinalize(session, ending)
+    return this.finalizeAndArchive.runFinalize(session, ending).finally(() => this.serverConversations.refreshRetry())
   }
 
   private startForWhatItHeld(session: HostedSession): Promise<void> {
@@ -11266,6 +11266,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
     slot: (id) => this.slots.get(id),
+    slots: () => this.slots.values(),
     quitting: () => this.quitRecorded,
     assertMayControl: (slot, sink) => this.assertMayControl(slot, sink),
     reserve: (id, held) => this.reserve(id, held, null),
@@ -11288,6 +11289,10 @@ export class RuntimeHost implements LiveHost {
 
   checkServerStatus(sessionId: string, sink: RuntimeEventSink): Promise<ResumedSession> {
     return this.serverConversations.checkStatus(sessionId, sink)
+  }
+
+  recheckDisconnectedServers(): Promise<void> {
+    return this.serverConversations.retryDisconnected()
   }
 
   stopLooking(sessionId: string, ownerId: string): void {
@@ -11315,6 +11320,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly registration = new RegistrationAndLedger(() => this.deps, {
+    livenessChanged: () => this.serverConversations.refreshRetry(),
     deliveryFailures: () => this.deliveryFailures,
     launches: () => this.launches,
     livesWithUnrecordedWrites: () => this.livesWithUnrecordedWrites,
@@ -11446,6 +11452,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private async closeAllOwned(): Promise<void> {
+    this.serverConversations.stop()
     this.scheduleStartsClosed = true
     this.waitingCount.close()
     const readersClosed = Promise.allSettled(

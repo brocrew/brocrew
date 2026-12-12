@@ -33,8 +33,12 @@ it('reconnects on the next 30-second check after the network returns, without an
   try {
     f.sink.alive = false
     f.app.stopLooking(f.id, f.sink.ownerId)
+    vi.advanceTimersByTime(30_000)
+    await f.app.recheckDisconnectedServers()
+    expect(vi.getTimerCount()).toBe(1)
     f.nextLink()
-    const read = vi.spyOn(f.app, 'checkServerStatus')
+    const reconnects = vi.fn(async () => {})
+    f.holdReconnectReply(reconnects)
     vi.advanceTimersByTime(29_999)
     expect(f.sent).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
@@ -48,7 +52,7 @@ it('reconnects on the next 30-second check after the network returns, without an
     expect(f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn')).toHaveLength(1)
     expect(vi.getTimerCount()).toBe(0)
     vi.advanceTimersByTime(60_000)
-    expect(read).not.toHaveBeenCalled()
+    expect(reconnects).toHaveBeenCalledOnce()
   } finally {
     await f.done()
   }
@@ -66,7 +70,7 @@ it('does not stack retries or take the window owner while a person checks during
     })
     f.holdReconnectReply(reconnects)
     vi.advanceTimersByTime(30_000)
-    await entered.promise
+    await vi.waitFor(() => expect(reconnects).toHaveBeenCalledOnce())
     vi.advanceTimersByTime(60_000)
     await expect(f.app.checkServerStatus(f.id, f.sink)).resolves.toMatchObject({
       sessionId: f.id, liveness: { state: 'disconnected' },
@@ -84,6 +88,19 @@ it('does not stack retries or take the window owner while a person checks during
     expect(vi.getTimerCount()).toBe(0)
   } finally {
     reply.release()
+    await f.done()
+  }
+})
+
+it('rechecks immediately on wake without waiting for the timer', async () => {
+  const f = await disconnected()
+  try {
+    f.nextLink()
+    await f.app.recheckDisconnectedServers()
+    expect(f.sink.liveness.at(-1)?.state).toBe('live')
+    expect(f.sent).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
     await f.done()
   }
 })
