@@ -103,11 +103,49 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
 /** The product's host, behind a door. A test imports this one in place of it. */
 export class RuntimeHost extends ProductRuntimeHost {
   private readonly theDoor: AgentDoor
+  private readonly theStore: TestHostDeps['store']
+
+  /** A test of the refusal itself sets this, so a give reaches the host exactly as written. */
+  theGiveIsAsWritten = false
 
   constructor(deps: TestHostDeps) {
     const door = agentDoorFor(deps.door ?? doorOver(deps), deps)
     super({ ...deps, door })
     this.theDoor = door
+    this.theStore = deps.store
+  }
+
+  /**
+   * A give that starts a new conversation and names no connection or model carries what an agent
+   * would name: the connection a start takes unasked, and the model the list shows first.
+   */
+  override async giveWork(
+    input: unknown,
+    by: Parameters<ProductRuntimeHost['giveWork']>[1],
+  ): ReturnType<ProductRuntimeHost['giveWork']> {
+    const asked = typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : null
+    if (
+      this.theGiveIsAsWritten ||
+      asked === null ||
+      asked['to'] !== 'new' ||
+      (asked['connectionId'] !== undefined && asked['model'] !== undefined)
+    ) {
+      return super.giveWork(input, by)
+    }
+    const profile = typeof asked['profile'] === 'string' ? asked['profile'] : ''
+    const provider: Provider =
+      (asked['provider'] as Provider | undefined) ??
+      this.theStore.providerOf(profile) ??
+      (typeof asked['model'] === 'string' && asked['model'].startsWith('gpt') ? 'codex' : 'claude')
+    const connectionId =
+      (asked['connectionId'] as string | undefined) ?? this.theDoor.chosen(provider).id
+    if (asked['model'] !== undefined) return super.giveWork({ ...asked, connectionId }, by)
+    const list = await this.modelList(provider, profile, connectionId)
+    const shown = list.lastPicked ?? list.startsOn
+    return super.giveWork(
+      { ...asked, connectionId, ...(shown === null ? {} : { model: shown.model }) },
+      by,
+    )
   }
 
   /**
