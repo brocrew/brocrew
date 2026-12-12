@@ -49,7 +49,7 @@ export interface LedgerRowsUnread {
  * {@link ChildWorkResult} — and re-spelling the rails here would put an agent's refusal grammar on a
  * window.
  *
- * ## ⚠️ Four reasons
+ * ## ⚠️ Three reasons
  *
  *  - ⛔ **`no-such-resource`** — this app holds no resource by that id. An id written before D-016
  *    (a document's) names none, and reads this way.
@@ -57,8 +57,6 @@ export interface LedgerRowsUnread {
  *    to be told from *there is no such resource*.
  *  - ⚠️ **`unreadable`** — the file is absent, is not a plain file, or cannot be read: each ends with
  *    a person going to look, so one word serves.
- *  - ⛔ **`changed`** — the bytes no longer hash to what was kept, so nothing is shown as if it were
- *    the resource.
  */
 export type ResourceReading =
   | {
@@ -128,7 +126,7 @@ export type ResourceReading =
  *
  * ## ⚠️ The reasons
  *
- *  - `no-such-resource`, `no-store`, `unreadable` and `changed` — as {@link ResourceReading}.
+ *  - `no-such-resource`, `no-store` and `unreadable` — as {@link ResourceReading}.
  *  - ⛔ **`not-a-picture-or-pdf`** — a Markdown file or a page: {@link ResourceReading}'s text is
  *    its door.
  *  - ⚠️ **`too-large`** — bigger than a window is handed (`bytes` and `mostBytes`): nothing is read,
@@ -176,13 +174,9 @@ export type ResourceDrawing =
  *  - ⚠️ **`gone`** — its row is here and nothing is where this app keeps its file.
  *  - ⛔ **`unreadable`** — what stands there could not be read as a kept file: not a plain file,
  *    outside the folder this app keeps files in, or bigger than any file it keeps. Nothing is shown.
- *
- * ⚑ A file whose bytes have **changed** is still shown, and `changed` says so: it is where this app
- * kept it, and a person restoring it needs to find it.
  */
 export type ResourceReveal =
-  | { ok: true; changed: boolean }
-  | { ok: false; reason: 'no-such-resource' | 'no-store' | 'gone' | 'unreadable' }
+  { ok: true } | { ok: false; reason: 'no-such-resource' | 'no-store' | 'gone' | 'unreadable' }
 
 /**
  * 🔴 **D-026 · R1 — which kept files a window asks for: exactly one of three.**

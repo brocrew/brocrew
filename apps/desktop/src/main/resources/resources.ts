@@ -454,22 +454,34 @@ export function resourceBytes(root: string, row: KeptResource): ResourceBytesRes
     ok: false,
     refusal: refuseResource(rail, { resource: row.resource }),
   })
-  if (!SHA256_HEX.test(row.sha256) || !isOneSegment(row.name)) {
-    return refused('resource-bytes-unreadable')
-  }
-  const lexicalRoot = resolve(root)
-  const lexicalPath = join(lexicalRoot, row.sha256, row.name)
-  if (!within(lexicalRoot, lexicalPath)) return refused('resource-bytes-unreadable')
-  let realPath: string
-  try {
-    realPath = realpathSync.native(lexicalPath)
-  } catch {
-    return refused('resource-bytes-missing')
-  }
-  const read = readOwnFile(lexicalPath)
+  const place = placeOfKept(root, row)
+  if (typeof place === 'string') return refused(place)
+  const read = readOwnFile(place.lexicalPath)
   if (!read.ok) return refused('resource-bytes-unreadable')
   const form = formOfName(row.name)
-  return { ok: true, form, bytes: read.bytes, content: contentOf(form, read.bytes, realPath) }
+  return { ok: true, form, bytes: read.bytes, content: contentOf(form, read.bytes, place.realPath) }
+}
+
+/**
+ * Where a kept row's file stands: its path in the resources tree and the real path behind it. A row
+ * that names no place in the tree answers the unreadable rail, and a place with nothing at it the
+ * missing one.
+ */
+function placeOfKept(
+  root: string,
+  row: KeptResource,
+):
+  | { readonly lexicalPath: string; readonly realPath: string }
+  | Extract<ResourceRail, 'resource-bytes-unreadable' | 'resource-bytes-missing'> {
+  if (!SHA256_HEX.test(row.sha256) || !isOneSegment(row.name)) return 'resource-bytes-unreadable'
+  const lexicalRoot = resolve(root)
+  const lexicalPath = join(lexicalRoot, row.sha256, row.name)
+  if (!within(lexicalRoot, lexicalPath)) return 'resource-bytes-unreadable'
+  try {
+    return { lexicalPath, realPath: realpathSync.native(lexicalPath) }
+  } catch {
+    return 'resource-bytes-missing'
+  }
 }
 
 /**
@@ -663,19 +675,21 @@ export function keptPictureOrPdf(
 }
 
 /**
- * Gives Finder the kept file's path after {@link resourceBytes} checks it is readable in the tree.
- * The path goes to the OS; the existing result shape no longer reports content changes.
+ * Gives Finder the kept file's path once the file at the row's place in the tree has been read. The
+ * read is what answers `unreadable`; the bytes are not classified and no preview is built.
  */
 export function keptFileToShow(
   root: string,
   row: KeptResource,
 ):
-  | { readonly ok: true; readonly path: string; readonly changed: boolean }
+  | { readonly ok: true; readonly path: string }
   | { readonly ok: false; readonly reason: 'gone' | 'unreadable' } {
-  const read = resourceBytes(root, row)
-  const missing = !read.ok && read.refusal.rail === 'resource-bytes-missing'
-  if (!read.ok) return { ok: false, reason: missing ? 'gone' : 'unreadable' }
-  return { ok: true, path: keptFilePath(root, row), changed: false }
+  const place = placeOfKept(root, row)
+  if (place === 'resource-bytes-missing') return { ok: false, reason: 'gone' }
+  if (typeof place === 'string' || !readOwnFile(place.lexicalPath).ok) {
+    return { ok: false, reason: 'unreadable' }
+  }
+  return { ok: true, path: place.lexicalPath }
 }
 
 /** Where a kept file sits, spelled as {@link resourceBytes} places it. */

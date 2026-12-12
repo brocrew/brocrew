@@ -448,7 +448,7 @@ export class KeptFiles {
     const kept = keptFileToShow(found.root, found.row)
     if (!kept.ok) return { ok: false, reason: kept.reason }
     this.deps.revealPath?.(kept.path)
-    return { ok: true, changed: kept.changed }
+    return { ok: true }
   }
 
   private keptForAPerson(

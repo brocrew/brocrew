@@ -7,6 +7,7 @@ import {
   truncateSync,
   writeFileSync,
 } from 'node:fs'
+import { isUtf8 } from 'node:buffer'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +26,10 @@ import {
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>()
   return { ...fs, readSync: vi.fn(fs.readSync) }
+})
+vi.mock('node:buffer', async (importOriginal) => {
+  const buffer = await importOriginal<typeof import('node:buffer')>()
+  return { ...buffer, isUtf8: vi.fn(buffer.isUtf8) }
 })
 
 /**
@@ -472,9 +477,38 @@ describe('keptFileToShow · where Finder is pointed, and when it is not', () => 
     expect(resourceBytes(root, row)).toMatchObject({ ok: true, bytes: body })
   })
 
-  it('an untouched kept file is shown where it was kept, and not as changed', () => {
+  it('a kept file is shown where it was kept', () => {
     const row = kept('chart.png', png(1, 1))
-    expect(keptFileToShow(root, row)).toEqual({ ok: true, path: whereItIs(row), changed: false })
+    expect(keptFileToShow(root, row)).toEqual({ ok: true, path: whereItIs(row) })
+  })
+
+  it('showing a kept file reads it, and neither works out its type nor builds a preview', () => {
+    const row = kept('notes.md', text('# kept\n'))
+    const decode = vi.spyOn(TextDecoder.prototype, 'decode')
+    try {
+      vi.mocked(readSync).mockClear()
+      vi.mocked(isUtf8).mockClear()
+      expect(keptFileToShow(root, row).ok).toBe(true)
+      // The read stays: it is what reports a file that cannot be read.
+      expect(readSync).toHaveBeenCalled()
+      expect(isUtf8).not.toHaveBeenCalled()
+      expect(decode).not.toHaveBeenCalled()
+      // Both spies are live: the read a window draws from works out the type and the preview.
+      expect(resourceBytes(root, row)).toMatchObject({ ok: true, content: { text: '# kept\n' } })
+      expect(isUtf8).toHaveBeenCalled()
+      expect(decode).toHaveBeenCalled()
+    } finally {
+      decode.mockRestore()
+    }
+  })
+
+  it('a kept file whose read fails is not shown', () => {
+    const row = kept('read-error-shown.png', png(1, 1))
+    vi.mocked(readSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('fixture read failure'), { code: 'EIO' })
+    })
+    expect(keptFileToShow(root, row)).toEqual({ ok: false, reason: 'unreadable' })
+    expect(keptFileToShow(root, row)).toEqual({ ok: true, path: whereItIs(row) })
   })
 
   it('nothing at the place is `gone` — the file, or its whole folder', () => {
@@ -497,11 +531,7 @@ describe('keptFileToShow · where Finder is pointed, and when it is not', () => 
     writeFileSync(stranger, png(3, 3))
     rmSync(whereItIs(linked))
     symlinkSync(stranger, whereItIs(linked))
-    expect(keptFileToShow(root, linked)).toEqual({
-      ok: true,
-      path: whereItIs(linked),
-      changed: false,
-    })
+    expect(keptFileToShow(root, linked)).toEqual({ ok: true, path: whereItIs(linked) })
     // The same link drawn: its target is the person's file, so it is drawn.
     expect(keptPictureOrPdf(root, linked).ok).toBe(true)
   })
