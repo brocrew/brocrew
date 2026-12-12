@@ -55,8 +55,7 @@ import type {
   PastWorkSource,
   PastWorkTranscriptScope,
 } from '../../../shared/past-work-search'
-import type { WorkerBorn } from '../../profile-execution-file'
-import type { ServiceBorn } from '../../profile-execution-file'
+import type { WorkerBorn, ServiceBorn } from '../../database/sqlite/workspace/profile-execution'
 import { type parseSessionRef, type NotStartedBecause } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import {

@@ -53,7 +53,7 @@ func (b serveBlob) RoundTrip(r *http.Request) (*http.Response, error) {
 // full URL, because the host list that a real download asks the server for is not there in a test.
 func servedDownload(blob, plain, key []byte) func(context.Context, whatsmeow.File) error {
 	client := whatsmeow.NewClient(&store.Device{}, nil)
-	client.SetMediaHTTPClient(&http.Client{Transport: limitedTransport{base: serveBlob(blob), limit: mediaWireLimit}})
+	client.SetMediaHTTPClient(&http.Client{Transport: serveBlob(blob)})
 	plainSum, blobSum := sha256.Sum256(plain), sha256.Sum256(blob)
 	return func(ctx context.Context, file whatsmeow.File) error {
 		return client.DangerousInternals().DownloadAndDecryptToFile(ctx, "https://example.invalid/video", key, whatsmeow.MediaVideo,
@@ -97,5 +97,65 @@ func TestFetchMediaLeavesNothingWhenTheDownloadIsCorrupt(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("files were left behind: %d entries", len(entries))
+	}
+}
+
+func TestFetchMediaOverFormerDownloadCap(t *testing.T) {
+	const size = 501 << 20
+	dir := t.TempDir()
+	source, err := os.Create(filepath.Join(dir, "source.mp4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	if _, err := source.Write(fakeFtyp("mp42")); err != nil {
+		t.Fatal(err)
+	}
+	if err := source.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "0123456789abcdef_MSG00003.jpg")
+	result, code := fetchMedia(t.Context(), func(_ context.Context, file whatsmeow.File) error {
+		_, err := io.Copy(file, io.NewSectionReader(source, 0, size))
+		return err
+	}, "source.mp4", out)
+	if code != "" || result.Size != size || result.Kind != "document" || result.Preview != "" {
+		t.Fatalf("over-500-MiB download: %q %+v", code, result)
+	}
+	saved, err := os.Open(result.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer saved.Close()
+	want, got := sha256.New(), sha256.New()
+	if _, err := io.Copy(want, io.NewSectionReader(source, 0, size)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(got, saved); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(want.Sum(nil), got.Sum(nil)) {
+		t.Fatal("download bytes differ")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "0123456789abcdef_MSG00003.part")); !os.IsNotExist(err) {
+		t.Fatalf("partial file remains: %v", err)
+	}
+}
+
+func TestStoredMediaLengthOverFormerCapReachesTheConnectionCheck(t *testing.T) {
+	store := fictionalStore(t)
+	chat := "120363000000000001@g.us"
+	if err := store.StoreMessage(storedMessage{
+		ID: "BIG00001", ChatJID: chat, MediaType: "video", URL: "https://example.invalid/video",
+		MediaKey: []byte("fictional-key"), FileLength: 501 << 20,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := &session{store: store, cfg: config{DownloadsDir: t.TempDir()}}
+	_, code := s.downloadMedia(t.Context(), mediaRequest{
+		ID: "BIG00001", Chat: chat, Out: filepath.Join(s.cfg.DownloadsDir, "0123456789abcdef_BIG00001.jpg"),
+	})
+	if code != "not_connected" {
+		t.Fatalf("stored size prevented the connection check: %q", code)
 	}
 }

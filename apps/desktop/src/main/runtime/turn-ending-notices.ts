@@ -1,5 +1,5 @@
 import type { RuntimeChangeMessage } from '../../shared/runtime-ipc'
-import { committedChangesOf } from '../database/committed-changes'
+import { committedChangesOf } from '../database/index'
 import type { AppDatabase } from '../db/connection'
 
 /**

@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -19,44 +18,11 @@ import (
 )
 
 const (
-	groupSendHourlyLimit  = 40
-	groupSendMinInterval  = 2 * time.Second
 	groupSendTimeout      = 20 * time.Second
 	attachmentSendTimeout = 100 * time.Second // inside the app's two-minute limit on one tool call
 )
 
 var errGroupUnavailable = errors.New("group sending unavailable")
-
-type groupLimiter struct {
-	mu       sync.Mutex
-	attempts []time.Time
-	interval time.Duration
-}
-
-func (l *groupLimiter) reserve(now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	cutoff := now.Add(-time.Hour)
-	active := l.attempts[:0]
-	for _, t := range l.attempts {
-		if t.After(cutoff) {
-			active = append(active, t)
-		}
-	}
-	l.attempts = active
-	if len(active) >= groupSendHourlyLimit {
-		return false
-	}
-	spacing := groupSendMinInterval
-	if l.interval > 0 {
-		spacing = l.interval
-	}
-	if len(active) > 0 && now.Sub(active[len(active)-1]) < spacing {
-		return false
-	}
-	l.attempts = append(l.attempts, now)
-	return true
-}
 
 type sendFile struct {
 	Path string `json:"path"`
@@ -106,7 +72,7 @@ func within(root, real string) bool {
 
 // openAttachment checks the local file and its media type. The caller closes the open file.
 func openAttachment(filesDir string, request sendFile) (attachment, string) {
-	if request.Size <= 0 || request.Size > fileMaxBytes || len(request.Name) > 300 {
+	if request.Size <= 0 || len(request.Name) > 300 {
 		return attachment{}, "invalid_request"
 	}
 	root, err := filepath.EvalSymlinks(filesDir)

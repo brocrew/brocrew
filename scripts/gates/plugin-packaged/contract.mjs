@@ -126,9 +126,9 @@ export function projectBuild(entry, composition, appData, browser) {
   if (together) [entry, composition] = [composition, null]
   entry = replace(
     entry,
-    'const updateReopenAtLaunch =',
+    'const { settingsFile, updateReopenAtLaunch } = updateAtLaunch(app)',
     // The app passes its environment on to every plugin; Chrome reads its browser from it.
-    `/* ${GATE_BUILD_MARKER} */ app.setPath('appData', ${JSON.stringify(appData)})\n/* ${GATE_BUILD_MARKER} */ process.env.BROCREW_CHROME_EXECUTABLE = ${JSON.stringify(browser)}\nconst updateReopenAtLaunch =`,
+    `/* ${GATE_BUILD_MARKER} */ app.setPath('appData', ${JSON.stringify(appData)})\n/* ${GATE_BUILD_MARKER} */ process.env.BROCREW_CHROME_EXECUTABLE = ${JSON.stringify(browser)}\nconst { settingsFile, updateReopenAtLaunch } = updateAtLaunch(app)`,
   )
   entry = replace(
     entry,

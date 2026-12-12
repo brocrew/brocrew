@@ -4,7 +4,7 @@
 # puts in each shard. Each part checks it ran exactly its own list. Only shard 4 runs one file
 # at a time.
 #
-# Only on a pushed `gate/windows-suite-*` branch, or by hand, and only in the BroCrew repository.
+# Runs on pull requests to main, pushes to gate/windows-suite branches, and manual dispatch.
 # It references no secret and signs in to nothing. Every test process runs in the fictional home
 # the vitest configs give it (`scripts/lib/tests-run-in-a-fictional-home.mjs`), as on Linux; like
 # ci.yml, it leaves `BROBOT_TESTS_START_NO_PROGRAM` unset, since many tests start git or a worker.
@@ -17,6 +17,8 @@
 name: Windows suite
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: ['gate/windows-suite-*']
   workflow_dispatch:

@@ -194,7 +194,7 @@ export class FakeBridge implements Bridge {
           one.body as {
             group: string
             text: string
-            file?: { path: string; name: string; size: number; sha256: string }
+            file?: { path: string; name: string; size: number }
           },
       )
   }

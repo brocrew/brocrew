@@ -36,30 +36,30 @@
       "id": "whatsapp",
       "name": "WhatsApp",
       "description": "Lets agents read your WhatsApp chats when you allow it, and send to the groups you choose.",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "authors": [
         "brocrew"
       ],
       "minAppVersion": "0.2.20",
-      "sourceCommit": "ac903000c17554aff706560a60f1d5d2470ea372",
+      "sourceCommit": "924fc510025aca3db04dd664ecf5c8a2d2ad3fea",
       "targets": [
         {
           "os": "darwin",
           "cpu": "arm64",
-          "url": "https://github.com/brocrew/brocrew-plugin-whatsapp/releases/download/v0.1.10/whatsapp-darwin-arm64.tar.gz",
-          "sha256": "50b834485e947c1e816f6322b3c0843d1a451667553f02dc5675c1a35d450b5b",
-          "bytes": 7822262,
+          "url": "https://github.com/brocrew/brocrew-plugin-whatsapp/releases/download/v0.1.11/whatsapp-darwin-arm64.tar.gz",
+          "sha256": "1686ec1452257053b5d4d33fc0edcab2c7eebdb09ce96e163ad81c2b49808901",
+          "bytes": 7820009,
           "compression": "tar.gz",
-          "manifestSha256": "ee7a34b9b05765a9f166227533edfe78738a01689cc2f58dd3ddc55fa060e93c"
+          "manifestSha256": "87621c3fb2454f505329ea2595fdb9c07f5065ce703f9e83b4fe88c4827f9db9"
         },
         {
           "os": "win32",
           "cpu": "x64",
-          "url": "https://github.com/brocrew/brocrew-plugin-whatsapp/releases/download/v0.1.10/whatsapp-win32-x64.tar.gz",
-          "sha256": "306435f00bfcd53210dc89987a593cc3ae638e7aeb98409ea35b5b8cd3740e62",
-          "bytes": 8212108,
+          "url": "https://github.com/brocrew/brocrew-plugin-whatsapp/releases/download/v0.1.11/whatsapp-win32-x64.tar.gz",
+          "sha256": "5c3f51d5fa8d9985e6d9901fb3a86e2dfd17b36667ee1bfd7a68c5c9b1f75d2d",
+          "bytes": 8209177,
           "compression": "tar.gz",
-          "manifestSha256": "c4959c6265d47eaa15b6c9148530b92ad29e0d1a76acb0f7f23f4fe86c8eff68"
+          "manifestSha256": "a6e94ad933dc57593a8c95a08de4c70f8519d9d915f8878a8431f8726d05295b"
         }
       ]
     }

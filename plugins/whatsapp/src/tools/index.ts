@@ -1,9 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { BridgeNotRunning, BridgeUnavailable, type Bridge, type BridgeGroup } from '../bridge.js'
 import type { WhatsAppConfig } from '../config.js'
 import { LocalFileGuardError, openGuardedFile } from '../localFileGuard.js'
-import type { SendPolicy } from '../policy.js'
 import { createRefusal, type RefusalCode } from '../refusals.js'
 import type { SettingsStore } from '../settings.js'
 import { currentRequestSignal } from '../shared/requestSignal.js'
@@ -12,7 +11,6 @@ import { jsonSchemaOf, parseArgs, type PropSpec, type ToolSpec } from './schema.
 
 /** What begins every message an agent sends while the 🤖 option is on. */
 export const MARK = '🤖'
-const FILE_BYTES = 100 * 1024 * 1024
 const CHAT = /^[0-9A-Za-z._:-]{1,64}@(?:s\.whatsapp\.net|g\.us|lid)$/
 const MESSAGE = /^[0-9A-Za-z_-]{5,64}$/
 
@@ -101,12 +99,10 @@ const MEDIA_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   ...BRIDGE_REFUSALS,
   not_found: 'no-media',
   no_media: 'no-media',
-  too_large: 'too-large',
 })
 const SEND_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   ...BRIDGE_REFUSALS,
   unknown_group: 'cannot-write',
-  rate_limited: 'too-many',
   unsupported_media_type: 'file-type',
   outside: 'file',
   not_found: 'file',
@@ -120,7 +116,6 @@ export interface ToolDeps {
   config: WhatsAppConfig
   bridge: Bridge
   settings: SettingsStore
-  policy: SendPolicy
 }
 
 export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
@@ -180,22 +175,19 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
     return matches[0]
   }
 
-  async function attachment(file: string) {
+  function attachment(file: string) {
     let guarded
     try {
-      guarded = openGuardedFile(file, { roots: [config.files], maxBytes: FILE_BYTES })
+      guarded = openGuardedFile(file, { roots: [config.files] })
     } catch (error) {
       if (error instanceof LocalFileGuardError) throw refuse('file')
       throw error
     }
     try {
-      const hash = createHash('sha256')
-      for await (const chunk of guarded.stream()) hash.update(chunk as Buffer)
       return {
         path: guarded.realPath,
         name: guarded.name,
         size: guarded.size,
-        sha256: hash.digest('hex'),
       }
     } finally {
       guarded.close()
@@ -381,7 +373,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
     {
       spec: {
         name: 'send_to_group',
-        description: `Text, and optionally one file, to a group whose "Can write" is on. The file must be in ${config.files}, up to 100 MB.`,
+        description: `Text, and optionally one file, to a group whose "Can write" is on. The file must be in ${config.files}.`,
         props: {
           group: {
             type: 'string',
@@ -408,11 +400,9 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         if (file === undefined && text.trim() === '')
           throw new PublicToolError('invalid arguments: "text" is required')
         const group = groupNamed(a.group as string)
-        const attached = file === undefined ? undefined : await attachment(file)
+        const attached = file === undefined ? undefined : attachment(file)
         // File preparation can outlast a change to the selected group's permission.
         groupNamed(group.jid)
-        const reservation = deps.policy.reserve(group.jid, text, attached?.sha256)
-        if (!reservation.ok) throw refuse(reservation.why)
         const sent = settings.get().prefix ? (text.trim() === '' ? MARK : `${MARK} ${text}`) : text
         const reply = await bridge
           .call(
@@ -427,10 +417,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
             { signal: currentRequestSignal(), timeoutMs: attached ? 115_000 : 30_000 },
           )
           .catch((error: unknown) => {
-            // Only a send no bridge program was running to take certainly didn't go out; one that
-            // failed on its way may have, so it keeps counting.
             if (!(error instanceof BridgeNotRunning)) throw error
-            reservation.release()
             throw refuse(unlinked() ? 'not-linked' : 'busy')
           })
         if (reply.status === 200)
@@ -454,8 +441,6 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
             }),
           }
         }
-        // A send that failed on the way may still have gone out, so it keeps counting.
-        if (code !== 'send_failed') reservation.release()
         if (refusal) throw refuse(refusal)
         throw new Error(JSON.stringify(reply))
       },

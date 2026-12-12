@@ -1,8 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 import type { ChildDescent } from '../adopt/discover-sessions'
 import type { SessionStore } from '../db/session-store'
-import type { LedgerGenerations } from '../database/ledger-generations'
-import type { LibraryAdoption } from '../database/library-adoption'
+import type { LedgerGenerations, LibraryAdoption } from '../database/index'
 import { deriveLedger, type ProviderLines } from './derive-ledger'
 import type { ResolveImagePath } from './transcript-types'
 

@@ -8,7 +8,6 @@ import {
 } from '../../shared/runtime-ipc'
 import type { ModelCatalogue, ModelList } from '../../shared/model-choice-contracts'
 import { foldProfileName } from '../../shared/identity'
-import type { SessionStore } from '../db/session-store'
 import { theProviderOfAnAgent, type ItsProvider } from '../../shared/agent-roster'
 import {
   STAND_IN_PROFILE,
@@ -33,8 +32,8 @@ import {
   type TheListAsked,
 } from './model-rails'
 import { SessionUnavailable } from '../runtime/session-unavailable'
-import type { CatalogueWrites } from '../database/catalogue-writes'
-import { createCatalogueWrites } from '../database/sqlite/agents/catalogue-writes'
+import type { SessionStore } from '../db/session-store'
+import { type CatalogueWrites, createCatalogueWrites } from '../database/index'
 
 type CatalogueReads = Pick<
   SessionStore,

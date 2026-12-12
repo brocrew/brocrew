@@ -5,7 +5,6 @@ import type { Readable } from 'node:stream'
 export class LocalFileGuardError extends Error {}
 export interface LocalFileGuardConfig {
   roots: string[]
-  maxBytes: number
   beforeOpen?: () => void
   platform?: NodeJS.Platform
   fs?: GuardFs

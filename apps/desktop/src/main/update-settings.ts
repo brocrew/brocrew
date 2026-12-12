@@ -158,6 +158,25 @@ export function updateWorkspacesToReopen(
   return value
 }
 
+/** At launch, before the data folder is pinned: the settings file, and what an update reopens. */
+export function updateAtLaunch(app: {
+  readonly isPackaged: boolean
+  readonly commandLine: { hasSwitch(name: string): boolean }
+  getPath(name: 'appData' | 'userData'): string
+  getVersion(): string
+}) {
+  const settingsFile = updateSettingsOf({
+    appData: app.getPath('appData'),
+    userData: app.getPath('userData'),
+    hidden: false,
+  }).file
+  const updateReopenAtLaunch =
+    app.isPackaged && !app.commandLine.hasSwitch('brobot-hidden')
+      ? updateWorkspacesToReopen(settingsFile, process.execPath, app.getVersion())
+      : null
+  return { settingsFile, updateReopenAtLaunch }
+}
+
 /**
  * True when the recorded set is empty (the person quit every workspace before the update)
  * and clearing it succeeded; the caller then exits. If clearing fails, this launch opens

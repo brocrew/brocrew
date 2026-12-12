@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises'
 import type { AppDatabase } from '../db/connection'
-import { personalSkillRowsPage } from '../database/sqlite/workspace/personal-skill-rows'
+import { personalSkillRowsPage } from '../database/index'
 import {
   SharedSkillLibrary,
   type ProviderHomePath,
