@@ -17,6 +17,7 @@ const CAPTIONS = { ...RETRY_CAPTIONS, expired: 'Claude sign-in expired.' }
 /** Classify live errors and historical retry rows without changing their stored diagnostics. */
 export function signInObservation(event: TranscriptEvent): TranscriptEvent {
   if (event.type !== 'error' || event.onAKey === true) return event
+  if (event.presentation?.providersWords === true) return event
   if (typeof event.signIn?.message === 'string') return event
   if (event.signIn != null) {
     const message =

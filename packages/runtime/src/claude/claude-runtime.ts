@@ -551,6 +551,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.workFolders,
       opts.managedPluginMcp,
       opts.observeManagedPlugins,
+      this.configuration === 'default',
     )
     handle.noteAlwaysRulesFile()
     const auth = await this.authForALaunch()
@@ -757,6 +758,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.workFolders,
         options.managedPluginMcp,
         options.observeManagedPlugins,
+        this.configuration === 'default',
       )
       handle.noteAlwaysRulesFile()
 
