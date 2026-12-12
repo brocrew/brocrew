@@ -114,6 +114,14 @@ export interface RemoteRuntime extends AgentRuntime {
   ): Promise<RemoteTurnStatus & { session?: RemoteSessionHandle }>
 }
 
+/**
+ * When the app lets go of a session on its own machine, its host lets go of the closed handle it
+ * kept answering for it, so the handle lives as long as it would if the app held it directly.
+ */
+const lettingGo = new FinalizationRegistry<{ link: RemoteLink; key: string }>(({ link, key }) => {
+  void link.ask('turn.forget', { key }).catch(() => {})
+})
+
 class RemoteSession implements RemoteSessionHandle {
   private readonly queue = new AsyncQueue<RuntimeEvent>()
   private readonly accepted = new Map<string, () => void>()
@@ -136,6 +144,7 @@ class RemoteSession implements RemoteSessionHandle {
     private readonly failure: (error: unknown) => unknown,
     private readonly onTheAppsMachine: boolean,
   ) {
+    if (onTheAppsMachine) lettingGo.register(this, { link, key })
     this.removeEvents = link.handle(`event:${key}`, (raw) => {
       const message = raw as RemoteEvent
       this.state = message.state
