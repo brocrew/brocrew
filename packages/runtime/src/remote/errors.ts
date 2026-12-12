@@ -1,7 +1,7 @@
 import { RemoteCallError } from '@brobot2/shared/remote-link'
 import { AnswerRefused, type AnswerRefusal } from '../answer-refused'
 import { AuthUnavailableError } from '../internal/auth'
-import { ResumeError, StartFailed, StartRefused } from '../runtime'
+import { ResumeError, StartFailed, StartRefused, type AgentRuntime } from '../runtime'
 import { TurnInProgress } from '../turn-in-progress'
 import type { Provider } from '@brobot2/shared'
 import type { SessionRef } from '../session-ref'
@@ -14,44 +14,116 @@ export class RemoteSessionDisconnected extends Error {
   }
 }
 
-/** Retain the distinctions the host already uses, without serializing arbitrary error fields. */
-export function remoteFailure(error: unknown): RemoteCallError {
-  const details: Record<string, unknown> = {}
+/** The errno facts and causes the app reads, kept only when the host is on the app's machine. */
+const ERRNO_FIELDS = ['code', 'syscall', 'path'] as const
+const DEEPEST_CAUSE = 16
+
+function kindOf(error: unknown): Record<string, unknown> {
   if (error instanceof ResumeError)
-    Object.assign(details, { kind: 'resume', ref: error.ref, noSuchSession: error.noSuchSession })
-  else if (error instanceof AnswerRefused)
-    Object.assign(details, { kind: 'answer', refusal: error.refusal })
-  else if (error instanceof TurnInProgress) details['kind'] = 'busy'
-  else if (error instanceof StartRefused)
-    Object.assign(details, {
+    return { kind: 'resume', ref: error.ref, noSuchSession: error.noSuchSession }
+  if (error instanceof AnswerRefused) return { kind: 'answer', refusal: error.refusal }
+  if (error instanceof TurnInProgress) return { kind: 'busy' }
+  if (error instanceof StartRefused)
+    return {
       kind: 'start-refused',
       said: error.said,
       requiredToolsTimedOut: error.requiredToolsTimedOut,
-    })
-  else if (error instanceof StartFailed) details['kind'] = 'start-failed'
-  else if (error instanceof AuthUnavailableError)
-    Object.assign(details, { kind: 'auth', provider: error.provider })
-  return new RemoteCallError(error instanceof Error ? error.message : String(error), details)
+    }
+  if (error instanceof StartFailed) return { kind: 'start-failed' }
+  if (error instanceof AuthUnavailableError) return { kind: 'auth', provider: error.provider }
+  return {}
 }
 
-export function localFailure(error: unknown, provider: Provider): unknown {
+function machineFacts(error: unknown, depth: number): Record<string, unknown> {
+  if (typeof error !== 'object' || error === null) return {}
+  const facts: Record<string, unknown> = {}
+  for (const field of ERRNO_FIELDS) {
+    const value = (error as Record<string, unknown>)[field]
+    if (typeof value === 'string') facts[field] = value
+  }
+  const cause = (error as { cause?: unknown }).cause
+  if (cause !== undefined && depth < DEEPEST_CAUSE) {
+    facts['cause'] = {
+      message: cause instanceof Error ? cause.message : String(cause),
+      details: { ...kindOf(cause), ...machineFacts(cause, depth + 1) },
+    }
+  }
+  return facts
+}
+
+/**
+ * Retain the distinctions the host already uses, without serializing arbitrary error fields. A
+ * host on the app's machine also keeps the errno facts and causes, which describe that machine.
+ */
+export function remoteFailure(error: unknown, onTheAppsMachine = false): RemoteCallError {
+  if (onTheAppsMachine && error instanceof RemoteCallError) return error
+  return new RemoteCallError(error instanceof Error ? error.message : String(error), {
+    ...kindOf(error),
+    ...(onTheAppsMachine ? machineFacts(error, 0) : {}),
+  })
+}
+
+/** A refused launch also says whether its runtime can start an unused session afresh. */
+export function withRuntimeFacts(error: unknown, runtime: AgentRuntime): RemoteCallError {
+  const failure = remoteFailure(error, true)
+  return new RemoteCallError(failure.message, {
+    ...failure.details,
+    canRecreateMissingUnusedSession: runtime.canRecreateMissingUnusedSession,
+  })
+}
+
+export function localFailure(
+  error: unknown,
+  provider: Provider,
+  onTheAppsMachine = false,
+): unknown {
   if (!(error instanceof RemoteCallError)) return error
   const details = error.details ?? {}
+  const told = details['cause'] as
+    { message: string; details?: Record<string, unknown> } | undefined
+  const cause =
+    told === undefined
+      ? undefined
+      : localFailure(new RemoteCallError(told.message, told.details), provider, onTheAppsMachine)
+  const errno = Object.fromEntries(
+    ERRNO_FIELDS.flatMap((field) =>
+      typeof details[field] === 'string' ? [[field, details[field]]] : [],
+    ),
+  )
+  const rebuilt = typed(error, details, provider, cause, onTheAppsMachine)
+  if (rebuilt instanceof Error) {
+    Object.assign(rebuilt, errno)
+    if (cause !== undefined && rebuilt.cause === undefined) rebuilt.cause = cause
+  }
+  return rebuilt
+}
+
+function typed(
+  error: RemoteCallError,
+  details: Record<string, unknown>,
+  provider: Provider,
+  cause: unknown,
+  onTheAppsMachine: boolean,
+): unknown {
   switch (details['kind']) {
     case 'resume':
       return new ResumeError(details['ref'] as SessionRef, error.message, {
         noSuchSession: details['noSuchSession'] === true,
-        cause: error,
+        cause: cause ?? error,
       })
     case 'answer':
       return new AnswerRefused(details['refusal'] as AnswerRefusal, error.message)
     case 'busy':
       return new TurnInProgress()
-    case 'start-refused':
-      return new StartRefused(provider, 'server start', details['said'] as string | null, {
-        cause: error,
+    case 'start-refused': {
+      const refused = new StartRefused(provider, 'server start', details['said'] as string | null, {
+        cause: cause ?? error,
         requiredToolsTimedOut: details['requiredToolsTimedOut'] === true,
       })
+      // On the app's machine a refusal reads as the provider's own: what was asked, every line.
+      if (onTheAppsMachine) refused.message = error.message
+      return refused
+    }
     case 'start-failed':
       return new StartFailed(error.message)
     case 'auth':

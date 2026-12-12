@@ -10,16 +10,45 @@ import type {
   TurnProvenance,
 } from '../runtime'
 import type { SessionRef } from '../session-ref'
-import { remoteMethods, sessionState, type RemoteSessionState } from './state'
+import {
+  machineMethods,
+  remoteMethods,
+  sessionState,
+  type LaunchCallback,
+  type RemoteSessionState,
+} from './state'
 import { TOOL_INTERRUPTED, toolsOnServer, type RemoteTools } from './tools'
-import { remoteFailure } from './errors'
+import { remoteFailure, withRuntimeFacts } from './errors'
 
 interface TurnRequest {
   key: string
   provider: Provider
-  options: StartOptions
+  options: StartOptions & { callsBack?: readonly LaunchCallback[] }
   ref?: SessionRef
   tools?: RemoteTools
+}
+
+/** The app's own callbacks for one launch, each answered over the link. */
+function callsBackOver(
+  link: () => RemoteLink | undefined,
+  key: string,
+  names: readonly LaunchCallback[],
+  created: (handle: SessionHandle) => void,
+): Partial<Pick<StartOptions, LaunchCallback>> {
+  return {
+    ...(names.includes('startPhases') && {
+      startPhases: (phase, detail) => link()?.tell(`phase:${key}`, { phase, detail }),
+    }),
+    ...(names.includes('observeManagedPlugins') && {
+      observeManagedPlugins: (event) => link()?.tell(`plugins:${key}`, event),
+    }),
+    ...(names.includes('beforeSkillDiscovery') && {
+      beforeSkillDiscovery: async () => {
+        await link()?.ask(`skills:${key}`, {})
+      },
+    }),
+    ...(names.includes('onSessionCreated') && { onSessionCreated: created }),
+  }
 }
 
 interface ToolLink {
@@ -113,10 +142,10 @@ function isWorking(session: Session): boolean {
   return session.awaitingEnding || (status !== 'idle' && status !== 'ended' && status !== 'errored')
 }
 
-function releaseIfIdle(session: Session): void {
+function releaseIfIdle(session: Session, onTheAppsMachine: boolean): void {
   const handle = session.handle
   if (!handle || session.bridge.current || isWorking(session)) return
-  session.released = { ...sessionState(handle), methods: [], status: 'ended' }
+  session.released = { ...sessionState(handle, onTheAppsMachine), methods: [], status: 'ended' }
   session.handle = undefined
   void handle.close().catch((error: unknown) => {
     console.warn('Could not release the detached server conversation.', error)
@@ -164,6 +193,9 @@ export function turnOperations(deps: {
 }) {
   const sessions = new Map<string, Session>()
   const launching = new Map<string, AbortController>()
+  const listing = new Map<string, AbortController>()
+  const onTheAppsMachine = deps.onTheAppsMachine === true
+  const stateOf = (handle: SessionHandle) => sessionState(handle, onTheAppsMachine)
   const statusOf = (key: string) =>
     launching.has(key) ? { status: 'working' as const } : turnStatus(sessions.get(key))
   return {
@@ -173,7 +205,7 @@ export function turnOperations(deps: {
         for (const session of sessions.values()) {
           if (session.bridge.current?.link !== link) continue
           detach(session)
-          releaseIfIdle(session)
+          releaseIfIdle(session, onTheAppsMachine)
         }
       })
       const operation = (name: string, run: RemoteOperation) =>
@@ -181,7 +213,7 @@ export function turnOperations(deps: {
           try {
             return await run(args, link)
           } catch (error) {
-            throw remoteFailure(error)
+            throw remoteFailure(error, onTheAppsMachine)
           }
         })
       const attached = (key: string) => {
@@ -193,14 +225,59 @@ export function turnOperations(deps: {
       }
       const launch = async (raw: unknown, resume: boolean) => {
         const { key, provider, options, ref, tools } = raw as TurnRequest
+        const { callsBack = [], ...given } = options
         const runtime = deps.runtimeFor(provider)
         const controller = new AbortController()
         const bridge: Session['bridge'] = {
-          current: toolLink(link, key, tools, deps.onTheAppsMachine === true),
+          current: toolLink(link, key, tools, onTheAppsMachine),
+        }
+        // A handle the provider hands over early is the app's to close if the launch then fails.
+        let session: Session | undefined
+        const register = (handle: SessionHandle): Session => {
+          if (session) return session
+          const started: Session = {
+            handle,
+            awaitingEnding: false,
+            bridge,
+            offered: tools,
+            approvals: new Set(),
+            waits: new Map(),
+          }
+          session = started
+          if (bridge.current?.closed.signal.aborted) detach(started)
+          sessions.set(key, started)
+          const tell = (extra: object) =>
+            bridge.current?.link.tell(`event:${key}`, { state: stateOf(handle), ...extra })
+          void (async () => {
+            try {
+              for await (const event of handle.events()) {
+                recordEvent(started, event)
+                tell({ event })
+                if (event.type === 'turn' || event.type === 'status')
+                  releaseIfIdle(started, onTheAppsMachine)
+              }
+              tell({ ended: true })
+            } catch (error) {
+              if (error instanceof Error) tell({ error: error.message })
+            } finally {
+              started.awaitingEnding = false
+              releaseIfIdle(started, onTheAppsMachine)
+            }
+          })()
+          return started
         }
         launching.set(key, controller)
         const context: ProviderRuntimeContext = {
-          ...options,
+          ...given,
+          ...callsBackOver(
+            () => bridge.current?.link,
+            key,
+            callsBack,
+            (handle) => {
+              register(handle)
+              link.tell(`created:${key}`, { state: stateOf(handle) })
+            },
+          ),
           signal: controller.signal,
           agentTools: attachedTools(bridge),
         }
@@ -208,47 +285,48 @@ export function turnOperations(deps: {
         try {
           handle = resume
             ? await runtime.resume(ref!, context)
-            : await runtime.start({ ...options, ...context })
+            : await runtime.start({ ...given, ...context })
         } catch (error) {
           bridge.current?.removeClose()
-          throw error
+          throw onTheAppsMachine ? withRuntimeFacts(error, runtime) : error
         } finally {
           launching.delete(key)
         }
-        const session: Session = {
-          handle,
-          awaitingEnding: false,
-          bridge,
-          offered: tools,
-          approvals: new Set(),
-          waits: new Map(),
+        const started = register(handle)
+        const state = stateOf(handle)
+        releaseIfIdle(started, onTheAppsMachine)
+        return {
+          state,
+          facts: deps.afterStart?.(provider, given),
+          ...(onTheAppsMachine && {
+            canRecreateMissingUnusedSession: runtime.canRecreateMissingUnusedSession,
+          }),
         }
-        if (bridge.current?.closed.signal.aborted) detach(session)
-        sessions.set(key, session)
-        const tell = (extra: object) =>
-          bridge.current?.link.tell(`event:${key}`, { state: sessionState(handle), ...extra })
-        void (async () => {
-          try {
-            for await (const event of handle.events()) {
-              recordEvent(session, event)
-              tell({ event })
-              if (event.type === 'turn' || event.type === 'status') releaseIfIdle(session)
-            }
-            tell({ ended: true })
-          } catch (error) {
-            if (error instanceof Error) tell({ error: error.message })
-          } finally {
-            session.awaitingEnding = false
-            releaseIfIdle(session)
-          }
-        })()
-        const state = sessionState(handle)
-        releaseIfIdle(session)
-        return { state, facts: deps.afterStart?.(provider, options) }
       }
       operation('turn.start', (raw) => launch(raw, false))
       operation('turn.resume', (raw) => launch(raw, true))
-      operation('turn.cancel', (raw) => launching.get((raw as { key: string }).key)?.abort())
+      operation('turn.cancel', (raw) => {
+        const { key } = raw as { key: string }
+        const cancelled = launching.get(key) ?? listing.get(key)
+        cancelled?.abort()
+      })
+      // A model list asked for a connection on the app's machine, with its own context.
+      operation('turn.models', async (raw) => {
+        const { key, provider, context } = raw as {
+          key: string
+          provider: Provider
+          context: ProviderRuntimeContext
+        }
+        const controller = new AbortController()
+        listing.set(key, controller)
+        try {
+          return await deps
+            .runtimeFor(provider)
+            .listModels({ ...context, signal: controller.signal })
+        } finally {
+          listing.delete(key)
+        }
+      })
       operation('turn.status', (raw) => statusOf((raw as { key: string }).key))
       operation('turn.reconnect', async (raw) => {
         const { key } = raw as { key: string }
@@ -260,12 +338,12 @@ export function turnOperations(deps: {
         if (session.approvals.size) await session.handle.interrupt()
         if (sessions.get(key) !== session) return turnStatus(undefined)
         if (!session.handle) return { ...turnStatus(session), released: session.released }
-        const next = toolLink(link, key, session.offered, deps.onTheAppsMachine === true)
+        const next = toolLink(link, key, session.offered, onTheAppsMachine)
         if (!next.closed.signal.aborted) {
           detach(session)
           session.bridge.current = next
         }
-        return { ...turnStatus(session), state: sessionState(session.handle) }
+        return { ...turnStatus(session), state: stateOf(session.handle) }
       })
       operation('turn.wait', (raw) => {
         const { key, wait, waiting } = raw as { key: string; wait: string; waiting: boolean }
@@ -280,7 +358,7 @@ export function turnOperations(deps: {
       operation('turn.call', async (raw) => {
         const { key, method, args } = raw as {
           key: string
-          method: (typeof remoteMethods)[number]
+          method: (typeof remoteMethods)[number] | (typeof machineMethods)[number]
           args: unknown[]
         }
         const { session, handle } = attached(key)
@@ -293,7 +371,7 @@ export function turnOperations(deps: {
               session.awaitingEnding = true
               session.answer = undefined
               session.ending = undefined
-              link.tell(`event:${key}`, { state: sessionState(handle), accepted: args[2] })
+              link.tell(`event:${key}`, { state: stateOf(handle), accepted: args[2] })
             },
           )
         } else {
@@ -310,9 +388,11 @@ export function turnOperations(deps: {
         }
         if (method === 'close') {
           sessions.delete(key)
+          // Closed once: its ended events must not close it again.
+          session.handle = undefined
           detach(session)
         }
-        return { value, state: sessionState(handle) }
+        return { value, state: stateOf(handle) }
       })
     },
   }
