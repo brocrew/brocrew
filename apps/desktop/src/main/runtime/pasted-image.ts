@@ -4,14 +4,14 @@ import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pathTail } from '../../shared/path-tail'
+import { type DroppedPathVerdict } from '../../shared/runtime-ipc'
 import {
   MAX_PASTED_IMAGE_BYTES,
   MAX_PASTED_IMAGE_PIXELS,
   pastedImageName,
   pastedImageTooBig,
   pastedImageTooManyPixels,
-  type DroppedPathVerdict,
-} from '../../shared/runtime-ipc'
+} from '../../shared/pasted-images'
 import { MAX_HANDED_PATHS } from '../../shared/text-budgets'
 import { classifyDroppedPaths, classifyHandedPath, tooManyDropped } from './handed-path'
 

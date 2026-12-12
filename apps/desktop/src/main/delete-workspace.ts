@@ -11,7 +11,7 @@ import {
   WORKSPACES_PART,
 } from '../../../../scripts/lib/clean-base.mjs'
 import { isAncestor, trustedAnchor, whereItStands } from '../../../../scripts/lib/safe-remove.mjs'
-import { isPastedImageName } from '../shared/runtime-ipc'
+import { isPastedImageName } from '../shared/pasted-images'
 import { PASTED_PART, isSentFileFolderName, pastedImagesRoot } from './runtime/pasted-image'
 import { WORKSPACE_DIRNAME } from './runtime/workspace'
 import { isAProfilesWork, providerDefinitions, workspaceInstructionNames } from './providers/index'

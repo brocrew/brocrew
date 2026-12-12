@@ -250,7 +250,7 @@ describe('the source census — a new durable write under userData must not slip
 
 describe('the manifest agrees with the product it is a manifest of', () => {
   it('the two pasted-image patterns are the product’s own, character for character', () => {
-    expect(code('apps/desktop/src/shared/runtime-ipc.ts')).toContain(
+    expect(code('apps/desktop/src/shared/pasted-images.ts')).toContain(
       'const PASTED_IMAGE_NAME = /^pasted-[0-9a-f]{32}\\.png$/',
     )
     expect(code('apps/desktop/src/main/runtime/pasted-image.ts')).toContain(

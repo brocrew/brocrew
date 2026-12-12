@@ -29,14 +29,14 @@ import {
   sentFileName,
   tooManyPixels,
 } from '../src/main/runtime/pasted-image'
+import { type DroppedPathVerdict } from '../src/shared/runtime-ipc'
 import {
   MAX_PASTED_IMAGE_BYTES,
   MAX_PASTED_IMAGE_PIXELS,
   isPastedImage,
   isPastedImageName,
   pastedImageTooBig,
-  type DroppedPathVerdict,
-} from '../src/shared/runtime-ipc'
+} from '../src/shared/pasted-images'
 import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
 /**
