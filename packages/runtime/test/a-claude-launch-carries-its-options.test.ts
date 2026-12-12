@@ -137,6 +137,7 @@ describe('ClaudeRuntime — config-independent prompting (007 P1-6)', () => {
   async function launchEnvWith(
     inherited: Record<string, string>,
     platform: NodeJS.Platform = process.platform,
+    providerHome = '/tmp/x/home',
   ): Promise<NodeJS.ProcessEnv> {
     for (const [name, value] of Object.entries(inherited)) vi.stubEnv(name, value)
     let captured: Options | undefined
@@ -152,13 +153,37 @@ describe('ClaudeRuntime — config-independent prompting (007 P1-6)', () => {
       undefined,
       platform,
     )
-    await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
+    await runtime.start({ cwd: '/tmp/x', providerHome })
     return captured?.env ?? {}
   }
 
-  it('inherits the person’s environment, so git, gh and aws work in the agent', async () => {
-    const inherited = { GITHUB_TOKEN: 'x', AWS_SECRET_ACCESS_KEY: 'x', SSH_AUTH_SOCK: '/x' }
-    expect(await launchEnvWith(inherited)).toMatchObject(inherited)
+  it('isolates GitHub CLI only for an enrolled profile', async () => {
+    const inherited = {
+      GH_TOKEN: 'gh-placeholder',
+      GITHUB_TOKEN: 'github-placeholder',
+      AWS_SECRET_ACCESS_KEY: 'x',
+      SSH_AUTH_SOCK: '/x',
+    }
+    const home = mkdtempSync(join(tmpdir(), 'claude-github-env-'))
+    try {
+      expect(await launchEnvWith(inherited, process.platform, home)).toMatchObject(inherited)
+      const githubConfig = join(home, 'brocrew-github-cli')
+      writeFileSync(githubConfig, '')
+      expect(await launchEnvWith(inherited, process.platform, home)).toMatchObject(inherited)
+      rmSync(githubConfig)
+      mkdirSync(githubConfig)
+      expect(await launchEnvWith(inherited, process.platform, home)).toMatchObject({
+        ...inherited,
+        GH_CONFIG_DIR: githubConfig,
+        GH_TOKEN: 'brocrew-agent-use-brocrew-pr',
+        GITHUB_TOKEN: '',
+        GH_ENTERPRISE_TOKEN: 'brocrew-agent-use-brocrew-pr',
+        GITHUB_ENTERPRISE_TOKEN: '',
+      })
+      expect(process.env.GH_TOKEN).toBe(inherited.GH_TOKEN)
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 
   it('on Windows the profile’s home and sign-in replace inherited ones spelled in any case', async () => {

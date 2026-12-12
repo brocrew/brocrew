@@ -48,7 +48,7 @@ import {
   type ClaudeAuthTokenProvider,
   type ClaudeAuthTokenProviderAsync,
 } from './auth'
-import { buildChildEnv } from '../internal/child-env'
+import { agentGitHubEnv, buildChildEnv } from '../internal/child-env'
 import { assertNotCancelled, cancelWith, withDeadline } from '../internal/bounded'
 import type { SessionConfinement } from '../internal/confinement'
 import {
@@ -933,6 +933,7 @@ export class ClaudeRuntime implements AgentRuntime {
     }
 
     const additions: Record<string, string> = {
+      ...agentGitHubEnv(providerHome),
       CLAUDE_CONFIG_DIR: providerHome,
       ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
     }

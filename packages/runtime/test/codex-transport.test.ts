@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -75,6 +83,8 @@ process.stdout.write(JSON.stringify({ method: 'env', params: {
   sqlite: process.env.CODEX_SQLITE_HOME ?? null,
   openaiKey: process.env.OPENAI_API_KEY ?? null,
   githubToken: process.env.GITHUB_TOKEN ?? null,
+  ghToken: process.env.GH_TOKEN ?? null,
+  ghConfig: process.env.GH_CONFIG_DIR ?? null,
   awsSecret: process.env.AWS_SECRET_ACCESS_KEY ?? null,
   path: process.env.PATH ? 'present' : 'absent',
 } }) + '\\n');
@@ -241,18 +251,22 @@ describe('SpawnCodexTransport — one terminal transition (no un-settled request
 })
 
 describe('createSpawnTransportFactory — the child environment', () => {
-  it('inherits the environment and pins the profile home', async () => {
+  it('inherits unrelated settings and isolates GitHub CLI in the profile home', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'brobot-codex-env-'))
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
     // Windows starts Node directly; its app-server argument selects the script in the child cwd.
     const script = process.platform === 'win32' ? join(dir, 'app-server') : join(dir, 'codex.mjs')
     writeFileSync(script, `#!${NODE}\n${ENV_ECHO}`)
     chmodSync(script, 0o755)
-    vi.stubEnv('GITHUB_TOKEN', 'ghp_made_up')
+    vi.stubEnv('GITHUB_TOKEN', 'github-placeholder')
+    vi.stubEnv('GH_TOKEN', 'gh-placeholder')
     vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'made-up-secret')
     vi.stubEnv('CODEX_HOME', '/home/tester/.codex')
     const factory = createSpawnTransportFactory(process.platform === 'win32' ? NODE : script)
-    const t = factory({ cwd: dir, providerHome: '/profile/codex' })
+    const providerHome = join(dir, 'profile')
+    const githubConfig = join(providerHome, 'brocrew-github-cli')
+    mkdirSync(githubConfig, { recursive: true })
+    const t = factory({ cwd: dir, providerHome })
     vi.unstubAllEnvs()
     onTestFinished(() => t.close())
     let seen: Record<string, unknown> | undefined
@@ -263,9 +277,11 @@ describe('createSpawnTransportFactory — the child environment', () => {
       }
     }
     expect(seen).toMatchObject({
-      codexHome: '/profile/codex',
-      sqlite: '/profile/codex',
-      githubToken: 'ghp_made_up',
+      codexHome: providerHome,
+      sqlite: providerHome,
+      githubToken: '',
+      ghToken: 'brocrew-agent-use-brocrew-pr',
+      ghConfig: githubConfig,
       awsSecret: 'made-up-secret',
       path: 'present',
     })

@@ -1,6 +1,8 @@
 import type { CodexTransport } from '../codex-transport'
+import { agentGitHubEnv } from '../../internal/child-env'
+import type { ConfigReadResponse } from '../protocol/v2/ConfigReadResponse'
 import { probeCodexAuth } from '../auth-probe'
-import { readString } from '../../wire-values'
+import { isRecord, readString } from '../../wire-values'
 
 import type { ApprovalMode } from '../../runtime'
 import { StartFailed } from '../../runtime'
@@ -12,6 +14,35 @@ import type { McpCallsInFlight } from '../external-mcp'
 import type { AgentMcpLaunch } from '../agent-mcp-http'
 import { keptToolApprovals } from '../kept-tool-approvals'
 import { approvalProfileProblems, sandboxTypeOf, threadOpeningParams } from './request-params'
+
+export async function enrolledGitHubShellOverrides(
+  transport: CodexTransport,
+  providerHome: string,
+  cwd: string,
+) {
+  const github = agentGitHubEnv(providerHome)
+  const keys = Object.keys(github)
+  if (keys.length === 0) return
+
+  const { config } = (await transport.request('config/read', { cwd })) as ConfigReadResponse
+  const policy = config.shell_environment_policy
+  if (!isRecord(policy)) return
+
+  // The final allowlist runs after Codex sets the variables. Override only that allowlist.
+  const filters = policy.filters
+  if (isRecord(filters)) {
+    if (!Object.values(filters).includes('include')) return
+    return Object.fromEntries(
+      keys.map((key) => {
+        const matching = Object.keys(filters).find((pattern) => pattern.toUpperCase() === key)
+        return [`shell_environment_policy.filters.${matching ?? key}`, 'include']
+      }),
+    ) as Record<string, string>
+  }
+  const include = policy.include_only
+  if (!Array.isArray(include) || include.length === 0) return
+  return { 'shell_environment_policy.include_only': [...new Set([...include, ...keys])] }
+}
 
 // Both fresh and resumed threads discover the current owned MCP toolset.
 export function openingParams(

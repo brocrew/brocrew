@@ -622,33 +622,106 @@ describe('CodexRuntime — every launch keeps Codex’s own agents (D-014)', () 
     expect(codexAppServerArgs()).toEqual(['app-server'])
   })
 
-  // ⚑ **Landing D-014 · `1014 M16`**: the argv the real factory SPAWNS, not only the function it
-  // calls. A `codex` that records its own arguments and exits stands in for the CLI.
-  it('the real factory launches exactly that argv — nothing appended at the call site', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'brobot2-d014-argv-'))
-    try {
-      const out = join(root, 'argv.json')
-      const codex = process.platform === 'win32' ? join(root, 'app-server') : join(root, 'codex')
-      writeFileSync(
-        codex,
-        `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.platform === 'win32' ? ['app-server', ...process.argv.slice(2)] : process.argv.slice(2)))\n`,
-      )
-      chmodSync(codex, 0o755)
-      const home = join(root, 'home')
-      mkdirSync(home)
-      const transport = createSpawnTransportFactory(
-        process.platform === 'win32' ? process.execPath : codex,
-      )({ cwd: root, providerHome: home }) as {
-        exited?: Promise<void>
+  // A stand-in executable records the actual arguments used for the app-server.
+  it.each([false, true])(
+    'the app-server launch only isolates GitHub CLI for enrolled profiles (%s)',
+    async (enrolled) => {
+      const root = mkdtempSync(join(tmpdir(), 'brobot2-d014-argv-'))
+      try {
+        const out = join(root, 'argv.json')
+        const codex = process.platform === 'win32' ? join(root, 'app-server') : join(root, 'codex')
+        writeFileSync(
+          codex,
+          `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.platform === 'win32' ? ['app-server', ...process.argv.slice(2)] : process.argv.slice(2)))\n`,
+        )
+        chmodSync(codex, 0o755)
+        const home = join(root, 'home')
+        mkdirSync(home)
+        const githubConfig = join(home, 'brocrew-github-cli')
+        if (enrolled) mkdirSync(githubConfig)
+        const transport = createSpawnTransportFactory(
+          process.platform === 'win32' ? process.execPath : codex,
+        )({ cwd: root, providerHome: home }) as {
+          exited?: Promise<void>
+        }
+        await transport.exited
+        const argv = JSON.parse(readFileSync(out, 'utf8')) as string[]
+        const shellArgs = enrolled
+          ? [
+              '-c',
+              `shell_environment_policy.set.GH_CONFIG_DIR=${JSON.stringify(githubConfig)}`,
+              '-c',
+              'shell_environment_policy.set.GH_TOKEN="brocrew-agent-use-brocrew-pr"',
+              '-c',
+              'shell_environment_policy.set.GITHUB_TOKEN=""',
+              '-c',
+              'shell_environment_policy.set.GH_ENTERPRISE_TOKEN="brocrew-agent-use-brocrew-pr"',
+              '-c',
+              'shell_environment_policy.set.GITHUB_ENTERPRISE_TOKEN=""',
+            ]
+          : []
+        expect(argv).toEqual([...codexAppServerArgs(), ...shellArgs])
+      } finally {
+        rmSync(root, { recursive: true, force: true })
       }
-      await transport.exited
-      const argv = JSON.parse(readFileSync(out, 'utf8')) as string[]
-      expect(argv).toEqual(codexAppServerArgs())
-      expect(argv.join(' ')).not.toContain('agents.enabled')
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
+    },
+  )
+
+  it.each(['start', 'resume'] as const)(
+    'keeps the configured shell allowlist on enrolled %s',
+    async (opening) => {
+      const home = mkdtempSync(join(tmpdir(), 'codex-github-policy-'))
+      mkdirSync(join(home, 'brocrew-github-cli'))
+      const transport = new FakeTransport()
+      const set = { UNRELATED_TOKEN: 'fixture-credential' }
+      const policy =
+        opening === 'start'
+          ? { inherit: 'core', include_only: ['HOME', 'PATH'], set }
+          : {
+              inherit: 'core',
+              filters: { HOME: 'include', PATH: 'include', EXCLUDED: 'exclude' },
+              set,
+            }
+      transport.onRequest('config/read', (params) => {
+        expect(params).toEqual({ cwd: home })
+        return { config: { shell_environment_policy: policy } }
+      })
+      transport.onRequest(`thread/${opening}`, (params) => {
+        const isolationKeys = [
+          'GH_CONFIG_DIR',
+          'GH_TOKEN',
+          'GITHUB_TOKEN',
+          'GH_ENTERPRISE_TOKEN',
+          'GITHUB_ENTERPRISE_TOKEN',
+        ]
+        const override =
+          opening === 'start'
+            ? { 'shell_environment_policy.include_only': ['HOME', 'PATH', ...isolationKeys] }
+            : Object.fromEntries(
+                isolationKeys.map((key) => [`shell_environment_policy.filters.${key}`, 'include']),
+              )
+        expect(params).toMatchObject({ config: override })
+        expect(JSON.stringify(params)).not.toContain('fixture-credential')
+        return okThread('th_github', home)
+      })
+      const runtime = onItsSignIn((context) => {
+        transport.codexHome = context.providerHome
+        return transport
+      })
+      try {
+        const handle =
+          opening === 'start'
+            ? await runtime.start({ cwd: home, providerHome: home })
+            : await runtime.resume(
+                { provider: 'codex', sessionId: 'th_github', cwd: home, rotation: 0 },
+                { providerHome: home },
+              )
+        await handle.close()
+      } finally {
+        rmSync(home, { recursive: true, force: true })
+      }
+    },
+  )
 
   it('hands the transport only the folder and the home, on a fresh and a resumed launch', async () => {
     const startedContexts: CodexLaunchContext[] = []

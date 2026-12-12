@@ -31,6 +31,7 @@ import {
 import {
   assertAuthHealthy,
   logInWithCodexKey,
+  enrolledGitHubShellOverrides,
   openingParams,
   assertPromptingProfile,
   grantKeptTools,
@@ -417,7 +418,7 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   // Thread config carries effort too, so initial work and compaction agree with the first turn.
-  private openTheThread(
+  private async openTheThread(
     method: 'thread/start' | 'thread/resume',
     params: ThreadStartParams | ThreadResumeParams,
   ): Promise<unknown> {
@@ -431,6 +432,12 @@ export class CodexSessionHandle implements SessionHandle {
       CODEX_TOOLS_TURNED_OFF,
       CODEX_TOOLS_LEFT_ON,
     )
+    const shellOverrides = await enrolledGitHubShellOverrides(
+      this.transport,
+      this.providerHome,
+      this.cwd,
+    )
+    if (shellOverrides) params.config = { ...params.config, ...shellOverrides }
     return this.transport.request(method, params)
   }
 
