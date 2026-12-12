@@ -4,7 +4,7 @@
  * sign-in.
  */
 import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
-import { aCodexSignInIsKept, type CodexStart } from '@brobot2/runtime/codex'
+import { aCodexSignInIsKept, type CodexLaunch } from '@brobot2/runtime/codex'
 import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import type { ProviderConnection } from '@brobot2/shared'
 import { codexApiKey, NOT_A_CODEX_SIGN_IN, readCodexKey } from './api-key'
@@ -117,11 +117,11 @@ export async function prepareCodexLaunch(
   paths: ProviderHomePaths,
   prepareFolder: PrepareFolder,
   seams: CodexConnectionSeams,
-  runtimeFor: (prepared: PreparedConnection<CodexStart>) => AgentRuntime,
+  runtimeFor: (prepared: PreparedConnection<CodexLaunch>) => AgentRuntime,
   profileId: string,
   connection: ProviderConnection,
 ): Promise<{ readonly home: string; readonly runtime: AgentRuntime }> {
-  const on = (folder: string, start: CodexStart) => ({
+  const on = (folder: string, start: CodexLaunch) => ({
     home: folder,
     runtime: runtimeFor({ connectionId: connection.id, revision: 0, folder, start }),
   })

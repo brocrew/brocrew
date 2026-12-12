@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { codexAuthHealth, codexSignInAsRead } from '@brobot2/runtime/codex'
 import { codexApiKey } from '../src/main/connections/codex/api-key'
 import { createCodexModule } from '../src/main/providers/codex'
 
@@ -10,10 +11,13 @@ vi.mock('@brobot2/runtime/codex', async (original) => ({
     constructor(...args: unknown[]) {
       built.push(args)
     }
+    start(): never {
+      throw new Error('fictional: the program is not started')
+    }
   },
 }))
 
-it('starts the program with the prepared start, and another connection’s key never reaches it', async () => {
+it('the agent host starts the program on the prepared key, and another connection’s key never reaches it', async () => {
   const keys = new Map([
     ['codex:fern', 'fictional-fern-key'],
     ['codex:moss', 'fictional-moss-key'],
@@ -24,18 +28,21 @@ it('starts the program with the prepared start, and another connection’s key n
   })
   const module = createCodexModule({ runtime: { command: () => '/fictional/codex' } })
   keys.set('codex:fern', 'fictional-fern-key-changed')
-  module.runtimeFor({
+  const runtime = module.runtimeFor({
     connectionId: 'codex:moss',
     revision: 0,
     folder: '/fictional/homes/willow/codex',
     start,
   })
+  await expect(
+    runtime.start({ cwd: '/fictional/work', providerHome: '/fictional/homes/willow/codex' }),
+  ).rejects.toThrow('fictional: the program is not started')
 
   expect(built.at(-1)).toEqual([
     '/fictional/codex',
-    start.authHealth,
+    codexAuthHealth,
     'fictional-moss-key',
-    start.signIn,
+    codexSignInAsRead,
   ])
 })
 

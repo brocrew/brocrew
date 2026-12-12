@@ -7,19 +7,17 @@ import { join } from 'node:path'
 import type { AuthState } from '@brobot2/runtime'
 import {
   aCodexSignInIsKept,
-  codexAuthHealth,
   codexSignInIsKeptAsAFile,
   createSpawnTransportFactory,
   probeCodexAuthInHome,
   shareCodexSignIn,
   startCodexLogin,
-  type CodexStart,
+  type CodexLaunch,
   type TransportFactory,
   codexSignInTagIn,
 } from '@brobot2/runtime/codex'
 import type { ProviderHomePaths, ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { ConnectionKind } from '../kind'
-import { codexSignInAsRead } from './api-key'
 import {
   codexKeyStampOf,
   leaveTheCodexKeyLogin,
@@ -31,11 +29,8 @@ import { keepOnePluginCatalog } from './one-plugin-catalog'
 /** Shown where this computer refused the links that let agents share one sign-in file. */
 const TURN_ON_DEVELOPER_MODE = 'Turn on Windows Developer Mode to share one sign-in.'
 
-/** The start of a program that runs on the sign-in in its folder. */
-export const codexStartOnTheFolder: CodexStart = {
-  authHealth: codexAuthHealth,
-  signIn: codexSignInAsRead,
-}
+/** A launch that runs on the sign-in in its folder, which the agent host reads there. */
+export const codexStartOnTheFolder: CodexLaunch = {}
 
 /** Names the login a folder holds, as a conversation's `signInTag` names it. */
 export const codexLoginIn = codexSignInTagIn
@@ -160,7 +155,7 @@ async function signInThere(
 
 export function codexSubscription(
   seams: CodexSubscriptionSeams,
-): Required<Omit<ConnectionKind<CodexStart>, 'note' | 'onAServer'>> {
+): Required<Omit<ConnectionKind<CodexLaunch>, 'note' | 'onAServer'>> {
   return {
     id: 'codex-subscription',
     provider: 'codex',

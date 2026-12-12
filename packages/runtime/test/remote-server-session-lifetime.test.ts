@@ -440,3 +440,58 @@ it('checks detached work and reconnects without replaying or resending', async (
     await handle.close()
   }
 })
+
+it('gives the host what a launch starts on only where the app gives it, and a server none', async () => {
+  const runtime = new FakeRuntime('codex')
+  const startsOn: unknown[] = []
+  const turns = turnOperations({
+    runtimeFor: (_provider, given) => {
+      startsOn.push(given)
+      return runtime
+    },
+  })
+  const { client } = peer(turns)
+  const onAServer = await createRemoteRuntime('codex', client).start({
+    cwd: '/fictional-work',
+    providerHome: '/fictional-home',
+  })
+  const given = { apiKey: 'fictional-key', login: null }
+  const onThisMachine = await createRemoteRuntime('codex', client, {
+    onTheAppsMachine: true,
+    startsOn: () => given,
+  }).start({ cwd: '/fictional-work', providerHome: '/fictional-home' })
+  try {
+    expect(startsOn).toEqual([undefined, given])
+  } finally {
+    await onAServer.close()
+    await onThisMachine.close()
+  }
+})
+
+it('sends nothing for a launch or a model list cancelled while what it starts on is read', async () => {
+  const runtimeFor = vi.fn(() => new FakeRuntime('codex'))
+  const { client } = peer(turnOperations({ runtimeFor, onTheAppsMachine: true }))
+  for (const ask of ['start', 'models'] as const) {
+    let read!: () => void
+    const reading = new Promise<object>((resolve) => {
+      read = () => resolve({ apiKey: null })
+    })
+    const runtime = createRemoteRuntime('codex', client, {
+      onTheAppsMachine: true,
+      startsOn: () => reading,
+    })
+    const controller = new AbortController()
+    const asked =
+      ask === 'start'
+        ? runtime.start({
+            cwd: '/fictional-work',
+            providerHome: '/fictional-home',
+            signal: controller.signal,
+          })
+        : runtime.listModels({ providerHome: '/fictional-home', signal: controller.signal })
+    controller.abort()
+    read()
+    await expect(asked).rejects.toBe(controller.signal.reason)
+  }
+  expect(runtimeFor).not.toHaveBeenCalled()
+})

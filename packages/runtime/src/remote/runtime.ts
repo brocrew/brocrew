@@ -415,6 +415,8 @@ export function createRemoteRuntime(
      * the app's machine: the agent host's `failureTypesOnThisMachine`.
      */
     failureTypes?: FailureTypes
+    /** What each launch's runtime starts on, as this app prepared it; read at the launch. */
+    startsOn?: () => unknown
   } = {},
 ): RemoteRuntime {
   const onTheAppsMachine = callbacks.onTheAppsMachine === true
@@ -427,6 +429,9 @@ export function createRemoteRuntime(
       canRecreateMissingUnusedSession = facts['canRecreateMissingUnusedSession'] as boolean
   }
   const launch = async (options: StartOptions | ResumeOptions, ref?: SessionRef) => {
+    options.signal?.throwIfAborted()
+    // Read before anything is registered, so a launch cancelled meanwhile sends nothing.
+    const startsOn = await callbacks.startsOn?.()
     options.signal?.throwIfAborted()
     const key = randomUUID()
     const session = new RemoteSession(link, key, failure, onTheAppsMachine)
@@ -476,6 +481,7 @@ export function createRemoteRuntime(
         options: launchOptions(options, onTheAppsMachine),
         ref,
         tools: tools.offered,
+        startsOn,
       })
       learn(answer)
       session.adopt(answer.state, tools.dispose)
@@ -504,6 +510,8 @@ export function createRemoteRuntime(
   /** A model list for a connection on the app's machine, asked with its context and cancellable. */
   const listModelsThere = async (context: ProviderRuntimeContext): Promise<ModelChoice[]> => {
     context.signal?.throwIfAborted()
+    const startsOn = await callbacks.startsOn?.()
+    context.signal?.throwIfAborted()
     const key = randomUUID()
     const cancel = () => {
       void link.ask('turn.cancel', { key }).catch(() => {})
@@ -513,6 +521,7 @@ export function createRemoteRuntime(
       return await link.ask<ModelChoice[]>('turn.models', {
         key,
         provider,
+        startsOn,
         context: Object.fromEntries(
           Object.entries(context).filter(([name]) => !NOT_DATA.has(name)),
         ),

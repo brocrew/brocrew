@@ -10,9 +10,10 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CODEX_PROTOCOL_VERSION,
+  CodexRuntime,
   CodexUnavailableError,
   type TransportFactory,
 } from '@brobot2/runtime/codex'
@@ -402,11 +403,24 @@ describe('bundled codex binary', () => {
         folder: scratch,
         start: codexStartOnTheFolder,
       })
-      // The factory is the runtime's spawn seam — private to TS, but invoking it IS the spawn,
-      // and reaching it here beats driving a full handshake against a fake app-server.
-      const factory = (runtime as unknown as { transportFactory: TransportFactory })
-        .transportFactory
-      const transport = factory({ cwd: scratch, providerHome: scratch })
+      // The agent host builds the runtime at the launch. The factory is that runtime's spawn seam,
+      // private to TS, but invoking it IS the spawn, and catching it at the launch beats driving a
+      // full handshake against a fake app-server.
+      let factory: TransportFactory | undefined
+      const started = vi.spyOn(CodexRuntime.prototype, 'start').mockImplementation(function (
+        this: unknown,
+      ) {
+        factory = (this as { transportFactory: TransportFactory }).transportFactory
+        throw new Error('fictional: caught at the launch')
+      })
+      try {
+        await expect(runtime.start({ cwd: scratch, providerHome: scratch })).rejects.toThrow(
+          'fictional: caught at the launch',
+        )
+      } finally {
+        started.mockRestore()
+      }
+      const transport = factory!({ cwd: scratch, providerHome: scratch })
       try {
         const spawned = (transport as unknown as { child: { spawnfile: string } }).child
         expect(spawned.spawnfile).toBe(recorder)

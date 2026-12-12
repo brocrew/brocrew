@@ -374,18 +374,18 @@ describe('bound provider home modules', () => {
       expect(operation).not.toHaveBeenCalled()
   })
 
-  it('constructs a fresh runtime per launch and asks only its own program', () => {
+  it('hands over a fresh runtime per launch, whose program the agent host asks for at the launch', () => {
     const state = fixture()
     const prepared = { connectionId: 'fictional', revision: 0, folder: '/fictional', start: {} }
     const first = state.providers.claude.runtimeFor(prepared)
     const second = state.providers.claude.runtimeFor(prepared)
     expect(first).not.toBe(second)
     expect(first.provider).toBe('claude')
-    expect(state.program).toHaveBeenCalledTimes(2)
+    expect(state.program).not.toHaveBeenCalled()
     expect(state.command).not.toHaveBeenCalled()
     const other = state.providers.codex.runtimeFor(prepared)
     expect(other.provider).toBe('codex')
-    expect(state.command).toHaveBeenCalledTimes(1)
+    expect(state.command).not.toHaveBeenCalled()
     expect(state.key).not.toHaveBeenCalled()
     for (const paths of Object.values(state.paths)) expect(paths.homeOf).not.toHaveBeenCalled()
   })

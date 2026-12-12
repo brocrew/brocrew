@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { ClaudeStart } from '@brobot2/runtime/claude'
 import { claudeApiKey } from '../src/main/connections/claude/api-key'
+import { claudeSubscription } from '../src/main/connections/claude/subscription'
 import { createClaudeModule } from '../src/main/providers/claude'
 
 const built = vi.hoisted(() => [] as unknown[][])
@@ -10,10 +11,13 @@ vi.mock('@brobot2/runtime/claude', async (original) => ({
     constructor(...args: unknown[]) {
       built.push(args)
     }
+    start(): never {
+      throw new Error('fictional: the program is not started')
+    }
   },
 }))
 
-it('starts the program with the prepared start, and another connection’s key never reaches it', async () => {
+it('the agent host starts the program on the prepared key, and another connection’s key never reaches it', async () => {
   const keys = new Map([
     ['claude:fern', 'fictional-fern-key'],
     ['claude:moss', 'fictional-moss-key'],
@@ -26,19 +30,48 @@ it('starts the program with the prepared start, and another connection’s key n
   const module = createClaudeModule({
     runtime: { program: () => '/fictional/claude', managedRoot: '/fictional/homes' },
   })
-  module.runtimeFor({
+  const runtime = module.runtimeFor({
     connectionId: 'claude:moss',
     revision: 0,
     folder: '/fictional/homes/willow/claude',
     start,
   })
   keys.set('claude:fern', 'fictional-fern-key-changed')
+  await expect(
+    runtime.start({ cwd: '/fictional/work', providerHome: '/fictional/homes/willow/claude' }),
+  ).rejects.toThrow('fictional: the program is not started')
 
   const args = built.at(-1)!
   const keyOf = args[5] as NonNullable<ClaudeStart['apiKeyProvider']>
   expect(await keyOf()).toBe('fictional-moss-key')
-  expect(args[2]).toBe(start.launchTokenProvider)
-  expect(args[3]).toBe(start.authTokenProviderAsync)
-  expect(args[7]).toBe(start.whyNoLogin)
+  // On a key, the launch reads no login.
+  expect(await (args[2] as ClaudeStart['launchTokenProvider'])()).toBeNull()
+  expect(args[3]).toBeTypeOf('function')
+  expect((args[7] as ClaudeStart['whyNoLogin'])()).toBe(start.whyNoLogin())
   expect(args.slice(8)).toEqual(['/fictional/claude', '/fictional/homes', undefined])
+})
+
+it('a launch on the login reads it once, and the agent host starts on that read', async () => {
+  const login = vi.fn(async () => 'fictional-login')
+  const start = await claudeSubscription({ login }).prepare({
+    folder: '/fictional/homes/willow/claude',
+    secret: () => null,
+  })
+  expect(await start.launchTokenProvider()).toBe('fictional-login')
+  const runtime = createClaudeModule({
+    runtime: { program: () => '/fictional/claude' },
+  }).runtimeFor({
+    connectionId: 'claude:fern',
+    revision: 0,
+    folder: '/fictional/homes/willow/claude',
+    start,
+  })
+  await expect(
+    runtime.start({ cwd: '/fictional/work', providerHome: '/fictional/homes/willow/claude' }),
+  ).rejects.toThrow('fictional: the program is not started')
+
+  const args = built.at(-1)!
+  expect(await (args[5] as NonNullable<ClaudeStart['apiKeyProvider']>)()).toBeNull()
+  expect(await (args[2] as ClaudeStart['launchTokenProvider'])()).toBe('fictional-login')
+  expect(login).toHaveBeenCalledTimes(1)
 })

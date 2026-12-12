@@ -10,7 +10,7 @@ const KEY_CHECK = {
 import type { ApiKeyCheck } from '../../../shared/runtime-ipc'
 import { checkKeyModelList } from '../key-check'
 import { AuthUnavailableError, type AuthState } from '@brobot2/runtime'
-import { codexAuthHealth, codexFolderSignIn, type CodexStart } from '@brobot2/runtime/codex'
+import type { CodexLaunch } from '@brobot2/runtime/codex'
 import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
 import type { ConnectionKind } from '../kind'
 
@@ -26,12 +26,6 @@ async function checkCodexKey(key: string, fetchFor: typeof fetch = fetch): Promi
 export const keyPolicy = {
   check: checkCodexKey,
   loginRunsWithoutAKey: () => true,
-}
-
-/** What a Codex program asks of its connection: the folder's sign-in, and its word on a key. */
-export const codexSignInAsRead: NonNullable<CodexStart['signIn']> = {
-  ...codexFolderSignIn,
-  answersOnAKey: (state) => state.state === 'usable' && state.login === 'api-key',
 }
 
 /** A saved key that cannot be opened is said as the launch's missing sign-in. */
@@ -51,7 +45,7 @@ export const NOT_A_CODEX_SIGN_IN: AuthState = {
 }
 
 /** A Codex API key: held in the program's memory only, so nothing is written in the folder. */
-export function codexApiKey(): ConnectionKind<CodexStart> {
+export function codexApiKey(): ConnectionKind<CodexLaunch> {
   return {
     id: 'codex-api-key',
     provider: 'codex',
@@ -61,7 +55,7 @@ export function codexApiKey(): ConnectionKind<CodexStart> {
       const key = await readCodexKey(() => connection.secret())
       if (key === null)
         throw new AuthUnavailableError('codex', 'The selected API key is unavailable')
-      return { apiKey: key, authHealth: codexAuthHealth, signIn: codexSignInAsRead }
+      return { apiKey: key }
     },
   }
 }
