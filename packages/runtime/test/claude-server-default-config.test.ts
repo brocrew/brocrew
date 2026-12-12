@@ -98,9 +98,7 @@ it('resumes the transcript in Claude default home and keeps the agent profile se
 it('lists the server Claude models without making a profile config folder', async () => {
   const { root, profile, fake, options, provider } = server()
   fake.models = [{ value: 'server-model', displayName: 'Server model', description: '' }]
-  await expect(provider.models()).resolves.toEqual([
-    { id: 'server-model', label: 'Server model' },
-  ])
+  await expect(provider.models()).resolves.toEqual([{ id: 'server-model', label: 'Server model' }])
   defaultConfig(options[0]!, 'claude')
   expect(existsSync(profile)).toBe(false)
   expect(existsSync(join(root, 'claude'))).toBe(false)
