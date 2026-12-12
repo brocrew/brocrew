@@ -18,7 +18,7 @@ import {
   joiningTheBox,
   shouldRestoreDraft,
 } from '../src/renderer/src/lib/drafts'
-import { firstMessageBelongsTo } from '../src/renderer/src/components/RuntimeScreen.vue'
+import { firstMessageBelongsTo } from '../src/renderer/src/composables/useRuntimeConversations'
 
 /**
  * The multi-line composer (Slice 2 · 015). The contract under test: Enter is a NEWLINE, sending

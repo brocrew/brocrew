@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { profilesToProbe } from '../src/renderer/src/components/RuntimeScreen.vue'
+import { profilesToProbe } from '../src/renderer/src/composables/useFrontDoorResolve'
 
 /**
  * **257 §2 · which profiles the screen may ask the providers about.**

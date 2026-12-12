@@ -8,6 +8,8 @@ type ScreenModule =
   | 'useRuntimeNavigation'
   | 'useRuntimeQueueActions'
   | 'useRuntimeScreenReadings'
+  | 'useFrontDoorResolve'
+  | 'useRuntimeConversations'
 
 export function readScreenModules(...modules: ScreenModule[]): string {
   return modules
@@ -23,6 +25,8 @@ export function runtimeScreenCode(): string {
     'composables/useRuntimeAttention.ts',
     'composables/useRuntimeScreenReadings.ts',
     'composables/useRuntimeQueueActions.ts',
+    'composables/useFrontDoorResolve.ts',
+    'composables/useRuntimeConversations.ts',
   ]
   const code = (file: string): string =>
     codeWithoutProse(file, readFileSync(new URL(file, renderer), 'utf8'))

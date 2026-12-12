@@ -1,56 +1,6 @@
-<script lang="ts">
-export type FirstMessageHome =
-  /** Back on the page they were typed on — nothing opened to hold them. */
-  | 'launcher'
-  /** In the composer of the conversation that opened but did not manage to say them. */
-  | 'conversation'
-  /** Nowhere: they got out, or somebody else has already handed them back. */
-  | 'nowhere'
-
-/** Exported for tests. */
-export function firstMessageBelongsTo(input: {
-  /** The session that opened, or null for a launch that ended without one. */
-  opened: string | null
-  /** The launcher's error, or null (a cancelled launch has none). */
-  launchError: string | null
-  /** The session's error after the first send, or null. */
-  sendError: string | null
-}): FirstMessageHome {
-  // Nothing opened. With a launch error, NewConversation hands the draft back itself.
-  if (input.opened === null) return input.launchError === null ? 'launcher' : 'nowhere'
-  return input.sendError === null ? 'nowhere' : 'conversation'
-}
-
-/** Exported for tests. */
-export function profilesToProbe(input: {
-  /** Known profile ids, or null before they are read. */
-  known: readonly string[] | null
-  /** The profile the front door runs as. */
-  launchChoice: string
-  /** The open conversation's profile, or null. */
-  openProfile: string | null
-}): string[] {
-  const known = input.known ?? []
-  const wanted = [input.launchChoice, input.openProfile ?? '']
-  return [...new Set(wanted.filter((id) => id !== '' && known.includes(id)))]
-}
-</script>
-
 <script setup lang="ts">
-import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
-import type { HandedPath } from '../../../shared/attachment-contracts'
 import { moveRequestFromWindow } from '../lib/move-request'
-import {
-  computed,
-  inject,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  onUnmounted,
-  provide,
-  ref,
-  watch,
-} from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref } from 'vue'
 import type { AppInfo } from '@brobot2/shared'
 import type {
   ChildWorkInput,
@@ -59,12 +9,9 @@ import type {
   ChildWorkResult,
   CommandTail,
   ToolAnswer,
-  CreateSessionInput,
   PermissionDecision,
   Provider,
   ProviderCapabilityMap,
-  ProviderProgram,
-  ProviderVersion,
   UserInputResponse,
   ResourceReading,
   WorkflowOutputResult,
@@ -73,26 +20,15 @@ import type {
   ConfigFileResult,
   SessionPathTarget,
 } from '../../../shared/runtime-ipc'
-import { agentName, DEFAULT_PROFILE_ID, PROVIDER_NAME } from '../../../shared/runtime-ipc'
+import { agentName } from '../../../shared/runtime-ipc'
 import { useAgentStore } from '../composables/useAgentStore'
-import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
-import { pickInAConversation, type PickedModel } from '../lib/model-lists'
-import { useModelLists } from '../composables/useModelLists'
+import { useRuntimeConversations } from '../composables/useRuntimeConversations'
 import { useFrontDoorResolve } from '../composables/useFrontDoorResolve'
 import { useUsageDoors } from '../composables/useUsageDoors'
-import { useProfileSignIn } from '../composables/useProfileSignIn'
-import { useClientApi, useClientProviders } from '../client-provider/injection'
+import { useClientApi } from '../client-provider/injection'
 import type { ClientDesktopApi } from '../../../shared/client-api'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
-import { oneReadAtATime } from '../lib/one-read-at-a-time'
-import { handedBackSays } from '../lib/handing-it-back'
-import { couldNotCheck } from '../lib/taking-over'
-import {
-  archiveConversation,
-  dropTheirDrafts,
-  lookingAfterTheyLeft,
-} from '../lib/archive-and-delete'
-import { profileItRunsAs, readableError } from '../lib/session-record'
+import { readableError } from '../lib/session-record'
 import { takeBackThrough } from '../lib/take-back'
 import {
   forgetPersistentPreference,
@@ -100,17 +36,7 @@ import {
   usePersistentToggle,
 } from '../composables/usePersistentToggle'
 import { DEFAULT_TAB, isDrawerTab, type DrawerTab } from '../lib/drawer'
-import {
-  attachmentsNotRestored,
-  createDraftBook,
-  draftKey,
-  draftSlot,
-  handRefusedBack,
-  sweepDrafts,
-} from '../lib/drafts'
-import { sendOnceAttached } from '../lib/send-after-attaching'
-import { conversationOfSlot, newAgentDraftSlot } from '../../../shared/saved-drafts'
-import { keepTheDraftBook, SAVED_DRAFTS, withCardDrafts } from '../lib/kept-drafts'
+import { draftSlot } from '../lib/drafts'
 import { appClosing } from '../lib/app-closing'
 import WaitingOnYou from './WaitingOnYou.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
@@ -125,8 +51,7 @@ import { createTeamProfileGraph, provideTeamProfileGraph } from '../composables/
 import FilesLibraryPreview from './FilesLibraryPreview.vue'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
 import { useSessionStore } from '../composables/useSessionStore'
-import { LAUNCHER, useSurface } from '../composables/useSurface'
-import type { FirstMessageCameTo, LaunchDoor, SendIntent } from '../lib/session-store'
+import { useSurface } from '../composables/useSurface'
 import AppTitleBar from './AppTitleBar.vue'
 import PausedStrip from './PausedStrip.vue'
 import ConversationPane from './ConversationPane.vue'
@@ -136,10 +61,9 @@ import type { WorkSearchQuery } from '../../../shared/work-search'
 import { createMessageLinkResolver } from '../lib/runtime-message-links'
 import IconSprite from './IconSprite.vue'
 import NewConversation from './NewConversation.vue'
-import { createLaunchGuard, saveFirstApproval } from '../lib/first-approval'
 import { provideOverlayLayer, useModalDepth } from './OverlayHost.vue'
 import { chordHeld, platformHere } from '../lib/this-computer'
-import RuntimeOverlaySheets, { type SheetStart } from './RuntimeOverlaySheets.vue'
+import RuntimeOverlaySheets from './RuntimeOverlaySheets.vue'
 import ReadingPane from './ReadingPane.vue'
 import SessionLibrary from './SessionLibrary.vue'
 import SideRail from './SideRail.vue'
@@ -381,23 +305,8 @@ function readRailIdentities(input: ConversationIdentityBatchInput) {
 
 let stopHearingNavigate: (() => void) | null = null
 
-/** The approval mode a person-started conversation begins in; both launch doors read it. */
-const frontDoorApproval = computed<'ask' | 'auto' | null>(
-  () => agentStore.identities.value?.defaultApprovalMode ?? null,
-)
-
-const frontDoorProvider = ref<Provider | null>(null)
-const frontDoorResolving = ref(true)
-const frontDoorChoiceError = ref<string | null>(null)
-
 function agentHeadingFor(profileSlug: string): string {
   return agentName(profileSlug, agentStore.identities.value?.identities ?? null)
-}
-
-const startFromSheet: SheetStart = async (input, firstMessage, attachments, told) => {
-  await drafts.send(newAgentDraftSlot(input.profileId), () =>
-    start(input, firstMessage, attachments, 'sheet', told),
-  )
 }
 
 const notice = ref<string | null>(null)
@@ -423,446 +332,79 @@ provideTeamProfileGraph(teamProfileGraph)
  */
 const capabilities = ref<ProviderCapabilityMap | null>(null)
 
-/**
- * Re-read on each move between places, so a program installed from the form's link shows
- * on coming back. A failed read stays silent here; the Providers screen reports it.
- */
-const programs = ref<Partial<Record<Provider, ProviderProgram>> | null>(null)
-let programsRead = 0
-async function readProgramsOnce(): Promise<void> {
-  const reading = ++programsRead
-  try {
-    const versions = await runtime().providerVersions()
-    const found: Partial<Record<Provider, ProviderProgram>> = {}
-    for (const [provider, version] of Object.entries(versions) as [Provider, ProviderVersion][]) {
-      if (version.program !== undefined) found[provider] = version.program
-    }
-    if (reading === programsRead) programs.value = found
-  } catch {
-    // said on the Providers screen
-  }
-}
-const readPrograms = oneReadAtATime(readProgramsOnce)
-watch(place, () => void readPrograms())
-
-/** Kept apart from capabilities because reading a model list can start a provider probe. */
-const providerClient = useClientProviders()
-const modelLists = useModelLists(providerClient)
-
-const heldLaunchReadiness = computed(
-  () =>
-    Object.fromEntries(
-      (Object.keys(PROVIDER_NAME) as Provider[]).map((provider) => [
-        provider,
-        modelLists.choices(provider)?.ready ?? null,
-      ]),
-    ) as Record<Provider, boolean | null>,
-)
-
-const launchReadiness = ref<Record<Provider, boolean | null>>(
-  Object.fromEntries(
-    (Object.keys(PROVIDER_NAME) as Provider[]).map((provider) => [provider, null]),
-  ) as Record<Provider, boolean | null>,
-)
-
-function pickModelForActive(pick: PickedModel): Promise<WhatAPickBecame | null | undefined> {
-  const id = activeId.value
-  return id === null ? Promise.resolve(undefined) : pickInAConversation(store, id, pick)
-}
-
-/** Keyed per provider and profile, so a burst of credential changes coalesces. */
-const authRefreshes = new Map<string, () => Promise<void>>()
-function authChangedFor(profileId: string, changedProvider?: Provider): void {
-  for (const provider of changedProvider
-    ? [changedProvider]
-    : (Object.keys(PROVIDER_NAME) as Provider[])) {
-    modelLists.forget(profileId, { retainAnswered: true, provider })
-    const key = `${provider}:${profileId}`
-    let refresh = authRefreshes.get(key)
-    if (!refresh) {
-      refresh = oneReadAtATime(async () => {
-        if (areActionableReadsClosed()) return
-        await Promise.all([
-          readPrograms(),
-          useProfileSignIn(provider, profileId, providerClient).check(),
-          modelLists.reread(provider),
-          ...listsShown.value
-            .filter((shown) => shown.provider === provider)
-            .map((shown) => modelLists.read(shown.provider, shown.profileId)),
-        ])
-      })
-      authRefreshes.set(key, refresh)
-    }
-    void refresh()
-  }
-}
-
-/**
- * Profile ids with a provider home, plus the default; null until read.
- * Limits which profiles get a model-list probe.
- */
-const profiles = ref<string[] | null>(null)
-
-async function refreshProfiles(): Promise<void> {
-  try {
-    profiles.value = await runtime().profiles()
-  } catch {
-    // A failed re-read keeps the last list; the startup read reports failures.
-  }
-}
+const {
+  resolveFrontDoor,
+  frontDoorProvider,
+  frontDoorResolving,
+  frontDoorChoiceError,
+  programs,
+  modelLists,
+  profiles,
+  refreshProfiles,
+  readPrograms,
+  launchChoices,
+  launchReadiness,
+  authChangedFor,
+  invalidatePrograms,
+  pickModelForActive,
+} = useFrontDoorResolve({
+  runtime,
+  screen,
+  store,
+  agentStore,
+  areActionableReadsClosed: () => areActionableReadsClosed(),
+})
 
 /** A retired key that nothing reads. */
 forgetPersistentPreference('brobot2.chatLightTheme')
 const drawerOpen = usePersistentToggle('brobot2.drawerOpen', true)
 const drawerTab = usePersistentChoice<DrawerTab>('brobot2.drawerTab', DEFAULT_TAB, isDrawerTab)
 
-/**
- * Unsent words and attached paths, one slot per conversation. Held here because the
- * composer is handed a different conversation rather than rebuilt.
- */
-const drafts = createDraftBook()
-/**
- * The selected conversation's draft slot, bound to ConversationPane. The launcher binds
- * draftSlot(null) itself, so while it is up this names the conversation behind it.
- */
-const draftKeyForActive = computed(() => draftSlot(activeId.value))
-
-/**
- * The launcher's choices, held here because NewConversation is unmounted when a conversation
- * opens over it. In memory only; unlike the words, they are not saved across a restart.
- */
-const launchChoices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
-const resolveFrontDoor = useFrontDoorResolve({
-  launchChoices,
-  modelLists,
-  heldLaunchReadiness,
-  programs,
-  agentStore,
-  launchReadiness,
-  frontDoorProvider,
-  frontDoorResolving,
-  frontDoorChoiceError,
-})
-
-const draftSweep = sweepDrafts(
+const {
   drafts,
-  () => store.live.value,
-  () => draftKeyForActive.value,
-  // Listed conversations keep their drafts whether or not anything runs them.
-  () => rail.value?.listedIds ?? [],
-  // Prune nothing while the app is quitting.
-  () => appClosing.value,
-  // A "start as agent" sheet's words are kept while its profile exists.
-  () => agentStore.identities.value?.identities.map((identity) => identity.slug) ?? null,
-)
-
-/**
- * Stopped before unmount: stop saves this book, so a screen set up after this one reads
- * the latest drafts.
- */
-const draftKeeping = keepTheDraftBook({
-  book: withCardDrafts(drafts, persons),
-  sweep: draftSweep,
-  handoff: inject(SAVED_DRAFTS, null),
-  bridge: desktop(),
-  closing: () => appClosing.value,
+  draftedConversations,
+  draftKeyForActive,
+  frontDoorApproval,
+  frontDoorLaunch,
+  checkStatus,
+  handBack,
+  archivedHere,
+  archiveOfActive,
+  archivedFromTheSheet,
+  deletedHere,
+  deletedFromTheSheet,
+  startFromFrontDoor,
+  startFromSheet,
+  send,
+  sendAfterAttaching,
+  reopenSignIn,
+  compactNow,
+  stopIt,
+  cancelQueued,
+  stopQueued,
+} = useRuntimeConversations({
+  store,
+  agentStore,
+  screen,
+  rail,
+  pane,
+  persons,
+  desktop,
+  launchChoices,
+  refreshProfiles,
+  say,
+  runtime,
+  navigation: { places, archiveKey, historyMoved },
+  library,
 })
-onBeforeUnmount(draftKeeping.stop)
-
-const shownProfiles = computed<string[]>(() =>
-  profilesToProbe({
-    known: profiles.value,
-    launchChoice: DEFAULT_PROFILE_ID,
-    // A conversation that ran as nobody has no profile to probe.
-    openProfile: profileItRunsAs(active.value?.meta ?? null),
-  }),
-)
-
-/**
- * The default profile's lists for every provider (the new-conversation form offers them
- * all), and the open conversation's list for its own provider only.
- */
-const listsShown = computed(() => {
-  const open = active.value?.meta ?? null
-  return shownProfiles.value.flatMap((profileId) =>
-    profileId === DEFAULT_PROFILE_ID
-      ? (Object.keys(PROVIDER_NAME) as Provider[]).map((provider) => ({ provider, profileId }))
-      : open === null
-        ? []
-        : [{ provider: open.provider, profileId }],
-  )
-})
-
-watch(
-  listsShown,
-  (shown) => {
-    for (const { provider, profileId } of shown) {
-      void modelLists.read(provider, profileId, { once: true })
-    }
-  },
-  { immediate: true },
-)
 
 function say(message: string): void {
   notice.value = message
   window.setTimeout(() => (notice.value = null), 2600)
 }
 
-function restoreRefused(slot: string, text: string, attachments: HandedPath[]): void {
-  const refused = handRefusedBack(drafts, slot, text, attachments)
-  if (refused > 0) say(attachmentsNotRestored(refused))
-}
-
-interface LaunchTold {
-  navigated?(): void
-  opened?(): void
-  refused?(
-    sentence: string,
-    reason: import('../../../shared/runtime-ipc').LaunchRefusal | null,
-  ): void
-}
-
-const frontDoorLaunch = createLaunchGuard()
-
-async function startFromFrontDoor(
-  input: CreateSessionInput,
-  firstMessage: string,
-  attachments: HandedPath[] = [],
-): Promise<void> {
-  await drafts.send(draftSlot(null), async () => {
-    let accepted = false
-    await frontDoorLaunch.run(async (release) => {
-      accepted = await start(input, firstMessage, attachments, 'front-door', { navigated: release })
-    })
-    return accepted
-  })
-}
-
-/**
- * The caret was in the new-conversation screen's box, and that screen is gone: it carries on into
- * the box of the conversation it started, if that is on screen and focus was left on nothing.
- */
-function caretOnInto(sessionId: string): void {
-  const focused = document.activeElement
-  const nowhere = focused === null || focused === document.body || !focused.isConnected
-  if (nowhere && place.value === null && activeId.value === sessionId) pane.value?.focusComposer()
-}
-
-async function start(
-  input: CreateSessionInput,
-  firstMessage: string,
-  attachments: HandedPath[] = [],
-  door: LaunchDoor = 'front-door',
-  told: LaunchTold = {},
-): Promise<boolean> {
-  const from = view()
-  const sessionId = await store.create(input, door, told.refused)
-  if (!sessionId) return false
-  if (door === 'front-door') {
-    const refusal = await saveFirstApproval(
-      sessionId,
-      input.approvalMode,
-      agentStore.identities.value?.defaultApprovalModeChosen,
-      (mode) => agentStore.setApprovalDefault(mode),
-    )
-    if (refusal !== null) {
-      // The start did not finish, so close what it started.
-      await store.close(sessionId)
-      store.noteLaunchFailure(refusal)
-      return false
-    }
-  }
-  told.opened?.()
-  showConversation(sessionId, from)
-  told.navigated?.()
-  if (door === 'front-door') void nextTick(() => caretOnInto(sessionId))
-  // Clear the form's model and effort: the host recorded them as the last pick, and a
-  // held one would override later picks.
-  if (door === 'front-door') {
-    launchChoices.value = { ...launchChoices.value, model: '', reasoningEffort: '' }
-  }
-  // A launch can create a profile.
-  void refreshProfiles()
-  const accepted = await store.send(sessionId, firstMessage, 'now', attachments)
-  const home = firstMessageBelongsTo({
-    opened: sessionId,
-    launchError: null,
-    sendError: store.get(sessionId)?.error ?? null,
-  })
-  if (home === 'conversation') restoreRefused(draftKey(sessionId), firstMessage, attachments)
-  // True once the words reached the conversation, sent or handed back.
-  return accepted || home === 'conversation'
-}
-
-async function checkStatus(sessionId: string): Promise<void> {
-  if ((await store.look(sessionId, 'check-status')) === null) {
-    say(couldNotCheck(store.lookError.value))
-  }
-}
-
-/** The view stays, drawn from its record; sending from it takes it back. */
-async function handBack(sessionId: string): Promise<void> {
-  try {
-    say(handedBackSays(await store.release(sessionId)))
-  } catch (cause: unknown) {
-    say(readableError(cause))
-    return
-  }
-}
-
-/** Conversations left this window's lists, archived or deleted. */
-function theyLeft(conversations: readonly string[]): void {
-  const next = lookingAfterTheyLeft(
-    view(),
-    conversations,
-    store.live.value.map((record) => record.sessionId),
-    LAUNCHER,
-  )
-  activeId.value = next.activeId
-  place.value = next.place
-  for (const sessionId of conversations) store.forget(sessionId)
-}
-
-/** Conversations this window archived: their unsent words wait for them, and their views close. */
-function archivedHere(conversations: readonly string[]): void {
-  places.markArchived(conversations, archiveKey)
-  historyMoved.value += 1
-  draftSweep.holdArchived(conversations)
-  theyLeft(conversations)
-}
-
-/**
- * Archive the conversation on screen: resolves to the refusal, or null once it and its
- * helpers are archived and their views closed.
- */
-const archiveOfActive = computed(() => {
-  const sessionId = active.value?.sessionId
-  if (sessionId === undefined) return undefined
-  return async (): Promise<string | null> => {
-    const outcome = await archiveConversation(runtime(), sessionId)
-    if (!outcome.done) return outcome.refusal
-    archivedHere(outcome.conversations)
-    return null
-  }
-})
-
-/** An Archive pressed in the delete sheet: the same closing, and the library reads again. */
-function archivedFromTheSheet(conversations: readonly string[]): void {
-  archivedHere(conversations)
-  library.value?.reread()
-}
-
-function deletedHere(conversations: readonly string[]): void {
-  places.markGone(conversations)
-  historyMoved.value += 1
-  theyLeft(conversations)
-  dropTheirDrafts(drafts, conversations)
-}
-
-function deletedFromTheSheet(conversations: readonly string[]): void {
-  deletedHere(conversations)
-  library.value?.reread()
-}
-
-/** Closing and reopening moves the conversation onto the machine's current sign-in. */
-async function reopenSignIn(sessionId: string): Promise<void> {
-  await closeAndReopen(sessionId)
-}
-
-/**
- * Close first: resuming a live session returns the running one rather than starting a new child.
- */
-async function closeAndReopen(sessionId: string): Promise<boolean> {
-  const from = view()
-  // Hold the draft slot from before the close, because the close is what the sweep prunes on.
-  return draftSweep.reopening(sessionId, async () => {
-    const closed = await store.close(sessionId)
-    if (!closed) return false
-    const opened = await store.resume(sessionId)
-    if (opened !== null) showConversation(opened, from)
-    return opened !== null
-  })
-}
-
 function select(sessionId: string): void {
   void openConversation(sessionId)
-}
-
-/** Keep the original slot until acceptance; queued drafts leave the composer while they wait. */
-async function send(
-  text: string,
-  intent: SendIntent = 'now',
-  attachments: HandedPath[] = [],
-  sessionId = activeId.value,
-): Promise<void> {
-  if (!sessionId) return
-  const submit = async (): Promise<boolean> => {
-    const starting = store.isLaunching(sessionId)
-    const record = store.get(sessionId)
-    if ((record === null || record.phase === 'recorded') && !starting) {
-      return continueIt(sessionId, text, attachments, true, true)
-    }
-    return store.send(sessionId, text, starting ? 'queue' : intent, attachments)
-  }
-  await drafts.send(draftKey(sessionId), submit, intent === 'queue')
-}
-
-/** The composer's {@link send} for a press whose composer closed while its file attached. */
-function sendAfterAttaching(sessionId: string, intent: SendIntent): void {
-  void sendOnceAttached(drafts, draftKey(sessionId), (text, attachments) =>
-    send(text, intent, attachments, sessionId),
-  )
-}
-
-async function continueIt(
-  sessionId: string,
-  text: string,
-  attachments: HandedPath[],
-  giveTheWordsBack: boolean,
-  draftKept = false,
-): Promise<boolean> {
-  const from = view()
-  // A send finished after the person left its conversation never moves them back to one.
-  const watching = activeId.value === sessionId
-  const answer: { came: FirstMessageCameTo | null } = { came: null }
-  await draftSweep.reopening(sessionId, async () => {
-    answer.came = await store.startAndSend(sessionId, text, attachments)
-    return answer.came?.openHere ?? false
-  })
-  const came = answer.came
-  if (
-    giveTheWordsBack &&
-    (came === null || !came.sent) &&
-    (!draftKept || came?.tookItsPlace !== undefined)
-  ) {
-    restoreRefused(draftKey(came?.tookItsPlace ?? sessionId), text, attachments)
-  }
-  if (watching && came?.tookItsPlace !== undefined && came.openHere)
-    showConversation(came.tookItsPlace, from)
-  return came?.sent ?? false
-}
-
-function compactNow(): void {
-  const sessionId = activeId.value
-  if (sessionId) void store.compact(sessionId)
-}
-
-function stopIt(): void {
-  const sessionId = activeId.value
-  if (!sessionId) return
-  if (store.isLaunching(sessionId)) void store.cancelLaunch(sessionId)
-  else void store.interrupt(sessionId)
-}
-
-function cancelQueued(messageId: string): void {
-  const id = activeId.value
-  if (id) void store.cancelQueuedMessage(id, messageId)
-}
-
-/** A held stop word, pressed as Stop now: the host takes it back and stops the turn, or refuses. */
-function stopQueued(messageId: string): void {
-  const id = activeId.value
-  if (id) void store.takeBackAndStop(id, messageId)
 }
 
 function decide(requestId: string, decision: PermissionDecision): void {
@@ -924,9 +466,7 @@ const readings = useRuntimeScreenReadings({
   runtime,
   modelLists,
   readPrograms,
-  invalidatePrograms: () => {
-    programsRead++
-  },
+  invalidatePrograms,
   persons,
   agentStore,
   refreshAgents,
@@ -934,13 +474,7 @@ const readings = useRuntimeScreenReadings({
   authChangedFor,
   archivedHere,
   deletedHere,
-  draftedConversations: () => [
-    ...new Set(
-      [...drafts.keys(), ...drafts.paths.keys()]
-        .map(conversationOfSlot)
-        .filter((id): id is string => typeof id === 'string'),
-    ),
-  ],
+  draftedConversations,
   resolveMessageLink,
   goToTheWork: (sessionId) => goToTheWork(sessionId),
 })
