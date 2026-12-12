@@ -14,7 +14,7 @@ public static class InstallerDialog {
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc callback, IntPtr ignored);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int max);
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int max);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, StringBuilder text);
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
     public static string Dismiss(int pid) {
         string found = "";
@@ -26,7 +26,7 @@ public static class InstallerDialog {
             if (owner != pid || name.ToString() != "#32770") return true;
             EnumChildWindows(window, (child, unused) => {
                 var text = new StringBuilder(1024);
-                GetWindowText(child, text, text.Capacity);
+                SendMessage(child, 0xD, new IntPtr(text.Capacity), text);
                 found += text.ToString() + "\n";
                 return true;
             }, IntPtr.Zero);
@@ -76,6 +76,7 @@ SilentInstall silent
 !define StdUtils.ExecShellAsUser '!insertmacro TestReopen'
 !include "$buildResources\installer.nsh"
 Section
+  InitPluginsDir
   !insertmacro customInstall
   FileOpen `$9 "`$INSTDIR\completed" w
   FileClose `$9
@@ -122,7 +123,7 @@ SectionEnd
                 if ($child.ExitCode -eq 0 -or $success -or (Test-Path "$install\reopened")) {
                     throw "$kind Codex was counted as a successful install (update=$update)."
                 }
-                if ($dialog -notlike '*Codex could not run. Free disk space and reinstall BroCrew.*') {
+                if ($dialog -notlike '*Codex could not run. Reinstall BroCrew.*') {
                     throw "Install failed without the visible failure message: $dialog"
                 }
             }
