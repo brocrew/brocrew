@@ -320,8 +320,10 @@ describe.runIf(process.platform === 'win32')(
         child.kill()
       })
       const pid = child.pid!
-      const found = (await readTable(15_000))?.rows.find((one) => one.pid === pid)
-      expect(found, 'the process must be in the table').toBeDefined()
+      const reading = await readTable(null)
+      expect(reading, 'the process table could not be read').not.toBeNull()
+      const found = reading!.rows.find((one) => one.pid === pid)
+      expect(found, 'the completed process table must contain the spawned child').toBeDefined()
       // As if its number had been reused since: the same number, a process created a second later.
       const reused = { ...found!, created: found!.created + SECOND }
 
