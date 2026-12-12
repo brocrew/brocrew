@@ -46,3 +46,46 @@ it('prepares default and typed folders on the server, with server skills and sta
     refused: 'That folder isn’t on the server. Pick another.',
   })
 })
+
+it.each([
+  ['codex', 'firstTurnLead'],
+  ['claude', 'systemHint'],
+] as const)(
+  'tells a %s agent on the server of the person’s plugins, and that they run on the person’s computer',
+  async (provider, toldIn) => {
+    const account = mkdtempSync(join(tmpdir(), 'remote-home-'))
+    roots.push(account)
+    const folders = serverAgentFolders(join(account, 'c', 'connection-one'), account)
+    const answer = await folders.prepare({
+      provider,
+      profileId: 'robin',
+      cwd: '',
+      context: {
+        profileSlug: 'robin',
+        cwd: '',
+        startedBy: null,
+        root: 'not-yet-numbered',
+        plugins: [
+          {
+            id: 'chrome',
+            name: 'Chrome',
+            state: 'Running',
+            tools: 'all agents',
+            service: 'chrome',
+          },
+        ],
+        pluginsRunElsewhere: true,
+      },
+      skills: skillsAsSent(
+        readBuiltInSkills(join(import.meta.dirname, '../resources/built-in-skills')),
+      ),
+    })
+    if ('refused' in answer) throw new Error(answer.refused)
+    // Each program is told in its own place; the words are the same.
+    expect(answer.instructions?.[toldIn]).toContain(
+      'Plugins run on the person’s computer, not on this one. For these tools, give a file by ' +
+        'its path on this computer, whatever folder the tool names, and BroCrew copies it over ' +
+        'for the call: Chrome upload_file.',
+    )
+  },
+)

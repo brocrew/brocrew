@@ -710,7 +710,9 @@ it("gives a server's host today's launch values with the servers its proxy reach
   expect(handle.signInSuperseded).toBeUndefined()
   expect(handle.checkSignIn).toBeUndefined()
   expect(handle.signInCopyAtLaunch).toBeUndefined()
-  expect(handle.refreshManagedPlugins).toBeUndefined()
+  // Its plugin routes are not about its machine: it reaches them through its proxy, so it is
+  // given new ones, as a host on the app's machine is.
+  expect(handle.refreshManagedPlugins).toBeDefined()
   await handle.close()
 })
 
