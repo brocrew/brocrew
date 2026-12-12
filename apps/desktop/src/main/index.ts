@@ -1430,7 +1430,9 @@ function start(ownership: HostGateVerdict): void {
       } catch (error) {
         console.warn('the stall watch could not start:', error)
       }
-      powerMonitor.on('resume', () => { void host?.recheckDisconnectedServers() })
+      powerMonitor.on('resume', () => {
+        void host?.recheckDisconnectedServers()
+      })
       let finishStartupPhase = pluginStartupTrace.begin('workspace-recovery', 'startup')
       const verdict = await theVerdictBeforeTheData(ownership)
       finishStartupPhase(verdict.kind === 'open' ? undefined : verdict.kind)

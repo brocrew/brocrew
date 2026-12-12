@@ -43,9 +43,9 @@ it('reconnects on the next 30-second check after the network returns, without an
     vi.advanceTimersByTime(1)
     await vi.waitFor(() => expect(reconnects).toHaveBeenCalledOnce())
     await vi.waitFor(async () => {
-      expect(
-        (await f.app.look(f.id, new RecordingSink('other-window'), true)).liveness.state,
-      ).toBe('live')
+      expect((await f.app.look(f.id, new RecordingSink('other-window'), true)).liveness.state).toBe(
+        'live',
+      )
     })
     expect(f.start).toHaveBeenCalledOnce()
     expect(f.resume).not.toHaveBeenCalled()
