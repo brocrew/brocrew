@@ -589,8 +589,18 @@ export async function executeRuntimeCommand(
     case 'setDefaultApprovalMode':
       return host.setDefaultApprovalMode(command.mode) satisfies Answer<'setDefaultApprovalMode'>
     case 'createAgent': {
-      const { kind: _kind, ...said } = command
-      const created = await host.createAgent(said, sink)
+      const created = await host.createAgent(
+        {
+          slug: command.slug,
+          displayName: command.displayName,
+          provider: command.provider,
+          ...(command.asAService === true ? { asAService: true as const } : {}),
+          ...(command.connectionId === undefined ? {} : { connectionId: command.connectionId }),
+          ...(command.model === undefined ? {} : { model: command.model }),
+          ...(command.effort === undefined ? {} : { effort: command.effort }),
+        },
+        sink,
+      )
       if (
         command.asAService === true &&
         sink.aPersonIsBehindIt &&
