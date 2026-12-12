@@ -311,9 +311,12 @@ export function withManagedPluginAttachments(
             }
         } catch (error) {
           // The provider's normalized events own its error reporting. A lost link to its host is
-          // not the provider's: it passes on, so the conversation reads as disconnected.
-          if (current === generation && error instanceof RemoteSessionDisconnected)
+          // not the provider's: it passes on, so the conversation reads as disconnected. Whoever
+          // meets the conversation again brings its plugins anew, so these are let go here.
+          if (current === generation && error instanceof RemoteSessionDisconnected) {
+            void bounded(source.close()).catch(() => undefined)
             events.fail(error)
+          }
         } finally {
           if (current === generation) events.close()
         }

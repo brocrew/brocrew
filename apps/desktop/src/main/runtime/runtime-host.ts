@@ -8370,6 +8370,7 @@ export class RuntimeHost implements LiveHost {
     ) {
       return
     }
+    this.serverConversations.closeIfMetAgain(session)
     if (session.mailbox.length === 0 || session.flushing) return
     this.dropObsoleteReconciliationNotices(session)
     this.letGoOfAContinuationNotForThisLife(session)
@@ -10646,6 +10647,16 @@ export class RuntimeHost implements LiveHost {
     return this.resuming.reopenForItsTools(conversation, told)
   }
 
+  /** What closing a conversation, for it to open again, waits for: its turn, a person, its own work. */
+  private whatAClosingReopenWaitsFor(session: HostedSession): WhatAReopenWaitsFor | null {
+    const cutTurnWaits =
+      this.cutHoldsTheFirstBatch.has(session.id) ||
+      this.continuationLife.get(session.id) === session
+    return cutTurnWaits
+      ? 'its-turn'
+      : (this.whatAReopenWaitsFor(session) ?? (this.aCardIsOpenIn(session) ? 'a-person' : null))
+  }
+
   private reopenWhenItsToolsMoved(session: HostedSession): boolean {
     if (session.reopeningForItsTools === true) return true
     const told = session.itsToolsMoved
@@ -10662,12 +10673,7 @@ export class RuntimeHost implements LiveHost {
       }
       return false
     }
-    const cutTurnWaits =
-      this.cutHoldsTheFirstBatch.has(session.id) ||
-      this.continuationLife.get(session.id) === session
-    const waits = cutTurnWaits
-      ? 'its-turn'
-      : (this.whatAReopenWaitsFor(session) ?? (this.aCardIsOpenIn(session) ? 'a-person' : null))
+    const waits = this.whatAClosingReopenWaitsFor(session)
     if (waits === 'its-turn' || waits === 'a-person') return false
     if (waits !== null) {
       delete session.itsToolsMoved
@@ -11274,6 +11280,8 @@ export class RuntimeHost implements LiveHost {
       this.stopAsks.sendTheStopStillOwed(session, stillWorking),
     finalize: (session, ending) => this.finalize(session, ending),
     terminate: (id) => this.sessionLives.terminate(id, 'ended', 'unknown', this.now(), null),
+    close: (id) => this.close(id, THE_APP_ITSELF),
+    whatAClosingReopenWaitsFor: (session) => this.whatAClosingReopenWaitsFor(session),
     look: (id, sink, claim) => this.look(id, sink, claim),
     recordedHandover: (id, sink) => this.recordedHandover(id, sink),
   })
@@ -11903,8 +11911,9 @@ export class RuntimeHost implements LiveHost {
       return waits === null || waits === waived
     }
     const connectionPicked = session.nextConnectionPick() !== undefined
+    // With no reopen of this kind owed, what just cleared may be all a met-again close waited for.
     if ((!connectionPicked && session.itsSignInMovedOn !== true) || !this.aReopenIsOwedFor(session))
-      return
+      return this.serverConversations.closeIfMetAgain(session)
     if (session.reopeningOnTheCurrentSignIn === true || this.launches.closed) return
     if (!connectionPicked && this.itsReopenDidNotHelp(session)) {
       if (session.reopenedForWhatWaited?.stopped === false) {
