@@ -47,7 +47,7 @@ const recordedFor = (profile: string): (string | null)[] =>
     }[]
   ).map(({ id }) => world.store.connectionOf(id))
 
-async function aCaller(): Promise<string> {
+async function aCaller(model = KEY_PICK.model): Promise<string> {
   world.anAgent('caller', 'nothing kept')
   world.store.setDefaultApprovalMode('auto')
   const { sessionId } = await aHost().createSession(
@@ -56,7 +56,7 @@ async function aCaller(): Promise<string> {
       profileId: 'caller',
       cwd: world.folder,
       connectionId: KEY,
-      model: KEY_PICK.model,
+      model,
       reasoningEffort: KEY_PICK.effort,
     },
     world.window,
@@ -70,7 +70,8 @@ it('a person starts one', async () => {
 })
 
 it('a phone-shaped restart keeps the recorded connection and model without new choices', async () => {
-  const sessionId = await aCaller()
+  const model = 'fake-claude-b'
+  const sessionId = await aCaller(model)
   await host.send(sessionId, 'Keep this conversation.', world.window)
   await host.closeAll()
   aHost()
@@ -84,10 +85,11 @@ it('a phone-shaped restart keeps the recorded connection and model without new c
   expect(answer).toMatchObject({
     sent: {
       connectionId: KEY,
-      settings: { model: KEY_PICK.model },
+      settings: { model },
     },
   })
   expect(world.store.connectionOf(sessionId)).toBe(KEY)
+  expect(world.store.whatItRunsOn(sessionId).model).toBe(model)
 })
 
 it('give_work starts one', async () => {
