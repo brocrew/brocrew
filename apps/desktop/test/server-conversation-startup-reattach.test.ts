@@ -3,6 +3,7 @@ import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
+import { deferredRelease } from './helpers/test-timing'
 
 afterEach(() => vi.useRealTimers())
 
@@ -101,6 +102,63 @@ it('leaves an ended server conversation alone at startup and on later retry tick
     expect(f.start).toHaveBeenCalledOnce()
     expect(f.sent).not.toHaveBeenCalled()
   } finally {
+    await f.done()
+  }
+})
+
+it('keeps retrying when wake overlaps a startup check that then fails', async () => {
+  const f = await beforeRestart()
+  const reply = deferredRelease()
+  try {
+    f.nextLink()
+    const reconnected = vi.fn(async () => {
+      if (reconnected.mock.calls.length === 1) {
+        await reply.promise
+        throw new Error('Fictional link interruption during reattachment.')
+      }
+    })
+    f.holdReconnectReply(reconnected)
+    const app = f.restart()
+    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
+    await app.recheckDisconnectedServers()
+    const later = new RecordingSink('later-window')
+    const checked = app.checkServerStatus(f.id, later)
+    reply.release()
+    await checked
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+    vi.advanceTimersByTime(30_000)
+    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledTimes(2))
+    await vi.waitFor(async () => {
+      expect((await app.checkServerStatus(f.id, later)).liveness.state).toBe('live')
+    })
+    expect(f.start).toHaveBeenCalledOnce()
+    expect(f.sent).not.toHaveBeenCalled()
+  } finally {
+    reply.release()
+    await f.done()
+  }
+})
+
+it('lets Check again claim the startup reattachment already in flight', async () => {
+  const f = await beforeRestart()
+  const reply = deferredRelease()
+  try {
+    f.nextLink()
+    const reconnected = vi.fn(async () => { await reply.promise })
+    f.holdReconnectReply(reconnected)
+    const app = f.restart()
+    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
+    const later = new RecordingSink('later-window')
+    const checked = app.checkServerStatus(f.id, later)
+    reply.release()
+    expect((await checked).liveness.state).toBe('live')
+    expect((await app.checkServerStatus(f.id, later)).liveness.state).toBe('live')
+    await expect(executeRuntimeCommand(app, later, { kind: 'interrupt', sessionId: f.id })).resolves.toBeUndefined()
+    expect(reconnected).toHaveBeenCalledOnce()
+    expect(f.start).toHaveBeenCalledOnce()
+    expect(f.sent).not.toHaveBeenCalled()
+  } finally {
+    reply.release()
     await f.done()
   }
 })
