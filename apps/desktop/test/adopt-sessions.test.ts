@@ -651,11 +651,7 @@ describe('adopting existing sessions', () => {
         }
       ).n
 
-    /**
-     * A host whose Claude is the product adapter, the options each launch built, and the message
-     * stream each launch hands its CLI (727: read to learn what the ledger held when the CLI could
-     * first read anything).
-     */
+    /** The product adapter records the options and prompt stream passed to each CLI launch. */
     function claudeHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}): {
       host: RuntimeHost
       query: ScriptedQuery
@@ -692,21 +688,28 @@ describe('adopting existing sessions', () => {
       },
     ]
 
-    it('a launch closed before its first init is listed ONCE, and its row names its transcript', async () => {
-      const { host, query, launched } = claudeHost()
-      const window = new APersonsWindow()
+    const openBeforeInit = async (
+      { host, launched }: ReturnType<typeof claudeHost>,
+      window: APersonsWindow,
+    ) => {
       const created = await host.createSession(chosenClaude, window)
       await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
       const { cwd, profile_id } = rowOf(created.sessionId)
-      // ⚑ The CLI's transcript — and no `system/init` ever reaches the adapter.
       const transcriptId = launched[0]?.sessionId ?? MINTED_BY_THE_CLI
       writeClaudeTranscript(profile_id, transcriptId, cwd, {
         records: theCLIsTranscript(transcriptId, cwd),
       })
+      return { created, cwd, transcriptId }
+    }
+
+    it('a launch closed before its first init is listed ONCE, and its row names its transcript', async () => {
+      const fixture = claudeHost()
+      const { host, query } = fixture
+      const window = new APersonsWindow()
+      const { created, cwd, transcriptId } = await openBeforeInit(fixture, window)
       await host.close(created.sessionId, window)
       query.end()
-      // ⚑ **The CLOSE names it, measured on its own** (the `727` review): since R87 the scan below
-      // would name a row with no ref too, so the close is read before any scan runs.
+      // Read the reference before the scan has a chance to write it.
       expect(
         parseSessionRef(rowOf(created.sessionId).external_ref ?? 'null'),
         'the close named the conversation it launched',
@@ -899,17 +902,12 @@ describe('adopting existing sessions', () => {
 
       it('🔴 a launch that ERRORED before its first init is known by the same scan', async () => {
         const heard: string[] = []
-        const { host, query, launched } = claudeHost({
+        const fixture = claudeHost({
           announce: (message) => void heard.push(message.what),
         })
+        const { host, query } = fixture
         const window = new APersonsWindow()
-        const created = await host.createSession(chosenClaude, window)
-        await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
-        const { cwd, profile_id } = rowOf(created.sessionId)
-        const transcriptId = launched[0]?.sessionId ?? MINTED_BY_THE_CLI
-        writeClaudeTranscript(profile_id, transcriptId, cwd, {
-          records: theCLIsTranscript(transcriptId, cwd),
-        })
+        const { created, transcriptId } = await openBeforeInit(fixture, window)
         // ⛔ The CLI dies before any init: the machine emits no `session` event on `errored`.
         query.fail(new Error('the CLI exited before its first init'))
         await vi.waitFor(() =>
@@ -928,8 +926,7 @@ describe('adopting existing sessions', () => {
 
         const report = await host.adoptSessions()
 
-        // ⚑ …and the scan SAYS it: the row moved from the half a reopen cannot reach to the half it
-        // can, with nothing adopted — the one shape only `named` announces (the `727` review).
+        // The scan announces the newly named row without adopting a second conversation.
         expect(heard.slice(heardBefore)).toContain('conversations')
         // ⛔ **RED on `main`**: `adopted: 1` — the errored launch listed as someone else's.
         expect(report).toMatchObject({ found: 1, adopted: 0, alreadyKnown: 1, named: 1 })

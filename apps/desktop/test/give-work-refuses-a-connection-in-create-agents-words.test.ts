@@ -57,13 +57,7 @@ function aHost() {
   return host
 }
 
-async function aWorld() {
-  world.anAgent('fern', 'normal', 'claude')
-  world.anAgent('moss', 'nothing kept')
-  addConnection('claude-a', 'claude', 'Fern team key')
-  addConnection('codex-a', 'codex', 'Harbor team key')
-  addConnection('claude-gone', 'claude', 'Old key (removed)', 0)
-  const host = aHost()
+async function openMoss(host: ReturnType<typeof aHost>): Promise<string> {
   const { sessionId: caller } = await host.createSession(
     {
       profileId: 'moss',
@@ -75,6 +69,17 @@ async function aWorld() {
     },
     world.window,
   )
+  return caller
+}
+
+async function aWorld() {
+  world.anAgent('fern', 'normal', 'claude')
+  world.anAgent('moss', 'nothing kept')
+  addConnection('claude-a', 'claude', 'Fern team key')
+  addConnection('codex-a', 'codex', 'Harbor team key')
+  addConnection('claude-gone', 'claude', 'Old key (removed)', 0)
+  const host = aHost()
+  const caller = await openMoss(host)
   const give = (more: Record<string, unknown>) =>
     callAs(host, caller, 'give_work', {
       profile: 'fern',
@@ -155,17 +160,7 @@ it('a name two providers share still means the connection of the agent’s own p
   addConnection('claude-shared', 'claude', 'Shared endpoint')
   addConnection('codex-shared', 'codex', 'Shared endpoint')
   const host = aHost()
-  const { sessionId: caller } = await host.createSession(
-    {
-      profileId: 'moss',
-      provider: 'claude',
-      connectionId: 'claude:sign-in',
-      model: 'fake-claude-a',
-      reasoningEffort: 'medium',
-      cwd: world.folder,
-    },
-    world.window,
-  )
+  const caller = await openMoss(host)
   const given = await callAs(host, caller, 'give_work', {
     profile: 'fern',
     to: 'new',
