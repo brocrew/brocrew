@@ -235,6 +235,7 @@ it('retries another conversation while the first startup reply is still held', a
     const app = f.restart()
     await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
     await vi.waitFor(() => expect(unavailable).toHaveBeenCalledOnce())
+    await new Promise<void>((resolve) => setImmediate(resolve))
     secondOnline = true
     vi.advanceTimersByTime(30_000)
     await vi.waitFor(() => expect(reconnected).toHaveBeenCalledTimes(2))
