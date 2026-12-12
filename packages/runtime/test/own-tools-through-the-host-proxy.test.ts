@@ -11,6 +11,7 @@ import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import { ClaudeRuntime } from '../src/claude/claude-runtime'
 import { createRemoteRuntime } from '../src/remote/runtime'
 import { turnOperations } from '../src/remote/server'
+import type { AroundToolCall } from '../src/remote/tools'
 import { collect, FakeQuery, init, sdkToolCall, toolOpts } from './fake-claude-query'
 
 const HOSTS = [
@@ -24,7 +25,7 @@ afterEach(async () => {
   for (const end of ends.splice(0).reverse()) await end()
 })
 
-async function throughTheHost(onTheAppsMachine: boolean, tools: AgentToolset) {
+async function throughTheHost(onTheAppsMachine: boolean, tools: AgentToolset, around?: AroundToolCall) {
   const toHost = new PassThrough()
   const toApp = new PassThrough()
   const app = new RemoteLink(toApp, toHost)
@@ -42,7 +43,10 @@ async function throughTheHost(onTheAppsMachine: boolean, tools: AgentToolset) {
   const turns = turnOperations({ runtimeFor: () => runtime, onTheAppsMachine })
   turns.bind(host)
   const asks = vi.spyOn(host, 'ask')
-  const handle = await createRemoteRuntime('claude', app, { onTheAppsMachine }).start({
+  const handle = await createRemoteRuntime('claude', app, {
+    onTheAppsMachine,
+    ...(around === undefined ? {} : { toolCalls: () => around }),
+  }).start({
     cwd: '/tmp/x',
     providerHome: '/tmp/x/home',
     approvalMode: 'ask',
@@ -98,6 +102,34 @@ it.each(HOSTS)('Claude calls its own tools through the host proxy %s', async (_w
   expect(call).toHaveBeenCalledWith({ text: 'default text' })
   expect(asks.mock.calls.some(([op]) => op === `forward:${handle.serverSessionKey}`)).toBe(true)
   expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(false)
+})
+
+it.each(HOSTS)('keeps the existing own-tool wrapper and message receipt through the proxy %s', async (_where, local) => {
+  const act = 'message_act_01234567-0123-4123-8123-0123456789ab'
+  const call = vi.fn(async () => ({
+    text: 'sent',
+    structured: { outcome: 'ok', delivery: 'sent', kind: 'note', agent: 'helper', messageAct: act },
+  }))
+  const around: AroundToolCall = async (name, args, run) => {
+    expect(name).toBe('message_agent')
+    const answer = await run({ ...args, path: '/mac/copied.txt' })
+    return { ...answer, text: `${answer.text}, with the returned path copied` }
+  }
+  const { client } = await throughTheHost(local, {
+    server: 'brobot',
+    tools: [{
+      name: 'message_agent',
+      description: 'Deliver a note.',
+      input: { path: z.string() },
+      beyondItsRails: 'nothing-its-rails-do-not-cover',
+      call,
+    }],
+  }, around)
+  expect(await client.callTool({ name: 'message_agent', arguments: { path: '/server/notes.txt' } })).toEqual({
+    content: [{ type: 'text', text: 'sent, with the returned path copied' }],
+    _meta: { 'brobot/message-act': act },
+  })
+  expect(call).toHaveBeenCalledWith({ path: '/mac/copied.txt' })
 })
 
 it.each(HOSTS)(
