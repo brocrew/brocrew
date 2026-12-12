@@ -31,6 +31,7 @@ import {
 import {
   assertAuthHealthy,
   logInWithCodexKey,
+  enrolledGitHubShellPolicy,
   openingParams,
   assertPromptingProfile,
   grantKeptTools,
@@ -417,12 +418,14 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   // Thread config carries effort too, so initial work and compaction agree with the first turn.
-  private openTheThread(
+  private async openTheThread(
     method: 'thread/start' | 'thread/resume',
     params: ThreadStartParams | ThreadResumeParams,
   ): Promise<unknown> {
     const effort = this.efforts.requested
     if (effort !== undefined) params.config = { ...params.config, model_reasoning_effort: effort }
+    const shellPolicy = await enrolledGitHubShellPolicy(this.transport, this.providerHome, this.cwd)
+    if (shellPolicy) params.config = { ...params.config, shell_environment_policy: shellPolicy }
     this._launchSettings = launchSettingsFor(
       params,
       this.memoryConfig,

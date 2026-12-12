@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -23,7 +23,7 @@ export function buildChildEnv(
 export function agentGitHubEnv(providerHome: string): Record<string, string> {
   // Only profiles enrolled by the operator have this directory. Ordinary launches inherit gh as before.
   const configDir = join(providerHome, 'brocrew-github-cli')
-  if (!existsSync(configDir)) return {}
+  if (!lstatSync(configDir, { throwIfNoEntry: false })?.isDirectory()) return {}
   // An invalid credential takes precedence over GitHub CLI's saved login, including the Keychain.
   // The BroCrew helpers supply their own credentials only in the subprocess that needs them.
   const blocked = 'brocrew-agent-use-brocrew-pr'

@@ -667,6 +667,55 @@ describe('CodexRuntime — every launch keeps Codex’s own agents (D-014)', () 
     },
   )
 
+  it.each(['start', 'resume'] as const)(
+    'keeps the configured shell allowlist on enrolled %s',
+    async (opening) => {
+      const home = mkdtempSync(join(tmpdir(), 'codex-github-policy-'))
+      mkdirSync(join(home, 'brocrew-github-cli'))
+      const transport = new FakeTransport()
+      const policy = { inherit: 'core', include_only: ['HOME', 'PATH'], exclude: ['EXCLUDED'] }
+      transport.onRequest('config/read', (params) => {
+        expect(params).toEqual({ cwd: home })
+        return { config: { shell_environment_policy: policy } }
+      })
+      transport.onRequest(`thread/${opening}`, (params) => {
+        expect(params).toMatchObject({
+          config: {
+            shell_environment_policy: {
+              ...policy,
+              include_only: [
+                'HOME',
+                'PATH',
+                'GH_CONFIG_DIR',
+                'GH_TOKEN',
+                'GITHUB_TOKEN',
+                'GH_ENTERPRISE_TOKEN',
+                'GITHUB_ENTERPRISE_TOKEN',
+              ],
+            },
+          },
+        })
+        return okThread('th_github', home)
+      })
+      const runtime = onItsSignIn((context) => {
+        transport.codexHome = context.providerHome
+        return transport
+      })
+      try {
+        const handle =
+          opening === 'start'
+            ? await runtime.start({ cwd: home, providerHome: home })
+            : await runtime.resume(
+                { provider: 'codex', sessionId: 'th_github', cwd: home, rotation: 0 },
+                { providerHome: home },
+              )
+        await handle.close()
+      } finally {
+        rmSync(home, { recursive: true, force: true })
+      }
+    },
+  )
+
   it('hands the transport only the folder and the home, on a fresh and a resumed launch', async () => {
     const startedContexts: CodexLaunchContext[] = []
     const startTransport = new FakeTransport()

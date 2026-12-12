@@ -168,6 +168,9 @@ describe('ClaudeRuntime — config-independent prompting (007 P1-6)', () => {
     try {
       expect(await launchEnvWith(inherited, process.platform, home)).toMatchObject(inherited)
       const githubConfig = join(home, 'brocrew-github-cli')
+      writeFileSync(githubConfig, '')
+      expect(await launchEnvWith(inherited, process.platform, home)).toMatchObject(inherited)
+      rmSync(githubConfig)
       mkdirSync(githubConfig)
       expect(await launchEnvWith(inherited, process.platform, home)).toMatchObject({
         ...inherited,
