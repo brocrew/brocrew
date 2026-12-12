@@ -1,3 +1,4 @@
+import { fakeLaunchChoice } from './helpers/fake-launch-choice'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -132,19 +133,16 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
 }
 
 for (const provider of ['claude', 'codex'] as const) {
+  const openFern = (connectionId?: string) =>
+    host.createSession(
+      { ...fakeLaunchChoice(provider, 'fern', connectionId), reasoningEffort: 'medium' },
+      sink,
+    )
+
   it(`${provider}: a named built-in connection is used at start and reopen`, async () => {
     const f = fixture()
 
-    const { sessionId } = await host.createSession(
-      {
-        provider,
-        profileId: 'fern',
-        connectionId: `${provider}:sign-in`,
-        model: `fake-${provider}-a`,
-        reasoningEffort: 'medium',
-      },
-      sink,
-    )
+    const { sessionId } = await openFern()
     expect(f.launched.at(-1)).toBe(`${provider}:sign-in`)
     expect(world.store.connectionOf(sessionId)).toBe(`${provider}:sign-in`)
 
@@ -160,16 +158,7 @@ for (const provider of ['claude', 'codex'] as const) {
     const f = fixture()
     const added = addProviderConnection(world.db, { provider, name: 'Fictional harbour' })
 
-    await host.createSession(
-      {
-        provider,
-        profileId: 'fern',
-        connectionId: added.id,
-        model: `fake-${provider}-a`,
-        reasoningEffort: 'medium',
-      },
-      sink,
-    )
+    await openFern(added.id)
 
     expect(f.launched.at(-1)).toBe(added.id)
     expect(f.renewed).toEqual([])
@@ -183,16 +172,7 @@ for (const provider of ['claude', 'codex'] as const) {
       const f = fixture(keys)
 
       await host.modelList(provider, 'fern')
-      const { sessionId } = await host.createSession(
-        {
-          provider,
-          profileId: 'fern',
-          connectionId: `${provider}:api-key`,
-          model: `fake-${provider}-a`,
-          reasoningEffort: 'medium',
-        },
-        sink,
-      )
+      const { sessionId } = await openFern(`${provider}:api-key`)
 
       expect(new Set(f.launched)).toEqual(new Set([`${provider}:api-key`]))
       expect(world.store.connectionOf(sessionId)).toBe(`${provider}:api-key`)
@@ -200,16 +180,7 @@ for (const provider of ['claude', 'codex'] as const) {
 
       // A new start names the sign-in after removal. The earlier conversation keeps its key binding.
       await keys.remove(provider)
-      await host.createSession(
-        {
-          provider,
-          profileId: 'fern',
-          connectionId: `${provider}:sign-in`,
-          model: `fake-${provider}-a`,
-          reasoningEffort: 'medium',
-        },
-        sink,
-      )
+      await openFern()
       expect(f.launched.at(-1)).toBe(`${provider}:sign-in`)
       expect(world.store.connectionOf(sessionId)).toBe(`${provider}:api-key`)
     } finally {

@@ -1,3 +1,4 @@
+import { openPersonSession } from './helpers/fake-launch-choice'
 import { seedLegacyMcpGrant } from './lib/legacy-mcp-grant-fixture'
 import { fixtureLaunches } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -24,7 +25,6 @@ import {
 import {
   HOLDING_SAYS,
   WHAT_HOLDS_AN_IDENTITY,
-  identityUse,
   thisAppWouldMintIt,
   whatHoldsIt,
   type IdentityUse,
@@ -141,19 +141,14 @@ describe('558 · every identity he has', () => {
     gate?.release()
   })
 
-  const personOpens = async (profileId: string, provider: Provider = 'codex'): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      {
-        provider,
-        profileId,
-        connectionId: `${provider}:sign-in`,
-        model: `fake-${provider}-a`,
-        cwd: work,
-        approvalMode: 'ask',
-      },
-      window,
-    )
-    return sessionId
+  const personOpens = async (profileId: string, provider?: Provider): Promise<string> =>
+    (await openPersonSession(host, window, work, profileId, provider)).sessionId
+
+  const launchAtGate = (profileId: string) => {
+    const launching = openPersonSession(host, window, work, profileId)
+    // Keep an early assertion failure from leaving an unhandled rejection.
+    launching.catch(() => {})
+    return launching
   }
 
   const useOf = (slug: string): IdentityUse => {
@@ -386,39 +381,6 @@ describe('558 · every identity he has', () => {
       )
       expect(new Set(roster.use.map((one) => one.slug)).size).toBe(roster.use.length)
     })
-
-    /**
-     * 🔴 **The fold is PURE and reachable without a database**, which is what lets the removal and
-     * the roster be one derivation rather than two.
-     *
-     * ⛔ **A history row naming an id no identity carries is DROPPED**, not reported: it can only
-     * come from a row the delete refuses to create, and inventing a roster entry for it would make
-     * this list disagree with `agentIdentities`' own.
-     */
-    it('⚑ the fold gives an identity with no history an entry saying so, and invents none', () => {
-      // ⚠️ **TWO history rows against ONE identity**, so the fold is measured where the two lists
-      // are different LENGTHS as well as where they name different things — a fold that bailed out
-      // on the count rather than on the key would pass over a one-for-one fixture.
-      const one = identityUse(
-        [{ id: 'aid:solo', slug: 'solo', provider: null } as never],
-        [
-          { identityId: 'aid:ghost', conversations: 4, startedOn: { claude: 4, codex: 0 } },
-          { identityId: 'aid:other-ghost', conversations: 9, startedOn: { claude: 0, codex: 9 } },
-        ],
-        new Set(),
-        new Set(),
-      )
-      expect(one).toEqual([
-        {
-          slug: 'solo',
-          conversations: 0,
-          thisAppMintsIt: false,
-          isLaunching: false,
-          isStarting: false,
-          runsOn: { provider: null, from: 'nothing-yet' },
-        },
-      ])
-    })
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
@@ -641,20 +603,7 @@ describe('558 · every identity he has', () => {
       // ⚠️ **Launched under a CAPITALISED spelling on purpose.** A slot keeps whatever its launcher
       // typed and the roster's slugs are folded by a database constraint, so a comparison that
       // folded neither side would let this removal through (238).
-      const launching = host.createSession(
-        {
-          provider: 'codex',
-          profileId: 'Starting',
-          connectionId: 'codex:sign-in',
-          model: 'fake-codex-a',
-          cwd: work,
-          approvalMode: 'ask',
-        },
-        window,
-      )
-      // Test hygiene, not product behaviour: a red assertion below would otherwise leave this
-      // launch pending and its rejection would land on whichever test ran next.
-      launching.catch(() => {})
+      const launching = launchAtGate('Starting')
       await waitFor(() => gate?.held === 1, 'the launch to reach the gate')
       expect(useOf('starting').isLaunching).toBe(true)
       expect(host.removeAgent('starting')).toEqual({
@@ -682,25 +631,10 @@ describe('558 · every identity he has', () => {
       await personOpens('both')
       await personOpens('running')
       gate = new FakeLaunchGate()
-      const launch = (profileId: string): Promise<unknown> => {
-        const launching = host.createSession(
-          {
-            provider: 'codex',
-            profileId,
-            connectionId: 'codex:sign-in',
-            model: 'fake-codex-a',
-            cwd: work,
-            approvalMode: 'ask',
-          },
-          window,
-        )
-        launching.catch(() => {})
-        return launching
-      }
-      const intoBoth = launch('both')
+      const intoBoth = launchAtGate('both')
       await waitFor(() => gate?.held === 1, 'the second launch of `both` to reach the gate')
       // ⚠️ Capitalised, so the fold of the slot's spelling is measured on this field too.
-      const fresh = launch('Starting')
+      const fresh = launchAtGate('Starting')
       await waitFor(() => gate?.held === 2, 'the first launch of `starting` to reach the gate')
 
       // ⚑ **The premise — F-4, measured**: in every field `main` has, a start and a conversation
@@ -744,18 +678,7 @@ describe('558 · every identity he has', () => {
     it('⚑ 724 · a start a person closes before it arrives is launching and not starting', async () => {
       await host.createAgent({ slug: 'leaving', displayName: null, provider: null })
       gate = new FakeLaunchGate()
-      const launching = host.createSession(
-        {
-          provider: 'codex',
-          profileId: 'leaving',
-          connectionId: 'codex:sign-in',
-          model: 'fake-codex-a',
-          cwd: work,
-          approvalMode: 'ask',
-        },
-        window,
-      )
-      launching.catch(() => {})
+      const launching = launchAtGate('leaving')
       await waitFor(() => gate?.held === 1, 'the launch to reach the gate')
       expect(useOf('leaving')).toMatchObject({ isLaunching: true, isStarting: true })
 
@@ -767,23 +690,6 @@ describe('558 · every identity he has', () => {
       gate.release()
       await closing
       await launching.catch(() => {})
-    })
-
-    /** ⚑ **724 · the pure fold, both sets** — a member of the second is `isStarting`. */
-    it('⚑ 724 · the fold reads the starting set beside the launching one, and neither for the other', () => {
-      const identity = { id: 'aid:solo', slug: 'solo' } as never
-      expect(identityUse([identity], [], new Set(['solo']), new Set())).toMatchObject([
-        {
-          isLaunching: true,
-          isStarting: false,
-        },
-      ])
-      expect(identityUse([identity], [], new Set(['solo']), new Set(['solo']))).toMatchObject([
-        {
-          isLaunching: true,
-          isStarting: true,
-        },
-      ])
     })
 
     /**

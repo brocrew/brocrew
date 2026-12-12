@@ -1,3 +1,4 @@
+import { fakeLaunchChoice } from './helpers/fake-launch-choice'
 import { expect, it, vi } from 'vitest'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -438,19 +439,18 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.store.connectionOf(created.sessionId)).toBe(`${provider}:sign-in`)
   })
 
-  it(`${provider}: resume retains a recorded binding instead of choosing a newly saved key`, async () => {
-    const f = fixture()
+  const openAndCloseFern = async (connectionId?: string) => {
     const created = await host.createSession(
-      {
-        provider,
-        profileId: 'fern',
-        connectionId: `${provider}:sign-in`,
-        model: `fake-${provider}-a`,
-        reasoningEffort: 'medium',
-      },
+      { ...fakeLaunchChoice(provider, 'fern', connectionId), reasoningEffort: 'medium' },
       sink,
     )
     await host.close(created.sessionId, sink)
+    return created
+  }
+
+  it(`${provider}: resume retains a recorded binding instead of choosing a newly saved key`, async () => {
+    const f = fixture()
+    const created = await openAndCloseFern()
     db.prepare('UPDATE provider_session SET connection_id=? WHERE id=?').run(
       `${provider}:sign-in`,
       created.sessionId,
@@ -472,17 +472,7 @@ for (const provider of ['claude', 'codex'] as const) {
     saved.add(provider)
     const f = fixture()
     const connectionId = `${provider}:api-key`
-    const created = await host.createSession(
-      {
-        provider,
-        profileId: 'fern',
-        connectionId,
-        model: `fake-${provider}-a`,
-        reasoningEffort: 'medium',
-      },
-      sink,
-    )
-    await host.close(created.sessionId, sink)
+    const created = await openAndCloseFern(connectionId)
     expect(f.store.connectionOf(created.sessionId)).toBe(`${provider}:api-key`)
     saved.delete(provider)
     f.prepare.mockClear()
@@ -501,17 +491,7 @@ for (const provider of ['claude', 'codex'] as const) {
   ] as const) {
     it(`${provider}: a conversation that recorded nothing reopens on ${method} beside a saved key (signed in ${signedIn})`, async () => {
       const f = fixture()
-      const created = await host.createSession(
-        {
-          provider,
-          profileId: 'fern',
-          connectionId: `${provider}:sign-in`,
-          model: `fake-${provider}-a`,
-          reasoningEffort: 'medium',
-        },
-        sink,
-      )
-      await host.close(created.sessionId, sink)
+      const created = await openAndCloseFern()
       db.prepare('UPDATE provider_session SET connection_id=NULL WHERE id=?').run(created.sessionId)
       expect(await host.look(created.sessionId, sink, false)).not.toHaveProperty('connectionId')
       if (!signedIn) signedOut.add(provider)
