@@ -41,9 +41,9 @@ function server() {
   return { root, profile, fake, options, runtime, provider }
 }
 
-function defaultConfig(options: Options, program = '/server/bin/claude') {
+function defaultConfig(options: Options, program = '/server/bin/claude', inheritedConfig?: string) {
   expect(options.pathToClaudeCodeExecutable).toBe(program)
-  expect(options.env).not.toHaveProperty('CLAUDE_CONFIG_DIR')
+  expect(options.env?.CLAUDE_CONFIG_DIR).toBe(inheritedConfig)
   expect(options.env).not.toHaveProperty('CLAUDE_CODE_OAUTH_TOKEN')
   expect(options.env).not.toHaveProperty('ANTHROPIC_API_KEY')
   expect(options.settingSources).toEqual([])
@@ -73,11 +73,13 @@ it('launches through the host with the server Claude config and relays its messa
   }
 })
 
-it('resumes the transcript in Claude default home and keeps the agent profile settings', async () => {
+it.each([false, true])('resumes in Claude effective home (inherited config: %s)', async (inherited) => {
   const { root, profile, fake, options, runtime } = server()
   vi.stubEnv('HOME', root)
   vi.stubEnv('USERPROFILE', root)
-  const projects = join(root, '.claude', 'projects', claudeProjectDirName(root))
+  const config = inherited ? join(root, 'account-config') : undefined
+  vi.stubEnv('CLAUDE_CONFIG_DIR', config)
+  const projects = join(config ?? join(root, '.claude'), 'projects', claudeProjectDirName(root))
   mkdirSync(projects, { recursive: true })
   writeFileSync(join(projects, 'server-session.jsonl'), '{"type":"user"}\n')
   const handle = await runtime.resume(
@@ -85,7 +87,7 @@ it('resumes the transcript in Claude default home and keeps the agent profile se
     { providerHome: profile },
   )
   try {
-    defaultConfig(options[0]!)
+    defaultConfig(options[0]!, '/server/bin/claude', config)
     expect(options[0]!.resume).toBe('server-session')
     expect(options[0]!.settings).toHaveProperty('autoMemoryDirectory')
     expect(existsSync(profile)).toBe(false)
