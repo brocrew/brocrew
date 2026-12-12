@@ -24,7 +24,7 @@
   nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\check-codex.ps1" -Program "$INSTDIR\resources\codex-vendor\x86_64-pc-windows-msvc\bin\codex.exe" -HomeRoot "$PLUGINSDIR\codex-home"'
   Pop $R0
   ${If} $R0 != "0"
-    MessageBox MB_OK|MB_ICONSTOP "Codex could not run. Reinstall BroCrew."
+    MessageBox MB_OK|MB_ICONSTOP "Codex could not run. Reinstall BroCrew." /SD IDOK
     SetErrorLevel 2
     Quit
   ${EndIf}

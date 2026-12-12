@@ -1,4 +1,7 @@
-param([string]$MakeNsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe")
+param(
+    [string]$MakeNsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe",
+    [string]$InstalledAppDirectory
+)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $work = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
@@ -16,6 +19,9 @@ public static class InstallerDialog {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int max);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, StringBuilder text);
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr window, int id);
     public static string Dismiss(int pid) {
         string found = "";
         EnumWindows((window, ignored) => {
@@ -24,13 +30,18 @@ public static class InstallerDialog {
             var name = new StringBuilder(256);
             GetClassName(window, name, name.Capacity);
             if (owner != pid || name.ToString() != "#32770") return true;
+            string message = "";
             EnumChildWindows(window, (child, unused) => {
                 var text = new StringBuilder(1024);
                 SendMessage(child, 0xD, new IntPtr(text.Capacity), text);
-                found += text.ToString() + "\n";
+                message += text.ToString() + "\n";
                 return true;
             }, IntPtr.Zero);
-            SendMessage(window, 0x111, new IntPtr(1), IntPtr.Zero);
+            found += "visible=" + IsWindowVisible(window) + "; " + message;
+            var button = GetDlgItem(window, 1);
+            if (IsWindowVisible(window) && IsWindowEnabled(button) &&
+                message.Contains("Codex could not run. Reinstall BroCrew."))
+                SendMessage(window, 0x111, new IntPtr(1), button);
             return true;
         }, IntPtr.Zero);
         return found;
@@ -64,7 +75,9 @@ Unicode true
 Name "Installer completion test"
 OutFile "$work\setup.exe"
 RequestExecutionLevel user
-SilentInstall silent
+SilentInstall normal
+AutoCloseWindow true
+Page instfiles
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !define BUILD_RESOURCES_DIR "$buildResources"
@@ -85,8 +98,8 @@ SectionEnd
     & $MakeNsis /V2 "$work\test.nsi"
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile the installer harness.' }
 
-    function Invoke-Install([string]$kind, [bool]$update) {
-        $install = Join-Path $work "$kind-$update install"
+    function Invoke-Install([string]$kind, [bool]$update, [bool]$silent, [string]$target = '') {
+        $install = if ($target) { $target } else { Join-Path $work "$kind-$update-$silent install" }
         $bin = Join-Path $install 'resources\codex-vendor\x86_64-pc-windows-msvc\bin'
         New-Item -ItemType Directory $bin -Force | Out-Null
         if ($kind -eq 'truncated') {
@@ -96,23 +109,9 @@ SectionEnd
             Copy-Item "$work\codex.exe" "$bin\codex.exe"
             if ($kind -eq 'nonzero') { New-Item "$bin\fail" | Out-Null }
         }
-        if ($kind -eq 'truncated' -and -not $update) {
-            $probe = Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList @(
-                '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
-                "`"$buildResources\check-codex.ps1`"", '-Program', "`"$bin\codex.exe`"",
-                '-HomeRoot', "`"$work\direct-probe`""
-            ) -PassThru
-            try {
-                if (-not $probe.WaitForExit(10000)) { throw 'Direct truncated executable probe did not finish.' }
-                $probe.Refresh()
-                Write-Host "Direct truncated executable probe exit: $($probe.ExitCode)"
-            } finally {
-                if (-not $probe.HasExited) { $probe.Kill(); $probe.WaitForExit() }
-                $probe.Dispose()
-            }
-        }
         Remove-Item $receipt -ErrorAction SilentlyContinue
-        $arguments = @('/S')
+        $arguments = @()
+        if ($silent) { $arguments += '/S' }
         if ($update) { $arguments += @('--updated', "`"--brobot-reopen=$install`"") }
         $arguments += "/D=$install"
         $env:INSTALLER_TEST_PRIVATE = 'must-not-reach-codex'
@@ -122,7 +121,12 @@ SectionEnd
             $deadline = [DateTime]::UtcNow.AddSeconds(30)
             while (-not $child.WaitForExit(100)) {
                 $dialog += [InstallerDialog]::Dismiss($child.Id)
-                if ([DateTime]::UtcNow -gt $deadline) { throw "Installer did not finish. Observed dialogs: $dialog; installer pid: $($child.Id)." }
+                if ([DateTime]::UtcNow -gt $deadline) {
+                    $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($child.Id)" |
+                        Select-Object ProcessId, ParentProcessId, Name
+                    Write-Host "Installer children: $($children | ConvertTo-Json -Compress)"
+                    throw "Installer did not finish. Observed dialogs: $dialog; installer pid: $($child.Id)."
+                }
             }
             $child.Refresh()
             $success = Test-Path "$install\completed"
@@ -135,26 +139,34 @@ SectionEnd
                 if (Test-Path $lines[1]) { throw 'Temporary Codex home was left behind.' }
                 if ($update -and -not (Test-Path "$install\reopened")) { throw 'Successful update did not reopen.' }
             } else {
-                if ($child.ExitCode -eq 0 -or $success -or (Test-Path "$install\reopened")) {
+                if ($child.ExitCode -ne 2 -or $success -or (Test-Path "$install\reopened")) {
                     throw "$kind Codex was counted as a successful install (update=$update)."
                 }
-                if ($dialog -notlike '*Codex could not run. Reinstall BroCrew.*') {
+                if (-not $silent -and $dialog -notlike '*Codex could not run. Reinstall BroCrew.*') {
                     throw "Install failed without the visible failure message: $dialog"
                 }
             }
-            Write-Host "PASS: $kind Codex; update=$update; exit=$($child.ExitCode)"
+            if ($silent -and $dialog -like '*Codex could not run. Reinstall BroCrew.*') {
+                throw 'Silent install displayed a blocking failure dialog.'
+            }
+            Write-Host "PASS: $kind Codex; update=$update; silent=$silent; exit=$($child.ExitCode)"
         } finally {
             if (-not $child.HasExited) { $child.Kill(); $child.WaitForExit() }
             $child.Dispose()
             Remove-Item Env:INSTALLER_TEST_PRIVATE
         }
     }
-    Invoke-Install 'truncated' $false
-    Invoke-Install 'truncated' $true
-    Invoke-Install 'nonzero' $true
-    Invoke-Install 'missing' $false
-    Invoke-Install 'working' $false
-    Invoke-Install 'working' $true
+    foreach ($silent in @($true, $false)) {
+        Invoke-Install 'truncated' $false $silent
+        Invoke-Install 'truncated' $true $silent
+        Invoke-Install 'nonzero' $true $silent
+        Invoke-Install 'missing' $false $silent
+        Invoke-Install 'working' $false $silent
+        Invoke-Install 'working' $true $silent
+    }
+    if ($InstalledAppDirectory) {
+        Invoke-Install 'truncated' $true $true $InstalledAppDirectory
+    }
 } finally {
     Remove-Item $work -Recurse -Force
 }
