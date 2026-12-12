@@ -92,7 +92,7 @@ describe('one provider label', () => {
     // Written with forward slashes whatever the platform's separator is.
     expect(importing.map((path) => relative(renderer, path).split(sep).join('/'))).toEqual([
       'components/RuntimeOverlaySheets.vue',
-      'components/RuntimeScreen.vue',
+      'composables/useFrontDoorResolve.ts',
     ])
   })
 
