@@ -203,7 +203,7 @@ export const DEFAULT_PROFILE_LABEL = 'BroBot'
 /** `<provider>.lock` and its steal remnant — siblings of the leaf, not children of it. */
 const HOME_LOCK = /^(claude|codex)\.lock(\.stale-\d+-\d+)?$/
 
-/** The finished clipboard copy — `shared/runtime-ipc.ts:3141`, character for character. */
+/** The finished clipboard copy — `shared/pasted-images.ts`, character for character. */
 export const PASTED_IMAGE_NAME = /^pasted-[0-9a-f]{32}\.png$/
 export const PASTED_PART = /^pasted-[0-9a-f]{32}\.png\.[0-9a-f]{12}\.(?:part|tmp)$/
 
