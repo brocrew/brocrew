@@ -9931,7 +9931,9 @@ export class RuntimeHost implements LiveHost {
   }
 
   private runFinalize(session: HostedSession, ending: SessionEnding): Promise<void> {
-    return this.finalizeAndArchive.runFinalize(session, ending).finally(() => this.serverConversations.refreshRetry())
+    return this.finalizeAndArchive
+      .runFinalize(session, ending)
+      .finally(() => this.serverConversations.refreshRetry())
   }
 
   private startForWhatItHeld(session: HostedSession): Promise<void> {
