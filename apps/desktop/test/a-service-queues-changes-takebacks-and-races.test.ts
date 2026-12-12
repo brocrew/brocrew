@@ -366,7 +366,11 @@ describe('a service queues the work it is given', () => {
 
     it('keeps its place in the queue across a restart, read off the order the pieces were given', async () => {
       const { host, first, second } = await aServiceAndTwoCallers()
-      accepted(await world.gives(host, first, 'browser-driver', { title: 'One' }))
+      const one = accepted(await world.gives(host, first, 'browser-driver', { title: 'One' }))
+      await handedOver(one.owner, one.piece)
+      await vi.waitFor(() => {
+        expect(world.ledger(one.owner).some((row) => row.type === 'permission_request')).toBe(true)
+      })
       accepted(await world.gives(host, second, 'browser-driver', { title: 'Two' }))
       accepted(await world.gives(host, first, 'browser-driver', { title: 'Three' }))
       await host.closeAll()
@@ -374,7 +378,7 @@ describe('a service queues the work it is given', () => {
       const next = world.aHost()
       info.mockRestore()
       expect(next.pieceBoard(first).gave.map((row) => [row.title, row.queuedBehind])).toEqual([
-        ['One', 0],
+        ['One', undefined],
         ['Three', 2],
       ])
       expect(next.pieceBoard(second).gave.map((row) => row.queuedBehind)).toEqual([1])
