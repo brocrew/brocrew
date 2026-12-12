@@ -187,14 +187,8 @@ class RemoteSession implements RemoteSessionHandle {
           servers: readonly ManagedPluginMcpServer[],
           reconnect?: unknown,
         ) => {
-          // Its provider connects to the new routes while it takes them, so they are reached from
-          // now. A provider that refuses them keeps the ones it had, and goes on reaching those.
-          const had = this.plugins
           this.plugins = servers
-          return this.call('refreshManagedPlugins', [servers, reconnect]).catch((error) => {
-            if (this.plugins === servers) this.plugins = had
-            throw error
-          })
+          return this.call('refreshManagedPlugins', [servers, reconnect])
         },
       })
     }

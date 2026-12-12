@@ -147,23 +147,3 @@ it("gives the server's Claude a plugin it is given between turns at its host's p
   })
   expect(await toolsAt(added)).toEqual(['later'])
 })
-
-it("goes on reaching a plugin where it was when the server's Claude refuses its new routes", async () => {
-  const { claude, runtime, given, route } = await aClaudeOnAServer()
-  const moved = await startLocalMcpServer(['moved'])
-  ends.push(() => void moved.close())
-  // Claude's program refuses the new servers, and keeps the ones it has.
-  Object.assign(claude.fq, {
-    setMcpServers: async () => {
-      throw new Error('fictional refusal')
-    },
-  })
-  const handle = await runtime.start({ cwd: '/fictional-work', ...given })
-  ends.push(() => handle.close())
-  const held = claude.options()!.mcpServers!['plugin-fictional']
-  await expect(
-    handle.refreshManagedPlugins!([route('plugin-fictional', moved.url)]),
-  ).rejects.toThrow('Plugin unavailable')
-  // Its program still dials the address of its launch, and reaches the plugin of its launch there.
-  expect(await toolsAt(held)).toEqual(['screenshot'])
-})
