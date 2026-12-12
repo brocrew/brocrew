@@ -255,10 +255,10 @@ describe('D-032 · a person draws a kept picture or PDF, and finds any kept file
   })
 
   describe('revealResource', () => {
-    it('⚑ hands Finder the kept file’s own place, and the window only `ok` and `changed`', async () => {
+    it('⚑ hands Finder the kept file’s own place, and the window only `ok`', async () => {
       const resource = await mustKeep('notes.md', '# any kept file, not only a picture\n')
       const shown = host.revealResource(resource)
-      expect(shown).toEqual({ ok: true, changed: false })
+      expect(shown).toEqual({ ok: true })
       expect(revealed).toEqual([whereItIs(resource)])
       expect(JSON.stringify(shown)).not.toContain(userData)
     })
@@ -273,7 +273,7 @@ describe('D-032 · a person draws a kept picture or PDF, and finds any kept file
     it('shows a locally edited file at the same path without a hash-change warning', async () => {
       const resource = await mustKeep('chart.png', png(1, 1))
       writeFileSync(whereItIs(resource), 'somebody edited it\n')
-      expect(host.revealResource(resource)).toEqual({ ok: true, changed: false })
+      expect(host.revealResource(resource)).toEqual({ ok: true })
       expect(revealed).toEqual([whereItIs(resource)])
     })
 
@@ -306,7 +306,7 @@ describe('D-032 · a person draws a kept picture or PDF, and finds any kept file
         kind: 'revealResource',
         resourceId: resource,
       })) as ResourceReveal
-      expect(shown).toEqual({ ok: true, changed: false })
+      expect(shown).toEqual({ ok: true })
       expect(revealed).toEqual([whereItIs(resource)])
     })
 

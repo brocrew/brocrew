@@ -259,7 +259,7 @@ describe('the viewer says what a file is', () => {
     finder.click()
     finder.click()
     await vi.waitFor(() => expect(answers).toHaveLength(2))
-    answers[1]!({ ok: true, changed: false })
+    answers[1]!({ ok: true })
     await nextTick()
     // Control: the latest press found the file where it is kept, so nothing is said.
     expect(m.all('canonical-document-revealed')).toEqual([])

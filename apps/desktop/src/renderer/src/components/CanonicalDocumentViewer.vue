@@ -84,7 +84,7 @@ const told = computed(() => {
 const emit = defineEmits<{ close: [] }>()
 
 /**
- * ⛔ **Why there is nothing to show — four causes, four sentences.**
+ * ⛔ **Why there is nothing to show — three causes, three sentences.**
  *
  * ⚠️ **`unreadable` says several things and promises none of them**, deliberately: a sentence
  * claiming *the file is gone* would be wrong about a file sitting right there — absent, not a plain
@@ -93,9 +93,6 @@ const emit = defineEmits<{ close: [] }>()
  *
  * ⚑ **An id written before D-016 names no resource**, and reads as `no-such-resource`: the
  * documents it named are not kept any more.
- *
- * ⚑ **`changed` is the one a person can act on.** Main re-hashes on every read, so this is a fact
- * about the bytes rather than a failure of the app.
  */
 const fileManager = fileManagerHere()
 
@@ -116,8 +113,7 @@ const NOT_DRAWN: Readonly<Record<DocumentForm, string>> = {
 
 /**
  * 🔴 **D-032 · why a kept picture or PDF is not drawn**, in plain words, each saying what to do.
- * ⚑ Finder is offered where it can open what this window will not: a file too big to draw here, or
- * one whose bytes changed.
+ * ⚑ Finder is offered where it can open what this window will not: a file too big to draw here.
  */
 const notDrawnSays = computed((): string | null => {
   const drawing = props.drawing ?? null
@@ -205,11 +201,7 @@ async function showInFinder(): Promise<void> {
   const press = ++presses
   const said = await reveal(asked)
   if (press !== presses) return
-  if (said.ok) {
-    revealSaid.value = said.changed
-      ? `Shown in ${fileManager}. It no longer matches what was kept.`
-      : null
-  } else revealSaid.value = REVEAL_SAYS[said.reason]
+  revealSaid.value = said.ok ? null : REVEAL_SAYS[said.reason]
 }
 
 /** The message paths' own Copy control and "Copied" check; the path itself is never drawn. */
