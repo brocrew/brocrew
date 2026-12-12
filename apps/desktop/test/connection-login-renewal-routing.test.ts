@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdirSync } from 'node:fs'
+import { PassThrough } from 'node:stream'
+import type { AgentRuntime } from '@brobot2/runtime'
+import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
 import { FakeRuntime } from '@brobot2/runtime/testing'
+import { RemoteLink } from '@brobot2/shared/remote-link'
 import type { ProviderConnection } from '@brobot2/shared'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
@@ -23,6 +27,7 @@ async function fixture(
   global: 'saved' | 'throws' | 'unset',
   cause: 'auth' | 'auth_stale' = 'auth',
   marksKey = mode === 'api-key',
+  throughTheLocalLink = false,
 ) {
   world = aServiceWorld()
   world.anAgent('fern', 'normal', 'claude')
@@ -56,9 +61,12 @@ async function fixture(
     moved = true
     return 'renewed'
   })
+  // The Claude login this machine holds; a renewal writes a new one.
+  let login = 'fictional-login-before-renewal'
   const renewRejected = vi.fn<NonNullable<LoginRenewalOperations['renewRejected']>>(async () => {
     order.push('renewRejected')
     moved = true
+    login = 'fictional-login-after-renewal'
     return 'renewed'
   })
   const prepareRenewal = vi.fn<LoginRenewalOperations['prepare']>(async (prepare, runRenewal) => {
@@ -66,6 +74,28 @@ async function fixture(
     return { home: await prepare(), loginRenewed: outcome === 'renewed' }
   })
   const runtime = new FakeRuntime('claude')
+  // As the app builds its own host: one link and receiver, and a proxy per prepared launch that
+  // carries the login that launch read.
+  const toHost = new PassThrough()
+  const toApp = new PassThrough()
+  const startsOn: unknown[] = []
+  turnOperations({
+    runtimeFor: (_provider, given) => {
+      startsOn.push(given)
+      return runtime
+    },
+    onTheAppsMachine: true,
+  }).bind(new RemoteLink(toHost, toApp))
+  const appEnd = new RemoteLink(toApp, toHost)
+  const facing = (): AgentRuntime => {
+    if (!throughTheLocalLink) return runtime
+    const read = login
+    return createRemoteRuntime('claude', appEnd, {
+      onTheAppsMachine: true,
+      startsOn: () => ({ apiKey: null, login: read }),
+    })
+  }
+  const sent: [number, string][] = []
   const handles: Awaited<ReturnType<FakeRuntime['start']>>[] = []
   const closed = new Set<Awaited<ReturnType<FakeRuntime['start']>>>()
   const decorate = (handle: Awaited<ReturnType<FakeRuntime['start']>>) => {
@@ -82,6 +112,12 @@ async function fixture(
       }
     })
     Object.assign(handle, { checkSignIn: vi.fn(async () => moved) })
+    const index = handles.length
+    const send = handle.send.bind(handle)
+    vi.spyOn(handle, 'send').mockImplementation(async (text, ...rest) => {
+      sent.push([index, text])
+      return send(text, ...rest)
+    })
     handles.push(handle)
     return handle
   }
@@ -98,18 +134,18 @@ async function fixture(
       provider: 'claude' | 'codex',
       profileId: string,
       selected?: ProviderConnection,
-    ) => Promise<{ home: string; runtime: FakeRuntime }>
+    ) => Promise<{ home: string; runtime: AgentRuntime }>
   >(async (provider, profileId) => {
     order.push('prepare')
     const home = deriveProviderHome(world.folder, { provider, profileId })
     mkdirSync(home, { recursive: true })
-    return { home, runtime }
+    return { home, runtime: facing() }
   })
   host = new RuntimeHost(
     withADoor({
       ...neutralHostDeps(() => world.folder),
       store: world.store,
-      createRuntime: () => runtime,
+      createRuntime: facing,
       prepareProviderHome: async (provider, profileId) => (await prepare(provider, profileId)).home,
       prepareProviderLaunch: prepare,
       providerHomePath: (provider, profileId) =>
@@ -202,6 +238,8 @@ async function fixture(
     start,
     order,
     handles,
+    sent,
+    startsOn,
     move: () => {
       moved = true
     },
@@ -268,4 +306,39 @@ it('an API-key row alone prevents rejected-login renewal when the provider omits
   expect(world.store.events(created.sessionId).some(({ event }) => event.type === 'reopened')).toBe(
     false,
   )
+})
+
+it('through the local link, a turn refused for an expired login is renewed and its conversation resumed on the new login, with the words sent once', async () => {
+  const f = await fixture('sign-in', 'unset', 'auth', false, true)
+  const created = await f.create()
+  const id = created.sessionId
+  f.clear()
+  await f.fail(id)
+  const events = () => world.store.events(id).map(({ event }) => event)
+  const afterReopen = () => events().slice(events().findIndex((event) => event.type === 'reopened'))
+  // The cut turn's work is taken up again on the reopened conversation, as on the direct path.
+  await vi.waitFor(() =>
+    expect(
+      afterReopen().some((event) => event.type === 'work_recovery' && event.phase === 'sent'),
+    ).toBe(true),
+  )
+
+  expect(f.renewRejected).toHaveBeenCalledTimes(1)
+  expect(f.resume).toHaveBeenCalledTimes(1)
+  // The same provider thread, resumed: not a new conversation.
+  const started = events().find((event) => event.type === 'session' && event.state === 'started')
+  const resumed = afterReopen().find(
+    (event) => event.type === 'session' && event.state === 'resumed',
+  )
+  expect((resumed as { ref?: { sessionId: string } }).ref?.sessionId).toBe(
+    (started as { ref?: { sessionId: string } }).ref?.sessionId,
+  )
+  // The resumed launch started on the renewed login, read by the app and carried as a value.
+  const logins = f.startsOn.map((given) => (given as { login?: string }).login)
+  expect(logins[0]).toBe('fictional-login-before-renewal')
+  expect(logins.at(-1)).toBe('fictional-login-after-renewal')
+  // The person's words went in once, to the first program, and were not sent again.
+  expect(f.sent.map(([handle]) => handle)).toEqual([0])
+  expect(f.sent[0]![1]).toContain('Fictional request before login refusal')
+  expect(world.store.recordedOne(id)?.status).not.toBe('errored')
 })

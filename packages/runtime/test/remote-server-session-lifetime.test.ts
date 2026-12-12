@@ -495,3 +495,27 @@ it('sends nothing for a launch or a model list cancelled while what it starts on
   }
   expect(runtimeFor).not.toHaveBeenCalled()
 })
+
+it('on the app’s machine a closed session still answers its sign-in check until the app lets go', async () => {
+  const runtime = new FakeRuntime('claude')
+  const start = vi.spyOn(runtime, 'start')
+  const { client } = peer(turnOperations({ runtimeFor: () => runtime, onTheAppsMachine: true }))
+  const session = await createRemoteRuntime('claude', client, { onTheAppsMachine: true }).start({
+    cwd: '/fictional-work',
+    providerHome: '/fictional-home',
+  })
+  const handle = await start.mock.results[0]!.value
+  let moved = false
+  Object.assign(handle, { checkSignIn: async () => moved })
+  await session.close()
+  moved = true
+  const ask = () =>
+    client.ask<{ value: unknown }>('turn.call', {
+      key: session.serverSessionKey,
+      method: 'checkSignIn',
+      args: [],
+    })
+  await expect(ask()).resolves.toMatchObject({ value: true })
+  await client.ask('turn.forget', { key: session.serverSessionKey })
+  await expect(ask()).rejects.toThrow('The server conversation is gone.')
+})
