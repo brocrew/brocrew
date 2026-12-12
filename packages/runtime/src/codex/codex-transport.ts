@@ -646,13 +646,17 @@ export function createSpawnTransportFactory(command = 'codex'): TransportFactory
       '-c',
       `shell_environment_policy.set.${key}=${JSON.stringify(value)}`,
     ])
-    return new SpawnCodexTransport(command, [...codexAppServerArgs(context.apiKeyBound), ...shellEnv], {
-      cwd: context.cwd,
-      env: buildChildEnv({
-        ...github,
-        CODEX_HOME: context.providerHome,
-        CODEX_SQLITE_HOME: context.providerHome,
-      }),
-    })
+    return new SpawnCodexTransport(
+      command,
+      [...codexAppServerArgs(context.apiKeyBound), ...shellEnv],
+      {
+        cwd: context.cwd,
+        env: buildChildEnv({
+          ...github,
+          CODEX_HOME: context.providerHome,
+          CODEX_SQLITE_HOME: context.providerHome,
+        }),
+      },
+    )
   }
 }

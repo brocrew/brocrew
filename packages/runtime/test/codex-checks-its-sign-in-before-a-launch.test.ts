@@ -623,42 +623,49 @@ describe('CodexRuntime — every launch keeps Codex’s own agents (D-014)', () 
   })
 
   // A stand-in executable records the actual arguments used for the app-server.
-  it('the real factory only adds GitHub CLI isolation to the app-server launch', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'brobot2-d014-argv-'))
-    try {
-      const out = join(root, 'argv.json')
-      const codex = process.platform === 'win32' ? join(root, 'app-server') : join(root, 'codex')
-      writeFileSync(
-        codex,
-        `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.platform === 'win32' ? ['app-server', ...process.argv.slice(2)] : process.argv.slice(2)))\n`,
-      )
-      chmodSync(codex, 0o755)
-      const home = join(root, 'home')
-      mkdirSync(home)
-      const transport = createSpawnTransportFactory(
-        process.platform === 'win32' ? process.execPath : codex,
-      )({ cwd: root, providerHome: home }) as {
-        exited?: Promise<void>
+  it.each([false, true])(
+    'the app-server launch only isolates GitHub CLI for enrolled profiles (%s)',
+    async (enrolled) => {
+      const root = mkdtempSync(join(tmpdir(), 'brobot2-d014-argv-'))
+      try {
+        const out = join(root, 'argv.json')
+        const codex = process.platform === 'win32' ? join(root, 'app-server') : join(root, 'codex')
+        writeFileSync(
+          codex,
+          `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.platform === 'win32' ? ['app-server', ...process.argv.slice(2)] : process.argv.slice(2)))\n`,
+        )
+        chmodSync(codex, 0o755)
+        const home = join(root, 'home')
+        mkdirSync(home)
+        const githubConfig = join(home, 'brocrew-github-cli')
+        if (enrolled) mkdirSync(githubConfig)
+        const transport = createSpawnTransportFactory(
+          process.platform === 'win32' ? process.execPath : codex,
+        )({ cwd: root, providerHome: home }) as {
+          exited?: Promise<void>
+        }
+        await transport.exited
+        const argv = JSON.parse(readFileSync(out, 'utf8')) as string[]
+        const shellArgs = enrolled
+          ? [
+              '-c',
+              `shell_environment_policy.set.GH_CONFIG_DIR=${JSON.stringify(githubConfig)}`,
+              '-c',
+              'shell_environment_policy.set.GH_TOKEN="brocrew-agent-use-brocrew-pr"',
+              '-c',
+              'shell_environment_policy.set.GITHUB_TOKEN=""',
+              '-c',
+              'shell_environment_policy.set.GH_ENTERPRISE_TOKEN="brocrew-agent-use-brocrew-pr"',
+              '-c',
+              'shell_environment_policy.set.GITHUB_ENTERPRISE_TOKEN=""',
+            ]
+          : []
+        expect(argv).toEqual([...codexAppServerArgs(), ...shellArgs])
+      } finally {
+        rmSync(root, { recursive: true, force: true })
       }
-      await transport.exited
-      const argv = JSON.parse(readFileSync(out, 'utf8')) as string[]
-      expect(argv).toEqual([
-        ...codexAppServerArgs(),
-        '-c',
-        `shell_environment_policy.set.GH_CONFIG_DIR=${JSON.stringify(join(home, 'github-cli'))}`,
-        '-c',
-        'shell_environment_policy.set.GH_TOKEN="brocrew-agent-use-brocrew-pr"',
-        '-c',
-        'shell_environment_policy.set.GITHUB_TOKEN=""',
-        '-c',
-        'shell_environment_policy.set.GH_ENTERPRISE_TOKEN="brocrew-agent-use-brocrew-pr"',
-        '-c',
-        'shell_environment_policy.set.GITHUB_ENTERPRISE_TOKEN=""',
-      ])
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
+    },
+  )
 
   it('hands the transport only the folder and the home, on a fresh and a resumed launch', async () => {
     const startedContexts: CodexLaunchContext[] = []

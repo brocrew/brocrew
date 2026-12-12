@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -255,7 +263,10 @@ describe('createSpawnTransportFactory — the child environment', () => {
     vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'made-up-secret')
     vi.stubEnv('CODEX_HOME', '/home/tester/.codex')
     const factory = createSpawnTransportFactory(process.platform === 'win32' ? NODE : script)
-    const t = factory({ cwd: dir, providerHome: '/profile/codex' })
+    const providerHome = join(dir, 'profile')
+    const githubConfig = join(providerHome, 'brocrew-github-cli')
+    mkdirSync(githubConfig, { recursive: true })
+    const t = factory({ cwd: dir, providerHome })
     vi.unstubAllEnvs()
     onTestFinished(() => t.close())
     let seen: Record<string, unknown> | undefined
@@ -266,11 +277,11 @@ describe('createSpawnTransportFactory — the child environment', () => {
       }
     }
     expect(seen).toMatchObject({
-      codexHome: '/profile/codex',
-      sqlite: '/profile/codex',
+      codexHome: providerHome,
+      sqlite: providerHome,
       githubToken: '',
       ghToken: 'brocrew-agent-use-brocrew-pr',
-      ghConfig: join('/profile/codex', 'github-cli'),
+      ghConfig: githubConfig,
       awsSecret: 'made-up-secret',
       path: 'present',
     })
