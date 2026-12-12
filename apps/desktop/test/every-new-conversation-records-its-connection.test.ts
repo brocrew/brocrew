@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aSignInRecord, type DoorPieces } from './helpers/a-door'
 import { acceptedGive, aServiceWorld, callAs, type AServiceWorld } from './helpers/a-service-world'
 
@@ -66,6 +67,27 @@ async function aCaller(): Promise<string> {
 it('a person starts one', async () => {
   await aCaller()
   expect(recordedFor('caller')).toEqual([KEY])
+})
+
+it('a phone-shaped restart keeps the recorded connection and model without new choices', async () => {
+  const sessionId = await aCaller()
+  await host.send(sessionId, 'Keep this conversation.', world.window)
+  await host.closeAll()
+  aHost()
+
+  const answer = await executeRuntimeCommand(host, world.window, {
+    kind: 'startAndSend',
+    sessionId,
+    text: 'Continue this conversation.',
+  })
+
+  expect(answer).toMatchObject({
+    sent: {
+      connectionId: KEY,
+      settings: { model: KEY_PICK.model },
+    },
+  })
+  expect(world.store.connectionOf(sessionId)).toBe(KEY)
 })
 
 it('give_work starts one', async () => {
