@@ -358,7 +358,10 @@ export class GiveWork {
     }
     const { start } = goes
     const connectionId = asked.connectionId
-    const startsOn: ModelAndEffort | null = choice
+    // The model the give named goes through even when the provider's list could not be read.
+    const startsOn: ModelAndEffort | null =
+      choice ??
+      (asked.model === undefined ? null : { model: asked.model, effort: asked.effort ?? null })
     const from: WhereItCameFrom = 'named'
     let sessionId: string
     let startedIn: string | null = null
