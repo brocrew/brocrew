@@ -72,10 +72,14 @@ function placesOf(seams: CodexServerSeams) {
   }
 }
 
+/** The install running on this server now, by its folder: a check meanwhile waits for it. */
+const installing = new Map<string, Promise<ServerState | null>>()
+
 /** Installs the pinned Codex afresh; null once it has, or what stopped it. */
 async function installCodex(
   seams: CodexServerSeams,
-  { prefix, installed, binary, home }: ReturnType<typeof placesOf>,
+  prefix: string,
+  installed: string,
 ): Promise<ServerState | null> {
   rmSync(prefix, { recursive: true, force: true })
   const install = await seams.run(
@@ -99,27 +103,21 @@ async function installCodex(
       reason: `Codex did not install: ${lastLineOf(install.output)}`,
     }
   }
-  // npm counts the program's own package as optional and finishes without it if that fails, so
-  // the install counts only once the program itself runs.
-  if ((await seams.run(binary, ['--version'], { CODEX_HOME: home })).code !== 0) {
-    return { state: 'cannot-connect', reason: 'Codex did not install: its program does not run.' }
-  }
   writeFileSync(installed, '')
   return null
 }
 
 /** Gets the pinned Codex onto the server and says whether it can run a turn there. */
 export async function codexServerReadiness(seams: CodexServerSeams): Promise<ServerState> {
-  const places = placesOf(seams)
-  const { installed, home, binary } = places
+  const { prefix, installed, home, binary } = placesOf(seams)
   mkdirSync(home, { recursive: true })
   if (!existsSync(installed)) {
-    // One install at a time, whichever check or connection's service asks: the others wait for it.
-    const failed = await withProviderHomeLock(
-      places.prefix,
-      () => (existsSync(installed) ? null : installCodex(seams, places)),
-      { timeoutMs: SERVER_STEP_LIMIT_MS },
-    )
+    let running = installing.get(prefix)
+    if (running === undefined) {
+      running = installCodex(seams, prefix, installed).finally(() => installing.delete(prefix))
+      installing.set(prefix, running)
+    }
+    const failed = await running
     if (failed !== null) return failed
   }
   const sandbox = await seams.run(binary, ['sandbox', '--', 'true'], { CODEX_HOME: home })
