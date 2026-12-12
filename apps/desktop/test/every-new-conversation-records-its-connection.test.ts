@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import type { DoorPieces } from './helpers/a-door'
+import { aSignInRecord, type DoorPieces } from './helpers/a-door'
 import { acceptedGive, aServiceWorld, callAs, type AServiceWorld } from './helpers/a-service-world'
 
 /**
@@ -119,4 +119,21 @@ it('create_agent records the named connection for a service and creates no conve
 
   expect(recordedFor('fetcher')).toEqual([KEY])
   expect(recordedFor('writer')).toEqual([])
+})
+
+it('create_agent takes the provider of the service connection', async () => {
+  const caller = await aCaller()
+  const connection = aSignInRecord('codex')
+  vi.spyOn(host['deps'].door, 'recorded').mockReturnValue([connection])
+
+  const created = await callAs(host, caller, 'create_agent', {
+    profile_slug: 'fetcher',
+    kind: 'service',
+    connectionId: connection.id,
+    model: 'fictional-model',
+  })
+
+  expect(created.structured).toMatchObject({ outcome: 'ok', conversation: expect.any(String) })
+  expect(recordedFor('fetcher')).toEqual([connection.id])
+  expect(world.store.agentIdentityOf('fetcher')?.provider).toBe(connection.provider)
 })

@@ -60,7 +60,8 @@ export class AgentCreation {
           : actor?.who === 'an-agent'
             ? this.creatorOf(actor.agent)
             : null
-    const created = await this.ops.creation().createAgentIdentity({ ...said, provider: start?.connection.provider ?? said.provider }, creator)
+    const identity = start === null ? said : { ...said, provider: start.connection.provider }
+    const created = await this.ops.creation().createAgentIdentity(identity, creator)
     if (created === null) throw new Error(nameIsTaken(said.slug))
     if (start !== null) this.recordItsServiceConversation(created, start)
     // An identity row exists, so every surface that lists identities re-reads.
@@ -119,7 +120,8 @@ export class AgentCreation {
       this.takeBackNewIdentity(created)
       throw error
     }
-    const serviceConversation = start === null ? undefined : this.recordItsServiceConversation(created, start)
+    const serviceConversation =
+      start === null ? undefined : this.recordItsServiceConversation(created, start)
     // Announced after the rules are written, so a re-read sees them.
     this.ops.theWorldMoved('agents')
     return {
@@ -130,7 +132,10 @@ export class AgentCreation {
     }
   }
 
-  private serviceStart(said: NewAgent, inherited: Provider | null): ServiceStart | SpawnRefusal | null {
+  private serviceStart(
+    said: NewAgent,
+    inherited: Provider | null,
+  ): ServiceStart | SpawnRefusal | null {
     if (said.asAService !== true) return null
     const connectionId = said.connectionId?.trim()
     const model = said.model?.trim()

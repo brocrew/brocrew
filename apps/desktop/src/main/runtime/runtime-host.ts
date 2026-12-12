@@ -10427,13 +10427,18 @@ export class RuntimeHost implements LiveHost {
       ),
     serviceConnection: (id, fallback) => {
       const provider = this.deps.door.recorded().find((one) => one.id === id)?.provider ?? fallback
-      if (provider === null) throw new ProviderConnectionUnavailable()
-      return this.deps.door.chosen(provider, id)
+      return this.agentBookAndModels.theConnectionNamed(id, provider)
     },
     connectionChoices: () => this.connectionChoices(),
     modelChoices: (connectionId) => this.modelChoices(connectionId),
     recordServiceConversation: (created, start) =>
-      this.recordTheServiceConversation(created.slug, start.connection.provider, true, start.connection.id, start),
+      this.recordTheServiceConversation(
+        created.slug,
+        start.connection.provider,
+        true,
+        start.connection.id,
+        start,
+      ),
     removeAgent: (profile) => this.removeAgent(profile),
     theProviderOfConversation: (conversation) => this.theProviderOfConversation(conversation),
     rulesAuthor: (me, by) => this.rulesAuthor(me, by),

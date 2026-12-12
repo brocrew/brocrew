@@ -165,7 +165,9 @@ const serviceProvider = computed(() => servicePick.value?.provider ?? initialPro
 watch(asAService, async (service, _, onCleanup) => {
   if (!service || initialProvider.value !== undefined) return
   let current = true
-  onCleanup(() => { current = false })
+  onCleanup(() => {
+    current = false
+  })
   try {
     const { provider } = await lists.resolve({ askedProvider: null, providers: [] })
     await lists.read(provider, undefined, { once: true })
@@ -176,10 +178,11 @@ watch(asAService, async (service, _, onCleanup) => {
 })
 
 const serviceConnection = computed(() =>
-  servicePick.value?.connectionId ??
-  (initialProvider.value === undefined
-    ? undefined
-    : lists.choices(initialProvider.value)?.defaultConnectionId),
+  servicePick.value !== null
+    ? servicePick.value.connectionId
+    : initialProvider.value === undefined
+      ? undefined
+      : lists.choices(initialProvider.value)?.defaultConnectionId,
 )
 const shownServicePick = computed(() => {
   if (servicePick.value !== null) return servicePick.value
@@ -225,11 +228,6 @@ async function create(): Promise<void> {
   if (createRefusal.value === null) emit('close')
 }
 
-/**
- * ⛔ **Blocked by an EMPTY name and by the one refusal we have already been told about.** A name is
- * the whole of what a creation is, so there is nothing for the far side to refuse when it is blank;
- * a taken one is not here, for the reason in this file's docblock.
- */
 const blocked = computed(
   () =>
     creating.value ||

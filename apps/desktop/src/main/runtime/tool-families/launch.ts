@@ -292,7 +292,10 @@ export function createCreateAgentTool(
         TOOL_INPUT_ENUMS['create_agent:kind'],
         'What kind of agent it is, set when it is made. Leave it out for normal.',
       ).optional(),
-      connectionId: z.string().optional().describe('Required for a service. Name its connection.'),
+      connectionId: z
+        .string()
+        .optional()
+        .describe('Required for a service. Name its connection by ID.'),
       model: z.string().optional().describe('Required for a service. Name its model.'),
       effort: z.string().optional().describe('Optional effort for the service’s model.'),
     } satisfies Readonly<Record<keyof CreateAgentArguments, z.ZodType>>,
@@ -341,15 +344,16 @@ export function createCreateAgentTool(
         ...(typeof model === 'string' ? { model } : {}),
         ...(typeof effort === 'string' ? { effort } : {}),
       }
-      const outcome = await host.createAgentFor(
-        me,
-        said,
-        by,
-        rules === undefined ? null : (rules as string),
-      ).catch((error: unknown) => {
-        if (!(error instanceof ProviderConnectionUnavailable)) throw error
-        return { ok: false as const, rail: 'malformed-request' as const, detail: { problems: [error.message] } }
-      })
+      const outcome = await host
+        .createAgentFor(me, said, by, rules === undefined ? null : (rules as string))
+        .catch((error: unknown) => {
+          if (!(error instanceof ProviderConnectionUnavailable)) throw error
+          return {
+            ok: false as const,
+            rail: 'malformed-request' as const,
+            detail: { problems: [error.message] },
+          }
+        })
       if (!outcome.ok) {
         return notCreated(
           'refusal' in outcome
@@ -358,7 +362,9 @@ export function createCreateAgentTool(
         )
       }
       const conversation =
-        outcome.serviceConversation === undefined ? undefined : host.addressOf(outcome.serviceConversation)
+        outcome.serviceConversation === undefined
+          ? undefined
+          : host.addressOf(outcome.serviceConversation)
       const named = outcome.identity.displayName
       // rules is always present, read off the outcome, not the argument.
       const wrote = outcome.rules
