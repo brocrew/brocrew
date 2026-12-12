@@ -218,7 +218,8 @@ export function foldEvent(
       if (event.stall === true && event.thinking === true) return
       if (
         event.presentation?.providersWords !== true &&
-        event.onAKey !== true && (event.cause === 'auth_stale' || event.signIn !== undefined)
+        event.onAKey !== true &&
+        (event.cause === 'auth_stale' || event.signIn !== undefined)
       ) {
         const needsSignIn = event.signIn?.state === 'refused'
         const retrying = event.signIn?.state === 'retrying'
