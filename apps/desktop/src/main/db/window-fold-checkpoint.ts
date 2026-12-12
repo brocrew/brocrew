@@ -12,7 +12,11 @@ import type { KeptFold, SnapshotFoldAnswers } from './ledger-fold-state'
  */
 const CHECKPOINT_TABLE = 'window_fold_checkpoint'
 
-/** Rows per checkpoint write; the writer yields between batches. */
+/**
+ * Rows per checkpoint write; the writer yields between batches. A write also removes at most this
+ * many rows another build made: a new build's rows replace the old ones in place, (conversation,
+ * fold) being the key, and the rest go a write at a time, never in one long delete.
+ */
 export const WINDOW_CHECKPOINT_ROWS_AT_ONCE = 100
 
 /**
@@ -189,14 +193,12 @@ export function checkpointRowsOf(
   return rows
 }
 
-/** Writes kept folds made by `madeBy`; with `dropOthers`, rows any other build made go first. */
+/** Writes kept folds made by `madeBy`, then removes a bounded batch of rows other builds made. */
 export function writeCheckpointRows(
   db: AppDatabase,
   madeBy: string,
   rows: readonly CheckpointRow[],
-  dropOthers: boolean,
 ): void {
-  if (dropOthers) db.prepare(`DELETE FROM ${CHECKPOINT_TABLE} WHERE made_by <> ?`).run(madeBy)
   const upsert = db.prepare(
     `INSERT INTO ${CHECKPOINT_TABLE} (fold, session_id, made_by, generation, newest, fold_rows, answer)
      VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -206,6 +208,10 @@ export function writeCheckpointRows(
   )
   for (const row of rows)
     upsert.run(row.fold, row.sessionId, madeBy, row.generation, row.newest, row.rows, row.answer)
+  db.prepare(
+    `DELETE FROM ${CHECKPOINT_TABLE} WHERE (session_id, fold) IN
+       (SELECT session_id, fold FROM ${CHECKPOINT_TABLE} WHERE made_by <> ? LIMIT ?)`,
+  ).run(madeBy, WINDOW_CHECKPOINT_ROWS_AT_ONCE)
 }
 
 function present(db: AppDatabase): boolean {

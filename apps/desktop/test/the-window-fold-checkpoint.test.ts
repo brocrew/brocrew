@@ -1,3 +1,4 @@
+import { serialize } from 'node:v8'
 import { afterEach, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { sameWindowWriter } from '../src/main/database/window-stamps'
@@ -5,6 +6,7 @@ import type { WindowReadResult } from '../src/main/database/window-read-protocol
 import type { SnapshotFoldAnswers } from '../src/main/db/ledger-fold-state'
 import {
   WINDOW_CHECKPOINT_BYTES_AT_ONCE,
+  WINDOW_CHECKPOINT_ROWS_AT_ONCE,
   type CheckpointRow,
 } from '../src/main/db/window-fold-checkpoint'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
@@ -327,6 +329,58 @@ it('a new build keeps its checkpoint a bounded batch at a time, and a restart fr
   expect(largest).toBeGreaterThan(brief.length)
   expect(largest).toBeLessThan(1.5 * brief.length)
   const restarted = anEngine(f.file, madeBy)
+  expect(withoutToken(restarted.engine.read({ kind: 'listing' }))).toEqual(withoutToken(listing))
+  expect(restarted.counted.rows).toBe(0)
+})
+
+it('a new build removes the old build’s rows a bounded batch per write, and a restart still folds nothing', () => {
+  const f = fixture()
+  keepTheCheckpoint(f, 'old-build')
+  // Rows of conversations since removed: no later save of theirs replaces them.
+  const insert = f.db.prepare(
+    `INSERT INTO window_fold_checkpoint (fold, session_id, made_by, generation, newest, fold_rows, answer)
+     VALUES ('pieces', ?, 'old-build', 0, 1, 1, ?)`,
+  )
+  for (let n = 0; n < 250; n++) insert.run(`fictional-removed-${n}`, serialize({}))
+  // The old build's own pieces answers are made wrong, so seeding one would change the answer.
+  f.db
+    .prepare(
+      `UPDATE window_fold_checkpoint SET answer = ? WHERE made_by = 'old-build' AND fold = 'pieces'`,
+    )
+    .run(serialize({ answer: [], fold: null, stalled: new Map() }))
+  const old = () =>
+    (
+      f.db
+        .prepare(`SELECT count(*) AS n FROM window_fold_checkpoint WHERE made_by = 'old-build'`)
+        .get() as { n: number }
+    ).n
+  const before = old()
+
+  const { engine } = anEngine(f.file, 'new-build')
+  const listing = engine.read({ kind: 'listing' }) as WindowReadResult & { cacheToken: string }
+  const kept = engine.read({
+    kind: 'checkpoint',
+    reuse: { token: listing.cacheToken, changed: [] },
+  })
+  if (kept.kind !== 'checkpoint') throw new Error('no checkpoint')
+  const [first, ...rest] = kept.rows
+  expect(f.store.keepWindowFoldCheckpoint('new-build', [first!], seenAt(f.db))).toBe(true)
+  // The first write replaced its own row in place and removed at most one batch of the rest.
+  expect(before - old()).toBeLessThanOrEqual(1 + WINDOW_CHECKPOINT_ROWS_AT_ONCE)
+  expect(old()).toBeGreaterThan(0)
+  // Seeding from the mixed table takes only this build's rows: the cold answer still.
+  const mixed = anEngine(f.file, 'new-build')
+  expect(withoutToken(mixed.engine.read({ kind: 'listing' }))).toEqual(withoutToken(listing))
+
+  expect(f.store.keepWindowFoldCheckpoint('new-build', rest, seenAt(f.db))).toBe(true)
+  for (let write = 0; write < 5 && old() > 0; write++) {
+    const left = old()
+    expect(f.store.keepWindowFoldCheckpoint('new-build', [], seenAt(f.db))).toBe(true)
+    expect(left - old()).toBeLessThanOrEqual(WINDOW_CHECKPOINT_ROWS_AT_ONCE)
+  }
+  expect(old()).toBe(0)
+
+  const restarted = anEngine(f.file, 'new-build')
   expect(withoutToken(restarted.engine.read({ kind: 'listing' }))).toEqual(withoutToken(listing))
   expect(restarted.counted.rows).toBe(0)
 })
