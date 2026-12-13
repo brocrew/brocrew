@@ -1,6 +1,6 @@
 import type { Provider } from '@brobot2/shared'
 import type { RemoteLink, RemoteOperation } from '@brobot2/shared/remote-link'
-import type { AgentToolset, HostedToolCheck } from '../agent-tools'
+import type { AgentToolAnswer, AgentToolset, HostedToolCheck } from '../agent-tools'
 import type { RuntimeEvent } from '../events'
 import type {
   AgentRuntime,
@@ -17,7 +17,7 @@ import {
   type LaunchCallback,
   type RemoteSessionState,
 } from './state'
-import { TOOL_INTERRUPTED, toolsOnServer, type RemoteTools } from './tools'
+import { TOOL_INTERRUPTED, toolsOnServer, type CheckedAtTheHost, type RemoteTools } from './tools'
 import { remoteFailure, withRuntimeFacts } from './errors'
 import { toolProxy } from './forward'
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
@@ -208,6 +208,21 @@ export function turnOperations(deps: {
 }) {
   const sessions = new Map<string, Session>()
   const launching = new Map<string, AbortController>()
+  /** The check each provider handed over with its route, and the calls it is deciding. */
+  const checks = new Map<string, HostedToolCheck>()
+  const deciding = new Map<
+    string,
+    {
+      readonly gone: AbortController
+      ran?: (answer: AgentToolAnswer) => void
+      failed?: (error: Error) => void
+      finished?: Promise<CheckedAtTheHost>
+    }
+  >()
+  const forget = (key: string) => {
+    proxy.forget(key)
+    checks.delete(key)
+  }
   const listing = new Map<string, AbortController>()
   // On the app's machine a handle the app will ask its sign-in after closing it still answers its
   // machine calls, as it does called directly, until the app lets go of it.
@@ -286,7 +301,7 @@ export function turnOperations(deps: {
               releaseIfIdle(started, onTheAppsMachine)
               // Its provider is gone, so nothing dials its addresses again. A session opened in
               // its place under the same key keeps its own.
-              if (sessions.get(key) === started) proxy.forget(key)
+              if (sessions.get(key) === started) forget(key)
             }
           })()
           return started
@@ -325,7 +340,9 @@ export function turnOperations(deps: {
           signal: controller.signal,
           agentTools: attachedTools(bridge, async (server, check) => {
             await proxy.ready()
-            return proxy.serve(key, reached, server, check)(server)
+            if (check === undefined) checks.delete(key)
+            else checks.set(key, check)
+            return proxy.serve(key, reached, server, check !== undefined)(server)
           }),
         })
         let handle: SessionHandle
@@ -336,7 +353,7 @@ export function turnOperations(deps: {
             : await runtime.start({ ...launched, ...context(launched) })
         } catch (error) {
           bridge.current?.removeClose()
-          if (session === undefined) proxy.forget(key)
+          if (session === undefined) forget(key)
           throw onTheAppsMachine ? withRuntimeFacts(error, runtime) : error
         } finally {
           launching.delete(key)
@@ -353,6 +370,58 @@ export function turnOperations(deps: {
       }
       operation('turn.start', (raw) => launch(raw, false))
       operation('turn.resume', (raw) => launch(raw, true))
+      // Asked by the endpoint on the app's machine before it runs a tool of a checked route.
+      operation('turn.tool', (raw, from) => {
+        const { key, id, ...call } = raw as {
+          key: string
+          id: string
+          name: string
+          arguments: Record<string, unknown>
+          meta: unknown
+        }
+        const check = checks.get(key)
+        if (check === undefined) return { run: true } satisfies CheckedAtTheHost
+        const one: NonNullable<ReturnType<typeof deciding.get>> = { gone: new AbortController() }
+        const removeClose = from.onClose(() => one.gone.abort(TOOL_INTERRUPTED))
+        deciding.set(`${key}:${id}`, one)
+        return new Promise<CheckedAtTheHost>((resolve) => {
+          one.finished = check({ ...call, signal: one.gone.signal }, () => {
+            if (one.gone.signal.aborted) return Promise.reject(TOOL_INTERRUPTED)
+            return new Promise<AgentToolAnswer>((ran, failed) => {
+              Object.assign(one, { ran, failed })
+              one.gone.signal.addEventListener('abort', () => failed(TOOL_INTERRUPTED), {
+                once: true,
+              })
+              // It may run now; the check goes on once it is told what the tool answered.
+              resolve({ run: true })
+            })
+          })
+            .then(
+              (answer): CheckedAtTheHost => ({ answer }),
+              (error: unknown): CheckedAtTheHost => ({
+                error: error instanceof Error ? error.message : String(error),
+              }),
+            )
+            .finally(() => {
+              removeClose()
+              deciding.delete(`${key}:${id}`)
+            })
+          void one.finished.then(resolve)
+        })
+      })
+      operation('turn.ran', (raw) => {
+        const { key, id, answer, error } = raw as CheckedAtTheHost & { key: string; id: string }
+        const one = deciding.get(`${key}:${id}`)
+        if (one?.ran === undefined || one.failed === undefined)
+          return { error: TOOL_INTERRUPTED.message } satisfies CheckedAtTheHost
+        if (answer === undefined) one.failed(new Error(error))
+        else one.ran(answer)
+        return one.finished
+      })
+      operation('turn.tool-gone', (raw) => {
+        const { key, id } = raw as { key: string; id: string }
+        deciding.get(`${key}:${id}`)?.gone.abort()
+      })
       operation('turn.cancel', (raw) => {
         const { key } = raw as { key: string }
         const cancelled = launching.get(key) ?? listing.get(key)
@@ -464,7 +533,7 @@ export function turnOperations(deps: {
         }
         if (method === 'close') {
           sessions.delete(key)
-          proxy.forget(key)
+          forget(key)
           // Closed once: its ended events must not close it again.
           session.handle = undefined
           detach(session)

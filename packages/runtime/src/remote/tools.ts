@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { z, type ZodRawShape } from 'zod'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
 import {
   beyondItsRailsOf,
   type AgentToolAnswer,
+  type HostedToolCheck,
   type AgentToolDefinition,
   type AgentToolset,
 } from '../agent-tools'
@@ -37,13 +39,65 @@ function callTool(
   return around === undefined ? tool.call(args) : around(tool.name, args, (one) => tool.call(one))
 }
 
+/** What the host's check answers a call: run the tool, or what its provider is told. */
+export interface CheckedAtTheHost {
+  readonly run?: true
+  readonly answer?: AgentToolAnswer
+  readonly error?: string
+}
+
+const saidOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+/**
+ * The check a provider handed its host, asked over the link before a tool runs on this machine and
+ * told what the tool answered. A link lost meanwhile answers the call as interrupted.
+ */
+export function checkAtTheHost(link: RemoteLink, key: string): HostedToolCheck {
+  return async (call, run) => {
+    const id = randomUUID()
+    const gone = () => link.tell('turn.tool-gone', { key, id })
+    call.signal.addEventListener('abort', gone, { once: true })
+    let told: CheckedAtTheHost
+    try {
+      const { name, arguments: given, meta } = call
+      told = await link.ask<CheckedAtTheHost>('turn.tool', {
+        key,
+        id,
+        name,
+        arguments: given,
+        meta,
+      })
+      if (told.run === true) {
+        const ran = await run().then(
+          (answer) => ({ answer }),
+          (error: unknown) => ({ error: saidOf(error) }),
+        )
+        told = await link.ask<CheckedAtTheHost>('turn.ran', { key, id, ...ran })
+      }
+    } catch {
+      return { text: TOOL_INTERRUPTED.message }
+    } finally {
+      call.signal.removeEventListener('abort', gone)
+    }
+    if (told.answer === undefined) throw new Error(told.error)
+    return told.answer
+  }
+}
+
 /** The existing MCP endpoint, owned by the conversation on the app's machine. */
 export function openOwnTools(tools: AgentToolset | undefined, around?: AroundToolCall) {
   if (tools === undefined || tools.tools.length === 0) return undefined
   let endpoint: ReturnType<typeof openAgentMcpHttp> | undefined
-  return {
+  const own = {
+    /** Asked before each tool runs, while the host's route was handed a check by its provider. */
+    check: undefined as HostedToolCheck | undefined,
     async route() {
-      endpoint ??= openAgentMcpHttp(tools, (tool, args) => callTool(tool, args, around))
+      endpoint ??= openAgentMcpHttp(tools, (tool, args, extra) => {
+        const run = () => callTool(tool, args, around)
+        if (own.check === undefined) return run()
+        const { _meta: meta, signal } = extra as { _meta?: unknown; signal: AbortSignal }
+        return own.check({ name: tool.name, arguments: args, meta, signal }, run)
+      })
       return (await endpoint).launch
     },
     dispose() {
@@ -53,6 +107,7 @@ export function openOwnTools(tools: AgentToolset | undefined, around?: AroundToo
       )
     },
   }
+  return own
 }
 
 export type OwnTools = NonNullable<ReturnType<typeof openOwnTools>>

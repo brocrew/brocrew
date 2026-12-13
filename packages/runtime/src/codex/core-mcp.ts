@@ -1,4 +1,4 @@
-import { HostedCallNotMade, type AgentToolAnswer, type HostedToolResult } from '../agent-tools'
+import type { AgentToolAnswer } from '../agent-tools'
 import { answerCodexToolCall } from './agent-tools'
 import { openAgentMcpHttp, type AgentMcpLaunch } from '../agent-mcp-http'
 import { CORE_TOOL_WAIT_SECONDS } from './core-tool-deadline'
@@ -41,7 +41,6 @@ function codexToolCheck(
     context.states.set(key, { phase: 'claimed', rawId: id, kind: { kind: 'agentTool' } })
     let answer: AgentToolAnswer | undefined
     let executed = false
-    let notMade: HostedCallNotMade | undefined
     let response: unknown
     const running = handleAgentToolCall(
       context,
@@ -62,19 +61,11 @@ function codexToolCheck(
         signal: extra.signal,
         execute: (offered, call, completed) => {
           executed = true
-          const performed = async () => {
-            try {
-              return await perform()
-            } catch (error) {
-              if (error instanceof HostedCallNotMade) notMade = error
-              throw error
-            }
-          }
           return answerCodexToolCall(
             offered && {
               ...offered,
               tools: offered.tools.map((one) =>
-                one.name === name ? { ...one, call: performed } : one,
+                one.name === name ? { ...one, call: perform } : one,
               ),
             },
             call,
@@ -88,12 +79,6 @@ function codexToolCheck(
     )
     context.track(running)
     await running
-    if (notMade !== undefined) {
-      // The endpoint did not know its session, so the call was not run: it may be made again.
-      context.states.delete(key)
-      context.calls()?.consume(callId, turn.providerTurnId, () => undefined)
-      throw notMade
-    }
     if (answer !== undefined) return answer
     const items =
       isRecord(response) && Array.isArray(response['contentItems']) ? response['contentItems'] : []
@@ -106,13 +91,10 @@ function codexToolCheck(
   }
 }
 
-const textOf = (result: HostedToolResult): string =>
-  result.content.map((item) => readString(item, 'text')).join('\n')
-
 /**
  * Where Codex reaches BroCrew's tools, with its check of each call: at its host's route when the
- * toolset has one, where the host runs the check before the call crosses to the app's machine, and
- * otherwise at an endpoint of its own.
+ * toolset has one, where the endpoint on the app's machine asks the host's check before it runs a
+ * tool, and otherwise at an endpoint of its own.
  */
 export async function openCodexCoreMcp(
   context: AgentCallContext,
@@ -134,25 +116,7 @@ export async function openCodexCoreMcp(
         () => tool.call(args),
       ),
     )
-  const url = await tools.atHost(async (call, run) => {
-    let result: HostedToolResult | undefined
-    try {
-      const answer = await check(call.name, call.arguments, call, async () => {
-        result = await run()
-        const text = textOf(result)
-        if (result.isError === true) throw new Error(text)
-        // The receipt of a sent message comes back in the result's metadata.
-        return { text, structured: result._meta }
-      })
-      return result ?? { content: [{ type: 'text', text: answer.text }] }
-    } catch (error) {
-      // A call that failed on the app's machine says so in its own words.
-      if (result !== undefined) return result
-      if (error instanceof HostedCallNotMade) throw error
-      const said = error instanceof Error ? error.message : String(error)
-      return { content: [{ type: 'text', text: `${call.name} failed: ${said}` }], isError: true }
-    }
-  })
+  const url = await tools.atHost((call, run) => check(call.name, call.arguments, call, run))
   return { launch: { name: tools.server, url }, close: async () => {}, noteStartup() {} }
 }
 

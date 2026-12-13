@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import type { RuntimeEvent } from '../src'
 import type { AgentToolDefinition, AgentToolset } from '../src/agent-tools'
@@ -16,7 +15,8 @@ import { readinessHomes, Wire } from './fixtures/plugin-readiness'
 
 /**
  * Codex reaches BroCrew's own tools at its host's proxy, as Claude does, on the app's machine and
- * on a server. Its check of each call runs at the proxy before the call is forwarded.
+ * on a server. The endpoint on the app's machine asks Codex's check, at its host, before it runs
+ * a tool.
  */
 
 const HOSTS = [
@@ -72,6 +72,7 @@ async function throughTheHost(local: boolean, tools: AgentToolset) {
   const turns = turnOperations({ runtimeFor: () => runtime, onTheAppsMachine: local })
   turns.bind(host)
   const asks = vi.spyOn(host, 'ask')
+  const asksOfItsHost = vi.spyOn(app, 'ask')
   const handle = await createRemoteRuntime('codex', app, { onTheAppsMachine: local }).start({
     ...location,
     agentTools: tools,
@@ -115,6 +116,8 @@ async function throughTheHost(local: boolean, tools: AgentToolset) {
     client,
     mcp,
     asked,
+    /** The endpoint on the app's machine asked the host's check before it ran a tool. */
+    checkedAtItsHost: () => asksOfItsHost.mock.calls.some(([op]) => op === 'turn.tool'),
     card,
     onTheHost: started,
     /** The app is gone and another is started: it meets the conversation again on a new link. */
@@ -146,7 +149,10 @@ const compact = (callId: string) => ({
 
 it.each(HOSTS)('Codex calls its own tools through the host proxy %s', async (_where, local) => {
   const call = vi.fn(async (args: Record<string, unknown>) => ({ text: String(args['agent']) }))
-  const { client, endpoint, handle, asked } = await throughTheHost(local, offered(call))
+  const { client, endpoint, handle, asked, checkedAtItsHost } = await throughTheHost(
+    local,
+    offered(call),
+  )
   expect(new URL(endpoint.url).pathname).toBe(`/${handle.serverSessionKey}/brobot`)
   // The settings that lift Codex's own cut-off and turn its own prompt off stay as they were.
   expect(endpoint.tool_timeout_sec).toBe(CORE_TOOL_WAIT_SECONDS)
@@ -158,6 +164,7 @@ it.each(HOSTS)('Codex calls its own tools through the host proxy %s', async (_wh
   expect(call).toHaveBeenCalledWith({ agent: 'other' })
   expect(asked('forward')).toBe(true)
   expect(asked('tool')).toBe(false)
+  expect(checkedAtItsHost()).toBe(true)
 })
 
 it.each(HOSTS)(
@@ -347,7 +354,12 @@ it.each(HOSTS)(
         { jsonrpc: '2.0', id: 71, method: 'tools/call', params: compact('batched') },
         { jsonrpc: '2.0', id: 72, method: 'tools/list' },
       ]),
-    }).then((reply) => reply.json() as Promise<{ id: number; result: Record<string, unknown> }[]>)
+    }).then(async (reply) =>
+      (await reply.text())
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => JSON.parse(line.slice(5)) as { id: number; result: unknown }),
+    )
     const open = await card()
     expect(call).not.toHaveBeenCalled()
     await handle.respondPermission(open.id, { outcome: 'allow' })
@@ -363,22 +375,19 @@ it.each(HOSTS)(
 )
 
 it.each(HOSTS)(
-  'a call whose endpoint fails without saying whether it ran is told as failed and is not taken again %s',
+  'a call with arguments its tool does not take is refused before Codex is asked anything %s',
   async (_where, local) => {
     const call = vi.fn(async () => ({ text: 'ran' }))
-    const { client } = await throughTheHost(local, offered(call))
-    const { handleRequest } = StreamableHTTPServerTransport.prototype
-    let failing = true
-    vi.spyOn(StreamableHTTPServerTransport.prototype, 'handleRequest').mockImplementation(
-      async function (this: StreamableHTTPServerTransport, request, response, body) {
-        if (!failing || request.method !== 'POST')
-          return handleRequest.call(this, request, response, body)
-        failing = false
-        response.writeHead(500).end()
-      },
-    )
-    expect(await client.callTool(compact('unclear'))).toMatchObject({ isError: true })
-    expect((await client.callTool(compact('unclear'))).content).toEqual(NOT_NOW)
+    const { client, events, checkedAtItsHost } = await throughTheHost(local, offered(call, false))
+    expect(
+      await client.callTool({
+        name: 'compact_agent',
+        arguments: { agent: 5 },
+        _meta: metadata('invalid'),
+      }),
+    ).toMatchObject({ isError: true })
+    expect(events.some((event) => event.type === 'permission_request')).toBe(false)
+    expect(checkedAtItsHost()).toBe(false)
     expect(call).not.toHaveBeenCalled()
   },
 )
