@@ -5,6 +5,8 @@ import type { WhatALaunchGave } from '../src/shared/what-this-agent-was-given'
 import { createSessionStore } from '../src/main/db/session-store'
 import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
 import type { ModelLinkReader, UnrecordedLaunch } from '../src/main/database/session-models'
+import { modelLinkReaderIn } from '../src/main/db/session-model-reader'
+import { aFakeLinkWorker, LINK_WORKER_FAILURES } from './helpers/a-fake-link-worker'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 const scratch = hostsOverAScratchDatabase('brobot2-link-model-')
@@ -263,4 +265,45 @@ it('keeps what a person named while the read was pending, and links the rest', a
 
   expect(row()?.model).toBe(older)
   expect(scratch.store.whatItRunsOn('named-conversation')?.model).toBe(newer)
+})
+
+it.each(LINK_WORKER_FAILURES)(
+  'ends the link, recording nothing and leaving it not done, when its worker %s',
+  async (how) => {
+    const host = legacyConversation()
+    launched({ model: older })
+    const fake = aFakeLinkWorker(how)
+    const failing = scratch.host({
+      modelLinkReader: modelLinkReaderIn(() => fake.worker),
+      modelLinkDeadlineMs: 100,
+    })
+
+    await expect(failing.linkOlderConversations()).rejects.toThrow()
+
+    if (how === 'never answers') expect(fake.terminate).toHaveBeenCalled()
+    expect(dataVersion()).toBe(0)
+    expect(row()?.model).toBeNull()
+
+    await host.linkOlderConversations()
+
+    expect(row()?.model).toBe(older)
+    expect(dataVersion()).toBe(1)
+  },
+  5000,
+)
+
+it('says in words that the link did not finish when its worker never answers', async () => {
+  legacyConversation()
+  launched({ model: older })
+  const logProgress = vi.fn()
+  const failing = scratch.host({
+    modelLinkReader: modelLinkReaderIn(() => aFakeLinkWorker('never answers').worker),
+    modelLinkDeadlineMs: 50,
+  })
+
+  await expect(failing.linkOlderConversations(logProgress)).rejects.toThrow(
+    /did not answer in time/,
+  )
+
+  expect(logProgress.mock.calls).toEqual([['conversation model link: started']])
 })
