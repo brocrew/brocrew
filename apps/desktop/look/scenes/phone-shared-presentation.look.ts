@@ -99,6 +99,10 @@ scene('phone-shared-presentation', async (stage) => {
   expect(header.classList.contains('compact')).toBe(true)
   expect(header.textContent).toContain(star.title)
   const bubble = mounted.host.querySelector<HTMLElement>('[data-cy="assistant-message"]')!
+  expect(getComputedStyle(header).color).not.toBe(getComputedStyle(bubble).color)
+  expect(getComputedStyle(header.querySelector('[data-cy="conversation-title"]')!).color).toBe(
+    getComputedStyle(header).color,
+  )
   expect(getComputedStyle(bubble).paddingBlockStart).toBe('10px')
   expect(getComputedStyle(bubble).paddingInlineStart).toBe('12px')
   await crop('phone-shared-conversation', boxOf(mounted.host))

@@ -165,6 +165,7 @@ h1 {
 }
 
 .header-title.compact h1 {
+  color: inherit;
   display: -webkit-box;
   overflow: hidden;
   font-size: var(--type-reading);

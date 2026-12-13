@@ -468,6 +468,7 @@ const panelToggleName = computed(() =>
   min-height: 0;
   padding: var(--space-6) var(--space-7);
   background: var(--rail);
+  color: var(--frame-ink, var(--chrome-text));
 }
 
 /* The conversation's row (plate, title, state word) spans the bar's first line. */
@@ -495,7 +496,12 @@ const panelToggleName = computed(() =>
 }
 
 .header-agent-name {
-  color: var(--muted);
+  color: inherit;
+  opacity: 0.76;
+}
+
+.session-header.compact .agent-standing .standing-word {
+  color: inherit;
 }
 
 .header-back {
