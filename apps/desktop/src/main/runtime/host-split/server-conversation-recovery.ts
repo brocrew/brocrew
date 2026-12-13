@@ -374,7 +374,12 @@ export class ServerConversationRecovery {
         !undelivered.some((event) => event.type === 'status' && event.state === providerStatus)
       )
         this.host.deliver(session, checkedStatus)
-      else session.liveness.observe(checkedStatus)
+      else {
+        session.liveness.observe(checkedStatus)
+        // Registered again after a restart, it has seen no status of its own: it takes this one,
+        // so a window attaching is told the turn is running and offers Stop.
+        session.beingDone.observe(checkedStatus, Date.now())
+      }
       if (providerStatus === 'ended' || providerStatus === 'errored')
         await this.host.finalize(
           session,
