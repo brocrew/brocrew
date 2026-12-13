@@ -714,3 +714,25 @@ it('hands a plugin that was not ready at its launch to a conversation on a serve
   ])
   await session.close()
 })
+
+it.each([false, true])(
+  'lists models through the host operation on either machine (%s)',
+  async (onTheAppsMachine) => {
+    const runtime = new FakeRuntime('codex')
+    const models = [{ id: 'listed', label: 'Listed model' }]
+    const list = vi.spyOn(runtime, 'listModels').mockResolvedValue(models)
+    const runtimeFor = vi.fn(() => runtime)
+    const { client } = peer(turnOperations({ runtimeFor, onTheAppsMachine }))
+    const ask = vi.spyOn(client, 'ask')
+    const startsOn = onTheAppsMachine ? { apiKey: 'fictional-key' } : undefined
+    const context = { providerHome: '/fictional-model-home' }
+    const remote = createRemoteRuntime('codex', client, {
+      onTheAppsMachine,
+      ...(onTheAppsMachine ? { startsOn: () => startsOn } : {}),
+    })
+    expect(await remote.listModels(context)).toEqual(models)
+    expect(ask.mock.calls.map(([operation]) => operation)).toEqual(['turn.models'])
+    expect(runtimeFor).toHaveBeenCalledWith('codex', startsOn)
+    expect(list).toHaveBeenCalledWith({ ...context, signal: expect.any(AbortSignal) })
+  },
+)
