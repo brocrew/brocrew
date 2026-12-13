@@ -30,6 +30,7 @@ import {
   type GivingConversation,
   type HeldPiece,
   type ServiceAtAGive,
+  type SpawnRefusalDetail,
   type WhatItRunsOn,
 } from './spawn-rails'
 
@@ -53,10 +54,9 @@ export interface GiveWorkHost {
   readonly isAConversation: (conversation: string) => boolean
   readonly profileOf: (conversation: string) => string | null
   readonly connectionNamed: NonNullable<GiveFacts['connectionNamed']>
-  /** The connections a new conversation may name, one line each. */
-  readonly connectionChoices: () => readonly string[]
-  /** The models each provider offers, as last read, one line per provider. */
-  readonly modelChoices: () => readonly string[]
+  readonly launchChoices: () => Promise<
+    Pick<SpawnRefusalDetail, 'connections' | 'models' | 'modelListProblems'>
+  >
   readonly connectionOf: (conversation: string) => string | null
   readonly theProviderOfConversation: (conversation: string) => Provider | null
   readonly thePairItRunsOn: (conversation: string) => ModelAndEffort | null
@@ -170,7 +170,14 @@ export class GiveWork {
       by,
       this.facts(giver, choosing?.theNamedModels ?? null, choosing?.list.rows ?? []),
     )
-    if (!admission.ok) return admission
+    if (!admission.ok) {
+      const { refusal } = admission
+      if (refusal.rail !== 'name-the-connection-and-model') return admission
+      return {
+        ok: false,
+        refusal: refuse(refusal.rail, { ...refusal.detail, ...(await h.launchChoices()) }),
+      }
+    }
     const { asked, under, goes } = admission
     const chosen = this.theChoiceOfAGive(asked, goes, choosing)
     if (chosen !== null && !chosen.ok) return { ok: false, refusal: chosen.refusal }
@@ -553,8 +560,6 @@ export class GiveWork {
       conversationAt: (address) => this.conversationAt(address),
       needsStartChoice: (conversation) => this.needsStartChoice(conversation),
       connectionNamed: h.connectionNamed,
-      connectionChoices: () => h.connectionChoices(),
-      modelChoices: () => h.modelChoices(),
       recentWith: (profileSlug) => {
         const recent = h
           .store()

@@ -1,4 +1,4 @@
-import { theDefaultByName } from '@brobot2/runtime'
+import { didNotAnswerInTime, theDefaultByName, withDeadline } from '@brobot2/runtime'
 import { additionalConnectionId, compatibilityConnectionId, type Provider } from '@brobot2/shared'
 import { DEFAULT_PROFILE_ID, PROVIDER_NAME, type AgentProviderSet } from '../../shared/runtime-ipc'
 import type { ModelCatalogue, ModelList } from '../../shared/model-choice-contracts'
@@ -26,6 +26,9 @@ type CatalogueReads = Pick<
   | 'providerOf'
   | 'startedOnOf'
 >
+
+// Bound the whole read for a give refusal, including preparation before the provider probe.
+const REFUSAL_MODEL_LIST_TIMEOUT_MS = 60_000
 
 interface CatalogueVersion {
   value?: string
@@ -230,6 +233,26 @@ export class ModelCatalogues {
   private async theListIn(provider: Provider, connectionId?: string): Promise<TheListAsked> {
     const catalogue = await this.modelsAskedAgainIfTheyFailed(provider, connectionId)
     return this.theListOf(provider, catalogue)
+  }
+
+  async listForRefusal(provider: Provider, connectionId: string): Promise<TheListAsked> {
+    const probe = this.currentProbe(provider, connectionId)
+    const answered = probe === undefined ? undefined : this.modelsAnswered.get(probe)
+    if (answered?.ok === true) return this.theListOf(provider, answered)
+    try {
+      return await withDeadline(
+        this.theListIn(provider, connectionId),
+        REFUSAL_MODEL_LIST_TIMEOUT_MS,
+        'Model list',
+      )
+    } catch (error) {
+      return this.theListOf(provider, {
+        ok: false,
+        reason: 'refused',
+        detail: this.errorMessage(error),
+        ...(didNotAnswerInTime(error) ? { tooSlow: true } : {}),
+      })
+    }
   }
 
   /**

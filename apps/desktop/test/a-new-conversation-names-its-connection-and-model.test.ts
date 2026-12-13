@@ -20,11 +20,6 @@ const facts = (over: Partial<GiveFacts> = {}): GiveFacts => ({
   itsProvider: () => ({ provider: 'claude', from: 'saved' }),
   theNamedModelsProvider: () => null,
   checkFolder: (path) => ({ ok: true, path }),
-  connectionChoices: () => [
-    'subscription (claude:sign-in), Claude',
-    'Codex (codex:sign-in), Codex',
-  ],
-  modelChoices: () => ['Claude: sonnet, opus', 'Codex: gpt-6.2-sol'],
   ...over,
 })
 
@@ -44,14 +39,12 @@ const give = (extra: Record<string, unknown>, over: Partial<GiveFacts> = {}) =>
   )
 
 describe('a new conversation names its connection and model', () => {
-  it('is refused when it names neither, and the refusal lists the choices', () => {
+  it('is refused when it names neither', () => {
     const answer = give({})
     expect(answer.ok).toBe(false)
     if (answer.ok) return
     expect(answer.refusal.rail).toBe('name-the-connection-and-model')
     expect(answer.refusal.detail.missing).toEqual(['connectionId', 'model'])
-    expect(answer.refusal.reason).toContain('claude:sign-in')
-    expect(answer.refusal.reason).toContain('sonnet, opus')
   })
 
   it('is refused when it names a model but no connection', () => {
