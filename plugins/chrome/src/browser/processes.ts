@@ -1,5 +1,9 @@
 import { execFile } from 'node:child_process'
 import path from 'node:path'
+import {
+  windowsProcessTableCommand,
+  windowsProcessTableScript,
+} from '../../../../packages/shared/src/windows-process-table.js'
 export type Platform = NodeJS.Platform
 type Signal = 'SIGTERM' | 'SIGKILL'
 export type RunProgram = (
@@ -21,8 +25,13 @@ export const realRun: RunProgram = (file, args, signal) =>
     )
   })
 export const BROWSER_EXE = /^(google chrome|chromium|chrome|msedge|microsoft[- ]edge)/i
-export const WINDOWS_LIST_SCRIPT =
-  '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine,Name | ConvertTo-Csv -NoTypeInformation'
+export const WINDOWS_LIST_COMMAND = windowsProcessTableCommand(
+  windowsProcessTableScript(
+    'Select-Object ProcessId,CommandLine,Name | ConvertTo-Csv -NoTypeInformation',
+    { before: '[Console]::OutputEncoding=[Text.Encoding]::UTF8; ' },
+  ),
+  { file: 'powershell' },
+)
 function csvRows(text: string): string[][] | undefined {
   const rows: string[][] = []
   let row: string[] = [],
@@ -109,11 +118,8 @@ export async function processList(
   signal?: AbortSignal,
 ): Promise<string> {
   if (platform === 'win32') {
-    const out = await run(
-      'powershell',
-      ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST_SCRIPT],
-      signal,
-    )
+    const { file, args } = WINDOWS_LIST_COMMAND
+    const out = await run(file, [...args], signal)
     return out === null ? '' : parseCimCsv(out)
   }
   return (await run('ps', ['-axo', 'pid=,command='], signal)) ?? ''

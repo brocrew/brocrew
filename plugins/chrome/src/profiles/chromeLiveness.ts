@@ -6,7 +6,7 @@ import {
   browserProcessesOf,
   parseCimRows,
   BROWSER_EXE,
-  WINDOWS_LIST_SCRIPT,
+  WINDOWS_LIST_COMMAND,
   realRun,
 } from '../browser/processes.js'
 
@@ -14,7 +14,7 @@ export type ChromeState = 'ended' | 'live' | 'unknown'
 export const PROCESS_LIST_TIMEOUT_MS = 10000
 const listingCommand = (win: boolean): [string, string[]] =>
   win
-    ? ['powershell', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST_SCRIPT]]
+    ? [WINDOWS_LIST_COMMAND.file, [...WINDOWS_LIST_COMMAND.args]]
     : ['ps', ['-axo', 'pid=,command=']]
 
 export function readChromeProcessList(signal: AbortSignal): Promise<string | null> {

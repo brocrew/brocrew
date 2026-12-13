@@ -9,8 +9,8 @@ const pluginId = (id) => {
   if (!ids.has(id)) throw new Error('Unknown plugin source')
   return id
 }
-function entries(root, revision, folder) {
-  return git(root, ['ls-tree', '-rz', revision, '--', `${folder}/`])
+function entries(root, revision, paths) {
+  return git(root, ['ls-tree', '-rz', revision, '--', ...paths])
     .split('\0')
     .filter(Boolean)
     .map((entry) => {
@@ -18,38 +18,36 @@ function entries(root, revision, folder) {
       const [mode, type, hash] = header.split(' ')
       if (!['100644', '100755'].includes(mode) || type !== 'blob')
         throw new Error('Only regular plugin source files are allowed')
-      return { mode, hash, name: name.slice(folder.length + 1) }
+      return { mode, hash, name }
     })
 }
-// The plugin's own tree, then shared runtime and UI files.
-const sources = (root, revision, id) =>
-  [`plugins/${pluginId(id)}`, 'plugins/shared'].map((folder) => ({
-    folder,
-    files: entries(root, revision, folder),
-  }))
-
 // Generated release tooling lives outside the exported source trees.
-function copyPluginSource(root, destination, id) {
-  const trees = sources(root, 'HEAD', id)
-  if (!trees[0].files.length) throw new Error('Missing plugin source tree')
-  for (const { folder, files } of trees) {
-    for (const file of files) {
-      const from = path.join(root, folder, file.name)
-      if (!fs.lstatSync(from).isFile() || fs.lstatSync(from).isSymbolicLink())
-        throw new Error('No linked export inputs')
-      const to = path.join(destination, folder, file.name)
-      fs.mkdirSync(path.dirname(to), { recursive: true })
-      fs.copyFileSync(from, to)
-      fs.chmodSync(to, file.mode === '100755' ? 0o755 : 0o644)
-    }
+function copyPluginSource(root, destination, id, sharedSources) {
+  const plugin = `plugins/${pluginId(id)}/`
+  const files = entries(root, 'HEAD', [plugin, 'plugins/shared/', ...sharedSources])
+  if (!files.some((file) => file.name.startsWith(plugin)))
+    throw new Error('Missing plugin source tree')
+  for (const file of files) {
+    const from = path.join(root, file.name)
+    if (!fs.lstatSync(from).isFile() || fs.lstatSync(from).isSymbolicLink())
+      throw new Error('No linked export inputs')
+    const to = path.join(destination, file.name)
+    fs.mkdirSync(path.dirname(to), { recursive: true })
+    fs.copyFileSync(from, to)
+    fs.chmodSync(to, file.mode === '100755' ? 0o755 : 0o644)
   }
 }
 
 /** A fresh standalone plugin repository: its source, release tooling, release test and workflow. */
-export function exportPluginRepository(root, destination, id, { readme, releaseTest, workflow }) {
+export function exportPluginRepository(
+  root,
+  destination,
+  id,
+  { readme, releaseTest, workflow, sharedSources = [] },
+) {
   if (!path.isAbsolute(destination) || fs.existsSync(destination))
     throw new Error('Use a fresh absolute export folder')
-  copyPluginSource(root, destination, id)
+  copyPluginSource(root, destination, id, sharedSources)
   fs.mkdirSync(path.join(destination, 'scripts/lib'), { recursive: true })
   for (const name of ['tests-run-in-a-fictional-home.mjs', 'a-test-sees-no-real-home.setup.mjs'])
     fs.copyFileSync(

@@ -12,6 +12,13 @@ vi.mock('node:child_process', async (original) => ({
 import { inspectChrome } from '../src/profiles/sharedStore.js'
 import { commandOfPid, processList } from '../src/browser/processes.js'
 
+const windowsArgs = [
+  '-NoProfile',
+  '-NonInteractive',
+  '-Command',
+  '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine,Name | ConvertTo-Csv -NoTypeInformation',
+]
+
 const folders: string[] = []
 afterEach(() => {
   query.run.mockReset()
@@ -45,18 +52,21 @@ it('bounds the synchronous hidden Windows query that holds the plugin thread', (
   expect(query.run).toHaveBeenCalledOnce()
   const [program, args, options] = query.run.mock.calls[0]
   expect(program).toBe('powershell')
-  expect(args).toEqual([
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    expect.stringContaining('Select-Object ProcessId,CommandLine,Name'),
-  ])
+  expect(args).toEqual(windowsArgs)
   expect(options).toEqual({
     encoding: 'utf8',
     timeout: 10000,
     maxBuffer: 16 * 1024 * 1024,
     windowsHide: true,
   })
+})
+it('passes the same Windows query and abort signal to the asynchronous runner', async () => {
+  const { signal } = new AbortController()
+  const run = vi.fn(
+    async () => '"ProcessId","CommandLine","Name"\r\n"12","chrome.exe","chrome.exe"\r\n',
+  )
+  expect(await processList('win32', run, signal)).toBe('12 chrome.exe')
+  expect(run).toHaveBeenCalledExactlyOnceWith('powershell', windowsArgs, signal)
 })
 it('a failed or timed-out process query never proves Chrome ended', () => {
   query.run.mockImplementation(() => {

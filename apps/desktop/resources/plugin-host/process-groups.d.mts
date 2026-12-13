@@ -25,10 +25,3 @@ export function endProcessesByIdentity(
   ms?: number,
 ): Promise<boolean>
 export function fileTimeOf(ms: number): bigint
-export function endWindowsTree(
-  rootPid: number,
-  startedMs: number,
-  endedMs: number,
-  ms?: number,
-  options?: { readCommand?: string },
-): Promise<boolean>

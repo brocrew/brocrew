@@ -8,16 +8,24 @@ interface WindowsProcessTableCommand {
 /** A CIM process-table read with the caller's projection and optional WQL filter. */
 export function windowsProcessTableScript(
   project: string,
-  { before = '', filter }: { before?: string; filter?: string } = {},
+  {
+    before = '',
+    filter,
+    stopOnError = false,
+  }: { before?: string; filter?: string; stopOnError?: boolean } = {},
 ): string {
   const where = filter === undefined ? '' : ` -Filter "${filter}"`
-  return `${before}Get-CimInstance Win32_Process${where} | ${project}`
+  const onError = stopOnError ? ' -ErrorAction Stop' : ''
+  return `${before}Get-CimInstance Win32_Process${where}${onError} | ${project}`
 }
 
-export function windowsProcessTableCommand(script: string): WindowsProcessTableCommand {
+export function windowsProcessTableCommand(
+  script: string,
+  { file = 'powershell.exe', noLogo = false }: { file?: string; noLogo?: boolean } = {},
+): WindowsProcessTableCommand {
   return {
-    file: 'powershell.exe',
-    args: ['-NoProfile', '-NonInteractive', '-Command', script],
+    file,
+    args: [...(noLogo ? ['-NoLogo'] : []), '-NoProfile', '-NonInteractive', '-Command', script],
   }
 }
 
@@ -25,7 +33,7 @@ export function windowsProcessTableCommand(script: string): WindowsProcessTableC
 export function readWindowsProcessTable(
   { file, args }: WindowsProcessTableCommand,
   options: Pick<ExecFileOptions, 'maxBuffer' | 'timeout'>,
-  answer: (error: ExecFileException | null, stdout: string) => void,
+  answer: (error: ExecFileException | null, stdout: string, stderr: string) => void,
 ): void {
   execFile(file, [...args], { ...options, encoding: 'utf8', windowsHide: true }, answer)
 }
