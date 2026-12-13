@@ -681,19 +681,17 @@ describe('§7 · whether a workspace runs now: its gate, asked', () => {
     // A folder too long for a socket inside it has its gate in a folder outside it, and is asked
     // there; here one the test owns, never the home's, however long the temporary folder is.
     const seams = { folder: join(aShortFolder(), 'g') }
-    expect(await whoIsOn(folder, process.platform, seams)).toBe('closed')
-    await publishWorkspacePresence(folder, process.platform, seams)
-    expect(await whoIsOn(folder, process.platform, seams)).toBe('open')
     const long = join(folder, 'a'.repeat(120))
     mkdirSync(long)
+    const held: (() => Promise<void>)[] = []
     try {
-      expect(await whoIsOn(long, process.platform, seams)).toBe('closed')
-      await publishWorkspacePresence(long, process.platform, seams)
-      expect(await whoIsOn(long, process.platform, seams)).toBe('open')
+      for (const one of [folder, long]) {
+        expect(await whoIsOn(one, process.platform, seams)).toBe('closed')
+        held.push(await publishWorkspacePresence(one, process.platform, seams))
+        expect(await whoIsOn(one, process.platform, seams)).toBe('open')
+      }
     } finally {
-      // A Windows gate is a named pipe, not a directory entry to unlink.
-      if (process.platform !== 'win32')
-        rmSync(hostGatePath(long, process.platform, seams), { force: true })
+      await Promise.all(held.map((letGo) => letGo()))
     }
   })
 
@@ -714,8 +712,12 @@ describe('§7 · whether a workspace runs now: its gate, asked', () => {
         expect(Buffer.byteLength(join(folder, 'one-host.sock'))).toBe(longest + more)
         expect(gate.startsWith(inside ? folder : seams.folder), gate).toBe(true)
         expect(await whoIsOn(folder, process.platform, seams)).toBe('closed')
-        await publishWorkspacePresence(folder, process.platform, seams)
-        expect(await whoIsOn(folder, process.platform, seams)).toBe('open')
+        const letGo = await publishWorkspacePresence(folder, process.platform, seams)
+        try {
+          expect(await whoIsOn(folder, process.platform, seams)).toBe('open')
+        } finally {
+          await letGo()
+        }
       }
     },
   )
