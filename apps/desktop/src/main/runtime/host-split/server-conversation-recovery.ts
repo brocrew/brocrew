@@ -15,7 +15,7 @@ import {
 } from '../host-connections'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionEnding } from '../session-disclosures'
-import { livenessFor, type HostedSession } from './hosted-session'
+import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import type { Launching } from './launching'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
@@ -266,6 +266,51 @@ export class ServerConversationRecovery {
           continuesARecording: true,
           reattachingServerSession: true,
         })
+      const undelivered = result.status.events ?? []
+      const turn = store.theOpenTurn(sessionId)
+      const { status } = result
+      const opening = turn && store.recordedTurnMessage(sessionId, turn.id)
+      const last = turn
+        ? store.newestOfType?.(sessionId, 'assistant_message', start, opening?.ordinal)?.event
+        : undefined
+      let recoveredFinished = false
+      const recoverFinished = () => {
+        if (recoveredFinished) return
+        recoveredFinished = true
+        if (
+          turn &&
+          status.status === 'finished' &&
+          status.answer &&
+          !undelivered.some(
+            (event) =>
+              event.type === 'assistant_message' &&
+              event.phase !== 'commentary' &&
+              event.parentToolCallId === undefined,
+          ) &&
+          (last?.type !== 'assistant_message' ||
+            (status.answer.messageId === undefined
+              ? last.text !== status.answer.text
+              : last.messageId !== status.answer.messageId))
+        )
+          this.host.deliver(session, status.answer)
+        if (
+          turn &&
+          status.status === 'finished' &&
+          status.ending &&
+          !undelivered.some((event) => event.type === 'turn')
+        )
+          this.host.deliver(session, status.ending)
+      }
+      for (const event of undelivered) {
+        if (
+          event.type === 'turn' ||
+          (event.type === 'status' && TURN_ENDINGS.has(event.state)) ||
+          (event.type === 'session' && event.state === 'ended')
+        )
+          recoverFinished()
+        this.host.deliver(session, event)
+      }
+      recoverFinished()
       if (live) {
         live.handle = handle
         if (!handle.released) live.pump = this.host.pump(live)
@@ -282,38 +327,26 @@ export class ServerConversationRecovery {
           continue
         this.host.interruptRequest(session, request.requestId)
       }
-      const turn = store.theOpenTurn(sessionId)
-      const { status } = result
-      if (turn && status.status === 'finished') {
-        const opening = store.recordedTurnMessage(sessionId, turn.id)
-        const last = store.newestOfType?.(
-          sessionId,
-          'assistant_message',
-          start,
-          opening?.ordinal,
-        )?.event
-        if (
-          status.answer &&
-          (last?.type !== 'assistant_message' ||
-            (status.answer.messageId === undefined
-              ? last.text !== status.answer.text
-              : last.messageId !== status.answer.messageId))
-        )
-          this.host.deliver(session, status.answer)
-        if (status.ending) this.host.deliver(session, status.ending)
-      }
       if (handle.released) {
         if (handle.ref && store.findLive(sessionId)?.ref?.sessionId !== handle.ref.sessionId) {
           this.host.deliver(session, { type: 'session', state: 'started', ref: handle.ref })
         }
         // The open window folds the terminal event before it can take a recorded handover.
-        if (live) this.host.deliver(session, { type: 'status', state: 'ended' })
+        if (
+          live &&
+          !undelivered.some((event) => event.type === 'status' && event.state === 'ended')
+        )
+          this.host.deliver(session, { type: 'status', state: 'ended' })
         await this.host.finalize(session, 'stream-ended')
         return this.host.recordedHandover(sessionId, sink)
       }
       const providerStatus = handle.status()
       const checkedStatus = { type: 'status', state: providerStatus } as const
-      if (providerStatus !== row.status) this.host.deliver(session, checkedStatus)
+      if (
+        providerStatus !== row.status &&
+        !undelivered.some((event) => event.type === 'status' && event.state === providerStatus)
+      )
+        this.host.deliver(session, checkedStatus)
       else session.liveness.observe(checkedStatus)
       if (providerStatus === 'ended' || providerStatus === 'errored')
         await this.host.finalize(

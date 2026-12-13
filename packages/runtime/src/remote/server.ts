@@ -66,6 +66,7 @@ interface Session {
   handle?: SessionHandle
   released?: RemoteSessionState
   awaitingEnding: boolean
+  undelivered: RuntimeEvent[]
   bridge: { current?: ToolLink }
   offered: RemoteTools | undefined
   approvals: Set<string>
@@ -270,6 +271,7 @@ export function turnOperations(deps: {
           const started: Session = {
             handle,
             awaitingEnding: false,
+            undelivered: [],
             bridge,
             offered: tools,
             approvals: new Set(),
@@ -284,7 +286,8 @@ export function turnOperations(deps: {
             try {
               for await (const event of handle.events()) {
                 recordEvent(started, event)
-                tell({ event })
+                if (bridge.current) tell({ event })
+                else started.undelivered.push(event)
                 if (event.type === 'turn' || event.type === 'status')
                   releaseIfIdle(started, onTheAppsMachine)
               }
@@ -450,18 +453,32 @@ export function turnOperations(deps: {
         const { key } = raw as { key: string }
         const session = sessions.get(key)
         if (!session) return statusOf(key)
-        if (!session.handle) return { ...turnStatus(session), released: session.released }
+        if (!session.handle)
+          return {
+            ...turnStatus(session),
+            released: session.released,
+            events: session.undelivered.splice(0),
+          }
         // Client registrations can be gone even when the shared link stays open.
         detach(session)
         if (session.approvals.size) await session.handle.interrupt()
         if (sessions.get(key) !== session) return turnStatus(undefined)
-        if (!session.handle) return { ...turnStatus(session), released: session.released }
+        if (!session.handle)
+          return {
+            ...turnStatus(session),
+            released: session.released,
+            events: session.undelivered.splice(0),
+          }
         const next = toolLink(link, key, session.offered)
         if (!next.closed.signal.aborted) {
           detach(session)
           session.bridge.current = next
         }
-        return { ...turnStatus(session), state: stateOf(session.handle) }
+        return {
+          ...turnStatus(session),
+          state: stateOf(session.handle),
+          events: session.undelivered.splice(0),
+        }
       })
       operation('turn.wait', (raw) => {
         const { key, wait, waiting } = raw as { key: string; wait: string; waiting: boolean }
