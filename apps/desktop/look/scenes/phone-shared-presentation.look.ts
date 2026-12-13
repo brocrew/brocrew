@@ -127,6 +127,17 @@ scene('phone-shared-presentation', async (stage) => {
   mounted.host.querySelector<HTMLElement>('[data-cy="open-session-conversation-1"]')!.click()
   await nextTick()
   await crop('phone-shared-work-conversation', boxOf(mounted.host))
+  held.meta = {
+    ...held.meta!,
+    pendingApprovalMode: 'auto',
+    settings: { ...held.meta!.settings, pendingModel: { value: 'next-model' } },
+  }
+  await nextTick()
+  const pending = mounted.q('live-settings-pending')
+  expect(getComputedStyle(pending).color).toBe(
+    getComputedStyle(pending.closest('.session-header')!).color,
+  )
+  await crop('phone-shared-pending-conversation', boxOf(mounted.host))
   await backToList()
   mounted.host.querySelector<HTMLElement>('.phone-status-link')!.click()
   await nextTick()

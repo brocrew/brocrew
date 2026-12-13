@@ -504,6 +504,10 @@ const panelToggleName = computed(() =>
   color: inherit;
 }
 
+.session-header.compact :is(.provider-chip, .pending-tag, .liveness) {
+  color: var(--frame-ink, var(--chrome-text));
+}
+
 .header-back {
   grid-column: 1;
   grid-row: 1 / 3;
