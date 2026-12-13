@@ -97,7 +97,10 @@ async function onTheCurrentMac<T>(
   }
 }
 
-function attachedTools(bridge: Session['bridge'], atHost: (server: string) => Promise<string>): AgentToolset | undefined {
+function attachedTools(
+  bridge: Session['bridge'],
+  atHost: (server: string) => Promise<string>,
+): AgentToolset | undefined {
   const initial = bridge.current?.tools
   if (!initial) return undefined
   return {

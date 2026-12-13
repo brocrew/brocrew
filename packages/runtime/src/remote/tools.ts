@@ -47,7 +47,10 @@ export function openOwnTools(tools: AgentToolset | undefined, around?: AroundToo
       return (await endpoint).launch
     },
     dispose() {
-      void endpoint?.then((one) => one.close(), () => {})
+      void endpoint?.then(
+        (one) => one.close(),
+        () => {},
+      )
     },
   }
 }

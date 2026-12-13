@@ -133,45 +133,57 @@ function toolset(call: AgentToolset['tools'][number]['call']): AgentToolset {
   }
 }
 
-it.each(HOSTS)('Codex keeps the relay without opening a second own-tools endpoint %s', async (_where, local) => {
-  const opened = endpointCalls()
-  const { app, host } = links()
-  const fake = new FakeRuntime('codex')
-  const start = vi.spyOn(fake, 'start')
-  const asks = vi.spyOn(host, 'ask')
-  turnOperations({ runtimeFor: () => fake, onTheAppsMachine: local }).bind(host)
-  const handle = await createRemoteRuntime('codex', app, { onTheAppsMachine: local }).start({
-    cwd: '/tmp/x',
-    providerHome: '/tmp/x/home',
-    agentTools: toolset(async () => ({ text: 'through the relay' })),
-  })
-  ends.push(async () => {
-    await handle.close()
-    app.close()
-    host.close()
-  })
-  const tools = start.mock.calls[0]![0].agentTools!
-  expect(await tools.tools[0]!.call({ text: 'go' })).toEqual({ text: 'through the relay' })
-  expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(true)
-  expect(opened).not.toHaveBeenCalled()
-})
-
-for (const operation of ['launch', 'reconnect'] as const) {
-  it.each(HOSTS)(`a failed ${operation} setup leaves no own-tools listener %s`, async (_where, local) => {
+it.each(HOSTS)(
+  'Codex keeps the relay without opening a second own-tools endpoint %s',
+  async (_where, local) => {
     const opened = endpointCalls()
     const { app, host } = links()
-    ends.push(() => { app.close(); host.close() })
-    const runtime = createRemoteRuntime('claude', app, {
-      onTheAppsMachine: local,
-      pluginCalls: () => { throw new Error('fixture setup failed') },
+    const fake = new FakeRuntime('codex')
+    const start = vi.spyOn(fake, 'start')
+    const asks = vi.spyOn(host, 'ask')
+    turnOperations({ runtimeFor: () => fake, onTheAppsMachine: local }).bind(host)
+    const handle = await createRemoteRuntime('codex', app, { onTheAppsMachine: local }).start({
+      cwd: '/tmp/x',
+      providerHome: '/tmp/x/home',
+      agentTools: toolset(async () => ({ text: 'through the relay' })),
     })
-    const tools = toolset(async () => ({ text: 'unused' }))
-    const launched = operation === 'launch'
-      ? runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home', agentTools: tools })
-      : runtime.reconnect('fixture-key', tools, '/tmp/x')
-    await expect(launched).rejects.toThrow('fixture setup failed')
+    ends.push(async () => {
+      await handle.close()
+      app.close()
+      host.close()
+    })
+    const tools = start.mock.calls[0]![0].agentTools!
+    expect(await tools.tools[0]!.call({ text: 'go' })).toEqual({ text: 'through the relay' })
+    expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(true)
     expect(opened).not.toHaveBeenCalled()
-  })
+  },
+)
+
+for (const operation of ['launch', 'reconnect'] as const) {
+  it.each(HOSTS)(
+    `a failed ${operation} setup leaves no own-tools listener %s`,
+    async (_where, local) => {
+      const opened = endpointCalls()
+      const { app, host } = links()
+      ends.push(() => {
+        app.close()
+        host.close()
+      })
+      const runtime = createRemoteRuntime('claude', app, {
+        onTheAppsMachine: local,
+        pluginCalls: () => {
+          throw new Error('fixture setup failed')
+        },
+      })
+      const tools = toolset(async () => ({ text: 'unused' }))
+      const launched =
+        operation === 'launch'
+          ? runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home', agentTools: tools })
+          : runtime.reconnect('fixture-key', tools, '/tmp/x')
+      await expect(launched).rejects.toThrow('fixture setup failed')
+      expect(opened).not.toHaveBeenCalled()
+    },
+  )
 }
 
 it.each(HOSTS)('Claude calls its own tools through the host proxy %s', async (_where, local) => {
@@ -309,35 +321,41 @@ it.each(HOSTS)(
   },
 )
 
-it.each(HOSTS)('an own call during a lost link is interrupted and keeps its MCP session %s', async (_where, local) => {
-  const tools = toolset(async () => ({ text: 'answered' }))
-  const first = await throughTheHost(local, tools)
-  const session = first.transport.sessionId
-  first.app.close()
-  expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
-    content: [{ type: 'text', text: 'The BroCrew call was interrupted.' }],
-  })
-  expect(first.transport.sessionId).toBe(session)
-  await reattach(first, tools, local)
-  expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
-    content: [{ type: 'text', text: 'answered' }],
-  })
-  expect(first.transport.sessionId).toBe(session)
-})
+it.each(HOSTS)(
+  'an own call during a lost link is interrupted and keeps its MCP session %s',
+  async (_where, local) => {
+    const tools = toolset(async () => ({ text: 'answered' }))
+    const first = await throughTheHost(local, tools)
+    const session = first.transport.sessionId
+    first.app.close()
+    expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
+      content: [{ type: 'text', text: 'The BroCrew call was interrupted.' }],
+    })
+    expect(first.transport.sessionId).toBe(session)
+    await reattach(first, tools, local)
+    expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
+      content: [{ type: 'text', text: 'answered' }],
+    })
+    expect(first.transport.sessionId).toBe(session)
+  },
+)
 
-it.each(HOSTS)('an own call after reconnect does not wait for plugin discovery %s', async (_where, local) => {
-  const tools = toolset(async () => ({ text: 'answered' }))
-  const first = await throughTheHost(local, tools)
-  first.app.close()
-  let release!: (value: readonly ForwardedServer[]) => void
-  const plugins = new Promise<readonly ForwardedServer[]>((resolve) => (release = resolve))
-  const read = vi.fn(() => plugins)
-  await reattach(first, tools, local, read)
-  ends.push(() => release([]))
-  const answer = first.client.callTool({ name: 'echo', arguments: {} })
-  expect(await atOnce(answer)).toEqual({ content: [{ type: 'text', text: 'answered' }] })
-  expect(read).not.toHaveBeenCalled()
-})
+it.each(HOSTS)(
+  'an own call after reconnect does not wait for plugin discovery %s',
+  async (_where, local) => {
+    const tools = toolset(async () => ({ text: 'answered' }))
+    const first = await throughTheHost(local, tools)
+    first.app.close()
+    let release!: (value: readonly ForwardedServer[]) => void
+    const plugins = new Promise<readonly ForwardedServer[]>((resolve) => (release = resolve))
+    const read = vi.fn(() => plugins)
+    await reattach(first, tools, local, read)
+    ends.push(() => release([]))
+    const answer = first.client.callTool({ name: 'echo', arguments: {} })
+    expect(await atOnce(answer)).toEqual({ content: [{ type: 'text', text: 'answered' }] })
+    expect(read).not.toHaveBeenCalled()
+  },
+)
 
 it.each(HOSTS)(
   'Claude still asks before a call beyond its rails and a denied call does not run %s',

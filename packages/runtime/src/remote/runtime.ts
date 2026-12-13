@@ -565,12 +565,10 @@ export function createRemoteRuntime(
     const forwarding = offerForwarding(
       link,
       key,
-      async (server) => server === options.agentTools?.server && ownTools !== undefined
-        ? [await ownTools.route()]
-        : [
-            ...session.plugins.map((one) => ({ ...one, bearer: one.capability })),
-            ...external,
-          ],
+      async (server) =>
+        server === options.agentTools?.server && ownTools !== undefined
+          ? [await ownTools.route()]
+          : [...session.plugins.map((one) => ({ ...one, bearer: one.capability })), ...external],
       pluginFiles,
     )
     session.whileItLives.push(() => forwarding.dispose())
@@ -656,9 +654,10 @@ export function createRemoteRuntime(
       const forwarding = offerForwarding(
         link,
         key,
-        async (server) => server === agentTools?.server && ownTools !== undefined
-          ? [await ownTools.route()]
-          : (await reaches?.servers()) ?? [],
+        async (server) =>
+          server === agentTools?.server && ownTools !== undefined
+            ? [await ownTools.route()]
+            : ((await reaches?.servers()) ?? []),
         pluginFiles,
       )
       session.whileItLives.push(
