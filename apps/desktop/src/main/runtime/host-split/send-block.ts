@@ -152,7 +152,7 @@ interface SendBlockHost {
     endItUnsent(
       session: HostedSession,
       queued: QueuedMessage,
-      why: { readonly reason: 'abandoned'; readonly detail: string },
+      why: { readonly reason: 'abandoned' | 'handover'; readonly detail?: string },
     ): void
   }
   takeQueuedBack(session: HostedSession, queued: QueuedMessage): void
@@ -386,9 +386,10 @@ export class SendBlock {
               authorship,
               ...(from === null ? {} : { origin: from }),
               ...(drives === null ? {} : { drives }),
+              sendInProgress: true,
               cancelBeforeSend,
             }
-            this.host.publishOurs(session, { ...rowOfHeldMessage(message), sendInProgress: true })
+            this.host.publishOurs(session, rowOfHeldMessage(message))
             session.mailbox.push(message)
             waiting.message = message
             this.host.publishStateIfChanged(session)
@@ -452,7 +453,7 @@ export class SendBlock {
         const held = waiting.message
         if (this.host.heldQueue.holdsQueued(session, held)) {
           if (error instanceof TurnInProgress) {
-            this.host.publishOurs(session, { ...rowOfHeldMessage(held), sendInProgress: false })
+            this.setQueuedSendProgress(session, [held], false)
             delete held.cancelBeforeSend
           } else if (error instanceof StoppedBeforeSend) this.host.takeQueuedBack(session, held)
           else
@@ -540,7 +541,15 @@ export class SendBlock {
           }
     if (askReceipt === undefined) this.host.publishStateIfChanged(session)
     try {
-      this.publishOurs(session, turn, undefined, moveHandoff, personalHandover, askReceipt, ending)
+      this.host.publishOurs(
+        session,
+        turn,
+        undefined,
+        moveHandoff,
+        personalHandover,
+        askReceipt,
+        ending === undefined ? undefined : [ending],
+      )
     } catch (error) {
       this.host.forgetReplyHandoff(moveHandoff)
       // The provider has the words: a turn record that could not be saved is that record's
@@ -549,6 +558,36 @@ export class SendBlock {
       return
     }
     if (askReceipt === undefined) handover.noteInputRecorded?.()
+  }
+
+  setQueuedSendProgress(
+    session: HostedSession,
+    messages: readonly QueuedMessage[],
+    inProgress: boolean,
+  ): void {
+    const changed = messages.filter((message) => message.sendInProgress === !inProgress)
+    if (changed.length === 0) return
+    const rows = this.host.recordRows(session, () =>
+      changed.map((message) => ({ ...rowOfHeldMessage(message), sendInProgress: inProgress })),
+    )
+    for (const message of changed) message.sendInProgress = inProgress
+    for (const row of rows) this.host.publishRecordedOurs(session, row)
+  }
+
+  settleQueuedSendFailure(
+    session: HostedSession,
+    messages: readonly QueuedMessage[],
+    error: unknown,
+  ): void {
+    if (error instanceof TurnInProgress) {
+      this.setQueuedSendProgress(session, messages, false)
+      return
+    }
+    for (const message of messages) {
+      if (message.sendInProgress !== true) continue
+      if (error instanceof StoppedBeforeSend) this.host.takeQueuedBack(session, message)
+      else this.host.heldQueue.endItUnsent(session, message, { reason: 'handover' })
+    }
   }
 
   private thePieceItCarries(facts: TurnFacts): ThePieceATurnCarries | null {
@@ -712,7 +751,7 @@ export class SendBlock {
     moveHandoff?: object,
     personalHandover?: number,
     askReceipt?: AcceptedAskReceipt,
-    ending?: UnqueuedMessageEvent,
+    endings?: readonly UnqueuedMessageEvent[],
   ): void {
     if (event.type === 'user_turn') {
       this.host.aTurnWentIn.add(session)
@@ -759,9 +798,9 @@ export class SendBlock {
       if (session.promptStart !== undefined) event.promptStart = session.promptStart
     }
     if (askReceipt === undefined) {
-      if (ending !== undefined) {
+      if (endings !== undefined) {
         // Keep the held row until the turn that replaces it is durable.
-        const rows = this.host.recordRows(session, () => [ending, event])
+        const rows = this.host.recordRows(session, () => [...endings, event])
         for (const row of rows) {
           if (row.event.type === 'user_turn')
             this.host.publishRecordedOurs(session, row, moveHandoff, personalHandover)

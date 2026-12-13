@@ -139,9 +139,7 @@ export class AskRecording {
     session: HostedSession,
     events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
   ): RuntimeEventMessage[] {
-    const rows = this.host.writeRecord(session.id, 'events', () =>
-      this.appendAskRows(session, events),
-    )
+    const rows = this.host.writeRecord(session.id, 'events', () => this.appendRows(session, events))
     const last = rows.at(-1)
     if (last !== undefined) {
       session.ordinal = Math.max(session.ordinal, last.ordinal + 1)
@@ -150,8 +148,7 @@ export class AskRecording {
     return rows
   }
 
-  // Invoked only within the writer's outer transaction.
-  private appendAskRows(
+  private appendRows(
     session: HostedSession,
     events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
   ): RuntimeEventMessage[] {
@@ -182,7 +179,7 @@ export class AskRecording {
         attempt.reference,
       )
       if (prior !== null) return null
-      return this.appendAskRows(session, () => [...endings, event])
+      return this.appendRows(session, () => [...endings, event])
     })
     if (rows === null) return null
     const written = rows.pop()

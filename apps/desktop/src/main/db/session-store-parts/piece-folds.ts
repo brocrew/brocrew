@@ -265,7 +265,10 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           if (one.payload === null) continue
           if (one.for_its_next_start === 1 && lastStart <= one.ordinal) continue
           const stored = aStoredObject(one.payload)
-          if (stored?.sendInProgress === true && lastQueued.get(one.message_id) !== one.ordinal)
+          if (
+            typeof stored?.sendInProgress === 'boolean' &&
+            lastQueued.get(one.message_id) !== one.ordinal
+          )
             continue
           const origin = moveOriginOf(stored?.movedFrom)
           if (origin !== undefined) {
@@ -499,12 +502,19 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         row.payload !== null &&
         lastTornEnding <= row.ordinal,
     )
+    const latest = new Map(rows.map((row) => [row.message_id, row]))
+    const readSendStates = new Set<unknown>()
     const waiting = rows.flatMap((row) => {
-      const stored = aStoredObject(row.payload)
+      const first = aStoredObject(row.payload)
+      const hasSendState = typeof first?.sendInProgress === 'boolean'
+      if (hasSendState && readSendStates.has(row.message_id)) return []
+      const current = hasSendState ? (latest.get(row.message_id) ?? row) : row
+      if (hasSendState) readSendStates.add(row.message_id)
+      const stored = current === row ? first : aStoredObject(current.payload)
       const messageId = stored?.messageId
       if (stored === null || typeof messageId !== 'string') return []
       if (stored.sendInProgress === true) return []
-      if (queueEndingStillApplies(ended.get(messageId), row.ordinal, stored)) return []
+      if (queueEndingStillApplies(ended.get(messageId), current.ordinal, stored)) return []
       const unansweredQuestion = theQuestionItAsks(stored.unansweredQuestion)?.asks
       const piece = isAStoredId(stored.piece) ? stored.piece : null
       const label =
@@ -527,6 +537,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           attachments: attachmentsStoredOn(row.payload).attachments ?? [],
           authorship: authorshipStoredOn(row.payload),
           at: row.created_at,
+          ...(stored.sendInProgress === false ? { sendInProgress: false as const } : {}),
           ...(piece === null ? {} : { piece }),
           ...(label === null ? {} : { label }),
           ...(piece !== null && stored.rebrief === true ? { rebrief: true as const } : {}),

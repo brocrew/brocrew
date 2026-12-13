@@ -112,6 +112,7 @@ export function mailboxOf(entries: readonly PersistedEventInfo[]): readonly Mail
     const event = entry.event
     if (event.type === 'message_queued') {
       if (event.messageId === undefined) continue
+      if (event.sendInProgress !== undefined && held.has(event.messageId)) continue
       held.set(event.messageId, rows.length)
       const pressed = aPressStamp(event.pressed)
       rows.push({

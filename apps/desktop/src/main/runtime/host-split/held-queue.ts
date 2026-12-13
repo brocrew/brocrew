@@ -402,7 +402,7 @@ export class HeldQueue {
   endItUnsent(
     session: HostedSession,
     queued: QueuedMessage,
-    why: { readonly reason: 'retracted' | 'abandoned'; readonly detail: string },
+    why: { readonly reason: 'retracted' | 'abandoned' | 'handover'; readonly detail?: string },
   ): void {
     this.takeQueued(session, queued)
     this.host.publishOurs(session, {
@@ -497,7 +497,10 @@ export class HeldQueue {
     const waiting: QueuedMessage[] = []
     for (const queued of held) {
       if (queued.moveHandoverStarted) continue
-      const cut = queued.cancelBeforeSend !== undefined || session.handingOver.includes(queued)
+      const cut =
+        queued.sendInProgress === true ||
+        queued.cancelBeforeSend !== undefined ||
+        session.handingOver.includes(queued)
       const aContinuation = queued.authorship.appNotice === 'a-turn-the-app-cut'
       if (!cut && !aContinuation) {
         delete queued.interrupting

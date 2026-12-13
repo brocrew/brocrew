@@ -194,7 +194,7 @@ export function foldEvent(
 
     case 'message_queued': {
       if (
-        event.sendInProgress === false &&
+        event.sendInProgress !== undefined &&
         event.messageId !== undefined &&
         heldMessageNamed(state, event.messageId) !== undefined
       )

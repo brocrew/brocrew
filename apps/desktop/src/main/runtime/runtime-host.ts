@@ -7109,8 +7109,17 @@ export class RuntimeHost implements LiveHost {
     moveHandoff?: object,
     personalHandover?: number,
     askReceipt?: AcceptedAskReceipt,
+    endings?: readonly UnqueuedMessageEvent[],
   ): void {
-    this.sendBlock.publishOurs(session, event, at, moveHandoff, personalHandover, askReceipt)
+    this.sendBlock.publishOurs(
+      session,
+      event,
+      at,
+      moveHandoff,
+      personalHandover,
+      askReceipt,
+      endings,
+    )
     if (event.type === 'work_interrupted') this.serverConversations.refreshStop(session)
   }
 
@@ -8858,6 +8867,7 @@ export class RuntimeHost implements LiveHost {
         )
         if (originals.length > 0) askAttempt = this.beginAskHandoff(session, originals)
         usageRefusableInput = sending.map(({ queued }) => queued)
+        this.sendBlock.setQueuedSendProgress(session, usageRefusableInput, true)
         session.usageRefusableInput = usageRefusableInput
         handover =
           sending.length === 1 && one !== undefined
@@ -8890,9 +8900,19 @@ export class RuntimeHost implements LiveHost {
       const still = going.filter(({ queued }) => this.holdsQueued(session, queued))
       const [command] = still
       if (error instanceof ACommandTakesNoAttachments && command !== undefined) {
+        this.sendBlock.setQueuedSendProgress(
+          session,
+          still.map(({ queued }) => queued),
+          false,
+        )
         this.endAHeldCommandThatCarriesFiles(session, command.queued, error.message)
         return true
       }
+      this.sendBlock.settleQueuedSendFailure(
+        session,
+        still.map(({ queued }) => queued),
+        error,
+      )
       if (!(error instanceof TurnInProgress) && !session.itsSignInMovedOn) {
         const failure = theProviderLostIt(error) ? 'missing-session' : 'handoff-unconfirmed'
         for (const { queued } of sending) {
@@ -8970,62 +8990,66 @@ export class RuntimeHost implements LiveHost {
             },
             noteInputRecorded: () => handover.noteInputRecorded?.(),
           }
-    if (askReceipt === undefined) finish()
+    const withTurn =
+      askReceipt === undefined && went.some(({ queued }) => queued.sendInProgress === true)
+        ? [...endings.values()]
+        : undefined
+    if (askReceipt === undefined) finish(withTurn === undefined ? undefined : null)
     else session.handingOver = went.map(({ queued }) => queued)
-    const recorded = (): false => {
+    const publishTurn = (turn: UserTurnEvent): false => {
+      try {
+        this.publishOurs(
+          session,
+          turn,
+          undefined,
+          moveHandoff,
+          personalHandover,
+          askReceipt,
+          withTurn,
+        )
+      } catch (error) {
+        if (withTurn === undefined || !(error instanceof RecordWriteFailed)) throw error
+        this.publishStateIfChanged(session)
+        return false
+      }
+      if (withTurn !== undefined) finish([])
       if (askReceipt === undefined) handover.noteInputRecorded?.()
       return false
     }
     const askedForTheStop = went.some((one) => one.queued.interrupting !== undefined)
     if (went.length > 1) {
-      this.publishOurs(
-        session,
-        {
-          type: 'user_turn',
-          ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
-          humanInitiated: went.some((one) => one.queued.authorship.humanInitiated === true),
-          text: went.map(({ words }) => words).join('\n\n'),
-          parts: went.map((one) => ({
-            text: one.words,
-            ...(one.handed.paths.length > 0 ? { attachments: one.handed.paths } : {}),
-            ...one.queued.authorship,
-            ...this.originalAskPart(one.queued),
-            ...(one.queued.piece === undefined || one.queued.label === undefined
-              ? {}
-              : { piece: one.queued.piece, label: one.queued.label }),
-            ...(one.queued.drives === undefined ? {} : { drives: one.queued.drives }),
-          })),
-          ...(askedForTheStop ? { askedForTheStop } : {}),
-        },
-        undefined,
-        moveHandoff,
-        personalHandover,
-        askReceipt,
-      )
-      return recorded()
-    }
-    const { queued, words, handed } = alone
-    this.publishOurs(
-      session,
-      {
+      return publishTurn({
         type: 'user_turn',
         ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
-        text: words,
-        ...(handed.paths.length > 0 ? { attachments: handed.paths } : {}),
-        ...queued.authorship,
-        ...this.originalAskPart(queued),
-        ...(queued.piece === undefined || queued.label === undefined
-          ? {}
-          : { piece: queued.piece, label: queued.label }),
-        ...(queued.drives === undefined ? {} : { drives: queued.drives }),
+        humanInitiated: went.some((one) => one.queued.authorship.humanInitiated === true),
+        text: went.map(({ words }) => words).join('\n\n'),
+        parts: went.map((one) => ({
+          text: one.words,
+          ...(one.handed.paths.length > 0 ? { attachments: one.handed.paths } : {}),
+          ...one.queued.authorship,
+          ...this.originalAskPart(one.queued),
+          ...(one.queued.piece === undefined || one.queued.label === undefined
+            ? {}
+            : { piece: one.queued.piece, label: one.queued.label }),
+          ...(one.queued.drives === undefined ? {} : { drives: one.queued.drives }),
+        })),
         ...(askedForTheStop ? { askedForTheStop } : {}),
-      },
-      undefined,
-      moveHandoff,
-      personalHandover,
-      askReceipt,
-    )
-    return recorded()
+      })
+    }
+    const { queued, words, handed } = alone
+    return publishTurn({
+      type: 'user_turn',
+      ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
+      text: words,
+      ...(handed.paths.length > 0 ? { attachments: handed.paths } : {}),
+      ...queued.authorship,
+      ...this.originalAskPart(queued),
+      ...(queued.piece === undefined || queued.label === undefined
+        ? {}
+        : { piece: queued.piece, label: queued.label }),
+      ...(queued.drives === undefined ? {} : { drives: queued.drives }),
+      ...(askedForTheStop ? { askedForTheStop } : {}),
+    })
   }
 
   private handOnWhatItHeld(session: HostedSession): void {
