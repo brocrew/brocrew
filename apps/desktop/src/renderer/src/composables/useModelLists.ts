@@ -1,6 +1,5 @@
 import type { ModelLists } from '../lib/model-lists'
-import { modelListsForClient, forgetClientModelLists } from '../client-provider/model-lists'
-import type { ClientProviderApi } from '../../../shared/client-provider-api'
+import { modelListsForClient, forgetClientModelLists, type ModelListClient } from '../client-provider/model-lists'
 import { useClientProviders } from '../client-provider/injection'
 import { signInFact } from './useProfileSignIn'
 
@@ -9,7 +8,7 @@ import { signInFact } from './useProfileSignIn'
  * `useAgentStore`'s reason: two holders would be two answers to *"what can Claude run"* on one
  * screen. ⚠️ The bridge is reached only when a list is READ, so building it touches no `window`.
  */
-export function useModelLists(api: ClientProviderApi = useClientProviders()): ModelLists {
+export function useModelLists(api: ModelListClient = useClientProviders()): ModelLists {
   return modelListsForClient(api, (pair) => signInFact(pair, api))
 }
 
