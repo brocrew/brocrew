@@ -57,9 +57,11 @@ export function askServer<T>(
     })
     child.once('close', (code) => {
       if (answered) return
+      // A connection killed under ssh (a dropped link) ends it by a signal, with no exit code: that
+      // says nothing about the program, so it is not read as a program that did not answer.
       reject(
-        code === SSH_FAILED
-          ? new SshFailed(lastLineOf(stderr))
+        code === SSH_FAILED || code === null
+          ? new SshFailed(lastLineOf(stderr) || 'The connection to the server was lost.')
           : new NoAnswer(`The server program did not answer: ${lastLineOf(stderr)}`),
       )
     })

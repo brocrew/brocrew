@@ -41,11 +41,31 @@ interface ServerOptions {
   readonly startWait?: number
 }
 
-/** Installs or replaces the program when this build's is not the one running, then asks it. */
-export async function checkServer(
+/** The check running for each server connection; a check asked meanwhile shares it. */
+const checking = new Map<string, Promise<ServerState>>()
+
+/**
+ * Installs or replaces the program when this build's is not the one running, then asks it. One
+ * dropped link sends every conversation on the server to check at once, and two installs at once
+ * would copy and restart over each other, so a check asked while one runs shares its answer.
+ */
+export function checkServer(
   target: ServerTarget,
   program: ServerProgram,
   options: ServerOptions = {},
+): Promise<ServerState> {
+  const key = JSON.stringify([target.host, target.connection, target.provider])
+  const running = checking.get(key)
+  if (running) return running
+  const next = checkOnce(target, program, options).finally(() => checking.delete(key))
+  checking.set(key, next)
+  return next
+}
+
+async function checkOnce(
+  target: ServerTarget,
+  program: ServerProgram,
+  options: ServerOptions,
 ): Promise<ServerState> {
   const { host, connection, provider } = target
   const ssh = options.ssh ?? {}

@@ -23,14 +23,19 @@ if [ ! -x "$dest/bin/node" ]; then
   mv "$tmp" "$dest"
 fi`
 
-/** Puts the program (read from stdin) in place, as a user service that starts at boot. */
-function putProgram(connection: string, startWait: number): string {
+/**
+ * Puts the program (read from stdin) in place, as a user service that starts at boot. A dropped
+ * link ends the stream rather than failing it, so a program that arrives short is not put in place.
+ */
+function putProgram(connection: string, startWait: number, size: number): string {
   const dir = serverFolder('$HOME', connection)
   const service = serviceName(connection)
   return `set -eu
 dir="${dir}"
 mkdir -p "$dir" "$HOME/.config/systemd/user"
 cat > "$dir/server.mjs.new"
+got=$(wc -c < "$dir/server.mjs.new")
+[ "$((got))" -eq ${size} ] || { rm -f "$dir/server.mjs.new"; echo "The server program arrived cut short." >&2; exit 1; }
 mv "$dir/server.mjs.new" "$dir/server.mjs"
 cat > "$HOME/.config/systemd/user/${service}.service" <<UNIT
 [Unit]
@@ -63,9 +68,14 @@ export async function installServer(
 ): Promise<void> {
   const node = await runSsh(host, inSh(GET_NODE), seams, { signal: options.signal })
   if (node.code !== 0) throw new Error(`Install failed: ${lastLineOf(node.stderr)}`)
-  const put = await runSsh(host, inSh(putProgram(connection, options.startWait ?? 10)), seams, {
-    stdin: program,
-    signal: options.signal,
-  })
+  const put = await runSsh(
+    host,
+    inSh(putProgram(connection, options.startWait ?? 10, program.length)),
+    seams,
+    {
+      stdin: program,
+      signal: options.signal,
+    },
+  )
   if (put.code !== 0) throw new Error(`Install failed: ${lastLineOf(put.stderr)}`)
 }
