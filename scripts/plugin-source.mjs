@@ -25,7 +25,8 @@ function entries(root, revision, paths) {
 function copyPluginSource(root, destination, id, sharedSources) {
   const plugin = `plugins/${pluginId(id)}/`
   const files = entries(root, 'HEAD', [plugin, 'plugins/shared/', ...sharedSources])
-  if (!files.some((file) => file.name.startsWith(plugin))) throw new Error('Missing plugin source tree')
+  if (!files.some((file) => file.name.startsWith(plugin)))
+    throw new Error('Missing plugin source tree')
   for (const file of files) {
     const from = path.join(root, file.name)
     if (!fs.lstatSync(from).isFile() || fs.lstatSync(from).isSymbolicLink())

@@ -62,7 +62,9 @@ it('bounds the synchronous hidden Windows query that holds the plugin thread', (
 })
 it('passes the same Windows query and abort signal to the asynchronous runner', async () => {
   const { signal } = new AbortController()
-  const run = vi.fn(async () => '"ProcessId","CommandLine","Name"\r\n"12","chrome.exe","chrome.exe"\r\n')
+  const run = vi.fn(
+    async () => '"ProcessId","CommandLine","Name"\r\n"12","chrome.exe","chrome.exe"\r\n',
+  )
   expect(await processList('win32', run, signal)).toBe('12 chrome.exe')
   expect(run).toHaveBeenCalledExactlyOnceWith('powershell', windowsArgs, signal)
 })
