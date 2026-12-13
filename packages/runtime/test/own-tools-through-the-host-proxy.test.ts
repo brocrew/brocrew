@@ -12,7 +12,8 @@ import { ClaudeRuntime } from '../src/claude/claude-runtime'
 import { createRemoteRuntime } from '../src/remote/runtime'
 import { turnOperations } from '../src/remote/server'
 import type { AroundToolCall } from '../src/remote/tools'
-import { collect, FakeQuery, init, sdkToolCall, toolOpts } from './fake-claude-query'
+import type { ForwardedServer } from '../src/remote/forward'
+import { atOnce, collect, FakeQuery, init, sdkToolCall, toolOpts } from './fake-claude-query'
 
 const HOSTS = [
   ["on the app's machine", true],
@@ -77,6 +78,31 @@ async function throughTheHost(
   const transport = new StreamableHTTPClientTransport(new URL(config.url))
   await client.connect(transport)
   return { app, handle, client, config, asks, events, options, turns, transport }
+}
+
+async function reattach(
+  first: Awaited<ReturnType<typeof throughTheHost>>,
+  tools: AgentToolset,
+  local: boolean,
+  servers: () => Promise<readonly ForwardedServer[]> = async () => [],
+) {
+  const toHost = new PassThrough()
+  const toApp = new PassThrough()
+  const app = new RemoteLink(toApp, toHost)
+  const host = new RemoteLink(toHost, toApp)
+  first.turns.bind(host)
+  const again = await createRemoteRuntime('claude', app, { onTheAppsMachine: local }).reconnect(
+    first.handle.serverSessionKey,
+    tools,
+    '/tmp/x',
+    { servers, release() {} },
+    first.handle,
+  )
+  ends.push(async () => {
+    await again.session?.close()
+    app.close()
+    host.close()
+  })
 }
 
 function toolset(call: AgentToolset['tools'][number]['call']): AgentToolset {
@@ -222,29 +248,43 @@ it.each(HOSTS)(
       content: [{ type: 'text', text: 'before' }],
     })
     first.app.close()
-    const toHost = new PassThrough()
-    const toApp = new PassThrough()
-    const app = new RemoteLink(toApp, toHost)
-    const host = new RemoteLink(toHost, toApp)
-    first.turns.bind(host)
-    const again = await createRemoteRuntime('claude', app, { onTheAppsMachine: local }).reconnect(
-      first.handle.serverSessionKey,
-      tools,
-      '/tmp/x',
-      { servers: async () => [], release() {} },
-      first.handle,
-    )
-    ends.push(async () => {
-      await again.session?.close()
-      app.close()
-      host.close()
-    })
+    await reattach(first, tools, local)
     expect(await first.client.callTool({ name: 'echo', arguments: { text: 'after' } })).toEqual({
       content: [{ type: 'text', text: 'after' }],
     })
     expect(first.transport.sessionId).toBe(mcpSession)
   },
 )
+
+it.each(HOSTS)('an own call during a lost link is interrupted and keeps its MCP session %s', async (_where, local) => {
+  const tools = toolset(async () => ({ text: 'answered' }))
+  const first = await throughTheHost(local, tools)
+  const session = first.transport.sessionId
+  first.app.close()
+  expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
+    content: [{ type: 'text', text: 'The BroCrew call was interrupted.' }],
+  })
+  expect(first.transport.sessionId).toBe(session)
+  await reattach(first, tools, local)
+  expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
+    content: [{ type: 'text', text: 'answered' }],
+  })
+  expect(first.transport.sessionId).toBe(session)
+})
+
+it.each(HOSTS)('an own call after reconnect does not wait for plugin discovery %s', async (_where, local) => {
+  const tools = toolset(async () => ({ text: 'answered' }))
+  const first = await throughTheHost(local, tools)
+  first.app.close()
+  let release!: (value: readonly ForwardedServer[]) => void
+  const plugins = new Promise<readonly ForwardedServer[]>((resolve) => (release = resolve))
+  const read = vi.fn(() => plugins)
+  await reattach(first, tools, local, read)
+  ends.push(() => release([]))
+  const answer = first.client.callTool({ name: 'echo', arguments: {} })
+  expect(await atOnce(answer)).toEqual({ content: [{ type: 'text', text: 'answered' }] })
+  expect(read).not.toHaveBeenCalled()
+})
 
 it.each(HOSTS)(
   'Claude still asks before a call beyond its rails and a denied call does not run %s',
