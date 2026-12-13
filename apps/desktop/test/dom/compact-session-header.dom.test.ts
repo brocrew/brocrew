@@ -57,7 +57,20 @@ it.each([320, 390])('keeps Back and a two-line title in one header at %i px', as
   const bar = shown.q('session-header')
   expect(bar.querySelector('.header-agent-name')?.textContent).toContain('Site builder')
   expect(bar.querySelector('[data-cy="provider-chip"]')).toBeNull()
-  expect(bar.getBoundingClientRect().height).toBeLessThanOrEqual(80)
+  expect(
+    bar.getBoundingClientRect().height,
+    JSON.stringify(
+      Array.from(
+        bar.querySelectorAll(
+          '.conversation-row, .header-state, .header-acts, .header-title, .agent-standing',
+        ),
+      ).map((one) => ({
+        part: one.className,
+        height: one.getBoundingClientRect().height,
+        display: getComputedStyle(one).display,
+      })),
+    ),
+  ).toBeLessThanOrEqual(80)
   const title = shown.q('conversation-title')
   const back = bar.querySelector<HTMLButtonElement>('.header-back')!
   expect(bar.querySelectorAll('.conversation-row')).toHaveLength(1)
