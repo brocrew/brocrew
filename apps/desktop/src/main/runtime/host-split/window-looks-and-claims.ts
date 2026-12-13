@@ -192,7 +192,7 @@ export class WindowLooksAndClaims {
   serverReattached(sessionId: string, liveness: SessionLiveness): void {
     for (const look of this.host.lookingAtItsRecord().get(sessionId)?.values() ?? []) {
       if (look.sink.alive && look.sink.aPersonIsBehindIt)
-        look.sink.sendLiveness({ sessionId, liveness })
+        look.sink.sendLiveness({ sessionId, liveness, serverReattached: true })
     }
   }
 
