@@ -22,6 +22,7 @@ import {
 import { whoIsOn } from '../src/main/one-host-gate'
 import { pastedImagesRoot } from '../src/main/runtime/pasted-image'
 import { readWorkspaceList, rememberWorkspace } from '../src/main/workspaces'
+import { aShortFolder } from './lib/a-short-folder'
 
 /**
  * 🔴 **W4.154 · F092 — every refusal of a delete, through the DELETE itself, each beside the case one
@@ -77,7 +78,7 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-/** A throwaway root, by its real path; short, so a gate's socket path inside it fits. */
+/** A throwaway root, by its real path. */
 function aRoot(): string {
   const made = realpathSync(mkdtempSync(join(tmpdir(), 'bbdel-')))
   roots.push(made)
@@ -268,15 +269,19 @@ describe('§2 · open', () => {
   it.skipIf(!posix)(
     '⛔ a live process holds its one-host gate: refused by the check and the delete; that process gone, the same folder goes',
     async () => {
-      const root = aRoot()
+      // ⚑ A short root, so the gate's socket fits inside the folder whatever the temporary
+      // folder's length; were it not to fit, it is asked in the root, never in the home.
+      const root = aShortFolder(roots)
+      const gates = { folder: join(root, 'gates') }
+      const asked = (one: string) => whoIsOn(one, process.platform, gates)
       const folder = aWorkspace(root, 'g')
-      const context = aContext(root, [folder], { ask: (one) => whoIsOn(one) })
+      const context = aContext(root, [folder], { ask: asked })
       const holder = await aGateHolder(folder)
-      expect(await whoIsOn(folder)).toBe('open')
+      expect(await asked(folder)).toBe('open')
       await refusedBoth(folder, context, root, OPEN)
       // ⚑ The kernel is the release: its socket's path stays, and nothing answers there.
       await gone(holder)
-      expect(await whoIsOn(folder)).toBe('closed')
+      expect(await asked(folder)).toBe('closed')
       await goesToTheTrash(folder, context, root, folder)
     },
   )

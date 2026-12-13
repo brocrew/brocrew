@@ -47,6 +47,7 @@ import {
   workspaceRows,
 } from '../src/main/workspaces'
 import { sameFolder, samePath } from '../src/main/same-folder'
+import { aShortFolder } from './lib/a-short-folder'
 
 /**
  * 🔴 **W4.131 · A2 — the workspaces a person has opened, and opening another** (`workspaces.ts`).
@@ -664,23 +665,12 @@ describe('§6 · the chooser’s rows', () => {
   })
 })
 
-/**
- * A short throwaway folder: a socket's name has a native limit, so one under a temporary folder
- * of any length may not fit. Still the test's own, never the home's.
- */
-const aShortFolder = (): string => {
-  if (process.platform === 'win32') return aFolder()
-  const made = realpathSync(mkdtempSync('/tmp/fictional-gates-'))
-  roots.push(made)
-  return made
-}
-
 describe('§7 · whether a workspace runs now: its gate, asked', () => {
   it('🔴 open while a BroBot holds it, closed when nothing does, a long path asked where its gate is', async () => {
     const folder = aFolder()
     // A folder too long for a socket inside it has its gate in a folder outside it, and is asked
     // there; here one the test owns, never the home's, however long the temporary folder is.
-    const seams = { folder: join(aShortFolder(), 'g') }
+    const seams = { folder: join(aShortFolder(roots), 'g') }
     const long = join(folder, 'a'.repeat(120))
     mkdirSync(long)
     const held: (() => Promise<void>)[] = []
@@ -698,8 +688,8 @@ describe('§7 · whether a workspace runs now: its gate, asked', () => {
   it.skipIf(process.platform === 'win32')(
     'the longest name a socket takes is in the folder, one byte more is outside it, and both answer',
     async () => {
-      const parent = aShortFolder()
-      const seams = { folder: join(aShortFolder(), 'g') }
+      const parent = aShortFolder(roots)
+      const seams = { folder: join(aShortFolder(roots), 'g') }
       const longest = socketPathMax(process.platform)
       const fill = longest - Buffer.byteLength(join(parent, 'one-host.sock')) - 1
       for (const [more, inside] of [

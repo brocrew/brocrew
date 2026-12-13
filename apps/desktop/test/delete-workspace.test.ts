@@ -22,6 +22,7 @@ import {
 import { publishWorkspacePresence, whoIsOn } from '../src/main/one-host-gate'
 import { pastedImagesRoot } from '../src/main/runtime/pasted-image'
 import { readWorkspaceList, rememberWorkspace } from '../src/main/workspaces'
+import { aShortFolder } from './lib/a-short-folder'
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) {
@@ -142,11 +143,20 @@ describe('§1 · every refusal, in words', () => {
     expect(await refusalOf(open, aContext(root, [open], { ask: async () => 'open' }))).toBe(
       'This workspace is open. Quit it first, then delete it.',
     )
-    // ⚑ The real gate, held here as a running BroBot holds it.
-    await publishWorkspacePresence(open)
-    expect(await refusalOf(open, aContext(root, [open], { ask: (one) => whoIsOn(one) }))).toBe(
-      'This workspace is open. Quit it first, then delete it.',
-    )
+    // ⚑ The real gate, held here as a running BroBot holds it. Were the folder too long for it,
+    // the gate would be in a folder the test owns, never the home's.
+    const gates = { folder: join(aShortFolder(roots), 'g') }
+    const letGo = await publishWorkspacePresence(open, process.platform, gates)
+    try {
+      const context = aContext(root, [open], {
+        ask: (one) => whoIsOn(one, process.platform, gates),
+      })
+      expect(await refusalOf(open, context)).toBe(
+        'This workspace is open. Quit it first, then delete it.',
+      )
+    } finally {
+      await letGo()
+    }
   })
 
   it.skipIf(process.platform === 'win32')(
