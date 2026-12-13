@@ -4,7 +4,7 @@ import type {
   ImportedTranscript as PortableTranscript,
   ImportedEntry as PortableEntry,
 } from '@brobot2/runtime/provider-module'
-import type { DesktopProviderValues } from '../providers/desktop-values'
+import type { DesktopProviderValues } from '../providers/worker-safe'
 
 export type ImportedEntry = PortableEntry<DesktopProviderValues>
 export type ImportedTranscript = PortableTranscript<DesktopProviderValues>

@@ -7,7 +7,7 @@ import { isPlainRecord } from '@brobot2/runtime/wire-values'
 /** hasAContextMessage is null when this build has no snapshot of that model. */
 export type { TurnReadingOptions } from '@brobot2/runtime/provider-module'
 import type { TurnReading as PortableTurnReading } from '@brobot2/runtime/provider-module'
-import type { DesktopProviderValues } from '../providers/desktop-values'
+import type { DesktopProviderValues } from '../providers/worker-safe'
 export type TurnReading = PortableTurnReading<DesktopProviderValues>
 
 /** How much of a record this build cannot read is kept for the window: enough to see what it is. */
