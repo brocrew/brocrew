@@ -46,8 +46,6 @@ export function resourcesRoot(userData: string): string {
 export const RESOURCE_RAILS = [
   /** Nothing is there, it will not resolve, or it is not a regular file. */
   'resource-unreadable',
-  /** Legacy refusal vocabulary; file extensions now select a view. */
-  'resource-not-a-form-this-app-keeps',
   /**
    * 🔴 **The bytes could not be put where this app keeps them** — a full disk, a permission, or
    * something already standing at that name that is not these bytes. A person's to clear.
@@ -78,14 +76,12 @@ export const RESOURCE_RAILS = [
 export type ResourceRail = (typeof RESOURCE_RAILS)[number]
 
 /**
- * ⚑ **`permanent` means *the same arguments will fail forever*** — `341`'s reading. A path's
- * extension is a property of the argument, so that one is permanent; a file that is missing can be
- * written, so that one is not. ⚠️ The ones about what this app holds are
- * facts about its own disk: a person's to repair where a person can, permanent where no call can.
+ * ⚑ **`permanent` means *the same arguments will fail forever*** — `341`'s reading. A file that is
+ * missing can be written, so that one is not. ⚠️ The ones about what this app holds are facts about
+ * its own disk: a person's to repair where a person can, permanent where no call can.
  */
 const RESOURCE_PERMANENCE: Readonly<Record<ResourceRail, RailPermanence>> = {
   'resource-unreadable': 'while-this-holds',
-  'resource-not-a-form-this-app-keeps': 'permanent',
   'resource-could-not-be-kept': 'until-a-person-changes-it',
   'no-such-resource': 'permanent',
   'resource-bytes-missing': 'permanent',
@@ -111,16 +107,7 @@ export function resourceRemedyOf(rail: ResourceRail): RefusalRemedy | null {
 const OFFER_ANOTHER_FILE = ' Write a file and offer that path instead.'
 
 /**
- * 🔴 **The act for a file this app will never keep**, in the PO's words (`HO-097` §1.4): the content
- * is the deliverable and nothing is wrong with it, so keep it and name its path. ⛔ The second
- * sentence is the core's folder clause (`factory-text.ts`, `CORE_TEXT`) said on its own, and
- * `the-last-folder-words.test.ts` holds the two equal.
- */
-const KEEP_IT_AND_NAME_ITS_PATH =
-  ' Keep it where it is and name its full path in what you write. Use the assigned folder.'
-
-/**
- * The sentence for each rail. ⛔ The five about a file an agent offered, and the one about keeping
+ * The sentence for each rail. ⛔ The one about a file an agent offered, and the one about keeping
  * it, are said only by the three doors that keep a file — a reply, a give's inputs and
  * `update_work`'s files — each of which records nothing when one is refused, so each says nothing
  * was recorded; the rest are said by `read_document` too, so they say only what was returned.
@@ -128,9 +115,6 @@ const KEEP_IT_AND_NAME_ITS_PATH =
 const RESOURCE_SENTENCES: Readonly<Record<ResourceRail, string>> = {
   'resource-unreadable':
     'no readable file is there, so nothing was kept and nothing was recorded.' + OFFER_ANOTHER_FILE,
-  'resource-not-a-form-this-app-keeps':
-    'this app does not keep files of that type, so nothing was kept and nothing was recorded.' +
-    KEEP_IT_AND_NAME_ITS_PATH,
   'resource-could-not-be-kept':
     'this app could not store that file, so nothing was kept and nothing was recorded. Trying again will not help until a person sorts out what stopped it.',
   'no-such-resource':

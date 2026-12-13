@@ -9,12 +9,10 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { readProviderConfig } from '../src/main/runtime/provider-config'
-import { replyUnkeptFileReason } from '../src/main/runtime/reply-rails'
 import { RuntimeHost } from './helpers/test-host'
 import {
   DOCUMENT_FORMS,
   FORM_OF_EXTENSION,
-  HELD_FORMS_SAID,
   HELD_FORMS_WITH_EXTENSIONS_SAID,
 } from '../src/shared/documents'
 
@@ -118,15 +116,6 @@ describe('§1 · an ended conversation’s paths are revealed from its ledger ro
 /* -------------------------------- §2 · `733` F-4 — the kinds of file a model is told the store holds */
 
 describe('§2 · the long form is any kind of file this app holds, rendered from the list (`733` F-4)', () => {
-  it('🔴 the refusal names every kind, and no longer says the file must be Markdown', () => {
-    // ⛔ On `main`: *"Put the long form in a Markdown file"* — while the store took pages, images
-    // and PDFs as well (`HO-097`).
-    const said = replyUnkeptFileReason('/fictional/notes.zip')
-    expect(said).toContain(`It keeps ${HELD_FORMS_SAID}.`)
-    expect(said).not.toContain('in a Markdown file and')
-    expect(HELD_FORMS_SAID).toBe('a Markdown file, a page, an image, a PDF or any other file')
-  })
-
   // ⚑ Not a control — a pin on the rendering itself, which exists only since `736`.
   it('⚑ the words are RENDERED from the store’s own list, so a kind added there is said here', () => {
     // Every extension the store takes is in the tool's words, and every form the store knows.

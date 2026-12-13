@@ -566,7 +566,6 @@ import {
   REPLY_LANDED,
   admitReply,
   refuseReply,
-  replyUnkeptFileReason,
   type WhatMadeItFalse,
   type ReplyOutcome,
   type ReplyRefusal,
@@ -4196,18 +4195,7 @@ export class RuntimeHost implements LiveHost {
             resultDocumentProblem: 'not-document',
           })
     })
-    if (!kept.ok) {
-      return {
-        ok: false,
-        refusal:
-          kept.refusal.rail === 'resource-not-a-form-this-app-keeps'
-            ? {
-                ...kept.refusal,
-                reason: replyUnkeptFileReason(kept.refusal.detail.path),
-              }
-            : kept.refusal,
-      }
-    }
+    if (!kept.ok) return { ok: false, refusal: kept.refusal }
     if (resultIndex < 0) {
       const documents = kept.files.flatMap((file, index) =>
         file.form === 'markdown' || file.form === 'page' ? [index] : [],

@@ -314,7 +314,6 @@ const DETAIL_SAID: Readonly<Record<string, DetailSaid>> = {
     return [`It waits on ${askedOf === context.me ? 'you' : context.addressOf(askedOf)}.`]
   },
   'resource-unreadable': theFile,
-  'resource-not-a-form-this-app-keeps': theFile,
   'resource-could-not-be-kept': (detail) => {
     const path = aText(detail['path'])
     const problem = aText(detail['problem'])

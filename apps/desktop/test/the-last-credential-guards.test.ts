@@ -194,6 +194,8 @@ describe('§2 · the resource rails’ remedy, in words that state no condition 
     expect(said.remedy).toBe(WORD)
     expect(said.reason).toContain('Write a file and offer that path instead.')
     expect(said.reason).not.toMatch(/markdown|workspace/i)
+    // The act is to write another file: the sentence names no folder habit after it.
+    expect(said.reason).not.toContain('Use the assigned folder')
   })
 
   it('⚑ THE CONTROL — the stored code word is kept, and read back, and the other clauses are as they were', () => {

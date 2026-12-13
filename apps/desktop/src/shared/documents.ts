@@ -92,10 +92,7 @@ function listSaid(items: readonly string[]): string {
     : `${items.slice(0, -1).join(', ')} or ${items[items.length - 1] ?? ''}`
 }
 
-/** The forms this app holds, in a model's words: *"a Markdown file, a page, an image or a PDF"*. */
-export const HELD_FORMS_SAID = listSaid(DOCUMENT_FORMS.map((form) => FORM_SAID[form]))
-
-/** …and with the extensions each is known by: *"a Markdown file (.md), a page (.html, .htm), …"*. */
+/** The forms this app holds, with the extensions each is known by: *"a Markdown file (.md), …"*. */
 export const HELD_FORMS_WITH_EXTENSIONS_SAID = listSaid(
   DOCUMENT_FORMS.map((form) => {
     const extensions = Object.keys(FORM_OF_EXTENSION).filter(
