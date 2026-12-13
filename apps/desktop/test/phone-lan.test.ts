@@ -797,9 +797,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect(brokenLooks).toBe(1)
         await workerRow.click()
         await workerReply.waitFor()
-        expect.soft(await draft.inputValue(), 'a failed open keeps the earlier draft').toBe(
-          'Kept on Back',
-        )
+        expect
+          .soft(await draft.inputValue(), 'a failed open keeps the earlier draft')
+          .toBe('Kept on Back')
         await backFromConversation.click()
 
         // A read that leaves the questions out keeps the last ones, saying newer may be missing.
