@@ -88,6 +88,9 @@ it('ends a turn lost with the server program and sends the queued message once',
     })
     expect(f.sink.find('turn')).toMatchObject({
       type: 'turn', state: 'failed', wordOf: 'this-app',
+      providerFailure: {
+        message: 'The server program restarted, so this turn ended without an answer.',
+      },
     })
     await vi.waitFor(() => {
       const turns = f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn')
@@ -98,6 +101,16 @@ it('ends a turn lost with the server program and sends the queued message once',
     expect(turns.filter(({ event }) => JSON.stringify(event).includes('The later message.'))).toHaveLength(1)
     await vi.waitFor(() => expect(f.world.store.theOpenTurn(f.id)).toBeNull())
     expect((await f.app.look(f.id, f.sink, false)).liveness.state).not.toBe('disconnected')
+    const answers = () => f.world.store.events(f.id).filter(({ event }) => event.type === 'assistant_message')
+    expect(answers().filter(({ event }) => JSON.stringify(event).includes('The later message.'))).toHaveLength(1)
+    expect(answers().filter(({ event }) => JSON.stringify(event).includes('Original turn.'))).toHaveLength(0)
+    await executeRuntimeCommand(f.app, f.sink, {
+      kind: 'send', sessionId: f.id, text: 'A fresh message.',
+    })
+    await vi.waitFor(() => {
+      expect(answers().filter(({ event }) => JSON.stringify(event).includes('A fresh message.'))).toHaveLength(1)
+      expect(f.world.store.theOpenTurn(f.id)).toBeNull()
+    })
   } finally {
     await f.done()
   }
