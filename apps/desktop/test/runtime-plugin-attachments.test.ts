@@ -19,7 +19,17 @@ afterEach(async () => {
   for (const close of cleanups.splice(0)) await close()
 })
 
-it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send', 'receipt lost'] as const)(
+const refreshOutcomes = [
+  'settled',
+  'Stop',
+  'cancel',
+  'interrupt-and-send',
+  'close',
+  'command',
+  'receipt lost',
+] as const
+
+it.each(refreshOutcomes)(
   'a pending refresh shows the held message before it is %s',
   async (cause) => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-refused-refresh-')))
@@ -50,6 +60,9 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send', 'receipt lost'] as c
       oldHandle = handle
       vi.spyOn(handle, 'close')
       Object.defineProperty(handle, 'awaitProcessExit', { value: () => exit })
+      Object.defineProperty(handle, 'providerCommands', {
+        value: async () => ({ prefix: '/', commands: [{ name: 'fictional' }] }),
+      })
       Object.defineProperty(handle, 'refreshManagedPlugins', {
         value: () => {
           began()
@@ -117,18 +130,19 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send', 'receipt lost'] as c
     servers = [
       { name: 'plugin-fern', url: 'http://127.0.0.1:8123/mcp', capability: 'a'.repeat(64) },
     ]
-    const sending = host.send(sessionId, 'the person’s fictional original words', sink)
+    const text =
+      cause === 'command' ? '/fictional keep as typed' : 'the person’s fictional original words'
+    const sending = host.send(sessionId, text, sink)
     const result = sending.then(
       () => 'sent',
       (error: Error) => error.message,
     )
     let stopping: Promise<unknown> = Promise.resolve()
-    const delivered = cause === 'settled' || cause === 'receipt lost'
+    const delivered = cause === 'settled' || cause === 'receipt lost' || cause === 'command'
     try {
       await refreshing
       const held = events.find(
-        ({ event }) =>
-          event.type === 'message_queued' && event.text === 'the person’s fictional original words',
+        ({ event }) => event.type === 'message_queued' && event.text === text,
       )?.event
       expect(held).toMatchObject({ humanInitiated: true })
       const messageId = held?.type === 'message_queued' ? held.messageId : undefined
@@ -138,7 +152,10 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send', 'receipt lost'] as c
       if (cause === 'Stop') stopping = host.interrupt(sessionId, sink)
       else if (cause === 'cancel' && messageId !== undefined)
         stopping = host.cancelQueuedMessage(sessionId, messageId, sink)
-      else if (cause === 'interrupt-and-send')
+      else if (cause === 'close') {
+        releaseExit()
+        stopping = host.close(sessionId, sink)
+      } else if (cause === 'interrupt-and-send')
         stopping = host.sendInterrupting(
           sessionId,
           'the person’s fictional replacement words',
@@ -146,25 +163,21 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send', 'receipt lost'] as c
         )
       void stopping.catch(() => {})
       if (delivered) finish()
-      await vi.waitFor(() => {
-        const endings = events.filter(
+      const endings = () =>
+        events.filter(
           ({ event }) => event.type === 'message_unqueued' && event.messageId === messageId,
         )
-        expect(endings).toHaveLength(1)
-        expect(endings[0]?.event).toMatchObject({
-          type: 'message_unqueued',
-          reason: delivered ? 'sent' : 'cancelled',
-        })
-      })
+      await vi.waitFor(() => expect(endings()).toHaveLength(1))
       if (!delivered) finish()
       await stopping
       // The plugin refresh never retires the usable handle or starts a second one.
-      expect(oldHandle.close).not.toHaveBeenCalled()
+      expect(oldHandle.close).toHaveBeenCalledTimes(cause === 'close' ? 1 : 0)
       expect(resumed).not.toHaveBeenCalled()
       expect(resent).not.toHaveBeenCalled()
       if (delivered) {
         expect(sent).toHaveBeenCalledOnce()
-        expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional original words')
+        if (cause === 'command') expect(sent.mock.calls[0]?.[0]).toBe(text)
+        else expect(sent.mock.calls[0]?.[0]).toContain(text)
       } else if (cause === 'interrupt-and-send') {
         await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
         expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional replacement words')
@@ -172,12 +185,13 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send', 'receipt lost'] as c
         expect(sent).not.toHaveBeenCalled()
       }
       await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(endings()).toHaveLength(1)
+      expect(endings()[0]?.event).toMatchObject({
+        type: 'message_unqueued',
+        reason: delivered ? 'sent' : 'cancelled',
+      })
       expect(
-        events.filter(
-          ({ event }) =>
-            event.type === 'user_turn' &&
-            event.text.includes('the person’s fictional original words'),
-        ),
+        events.filter(({ event }) => event.type === 'user_turn' && event.text === text),
       ).toHaveLength(delivered ? 1 : 0)
       if (cause === 'receipt lost') {
         // The provider has the input but this copy predates its queue ending.

@@ -208,7 +208,12 @@ export class TurnHandover {
       session.handle.setWorkFolders(this.host.theWorkFoldersFor(session, []))
       const kept = this.host.aTurnIsHandedOver(session, whose, askedForTheStop)
       try {
-        return { accepted: session.handle.send(text, this.host.stampFor(from, handed)) }
+        const stamp = this.host.stampFor(from, handed)
+        return {
+          accepted: onWaitingToSend
+            ? session.handle.send(text, stamp, undefined, onWaitingToSend)
+            : session.handle.send(text, stamp),
+        }
       } catch (error) {
         session.itsTurnIs = kept
         throw error
