@@ -46,6 +46,7 @@ import type { PluginRemovalOutcome } from '../../../shared/plugin-settings'
 import { pluginCard } from './plugin-card'
 import { AdmittedCatalogues } from './admitted-catalogues'
 import { MutationPreparation, idSchema } from './mutation-preparation'
+import { PluginShutdown } from './plugin-shutdown'
 import { AgentViews, type AgentAttachmentView, type AgentScopeEntry } from './agent-views'
 export type { PreparedPluginMutation } from './types'
 
@@ -88,14 +89,14 @@ export class PluginLifecycleController {
   private readonly workspaces = new Map<LifecycleWorkspace, Workspace>()
   private readonly blocks = new Map<string, symbol>()
   private readonly runs = new Map<string, Running>()
-  private readonly pluginWork = new PluginWorkQueue(() => this.draining && pending())
+  private readonly pluginWork = new PluginWorkQueue(() => this.shutdown.draining && pending())
   readonly toolHosts = new ToolHostWork(
     this.runs,
     this.pluginWork,
     () => this.options.hasAppLease?.() !== false,
     (id, runId, stopped, restart) => this.cyclePluginTools(id, runId, stopped, restart),
   )
-  private toolRestartBlocks = new Map<string, symbol>()
+  private readonly toolRestartBlocks = new Map<string, symbol>()
   private readonly attempted = new Set<string>()
   private readonly localOperations = new Set<string>()
   private readonly admittedCatalogues = new AdmittedCatalogues(() => this.options.target)
@@ -106,10 +107,6 @@ export class PluginLifecycleController {
   /** `stage: code`; cleared by a later start or by removal. */
   private readonly startFailures = new Map<string, string>()
   private readonly startDiagnostics = new Map<string, PluginStartupDiagnostic>()
-  private draining = false
-  private drained = false
-  private drainWork: Promise<void> | undefined
-  private readonly drainStops = new Map<Running, Promise<void>>()
   private retrying: Promise<void> | undefined
   private retryAt = 0
   private retryDelay = 5_000
@@ -117,6 +114,7 @@ export class PluginLifecycleController {
   private readonly profileCalls = new Map<string, AbortController>()
   private readonly preparation: MutationPreparation
   private readonly views: AgentViews
+  private readonly shutdown: PluginShutdown
   private constructor(
     private readonly options: LifecycleOptions,
     private readonly effects: LifecycleEffects,
@@ -127,6 +125,15 @@ export class PluginLifecycleController {
       workspace: (handle) => this.workspace(handle),
       withPlugin: (id, work) => this.withPlugin(id, work),
     })
+    this.shutdown = new PluginShutdown(
+      options,
+      this.pluginWork,
+      this.runs,
+      this.blocks,
+      this.cleanup,
+      this.toolRestartBlocks,
+      this.profileCalls,
+    )
     this.views = new AgentViews(
       options,
       this.workspaces,
@@ -143,7 +150,7 @@ export class PluginLifecycleController {
         admittedIn: (workspace, id, installId, read, observer) =>
           this.admittedIn(workspace, id, installId, read, observer),
         catalogueIdentity: () => this.preparation.catalogueIdentity(),
-        draining: () => this.draining,
+        draining: () => this.shutdown.draining,
       },
     )
   }
@@ -332,7 +339,7 @@ export class PluginLifecycleController {
       this.retryDelay = 5_000
       return
     }
-    if (this.draining || this.retrying) return
+    if (this.shutdown.draining || this.retrying) return
     const now = (this.options.now ?? Date.now)()
     this.retryAt ||= now + this.retryDelay
     if (now < this.retryAt) return
@@ -341,7 +348,7 @@ export class PluginLifecycleController {
       const run = this.runs.get(install.pluginId)
       if (run?.ended && run.installId === install.installId)
         await this.stop(install.pluginId, operationId)
-      if (this.draining) return
+      if (this.shutdown.draining) return
       await this.options.state.withExclusive(async () => {
         if (this.options.state.inspect().pending?.request.operationId === operationId)
           await this.recover(install.pluginId)
@@ -472,7 +479,7 @@ export class PluginLifecycleController {
       if (diagnostic) this.startDiagnostics.set(install.pluginId, diagnostic)
       // A proven exit during a drain is the drain's own stop; any other exit blocks the plugin
       // and revokes its consumers.
-      if (this.draining && proven) return
+      if (this.shutdown.draining && proven) return
       const held = this.blocks.get(install.pluginId)
       const repairable = !held || held === this.toolRestartBlocks.get(install.pluginId)
       // An exit during another operation keeps that operation's hold, for it to release.
@@ -503,7 +510,7 @@ export class PluginLifecycleController {
         () => ended(false),
       )
       .catch(() => undefined)
-    if (this.draining) this.stopForDrain(install.pluginId, running)
+    if (this.shutdown.draining) this.shutdown.stopForDrain(install.pluginId, running)
     const connection = await run.ready()
     running.completionReceipts = connection.completionReceipts
     if (connection.priorityClamped !== undefined)
@@ -825,7 +832,7 @@ export class PluginLifecycleController {
     // Stop it, record the abort, and start the old release again.
     const goBack = async (error: unknown): Promise<never> => {
       // During a quit the update stays pending for recovery on the next open.
-      if (this.draining) return pending()
+      if (this.shutdown.draining) return pending()
       await this.stop(install.pluginId, effect.operationId)
       await this.effects.write({ ...effect, phase: 'aborted' })
       await Promise.resolve()
@@ -880,7 +887,7 @@ export class PluginLifecycleController {
     this.toolRestartBlocks.set(id, token)
     this.cleanup.add(id)
     const current = () =>
-      !this.draining &&
+      !this.shutdown.draining &&
       this.runs.get(id) === running &&
       this.blocks.get(id) === token &&
       this.current(id)?.installId === install.installId
@@ -898,7 +905,7 @@ export class PluginLifecycleController {
           running?.package ?? (await this.vault.load(this.preparation.descriptor(install)))
         if (this.options.hasAppLease?.() !== false) {
           await this.ensureRunning(install, pkg)
-          if (this.draining || this.blocks.get(id) !== token) return pending()
+          if (this.shutdown.draining || this.blocks.get(id) !== token) return pending()
           this.given(install)
         }
       }
@@ -1241,84 +1248,20 @@ export class PluginLifecycleController {
       }
     })
   }
-  private stopForDrain(id: string, running: Running): void {
-    if (this.drainStops.has(running)) return
-    const stopped = (async () => {
-      const [, exit] = await Promise.allSettled([
-        Promise.resolve().then(() => running.run.stop()),
-        running.run.exited,
-      ])
-      if (exit.status !== 'fulfilled')
-        throw new PluginSupervisorError('cleanup-pending', {
-          cause: new Error(`${running.package.manifest.id}: its exit was not proven`, {
-            cause: exit.reason,
-          }),
-        })
-      await running.revocation
-      const repair = this.toolRestartBlocks.get(id)
-      if (repair && this.runs.get(id) === running && this.blocks.get(id) === repair)
-        this.cleanup.delete(id)
-    })()
-    void stopped.catch(() => undefined)
-    this.drainStops.set(running, stopped)
-  }
   /** Set before any run is stopped, so their proven exits count as the drain's own. */
   drain(): Promise<void> {
-    this.draining = true
-    for (const call of this.profileCalls.values()) call.abort()
-    // Repeated calls share one drain.
-    this.drainWork ??= (async () => {
-      for (const [id, running] of this.runs) this.stopForDrain(id, running)
-      // Queued plugin work may still start a run; ensureRunning stops it while draining.
-      await this.pluginWork.settled()
-      const results = await Promise.allSettled(this.drainStops.values())
-      const failed = results.filter((one) => one.status === 'rejected')
-      if (failed.length)
-        throw new PluginSupervisorError('cleanup-pending', {
-          cause:
-            failed.length === 1
-              ? failed[0]!.reason
-              : new AggregateError(
-                  failed.map((one) => one.reason),
-                  'plugin runs did not stop',
-                ),
-        })
-      // `drained` lets shutdownBlockers accept the one pending plugin operation; the next owner's
-      // recovery finishes it.
-      await this.options.state.withExclusive(async () => {
-        this.drained = true
-      })
-      const blockers = this.shutdownBlockers()
-      if (blockers.length)
-        throw new PluginSupervisorError('cleanup-pending', {
-          cause: new Error(`plugins can't shut down cleanly: ${blockers.join('; ')}`),
-        })
-    })()
-    return this.drainWork
+    return this.shutdown.drain()
   }
   /**
    * After a drain, the pending operation on one plugin, and that plugin's cleanup, do not block:
    * every run's exit was proven and the next owner's recovery finishes it.
    */
   cleanForShutdown(): boolean {
-    return this.shutdownBlockers().length === 0
+    return this.shutdown.cleanForShutdown()
   }
   /** What stops a clean shutdown, in plain words, so a refused drain names its cause. */
   shutdownBlockers(): string[] {
-    const pending = this.options.state.inspect().pending
-    const leftover = this.drained ? pending?.next?.pluginId : undefined
-    const blockers: string[] = []
-    for (const id of this.pluginWork.ids())
-      blockers.push(`${id} has a lifecycle operation in progress`)
-    if (pending !== null && leftover === undefined) {
-      const { action, pluginId } = pending.request.consent
-      blockers.push(`an unfinished ${action} of ${pluginId ?? 'plugins'}`)
-    }
-    for (const id of this.cleanup)
-      if (id !== leftover) blockers.push(`${id} has not proven its cleanup`)
-    if (this.draining)
-      for (const [id, run] of this.runs) if (!run.ended) blockers.push(`${id} is still running`)
-    return blockers
+    return this.shutdown.shutdownBlockers()
   }
   /** The installs a consumer of this workspace may hold, for its detach notice. */
   consumerInstalls(handle: LifecycleWorkspace) {
