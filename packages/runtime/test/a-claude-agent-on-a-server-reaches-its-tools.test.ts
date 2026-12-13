@@ -1,3 +1,4 @@
+import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -5,7 +6,6 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { RemoteLink } from '@brobot2/shared/remote-link'
-import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import type { AgentToolset } from '../src/index'
 import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
 import { createRemoteRuntime } from '../src/remote/runtime'
@@ -114,8 +114,13 @@ it.each(['start', 'resume'] as const)(
       type: 'http',
       url: atTheProxy('plugin-fictional'),
       headers: { Authorization: `Bearer ${CAPABILITY}` },
+      timeout: claudeToolCallLimitMs(),
     })
-    expect(servers['hub']).toEqual({ type: 'http', url: atTheProxy('hub') })
+    expect(servers['hub']).toEqual({
+      type: 'http',
+      url: atTheProxy('hub'),
+      timeout: claudeToolCallLimitMs(),
+    })
     // BroCrew's own tools are at an address of the host itself, with no limit on a call.
     expect(servers['brobot']).toEqual({
       type: 'http',

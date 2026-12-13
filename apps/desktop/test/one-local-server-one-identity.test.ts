@@ -22,7 +22,10 @@ import { capabilitiesFor } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 // ⚑ **The adapter's own two functions, by path** — `two-verbs-one-sentence.test.ts`'s idiom, and
 // for its reason: these are Claude's half and are not on the package's neutral surface.
-import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
+import {
+  claudeMcpServersFor,
+  claudeToolCallLimitMs,
+} from '../../../packages/runtime/src/claude/agent-tools'
 import type { Provider } from '@brobot2/shared'
 import type { ExternalMcpServerRow } from '../src/shared/external-mcp'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -241,7 +244,9 @@ describe('one local server, one identity', () => {
 
       // 6 · What Claude is handed through the product's own server builder. A
       const servers = claudeMcpServersFor(undefined, granted.externalMcp?.servers ?? [])
-      expect(servers).toEqual({ jira: { type: 'http', url: server.url } })
+      expect(servers).toEqual({
+        jira: { type: 'http', url: server.url, timeout: claudeToolCallLimitMs() },
+      })
     })
 
     it('⛔ a REOPEN carries it too — for Claude that is the only way it comes back', async () => {
