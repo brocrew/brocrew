@@ -321,12 +321,12 @@ const refresh = oneReadAtATime(async () => {
       sessions.listStarredConversations().catch(() => null),
       restoring,
     ])
-    if (stars !== null) starredEntries.value = stars
     if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
     if ('refused' in queue || 'refused' in conversations) {
       connected.value = false
       return
     }
+    if (stars !== null) starredEntries.value = stars
     queueReading.take(queue)
     queueLooked.value = true
     listing.value = conversations
@@ -389,7 +389,12 @@ function connect(): void {
     theme: () => void followTheme(),
     isCurrent: () => socket === next,
     moved: (message) => {
-      if (message.what === 'persons' || message.what === 'conversations') void refresh()
+      if (
+        message.what === 'persons' ||
+        message.what === 'conversations' ||
+        message.what === 'starred-conversations'
+      )
+        void refresh()
       if (message.what === 'agents') {
         void refreshIdentities()
         void modelLists.reread()
