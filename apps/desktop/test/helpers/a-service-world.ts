@@ -509,7 +509,12 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
       const providerHome = join(folder, 'provider-homes', profile, 'claude')
       const provider = new FakeRuntime('claude', { sessions: issued })
       const model = 'fake-claude-a'
-      const handle = await provider.start({ providerHome, cwd: folder, approvalMode: 'auto', model })
+      const handle = await provider.start({
+        providerHome,
+        cwd: folder,
+        approvalMode: 'auto',
+        model,
+      })
       const id = `sess_${String(world.clock++)}`
       world.store.create({
         id,

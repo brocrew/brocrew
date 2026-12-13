@@ -558,7 +558,10 @@ for (const provider of ['claude', 'codex'] as const) {
         })
       }
       expect(f.resumed()).toHaveLength(1)
-      expect(f.resumed()[0]?.[1]).toMatchObject({ model: 'shared-model', reasoningEffort: 'medium' })
+      expect(f.resumed()[0]?.[1]).toMatchObject({
+        model: 'shared-model',
+        reasoningEffort: 'medium',
+      })
       expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
       expect(f.prepare.mock.calls.every((call) => call[2]?.id === f.a.id)).toBe(true)
     })
