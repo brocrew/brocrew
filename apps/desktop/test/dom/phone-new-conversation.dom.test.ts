@@ -15,9 +15,9 @@ providerLaunchFixture()
 
 it.each([false, true])('uses the shared create path, with a remembered pick: %s', async (remembered) => {
   const createSession = vi.fn<ClientSessionApi['createSession']>(async () => ({ refused: { reason: 'launch', said: 'Try again.' } }))
-  const api = desktopClient(() => window.api.runtime)
-  const read = api.providerLaunchChoices
-  api.providerLaunchChoices = async (input) => {
+  const base = desktopClient(() => window.api.runtime)
+  const read = base.providerLaunchChoices
+  const api = { ...base, providerLaunchChoices: async (input: Parameters<typeof read>[0]) => {
     const answer = await read(input)
     return {
       ...answer,
@@ -26,7 +26,7 @@ it.each([false, true])('uses the shared create path, with a remembered pick: %s'
       defaultModel: remembered ? { model: 'remembered-model', effort: null } : null,
       list: { ...answer.list, lastPicked: remembered ? { model: 'remembered-model', effort: null } : null },
     }
-  }
+  } }
   const lists = createModelLists(() => api)
   await lists.read('codex')
   const store = createSessionStore({ ...api.sessions, createSession })
