@@ -11,7 +11,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { neutralHostDeps, syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
@@ -38,8 +38,11 @@ describe('the form starts on the last pick', () => {
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
+  /** Whether the program's own login is held, which a start with nothing named runs on. */
+  let signedIn = true
 
   beforeEach(() => {
+    signedIn = true
     userData = mkdtempSync(join(tmpdir(), 'fictional-last-pick-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, join(here, '../src/main/db/migrations'))
@@ -96,7 +99,12 @@ describe('the form starts on the last pick', () => {
         listConnections: () =>
           (['claude', 'codex'] as const).flatMap((name) => listProviderConnections(db, name)),
         connectionFor: (provider, connectionId) =>
-          resolveProviderConnection(db, { provider, connectionId, keySaved: true }),
+          resolveProviderConnection(db, {
+            provider,
+            connectionId,
+            keySaved: true,
+            signInHeld: () => signedIn,
+          }),
       }),
     )
   }
@@ -178,6 +186,39 @@ describe('the form starts on the last pick', () => {
     expect((await read()).defaultConnectionId).toBe('claude:sign-in')
     expect((await resolved()).connectionId).toBe('claude:sign-in')
   })
+
+  it('a pick on a sign-in that is not held leaves the saved key the default fell back to', async () => {
+    await aHost()
+    await host.setApiKey('claude', 'fictional-key-not-real')
+    store.aPersonPicked('claude:api-key', KEY, 1)
+    store.aPersonPicked('claude:sign-in', PLAN, 2)
+    signedIn = false
+
+    expect((await read()).defaultConnectionId).toBe('claude:api-key')
+    expect((await resolved()).connectionId).toBe('claude:api-key')
+  })
+
+  it.each(['rejected', 'unpaid'] as const)(
+    'a pick on a key the provider %s falls back to the default',
+    async (answer) => {
+      await aHost()
+      await host.setApiKey('claude', 'fictional-key-not-real')
+      store.aPersonPicked('claude:sign-in', PLAN, 1)
+      store.aPersonPicked('claude:api-key', KEY, 2)
+      const { door } = Reflect.get(host, 'deps') as RuntimeHostDeps
+      door.keys.refusals.note(
+        'claude:api-key',
+        door.keys.saved('claude', 'claude:api-key').setAt!,
+        answer,
+        3,
+      )
+
+      const choices = await read()
+      expect(choices.defaultConnectionId).toBe('claude:sign-in')
+      expect(choices.defaultModel).toEqual(PLAN)
+      expect((await resolved()).connectionId).toBe('claude:sign-in')
+    },
+  )
 
   it('an agent that names neither connection nor model is still refused', async () => {
     await aHost()
