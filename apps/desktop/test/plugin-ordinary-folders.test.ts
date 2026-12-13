@@ -39,7 +39,9 @@ describe.skipIf(process.platform === 'win32')('a plugin starts in the app’s ow
       const handle = await host.start(hostedPackage(source))
       const ready = await handle.ready()
       expect(
-        await (await fetch(ready.origin + '/v1/folders', { headers: ready.admin().headers })).json(),
+        await (
+          await fetch(ready.origin + '/v1/folders', { headers: ready.admin().headers })
+        ).json(),
       ).toEqual(theAppsOwnFolders(data))
       expect(await handle.stop()).toEqual({ exited: true })
     } finally {
