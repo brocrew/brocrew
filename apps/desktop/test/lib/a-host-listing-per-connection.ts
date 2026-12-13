@@ -23,6 +23,13 @@ export function openAScratchStore(prefix: string) {
   return { userData, db, store: createSessionStore(db) }
 }
 
+/** The database a scratch store holds, opened again as after a quit and a start. */
+export function reopenAScratchStore(userData: string, closed: AppDatabase) {
+  closed.close()
+  const db = openDatabase(join(userData, 'brobot2.sqlite'))
+  return { db, store: createSessionStore(db) }
+}
+
 export function removeAScratchStore(userData: string, db: AppDatabase): void {
   db.close()
   rmSync(userData, { recursive: true, force: true })
