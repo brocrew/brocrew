@@ -257,6 +257,25 @@ describe.skipIf(process.platform === 'win32')(
       },
     )
 
+    it('starts no check for a caller already cancelled', async () => {
+      const stop = new AbortController()
+      stop.abort(new Error('closed by the person'))
+      await expect(checkServer(TARGET, program, options({ signal: stop.signal }))).rejects.toThrow(
+        'closed by the person',
+      )
+      expect(calls('ssh.log', 'bridge')).toBe(0)
+    })
+
+    it('checks afresh when asked just after every waiting caller cancelled the check', async () => {
+      say('linger', 'yes')
+      const stop = new AbortController()
+      const gone = checkServer(TARGET, program, options({ signal: stop.signal }))
+      stop.abort(new Error('closed by the person'))
+      const fresh = checkServer(TARGET, program, options())
+      await expect(gone).rejects.toThrow('closed by the person')
+      expect((await fresh).state).toBe('ready')
+    })
+
     it('replaces an older program when no turn is running', async () => {
       say('linger', 'yes')
       await checkServer(TARGET, program, options())
