@@ -39,6 +39,7 @@ import { upcomingCount } from '../lib/scheduled-list'
 import type { RailSays } from '../composables/useWhoCalledWhom'
 import type { AppInfo } from '@brobot2/shared'
 import type { SessionRecord } from '../lib/session-record'
+import ConversationGroup from './ConversationGroup.vue'
 import ConversationRow from './ConversationRow.vue'
 import ConversationStarButton from './ConversationStarButton.vue'
 import CommandPalette from './CommandPalette.vue'
@@ -567,57 +568,24 @@ const platform = platformHere()
         >
           Could not read the conversations: {{ listError }}
         </p>
-        <section
+        <ConversationGroup
           v-for="section in sections"
           :key="section.key"
-          class="rail-group"
-          :data-cy="`rail-section-${section.key}`"
+          :name="section.key"
+          :heading="section.heading"
+          :count="section.count"
+          :badge="section.key === 'needs-you'"
+          :badge-title="`${NEEDS_YOU}: ${section.count}`"
+          :open="section.open"
+          :holds-the-one-on-screen="section.holdsTheOneOnScreen"
+          :rows-id="rowsIdOf(section.key)"
+          :above="
+            section.key === (waitingRows.length ? 'needs-you' : 'recent')
+              ? 'Other conversations'
+              : undefined
+          "
+          @toggle="fold(section.key)"
         >
-          <p
-            v-if="section.key === (waitingRows.length ? 'needs-you' : 'recent')"
-            class="section-label rail-other-heading"
-            data-cy="rail-other-conversations"
-          >
-            Other conversations
-          </p>
-          <!-- A folded section still shows its count and marks the selected conversation. -->
-          <button
-            class="section-label section-toggle"
-            :class="{ active: section.holdsTheOneOnScreen }"
-            type="button"
-            :data-cy="`rail-toggle-${section.key}`"
-            :data-active="section.holdsTheOneOnScreen"
-            :aria-expanded="section.open"
-            :aria-controls="section.open ? rowsIdOf(section.key) : undefined"
-            :title="
-              section.holdsTheOneOnScreen ? 'The conversation on screen is in here' : undefined
-            "
-            @click="fold(section.key)"
-          >
-            <svg class="icon chev" :class="{ down: section.open }" aria-hidden="true">
-              <use href="#i-chevron" />
-            </svg>
-            <span class="section-name" :title="section.heading">{{ section.heading }}</span>
-            <span
-              v-if="section.key === 'needs-you'"
-              class="count badge"
-              data-cy="rail-needs-you"
-              :title="`${NEEDS_YOU}: ${section.count}`"
-              >{{ section.count }}</span
-            >
-            <span
-              v-else-if="section.count !== null"
-              class="count"
-              :data-cy="`rail-count-${section.key}`"
-              >{{ section.count }}</span
-            >
-          </button>
-          <div
-            v-if="section.open"
-            :id="rowsIdOf(section.key)"
-            class="rail-group-rows"
-            :data-cy="`rail-rows-${section.key}`"
-          >
             <template v-for="row in section.rows" :key="row.sessionId">
               <p
                 v-if="section.workerHeads.has(row.sessionId)"
@@ -707,7 +675,7 @@ const platform = platformHere()
                 />
               </div>
             </template>
-          </div>
+          <template #after>
           <button
             v-if="section.key === 'recent' && section.open && moreRecent > 0"
             class="rail-item rail-show-more"
@@ -720,7 +688,8 @@ const platform = platformHere()
             <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
             <span class="rail-copy">Show {{ moreRecent }} more</span>
           </button>
-        </section>
+          </template>
+        </ConversationGroup>
         <!-- 🔴 **685 · the waits reading could not read every row** (`676` F-R18a) — so a row above
              reading *idle* may be waiting. ⚑ Once, under the rows it qualifies, and only when one
              of them was drawn from that reading; ⛔ not a `.rail-section` and no heading. -->

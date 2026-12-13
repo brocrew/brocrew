@@ -173,7 +173,8 @@
   font-weight: var(--fw-bold);
 }
 
-.count.badge {
+.count.badge,
+:deep(.count.badge) {
   display: inline-flex;
   min-width: 18px;
   height: 16px;
@@ -203,76 +204,6 @@
 
 .rail-section:first-child {
   margin-top: 0;
-}
-
-.section-label {
-  display: flex;
-  height: auto;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--space-4);
-  margin-bottom: var(--space-4);
-  color: var(--faint);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-semibold);
-  letter-spacing: var(--tracking-normal);
-  text-transform: none;
-  min-height: var(--space-10);
-}
-
-.rail-group + .rail-group {
-  margin-top: var(--space-6);
-}
-
-.section-toggle {
-  position: relative;
-  width: 100%;
-  justify-content: flex-start;
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  gap: var(--space-2);
-  text-align: left;
-}
-
-.section-toggle:hover {
-  background: var(--wash-4);
-  color: var(--text-soft);
-}
-
-.section-toggle .section-name {
-  overflow: hidden;
-  min-width: 0;
-  margin-right: auto;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.section-toggle .chev {
-  width: 9px;
-  height: 9px;
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-
-.section-toggle .chev.down {
-  transform: rotate(90deg);
-}
-
-.section-toggle.active {
-  border-color: var(--accent-border-weak);
-  background: var(--accent-fill);
-  color: var(--text);
-}
-
-.section-toggle.active::before {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: -1px;
-  width: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  content: '';
 }
 
 .rail-item {
@@ -352,16 +283,16 @@
   grid-template-columns: var(--space-12) minmax(0, 1fr) auto;
 }
 
-.rail-group-rows :deep(.rail-copy > strong),
-.rail-group-rows :deep(.rail-copy > .row-title-line > strong) {
+:deep(.rail-group-rows .rail-copy > strong),
+:deep(.rail-group-rows .rail-copy > .row-title-line > strong) {
   line-height: var(--leading-normal);
 }
-.rail-group-rows :deep(.rail-copy:not(.rail-brobot-copy) > strong:not(.rail-canonical-title)) {
+:deep(.rail-group-rows .rail-copy:not(.rail-brobot-copy) > strong:not(.rail-canonical-title)) {
   overflow: visible;
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.rail-group-rows :deep(.rail-brobot-copy strong) {
+:deep(.rail-group-rows .rail-brobot-copy strong) {
   line-height: var(--leading-snug);
 }
 .rail-scroll > .rail-section:not(.rail-conversations) :deep(.rail-copy > strong) {
@@ -574,8 +505,9 @@
 .rail[data-collapsed='true'] .brand-copy,
 .rail[data-collapsed='true'] .rail-live,
 .rail[data-collapsed='true'] :deep(.rail-copy),
-.rail[data-collapsed='true'] .section-name,
-.rail[data-collapsed='true'] .rail-other-heading,
+.rail[data-collapsed='true'] :deep(.section-name),
+.rail[data-collapsed='true'] :deep(.rail-other-heading),
+.rail[data-collapsed='true'] :deep(.section-toggle .count:not(.badge)),
 .rail[data-collapsed='true'] .count:not(.badge),
 .rail[data-collapsed='true'] .rail-unread,
 .rail[data-collapsed='true'] .rail-footer .who {
@@ -628,13 +560,13 @@
 
 /* A badge sits on the corner of the icon it counts. */
 .rail[data-collapsed='true'] .rail-item .count.badge,
-.rail[data-collapsed='true'] .section-toggle .count.badge {
+.rail[data-collapsed='true'] :deep(.section-toggle .count.badge) {
   position: absolute;
   top: 0;
   right: 0;
 }
 
-.rail[data-collapsed='true'] .section-toggle {
+.rail[data-collapsed='true'] :deep(.section-toggle) {
   justify-content: center;
   padding: 0;
 }
