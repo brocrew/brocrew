@@ -42,6 +42,8 @@ export interface ConversationRowView {
     readonly profile?: string | null
     readonly provider?: Provider | null
     readonly word?: string | null
+    /** The whole words, when `word` is a short form of them: said to a reader beside it. */
+    readonly whole?: string
     readonly detail?: string
     readonly standing?: Standing
     readonly needing?: string | null
