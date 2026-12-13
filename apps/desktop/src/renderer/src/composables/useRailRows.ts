@@ -1,16 +1,9 @@
 import { computed, onBeforeUnmount, onMounted, toRaw, watchEffect, type Ref } from 'vue'
-import { railSectionOf, type RailSectionKey } from '../lib/rail-sections'
+import { railSectionOf } from '../lib/rail-sections'
 import { useRecoveredConversationList } from './useConversationListRecovery'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
-import { listedConversationRow } from '../lib/conversation-row-view'
-import {
-  recordFacets,
-  standingOf,
-  standingWord,
-  stateForRecord,
-  type AgentFacets,
-  type Standing,
-} from '../lib/agent-state'
+import { listedConversationRow, type RailRow } from '../lib/conversation-row-view'
+import { recordFacets, standingOf, standingWord, stateForRecord } from '../lib/agent-state'
 import {
   conversationList,
   withConversationStates,
@@ -19,8 +12,6 @@ import {
   type ListedConversation,
 } from '../lib/conversation-list'
 import { basenameOf } from '../lib/paths'
-import type { ConversationIdentity } from '../../../shared/conversation-title'
-import type { PaletteOpenRow } from '../lib/command-palette'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 // 🔴 **636 · the one wait each row is in, out of the reading that covers every conversation** —
 // see {@link SideRail.waiting}, and {@link theWaitIn} for the three absences it narrows.
@@ -42,20 +33,7 @@ import { DEFAULT_PROFILE_ID } from '../../../shared/profile-name'
 import type { SessionRecord } from '../lib/session-record'
 import type { useClientApi } from '../client-provider/injection'
 
-/** ⚑ **D-017b · one row of the one list** — the same markup and the same press, whatever it is doing. */
-export interface RailRow extends PaletteOpenRow {
-  readonly section: RailSectionKey
-  readonly agentLabel?: string
-  readonly brobot: boolean
-  readonly initialIdentity?: ConversationIdentity
-  readonly activityAt?: number
-  readonly worker?: ListedConversation['worker']
-  readonly facets: AgentFacets
-  readonly detail?: string
-  readonly standing: Standing
-  /** ⚑ Another window has it open — said on the row, because a message from here is refused. */
-  readonly elsewhere: boolean
-}
+export type { RailRow } from '../lib/conversation-row-view'
 
 /** What the rail's list and rows read. */
 export interface RailRowsProps {

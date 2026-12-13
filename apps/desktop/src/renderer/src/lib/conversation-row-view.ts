@@ -1,12 +1,12 @@
 import type { Provider } from '@brobot2/shared'
 import type { ConversationIdentity } from '../../../shared/conversation-title'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
-import type { RailRow } from '../composables/useRailRows'
+import type { PaletteOpenRow } from './command-palette'
+import type { AgentFacets, Standing } from './agent-state'
 import { agentStateWords } from '../../../shared/agent-state'
 import { facetsOfState, standingOf } from './agent-state'
-import { railSectionOf } from './rail-sections'
+import { railSectionOf, type RailSectionKey } from './rail-sections'
 import type { ProviderLimitDisplay } from './provider-limit-status'
-import type { RailSectionRow } from '../composables/useRailSections'
 import { agoWords } from './clock'
 import {
   conversationTitle,
@@ -20,6 +20,31 @@ import {
 import type { ConversationRowView } from './conversation-row'
 import { OPEN_IN_ANOTHER_WINDOW } from './taking-over'
 import type { workByConversation } from './working-together'
+
+/** Listed row facts shared by the group, the phone and their view builder. */
+export interface RailRow extends PaletteOpenRow {
+  readonly section: RailSectionKey
+  readonly agentLabel?: string
+  readonly brobot: boolean
+  readonly initialIdentity?: ConversationIdentity
+  readonly activityAt?: number
+  readonly worker?: ListedConversation['worker']
+  readonly facets: AgentFacets
+  readonly detail?: string
+  readonly standing: Standing
+  /** Another window has it open — said on the row, because a message from here is refused. */
+  readonly elsewhere: boolean
+}
+
+export type RailSectionRow = Omit<
+  RailRow,
+  'facets' | 'standing' | 'initialIdentity' | 'section'
+> & {
+  readonly facets: RailRow['facets'] | null
+  readonly standing?: RailRow['standing']
+  /** A provider-only row has no recorded identity to look up. */
+  readonly initialIdentity?: RailRow['initialIdentity'] | null
+}
 
 export function conversationRowTitle(
   row: RailSectionRow,
