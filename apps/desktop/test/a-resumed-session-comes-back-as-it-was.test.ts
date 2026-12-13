@@ -7,6 +7,7 @@ import { type AgentRuntime } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { type AppDatabase } from '../src/main/db/connection'
 import { type SessionStore } from '../src/main/db/session-store'
+import type { ModelLinkReader, UnrecordedLaunch } from '../src/main/database/session-models'
 import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
 import type { TestHostDeps as RuntimeHostDeps } from './helpers/test-host'
 import { RecordingSink, typedTurn, waitFor } from './helpers/session-persistence-fixture'
@@ -270,9 +271,11 @@ describe('resume', () => {
 
   function observeLaunches(
     listModels: AgentRuntime['listModels'] = async () => [olderModel, newerModel],
+    overrides: Partial<RuntimeHostDeps> = {},
   ) {
     const launches: { model?: string; effort?: string }[] = []
     const host = buildHost({
+      ...overrides,
       keyWhenUnasked: () => false,
       createRuntime: (provider) => {
         const runtime = runtimes.get(provider) ?? new FakeRuntime(provider)
@@ -300,15 +303,107 @@ describe('resume', () => {
     store.setReasoningEffort(id, null)
     store.setReportedModel(id, olderModel.id, 'high')
     const { host, launches } = observeLaunches()
-    host.linkOlderConversations()
+    await host.linkOlderConversations()
     expect(store.whatItRunsOn(id)).toMatchObject({ model: olderModel.id, reasoningEffort: 'high' })
 
     store.setReportedModel(id, newerModel.id, 'medium')
-    host.linkOlderConversations()
+    await host.linkOlderConversations()
     expect(store.whatItRunsOn(id)).toMatchObject({ model: olderModel.id, reasoningEffort: 'high' })
 
     await host.resumeSession(id, new RecordingSink())
     expect(launches).toEqual([{ model: olderModel.id, effort: 'high' }])
+    await host.closeAll()
+  })
+
+  /** A model link whose ledger read is still going until the test answers it. */
+  function aLinkStillReading() {
+    let answer!: (launches: UnrecordedLaunch[]) => void
+    const reader: ModelLinkReader = {
+      read: () => new Promise((resolve) => (answer = resolve)),
+      close: () => {},
+    }
+    return { reader, answer: (launches: UnrecordedLaunch[]) => answer(launches) }
+  }
+  const settled = (work: Promise<unknown>) => {
+    const state = { done: false }
+    work.then(
+      () => (state.done = true),
+      () => (state.done = true),
+    )
+    return state
+  }
+  const aMomentPasses = () => new Promise((resolve) => setTimeout(resolve, 25))
+
+  async function unnamedAndLinkReading() {
+    const { created } = await recordASession('ask')
+    const id = created.sessionId
+    store.setModel(id, null)
+    store.setReasoningEffort(id, null)
+    store.setReportedModel(id, null, null)
+    const link = aLinkStillReading()
+    const { host, launches } = observeLaunches(undefined, { modelLinkReader: link.reader })
+    const linking = host.linkOlderConversations()
+    const named: UnrecordedLaunch = { id, provider: 'codex', model: olderModel.id, settings: null }
+    return { id, host, launches, linking, link, named }
+  }
+
+  it('holds a reopen of a conversation with no model until the link ends, then reopens on its model', async () => {
+    const { id, host, launches, linking, link, named } = await unnamedAndLinkReading()
+    const reopening = host.resumeSession(id, new RecordingSink())
+    const state = settled(reopening)
+
+    await aMomentPasses()
+    expect(state.done).toBe(false)
+    expect(launches).toEqual([])
+
+    link.answer([named])
+    await linking
+    await reopening
+    expect(launches.map((launch) => launch.model)).toEqual([olderModel.id])
+    expect(store.whatItRunsOn(id)?.model).toBe(olderModel.id)
+    await host.closeAll()
+  })
+
+  it('holds a first send to a conversation with no model until the link ends, then sends on its model', async () => {
+    const { id, host, launches, linking, link, named } = await unnamedAndLinkReading()
+    const sending = host.startAndSend(id, 'continue here', new RecordingSink())
+    const state = settled(sending)
+
+    await aMomentPasses()
+    expect(state.done).toBe(false)
+    expect(launches).toEqual([])
+
+    link.answer([named])
+    await linking
+    expect(await sending).not.toHaveProperty('notSent')
+    expect(launches.map((launch) => launch.model)).toEqual([olderModel.id])
+    await host.closeAll()
+  })
+
+  it('asks for a pair after the link ends when the ledger names no model', async () => {
+    const { id, host, launches, linking, link } = await unnamedAndLinkReading()
+    const reopening = host.resumeSession(id, new RecordingSink())
+    const refused = expect(reopening).rejects.toThrow(/choose.*model/i)
+
+    link.answer([])
+    await linking
+    await refused
+    expect(launches).toEqual([])
+    expect(store.whatItRunsOn(id)?.model).toBeNull()
+    await host.closeAll()
+  })
+
+  it('does not hold a conversation that already has a model while the link reads', async () => {
+    const { created } = await recordASession('ask', 'high', olderModel.id)
+    const link = aLinkStillReading()
+    const { host, launches } = observeLaunches(undefined, { modelLinkReader: link.reader })
+    const linking = host.linkOlderConversations()
+
+    await host.resumeSession(created.sessionId, new RecordingSink())
+
+    expect(launches).toEqual([{ model: olderModel.id, effort: 'high' }])
+    link.answer([])
+    await linking
     await host.closeAll()
   })
 
@@ -321,7 +416,7 @@ describe('resume', () => {
     store.setReasoningEffort(id, null)
     store.setReportedModel(id, null, null)
     const { host, launches } = observeLaunches()
-    host.linkOlderConversations()
+    await host.linkOlderConversations()
     expect(store.whatItRunsOn(id)?.model).toBeNull()
 
     await expect(host.resumeSession(id, new RecordingSink())).rejects.toThrow(/choose.*model/i)
@@ -338,7 +433,7 @@ describe('resume', () => {
     const id = created.sessionId
     store.setReportedModel(id, newerModel.id, 'medium')
     const { host, launches } = observeLaunches()
-    host.linkOlderConversations()
+    await host.linkOlderConversations()
 
     await host.resumeSession(id, new RecordingSink())
     expect(launches).toEqual([{ model: olderModel.id, effort: 'high' }])

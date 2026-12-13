@@ -82,7 +82,7 @@ for (const provider of ['claude', 'codex'] as const) {
         wrote(id, since + 1000, launched, { type: 'turn', state: 'failed' })
 
       const f = fixture(keys)
-      host.linkOlderConversations()
+      await host.linkOlderConversations()
 
       expect(f.store.connectionOf(id)).toBe(`${provider}:${method}`)
     })
@@ -109,7 +109,7 @@ for (const provider of ['claude', 'codex'] as const) {
     const f = fixture(keys)
     f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
 
-    host.linkOlderConversations()
+    await host.linkOlderConversations()
     const started = await host.createSession(
       {
         provider,
@@ -202,7 +202,7 @@ for (const provider of ['claude', 'codex'] as const) {
       connectionId: asked === provider ? said : `${asked}:sign-in`,
     })
 
-    host.linkOlderConversations()
+    await host.linkOlderConversations()
 
     expect(f.store.connectionOf(older)).toBe(said)
   })
