@@ -1,0 +1,103 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { create, fixture } from './lib/a-server-conversation'
+import { RecordingSink } from './lib/host-fixture'
+
+afterEach(() => vi.useRealTimers())
+
+async function dropped() {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const made = fixture('drop')
+  const app = made.host()
+  const sink = new RecordingSink('fictional-window')
+  const id = await create(app, sink, made.connection.id)
+  await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'Original turn.' })
+  await vi.waitFor(() => expect(made.world.store.theOpenTurn(id)).not.toBeNull())
+  const handle = await made.start.mock.results[0]!.value
+  made.client.close()
+  await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+  return {
+    ...made,
+    app,
+    sink,
+    id,
+    handle,
+    async done() {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      await handle.close()
+      made.close()
+      await made.world.cleanUp()
+    },
+  }
+}
+
+it.each(['timer', 'header'] as const)(
+  'the %s check retries the connection after a failed repair, then reattaches without resending',
+  async (how) => {
+    const f = await dropped()
+    const check = vi.spyOn(f.door, 'ownStanding').mockResolvedValue({
+      offered: false,
+      auth: { state: 'unknown', reason: 'Disconnected.', server: 'disconnected' },
+    })
+    const sent = vi.spyOn(f.handle, 'send')
+    try {
+      if (how === 'timer') {
+        vi.advanceTimersByTime(30_000)
+        await vi.waitFor(() => expect(check).toHaveBeenCalledOnce())
+      } else {
+        await executeRuntimeCommand(f.app, f.sink, {
+          kind: 'look', sessionId: f.id, checkStatus: true,
+        })
+        expect(check).toHaveBeenCalledOnce()
+      }
+      expect(f.sink.liveness.at(-1)?.state).toBe('disconnected')
+      check.mockResolvedValue({
+        offered: true,
+        auth: { state: 'usable', login: 'account', expiresAt: null },
+      })
+      f.nextLink()
+      if (how === 'timer') {
+        vi.advanceTimersByTime(30_000)
+        await vi.waitFor(() => expect(f.sink.liveness.at(-1)?.state).toBe('live'))
+      } else {
+        await expect(executeRuntimeCommand(f.app, f.sink, {
+          kind: 'look', sessionId: f.id, checkStatus: true,
+        })).resolves.toMatchObject({ liveness: { state: 'live' } })
+      }
+      expect(check).toHaveBeenCalledTimes(2)
+      expect(check).toHaveBeenLastCalledWith(f.connection.id)
+      expect(sent).not.toHaveBeenCalled()
+      f.expectOriginalTurn(f.id)
+    } finally {
+      await f.done()
+    }
+  },
+)
+
+it('ends a turn lost with the server program and sends the queued message once', async () => {
+  const f = await dropped()
+  try {
+    await executeRuntimeCommand(f.app, f.sink, {
+      kind: 'send', sessionId: f.id, text: 'The later message.',
+    })
+    f.nextLink(true)
+    await executeRuntimeCommand(f.app, f.sink, {
+      kind: 'look', sessionId: f.id, checkStatus: true,
+    })
+    expect(f.sink.find('turn')).toMatchObject({
+      type: 'turn', state: 'failed', wordOf: 'this-app',
+    })
+    await vi.waitFor(() => {
+      const turns = f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn')
+      expect(turns).toHaveLength(2)
+    })
+    const turns = f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn')
+    expect(turns.filter(({ event }) => JSON.stringify(event).includes('Original turn.'))).toHaveLength(1)
+    expect(turns.filter(({ event }) => JSON.stringify(event).includes('The later message.'))).toHaveLength(1)
+    await vi.waitFor(() => expect(f.world.store.theOpenTurn(f.id)).toBeNull())
+    expect((await f.app.look(f.id, f.sink, false)).liveness.state).not.toBe('disconnected')
+  } finally {
+    await f.done()
+  }
+})

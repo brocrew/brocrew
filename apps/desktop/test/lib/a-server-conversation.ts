@@ -139,6 +139,7 @@ export function fixture(
       newSessionId: () => `fictional-conversation-${++launches}`,
     })
   return {
+    door,
     host,
     fake,
     world,
