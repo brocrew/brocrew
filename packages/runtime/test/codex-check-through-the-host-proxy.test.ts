@@ -165,7 +165,7 @@ it.each(HOSTS)('Codex calls its own tools through the host proxy %s', async (_wh
   ])
   expect(call).toHaveBeenCalledWith({ agent: 'other' })
   expect(asked('forward')).toBe(true)
-  expect(asked('dynamic-tool')).toBe(false)
+  expect(asked('tool')).toBe(false)
   expect(checkedAtItsHost()).toBe(true)
 })
 
@@ -191,7 +191,7 @@ it.each(HOSTS)(
     await handle.respondPermission(second.id, { outcome: 'allow' })
     expect((await allowed).content).toEqual([{ type: 'text', text: 'ran' }])
     expect(call).toHaveBeenCalledTimes(1)
-    expect(asked('dynamic-tool')).toBe(false)
+    expect(asked('tool')).toBe(false)
   },
 )
 

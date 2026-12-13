@@ -136,9 +136,17 @@ export function offerTools(
     if (!one) throw new Error(`No such BroCrew tool: ${name}`)
     return one
   }
+  // Asked only by a host of a build from before the tools moved to its route, which may still be
+  // running a conversation this app meets again: it has the arguments checked here first.
+  const removeCheck = link.handle(`input:${key}`, async (raw) => {
+    const { name, args } = raw as { name: string; args: unknown }
+    const parsed = await lookup(name).input.safeParseAsync(args)
+    return parsed.success ? [] : parsed.error.issues
+  })
   // A Codex thread from before its tools moved to the host's route still calls them as dynamic
-  // tools: its host checks such a call and asks for the tool to be run here.
-  const removeCall = link.handle(`dynamic-tool:${key}`, async (raw) => {
+  // tools: its host checks such a call and asks for the tool to be run here. The ask keeps the
+  // name every host has used for it.
+  const removeCall = link.handle(`tool:${key}`, async (raw) => {
     const { name, args } = raw as { name: string; args: unknown }
     const { tool, input } = lookup(name)
     const given = (await input.parseAsync(args)) as Record<string, unknown>
@@ -162,6 +170,7 @@ export function offerTools(
       })),
     },
     dispose() {
+      removeCheck()
       removeCall()
       removeClassify()
     },
@@ -216,7 +225,7 @@ export function toolsOnServer(
           }
         : {}),
       // Reached only by a dynamic tool call of a Codex thread older than the host's route.
-      call: (args) => askMac(`dynamic-tool:${key}`, { name: one.name, args }),
+      call: (args) => askMac(`tool:${key}`, { name: one.name, args }),
     })),
   }
 }

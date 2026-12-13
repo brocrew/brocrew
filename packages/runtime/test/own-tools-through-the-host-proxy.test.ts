@@ -156,9 +156,7 @@ it.each(HOSTS)(
     })
     const tools = start.mock.calls[0]![0].agentTools!
     expect(await tools.tools[0]!.call({ text: 'go' })).toEqual({ text: 'through the relay' })
-    expect(asks.mock.calls.some(([op]) => op === `dynamic-tool:${handle.serverSessionKey}`)).toBe(
-      true,
-    )
+    expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(true)
     expect(opened).not.toHaveBeenCalled()
     const outside = start.mock.calls[0]![0].externalMcp!.servers[0]!
     const unselected = new URL(outside.via!)
@@ -249,9 +247,7 @@ it.each(HOSTS)('Claude calls its own tools through the host proxy %s', async (_w
   })
   expect(call).toHaveBeenCalledWith({ text: 'default text' })
   expect(asks.mock.calls.some(([op]) => op === `forward:${handle.serverSessionKey}`)).toBe(true)
-  expect(asks.mock.calls.some(([op]) => op === `dynamic-tool:${handle.serverSessionKey}`)).toBe(
-    false,
-  )
+  expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(false)
   // Claude gives its host no check of its own, so its endpoint asks the host nothing.
   expect(asksOfItsHost.mock.calls.some(([op]) => op === 'turn.tool')).toBe(false)
 })
