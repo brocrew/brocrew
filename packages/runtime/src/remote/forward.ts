@@ -54,6 +54,8 @@ async function bodyOf(message: IncomingMessage): Promise<Buffer> {
 interface Forwarded {
   readonly id: string
   readonly server: string
+  /** Selected by the provider adapter through this host route. */
+  readonly ownTools?: boolean
   readonly method: string
   readonly search: string
   readonly headers: Headers
@@ -79,7 +81,7 @@ export function toolProxy() {
     const [, key = '', server = ''] = url.pathname.split('/').map(decodeURIComponent)
     const route = routes.get(key)
     const link = route?.link()
-    if (route === undefined || server === '') {
+    if (route === undefined || server === '' || (link === undefined && server !== route.ownTools)) {
       reply.writeHead(404).end()
       return
     }
@@ -139,6 +141,7 @@ export function toolProxy() {
       await link.ask(`forward:${key}`, {
         id,
         server,
+        ownTools: server === route.ownTools,
         method: incoming.method ?? 'GET',
         search: url.search,
         headers: forwardable(incoming.headers),
@@ -295,7 +298,7 @@ function withData(event: string, data: string): string {
 export function offerForwarding(
   link: RemoteLink,
   key: string,
-  servers: (server: string) => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
+  servers: (server: string, ownTools: boolean) => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
   files?: PluginCallFiles,
 ): { dispose(): void } {
   // Its own agents: no idle timeout ends a quiet reply, as none ends one called directly.
@@ -499,7 +502,7 @@ export function offerForwarding(
       flow.resume()
     })
     try {
-      const to = (await servers(asked.server)).find((one) => one.name === asked.server)
+      const to = (await servers(asked.server, asked.ownTools === true)).find((one) => one.name === asked.server)
       if (to === undefined)
         throw new Error(`This conversation has no server called ${asked.server}.`)
       controller.signal.throwIfAborted()

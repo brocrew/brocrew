@@ -565,8 +565,8 @@ export function createRemoteRuntime(
     const forwarding = offerForwarding(
       link,
       key,
-      async (server) =>
-        server === options.agentTools?.server && ownTools !== undefined
+      async (server, selected) =>
+        selected && server === options.agentTools?.server && ownTools !== undefined
           ? [await ownTools.route()]
           : [...session.plugins.map((one) => ({ ...one, bearer: one.capability })), ...external],
       pluginFiles,
@@ -654,8 +654,8 @@ export function createRemoteRuntime(
       const forwarding = offerForwarding(
         link,
         key,
-        async (server) =>
-          server === agentTools?.server && ownTools !== undefined
+        async (server, selected) =>
+          selected && server === agentTools?.server && ownTools !== undefined
             ? [await ownTools.route()]
             : ((await reaches?.servers()) ?? []),
         pluginFiles,
