@@ -153,6 +153,7 @@ const {
   el,
   onScroll: followBottom,
   release: releaseFollow,
+  resume: resumeFollow,
   grew,
   endInView,
 } = useStickToBottom(() => {
@@ -213,10 +214,7 @@ async function jumpBack(): Promise<void> {
     await props.jumpToLatest?.()
     await nextTick()
     // atTail is the receipt. A refused history read leaves the old window and scroll where they were.
-    if (props.atTail) {
-      const node = el.value
-      if (node) node.scrollTop = node.scrollHeight
-    }
+    if (props.atTail) resumeFollow()
   } finally {
     jumping.value = false
   }
