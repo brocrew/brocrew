@@ -12,19 +12,26 @@ import { wearTheme } from '../fixtures/themes'
 import { providersBridge } from '../fixtures/providers'
 
 scene('phone-shared-presentation', async (stage) => {
-  wearTheme('crew-night')
+  wearTheme('brocrew')
   providersBridge()
   localStorage.clear()
   const rows = phoneConversationRows(20)
   rows.unshift({ ...rows[0]!, sessionId: 'W1', section: 'brobot', brobot: true, label: 'BroBot' })
   rows.splice(2, 2, ...phoneWorkerRows())
-  rows[1] = { ...rows[1]!, named: { label: 'W5', title: 'Illustration notes' } }
+  rows[1] = {
+    ...rows[1]!,
+    named: {
+      label: 'W5',
+      title: 'Tidy the landing page header and make the logo larger on small screens',
+    },
+  }
   const star = phoneStarredEntry('starred-record', 'Shorter installer walk')
   const starredEntries = new Map([
     ['starred-record', star],
     [rows[1]!.sessionId, phoneStarredEntry(rows[1]!.sessionId, 'Illustration notes')],
   ])
-  const held = record(OPENING)
+  const held = record(Array.from({ length: 4 }, () => OPENING).flat())
+  held.meta = { ...held.meta!, profileId: 'site-builder' }
   const surface = defineComponent({
     setup() {
       const selected = ref<string | null>(null)
@@ -53,6 +60,8 @@ scene('phone-shared-presentation', async (stage) => {
                 paneProps({
                   record: held,
                   fallbackTitle: selected.value === star.recordId ? star.title : undefined,
+                  named: rows.find((row) => row.sessionId === selected.value)?.named,
+                  onJumpToLatest: async () => {},
                   desktopActions: false,
                   goBack: back,
                   touch: true,
@@ -89,11 +98,32 @@ scene('phone-shared-presentation', async (stage) => {
   expect(getComputedStyle(header).display).not.toBe('none')
   expect(header.classList.contains('compact')).toBe(true)
   expect(header.textContent).toContain(star.title)
+  const bubble = mounted.host.querySelector<HTMLElement>('[data-cy="assistant-message"]')!
+  expect(getComputedStyle(bubble).paddingBlockStart).toBe('10px')
+  expect(getComputedStyle(bubble).paddingInlineStart).toBe('12px')
   await crop('phone-shared-conversation', boxOf(mounted.host))
-  const returned = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
-  history.back()
-  await returned
+  const transcript = mounted.host.querySelector<HTMLElement>('[data-cy="transcript"]')!
+  expect(transcript.scrollHeight).toBeGreaterThan(transcript.clientHeight)
+  transcript.scrollTop = 0
+  transcript.dispatchEvent(new Event('scroll'))
   await nextTick()
+  const jump = mounted.host.querySelector<HTMLElement>('[data-cy="jump-to-latest"]')!
+  expect(transcript.contains(jump)).toBe(false)
+  await crop('phone-shared-conversation-scrolled', boxOf(mounted.host))
+
+  async function backToList(): Promise<void> {
+    const returned = new Promise((done) =>
+      window.addEventListener('popstate', done, { once: true }),
+    )
+    history.back()
+    await returned
+    await nextTick()
+  }
+  await backToList()
+  mounted.host.querySelector<HTMLElement>('[data-cy="open-session-conversation-1"]')!.click()
+  await nextTick()
+  await crop('phone-shared-work-conversation', boxOf(mounted.host))
+  await backToList()
   mounted.host.querySelector<HTMLElement>('.phone-status-link')!.click()
   await nextTick()
   await new Promise((done) => setTimeout(done, 0))
