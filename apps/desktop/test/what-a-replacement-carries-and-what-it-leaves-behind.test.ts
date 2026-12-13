@@ -356,9 +356,7 @@ describe('what a replacement carries, and what it leaves behind', () => {
 
     // The public send now resolves historical addresses first. Exercise the retained start path
     // directly, where it still moves queued rows from a historical address.
-    const start = host as unknown as {
-      ensureRunning(id: string, sink: RecordingSink): Promise<string>
-    }
+    const start = host['deliveryAndWindow']
     expect(await start.ensureRunning(worker, window)).toBe(next)
     expect(ledger(worker)).toContainEqual(
       expect.objectContaining({

@@ -1023,7 +1023,7 @@ describe('437 · a question a worker can ask its parent', () => {
 
     // ⛔ **`the predicate refuses rows it was handed that belong to somebody else` is gone with its
     // subject** (D-016): `theTaskYouWereGiven` — and `thePieceYouHold` after it — was deleted; the
-    // ask finds its piece in `RuntimeHost.heldBy`, which reads the asker's own ledger and nothing a
+    // ask finds its piece in `GivenWork.heldBy`, which reads the asker's own ledger and nothing a
     // caller hands in.
 
     it('⚑ the ask door contributes its named rail, and the complete roster is pinned below', () => {

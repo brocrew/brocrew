@@ -901,10 +901,7 @@ describe('scheduled jobs across a crash', () => {
       await lists(a, ONE_SHOT)
       expect(listedNow(a)).toEqual([ONE_SHOT.id])
       const told = heldWords(a).length
-      const evidenceReads = vi.spyOn(
-        now.host as unknown as { itsEvidence(conversation: string): unknown },
-        'itsEvidence',
-      )
+      const evidenceReads = vi.spyOn(now.host['serviceStarts'], 'itsEvidence')
       doubleOf(a).simulateScheduledWork(
         aJobCancelled(ONE_SHOT.id, ONE_SHOT.id, 'toolu_cancel', clock),
       )

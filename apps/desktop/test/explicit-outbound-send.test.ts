@@ -256,9 +256,7 @@ describe('explicit outbound sends', () => {
       gate.resolve()
       recordHistoricalReplacement(world.store, target, successor, world.clock++)
       host = world.aHost()
-      const starting = host as unknown as {
-        startForADelivery(id: string, window: null): Promise<string>
-      }
+      const starting = host['deliveryAndWindow']
       expect(await starting.startForADelivery(target, null)).toBe(successor)
       const delivered = () =>
         world
@@ -725,9 +723,7 @@ describe('explicit outbound sends', () => {
         }
         let noticeId = queued.messageId
         if (receiver !== sender) {
-          const starting = host as unknown as {
-            startForADelivery(id: string, window: null): Promise<string>
-          }
+          const starting = host['deliveryAndWindow']
           expect(await starting.startForADelivery(sender, null)).toBe(receiver)
           const moved = pendingNotice()
           if (moved === undefined) throw new Error('The moved notice is missing.')

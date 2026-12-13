@@ -345,15 +345,11 @@ describe('a group deleted while its outside giver is stopped', () => {
     // stops: the row stays open, and this run knows the notice went out. Reaching that write
     // failure takes a handed-over question whose receipt fails twice, so this does what its
     // release does: the notice is recorded as accepted and leaves the mailbox.
-    const host = world.host as unknown as {
-      acceptedWithoutReceipt: Map<string, Set<string>>
-      slots: Map<string, { session: { mailbox: { id: string }[] } | null }>
-      takeQueued(session: unknown, queued: unknown): void
-    }
-    const session = host.slots.get(giver)!.session!
+    const host = world.host
+    const session = host['slots'].get(giver)!.session!
     const queued = session.mailbox.find((one) => one.id === notice!.messageId)!
-    host.acceptedWithoutReceipt.set(giver, new Set([queued.id]))
-    host.takeQueued(session, queued)
+    host['acceptedWithoutReceipt'].set(giver, new Set([queued.id]))
+    host['heldQueue'].takeQueued(session, queued)
     await world.host.close(giver, world.window)
     expect(stillWaitingFor(giver).map((row) => row.messageId)).toEqual([queued.id])
 
@@ -446,7 +442,7 @@ describe('a group deleted while its outside piece’s holder has not read what i
     world.store = createSessionStore(world.db, world.tick)
     world.host = world.buildHost()
     // The ending the delete writes for it after its commit fails, so its row stays open.
-    const host = world.host as unknown as { takeBackTheHeldMessages: () => boolean }
+    const host = world.host['pieceEndings']
     vi.spyOn(host, 'takeBackTheHeldMessages').mockReturnValueOnce(false)
     await deletes(pm)
     expect(newBrief()).toHaveLength(1)
@@ -466,15 +462,11 @@ describe('a group deleted while its outside piece’s holder has not read what i
     const [held] = brief()
     // As the failed-receipt release leaves it: recorded as accepted and out of the mailbox, its row
     // still open; the holder then stops.
-    const host = world.host as unknown as {
-      acceptedWithoutReceipt: Map<string, Set<string>>
-      slots: Map<string, { session: { mailbox: { id: string }[] } | null }>
-      takeQueued(session: unknown, queued: unknown): void
-    }
-    const session = host.slots.get(holder)!.session!
+    const host = world.host
+    const session = host['slots'].get(holder)!.session!
     const queued = session.mailbox.find((one) => one.id === held!.messageId)!
-    host.acceptedWithoutReceipt.set(holder, new Set([queued.id]))
-    host.takeQueued(session, queued)
+    host['acceptedWithoutReceipt'].set(holder, new Set([queued.id]))
+    host['heldQueue'].takeQueued(session, queued)
     await world.host.close(holder, world.window)
     expect(brief().map((row) => row.messageId)).toEqual([queued.id])
 

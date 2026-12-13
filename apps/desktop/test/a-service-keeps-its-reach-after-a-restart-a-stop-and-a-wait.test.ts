@@ -430,10 +430,8 @@ describe('a service is reached through the piece it is on', () => {
           })
         }
         if (meanwhile === 'answered, and no ending can be read') {
-          const reader = host as unknown as {
-            whyItNoLongerGoes: (...args: unknown[]) => unknown
-          }
-          const asking = reader.whyItNoLongerGoes.bind(host)
+          const reader = host['heldQueue']
+          const asking = reader.whyItNoLongerGoes.bind(reader)
           const reading = world.store.piecesOwnedBy.bind(world.store)
           let failing = false
           vi.spyOn(world.store, 'piecesOwnedBy').mockImplementation((...args) => {

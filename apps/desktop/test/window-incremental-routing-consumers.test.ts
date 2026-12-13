@@ -111,7 +111,7 @@ it('publishes the same states and Dock count through consecutive routing snapsho
       return { count, unread, states, waiting }
     }
     try {
-      expect(host['theIdsItStandsFor'](replacement)).toContain(previous)
+      expect(host['deliveryAndWindow'].theIdsItStandsFor(replacement)).toContain(previous)
       expect(world.store.routedRequestsOf(openAsker)).toEqual([
         expect.objectContaining({ requestId: open, state: 'open', parent: previous }),
       ])
