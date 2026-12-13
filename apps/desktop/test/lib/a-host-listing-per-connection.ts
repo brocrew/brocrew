@@ -15,6 +15,9 @@ import { neutralHostDeps, syntheticProviderHome, fixtureLaunches } from './host-
 
 const here = dirname(fileURLToPath(import.meta.url))
 
+/** Counted across hosts, so one that starts after a restart never reuses a recorded id. */
+let sessionsStarted = 0
+
 /** A scratch folder holding a migrated database and the store over it. */
 export function openAScratchStore(prefix: string) {
   const userData = mkdtempSync(join(tmpdir(), prefix))
@@ -81,7 +84,6 @@ export async function aHostListingPerConnection(
 ): Promise<RuntimeHost> {
   const keys = await ApiKeys.open(userData, () => 1)
   const home = syntheticProviderHome(() => userData)
-  let started = 0
   return new RuntimeHost(
     withADoor({
       store,
@@ -90,7 +92,7 @@ export async function aHostListingPerConnection(
       createRuntime: (p: Provider) => new Listing(p, 'on-the-plan'),
       prepareProviderHome: home,
       ...fixtureLaunches(() => userData),
-      newSessionId: () => `fictional-session-${++started}`,
+      newSessionId: () => `fictional-session-${++sessionsStarted}`,
       prepareProviderLaunch: async (p, profile, connection) => ({
         home: await home(p, profile),
         runtime:

@@ -50,18 +50,23 @@ describe('the form starts on the last pick', () => {
   })
 
   /** A host over the same store and keys, as after a restart. */
-  async function aHost(): Promise<void> {
-    host = await aHostListingPerConnection(store, userData, {
-      listConnections: () =>
-        (['claude', 'codex'] as const).flatMap((name) => listProviderConnections(db, name)),
-      connectionFor: (provider, connectionId) =>
-        resolveProviderConnection(db, {
-          provider,
-          connectionId,
-          keySaved: true,
-          signInHeld: () => signedIn,
-        }),
-    })
+  async function aHost(keyListFails = false): Promise<void> {
+    host = await aHostListingPerConnection(
+      store,
+      userData,
+      {
+        listConnections: () =>
+          (['claude', 'codex'] as const).flatMap((name) => listProviderConnections(db, name)),
+        connectionFor: (provider, connectionId) =>
+          resolveProviderConnection(db, {
+            provider,
+            connectionId,
+            keySaved: true,
+            signInHeld: () => signedIn,
+          }),
+      },
+      keyListFails,
+    )
   }
 
   async function reload(): Promise<void> {
@@ -70,12 +75,12 @@ describe('the form starts on the last pick', () => {
   }
 
   /** A normal quit and start: the host closed, the database file opened again, a new host over it. */
-  async function restart(): Promise<void> {
+  async function restart(keyListFails = false): Promise<void> {
     await host.closeAll()
     const reopened = reopenAScratchStore(userData, db)
     db = reopened.db
     store = reopened.store
-    await aHost()
+    await aHost(keyListFails)
   }
 
   const read = () => host.providerLaunchChoices('claude', DEFAULT_PROFILE_ID)
@@ -348,28 +353,31 @@ describe('the form starts on the last pick', () => {
   it.each([
     { provider: 'codex' as const, name: 'an added key connection' },
     { provider: 'claude' as const, name: 'an added key connection' },
-  ])('a pick made through the host on $provider’s $name survives a restart', async ({ provider }) => {
-    await aHost()
-    const added = addProviderConnection(db, { provider, name: 'Fictional key' })
-    await host.setApiKey(provider, 'fictional-key-not-real', added.id)
-    const providers = [
-      { provider: 'claude' as const, ready: true },
-      { provider: 'codex' as const, ready: true },
-    ]
-    await host.aPersonPicked(provider, DEFAULT_PROFILE_ID, KEY, added.id)
-    expect(store.lastPicked(provider, added.id)).toEqual(KEY)
+  ])(
+    'a pick made through the host on $provider’s $name survives a restart',
+    async ({ provider }) => {
+      await aHost()
+      const added = addProviderConnection(db, { provider, name: 'Fictional key' })
+      await host.setApiKey(provider, 'fictional-key-not-real', added.id)
+      const providers = [
+        { provider: 'claude' as const, ready: true },
+        { provider: 'codex' as const, ready: true },
+      ]
+      await host.aPersonPicked(provider, DEFAULT_PROFILE_ID, KEY, added.id)
+      expect(store.lastPicked(provider, added.id)).toEqual(KEY)
 
-    await restart()
+      await restart()
 
-    expect(host.resolveProviderLaunch({ askedProvider: null, providers })).toMatchObject({
-      provider,
-      connectionId: added.id,
-    })
-    const choices = await host.providerLaunchChoices(provider, DEFAULT_PROFILE_ID)
-    expect(choices.defaultConnectionId).toBe(added.id)
-    expect(choices.list.lastPicked).toEqual(KEY)
-    expect(choices.defaultModel).toEqual(KEY)
-  })
+      expect(host.resolveProviderLaunch({ askedProvider: null, providers })).toMatchObject({
+        provider,
+        connectionId: added.id,
+      })
+      const choices = await host.providerLaunchChoices(provider, DEFAULT_PROFILE_ID)
+      expect(choices.defaultConnectionId).toBe(added.id)
+      expect(choices.list.lastPicked).toEqual(KEY)
+      expect(choices.defaultModel).toEqual(KEY)
+    },
+  )
 
   it('a pick the form’s own start recorded is what the window shows after a restart', async () => {
     await aHost()
@@ -404,6 +412,60 @@ describe('the form starts on the last pick', () => {
     await lists.read(provider, DEFAULT_PROFILE_ID, { connectionId: route })
     expect(theFormStartsOn(lists.choices(provider, DEFAULT_PROFILE_ID, route))).toEqual(KEY)
   })
+
+  /** The form's own start, as the window sends it, on a connection of `provider`. */
+  const startOn = (provider: 'claude' | 'codex', connectionId: string, pair: typeof KEY) =>
+    executeRuntimeCommand(host, aPersonsWindow, {
+      kind: 'createSession',
+      provider,
+      profileId: DEFAULT_PROFILE_ID,
+      connectionId,
+      model: pair.model,
+      reasoningEffort: pair.effort,
+      cwd: userData,
+    })
+
+  it.each([
+    { listed: 'loaded', refuses: false },
+    { listed: 'not loaded', refuses: true },
+  ])(
+    'a codex pick after earlier claude conversations and an older claude pick is the form’s after a restart (list $listed)',
+    async ({ refuses }) => {
+      await aHost()
+      const claudeKey = addProviderConnection(db, {
+        provider: 'claude',
+        name: 'Fictional claude key',
+      })
+      const codexKey = addProviderConnection(db, { provider: 'codex', name: 'Fictional codex key' })
+      await host.setApiKey('claude', 'fictional-key-not-real', claudeKey.id)
+      await host.setApiKey('codex', 'fictional-key-not-real', codexKey.id)
+      // Earlier conversations all ran on claude, so the front door's profile reads as a claude one.
+      await startOn('claude', 'claude:sign-in', PLAN)
+      await startOn('claude', claudeKey.id, KEY)
+      await vi.waitFor(() => expect(store.lastPicked('claude', claudeKey.id)).toEqual(KEY))
+      await startOn('codex', codexKey.id, KEY)
+      await vi.waitFor(() => expect(store.lastPicked('codex', codexKey.id)).toEqual(KEY))
+
+      for (const restarted of [false, true]) {
+        if (restarted) await restart(refuses)
+        const fresh = await host.resolveProviderLaunch({ askedProvider: null, providers: [] })
+        expect(fresh).toMatchObject({ provider: 'codex', connectionId: codexKey.id })
+        const choices = await host.providerLaunchChoices('codex', DEFAULT_PROFILE_ID)
+        expect(choices.defaultConnectionId).toBe(codexKey.id)
+        expect(choices.list.lastPicked).toEqual(KEY)
+      }
+
+      // Another claude start, with the lists loaded again, moves the form back to claude's
+      // connection (a later moment, as a person's next start is).
+      await restart()
+      await new Promise((later) => setTimeout(later, 5))
+      await startOn('claude', claudeKey.id, KEY)
+      await vi.waitFor(() => expect(store.pickedKeys()[0]).toBe(claudeKey.id))
+      expect(
+        await host.resolveProviderLaunch({ askedProvider: null, providers: [] }),
+      ).toMatchObject({ provider: 'claude', connectionId: claudeKey.id })
+    },
+  )
 
   it('a pick on the default connection through the host survives a restart', async () => {
     await aHost()
