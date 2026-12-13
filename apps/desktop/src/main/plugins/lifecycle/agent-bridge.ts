@@ -21,7 +21,8 @@ import {
 import { openManagedPluginRoute, type ManagedPluginRoute } from '../managed-transport'
 import type { PluginSupervisor, WorkspaceLease } from '../supervisor/owner'
 import type { Command } from '../supervisor/protocol'
-import type { PluginLifecycleController, AgentScopeEntry } from './controller'
+import type { PluginLifecycleController } from './controller'
+import type { AgentScopeEntry } from './agent-views'
 import type { LifecycleWorkspace } from './types'
 
 type View = ReturnType<PluginLifecycleController['agentAttachments']>[number]

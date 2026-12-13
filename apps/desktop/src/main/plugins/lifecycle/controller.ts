@@ -11,7 +11,7 @@ import {
   pluginStartupStderr,
 } from '../startup-failure'
 import type { PluginStartupDiagnostic } from '../../../shared/plugin-settings'
-import { createContributionRegistry, pluginContributions } from '../contributions'
+import { createContributionRegistry } from '../contributions'
 import { logInfo } from '../../logging/log'
 import { disclosureChanges, releaseDisclosure } from '../mutation-disclosure'
 import { pluginNodePolicy } from '../node-policy'
@@ -32,7 +32,7 @@ import { pending, refuse } from './refusals'
 import type {
   LifecycleOptions,
   LifecycleRun,
-  WorkspaceAdmissionCheck,
+  WorkspaceAdmission,
   ControllerWorkspace as Workspace,
   Unfinished,
   Running,
@@ -46,9 +46,9 @@ import type { PluginRemovalOutcome } from '../../../shared/plugin-settings'
 import { pluginCard } from './plugin-card'
 import { AdmittedCatalogues } from './admitted-catalogues'
 import { MutationPreparation, idSchema } from './mutation-preparation'
+import { AgentViews, type AgentAttachmentView, type AgentScopeEntry } from './agent-views'
 export type { PreparedPluginMutation } from './types'
 
-type WorkspaceAdmission = ReturnType<LifecycleOptions['state']['readWorkspaceAdmission']>
 function preparedEffect(
   operationId: string,
   { pluginId, installId }: Pick<Installation, 'pluginId' | 'installId'>,
@@ -89,7 +89,6 @@ export class PluginLifecycleController {
   private readonly blocks = new Map<string, symbol>()
   private readonly runs = new Map<string, Running>()
   private readonly pluginWork = new PluginWorkQueue(() => this.draining && pending())
-  private readonly attachmentChecks = new WeakMap<object, WorkspaceAdmissionCheck>()
   readonly toolHosts = new ToolHostWork(
     this.runs,
     this.pluginWork,
@@ -117,6 +116,7 @@ export class PluginLifecycleController {
   private readonly registrations = createContributionRegistry()
   private readonly profileCalls = new Map<string, AbortController>()
   private readonly preparation: MutationPreparation
+  private readonly views: AgentViews
   private constructor(
     private readonly options: LifecycleOptions,
     private readonly effects: LifecycleEffects,
@@ -127,6 +127,25 @@ export class PluginLifecycleController {
       workspace: (handle) => this.workspace(handle),
       withPlugin: (id, work) => this.withPlugin(id, work),
     })
+    this.views = new AgentViews(
+      options,
+      this.workspaces,
+      this.runs,
+      this.blocks,
+      this.startFailures,
+      this.registrations,
+      this.admittedCatalogues,
+      {
+        workspace: (handle) => this.workspace(handle),
+        current: (id) => this.current(id),
+        admitted: (handle, id, installId, observer) =>
+          this.admitted(handle, id, installId, observer),
+        admittedIn: (workspace, id, installId, read, observer) =>
+          this.admittedIn(workspace, id, installId, read, observer),
+        catalogueIdentity: () => this.preparation.catalogueIdentity(),
+        draining: () => this.draining,
+      },
+    )
   }
   private withPlugin<T>(id: string, work: () => Promise<T>): Promise<T> {
     return this.pluginWork.run(id, work)
@@ -189,7 +208,7 @@ export class PluginLifecycleController {
     this.profileCalls.get(id)?.abort()
     const token = Symbol()
     this.blocks.set(id, token)
-    this.agentScopeChanged()
+    this.views.agentScopeChanged()
     try {
       this.options.deny(id)
     } catch {
@@ -395,7 +414,7 @@ export class PluginLifecycleController {
           }),
         ),
       )
-      this.agentScopeChanged()
+      this.views.agentScopeChanged()
       return handle
     } catch {
       workspace.live = false
@@ -443,7 +462,7 @@ export class PluginLifecycleController {
     // The last lease can disappear while the host is being started.
     if (this.options.hasAppLease?.() === false)
       this.toolHosts.stopIdlePluginTools(install.pluginId, run.runId)
-    this.agentScopeChanged()
+    this.views.agentScopeChanged()
     const ended = (proven: boolean) => {
       if (this.runs.get(install.pluginId) !== running) return
       if (proven) proveToolStop(running)
@@ -620,11 +639,11 @@ export class PluginLifecycleController {
         }
       }, id)
       if (this.blocks.get(id) === token) this.blocks.delete(id)
-      this.agentScopeChanged()
+      this.views.agentScopeChanged()
     } catch (error) {
       if (!this.cleanup.has(id) && !pendingOn(this.options.state, id)) {
         if (this.blocks.get(id) === token) this.blocks.delete(id)
-        this.agentScopeChanged()
+        this.views.agentScopeChanged()
       }
       return refuseMutation(error)
     }
@@ -794,11 +813,11 @@ export class PluginLifecycleController {
         await this.finishUpdate(effect, operation.next!)
       }, id)
       if (this.blocks.get(id) === token) this.blocks.delete(id)
-      this.agentScopeChanged()
+      this.views.agentScopeChanged()
     } catch (error) {
       if (!pendingOn(this.options.state, id) && this.blocks.get(id) === token)
         this.blocks.delete(id)
-      this.agentScopeChanged()
+      this.views.agentScopeChanged()
       return refuseMutation(error)
     }
   }
@@ -836,7 +855,7 @@ export class PluginLifecycleController {
     this.startDiagnostics.delete(install.pluginId)
     for (const one of this.workspaces.values())
       if (one.live) one.installs.set(install.pluginId, install.installId)
-    this.agentScopeChanged()
+    this.views.agentScopeChanged()
   }
   /** `stopped` runs after the old run has stopped. */
   restartPluginTools(id: string, runId: string | undefined, stopped: () => void): Promise<void> {
@@ -872,7 +891,7 @@ export class PluginLifecycleController {
       if (!current()) return pending()
       this.runs.delete(id)
       this.attempted.delete(id)
-      this.agentScopeChanged()
+      this.views.agentScopeChanged()
       const hasDemand = restartAfter || [...this.workspaces.values()].some((one) => one.live)
       if (hasDemand && this.options.hasAppLease?.() !== false) {
         const pkg =
@@ -886,7 +905,7 @@ export class PluginLifecycleController {
       this.cleanup.delete(id)
       if (this.blocks.get(id) === token) this.blocks.delete(id)
       if (this.toolRestartBlocks.get(id) === token) this.toolRestartBlocks.delete(id)
-      this.agentScopeChanged()
+      this.views.agentScopeChanged()
     }
     if (running) running.ended = true
     if (running && !running.exitProven) {
@@ -904,7 +923,7 @@ export class PluginLifecycleController {
       // A later Install may have started its own run meanwhile.
       if (this.runs.get(id) === run) {
         this.runs.delete(id)
-        this.agentScopeChanged()
+        this.views.agentScopeChanged()
         this.attempted.delete(id)
       }
       return
@@ -923,7 +942,7 @@ export class PluginLifecycleController {
         .filter((one) => one.live)
         .map(async (workspace) => {
           workspace.installs.delete(install.pluginId)
-          this.agentScopeChanged()
+          this.views.agentScopeChanged()
           try {
             const answer = await bounded(() =>
               workspace.sink.revoke(install.pluginId, install.installId),
@@ -1091,7 +1110,7 @@ export class PluginLifecycleController {
         }),
       )
       if (this.blocks.get(id) === token) this.blocks.delete(id)
-      this.agentScopeChanged()
+      this.views.agentScopeChanged()
       return outcome
     } catch {
       // While an operation is still pending on this plugin, or the state cannot be read, the
@@ -1099,7 +1118,7 @@ export class PluginLifecycleController {
       if (!absent && pendingOn(this.options.state, id)) this.cleanup.add(id)
       if (absent || !this.cleanup.has(id)) {
         if (!this.cleanup.has(id) && this.blocks.get(id) === token) this.blocks.delete(id)
-        this.agentScopeChanged()
+        this.views.agentScopeChanged()
         return refuse()
       }
       return pending()
@@ -1167,7 +1186,7 @@ export class PluginLifecycleController {
         this.blocks.get(next.pluginId) === token
       )
         this.blocks.delete(next.pluginId)
-      this.agentScopeChanged()
+      this.views.agentScopeChanged()
     }
   }
   /** Page revision is this per-install intent ledger, separate from package configRevision. */
@@ -1178,7 +1197,7 @@ export class PluginLifecycleController {
     allowLedgerV2 = true,
   ): Promise<number> {
     return this.withPlugin(id, async () => {
-      const screen = this.screen(handle, id)
+      const screen = this.views.screen(handle, id)
       if (screen.installation.installId !== installId) return refuse()
       return new PluginProfileLedger(this.options.root).revision(installId, allowLedgerV2)
     })
@@ -1195,7 +1214,7 @@ export class PluginLifecycleController {
     callerSignal?: AbortSignal,
   ): Promise<void> {
     await this.withPlugin(input.pluginId, async () => {
-      const screen = this.screen(handle, input.pluginId)
+      const screen = this.views.screen(handle, input.pluginId)
       if (
         screen.installation.installId !== input.installId ||
         screen.installation.incarnation !== input.incarnation
@@ -1303,39 +1322,14 @@ export class PluginLifecycleController {
   }
   /** The installs a consumer of this workspace may hold, for its detach notice. */
   consumerInstalls(handle: LifecycleWorkspace) {
-    return [...this.workspace(handle).installs].map(([pluginId, installId]) => ({
-      pluginId,
-      installId,
-    }))
+    return this.views.consumerInstalls(handle)
   }
-
-  private readonly agentListeners = new Set<(workspaceId: string) => void>()
   onHostChanged(listener: (workspaceId: string) => void): () => void {
-    this.agentListeners.add(listener)
-    return () => {
-      this.agentListeners.delete(listener)
-    }
+    return this.views.onHostChanged(listener)
   }
-  private agentScopeChanged(): void {
-    for (const workspace of this.workspaces.values())
-      if (workspace.live)
-        for (const listener of this.agentListeners) {
-          try {
-            listener(workspace.sink.workspaceId)
-          } catch {
-            /* A throwing listener does not stop the others. */
-          }
-        }
-  }
-  /** `off` means agents need not wait: not installed, failed to start, or serving no tools. */
   agentScope(workspaceId: string): { entries: readonly AgentScopeEntry[] } {
-    if (this.draining) return pending()
-    return this.withAgentScope(workspaceId, (scope) => scope)
+    return this.views.agentScope(workspaceId)
   }
-  /**
-   * `current` stops returning true once `decide` returns; the call throws if the state changed
-   * meanwhile.
-   */
   withAgentScope<T>(
     workspaceId: string,
     decide: (
@@ -1343,145 +1337,15 @@ export class PluginLifecycleController {
       current: (view: AgentAttachmentView) => boolean,
     ) => T extends PromiseLike<unknown> ? never : T,
   ): T {
-    if (this.draining) return pending()
-    return this.options.state.withWorkspaceAdmission((state) => {
-      // A global restore changes every plugin; one plugin's operation leaves the others readable.
-      if (state.pendingPlugin === '*') return pending()
-      const active = state.installations
-      const consumers = [...this.workspaces.values()].filter(
-        (one) => one.live && one.sink.workspaceId === workspaceId,
-      )
-      if (!consumers.length) return refuse()
-      const views = this.attachmentViews(workspaceId, state)
-      const ids = new Set([
-        ...(this.admittedCatalogues.get(this.preparation.catalogueIdentity()) ?? []),
-        ...state.guardIds,
-        ...this.runs.keys(),
-        ...consumers.flatMap((one) => [...one.installs.keys()]),
-      ])
-      const entries = [...ids].sort().map((pluginId): AgentScopeEntry => {
-        const installed = active.find((one) => one.pluginId === pluginId)
-        const run = this.runs.get(pluginId)
-        if (this.blocks.has(pluginId) || pluginId === state.pendingPlugin)
-          return { pluginId, is: 'pending' }
-        if (!installed) return { pluginId, is: 'off' }
-        // A plugin that failed to start is not starting: agents don't wait for it.
-        if (!run && this.startFailures.has(pluginId)) return { pluginId, is: 'off' }
-        if (
-          run?.installId === installed.installId &&
-          (!run.package.manifest.server || !pluginContributions(run.package).tools)
-        )
-          return { pluginId, is: 'off' }
-        const view = views.find((one) => one.installation.pluginId === pluginId)
-        return view ? { pluginId, is: 'admitted', view } : { pluginId, is: 'pending' }
-      })
-      let live = true
-      const current = (view: AgentAttachmentView) =>
-        live && !this.draining && this.attachmentChecks.get(view)?.(workspaceId, state) === true
-      try {
-        return decide({ entries }, current)
-      } finally {
-        live = false
-      }
-    })
+    return this.views.withAgentScope(workspaceId, decide)
   }
-  /**
-   * Empty when the workspace is gone or the state cannot be read.
-   */
   agentAttachments(workspaceId: string) {
-    if (
-      ![...this.workspaces.values()].some((one) => one.live && one.sink.workspaceId === workspaceId)
-    )
-      return []
-    try {
-      return this.options.state.withWorkspaceAdmission((read) =>
-        this.attachmentViews(workspaceId, read),
-      )
-    } catch {
-      return []
-    }
-  }
-  private attachmentViews(workspaceId: string, read: WorkspaceAdmission) {
-    const handle = [...this.workspaces].find(
-      ([, value]) => value.live && value.sink.workspaceId === workspaceId,
-    )?.[0]
-    if (!handle) return []
-    return [...this.runs.keys()].sort().flatMap((id) => {
-      try {
-        const view = this.screenIn(handle, id, read)
-        if (
-          !view.package.manifest.server ||
-          !view.package.compatibility.tools ||
-          !pluginContributions(view.package).tools
-        )
-          return []
-        const run = this.runs.get(id)!
-        const attachment = {
-          ...view,
-          runId: run.run.runId,
-          exited: run.run.exited,
-          current: (observer?: AdmissionObserver) => {
-            if (this.runs.get(id) !== run) {
-              observeAdmission(observer, { condition: 'run-replaced' })
-              return false
-            }
-            return this.admitted(handle, id, view.installation.installId, observer)
-          },
-        }
-        this.attachmentChecks.set(attachment, (workspaceId, read) => {
-          const workspace = this.workspaces.get(handle)
-          return (
-            workspace?.live === true &&
-            workspace.sink.workspaceId === workspaceId &&
-            this.runs.get(id) === run &&
-            this.admittedIn(workspace, id, view.installation.installId, read)
-          )
-        })
-        return [attachment]
-      } catch {
-        return []
-      }
-    })
+    return this.views.agentAttachments(workspaceId)
   }
   contributions(handle: LifecycleWorkspace, id: string, switchRevision = 0) {
-    const view = this.screen(handle, id)
-    const running = this.runs.get(id)!
-    const identity = {
-      pluginId: id,
-      releaseDigest: view.installation.release.archiveSha256,
-      installId: view.installation.installId,
-      incarnation: view.installation.incarnation,
-      runId: running.run.runId,
-      workspaceId: view.workspaceId,
-      switchRevision,
-    }
-    return this.registrations.register(
-      view.package,
-      identity,
-      () =>
-        this.admitted(handle, id, identity.installId) &&
-        this.runs.get(id)?.run.runId === identity.runId &&
-        this.current(id)?.incarnation === identity.incarnation,
-    )
+    return this.views.contributions(handle, id, switchRevision)
   }
   screen(handle: LifecycleWorkspace, id: string) {
-    return this.screenIn(handle, id, this.options.state.readWorkspaceAdmission())
-  }
-  private screenIn(handle: LifecycleWorkspace, id: string, read: WorkspaceAdmission) {
-    const workspace = this.workspace(handle),
-      active = read.installations.find((one) => one.pluginId === id),
-      run = this.runs.get(id)
-    if (!active || !run || !this.admittedIn(workspace, id, active.installId, read)) return refuse()
-    return {
-      package: run.package,
-      connection: run.run.ready(),
-      installation: active,
-      workspaceId: workspace.sink.workspaceId,
-    }
+    return this.views.screen(handle, id)
   }
 }
-
-export type AgentAttachmentView = ReturnType<PluginLifecycleController['agentAttachments']>[number]
-export type AgentScopeEntry =
-  | { readonly pluginId: string; readonly is: 'admitted'; readonly view: AgentAttachmentView }
-  | { readonly pluginId: string; readonly is: 'pending' | 'off' }
