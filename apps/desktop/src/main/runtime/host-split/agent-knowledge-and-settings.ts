@@ -487,17 +487,22 @@ export class AgentKnowledgeAndSettings {
     }
   }
 
-  resolveProviderLaunch(input: ResolveProviderLaunchInput): ResolvedProviderLaunch {
-    const profileId = input.profileId ?? DEFAULT_PROFILE_ID
+  resolveProviderLaunch(asked: ResolveProviderLaunchInput): ResolvedProviderLaunch {
+    const profileId = asked.profileId ?? DEFAULT_PROFILE_ID
     const catalogues = this.host.modelCatalogues()
     const identity = theProviderForAnAgentStart(catalogues.itsProvider(profileId), () => null)
-    // A fresh form, with no provider named and no agent's own, opens on the latest pick's provider.
-    const asked =
-      input.askedProvider === null && identity === null && input.askedConnectionId === undefined
-        ? (this.theLatestPick()?.provider ?? null)
-        : input.askedProvider
-    const provider = asked ?? identity
-    const resolved = resolveLaunch({ ...input, askedProvider: asked }, provider)
+    // A fresh form, with no provider named and no agent's own, asks for the latest pick's provider
+    // and connection as if he had named them, so no provider's readiness moves it elsewhere.
+    const latest =
+      asked.askedProvider === null && identity === null && asked.askedConnectionId === undefined
+        ? this.theLatestPick()
+        : undefined
+    const input =
+      latest === undefined
+        ? asked
+        : { ...asked, askedProvider: latest.provider, askedConnectionId: latest.connectionId }
+    const provider = input.askedProvider ?? identity
+    const resolved = resolveLaunch(input, provider)
     const selected = input.askedConnectionId
     if (selected !== undefined) {
       // A removed connection is still named, so what asks can show it and offer another.
