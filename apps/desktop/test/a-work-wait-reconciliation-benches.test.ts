@@ -1,5 +1,5 @@
 import { settle } from './helpers/persisted-wait-revision-cases'
-import type { WorkReconciliationEvent } from '../src/shared/reconciliation-contracts'
+
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -469,12 +469,7 @@ describe('a work wait is reconciled without a window', () => {
       const engine = (
         host as unknown as { workReconciler: { run(owners?: ReadonlySet<string>): Promise<void> } }
       ).workReconciler
-      const keep = vi.spyOn(
-        host as unknown as {
-          keepReconciliation(owner: string, event: WorkReconciliationEvent): boolean
-        },
-        'keepReconciliation',
-      )
+      const keep = vi.spyOn(host['reconciliation'], 'keepReconciliation')
       // A stopped holder records the person step synchronously; no provider is timed here.
       record(owner, { type: 'work_interrupted', by: 'a-person' })
       const trace: Record<string, { calls: number; ms: number }> = {}
@@ -512,7 +507,7 @@ describe('a work wait is reconciled without a window', () => {
       for (let i = 0; i < 10; i++) {
         waiting(owner, work.piece, { kind: 'agent', piece: `missing-${i}`, label: 'W99.1' })
         // Warm the canonical work fold equally before each paired transition measurement.
-        ;(host as unknown as { reconciliationReading(): unknown }).reconciliationReading()
+        host['reconciliation'].reconciliationReading()
         const began = performance.now()
         await engine.run(new Set([owner]))
         times.push(performance.now() - began)

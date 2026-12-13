@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { SessionStore } from '../../src/main/db/session-store'
 import type { RuntimeHost } from './test-host'
 import { settle } from './persisted-wait-revision-cases'
@@ -16,7 +15,6 @@ interface PersonIncidentContext {
 /** The host's private parts this case reaches; production code is not changed for it. */
 interface Internals {
   workReconciler: { close(): void }
-  writeIntoItsLedger(owner: string, event: TranscriptEvent): void
 }
 
 /**
@@ -30,8 +28,8 @@ export function registerPersonIncidentAnnouncementCase(
 ): void {
   it('announces when the count of person incidents changes without a new turn', async () => {
     const { owner, work } = await context.create()
-    const host = context.host() as unknown as Internals
-    host.workReconciler.close()
+    const host = context.host()
+    ;(host as unknown as Internals).workReconciler.close()
     await settle()
     const shown = context.shownChanges()
     shown.length = 0
@@ -55,13 +53,17 @@ export function registerPersonIncidentAnnouncementCase(
     } as const
 
     shown.length = 0
-    host.writeIntoItsLedger(owner, listed)
+    host['questionDelivery'].writeIntoItsLedger(owner, listed)
     await settle()
     expect(context.host().workIncidentsForAPerson().rows).toHaveLength(1)
     expect.soft(shown).toContain('persons')
 
     shown.length = 0
-    host.writeIntoItsLedger(owner, { ...listed, step: 'resolved', outcome: 'resolved' })
+    host['questionDelivery'].writeIntoItsLedger(owner, {
+      ...listed,
+      step: 'resolved',
+      outcome: 'resolved',
+    })
     await settle()
     expect(context.host().workIncidentsForAPerson().rows).toHaveLength(0)
     expect(shown).toContain('persons')

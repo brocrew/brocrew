@@ -22,7 +22,7 @@ describe('a person archives a worker whose piece waits on purpose', () => {
   const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 300))
   const reconcile = async () => {
     for (let pass = 0; pass < 3; pass += 1) {
-      await (world.host as unknown as { reconcileWork(): Promise<void> }).reconcileWork()
+      await world.host['reconciliation'].reconcileWork()
       await settle()
     }
   }

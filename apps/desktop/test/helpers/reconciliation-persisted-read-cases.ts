@@ -21,9 +21,6 @@ interface PersistedReadContext {
 interface ReconciliationInternals {
   workReconciler: WorkReconciler
   initialReconciliation?: Promise<void>
-  reconcileProviderFailureNotices(holders: ReadonlySet<string>): void
-  reconciliationReading(onlyPiece?: string, holders?: ReadonlySet<string>): unknown
-  writeIntoItsLedger(owner: string, event: TranscriptEvent): void
 }
 
 const inside = (host: RuntimeHost) => host as unknown as ReconciliationInternals
@@ -124,20 +121,21 @@ export function registerReconciliationPersistedReadCases(
     const enumerated = store.reconciliationOwners(true)
     expect(enumerated).toHaveLength(206)
 
-    const host = inside(await rebuild())
+    const host = await rebuild()
+    const reconciliation = host['reconciliation']
     const calls: { read: 'failures' | 'pieces'; holders: string[] }[] = []
-    const failures = host.reconcileProviderFailureNotices.bind(host)
-    const reading = host.reconciliationReading.bind(host)
-    host.reconcileProviderFailureNotices = (holders) => {
+    const failures = reconciliation.reconcileProviderFailureNotices.bind(reconciliation)
+    const reading = reconciliation.reconciliationReading.bind(reconciliation)
+    reconciliation.reconcileProviderFailureNotices = (holders) => {
       calls.push({ read: 'failures', holders: [...holders] })
       failures(holders)
     }
-    host.reconciliationReading = (onlyPiece, holders) => {
+    reconciliation.reconciliationReading = (onlyPiece, holders, boundary) => {
       if (onlyPiece === undefined && holders !== undefined)
         calls.push({ read: 'pieces', holders: [...holders] })
-      return reading(onlyPiece, holders)
+      return reading(onlyPiece, holders, boundary)
     }
-    await host.workReconciler.run()
+    await inside(host).workReconciler.run()
 
     const groups = calls.filter((one) => one.read === 'failures').map((one) => one.holders)
     expect(groups.map((group) => group.length)).toEqual([100, 100, 6])
@@ -191,8 +189,8 @@ export function registerReconciliationPersistedReadCases(
     })
     const host = inside(context.build())
     context.replaceHost(host as unknown as RuntimeHost)
-    const failures = host.reconcileProviderFailureNotices.bind(host)
-    host.reconcileProviderFailureNotices = (holders) => {
+    const failures = reconciliation.reconcileProviderFailureNotices.bind(reconciliation)
+    reconciliation.reconcileProviderFailureNotices = (holders) => {
       sweeping = true
       try {
         failures(holders)
@@ -242,7 +240,7 @@ export function registerReconciliationPersistedReadCases(
     return given.structured as { piece: string; label: string; agent: string }
   }
   const waitsOn = (owner: string, piece: string, on: Record<string, unknown>, by = owner) =>
-    inside(context.host()).writeIntoItsLedger(owner, {
+    context.host()['questionDelivery'].writeIntoItsLedger(owner, {
       type: 'work_status_set',
       piece,
       line: 'waiting for the fictional target',
@@ -280,7 +278,7 @@ export function registerReconciliationPersistedReadCases(
     const b = await context.create()
     const target = await aGivenPiece(b.owner)
     waitsOn(a.owner, a.work.piece, { kind: 'agent', piece: target.piece, label: target.label })
-    inside(context.host()).writeIntoItsLedger(target.agent, {
+    context.host()['questionDelivery'].writeIntoItsLedger(target.agent, {
       type: 'work_replied',
       piece: target.piece,
       outcome: 'done',
@@ -313,7 +311,7 @@ export function registerReconciliationPersistedReadCases(
     const recorder = await context.create()
     const answerer = await context.create()
     const requestId = 'req_fictional_recorded_elsewhere'
-    inside(context.host()).writeIntoItsLedger(recorder.owner, {
+    context.host()['questionDelivery'].writeIntoItsLedger(recorder.owner, {
       type: 'question_asked',
       requestId,
       prompt: 'Which fictional colour should the chart use?',
@@ -321,7 +319,7 @@ export function registerReconciliationPersistedReadCases(
         { id: 'answer', prompt: 'Which fictional colour should the chart use?', options: [] },
       ],
     } as TranscriptEvent)
-    inside(context.host()).writeIntoItsLedger(recorder.owner, {
+    context.host()['questionDelivery'].writeIntoItsLedger(recorder.owner, {
       type: 'request_routed',
       requestId,
       to: 'an-agent',

@@ -9,7 +9,6 @@ import type {
   WorkReconciler,
 } from '../../src/main/runtime/work-reconciliation'
 import { NO_CUTS_KEPT, turnsTheAppCutIn } from '../../src/main/turns-the-app-cut-file'
-import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { settle } from './test-timing'
 
@@ -25,7 +24,6 @@ interface PendingCutContext {
 interface SweepInternals {
   workReconciler: WorkReconciler
   initialReconciliation?: Promise<void>
-  writeIntoItsLedger(owner: string, event: TranscriptEvent): void
   reconciliationPiecesForHolders(
     holders: ReadonlySet<string>,
     snapshot?: unknown,
@@ -73,12 +71,16 @@ export function registerPendingCutSweepCase(
   it("a pending cut's closed turn is recovered the same with the worker's read", async () => {
     const { owner, work } = await context.create()
     const inside = () => context.host() as unknown as SweepInternals
-    inside().writeIntoItsLedger(owner, {
+    const delivery = context.host()['questionDelivery']
+    delivery.writeIntoItsLedger(owner, {
       type: 'user_turn',
       text: 'Fictional work underway',
       drives: work.piece,
-    })
-    inside().writeIntoItsLedger(owner, { type: 'turn', state: 'completed' } as TranscriptEvent)
+    } as unknown as Parameters<typeof delivery.writeIntoItsLedger>[1])
+    delivery.writeIntoItsLedger(owner, {
+      type: 'turn',
+      state: 'completed',
+    } as unknown as Parameters<typeof delivery.writeIntoItsLedger>[1])
     const store = context.store()
     const turn = store.theNewestTurn(owner)!
     await context.host().closeAll()

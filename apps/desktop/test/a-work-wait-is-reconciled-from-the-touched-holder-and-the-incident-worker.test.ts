@@ -251,9 +251,7 @@ describe('a work wait is reconciled without a window', () => {
         throw new Error('an unbounded notice history read was attempted')
       })
       Object.assign(store, { reconciliationNotice: legacy })
-      const check = host as unknown as {
-        reconciliationNoticeStillGoes(target: string, message: string, piece?: string): boolean
-      }
+      const check = host['reconciliation']
       expect(check.reconciliationNoticeStillGoes(owner, receipt.messageId!, work.piece)).toBe(true)
       expect(point).toHaveBeenCalledWith(owner, work.piece)
       expect(own).not.toHaveBeenCalled()

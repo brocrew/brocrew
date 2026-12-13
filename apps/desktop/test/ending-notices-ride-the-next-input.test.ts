@@ -712,7 +712,10 @@ describe('ending notices ride the next input', () => {
       const { pm, target } = await aPmWaitingOnItsWorker()
       const resume = await stoppedAndItsNextStartFails(pm)
       // ⚑ This launch quits before any reminder pass reads the kept handback.
-      Object.defineProperty(host, 'reconcileWork', { value: () => undefined, configurable: true })
+      Object.defineProperty(host['reconciliation'], 'reconcileWork', {
+        value: () => undefined,
+        configurable: true,
+      })
       try {
         const replied = await call(target.holder, 'reply_to_parent', {
           piece: target.label,
@@ -771,9 +774,7 @@ describe('ending notices ride the next input', () => {
       await waitsOn(pm, plan, { event: event.id })
       event.ends(handle)
       await settle()
-      ;(host as unknown as { reconcileWork(holders: Set<string>): void }).reconcileWork(
-        new Set([pm]),
-      )
+      host['reconciliation'].reconcileWork(new Set([pm]))
       const gone = `${plan} needs attention: what it waited on is no longer available`
       await waitFor(() => handed(pm).some((one) => one.includes(gone)), 'the holder told')
     })

@@ -519,8 +519,8 @@ describe('603 · waiting on an answer is not stalled', () => {
         question: 'Which fictional option?',
       })
       expect(asked.outcome).toBe('ok')
-      const admission = world.host as unknown as { reconciliationMayWake(target: string): boolean }
-      const original = admission.reconciliationMayWake.bind(world.host)
+      const admission = world.host['reconciliationNotices']
+      const original = admission.reconciliationMayWake.bind(admission)
       vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
         (target) => ![made.asks, made.quiet].includes(target) && original(target),
       )

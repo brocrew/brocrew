@@ -920,9 +920,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
       wire.onEvent((message) => {
         if (message.sessionId === id) shown.push(message.event.type)
       })
-      const writer = host as unknown as {
-        writeWhileNothingRunsIt(id: string, row: TranscriptEvent): boolean
-      }
+      const writer = host['ledgerWrites']
       const row = { type: 'scheduled_work', jobs: [], source: 'app/receipts' } as TranscriptEvent
       expect(writer.writeWhileNothingRunsIt(id, row)).toBe(true)
       expect(shown).toEqual(['scheduled_work'])

@@ -99,10 +99,13 @@ export function registerCircularWaitCases(context: CircleContext): void {
   it('589 · a reminder that never reached its holder keeps the circle on the ladder for the person', async () => {
     const { a, b } = await onEachOther()
     await cycle()
-    const write = (event: Record<string, unknown>) =>
-      (
-        host() as unknown as { writeIntoItsLedger(owner: string, event: TranscriptEvent): void }
-      ).writeIntoItsLedger(a.owner, event as unknown as TranscriptEvent)
+    const write = (event: Record<string, unknown>) => {
+      const delivery = host()['questionDelivery']
+      delivery.writeIntoItsLedger(
+        a.owner,
+        event as unknown as Parameters<typeof delivery.writeIntoItsLedger>[1],
+      )
+    }
     const revision = store().rootLines(a.work.piece)!.statusLine!.revision
     const messageId = 'fictional-circle-reminder'
     const text = 'A fictional reminder that never went.'

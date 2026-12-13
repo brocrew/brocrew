@@ -1,8 +1,6 @@
-import type { ReconciliationReceipt } from '../../src/shared/reconciliation-contracts'
 import { afterEach, expect } from 'vitest'
 import type { SessionStore } from '../../src/main/db/session-store'
 import { RuntimeHost as ProductRuntimeHost } from './test-host'
-import type { ReconciliationPiece } from '../../src/main/runtime/work-reconciliation'
 
 import { theMessagesOf } from '../../src/shared/runtime-ipc'
 
@@ -21,19 +19,14 @@ afterEach(() => {
  * the shared factory built takes it straight after construction, as {@link RuntimeHost} does.
  */
 export function declineTurnEndReminders<T extends ProductRuntimeHost>(host: T): T {
-  const delivery = host as unknown as {
-    deps: { store: SessionStore }
-    deliverReconciliation(
-      piece: ReconciliationPiece,
-      receipt: ReconciliationReceipt,
-    ): Promise<boolean>
-  }
-  const original = delivery.deliverReconciliation.bind(host)
+  const delivery = host['reconciliation']
+  const store = (host as unknown as { deps: { store: SessionStore } }).deps.store
+  const original = delivery.deliverReconciliation.bind(delivery)
   delivery.deliverReconciliation = (piece, receipt) => {
     if (receipt.cause === 'turn_ended') {
       if (receipt.step === 'holder') {
         if (
-          !delivery.deps.store
+          !store
             .reconciliationReceipts(piece.holder, piece.piece)
             .some(
               (one) =>
@@ -47,7 +40,7 @@ export function declineTurnEndReminders<T extends ProductRuntimeHost>(host: T): 
       }
       if (receipt.step === 'giver') {
         if (
-          !delivery.deps.store
+          !store
             .reconciliationReceipts(piece.holder, piece.piece)
             .some(
               (one) =>

@@ -113,9 +113,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
 
   /** A row this app writes into the ledger of a conversation nothing runs, as each of its writers does. */
   const writesWhileStopped = (id: string): void => {
-    const writer = world.host as unknown as {
-      writeWhileNothingRunsIt(id: string, row: TranscriptEvent): boolean
-    }
+    const writer = world.host['ledgerWrites']
     const row = { type: 'scheduled_work', jobs: [], source: 'app/receipts' } as TranscriptEvent
     if (!writer.writeWhileNothingRunsIt(id, row)) throw new Error(`${id}'s row was not written`)
   }

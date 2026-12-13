@@ -228,18 +228,6 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
     async (path) => {
       const internals = host as unknown as {
         startupRepairs: Set<string>
-        writeIntoItsLedger(
-          id: string,
-          row: { type: 'question_withdrawn'; requestId: string },
-          landed: () => void,
-        ): void
-        holdUntilItStarts(
-          id: string,
-          text: string,
-          facts: Record<string, never>,
-          kind: 'notice',
-          kept: (where: string) => void,
-        ): void
       }
       const repairing = gate()
       internals.startupRepairs.add(giver)
@@ -256,13 +244,19 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
       })
       const completed = vi.fn()
       if (path === 'ledger') {
-        internals.writeIntoItsLedger(
+        host['questionDelivery'].writeIntoItsLedger(
           giver,
           { type: 'question_withdrawn', requestId: 'startup-question' },
           completed,
         )
       } else
-        internals.holdUntilItStarts(giver, 'Fictional deferred notice.', {}, 'notice', completed)
+        host['questionDelivery'].holdUntilItStarts(
+          giver,
+          'Fictional deferred notice.',
+          {},
+          'notice',
+          completed,
+        )
       expect(completed).not.toHaveBeenCalled()
       repairing.release()
       await vi.waitFor(() => expect(console.warn).toHaveBeenCalled())
@@ -292,11 +286,6 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
       world.startsWait = starting.promise
       const internals = host as unknown as {
         slots: Map<string, { session: unknown }>
-        writeIntoItsLedger(
-          id: string,
-          row: { type: 'question_withdrawn'; requestId: string },
-          landed: () => void,
-        ): void
       }
       const giving = world.gives(host, giver, 'helper')
       await vi.waitFor(() => expect(internals.slots.size).toBe(2))
@@ -308,7 +297,7 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
           return append(...args)
         })
       const landed = vi.fn()
-      internals.writeIntoItsLedger(
+      host['questionDelivery'].writeIntoItsLedger(
         id,
         { type: 'question_withdrawn', requestId: 'fictional-question' },
         landed,

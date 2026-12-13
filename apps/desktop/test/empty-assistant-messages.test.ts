@@ -337,8 +337,7 @@ describe('provider display projection at the host send doors', () => {
       })
       await host.look('fictional-display', sink, false)
       // The generic idle writer is private; exercise its actual production door against the real store and registered sink.
-      const write: unknown = Reflect.get(host, 'writeWhileNothingRunsIt')
-      if (typeof write !== 'function') throw new Error('the idle ledger writer is missing')
+      const writer = host['ledgerWrites']
       const events: TranscriptEvent[] = [
         legacy,
         { ...legacy, raw: { type: 'agentMessage', text: null } },
@@ -350,7 +349,7 @@ describe('provider display projection at the host send doors', () => {
         { ...legacy, provider: 'fictional-future-provider' },
       ]
       for (const event of events)
-        expect(Reflect.apply(write, host, ['fictional-display', event])).toBe(true)
+        expect(writer.writeWhileNothingRunsIt('fictional-display', event)).toBe(true)
       projectedRowsAreExact(store.events('fictional-display'), sent)
       expect(sent[3]?.event).toBe(events[3])
       expect(store.events('fictional-display').map((row) => row.event)).toEqual(events)

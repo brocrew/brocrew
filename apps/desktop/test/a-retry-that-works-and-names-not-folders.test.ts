@@ -392,8 +392,8 @@ describe('732 · a retry that works, and names, not folders', () => {
         const rig = await graceAdaAndBob(itsWord, `732-the-band-names-them-${because}`)
         if (because === 'turn_ended') {
           // Closing a giver permits a later wake; this case needs a giver that cannot be woken.
-          const boundary = host as unknown as { reconciliationMayWake(target: string): boolean }
-          const mayWake = boundary.reconciliationMayWake.bind(host)
+          const boundary = host['reconciliationNotices']
+          const mayWake = boundary.reconciliationMayWake.bind(boundary)
           vi.spyOn(boundary, 'reconciliationMayWake').mockImplementation(
             (target) => target !== rig.pm && mayWake(target),
           )

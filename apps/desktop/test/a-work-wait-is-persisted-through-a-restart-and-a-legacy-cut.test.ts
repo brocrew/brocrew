@@ -96,8 +96,8 @@ describe('a work wait is reconciled without a window', () => {
     const ordinary = outcome.startsWith('turn-ended-')
     const resolution = outcome.replace('turn-ended-', '').replace(/-with.*history$/, '')
     if (resolution === 'failed') {
-      const admission = host as unknown as { reconciliationMayWake(target: string): boolean }
-      const mayWake = admission.reconciliationMayWake.bind(host)
+      const admission = host['reconciliationNotices']
+      const mayWake = admission.reconciliationMayWake.bind(admission)
       vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
         (target) => target !== holder && mayWake(target),
       )
@@ -113,7 +113,7 @@ describe('a work wait is reconciled without a window', () => {
     let previousReceiptAt: number | null = null
     if (historical) {
       // An already-recorded pre-upgrade notice, before this host's first reconciliation.
-      const engine = host as unknown as { reconcileWork(holders?: ReadonlySet<string>): void }
+      const engine = host['reconciliation']
       const paused = vi.spyOn(engine, 'reconcileWork').mockImplementation(() => {})
       try {
         finish(1)
@@ -154,10 +154,7 @@ describe('a work wait is reconciled without a window', () => {
         type: 'assistant_message',
         text: 'Which fictional opening would you like to practise?',
       })
-    const engine = host as unknown as {
-      reconcileWork(holders?: ReadonlySet<string>): void
-      reconciliationReading(piece: string): { rows: { issue: { cause?: string } | null }[] }
-    }
+    const engine = host['reconciliation']
     const paused = ordinary ? vi.spyOn(engine, 'reconcileWork').mockImplementation(() => {}) : null
     finish(1)
     if (ordinary) {
