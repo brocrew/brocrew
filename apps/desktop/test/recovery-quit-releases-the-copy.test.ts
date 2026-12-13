@@ -205,7 +205,7 @@ for (const route of [
       stopThemeIpc: undefined,
       stopStorageIpc: undefined,
       stopVoiceIpc: undefined,
-      dockLabel: undefined,
+      appDockLabel: { stop: () => undefined },
       theStallSink: undefined,
       pluginController: { close: async () => {} },
       pluginSupervisor: { quit: async () => {} },

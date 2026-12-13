@@ -104,7 +104,7 @@ it.each(['fulfilled', 'rejected'] as const)(
       stopThemeIpc: vi.fn(),
       stopStorageIpc: vi.fn(),
       stopVoiceIpc: vi.fn(),
-      dockLabel: null,
+      appDockLabel: { stop: () => undefined },
       themes: { close: () => Promise.resolve() },
       pluginController: { close: () => Promise.resolve() },
       pluginSupervisor: { quit: () => Promise.resolve() },

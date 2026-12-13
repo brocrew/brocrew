@@ -55,7 +55,7 @@ import {
   session,
   shell,
 } from 'electron'
-import type { NativeImage, OpenDialogOptions } from 'electron'
+import type { OpenDialogOptions } from 'electron'
 import { appInfoSchema, type AppInfo } from '@brobot2/shared'
 import { APP_CLOSING_CHANNEL, RUNTIME_CHANGED_CHANNEL } from '../shared/runtime-ipc'
 import { buildBranches, buildIdentity, shownVersion } from './build-identity'
@@ -73,15 +73,9 @@ import { publishWorkspacePresence, type HostGateVerdict } from './one-host-gate'
 import { startAppMemoryWatch } from './app-memory-watch'
 import { MainThreadWork } from './stall-watch'
 import { openDatabase, type AppDatabase } from './db/connection'
-import { workspaceListFile } from './workspaces'
 import { samePath } from './same-folder'
-import {
-  carefulWorkspaceName,
-  startDockLabel,
-  startingColourFromList,
-  type DockLabelHost,
-} from './dock-label'
-import { DOCK_LABEL_CHANNELS, isDockLabelChange } from '../shared/dock-label'
+import { carefulWorkspaceName } from './dock-label'
+import { createDockLabelLifetime } from './dock-label-lifetime'
 import { MigrationFailed } from './db/open-workspace-database'
 import { NewerDatabaseError, UnreadableDatabaseError } from './db/newer-database'
 import type { StartupVerdict } from '../shared/recovery'
@@ -240,7 +234,7 @@ let stopThemeIpc: (() => void) | undefined
 let stopProviderSetup: (() => Promise<void>) | undefined
 let stopStorageIpc: (() => void) | undefined
 let stopVoiceIpc: (() => void) | undefined
-let dockLabel: Promise<DockLabelHost> | undefined
+const appDockLabel = createDockLabelLifetime(() => presentation.hidden)
 
 let soleAtThisLaunch = false
 
@@ -641,7 +635,7 @@ function stopWindowServices(): void {
   stopStorageIpc = undefined
   stopVoiceIpc?.()
   stopVoiceIpc = undefined
-  void dockLabel?.then((label) => label.stop())
+  appDockLabel.stop()
 }
 
 function stopWhatTheStartStarted(): Promise<void> {
@@ -794,60 +788,6 @@ function startRederive(runtimeHost: RuntimeHost): void {
     })
 }
 
-function showTheLogoInTheDock(): void {
-  if (!app.dock) return
-  const logo = join(__dirname, '../../build/icon-1024.png')
-  const image = nativeImage.createFromPath(logo)
-  if (image.isEmpty()) {
-    console.error(`BroCrew could not read its logo at ${logo}, so the Dock shows Electron's icon`)
-    return
-  }
-  app.dock.setIcon(image)
-}
-
-function startTheDockLabel(): void {
-  const userData = app.getPath('userData')
-  const dock = app.dock
-  const defaultFolder = defaultDataFolder(app.getPath('appData'))
-  const startingColour = startingColourFromList({
-    here: userData,
-    listFile: workspaceListFile({
-      appData: app.getPath('appData'),
-      userData,
-      hidden: presentation.hidden,
-      packaged: app.isPackaged,
-    }),
-    defaultFolder,
-  })
-  dockLabel = Promise.resolve(
-    startDockLabel({
-      folder: userData,
-      workspaceName: () => carefulWorkspaceName(userData, samePath(userData, defaultFolder)),
-      startingColour,
-      iconPath: app.isPackaged
-        ? join(process.resourcesPath, 'icon-1024.png')
-        : join(__dirname, '../../build/icon-1024.png'),
-      images: nativeImage,
-      ...(dock && !presentation.hidden
-        ? {
-            dock: {
-              show: (image: NativeImage) => dock.setIcon(image),
-              restore: () =>
-                app.isPackaged
-                  ? dock.setIcon(null as unknown as NativeImage)
-                  : showTheLogoInTheDock(),
-            },
-          }
-        : {}),
-    }),
-  )
-  ipcMain.handle(DOCK_LABEL_CHANNELS.read, async () => (await dockLabel!).read())
-  ipcMain.handle(DOCK_LABEL_CHANNELS.set, async (_event, change: unknown) => {
-    if (!isDockLabelChange(change)) throw new Error('Invalid Dock label change.')
-    return (await dockLabel!).set(change)
-  })
-}
-
 function start(ownership: HostGateVerdict): void {
   soleAtThisLaunch = ownership === 'sole'
   openLog(appLogFile(app.getPath('userData')))
@@ -888,7 +828,7 @@ function start(ownership: HostGateVerdict): void {
   app
     .whenReady()
     .then(async () => {
-      if (!app.isPackaged) showTheLogoInTheDock()
+      if (!app.isPackaged) appDockLabel.showTheLogoInTheDock()
       if (presentation.hidden) app.dock?.hide()
       installCspHeaders(session.defaultSession.webRequest, rendererCsp(isDevServer()))
       app.setAboutPanelOptions({
@@ -981,7 +921,7 @@ function start(ownership: HostGateVerdict): void {
       finishStartupPhase()
       if (memoryJournal.closing) return
       registerIpc(host, localZone, drafts)
-      startTheDockLabel()
+      appDockLabel.startTheDockLabel()
       updates = startUpdates({
         app,
         host,
