@@ -89,31 +89,105 @@ export function toolProxy() {
       return
     }
     const id = randomUUID()
-    let call: ToolCall | undefined
+    let asked: Messages = NO_MESSAGES
+    let forwarding = id
     const gaveUp = new AbortController()
-    const said = (result: HostedToolResult) =>
+    const said = (answers: readonly unknown[]) =>
       reply
         .writeHead(200, { 'content-type': 'application/json' })
-        .end(JSON.stringify({ jsonrpc: '2.0', id: call?.id, result }))
+        .end(JSON.stringify(asked.batched ? answers : answers[0]))
     // Open from its first byte: the session's end or the link's loss ends even an upload.
     route.open.set(id, () => {
       gaveUp.abort()
       if (reply.writableEnded) return
-      if (call !== undefined && !reply.headersSent) said(INTERRUPTED)
+      const calls = asked.all.filter(isToolCall)
+      if (calls.length > 0 && !reply.headersSent)
+        said(calls.map((call) => ({ jsonrpc: '2.0', id: call.id, result: INTERRUPTED })))
       else reply.destroy()
     })
     let removeHead = () => {}
     let removeChunk = () => {}
     try {
       const body = await bodyOf(incoming)
-      if (server === route.ownTools)
-        call = toolCallOf({
-          method: incoming.method ?? 'GET',
-          ...(body.length > 0 && { body: body.toString('base64') }),
-        })
+      if (server === route.ownTools) asked = messagesOf(incoming.method, body)
       if (link === undefined) {
-        if (call !== undefined) route.open.get(id)?.()
+        if (asked.all.some(isToolCall)) route.open.get(id)?.()
         else reply.writeHead(404).end()
+        return
+      }
+      reply.on('close', () => {
+        if (reply.writableEnded) return
+        gaveUp.abort()
+        // The provider let go before the reply ended: the app ends its request to the server.
+        link.tell(`forward-abort:${forwarding}`, {})
+      })
+      const request = {
+        id,
+        server,
+        ownTools: server === route.ownTools,
+        method: incoming.method ?? 'GET',
+        search: url.search,
+        headers: forwardable(incoming.headers),
+        ...(body.length > 0 && { body: body.toString('base64') }),
+      } satisfies Forwarded
+      const { check } = route
+      if (check !== undefined && asked.all.some(isToolCall)) {
+        /** Forwards one of the request's messages and collects what its endpoint replied. */
+        const forwarded = async (message: Message): Promise<Replied> => {
+          const sent = asked.batched ? Buffer.from(JSON.stringify(message)) : body
+          forwarding = randomUUID()
+          const replied = { status: 502, headers: {} as Headers, pieces: [] as Buffer[] }
+          removeHead = link.handle(`forward-head:${forwarding}`, (raw) => {
+            Object.assign(replied, raw as { status: number; headers: Headers })
+          })
+          removeChunk = link.handle(`forward-chunk:${forwarding}`, (raw) => {
+            replied.pieces.push(Buffer.from((raw as { data: string }).data, 'base64'))
+          })
+          try {
+            await link.ask(`forward:${key}`, {
+              ...request,
+              id: forwarding,
+              headers: { ...request.headers, 'content-length': String(sent.length) },
+              body: sent.toString('base64'),
+            } satisfies Forwarded)
+          } finally {
+            removeHead()
+            removeChunk()
+          }
+          const answered = Buffer.concat(replied.pieces)
+          // Its session is not known there, as after the app started again: nothing was run.
+          if (replied.status === 404)
+            throw new HostedCallNotMade(replied.status, replied.headers, answered)
+          return { status: replied.status, answer: answerIn(answered, message.id) }
+        }
+        const answers: unknown[] = []
+        for (const message of asked.all) {
+          if (!isToolCall(message)) {
+            const { answer } = await forwarded(message)
+            if (answer !== undefined) answers.push(answer)
+            continue
+          }
+          // Its provider's check decides before the call crosses, and is told what it answered.
+          const result = await check(
+            {
+              name: message.params.name,
+              arguments: message.params.arguments ?? {},
+              meta: message.params._meta,
+              signal: gaveUp.signal,
+            },
+            async () => {
+              try {
+                return toolResultOf(await forwarded(message))
+              } catch (error) {
+                // The link was lost, or the session ended: the call says so, as it does unchecked.
+                if (gaveUp.signal.aborted) return INTERRUPTED
+                throw error
+              }
+            },
+          )
+          answers.push({ jsonrpc: '2.0', id: message.id, result })
+        }
+        if (!reply.writableEnded) said(answers)
         return
       }
       removeHead = link.handle(`forward-head:${id}`, (raw) => {
@@ -136,56 +210,7 @@ export function toolProxy() {
           })
         }
       })
-      reply.on('close', () => {
-        if (reply.writableEnded) return
-        gaveUp.abort()
-        // The provider let go before the reply ended: the app ends its request to the server.
-        link.tell(`forward-abort:${id}`, {})
-      })
-      const asked = {
-        id,
-        server,
-        ownTools: server === route.ownTools,
-        method: incoming.method ?? 'GET',
-        search: url.search,
-        headers: forwardable(incoming.headers),
-        ...(body.length > 0 && { body: body.toString('base64') }),
-      } satisfies Forwarded
-      if (call !== undefined && route.check !== undefined) {
-        const made = call
-        // Its provider's check decides before the call crosses, and is told what it answered.
-        const result = await route.check(
-          {
-            name: made.params.name,
-            arguments: made.params.arguments ?? {},
-            meta: made.params._meta,
-            signal: gaveUp.signal,
-          },
-          async () => {
-            let head = { status: 502, headers: {} as Headers }
-            const pieces: Buffer[] = []
-            removeHead()
-            removeChunk()
-            removeHead = link.handle(`forward-head:${id}`, (raw) => {
-              head = raw as typeof head
-            })
-            removeChunk = link.handle(`forward-chunk:${id}`, (raw) => {
-              pieces.push(Buffer.from((raw as { data: string }).data, 'base64'))
-            })
-            try {
-              await link.ask(`forward:${key}`, asked)
-            } catch (error) {
-              // The link was lost, or the session ended: the call says so, as it does unchecked.
-              if (gaveUp.signal.aborted) return INTERRUPTED
-              throw error
-            }
-            return toolResultOf(head, Buffer.concat(pieces), made.id)
-          },
-        )
-        if (!reply.writableEnded) said(result)
-        return
-      }
-      await link.ask(`forward:${key}`, asked)
+      await link.ask(`forward:${key}`, request)
       reply.end()
     } catch (error) {
       if (reply.writableEnded) return
@@ -300,6 +325,7 @@ export interface PluginCallFiles {
 
 interface ToolCall {
   readonly id?: unknown
+  readonly method?: unknown
   readonly params: {
     readonly name: string
     readonly arguments?: Record<string, unknown>
@@ -311,34 +337,73 @@ const INTERRUPTED: HostedToolResult = {
   content: [{ type: 'text', text: TOOL_INTERRUPTED.message }],
 }
 
-/** The result an endpoint gave a call, from its JSON or event-stream reply. */
-function toolResultOf(
-  head: { status: number; headers: Headers },
-  answered: Buffer,
-  id: unknown,
-): HostedToolResult {
-  const text = answered.toString('utf8')
+/** One JSON-RPC message of a request. */
+interface Message {
+  readonly id?: unknown
+  readonly method?: unknown
+  readonly params?: { readonly name?: unknown }
+}
+
+/** The messages a request carries: one, or several sent as a batch. */
+interface Messages {
+  readonly all: readonly Message[]
+  readonly batched: boolean
+}
+
+const NO_MESSAGES: Messages = { all: [], batched: false }
+
+function messagesOf(method: string | undefined, body: Buffer): Messages {
+  if (method !== 'POST' || body.length === 0) return NO_MESSAGES
+  try {
+    const sent: unknown = JSON.parse(body.toString('utf8'))
+    const all = (Array.isArray(sent) ? sent : [sent]).filter(
+      (one): one is Message => typeof one === 'object' && one !== null,
+    )
+    return { all, batched: Array.isArray(sent) }
+  } catch {
+    return NO_MESSAGES
+  }
+}
+
+const isToolCall = (message: Message): message is ToolCall =>
+  message.method === 'tools/call' && typeof message.params?.name === 'string'
+
+/** What an endpoint replied to one message: its status, and its answer to that message if any. */
+interface Replied {
+  readonly status: number
+  readonly answer?: { readonly result?: unknown; readonly error?: { readonly message?: unknown } }
+}
+
+/** The answer to the message of this id in a JSON or event-stream reply. */
+function answerIn(replied: Buffer, id: unknown): Replied['answer'] {
+  const text = replied.toString('utf8')
   const messages = text.trimStart().startsWith('{')
     ? [text]
     : text
         .split(/\r?\n/)
         .filter((line) => line.startsWith('data:'))
         .map((line) => line.slice(5))
-  const resultIn = (one: string): unknown => {
+  for (const one of messages) {
     try {
-      const message = JSON.parse(one) as { id?: unknown; result?: unknown } | null
-      return message?.id === id ? message?.result : undefined
+      const message = JSON.parse(one) as (Replied['answer'] & { id?: unknown }) | null
+      if (message?.id === id && id !== undefined) return message ?? undefined
     } catch {
-      return undefined
+      // Not a message of its own.
     }
   }
-  if (head.status >= 200 && head.status <= 299) {
-    for (const one of messages) {
-      const result = resultIn(one)
-      if (typeof result === 'object' && result !== null) return result as HostedToolResult
-    }
-  }
-  throw new HostedCallNotMade(head.status, head.headers, answered)
+  return undefined
+}
+
+/**
+ * The result of a call that reached its endpoint. An endpoint that refused the call says so as a
+ * failed call. One that gave no answer leaves it unknown whether the tool ran: that is an error.
+ */
+function toolResultOf({ status, answer }: Replied): HostedToolResult {
+  if (typeof answer?.result === 'object' && answer.result !== null)
+    return answer.result as HostedToolResult
+  if (answer?.error !== undefined)
+    return { content: [{ type: 'text', text: String(answer.error.message) }], isError: true }
+  throw new Error(`its endpoint answered ${String(status)} without a result`)
 }
 
 /** The request as a plugin tool call, if it is one. */

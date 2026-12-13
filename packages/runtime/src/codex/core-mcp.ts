@@ -89,8 +89,9 @@ function codexToolCheck(
     context.track(running)
     await running
     if (notMade !== undefined) {
-      // The endpoint did not take the call, so it was not made: it may be made again.
+      // The endpoint did not know its session, so the call was not run: it may be made again.
       context.states.delete(key)
+      context.calls()?.consume(callId, turn.providerTurnId, () => undefined)
       throw notMade
     }
     if (answer !== undefined) return answer

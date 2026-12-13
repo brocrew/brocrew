@@ -86,7 +86,10 @@ export type HostedToolCheck = (
   run: () => Promise<HostedToolResult>,
 ) => Promise<HostedToolResult>
 
-/** The endpoint answered without a result for the call: its reply goes back as it came. */
+/**
+ * The endpoint did not know the session a call came on, so the call was not run: its reply goes
+ * back as it came, and the call may be made again.
+ */
 export class HostedCallNotMade extends Error {
   constructor(
     readonly status: number,
