@@ -17,7 +17,7 @@ import {
   type EffectParam,
   type Spec,
 } from './schema'
-import { resolveTheme, THEME_POSITIONS, type Theme, type ThemeProblem } from './theme'
+import { isObject, resolveTheme, THEME_POSITIONS, type Theme, type ThemeProblem } from './theme'
 
 export type ThemeValidation =
   | {
@@ -58,8 +58,6 @@ export function themeBaseName(raw: unknown): string | undefined {
 
 const FONT_NAME = /^[A-Za-z0-9][A-Za-z0-9 -]{0,39}$/
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 const join = (at: string, key: string | number): string =>
   typeof key === 'number' ? `${at}[${key}]` : at ? `${at}.${key}` : key
 

@@ -209,7 +209,7 @@ export interface Theme {
   }
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
 export function resolveTheme(theme: Theme, base: Theme | null | undefined): Theme {
