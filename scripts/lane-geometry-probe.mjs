@@ -1,0 +1,384 @@
+#!/usr/bin/env node
+/**
+ * Measure overlay lane geometry in an actual Electron window.
+ *
+ *   pnpm run build && pnpm run probe:lane-geometry [--shot <dir>]
+ *
+ * Report outer and inner widths, document width and scroll width, both scrollbar axes on
+ * `#app`, and the open overlay lane's left, width and right. Classic scrollbars consume
+ * space that a headless engine's overlay bars may not, so window measurements matter.
+ * Attempt widths 1180 and 1440 through `Browser.setWindowBounds`; report NOT PERFORMED
+ * when the runtime refuses rather than inferring a result.
+ *
+ * Do not assert inventory-panel geometry: a fresh install lacks the conversation and tool
+ * inventory it needs. The DOM panel checks use the window-width arithmetic measured here.
+ * Use a fresh data directory, an owned process group and a free debug port. Clear inherited
+ * `ELECTRON_RUN_AS_NODE` and verify listener ownership before driving the app.
+ */
+import { freePort } from './lib/free-port.mjs'
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  ownershipNotTaken,
+  refuseAListenerNotOwned,
+  stopWhatItOwns,
+} from './lib/probe-ownership.mjs'
+import { launchForCdp, RendererCdp, waitFor } from './lib/renderer-cdp.mjs'
+import { checkProbeGatePath } from './lib/smoke-run.mjs'
+import { launchedProcessLifecycle } from './lib/owned-teardown.mjs'
+
+const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const DESKTOP = join(REPO_ROOT, 'apps/desktop')
+const ELECTRON = join(DESKTOP, 'node_modules/.bin/electron')
+const ENTRY = join(DESKTOP, 'out/main/index.js')
+
+const LAUNCH_MS = 45_000
+const SETTLE_MS = 30_000
+const OWNERSHIP_MS = 10_000
+const GESTURE_MS = 8_000
+const POLL_MS = 250
+
+/** What was measured in the shipped window, on the height axis. */
+const CLASSIC_BAR = 11
+/**
+ * The three widths the delivery names, and a fourth that is the control.
+ *
+ * Without the fourth this probe is an instrument nobody has seen fire. At 1200, 1180 and 1440
+ * nothing overflows `#app` (`.app` is `min-width: var(--app-min-w)` = 1180), so both
+ * `offsetWidth - clientWidth` and `offsetHeight - clientHeight` read 0, which is what the
+ * overlay-scrollbar runner reads, and "the width axis has no bar" would be unfalsifiable. 1000 is
+ * under the floor, so the app overflows horizontally, `overflow-x: auto` draws a classic bar, and
+ * the height axis must read {@link CLASSIC_BAR} in the same run and window. Only then does a 0 on
+ * the width axis mean anything.
+ */
+const WIDTHS = [1200, 1180, 1440, 1000]
+/** The one that is a control rather than a claim. */
+const CONTROL_WIDTH = 1000
+
+const SHOT_DIR = (() => {
+  const at = process.argv.indexOf('--shot')
+  return at === -1 ? null : (process.argv[at + 1] ?? null)
+})()
+
+// --- page-side expressions ---
+//
+// No backticks below this line inside an evaluate template, comments included: a backtick closes
+// the literal, and the resulting syntax error is invisible until the page throws.
+
+/** The window's own numbers, plus both scrollbar axes on the element that can draw one. */
+const WINDOW_AXES = `
+  const app = document.querySelector('#app')
+  const root = document.documentElement
+  return {
+    outerWidth: window.outerWidth,
+    innerWidth: window.innerWidth,
+    clientWidth: root.clientWidth,
+    scrollWidth: root.scrollWidth,
+    rootOverflow: getComputedStyle(root).overflow,
+    appPresent: Boolean(app),
+    appBarWidth: app ? app.offsetWidth - app.clientWidth : null,
+    appBarHeight: app ? app.offsetHeight - app.clientHeight : null,
+    appScrollbarWidth: app ? getComputedStyle(app).scrollbarWidth : null,
+  }
+`
+
+/** The overlay lane, if an overlay is open. */
+const LANE = `
+  const corner = document.querySelector('.overlay-corner')
+  if (!corner) return null
+  const box = corner.getBoundingClientRect()
+  const queue = document.querySelector('[data-cy=persons-queue]')
+  return {
+    left: Math.round(box.left),
+    width: Math.round(box.width),
+    right: Math.round(box.right),
+    queue: queue ? Math.round(queue.getBoundingClientRect().right) : null,
+  }
+`
+
+/**
+ * Open any overlay, so the lane exists at all.
+ *
+ * Two openers, in order, and the fallback is the load-bearing one. Every `OverlayHost` in the app is
+ * behind a `v-if` that is false until something opens it, and a fresh install has no identity row to
+ * press (measured: the first run reported the lane NOT PERFORMED for that reason). Both openers go
+ * through the Team page, so the walk to it is the first step; `New agent` is drawn on that page's
+ * header whether or not the identities read has landed, so there is always a press.
+ */
+const OPEN_AN_OVERLAY = `
+  const team = document.querySelector('[data-cy=rail-team]')
+  if (!team) return null
+  team.click()
+  return 'the Team destination'
+`
+
+/** The press itself, once the page is up. Separate, because the route needs a frame first. */
+const PRESS_AN_OPENER = `
+  const row = document.querySelector('[data-cy^="team-open-"]')
+  if (row) { row.click(); return 'an identity row' }
+  const add = document.querySelector('[data-cy=team-create]')
+  if (add) { add.click(); return 'the roster add button' }
+  return null
+`
+
+async function main() {
+  if (!existsSync(ENTRY)) throw new Error(`${ENTRY} is missing — run \`pnpm run build\` first.`)
+  if (SHOT_DIR) mkdirSync(SHOT_DIR, { recursive: true })
+
+  const userDataDir = mkdtempSync(join(tmpdir(), 'b2-lane-'))
+  checkProbeGatePath(userDataDir)
+
+  const port = await freePort()
+  const launch = launchForCdp(
+    ELECTRON,
+    // ⚠️ 695-visible: this probe RESIZES the window (`Browser.setWindowBounds`) and reads the lanes
+    // it lands at — and measured on 695, a never-shown window ignores the resize (`innerWidth` stayed
+    // 1200 after a 1000-wide bound). Hidden, it would measure a width nobody set.
+    [`--remote-debugging-port=${String(port)}`, `--user-data-dir=${userDataDir}`, '.'],
+    DESKTOP,
+  )
+  const { child } = launch
+
+  let lifecycle
+  try {
+    lifecycle = await waitFor(
+      'the launched process to hold still long enough to be identified',
+      () => launchedProcessLifecycle(child.pid),
+      OWNERSHIP_MS,
+      POLL_MS,
+    )
+  } catch (error) {
+    try {
+      process.kill(-child.pid, 'SIGKILL')
+    } catch {
+      // the group never existed, which is consistent with a launch that never started
+    }
+    throw ownershipNotTaken(child, userDataDir, error)
+  }
+
+  const stop = stopWhatItOwns(lifecycle, child, userDataDir)
+
+  let cdp = null
+  /** Filled by the `finally` below; read after it, which is the whole point of the two facts. */
+  let teardown
+  const rows = []
+  const written = []
+  const notPerformed = []
+  try {
+    cdp = await RendererCdp.attach(port, { launchMs: LAUNCH_MS, pollMs: POLL_MS })
+    lifecycle.refreshDescendants()
+
+    // ── 🔒 the listener really is ours ────────────────────────────────────────────────────────
+    refuseAListenerNotOwned(port, lifecycle)
+
+    await waitFor(
+      'the app to draw its rail',
+      async () =>
+        await cdp.evaluate(`return Boolean(document.querySelector('[data-cy=rail-team]'))`),
+      SETTLE_MS,
+      POLL_MS,
+    )
+
+    // ── the overlay, so the lane is on screen at all ──────────────────────────────────────────
+    await cdp.evaluate(OPEN_AN_OVERLAY)
+    await waitFor(
+      'the Team page',
+      async () =>
+        await cdp.evaluate(`return Boolean(document.querySelector('[data-cy=team-workspace]'))`),
+      SETTLE_MS,
+      POLL_MS,
+    )
+    const opened = await cdp.evaluate(PRESS_AN_OPENER)
+    if (opened) {
+      try {
+        await waitFor(
+          'an overlay to open',
+          async () =>
+            await cdp.evaluate(`return Boolean(document.querySelector('.overlay-corner'))`),
+          GESTURE_MS,
+          POLL_MS,
+        )
+        process.stdout.write(`  ⚑ the lane is on screen behind ${opened}\n`)
+      } catch (error) {
+        notPerformed.push(
+          `the lane — no overlay opened within ${String(GESTURE_MS)}ms: ${error.message}`,
+        )
+      }
+    } else {
+      notPerformed.push('the lane — nothing on a fresh install could be pressed to open an overlay')
+    }
+
+    let windowId = null
+    try {
+      ;({ windowId } = await cdp.send('Browser.getWindowForTarget'))
+    } catch (error) {
+      notPerformed.push(`resizing — Browser.getWindowForTarget refused: ${error.message}`)
+    }
+
+    for (const width of WIDTHS) {
+      let how = 'the window the app opened'
+      if (width !== WIDTHS[0]) {
+        if (windowId !== null) {
+          try {
+            await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width, height: 840 } })
+            await waitFor(
+              `the window to report ${String(width)}px`,
+              async () =>
+                (await cdp.evaluate(`return window.outerWidth`)) === width ? true : null,
+              GESTURE_MS,
+              POLL_MS,
+            )
+            how = 'an OS resize'
+          } catch (error) {
+            notPerformed.push(`${String(width)}px as an OS RESIZE — ${error.message}`)
+            windowId = null
+          }
+        }
+        if (windowId === null) {
+          /**
+           * A layout override is not a resized window, and the row says so. Electron's CDP carries no
+           * `Browser` domain, so the OS window cannot be resized from here and `main/index.ts` opens one fixed
+           * size. What this does buy is the shipped engine laying the page out at the other two widths (same
+           * Chromium, same scrollbar behaviour, same cascade): more than the vitest runner can say and less
+           * than a window a person could drag.
+           */
+          try {
+            await cdp.send('Emulation.setDeviceMetricsOverride', {
+              width,
+              height: 840,
+              deviceScaleFactor: 0,
+              mobile: false,
+            })
+            how = 'a layout override, NOT an OS resize'
+          } catch (error) {
+            notPerformed.push(`${String(width)}px — no resize and no override: ${error.message}`)
+            continue
+          }
+        }
+      }
+      const axes = await cdp.evaluate(WINDOW_AXES)
+      const lane = await cdp.evaluate(LANE)
+      rows.push({ asked: width, how, ...axes, lane })
+      if (SHOT_DIR) written.push(await cdp.shot(join(SHOT_DIR, `455-window-${String(width)}.png`)))
+    }
+    // Put the page back, so a screenshot taken after this loop is of the app and not of a viewport
+    // this probe invented.
+    try {
+      await cdp.send('Emulation.clearDeviceMetricsOverride')
+    } catch {
+      // never applied, which is the OS-resize path
+    }
+  } finally {
+    cdp?.close()
+    teardown = stop()
+  }
+
+  // Two facts, not one, in `tearDownAndRemove`'s own words: whether the processes were reaped and
+  // whether the directory came off. `kill9()`'s result has no `why`, so a check of only the second
+  // would print `unknown`. A leaked Electron perturbs everything measured after it and must not hide
+  // behind a green line; every other launcher in this repository checks `complete`.
+  if (!teardown.complete) {
+    throw new Error(
+      `the app this probe launched was not reaped: ${JSON.stringify(teardown)}\n` +
+        `   ⚠️ ${userDataDir} may still be in place.`,
+    )
+  }
+  if (!teardown.removed) {
+    process.stderr.write(`⚠️  ${userDataDir} was left behind: ${JSON.stringify(teardown)}\n`)
+  }
+
+  // ── the report, computed from the outcome ───────────────────────────────────────────────────
+  const line = (row) =>
+    [
+      `asked ${String(row.asked)} (${row.how})`,
+      `outer ${String(row.outerWidth)}`,
+      `inner ${String(row.innerWidth)}`,
+      `client ${String(row.clientWidth)}`,
+      `scroll ${String(row.scrollWidth)}`,
+      `root-overflow ${String(row.rootOverflow)}`,
+      `#app bar w/h ${String(row.appBarWidth)}/${String(row.appBarHeight)}`,
+      row.lane
+        ? `lane ${String(row.lane.left)}+${String(row.lane.width)}=${String(row.lane.right)}`
+        : 'lane NOT PERFORMED',
+    ].join(' · ')
+
+  for (const row of rows) process.stdout.write(`  ${line(row)}\n`)
+  for (const missing of notPerformed) process.stdout.write(`  ⛔ NOT PERFORMED · ${missing}\n`)
+  for (const file of written) process.stdout.write(`  📸 ${file}\n`)
+
+  const measured = rows.filter((row) => row.appBarWidth !== null)
+  if (measured.length === 0) throw new Error('no width was measured — nothing above is a reading')
+
+  const failures = []
+  // A report is computed from the outcome. A run that measured one width of four, or never opened an
+  // overlay, is not the run this file claims to perform.
+  if (rows.length !== WIDTHS.length) {
+    failures.push(
+      `measured ${String(rows.length)} of ${String(WIDTHS.length)} widths — see NOT PERFORMED above`,
+    )
+  }
+  if (!rows.some((row) => row.lane)) failures.push('no lane was measured at any width')
+
+  // The control; everything else is read against it. At the width under the app's own floor the
+  // shipped window must draw a classic horizontal bar; if it reads 0 there too, this instrument
+  // cannot tell a classic bar from an overlay one and none of its zeroes mean anything.
+  const control = measured.find((row) => row.asked === CONTROL_WIDTH)
+  if (!control) failures.push(`the control width ${String(CONTROL_WIDTH)} was not measured`)
+  else if (control.appBarHeight !== CLASSIC_BAR) {
+    failures.push(
+      `at ${String(CONTROL_WIDTH)}px the height-axis bar reads ${String(control.appBarHeight)}, ` +
+        `not ${String(CLASSIC_BAR)} — this window draws OVERLAY bars, so a 0 on the width axis ` +
+        `says nothing`,
+    )
+  }
+  for (const row of measured) {
+    // The claim this probe exists to settle. If a classic vertical bar could appear, the fixed host's
+    // 100% would be `innerWidth` short of the window and every panel width in the delivery would be
+    // 11px out in the shipped app.
+    if (row.appBarWidth !== 0) {
+      failures.push(
+        `at ${String(row.asked)}px #app draws a ${String(row.appBarWidth)}px VERTICAL bar`,
+      )
+    }
+    if (row.innerWidth !== row.asked) {
+      failures.push(
+        `at ${String(row.asked)}px the page reports innerWidth ${String(row.innerWidth)}`,
+      )
+    }
+    if (row.clientWidth !== row.innerWidth) {
+      failures.push(
+        `at ${String(row.asked)}px clientWidth ${String(row.clientWidth)} is not innerWidth ${String(row.innerWidth)}`,
+      )
+    }
+    if (row.rootOverflow !== 'hidden') {
+      failures.push(`at ${String(row.asked)}px the document's overflow is ${row.rootOverflow}`)
+    }
+    if (row.lane && row.lane.right !== 210) {
+      failures.push(`at ${String(row.asked)}px the lane ends at ${String(row.lane.right)}, not 210`)
+    }
+  }
+  // Reported, never asserted: the height-axis bar is the OS's and a machine without one is not a
+  // defect in this app. The number is here so the two axes are never confused.
+  // Derived from the readings, not a fixed narrative beside a number that may contradict it.
+  process.stdout.write(
+    `  ⚑ height-axis bar, per width: ${measured
+      .map((row) => `${String(row.asked)}→${String(row.appBarHeight)}px`)
+      .join(' · ')} — a bar is drawn only where something OVERFLOWS, which above the ` +
+      `--app-min-w floor nothing does.\n`,
+  )
+
+  if (failures.length > 0) {
+    process.stderr.write(`\n${launch.output().trim()}\n`)
+    throw new Error(`\n  ⛔ ${failures.join('\n  ⛔ ')}`)
+  }
+  process.stdout.write(
+    '  ✅ the window is the reference: no vertical bar, on every width measured\n',
+  )
+}
+
+main().catch((error) => {
+  process.stderr.write(`\nlane-geometry-probe: ${error.message}\n`)
+  process.exitCode = 1
+})

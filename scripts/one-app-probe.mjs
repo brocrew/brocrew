@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+/**
+ * Measure concurrent winners of Chromium's single-instance lock for one userData.
+ *
+ *   pnpm run probe:one-app
+ *
+ * Use a small Electron main calling `app.requestSingleInstanceLock()` without app startup,
+ * so the measured subject is the lock. Launch both contenders from one shell for the
+ * simultaneous case; +50 ms and +200 ms offsets are controls.
+ * Hold each winning lock for `HOLD_MS` so those controls actually overlap a live owner.
+ * A final launch after the first has exited must win, distinguishing contention from a
+ * broken instrument.
+ * Outside `ci`: about a minute, no database, window or debug port. Each trial gets a fresh
+ * `--user-data-dir` under `os.tmpdir()`.
+ */
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const ELECTRON = join(REPO_ROOT, 'apps/desktop/node_modules/.bin/electron')
+
+/**
+ * The whole app under test. The verdict is appended to a file rather than printed: `app.exit()`
+ * is immediate and a process that exits that way can lose buffered stdout. `appendFileSync` of one
+ * short line is atomic enough for two writers that each write once.
+ */
+const PROBE_MAIN = String.raw`
+const { app } = require('electron')
+const { appendFileSync } = require('node:fs')
+const won = app.requestSingleInstanceLock()
+appendFileSync(process.env.PROBE_OUT, process.pid + ' ' + (won ? 'true' : 'false') + '\n')
+setTimeout(() => app.exit(0), Number(process.env.PROBE_HOLD_MS))
+`
+
+/** How long a launch stays up holding whatever verdict it got. */
+const HOLD_MS = 2500
+
+/**
+ * How far apart the two launches are, and how many trials each separation gets. The last row's
+ * gap is longer than {@link HOLD_MS} on purpose.
+ */
+const CASES = [
+  // Twice the earlier twelve trials: 3/12 and 5/12 are the same rate inside the noise of twelve,
+  // and the point of re-measuring is to say something twelve trials could not.
+  { label: 'same instant', gapMs: 0, trials: 24 },
+  { label: '+50 ms', gapMs: 50, trials: 4 },
+  { label: '+200 ms', gapMs: 200, trials: 4 },
+  { label: 'after the first exits (control)', gapMs: HOLD_MS + 1500, trials: 2 },
+]
+
+function appDir() {
+  const dir = mkdtempSync(join(tmpdir(), 'one-app-probe-'))
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({ name: 'one-app-probe', main: 'main.js' }),
+  )
+  writeFileSync(join(dir, 'main.js'), PROBE_MAIN)
+  return dir
+}
+
+/**
+ * One trial: two Electrons onto one `--user-data-dir`, both started by one shell. The gap is a
+ * `sleep` inside the shell rather than a second `spawn`, so the non-zero cases differ from the
+ * zero case in exactly one thing.
+ */
+function trial(app, gapMs) {
+  const userData = mkdtempSync(join(tmpdir(), 'one-app-probe-ud-'))
+  const out = join(userData, '..', `verdicts-${process.pid}-${Math.trunc(performance.now())}.txt`)
+  writeFileSync(out, '')
+  // ⚑ 695-own-main: this probe's OWN main, which takes the one-app gate and opens no window at all.
+  const one = `"${ELECTRON}" "${app}" --user-data-dir="${userData}"`
+  const gap = gapMs === 0 ? '' : `sleep ${gapMs / 1000}; `
+  return new Promise((resolve) => {
+    const child = spawn('sh', ['-c', `${one} & ${gap}${one} & wait`], {
+      stdio: 'ignore',
+      env: {
+        ...process.env,
+        PROBE_OUT: out,
+        PROBE_HOLD_MS: String(HOLD_MS),
+        ELECTRON_RUN_AS_NODE: undefined,
+      },
+    })
+    child.on('exit', () => {
+      const lines = readFileSync(out, 'utf8').trim().split('\n').filter(Boolean)
+      const won = lines.filter((line) => line.endsWith('true')).length
+      rmSync(userData, { recursive: true, force: true })
+      rmSync(out, { force: true })
+      resolve({ launches: lines.length, won })
+    })
+  })
+}
+
+async function main() {
+  if (!existsSync(ELECTRON)) {
+    console.error(`no electron at ${ELECTRON} — run pnpm install first`)
+    process.exit(1)
+  }
+  const app = appDir()
+  const rows = []
+  try {
+    for (const runCase of CASES) {
+      let both = 0
+      let neither = 0
+      let incomplete = 0
+      for (let n = 0; n < runCase.trials; n += 1) {
+        const { launches, won } = await trial(app, runCase.gapMs)
+        // A trial where a launch never reported is not a trial where one lost. Counted apart, so a
+        // broken instrument cannot read as a clean result.
+        if (launches !== 2) incomplete += 1
+        else if (won === 2) both += 1
+        else if (won === 0) neither += 1
+        process.stdout.write(won === 2 ? '!' : launches === 2 ? '.' : '?')
+      }
+      process.stdout.write('\n')
+      rows.push({ ...runCase, both, neither, incomplete })
+    }
+  } finally {
+    rmSync(app, { recursive: true, force: true })
+  }
+  console.log('\n| how far apart | trials | BOTH true | NEITHER true | incomplete |')
+  console.log('|---|---|---|---|---|')
+  for (const row of rows) {
+    console.log(
+      `| ${row.label} | ${row.trials} | ${row.both} / ${row.trials} | ${row.neither} | ${row.incomplete} |`,
+    )
+  }
+}
+
+mkdirSync(tmpdir(), { recursive: true })
+await main()

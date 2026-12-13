@@ -1,0 +1,133 @@
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
+import { verifyBuiltInSkills } from '../src/main/skills/built-in-catalogue'
+import {
+  builtInSkillView,
+  installNewSkillView,
+  type NewSkillViewStorage,
+} from '../src/main/skills/skill-view'
+
+const resources = resolve(import.meta.dirname, '../resources/built-in-skills')
+const manifest: unknown = JSON.parse(readFileSync(resolve(resources, 'manifest.json'), 'utf8'))
+const bodies = new Map(
+  BUILT_IN_SKILL_NAMES.map((name) => [
+    name,
+    readFileSync(resolve(resources, name, 'SKILL.md'), 'utf8'),
+  ]),
+)
+const verified = () => verifyBuiltInSkills(manifest, bodies)
+
+function fictionalStorage() {
+  const directories = new Set<string>()
+  const files = new Map<string, string>()
+  let reserved = 0
+  const storage: NewSkillViewStorage = {
+    async reserve() {
+      const root = `/fictional/view-${++reserved}`
+      directories.add(root)
+      return root
+    },
+    async createDirectory(root, path) {
+      const at = `${root}/${path}`
+      if (directories.has(at) || files.has(at)) throw new Error('conflict')
+      directories.add(at)
+    },
+    async createFile(root, path, text) {
+      const at = `${root}/${path}`
+      if (files.has(at) || directories.has(at)) throw new Error('conflict')
+      files.set(at, text)
+    },
+  }
+  return { storage, directories, files, reserved: () => reserved }
+}
+
+describe('the shipped instruction-only catalogue', () => {
+  it('has eight exact bodies, names and descriptions', () => {
+    const bundle = verified()
+    expect(bundle.catalogue.skills.map((item) => item.name)).toEqual([...BUILT_IN_SKILL_NAMES])
+    expect(bundle.bodies.size).toBe(8)
+    expect(bundle.digest).toMatch(/^[a-f0-9]{64}$/)
+  })
+  it('takes a later version label, so a running build still reads texts a newer commit wrote', () => {
+    for (const version of ['v12', 'v9.1'])
+      expect(
+        verifyBuiltInSkills({ ...(manifest as object), version }, bodies).catalogue.version,
+      ).toBe(version)
+  })
+  it('refuses another format, and a version label of another shape', () => {
+    expect(() =>
+      verifyBuiltInSkills({ ...(manifest as object), formatVersion: 3 }, bodies),
+    ).toThrow()
+    for (const version of ['6', 'v', 'v6.', 'V6', 'v6-beta', 6])
+      expect(() => verifyBuiltInSkills({ ...(manifest as object), version }, bodies)).toThrow()
+  })
+  it('reads edited body bytes and retains ordinary file-set parsing', () => {
+    const changed = new Map(bodies)
+    changed.set('delegate', bodies.get('delegate')! + 'changed')
+    expect(verifyBuiltInSkills(manifest, changed).bodies.get('delegate')).toBe(
+      changed.get('delegate'),
+    )
+    expect(() => verifyBuiltInSkills(manifest, new Map([...bodies, ['unknown', 'body']]))).toThrow(
+      'files',
+    )
+  })
+})
+
+describe.each(['claude', 'codex'] as const)('the %s launch view', (provider) => {
+  it('contains only the selected body files and the Claude plugin manifest', () => {
+    const bundle = verified()
+    const selected = bundle.catalogue.skills.filter(
+      (one) => one.name !== 'build-a-team' && one.name !== 'add-a-capability',
+    )
+    const view = builtInSkillView(provider, bundle, selected)
+    expect(view.files.size).toBe(provider === 'claude' ? 7 : 6)
+    expect([...view.files.keys()].some((path) => path.includes('build-a-team'))).toBe(false)
+    expect(
+      view.files.get(
+        `${provider === 'claude' ? 'claude-plugin/skills' : 'codex/skills'}/delegate/SKILL.md`,
+      ),
+    ).toBe(bodies.get('delegate'))
+  })
+  it('publishes only after complete exclusive installation, keeping prior views', async () => {
+    const bundle = verified(),
+      view = builtInSkillView(provider, bundle, bundle.catalogue.skills)
+    const fake = fictionalStorage()
+    const first = await installNewSkillView(fake.storage, view)
+    const old = [...fake.files]
+    const next = await installNewSkillView(fake.storage, view)
+    expect(first.root).not.toBe(next.root)
+    for (const [path, text] of old) expect(fake.files.get(path)).toBe(text)
+    expect(first.discoveryPath).toBe(join(first.root, view.discoveryRoot))
+  })
+  it('does not overwrite a personal file carrying copied marker text', async () => {
+    const bundle = verified(),
+      view = builtInSkillView(provider, bundle, bundle.catalogue.skills)
+    const fake = fictionalStorage(),
+      create = fake.storage.createFile
+    const marker = 'BroBot-owned-looking personal bytes'
+    let personalPath = ''
+    fake.storage.createFile = async (root, path, text) => {
+      personalPath = `${root}/${path}`
+      fake.files.set(personalPath, marker)
+      await create(root, path, text)
+    }
+    await expect(installNewSkillView(fake.storage, view)).rejects.toThrow('conflict')
+    expect(fake.files.get(personalPath)).toBe(marker)
+  })
+  it('registers nothing after cancellation or stale publication', async () => {
+    const bundle = verified(),
+      fake = fictionalStorage()
+    const view = builtInSkillView(provider, bundle, bundle.catalogue.skills)
+    await expect(installNewSkillView(fake.storage, view, () => false)).rejects.toThrow('current')
+    expect(fake.reserved()).toBe(0)
+    let current = true
+    const create = fake.storage.createFile
+    fake.storage.createFile = async (...args) => {
+      await create(...args)
+      current = false
+    }
+    await expect(installNewSkillView(fake.storage, view, () => current)).rejects.toThrow('current')
+  })
+})

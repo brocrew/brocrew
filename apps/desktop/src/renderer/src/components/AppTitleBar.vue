@@ -1,0 +1,296 @@
+<script setup lang="ts">
+import { computed, watch } from 'vue'
+import TitleUsage from './TitleUsage.vue'
+import { platformHere } from '../lib/this-computer'
+import HistoryArrows from './HistoryArrows.vue'
+import type { AppInfo } from '@brobot2/shared'
+import type { Provider } from '../../../shared/runtime-ipc'
+
+const props = defineProps<{
+  /** What the main process says this build is, or `null` before the read lands. */
+  info: AppInfo | null
+  /** The startup read's own failure, on its own line — never folded into the chip. */
+  error: string | null
+  providerReadiness?: Readonly<Partial<Record<Provider, boolean | null>>> | null
+}>()
+
+const platform = /mac/i.test(platformHere())
+  ? 'mac'
+  : /win/i.test(platformHere())
+    ? 'windows'
+    : 'linux'
+
+const showBuildDetails = computed(() => import.meta.env.DEV)
+
+/**
+ * ⚑ **What build is this** (331), as one string, because the element it lands in is read by
+ * `innerText` in two smokes and by a person in one second.
+ *
+ * `id` is a short sha, or `dev`, or `unknown` — the main process decided which and this does not
+ * second-guess it. ⛔ **`dirty` is read as a field, never recovered from the text**: the producer
+ * knows whether the tree was clean, and a renderer that re-read the dirtiness out of `id` would be a
+ * second derivation of one fact, free to drift from the first.
+ */
+const buildLine = computed(() => {
+  const read = props.info
+  if (!read) return ''
+  const uncommitted = read.build.dirty ? ' · uncommitted' : ''
+  return `${read.build.id}${uncommitted} · schema ${read.db.migrationsApplied}${branchWords.value}`
+})
+
+type Branch = NonNullable<AppInfo['build']['branches']>[number]
+
+/** ⚑ Why a branch is not in this build, as far as the build could tell. */
+function whyLeftOut(branch: Extract<Branch, { held: false }>): string {
+  const names = branch.conflictsWith ?? []
+  if (names.length > 0) return `it conflicts with ${names.join(' and ')}`
+  if (branch.conflictsWithBuild === true) return 'it conflicts with this build'
+  if (branch.conflictsWithBuild === false && branch.conflictsWith !== null) {
+    return 'it merges cleanly, so why isn’t known'
+  }
+  return 'why isn’t known'
+}
+
+const branchesOf = computed(() => props.info?.build.branches ?? [])
+/** ⚑ The branches this build left out. */
+const leftOut = computed(() =>
+  branchesOf.value.flatMap((branch) => (branch.held === false ? [branch.name] : [])),
+)
+
+/**
+ * 🔴 **F077 · a branch this build left out, or holds only part of, on the chip itself** —
+ * *"· without ui"*, *"· ui 3 behind"*. ⚑ Short, because the chip's end is what its ellipsis cuts;
+ * the why is on the hover ({@link buildTitle}). A build that holds all of them reads as before.
+ */
+const branchWords = computed(() => {
+  const without = leftOut.value.length === 0 ? '' : ` · without ${leftOut.value.join(' and ')}`
+  const behind = branchesOf.value
+    .flatMap((branch) =>
+      branch.held === 'older' ? [` · ${branch.name} ${branch.behind} behind`] : [],
+    )
+    .join('')
+  return `${without}${behind}`
+})
+
+/**
+ * The long form, for a hover: the full sha to paste, and the app version this chip used to show
+ * instead of any of it.
+ *
+ * ⚠️ **Each state says what it is rather than leaving a gap.** A dev window is rebuilt as you save,
+ * so no commit describes it and naming one would be the confident wrong answer; a build with no
+ * stamp did not record a commit, which is a different sentence from *"the commit is empty"*.
+ *
+ * ⛔ **`'dev'` is spelled here rather than imported as `BUILD_IS_DEV`, and the reason is measured.**
+ * `@brobot2/shared` reaches this file as `import type` only; turning that into a VALUE import pulls
+ * `contracts.ts` in, whose top-level `z.object(...)` calls rollup cannot prove pure — so `zod` lands
+ * in the renderer bundle. One build each, same commit, one variable: **1,351,038 bytes with the
+ * import against 1,215,826 without — +135 kB, +11.1%, to share a three-letter string.**
+ * ⚑ `build-identity.test.ts` holds this literal against `BUILD_IS_DEV` instead; the same treatment
+ * `build-stamp.ts` gets, for the same reason in a different disguise.
+ */
+const buildTitle = computed(() => {
+  const read = props.info
+  if (!read) return ''
+  // A release's number reads `v0.1.6`; a source build's version is a word (`dev e76e7c6`).
+  const name = `${read.name} ${/^\d/.test(read.version) ? 'v' : ''}${read.version}`
+  if (read.build.id === 'dev') {
+    return `${name} — development build: this window is rebuilt as you save, so no commit describes it`
+  }
+  if (read.build.commit === '') {
+    return `${name} — this build did not record a commit`
+  }
+  const tree = read.build.dirty
+    ? ' with uncommitted changes in the working tree — the app running is NOT that commit'
+    : ''
+  const branches = read.build.branches ?? []
+  const held = branches.filter((branch) => branch.held === true)
+  const holds =
+    held.length === 0
+      ? ''
+      : `\nHolds ${held.map((branch) => `${branch.name} ${branch.tip}`).join(', ')}.`
+  const partly = branches.flatMap((branch) =>
+    branch.held === 'older'
+      ? [
+          `\n${branch.name}: holds it up to ${branch.holdsUpTo}; ${branch.behind} newer ${branch.behind === 1 ? 'commit' : 'commits'}, up to ${branch.tip}, ${branch.behind === 1 ? 'isn’t' : 'aren’t'} in this build.`,
+        ]
+      : [],
+  )
+  const missing = branches.flatMap((branch) =>
+    branch.held === false
+      ? [`\nLeft out: ${branch.name} ${branch.tip} — ${whyLeftOut(branch)}.`]
+      : [],
+  )
+  return `${name} — built from ${read.build.commit}${tree}${holds}${partly.join('')}${missing.join('')}`
+})
+
+/**
+ * Keep the OS title in sync with the bar's launch name so windows using different data folders can be distinguished.
+ *
+ * ⛔ **Two names, one of them fixed.** This bar draws {@link AppInfo.windowTitle}, which main
+ * composes; the window's OWN title — the one Mission Control, the Window menu and an accessibility
+ * reader give — is the page's `<title>`, and `index.html` spells that `BroBot2` once, whatever main
+ * says. ⚠️ Electron retitles a person's window from the page (`page-title-updated`; only a hidden
+ * launch prevents it, `launch-presentation.ts`), so writing the page's title is how the two agree.
+ *
+ * ⚑ **It adds no fact.** Whether this launch runs on a data folder that is not the default one is
+ * main's to know (`718` GAP-M1), and since `724` `windowTitle` carries it — `BroBot2 — <folder>` —
+ * so both places say it with no change here. ⚠️ `typeof document` because the render tests mount this on the
+ * server, where an immediate watcher still runs once.
+ */
+watch(
+  () => props.info?.windowTitle ?? null,
+  (title) => {
+    if (title !== null && typeof document !== 'undefined') document.title = title
+  },
+  { immediate: true },
+)
+</script>
+
+<template>
+  <header class="titlebar" data-cy="app-titlebar" :data-platform="platform">
+    <div class="title-left">
+      <HistoryArrows />
+      <div class="window-title" data-cy="window-title" :title="info?.windowTitle">
+        <svg class="icon"><use href="#i-bot" /></svg>
+        <strong>{{ info?.windowTitle ?? 'BroCrew' }}</strong>
+      </div>
+      <TitleUsage :readiness="props.providerReadiness ?? null" />
+    </div>
+    <div
+      v-if="props.error || (props.info && showBuildDetails)"
+      class="sync-state"
+      data-cy="app-info"
+    >
+      <!-- Development diagnostics stay out of release title bars. -->
+      <span
+        v-if="props.info && showBuildDetails"
+        class="sync-detail mono"
+        :class="{ 'build-dirty': props.info.build.dirty || branchWords !== '' }"
+        data-cy="build-line"
+        :title="buildTitle"
+      >
+        {{ buildLine }}
+      </span>
+      <!-- Its OWN `v-if`, not an `v-else-if` on the line above. Two independent reads land here
+           now (039), and chaining them meant the commoner failure was the invisible one: app info
+           arriving while capabilities failed left the error set and unrendered, so plan mode
+           quietly vanished for every provider with nothing on screen to say why. -->
+      <span v-if="props.error" class="sync-detail danger" data-cy="startup-error">{{
+        props.error
+      }}</span>
+    </div>
+  </header>
+</template>
+
+<style scoped>
+.titlebar {
+  display: flex;
+  min-width: 0;
+  height: var(--titlebar-h);
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-7);
+  border-bottom: var(--border-width) solid var(--line);
+  -webkit-app-region: drag;
+  background-color: var(--titlebar-bg-color, var(--titlebar-bg));
+  background-image: var(--titlebar-bg-image, none);
+  background-position: var(--titlebar-bg-position, 0% 0%);
+  background-repeat: var(--titlebar-bg-repeat, repeat);
+  background-size: var(--titlebar-bg-size, auto);
+  image-rendering: var(--titlebar-bg-rendering, auto);
+  text-shadow: var(--titlebar-ink-glow-shadow, none);
+  user-select: none;
+}
+
+.titlebar[data-platform='mac'] {
+  padding-left: 80px;
+}
+
+.titlebar[data-platform='windows'] {
+  padding-left: calc(env(titlebar-area-x, 0px) + var(--space-7));
+  padding-right: calc(
+    100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%) + var(--space-7)
+  );
+}
+
+.titlebar > * {
+  image-rendering: auto;
+}
+
+.title-left {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title-left > :first-child {
+  flex: none;
+}
+
+.window-title {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  color: var(--titlebar-ink, var(--muted));
+  font-size: var(--type-body);
+  gap: var(--space-4);
+  letter-spacing: 0.01em;
+  min-width: 0;
+  max-width: 30vw;
+  white-space: nowrap;
+}
+
+.window-title .icon {
+  flex: none;
+}
+
+.window-title strong {
+  overflow: hidden;
+  color: var(--titlebar-ink, var(--text-soft));
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+}
+
+.sync-state {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  -webkit-app-region: no-drag;
+  color: var(--titlebar-ink, var(--muted));
+  font-size: var(--type-small);
+  gap: var(--space-4);
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+}
+
+.sync-detail {
+  overflow: hidden;
+  color: var(--titlebar-ink, var(--faint));
+  font-size: var(--type-caption);
+  text-overflow: ellipsis;
+  /* ⚑ **Selectable, against the titlebar's `user-select: none`** (331). The short sha is here so a
+     person can put it in a message — being able to drag across it and copy is most of what makes
+     that true, and the drag region above already opts out at `.sync-state`. */
+  user-select: text;
+  white-space: nowrap;
+}
+
+.sync-detail.danger {
+  color: var(--titlebar-danger, var(--danger));
+}
+
+/* ⚠️ **Amber, not red** (331). A build from an uncommitted tree is not a failure — it is a caution
+   about what the sha beside it means, and `tokens.css` says outcome amber for exactly that
+   ("ok=green, warnings=amber, failed=red"). `--waiting` is a DECLARED token; 104/105 found three
+   `var(--warning, …)` fallbacks in this repo doing all the work for a token that exists nowhere,
+   and inventing a fourth for one chip would be that finding again.
+
+   ⛔ The colour is the second mark, never the only one — the word `uncommitted` is in the text, so
+   the warning survives a screenshot in greyscale and a reader who cannot separate the hues. */
+.sync-detail.build-dirty {
+  color: var(--titlebar-waiting, var(--waiting));
+}
+</style>

@@ -1,0 +1,940 @@
+<script lang="ts">
+import type { LibraryEntry } from '../../../shared/runtime-ipc'
+import { ALL_PROVIDER_FOLDERS } from '../../../shared/runtime-ipc'
+
+export {
+  narrowingDeclaredBy,
+  recencyOf,
+  searchScopeNote,
+  windowNoteCta,
+  windowNoteShows,
+} from '../lib/library-page-notes'
+export { originChipOf } from './SessionLibraryRow.vue'
+</script>
+
+<script setup lang="ts">
+import ProviderLabel from './ProviderLabel.vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import type { TurnEnding } from '@brobot2/shared'
+import type {
+  AgentIdentity,
+  ConversationTurnEnding,
+  LibraryFilters,
+  LibraryPage,
+} from '../../../shared/runtime-ipc'
+import { agentName, LIBRARY_QUERY_MAX } from '../../../shared/runtime-ipc'
+import { useHomeScan } from '../lib/home-scan'
+import { useClientApi } from '../client-provider/injection'
+import { useLibraryRowActions } from '../composables/useLibraryRowActions'
+import { useProviderNames } from '../composables/useProviderNames'
+import { useMinuteClock } from '../composables/useMinuteClock'
+import { useRecordedLibraryActions } from '../composables/useRecordedLibraryActions'
+import {
+  NO_FILTERS,
+  activeConstraints,
+  anyFilter,
+  sameFilters,
+  withoutConstraint,
+  type Constraint,
+} from '../lib/library-filters'
+import {
+  ago,
+  narrowingDeclaredBy,
+  recencyOf,
+  searchScopeNote,
+  windowNoteCta,
+  type Recency,
+} from '../lib/library-page-notes'
+import { withTheirEndings } from '../lib/library-turn-endings'
+import { readableError } from '../lib/session-record'
+import FacetBar from './FacetBar.vue'
+import LibraryBundleRestore from './LibraryBundleRestore.vue'
+import LibraryEmptyState from './LibraryEmptyState.vue'
+import LibrarySourceGuide from './LibrarySourceGuide.vue'
+import SessionLibraryRow from './SessionLibraryRow.vue'
+/**
+ * All known conversations in one search-first index, merging our records and provider homes.
+ * Browse is a bounded recent window; search re-reads main-side to reach the whole library.
+ * Rows are keyed by provider identity, so an imported conversation remains one row.
+ *
+ * Import, Read and Rebuild are offered by row-kind: Import brings bytes here; Read opens a
+ * readable record; Rebuild re-reads an incomplete archive. Completeness and outcomes are states,
+ * not extra actions. The row itself is the read target; Rebuild sits beside its explanation.
+ *
+ * Titles and previews come from the provider; a missing title falls back to the working directory.
+ * Complete transcripts need no completeness line. Providers are opaque row discriminants here.
+ */
+const props = withDefaults(
+  defineProps<{
+    identities?: readonly AgentIdentity[] | null
+    revealEntryId?: string
+  }>(),
+  { identities: null },
+)
+
+const emit = defineEmits<{
+  /**
+   * Press one entry — ⚑ D-017b: the parent opens a conversation this app records in its full
+   * view, and reads one it holds no ledger for.
+   */
+  read: [entry: LibraryEntry]
+  /** Open the confirmation that lists what deleting this conversation would remove. */
+  delete: [sessionId: string]
+  /** These conversations were archived from a row: a view of any of them should close. */
+  archived: [conversations: readonly string[]]
+  /** An existing recorded row can anchor the shared palette search without reopening it. */
+  searchCaller: [sessionId: string]
+}>()
+
+defineExpose({ reread, noteEndings })
+
+const page = ref<LibraryPage | null>(null)
+const libraryRoot = ref<HTMLElement | null>(null)
+let revealPending = props.revealEntryId
+const query = ref('')
+/**
+ * **The structured narrowing** (121) — held beside `query` because they are two independent axes.
+ *
+ * ⛔ **Clearing one does not clear the other** (`120` §4). A person narrows by facet and then types
+ * within it; blowing the facets away on a backspace would be surprising and would cost a wasted
+ * round trip. Each has its own clear and `Clear all` clears both.
+ */
+const filters = ref<LibraryFilters>({ ...NO_FILTERS })
+/**
+ * ⛔ **The filters the page in hand was READ WITH** (121, review — three angles found this).
+ *
+ * `filters` changes the instant a facet is pressed; the answer arrives a debounce and a round trip
+ * later. So anything that qualifies the page's own NUMBER has to come from here, not from the
+ * controls: built from live filters and the previous page's count, the sticky badge read
+ * *"2,027 match · Codex"* for the whole wait, and the window note said *"of 2,027 matching
+ * conversations · Codex"*. That is `086`'s fabricated number appearing inside the control `120` §3
+ * added to prevent it — and the tests never saw it, because every one of them sleeps past the
+ * debounce before asserting.
+ */
+const applied = ref({ filters: { ...NO_FILTERS }, query: '' })
+const loading = ref(false)
+const error = ref<string | null>(null)
+const CHECK_HOMES = 'Check homes'
+const selectedClientApi = useClientApi()
+const nameOfProvider = useProviderNames(selectedClientApi)
+const homeScan = useHomeScan(selectedClientApi.sessions)
+const {
+  outcomes,
+  importing,
+  rebuilding,
+  bringingBack,
+  restoreRefused,
+  archiving,
+  archiveRefused,
+  importEntry,
+  rebuildEntry,
+  archiveEntry,
+  restoreEntry,
+  outcomeNote,
+  forgetSettledRefusals,
+} = useLibraryRowActions({
+  api: selectedClientApi,
+  nameOfProvider,
+  reload: reread,
+  archived: (conversations) => emit('archived', conversations),
+})
+
+const recorded = useRecordedLibraryActions(() => selectedClientApi.sessions, reread)
+const {
+  recordings,
+  unavailable,
+  error: recordedError,
+  exports,
+  exporting,
+  imports,
+  importing: importingMessages,
+} = recorded
+
+async function reread(): Promise<void> {
+  await Promise.all([load(), recorded.refresh()])
+}
+
+/** The turns that ended since the newest read was asked for: that read may predate them. */
+const endedSinceAsked = new Map<string, TurnEnding>()
+
+/** Says on each drawn row how its conversation's turn just ended. */
+function noteEndings(endings: readonly ConversationTurnEnding[]): void {
+  for (const { conversation, ending } of endings) endedSinceAsked.set(conversation, ending)
+  if (page.value !== null) page.value = withTheirEndings(page.value, endedSinceAsked)
+}
+
+/**
+ * Which read the list is showing.
+ *
+ * Reads are issued per keystroke and answered out of order — the main process reads the user's real
+ * homes, so a broad query genuinely takes longer than a narrow one. Without this, typing `par` then
+ * `parser` can land `par`'s bigger result LAST and leave the list showing rows that do not match
+ * what is in the box. Only the newest read is allowed to write.
+ *
+ * ⛔ **Bumped by the WATCHER as well as by `load()`, and that was the hole** (121 review). `issued`
+ * used to move only when a read started, so a read already in flight when the input changed still
+ * satisfied `mine === issued` when it landed: it wrote its page AND cleared `loading`, leaving the
+ * surface settled and silent on an answer to the previous question for the whole debounce. Typing
+ * into a library still walking both provider homes reached the state `105` fixed for keystrokes —
+ * *Nothing matches "auth"* about a read that never searched — by the other door.
+ */
+let issued = 0
+
+async function load(): Promise<void> {
+  const mine = ++issued
+  loading.value = true
+  error.value = null
+  endedSinceAsked.clear()
+  const asked: LibraryFilters = { ...filters.value }
+  const words = query.value
+  try {
+    const sessions = selectedClientApi.sessions
+    if (!sessions) throw new Error('Session library is unavailable')
+    // Query and filters count matches across the whole library before the page is sliced.
+    const result = await sessions.listLibrary({
+      query: words,
+      ...(props.revealEntryId === undefined ? {} : { revealEntryId: props.revealEntryId }),
+      // A plain snapshot crosses structured clone; the reactive proxy cannot. A shallow spread
+      // suffices because every filter field is a primitive.
+      filters: asked,
+    })
+    if (mine !== issued) return
+    page.value = withTheirEndings(result, endedSinceAsked)
+    forgetSettledRefusals(result.entries)
+    const searchCaller = result.entries.find((entry) => entry.recordId !== null)?.recordId
+    if (searchCaller) emit('searchCaller', searchCaller)
+    // The two move together, always: `page.matched` is only meaningful beside the filters it was
+    // counted over, and anything that says WHICH rows matched reads this rather than the controls.
+    applied.value = { filters: asked, query: words.trim() }
+    if (revealPending !== undefined) {
+      const entryId = revealPending
+      revealPending = undefined
+      await nextTick()
+      const row = libraryRoot.value?.querySelector<HTMLElement>(
+        `[data-cy="${CSS.escape(`library-row-${entryId}`)}"]`,
+      )
+      const importButton = row?.querySelector<HTMLElement>(
+        `[data-cy="${CSS.escape(`library-import-${entryId}`)}"]`,
+      )
+      const focusTarget = importButton ?? row
+      focusTarget?.focus()
+    }
+  } catch (cause) {
+    if (mine !== issued) return
+    // Shown, never swallowed: reading the library touches the user's own directories, and a failure
+    // there is worth saying out loud rather than rendering as an empty list.
+    error.value = readableError(cause)
+  } finally {
+    if (mine === issued) loading.value = false
+  }
+}
+
+/**
+ * Search re-reads main-side rather than filtering the page in hand: the page is bounded, so
+ * filtering here would search the first 200 entries of two thousand and quietly call it a result.
+ */
+let debounce: number | undefined
+watch([query, filters], () => {
+  window.clearTimeout(debounce)
+  /**
+   * ⚠️ **Marked as reading on the KEYSTROKE, not when the read starts** (105 review, two findings).
+   * `loading` used to be set inside `load()`, which is 180ms later, and the page in hand belongs to
+   * the PREVIOUS query for every one of those milliseconds. Two ways that showed:
+   *  - Backspace from `conductorz` (0 matches) to `conductor` (matches): for 180ms the surface
+   *    printed *Nothing matches "conductor"* — quoting, in its own heading, a string nobody had
+   *    searched for, about a result that was somebody else's.
+   *  - Clear the box entirely: `searching` flips to false synchronously while the zero-match page
+   *    stays, so the empty state fell through to *"Nothing came back for this read"* while the
+   *    counts line above it said twelve conversations.
+   * A stale answer is worse than no answer, so during the wait there is no answer. The list itself
+   * is untouched while it has rows — only the empty states, which are the ones that lie.
+   */
+  loading.value = true
+  // …and the read already in flight is retired here, not merely out-ranked when the next one
+  // starts. See {@link issued}.
+  issued++
+  debounce = window.setTimeout(() => void load(), 180)
+})
+
+onMounted(() => void reread())
+// A pending keystroke must not fire into a component that is gone.
+onUnmounted(() => window.clearTimeout(debounce))
+
+const entries = computed(() => page.value?.entries ?? [])
+const counts = computed(() => page.value?.counts ?? null)
+
+/** Only the archived conversations: one of main's filters, so it reaches the whole library. */
+const archivedOnly = computed({
+  get: () => filters.value.archived === 'only',
+  set: (only: boolean) => {
+    const { archived: _dropped, ...rest } = filters.value
+    filters.value = only ? { ...rest, archived: 'only' } : rest
+  },
+})
+
+/** Delete is offered on every conversation this app records; the sheet it opens does the asking. */
+function askToDelete(entry: LibraryEntry): void {
+  if (entry.recordId !== null) emit('delete', entry.recordId)
+}
+
+/**
+ * What this read could not look at — one sentence, read by both empty branches (329 §4.4).
+ *
+ * ⚠️ **Off `page`, not off `counts`.** `skippedTotal` is a property of the READ and is the same
+ * whatever is in the box — `userHomeSessions()` takes no query — so it survives `counts === null`
+ * and needs none of the `<template v-if="counts">` guarding the sentences above it do.
+ */
+const scopeNote = computed(() => searchScopeNote(page.value, { searching: searching.value }))
+
+/**
+ * **The window note's own condition** (104): what is on screen, against what the query matched.
+ *
+ * `matched` is null-guarded rather than defaulted to zero — before the first read lands there is no
+ * page, and `0 < 0` and "we have not asked yet" must not be the same answer.
+ *
+ * ⚠️ **Routed through {@link narrowingDeclaredBy} rather than beside it** (121 review). That
+ * function was exported, documented as the rule and asserted four ways — and never called, which is
+ * `105`'s dead-`provenance()` shape: a claim about the surface that the surface does not consult.
+ * It decides the note; the sticky count on the facet row is present whenever a filter is on, which
+ * is that function's `pinned-count` answer and not a second opinion about this one.
+ */
+const truncated = computed(
+  () =>
+    page.value !== null &&
+    narrowingDeclaredBy({
+      shown: page.value.entries.length,
+      matched: page.value.matched,
+      filtered: anyFilter(applied.value.filters),
+    }) === 'window-note',
+)
+
+/**
+ * The two empty states 104 split apart, told by the ONE thing that distinguishes them: whether
+ * anything was asked for.
+ *
+ * A search that found nothing and a machine that has never swept are the same empty list and
+ * completely different situations — one is answered by typing less, the other by waiting for a
+ * sweep — and the single `.hint` this surface used to render said neither.
+ *
+ * ⚠️ **Neither of them describes a read that FAILED, and that is why the template gates the whole
+ * empty block on a page having actually arrived** (105 review, found independently by three
+ * angles). `load()`'s catch sets `error` and deliberately leaves `page` alone — so on a first read
+ * that throws, `page` is null, `counts` is null, and `firstRun` computed `true` off the `?? 0`.
+ * The surface then printed "Couldn't read your provider homes: EACCES" and, directly underneath,
+ * the reassuring "Nothing swept yet — start a conversation". One of those two sentences was
+ * invented, and it was the calm one. There is no third empty state for it: when the read failed
+ * and there is nothing to describe, the banner is the whole answer.
+ */
+const searching = computed(() => query.value.trim() !== '')
+const filtered = computed(() => anyFilter(filters.value))
+/**
+ * ⚠️ **A third empty state, and it goes FIRST** (121, `120` §5). A list emptied by a facet
+ * combination is not a search miss and is not a fresh install, and falling through to either would
+ * describe the wrong situation — the search miss would quote a query that may be empty, and first
+ * run would say "nothing swept yet" about a library of two thousand.
+ */
+const firstRun = computed(
+  () => !searching.value && !filtered.value && (counts.value?.total ?? 0) === 0,
+)
+
+/** Every constraint currently narrowing the list — facets, state toggles and the query. */
+const profileName = (slug: string): string => agentName(slug, props.identities)
+const constraints = computed(() => activeConstraints(filters.value, query.value, profileName))
+
+/**
+ * ⛔ **The count belongs to the page, so it goes quiet while a new one is in flight** (review).
+ *
+ * Null the moment the controls and the page disagree — the badge then renders a dash and keeps
+ * saying the list is narrowed, which is both true and the whole job. A number carried over from
+ * the previous filters would be a fabricated one; a badge that vanished would say the list is
+ * unfiltered, which is the other lie.
+ */
+const settledMatched = computed(() =>
+  page.value !== null &&
+  applied.value.query === query.value.trim() &&
+  sameFilters(applied.value.filters, filters.value)
+    ? page.value.matched
+    : null,
+)
+
+/**
+ * The facets the WINDOW NOTE's own count was taken over — `applied`, not the controls, because the
+ * note is a sentence about the page underneath it. The query is already quoted in the note.
+ */
+const noteSummary = computed(() =>
+  activeConstraints(applied.value.filters, '', profileName)
+    .map((constraint) => constraint.label)
+    .join(' · '),
+)
+
+/**
+ * ⛔ **Two clears, and they are two** (`120` §4). Independent axes: dropping the facets keeps the
+ * query, dropping the query keeps the facets, and `Clear all` is the only thing that does both.
+ */
+function clearFilters(): void {
+  filters.value = { ...NO_FILTERS }
+}
+
+function clearSearch(): void {
+  query.value = ''
+}
+
+function clearAll(): void {
+  clearFilters()
+  clearSearch()
+}
+
+/** Drop one named constraint — what a chip's × does, on the axis that constraint belongs to. */
+function dropConstraint(constraint: Constraint): void {
+  if (constraint.axis === 'query') clearSearch()
+  else filters.value = withoutConstraint(filters.value, constraint.key)
+}
+
+/**
+ * **Look through the provider homes — the SAME operation the rail's link runs** (`120` §7).
+ *
+ * The list re-reads afterwards for the reason every other press here does: what the scan changed is
+ * the store's to report, not this button's to assume. And it changed something this screen renders —
+ * the descent behind the Kind facet — so a page left as it was would be showing the answer to the
+ * question asked before the scan.
+ */
+async function checkHomes(): Promise<void> {
+  // The re-read runs INSIDE the busy flag (review): the button must not re-enable while its own
+  // follow-up is still fetching, on this surface any more than on the rail's.
+  const result = await homeScan.scan(reread)
+  if (result === null) return
+  scanError.value = 'error' in result ? result.error : null
+}
+
+/**
+ * ⚠️ **The scan's own failure, NOT the read's banner** (121, review of my own first version).
+ *
+ * The first version set `error`, which draws *"Couldn't read Claude's and Codex's own folders"*
+ * over the list —
+ * and, where there are rows, *"The list below is only what could be reached"*. That second sentence
+ * would have been false: the list below came from a read that SUCCEEDED, and what failed was a
+ * scan. Two operations, two consequences, so two places to say so. The banner keeps meaning exactly
+ * what its own tests say it means.
+ */
+const scanError = ref<string | null>(null)
+
+const unlistedReadFailures = computed(() =>
+  page.value ? Math.max(0, page.value.skippedTotal - page.value.skipped.length) : 0,
+)
+const unreadable = computed(() => {
+  const findings = new Map<string, LibraryPage['skipped'][number] & { notAdopted: boolean }>()
+  for (const item of page.value?.skipped ?? []) {
+    findings.set(JSON.stringify([item.provider, item.path, item.reason]), {
+      ...item,
+      notAdopted: false,
+    })
+  }
+  for (const item of homeScan.lastScan.value?.skipped ?? []) {
+    findings.set(JSON.stringify([item.provider, item.path, item.reason]), {
+      ...item,
+      notAdopted: true,
+    })
+  }
+  return findings
+})
+
+/** The recency bands, in order, with the empty ones dropped rather than drawn as bare headings. */
+const minute = useMinuteClock()
+const groups = computed(() => {
+  const now = minute.value
+  const bands: { key: Recency; label: string; entries: LibraryEntry[] }[] = [
+    { key: 'today', label: 'Today', entries: [] },
+    { key: 'week', label: 'Earlier this week', entries: [] },
+    { key: 'older', label: 'Older', entries: [] },
+  ]
+  for (const entry of entries.value) {
+    const band = bands.find((candidate) => candidate.key === recencyOf(entry.updatedAt, now))
+    band?.entries.push(entry)
+  }
+  return bands.filter((band) => band.entries.length > 0)
+})
+</script>
+<template>
+  <section
+    ref="libraryRoot"
+    class="library bb-conversation-ground"
+    data-cy="session-library"
+    data-chat-theme="light"
+  >
+    <div class="lib-headingbar">
+      <header class="lib-head">
+        <div class="heading">
+          <h1 class="bb-page-title">All conversations</h1>
+
+          <p v-if="counts" class="counts" data-cy="library-counts">
+            {{ counts.total }} conversations · {{ counts.ours }} ours · {{ counts.imported }}
+            imported ·
+            <span :class="{ emphasis: counts.notImported > 0 }">
+              {{ counts.notImported }} not imported
+            </span>
+            <span v-if="counts.onlyHere > 0" class="only">
+              · {{ counts.onlyHere }} of them survive only here
+            </span>
+          </p>
+        </div>
+        <div class="head-actions">
+          <button
+            type="button"
+            class="scan bb-button"
+            :disabled="homeScan.scanning.value"
+            data-cy="library-check-homes"
+            title="Look in every profile's folder for conversations this app never recorded"
+            @click="checkHomes"
+          >
+            {{ homeScan.scanning.value ? 'Checking…' : CHECK_HOMES }}
+          </button>
+        </div>
+      </header>
+    </div>
+    <div class="library-columns">
+      <div class="library-results">
+        <div class="lib-top">
+          <div class="search">
+            <input
+              v-model="query"
+              type="search"
+              :maxlength="LIBRARY_QUERY_MAX"
+              data-cy="library-search"
+              placeholder="Search titles, first messages and working directories"
+              aria-label="Search sessions"
+            />
+
+            <button
+              v-if="searching"
+              type="button"
+              class="s-clear"
+              data-cy="library-clear-search"
+              @click="clearSearch"
+            >
+              Clear
+            </button>
+          </div>
+
+          <FacetBar
+            :filters="filters"
+            :profiles="props.identities"
+            :counts="counts"
+            :matched="settledMatched"
+            :archived="archivedOnly"
+            @update:filters="filters = $event"
+            @update:archived="archivedOnly = $event"
+            @clear-all="clearAll"
+          />
+        </div>
+
+        <div class="lib-scroll">
+          <div v-if="error" class="banner" role="alert">
+            <p class="b-head">Couldn't read {{ ALL_PROVIDER_FOLDERS }}</p>
+
+            <p class="b-body" data-cy="library-error">{{ error }}</p>
+
+            <p v-if="entries.length > 0" class="b-foot">
+              The list below is only what could be reached.
+            </p>
+          </div>
+
+          <p v-if="truncated && page" class="window-note" data-cy="library-window-note">
+            <strong v-if="props.revealEntryId === undefined"
+              >Showing the {{ page.entries.length }} most recent</strong
+            >
+            <strong v-else>Showing {{ page.entries.length }}</strong>
+            of {{ page.matched }} matching conversations<span
+              v-if="noteSummary"
+              class="cons"
+              data-cy="library-note-constraints"
+            >
+              · {{ noteSummary }}</span
+            >.
+            <span class="go">{{ windowNoteCta({ searching, filtered }) }} to reach the rest</span>
+            — search reads every source, not just this window.
+          </p>
+
+          <p v-if="loading && entries.length === 0" class="hint">Reading…</p>
+
+          <LibraryEmptyState
+            v-else-if="page !== null && entries.length === 0"
+            :filtered="filtered"
+            :searching="searching"
+            :first-run="firstRun"
+            :counts="counts"
+            :query="query"
+            :scope-note="scopeNote"
+            :constraints="constraints"
+            @drop-constraint="dropConstraint"
+            @clear-filters="clearFilters"
+            @clear-search="clearSearch"
+          />
+
+          <ul v-else-if="entries.length > 0" class="rows" data-cy="library-rows">
+            <template v-for="group in groups" :key="group.key">
+              <li class="divider" :data-cy="`library-band-${group.key}`">{{ group.label }}</li>
+              <SessionLibraryRow
+                v-for="entry in group.entries"
+                :key="entry.id"
+                :entry="entry"
+                :provider-label="nameOfProvider(entry.provider) ?? null"
+                :profile-label="
+                  entry.profileId === undefined ? undefined : profileName(entry.profileId)
+                "
+                :updated-ago="ago(entry.updatedAt)"
+                :outcome="outcomes[entry.id]?.outcome"
+                :outcome-note="outcomeNote(outcomes[entry.id])"
+                :rebuilding="rebuilding[entry.id]"
+                :importing="importing[entry.id]"
+                :bringing-back="bringingBack[entry.id]"
+                :archiving="archiving[entry.id]"
+                :restore-refused="restoreRefused[entry.id]"
+                :archive-refused="archiveRefused[entry.id]"
+                :recording="entry.recordId ? recordings.get(entry.recordId) : undefined"
+                :unavailable="entry.recordId ? unavailable.get(entry.recordId) : undefined"
+                :export-result="entry.recordId ? exports[entry.recordId] : undefined"
+                :exporting="entry.recordId ? exporting[entry.recordId] : false"
+                :messages-result="entry.recordId ? imports[entry.recordId] : undefined"
+                :importing-messages="entry.recordId ? importingMessages[entry.recordId] : false"
+                @export="recorded.exportSession"
+                @import-messages="recorded.importMessages"
+                @read="(entry) => emit('read', entry)"
+                @rebuild="rebuildEntry"
+                @import="importEntry"
+                @archive="archiveEntry"
+                @restore="restoreEntry"
+                @delete="askToDelete"
+              />
+            </template>
+          </ul>
+
+          <p v-if="recordedError" class="recorded-error" role="alert" data-cy="resumable-error">
+            {{ recordedError }}
+          </p>
+
+          <details
+            v-if="unreadable.size + unlistedReadFailures > 0"
+            class="skipped"
+            data-cy="library-skipped"
+          >
+            <summary>{{ unreadable.size + unlistedReadFailures }} could not be read</summary>
+            <ul>
+              <li v-for="[key, item] in unreadable" :key="key" class="mono">
+                <ProviderLabel :provider="item.provider" /> · {{ item.path }} — {{ item.reason
+                }}<template v-if="item.notAdopted"> — Found but not adopted.</template>
+              </li>
+            </ul>
+            <p v-if="unlistedReadFailures > 0" class="more mono">
+              …and {{ unlistedReadFailures }} more not listed here.
+            </p>
+          </details>
+        </div>
+      </div>
+      <aside class="library-aside">
+        <LibraryBundleRestore :reload="reread" />
+
+        <LibrarySourceGuide
+          :home-scan="homeScan"
+          :scan-error="scanError"
+          :check-homes-label="CHECK_HOMES"
+        />
+      </aside>
+    </div>
+  </section>
+</template>
+
+<style scoped src="./library-scan-button.css"></style>
+
+<style scoped>
+/**
+ * ⚠️ **The `background`/`color` pair is load-bearing and was missing** (091). This surface has
+ * declared `data-chat-theme` since 047, which flips the whole token ramp — `--text` to
+ * `--paper-ink`, `--line` to translucent ink — but it painted no page of its own, so it composited
+ * onto `--app-bg`: the app frame, which is dark chrome in both themes and correctly so. Light mode
+ * therefore put paper ink on near-black and nothing else changed at all. Measured before the fix:
+ * the `h1` read at **contrast 1.50**, the Home button at 3.36.
+ *
+ * `--chat-bg` rather than a literal, and both properties rather than one, because that is exactly
+ * what `.reading-pane` and the launcher's `.conversation-pane` already say — the three surfaces
+ * carry the same boundary and now paint it the same way.
+ *
+ * ⚠️ **The scroll moved off this element** (104 §6.7). It is now a two-part column: a head that
+ * stays, and a region that scrolls. Keeping `overflow-y` here as well would give the surface two
+ * scrollbars, one of which would take the head with it.
+ */
+.library {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.lib-top {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  padding: var(--space-7) var(--space-7) var(--space-5);
+  border-bottom: var(--border-width) solid var(--line);
+  gap: var(--space-5);
+}
+
+.lib-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.heading {
+  min-width: 0;
+}
+
+.heading h1 {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.counts {
+  margin: var(--space-2) 0 0;
+  color: var(--faint);
+  font-size: var(--type-caption);
+  line-height: var(--leading-normal);
+}
+
+.counts .emphasis {
+  color: var(--text-soft);
+}
+
+/* The sweep's whole value, in the one colour this surface uses for "worth noticing" that is not a
+   caution. `--accent-text-soft` rather than `--accent-text-weak`, which has NO light value and
+   would have stayed pale blue on paper — the `--wash-4` shape, caught before it shipped. */
+.counts .only {
+  color: var(--accent-text-soft);
+}
+
+.recorded-error {
+  margin: var(--space-2) 0 0;
+  color: var(--danger-text-notice);
+  font-size: var(--type-caption);
+  line-height: var(--leading-normal);
+}
+
+.head-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.search input {
+  min-width: 0;
+  flex: 1;
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: var(--type-small);
+}
+
+.search input::placeholder {
+  color: var(--placeholder);
+}
+
+/* The query's clear, beside the box it clears — and it does not touch the facets, which have their
+   own (120 §4). */
+.s-clear {
+  flex: 0 0 auto;
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: var(--type-caption);
+}
+
+.s-clear:hover {
+  background: var(--wash-2);
+  color: var(--text-soft);
+}
+
+.lib-scroll {
+  min-height: 0;
+  flex: 1;
+  padding: var(--space-5) var(--space-7) var(--space-7);
+  overflow-y: auto;
+}
+
+/* ---------------------------------------------------------------- notes */
+
+/* Blocking, and the only thing on this surface painted in the danger ramp: everything else here is
+   a state, and 065's rule is that none of those is an error. */
+.banner {
+  margin: 0 0 var(--space-6);
+  padding: var(--space-5) var(--space-6);
+  border: var(--border-width) solid var(--danger-border);
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  font-size: var(--type-small);
+  line-height: var(--leading-normal);
+}
+
+.banner p {
+  margin: 0;
+}
+
+.b-head {
+  color: var(--danger-text-pale);
+  font-weight: var(--fw-semibold);
+}
+
+.b-body {
+  color: var(--danger-text);
+}
+
+/* Selector weight rather than `!important`: `.banner p` zeroes all three margins above, and this
+   is the one that needs one back. */
+.banner .b-foot {
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+/* Advisory, not blocking: the list below it is real and correct, it is just not all of them. The
+   left rule rather than a card, so it reads as a margin note on the list it describes. */
+.window-note {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-5);
+  border-left: var(--border-accent-width) solid var(--line-strong);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: var(--leading-normal);
+}
+
+.window-note strong {
+  color: var(--text-soft);
+  font-weight: var(--fw-semibold);
+}
+
+.window-note .go {
+  color: var(--accent-text-soft);
+}
+
+/* The filters the count was taken over, in the same accent register as the facet row they name —
+   so "1,063 matching · Codex" reads as one sentence about one narrowing. */
+.window-note .cons {
+  color: var(--accent-text-soft);
+}
+
+.hint {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--type-small);
+}
+
+/* ---------------------------------------------------------------- the list */
+
+.rows {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.divider {
+  margin: var(--space-6) 0 var(--space-1);
+  color: var(--faint);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+}
+
+.divider:first-child {
+  margin-top: 0;
+}
+
+/* ---------------------------------------------------------------- foot */
+
+.skipped {
+  margin-top: var(--space-9);
+  color: var(--faint);
+  font-size: var(--type-caption);
+}
+
+.skipped summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.skipped[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+.skipped ul {
+  display: flex;
+  margin: 0;
+  padding-left: var(--space-6);
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.skipped .more {
+  margin: var(--space-3) 0 0;
+}
+
+.lib-headingbar {
+  padding: var(--space-12) var(--space-12) var(--space-8);
+}
+.library-columns {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  gap: var(--space-10);
+  padding: 0 var(--space-12) var(--space-12);
+}
+.library-results {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.lib-top {
+  padding: 0 0 var(--space-6);
+}
+.lib-scroll {
+  padding: var(--space-6) 0;
+}
+.library-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+  overflow-y: auto;
+}
+@container (max-width: 760px) {
+  .library-columns {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .library-results {
+    min-height: 320px;
+  }
+  .library-aside {
+    overflow: visible;
+  }
+}
+</style>

@@ -1,0 +1,407 @@
+.voice-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-icon);
+  height: var(--control-h);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+/* Listening: the mic is the one lit control until the person stops it. */
+.voice-button.listening {
+  border-color: var(--accent-solid-bg);
+  background: var(--accent-solid-bg);
+  color: var(--accent-ink);
+}
+.voice-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.voice-status {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  margin: 0;
+}
+/* Its own surface, so it reads on any typing-field colour a theme gives the box. */
+.composer-notice {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--waiting-card-border);
+  border-radius: var(--radius-md);
+  background: linear-gradient(var(--waiting-bg), var(--waiting-bg)), var(--panel);
+  color: var(--waiting-text);
+  font-size: var(--type-caption);
+  gap: var(--space-4);
+}
+.composer-notice > .icon {
+  flex: 0 0 auto;
+  margin-top: var(--space-3);
+  color: var(--waiting);
+}
+.notice-rows {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+.notice-rows > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.notice-words {
+  flex: 1;
+  min-width: 0;
+}
+.notice-fix {
+  flex: 0 0 auto;
+  padding: var(--space-2) var(--space-5);
+  border: var(--border-width) solid var(--waiting-card-border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--waiting-text);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.notice-fix:hover {
+  background: var(--waiting-bg);
+}
+.notice-more {
+  flex: 0 0 auto;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--waiting-text);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.notice-more:hover {
+  background: var(--waiting-bg);
+}
+.notice-dismiss {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--waiting-text);
+  cursor: pointer;
+}
+.notice-dismiss:hover {
+  background: var(--waiting-bg);
+}
+.composer-foot:has(.voice-status) {
+  flex-wrap: wrap;
+}
+.voice-status.only-for-a-reader {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  margin: -1px;
+  clip-path: inset(50%);
+}
+.voice-cancel {
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--accent-text);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.voice-cancel:hover {
+  background: linear-gradient(var(--wash-2), var(--wash-2)), var(--panel);
+}
+.composer-wrap {
+  flex: 0 0 auto;
+  padding: var(--space-8) var(--space-12) var(--space-6);
+  border-top: var(--border-width) solid var(--line);
+  background-color: var(--composer-surround-color, var(--panel));
+  background-image: var(--composer-surround-image, none);
+  background-position: var(--composer-surround-position, 0% 0%);
+  background-repeat: var(--composer-surround-repeat, repeat);
+  background-size: var(--composer-surround-size, auto);
+  image-rendering: var(--composer-surround-rendering, auto);
+}
+
+.composer-wrap > * {
+  image-rendering: auto;
+}
+
+.composer {
+  display: grid;
+  min-height: var(--space-24);
+  max-width: var(--measure-message);
+  align-items: end;
+  margin: 0 auto;
+  padding: var(--space-6);
+  border: var(--border-width) solid var(--composer-field-line, var(--control-border));
+  border-radius: var(--radius-card);
+  background: var(--composer-field-bg, var(--panel));
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  box-shadow: var(--shadow-card);
+}
+
+/* Grow with the draft up to eight lines, then scroll inside the field. */
+.composer textarea {
+  --line: calc(var(--type-reading) * var(--leading-reading));
+  --pad-block: var(--space-2);
+  width: 100%;
+  max-height: calc(8 * var(--line) + 2 * var(--pad-block));
+  padding: var(--pad-block) var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--composer-field-ink, var(--text));
+  field-sizing: content;
+  font-family: inherit;
+  font-size: var(--type-reading);
+  line-height: var(--leading-reading);
+  outline: none;
+  overflow-y: auto;
+  resize: none;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+  min-height: calc(3 * var(--line));
+}
+
+.composer textarea::placeholder {
+  color: var(--placeholder);
+}
+
+.composer.frozen {
+  border-color: var(--composer-frozen-border);
+  background: var(--composer-frozen-bg);
+  opacity: 0.75;
+}
+
+.composer.frozen textarea {
+  cursor: not-allowed;
+}
+
+.composer.busy textarea {
+  color: var(--muted);
+}
+
+.composer.starting textarea {
+  color: var(--text);
+}
+
+.attaching,
+.dropping-here {
+  grid-column: 1 / -1;
+}
+
+.attaching {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.composer.dropping {
+  border-color: var(--accent-border);
+  background: var(--accent-fill-strong);
+}
+
+.dropping-here {
+  margin: 0;
+  color: var(--accent-text);
+  font-size: var(--type-caption);
+  line-height: var(--leading-normal);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.send-button,
+.interrupt-button,
+.attach-button {
+  display: grid;
+  width: var(--control-icon);
+  height: var(--control-h);
+  border: 0;
+  border-radius: var(--radius-md);
+  place-items: center;
+}
+
+/* The worded choices: what a press does is read, not guessed from an icon. */
+.queue-button,
+.interrupt-send-button,
+.stop-now-button {
+  display: inline-flex;
+  height: var(--control-h);
+  align-items: center;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--type-small);
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+
+/* The shortcut keeps the button's full ink, for contrast; the bolder action word leads it. */
+.queue-button,
+.stop-now-button {
+  font-weight: var(--fw-semibold);
+}
+
+.queue-button kbd {
+  font-family: inherit;
+  font-size: var(--type-caption);
+  font-weight: var(--fw-normal);
+}
+
+/* Stop now is the primary choice for a box holding only "stop", so it is filled. */
+.stop-now-button {
+  border: 0;
+  background: var(--danger);
+  color: var(--accent-ink);
+}
+
+.stop-now-button:hover {
+  filter: brightness(1.08);
+}
+
+.queue-button {
+  border: 0;
+  background: var(--accent-solid-bg);
+  color: var(--accent-ink);
+}
+
+/* Beside Stop now, queueing the word is the lesser choice. */
+.queue-button.secondary {
+  border: var(--border-width) solid var(--control-border);
+  background: transparent;
+  color: var(--text);
+}
+
+.queue-button:disabled {
+  background: var(--wash-3);
+  color: var(--faint);
+}
+
+/* Beside Queue, Stop and send is the quiet choice: a link, not a second button. */
+.interrupt-send-button {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-weight: var(--fw-normal);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.interrupt-send-button:hover {
+  color: var(--text);
+}
+
+.send-button {
+  background: var(--accent-solid-bg);
+  color: var(--accent-ink);
+}
+
+.send-button:disabled {
+  background: var(--wash-3);
+  color: var(--faint);
+}
+
+.interrupt-button {
+  border: var(--border-width) solid var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-text-pale);
+}
+
+.interrupt-button:hover {
+  background: var(--danger-fill-hover);
+}
+
+.icon {
+  width: 14px;
+  height: 14px;
+}
+
+.composer-foot {
+  display: flex;
+  max-width: var(--measure-message);
+  align-items: center;
+  margin: 0 auto;
+  gap: var(--space-5);
+}
+
+.composer-hint {
+  flex: 1;
+  min-width: 0;
+  margin: var(--space-4) 0 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  text-align: center;
+}
+
+.cancel-launch {
+  display: inline-flex;
+  height: 22px;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-top: var(--space-3);
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--wash-2);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-semibold);
+  gap: var(--space-3);
+}
+
+.cancel-launch:hover {
+  background: var(--wash-5);
+  color: var(--text-soft);
+}
+
+.cancel-launch .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.composer-hint.frozen {
+  color: var(--waiting-text-hint);
+}
+
+.composer-hint strong {
+  color: var(--muted);
+  font-weight: var(--fw-semibold);
+}
+
+.attach-button {
+  margin-right: auto;
+}
+.composer:focus-within {
+  border-color: var(--accent);
+}

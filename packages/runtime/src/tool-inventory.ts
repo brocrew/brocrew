@@ -1,0 +1,365 @@
+import { z, type ZodRawShape } from 'zod'
+import type { ToolNaming } from '@brobot2/shared/tool-naming'
+
+export { qualify as qualifyWith, splitQualified } from '@brobot2/shared/tool-naming'
+export type { ToolNaming } from '@brobot2/shared/tool-naming'
+
+/**
+ * Declared is what the app offered; published is what the provider reported. Neither can
+ * substitute for the other. Both adapters serve the same neutral MCP catalogue, with no
+ * persistent config file: Claude uses an SDK transport and Codex a child-owned HTTP endpoint.
+ *
+ * Claude publishes names in system/init. The Codex adapter currently reports published: null;
+ * its launch declaration is not evidence that discovery completed. Native local-model probes
+ * separately measure MCP discovery and dispatch, including refreshed tools on resume.
+ *
+ * Published names carry no descriptions. Displayed descriptions come from the matching
+ * declared tool; a third-party name without one must not acquire invented words.
+ */
+
+/**
+ * One argument a tool takes.
+ *
+ * ⚑ **Flattened from the JSON Schema the MODEL was given**, not from a second reading of the zod
+ * shape beside it — see {@link parametersOf}. Raw JSON Schema is never shown: a person reading a
+ * tool row wants to know what it takes, and a `{"type":"object","properties":…}` block is the
+ * schema wearing the costume of an answer.
+ */
+export interface ToolParameter {
+  /** The argument's own key, as the model must spell it — `profile_slug`, not `profileSlug`. */
+  readonly name: string
+  /**
+   * The JSON Schema type word, or `'unknown'` when the schema states none.
+   *
+   * ⚠️ **A word, never a rendering of the schema.** A union comes back as its members joined by
+   * `|`; anything this cannot read says `unknown` rather than guessing `string`, because a type
+   * shown wrongly is worse than a type not shown at all.
+   */
+  readonly type: string
+  /**
+   * ⛔ **Required by the schema the child was handed** — the same document that decides whether a
+   * call is well-formed, so this cannot drift from what the model is actually held to.
+   */
+  readonly required: boolean
+  /** The `.describe()` sentence, when the declaration carries one. Absent is a real state. */
+  readonly description?: string
+}
+
+/** One tool BroBot declared for this session — its name, what it does, and what it takes. */
+export interface DeclaredTool {
+  /**
+   * The tool's own name, UNQUALIFIED.
+   *
+   * ⚠️ **Not the name the model says.** Each provider qualifies it its own way —
+   * `mcp__brobot__give_work` on Claude, `brobot__give_work` on Codex (327 §2.4) — which is why
+   * a surface joining this to a published name must qualify rather than compare bare strings. See
+   * {@link qualifiedName}.
+   */
+  readonly name: string
+  /** What it does, in BroBot's own words — the same sentence the model reads. */
+  readonly description: string
+  readonly parameters: readonly ToolParameter[]
+}
+
+/** What BroBot handed this session: one server, and the tools under it. */
+export interface DeclaredToolset {
+  /** The server/namespace name every tool is qualified with — `brobot`. */
+  readonly server: string
+  /** The sentence offered to the model alongside the catalogue, when there is one. */
+  readonly instructions?: string
+  readonly tools: readonly DeclaredTool[]
+}
+
+/**
+ * One MCP server the child named, in the child's own words.
+ *
+ * ⛔ **`status` is the provider's string and is NOT narrowed to a union here.** The pinned SDK types
+ * it `'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled'`, but this vocabulary is
+ * neutral and a provider that ships a sixth word must arrive as that word rather than as a parse
+ * failure that loses the whole frame. A surface gives an unknown word its own neutral tone; it may
+ * never count it as connected.
+ */
+export interface PublishedServer {
+  readonly name: string
+  readonly status: string
+  readonly connectionKind?: string
+}
+
+/** What the child published about itself, on the one frame that carries it. */
+export interface PublishedInventory {
+  /**
+   * Every model-visible tool name, VERBATIM and qualified as the provider qualifies it.
+   *
+   * ⚑ Built-ins and MCP tools in one list, because that is how the child states it — measured at 37
+   * names for an ordinary launch, of which 5 were `mcp__brobot__*` and 32 were built-ins, against a
+   * control with the toolset detached that reported 32 and none.
+   */
+  readonly tools: readonly string[]
+  /** Every MCP server the child named, with its own word for the connection. */
+  readonly servers: readonly PublishedServer[]
+}
+
+/**
+ * The most tools one declaration will carry.
+ *
+ * ⚑ Same shape of bound as `MAX_PROVIDER_COMMANDS`, and the same rule: a cap is never silent
+ * — `tool_inventory.dropped` says out loud when it bit. Measured, this app declares **five**; 100
+ * exists so one malformed toolset cannot become a permanent list in every store downstream (052).
+ */
+export const MAX_DECLARED_TOOLS = 100
+
+/**
+ * The most published names one frame will carry.
+ *
+ * Measured at **37** for an ordinary Claude launch. 400 is an order of magnitude above it and is
+ * about a payload ceiling rather than about any expected catalogue: `ToolSearch` exists in that
+ * list precisely because a session can defer hundreds of tools, and a build that surfaced them all
+ * must not be able to write an unbounded row.
+ */
+export const MAX_PUBLISHED_TOOLS = 400
+
+/** The most servers one frame will carry. Measured at **1**; 50 is the same kind of ceiling. */
+export const MAX_PUBLISHED_SERVERS = 50
+
+/**
+ * The most parameters one tool row will carry.
+ *
+ * Measured at **7** (`spawn_agent`, which this app declared until D-016: `profile_slug`, `purpose`,
+ * `project`, `provider`, `model`, `cwd`, `approval_mode`). 40 is far above anything this app
+ * declares and exists so a third-party schema cannot make one row unbounded.
+ */
+export const MAX_TOOL_PARAMETERS = 40
+
+/**
+ * The ceiling on a tool or server NAME, in characters.
+ *
+ * Measured at **16** (`get_agent_status`) unqualified and **29** (`mcp__brobot__get_agent_status`)
+ * qualified. 200 is nearly seven times the longest real one. ⛔ **A name past it is DROPPED, not clipped** —
+ * {@link boundInventory}'s own rule, and the same one `boundCommands` is written under: a name is
+ * an identity, and a truncated identity joins to nothing and can only mislead.
+ */
+export const MAX_TOOL_NAME = 200
+
+/**
+ * The ceiling on a tool or parameter DESCRIPTION, in characters — **ellipsis included**.
+ *
+ * ⚑ 500, matching `MAX_COMMAND_TEXT`'s measured knee rather than inventing a second number — `279`
+ * measured a live Claude catalogue whose longest description was 1 135 characters, of which 40 of 44
+ * rows were whole at 500 and one more at 1 000. ⚠️ **Several descriptions THIS app declares now run
+ * past it** — `give_work`'s and `ask_question`'s among them — so their rows carry them cut, with the
+ * ellipsis; the bound is on this inventory row only, and the model is handed each description whole
+ * where the tool is declared.
+ */
+export const MAX_TOOL_TEXT = 500
+
+/**
+ * The ceiling on a status WORD, in characters. Measured at 10 (`needs-auth`).
+ *
+ * ⚠️ Generous rather than tight, because {@link PublishedServer.status} deliberately admits a word
+ * this app has never seen — the point of not narrowing it is that a new one must ARRIVE, and a
+ * bound that rejected it would turn the whole frame into `unknown` and lose the inventory with it.
+ */
+export const MAX_STATUS_WORD = 60
+
+/**
+ * ⛔ **The bounded payload, in the shape the event carries it** (358).
+ *
+ * ⚠️ **Mutable arrays, unlike the readonly interfaces above, and that is not an oversight.** The
+ * event's own type is inferred from its zod schema, and `z.array(...)` infers a mutable array — so
+ * a `readonly` payload does not assign to it. ⛔ **Every adapter would otherwise spread the whole
+ * structure back into mutable form at its emit**, which is `169` §1 at its most avoidable: two
+ * copies of one flattening, in two adapters, drifting the first time a field is added.
+ *
+ * ⚑ The INPUT to {@link boundInventory} stays readonly. Bounding is a boundary, and a boundary that
+ * takes what it is given and answers with what the wire needs is doing its job.
+ */
+export interface ToolInventoryPayload {
+  /** ⛔ How this provider spells a server's tool — see {@link ToolNaming}. */
+  naming: { prefix: string; separator: string }
+  declared: {
+    server: string
+    instructions?: string
+    tools: {
+      name: string
+      description: string
+      parameters: { name: string; type: string; required: boolean; description?: string }[]
+    }[]
+  } | null
+  published: {
+    tools: string[]
+    servers: { name: string; status: string; connectionKind?: string }[]
+  } | null
+  /** Rows either half named that the payload does not carry — see the field on the event. */
+  dropped: number
+}
+
+/**
+ * ⛔ **The ONE bounding rule, for both providers and every producer.**
+ *
+ * ⚠️ **Not a convenience** — the same finding `boundCommands` is written under (`169` §1: one rule
+ * spelled in N places drifts). A drift here means one adapter shipping a payload the schema
+ * rejects, which `toWireEvent` degrades to `unknown` and loses in silence.
+ *
+ * ⚑ **`dropped` counts DECLARED and PUBLISHED rows together, and that is deliberate.** The number
+ * means one thing to a reader — *this list is understating what the conversation has* — and a
+ * surface that had to explain which half it was short in would be explaining the bound instead of
+ * the inventory. A row with no usable name is counted, never quietly skipped (`092`'s rule in
+ * `247`'s wording).
+ */
+export function boundInventory(sent: {
+  readonly naming: ToolNaming
+  readonly declared: DeclaredToolset | null
+  readonly published: PublishedInventory | null
+}): ToolInventoryPayload {
+  let dropped = 0
+
+  let declared: ToolInventoryPayload['declared'] = null
+  if (sent.declared !== null) {
+    const tools = sent.declared.tools
+      .filter((tool) => usableName(tool.name))
+      .slice(0, MAX_DECLARED_TOOLS)
+      .map((tool) => ({
+        name: tool.name,
+        description: clip(tool.description, MAX_TOOL_TEXT),
+        parameters: tool.parameters
+          .filter((parameter) => usableName(parameter.name))
+          .slice(0, MAX_TOOL_PARAMETERS)
+          .map((parameter) => ({
+            name: parameter.name,
+            type: clip(parameter.type, MAX_TOOL_NAME),
+            required: parameter.required,
+            ...(parameter.description
+              ? { description: clip(parameter.description, MAX_TOOL_TEXT) }
+              : {}),
+          })),
+      }))
+    dropped += sent.declared.tools.length - tools.length
+    declared = {
+      server: sent.declared.server,
+      ...(sent.declared.instructions
+        ? { instructions: clip(sent.declared.instructions, MAX_TOOL_TEXT) }
+        : {}),
+      tools,
+    }
+  }
+
+  let published: ToolInventoryPayload['published'] = null
+  if (sent.published !== null) {
+    const tools = sent.published.tools.filter(usableName).slice(0, MAX_PUBLISHED_TOOLS)
+    const servers = sent.published.servers
+      .filter((server) => usableName(server.name))
+      .slice(0, MAX_PUBLISHED_SERVERS)
+      .map((server) => ({
+        name: server.name,
+        status: clip(server.status, MAX_STATUS_WORD),
+        ...(server.connectionKind === undefined
+          ? {}
+          : { connectionKind: clip(server.connectionKind, MAX_STATUS_WORD) }),
+      }))
+    dropped += sent.published.tools.length - tools.length
+    dropped += sent.published.servers.length - servers.length
+    published = { tools, servers }
+  }
+
+  return {
+    naming: { prefix: sent.naming.prefix, separator: sent.naming.separator },
+    declared,
+    published,
+    dropped,
+  }
+}
+
+/** A name that can be shown, typed by a model, and joined on. */
+function usableName(name: string): boolean {
+  return name.trim() !== '' && name.length <= MAX_TOOL_NAME
+}
+
+/**
+ * 🔴 **A tool's arguments, flattened from the JSON Schema the child was actually handed.**
+ *
+ * ⛔ **`z.looseObject`, matching `inputSchemaOf` in `codex/agent-tools.ts` and `looseShape` in
+ * `claude/agent-tools.ts` exactly.** `348` measured a strict object stripping an undocumented key
+ * before `341`'s rail 1 could refuse it by name, and both adapters were corrected to the loose
+ * spelling. ⚠️ **Deriving this from a plain `z.object` instead would put a `required` column on
+ * screen computed from a document the model was never given** — a surface disagreeing with the
+ * door, which is the one thing an inventory may not do.
+ *
+ * ⚑ **Empty on anything it cannot read**, rather than partial: a parameter list that silently lost
+ * a row would understate what a tool takes, and this function has no `dropped` channel to say so
+ * with. {@link boundInventory} owns that number.
+ */
+export function parametersOf(shape: ZodRawShape): ToolParameter[] {
+  let document: unknown
+  try {
+    document = z.toJSONSchema(z.looseObject(shape))
+  } catch {
+    return []
+  }
+  if (!isRecord(document)) return []
+  const properties = document['properties']
+  if (!isRecord(properties)) return []
+  const required = new Set(
+    Array.isArray(document['required'])
+      ? document['required'].filter((one): one is string => typeof one === 'string')
+      : [],
+  )
+  return Object.entries(properties).map(([name, schema]) => ({
+    name,
+    type: typeWordOf(schema),
+    required: required.has(name),
+    ...(isRecord(schema) && typeof schema['description'] === 'string'
+      ? { description: schema['description'] }
+      : {}),
+  }))
+}
+
+/**
+ * The one word for a JSON Schema node's type.
+ *
+ * ⚠️ **`unknown` rather than a guess.** `z.optional(z.string())` compiles to an `anyOf` with a
+ * `null` arm on some spellings and to a bare `type` on others; a reader who sees `unknown` knows to
+ * open the tool, and a reader who sees `string` about an argument that is really an enum has been
+ * told something false. ⛔ **An enum answers with its own MEMBERS** — `'ask' | 'auto'` — because a
+ * closed set of values is more useful than the word `string`. Bounded by {@link MAX_TOOL_NAME} like
+ * every other type word.
+ */
+function typeWordOf(schema: unknown): string {
+  if (!isRecord(schema)) return 'unknown'
+  // ⛔ **`enum` is read BEFORE `type`, and that ordering is the whole value of this branch.** Zod 4
+  // emits an enum as `{type:'string', enum:['ask','auto']}`, so a reader that took `type` first
+  // would print `string` about an argument with exactly two legal values — which is what the first
+  // draft did, and what this file's own docblock claimed it did not. The members ARE the type.
+  const members = schema['enum']
+  if (Array.isArray(members) && members.length > 0) {
+    return members.map((one) => (typeof one === 'string' ? `'${one}'` : String(one))).join(' | ')
+  }
+  const type = schema['type']
+  if (typeof type === 'string') return type
+  if (Array.isArray(type)) {
+    const words = type.filter((one): one is string => typeof one === 'string')
+    if (words.length > 0) return words.join(' | ')
+  }
+  for (const key of ['anyOf', 'oneOf', 'allOf'] as const) {
+    const arm = schema[key]
+    if (!Array.isArray(arm)) continue
+    const words = [...new Set(arm.map(typeWordOf))].filter((word) => word !== 'unknown')
+    if (words.length > 0) return words.join(' | ')
+  }
+  return 'unknown'
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Keep `max` characters, ellipsis included.
+ *
+ * ⚑ **A local copy rather than an import of `provider-commands.ts`'s `clip`, and the reason is that
+ * file's own note about itself**: *"The module it lives in is about command palettes and this is
+ * about memory; nothing else crosses between them, and nothing else should."* Four lines of
+ * arithmetic is a smaller debt than a dependency between two vocabularies that share nothing else.
+ */
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}

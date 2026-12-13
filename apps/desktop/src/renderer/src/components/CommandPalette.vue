@@ -1,0 +1,901 @@
+<script setup lang="ts">
+import { useProviderLabel } from '../composables/useProviderLabel'
+import ConversationRow from './ConversationRow.vue'
+import type { AgentIdentity } from '../../../shared/runtime-ipc'
+import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
+import { usePaletteSearch, type SearchBand, type SearchRow } from '../composables/usePaletteSearch'
+import { useClientApi } from '../client-provider/injection'
+import { chordSaid, platformHere } from '../lib/this-computer'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import {
+  NO_MATCH_BODY,
+  NO_MATCH_ESCAPE,
+  SEND_CHORD_REFUSED,
+  agentNote,
+  bandedResults,
+  buildCommands,
+  groupLabel,
+  inGroup,
+  noMatchHeading,
+  runnable,
+  searchedNote,
+  type PaletteAgent,
+  type PaletteNavigation,
+  type PaletteOpenRow,
+} from '../lib/command-palette'
+import { useOverlays } from '../lib/overlay-store'
+import { readableError } from '../lib/session-record'
+import { TAB_STOPS, isLaidOut, tabStopsIn } from '../lib/tab-stops'
+import { useModalDepth } from './OverlayHost.vue'
+
+/**
+ * The palette listens in the capture phase so Escape closes it before the conversation's
+ * bubble-phase listener can interrupt a running turn.
+ *
+ * ⌘/Ctrl+K always belongs to the palette. Escape, the arrow keys, Enter and Tab are handled
+ * while it is open. The new-conversation and send shortcuts still reach their usual handlers.
+ */
+
+const props = defineProps<{
+  /**
+   * `SideRail`'s own rows — ⚑ D-017b: the one list — handed in so the palette cannot label a
+   * conversation twice.
+   */
+  conversations: readonly PaletteOpenRow[]
+  /** Whether the rail's list reads have answered. `false` ≠ "there are none". */
+  looked: boolean
+  /**
+   * What the list read said when it FAILED, or `null` — ⛔ a state `looked` cannot express: the
+   * rail sets that flag only on success, so a read that threw would otherwise promise an answer
+   * that is never coming.
+   */
+  listError: string | null
+  activeId: string | null
+  /**
+   * ⛔ **What the conversation on screen's own agent will answer to** (279), or `null` when there is
+   * no conversation on screen.
+   *
+   * ⚠️ **Handed in, not read here**, for the reason every other list on this component is: the rail
+   * holds the session records and this palette holds none. A palette that reached into the store for
+   * a transcript would be a second derivation of a fact the rail computes fourteen lines away, which
+   * is `099` — and here it would also make this component the thing that decides which conversation
+   * is "the" one, a question `RuntimeScreen` already owns.
+   */
+  agent: PaletteAgent | null
+  searchCaller?: string | null
+  profiles?: readonly AgentIdentity[]
+  searchConversations?: (caller: string, query: WorkSearchQuery) => Promise<WorkSearchResult>
+}>()
+
+/**
+ * ⛔ **Navigation leaves through the RAIL'S OWN events, not through a new mechanism** (`219`: *"Do
+ * not invent a second mechanism"*).
+ *
+ * ⚑ Every one of these is a `SideRail` emit that `RuntimeScreen` already handles — `select`,
+ * `newConversation`, `go`. That is the whole reason the
+ * palette is mounted from the rail: the alternative was making `useSurface` a window singleton so a
+ * detached component could write `place`/`activeId`, which is a second route to a surface change
+ * that `095` spent a dispatch putting in one place.
+ */
+const emit = defineEmits<{ navigate: [action: PaletteNavigation] }>()
+
+const client = useClientApi()
+const overlays = useOverlays()
+/**
+ * ⛔ **Whether a modal dialog is up — counted by `OverlayHost` itself** (249, from this dispatch's
+ * own review).
+ *
+ * ⚠️ **The first version asked the overlay STORE, and the store is not that fact.** It holds the
+ * four overlays `RuntimeScreen` raises; the image viewer, the workflow-output reader and the
+ * child-work reader are `ConversationPane`'s own local refs and never touch it, and `ReadingPane`
+ * has two more. So ⌘K over a tool-result image answered *"no dialog"* and opened the palette inside
+ * that host's Tab trap — the exact state the guard exists to prevent, on the three overlays the
+ * docblock above cites by name.
+ */
+const modals = useModalDepth()
+
+/**
+ * Whether the panel is up.
+ *
+ * ⚠️ **`showing`, not `open`** — the prop above is *the open conversations*, and this app has one
+ * noun per thing (`154`). Two `open`s in one component is a name collision `vue/no-dupe-keys` fails
+ * the gate over, and it would have been a real ambiguity in every line below.
+ */
+const showing = ref(false)
+const query = ref('')
+/**
+ * ⛔ **Why a chord this panel just swallowed did nothing** — or `null` (292 §4, from `288` M1).
+ *
+ * ⚠️ **A `ref` rather than a computed, because it is an ANSWER TO A GESTURE**, not a property of
+ * the state: the same palette, the same query and the same rows are a perfectly ordinary place to
+ * be until somebody presses ⌘↵ in it.
+ */
+const chordRefusal = ref<string | null>(null)
+/**
+ * ⛔ **Which row Enter would run — by its ID, not by its position.**
+ *
+ * ⚠️ **An index was the first version, and it was wrong on the ORDINARY startup path** (found in
+ * this dispatch's own review). The rail's two closed-thread reads answer a moment after mount —
+ * this panel has a whole sentence for that state — and they insert rows ABOVE the cursor. With an
+ * index: ⌘K, ArrowDown to *Waiting on you*, the reads land, and the highlight is silently on
+ * *Reopen &lt;some conversation&gt;* instead. Enter then launches a provider process for a
+ * conversation the person never picked.
+ *
+ * ⚑ **The same event moves rows in and out on every conversation that ends** (`RuntimeScreen`
+ * re-reads the closed list on every change to `store.open.length`), so this is not a boot-only
+ * window. An id survives all of it: what was highlighted stays highlighted, or it genuinely left.
+ */
+const cursorId = ref<string | null>(null)
+const box = ref<HTMLInputElement | null>(null)
+/** The panel itself — what the Tab cycle and the scroll-into-view are scoped to. */
+const panel = ref<HTMLElement | null>(null)
+/** Who was focused when this opened, so it can be given back — `OverlayHost.vue:64,75`'s rule. */
+let opener: HTMLElement | null = null
+
+/** What a person can Tab to in this panel: an element that is not laid out is not a stop. */
+const focusable = (): HTMLElement[] => tabStopsIn(panel.value, TAB_STOPS, isLaidOut)
+
+const providerLabel = useProviderLabel()
+const commands = computed(() =>
+  buildCommands({
+    conversations: props.conversations,
+    activeId: props.activeId,
+    agent: props.agent,
+    providerName: providerLabel,
+  }),
+)
+
+const profilePicker = ref<HTMLSelectElement | null>(null)
+const groupPicker = ref<HTMLInputElement | null>(null)
+const clearDateButton = ref<HTMLButtonElement | null>(null)
+const searchMore = ref<HTMLButtonElement | null>(null)
+const {
+  profile,
+  grouped,
+  dates,
+  invalidDates,
+  clearDates,
+  searchAvailable,
+  useReader,
+  searchPage,
+  searchBusy,
+  searchFailed,
+  readConversations,
+  readerBands,
+  searchIncomplete,
+  searchNote,
+} = usePaletteSearch(props, query, showing)
+
+const bands = computed<readonly SearchBand[]>(() => {
+  if (!useReader.value) return bandedResults(commands.value, query.value)
+  return [
+    ...readerBands.value,
+    ...bandedResults(
+      commands.value.filter((row) => row.group !== 'conversations'),
+      query.value,
+    ),
+  ]
+})
+
+// Keep keyboard selection and pointer actions on the same runnable rows.
+const canRun = (row: SearchRow): boolean => row.expandProfile !== undefined || runnable(row)
+const shown = computed(() => bands.value.flatMap((band) => band.rows).filter(canRun))
+
+const drawn = computed(() => bands.value.some((band) => band.rows.length > 0))
+
+/** The sentence under the agent's band — see {@link agentNote} for the four states it tells apart. */
+const agentSays = computed(() => agentNote(props.agent))
+
+/**
+ * ⛔ **Counted off the rows that were BUILT, not off the list they came from** (found in `249`'s own
+ * review): a count of what was handed in and a count of what was searched are two numbers, and the
+ * sentence is about the second.
+ */
+const note = computed(() =>
+  searchedNote({
+    conversations: inGroup(commands.value, 'conversations').length,
+    looked: props.looked,
+    // ⚠️ Handed over unconditionally: WHEN a failure outranks a count is {@link searchedNote}'s
+    // rule, not this component's.
+    failed: props.listError,
+  }),
+)
+
+// Keep the selection by row ID when results move.
+const current = computed<SearchRow | null>(
+  () => shown.value.find((row) => row.id === cursorId.value) ?? shown.value[0] ?? null,
+)
+
+/** Typing starts again from the top; the row set genuinely changed because they changed it. */
+watch(query, () => {
+  cursorId.value = null
+  // ⚑ Typing is moving on. A refusal about a chord, still on screen three searches later, would be
+  // the app answering a gesture nobody made.
+  chordRefusal.value = null
+})
+
+/**
+ * ⛔ **Every move of the cursor brings its row back onto the screen** (found in this dispatch's own
+ * review, twice).
+ *
+ * ⚠️ **On `current`, not inside `move()`, and the difference is the second half of the defect.**
+ * The first fix scrolled only for the arrows — so typing, which resets the cursor to the top while
+ * `.palette-rows` keeps whatever `scrollTop` the arrows left it at, showed a screenful of rows with
+ * **no highlight in view** and an Enter that ran something several hundred pixels above the fold.
+ * `.palette-rows` is `overflow: auto` under a `66vh` cap, and a dozen conversations overflow it.
+ *
+ * `block: 'nearest'` so a row already visible does not jerk the list to centre it.
+ */
+watch(current, (row) => {
+  if (!row) return
+  void nextTick(() => {
+    panel.value?.querySelector(`#${CSS.escape(row.id)}`)?.scrollIntoView({ block: 'nearest' })
+  })
+})
+
+function show(): void {
+  // ⛔ **One question at a time** (`overlay-store.ts`: *"two questions at once is how a person ends
+  // up answering the wrong one"*). An overlay is a question the app has already asked; opening over
+  // it would put this panel inside `OverlayHost`'s Tab trap, which pulls focus back into the sheet
+  // behind. Said out loud rather than silently ignored — a key that does nothing and explains
+  // nothing is the control this dispatch is removing.
+  if (modals.value > 0) {
+    // ⚠️ **"Close", not "answer"** (found in this dispatch's own review). An overlay can be a
+    // READER rather than a question, so *"answer"* would name a gesture it does not have, and
+    // *"the palette opens over a conversation"* would be said on pages where no conversation is
+    // drawn. `239`'s rule is that a refusal names a remedy that is on screen: closing is, on every
+    // one of them (the ✕, Escape, or the backdrop).
+    overlays.notify(
+      `Close what is open first — ${chordSaid(platformHere(), 'K')} opens over the app, not over a panel.`,
+    )
+    return
+  }
+  opener = document.activeElement as HTMLElement | null
+  query.value = ''
+  cursorId.value = null
+  showing.value = true
+  void nextTick(() => box.value?.focus())
+}
+
+function hide(): void {
+  if (!showing.value) return
+  showing.value = false
+  // The refusal named Esc as the way out; having taken it, there is nothing left to refuse.
+  chordRefusal.value = null
+  // Back where it came from: a person who opened this with ⌘K has to land somewhere real.
+  opener?.focus?.()
+  opener = null
+}
+
+function move(by: number): void {
+  const rows = shown.value
+  if (rows.length === 0) return
+  const at = rows.findIndex((row) => row.id === current.value?.id)
+  // Wraps, because a list you can walk off the end of makes you press the other arrow to get back.
+  cursorId.value = rows[(Math.max(0, at) + by + rows.length) % rows.length]!.id
+}
+
+/**
+ * Run a row and get out of the way.
+ *
+ * ⛔ **Closed BEFORE the action, deliberately.** Every navigation here changes the surface behind
+ * this panel; leaving it up over the conversation it just opened would be the modal that outlives
+ * its own answer. The one asynchronous action — export — reports through a toast, which is a
+ * surface that survives this component going away (`ToastStack` is mounted by `RuntimeScreen`).
+ */
+function run(command: SearchRow): void {
+  if (command.expandProfile !== undefined) {
+    profile.value = command.expandProfile
+    grouped.value = false
+    cursorId.value = null
+    return
+  }
+  // ⛔ **A row this palette can only SHOW does nothing here either** (279 §3). The cursor already
+  // cannot reach one — `shown` filters on the same {@link runnable} — so this is the CLICK half of
+  // the same rule, in the same predicate. Two answers to *"may this row act"* is how one gesture
+  // ends up doing what the other refuses, which is `169`'s finding and `219`'s.
+  //
+  // ⚠️ **It does not `hide()` first.** Clicking a listed row is not a way out of the palette: a
+  // person reading the agent's commands who brushes one must not have the panel close under them,
+  // taking the list with it.
+  if (!runnable(command)) return
+  hide()
+  if (command.action.kind === 'export') {
+    void runExport(command.action.sessionId, command.action.exportKind)
+    return
+  }
+  emit('navigate', command.action)
+}
+
+/**
+ * ⚠️ **The host's own sentence, both ways.** `ExportedSession.note` exists so that *"exported"*
+ * never has to be read as *"restored"*, and the failure — *"Claude's file for this conversation is
+ * gone, so there is nothing to export."* — is this app's prose. Neither is re-phrased here; `118`'s
+ * rule is one explanation everywhere, and the surface that owns the verb owns the words.
+ *
+ * ⛔ **Through {@link readableError}, and the first version was not** (found in this dispatch's own
+ * review). `exportSession` is an `ipcMain.handle`, so every main-side throw reaches the renderer
+ * wrapped: `Error invoking remote method 'runtime:command': Error: <message>`. Raw, that puts
+ * `EACCES: permission denied, mkdir '/…'` on a person's screen for a full disk — a library talking,
+ * which `221` §3 spent a dispatch removing from one surface and which this would have added back on
+ * another. The stripper already exists and already has two callers in the store; this is the third.
+ */
+async function runExport(sessionId: string, exportKind: 'native' | 'bundle'): Promise<void> {
+  try {
+    const sessions = client.sessions
+    if (typeof sessions?.exportSession !== 'function')
+      throw new Error('Session export is not available in this window.')
+    const written = await sessions.exportSession({ sessionId, exportKind })
+    overlays.notify(`${written.path} — ${written.note}`)
+  } catch (cause) {
+    overlays.notify(`Nothing was exported: ${readableError(cause)}`)
+  }
+}
+
+/**
+ * The way out of a search miss.
+ *
+ * ⚑ **The same {@link NO_MATCH_ESCAPE} the rule module declares**, rather than an object written a
+ * second time in the template: the sentence in {@link NO_MATCH_BODY} names *All conversations*, and
+ * a button that went somewhere else would be the copy and the control disagreeing.
+ */
+function escapeToLibrary(): void {
+  hide()
+  emit('navigate', NO_MATCH_ESCAPE)
+}
+
+/** A click that STARTED on the backdrop — `OverlayHost.vue:55-58`'s rule, and for its reason. */
+function onBackdrop(event: MouseEvent): void {
+  if (event.target === event.currentTarget) hide()
+}
+
+/** Claim the palette chord even when a dialog prevents the palette from opening. */
+function onKey(event: KeyboardEvent): void {
+  if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (showing.value) hide()
+    else show()
+    return
+  }
+  if (!showing.value) return
+
+  // ⚠️ **⌘N gets out of the way rather than being taken.** `RuntimeScreen` owns it and this palette
+  // offers the same destination as a row; binding it here would be two paths to one transition
+  // (`076`). Closing without preventing leaves ⌘N doing exactly what it does everywhere else, and
+  // stops it changing the surface UNDERNEATH an open modal — 094's finding, in miniature.
+  if ((event.metaKey || event.ctrlKey) && (event.key === 'n' || event.key === 'N')) {
+    hide()
+    return
+  }
+
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    hide()
+    return
+  }
+  const nativeDate = event.target instanceof HTMLInputElement && event.target.type === 'date'
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.stopImmediatePropagation()
+    if (event.target === profilePicker.value || nativeDate) return
+    event.preventDefault()
+    move(event.key === 'ArrowDown' ? 1 : -1)
+    return
+  }
+  if (event.key === 'Enter') {
+    if (event.isComposing) return
+    // Modified Enter is the composer's send chord. Claim it and explain why it is unavailable
+    // here, since a key from the palette cannot reach the composer's sibling textarea.
+    if (event.metaKey || event.ctrlKey) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      chordRefusal.value = SEND_CHORD_REFUSED
+      return
+    }
+    event.stopImmediatePropagation()
+    if (
+      nativeDate ||
+      event.target === clearDateButton.value ||
+      event.target === profilePicker.value ||
+      event.target === groupPicker.value ||
+      event.target === searchMore.value
+    )
+      return
+    event.preventDefault()
+    if (current.value) run(current.value)
+    // Enter can open the Library on a miss. Use drawn rows here because a visible provider
+    // command can have no runnable actions and no Library button.
+    else if (
+      !drawn.value &&
+      (!useReader.value || (searchPage.value && !searchPage.value.next_cursor))
+    )
+      escapeToLibrary()
+    return
+  }
+  if (event.key === 'Tab') {
+    /**
+     * ⛔ **A real cycle, not "put focus back in the box"** (found in this dispatch's own review).
+     *
+     * ⚠️ **The panel is not always single-focusable.** In the no-match state it also renders *Open
+     * All conversations* — a `<button>`, and the only action on screen. The first version of this
+     * refocused the input unconditionally, which made that button unreachable to a keyboard-only
+     * user while a mouse could press it: `106`'s control-that-cannot-act, restricted to the people
+     * least able to work around it.
+     *
+     * Same shape as `OverlayHost.vue:34-52`, and deliberately so — this panel does not use
+     * `OverlayHost` (it teleports past the rail's stacking context and claims its own keys), so the
+     * trap it does not inherit has to be written rather than assumed.
+     */
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    const items = focusable()
+    if (items.length === 0) return
+    const at = items.indexOf(document.activeElement as HTMLElement)
+    // ⚠️ **`at === -1` is its own case, not "the first item"** (found in this dispatch's own
+    // review). Clicking the explanatory paragraph on a miss blurs the box and leaves focus on
+    // `<body>`; treating that as index 0 sent the next Tab PAST the search box to the button,
+    // skipping the field the person had just been typing in. `OverlayHost.vue:46-51` handles the
+    // same case explicitly and this now does too: from outside, Tab lands on the first and
+    // Shift+Tab on the last.
+    if (at === -1) {
+      ;(event.shiftKey ? items[items.length - 1] : items[0])?.focus()
+      return
+    }
+    const step = event.shiftKey ? -1 : 1
+    items[(at + step + items.length) % items.length]?.focus()
+  }
+}
+
+// Register on mount so rendering the rail in SSR never accesses window.
+onMounted(() => window.addEventListener('keydown', onKey, { capture: true }))
+onUnmounted(() => window.removeEventListener('keydown', onKey, { capture: true }))
+
+defineExpose({
+  // The rail button uses the palette's own toggle.
+  toggle: (): void => (showing.value ? hide() : show()),
+})
+</script>
+
+<template>
+  <Teleport to="body">
+    <!-- ⚠️ **Teleported, unlike every other overlay in this app, and the reason is where it is
+         mounted from.** `OverlayHost` is a child of `RuntimeScreen` and needs no escape; this panel
+         is a child of the 264px left rail, which has its own stacking and its own `overflow: auto`.
+         Rendered in place it would be clipped by the rail. `body` also puts it outside every
+         `data-chat-theme` scope — which until 346 was the whole reason it was dark chrome.
+
+         Put the light scope on this scrim because the palette teleports to `body` and does not inherit `OverlayHost`'s scope. -->
+    <div
+      v-if="showing"
+      class="palette-scrim"
+      data-cy="palette-scrim"
+      data-chat-theme="light"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Command palette"
+      @mousedown="onBackdrop"
+    >
+      <div ref="panel" class="palette" data-cy="palette-panel">
+        <!-- ⚠️ **`aria-expanded` and `aria-controls` are CONDITIONAL, because in the no-match state
+             there is no list.** `aria-expanded="true"` beside an `aria-controls` naming an element
+             that is not in the document is a claim a screen reader acts on and cannot check — the
+             same class of thing as a visible control that does nothing, one layer down in the prose
+             this app speaks to assistive tech (`106`; `223`'s *"naming a gesture a mount has
+             switched off is 106 one layer down"*). -->
+        <div class="palette-box">
+          <svg class="icon"><use href="#i-terminal" /></svg>
+          <input
+            ref="box"
+            v-model="query"
+            class="palette-input"
+            type="text"
+            data-cy="palette-search"
+            role="combobox"
+            aria-label="Search conversations and destinations"
+            :aria-expanded="drawn"
+            :aria-controls="drawn ? 'palette-rows' : undefined"
+            :aria-activedescendant="current ? current.id : undefined"
+            maxlength="200"
+            placeholder="Jump to a conversation, or go somewhere…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <span class="palette-chord">esc</span>
+        </div>
+
+        <div v-if="searchAvailable" class="palette-search-controls">
+          <label class="palette-profile">
+            Profile
+            <select ref="profilePicker" v-model="profile" data-cy="palette-profile-filter">
+              <option value="">All conversations</option>
+              <option v-for="one in props.profiles" :key="one.id" :value="one.slug">
+                {{ one.displayName ?? one.slug }}
+              </option>
+            </select>
+          </label>
+          <label class="palette-profile">
+            <input
+              ref="groupPicker"
+              v-model="grouped"
+              type="checkbox"
+              data-cy="palette-group-search"
+            />
+            Group by profile
+          </label>
+          <label
+            v-for="(label, bound) in { from: 'From (UTC)', to: 'To (UTC)' }"
+            :key="bound"
+            class="palette-profile"
+          >
+            {{ label }}
+            <input
+              v-model="dates[bound]"
+              type="date"
+              :aria-invalid="invalidDates || undefined"
+              :data-cy="`palette-date-${bound}`"
+            />
+          </label>
+          <button
+            ref="clearDateButton"
+            type="button"
+            class="palette-escape"
+            data-cy="palette-clear-dates"
+            @click="clearDates"
+          >
+            Clear dates
+          </button>
+        </div>
+        <ul
+          v-if="drawn"
+          id="palette-rows"
+          class="palette-rows"
+          data-cy="palette-rows-scroll"
+          role="listbox"
+        >
+          <template v-for="band in bands" :key="band.profileGroup?.key ?? band.group">
+            <li
+              class="palette-band"
+              role="presentation"
+              :data-cy="band.profileGroup ? 'palette-profile-group' : `palette-band-${band.group}`"
+            >
+              <template v-if="band.profileGroup">
+                {{ band.profileGroup.name }}
+                <span v-if="band.profileGroup.matched !== null">
+                  · {{ band.profileGroup.matched }}
+                </span>
+              </template>
+              <template v-else>{{ groupLabel(band.group, props.agent) }}</template>
+            </li>
+            <li
+              v-for="row in band.rows"
+              :id="row.id"
+              :key="row.id"
+              class="palette-row"
+              :class="{
+                current: current?.id === row.id,
+                listed: !canRun(row),
+                expand: row.expandProfile !== undefined,
+              }"
+              :role="canRun(row) ? 'option' : 'presentation'"
+              :aria-selected="canRun(row) ? current?.id === row.id : undefined"
+              :data-cy="`palette-row-${row.id}`"
+              :data-current="current?.id === row.id"
+              :data-listed="!canRun(row)"
+              :title="
+                row.group === 'agent' || (useReader && row.group === 'conversations')
+                  ? (row.detail ?? undefined)
+                  : undefined
+              "
+              @mousedown.prevent="run(row)"
+            >
+              <ConversationRow v-if="row.row" form="compact" id-prefix="palette" :row="row.row" />
+              <template v-else>
+                <strong>{{ row.title }}</strong>
+                <small v-if="row.detail">{{ row.detail }}</small>
+              </template>
+            </li>
+          </template>
+        </ul>
+
+        <div
+          v-else-if="!useReader || (searchPage && !searchPage.next_cursor)"
+          class="palette-miss"
+          data-cy="palette-no-match"
+        >
+          <strong>{{
+            useReader && searchIncomplete ? 'No matches in the pages read' : noMatchHeading(query)
+          }}</strong>
+          <p v-if="!useReader">{{ NO_MATCH_BODY }}</p>
+          <button
+            type="button"
+            class="palette-escape"
+            data-cy="palette-open-library"
+            @click="escapeToLibrary()"
+          >
+            Open All conversations
+          </button>
+        </div>
+
+        <!-- ⛔ **What the agent on screen answers to, and what this palette will not do with it**
+             (279 §2, §3).
+
+             ⚠️ **Here rather than under the band, and the reason is the state the band does not
+             have.** §2 asks that a session with no commands *"say so"* rather than show an empty
+             section — and when there is nothing to list there is no band to hang a line under. One
+             home for the sentence covers all four states (see `agentNote`); a copy inside the
+             `v-for` would have covered only the one where it is least needed. -->
+        <p v-if="agentSays" class="palette-foot agent" data-cy="palette-agent-note">
+          {{ agentSays }}
+        </p>
+
+        <!-- ⛔ **A send chord pressed in here is REFUSED out loud** (292 §4, from `288` M1). It used
+             to return so the chord could "pass through" to the composer, and a keyboard event
+             dispatched at this panel's input cannot reach a sibling control — so it did nothing at
+             all, silently, on a chord the composer's own hint advertises. ⚑ `alert`, unlike the
+             foot below it: this answers something the person just did. -->
+        <p v-if="chordRefusal" class="palette-refused" role="alert" data-cy="palette-chord-refused">
+          {{ chordRefusal }}
+        </p>
+
+        <!-- ⛔ **What this palette actually looked at.** The sentence `249` §2 asks for, and the
+             difference between a search and a claim about one. -->
+        <p v-if="searchFailed" class="palette-refused" role="alert">{{ searchFailed }}</p>
+        <button
+          v-if="useReader && searchPage?.next_cursor"
+          ref="searchMore"
+          type="button"
+          class="palette-escape palette-more"
+          data-cy="palette-search-more"
+          :disabled="searchBusy"
+          @click="readConversations(true)"
+        >
+          {{ grouped ? 'Show more profiles' : 'Show more' }}
+        </button>
+        <p class="palette-foot" data-cy="palette-searched">{{ useReader ? searchNote : note }}</p>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.palette-search-controls,
+.palette-more {
+  align-self: start;
+  margin: var(--space-3) var(--space-8);
+}
+.palette-search-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+}
+.palette-row.expand strong {
+  color: var(--accent-2-text);
+}
+.palette-profile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+.palette-profile :is(select, input[type='date']) {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+}
+.palette-scrim {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  padding-top: 12vh;
+  backdrop-filter: blur(3px);
+  background: var(--overlay-backdrop);
+  /* The ink, for the reason written on `OverlayHost`'s backdrop (346): `color` inherits as a
+     resolved colour, so a scope that does not re-ask for it hands the chrome's near-white down. */
+  color: var(--text);
+  inset: 0;
+}
+
+/* The panel shell the overlays in this app use, narrower: a palette is read top-to-bottom in one
+   column, not laid out. */
+.palette {
+  display: flex;
+  width: min(640px, 92vw);
+  max-height: 66vh;
+  flex-direction: column;
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.palette-box {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  padding: 0 var(--space-6);
+  border-bottom: var(--border-width) solid var(--line);
+  gap: var(--space-5);
+}
+
+.palette-box .icon {
+  width: 15px;
+  height: 15px;
+  color: var(--faint);
+}
+
+.palette-input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--type-reading);
+}
+
+.palette-input::placeholder {
+  color: var(--placeholder);
+}
+
+/* The way out, where the eye already is — same register as the composer's own chord hints. */
+.palette-chord {
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-2xs);
+  color: var(--faint);
+  font-size: var(--type-caption);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.palette-rows {
+  min-height: 0;
+  padding: var(--space-4);
+  margin: 0;
+  list-style: none;
+  overflow: auto;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+.palette-band {
+  padding: var(--space-5) var(--space-4) var(--space-2);
+  color: var(--faint);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-section);
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+}
+
+.palette-row {
+  padding: var(--space-4);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  cursor: default;
+}
+
+/* ⛔ Hover and cursor paint the SAME way, because a palette has two pointers — the mouse and the
+   arrow keys — and a row that looked different depending on which one reached it would be telling
+   a person that Enter does something other than what the highlight says. */
+.palette-row:hover,
+.palette-row.current {
+  border-color: var(--accent-border-weak);
+  background: var(--accent-fill);
+  color: var(--text);
+}
+
+/* ⛔ **A row this palette can only SHOW does not light up** (279 §3), and that is the third thing
+   the rule above is about: the highlight means *Enter runs this*, so a row Enter cannot reach must
+   never wear it. The hover is cancelled rather than merely unstyled — a `:hover` inherited from the
+   selector above would put the accent fill under a mouse on a row that does nothing.
+
+   ⚠️ **The name is `.listed`, and the monospace is the rest of §2's "visibly distinguishable".** A
+   provider command is a string you TYPE; drawing it in the same face as a conversation title would
+   make two different kinds of thing look like one, which is what the dispatch says teaches the wrong
+   model of the app. */
+.palette-row.listed:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.palette-row.listed strong {
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-weight: var(--fw-medium);
+}
+
+.palette-row strong {
+  display: block;
+  overflow: hidden;
+  color: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--fw-medium);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-row small {
+  display: block;
+  overflow: hidden;
+  margin-top: var(--space-1);
+  color: var(--faint);
+  font-size: var(--type-caption);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-miss {
+  padding: var(--space-9);
+  text-align: center;
+}
+
+.palette-miss strong {
+  display: block;
+  color: var(--text-soft);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+
+.palette-miss p {
+  margin: var(--space-4) auto 0;
+  color: var(--faint);
+  font-size: var(--type-caption);
+  line-height: var(--leading-snug);
+  max-width: 44ch;
+}
+
+.palette-escape {
+  min-height: 28px;
+  padding: 0 var(--space-6);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-md);
+  margin-top: var(--space-6);
+  background: var(--wash-2);
+  color: var(--text-soft);
+  font-size: var(--type-small);
+  font-weight: var(--fw-semibold);
+}
+
+.palette-escape:hover {
+  background: var(--wash-5);
+  color: var(--text);
+}
+
+.palette-foot {
+  padding: var(--space-4) var(--space-6);
+  border-top: var(--border-width) solid var(--line);
+  margin: 0;
+  background: var(--composer-bg);
+  color: var(--faint);
+  font-size: var(--type-caption);
+  line-height: var(--leading-snug);
+}
+
+/* The agent's sentence sits above the search sentence and reads a shade louder: it is the one line
+   that says what this band is and what it is not (279 §3), and it is easy to skim past. */
+.palette-foot.agent {
+  color: var(--text-soft);
+}
+
+/* ⛔ **A refusal, not a hint** (292 §4). It sits in the same strip as the foot and reads in the
+   ordinary text colour rather than `--faint`: the foot describes what was searched and may be
+   skimmed past, this answers a key somebody just pressed. ⚑ No new token: `--danger-text` is what
+   `PromptComposer`'s `.attach-refused` already uses for exactly this sentence shape — a gesture
+   that did not happen, and why. */
+.palette-refused {
+  padding: var(--space-4) var(--space-6);
+  border-top: var(--border-width) solid var(--line);
+  margin: 0;
+  background: var(--composer-bg);
+  color: var(--danger-text);
+  font-size: var(--type-caption);
+  line-height: var(--leading-snug);
+}
+</style>

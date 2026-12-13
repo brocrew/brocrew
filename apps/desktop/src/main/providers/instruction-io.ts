@@ -1,0 +1,281 @@
+import type { InjectedInstruction, RefusedInstruction } from '../../shared/instruction-contracts'
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readSync,
+  readlinkSync,
+  realpathSync,
+  statSync,
+  type Stats,
+} from 'node:fs'
+import { basename, dirname, join, resolve, sep } from 'node:path'
+
+import type { InstructionRead, AgentMemoryRead, MemoryCandidate } from './instruction-types'
+import { INSTRUCTION_FILE_CAP, AGENT_MEMORY_TOTAL_CAP } from './instruction-limits'
+
+export function readInstructionFile(path: string, cap = INSTRUCTION_FILE_CAP): InstructionRead {
+  let seen: Stats
+  try {
+    seen = statSync(path)
+  } catch (error) {
+    // ENOENT is the ordinary case — most directories have no `CLAUDE.md` — and it is not a
+    // refusal. Anything else (a permission wall, a broken mount) is, because we cannot say the
+    // file is absent when what we learned is that we could not look.
+    //
+    // A DANGLING link is ENOENT and therefore `absent` — which is also what the provider's own
+    // `stat` makes of it, so nothing reached the model and there is nothing to report. A LOOP is
+    // ELOOP, and it is refused as a link: there is no file at the end of it to read.
+    if (isAbsent(error)) return { ok: false, reason: 'absent' }
+    return { ok: false, reason: isSymlinkError(error) ? 'symlink' : 'unreadable' }
+  }
+  if (!seen.isFile()) return { ok: false, reason: 'not-a-regular-file' }
+
+  let fd: number
+  try {
+    // `O_NONBLOCK`: a link retargeted at a FIFO between the `stat` and this `open` would otherwise
+    // block the main process on the open itself. It changes nothing on a regular file, and the
+    // `fstat` below refuses the FIFO.
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0))
+  } catch (error) {
+    // ELOOP here is a path that became a loop after the `stat` above.
+    return { ok: false, reason: isSymlinkError(error) ? 'symlink' : 'unreadable' }
+  }
+  try {
+    const held = fstatSync(fd)
+    if (!held.isFile()) return { ok: false, reason: 'not-a-regular-file' }
+    const chunks: Buffer[] = []
+    const buffer = Buffer.allocUnsafe(16 * 1024)
+    let total = 0
+    let truncated = false
+    for (;;) {
+      // `null` position: read sequentially through this descriptor, never re-opening the path.
+      const read = readSync(fd, buffer, 0, buffer.length, null)
+      if (read === 0) break
+      const room = cap - total
+      if (read >= room) {
+        chunks.push(Buffer.from(buffer.subarray(0, room)))
+        total += room
+        // Only truncated if there was actually more to keep — a file that ends exactly on the cap
+        // was read whole, and saying otherwise would be a warning about nothing.
+        truncated = read > room || readSync(fd, buffer, 0, 1, null) > 0
+        break
+      }
+      chunks.push(Buffer.from(buffer.subarray(0, read)))
+      total += read
+    }
+
+    let text: string
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
+    } catch {
+      // A truncated read can split a multi-byte character, which would refuse a perfectly good
+      // UTF-8 file for the cap's sake. Drop the trailing partial sequence and decode again; only a
+      // file that is still invalid after that is refused.
+      const trimmed = dropPartialTail(Buffer.concat(chunks))
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(trimmed)
+      } catch {
+        return { ok: false, reason: 'not-utf8' }
+      }
+    }
+    return { ok: true, text, bytes: total, truncated, real: realPath(path) }
+  } catch {
+    return { ok: false, reason: 'unreadable' }
+  } finally {
+    try {
+      closeSync(fd)
+    } catch {
+      // best-effort: the read is done either way
+    }
+  }
+}
+
+export function isAbsent(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
+}
+
+function isSymlinkError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code
+  return code === 'ELOOP' || code === 'EMLINK'
+}
+
+export function realPath(path: string): string {
+  const absolute = resolve(path)
+  const tail: string[] = []
+  let at = absolute
+  for (;;) {
+    try {
+      // The home boundary is containment, not display identity. Keep the filesystem's spelling so
+      // a case or Unicode alias of home cannot make the walk read personal instruction files.
+      return join(realpathSync.native(at), ...tail)
+    } catch {
+      const parent = dirname(at)
+      // The filesystem root resolved to nothing, so there is no real ancestor to hang the tail on.
+      // Lexical is all that is left, and every caller compares it against a real path that will
+      // therefore not match — which is the fail-closed direction for all three of them.
+      if (parent === at) return absolute
+      tail.unshift(basename(at))
+      at = parent
+    }
+  }
+}
+
+function dropPartialTail(bytes: Buffer): Buffer {
+  for (let back = 1; back <= 3 && back <= bytes.length; back += 1) {
+    const byte = bytes[bytes.length - back]!
+    if ((byte & 0b1100_0000) === 0b1000_0000) continue // continuation byte — keep walking back
+    const needed =
+      (byte & 0b1110_0000) === 0b1100_0000
+        ? 2
+        : (byte & 0b1111_0000) === 0b1110_0000
+          ? 3
+          : (byte & 0b1111_1000) === 0b1111_0000
+            ? 4
+            : 1
+    return needed > back ? bytes.subarray(0, bytes.length - back) : bytes
+  }
+  return bytes
+}
+
+export function isHomeOrAbove(dir: string, home: string): boolean {
+  return dir === home || home.startsWith(dir.endsWith(sep) ? dir : dir + sep)
+}
+
+export function readMemoryStore(candidates: readonly MemoryCandidate[]): AgentMemoryRead {
+  const memory: InjectedInstruction[] = []
+  const refused: RefusedInstruction[] = []
+  // A broken `memories/` directory link makes EVERY leaf under it absent, so without this the
+  // same one-line finding would be reported once per candidate.
+  const reported = new Set<string>()
+  let budget = AGENT_MEMORY_TOTAL_CAP
+
+  const declare = (row: RefusedInstruction): void => {
+    if (reported.has(row.path)) return
+    reported.add(row.path)
+    refused.push(row)
+  }
+
+  for (const candidate of candidates) {
+    // The per-file cap, not what is left of the budget: reading at the remaining budget would make
+    // "no room left" and "no file there" the same answer. The file is read whole and the fit is
+    // decided afterwards, so a drop can be stated.
+    const read = readInstructionFile(candidate.path, INSTRUCTION_FILE_CAP)
+    if (!read.ok) {
+      // `absent` is silent, unless what is absent is the far end of a link.
+      if (read.reason === 'absent') {
+        const broken = brokenMemoryLink(candidate.path)
+        if (broken !== null) declare(broken)
+        continue
+      }
+      declare({ path: candidate.path, reason: read.reason })
+      continue
+    }
+    // An empty file is not an item: a heading over no text would claim something was sent.
+    if (read.text.trim() === '') continue
+    // Silent on purpose: what did not fit is counted in the note sentence ({@link codexMemoryNote}),
+    // since a store of a thousand notes would otherwise become a thousand unreadable rows.
+    if (read.bytes > budget) continue
+    budget -= read.bytes
+    const link = read.real !== undefined && read.real !== candidate.derived ? read.real : undefined
+    memory.push({
+      kind: candidate.kind,
+      path: candidate.path,
+      text: read.text,
+      bytes: read.bytes,
+      truncated: read.truncated,
+      reach: candidate.reach,
+      ...(link === undefined ? {} : { link }),
+    })
+  }
+  return { memory, refused }
+}
+
+export function safeStat(path: string): Stats | null {
+  try {
+    return statSync(path)
+  } catch {
+    return null
+  }
+}
+
+export function resolves(path: string): boolean {
+  return safeStat(path) !== null
+}
+
+export function brokenMemoryLink(path: string): RefusedInstruction | null {
+  for (const candidate of [path, dirname(path)]) {
+    let seen: Stats
+    try {
+      seen = lstatSync(candidate)
+    } catch {
+      continue // nothing at this name at all — the ordinary case, and it stays silent
+    }
+    if (!seen.isSymbolicLink()) continue
+    // A link is only reported when it leads nowhere: `memory/` may be a working symlink to another
+    // disk whose index is just not written yet, and reporting that would tell the person their
+    // memory was gone. `stat` follows, so a link that resolves is left alone.
+    if (resolves(candidate)) continue
+    let target: string
+    try {
+      target = resolve(dirname(candidate), readlinkSync(candidate))
+    } catch {
+      target = '(unreadable)'
+    }
+    return { path: candidate, reason: 'dangling-link', link: target }
+  }
+  return null
+}
+
+export function sizeOnDisk(path: string): number {
+  return Math.min(INSTRUCTION_FILE_CAP, safeStat(path)?.size ?? 0)
+}
+
+export function memoryDirNames(dir: string): {
+  names: string[]
+  refused: RefusedInstruction | null
+} {
+  let seen: Stats | undefined
+  try {
+    seen = lstatSync(dir, { throwIfNoEntry: false })
+  } catch {
+    return { names: [], refused: { path: dir, reason: 'unreadable' } }
+  }
+  if (seen === undefined) return { names: [], refused: null }
+  if (seen.isSymbolicLink()) {
+    const broken = brokenMemoryLink(dir)
+    if (broken !== null) return { names: [], refused: broken }
+  }
+  const target = seen.isSymbolicLink() ? safeStat(dir) : seen
+  if (target === null || !target.isDirectory()) {
+    return { names: [], refused: { path: dir, reason: 'not-a-regular-file' } }
+  }
+  try {
+    const names = readdirSync(dir, { withFileTypes: true })
+      // A subdirectory named `*.md` is not a memory file.
+      .filter((entry) => !entry.isDirectory() && entry.name.endsWith('.md'))
+      .map((entry) => entry.name)
+      .sort(byName)
+    return { names, refused: null }
+  } catch {
+    return { names: [], refused: { path: dir, reason: 'unreadable' } }
+  }
+}
+
+/** The order {@link memoryDirNames} lists names in. */
+export const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+/** The order {@link newestMemoryNotes} lists names in. */
+export const newestNameFirst = (a: string, b: string): number => byName(b, a)
+
+/** A bounded note listing, newest filename first. */
+export function newestMemoryNotes(notesDir: string): {
+  names: string[]
+  refused: RefusedInstruction | null
+} {
+  const listed = memoryDirNames(notesDir)
+  return { names: [...listed.names].sort(newestNameFirst), refused: listed.refused }
+}

@@ -1,0 +1,253 @@
+import { observeDatabaseMemory } from '../database-memory'
+import { headerOf } from './sqlite-header'
+import { providerSchema } from '@brobot2/shared'
+import Database from 'better-sqlite3'
+import { pieceCalled, pieceLine } from '../../shared/piece-called'
+import type { HistoryConversation, HistoryEvent, HistoryReader } from '../../shared/recovery'
+import { agentName } from '../../shared/runtime-ipc'
+import { PIECE_EVENT_TYPES } from '../../shared/tasks'
+import { toPersistedEvents, type EventRow } from '../db/session-store'
+import { recordedWorkAncestry } from '../runtime/work-ancestry'
+import { errorFactsForEvent } from '../providers/error-diagnostic'
+import { transcriptMessageForDisplay } from '../providers/error-presentation'
+import { errorCode, nodeFs, pathExists, type RecoveryFs } from './files'
+import { SIDECARS } from './layout'
+
+export interface HistoryReaderOptions {
+  readonly fs?: RecoveryFs
+}
+
+export interface ClosableHistoryReader extends HistoryReader {
+  workingFolder(id: string): Promise<string | null>
+  close(): void
+}
+
+const DATA_SIDECARS = SIDECARS.filter((suffix) => suffix !== '-shm')
+
+const SQLITE_MAGIC = 'SQLite format 3\u0000'
+const CLOSED = 'the history reader is closed'
+
+const PIECE_TYPES_SQL = PIECE_EVENT_TYPES.map((type) => `'${type}'`).join(', ')
+
+interface ConversationRow {
+  readonly id: string
+  readonly provider: string
+  readonly profile_id: string | null
+  readonly adopted_at: number | null
+  readonly restored_at: number | null
+  readonly created_at: number
+  readonly updated_at: number
+  readonly display_name: string | null
+}
+
+interface PieceRow {
+  readonly id: string
+  readonly parent_id: string | null
+  readonly number: number
+  readonly title: string | null
+}
+
+interface Connection {
+  readonly db: Database.Database
+  readonly conversations: Database.Statement
+  readonly generation: Database.Statement
+  readonly provider: Database.Statement
+  readonly cwd: Database.Statement
+  readonly events: Database.Statement
+  readonly root: Database.Statement
+  readonly newestHeld: Database.Statement
+  readonly piece: Database.Statement
+  readonly newestRetitle: Database.Statement
+}
+
+export function createHistoryReader(
+  file: string,
+  options: HistoryReaderOptions = {},
+): ClosableHistoryReader {
+  const fs = options.fs ?? nodeFs
+  let closed = false
+  let connection: Connection | null = null
+  let opening: Promise<Connection> | null = null
+
+  const open = (): Promise<Connection> => {
+    opening ??= (async () => {
+      await mayBeReadInPlace(file, fs)
+      if (closed) throw new Error(CLOSED)
+      connection = connect(file)
+      return connection
+    })().catch((error: unknown) => {
+      opening = null
+      throw error
+    })
+    return opening
+  }
+
+  const read = async <T>(work: (connection: Connection) => T): Promise<T> => {
+    if (closed) throw new Error(CLOSED)
+    const opened = await open()
+    if (closed) throw new Error(CLOSED)
+    return work(opened)
+  }
+
+  return {
+    conversations: () =>
+      read((c) =>
+        (c.conversations.all() as ConversationRow[]).flatMap((row): HistoryConversation[] => {
+          const provider = providerSchema.safeParse(row.provider).data
+          if (provider === undefined) return []
+          return [
+            {
+              id: row.id,
+              title: titleOf(c, row.id),
+              agent: agentOf(row),
+              provider,
+              createdAt: row.created_at,
+              updatedAt: row.updated_at,
+            },
+          ]
+        }),
+      ),
+    transcript: (id) =>
+      read((c) => {
+        const row = c.provider.get(id) as { provider: unknown } | undefined
+        const provider = providerSchema.safeParse(row?.provider).data
+        return recordedWorkAncestry(
+          toPersistedEvents(c.events.all(id, activeGeneration(c, id)) as EventRow[]).map(
+            ({ event, at }): HistoryEvent => {
+              if (event.type === 'tool_inventory')
+                return transcriptMessageForDisplay({ event, at }, provider)
+              const errorFacts = errorFactsForEvent(event)
+              return { event, at, ...(errorFacts === undefined ? {} : { errorFacts }) }
+            },
+          ),
+        )
+      }),
+    workingFolder: (id) =>
+      read((c) => {
+        const row = c.cwd.get(id) as { cwd: unknown } | undefined
+        return typeof row?.cwd === 'string' && row.cwd !== '' ? row.cwd : null
+      }),
+    close: () => {
+      closed = true
+      connection?.db.close()
+      connection = null
+    },
+  }
+}
+
+async function mayBeReadInPlace(file: string, fs: RecoveryFs): Promise<void> {
+  const stats = await fs.stat(file).catch((error: unknown) => {
+    if (errorCode(error) !== 'ENOENT') throw error
+    throw new Error(`there is no database at ${file}`, { cause: error })
+  })
+  if (!stats.isFile()) throw new Error(`${file} is not a file`)
+  const header = await headerOf(file, fs)
+  if (header === null || Buffer.from(header.subarray(0, 16)).toString('latin1') !== SQLITE_MAGIC) {
+    throw new Error(`${file} is not a database`)
+  }
+
+  if (header[18] !== 1 || header[19] !== 1) {
+    throw new Error(
+      `${file} is not in rollback-journal mode, and reading it could write files beside it`,
+    )
+  }
+  for (const suffix of DATA_SIDECARS) {
+    if (await pathExists(`${file}${suffix}`, fs)) {
+      throw new Error(`${file} has a ${suffix} file beside it, and reading it would change it`)
+    }
+  }
+}
+
+function connect(file: string): Connection {
+  const db = new Database(file, { readonly: true, fileMustExist: true })
+  observeDatabaseMemory(db, 'recovery-history')
+  try {
+    return {
+      db,
+
+      conversations: db.prepare(
+        `SELECT s.id, s.provider, s.profile_id, s.adopted_at, s.restored_at, s.created_at,
+                s.updated_at, identity.display_name
+           FROM provider_session s
+           LEFT JOIN agent_identity identity ON identity.id = s.agent_identity_id
+          ORDER BY s.updated_at DESC, s.id DESC`,
+      ),
+      generation: db.prepare('SELECT active FROM derived_generation WHERE session_id = ?'),
+      provider: db.prepare('SELECT provider FROM provider_session WHERE id = ?'),
+      cwd: db.prepare('SELECT cwd FROM provider_session WHERE id = ?'),
+      events: db.prepare(
+        `SELECT ordinal, payload, created_at FROM events
+          WHERE session_id = ? AND generation = ? ORDER BY ordinal`,
+      ),
+      root: db.prepare(
+        `SELECT id, parent_id, number, title FROM work
+          WHERE parent_id IS NULL AND owner_session_id = ?`,
+      ),
+      newestHeld: db.prepare(
+        `SELECT id, parent_id, number, title FROM work
+          WHERE owner_session_id = ? AND parent_id IS NOT NULL
+          ORDER BY created_at DESC, id DESC
+          LIMIT 1`,
+      ),
+      piece: db.prepare('SELECT id, parent_id, number, title FROM work WHERE id = ?'),
+      newestRetitle: db.prepare(
+        `SELECT payload FROM events
+          WHERE session_id = ? AND +generation = ?
+            AND type IN (${PIECE_TYPES_SQL})
+            AND type = 'work_retitled'
+            AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.piece') END = ?
+          ORDER BY ordinal DESC
+          LIMIT 1`,
+      ),
+    }
+  } catch (error) {
+    db.close()
+    throw error
+  }
+}
+
+function activeGeneration(c: Connection, conversation: string): number {
+  return (c.generation.get(conversation) as { active: number } | undefined)?.active ?? 0
+}
+
+function agentOf(row: ConversationRow): string | null {
+  const ranAsNobody =
+    row.restored_at !== null || (row.adopted_at !== null && row.profile_id === null)
+  if (ranAsNobody) return null
+  return row.display_name ?? agentName(row.profile_id, null)
+}
+
+function titleOf(c: Connection, conversation: string): string | null {
+  const titled = (piece: PieceRow, numbers: readonly number[]): string =>
+    pieceLine(pieceCalled(numbers), titleNow(c, conversation, piece))
+  const root = c.root.get(conversation) as PieceRow | undefined
+  if (root !== undefined) return titled(root, [root.number])
+  const held = c.newestHeld.get(conversation) as PieceRow | undefined
+  if (held === undefined) return null
+  const numbers = numbersOf(c, held)
+  return numbers === null ? null : titled(held, numbers)
+}
+
+function titleNow(c: Connection, owner: string, piece: PieceRow): string | null {
+  const row = c.newestRetitle.get(owner, activeGeneration(c, owner), piece.id) as
+    { payload: string } | undefined
+  if (row === undefined) return piece.title
+  const said = JSON.parse(row.payload) as { title?: unknown }
+  return typeof said.title === 'string' ? said.title : piece.title
+}
+
+function numbersOf(c: Connection, piece: PieceRow): number[] | null {
+  const numbers = [piece.number]
+  const seen = new Set([piece.id])
+  let parent = piece.parent_id
+  while (parent !== null) {
+    // A repeated id is a cycle: the piece has no label this reader can trust.
+    if (seen.has(parent)) return null
+    seen.add(parent)
+    const above = c.piece.get(parent) as PieceRow | undefined
+    if (above === undefined) return null
+    numbers.unshift(above.number)
+    parent = above.parent_id
+  }
+  return numbers
+}

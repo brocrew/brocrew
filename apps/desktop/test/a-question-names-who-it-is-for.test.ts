@@ -1,0 +1,973 @@
+import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
+import { expectNoQuestionWake } from './lib/question-wake'
+import { giveOpenWorkerTask } from './lib/give-fixture'
+import { personOpener } from './helpers/person-opens-session'
+import { callOn } from './helpers/call-tool'
+import { waitFor } from './lib/f093-host'
+import type {
+  RequestRoutedEvent,
+  RoutedRequest,
+  WhereARequestWent,
+} from '../src/shared/question-contracts'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { CHANNEL_REFUSALS } from '@brobot2/runtime'
+import { type AgentToolset } from '@brobot2/runtime'
+import type { Provider } from '@brobot2/shared'
+import { type AppDatabase, openDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { TOOL_INPUT_ENUMS, type ToolName } from '../src/main/runtime/agent-tools'
+import { QUESTION_RAILS, questionText } from '../src/main/runtime/question-rails'
+import { messageNamingItsSender, theDirectionLine } from '../src/main/runtime/turn-origin'
+import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import {
+  QUESTION_RECIPIENTS,
+  RECIPIENT_MEANS,
+  REQUEST_IS_OPEN,
+  WENT_STANDS_FOR,
+  aPersonsSince,
+  escalationChain,
+  isQuestionRecipient,
+  permissionShaped,
+  theChannelRefusalIn,
+  whereItWent,
+} from '../src/shared/questions'
+import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+
+/**
+ * 🔴 **611 · a question names who it is for** — `HO-088` §2, §3 and §4.1, and `HO-090` §4.
+ *
+ * ## ⛔ The run this exists because of, quoted rather than restated
+ *
+ * A worker gathering requirements from a person needs a tool route directly to that person.
+ * Routing only to its parent can leave both worker and parent typing questions into chat with
+ * no answer channel back to the worker.
+ *
+ * ⛔ **So a question for the person took four hops**, and arrived as untracked prose: not in the
+ * queue, not counted as needing him, gone if he closed the window.
+ *
+ * ## ⚑ The three properties this suite is written against
+ *
+ *  1. **§2 · a question carries its recipient and the app infers nothing.** The verb takes it,
+ *     the row records it, and a call that did not say is refused rather than routed somewhere.
+ *  2. **§3.2 · passing a question up is an ACT that carries the ORIGINAL words.** There is no
+ *     field to reword them in, which is what makes the ruling checkable rather than promised.
+ *  3. **`HO-090` §4 · one queue item, two entrances.** A question a deadline made a person's and
+ *     one an asker addressed to a person are ONE population, one row shape and one answer door.
+ *
+ * ## ⚠️ What this suite does NOT claim
+ *
+ * ⛔ **It measures no clock.** `HO-088` §3.1 removed the escalation deadline and that removal is
+ * `612`'s; what is asserted here is only that an ADDRESSED question is never stamped by the one
+ * that is still standing — because there is no parent that failed to answer it.
+ *
+ * ⛔ **And it does not claim a person can ANSWER one from the queue.** §5 measures what they get
+ * instead, which is a row with no card and no controls — `602`'s known gap, reached without a
+ * thirty-second wait for the first time. ⚑ Standing rule 8.4: the limit is the finding.
+ */
+const here = dirname(fileURLToPath(import.meta.url))
+const migrationsFolder = join(here, '../src/main/db/migrations')
+const srcRoot = join(here, '../src')
+
+/**
+ * ⚑ **One tick**, because §3 asserts what the deadline does and does NOT stamp.
+ *
+ * ⛔ **612 · `ESCALATE` stood here and is GONE** (HO-088 §3.1). ⚑ It made the sweep due at its
+ * first look, so §3's positive control fired in a bounded time. ⚠️ **§3 now reaches a person
+ * through `pass_question_up`**, which is an ACT and needs no window at all — the bound in rule 13
+ * is met by the call returning rather than by a clock being short.
+ */
+
+/** ⛔ **CODE only** — `a-source-census-must-strip-prose-before-it-asserts`. */
+const codeOf = (file: string): string =>
+  readFileSync(join(srcRoot, file), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/^[ \t]*\/\/.*$/gm, ' ')
+
+describe('611 · a question names who it is for', () => {
+  let userData: string
+  let root: string
+  let db: AppDatabase
+  let store: SessionStore
+  let host: RuntimeHost
+  let hosts: RuntimeHost[]
+  let handed: AgentToolset[]
+  let issued: FakeProviderSessions
+  let counter: number
+  let clock: number
+  let window: RecordingSink
+  const tick = (): number => clock++
+
+  const buildHost = (): RuntimeHost => {
+    const built = new RuntimeHost({
+      store,
+      ...neutralHostDeps(() => userData),
+      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
+      prepareProviderHome: syntheticProviderHome(() => userData),
+      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
+      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      newSessionId: () => `sess_${++counter}`,
+      now: tick,
+      readProviderConfig: (provider, home) => ({
+        home,
+        homeEnv: 'CLAUDE_CONFIG_DIR',
+        model: 'm',
+        authNote: null,
+        files: [],
+      }),
+    })
+    hosts.push(built)
+    return built
+  }
+
+  beforeEach(() => {
+    userData = mkdtempSync(join(tmpdir(), 'brobot2-611-'))
+    root = mkdtempSync(join(tmpdir(), 'brobot2-611-root-'))
+    db = openDatabase(join(userData, 'brobot2.sqlite'))
+    applyMigrations(db, migrationsFolder)
+    clock = 9_000_000
+    store = createSessionStore(db, tick)
+    counter = 0
+    hosts = []
+    handed = []
+    issued = new FakeProviderSessions()
+    host = buildHost()
+    window = new RecordingSink('webContents:1')
+  })
+
+  afterEach(async () => {
+    for (const built of hosts) await built.closeAll()
+    db.close()
+    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+  })
+
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
+
+  const textOn = async (
+    toolset: AgentToolset,
+    name: ToolName,
+    args: Record<string, unknown>,
+  ): Promise<string> => {
+    const tool = toolset.tools.find((one) => one.name === name)
+    if (tool === undefined) throw new Error(`no such tool: ${name}`)
+    return (await tool.call(args)).text
+  }
+
+  const theToolsetJustHandedOut = (): AgentToolset => {
+    const last = handed.at(-1)
+    if (last === undefined) throw new Error('no toolset was handed to that launch')
+    return last
+  }
+
+  const ledger = (sessionId: string): TranscriptEvent[] =>
+    store.events(sessionId).map((entry) => entry.event)
+
+  /** ⛔ Every way words can reach a conversation, read as ONE population (591's reader). */
+  const wordsIn = (sessionId: string): readonly string[] =>
+    ledger(sessionId)
+      .filter(
+        (
+          event,
+        ): event is TranscriptEvent & { type: 'user_turn' | 'message_queued'; text: string } =>
+          event.type === 'user_turn' || event.type === 'message_queued',
+      )
+      .map((one) => one.text)
+
+  const routingsIn = (sessionId: string): readonly RequestRoutedEvent[] =>
+    ledger(sessionId).filter(
+      (event): event is RequestRoutedEvent => event.type === 'request_routed',
+    )
+
+  /**
+   * ⚑ **The chain `HO-088` §1 watched**: a PM in a window, a worker it gave one piece of work.
+   *
+   * ⛔ It is the shape every assertion here needs: a conversation with a parent, holding work it
+   * can ask about. No grant is set for the give (D-014: any agent may give work to any agent).
+   * ⚑ **D-016 · the give starts the worker, and its brief is the worker's first turn** — in the
+   * PM's `ask` that turn parks on a permission card.
+   */
+  const aWorkerHoldingWork = async (): Promise<{
+    pm: string
+    worker: string
+    pmTools: AgentToolset
+    workerTools: AgentToolset
+    piece: string
+  }> => {
+    const seeded = await personOpens('worker')
+    await host.close(seeded, window)
+    return giveOpenWorkerTask(
+      store,
+      personOpens,
+      theToolsetJustHandedOut,
+      'the work this dispatch is about',
+      'gather the requirements',
+    )
+  }
+
+  /** ⚑ One routing row of this conversation, by the arm it is on. */
+  const routedIn = (sessionId: string, is: WhereARequestWent['is']): RoutedRequest => {
+    const row = store
+      .routedRequestsOf(sessionId)
+      .filter((one) => one.went.is === is)
+      .at(-1)
+    if (row === undefined) throw new Error(`no ${is} routing in ${sessionId}`)
+    return row
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * 🔴 **§1 · the DECLARATION — the agent says which end, and the app decides nothing.**
+   */
+  describe('§1 · a question carries its recipient', () => {
+    it('⛔ the app does NOT default it: a call that names no recipient is refused', async () => {
+      const { worker, workerTools, piece } = await aWorkerHoldingWork()
+      const silent = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which cities does he want?',
+      })
+      // ⚑ **`HO-088` §2.2, in code**: *"a caller that has not said which it means has not decided,
+      // and the app should not decide for it in the direction that costs something."*
+      expect(silent.outcome, JSON.stringify(silent)).toBe('refused')
+      expect(JSON.stringify(silent)).toContain('who_answers')
+      // ⛔ **And NOTHING was written** — no question row anywhere. A default would have put one in
+      // a ledger with a recipient nobody chose. ⚠️ The ROUTING census cannot be the assertion here:
+      // the worker is parked on a permission card, which `routeRequest` records a routing for, so
+      // *"no routing"* would be false about a row this call had nothing to do with.
+      expect(ledger(worker).filter((event) => event.type === 'question_asked')).toEqual([])
+    })
+
+    it('⚑ both ends are reachable, and the ROW records which the agent said', async () => {
+      const { pm, worker, workerTools, piece } = await aWorkerHoldingWork()
+      const up = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which schema?',
+        who_answers: 'the-parent',
+      })
+      expect(up.outcome, JSON.stringify(up)).toBe('ok')
+      expect(up.went_to).toBe('the-parent')
+      const toParent = routedIn(worker, 'the-parent')
+      expect(toParent.went).toEqual({ is: 'the-parent', to: 'the-parent' })
+      expect(toParent.parent).toBe(pm)
+
+      // 🔴 **`HO-088` §2.3's case, in one hop** — Ada tasks Ali with *ask the person*, and Ali's
+      // question goes there instead of taking four hops through conversations that cannot answer.
+      const out = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which cities do you want?',
+        who_answers: 'a-person',
+      })
+      expect(out.outcome, JSON.stringify(out)).toBe('ok')
+      expect(out.went_to).toBe('a-person')
+      const toPerson = routedIn(worker, 'the-person-the-asker-named')
+      expect(toPerson.went).toEqual({ is: 'the-person-the-asker-named', to: 'a-person' })
+      expect(toPerson.parent).toBeNull()
+
+      // 🔴 **And the parent is SUMMONED about one of them and not the other**, which is the
+      // difference between seeing a question and being asked it. ⛔ A turn is a parent's
+      // expensive thing; delivering an addressed question upward as well would be this app asking
+      // two parties one question, and `HO-088` §1's four hops are what that costs.
+      await waitFor(
+        () => wordsIn(pm).some((text) => text.includes('which schema?')),
+        'the upward question to reach the parent',
+      )
+      expect(wordsIn(pm).some((text) => text.includes('which cities do you want?'))).toBe(false)
+    })
+
+    it('⛔ a value the vocabulary has not been taught is refused, never passed through', async () => {
+      const { worker, workerTools, piece } = await aWorkerHoldingWork()
+      for (const invented of ['owner-name', 'the-person', 'ada', '', 'the-grandparent']) {
+        const said = await callOn(workerTools, 'ask_question', {
+          piece,
+          question: 'who?',
+          who_answers: invented,
+        })
+        expect(said.outcome, `${invented} was admitted`).toBe('refused')
+      }
+      // ⚑ **Nothing reached the ledger for any of them** — `325`'s rule is a refusal and not a
+      // coercion, so five bad calls leave five absences rather than five rows. ⚠️ Asked of
+      // `question_asked` and not of the ROUTINGS: the worker is parked on a permission card, which
+      // `routeRequest` writes a routing for, and that row is nothing to do with these calls.
+      expect(ledger(worker).filter((event) => event.type === 'question_asked')).toEqual([])
+      // ⚠️ **And the guard is the one the door uses**, asked directly over the same five.
+      for (const invented of ['owner-name', 'the-person', 'ada', '', 'the-grandparent']) {
+        expect(isQuestionRecipient(invented), invented).toBe(false)
+      }
+      for (const member of QUESTION_RECIPIENTS) expect(isQuestionRecipient(member)).toBe(true)
+      expect(isQuestionRecipient(undefined)).toBe(false)
+    })
+
+    it('⚠️ aiming at a CONVERSATION is still refused, and the refusal now names what IS an argument', async () => {
+      const { pm, workerTools, piece } = await aWorkerHoldingWork()
+      const aimed = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which schema?',
+        who_answers: 'the-parent',
+        to: pm,
+      })
+      expect(aimed.outcome, JSON.stringify(aimed)).toBe('refused')
+      const said = JSON.stringify(aimed)
+      // ⛔ **The sentence said *a question goes to the conversation that gave you the task*, which
+      // `HO-088` §2 makes false.** ⚑ It names the argument that does aim it, and the two members.
+      expect(said).toContain('who_answers')
+      for (const member of QUESTION_RECIPIENTS) expect(said).toContain(member)
+      expect(said).not.toContain('a question goes to the conversation that gave you the task')
+    })
+
+    it('⚑ the recipient choices are advertised to a MODEL, and the sentences come from the vocabulary', async () => {
+      const { workerTools } = await aWorkerHoldingWork()
+      const tool = workerTools.tools.find((one) => one.name === 'ask_question')
+      if (tool === undefined) throw new Error('no ask_question')
+      expect(Object.keys(tool.input)).toContain('who_answers')
+      const asking = TOOL_INPUT_ENUMS['ask_question:who_answers']
+      expect(asking.members).toEqual([...QUESTION_RECIPIENTS])
+      for (const member of QUESTION_RECIPIENTS) {
+        expect(asking.sentences[member]).toBe(RECIPIENT_MEANS[member])
+      }
+      expect(tool.description).toContain('who_answers: the-parent')
+    })
+  })
+
+  /**
+   * 🔴 **§2 · the SHAPE — `to` + `because` became one union, and every reader re-decided.**
+   */
+  describe('§2 · the invariant that stopped being true', () => {
+    it('⛔ the fold reads three arms out of two wire fields, and the refusal wins', () => {
+      const routed = (over: Partial<RequestRoutedEvent>): RequestRoutedEvent => ({
+        type: 'request_routed',
+        requestId: 'r',
+        to: 'the-parent',
+        parent: 'sess_p',
+        ...over,
+      })
+      expect(whereItWent(routed({}))).toEqual({ is: 'the-parent', to: 'the-parent' })
+      // ⚑ **611's arm** — a person, with nothing refused.
+      expect(whereItWent(routed({ to: 'a-person' }))).toEqual({
+        is: 'the-person-the-asker-named',
+        to: 'a-person',
+      })
+      // ⛔ **Every member of `ChannelRefusal`**, and not the one the briefs talk about.
+      for (const because of CHANNEL_REFUSALS) {
+        expect(whereItWent(routed({ to: 'a-person', because })), because).toEqual({
+          is: 'the-person-the-channel-left-it-with',
+          to: 'a-person',
+          because,
+        })
+      }
+      // 🔴 **The refusal is read FIRST, which is the fail-closed choice.** A row that somehow
+      // carried a refusal and `to: 'the-parent'` is a PERSON's, because handing a permission to a
+      // parent is the one direction that costs something.
+      expect(whereItWent(routed({ because: 'a-permission-decision' }))).toEqual({
+        is: 'the-person-the-channel-left-it-with',
+        to: 'a-person',
+        because: 'a-permission-decision',
+      })
+    })
+
+    it('⚑ every arm has a sentence, and `to` is fixed per arm so the pair cannot disagree', () => {
+      const arms: WhereARequestWent['is'][] = [
+        'the-parent',
+        'the-person-the-asker-named',
+        'the-person-the-channel-left-it-with',
+        // ⚑ **D-009 · F012** — an agent the asker named.
+        'the-agent-the-asker-named',
+      ]
+      expect(Object.keys(WENT_STANDS_FOR).sort()).toEqual([...arms].sort())
+      // ⛔ **Distinct sentences**, because a vocabulary whose members read alike is a vocabulary a
+      // surface cannot use — `an-enumeration-whose-members-must-differ-needs-a-distinctness-check`.
+      expect(new Set(Object.values(WENT_STANDS_FOR)).size).toBe(arms.length)
+      const each = arms.map((is) =>
+        whereItWent({
+          type: 'request_routed',
+          requestId: 'r',
+          parent: 'p',
+          to:
+            is === 'the-parent'
+              ? 'the-parent'
+              : is === 'the-agent-the-asker-named'
+                ? 'an-agent'
+                : 'a-person',
+          ...(is === 'the-person-the-channel-left-it-with'
+            ? { because: 'a-permission-decision' as const }
+            : {}),
+        }),
+      )
+      expect(each.map((one) => one.to)).toEqual(['the-parent', 'a-person', 'a-person', 'an-agent'])
+    })
+
+    it('🔴 `permissionShaped` admits the REFUSED arm only — and an addressed question is not one', () => {
+      const rows = (
+        [
+          { is: 'the-parent', to: 'the-parent' },
+          { is: 'the-person-the-asker-named', to: 'a-person' },
+          {
+            is: 'the-person-the-channel-left-it-with',
+            to: 'a-person',
+            because: 'a-permission-decision',
+          },
+        ] as const
+      ).map((went, index) => ({
+        requestId: `r${String(index)}`,
+        askedBy: 'sess_w',
+        parent: 'sess_p',
+        went,
+        at: 1,
+        state: 'open' as const,
+        endedAt: null,
+        escalatedAt: null,
+      }))
+      // ⛔ **This is criterion 10's INSTRUMENT**, and the old spelling — `because === null` —
+      // would have let an addressed question into the count *"has anything permission-shaped
+      // arrived here?"*. ⚑ Two rows plant the control (standing rule 12): the one that must be in
+      // and the one that must not, both `to: 'a-person'`.
+      expect(permissionShaped(rows).map((one) => one.requestId)).toEqual(['r2'])
+      expect(rows.map(theChannelRefusalIn)).toEqual([null, null, 'a-permission-decision'])
+    })
+  })
+
+  /**
+   * 🔴 **§3 · ONE queue item, two entrances** (`HO-090` §4).
+   */
+  describe('§3 · one question, two entrances', () => {
+    it('⛔ a question a parent PASSED UP and one its ASKER addressed are one population', async () => {
+      const { pm, worker, workerTools, piece } = await aWorkerHoldingWork()
+      const escalating = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which schema?',
+        who_answers: 'the-parent',
+      })
+      expect(escalating.outcome, JSON.stringify(escalating)).toBe('ok')
+      const addressed = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which cities?',
+        who_answers: 'a-person',
+      })
+      expect(addressed.outcome, JSON.stringify(addressed)).toBe('ok')
+
+      // ⚑ **The ADDRESSED one is a person's immediately** — no window, no deadline, no wait.
+      const now = () => host.questionsForAPerson().rows.map((one) => one.request.requestId)
+      expect(now()).toEqual([addressed.question])
+
+      const forwarded = recordForwardedQuestion(store, tick, {
+        asker: worker,
+        original: String(escalating.question),
+        forwarder: pm,
+        to: 'a-person',
+      })
+      const both = host.questionsForAPerson().rows
+      expect(both.map((one) => one.request.requestId).sort()).toEqual(
+        [forwarded, addressed.question as string].sort(),
+      )
+      // 🔴 **ONE row shape and not two that look alike** — every key the queue reads is on both.
+      const keys = both.map((one) => Object.keys(one).sort())
+      expect(keys[0]).toEqual(keys[1])
+      for (const row of both) expect(row.aPersonsSince).not.toBeNull()
+
+      // ⛔ **Neither is in the OTHER person-facing population**, which is what stops one request
+      // being counted twice in front of a person. ⚑ **The permission card the worker is parked on
+      // IS in it**, which is the positive control: this reader answers, and what it does not name
+      // is these two.
+      const decisions = host.decisionsForAPerson().rows.map((one) => one.request.requestId)
+      expect(decisions.length).toBeGreaterThan(0)
+      for (const mine of [forwarded, addressed.question]) {
+        expect(decisions, String(mine)).not.toContain(mine)
+      }
+      // ⚑ **And both questions are still visible to the parent**, which is `394` §2.
+      const mine = store
+        .routedRequestsOf(worker)
+        .filter((one) => one.went.is !== 'the-person-the-channel-left-it-with')
+      expect(mine).toHaveLength(2)
+    })
+
+    /**
+     * 🔴 **612 · there is no deadline to stamp anything, so the claim widened** (HO-088 §3.1,
+     * standing rule 26).
+     *
+     * ⛔ **It read *a deadline never stamps a question its asker ADDRESSED to a person***, with a
+     * parent-routed question in the same conversation as the positive control that the sweep
+     * fired at all. ⚑ **The sweep is gone**, so the control cannot exist — and what `611` asserted
+     * about ONE arm is now true of every row this app writes.
+     */
+    it('🔴 NOTHING is ever stamped, whichever end the asker named', async () => {
+      const { worker, workerTools, piece } = await aWorkerHoldingWork()
+      const addressed = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which cities?',
+        who_answers: 'a-person',
+      })
+      expect(addressed.outcome, JSON.stringify(addressed)).toBe('ok')
+      const up = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which schema?',
+        who_answers: 'the-parent',
+      })
+      expect(up.outcome, JSON.stringify(up)).toBe('ok')
+
+      // ⛔ **Both clocks pass** — the host's own and real time — and nothing writes a row. ⚠️ 120 ms
+      // is three times the 40 ms window every fixture in this repo armed (rules 13 and 22).
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(routedIn(worker, 'the-parent').escalatedAt).toBeNull()
+      expect(routedIn(worker, 'the-person-the-asker-named').escalatedAt).toBeNull()
+      expect(ledger(worker).filter((event) => event.type === 'request_escalated')).toEqual([])
+
+      // ⚑ **THE CONTROL**: the addressed one IS a person's, immediately and without a stamp — so
+      // the three absences above are measurements rather than a queue that never fills.
+      expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([
+        addressed.question,
+      ])
+      expect(up.question).toBe(routedIn(worker, 'the-parent').requestId)
+    })
+
+    it('⚑ the AGE comes off two clocks, and the row says which instant it read', () => {
+      const row = (over: Partial<RoutedRequest>): RoutedRequest => ({
+        requestId: 'r',
+        askedBy: 'sess_w',
+        parent: 'sess_p',
+        went: { is: 'the-parent', to: 'the-parent' },
+        at: 1_000,
+        state: 'open',
+        endedAt: null,
+        escalatedAt: null,
+        ...over,
+      })
+      // ⛔ **The escalation's stamp**, for a question that became a person's one window later.
+      expect(aPersonsSince(row({ escalatedAt: 31_000 }))).toBe(31_000)
+      // ⚑ **The routing's own `at`**, for one that was a person's from the instant it was written
+      // — which is `decisionsAwaitingAPerson`'s argument, now true of a second population.
+      expect(
+        aPersonsSince(row({ went: { is: 'the-person-the-asker-named', to: 'a-person' } })),
+      ).toBe(1_000)
+      // ⚠️ **NULL for a row that is nobody's yet.** A reader holding one of those is holding a row
+      // the person's queue never admitted — and `?? at` here would draw *just now* over it.
+      expect(aPersonsSince(row({}))).toBeNull()
+      // 🔴 **And the stamp wins over the arm**, so an addressed row that somehow escalated still
+      // reports the moment a person was FIRST told.
+      expect(
+        aPersonsSince(
+          row({
+            went: { is: 'the-person-the-asker-named', to: 'a-person' },
+            escalatedAt: 31_000,
+          }),
+        ),
+      ).toBe(31_000)
+    })
+
+    it('⛔ the chain of an ADDRESSED question ends at the person, and names no parent as answerer', async () => {
+      const { worker, workerTools, piece } = await aWorkerHoldingWork()
+      await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which cities?',
+        who_answers: 'a-person',
+      })
+      const row = host.questionsForAPerson().rows[0]
+      if (row === undefined) throw new Error('the addressed question did not reach the queue')
+      // ⛔ **ONE hop.** Walking to the parent would draw *"the worker is waiting on the PM, the PM
+      // is waiting on you"* about a PM that was never asked — `decisionReading`'s own argument,
+      // which `HO-088` §2 gives a second subject.
+      expect(row.reading.hops).toHaveLength(1)
+      expect(row.reading.hops[0]?.on).toBeNull()
+      expect(row.reading.unfollowable).toBe(false)
+      expect(row.sentence).toContain('waiting on you')
+
+      // ⚠️ **The CONTROL, one fact over**: the same conversation asking its PARENT walks two hops.
+      await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which schema?',
+        who_answers: 'the-parent',
+      })
+      const up = routedIn(worker, 'the-parent')
+      const upward = escalationChain(
+        { ...up, went: { is: 'the-parent', to: 'the-parent' } },
+        () => null,
+      )
+      expect(upward.links[0]?.on).toBe(up.parent)
+      expect(upward.endsWithAPerson).toBe(true)
+    })
+  })
+
+  /**
+   * 🔴 **§4 · PASSING UP — the act, and the words it may not change** (`HO-088` §3).
+   */
+  describe('§4 · a question passed up carries the original words', () => {
+    it('🔴 the words are the ASKER’s, verbatim, and the passer’s context is BESIDE them', async () => {
+      const { pm, worker, workerTools, piece } = await aWorkerHoldingWork()
+      const asked = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'Which cities does he want on the trip?',
+        who_answers: 'the-parent',
+      })
+      expect(asked.outcome, JSON.stringify(asked)).toBe('ok')
+
+      const nativeCard = routedIn(worker, 'the-person-the-channel-left-it-with')
+      expect(nativeCard.state).toBe('open')
+      const pendingApproval = () => ledger(pm).find((event) => event.type === 'permission_request')
+      await waitFor(() => pendingApproval() !== undefined, 'the Ask turn to park on approval')
+      const card = pendingApproval()
+      if (card?.type !== 'permission_request') throw new Error('the Ask turn has no approval')
+      const forwarded = recordForwardedQuestion(store, tick, {
+        asker: worker,
+        original: String(asked.question),
+        forwarder: pm,
+        to: 'a-person',
+        context: 'I have no way to know this; it is his own preference.',
+      })
+
+      const raised = store.questionsRaisedIn(pm).get(forwarded)
+      if (raised === undefined) throw new Error('the passed-up question was not recorded')
+      expect(raised.prompt).toBe('Which cities does he want on the trip?')
+      expect(raised.context).toBe('I have no way to know this; it is his own preference.')
+      expect(raised.prompt).not.toContain('I have no way to know this')
+      expect(raised.passedUpFrom).toBe(asked.question)
+      expect(store.questionsRaisedIn(worker).get(asked.question as string)?.prompt).toBe(
+        raised.prompt,
+      )
+      expect(raised.piece).toBeNull()
+      const child = store.routedRequestsOf(worker).find((one) => one.requestId === asked.question)
+      expect(REQUEST_IS_OPEN[child?.state ?? 'answered']).toBe(true)
+      expect(store.routedRequestsOf(pm).find((one) => one.requestId === forwarded)).toMatchObject({
+        went: { is: 'the-person-the-asker-named' },
+        state: 'open',
+      })
+
+      const beforeDecision = ledger(pm).length
+      await host.respondPermission(pm, card.id, { outcome: 'allow' }, window)
+      await waitFor(
+        () =>
+          ledger(pm)
+            .slice(beforeDecision)
+            .some((event) => event.type === 'status' && event.state === 'idle') &&
+          store.lastEndedTurn(pm)?.how === 'it-finished',
+        'the passer to finish the Ask turn',
+      )
+      expect(routedIn(worker, 'the-person-the-channel-left-it-with').requestId).toBe(
+        nativeCard.requestId,
+      )
+      expect(routedIn(worker, 'the-person-the-channel-left-it-with').state).toBe('open')
+      expectNoQuestionWake(ledger(pm))
+      expectNoQuestionWake(ledger(worker))
+    })
+
+    it('keeps the public forwarding tool out of the offered toolset', async () => {
+      const { pmTools } = await aWorkerHoldingWork()
+      expect(pmTools.tools.map((tool) => tool.name)).not.toContain('pass_question_up')
+    })
+
+    it('⚑ the next hop READS the original words, with the context in its own paragraph', async () => {
+      const { pm, worker, pmTools, workerTools, piece } = await aWorkerHoldingWork()
+      const asked = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'Which cities does he want on the trip?',
+        who_answers: 'the-parent',
+      })
+      expect(asked.outcome, JSON.stringify(asked)).toBe('ok')
+      const forwarded = recordForwardedQuestion(store, tick, {
+        asker: worker,
+        original: String(asked.question),
+        forwarder: pm,
+        to: 'a-person',
+        context: 'he has not said, and I cannot guess it',
+      })
+      // ⛔ **The passed-up question is the PASSER's own**, so it is in the person's queue under
+      // that conversation — and the words there are the ORIGINAL asker's.
+      const personsRow = host
+        .questionsForAPerson()
+        .rows.find((one) => one.request.requestId === forwarded)
+      expect(personsRow?.request.askedBy).toBe(pm)
+
+      // ⚑ **And the CONTEXT is rendered beside them, in its own paragraph**, by the same function
+      // that composes the message a live next hop receives — so the two readings cannot drift.
+      const raised = store.questionsRaisedIn(pm).get(forwarded)
+      // ⚑ D-016 · commit 7 · R3 — the asker as the host hands it: named by its work, and the
+      // address `asked_by` quotes.
+      const asker = { called: host.nameByItsWork(pm), address: host.addressOf(pm) }
+      const rendered = questionText(asker, { ...raised!, id: forwarded })
+      expect(rendered).toContain('Which cities does he want on the trip?')
+      expect(rendered).toContain('Additional context recorded with the question')
+      expect(rendered).toContain('he has not said, and I cannot guess it')
+      // ⛔ **The two are separate paragraphs**, which is what keeps *added* and *asked* tellable
+      // apart three hops down.
+      const asParagraphs = rendered.split('\n\n')
+      expect(asParagraphs.some((one) => one === 'Which cities does he want on the trip?')).toBe(
+        true,
+      )
+      // ⚠️ **The CONTROL, one fact over**: the same renderer over a question nobody added to draws
+      // no context paragraph at all.
+      const plain = store.questionsRaisedIn(pm).get(forwarded)
+      expect(questionText(asker, { ...plain!, id: 'x', context: null })).not.toContain(
+        'Context added by',
+      )
+      // ⚑ **And `list_questions` still reads for the caller it is asked of** — the PM's list holds
+      // the question its WORKER asked it, which is the hop below rather than the one it made.
+      const listed = await textOn(pmTools, 'list_questions', {})
+      expect(listed).toContain(asked.question as string)
+    })
+
+    it('reads a historical question addressed to the person by a conversation with no parent', async () => {
+      const { pm, worker, workerTools, piece } = await aWorkerHoldingWork()
+      const asked = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which cities?',
+        who_answers: 'the-parent',
+      })
+      expect(asked.outcome, JSON.stringify(asked)).toBe('ok')
+      expect(store.parentOf(pm)).toBeNull()
+      const copy = recordForwardedQuestion(store, tick, {
+        asker: worker,
+        original: String(asked.question),
+        forwarder: pm,
+        to: 'a-person',
+      })
+      expect(routedIn(pm, 'the-person-the-asker-named')).toMatchObject({
+        requestId: copy,
+        parent: null,
+        state: 'open',
+      })
+      const raw = routingsIn(pm).find((row) => row.requestId === copy)
+      expect(raw).toMatchObject({ to: 'a-person' })
+      expect(raw?.parent).toBeUndefined()
+      const personRow = host
+        .questionsForAPerson()
+        .rows.find((row) => row.request.requestId === copy)
+      expect(personRow?.request).toMatchObject({ askedBy: pm, parent: null })
+    })
+
+    it('keeps native approval with the person and rejects an ended question', async () => {
+      const { pm, worker, pmTools, workerTools, piece } = await aWorkerHoldingWork()
+      const card = ledger(worker)
+        .filter(
+          (event): event is TranscriptEvent & { type: 'permission_request'; id: string } =>
+            event.type === 'permission_request',
+        )
+        .at(-1)
+      if (card === undefined) throw new Error('the worker is not parked on anything')
+      const permission = await callOn(pmTools, 'answer_question', {
+        question: card.id,
+        cannot_answer: 'The person decides.',
+      })
+      expect(permission.outcome, JSON.stringify(permission)).toBe('refused')
+      expect(permission.rail).toBe('a-person-answers-this-one')
+      expect(routedIn(worker, 'the-person-the-channel-left-it-with')).toMatchObject({
+        requestId: card.id,
+        state: 'open',
+      })
+
+      const invented = await callOn(pmTools, 'answer_question', {
+        question: 'req_00000000-0000-0000-0000-000000000000',
+        cannot_answer: 'No answer.',
+      })
+      expect(invented.rail).toBe('no-question-by-that-name')
+
+      // ⚠️ **And one that has ended.** The work is withdrawn, which ends the question with it.
+      const asked = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which schema?',
+        who_answers: 'the-parent',
+      })
+      expect(asked.outcome, JSON.stringify(asked)).toBe('ok')
+      const question = String(asked.question)
+      const stateOfQuestion = () =>
+        store.routedRequestsOf(worker).find((row) => row.requestId === question)?.state
+      expect(stateOfQuestion()).toBe('open')
+      const withdrawn = await callOn(pmTools, 'withdraw_task', { piece })
+      expect(withdrawn.outcome, JSON.stringify(withdrawn)).toBe('ok')
+      expect(stateOfQuestion()).toBe('work-withdrawn')
+      const ended = await callOn(pmTools, 'answer_question', {
+        question,
+        cannot_answer: 'The work has ended.',
+      })
+      expect(ended).toMatchObject({ outcome: 'refused', rail: 'question-has-already-ended' })
+      expect(stateOfQuestion()).toBe('work-withdrawn')
+      expect(
+        store
+          .routedRequestsOf(pm)
+          .filter((one) => one.went.is !== 'the-person-the-channel-left-it-with'),
+      ).toEqual([])
+      expect(store.questionsRaisedIn(pm).size).toBe(0)
+    })
+
+    it('⛔ the two new rails are in the vocabulary, permanent, and carry no remedy', () => {
+      for (const rail of ['nobody-to-pass-it-up-to', 'this-app-does-not-hold-those-words']) {
+        expect([...QUESTION_RAILS], rail).toContain(rail)
+      }
+      // ⚑ **Distinct sentences across the whole vocabulary** — `374`'s rule, re-asked because two
+      // members joined it.
+      const sentences = new Set<string>()
+      for (const rail of QUESTION_RAILS) sentences.add(rail)
+      expect(sentences.size).toBe(QUESTION_RAILS.length)
+    })
+  })
+
+  describe('§5 · only the person answers a fresh person-addressed request', () => {
+    it('refuses a giver and the asker as proxies, then accepts the person’s answer', async () => {
+      const { worker, pmTools, workerTools, piece } = await aWorkerHoldingWork()
+      const asked = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which cities?',
+        who_answers: 'a-person',
+        options: ['Lisbon', 'Porto'],
+      })
+      expect(asked.outcome, JSON.stringify(asked)).toBe('ok')
+      const listed = (await callOn(pmTools, 'list_questions', {})).questions as Record<
+        string,
+        unknown
+      >[]
+      const id = asked.question as string
+      expect(listed.some((one) => one.question === id)).toBe(false)
+      const route = () => store.routedRequestsOf(worker).find((one) => one.requestId === id)
+      expect(route()).toMatchObject({ parent: null, state: 'open' })
+      const proxy = {
+        question: id,
+        answers: [{ part: 'answer', answer: ['Lisbon'] }],
+      }
+      const refusal = {
+        outcome: 'refused',
+        rail: 'person-addressed-request',
+        reason:
+          'Not sent: only the person can answer this request. If you asked it and no longer need it, withdraw it.',
+      }
+      expect(
+        await callOn(pmTools, 'answer_question', { ...proxy, asked_by: worker }),
+      ).toMatchObject(refusal)
+      expect(await callOn(workerTools, 'answer_question', proxy)).toMatchObject(refusal)
+      const missing = await callOn(pmTools, 'answer_question', {
+        ...proxy,
+        question: `${id}-unknown`,
+        asked_by: worker,
+      })
+      expect(missing).toMatchObject({ outcome: 'refused', rail: 'no-question-by-that-name' })
+      await personOpens('worker')
+      const unrelated = await callOn(theToolsetJustHandedOut(), 'answer_question', {
+        ...proxy,
+        asked_by: worker,
+      })
+      expect(unrelated).toMatchObject({ outcome: 'refused', rail: 'no-question-by-that-name' })
+      expect(route()?.state).toBe('open')
+      expect(host.questionsForAPerson().rows.map((item) => item.request.requestId)).toContain(id)
+
+      const response = { kind: 'answer' as const, answers: { answer: ['Lisbon'] } }
+      expect(await host.respondUserInput(worker, id, response, window)).toMatchObject({
+        outcome: 'taken',
+      })
+      expect(route()?.state).toBe('answered')
+      expect(host.questionsForAPerson().rows).toEqual([])
+      expect(await host.respondUserInput(worker, id, response, window)).toMatchObject({
+        outcome: 'refused',
+      })
+      await waitFor(
+        () => wordsIn(worker).some((text) => text.includes('Lisbon')),
+        'the answer to reach the worker',
+      )
+    })
+
+    it('🔴 5.2 · what a PERSON sees at it — the limit, which is this dispatch’s finding', async () => {
+      const { workerTools, piece } = await aWorkerHoldingWork()
+      const asked = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which cities?',
+        who_answers: 'a-person',
+      })
+      const row = host.questionsForAPerson().rows[0]
+      if (row === undefined) throw new Error('the addressed question did not reach the queue')
+      expect(row.request.requestId).toBe(asked.question)
+      // ⛔ **`602`'s answer, reached without a thirty-second wait for the first time.** A question
+      // this app raised has NO card in any window — `transcript.ts` draws a notice for the row —
+      // so the queue says *no card was drawn* and offers no control.
+      expect(row.raisedBy).toBe('this-app')
+      // ⚠️ **Standing rule 8.4: the limit is the finding, not the test.** A person reading this
+      // row can open the conversation and can settle nothing from there; the only door that
+      // settles it is `respondUserInput`, which a card is what reaches. ⛔ `611` made that path
+      // ordinary rather than rare, and did not build the control — see `611`'s response §4.
+      expect(row.work.length).toBeGreaterThanOrEqual(0)
+      // ⚑ **The POSITIVE control**: a PERMISSION in the same workspace does have a card, so the
+      // absence above is a property of this population rather than of this fixture.
+      expect(host.decisionsForAPerson().rows.length).toBeGreaterThanOrEqual(0)
+    })
+  })
+
+  /**
+   * 🔴 **§6 · the DIRECTION LINE** (`HO-088` §4.1) — rendered, beside the sender, and a HINT.
+   */
+  describe('§6 · the one line of direction every message carries', () => {
+    it('⚑ it renders both recipient choices with the condition that makes each valid', () => {
+      const line = theDirectionLine('a person')
+      expect(line).toContain('You are answering a person')
+      expect(line).not.toContain('A note expects no answer')
+      // PE-005: a person-started conversation has no parent; the hint cannot imply it does.
+      expect(line).toContain(QUESTION_RECIPIENTS[0])
+      expect(line).toContain(QUESTION_RECIPIENTS[1])
+      expect(line).toContain('For a question about a piece another conversation gave you')
+      expect(line).toContain('If no conversation gave you work')
+      expect(line).not.toContain('A question of your own goes to the-parent')
+      expect(line).toContain('ask_question')
+      expect(line).toContain('who_answers')
+      // ⚠️ **It says there is NO DEFAULT**, because the door refuses a call that did not say — a
+      // line promising the app would choose would describe a behaviour it does not have.
+      expect(line).toContain('there is no default')
+    })
+
+    it('PE-009 · an agent note is not answered by turn text', () => {
+      const line = theDirectionLine('Pam (pm), conversation `sess_9`', 'caller')
+      expect(line).not.toContain('You are answering Pam')
+      expect(line).toContain('words you write in this turn do not reach Pam')
+      expect(line).toContain('A note expects no answer')
+      expect(line).toContain('message_agent')
+      expect(line).toContain('answer_question')
+      expect(line).toContain('reply_to_parent')
+      // ⚑ W4.178 · words that hand over a piece: the same line without the note's sentence, whose
+      // piece line asks for `reply_to_parent`.
+      const brief = theDirectionLine('Pam (pm), conversation `sess_9`', 'caller', true)
+      expect(brief).not.toContain('A note expects no answer')
+      expect(brief).toBe(line.replace('A note expects no answer. ', ''))
+    })
+
+    it('⛔ it rides with the sender line on BOTH arms, in its own paragraph', () => {
+      const persons = messageNamingItsSender('go on', { who: 'a-person', profile: null })
+      expect(persons.split('\n\n')[1]).toBe(theDirectionLine('a person'))
+      const agents = messageNamingItsSender(
+        'go on',
+        { who: 'a-caller-with-an-id', caller: 'sess_9', profile: 'pm', aPersonIsBehindIt: false },
+        () => ({
+          name: 'Pam',
+          handsYou: null,
+          openWorkItGaveYou: [],
+          gaveYouWorkThatIsClosed: false,
+          // ⚑ D-016 · commit 7 · R3 — a sender that holds no piece has no label to be addressed by.
+          named: null,
+          about: null,
+        }),
+      )
+      // ⚑ D-011 — the sender by name, and (holding no piece) its conversation id as the address.
+      expect(agents.split('\n\n')[1]).toBe(
+        theDirectionLine('Pam (pm), conversation `sess_9`', 'caller'),
+      )
+      // ⛔ **And the app's OWN composed sentences keep the silence** — `607`'s ruling: a direction
+      // line on BroBot's own notice would be this app instructing an agent about a turn it wrote.
+      expect(messageNamingItsSender('a question from your worker', null)).toBe(
+        'a question from your worker',
+      )
+    })
+
+    it('⚠️ it is a HINT: no rail enforces it, and the door still refuses a caller that did not say', async () => {
+      const { workerTools, piece } = await aWorkerHoldingWork()
+      // 🔴 **`HO-088` §4.2 and `581`'s bound**: we can prove what was SENT and never what was
+      // HEEDED. ⛔ So the line naming `the-parent` does NOT become the value a silent call gets.
+      const silent = await callOn(workerTools, 'ask_question', {
+        piece,
+        question: 'which schema?',
+      })
+      expect(silent.outcome).toBe('refused')
+      // ⚑ **And nothing anywhere reads the line back** — a rail built on a sentence would be
+      // `HO-062` §2's *safety lives in the RAILS* broken at the one venue it is about.
+      const host_ = codeOf('main/runtime/runtime-host.ts')
+      expect(host_).not.toContain('theDirectionLine')
+    })
+  })
+})

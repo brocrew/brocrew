@@ -1,0 +1,196 @@
+import { createHash } from 'node:crypto'
+import {
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { capabilitiesFor, SUPPORTED_PROVIDERS } from '@brobot2/runtime'
+import { shareCodexSignIn } from '@brobot2/runtime/codex'
+import type { Provider } from '@brobot2/shared'
+import { prepareProviderHome } from '../src/main/connections/homes'
+
+/**
+ * 329 · **The credential disclosure answers to the code that does the copying.**
+ *
+ * ⛔ **The gap this closes is measured, not hypothetical.** `308` corrected the Info panel's
+ * `auth.json` sentence and wrote twenty-two mutation rows; two of them — *"the Codex note reverts to
+ * 'copied in once'"* and *"the English lies while the table stays honest"* — **survived the whole
+ * suite**. The one place the product told a user their machine credential had been copied was
+ * protected by nothing at all. `329` puts a second, louder sentence about the same act on the
+ * launcher, so it arrives with the gate that one never had.
+ *
+ * ## What is bound to what
+ *
+ * `ProviderCapabilities.homeCredential` is a claim about behaviour: *"agents on one account share
+ * one sign-in"* on one provider, *"nothing of yours is written into it"* on the other. ⚑ **So the
+ * gate runs the behaviour** — the real `prepareProviderHome` and the real `shareCodexSignIn`,
+ * against temp directories — and asserts the declaration matches
+ * what happened. A declaration that drifted from the code goes red here rather than on a screen.
+ *
+ * ## ⛔ Why the personal `~/.codex` is never read
+ *
+ * `provider-homes.ts` states the rule this file obeys: the credential seams exist so that *"tests —
+ * and `pnpm run ci` — never read the machine Keychain or the personal `~/.codex`"*. Two consequences
+ * for the shape below, and both are deliberate:
+ *
+ *  - **Routing** is proved with the seam as a SPY. It shows which provider's branch reaches the
+ *    credential writer, and it touches nothing of the user's.
+ *  - **Behaviour** is proved by calling the real `shareCodexSignIn` in fixture homes, so the
+ *    function under test is the one that ships rather than a double standing in for it.
+ *
+ * ⚠️ Neither half alone would do. The spy proves the branch and says nothing about what the writer
+ * writes; the direct call proves the sharing and says nothing about who calls it.
+ */
+
+const made: string[] = []
+
+/**
+ * A sign-in file is compared by a digest of its bytes, so a failure prints two digests and never
+ * what a file holds.
+ */
+const digestOf = (bytes: string | Buffer): string =>
+  createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+const signInAt = (path: string): string => digestOf(readFileSync(path))
+
+function temp(prefix: string): string {
+  const path = mkdtempSync(join(tmpdir(), `brobot2-${prefix}-`))
+  made.push(path)
+  return path
+}
+
+afterEach(() => {
+  while (made.length > 0) rmSync(made.pop() as string, { recursive: true, force: true })
+})
+
+/** Which providers' branches reach the credential writer, measured rather than assumed. */
+async function providersThatProvisionACredential(): Promise<Provider[]> {
+  const reached: Provider[] = []
+  for (const provider of SUPPORTED_PROVIDERS) {
+    const userData = temp('userdata')
+    await prepareProviderHome(
+      userData,
+      { profileId: 'default', provider },
+      {
+        provisionCodexAuth: () => void reached.push(provider),
+        // Nothing here may read the machine Keychain; the branch under test is the one that asks.
+        claudeAuthHealth: () => ({ ok: true }),
+      },
+    )
+  }
+  return reached
+}
+
+describe('🔴 the declaration answers to the code (329)', () => {
+  it('exactly the providers whose branch provisions a credential declare `homeCredential` available', async () => {
+    const reached = await providersThatProvisionACredential()
+    // Non-vacuity in both directions: a run where nobody provisioned, or everybody did, would make
+    // the comparison below pass over nothing interesting.
+    expect(
+      reached.length,
+      'no provider reached the writer — the routing probe measured nothing',
+    ).toBeGreaterThan(0)
+    expect(
+      reached.length,
+      'every provider reached it — then this file proves no asymmetry',
+    ).toBeLessThan(SUPPORTED_PROVIDERS.length)
+    const declared = SUPPORTED_PROVIDERS.filter(
+      (provider) => capabilitiesFor(provider).homeCredential.state === 'available',
+    )
+    expect(
+      [...declared].sort(),
+      'a provider claims a sign-in of its own without the code putting one there, or the reverse',
+    ).toEqual([...reached].sort())
+  })
+
+  it('⛔ the provider that declares it absent leaves the folder with nothing in it', async () => {
+    for (const provider of SUPPORTED_PROVIDERS) {
+      if (capabilitiesFor(provider).homeCredential.state === 'available') continue
+      const userData = temp('userdata')
+      // ⚑ The REAL function, no credential seam — its Claude branch writes nothing and this is the
+      // assertion that says so. `claudeAuthHealth` is stubbed because the alternative is reading the
+      // machine Keychain, which is the one thing a test may not do.
+      const home = await prepareProviderHome(
+        userData,
+        { profileId: 'default', provider },
+        {
+          claudeAuthHealth: () => ({ ok: true }),
+          // ⛔ **A REFUSING seam, not an absent one** (found reviewing 329's own diff). This loop is
+          // only for providers that provision nothing; without this, a provider that started
+          // reaching the credential writer would fall through to the real `provisionCodexAuth` and
+          // read the personal `~/.codex/auth.json` — the one thing `provider-homes.ts` says the
+          // seams exist to stop a test doing. It fails loudly instead. Today it never fires, which
+          // is the claim; the point is what happens on the day that stops being true.
+          provisionCodexAuth: () => {
+            throw new Error(
+              `${provider} declares homeCredential absent and reached the credential writer`,
+            )
+          },
+        },
+      )
+      // Positive first: the folder really was created, so the emptiness below is about a place that
+      // exists rather than about a path nothing ever made.
+      expect(statSync(home).isDirectory(), `${provider} home`).toBe(true)
+      expect(
+        readdirSync(home),
+        `${provider} put something in the folder it declares empty`,
+      ).toEqual([])
+    }
+  })
+})
+
+describe('what the Codex note claims, against `shareCodexSignIn` itself', () => {
+  /** The declared sentence, or `''` — read once, so every assertion below is about the shipped one. */
+  const note = (): string => {
+    const status = capabilitiesFor('codex').homeCredential
+    return status.state === 'available' ? (status.note ?? '') : ''
+  }
+  const SIGN_IN =
+    '{"auth_mode":"chatgpt","tokens":{"account_id":"acct-fictional"},"last_refresh":"2026-11-20T09:00:00Z"}'
+
+  it('🔴 “every agent in this workspace uses the one sign-in” — two agents read the very same file', async () => {
+    const root = temp('managed')
+    const own = join(root, 'homes', 'brobot', 'codex')
+    const farah = join(root, 'homes', 'farah', 'codex')
+    const ilse = join(root, 'homes', 'ilse', 'codex')
+    for (const home of [own, farah, ilse]) mkdirSync(home, { recursive: true, mode: 0o700 })
+    writeFileSync(join(own, 'auth.json'), SIGN_IN, { mode: 0o600 })
+    for (const home of [farah, ilse])
+      await shareCodexSignIn(home, { managedRoot: root, ownHome: own })
+    const kept = realpathSync(join(own, 'auth.json'))
+    expect(realpathSync(join(farah, 'auth.json'))).toBe(kept)
+    expect(realpathSync(join(ilse, 'auth.json'))).toBe(kept)
+    expect(signInAt(kept)).toBe(digestOf(SIGN_IN))
+    expect(note()).toMatch(/uses the one sign-in/i)
+  })
+
+  it('⛔ the note names no file, no path and no folder of ours', () => {
+    // 169 §2's register: this sentence is read on a launcher, not in a shell. The Info panel is
+    // where a path belongs, and it has one.
+    expect(note().length).toBeGreaterThan(40)
+    expect(note()).not.toMatch(/auth\.json|0600|provider home|~\//i)
+  })
+})
+
+describe('what the other provider’s reason claims, against the same code', () => {
+  it('⛔ “nothing of your sign-in is written” — and the only writer is reached by one branch', async () => {
+    const status = capabilitiesFor('claude').homeCredential
+    expect(status.state).toBe('absent')
+    if (status.state !== 'absent') return
+    expect(status.reason).toMatch(/nothing/i)
+    // The evidence field must name where somebody looked, not repeat the conclusion (029/030).
+    expect(status.checkedAgainst).toMatch(/provider-homes\.ts|provisionCodexAuth/)
+
+    // …and the claim itself, run: the Claude branch reaches no credential writer at all.
+    const reached = await providersThatProvisionACredential()
+    expect(reached).not.toContain('claude')
+    expect(reached, 'and the probe is live — it saw the other provider do it').toContain('codex')
+  })
+})

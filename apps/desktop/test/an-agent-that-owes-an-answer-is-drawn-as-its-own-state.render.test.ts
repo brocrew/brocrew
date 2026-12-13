@@ -1,0 +1,215 @@
+import { createdSession } from './lib/created-session'
+import type { AgentState } from '../src/shared/agent-state-contracts'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { describe, expect, it } from 'vitest'
+import { render as markup, shown as visible } from './helpers/rendered-markup'
+import AgentCard from '../src/renderer/src/components/AgentCard.vue'
+import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
+import {
+  accessibleName,
+  facetsOfState,
+  plateWord,
+  priorityDotToken,
+  recordFacets,
+  standingOf,
+  standingWord,
+  STANDING_LABEL,
+  STANDING_TONE,
+  type AgentFacets,
+} from '../src/renderer/src/lib/agent-state'
+import { whoItOwesIn } from '../src/renderer/src/lib/conversation-waits'
+import { sessionPanel } from '../src/renderer/src/lib/session-panel'
+import { createSessionRecord } from '../src/renderer/src/lib/session-record'
+import { applyEvent } from '../src/renderer/src/lib/transcript'
+import { agentStateWords } from '../src/shared/agent-state'
+import type { CreatedSession, SessionLiveness } from '../src/shared/runtime-ipc'
+
+const ADA = 'Ada (the owner of W1.2 · Build the pages)'
+const ALI = 'Ali (the owner of W1.3 · Wire the routes)'
+const OWES_ADA = `owes an answer to ${ADA}`
+
+const OWES_ONE: AgentState = { is: 'owes-an-answer', to: [ADA] }
+const OWES_TWO: AgentState = { is: 'owes-an-answer', to: [ADA, ALI] }
+
+describe('§1 · whoItOwesIn reads the askers off the host’s state, and only off that arm', () => {
+  it('the askers of an owes-an-answer state, in the host’s order, and nothing for any other state', () => {
+    expect(whoItOwesIn(OWES_ONE)).toEqual([ADA])
+    expect(whoItOwesIn(OWES_TWO)).toEqual([ADA, ALI])
+    // no state, and the states beside it that also name somebody: absent, so the
+    // facet adds nothing (`theWaitIn`'s rule), and a name another arm carries is never taken for one.
+    expect(whoItOwesIn(null)).toBeUndefined()
+    expect(whoItOwesIn(undefined)).toBeUndefined()
+    expect(whoItOwesIn({ is: 'idle' })).toBeUndefined()
+    expect(whoItOwesIn({ is: 'waiting-on-an-answer', from: ADA })).toBeUndefined()
+    expect(whoItOwesIn({ is: 'waiting-on-a-worker', on: [ADA] })).toBeUndefined()
+  })
+
+  it('facetsOfState draws another window’s owing conversation as an idle plate that carries its askers', () => {
+    expect(facetsOfState(OWES_TWO)).toEqual({ doing: 'idle', owes: [ADA, ALI] })
+    // an idle state carries no askers.
+    expect(facetsOfState({ is: 'idle' })).not.toHaveProperty('owes')
+  })
+})
+
+describe('§2 · `owes` ranks where the one order ranks it', () => {
+  const owing: AgentFacets = { doing: 'idle', owes: [ADA] }
+
+  it('above the background, the schedule, a worker wait and an idle plate’s work', () => {
+    expect(standingOf(owing)).toBe('owes')
+    for (const over of [
+      { detached: true },
+      { scheduled: true },
+      { waiting: 'waiting-on-a-worker' },
+      { work: { state: 'stalled' } },
+      { work: { state: 'answered', outcome: 'done' } },
+    ] as const satisfies readonly Partial<AgentFacets>[]) {
+      expect(standingOf({ ...owing, ...over }), JSON.stringify(over)).toBe('owes')
+      // the same facets, nobody waiting on its answer: the fact below it shows.
+      expect(standingOf({ doing: 'idle', ...over }), JSON.stringify(over)).not.toBe('owes')
+    }
+  })
+
+  it('below a running turn, its own unanswered question and a person’s card', () => {
+    expect(standingOf({ ...owing, doing: 'working' })).toBe('working')
+    expect(standingOf({ ...owing, waiting: 'waiting-on-an-answer' })).toBe('elsewhere')
+    expect(standingOf({ ...owing, waiting: 'waiting-on-a-person' })).toBe('waiting')
+    expect(standingOf({ ...owing, needing: 'permission' })).toBe('waiting')
+  })
+})
+
+describe('§3 · the plate and the row name the asker, off the state or off the facet alone', () => {
+  it('the one state’s words, with " +N" for more askers, whether the caller holds the state or not', () => {
+    const one = facetsOfState(OWES_ONE)
+    const two = facetsOfState(OWES_TWO)
+    expect(standingWord(one, OWES_ONE)).toBe(OWES_ADA)
+    expect(standingWord(two, OWES_TWO)).toBe(`${OWES_ADA} +1`)
+    // No state handed in: the facet carries the same names, so the word is the same.
+    expect(standingWord(one)).toBe(OWES_ADA)
+    expect(standingWord(two)).toBe(`${OWES_ADA} +1`)
+    expect(agentStateWords(OWES_TWO)).toBe(`${OWES_ADA} +1`)
+  })
+
+  it('the plate says the asker, not *idle*, and an idle plate without one says idle', () => {
+    expect(plateWord(facetsOfState(OWES_ONE), OWES_ONE)).toBe(OWES_ADA)
+    expect(plateWord({ doing: 'idle', owes: [ADA] })).toBe(OWES_ADA)
+    // the same plate, nobody waiting on it.
+    const idle = plateWord({ doing: 'idle' }, { is: 'idle' })
+    expect(idle).toBe('idle')
+    expect(idle).not.toContain('owes')
+  })
+
+  it('recordFacets carries the askers it is handed onto a fed record, and adds nothing without them', () => {
+    const record = openRecord()
+    expect(recordFacets(record, undefined, undefined, [ADA]).owes).toEqual([ADA])
+    expect(recordFacets(record, undefined, undefined, undefined)).not.toHaveProperty('owes')
+    expect(recordFacets(record)).not.toHaveProperty('owes')
+  })
+})
+
+describe('§4 · a screen reader hears the short clause once, and nothing turns amber', () => {
+  const CLAUSE = 'owes another agent an answer'
+
+  it('the clause is said once, and the asker is not said by the plate (the row beside it names who)', () => {
+    const one = accessibleName({ doing: 'idle', owes: [ADA], label: 'claude' })
+    expect(one).toContain(CLAUSE)
+    expect(one).not.toContain('Ada')
+    const two = accessibleName({ doing: 'idle', owes: [ADA, ALI], label: 'claude' })
+    expect(two.split(CLAUSE)).toHaveLength(2)
+    expect(two).not.toContain('Ali')
+    // the same plate with nobody waiting: no clause.
+    expect(accessibleName({ doing: 'idle', label: 'claude' })).not.toContain(CLAUSE)
+  })
+
+  it('the family word is its own, toned blank, and the priority dot is an idle plate’s', () => {
+    expect(STANDING_LABEL.owes).toBe('Owes another agent an answer')
+    // A word of its own, not *Waiting on another agent*: here THIS one owes the next move.
+    expect(STANDING_LABEL.owes).not.toBe(STANDING_LABEL.elsewhere)
+    expect(STANDING_TONE.owes).toBe('')
+    // a person's card is toned: blank is a choice, not a default.
+    expect(STANDING_TONE.waiting).not.toBe('')
+    expect(priorityDotToken({ doing: 'idle', owes: [ADA] })).toBe(
+      priorityDotToken({ doing: 'idle' }),
+    )
+    expect(priorityDotToken({ doing: 'idle', owes: [ADA], needing: 'permission' })).not.toBe(
+      priorityDotToken({ doing: 'idle', owes: [ADA] }),
+    )
+  })
+})
+
+const liveness: SessionLiveness = { state: 'live', since: 1_700_000_000_000 }
+
+const META: CreatedSession = createdSession({
+  sessionId: 'sess_brobot',
+  cwd: '/work/brobot',
+  ref: { provider: 'claude', sessionId: 'th_1', cwd: '/work/brobot', rotation: 0 },
+  liveness,
+})
+
+/** An open conversation this window is fed, idle, whose events are the ones given. */
+function openRecord(...events: TranscriptEvent[]) {
+  const record = createSessionRecord('sess_brobot')
+  record.meta = META
+  record.phase = 'open'
+  applyEvent(record.transcript, { type: 'status', state: 'idle' })
+  for (const event of events) applyEvent(record.transcript, event)
+  return record
+}
+
+describe('§5 · the pane of a conversation this window holds says it owes, off the host’s state of it', () => {
+  const pane = (listedState: AgentState): Promise<string> =>
+    markup(ConversationPane, {
+      record: openRecord(),
+      mode: 'chat' as const,
+
+      drawerOpen: true,
+      drawerTab: 'open' as const,
+      models: null,
+      draft: '',
+      listedState,
+    })
+
+  it('the header’s family word, its standing, and the asker’s name — and none of them under an idle state', async () => {
+    const told = visible(await pane(OWES_ONE))
+    expect(told).toContain(STANDING_LABEL.owes)
+    expect(told).toContain('data-standing="owes"')
+    expect(told).toContain(OWES_ADA)
+
+    const idle = visible(await pane({ is: 'idle' }))
+    expect(idle).toContain('data-standing="idle"')
+    expect(idle).not.toContain(STANDING_LABEL.owes)
+    expect(idle).not.toContain('owes an answer')
+  })
+})
+
+describe('§6 · the agent card names the asker, and a schedule still shows under *owes*', () => {
+  const JOB: TranscriptEvent = {
+    type: 'scheduled_work',
+    jobs: [{ id: 'j1', schedule: '*/5 * * * *', recurring: true, prompt: 'check the build' }],
+    source: 'hook/Stop',
+  }
+  const cardOf = (facets: AgentFacets, agentState: AgentState): Promise<string> => {
+    const record = createSessionRecord('sess_card')
+    applyEvent(record.control, JOB)
+    return markup(AgentCard, {
+      facets,
+      canOpen: false,
+      panel: sessionPanel(record.control),
+      state: record.control,
+
+      agentState,
+    })
+  }
+  const subtitleOf = (html: string): string | null =>
+    /<span [^>]*data-cy="session-bot-word"[^>]*>([\s\S]*?)<\/span>/.exec(html)?.[1]?.trim() ?? null
+
+  it('the card’s word names the asker, and the schedule bar is drawn: `owes` ranks above the schedule', async () => {
+    const owing = visible(await cardOf({ doing: 'idle', owes: [ADA], scheduled: true }, OWES_ONE))
+    expect(subtitleOf(owing)).toBe(OWES_ADA)
+    expect(owing).toContain('data-cy="schedule-open-j1"')
+    expect(owing).toContain('data-cy="schedule-open-j1"')
+
+    const idle = visible(await cardOf({ doing: 'idle', scheduled: true }, { is: 'idle' }))
+    expect(idle).not.toContain('data-cy="schedule-open-j1"')
+    expect(subtitleOf(idle) ?? '').not.toContain('owes')
+  })
+})

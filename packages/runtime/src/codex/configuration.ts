@@ -1,0 +1,37 @@
+import { humanList, type ProviderConfigLayout } from '../provider-configuration'
+import { CODEX_MEMORY_SETTINGS } from './memory-settings'
+
+const CODEX_MEMORY_KEYS = CODEX_MEMORY_SETTINGS.map((one) => `${one.table}.${one.key}`)
+
+const CODEX_MODEL_NOTE =
+  'file-based — config.toml in this home is where Codex reads its own MCP servers and ' +
+  `preferences, and where BroCrew switches this profile's memory on: ${humanList(CODEX_MEMORY_KEYS)} ` +
+  'are merged into the tables already there on every launch, and nothing else in the file is ' +
+  "touched — and this session's own tools and the external MCP servers this identity was granted, and Codex's planning tool switched on are not in " +
+  'that file at all: they are declared on the wire when the conversation starts. The tools the ' +
+  'app-server remembers, so a resumed conversation comes back with the same ones; the servers and ' +
+  'the planning switch it does not, so BroCrew sends them again every time it reopens the conversation'
+
+export const CODEX_CONFIG_LAYOUT: ProviderConfigLayout = {
+  homeEnv: 'CODEX_HOME',
+  model: CODEX_MODEL_NOTE,
+  authNote: null,
+  files: [
+    {
+      name: 'auth.json',
+      note: 'the credential this profile runs on — the workspace\u2019s one Codex sign-in, or a key login',
+    },
+    {
+      name: 'config.toml',
+      note: 'MCP servers + preferences, and the memory keys above — Codex writes here too, so BroCrew merges and never rewrites it',
+    },
+    {
+      name: 'brobot-kept-tool-approvals.json',
+      note: 'MCP tools always allowed here — declared with their server at every launch, so Codex does not ask about them',
+    },
+    {
+      name: 'rules/default.rules',
+      note: 'Codex\'s own "don\'t ask again for commands that start with …" rules — Codex writes and reads them itself',
+    },
+  ],
+}
