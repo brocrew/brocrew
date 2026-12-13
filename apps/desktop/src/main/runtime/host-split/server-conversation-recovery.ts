@@ -202,13 +202,16 @@ export class ServerConversationRecovery {
         connectionId: launch.connectionId,
       })
     this.checking.add(sessionId)
+    const stopped = () =>
+      this.host.slot(sessionId) !== held || held.launch.signal.aborted || this.host.quitting()
     try {
       let failure: string | undefined
       const reconnect = async () => {
+        if (stopped()) return null
         const server = this.deps.door.serverFor?.(row.provider, launch.connectionId)
         if (!server) return null
         const status = await server.runtime.checkStatus(launch.serverSessionKey)
-        if (status.status === 'gone' || held.launch.signal.aborted || this.host.quitting())
+        if (status.status === 'gone' || stopped())
           return { status, server, session: undefined }
         const connected = await server.runtime.reconnect(
           launch.serverSessionKey,
@@ -221,6 +224,7 @@ export class ServerConversationRecovery {
       }
       const result = await reconnect()
         .catch(async (error: unknown) => {
+          if (stopped()) throw error
           const standing = await this.deps.door.ownStanding(launch.connectionId)
           if (standing === null) throw error
           if (standing.auth.state !== 'usable') {
@@ -234,7 +238,7 @@ export class ServerConversationRecovery {
           return null
         })
       const quitting = this.host.quitting()
-      if (this.host.slot(sessionId) !== held || held.launch.signal.aborted || quitting) {
+      if (stopped()) {
         if (quitting) await result?.session?.close('app-quit')
         else result?.session?.dispose()
         return this.host.recordedHandover(sessionId, sink)
