@@ -17,6 +17,7 @@ import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
 import { userProviderHomePath } from '../src/main/adopt/user-homes'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { ModelCatalogues } from '../src/main/models/catalogues'
 import { withADoor } from './helpers/a-door'
 import type { DoorPieces } from './helpers/a-door'
@@ -753,5 +754,27 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.homeOf).toHaveBeenCalledExactlyOnceWith(provider, 'fern')
     expect(world.store.events(id).some((entry) => entry.event.type === 'image')).toBe(false)
     expect(f.prepare).not.toHaveBeenCalled()
+  })
+}
+
+
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: a fresh launch read offers the last explicitly started connection and model`, async () => {
+    const f = fixture(provider)
+    await executeRuntimeCommand(host, world.window, {
+      kind: 'createSession',
+      provider,
+      profileId: 'fern',
+      connectionId: f.b.id,
+      model: 'model-b',
+      reasoningEffort: 'high',
+      cwd: world.folder,
+    })
+    await vi.waitFor(() => expect(world.store.lastPicked(provider, f.b.id)).toEqual({
+      model: 'model-b', effort: 'high',
+    }))
+    const fresh = await host.providerLaunchChoices(provider, 'fern')
+    expect(fresh.defaultConnectionId).toBe(f.b.id)
+    expect(fresh.list.lastPicked).toEqual({ model: 'model-b', effort: 'high' })
   })
 }
