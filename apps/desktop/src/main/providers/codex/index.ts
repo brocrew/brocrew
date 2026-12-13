@@ -22,11 +22,13 @@ export function writeCodexSettings(folder: string): void {
   ensureCodexMemoryConfig(folder)
 }
 
-export function createCodexModule(seams: {
-  readonly program?: import('../program-policy').ProviderProgramOperations
-  readonly runtime: CodexRuntimeSeams
-}) {
-  const host = theAppsHost({ codex: seams.runtime })
+export function createCodexModule(
+  seams: {
+    readonly program?: import('../program-policy').ProviderProgramOperations
+    readonly runtime: CodexRuntimeSeams
+  },
+  host = theAppsHost({ codex: seams.runtime }),
+) {
   return {
     ...(seams.program === undefined ? {} : { program: seams.program }),
     ...moduleFacts(codexFacts),
