@@ -23,7 +23,7 @@ import {
 } from '@brobot2/shared/remote-server'
 import { buildServerProgram } from '../../../scripts/build-server-program.mjs'
 import { checkServer, serverModels, serverProgramFrom } from '../src/main/remote-server/check'
-import { NODE_VERSION } from '../src/main/remote-server/install'
+import { installServer, NODE_VERSION } from '../src/main/remote-server/install'
 
 /**
  * The server program is installed and started over `ssh`. Here the "server" is a folder: a stand-in
@@ -67,6 +67,9 @@ HOME="${root}/h" PATH="${root}/bin:$PATH" exec sh -c "$*"
 const SYSTEMCTL = (root: string) => `#!/bin/sh
 echo "systemctl $*" >> "${root}/systemctl.log"
 verb="$2"; unit="$3"
+if [ "$verb" = is-active ]; then
+  [ -f "${root}/pid" ] && kill -0 "$(cat "${root}/pid")" 2>/dev/null; exit
+fi
 if [ "$verb" = restart ] && [ ! -f "${root}/no-start" ]; then
   [ -f "${root}/pid" ] && kill "$(cat "${root}/pid")" 2>/dev/null
   line=$(sed -n 's/^ExecStart=//p' "$HOME/.config/systemd/user/$unit.service")
@@ -274,6 +277,15 @@ describe.skipIf(process.platform === 'win32')(
       const fresh = checkServer(TARGET, program, options())
       await expect(gone).rejects.toThrow('closed by the person')
       expect((await fresh).state).toBe('ready')
+    })
+
+    it('restarts nothing when the same program is installed again on a running service', async () => {
+      // As a copy still running on the server after its ssh was cut, behind a later install.
+      say('linger', 'yes')
+      await checkServer(TARGET, program, options())
+      await installServer('build-box', CONNECTION, program.bytes, { program: join(server, 'ssh') })
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+      expect(installed().equals(program.bytes)).toBe(true)
     })
 
     it('replaces an older program when no turn is running', async () => {
