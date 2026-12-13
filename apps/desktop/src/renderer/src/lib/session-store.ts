@@ -315,6 +315,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     if (choice && message.liveness.approval)
       choice.nativePending = message.liveness.approval.pendingApprovalMode
     acceptLiveness(record, message.liveness)
+    if (record.phase === 'recorded' && message.liveness.state === 'live')
+      void store.look(message.sessionId, 'again')
     if (choice && record.meta)
       record.meta = {
         ...record.meta,
@@ -548,6 +550,9 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       // Being handed over, or a command for it still out: let go once that settles.
       if (record.handover > 0 || commandsOutFor(record) > 0) {
         leftWhileBusy.add(sessionId)
+        void bridge.stopLooking({ sessionId }).catch((cause: unknown) => {
+          console.warn(`could not stop looking at ${sessionId}:`, cause)
+        })
         return
       }
       if (record.phase !== 'recorded') return

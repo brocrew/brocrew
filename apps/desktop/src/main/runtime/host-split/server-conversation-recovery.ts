@@ -47,6 +47,7 @@ interface ConversationHost {
     arrived?: Promise<void>,
   ): Promise<ResumedSession>
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
+  reattached(session: HostedSession): void
 }
 
 export class ServerConversationRecovery {
@@ -384,6 +385,7 @@ export class ServerConversationRecovery {
           session,
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
+      this.host.reattached(session)
       return look(true)
     } finally {
       this.checking.delete(sessionId)
