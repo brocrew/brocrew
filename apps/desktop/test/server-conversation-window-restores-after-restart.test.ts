@@ -27,6 +27,8 @@ it.each([
   { held: true, owner: 'restored' },
   { held: false, owner: 'another-window' },
   { held: true, owner: 'departed' },
+  { held: true, owner: 'navigated-away' },
+  { held: false, owner: 'retry' },
 ])(
   'restores the saved server conversation without stealing or retaining a departed window ($held, $owner)',
   async ({ held, owner }) => {
@@ -50,11 +52,14 @@ it.each([
       if (held) await reply.promise
     })
     f.holdReconnectReply(reconnect)
+    if (owner === 'retry') f.close()
     const app = f.host(true)
     const scope = effectScope()
     try {
-      await vi.waitFor(() => expect(reconnect).toHaveBeenCalledOnce())
-      if (!held)
+      if (owner === 'retry')
+        await vi.waitFor(() => expect(app.unclaimedSessions()).toHaveLength(0))
+      else await vi.waitFor(() => expect(reconnect).toHaveBeenCalledOnce())
+      if (!held && owner !== 'retry')
         await vi.waitFor(() =>
           expect(
             app.unclaimedSessions().some((one) => one.sessionId === id && one.running),
@@ -67,6 +72,14 @@ it.each([
       if (owner === 'another-window') await app.look(id, other, true)
       const bridge = fakeBridge()
       bridge.look = (input) => executeRuntimeCommand(app, sink, { kind: 'look', ...input })
+      bridge.release = (input) => executeRuntimeCommand(app, sink, { kind: 'release', ...input })
+      bridge.stopLooking = async (input) => app.stopLooking(input.sessionId, sink.ownerId)
+      sink.send = (message) =>
+        bridge.__emit(message.sessionId, message.ordinal, message.event, message.at)
+      sink.sendLiveness = (message) => {
+        if (message.liveness.state !== 'disconnected')
+          bridge.__liveness(message.sessionId, message.liveness.state, message.liveness)
+      }
       const store = createSessionStore(bridge)
       const shown = scope.run(() => {
         const surface = useSurface(store)
@@ -88,24 +101,34 @@ it.each([
       })!
       const restoring = mounted[0]!()
       await new Promise<void>((resolve) => setImmediate(resolve))
+      if (owner === 'navigated-away') {
+        window.dispatchEvent(new Event('click'))
+        shown.place.value = 'sessions'
+      }
       if (owner === 'departed') {
         sink.alive = false
         await app.closeSessionsForOwner(sink.ownerId, 'it-comes-back')
       }
       reply.release()
       await restoring
-      if (owner === 'departed') {
+      if (owner === 'retry') {
+        expect(store.isLive(id)).toBe(false)
+        f.nextLink()
+        await app.recheckDisconnectedServers()
+        await vi.waitFor(() => expect(store.isLive(id)).toBe(true))
+      }
+      if (owner === 'departed' || owner === 'navigated-away') {
         expect(shown.activeId.value).toBeNull()
         expect((await app.look(id, other, true)).handover).toBe('attached')
       } else {
         expect(shown.activeId.value).toBe(id)
-        expect(store.isLive(id)).toBe(owner === 'restored')
+        expect(store.isLive(id)).toBe(owner !== 'another-window')
       }
       expect(app.unclaimedSessions().some((one) => one.sessionId === id)).toBe(false)
       f.expectOriginalTurn(id)
       expect(sentAgain).not.toHaveBeenCalled()
       await expect(
-        executeRuntimeCommand(app, owner === 'restored' ? sink : other, {
+        executeRuntimeCommand(app, owner === 'restored' || owner === 'retry' ? sink : other, {
           kind: 'interrupt',
           sessionId: id,
         }),
