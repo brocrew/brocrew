@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { type ChildInputOutcome, type ChildThreadState } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
+import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { type ResumableSession } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
@@ -39,6 +39,7 @@ const rowFor = (provider: Provider): ResumableSession =>
     ref: { provider, sessionId: 'parent-thread', cwd: '/tmp/w', rotation: 0 },
     cwd: '/tmp/w',
     profileId: 'default',
+    model: `fake-${provider}-a`,
     updatedAt: 1_700_000_000_000,
   }) as unknown as ResumableSession
 
@@ -59,11 +60,13 @@ function hostFor(
 ): { host: RuntimeHost; owner: Sink; stranger: Sink; open: () => Promise<void> } {
   const owner = new Sink('webContents:1')
   const stranger = new Sink('webContents:2')
+  const connectionId = compatibilityConnectionId(provider, 'sign-in')
   const sessions = new FakeProviderSessions()
   let started: FakeSessionHandle | undefined
   const host = new RuntimeHost({
     store: {
       ...NULL_SESSION_STORE,
+      connectionOf: () => connectionId,
       ...store,
       find: (id) => {
         const row = store.find?.(id) ?? null
@@ -109,7 +112,10 @@ function hostFor(
     }),
   })
   const open = async (): Promise<void> => {
-    await host.createSession({ provider, cwd: '/tmp/w' }, owner)
+    await host.createSession(
+      { provider, connectionId, model: `fake-${provider}-a`, cwd: '/tmp/w' },
+      owner,
+    )
   }
   return { host, owner, stranger, open }
 }

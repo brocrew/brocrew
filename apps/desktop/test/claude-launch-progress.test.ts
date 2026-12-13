@@ -41,6 +41,9 @@ it.each([
       store.create({
         id: sessionId,
         provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
         cwd: folder,
         approvalMode: 'ask',
         profileId: DEFAULT_PROFILE_ID,

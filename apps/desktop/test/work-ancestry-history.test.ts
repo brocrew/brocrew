@@ -348,6 +348,7 @@ async function resumeFixture(gate?: FakeLaunchGate) {
     's',
   )
   const real = createSessionStore(db)
+  real.setModel('s', 'fake-codex-a', 'codex:sign-in')
   const prior: TranscriptEvent[] = [
     { type: 'tool_call', id: 'outer', name: 'Agent', summary: 'prior child dispatch' },
     { type: 'sub_agent', agentId: 'child', phase: 'started', parentToolCallId: 'outer' },
