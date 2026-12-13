@@ -565,7 +565,13 @@ export class SendBlock {
     messages: readonly QueuedMessage[],
     inProgress: boolean,
   ): void {
-    const changed = messages.filter((message) => message.sendInProgress === !inProgress)
+    if (inProgress && !messages.some((message) => message.sendInProgress === false)) return
+    // A provider accepts the whole queued turn together.
+    const changed = messages.filter((message) =>
+      inProgress
+        ? !message.moveHandoverStarted && message.sendInProgress !== true
+        : message.sendInProgress === true,
+    )
     if (changed.length === 0) return
     const rows = this.host.recordRows(session, () =>
       changed.map((message) => ({ ...rowOfHeldMessage(message), sendInProgress: inProgress })),

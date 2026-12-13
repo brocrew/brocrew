@@ -244,7 +244,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           payload: string | null
         }[]
         const ended = new Map<unknown, number>()
-        const lastQueued = new Map<unknown, number>()
+        const lastQueued = new Map<unknown, (typeof rows)[number]>()
         let lastTornEnding = -Infinity
         let lastStart = -Infinity
         for (const one of rows) {
@@ -254,7 +254,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
             if (one.type === 'message_unqueued')
               lastTornEnding = Math.max(lastTornEnding, one.ordinal)
           } else if (one.type === 'message_unqueued') ended.set(one.message_id, one.ordinal)
-          else lastQueued.set(one.message_id, one.ordinal)
+          else lastQueued.set(one.message_id, one)
         }
         if (conversation.status === 'ended' || conversation.status === 'errored') {
           torn.push(...tornHere)
@@ -264,12 +264,14 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           if (one.type !== 'message_queued' || one.valid !== 1 || one.message_id === null) continue
           if (one.payload === null) continue
           if (one.for_its_next_start === 1 && lastStart <= one.ordinal) continue
-          const stored = aStoredObject(one.payload)
+          const latest = lastQueued.get(one.message_id)
           if (
-            typeof stored?.sendInProgress === 'boolean' &&
-            lastQueued.get(one.message_id) !== one.ordinal
+            latest !== undefined &&
+            latest !== one &&
+            typeof aStoredObject(latest.payload)?.sendInProgress === 'boolean'
           )
             continue
+          const stored = aStoredObject(one.payload)
           const origin = moveOriginOf(stored?.movedFrom)
           if (origin !== undefined) {
             const decisionRow = selectTheDecisionOn.get(
@@ -505,12 +507,14 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     const latest = new Map(rows.map((row) => [row.message_id, row]))
     const readSendStates = new Set<unknown>()
     const waiting = rows.flatMap((row) => {
-      const first = aStoredObject(row.payload)
-      const hasSendState = typeof first?.sendInProgress === 'boolean'
+      const last = latest.get(row.message_id) ?? row
+      const lastStored = aStoredObject(last.payload)
+      const hasSendState = typeof lastStored?.sendInProgress === 'boolean'
       if (hasSendState && readSendStates.has(row.message_id)) return []
-      const current = hasSendState ? (latest.get(row.message_id) ?? row) : row
       if (hasSendState) readSendStates.add(row.message_id)
-      const stored = current === row ? first : aStoredObject(current.payload)
+      // Keep the first queue position while reading the latest Send ownership.
+      const current = hasSendState ? last : row
+      const stored = current === last ? lastStored : aStoredObject(row.payload)
       const messageId = stored?.messageId
       if (stored === null || typeof messageId !== 'string') return []
       if (stored.sendInProgress === true) return []

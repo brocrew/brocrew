@@ -15,7 +15,7 @@ export const newQueuedMessageId = (): string => `msg_${randomUUID()}`
 export interface QueuedMessage {
   /** The current handoff is waiting to send these words. Cancel returns false once they leave. */
   cancelBeforeSend?: () => boolean
-  /** Present on a Send that first waited for plugin refresh. */
+  /** Present on queued words that share a receipt with a Send held for plugin refresh. */
   sendInProgress?: boolean
   /** Its durable queue ending was written before this move's provider handoff. */
   moveHandoverStarted?: true

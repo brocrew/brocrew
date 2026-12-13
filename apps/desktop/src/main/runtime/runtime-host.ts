@@ -8649,6 +8649,7 @@ export class RuntimeHost implements LiveHost {
           ...message,
           id: newQueuedMessageId(),
           since: at,
+          ...(message.sendInProgress === undefined ? {} : { sendInProgress: false }),
           retryAfterUsageRefusal: { account, at },
         }
         this.publishOurs(session, rowOfHeldMessage(retry))
