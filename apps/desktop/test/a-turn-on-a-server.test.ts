@@ -40,7 +40,7 @@ it('multiplexes both directions, even with matching ids, and fails pending calls
 const folder = { cwd: '/srv/work', providerHome: '/srv/brocrew/profiles/robin/codex' }
 
 it.each(['without closing', 'on link close'])(
-  'interrupts a BroCrew call when the peer stops answering %s',
+  'keeps a silent BroCrew call waiting beyond 120 seconds (%s)',
   async (ending) => {
     const { client, server } = pair()
     const fake = new FakeRuntime('codex')
@@ -56,7 +56,7 @@ it.each(['without closing', 'on link close'])(
         listModels: fake.listModels.bind(fake),
       }),
     }).bind(server)
-    const call = vi.fn(async () => ({ text: 'read after interruption' }))
+    const call = vi.fn(async () => ({ text: 'next read' }))
     call.mockImplementationOnce(() => new Promise<never>(() => {}))
     await createRemoteRuntime('codex', client).start({
       ...folder,
@@ -83,11 +83,18 @@ it.each(['without closing', 'on link close'])(
       expect(call).toHaveBeenCalledOnce()
       expect(answer).not.toHaveBeenCalled()
       expect(closed).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(2)
+      expect(answer).not.toHaveBeenCalled()
+      expect(server['pending'].size).toBe(1)
       if (ending === 'on link close') server.close()
-      await vi.advanceTimersByTimeAsync(ending === 'on link close' ? 0 : 1)
-      expect(answer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
-      if (ending === 'on link close') expect(closed).toHaveBeenCalledOnce()
-      else expect(closed).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(0)
+      if (ending === 'on link close') {
+        expect(answer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
+        expect(closed).toHaveBeenCalledOnce()
+      } else {
+        expect(answer).not.toHaveBeenCalled()
+        expect(closed).not.toHaveBeenCalled()
+      }
       const nextAnswer = vi.fn()
       void tool.call({}).then(nextAnswer)
       await vi.advanceTimersByTimeAsync(0)
@@ -95,8 +102,12 @@ it.each(['without closing', 'on link close'])(
         expect(nextAnswer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
         expect(call).toHaveBeenCalledOnce()
       } else {
-        expect(nextAnswer).toHaveBeenCalledWith({ text: 'read after interruption' })
+        expect(nextAnswer).toHaveBeenCalledWith({ text: 'next read' })
         expect(call).toHaveBeenCalledTimes(2)
+        expect(answer).not.toHaveBeenCalled()
+        server.close()
+        await vi.advanceTimersByTimeAsync(0)
+        expect(answer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
       }
       expect(server['pending'].size).toBe(0)
       expect(vi.getTimerCount()).toBe(0)
