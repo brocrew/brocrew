@@ -526,7 +526,7 @@ const LEGACY_BUILD = BUILD_LINEAGE.filter((createdAt) => createdAt <= 1794254514
 it.each([
   { migrations: THIS_BUILD, pending: false, hasFallback: false },
   { migrations: THIS_BUILD, pending: true, hasFallback: false },
-  { migrations: THIS_BUILD, pending: true, hasFallback: true },
+  ...Array.from({ length: 60 }, () => ({ migrations: THIS_BUILD, pending: true, hasFallback: true })),
   { migrations: LEGACY_BUILD, pending: true, hasFallback: false },
   { migrations: LEGACY_BUILD, pending: true, hasFallback: true },
 ])(
@@ -553,7 +553,37 @@ it.each([
         : [],
     })
     let hashes = 0
+    let stage = 'first check'
+    const trace: unknown[] = []
+    const database = databaseFile(userData)
+    const fs: RecoveryFs = {
+      ...nodeFs,
+      async stat(file) {
+        const result = await nodeFs.stat(file)
+        if (file.startsWith(database)) {
+          trace.push({ stage, operation: 'stat', suffix: file.slice(database.length), mtimeMs: result.mtimeMs, size: result.size })
+        }
+        return result
+      },
+      async lstat(file) {
+        try {
+          return await nodeFs.lstat(file)
+        } catch (error) {
+          if (errorCode(error) !== 'ENOENT') trace.push({ stage, operation: 'lstat', code: errorCode(error) })
+          throw error
+        }
+      },
+      async open(file, ...args) {
+        try {
+          return await nodeFs.open(file, ...args)
+        } catch (error) {
+          trace.push({ stage, operation: 'open', code: errorCode(error) })
+          throw error
+        }
+      },
+    }
     const { deps } = checkOf(userData, {
+      fs,
       buildMigrationsFolder: pending ? await aBuildWithOneMoreMigration() : MIGRATIONS_FOLDER,
       packaged: true,
       verifyCopy: async () => {
@@ -611,8 +641,18 @@ it.each([
       }
       expect(existsSync(join(copy.folder, 'unfinished'))).toBe(false)
       expect(await isIntact(copy)).toBe(true)
+      stage = 'retry'
+      const retried = await inspect(deps)
+      if (retried.kind !== 'open' || retried.checkpoint !== 'not-needed') {
+        console.error('checkpoint retry diagnostic', JSON.stringify({
+          trace, createdAt: copy.manifest.createdAt, resumedId,
+          copies: (await listCheckpoints(userData)).map(({ manifest }) => ({
+            id: manifest.id, createdAt: manifest.createdAt,
+          })),
+        }))
+      }
       expect(
-        await inspect(deps),
+        retried,
         'a failed migration can retry using the completed checkpoint',
       ).toEqual({
         kind: 'open',
