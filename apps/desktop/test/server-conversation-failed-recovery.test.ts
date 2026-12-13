@@ -3,8 +3,47 @@ import { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
+import { deferredRelease } from './helpers/test-timing'
 
 afterEach(() => vi.useRealTimers())
+
+it.each(['direct request', 'repair'] as const)(
+  'starts no more recovery work when Quit begins during the %s',
+  async (step) => {
+    const f = await dropped()
+    const entered = deferredRelease()
+    const reply = deferredRelease()
+    const server = vi.spyOn(f.door, 'serverFor')
+    const repair = vi.spyOn(f.door, 'ownStanding')
+    if (step === 'direct request') {
+      vi.spyOn(f.nextLink(), 'ask').mockImplementationOnce(async () => {
+        entered.release()
+        await reply.promise
+        throw new Error('The link failed after Quit began.')
+      })
+    } else {
+      repair.mockImplementationOnce(async () => {
+        entered.release()
+        await reply.promise
+        return { offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } }
+      })
+    }
+    try {
+      const checked = f.app.checkServerStatus(f.id, f.sink)
+      await entered.promise
+      await f.app.recordOpenForQuit()
+      const closing = f.app.closeAll()
+      reply.release()
+      await checked
+      await closing
+      expect(server).toHaveBeenCalledOnce()
+      expect(repair).toHaveBeenCalledTimes(step === 'direct request' ? 0 : 1)
+    } finally {
+      reply.release()
+      await f.done()
+    }
+  },
+)
 
 async function dropped(queueMessage = false) {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
