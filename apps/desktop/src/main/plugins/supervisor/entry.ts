@@ -1,7 +1,7 @@
 // Self-contained standalone Node entry. Electron never owns the global process tree.
 import { dirname, join } from 'node:path'
 import { createPluginNodeHost } from '../node-host'
-import { resumePluginNodeRuntime } from '../node-runtime'
+import { removeOtherRuntimes, resumePluginNodeRuntime } from '../node-runtime'
 import { sourceBytes, digest } from '../node-host-files'
 import { writeReceipt } from '../../../../resources/plugin-host/receipts.mjs'
 import { PluginSupervisor } from './owner'
@@ -49,6 +49,8 @@ export async function runPluginSupervisor(configPath: string, expectedDigest: st
       void stop()
     },
   })
+  // Copies left by earlier releases: this owner holds the fence and no earlier run is alive.
+  void removeOtherRuntimes(config.runtime.directory)
   const host = createPluginNodeHost({
     root: join(config.root, 'host'),
     runtime,

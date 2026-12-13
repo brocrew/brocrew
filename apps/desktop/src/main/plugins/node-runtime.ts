@@ -1,4 +1,6 @@
 import { pluginStartupTrace } from './startup-failure'
+import { randomUUID } from 'node:crypto'
+import { readdir, rename, rm } from 'node:fs/promises'
 import { join, isAbsolute, dirname, basename } from 'node:path'
 import {
   privateRoot,
@@ -106,6 +108,24 @@ export async function preparePluginNodeRuntime(options: {
   } catch (error) {
     finish(error)
     throw new PluginHostError('runtime')
+  }
+}
+/**
+ * Removes every runtime copy beside `directory` except that one. The plugin service calls it once it
+ * holds the owner fence with every earlier run stopped, so no other copy is still running. Each copy
+ * first leaves by a rename: one still open somewhere (Windows) stays whole for the next start.
+ */
+export async function removeOtherRuntimes(directory: string): Promise<void> {
+  const root = dirname(directory)
+  for (const name of await readdir(root).catch(() => [])) {
+    if (name === basename(directory)) continue
+    const away = name.startsWith('.removing-') ? name : `.removing-${randomUUID()}`
+    try {
+      if (away !== name) await rename(join(root, name), join(root, away))
+      await rm(join(root, away), { recursive: true, force: true })
+    } catch {
+      // Still in use: the next start tries again.
+    }
   }
 }
 /** Re-open the exact content-addressed runtime in a detached supervisor, without app resources. */
