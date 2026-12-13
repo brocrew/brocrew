@@ -47,6 +47,7 @@ import {
   resourceBytes,
   type ResourceRefusal,
   keepResource,
+  unkeepResources,
   resolveResource,
   readOfferedFile,
   sha256Hex,
@@ -550,9 +551,15 @@ export class KeptFiles {
   keepAgain(files: readonly BytesToKeep[]): void {
     if (files.length === 0) return
     const root = this.deps.resourcesRoot?.()
+    const made: BytesToKeep[] = []
     for (const file of files) {
       const kept = root === undefined ? null : keepResource(root, file)
-      if (kept?.ok !== true) throw new Error(`a file it hands over could not be kept: ${file.name}`)
+      if (kept?.ok !== true) {
+        // Only what this call wrote again goes: a file that was there stays for the rows naming it.
+        if (root !== undefined) unkeepResources(root, made)
+        throw new Error(`a file it hands over could not be kept: ${file.name}`)
+      }
+      if (kept.created) made.push(file)
     }
   }
 
@@ -575,9 +582,11 @@ export class KeptFiles {
     const files = offered.files.map((file) => ({ ...file, sha256: sha256Hex(file.bytes) }))
     const refused = admitFiles?.(files)
     if (refused != null) return { ok: false, refusal: refused }
+    const made: BytesToKeep[] = []
     for (const [index, file] of files.entries()) {
       const kept = keepResource(root, file)
       if (!kept.ok) {
+        unkeepResources(root, made)
         return {
           ok: false,
           refusal: refuseResource('resource-could-not-be-kept', {
@@ -586,6 +595,7 @@ export class KeptFiles {
           }),
         }
       }
+      if (kept.created) made.push(file)
     }
     return { ok: true, files: files.map((file) => ({ ...file, title: resourceTitle(file) })) }
   }
@@ -630,9 +640,14 @@ export class KeptFiles {
     if (!offered.ok) return offered
     const { root } = offered
     const files: (OfferedFile & { readonly title: string })[] = []
+    const made: { readonly sha256: string; readonly name: string }[] = []
     for (const file of offered.files) {
       const kept = keepPlainSendFile(root, file.name, file.bytes)
-      if (!kept.ok) return kept
+      if (!kept.ok) {
+        unkeepResources(root, made)
+        return kept
+      }
+      if (kept.created) made.push({ sha256: kept.sha256, name: file.name })
       files.push({ ...file, sha256: kept.sha256, title: resourceTitle(file) })
     }
     return { ok: true, files }

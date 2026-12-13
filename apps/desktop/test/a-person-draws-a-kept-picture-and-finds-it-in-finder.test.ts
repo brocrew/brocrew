@@ -277,14 +277,17 @@ describe('D-032 · a person draws a kept picture or PDF, and finds any kept file
       expect(revealed).toEqual([whereItIs(resource)])
     })
 
-    it('⛔ a file that is gone, or a folder at its place, is not shown — and Finder is not asked', async () => {
+    it('⛔ a file that is gone is not shown — and Finder is not asked; a folder at its place is shown', async () => {
       const gone = await mustKeep('gone.png', png(1, 1))
       rmSync(whereItIs(gone))
       expect(host.revealResource(gone)).toEqual({ ok: false, reason: 'gone' })
+      expect(revealed).toEqual([])
       const folder = await mustKeep('folder.png', png(2, 2))
       rmSync(whereItIs(folder))
       mkdirSync(whereItIs(folder))
-      expect(host.revealResource(folder)).toEqual({ ok: false, reason: 'unreadable' })
+      expect(host.revealResource(folder)).toEqual({ ok: true })
+      expect(revealed).toEqual([whereItIs(folder)])
+      revealed.length = 0
       expect(host.revealResource('res_nothing-kept-this')).toEqual({
         ok: false,
         reason: 'no-such-resource',

@@ -8,6 +8,7 @@ import {
   RecordingSink as Window,
 } from './lib/host-fixture'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -26,7 +27,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { RuntimeHost } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { resourcesRoot } from '../src/main/resources/resources'
+import { resourcesRoot, sha256Hex } from '../src/main/resources/resources'
 import {
   DOCUMENT_FORMS,
   FORM_OF_EXTENSION,
@@ -439,6 +440,29 @@ describe('635 · the store widens, and viewing never executes', () => {
       if (!read.ok || read.content.as !== 'file') throw new Error('expected a kept path')
       expect(read.content.preview).toBeNull()
       expect(readFileSync(read.content.path)).toEqual(bytes)
+    })
+
+    it('a keep that fails part-way takes back the bytes it saved, and only those', async () => {
+      const first = wrote('first.md', '# the first\n')
+      const second = wrote('second.md', '# the second\n')
+      const already = wrote('already.md', '# kept before\n')
+      const kept = resourcesRoot(userData)
+      const hashOf = (body: string): string => sha256Hex(Buffer.from(body))
+      await mustKeep(already)
+      // Something that is not a kept file stands where the second would go, so its keep fails.
+      mkdirSync(join(kept, hashOf('# the second\n'), 'second.md'), { recursive: true })
+
+      const refused = await offer(await aPiece(), [first, already, second])
+      expect(refused.ok).toBe(false)
+      if (refused.ok) return
+      expect(refused.refusal.rail).toBe('resource-could-not-be-kept')
+      // The first was saved by this keep and goes; the one kept before is another keep's and stays.
+      expect(existsSync(join(kept, hashOf('# the first\n')))).toBe(false)
+      expect(existsSync(join(kept, hashOf('# kept before\n'), 'already.md'))).toBe(true)
+      // The control: a keep that does not fail leaves what it saved.
+      const fine = await offer(await aPiece(), [first])
+      expect(fine.ok, JSON.stringify(fine)).toBe(true)
+      expect(existsSync(join(kept, hashOf('# the first\n'), 'first.md'))).toBe(true)
     })
 
     it('keeps a file over 16 MiB, which no window draws, and reads it back', async () => {

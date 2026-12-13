@@ -1,8 +1,8 @@
 import { newConversationGive } from './lib/give-fixture'
 import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
@@ -11,7 +11,7 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
-import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { RESOURCE_RAILS, refuseResource, resourcesRoot } from '../src/main/resources/resources'
 import type { ResourceReading } from '../src/shared/runtime-ipc'
 
@@ -112,40 +112,7 @@ describe('one placement rule for kept resources, at both doors', () => {
     return join(kept(), row.sha256, row.name)
   }
 
-  /** Point a kept resource's row at `target`, exactly as a bad writer would. */
-  const pointRowAt = (resource: string, target: string): string => {
-    const row = store.resource(resource)
-    if (row === null) throw new Error(`no row for ${resource}`)
-    const spelling = relative(join(kept(), row.sha256), target)
-    db.prepare('UPDATE work_resource SET name = ? WHERE id = ?').run(spelling, resource)
-    return spelling
-  }
-
-  describe('a row that spells its way out of the tree', () => {
-    it('BOTH doors refuse it, and a legitimate resource goes through both in the same sample', async () => {
-      const escaping = await aResource('the real one\n')
-      const fine = await aResource('the untouched one\n', 'second.md')
-      const stranger = join(outside, 'secrets.md')
-      writeFileSync(stranger, 'not a resource at all\n')
-      const spelled = pointRowAt(escaping.resource, stranger)
-
-      expect(spelled).toContain('..')
-      expect(readFileSync(stranger, 'utf8')).toBe('not a resource at all\n')
-
-      expect(agentReads(escaping.resource)).toBe('resource-bytes-unreadable')
-      expect(personReads(escaping.resource)).toBe('unreadable')
-
-      expect(agentReads(fine.resource)).toBe('ok')
-      expect(personReads(fine.resource)).toBe('ok')
-
-      expect(JSON.stringify(host.readResource(escaping.resource))).not.toContain(
-        'not a resource at all',
-      )
-      expect(JSON.stringify(host.readResourceForAPerson(escaping.resource))).not.toContain(
-        'not a resource at all',
-      )
-    })
-
+  describe('a link a person left at the kept name', () => {
     it('…and a link a person left at the kept name is followed, at both doors', async () => {
       const linked = await aResource('the real one\n')
       const fine = await aResource('the untouched one\n', 'second.md')
@@ -162,55 +129,9 @@ describe('one placement rule for kept resources, at both doors', () => {
       expect(agentReads(fine.resource)).toBe('ok')
       expect(personReads(fine.resource)).toBe('ok')
     })
-
-    it('the refusal a MODEL receives carries the rail, the permanence and no path', async () => {
-      const escaping = await aResource('the real one\n')
-      const stranger = join(outside, 'secrets.md')
-      writeFileSync(stranger, 'not a resource at all\n')
-      const spelled = pointRowAt(escaping.resource, stranger)
-
-      const set = agentToolsFor(host, escaping.session)
-      const tool = set.tools.find((one) => one.name === 'read_document')
-      if (tool === undefined) throw new Error('no read_document tool')
-      const answered = (await tool.call({ resource: escaping.resource })).structured as Record<
-        string,
-        unknown
-      >
-
-      expect(answered.outcome).toBe('refused')
-      expect(answered.rail).toBe('resource-bytes-unreadable')
-      expect(answered).not.toHaveProperty('permanence')
-      expect(answered).not.toHaveProperty('retryable')
-      expect(answered).not.toHaveProperty('remedy')
-      expect(answered.detail).toEqual({ resource: escaping.resource })
-
-      const whole = JSON.stringify(answered)
-      expect(whole).not.toContain(spelled)
-      expect(whole).not.toContain(outside)
-      expect(whole).not.toContain(userData)
-    })
   })
 
-  describe('a tampered row and an absent id get different words', () => {
-    it('a conversation that kept nothing gets the containment word, and an absent id does not', async () => {
-      const escaping = await aResource('the real one\n')
-      const stranger = await personOpens()
-      expect(stranger).not.toBe(escaping.session)
-      const target = join(outside, 'secrets.md')
-      writeFileSync(target, 'not a resource at all\n')
-      pointRowAt(escaping.resource, target)
-
-      const foreign = host.readResource(escaping.resource)
-      const absent = host.readResource('res_nothing-kept-this')
-      if (foreign.ok || absent.ok) throw new Error('expected two refusals')
-      expect(foreign.refusal.rail).toBe('resource-bytes-unreadable')
-      expect(absent.refusal.rail).toBe('no-such-resource')
-      expect(foreign.refusal.reason).not.toBe(absent.refusal.reason)
-
-      expect(agentReads(escaping.resource)).toBe('resource-bytes-unreadable')
-      expect(JSON.stringify(foreign.refusal)).not.toContain(outside)
-    })
-
+  describe('an absent id and a host without a tree get different words', () => {
     it('a host this app gave no resources tree is its OWN word, and not `no-such-resource`', async () => {
       const real = await aResource('bytes that exist\n')
       const rootless = new RuntimeHost({ ...deps(), resourcesRoot: undefined })

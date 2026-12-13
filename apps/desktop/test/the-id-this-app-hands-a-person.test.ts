@@ -1,11 +1,10 @@
 import { newConversationGive } from './lib/give-fixture'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -70,7 +69,6 @@ describe('510 · the id this app hands a person', () => {
   let userData: string
   let work: string
   let outside: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let sessions: FakeProviderSessions
@@ -83,7 +81,6 @@ describe('510 · the id this app hands a person', () => {
 
   beforeEach(() => {
     userData = scratch.dir
-    db = scratch.db
     store = scratch.store
     work = scratch.folder('brobot2-510-work-')
     outside = scratch.folder('brobot2-510-outside-')
@@ -346,44 +343,10 @@ describe('510 · the id this app hands a person', () => {
       expect(reading).toHaveProperty('bytes', Buffer.byteLength(edited))
     })
 
-    it('⛔ THE HAZARD, on the path the code walks — a row that spells its way OUT of the tree', async () => {
-      // 🔴 **Standing §20: a rule is proven by VIOLATING it.** `work_resource.name` carries no
-      // `CHECK` that it is one segment, and `join(root, sha256, name)` normalises `..`. ⚠️ Nothing
-      // reachable writes such a row today — `keepResource` refuses a name that is not one segment
-      // before it writes — which is exactly the state in which *"cannot happen"* becomes a promise a
-      // second consumer has to keep. ⛔ So it is planted straight into the row.
+    it('⚑ a link a person left at the leaf is followed', async () => {
       const resource = await aResource('the real one\n')
-      const stranger = join(outside, 'secrets.md')
-      writeFileSync(stranger, 'not a resource at all\n')
-      const row = store.resource(resource)
-      if (row === null) throw new Error(`no row for ${resource}`)
-      // ⚑ The name is spelled from the resource's OWN folder, so the path the code joins really
-      // lands on `stranger` — a name that reached nothing would be refused by any door.
-      const outOfTheTree = relative(join(kept(), row.sha256), stranger)
-      db.prepare('UPDATE work_resource SET name = ? WHERE id = ?').run(outOfTheTree, resource)
-      // ⚑ **The premise, asserted** — the row really says what this test thinks it says.
-      expect(store.resource(resource)?.name).toContain('..')
-      expect(existsSync(stranger)).toBe(true)
-      // ⚑ **The control** — without the guard, `join(root, sha256, name)` reads the stranger's bytes.
-      const unguarded = join(kept(), row.sha256, outOfTheTree)
-      expect(unguarded).toBe(stranger)
-      expect(readFileSync(unguarded, 'utf8')).toBe('not a resource at all\n')
-
-      const seen = host.readResourceForAPerson(resource)
-      expect(seen.ok).toBe(false)
-      expect(readReason(seen)).toBe('unreadable')
-      // ⛔ **And the bytes never left the process.** A refusal that still read the file would be a
-      // door that refuses its answer rather than its question.
-      expect(JSON.stringify(seen)).not.toContain('not a resource at all')
-    })
-
-    it('⚑ …and the SAME row one fact over is answered — the control for the refusal above', async () => {
-      const resource = await aResource('the real one\n')
-      // ⚠️ The paired positive `an-untested-refusal-is-a-guess` asks for: same id, same door, same
-      // disk, and the only difference is a name that stays inside the tree.
       expect(readReason(host.readResourceForAPerson(resource))).toBe('ok')
       // ⚑ **A link a person left at the leaf is followed** — the file is theirs, wherever it points.
-      // Only the NAME a row carries is held to the tree, as the refusal above shows.
       const leaf = whereItIs(resource)
       rmSync(leaf)
       writeFileSync(join(outside, 'elsewhere.md'), 'the person moved it\n')

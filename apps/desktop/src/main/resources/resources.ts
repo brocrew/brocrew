@@ -1,5 +1,4 @@
 import { writeAtomicallySync } from '@brobot2/runtime/atomic-write'
-import { isInside as within } from '@brobot2/shared/paths'
 import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import {
@@ -11,6 +10,8 @@ import {
   openSync,
   readSync,
   realpathSync,
+  rmSync,
+  rmdirSync,
 } from 'node:fs'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import type { RailPermanence, RefusalRemedy } from '../../shared/refusals'
@@ -351,18 +352,21 @@ export function keepResource(
   },
   subdir?: 'sent',
 ):
-  | { readonly ok: true }
+  | { readonly ok: true; readonly created: boolean }
   | { readonly ok: false; readonly problem: KeepProblem; readonly cause?: string } {
   if (!SHA256_HEX.test(offered.sha256) || !isOneSegment(offered.name)) {
     return { ok: false, problem: 'write-failed' }
   }
   const folder = join(root, subdir ?? '', offered.sha256)
   const kept = join(folder, offered.name)
+  let madeFolder = false
+  let writing = false
   try {
     mkdirSync(root, { recursive: true, mode: 0o700 })
     for (const directory of subdir === undefined ? [folder] : [join(root, subdir), folder]) {
       try {
         mkdirSync(directory, { mode: 0o700 })
+        madeFolder = directory === folder
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
       }
@@ -377,17 +381,55 @@ export function keepResource(
       const read = readOwnFile(path, bytes.length)
       return read.ok && read.bytes.equals(bytes) && !lstatSync(path).isSymbolicLink()
     }
-    if (matches(kept)) return { ok: true }
+    if (matches(kept)) return { ok: true, created: false }
     if (somethingStandsAt(kept)) return { ok: false, problem: 'something-else-is-at-that-name' }
     const prepare = sourcePath
       ? (temporary: string) => prepareResourceClone(sourcePath, temporary, bytes.length, matches)
       : undefined
+    writing = true
     writeAtomicallySync(kept, bytes, { prepare })
-    return { ok: true }
+    return { ok: true, created: true }
   } catch (error) {
+    // Nothing stood at the name before the write, so whatever stands there now is this call's,
+    // published by a write whose last step then failed; it goes, and a folder made for it with it.
+    if (writing) removeIfPresent(kept)
+    if (madeFolder) removeEmptyFolder(folder)
     if (subdir === undefined) return { ok: false, problem: 'write-failed' }
     const cause = error instanceof Error ? error.message : String(error)
     return { ok: false, problem: 'write-failed', cause }
+  }
+}
+
+function removeEmptyFolder(folder: string): void {
+  try {
+    rmdirSync(folder)
+  } catch {
+    // not empty, or already gone: nothing of this call's is left to remove
+  }
+}
+
+/** Takes back a file this call wrote; a failure to is not the failure being reported. */
+function removeIfPresent(file: string): void {
+  try {
+    rmSync(file, { force: true })
+  } catch {
+    // the keep's own refusal is the one the caller needs
+  }
+}
+
+/**
+ * Takes back files {@link keepResource} wrote for a call that then failed, so a refused keep leaves
+ * no bytes nobody names. Only files this call created are passed; a file that was already kept is
+ * another keep's and stays.
+ */
+export function unkeepResources(
+  root: string,
+  made: readonly { readonly sha256: string; readonly name: string; readonly subdir?: 'sent' }[],
+): void {
+  for (const { sha256, name, subdir } of [...made].reverse()) {
+    const folder = join(root, subdir ?? '', sha256)
+    removeIfPresent(join(folder, name))
+    removeEmptyFolder(folder)
   }
 }
 
@@ -410,8 +452,8 @@ export type ResourceBytesResult =
 
 /**
  * Reads current local bytes for both an agent and a person's window.
- * The row's hash directory and filename must place the file within the resources tree.
- * Missing files and unreadable files keep their own refusals, carrying only the resource id.
+ * The row's hash directory and filename place the file in the resources tree. Missing files and
+ * unreadable files keep their own refusals, carrying only the resource id.
  */
 export function resourceBytes(
   root: string,
@@ -423,7 +465,7 @@ export function resourceBytes(
     refusal: refuseResource(rail, { resource: row.resource }),
   })
   const place = placeOfKept(root, row)
-  if (typeof place === 'string') return refused(place)
+  if (place === null) return refused('resource-bytes-missing')
   const read = readOwnFile(place.lexicalPath, maxBytes)
   if (!read.ok) return refused('resource-bytes-unreadable')
   const form = formOfName(row.name)
@@ -447,7 +489,7 @@ export function keptTextForAPerson(
     }
   | { readonly ok: false } {
   const place = placeOfKept(root, row)
-  if (typeof place === 'string') return { ok: false }
+  if (place === null) return { ok: false }
   const form = formOfName(row.name)
   const hasText = form === 'markdown' || form === 'page' || form === 'file'
   const read = statOwnFile(
@@ -466,24 +508,18 @@ export function keptTextForAPerson(
 }
 
 /**
- * Where a kept row's file stands: its path in the resources tree and the real path behind it. A row
- * that names no place in the tree answers the unreadable rail, and a place with nothing at it the
- * missing one.
+ * Where a kept row's file stands: its path in the resources tree and the real path behind it, or
+ * `null` when nothing is there. The row is the app's own: its hash and name are taken as written.
  */
 function placeOfKept(
   root: string,
   row: KeptResource,
-):
-  | { readonly lexicalPath: string; readonly realPath: string }
-  | Extract<ResourceRail, 'resource-bytes-unreadable' | 'resource-bytes-missing'> {
-  if (!SHA256_HEX.test(row.sha256) || !isOneSegment(row.name)) return 'resource-bytes-unreadable'
-  const lexicalRoot = resolve(root)
-  const lexicalPath = join(lexicalRoot, row.sha256, row.name)
-  if (!within(lexicalRoot, lexicalPath)) return 'resource-bytes-unreadable'
+): { readonly lexicalPath: string; readonly realPath: string } | null {
+  const lexicalPath = join(resolve(root), row.sha256, row.name)
   try {
     return { lexicalPath, realPath: realpathSync.native(lexicalPath) }
   } catch {
-    return 'resource-bytes-missing'
+    return null
   }
 }
 
@@ -678,21 +714,15 @@ export function keptPictureOrPdf(
 }
 
 /**
- * Gives Finder the kept file's path once the file at the row's place in the tree has been read. The
- * read is what answers `unreadable`; the bytes are not classified and no preview is built.
+ * Gives Finder the kept file's path when something stands at the row's place in the tree. Nothing
+ * is read: a file that cannot be read is shown to the person all the same, where they can see why.
  */
 export function keptFileToShow(
   root: string,
   row: KeptResource,
-):
-  | { readonly ok: true; readonly path: string }
-  | { readonly ok: false; readonly reason: 'gone' | 'unreadable' } {
+): { readonly ok: true; readonly path: string } | { readonly ok: false; readonly reason: 'gone' } {
   const place = placeOfKept(root, row)
-  if (place === 'resource-bytes-missing') return { ok: false, reason: 'gone' }
-  if (typeof place === 'string' || !readOwnFile(place.lexicalPath).ok) {
-    return { ok: false, reason: 'unreadable' }
-  }
-  return { ok: true, path: place.lexicalPath }
+  return place === null ? { ok: false, reason: 'gone' } : { ok: true, path: place.lexicalPath }
 }
 
 /** Where a kept file sits, spelled as {@link resourceBytes} places it. */

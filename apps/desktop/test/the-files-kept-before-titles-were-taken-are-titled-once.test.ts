@@ -162,7 +162,9 @@ describe('F046 · titleTheOlderFiles', () => {
   const keptUntitled = (name: string, content: string): { id: string; sha256: string } => {
     const bytes = Buffer.from(content, 'utf8')
     const sha256 = shaOf(bytes)
-    expect(keepResource(resourcesRoot(userData), { bytes, sha256, name })).toEqual({ ok: true })
+    expect(keepResource(resourcesRoot(userData), { bytes, sha256, name })).toMatchObject({
+      ok: true,
+    })
     return { id: plantUntitled(name, sha256, bytes.length), sha256 }
   }
 
