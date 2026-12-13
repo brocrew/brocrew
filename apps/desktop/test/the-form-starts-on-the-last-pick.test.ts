@@ -1,10 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import { DEFAULT_CONVERSATION_PROVIDER } from '@brobot2/shared'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
+import {
+  addServerConnection,
+  listProviderConnections,
+  resolveProviderConnection,
+} from '../src/main/connections/records'
 import {
   aHostListingPerConnection,
   aPersonsWindow,
@@ -109,42 +114,83 @@ describe('the form starts on the last pick', () => {
     expect((await resolved()).connectionId).toBe('claude:sign-in')
   })
 
-  it('a pick on a connection that cannot be used any more falls back to the default', async () => {
+  /** How the connection the form opens on stands, as the picker reads it. */
+  const standing = (choices: Awaited<ReturnType<typeof read>>) =>
+    choices.connections?.find((one) => one.id === choices.defaultConnectionId)?.auth?.state
+
+  it('a pick that can be used is preselected as usable', async () => {
     await aHost()
     await host.setApiKey('claude', 'fictional-key-not-real')
     store.aPersonPicked('claude:sign-in', PLAN, 1)
     store.aPersonPicked('claude:api-key', KEY, 2)
-    await host.removeApiKey('claude')
-    await reload()
+
+    const choices = await read()
+    expect(choices).toMatchObject({ defaultConnectionId: 'claude:api-key', ready: true })
+    expect(standing(choices)).toBe('usable')
+  })
+
+  it('a deleted connection asks: no pick, not even the default connection’s own, is preselected', async () => {
+    await aHost()
+    await host.setApiKey('claude', 'fictional-key-not-real')
+    await host.setApiKey('codex', 'fictional-key-not-real')
+    store.aPersonPicked('claude:sign-in', PLAN, 1)
+    store.aPersonPicked('codex:api-key', KEY, 2)
+    store.aPersonPicked('claude:api-key', KEY, 3)
+    store.aPersonPicked('fictional-removed-connection', KEY, 4)
+    const providers = [
+      { provider: 'claude' as const, ready: true },
+      { provider: 'codex' as const, ready: true },
+    ]
 
     const choices = await read()
     expect(choices.defaultConnectionId).toBe('claude:sign-in')
-    expect(choices.defaultModel).toEqual(PLAN)
-    expect((await resolved()).connectionId).toBe('claude:sign-in')
+    expect(choices).toMatchObject({ defaultModel: null, defaultModelToSend: null })
+    expect(choices.list).toMatchObject({ lastPicked: null, startsOn: null })
+    // The provider is the one a form opens on with no pick, not the older codex pick's.
+    expect(host.resolveProviderLaunch({ askedProvider: null, providers })).toMatchObject({
+      provider: DEFAULT_CONVERSATION_PROVIDER,
+      connectionId: `${DEFAULT_CONVERSATION_PROVIDER}:sign-in`,
+    })
+    // A connection he names himself keeps its own pick.
+    const named = await host.providerLaunchChoices('claude', DEFAULT_PROFILE_ID, 'claude:sign-in')
+    expect(named.list.lastPicked).toEqual(PLAN)
   })
 
-  it('a pick on a connection that is gone falls back to the default', async () => {
+  it('an offline server stays preselected as unavailable, not replaced by a usable pick', async () => {
     await aHost()
-    store.aPersonPicked('claude:sign-in', PLAN, 1)
-    store.aPersonPicked('fictional-removed-connection', KEY, 2)
+    await host.setApiKey('claude', 'fictional-key-not-real')
+    const server = addServerConnection(db, {
+      provider: 'claude',
+      name: 'Build box',
+      host: 'build-box',
+    })
+    store.aPersonPicked('claude:api-key', KEY, 1)
+    store.aPersonPicked(server.id, PLAN, 2)
 
-    expect((await read()).defaultConnectionId).toBe('claude:sign-in')
-    expect((await resolved()).connectionId).toBe('claude:sign-in')
+    const choices = await read()
+    expect(choices.defaultConnectionId).toBe(server.id)
+    expect(standing(choices)).not.toBe('usable')
+    expect((await resolved()).connectionId).toBe(server.id)
   })
 
-  it('a pick on a sign-in that is not held leaves the saved key the default fell back to', async () => {
+  it('a sign-in that is not held stays preselected as unavailable', async () => {
     await aHost()
     await host.setApiKey('claude', 'fictional-key-not-real')
     store.aPersonPicked('claude:api-key', KEY, 1)
     store.aPersonPicked('claude:sign-in', PLAN, 2)
     signedIn = false
+    vi.spyOn(host, 'checkProviderAuth').mockResolvedValue({
+      state: 'absent',
+      reason: 'Fictional sign-in missing',
+    })
 
-    expect((await read()).defaultConnectionId).toBe('claude:api-key')
-    expect((await resolved()).connectionId).toBe('claude:api-key')
+    const choices = await read()
+    expect(choices).toMatchObject({ defaultConnectionId: 'claude:sign-in', ready: false })
+    expect((await resolved()).connectionId).toBe('claude:sign-in')
   })
 
   it.each(['rejected', 'unpaid'] as const)(
-    'a pick on a key the provider %s falls back to the default',
+    'a key the provider %s stays preselected as unavailable',
     async (answer) => {
       await aHost()
       await host.setApiKey('claude', 'fictional-key-not-real')
@@ -159,11 +205,24 @@ describe('the form starts on the last pick', () => {
       )
 
       const choices = await read()
-      expect(choices.defaultConnectionId).toBe('claude:sign-in')
-      expect(choices.defaultModel).toEqual(PLAN)
-      expect((await resolved()).connectionId).toBe('claude:sign-in')
+      expect(choices).toMatchObject({ defaultConnectionId: 'claude:api-key', ready: false })
+      expect(standing(choices)).not.toBe('usable')
+      expect((await resolved()).connectionId).toBe('claude:api-key')
     },
   )
+
+  it('a key that was removed stays preselected as unavailable', async () => {
+    await aHost()
+    await host.setApiKey('claude', 'fictional-key-not-real')
+    store.aPersonPicked('claude:sign-in', PLAN, 1)
+    store.aPersonPicked('claude:api-key', KEY, 2)
+    await host.removeApiKey('claude')
+    await reload()
+
+    const choices = await read()
+    expect(choices).toMatchObject({ defaultConnectionId: 'claude:api-key', ready: false })
+    expect(standing(choices)).toBe('absent')
+  })
 
   it('a fresh form opens on the latest pick across providers, and flips back', async () => {
     await aHost()
