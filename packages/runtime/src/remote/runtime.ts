@@ -96,6 +96,7 @@ function launchOptions(
 
 interface RemoteTurnStatus {
   readonly status: 'working' | 'finished' | 'gone'
+  readonly events?: readonly RuntimeEvent[]
   readonly answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
   readonly ending?: Extract<RuntimeEvent, { type: 'turn' }>
   readonly ref?: SessionRef | null

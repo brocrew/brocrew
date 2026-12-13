@@ -266,6 +266,8 @@ export class ServerConversationRecovery {
           continuesARecording: true,
           reattachingServerSession: true,
         })
+      const undelivered = result.status.events ?? []
+      for (const event of undelivered) this.host.deliver(session, event)
       if (live) {
         live.handle = handle
         if (!handle.released) live.pump = this.host.pump(live)
@@ -294,13 +296,14 @@ export class ServerConversationRecovery {
         )?.event
         if (
           status.answer &&
+          !undelivered.some((event) => event.type === 'assistant_message' && event.phase !== 'commentary' && event.parentToolCallId === undefined) &&
           (last?.type !== 'assistant_message' ||
             (status.answer.messageId === undefined
               ? last.text !== status.answer.text
               : last.messageId !== status.answer.messageId))
         )
           this.host.deliver(session, status.answer)
-        if (status.ending) this.host.deliver(session, status.ending)
+        if (status.ending && !undelivered.some((event) => event.type === 'turn')) this.host.deliver(session, status.ending)
       }
       if (handle.released) {
         if (handle.ref && store.findLive(sessionId)?.ref?.sessionId !== handle.ref.sessionId) {
