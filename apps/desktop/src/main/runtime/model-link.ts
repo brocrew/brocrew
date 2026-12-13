@@ -10,7 +10,7 @@ import type { SessionStore } from '../db/session-store'
  * How long the ledger read may take before the link is given up. A cold read of a very large
  * workspace takes well under a minute; past this a worker is taken to be stuck.
  */
-export const MODEL_LINK_DEADLINE_MS = 5 * 60_000
+const MODEL_LINK_DEADLINE_MS = 5 * 60_000
 
 /**
  * The once-only link of older conversations to the model their ledger names. Its slow read of the
@@ -87,8 +87,8 @@ export class ModelLink {
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reader.close()
         reject(new Error('the model link read did not answer in time'))
+        reader.close()
       }, this.deadlineMs)
     })
     try {
