@@ -232,7 +232,8 @@ export function turnOperations(deps: {
   return {
     running: () => launching.size + [...sessions.values()].filter(isWorking).length,
     bind(link: RemoteLink): void {
-      if (onTheAppsMachine) void proxy.ready().catch(() => {})
+      // Listening from here on either kind of host, so a call that gives routes keeps its place.
+      void proxy.ready().catch(() => {})
       link.onClose(() => {
         proxy.lose(link)
         for (const session of sessions.values()) {

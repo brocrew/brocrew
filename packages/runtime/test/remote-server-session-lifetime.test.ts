@@ -1,3 +1,4 @@
+import { Server } from 'node:net'
 import { PassThrough } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -58,6 +59,16 @@ async function launch(
 const status = (client: RemoteLink) => client.ask('turn.status', { key })
 const send = (client: RemoteLink, text: string) =>
   client.ask('turn.call', { key, method: 'send', args: [text, undefined, 'accepted'] })
+
+it.each([false, true])(
+  'has its tool proxy listening from the moment its link is bound (on the app’s machine: %s)',
+  (onTheAppsMachine) => {
+    const listen = vi.spyOn(Server.prototype, 'listen')
+    cleanups.push(() => listen.mockRestore())
+    peer(turnOperations({ runtimeFor: () => new FakeRuntime('codex'), onTheAppsMachine }))
+    expect(listen.mock.calls.map((call) => call.slice(0, 2))).toEqual([[0, '127.0.0.1']])
+  },
+)
 
 it.each([false, true])(
   'waits for a BroCrew tool answer past two minutes (on the app’s machine: %s)',
