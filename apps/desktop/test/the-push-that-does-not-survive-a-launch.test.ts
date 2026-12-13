@@ -54,7 +54,7 @@ const THE_MESSAGE_NEVER_WENT = undrivenSentence('message_never_sent')
  *
  * ## ⚑ What replaced them
  *
- *  - **A second trigger**: `RuntimeHost.tellAboutWorkItGaveOut`, from `register`. Not a clock, not a
+ *  - **A second trigger**: `StallNotices.tellAboutWorkItGaveOut`, from `register`. Not a clock, not a
  *    surface, not a reader — the moment a parent becomes able to be told anything.
  *  - **A durable receipt**: {@link WorkStallTold} (`work_reported` until D-016), in the PARENT's
  *    own ledger, so *has this conversation been told?* survives the restart that made the question
