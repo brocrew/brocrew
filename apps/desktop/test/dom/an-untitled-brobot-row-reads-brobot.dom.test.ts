@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { conversationRowTitle } from '../src/renderer/src/lib/conversation-row-view'
-import type { RailSectionRow } from '../src/renderer/src/composables/useRailSections'
+import { conversationRowTitle } from '../../src/renderer/src/lib/conversation-row-view'
+import type { RailSectionRow } from '../../src/renderer/src/composables/useRailSections'
 
 const brobotRow = (over: Partial<RailSectionRow> = {}): RailSectionRow =>
   ({ sessionId: 'sess_0a1b2c3d', label: 'BroBot', brobot: true, named: null, ...over }) as never
