@@ -120,7 +120,12 @@ it.each(['settles', 'stop', 'close'] as const)(
       vi.spyOn(handle, 'send').mockImplementation(sent)
       return handle
     }
-    let servers = [] as { name: string; url: string; capability: string }[]
+    const initial = {
+      name: 'plugin-fern',
+      url: 'http://127.0.0.1:8123/mcp',
+      capability: 'a'.repeat(64),
+    }
+    let servers: (typeof initial)[] = []
     let delayRead = false
     const wrapped = withManagedPluginAttachments(raw, {
       read: async () => {
@@ -134,9 +139,7 @@ it.each(['settles', 'stop', 'close'] as const)(
       await handle.close()
       rmSync(root, { recursive: true, force: true })
     })
-    servers = [
-      { name: 'plugin-fern', url: 'http://127.0.0.1:8123/mcp', capability: 'a'.repeat(64) },
-    ]
+    servers = [initial]
     const sending = handle.send('fictional turn')
     let retrying: Promise<void> | undefined
     let refused: unknown
@@ -159,7 +162,7 @@ it.each(['settles', 'stop', 'close'] as const)(
         })
         expect(sent).not.toHaveBeenCalled()
         if (how === 'stop') {
-          servers = [{ ...servers[0], name: 'plugin-willow' }]
+          servers = [{ ...initial, name: 'plugin-willow' }]
           delayRead = true
           retrying = handle.send('a later turn')
           await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
@@ -180,7 +183,7 @@ it.each(['settles', 'stop', 'close'] as const)(
     else expect(sent).not.toHaveBeenCalled()
     if (how === 'stop') {
       expect(setMcpServers).toHaveBeenCalledTimes(2)
-      expect(Object.keys(setMcpServers.mock.calls[1][0])).toEqual(['plugin-willow'])
+      expect(Object.keys(setMcpServers.mock.lastCall?.[0] ?? {})).toEqual(['plugin-willow'])
     } else expect(setMcpServers).toHaveBeenCalledOnce()
   },
 )
