@@ -1,3 +1,4 @@
+import { isRecord } from '../shared/records.js'
 import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
@@ -248,7 +249,4 @@ export function createProfileStore(opts: {
       write(all)
     },
   }
-}
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v)
 }

@@ -1,3 +1,4 @@
+import { isRecord } from '../shared/records.js'
 import type { Express, Response } from 'express'
 import type { Logger } from '../logger.js'
 import { BrowserNotFoundError, ProfileInUseError } from '../browser/profileBrowser.js'
@@ -41,8 +42,6 @@ const ADMIN_ERRORS = {
   noBrowser: 'Install Google Chrome, then try again.',
   failed: 'The request could not be completed.',
 } as const
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 type AdminCommand = (
   input: { body: unknown; profile?: unknown },
   res: Response,

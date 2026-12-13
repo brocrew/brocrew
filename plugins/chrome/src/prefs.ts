@@ -1,3 +1,4 @@
+import { isRecord as isObject } from './shared/records.js'
 import fs from 'node:fs'
 import { privateFolder } from './privatePaths.js'
 import path from 'node:path'
@@ -60,8 +61,6 @@ function readJson(file: string): Record<string, unknown> | null {
     throw new ToolError('the profile preferences are not valid JSON')
   }
 }
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 function getPath(root: Record<string, unknown>, dotted: string): unknown {
   let cur: unknown = root
   for (const part of dotted.split('.')) {
