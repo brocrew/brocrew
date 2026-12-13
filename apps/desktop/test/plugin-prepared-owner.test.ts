@@ -112,7 +112,7 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
   async function wire() {
     // Owner-policy snapshots need a prepared package, not a timed background download.
     if (installed && !legacyEntry && !v1Owner)
-      await new PluginPackageVault(f.root, f.opts.target).stage(
+      void new PluginPackageVault(f.root, f.opts.target).stage(
         offer.release,
         offer.archive,
         catalogue(offer),
@@ -489,16 +489,26 @@ it('waits for the owned package preparation even when it outlasts the polling wi
   const stage = PluginPackageVault.prototype.stage
   const ready = deferred<void>()
   let work: ReturnType<typeof stage> | undefined
+  let staged = false
+  const attach = f.controller.attach.bind(f.controller)
+  const attachment = vi.spyOn(f.controller, 'attach').mockImplementation(async (...args) => {
+    expect(staged).toBe(true)
+    return attach(...args)
+  })
   vi.spyOn(PluginPackageVault.prototype, 'stage').mockImplementationOnce(function (
     this: PluginPackageVault,
     ...args
   ) {
-    work = ready.promise.then(() => stage.apply(this, args))
+    work = ready.promise.then(() => stage.apply(this, args)).then((result) => {
+      staged = true
+      return result
+    })
     return work
   })
   const release = setTimeout(() => ready.resolve(), 1200)
   try {
     await expect(f.wire()).resolves.toBeDefined()
+    expect(attachment).toHaveBeenCalledOnce()
   } finally {
     clearTimeout(release)
     ready.resolve()
