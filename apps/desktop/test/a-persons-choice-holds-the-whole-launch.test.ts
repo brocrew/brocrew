@@ -545,16 +545,38 @@ describe('682 · a person’s choice holds the whole launch', () => {
       expect(world.resumed.at(-1)?.provider).toBe('claude')
     })
 
-    it('a wake with no recorded pair leaves it unnamed despite a later pick', async () => {
+    it('requires a named pair to reopen a conversation whose model is missing', async () => {
       const { pm, worker } = await anEndedWorker('claude')
       store.setModel(worker, null)
       store.setReasoningEffort(worker, null)
       expect(store.setAgentProvider('worker', 'codex')).toBe(true)
       store.aPersonPicked('claude:sign-in', { model: 'wide', effort: 'high' }, tick())
-      await wake(pm, worker)
-      expect(lastResume()).not.toHaveProperty('model')
-      expect(lastResume()).not.toHaveProperty('reasoningEffort')
+
+      const piece = store.piecesOwnedBy(worker).find((one) => one.giver === pm)?.label
+      const message = await callOn(pm, 'message_agent', {
+        agent: worker,
+        text: 'carry on',
+        kind: 'follow-up',
+        piece,
+      })
+      expect(structured(message)).toMatchObject({
+        outcome: 'refused',
+        rail: 'name-the-connection-and-model',
+      })
+      expect(message.text).toContain('Claude: wide, narrow')
+      await expect(host.reopenForAPerson(worker, window, null)).rejects.toThrow(
+        'Choose a connection and model to continue this conversation.',
+      )
+      expect(world.resumed).toEqual([])
       expect(rowOf(worker)).toMatchObject({ model: null, reasoning_effort: null })
+
+      await host.reopenForAPerson(worker, window, null, 'reopen', {
+        connectionId: 'claude:sign-in',
+        model: 'narrow',
+        effort: 'medium',
+      })
+      expect(lastResume()).toMatchObject({ model: 'narrow', reasoningEffort: 'medium' })
+      expect(rowOf(worker)).toMatchObject({ model: 'narrow', reasoning_effort: 'medium' })
     })
 
     // ⚑ **D-017 — `inbox 4 CONTROL · with no choice in play the wake’s answer is what it always was`
@@ -668,22 +690,26 @@ describe('682 · a person’s choice holds the whole launch', () => {
       expect(rowOf(worker)).toMatchObject({ model: 'wide', reasoning_effort: 'high' })
     })
 
-    it('⚑ an effort recorded alone reaches the provider with no model', async () => {
+    it('an effort recorded alone does not satisfy the reopen choice', async () => {
       const { pm, worker } = await anEndedWorker('claude')
       store.setModel(worker, null)
       store.setReasoningEffort(worker, 'low')
-      await wake(pm, worker)
-      expect(lastResume()).not.toHaveProperty('model')
-      expect(lastResume().reasoningEffort).toBe('low')
+      await expect(host.reopenForAPerson(worker, window, null)).rejects.toThrow(
+        'Choose a connection and model to continue this conversation.',
+      )
+      expect(world.resumed).toEqual([])
       expect(rowOf(worker)).toMatchObject({ model: null, reasoning_effort: 'low' })
-      // The catalogue can list a different default without replacing the saved effort.
+
+      await host.reopenForAPerson(worker, window, null, 'reopen', {
+        connectionId: 'claude:sign-in',
+        model: 'wide',
+        effort: 'high',
+      })
+      expect(lastResume()).toMatchObject({ model: 'wide', reasoningEffort: 'high' })
+      expect(rowOf(worker)).toMatchObject({ model: 'wide', reasoning_effort: 'high' })
       await stopAgain(worker)
-      store.setModel(worker, null)
-      store.setReasoningEffort(worker, 'max')
       await wake(pm, worker)
-      expect(lastResume()).not.toHaveProperty('model')
-      expect(lastResume().reasoningEffort).toBe('max')
-      expect(rowOf(worker)).toMatchObject({ model: null, reasoning_effort: 'max' })
+      expect(lastResume()).toMatchObject({ model: 'wide', reasoningEffort: 'high' })
     })
 
     it('🔴 W4.28 · a conversation whose row recorded `high` wakes on `high` — the new fallback reaches only what named nothing', async () => {
