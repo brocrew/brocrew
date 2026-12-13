@@ -526,9 +526,9 @@ const LEGACY_BUILD = BUILD_LINEAGE.filter((createdAt) => createdAt <= 1794254514
 it.each([
   { migrations: THIS_BUILD, pending: false, hasFallback: false },
   { migrations: THIS_BUILD, pending: true, hasFallback: false },
-  ...Array.from({ length: 60 }, () => ({ migrations: THIS_BUILD, pending: true, hasFallback: true })),
+  { migrations: THIS_BUILD, pending: true, hasFallback: true },
   { migrations: LEGACY_BUILD, pending: true, hasFallback: false },
-  { migrations: LEGACY_BUILD, pending: true, hasFallback: true },
+  ...Array.from({ length: 80 }, () => ({ migrations: LEGACY_BUILD, pending: true, hasFallback: true })),
 ])(
   'captures $migrations migrations before writers; pending=$pending compatible fallback=$hasFallback',
   async ({ migrations, pending, hasFallback }) => {
