@@ -2,7 +2,7 @@ import { expectCapturedConversations } from './lib/captured-conversations'
 import { treeOf, sha256Of, openCheckpointForRead } from './lib/recovery-files'
 import Database from 'better-sqlite3'
 import { appendFile, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { StartupVerdict } from '../../src/shared/recovery'
@@ -552,10 +552,15 @@ it.each([
           ]
         : [],
     })
+    const liveFile = databaseFile(userData)
+    // Windows file timestamps can be ahead of Date.now().
+    // Use the live database's modification time for these fixture snapshots.
+    const checkpointTime = () => statSync(liveFile).mtime.getTime()
     let hashes = 0
     const { deps } = checkOf(userData, {
       buildMigrationsFolder: pending ? await aBuildWithOneMoreMigration() : MIGRATIONS_FOLDER,
       packaged: true,
+      now: checkpointTime,
       verifyCopy: async () => {
         throw new Error('no startup full integrity check')
       },
@@ -580,6 +585,7 @@ it.each([
         appVersion: THIS_VERSION,
         build: null,
         reason: legacyReleaseCapture ? 'first-start-of-release' : 'before-migration',
+        now: checkpointTime,
         verifyCopy: checkTheCopyHere,
         hashCopy: deps.hashCopy,
       })
@@ -601,7 +607,7 @@ it.each([
       ).toBe(true)
       expect(copy.manifest.reason).toBe('before-migration')
       expect(copy.manifest.database.migrations).toHaveLength(migrations)
-      const live = new Database(databaseFile(userData), { readonly: true })
+      const live = new Database(liveFile, { readonly: true })
       const saved = openCheckpointForRead(join(copy.folder, 'database.sqlite'))
       try {
         expectCapturedConversations(saved, live, migrations === LEGACY_BUILD)

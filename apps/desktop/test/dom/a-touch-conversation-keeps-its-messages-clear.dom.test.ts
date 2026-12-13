@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import { drawnReady } from './drawn'
@@ -95,6 +95,55 @@ it('offers one short queue hint and keeps the input and actions on one row', () 
   expect(visible(working.q('attach-path'))).toBe(true)
   const stop = working.q('interrupt-session').getBoundingClientRect()
   expect(stop.top).toBeLessThan(input.getBoundingClientRect().bottom)
+})
+
+it.each([680, 844])('keeps room to type while running at 390 × %i', async (height) => {
+  await drawnReady()
+  const send = vi.fn()
+  const view = mount(
+    defineComponent({
+      setup() {
+        const draft = ref('')
+        return () =>
+          h('div', { style: 'width: 100%' }, [
+            h(PromptComposer, {
+              state: 'busy',
+              draft: draft.value,
+              'onUpdate:draft': (words: string) => (draft.value = words),
+              onSend: send,
+              touch: true,
+              compact: true,
+              canAttach: true,
+              interruptible: true,
+            }),
+          ])
+      },
+    }),
+    {},
+    { width: 390, height },
+  )
+  const input = view.q('prompt-input') as HTMLTextAreaElement
+  input.value = 'Please also check'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  const field = input.getBoundingClientRect()
+  expect(field.width).toBeGreaterThanOrEqual(160)
+  expect(field.height).toBeLessThan(100)
+  for (const hook of [
+    'attach-path',
+    'queue-prompt',
+    'interrupt-send-prompt',
+    'interrupt-session',
+  ]) {
+    const button = view.q(hook)
+    expect(visible(button)).toBe(true)
+    expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+      view.host.getBoundingClientRect().right,
+    )
+  }
+  view.q('queue-prompt').click()
+  await nextTick()
+  expect(send).toHaveBeenCalledWith('Please also check', 'queue', [])
 })
 
 it.each([

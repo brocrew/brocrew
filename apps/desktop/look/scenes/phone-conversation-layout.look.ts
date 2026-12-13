@@ -2,6 +2,7 @@ import { expect } from 'vitest'
 import { nextTick } from 'vue'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import { drawnReady } from '../../test/dom/drawn'
 import { paneProps, record } from '../../test/dom/harness'
 import { boxOf, crop, scene } from '../capture'
@@ -40,4 +41,18 @@ scene('phone-conversation-layout', async (stage) => {
   expect(bar.textContent).toContain('Jump to latest')
   expect(transcript.contains(bar)).toBe(false)
   await crop('phone-conversation-scrolled', boxOf(transcript, composer))
+})
+
+scene('phone-running-composer', async (stage) => {
+  const typing = stage.mount(PromptComposer, {
+    draft: 'Please also check',
+    state: 'busy',
+    touch: true,
+    compact: true,
+    canAttach: true,
+    interruptible: true,
+  })
+  typing.q('composer-band').style.width = '100%'
+  await nextTick()
+  await crop('phone-running-composer', boxOf(typing.q('composer-band')))
 })
