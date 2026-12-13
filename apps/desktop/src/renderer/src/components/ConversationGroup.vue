@@ -25,11 +25,7 @@ defineEmits<{ toggle: [] }>()
 </script>
 
 <template>
-  <section
-    class="rail-group"
-    :data-touch="touch || undefined"
-    :data-cy="`rail-section-${name}`"
-  >
+  <section class="rail-group" :data-touch="touch || undefined" :data-cy="`rail-section-${name}`">
     <p v-if="above" class="section-label rail-other-heading" data-cy="rail-other-conversations">
       {{ above }}
     </p>
