@@ -791,6 +791,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await list.waitFor()
 
         const reviewerRow = list.locator(`[data-cy="open-session-${reviewerId}"]`)
+        expect(await reviewerRow.getAttribute('aria-label')).toBe('W5 · Illustration notes')
         await reviewerRow.getByText('Illustration notes', { exact: true }).click()
         const reviewerReply = conversation.getByText('Reviewer fictional reply', { exact: true })
         await reviewerReply.waitFor()
