@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { providerIsYetToStart } from '../src/shared/agent-state'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 import { deferredRelease } from './helpers/test-timing'
@@ -252,6 +253,49 @@ it('retries another conversation while the first startup reply is still held', a
     f.expectNoNewInput()
   } finally {
     reply.release()
+    await f.done()
+  }
+})
+
+it('offers Stop on a turn still running on the server once the restarted app has met it again, and Stop ends it there', async () => {
+  const f = await beforeRestart()
+  const handle = await f.start.mock.results[0]!.value
+  const interrupt = vi.spyOn(handle, 'interrupt')
+  // A command the turn starts while the app is away: the server keeps it for the next link.
+  f.close()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  handle['push']({
+    type: 'tool_call',
+    id: 'still-running',
+    name: 'Bash',
+    summary: 'a long command',
+  })
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  f.nextLink()
+  const app = f.restart()
+  const sink = new RecordingSink('later-window')
+  try {
+    const handed = await app.checkServerStatus(f.id, sink)
+    expect(handed).toMatchObject({
+      handover: 'attached',
+      liveness: { state: 'live' },
+      // The turn is running, and the command it is in is still what is being done.
+      asHandedOver: {
+        status: 'working',
+        told: { said: 'an-activity', phase: 'tool', detail: 'Bash' },
+      },
+    })
+    // The composer offers no Stop for a send still on its way in: an idle status under an active agent.
+    expect(providerIsYetToStart(handed.asHandedOver!.status, { is: 'active' })).toBe(false)
+    await executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId: f.id })
+    await vi.waitFor(() =>
+      expect(sink.events()).toContainEqual(
+        expect.objectContaining({ type: 'turn', state: 'interrupted' }),
+      ),
+    )
+    expect(interrupt).toHaveBeenCalledOnce()
+    f.expectNoNewInput()
+  } finally {
     await f.done()
   }
 })
