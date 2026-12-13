@@ -1,4 +1,3 @@
-import type { PluginCard } from '../../../src/shared/plugin-settings'
 import type { PluginRelease, PluginTarget } from '../../../src/main/plugins/package-schema'
 import type { GlobalPluginState } from './store'
 import type { ProjectionReceipt, Installation } from '../../../src/main/plugins/state/format'
@@ -11,7 +10,7 @@ export interface LifecycleRun {
   /** Resolves only after positive exit proof for this exact run; unknown rejects. */
   stop(): Promise<void>
 }
-export interface LifecycleRuntime {
+interface LifecycleRuntime {
   start(spec: PluginNodeStart): Promise<LifecycleRun>
   removeCode(pluginId: string, releaseDigest: string): Promise<void>
   /** Deletes one plugin's private data folder, for a plugin whose adapter clears it on uninstall. */
@@ -66,8 +65,4 @@ declare const workspaceBrand: unique symbol
 export interface LifecycleWorkspace {
   readonly [workspaceBrand]: true
 }
-export interface LifecycleStatus {
-  readonly cards: readonly PluginCard[]
-  readonly cleanupPending: readonly string[]
-}
-export type { ProjectionReceipt, Installation, PluginRelease }
+export type { ProjectionReceipt, Installation }

@@ -32,7 +32,7 @@ export const WORKSPACES: WorkspaceRow[] = [
   },
 ]
 
-export const UPDATES: UpdatesSnapshot = {
+const UPDATES: UpdatesSnapshot = {
   version: '0.9.2',
   checkAutomatically: true,
   state: { kind: 'available', version: '0.9.3' },
