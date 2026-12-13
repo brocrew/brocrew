@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { endWindowsProcessScript } from '@brobot2/shared/windows-process-identity'
 import {
   readWindowsProcessTable,
   windowsProcessTableCommand,
@@ -52,11 +53,6 @@ const TABLE_COMMAND = windowsProcessTableCommand(
 
 /** A clock read just before a spawn may run a little behind the creation time the system records. */
 const SLACK = 10_000_000n
-
-/** A time in milliseconds since 1970, as a FILETIME. */
-export function fileTimeOf(ms: number): bigint {
-  return (BigInt(Math.trunc(ms)) + 11_644_473_600_000n) * 10_000n
-}
 
 export function parseTable(text: string): TableRow[] {
   return text.split(/\r?\n/).flatMap((line) => {
@@ -283,8 +279,11 @@ const ENDER_COMMAND =
   "$id, $born = $t.Split(':'); " +
   'try { $p = [System.Diagnostics.Process]::GetProcessById([int]$id) } catch { "gone $t"; continue }; ' +
   'try { $null = $p.Handle; ' +
-  'if ([Math]::Abs($p.StartTime.ToFileTimeUtc() - [long]$born) -ge 10) { "another $t"; continue }; ' +
-  '$p.Kill(); $ending += ,@($t, $p) } ' +
+  endWindowsProcessScript('$p', '[long]$born', {
+    ended: '$ending += ,@($t, $p)',
+    replaced: '"another $t"',
+  }) +
+  ' } ' +
   'catch { if ($p.HasExited) { "gone $t" } else { "failed $t" } } }; ' +
   'foreach ($e in $ending) { ' +
   '$left = [Math]::Max(0, [int]($until - [DateTime]::UtcNow).TotalMilliseconds); ' +

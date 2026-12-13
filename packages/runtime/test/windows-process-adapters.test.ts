@@ -262,8 +262,7 @@ describe('the Windows process ending adapter', () => {
       "$id, $born = $t.Split(':'); " +
       'try { $p = [System.Diagnostics.Process]::GetProcessById([int]$id) } catch { "gone $t"; continue }; ' +
       'try { $null = $p.Handle; ' +
-      'if ([Math]::Abs($p.StartTime.ToFileTimeUtc() - [long]$born) -ge 10) { "another $t"; continue }; ' +
-      '$p.Kill(); $ending += ,@($t, $p) } ' +
+      'if ([Math]::Abs($p.StartTime.ToFileTimeUtc() - [long]$born) -lt 10) { $p.Kill(); $ending += ,@($t, $p) } else { "another $t" } } ' +
       'catch { if ($p.HasExited) { "gone $t" } else { "failed $t" } } }; ' +
       'foreach ($e in $ending) { ' +
       '$left = [Math]::Max(0, [int]($until - [DateTime]::UtcNow).TotalMilliseconds); ' +
