@@ -397,6 +397,7 @@ defineExpose({ showConversation })
 .phone-title {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-5);
   padding: var(--space-10) var(--space-9) var(--space-8);
 }
