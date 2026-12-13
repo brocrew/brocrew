@@ -1,6 +1,5 @@
-import { openCodexCoreMcp } from './core-mcp'
+import { CodexRequestLifecycle } from './runtime-parts/request-lifecycle'
 import { noteProviderBlock, blockedTurn } from './provider-block'
-import { handleAgentToolCall, type AgentCallContext } from './runtime-parts/agent-tool-call'
 import {
   namesForeignThread,
   preserveCompletedToolResults,
@@ -37,32 +36,11 @@ import {
   grantKeptTools,
   defaultTransport,
 } from './runtime-parts/session-start'
-import { answerPermission, answerUserInput } from './runtime-parts/permission-responses'
-import {
-  prepareApprovalRequest,
-  prepareUserInputRequest,
-} from './runtime-parts/request-preparation'
-import {
-  elicitationPayloadFor,
-  elicitationScopeProblem,
-  requestScopeProblem,
-  type ForwardedUserInput,
-  serverRequestKind,
-  safeRefusal,
-  aToolApprovalsPositives,
-  userInputPayloadFor,
-  userInputDecline,
-  codexDecision,
-  type ServerRequestKind,
-  type RequestState,
-} from './runtime-parts/server-requests'
 import {
   errorMessage,
   isRecord,
   readString,
   readOptionalString,
-  requestKey,
-  numericIdFromKey,
   readField,
   readStringArray,
 } from '../wire-values'
@@ -100,7 +78,6 @@ import {
   type StartPhaseSink,
   type AgentInfo,
   type ApprovalMode,
-  isAutoApprove,
   phasesOf,
   type ReasoningEffort,
   type SessionSettingsState,
@@ -122,7 +99,6 @@ import { signInAtLaunch, type CodexFolderSignIn } from './start'
 import { ensureCodexMemoryConfig, type CodexMemoryConfigResult } from './memory-config'
 import { trustHooksInProfileHome } from './hook-trust'
 import { removeStaleCodexPermissionConfig } from './stale-permission-config'
-import { elicitationCard } from './runtime-parts/request-cards'
 import { nativeAccountTag } from './account-identity'
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import type { ManagedPluginObserver } from '../managed-plugin-observation'
@@ -130,18 +106,11 @@ import { loadCodexBuiltInSkills } from './built-in-skills'
 import type { SessionStatus } from '@brobot2/shared'
 import type { AgentToolset } from '../agent-tools'
 import type { ExternalMcpReach } from '../external-mcp'
-import {
-  codexElicitation,
-  codexToolApproval,
-  McpCallsInFlight,
-  opensALink,
-  type ClaimedToolApproval,
-} from './external-mcp'
+import { McpCallsInFlight } from './external-mcp'
 import { keptToolApprovals } from './kept-tool-approvals'
 import { ApprovalModeSwitch, type ApprovalModeState } from '../approval-mode'
 import { CommandTails, type CommandTail } from '../command-output'
 import { ToolAnswers, type ToolAnswer } from '../tool-answer'
-import { MessageActCalls, messageActFromReceipt } from '../message-act'
 import { NextTurnSetting, sessionSettings, requestPlanMode } from '../next-turn'
 import {
   type PlanStep,
@@ -149,12 +118,6 @@ import {
   type RuntimeEvent,
   type TurnLimit,
 } from '../events'
-import {
-  publishedOffer,
-  type PermissionDecision,
-  type PermissionOutcome,
-  type UserInputResponse,
-} from '../permission'
 import type { LaunchSetting } from '../launch-settings'
 import { authStateReason, blocksLaunch } from '../auth-state'
 import { probeCodexAuth } from './auth-probe'
@@ -162,7 +125,6 @@ import { ManagedPluginSessionReadiness } from './managed-plugin-readiness'
 import { AsyncQueue } from '../internal/async-queue'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
-import { RequestBroker } from '../internal/request-broker'
 import { isProviderWork } from '../internal/provider-work'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
@@ -208,15 +170,9 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly eventQueue = new AsyncQueue<RuntimeEvent>()
   private readonly coalescer = new DeltaCoalescer((event) => this.deliver(event))
   private readonly machine = new SessionMachine((event) => this.emit(event))
-  private readonly permissions = new RequestBroker<PermissionDecision>(
-    () => this.isShuttingDown,
-    () => ({ outcome: 'deny', message: 'session closed' }),
-    (id) => this.emit({ type: 'request_resolved', id }),
-  )
-  private readonly userInputs = new RequestBroker<UserInputResponse>(
-    () => this.isShuttingDown,
-    () => ({ kind: 'reject' }),
-  )
+  private readonly requests: CodexRequestLifecycle
+  readonly respondPermission: SessionHandle['respondPermission']
+  readonly respondUserInput: SessionHandle['respondUserInput']
 
   private _ref: SessionRef | null
   private readonly backgroundTerminals = new BackgroundTerminals({
@@ -234,18 +190,11 @@ export class CodexSessionHandle implements SessionHandle {
   private currentStatus: SessionStatus = 'idle'
   private currentTurn: CodexTurn | null = null
   private readonly managedPluginReadiness: ManagedPluginSessionReadiness
-  private messageTurn: CodexTurn | null = null
-  private messageCalls = new MessageActCalls()
   // Keep the machine turn open while its command-ending passes drain; an explicit stop can widen them.
   private completing: { readonly turn: CodexTurn; readonly done: Promise<void> } | null = null
   private lastBoundTurnId: string | null = null
   // A timed-out accepted compaction may still start. Block another until it appears or our turn ends.
   private compactionOutstanding = false
-  private readonly inFlight = new Set<Promise<void>>()
-  // One synchronous namespace: unseen -> claimed -> spent -> retired. Raw id types stay distinct.
-  private readonly requestStates = new Map<string, RequestState>()
-  // Numeric ids rise; an untracked one at or below this floor reads as spent.
-  private maxRetiredNumericId = -1
   private terminated = false
   private closing: Promise<void> | null = null
 
@@ -304,6 +253,25 @@ export class CodexSessionHandle implements SessionHandle {
       },
     )
     this.approvals = new ApprovalModeSwitch(approvalMode)
+    this.requests = new CodexRequestLifecycle({
+      transport,
+      cwd,
+      providerHome,
+      agentTools,
+      externalMcp,
+      machine: this.machine,
+      approvals: this.approvals,
+      patches: this.patches,
+      mcpCalls: this.mcpCalls,
+      terminated: () => this.terminated,
+      isShuttingDown: () => this.isShuttingDown,
+      ref: () => this._ref,
+      turn: () => this.currentTurn,
+      emit: (event) => this.emit(event),
+      stopTurn: (id) => this.askTheTurnToStop(id),
+    })
+    this.respondPermission = this.requests.respondPermission.bind(this.requests)
+    this.respondUserInput = this.requests.respondUserInput.bind(this.requests)
     this.models = new NextTurnSetting<string | undefined>(seedModel)
     this.efforts = new NextTurnSetting<ReasoningEffort | undefined>(seedEffort)
     this.plan = new NextTurnSetting<PlanPhase>(seedPlanPhase)
@@ -479,11 +447,7 @@ export class CodexSessionHandle implements SessionHandle {
     const kept = keptToolApprovals(this.providerHome)
     grantKeptTools(kept, this.externalMcp, this.mcpCalls)
     const workRoots = this.sendingWorkFolders(this.approvals.effective, this.folders.effective)
-    const coreMcp = await openCodexCoreMcp(
-      this.agentCallContext(),
-      () => this._ref?.sessionId ?? null,
-      (id) => this.spendRequest(id),
-    )
+    const coreMcp = await this.requests.openCoreMcp()
     this.startPhase('thread-sent')
     const response = await this.openTheThread(
       opening === 'started' ? 'thread/start' : 'thread/resume',
@@ -666,20 +630,15 @@ export class CodexSessionHandle implements SessionHandle {
       }
     }
     this.openSubAgents.note(event)
-    if (event.type === 'turn') this.retireSettledRequestIds()
+    if (event.type === 'turn') this.requests.retireSettled()
     this.eventQueue.push(event)
-  }
-
-  private track(handler: Promise<void>): void {
-    this.inFlight.add(handler)
-    void handler.finally(() => this.inFlight.delete(handler)).catch(() => {})
   }
 
   private async runLoop(): Promise<void> {
     try {
       for await (const incoming of this.transport.incoming()) {
         if (incoming.kind === 'notification') this.onNotification(incoming.method, incoming.params)
-        else this.onServerRequest(incoming.id, incoming.method, incoming.params)
+        else this.requests.receive(incoming.id, incoming.method, incoming.params)
       }
       if (!this.machine.isTerminal) this.finishUnexpected('the codex app-server stream ended')
     } catch (error) {
@@ -719,7 +678,7 @@ export class CodexSessionHandle implements SessionHandle {
       return
     }
     if (method === 'serverRequest/resolved') {
-      this.onServerRequestResolved(params)
+      this.requests.resolved(params)
       return
     }
     if (method === 'model/rerouted') {
@@ -749,7 +708,10 @@ export class CodexSessionHandle implements SessionHandle {
     this.mcpCalls.note(method, params)
     this.noteWhatTheTurnMovedOnTo(method, params)
     for (const normalized of normalizeNotification(method, params, this.rateLimits)) {
-      const event = this.subAgents.note(this.withMessageReceipt(normalized, method, params), params)
+      const event = this.subAgents.note(
+        this.requests.withMessageReceipt(normalized, method, params),
+        params,
+      )
       if (event.type === 'tool_call' && event.backgroundId !== undefined) {
         this.currentTurn?.commands.set(event.id, { movedOn: false })
       }
@@ -840,7 +802,7 @@ export class CodexSessionHandle implements SessionHandle {
       readField(turn, 'status') === 'failed' ? blockedTurn(this.currentTurn, error) : undefined
     const outcome = codexTurnOutcome(params, block !== undefined)
     const ended = this.currentTurn
-    this.messageCalls.close()
+    this.requests.closeMessageCalls()
     this.currentTurn = null
     const hitItsUsage = codexTurnHitItsUsageLimit(params)
     const outOfQuota = hitItsUsage && this.launchedOnAKey
@@ -937,343 +899,9 @@ export class CodexSessionHandle implements SessionHandle {
     void this.transport.close()
   }
 
-  // Drop spent entries; the floor keeps numeric ids spent, but string ids become unseen again.
-  private retireSettledRequestIds(): void {
-    for (const [key, state] of this.requestStates) {
-      if (state.phase !== 'spent') continue
-      const numeric = numericIdFromKey(key)
-      if (numeric !== null && numeric > this.maxRetiredNumericId) this.maxRetiredNumericId = numeric
-      this.requestStates.delete(key)
-    }
-    this.permissions.retireSettled()
-    this.userInputs.retireSettled()
-  }
-
-  private isRetiredRequestId(id: string | number): boolean {
-    return typeof id === 'number' && id <= this.maxRetiredNumericId
-  }
-
-  get tombstoneCount(): number {
-    return this.requestStates.size + this.permissions.answeredCount + this.userInputs.answeredCount
-  }
-
-  private scopeProblemFor(kind: ServerRequestKind, params: unknown): string | null {
-    if (kind.kind !== 'elicitation') return this.serverRequestScopeProblem(params)
-    return elicitationScopeProblem(params, this._ref, this.currentTurn)
-  }
-
-  private serverRequestScopeProblem(params: unknown): string | null {
-    return requestScopeProblem(params, this._ref, this.currentTurn)
-  }
-
-  private phaseOf(id: string | number): 'unseen' | 'claimed' | 'spent' {
-    const state = this.requestStates.get(requestKey(id))
-    if (state) return state.phase
-    return this.isRetiredRequestId(id) ? 'spent' : 'unseen'
-  }
-
-  // Mark spent before the wire write. Reentrant duplicates can never write a second answer.
-  private spendRequest(id: string | number, write?: () => void): boolean {
-    if (this.phaseOf(id) === 'spent') return false
-    this.requestStates.set(requestKey(id), { phase: 'spent' })
-    write?.()
-    return true
-  }
-
-  // A claimed collision declines the existing owner once; spent or retired duplicates write nothing.
-  private onIdCollision(id: string | number): void {
-    const key = requestKey(id)
-    const state = this.requestStates.get(key)
-    if (state?.phase !== 'claimed') return
-    if (state.messageCallId !== undefined) {
-      this.messageCalls.consume(
-        state.messageCallId,
-        this.currentTurn?.providerTurnId ?? '',
-        () => undefined,
-      )
-    }
-    this.spendRequest(id, () => this.transport.respond(state.rawId, safeRefusal(state.kind)))
-    if (this.settleOwnerFailClosed(key)) this.emit({ type: 'request_resolved', id: key })
-  }
-
-  private settleOwnerFailClosed(key: string): boolean {
-    return (
-      this.permissions.respond(key, {
-        outcome: 'deny',
-        message: 'duplicate provider request id',
-      }) || this.userInputs.respond(key, { kind: 'reject' })
-    )
-  }
-
-  private onServerRequest(id: string | number, method: string, params: unknown): void {
-    if (this.terminated) return
-    const phase = this.phaseOf(id)
-    if (phase === 'spent') return
-    const kind = serverRequestKind(method)
-    if (kind.kind === 'unsupported') {
-      if (phase === 'unseen')
-        this.respondErrorToProvider(id, -32601, `unsupported request: ${method}`)
-      return
-    }
-    if (this.scopeProblemFor(kind, params) !== null) {
-      if (phase === 'unseen') this.respondToProvider(id, safeRefusal(kind))
-      return
-    }
-    if (phase === 'claimed') {
-      this.onIdCollision(id)
-      return
-    }
-    this.requestStates.set(requestKey(id), { phase: 'claimed', rawId: id, kind })
-    if (kind.kind === 'approval') {
-      this.track(this.handleApproval(id, kind.approval, params))
-    } else if (kind.kind === 'agentTool') {
-      this.track(this.handleAgentToolCall(id, params))
-    } else if (kind.kind === 'elicitation') {
-      this.track(this.handleExternalMcpElicitation(id, params))
-    } else {
-      this.track(this.handleUserInputRequest(id, method, params))
-    }
-  }
-
-  private callsForTheCurrentTurn(): MessageActCalls | undefined {
-    if (this.terminated || this.currentTurn === null) return undefined
-    if (this.messageTurn !== this.currentTurn) {
-      this.messageCalls.close()
-      this.messageCalls = new MessageActCalls()
-      this.messageTurn = this.currentTurn
-    }
-    return this.messageCalls
-  }
-
-  private withMessageReceipt(event: RuntimeEvent, method: string, params: unknown): RuntimeEvent {
-    if (method !== 'item/completed' || event.type !== 'tool_result' || !isRecord(params))
-      return event
-    const item = params['item']
-    if (!isRecord(item) || item['tool'] !== 'message_agent') return event
-    const dynamic =
-      item['type'] === 'dynamicToolCall' &&
-      (item['namespace'] === this.agentTools?.server || item['namespace'] === null)
-    const mcp = item['type'] === 'mcpToolCall' && item['server'] === this.agentTools?.server
-    if (!dynamic && !mcp) return event
-    const act = this.callsForTheCurrentTurn()?.consume(
-      event.id,
-      readString(params, 'turnId'),
-      (call) =>
-        event.ok &&
-        (dynamic || messageActFromReceipt(item['result'], codexToolAnswerParts(item)) === call.act)
-          ? call.act
-          : undefined,
-    )
-    return act === undefined ? event : { ...event, messageAct: act }
-  }
-
-  private agentCallContext(): AgentCallContext {
-    return {
-      tools: this.agentTools,
-      cwd: this.cwd,
-      states: this.requestStates,
-      permissions: this.permissions,
-      machine: this.machine,
-      isShuttingDown: () => this.isShuttingDown,
-      turn: () => this.currentTurn,
-      calls: () => this.callsForTheCurrentTurn(),
-      mode: () => this.approvals.effective,
-      emit: (event) => this.emit(event),
-      respond: (id, value) => this.respondToProvider(id, value),
-      track: (task) => this.track(task),
-      stopTurn: (id) => this.askTheTurnToStop(id),
-    }
-  }
-
-  private handleAgentToolCall(id: string | number, params: unknown): Promise<void> {
-    return handleAgentToolCall(this.agentCallContext(), id, params)
-  }
-
-  // Spend first, settle the broker next, then dismiss a card only if it was still pending locally.
-  private onServerRequestResolved(params: unknown): void {
-    const p = isRecord(params) ? params : {}
-    const rawId = p['requestId']
-    if (typeof rawId !== 'string' && typeof rawId !== 'number') return
-    const key = requestKey(rawId)
-    if (this.phaseOf(rawId) === 'unseen') return
-    const alreadyResponded = this.phaseOf(rawId) === 'spent'
-    const state = this.requestStates.get(key)
-    if (state?.phase === 'claimed' && state.messageCallId !== undefined) {
-      this.messageCalls.consume(
-        state.messageCallId,
-        this.currentTurn?.providerTurnId ?? '',
-        () => undefined,
-      )
-    }
-
-    this.spendRequest(rawId)
-    const wasPending =
-      this.permissions.respond(key, { outcome: 'deny', message: 'resolved by the provider' }) ||
-      this.userInputs.respond(key, { kind: 'reject' })
-    if (wasPending && !alreadyResponded) this.emit({ type: 'request_resolved', id: key })
-  }
-
-  private respondToProvider(id: string | number, result: unknown): void {
-    this.spendRequest(id, () => this.transport.respond(id, result))
-  }
-
-  private respondErrorToProvider(id: string | number, code: number, message: string): void {
-    this.spendRequest(id, () => this.transport.respondError(id, code, message))
-  }
-
-  private async handleApproval(
-    id: string | number,
-    kind: 'command' | 'file',
-    params: unknown,
-  ): Promise<void> {
-    if (this.isShuttingDown) {
-      this.respondToProvider(id, { decision: 'decline' })
-      return
-    }
-    const reservation = prepareApprovalRequest(
-      id,
-      kind,
-      params,
-      this.patches,
-      this.providerHome,
-      this.permissions,
-      this.requestStates,
-      this.approvals,
-      (event) => this.emit(event),
-    )
-    if (reservation === null) {
-      this.respondToProvider(id, { decision: 'decline' })
-      return
-    }
-    this.machine.beginWait()
-
-    const decision = await reservation.response
-    if (this.isShuttingDown) {
-      this.machine.abandonWait()
-      this.respondToProvider(id, { decision: 'decline' })
-      return
-    }
-    if (decision.outcome === 'cancel') this.machine.requestInterrupt()
-    this.machine.endWait()
-    this.respondToProvider(id, { decision: codexDecision(decision) })
-  }
-
-  private async handleUserInputRequest(
-    id: string | number,
-    method: string,
-    params: unknown,
-  ): Promise<void> {
-    const isPermission = method === 'item/permissions/requestApproval'
-    if (this.isShuttingDown) {
-      this.respondToProvider(id, userInputDecline(isPermission))
-      return
-    }
-    const reservation = prepareUserInputRequest(
-      id,
-      method,
-      params,
-      this.userInputs,
-      this.requestStates,
-      (event) => this.emit(event),
-    )
-    if (reservation === null) {
-      this.respondToProvider(id, userInputDecline(isPermission))
-      return
-    }
-    this.machine.beginWait()
-
-    const response = await reservation.response
-    if (this.isShuttingDown) {
-      this.machine.abandonWait()
-      this.respondToProvider(id, userInputDecline(isPermission))
-      return
-    }
-    this.machine.endWait()
-    const forwarded = userInputPayloadFor(isPermission, params, response)
-    this.respondToProvider(
-      id,
-      'payload' in forwarded ? forwarded.payload : userInputDecline(isPermission),
-    )
-  }
-
-  // Correlate Codex tool approvals with a pending call. A server form or link is its own request.
-  private async handleExternalMcpElicitation(id: string | number, params: unknown): Promise<void> {
-    const elicitation = codexElicitation(params)
-    if (this.isShuttingDown || elicitation === null) {
-      this.respondToProvider(id, safeRefusal({ kind: 'elicitation' }))
-      return
-    }
-    const theFramesTurn =
-      isRecord(params) && typeof params['turnId'] === 'string' ? params['turnId'] : ''
-    const read = theFramesTurn === '' ? null : codexToolApproval(params)
-    const claimedTool = read === null ? null : this.mcpCalls.claim(read.serverName, read.tool)
-    const toolApproval: ClaimedToolApproval | null =
-      read === null || claimedTool === null ? null : { ...read, tool: claimedTool }
-    const confirmsAServersForm =
-      toolApproval === null && elicitation.mode === 'form' && elicitation.fields.length === 0
-    const askable = elicitation.mode === 'form' && toolApproval === null && !confirmsAServersForm
-    // No answer cancels a server request; Codex's own approval safely declines it.
-    const nobodysAnswer =
-      toolApproval === null
-        ? { action: 'cancel', content: null, _meta: null }
-        : safeRefusal({ kind: 'elicitation' })
-    const reservation = askable
-      ? this.userInputs.reserve(requestKey(id))
-      : this.permissions.reserve(requestKey(id))
-    if (!reservation.accepted) {
-      this.respondToProvider(id, nobodysAnswer)
-      return
-    }
-    const claimed = this.requestStates.get(requestKey(id))
-    const showsALink = toolApproval === null && opensALink(elicitation)
-    const offer = publishedOffer(
-      toolApproval !== null
-        ? aToolApprovalsPositives(toolApproval)
-        : confirmsAServersForm || showsALink
-          ? ['allow']
-          : [],
-    )
-    if (!askable && claimed?.phase === 'claimed') {
-      claimed.allowed = new Set<PermissionOutcome>(offer)
-      if (toolApproval !== null) claimed.approvesATool = toolApproval
-      if (confirmsAServersForm) claimed.confirmsAServersForm = true
-      if (showsALink) claimed.showsALink = true
-    }
-    // MCP cancellation answers the request only; it does not interrupt the turn.
-    const cancelStopsNothing = { cancelStopsNothing: true as const }
-    if (askable && claimed?.phase === 'claimed') {
-      claimed.userInputPayload = (response): ForwardedUserInput =>
-        elicitationPayloadFor(elicitation, response)
-    }
-    const approvalMode = isAutoApprove({ approvalMode: this.approvals.effective }) ? 'auto' : 'ask'
-    this.emit(
-      elicitationCard(
-        id,
-        elicitation,
-        askable,
-        toolApproval,
-        approvalMode,
-        this.providerHome,
-        offer,
-        confirmsAServersForm,
-        showsALink,
-        cancelStopsNothing,
-      ),
-    )
-    this.machine.beginWait()
-    await reservation.response
-    if (this.isShuttingDown) {
-      this.machine.abandonWait()
-      this.respondToProvider(id, nobodysAnswer)
-      return
-    }
-    this.machine.endWait()
-    this.respondToProvider(id, nobodysAnswer)
-  }
-
   private finishUnexpected(reason: string, endedByThisAdapter = false): void {
     this.managedPluginReadiness.cancel()
-    this.settleRequests()
+    this.requests.settle()
     this.currentTurn = null
     this.machine.fatalError(reason, endedByThisAdapter)
     this.terminated = true
@@ -1281,10 +909,8 @@ export class CodexSessionHandle implements SessionHandle {
     void Promise.resolve(this.transport.close()).catch(() => {})
   }
 
-  private settleRequests(): void {
-    this.messageCalls.close()
-    this.permissions.settleAll()
-    this.userInputs.settleAll()
+  get tombstoneCount(): number {
+    return this.requests.tombstoneCount
   }
 
   events(): AsyncIterable<RuntimeEvent> {
@@ -1470,27 +1096,6 @@ export class CodexSessionHandle implements SessionHandle {
     giveUp.unref?.()
   }
 
-  // Validate and spend synchronously before the handler resumes. Agent tools alone write their later result.
-  async respondPermission(id: string, decision: PermissionDecision): Promise<void> {
-    answerPermission(
-      id,
-      decision,
-      this.requestStates,
-      this.permissions,
-      this.machine,
-      this.providerHome,
-      this.externalMcp,
-      this.mcpCalls,
-      (rawId, payload) => this.spendRequest(rawId, () => this.transport.respond(rawId, payload)),
-    )
-  }
-
-  async respondUserInput(id: string, response: UserInputResponse): Promise<void> {
-    answerUserInput(id, response, this.requestStates, this.userInputs, (rawId, payload) =>
-      this.spendRequest(rawId, () => this.transport.respond(rawId, payload)),
-    )
-  }
-
   async interrupt(): Promise<void> {
     if (this.machine.isTerminal) return
     if (!this.machine.hasProviderWork && this.machine.waiting === 0) return
@@ -1499,7 +1104,7 @@ export class CodexSessionHandle implements SessionHandle {
       return
     }
     this.machine.requestInterrupt()
-    this.settleRequests()
+    this.requests.settle()
     if (this.managedPluginReadiness.cancelPendingDispatch(this.currentTurn?.localId)) {
       this.currentTurn?.unadopt?.()
       this.currentTurn = null
@@ -1626,15 +1231,15 @@ export class CodexSessionHandle implements SessionHandle {
     this.commandTails.clear()
     this.backgroundTerminals.close()
     if (!this.machine.beginClose()) {
-      this.settleRequests()
-      await withTimeout(this.drainInFlight(), CLOSE_FLUSH_TIMEOUT_MS)
+      this.requests.settle()
+      await withTimeout(this.requests.drain(), CLOSE_FLUSH_TIMEOUT_MS)
       this.terminated = true
       this.eventQueue.close()
       await this.transport.close()
       return
     }
-    this.settleRequests()
-    await withTimeout(this.drainInFlight(), CLOSE_FLUSH_TIMEOUT_MS)
+    this.requests.settle()
+    await withTimeout(this.requests.drain(), CLOSE_FLUSH_TIMEOUT_MS)
     if (this.machine.hasProviderWork) {
       this.machine.requestInterrupt()
       const providerTurnId = this.currentTurn?.providerTurnId
@@ -1648,10 +1253,6 @@ export class CodexSessionHandle implements SessionHandle {
     this.terminated = true
     this.eventQueue.close()
     await this.transport.close()
-  }
-
-  private drainInFlight(): Promise<void> {
-    return Promise.allSettled([...this.inFlight]).then(() => undefined)
   }
 }
 
