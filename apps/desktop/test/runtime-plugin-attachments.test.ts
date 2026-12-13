@@ -18,8 +18,8 @@ afterEach(async () => {
   for (const close of cleanups.splice(0)) await close()
 })
 
-it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
-  'a never-settling refresh keeps the live handle and delivers after %s without a resend',
+it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send'] as const)(
+  'a pending refresh shows the held message before it is %s',
   async (cause) => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-refused-refresh-')))
     const db = openDatabase(join(root, 'fictional.sqlite'))
@@ -119,13 +119,19 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       await refreshing
-      if (cause !== 'timeout') {
-        stopping =
-          cause === 'Stop'
-            ? host.interrupt(sessionId, sink)
-            : host.sendInterrupting(sessionId, 'the person’s fictional replacement words', sink)
-        void stopping.catch(() => {})
-      }
+      const held = events.find(
+        ({ event }) =>
+          event.type === 'message_queued' && event.text === 'the person’s fictional original words',
+      )?.event
+      expect(held).toMatchObject({ type: 'message_queued' })
+      expect(sent).not.toHaveBeenCalled()
+      if (cause === 'Stop') stopping = host.interrupt(sessionId, sink)
+      else if (cause === 'cancel' && held?.type === 'message_queued' && held.messageId !== undefined)
+        stopping = host.cancelQueuedMessage(sessionId, held.messageId, sink)
+      else if (cause === 'interrupt-and-send')
+        stopping = host.sendInterrupting(sessionId, 'the person’s fictional replacement words', sink)
+      void stopping.catch(() => {})
+      if (cause === 'settled') finish()
       await stopping
       const said = await Promise.race([
         result,
@@ -137,19 +143,25 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
       expect(oldHandle.close).not.toHaveBeenCalled()
       expect(resumed).not.toHaveBeenCalled()
       expect(resent).not.toHaveBeenCalled()
-      if (cause === 'timeout') {
-        expect(said).toBe('sent')
+      expect(said).toBe('sent')
+      if (cause === 'settled') {
         expect(sent).toHaveBeenCalledOnce()
         expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional original words')
+      } else if (cause === 'interrupt-and-send') {
+        finish()
+        await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
+        expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional replacement words')
       } else {
-        // Stop keeps its meaning: the original words are not sent.
-        expect(said).toBe("Your message wasn't sent. Press Send to try again.")
-        if (cause === 'Stop') expect(sent).not.toHaveBeenCalled()
-        else {
-          await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
-          expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional replacement words')
-        }
+        expect(sent).not.toHaveBeenCalled()
       }
+      expect(events.filter(({ event }) => event.type === 'message_unqueued')).toContainEqual(
+        expect.objectContaining({
+          event: expect.objectContaining({
+            messageId: held?.type === 'message_queued' ? held.messageId : undefined,
+            reason: cause === 'settled' ? 'sent' : 'cancelled',
+          }),
+        }),
+      )
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(
         events.filter(
@@ -157,7 +169,7 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
             event.type === 'user_turn' &&
             event.text.includes('the person’s fictional original words'),
         ),
-      ).toHaveLength(cause === 'timeout' ? 1 : 0)
+      ).toHaveLength(cause === 'settled' ? 1 : 0)
     } finally {
       clearTimeout(timer)
       finish?.()
