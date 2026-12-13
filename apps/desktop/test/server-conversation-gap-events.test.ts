@@ -35,6 +35,7 @@ it.each(['drop', 'restart', 'finished while away', 'answer in flight'] as const)
       if (how !== 'drop' && how !== 'answer in flight') {
         await app.recordOpenForQuit()
         await app.closeAll()
+        f.client.close()
       } else {
         f.client.close()
         await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
@@ -49,7 +50,7 @@ it.each(['drop', 'restart', 'finished while away', 'answer in flight'] as const)
       await new Promise<void>((resolve) => setImmediate(resolve))
       f.nextLink()
       if (how !== 'drop' && how !== 'answer in flight') app = f.host(true)
-      const later = new RecordingSink('later-window')
+      const later = how === 'drop' || how === 'answer in flight' ? sink : new RecordingSink('later-window')
       await app.checkServerStatus(id, later)
       if (how !== 'finished while away' && how !== 'answer in flight') {
         handle['push']({ type: 'tool_result', id: 'gap-during', ok: true, summary: 'gap result' })
