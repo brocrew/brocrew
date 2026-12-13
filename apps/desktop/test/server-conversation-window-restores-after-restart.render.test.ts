@@ -1,6 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { computed, effectScope, ref } from 'vue'
 import { useRuntimeNavigation } from '../src/renderer/src/composables/useRuntimeNavigation'
+import { usePaneAgentState } from '../src/renderer/src/composables/usePaneAgentState'
+import { useComposerFacts } from '../src/renderer/src/composables/useComposerFacts'
+import { useHeaderStanding } from '../src/renderer/src/composables/useHeaderStanding'
+import { sessionPanel } from '../src/renderer/src/lib/session-panel'
+import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { useSurface } from '../src/renderer/src/composables/useSurface'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import type {
@@ -138,6 +143,42 @@ it.each([
       await restoring
       if (retries) {
         expect(store.isLive(id)).toBe(false)
+        const listing = await app.listConversations()
+        if ('refused' in listing) throw new Error(listing.refused)
+        const record = store.get(id)!
+        const state = listing.resumable.find((one) => one.sessionId === id)?.state
+        const facts = scope.run(() => {
+          const props = {
+            record,
+            listedState: state,
+            draft: 'A message for later.',
+            handing: createAttachmentBook().handing(draftKey(id)),
+          }
+          const control = computed(() => record.control)
+          const panel = computed(() => sessionPanel(control.value))
+          const agent = usePaneAgentState(props, control, panel)
+          const header = useHeaderStanding({
+            get session() {
+              return record.meta
+            },
+            get facets() {
+              return agent.agentFacets.value
+            },
+          })
+          const composer = useComposerFacts(
+            props,
+            control,
+            panel,
+            agent.agentState,
+            computed(() => false),
+            agent.who,
+          )
+          return { header, composer }
+        })!
+        expect(record.meta?.liveness.state).toBe('disconnected')
+        expect.soft(facts.header.statusLabel.value).toBe('Active')
+        expect.soft(facts.composer.composerState.value).toBe('busy')
+        expect(facts.composer.canTakeAMessage.value).toBe(false)
         f.nextLink()
         holdAttached = owner === 'retry-navigated-away'
         const retrying = app.recheckDisconnectedServers()

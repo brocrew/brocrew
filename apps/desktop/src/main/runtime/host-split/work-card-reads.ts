@@ -5,6 +5,7 @@ import {
   NOTHING_IN_THE_BACKGROUND,
   NOTHING_SCHEDULED,
 } from '../../../shared/agent-state'
+import { recordedServerLaunch } from '../host-connections'
 import type { Caller } from '../conversation-caller'
 import { notedInBoth, type CardReads } from './answer-reads'
 import type {
@@ -101,6 +102,8 @@ type WorkCardReadsDeps = {
     | 'agentIdentities'
     | 'lastAskToStop'
     | 'lastEndedTurn'
+    | 'theOpenTurn'
+    | 'newestOfType'
     | 'messagesWaitingIn'
     | 'openPiecesOf'
     | 'parentOf'
@@ -161,7 +164,12 @@ export class WorkCardReads {
     else this.host.owesTheAnswersOf().set(sessionId, owed.owedTo)
     const replying = session?.beingDone.current.streaming === true
     const starting = aStartAPersonMayStop(slot, this.host.startsInFlight().has(sessionId))
+    const detachedTurn =
+      slot === undefined &&
+      this.deps.store.theOpenTurn(sessionId) !== null &&
+      recordedServerLaunch(this.deps.store, sessionId) !== undefined
     const active =
+      detachedTurn ||
       this.host.startsInFlight().has(sessionId) ||
       this.host.arrivals().has(sessionId) ||
       (slot !== undefined && !going && (slot.session === null || status === 'working' || replying))

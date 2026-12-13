@@ -3,7 +3,7 @@ import { join } from 'node:path'
 export const PLUGIN_ROOT_MARKER = 'plugin-root.json'
 /** The plugin host runs in this folder of a plugin root. */
 export const pluginHostRoot = (pluginRoot: string): string => join(pluginRoot, 'host')
-/** One plugin's own folder under a plugin root: its `files`, `downloads` and `tmp` are in it. */
+/** One plugin's data folder under its plugin host. */
 export const pluginHome = (pluginRoot: string, id: string): string =>
   join(pluginHostRoot(pluginRoot), 'data', id)
 export const pluginSlotRoot = (parent: string, slot: string): string =>
