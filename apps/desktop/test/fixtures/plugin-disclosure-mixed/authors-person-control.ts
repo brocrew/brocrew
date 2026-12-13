@@ -1,6 +1,6 @@
 import { PLUGIN_FRAMEWORK_FEATURES } from './authors-features'
 import { PluginProposal } from '../plugin-configuration-parent/proposals'
-import { createServer, createConnection, type Socket } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 import { chmod, lstat, unlink } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
@@ -50,7 +50,7 @@ const Request = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('detach') }),
 ])
-export const ProjectionChange = z.strictObject({
+const ProjectionChange = z.strictObject({
   pluginId: id,
   before: ProjectionReceipt.nullable(),
   receipt: ProjectionReceipt.nullable(),
@@ -344,39 +344,4 @@ export async function servePersonPluginControl(options: {
         throw new PluginSupervisorError('cleanup-pending')
     },
   }
-}
-export async function connectPersonPluginControl(options: {
-  path: string
-  key: string
-  handle(input: unknown): Promise<unknown>
-}): Promise<PersonChannel> {
-  if (!Hex.safeParse(options.key).success) throw new PluginSupervisorError('unavailable')
-  return new Promise((resolve, reject) => {
-    const socket = createConnection(localEndpoint(options.path, 'person', options.key))
-    let input = ''
-    const timer = setTimeout(() => {
-      socket.destroy()
-      reject(new PluginSupervisorError('unavailable'))
-    }, 2000)
-    const failed = () => {
-      clearTimeout(timer)
-      socket.destroy()
-      reject(new PluginSupervisorError('unavailable'))
-    }
-    socket.once('error', failed)
-    const hello = (bytes: Buffer) => {
-      input += bytes.toString('utf8')
-      if (input.length > 65 || !input.endsWith('\n')) {
-        if (input.length > 65) failed()
-        return
-      }
-      const challenge = input.trimEnd()
-      if (!Hex.safeParse(challenge).success) return failed()
-      socket.off('data', hello)
-      socket.off('error', failed)
-      clearTimeout(timer)
-      resolve(new PersonChannel(socket, challenge, 'client', options.handle))
-    }
-    socket.on('data', hello)
-  })
 }
