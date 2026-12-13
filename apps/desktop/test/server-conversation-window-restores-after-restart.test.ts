@@ -1,0 +1,82 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { computed, effectScope, ref } from 'vue'
+import { useRuntimeNavigation } from '../src/renderer/src/composables/useRuntimeNavigation'
+import { useSurface } from '../src/renderer/src/composables/useSurface'
+import { createSessionStore } from '../src/renderer/src/lib/session-store'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { create, fixture } from './lib/a-server-conversation'
+import { RecordingSink } from './lib/host-fixture'
+import { fakeBridge } from './lib/session-store-double'
+import { deferredRelease } from './helpers/test-timing'
+
+const mounted = vi.hoisted(() => [] as Array<() => Promise<void>>)
+vi.mock('vue', async (original) => ({
+  ...(await original<typeof import('vue')>()),
+  onMounted: (run: () => Promise<void>) => mounted.push(run),
+  onUnmounted: () => {},
+  provide: () => {},
+}))
+
+afterEach(() => {
+  mounted.length = 0
+  vi.unstubAllGlobals()
+})
+
+it.each([false, true])('restores the saved server conversation without a press (reply held: %s)', async (held) => {
+  const f = fixture('drop')
+  const original = f.host()
+  const oldWindow = new RecordingSink('old-window')
+  const id = await create(original, oldWindow, f.connection.id)
+  await executeRuntimeCommand(original, oldWindow, { kind: 'send', sessionId: id, text: 'Keep working.' })
+  await vi.waitFor(() => expect(f.world.store.theOpenTurn(id)).not.toBeNull())
+  await original.recordOpenForQuit()
+  await original.closeAll()
+  f.nextLink()
+  const reply = deferredRelease()
+  const reconnect = vi.fn(async () => { if (held) await reply.promise })
+  f.holdReconnectReply(reconnect)
+  const app = f.host(true)
+  const scope = effectScope()
+  try {
+    await vi.waitFor(() => expect(reconnect).toHaveBeenCalledOnce())
+    if (!held) await vi.waitFor(() => expect(app.unclaimedSessions().some((one) => one.sessionId === id && one.running)).toBe(true))
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('localStorage', { getItem: () => id, setItem() {} })
+    const sink = new RecordingSink('restored-window')
+    const bridge = fakeBridge()
+    bridge.look = (input) => executeRuntimeCommand(app, sink, { kind: 'look', ...input })
+    const store = createSessionStore(bridge)
+    const shown = scope.run(() => {
+      const surface = useSurface(store)
+      type Inputs = Parameters<typeof useRuntimeNavigation>[0]
+      useRuntimeNavigation({
+        store,
+        ...surface,
+        onScreenNow: computed(() => surface.place.value === null ? surface.activeId.value : null),
+        agentStore: { identities: ref(null) } as Inputs['agentStore'],
+        settingsTab: ref('general') as Inputs['settingsTab'],
+        openSettings() {},
+        runtime: () => bridge as unknown as ReturnType<Inputs['runtime']>,
+        resolveMessageLink: vi.fn() as Inputs['resolveMessageLink'],
+        say: vi.fn(),
+      })
+      return surface
+    })!
+    const restoring = mounted[0]!()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    reply.release()
+    await restoring
+    expect(shown.activeId.value).toBe(id)
+    expect(store.isLive(id)).toBe(true)
+    expect(app.unclaimedSessions().some((one) => one.sessionId === id)).toBe(false)
+    await expect(executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId: id })).resolves.toBeUndefined()
+    f.expectOriginalTurn(id)
+  } finally {
+    reply.release()
+    scope.stop()
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    f.close()
+    await f.world.cleanUp()
+  }
+})
