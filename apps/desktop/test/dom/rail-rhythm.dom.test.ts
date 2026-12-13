@@ -312,10 +312,13 @@ it.each([false, true])(
     expect(moreStyle.paddingTop).toBe(rowStyle.paddingTop)
     expect(moreStyle.paddingBottom).toBe(rowStyle.paddingBottom)
     expect(moreStyle.color).toBe(rowStyle.color)
-    if (!collapsed)
-      expect(getComputedStyle(m.q('rail-find-conversation')).color).toBe(
-        getComputedStyle(m.q('rail-find-destination')).color,
+    if (!collapsed) {
+      const findStyle = getComputedStyle(m.q('rail-find-conversation'))
+      expect(findStyle.color).toBe(getComputedStyle(m.q('rail-find-destination')).color)
+      expect(findStyle.gridTemplateColumns.split(' ')[0]).toBe(
+        rowStyle.gridTemplateColumns.split(' ')[0],
       )
+    }
     more.click()
     await nextTick()
     expect(m.all('rail-show-more')).toHaveLength(0)

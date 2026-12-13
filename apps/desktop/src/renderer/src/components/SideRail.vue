@@ -8,7 +8,6 @@ import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contr
 import { chordKeys, chordSaid, platformHere } from '../lib/this-computer'
 import crewMark from '../assets/brocrew-mark.svg'
 import { computed, ref } from 'vue'
-import { NEEDS_YOU } from '../lib/agent-state'
 import type { ListedConversation } from '../lib/conversation-list'
 import { RECENT_CONVERSATION_PAGE_SIZE } from '../../../shared/listing-published'
 import {
