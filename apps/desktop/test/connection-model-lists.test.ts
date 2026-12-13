@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import { followLaunchChanges } from '../src/renderer/src/phone/follow-launch-changes'
+import type { ProvidersChangedMessage } from '../src/shared/runtime-ipc'
 import type { Provider } from '@brobot2/shared'
 import type { ProviderLaunchChoices, ProviderModelReadInput } from '../src/shared/provider-launch'
 import type { ListedModel } from '../src/shared/model-choice-contracts'
@@ -553,3 +555,35 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.readiness(signin)).toEqual({ state: 'settled', ready: true, reason: null })
   })
 }
+
+
+it.each(['login', 'key', 'connections'] as const)(
+  'phone %s notice refreshes an initially unavailable launch answer',
+  async (what) => {
+    let ready = false
+    const f = fixture('codex', async (input) => ({
+      ...facts(input.provider, input.connectionId, input.profileId),
+      ready,
+      list: {
+        ...facts(input.provider, input.connectionId, input.profileId).list,
+        notAsked: ready ? null : { ok: false as const, reason: 'no-profile' as const },
+      },
+    }))
+    await f.ask()
+    expect(f.choices()?.ready).toBe(false)
+    let hear!: (message: ProvidersChangedMessage) => void
+    const stop = vi.fn()
+    const unsubscribe = followLaunchChanges({
+      onProvidersChanged(listener) {
+        hear = listener
+        return stop
+      },
+    }, f.lists)
+    ready = true
+    hear({ what, provider: 'codex' })
+    await vi.waitFor(() => expect(f.choices()?.ready).toBe(true))
+    expect(f.read).toHaveBeenCalledTimes(2)
+    unsubscribe()
+    expect(stop).toHaveBeenCalledOnce()
+  },
+)
