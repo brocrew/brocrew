@@ -60,8 +60,19 @@ export function checkServer(
   program: ServerProgram,
   options: ServerOptions = {},
 ): Promise<ServerState> {
+  const signal = options.signal
+  if (signal?.aborted) return Promise.reject(signal.reason)
   const key = JSON.stringify([target.host, target.connection, target.provider])
   let shared = checking.get(key)
+  if (shared?.stop.signal.aborted) {
+    // Every caller left it and it is ending: let it end, then check afresh.
+    const ended = shared.answer.then(
+      () => {},
+      () => {},
+    )
+    const fresh = ended.then(() => checkServer(target, program, options))
+    return signal ? whileWaiting(fresh, signal) : fresh
+  }
   if (!shared) {
     const stop = new AbortController()
     const answer = checkOnce(target, program, { ...options, signal: stop.signal }).finally(() =>
@@ -74,23 +85,22 @@ export function checkServer(
   }
   const one = shared
   one.waiting += 1
-  const signal = options.signal
   if (!signal) return one.answer
-  const leave = () => {
+  return whileWaiting(one.answer, signal, () => {
     one.waiting -= 1
     if (one.waiting === 0) one.stop.abort(signal.reason)
-  }
-  if (signal.aborted) {
-    leave()
-    return Promise.reject(signal.reason)
-  }
+  })
+}
+
+/** Waits for `answer` until `signal` cancels this caller's wait, then calls `left`. */
+function whileWaiting<T>(answer: Promise<T>, signal: AbortSignal, left = () => {}): Promise<T> {
   return new Promise((resolve, reject) => {
     const cancel = () => {
       reject(signal.reason)
-      leave()
+      left()
     }
     signal.addEventListener('abort', cancel, { once: true })
-    one.answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel))
+    answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel))
   })
 }
 
