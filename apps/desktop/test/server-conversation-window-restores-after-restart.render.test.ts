@@ -158,11 +158,20 @@ it.each([
           const panel = computed(() => sessionPanel(control.value))
           const agent = usePaneAgentState(props, control, panel)
           const header = useHeaderStanding({
-            get session() { return record.meta },
-            get facets() { return agent.agentFacets.value },
+            get session() {
+              return record.meta
+            },
+            get facets() {
+              return agent.agentFacets.value
+            },
           })
           const composer = useComposerFacts(
-            props, control, panel, agent.agentState, computed(() => false), agent.who,
+            props,
+            control,
+            panel,
+            agent.agentState,
+            computed(() => false),
+            agent.who,
           )
           return { header, composer }
         })!
