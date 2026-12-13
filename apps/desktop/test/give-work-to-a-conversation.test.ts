@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResumeError } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
+import type { UnrecordedLaunch } from '../src/main/database/session-models'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -36,6 +37,7 @@ describe('give_work goes to the conversation the giver names', () => {
   let clock: number
   let beforeProviderRuns: (() => void) | null
   let providerSessionFileMissing: boolean
+  let launchesTheLinkReads: Promise<UnrecordedLaunch[]>
   const window = new PersonSink('webContents:1')
 
   beforeEach(() => {
@@ -48,9 +50,11 @@ describe('give_work goes to the conversation the giver names', () => {
     counter = 0
     beforeProviderRuns = null
     providerSessionFileMissing = false
+    launchesTheLinkReads = Promise.resolve([])
     const sessions = new FakeProviderSessions()
     const deps = {
       store,
+      modelLinkReader: { read: () => launchesTheLinkReads, close: () => {} },
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) => {
@@ -199,6 +203,40 @@ describe('give_work goes to the conversation the giver names', () => {
           model: 'fake-claude-b',
         }),
       ).toMatchObject({ outcome: 'ok' })
+      expect(store.whatItRunsOn(target)?.model).toBe('fake-claude-b')
+    },
+  )
+
+  it.each(['give_work', 'message_agent'] as const)(
+    '%s waits for the startup link to name a conversation with no model, then runs on that model',
+    async (tool) => {
+      const lead = await personOpens('lead', 'auto')
+      const target = await personOpens('pm', 'auto')
+      const address = host.addressOf(target)
+      await host.close(target, window)
+      store.setModel(target, null)
+      store.setReportedModel(target, null, null)
+      let reads!: (launches: UnrecordedLaunch[]) => void
+      launchesTheLinkReads = new Promise((resolve) => (reads = resolve))
+      const linking = host.linkOlderConversations()
+      const message =
+        tool === 'give_work'
+          ? { ...task('Review the fictional note'), to: address }
+          : { agent: address, text: 'Review the fictional note.' }
+
+      let answered = false
+      const sent = callOn(agentToolsFor(host, lead), tool, message).then((answer) => {
+        answered = true
+        return answer
+      })
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      expect(answered).toBe(false)
+      expect(store.whatItRunsOn(target)?.model).toBeNull()
+
+      reads([{ id: target, provider: 'claude', model: 'fake-claude-b', settings: null }])
+      await linking
+
+      expect(await sent).toMatchObject({ outcome: 'ok' })
       expect(store.whatItRunsOn(target)?.model).toBe('fake-claude-b')
     },
   )
