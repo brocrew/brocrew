@@ -166,6 +166,26 @@ export function powershell() {
   return path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
 }
 export const quote = (s) => `'${s.replaceAll("'", "''")}'`
+const SYSTEM = 'S-1-5-18',
+  ADMINISTRATORS = 'S-1-5-32-544'
+/** Whether `folder`'s list is protected and lets in this user, SYSTEM and Administrators alone. */
+export function onlyTheThree(sddl, sid) {
+  const at = sddl.indexOf('D:')
+  if (at < 0 || !/^D:[A-Z]*P/.test(sddl.slice(at))) return false
+  // The computer's own Administrator account is written LA; it is this user when the SID ends -500.
+  const aliases = { SY: SYSTEM, BA: ADMINISTRATORS, ...(sid.endsWith('-500') ? { LA: sid } : {}) }
+  const entries = [
+    ...sddl.slice(at).matchAll(/\(([^;()]*);[^;()]*;[^;()]*;[^;()]*;[^;()]*;([^;()]*)\)/g),
+  ]
+  return (
+    entries.length > 0 &&
+    entries.every(([, kind, who]) => {
+      if (kind === 'D') return true
+      const account = aliases[who] ?? who
+      return [sid, SYSTEM, ADMINISTRATORS].includes(account)
+    })
+  )
+}
 export async function privateRoot(root, records, { commandMs = 420000 } = {}) {
   demand(fs.realpathSync.native(root) === root)
   if (process.platform === 'darwin') {
@@ -219,7 +239,6 @@ export async function privateRoot(root, records, { commandMs = 420000 } = {}) {
       { ms: commandMs },
     )
   ).trim()
-  const { onlyTheThree } = await import('../plugin-windows/gate.mjs')
   demand(onlyTheThree(sddl, sid))
 }
 export function sampleScript(root, pid = process.pid) {

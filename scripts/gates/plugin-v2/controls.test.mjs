@@ -7,7 +7,13 @@ import path from 'node:path'
 import os from 'node:os'
 import vm from 'node:vm'
 import { readOwnedFile, rootWitness } from './owned-files.mjs'
-import { sampleScript, stopAll, environment, finishQuitCleanly } from './processes.mjs'
+import {
+  sampleScript,
+  stopAll,
+  environment,
+  finishQuitCleanly,
+  onlyTheThree,
+} from './processes.mjs'
 import { serviceHeldByApp, serviceStopsAfterQuit, closeAfterFailure } from './service-contract.mjs'
 import { assertAccessLabels } from './journey.mjs'
 import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
@@ -880,4 +886,18 @@ test('the gone time is the end of the first empty sample; the second sample only
       ]).deps,
     ),
   )
+})
+
+test('a protected list of this user, SYSTEM and Administrators reads as private, and nothing wider', () => {
+  const user = 'S-1-5-21-1-2-3-1001'
+  assert.equal(
+    onlyTheThree(`D:PAI(A;OICI;FA;;;${user})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)`, user),
+    true,
+  )
+  assert.equal(onlyTheThree('D:PAI(A;OICI;FA;;;LA)(A;OICI;FA;;;SY)', 'S-1-5-21-1-2-3-500'), true)
+  assert.equal(onlyTheThree('D:PAI(A;OICI;FA;;;LA)(A;OICI;FA;;;SY)', user), false)
+  assert.equal(onlyTheThree(`D:AI(A;OICI;FA;;;${user})`, user), false)
+  assert.equal(onlyTheThree(`D:PAI(A;OICI;FA;;;${user})(A;OICI;FR;;;BU)`, user), false)
+  assert.equal(onlyTheThree(`D:PAI(A;OICI;FA;;;${user})(D;OICI;FA;;;WD)`, user), true)
+  assert.equal(onlyTheThree('D:PAI', user), false)
 })
