@@ -127,14 +127,7 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
   it('does not queue an automatic Claude copy without a provider freshness hook', async () => {
     const fixture = getFixture()
     const { host, copy } = fixture
-    const automatic = host as unknown as {
-      queueANewerHomeCopy(
-        provider: 'claude',
-        profileId: string,
-        wanted: (() => boolean) | undefined,
-        connection: ProviderConnection,
-      ): boolean
-    }
+    const automatic = host['homeLaunchesAndSignIns']
     expect(
       automatic.queueANewerHomeCopy('claude', 'other-provider', undefined, aSignInRecord('claude')),
     ).toBe(false)
@@ -153,14 +146,7 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
         sink,
       )
       Object.assign(ops, { hasNewerCopy: () => true })
-      const automatic = host as unknown as {
-        queueANewerHomeCopy(
-          provider: 'codex',
-          profileId: string,
-          wanted: (() => boolean) | undefined,
-          connection: ProviderConnection,
-        ): boolean
-      }
+      const automatic = host['homeLaunchesAndSignIns']
       expect(
         automatic.queueANewerHomeCopy('codex', 'alpha', undefined, aSignInRecord('codex')),
       ).toBe(true)
@@ -236,14 +222,7 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
     const siblingHandle = fixture.activeHandle
     await vi.waitFor(() => expect(siblingHandle.status()).toBe('waiting_permission'))
     let wanted = true
-    const automatic = host as unknown as {
-      queueANewerHomeCopy(
-        provider: 'codex',
-        profileId: string,
-        wanted: (() => boolean) | undefined,
-        connection: ProviderConnection,
-      ): boolean
-    }
+    const automatic = host['homeLaunchesAndSignIns']
     expect(
       automatic.queueANewerHomeCopy('codex', 'alpha', () => wanted, aSignInRecord('codex')),
     ).toBe(true)
@@ -276,15 +255,7 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
       const { host, root, sink, ops, copy } = fixture
       await host.createSession({ provider: 'codex', profileId: 'alpha', cwd: root }, sink)
       Object.assign(ops, { hasNewerCopy: () => true })
-      const automatic = host as unknown as {
-        queueANewerHomeCopy(
-          provider: 'codex',
-          profileId: string,
-          wanted: (() => boolean) | undefined,
-          connection: ProviderConnection,
-        ): boolean
-        copyHomeWhenIdle(provider: 'codex', key: string): Promise<void>
-      }
+      const automatic = host['homeLaunchesAndSignIns']
       let firstWanted = true
       let secondWanted = true
       expect(
@@ -318,14 +289,7 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
         sink,
       )
       Object.assign(ops, { hasNewerCopy: () => true })
-      const automatic = host as unknown as {
-        queueANewerHomeCopy(
-          provider: 'codex',
-          profileId: string,
-          wanted: (() => boolean) | undefined,
-          connection: ProviderConnection,
-        ): boolean
-      }
+      const automatic = host['homeLaunchesAndSignIns']
       expect(
         automatic.queueANewerHomeCopy('codex', 'alpha', undefined, aSignInRecord('codex')),
       ).toBe(true)

@@ -2,7 +2,7 @@ import { local } from './lib/scheduled-wall-time'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it, vi } from 'vitest'
 import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
+
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { RecordingSink } from './lib/host-fixture'
 import { NIGHTLY, settle, waitFor } from './scheduled-jobs-provider-fixture'
@@ -150,7 +150,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
 
   /** A look at a conversation whose life just ended, held in its wait until `letItEnd`. */
   const lookThatWaits = async (id: string, sink: RecordingSink) => {
-    const teardown = world.host as unknown as { settleTeardown(id: string): Promise<void> }
+    const teardown = world.host['teardown']
     let letItEnd!: () => void
     const held = new Promise<void>((resolve) => (letItEnd = resolve))
     vi.spyOn(teardown, 'settleTeardown').mockImplementationOnce(() => held)
@@ -161,9 +161,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
   }
   /** The next read of a conversation's record for a look fails. */
   const theNextRecordReadFails = (): void => {
-    const reader = world.host as unknown as {
-      recordedHandover(id: string, sink: RuntimeEventSink): unknown
-    }
+    const reader = world.host['windowLooksAndClaims']
     vi.spyOn(reader, 'recordedHandover').mockImplementationOnce(() => {
       throw new Error('the database is busy')
     })

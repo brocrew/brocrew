@@ -276,11 +276,9 @@ describe.each(['claude', 'codex'] as const)(
       expect(said.text).toContain(THE_SIGN_IN_CHANGED)
       expect(said.text).toContain('once its turn ends')
       // ⚑ Private since dev's 34a00442; read as the agent tools read it.
-      expect(
-        (
-          host as unknown as { whyItWaitsForItsSignIn(id: string): string | null }
-        ).whyItWaitsForItsSignIn(receiver.id),
-      ).toContain('once its turn ends')
+      expect(host['waitsStaleAndLevels'].whyItWaitsForItsSignIn(receiver.id)).toContain(
+        'once its turn ends',
+      )
       await quiet()
       expect(reopenedFor(receiver.id), 'a running turn was cut for a reopen').toEqual([])
       expect(ledger(receiver.id).some((event) => event.type === 'message_queued')).toBe(true)

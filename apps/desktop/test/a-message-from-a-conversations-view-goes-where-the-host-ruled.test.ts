@@ -21,7 +21,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore as createLedger, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF, type RuntimeEventSink } from './helpers/test-host'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { createSessionStore, type FirstMessageCameTo } from '../src/renderer/src/lib/session-store'
 import { type FirstMessageAnswer } from '../src/shared/runtime-ipc'
@@ -876,10 +876,8 @@ describe('D-017b · a message from a conversation’s view goes where the host r
 
     it('two opens at once, the second refused: the page the first draws is kept, and shown its rows', async () => {
       const id = await aConversationTheQuitStopped()
-      const reader = host as unknown as {
-        recordedHandover(id: string, sink: RuntimeEventSink): unknown
-      }
-      const real = reader.recordedHandover.bind(host)
+      const reader = host['windowLooksAndClaims']
+      const real = reader.recordedHandover.bind(reader)
       vi.spyOn(reader, 'recordedHandover')
         .mockImplementationOnce(real)
         .mockImplementationOnce(() => {

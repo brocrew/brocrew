@@ -296,9 +296,7 @@ describe('a shared sign-in’s change reaches every profile on it, and nothing e
     it('a sign-in or re-copy in one profile still marks only that profile’s lives', async () => {
       const here = await lifeOn('willow', OLD)
       const there = await lifeOn('fern', OLD)
-      ;(
-        host as unknown as { providerLoginChanged(provider: Provider, profileId?: string): void }
-      ).providerLoginChanged('codex', 'willow')
+      host['providerCredentials'].providerLoginChanged('codex', 'willow')
       expect(marked(here)).toBe(true)
       expect(marked(there)).toBe(false)
     })

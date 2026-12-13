@@ -256,7 +256,7 @@ describe('a link reads only its target', () => {
     create('fictional-card')
     const target = link('fictional-card')
     expect(host.resolveLink(target).state).toBe('available')
-    const internals = host as unknown as { stopTheTree(ids: readonly string[]): Promise<void> }
+    const internals = host['finalizeAndArchive']
     const stop = vi
       .spyOn(internals, 'stopTheTree')
       .mockRejectedValue(new Error('fictional stop failed'))
