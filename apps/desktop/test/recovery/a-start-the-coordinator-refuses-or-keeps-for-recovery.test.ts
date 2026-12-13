@@ -526,9 +526,9 @@ const LEGACY_BUILD = BUILD_LINEAGE.filter((createdAt) => createdAt <= 1794254514
 it.each([
   { migrations: THIS_BUILD, pending: false, hasFallback: false },
   { migrations: THIS_BUILD, pending: true, hasFallback: false },
-  { migrations: THIS_BUILD, pending: true, hasFallback: true },
+  ...Array.from({ length: 40 }, () => ({ migrations: THIS_BUILD, pending: true, hasFallback: true })),
   { migrations: LEGACY_BUILD, pending: true, hasFallback: false },
-  ...Array.from({ length: 80 }, () => ({ migrations: LEGACY_BUILD, pending: true, hasFallback: true })),
+  ...Array.from({ length: 220 }, () => ({ migrations: LEGACY_BUILD, pending: true, hasFallback: true })),
 ])(
   'captures $migrations migrations before writers; pending=$pending compatible fallback=$hasFallback',
   async ({ migrations, pending, hasFallback }) => {
@@ -595,6 +595,7 @@ it.each([
       },
     })
     let resumedId: string | undefined
+    let resumedCreatedAt: string | undefined
     const legacyReleaseCapture = hasFallback && migrations === LEGACY_BUILD
     if (legacyReleaseCapture) {
       const old = (await listCheckpoints(userData))[0]!
@@ -614,12 +615,17 @@ it.each([
         hashCopy: deps.hashCopy,
       })
       resumedId = captured.manifest.id
+      resumedCreatedAt = captured.manifest.createdAt
       expect(existsSync(join(backupsDir(userData), resumedId, 'unfinished'))).toBe(true)
     }
-    expect(await inspect(deps)).toEqual({
-      kind: 'open',
-      checkpoint: pending && (!hasFallback || legacyReleaseCapture) ? 'made' : 'not-needed',
-    })
+    const first = await inspect(deps)
+    const firstExpected = pending && (!hasFallback || legacyReleaseCapture) ? 'made' : 'not-needed'
+    if (first.kind !== 'open' || first.checkpoint !== firstExpected) {
+      console.error('checkpoint first diagnostic', JSON.stringify({
+        trace, resumedCreatedAt, first, firstExpected, resumedId,
+      }))
+    }
+    expect(first).toEqual({ kind: 'open', checkpoint: firstExpected })
     expect(hashes).toBe(pending ? (legacyReleaseCapture ? 2 : 1) : 0)
     const copies = await listCheckpoints(userData)
     expect(copies).toHaveLength(pending ? 1 : 0)
