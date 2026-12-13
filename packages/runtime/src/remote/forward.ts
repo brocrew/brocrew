@@ -56,6 +56,8 @@ interface Forwarded {
   readonly server: string
   /** Selected by the provider adapter through this host route. */
   readonly ownTools?: boolean
+  /** Its provider checks each call itself: its endpoint asks the host before it runs a tool. */
+  readonly checked?: boolean
   readonly method: string
   readonly search: string
   readonly headers: Headers
@@ -66,6 +68,7 @@ interface Forwarded {
 interface Route {
   readonly link: () => RemoteLink | undefined
   ownTools?: string
+  checked?: boolean
   /** Ends each request still open on this route. */
   readonly open: Map<string, () => void>
 }
@@ -142,6 +145,7 @@ export function toolProxy() {
         id,
         server,
         ownTools: server === route.ownTools,
+        ...(server === route.ownTools && route.checked && { checked: true }),
         method: incoming.method ?? 'GET',
         search: url.search,
         headers: forwardable(incoming.headers),
@@ -188,12 +192,12 @@ export function toolProxy() {
      * Serves a session once listening: the address of each of its servers, reached over its
      * current link. Synchronous, so a call that gives new routes keeps its place among the calls.
      */
-    serve(key: string, link: () => RemoteLink | undefined, ownTools?: string) {
+    serve(key: string, link: () => RemoteLink | undefined, ownTools?: string, checked = false) {
       const address = at
       if (address === undefined) throw new Error('The tool proxy is not listening yet.')
       const route = routes.get(key)
-      if (route === undefined) routes.set(key, { link, ownTools, open: new Map() })
-      else if (ownTools !== undefined) route.ownTools = ownTools
+      if (route === undefined) routes.set(key, { link, ownTools, checked, open: new Map() })
+      else if (ownTools !== undefined) Object.assign(route, { ownTools, checked })
       return (server: string) =>
         `${address}/${encodeURIComponent(key)}/${encodeURIComponent(server)}`
     },
@@ -301,6 +305,7 @@ export function offerForwarding(
   servers: (
     server: string,
     ownTools: boolean,
+    checked: boolean,
   ) => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
   files?: PluginCallFiles,
 ): { dispose(): void } {
@@ -505,9 +510,9 @@ export function offerForwarding(
       flow.resume()
     })
     try {
-      const to = (await servers(asked.server, asked.ownTools === true)).find(
-        (one) => one.name === asked.server,
-      )
+      const to = (
+        await servers(asked.server, asked.ownTools === true, asked.checked === true)
+      ).find((one) => one.name === asked.server)
       if (to === undefined)
         throw new Error(`This conversation has no server called ${asked.server}.`)
       controller.signal.throwIfAborted()

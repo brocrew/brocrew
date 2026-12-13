@@ -237,7 +237,8 @@ for (const operation of ['launch', 'reconnect'] as const) {
 
 it.each(HOSTS)('Claude calls its own tools through the host proxy %s', async (_where, local) => {
   const call = vi.fn(async (args: Record<string, unknown>) => ({ text: String(args['text']) }))
-  const { client, config, handle, asks } = await throughTheHost(local, toolset(call))
+  const { app, client, config, handle, asks } = await throughTheHost(local, toolset(call))
+  const asksOfItsHost = vi.spyOn(app, 'ask')
   expect(new URL(config.url).pathname).toBe(`/${handle.serverSessionKey}/brobot`)
   expect(config.timeout).toBe(claudeToolCallLimitMs())
   expect((await client.listTools()).tools.map((one) => one.name)).toEqual(['echo'])
@@ -247,6 +248,8 @@ it.each(HOSTS)('Claude calls its own tools through the host proxy %s', async (_w
   expect(call).toHaveBeenCalledWith({ text: 'default text' })
   expect(asks.mock.calls.some(([op]) => op === `forward:${handle.serverSessionKey}`)).toBe(true)
   expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(false)
+  // Claude gives its host no check of its own, so its endpoint asks the host nothing.
+  expect(asksOfItsHost.mock.calls.some(([op]) => op === 'turn.tool')).toBe(false)
 })
 
 it.each(HOSTS)(

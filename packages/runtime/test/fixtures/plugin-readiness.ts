@@ -98,6 +98,28 @@ export class Wire implements CodexTransport {
     this.terminal.abort(error)
     this.queue.close()
   }
+  /** Codex reports one of its calls to a tool of the app's as completed. */
+  toolCallCompleted(id: string, tool: string, given: unknown, result: unknown) {
+    this.queue.push({
+      kind: 'notification',
+      method: 'item/completed',
+      params: {
+        threadId: 'fictional-thread',
+        turnId: `fictional-turn-${this.catalogsAtTurns.length}`,
+        item: {
+          id,
+          type: 'mcpToolCall',
+          server: 'brobot',
+          tool,
+          arguments: given,
+          status: 'completed',
+          durationMs: 1,
+          result,
+          error: null,
+        },
+      },
+    })
+  }
   finish() {
     this.queue.push({
       kind: 'notification',

@@ -26,7 +26,13 @@ import {
   type RemoteEvent,
   type RemoteSessionState,
 } from './state'
-import { offerTools, openOwnTools, type AroundToolCall, type OwnTools } from './tools'
+import {
+  checkAtTheHost,
+  offerTools,
+  openOwnTools,
+  type AroundToolCall,
+  type OwnTools,
+} from './tools'
 import { offerForwarding, type ForwardedServer, type PluginCallFiles } from './forward'
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import { localFailure, RemoteSessionDisconnected, type FailureTypes } from './errors'
@@ -516,6 +522,12 @@ export function createRemoteRuntime(
     if (facts !== undefined && 'canRecreateMissingUnusedSession' in facts)
       canRecreateMissingUnusedSession = facts['canRecreateMissingUnusedSession'] as boolean
   }
+  /** The app's own tools for a route its adapter chose, checked at its host if it gave a check. */
+  const ownRoute = (ownTools: OwnTools, key: string, checked: boolean) => {
+    ownTools.check = checked ? checkAtTheHost(link, key) : undefined
+    return ownTools.route()
+  }
+
   const launch = async (options: StartOptions | ResumeOptions, ref?: SessionRef) => {
     options.signal?.throwIfAborted()
     // Read before anything is registered, so a launch cancelled meanwhile sends nothing.
@@ -565,9 +577,9 @@ export function createRemoteRuntime(
     const forwarding = offerForwarding(
       link,
       key,
-      async (server, selected) =>
+      async (server, selected, checked) =>
         selected && server === options.agentTools?.server && ownTools !== undefined
-          ? [await ownTools.route()]
+          ? [await ownRoute(ownTools, key, checked)]
           : [...session.plugins.map((one) => ({ ...one, bearer: one.capability })), ...external],
       pluginFiles,
     )
@@ -654,9 +666,9 @@ export function createRemoteRuntime(
       const forwarding = offerForwarding(
         link,
         key,
-        async (server, selected) =>
+        async (server, selected, checked) =>
           selected && server === agentTools?.server && ownTools !== undefined
-            ? [await ownTools.route()]
+            ? [await ownRoute(ownTools, key, checked)]
             : ((await reaches?.servers()) ?? []),
         pluginFiles,
       )

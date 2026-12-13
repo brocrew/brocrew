@@ -60,13 +60,36 @@ export function beyondItsRailsOf(
   return tool.beyondItsRailsWhen(args as Readonly<Record<string, unknown>>)
 }
 
+/** A call to one of a toolset's tools, as its endpoint on the app's machine is about to run it. */
+interface HostedToolCall {
+  readonly name: string
+  /** As the endpoint parsed them. */
+  readonly arguments: Record<string, unknown>
+  /** The call's `_meta`, as the provider sent it. */
+  readonly meta: unknown
+  /** Aborted when the provider gives the call up, or its host's link to the app is lost. */
+  readonly signal: AbortSignal
+}
+
+/**
+ * A provider's own check of each call to its toolset, run at its host before the tool runs on the
+ * app's machine. `run` runs the tool; what the check returns is what the provider is told.
+ */
+export type HostedToolCheck = (
+  call: HostedToolCall,
+  run: () => Promise<AgentToolAnswer>,
+) => Promise<AgentToolAnswer>
+
 export interface AgentToolset {
   /** Part of every tool name the model sees; renaming it renames every tool. */
   readonly server: string
   /** Sent as the MCP server's instructions on both providers. */
   readonly instructions?: string
-  /** The host's proxy route to this toolset's endpoint on the app's machine. */
-  readonly atHost?: () => Promise<string>
+  /**
+   * The host's proxy route to this toolset's endpoint on the app's machine. A provider that
+   * checks each call itself gives its check: the endpoint asks the host before it runs a tool.
+   */
+  readonly atHost?: (check?: HostedToolCheck) => Promise<string>
   readonly tools: readonly AgentToolDefinition[]
 }
 
