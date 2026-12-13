@@ -9,9 +9,9 @@ import type {
   WindowWriterStamp,
   WindowReadQuery,
   WindowStoreReader,
+  ModelLinkReader,
 } from '../database/index'
 import type { SessionStore } from '../db/session-store'
-import type { ModelLinkReader } from '../database/session-models'
 import type { PluginInstructionSource } from '../plugins/instructions'
 import type { SkillsWindow } from '../../shared/skills-window'
 import type { SkillImportNotice } from '../../shared/recent-activity'
