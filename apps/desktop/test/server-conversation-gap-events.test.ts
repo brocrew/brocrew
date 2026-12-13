@@ -1,0 +1,63 @@
+import { expect, it, vi } from 'vitest'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { create, fixture } from './lib/a-server-conversation'
+import { RecordingSink } from './lib/host-fixture'
+
+it.each(['drop', 'restart', 'finished while away'] as const)(
+  'records gap tool calls once and in order after %s',
+  async (how) => {
+    const f = fixture('drop')
+    let app = f.host()
+    const sink = new RecordingSink('original-window')
+    const id = await create(app, sink, f.connection.id)
+    const tools = () => f.world.store.events(id).map(({ event }) => event).filter((event) =>
+      (event.type === 'tool_call' || event.type === 'tool_result') && event.id.startsWith('gap-'),
+    )
+    try {
+      await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'Work through the interruption.' })
+      const handle = await f.start.mock.results[0]!.value
+      const sent = vi.spyOn(handle, 'send')
+      handle['push']({ type: 'tool_call', id: 'gap-before', name: 'Bash', summary: 'before drop' })
+      handle['push']({ type: 'tool_result', id: 'gap-before', ok: true, summary: 'before result' })
+      await vi.waitFor(() => expect(tools()).toHaveLength(2))
+      if (how !== 'drop') {
+        await app.recordOpenForQuit()
+        await app.closeAll()
+      } else {
+        f.client.close()
+        await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+      }
+      handle['push']({ type: 'tool_call', id: 'gap-during', name: 'Bash', summary: 'command during gap' })
+      if (how === 'finished while away') {
+        handle['push']({ type: 'tool_result', id: 'gap-during', ok: true, summary: 'gap result' })
+        await handle.interrupt()
+      }
+      // Join the server's event pump before a fresh link is attached.
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      f.nextLink()
+      if (how !== 'drop') app = f.host(true)
+      const later = new RecordingSink('later-window')
+      await app.checkServerStatus(id, later)
+      if (how !== 'finished while away') {
+        handle['push']({ type: 'tool_result', id: 'gap-during', ok: true, summary: 'gap result' })
+      }
+      await vi.waitFor(() => expect(tools()).toEqual([
+        expect.objectContaining({ type: 'tool_call', id: 'gap-before', summary: 'before drop' }),
+        expect.objectContaining({ type: 'tool_result', id: 'gap-before', summary: 'before result' }),
+        expect.objectContaining({ type: 'tool_call', id: 'gap-during', summary: 'command during gap' }),
+        expect.objectContaining({ type: 'tool_result', id: 'gap-during', summary: 'gap result' }),
+      ]))
+      await app.checkServerStatus(id, later)
+      expect(tools()).toHaveLength(4)
+      expect(f.start).toHaveBeenCalledOnce()
+      expect(f.resume).not.toHaveBeenCalled()
+      expect(sent).not.toHaveBeenCalled()
+      await handle.close()
+    } finally {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      f.close()
+      await f.world.cleanUp()
+    }
+  },
+)
