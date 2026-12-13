@@ -481,6 +481,7 @@ describe('629 · a stop reaches down the whole chain', () => {
         sessions: world.issued,
         home: syntheticProviderHome(() => world.userData)('claude', workerProfile),
       })
+      world.store.setModel(next, 'fake-claude-a', 'claude:sign-in')
       world.host = world.buildHost()
       await world.host.resumeSession(ada, world.window)
       const adaTools = agentToolsFor(world.host, ada)

@@ -33,6 +33,8 @@ describe('parallel worker tools and conversation readings', () => {
     await host.closeAll()
     const a = await world.aRecordedWorker(caller, 'document-reader')
     const b = await world.aRecordedWorker(caller, 'document-reader', 2)
+    world.store.setModel(a, 'fake-claude-a', 'claude:sign-in')
+    world.store.setModel(b, 'fake-claude-a', 'claude:sign-in')
     return { caller, a, b }
   }
   it('agent cards, list/status tools and both window populations carry stable metadata after restart without new worker database reads', async () => {
@@ -121,6 +123,7 @@ describe('parallel worker tools and conversation readings', () => {
   it('a historical worker replacement keeps its original number and birth identity in the readings', async () => {
     const { caller, b } = await two()
     const current = world.seedHistoricalSuccessor(b, 'sess_historical_worker')
+    world.store.setModel(current, 'fake-claude-a', 'claude:sign-in')
     const next = world.aHost()
     await next.reopenForAPerson(caller, world.window, null)
     const sent = await next.messageAgentNow(

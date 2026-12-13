@@ -377,6 +377,8 @@ describe('403 · a decision only a person can make', () => {
         store.create({
           id: worker,
           provider: 'claude',
+          connectionId: 'claude:sign-in',
+          model: 'fake-claude-a',
           cwd: root,
           approvalMode: 'ask',
           profileId: 'worker',
