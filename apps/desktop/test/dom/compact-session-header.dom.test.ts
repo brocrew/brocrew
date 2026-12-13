@@ -13,6 +13,8 @@ it('keeps the shared title, standing and panel action in a narrow compact header
   }
   const full = mount(SessionHeader, props, { width: 390, height: 250 })
   const compact = mount(SessionHeader, { ...props, compact: true }, { width: 390, height: 250 })
+  full.host.style.flexDirection = 'column'
+  compact.host.style.flexDirection = 'column'
   await nextTick()
   const fullBar = full.q('session-header')
   const compactBar = compact.q('session-header')
@@ -29,6 +31,7 @@ it('keeps the shared title, standing and panel action in a narrow compact header
     { ...props, compact: true, onToggleDrawer: () => toggles++ },
     { width: 390, height: 250 },
   )
+  action.host.style.flexDirection = 'column'
   action.q('toggle-session-panel').click()
   expect(toggles).toBe(1)
 })
