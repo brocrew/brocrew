@@ -5,7 +5,8 @@ type Reply = { launches: UnrecordedLaunch[] } | { failed: string }
 
 /**
  * Reads the launches of the once-only model link in a worker that lives for one read, so the
- * ledger read never holds the main thread. `close` stops a read in flight.
+ * ledger read never holds the main thread. `close` stops a read in flight and settles once the
+ * worker has exited, so none of its database connections outlives a quit.
  */
 export function modelLinkReaderIn(start: () => Worker): ModelLinkReader {
   let reading: Worker | undefined
@@ -26,8 +27,8 @@ export function modelLinkReaderIn(start: () => Worker): ModelLinkReader {
           if (!replied) reject(new Error('the model link read stopped before it answered'))
         })
       }),
-    close: () => {
-      void reading?.terminate()
+    close: async () => {
+      await reading?.terminate()
     },
   }
 }
