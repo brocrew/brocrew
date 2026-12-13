@@ -25,6 +25,11 @@ import { buildServerProgram } from '../../../scripts/build-server-program.mjs'
 import { checkServer, serverModels, serverProgramFrom } from '../src/main/remote-server/check'
 import { installServer, NODE_VERSION } from '../src/main/remote-server/install'
 
+vi.mock('node:child_process', async (importOriginal) => {
+  const childProcess = await importOriginal<typeof import('node:child_process')>()
+  return { ...childProcess, spawn: vi.fn(childProcess.spawn) }
+})
+
 /**
  * The server program is installed and started over `ssh`. Here the "server" is a folder: a stand-in
  * `ssh` runs the command in it, with the account's home inside, and a stand-in `systemctl` starts
@@ -261,12 +266,16 @@ describe.skipIf(process.platform === 'win32')(
     )
 
     it('starts no check for a caller already cancelled', async () => {
+      const launch = vi.mocked(spawn)
+      launch.mockClear()
       const stop = new AbortController()
-      stop.abort(new Error('closed by the person'))
-      await expect(checkServer(TARGET, program, options({ signal: stop.signal }))).rejects.toThrow(
-        'closed by the person',
+      const reason = new Error('closed by the person')
+      stop.abort(reason)
+      const result = await checkServer(TARGET, program, options({ signal: stop.signal })).catch(
+        (failure: unknown) => failure,
       )
-      expect(calls('ssh.log', 'bridge')).toBe(0)
+      expect(launch).not.toHaveBeenCalled()
+      expect(result).toBe(reason)
     })
 
     it('checks afresh when asked just after every waiting caller cancelled the check', async () => {
