@@ -54,6 +54,8 @@ const saidOf = (error: unknown): string => (error instanceof Error ? error.messa
  */
 export function checkAtTheHost(link: RemoteLink, key: string): HostedToolCheck {
   return async (call, run) => {
+    // Its provider gave the call up before it got here: there is nothing to ask or to run.
+    if (call.signal.aborted) return { text: TOOL_INTERRUPTED.message }
     const id = randomUUID()
     const gone = () => link.tell('turn.tool-gone', { key, id })
     call.signal.addEventListener('abort', gone, { once: true })
@@ -68,10 +70,13 @@ export function checkAtTheHost(link: RemoteLink, key: string): HostedToolCheck {
         meta,
       })
       if (told.run === true) {
-        const ran = await run().then(
-          (answer) => ({ answer }),
-          (error: unknown) => ({ error: saidOf(error) }),
-        )
+        // Given up while its host was deciding: the tool does not start, and its host is told.
+        const ran = call.signal.aborted
+          ? { error: TOOL_INTERRUPTED.message }
+          : await run().then(
+              (answer) => ({ answer }),
+              (error: unknown) => ({ error: saidOf(error) }),
+            )
         told = await link.ask<CheckedAtTheHost>('turn.ran', { key, id, ...ran })
       }
     } catch {

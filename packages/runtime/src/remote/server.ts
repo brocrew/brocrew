@@ -380,7 +380,9 @@ export function turnOperations(deps: {
           meta: unknown
         }
         const check = checks.get(key)
-        if (check === undefined) return { run: true } satisfies CheckedAtTheHost
+        // Its session ended meanwhile, and its check with it: the tool does not run.
+        if (check === undefined)
+          return { answer: { text: TOOL_INTERRUPTED.message } } satisfies CheckedAtTheHost
         const one: NonNullable<ReturnType<typeof deciding.get>> = { gone: new AbortController() }
         const removeClose = from.onClose(() => one.gone.abort(TOOL_INTERRUPTED))
         deciding.set(`${key}:${id}`, one)
