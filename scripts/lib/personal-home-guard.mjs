@@ -22,7 +22,7 @@ export const MIN_MARKER_LENGTH = 8
  * reporting; {@link pathsNaming} reports it either way. Plugin caches, marketplace checkouts and
  * their `node_modules` sit well below depth 6.
  */
-export const DEFAULT_MAX_DEPTH = 64
+const DEFAULT_MAX_DEPTH = 64
 
 /**
  * A scan with no markers finds nothing and proves nothing, so this throws rather than returning

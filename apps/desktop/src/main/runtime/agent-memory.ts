@@ -305,7 +305,7 @@ export async function restoreMemoryEntry(
 }
 
 /** An absent entry is meaningful only inside a pinned, eligible managed namespace. */
-export function observeMemoryEntry(
+function observeMemoryEntry(
   inputs: AgentMemoryInputs,
   provider: Provider,
   entry: string,

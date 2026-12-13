@@ -104,4 +104,3 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 export { startAgentChrome } from './app.js'
 export { loadConfig } from './config.js'
 export { createProfileStore } from './profiles/store.js'
-export { TabRegistry } from './tabs.js'

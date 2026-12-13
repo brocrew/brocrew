@@ -45,7 +45,7 @@ export function setupSteps(facts: SetupFacts): readonly SetupStep[] {
 }
 
 /** A state that lets a person go on to the next step. */
-export function passes(state: SetupState): boolean {
+function passes(state: SetupState): boolean {
   return (
     state.kind === 'found' ||
     state.kind === 'passed' ||

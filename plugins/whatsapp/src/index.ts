@@ -56,6 +56,3 @@ async function main(): Promise<void> {
   )
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main()
-
-export { startWhatsApp } from './app.js'
-export { loadConfig } from './config.js'

@@ -5,7 +5,7 @@ import { privateFolder } from '../privatePaths.js'
 import type { CreatedBy, HelperSwitch, ProfileRecord, SharedProfileAccess } from './sharedTypes.js'
 import { writeAtomicallySync } from '../../../shared/atomic-file.js'
 export const PROFILE_NAME = /^[a-z0-9-]{1,32}$/
-export interface ProfileFlags {
+interface ProfileFlags {
   enabled: boolean
   allowExtensions: boolean
   allowSettings: boolean

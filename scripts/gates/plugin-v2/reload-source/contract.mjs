@@ -9,7 +9,6 @@ export const SDK_VERSION = '0.3.287'
 // and only the CLI's exit ends it.
 export const RELOAD_HELD_MS = 65_000
 export const RELOAD_JOURNEY_WAIT_MS = RELOAD_HELD_MS + 20_000
-export const SHA256 = /^[0-9a-f]{64}$/
 export const DELIVERY_WORDS = Object.freeze(['reload original fern', 'reload queued birch', 'reload queued cedar'])
 export function lifecycleEvidence(events) {
   const lifecycle = events.filter(event => event.type === 'launched' || event.type === 'reopened')
@@ -45,7 +44,7 @@ export function deliveryEvidence(pushes, userTurns) {
   return { deliveredMessages, ledgerMessages }
 }
 
-export function exactKeys(value, keys) {
+function exactKeys(value, keys) {
   assert(value && typeof value === 'object' && !Array.isArray(value), 'closed object required')
   assert.deepEqual(Object.keys(value).sort(), [...keys].sort(), 'unexpected or missing field')
 }
@@ -101,7 +100,7 @@ function checkBehavior(value, mainApp) {
   return value
 }
 
-export const OPS = Object.freeze(['arm', 'status', 'exitCli', 'receipt'])
+const OPS = Object.freeze(['arm', 'status', 'exitCli', 'receipt'])
 export function assertCommand(input) {
   exactKeys(input, ['op'])
   assert(OPS.includes(input.op), 'Reload command refused')

@@ -26,8 +26,7 @@ export interface PersonTodo {
  * (`recovery`), with when it starts (`null` when no time is known).
  * ⚑ `app-restart`: BroCrew quit or crashed, and restarted.
  */
-export const RECOVERY_BECAUSE = ['usage-limit', 'sign-in', 'program', 'app-restart'] as const
-export type RecoveryBecause = (typeof RECOVERY_BECAUSE)[number]
+export type RecoveryBecause = 'usage-limit' | 'sign-in' | 'program' | 'app-restart'
 export interface RecoveryDetail {
   readonly because: RecoveryBecause
   readonly resumesAt: number | null
