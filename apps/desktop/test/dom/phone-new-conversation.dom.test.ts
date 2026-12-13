@@ -12,7 +12,11 @@ import { providerLaunchFixture, settleProviderLaunch as settle } from './provide
 
 providerLaunchFixture()
 
-it.each([false, true])('submits the shown pair, with a remembered pick: %s', async (remembered) => {
+it.each([
+  { remembered: false, touch: true },
+  { remembered: true, touch: true },
+  { remembered: true, touch: false },
+])('submits the shown pair with phone sizing only where requested: %j', async ({ remembered, touch }) => {
   const createSession = vi.fn<NonNullable<NewConversationProps['submit']>>(async () => {})
   const base = desktopClient(() => window.api.runtime)
   const read = base.providerLaunchChoices
@@ -42,7 +46,7 @@ it.each([false, true])('submits the shown pair, with a remembered pick: %s', asy
         provide(CLIENT_PROVIDERS, api)
         return () =>
           h(NewConversation, {
-            touch: true,
+            touch,
             busy: false,
             error: null,
             defaultProvider: 'codex',
@@ -65,7 +69,7 @@ it.each([false, true])('submits the shown pair, with a remembered pick: %s', asy
   await settle()
   const start = m.q('send-prompt') as HTMLButtonElement
   const field = m.host.querySelector('textarea')!
-  expect(start.textContent).toBe('Start')
+  expect(start.textContent).toBe(touch ? 'Start' : 'Send')
   expect(start.disabled).toBe(!remembered)
   expect(m.q('model-picker-face').textContent).toContain(
     remembered ? 'remembered-model' : 'Choose connection and model',
@@ -94,7 +98,21 @@ it.each([false, true])('submits the shown pair, with a remembered pick: %s', asy
   }
   expect(start.disabled).toBe(false)
   expect(field.getBoundingClientRect().top).toBe(y)
-  expect(m.q('model-picker-face').getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  const face = m.q('model-picker-face')
+  if (touch) expect(face.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  face.click()
+  await settle()
+  const panel = m.q('model-picker-panel')
+  const targets = [...panel.querySelectorAll<HTMLElement>('label.pick, button')]
+  expect(targets.length).toBeGreaterThan(0)
+  if (touch) {
+    for (const target of targets)
+      expect(target.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  } else {
+    expect(targets[0]!.getBoundingClientRect().height).toBeLessThan(44)
+  }
+  m.q('model-picker-cancel').click()
+  await settle()
   const attachment = { path: '/fixture/sketch.png', kind: 'file' as const, outsideCwd: false }
   handing.stage([attachment])
   await settle()

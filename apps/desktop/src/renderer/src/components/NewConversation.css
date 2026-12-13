@@ -388,3 +388,13 @@ h2 {
   margin: var(--space-7) 0 var(--space-3);
   font-weight: var(--fw-semibold);
 }
+
+.touch-launcher :deep(.model-picker .panel .pick),
+.touch-launcher :deep(.model-picker .panel button) {
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+}
+.touch-launcher :deep(.model-picker .panel .row .pick) {
+  flex: 1;
+}
