@@ -295,7 +295,13 @@ for (const provider of ['claude', 'codex'] as const) {
       rmSync(root, { recursive: true, force: true })
     })
     const { sessionId } = await host.createSession(
-      { provider, profileId: 'fictional-writer', cwd: root, approvalMode: 'auto' },
+      {
+        provider,
+        profileId: 'fictional-writer',
+        cwd: root,
+        approvalMode: 'auto',
+        model: `fake-${provider}-a`,
+      },
       sink,
     )
     expect(launches.at(-1)).toContain('Fictional Atlas — Available; tools: none; service: none.')

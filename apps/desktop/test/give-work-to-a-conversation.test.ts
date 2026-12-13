@@ -1,4 +1,4 @@
-import { answerOn } from './helpers/call-tool'
+import { answerOn, callOn } from './helpers/call-tool'
 import { navigationReply } from './helpers/navigation-reply'
 import { aServiceWorld } from './helpers/a-service-world'
 import {
@@ -20,7 +20,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type CallerIdentity } from './helpers/test-host'
+import { RuntimeHost, doorOver, type CallerIdentity, type TestHostDeps } from './helpers/test-host'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 
@@ -49,7 +49,7 @@ describe('give_work goes to the conversation the giver names', () => {
     beforeProviderRuns = null
     providerSessionFileMissing = false
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    const deps = {
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -76,6 +76,25 @@ describe('give_work goes to the conversation the giver names', () => {
       ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: () => clock++,
+    } satisfies TestHostDeps
+    const door = doorOver(deps)
+    host = new RuntimeHost({
+      ...deps,
+      door: {
+        ...door,
+        connections: {
+          ...door.connections,
+          list: () => [
+            {
+              id: 'claude:sign-in',
+              provider: 'claude',
+              kind: 'sign-in',
+              name: 'Fictional sign-in',
+              status: { state: 'usable', expiresAt: null },
+            },
+          ],
+        },
+      },
     })
   })
 
@@ -149,6 +168,40 @@ describe('give_work goes to the conversation the giver names', () => {
     expect(second.runsOn.how).not.toBe('started')
     expect(store.workById(second.piece)?.owner).toBe(first.owner)
   })
+
+  it.each(['give_work', 'message_agent'] as const)(
+    '%s requires a named pair before starting a conversation with no model',
+    async (tool) => {
+      const lead = await personOpens('lead', 'auto')
+      const target = await personOpens('pm', 'auto')
+      const address = host.addressOf(target)
+      await host.close(target, window)
+      store.setModel(target, null)
+      store.setReportedModel(target, null, null)
+      const tools = agentToolsFor(host, lead)
+      const message =
+        tool === 'give_work'
+          ? { ...task('Review the fictional note'), to: address }
+          : { agent: address, text: 'Review the fictional note.' }
+
+      const before = store.events(target)
+      const refused = await callOn(tools, tool, message)
+      expect(refused).toMatchObject({ outcome: 'refused', rail: 'name-the-connection-and-model' })
+      expect(refused.reason).toContain('Connections:')
+      expect(refused.reason).toContain('Models, as last read:')
+      expect(store.events(target)).toEqual(before)
+      expect(store.whatItRunsOn(target)?.model).toBeNull()
+
+      expect(
+        await callOn(tools, tool, {
+          ...message,
+          connectionId: 'claude:sign-in',
+          model: 'fake-claude-b',
+        }),
+      ).toMatchObject({ outcome: 'ok' })
+      expect(store.whatItRunsOn(target)?.model).toBe('fake-claude-b')
+    },
+  )
 
   it('records live and stopped Gives to a conversation from another caller', async () => {
     const lead = await personOpens('lead', 'auto')
@@ -917,6 +970,8 @@ it('a Give receipt says held and carries its place in line and the task folder',
     const given = await give({
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'browser-driver',
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
       title: 'Book the room',
       brief: 'book the meeting room for Tuesday',
       folder: world.folder,

@@ -4,7 +4,7 @@ import type { NewConversationProps } from '../lib/new-conversation-props'
 import { useModelLists } from './useModelLists'
 import { useConnectionKinds } from './useConnectionKinds'
 
-/** The connection the front door reads for its provider, where it stands, and the one it sends. */
+/** The connection the front door reads for its provider, and where it stands. It is also the one sent. */
 export function useLaunchConnection(
   props: Readonly<NewConversationProps> & {
     readonly providerReadiness: NonNullable<NewConversationProps['providerReadiness']> | null
@@ -16,11 +16,6 @@ export function useLaunchConnection(
   const lists = computed(() => props.lists ?? useModelLists())
   const kinds = useConnectionKinds()
 
-  /**
-   * 🔴 **UI-012 · R-1 — what the picker's face shows: the person's pick, else the last pick** (`09`
-   * §8: *"last one picked"*), else what the host would start BroBot on — shown by name, like any
-   * choice. ⚑ `null` while nothing names one; the face then says why in {@link shownEmpty}.
-   */
   const modelMatchesProvider = computed(
     () => props.choices.provider === null || props.choices.provider === props.defaultProvider,
   )
@@ -41,7 +36,7 @@ export function useLaunchConnection(
       readConnectionId.value,
     )
     // A team door keeps its existing attempt once the connection has answered, ready or not; a
-    // ready one speaks for itself, whatever the agent's default does.
+    // ready one speaks for itself.
     if (props.team && check.state === 'settled' && check.ready !== true)
       return props.providerReadiness
     return {
@@ -53,14 +48,6 @@ export function useLaunchConnection(
             ? check.ready
             : null,
     }
-  })
-  /** Nothing is sent for a built-in connection: a start with nothing picked runs on it already. */
-  const connectionToSend = computed(() => {
-    const read = readConnectionId.value
-    return (
-      (modelMatchesProvider.value ? props.choices.connectionId : undefined) ??
-      (read === undefined || kinds.isBuiltIn(props.defaultProvider, read) ? undefined : read)
-    )
   })
   /** A held key pick the saved connections no longer offer: its key or the connection is gone. */
   const heldPickIsGone = computed(() => {
@@ -111,7 +98,6 @@ export function useLaunchConnection(
     readConnectionId,
     launchChoices,
     launchReadiness,
-    connectionToSend,
     connectionPickable,
   }
 }

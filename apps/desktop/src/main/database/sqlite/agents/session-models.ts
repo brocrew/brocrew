@@ -14,11 +14,19 @@ export function createSqliteSessionModels(db: AppDatabase, now: () => number): S
   const writeReported = db.prepare(
     `UPDATE provider_session SET reported_model = ?, reported_effort = ? WHERE id = ?`,
   )
+  const linkReportedModels = db.prepare(
+    `UPDATE provider_session
+       SET model = reported_model, reasoning_effort = COALESCE(reported_effort, reasoning_effort)
+       WHERE model IS NULL AND reported_model IS NOT NULL`,
+  )
   const readWhatItRunsOn = db.prepare(
     `SELECT model, reasoning_effort, model_or_effort_set_by_a_person_at, reported_model, reported_effort
        FROM provider_session WHERE id = ?`,
   )
   return {
+    linkUnrecordedModels() {
+      linkReportedModels.run()
+    },
     setModel(sessionId, model, connectionId) {
       writeModel.run(model, connectionId ?? null, now(), sessionId)
     },

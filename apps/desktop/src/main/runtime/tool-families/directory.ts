@@ -24,7 +24,7 @@ import { type Provider } from '@brobot2/shared'
 import { READ_ONE_WITH_READ_DOCUMENT, resourcesNamed } from '../reply-rails'
 import { type ToolName } from './catalog'
 import { WHEN_THE_ASK_LANDED } from './delivery'
-import { aPairInWords, sameModel } from '../../../shared/model-choice'
+import { sameModel } from '../../../shared/model-choice'
 import { agentStateWords } from '../../../shared/agent-state'
 import { providerFailureDiagnosis } from '../../../shared/work-reconciliation'
 import { answer, answerList, refusalAnswer } from './answers'
@@ -248,9 +248,6 @@ const profileText = (report: ProfileReport, whatItRunsOn = true): string =>
       ? []
       : [report.displayName]),
     ...(!whatItRunsOn || report.provider === null ? [] : [report.provider]),
-    ...(!whatItRunsOn || report.defaultModel === null
-      ? []
-      : [`default ${aPairInWords(report.defaultModel)}`]),
     ...(report.isAService === true ? ['a service'] : []),
   ].join(' · ')
 
@@ -371,7 +368,6 @@ function agentRecordPayload(record: AgentRecord): Readonly<Record<string, unknow
     profile: record.agent.profile,
     ...(record.agent.displayName === null ? {} : { display_name: record.agent.displayName }),
     ...(record.agent.provider === null ? {} : { provider: record.agent.provider }),
-    ...(record.agent.defaultModel === null ? {} : { default_model: record.agent.defaultModel }),
     rules_begin: record.rules.is === 'they-begin' ? record.rules.line : null,
     conversations: record.conversations.map((one) => ({
       agent: one.conversation,
@@ -712,7 +708,6 @@ export function createListProfilesTool(
         profile: report.profile,
         ...(report.displayName === null ? {} : { display_name: report.displayName }),
         ...(report.provider === null ? {} : { provider: report.provider }),
-        ...(report.defaultModel === null ? {} : { default_model: report.defaultModel }),
         ...(report.isAService === true ? { kind: 'service' } : {}),
       }))
       const head = [

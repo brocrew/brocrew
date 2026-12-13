@@ -42,6 +42,7 @@ export interface CodexTurn {
 import { isRecord, readString, readOptionalString } from '../../wire-values'
 import { SUB_AGENT_USES, TOOL_USES } from './notification-scope'
 import { type ProviderTurnFailure } from '../../events'
+import { isCodexUsageLimitCode } from '../normalize-parts/turn-outcome'
 
 export function noteTurnMovedOn(method: string, params: unknown, turn: CodexTurn | null): void {
   if (method !== 'item/started' || turn === null) return
@@ -66,7 +67,7 @@ export function newCodexTurn(localId: number): CodexTurn {
 
 function observedTurnFailure(error: unknown, code?: string): ProviderTurnFailure | undefined {
   const message = readOptionalString(error, 'message')
-  if (message === undefined || code === 'unauthorized' || code === 'usageLimitExceeded') {
+  if (message === undefined || code === 'unauthorized' || isCodexUsageLimitCode(code)) {
     return undefined
   }
   return code === undefined ? { message } : { message, code }

@@ -1,4 +1,5 @@
-import { createModelLists } from '../lib/provider-launch-fixture'
+import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
+import { createModelLists } from '../lib/model-lists-fixture'
 import { settleTicks } from '../helpers/test-timing'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
@@ -26,9 +27,9 @@ function opened(
   const started: CreateSessionInput[] = []
   const reads: { provider: Provider; profileId?: string }[] = []
   const lists = createModelLists(() => ({
-    modelList: async (input) => {
+    providerLaunchChoices: async (input) => {
       reads.push(input)
-      return {
+      const list = launchFacts({
         provider: input.provider,
         notAsked: null,
         standIn: null,
@@ -46,8 +47,10 @@ function opened(
         ),
         lastPicked: null,
         startsOn: null,
-      }
+      })
+      return { ...list, defaultConnectionId: `${input.provider}:sign-in` }
     },
+    resolveProviderLaunch: async (input) => resolveProviderLaunch(input, 'claude'),
     addHandAddedModel: async () => [],
     deleteHandAddedModel: async () => [],
   }))
@@ -78,7 +81,7 @@ function opened(
 }
 
 describe('choosing a provider for a new conversation as an existing agent', () => {
-  it('keeps an untouched launch byte-identical and reads no model list on mount', async () => {
+  it('leaves Start unavailable without a pick and reads no model list on mount', async () => {
     const { m, started, reads } = opened()
     await settle()
     expect(reads).toEqual([])
@@ -86,11 +89,11 @@ describe('choosing a provider for a new conversation as an existing agent', () =
     prompt.value = 'Read the fictional draft.'
     prompt.dispatchEvent(new Event('input'))
     await settle()
-    m.q('send-prompt').click()
+    const send = m.q('send-prompt') as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    send.click()
     await settle()
-    expect(started).toEqual([
-      { profileId: 'draft-reader', provider: 'claude', approvalMode: 'ask' },
-    ])
+    expect(started).toHaveLength(0)
   })
 
   it('uses another provider and model for this conversation without changing the agent default', async () => {
@@ -120,6 +123,7 @@ describe('choosing a provider for a new conversation as an existing agent', () =
       {
         profileId: 'draft-reader',
         provider: 'codex',
+        connectionId: 'codex:sign-in',
         model: 'fictional-codex',
         reasoningEffort: 'low',
         approvalMode: 'ask',

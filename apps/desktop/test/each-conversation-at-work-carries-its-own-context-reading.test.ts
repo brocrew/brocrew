@@ -34,7 +34,17 @@ describe('F093 · each conversation at work carries its own context reading', ()
     provider: 'claude' | 'codex',
     profileId: string,
   ): Promise<{ id: string; handed: Handed }> => {
-    const id = await world.open(host, provider, profileId)
+    const { sessionId: id } = await host.createSession(
+      {
+        provider,
+        profileId,
+        connectionId: `${provider}:sign-in`,
+        model: `fake-${provider}-a`,
+        approvalMode: 'auto',
+        cwd: world.project,
+      },
+      world.window,
+    )
     return { id, handed: world.end.newest() }
   }
 
@@ -71,7 +81,8 @@ describe('F093 · each conversation at work carries its own context reading', ()
 
   it('⚑ a child given work has its own reading, and its parent none until it has one', async () => {
     // ⚑ The worker's identity exists before it is given anything — as in the D-027 harness.
-    await host.close(await world.open(host, 'claude', 'worker'), world.window)
+    const worker = await openWithHandle('claude', 'worker')
+    await host.close(worker.id, world.window)
     const pm = await openWithHandle('claude', 'pm')
     const before = world.end.handed.length
     const give = agentToolsFor(host, pm.id).tools.find((one) => one.name === 'give_work')
@@ -82,6 +93,8 @@ describe('F093 · each conversation at work carries its own context reading', ()
         profile: 'worker',
         to: 'new',
         conversation_title: 'the index',
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
         title: 'the index',
         brief: 'build it',
       })

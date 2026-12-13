@@ -13,6 +13,7 @@ import type { SessionRecord } from '../../src/renderer/src/lib/session-record'
 import { createAttachmentBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
 import { mount, paneProps, record, unmountAll, type Mounted } from './harness'
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
+import { listsWithLastPick, settleProviderLaunch } from './provider-launch.fixture'
 
 /**
  * # ⛔ Lit, full-accent, and inert (223, from `221` §7's named gap)
@@ -77,11 +78,12 @@ async function type(m: Mounted, value: string): Promise<void> {
  * dispatch moved either. `handing` is passed because it is a REQUIRED
  * prop of the new API (292 §2); an empty book stages nothing, which is the state 223 is about.
  */
-function openLauncher(draft = ''): Mounted {
+async function openLauncher(draft = ''): Promise<Mounted> {
   const words = ref(draft)
   // Outside the render function on purpose: a book minted per render is a new object every
   // keystroke, and this surface is typed into.
   const handing = createAttachmentBook().handing(NEW_CONVERSATION)
+  const lists = listsWithLastPick('claude')
   const Host = defineComponent({
     name: 'LauncherHost',
     setup() {
@@ -91,11 +93,7 @@ function openLauncher(draft = ''): Mounted {
           error: null,
 
           defaultProvider: 'claude',
-          // ⚑ **The front door's three choices, unanswered** (435) — `NO_LAUNCH_CHOICES` is what an
-          // untouched door holds, and `models: null` is *nobody has answered yet*. Both are required
-          // props for `handing`'s reason: the typechecker is the only reader of `RuntimeScreen`'s
-          // bindings, so a silently-absent one is a silently-absent control.
-          models: null,
+          lists,
           choices: NO_LAUNCH_CHOICES,
           capabilities: allProviderCapabilities(),
           handing,
@@ -104,7 +102,9 @@ function openLauncher(draft = ''): Mounted {
         })
     },
   })
-  return mount(Host, {}, { width: 1000, height: 900 })
+  const mounted = mount(Host, {}, { width: 1000, height: 900 })
+  await settleProviderLaunch()
+  return mounted
 }
 
 /** An idle conversation — the resting state between turns, which is where this button lives. */
@@ -135,7 +135,7 @@ const MOUNTS = [
 
 describe('223 · Send is dark while there is nothing to send', () => {
   it.each(MOUNTS)('⛔ $name · an empty box leaves it DARK', async ({ open }) => {
-    const m = open()
+    const m = await open()
     await nextTick()
 
     expect(button(m).disabled, 'Send was lit over a box with nothing in it').toBe(true)
@@ -145,7 +145,7 @@ describe('223 · Send is dark while there is nothing to send', () => {
     // ⛔ **The pairing, and in one mount deliberately.** A composer that refused everything would
     // satisfy the test above; this is what makes it a statement about CONTENT. One character rather
     // than a sentence, because the rule is `trim() !== ''` and a boundary is where a rule goes wrong.
-    const m = open()
+    const m = await open()
     await nextTick()
     expect(button(m).disabled).toBe(true)
 
@@ -160,7 +160,7 @@ describe('223 · Send is dark while there is nothing to send', () => {
   it.each(MOUNTS)('⚠️ $name · whitespace alone is not content', async ({ open }) => {
     // `hasSomethingToSend` trims, and `221` is why: the wire's `min(1)` counted CHARACTERS, so a
     // message of nothing but spaces crossed it and started a turn. The button holds the same line.
-    const m = open()
+    const m = await open()
     await nextTick()
 
     await type(m, '   \n  ')
@@ -212,7 +212,7 @@ describe('223 · an ATTACHMENT is content, so 221 §6 is not reversed', () => {
 
 describe('223 §4 · the dark button says why, on both mounts', () => {
   it.each(MOUNTS)('$name · names what would let it act (169, 118)', async ({ open }) => {
-    const m = open()
+    const m = await open()
     await nextTick()
 
     // ⛔ **169's placement: on the control the pointer is already on.** A grey button whose tooltip

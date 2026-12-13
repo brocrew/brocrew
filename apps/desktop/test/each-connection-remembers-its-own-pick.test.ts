@@ -87,8 +87,8 @@ describe.each(['claude', 'codex'] as const)(
       expect(scratch.store.lastPicked(name, f.signIn)).toBeNull()
       expect(f.olderBuildReads()).toBeUndefined()
       const next = { ...large, from: 'the-last-pick' }
-      expect(f.holder.theSelectedPairIfNamed(name, null)).toEqual(next)
-      expect(f.holder.theSelectedPairIfNamed(name, null, f.signIn)).not.toEqual(next)
+      expect(f.holder.theSelectedPairIfNamed(name)).toEqual(next)
+      expect(f.holder.theSelectedPairIfNamed(name, f.signIn)).not.toEqual(next)
     })
   },
 )

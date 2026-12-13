@@ -21,6 +21,13 @@ import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript
 import type { SessionLiveness } from '../src/shared/runtime-ipc'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 
+const launchChoice = {
+  provider: 'claude',
+  connectionId: 'claude:sign-in',
+  model: 'default',
+  reasoningEffort: 'medium',
+} as const
+
 /**
  * **133 · ninety-one seconds of `idle` while a 90,000-token context was compacted.**
  *
@@ -215,7 +222,7 @@ describe('a compaction the app can see (133)', () => {
    * is `starting` with a turn it holds — the state that published nothing for ninety-one seconds.
    */
   async function compactingWithNoHandshakeYet(): Promise<string> {
-    const created = await host.createSession({ provider: 'claude' }, sink)
+    const created = await host.createSession(launchChoice, sink)
     await host.send(created.sessionId, '/compact', sink)
     fq.emit(compacting())
     await waitFor(() => eventsOfType('activity').length > 0, 'the compacting activity')
@@ -322,7 +329,7 @@ describe('a compaction the app can see (133)', () => {
     // believing it costs — a plate claiming a running agent at a conversation finished ninety
     // seconds earlier — and the census says `thinking` and `waiting` are the phases that really do
     // arrive that way, 434 times in this ledger.
-    const created = await host.createSession({ provider: 'claude' }, sink)
+    const created = await host.createSession(launchChoice, sink)
     await host.send(created.sessionId, 'do the thing', sink)
     fq.emit(init('sess_provider_1', join(userData, 'scratch', created.sessionId)))
     await waitFor(() => statuses().includes('working'), 'the turn opening')
@@ -339,7 +346,7 @@ describe('a compaction the app can see (133)', () => {
   })
 
   it('an ordinary turn is unchanged — the paired positive', async () => {
-    const created = await host.createSession({ provider: 'claude' }, sink)
+    const created = await host.createSession(launchChoice, sink)
     await host.send(created.sessionId, 'do the thing', sink)
     fq.emit(init('sess_provider_1', join(userData, 'scratch', created.sessionId)))
     await waitFor(() => statuses().includes('working'), 'the turn opening')
@@ -453,7 +460,7 @@ describe('a compaction the app can see (133)', () => {
    */
   describe('the pre-handshake window, composed through the real adapter (137)', () => {
     it('⛔ terminalizes a turn on a `result` that beats the handshake', async () => {
-      const created = await host.createSession({ provider: 'claude' }, sink)
+      const created = await host.createSession(launchChoice, sink)
       await host.send(created.sessionId, 'do the thing', sink)
       await waitFor(() => statuses().includes('working'), 'the turn opening before init')
 
@@ -481,7 +488,7 @@ describe('a compaction the app can see (133)', () => {
       // 136's second consequence. `starting` + `unbidden` had no test on either side of 133: the
       // machine positive calls `active()` first, and the desktop one checks a subsequence rather
       // than the state it starts from. This is the composition itself.
-      await host.createSession({ provider: 'claude' }, sink)
+      await host.createSession(launchChoice, sink)
       expect(statuses(), 'a session that has done nothing says nothing').toEqual([])
 
       fq.emit(says('working on something nobody asked for'))
@@ -501,7 +508,7 @@ describe('a compaction the app can see (133)', () => {
       // 136's third: this is now every ordinary Claude first turn, not a compaction special case.
       // ⚠️ The pairing that makes it safe is the second half — `sync` compares the derived status
       // with the published one, so the handshake does not restate a claim already made.
-      const created = await host.createSession({ provider: 'claude' }, sink)
+      const created = await host.createSession(launchChoice, sink)
       await host.send(created.sessionId, 'do the thing', sink)
       await waitFor(() => statuses().includes('working'), 'the turn opening')
 

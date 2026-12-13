@@ -1,6 +1,7 @@
-import type { Provider, ProviderResources } from '../../../shared/runtime-ipc'
+import type { ProviderResources } from '../../../shared/runtime-ipc'
 import { modelField } from './model-field'
-import { inTheListsSpelling, theFormStartsOn, type ModelLists } from './model-lists'
+import type { ModelList } from '../../../shared/model-choice-contracts'
+import { inTheListsSpelling, type ModelLists } from './model-lists'
 
 /** Bytes as a person reads them: MB under a gigabyte, else GB to a tenth. */
 function memoryWords(bytes: number): string {
@@ -76,16 +77,11 @@ export function modelListSays(input: {
   }
 }
 
-/** What a new conversation on this connection starts on, in the list's own spelling. */
-export function modelsStartOn(
-  lists: ModelLists,
-  provider: Provider,
-  connectionId: string | undefined,
-  name: string,
-): string {
-  const held = lists.held(provider, undefined, connectionId)
-  const pair = theFormStartsOn(lists.choices(provider, undefined, connectionId))
-  if (pair === null) return `${name}’s own default`
-  const model = inTheListsSpelling(held?.state === 'answered' ? held.list : null, pair.model)
-  return pair.effort === null ? model : `${model} · ${pair.effort}`
+/** The connection's last pick, using the catalogue's model spelling. */
+export function newConversationModelWords(list: ModelList): string {
+  const pair = list.lastPicked
+  if (pair === null) return 'Choose a connection and model to start.'
+  const model = inTheListsSpelling(list, pair.model)
+  const shown = pair.effort === null ? model : `${model} · ${pair.effort}`
+  return `Last pick · ${shown}`
 }

@@ -105,7 +105,7 @@ it('starts and reopens an agent with what its one launch call answers', async ()
 
   expect(asked).toHaveLength(1)
   // The folder is asked about on the connection the start will run on.
-  expect(folderAskedOn).toEqual([undefined])
+  expect(folderAskedOn).toEqual(['codex:sign-in'])
   expect(created).toMatchObject({
     cwd: FOLDER,
     providerHome: HOME,
@@ -143,3 +143,21 @@ it('refuses a wrong folder before it asks about the connection', async () => {
   expect(asked).toEqual([])
   expect(started).toEqual([])
 })
+
+it.each([
+  ['no connection', { provider: 'codex', model: 'fake-codex-a' }],
+  ['no model', { provider: 'codex', connectionId: 'codex:sign-in' }],
+] as const)(
+  'a start as written with %s is refused and makes no conversation',
+  async (_left, input) => {
+    host.theGiveIsAsWritten = true
+
+    await expect(host.createSession(input, new RecordingSink())).rejects.toThrow(
+      /names its connection and its model.*no conversation was made/i,
+    )
+
+    expect(asked).toEqual([])
+    expect(started).toEqual([])
+    expect(db.prepare('SELECT count(*) AS n FROM provider_session').get()).toEqual({ n: 0 })
+  },
+)

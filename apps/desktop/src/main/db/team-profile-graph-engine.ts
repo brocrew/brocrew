@@ -311,14 +311,10 @@ export class TeamProfileGraphEngine {
     const coverage = emptyGraphCoverage(),
       nodes: GraphNode[] = [],
       byId = new Map<string, GraphNode>(),
-      creators = new Map<string, string>(),
-      defaults = new Map<string, GraphNode['configured']>()
+      creators = new Map<string, string>()
     this.phase = 'roster'
-    const choiceValid =
-      "CASE WHEN typeof(model_choice)='text' AND length(CAST(model_choice AS BLOB))<=32768 THEN json_valid(model_choice) ELSE 0 END"
-    const choice = `CASE WHEN ${choiceValid} THEN CASE WHEN json_type(model_choice)='object' AND json_type(model_choice,'$.provider')='text' AND json_type(model_choice,'$.model')='text' AND (json_type(model_choice,'$.effort') IS NULL OR json_type(model_choice,'$.effort') IN ('text','null')) THEN json_object('provider',substr(json_extract(model_choice,'$.provider'),1,201),'model',substr(json_extract(model_choice,'$.model'),1,513),'effort',substr(json_extract(model_choice,'$.effort'),1,201)) ELSE NULL END ELSE NULL END AS model_choice`
     for (const row of this.pages(
-      `SELECT rowid AS position,${column('id')},${column('slug', 'display')},${column('display_name', 'display')},${column('provider')},${choice},${column('created_by')},created_at FROM agent_identity WHERE rowid>? ORDER BY rowid LIMIT ?`,
+      `SELECT rowid AS position,${column('id')},${column('slug', 'display')},${column('display_name', 'display')},${column('provider')},${column('created_by')},created_at FROM agent_identity WHERE rowid>? ORDER BY rowid LIMIT ?`,
       [],
       false,
       16 * 1024 * 1024,
@@ -326,28 +322,26 @@ export class TeamProfileGraphEngine {
       if (!epoch(row.created_at) || row.created_at > readAt) continue
       const id = key(row.id),
         profile = display(row.slug),
-        name = display(row.display_name) ?? profile
+        name = display(row.display_name) ?? profile,
+        identityProvider = provider(row.provider)
       if (profile === null || name === null) throw new Failed('metadata', 1)
       this.reserve(768 + textBytes(id) * 2 + textBytes(profile) * 2 + textBytes(name) * 2)
       this.aggregateEstimate +=
-        1536 +
-        textBytes(id) * 2 +
-        textBytes(profile) * 2 +
-        textBytes(name) * 2 +
-        textBytes(row.model_choice) * 2
+        1536 + textBytes(id) * 2 + textBytes(profile) * 2 + textBytes(name) * 2
       const node: GraphNode = {
         id,
         createdAt: row.created_at,
         profile: profile.slice(0, 512),
         name: name.slice(0, 512),
-        clipped:
-          profile.length > 512 ||
-          name.length > 512 ||
-          (typeof row.model_choice === 'string' && JSON.parse(row.model_choice).model.length > 512),
+        clipped: profile.length > 512 || name.length > 512,
         kind: 'unknown',
         kindQuality: 'unknown-file',
         kindReadAt: readAt,
-        configured: { provider: null, model: null, source: 'unknown' },
+        configured: {
+          provider: identityProvider,
+          model: null,
+          source: identityProvider === null ? 'unknown' : 'identity-provider',
+        },
         conversations: 0,
         piecesHeld: 0,
         messagesSent: 0,
@@ -362,7 +356,6 @@ export class TeamProfileGraphEngine {
       nodes.push(node)
       const creator = readIdentityCreator(display(row.created_by))
       if (creator?.by === 'an-agent') creators.set(id, agentIdentityRowId(creator.agent))
-      defaults.set(id, this.defaultSetting(row))
     }
     const sessions = new Map<string, Session>(),
       selected = new Map<string, Session>(),
@@ -648,9 +641,12 @@ export class TeamProfileGraphEngine {
       facts.serviceBindsCurrent = bound?.identity === node.id && bound.created >= node.createdAt
       Object.assign(node, graphKindOf(node, kindFile, facts))
       const setting = selected.get(node.id)
-      node.configured = setting
-        ? { provider: setting.provider, model: setting.model, source: 'conversation-setting' }
-        : defaults.get(node.id)!
+      if (setting)
+        node.configured = {
+          provider: setting.provider,
+          model: setting.model,
+          source: 'conversation-setting',
+        }
       if (node.kind === 'unknown') this.bump(coverage, 'unknownKinds')
       if (node.configured.provider === null) this.bump(coverage, 'unknownProviders')
       if (node.configured.model === null) this.bump(coverage, 'unknownModels')
@@ -692,29 +688,5 @@ export class TeamProfileGraphEngine {
     }
     this.check()
     return result
-  }
-  private defaultSetting(row: Row): GraphNode['configured'] {
-    const p = provider(row.provider)
-    if (typeof row.model_choice === 'string')
-      try {
-        const c: unknown = JSON.parse(row.model_choice)
-        if (c && typeof c === 'object' && !Array.isArray(c)) {
-          const one = c as Record<string, unknown>,
-            cp = provider(one.provider)
-          if (
-            cp !== null &&
-            (p === null || p === cp) &&
-            typeof one.model === 'string' &&
-            one.model.trim().length > 0 &&
-            (one.effort === null || one.effort === undefined || typeof one.effort === 'string')
-          )
-            return { provider: cp, model: one.model.slice(0, 512), source: 'identity-model-choice' }
-        }
-      } catch {
-        /* An unreadable default cannot establish a provider/model pair. */
-      }
-    return p === null
-      ? { provider: null, model: null, source: 'unknown' }
-      : { provider: p, model: null, source: 'identity-provider' }
   }
 }

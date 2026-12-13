@@ -1,5 +1,5 @@
 import { additionalConnectionId, compatibilityConnectionId, onAServer } from '@brobot2/shared'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import type { ProviderConnection } from '@brobot2/shared'
 import type { SessionSettingsDisclosure } from '../../shared/model-choice-contracts'
 import type { CatalogueConnections } from '../models/catalogues'
 import type { RuntimeHostDeps } from './host-dependencies'
@@ -60,26 +60,6 @@ export function providerConnections(
     ...(row.sshHost == null ? {} : { sshHost: row.sshHost }),
     enabled: row.enabled,
   }))
-}
-
-export function freshConnectionId(
-  deps: Pick<RuntimeHostDeps, 'door'> & {
-    readonly store: Pick<RuntimeHostDeps['store'], 'modelChoiceOf' | 'connectionOf'>
-  },
-  provider: Provider,
-  profileId: string,
-  requested?: string,
-  /** The conversation giving the work: a helper runs where the one that gave it runs. */
-  giver?: string,
-): string | undefined {
-  if (requested !== undefined) return requested
-  const giversConnection = giver === undefined ? null : deps.store.connectionOf(giver)
-  const giversServer = deps.door
-    .recorded()
-    .find((one) => one.id === giversConnection && one.provider === provider && onAServer(one))
-  if (giversServer !== undefined) return giversServer.id
-  const choice = deps.store.modelChoiceOf(profileId)
-  return choice?.provider === provider ? choice.connectionId : undefined
 }
 
 /** Compare the next recorded route with the route captured by this running life. */

@@ -21,7 +21,7 @@ function accepted(answer: GiveOutcome): Extract<GiveOutcome, { ok: true }> {
 
 function fixture(provider: Provider, connectionId: string | null) {
   world = aServiceWorld()
-  world.anAgent('fern', 'service', provider)
+  const service = world.anAgent('fern', 'service', provider)
   world.anAgent('caller', 'nothing kept')
   world.store.setDefaultApprovalMode('auto')
   const row = (p: Provider, id: string): ProviderConnection => ({
@@ -86,40 +86,101 @@ function fixture(provider: Provider, connectionId: string | null) {
     modelRows: models,
     launchesPerConnection: true,
   })
-  world.store.setModelChoice('fern', {
-    provider,
-    model: 'shared-model',
-    effort: 'medium',
-    ...(connectionId === null ? {} : { connectionId }),
-  })
-  return { home, models }
+  return service
 }
+
+it('rolls back an older service’s first give when its named model cannot be written', async () => {
+  const service = fixture('codex', 'endpoint-a')
+  const caller = await world.aPersonOpens(host, 'caller')
+  const unbound = world.kept(service.id)
+  const before = world.conversationsRecorded()
+  const pair = { connectionId: 'endpoint-b', model: 'shared-model', effort: 'high' }
+  const write = vi
+    .spyOn(world.store, 'recordGive')
+    .mockImplementationOnce((_piece, _ordinal, event) => {
+      expect(event.asked).toEqual({ model: pair.model, effort: pair.effort })
+      throw new Error('the model write failed')
+    })
+
+  await expect(world.gives(host, caller, 'fern', pair)).rejects.toThrow('the model write failed')
+  expect(write).toHaveBeenCalledOnce()
+  expect(world.kept(service.id)).toEqual(unbound)
+  expect(world.conversationsRecorded()).toBe(before)
+  expect(world.store.piecesGivenBy(caller)).toEqual([])
+
+  const given = accepted(await world.gives(host, caller, 'fern', pair))
+  expect(world.kept(service.id)?.serviceConversation).toBe(given.owner)
+  expect(world.conversationsRecorded()).toBe(before + 1)
+  expect(world.store.connectionOf(given.owner)).toBe(pair.connectionId)
+  expect(world.store.whatItRunsOn(given.owner)).toMatchObject({
+    model: pair.model,
+    reasoningEffort: pair.effort,
+  })
+  await vi.waitFor(() =>
+    expect(world.sent.find((turn) => turn.as === 'fern')).toMatchObject({
+      model: pair.model,
+      effort: pair.effort,
+    }),
+  )
+})
+
+it('records a stopped service’s first named pair with its accepted piece', async () => {
+  fixture('codex', 'endpoint-a')
+  const caller = await world.aPersonOpens(host, 'caller')
+  world.startsFail = true
+  const initial = accepted(
+    await world.gives(host, caller, 'fern', { connectionId: 'endpoint-a', model: 'model-a' }),
+  )
+  const service = initial.owner
+  await vi.waitFor(() =>
+    expect(world.ledger(service)).toContainEqual(
+      expect.objectContaining({ type: 'message_unqueued', reason: 'abandoned' }),
+    ),
+  )
+  world.startsFail = false
+  world.store.setModel(service, null)
+  world.store.setReasoningEffort(service, null)
+  world.store.setReportedModel(service, null, null)
+
+  expect(await world.gives(host, caller, 'fern')).toMatchObject({
+    ok: false,
+    refusal: { rail: 'name-the-connection-and-model' },
+  })
+  const pair = { connectionId: 'endpoint-b', model: 'shared-model', effort: 'high' }
+  vi.spyOn(world.store, 'setReasoningEffort').mockImplementationOnce(() => {
+    throw new Error('the effort write failed')
+  })
+  await expect(world.gives(host, caller, 'fern', pair)).rejects.toThrow('the effort write failed')
+  expect(world.store.connectionOf(service)).toBe('endpoint-a')
+  expect(world.store.whatItRunsOn(service)?.model).toBeNull()
+  expect(world.store.piecesGivenBy(caller)).toHaveLength(1)
+
+  const acceptedOnRetry = accepted(await world.gives(host, caller, 'fern', pair))
+  expect(acceptedOnRetry.owner).toBe(service)
+  expect(world.store.connectionOf(service)).toBe(pair.connectionId)
+  expect(world.store.whatItRunsOn(service)).toMatchObject({
+    model: pair.model,
+    reasoningEffort: pair.effort,
+  })
+  expect(world.store.piecesGivenBy(caller)).toHaveLength(2)
+})
 
 for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: the first give records its named service connection`, async () => {
     fixture(provider, 'endpoint-a')
     const caller = await world.aPersonOpens(host, 'caller')
-    const given = accepted(await world.gives(host, caller, 'fern', { connectionId: 'endpoint-b' }))
+    const given = accepted(
+      await world.gives(host, caller, 'fern', {
+        connectionId: 'endpoint-b',
+        model: 'shared-model',
+      }),
+    )
     expect(world.store.connectionOf(given.owner)).toBe('endpoint-b')
   })
 
   for (const scenario of [
     {
-      name: 'keeps an inherited model that A does not list',
-      kind: 'wrong-model',
-      route: 'endpoint-a',
-      expected: 'model-b',
-      effort: 'high',
-    },
-    {
-      name: 'keeps an inherited model from B at an effort A offers',
-      kind: 'wrong-effort',
-      route: 'endpoint-a',
-      expected: 'shared-model',
-      effort: 'medium',
-    },
-    {
-      name: 'keeps a whole inherited pair offered by A',
+      name: 'keeps its recorded pair when the next piece omits it',
       kind: 'valid',
       route: 'endpoint-a',
       expected: 'shared-model',
@@ -129,7 +190,7 @@ for (const provider of ['claude', 'codex'] as const) {
       name: 'keeps the next piece explicit pair',
       kind: 'asked',
       route: 'endpoint-a',
-      expected: 'shared-model',
+      expected: 'person-model',
       effort: 'medium',
     },
     {
@@ -141,17 +202,17 @@ for (const provider of ['claude', 'codex'] as const) {
     },
     {
       name: 'keeps the built-in sign-in family',
-      kind: 'wrong-model',
+      kind: 'recorded',
       route: 'sign-in',
-      expected: 'model-b',
-      effort: 'high',
+      expected: 'shared-model',
+      effort: 'medium',
     },
     {
-      name: 'keeps an inherited model the built-in key does not list',
-      kind: 'wrong-model',
+      name: 'keeps the built-in key family',
+      kind: 'recorded',
       route: 'api-key',
-      expected: 'model-b',
-      effort: 'high',
+      expected: 'shared-model',
+      effort: 'medium',
     },
   ] as const) {
     it(`${provider}: the next service piece ${scenario.name}`, async () => {
@@ -160,7 +221,13 @@ for (const provider of ['claude', 'codex'] as const) {
       fixture(provider, connectionId)
       const caller = await world.aPersonOpens(host, 'caller')
       const one = accepted(
-        await world.gives(host, caller, 'fern', { title: 'First', brief: 'First fictional piece' }),
+        await world.gives(host, caller, 'fern', {
+          title: 'First',
+          brief: 'First fictional piece',
+          connectionId,
+          model: 'shared-model',
+          effort: 'medium',
+        }),
       )
       const service = one.owner
       const turns = () =>
@@ -176,20 +243,11 @@ for (const provider of ['claude', 'codex'] as const) {
         )
         expect(world.store.whatItRunsOn(service)?.aPersonChoseItAt).toEqual(expect.any(Number))
       }
-      world.store.setModelChoice('fern', {
-        provider,
-        model:
-          scenario.kind === 'valid' || scenario.kind === 'wrong-effort'
-            ? 'shared-model'
-            : 'model-b',
-        effort: scenario.kind === 'valid' ? 'medium' : 'high',
-        ...(connectionId === null ? {} : { connectionId: 'endpoint-b' }),
-      })
       const two = accepted(
         await world.gives(host, caller, 'fern', {
           title: 'Second',
           brief: 'Second fictional piece',
-          ...(scenario.kind === 'asked' ? { model: 'shared-model', effort: 'medium' } : {}),
+          ...(scenario.kind === 'asked' ? { model: 'person-model', effort: 'medium' } : {}),
         }),
       )
       expect(two.owner).toBe(service)
@@ -213,9 +271,6 @@ for (const provider of ['claude', 'codex'] as const) {
         { model: scenario.expected, effort: scenario.effort },
       ])
       expect(world.store.connectionOf(service)).toBe(connectionId)
-      expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(
-        connectionId === null ? undefined : 'endpoint-b',
-      )
       expect(
         world.store.piecesOwnedBy(service).find((piece) => piece.piece === one.piece)?.state,
       ).toBe('answered')

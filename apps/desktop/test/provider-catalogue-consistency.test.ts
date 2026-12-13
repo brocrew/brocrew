@@ -61,7 +61,7 @@ function screenLists(read: () => Promise<ModelChoice[]>) {
           standIn: null,
           notAsked: null,
           lastPicked: null,
-          startsOn: { ...own, from: 'its-default' as const },
+          startsOn: { ...own, from: 'the-providers-default' as const },
         },
         auth: { state: 'usable', login: 'account', expiresAt: null },
         ready: true,

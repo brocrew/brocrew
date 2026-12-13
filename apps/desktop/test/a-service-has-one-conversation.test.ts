@@ -191,6 +191,8 @@ describe('a service’s one conversation', () => {
         cwd: world.folder,
         approvalMode: 'ask',
         profileId: 'caller',
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
       })
       await expect(
         host.reopenForAPerson('sess_persons_row', world.window, null),
@@ -232,6 +234,8 @@ describe('a service’s one conversation', () => {
         cwd: world.folder,
         approvalMode: 'ask',
         profileId: 'caller',
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
       })
       const view = await host.look(service, world.window, false)
       expect(view.cannotTakeAMessage).not.toBeNull()
@@ -278,6 +282,8 @@ describe('a service’s one conversation', () => {
           cwd: world.folder,
           approvalMode: 'auto',
           profileId: 'worker',
+          connectionId: 'claude:sign-in',
+          model: 'fake-claude-a',
           parentSessionId: caller,
         })
         world.store.recordGive(

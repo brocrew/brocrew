@@ -1,3 +1,4 @@
+import type { SpawnRefusal } from '../spawn-refusals'
 import type { ToolRefusal } from '../../../shared/refusals'
 import type {
   ProfileReport,
@@ -8,7 +9,6 @@ import type {
 import type { MadeByItsProfile, EndedPieceDetail } from '../work-records'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { OwnInstructionsVersion } from '../../../shared/own-instructions'
-import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 import type { Told, NewBriefDelivery } from '../message-records'
 import type { SendOverflow } from '../send-overflow'
 import type { TaskOutcome } from '../../../shared/task-contracts'
@@ -195,12 +195,10 @@ export type CreateAgentOutcome =
   | {
       readonly ok: true
       readonly identity: AgentIdentity
-      readonly serviceConversation?: string
-
       readonly rules: OwnInstructionsVersion | null
-
-      readonly defaultModel: AgentModelChoice | null
+      readonly serviceConversation?: string
     }
+  | { readonly ok: false; readonly refusal: SpawnRefusal }
   | {
       readonly ok: false
       readonly rail: ToolRefusal

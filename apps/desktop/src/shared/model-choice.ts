@@ -1,14 +1,6 @@
-import type {
-  AgentModelChoice,
-  ListedModel,
-  ModelAndEffort,
-  ModelChoiceRail,
-  ModelChoiceRefusalDetail,
-  ModelChoiceSaved,
-} from './model-choice-contracts'
-import type { Provider } from '@brobot2/shared'
+import type { ListedModel, ModelAndEffort } from './model-choice-contracts'
 import type { ModelChoice } from '@brobot2/runtime'
-import { DEFAULT_PROFILE_ID, PROVIDER_NAME } from './runtime-ipc'
+import { DEFAULT_PROFILE_ID } from './runtime-ipc'
 
 /**
  * ⚑ **682 · whose home a list is read in for an agent with no folder of its own** — the product's
@@ -16,19 +8,6 @@ import { DEFAULT_PROFILE_ID, PROVIDER_NAME } from './runtime-ipc'
  * its folder, and only a launch does that. ⚠️ Its login is the machine's as BroBot's home holds it.
  */
 export const STAND_IN_PROFILE: string = DEFAULT_PROFILE_ID
-
-/**
- * 🔴 **682 · is an agent's default IN FORCE for an identity whose own provider is `itsProvider`?**
- * (`R31b`: *"the choice is always for the identity's own provider"*).
- *
- * ⚑ **Yes when it names that provider, or when the identity has no provider of its own** — then the
- * default is what holds the provider of its new conversations (`R31a`). ⛔ **No when the two name
- * different providers**, and a default not in force is read by nothing: a new conversation resolves
- * as though it had none. ⚠️ It stays stored — it is a person's, and a person clears it.
- */
-export function aChoiceIsInForce(choice: AgentModelChoice, itsProvider: Provider | null): boolean {
-  return itsProvider === null || choice.provider === itsProvider
-}
 
 /**
  * ⚑ **D-042 · the provider's effort ladder** — every level any of its rows offers, in the
@@ -127,7 +106,7 @@ export function theEffortsOf(row: ModelChoice | undefined): readonly string[] {
  * no effort never does. ⚠️ Not what a model named alone runs at: that is
  * {@link theEffortWhenNoneIsNamed}, which reads the provider's default row too.
  */
-export function theDefaultEffortOf(row: ModelChoice | undefined): string | null {
+function theDefaultEffortOf(row: ModelChoice | undefined): string | null {
   return theEffortsOf(row).length === 0 ? null : (row?.defaultEffort ?? null)
 }
 
@@ -172,78 +151,13 @@ export function judgeAgainstTheList(
 const quoted = (values: readonly string[]): string => values.map((one) => `“${one}”`).join(', ')
 
 /**
- * ⚑ **What each refusal SAYS to the person who pressed Save** — one sentence, the act first.
- *
- * ⛔ **Every provider name is rendered from `PROVIDER_NAME`**, never typed — the neutrality census's
- * rule (`provider-neutrality.test.ts`).
+ * What the effort control asks for when a model offers efforts and none is picked: one sentence,
+ * the act first.
  */
-export const MODEL_CHOICE_SAID: Readonly<
-  Record<ModelChoiceRail, (detail: ModelChoiceRefusalDetail) => string>
-> = {
-  'no-such-agent': (detail) =>
-    `There is no agent called “${detail.profileId}”, so there is nothing to choose a model for.`,
-  'not-its-provider': (detail) =>
-    `Choose a ${detail.itsProvider === undefined ? 'model on its own provider' : `${PROVIDER_NAME[detail.itsProvider]} model`}: ` +
-    `${detail.named ?? `“${detail.profileId}”`} runs on ${detail.itsProvider === undefined ? 'another provider' : PROVIDER_NAME[detail.itsProvider]}, ` +
-    `and a choice is always for its own provider — change its provider first to choose for ` +
-    `${detail.provider === undefined ? 'another' : PROVIDER_NAME[detail.provider]}. Nothing was saved.`,
-  'effort-not-offered': (detail) =>
-    (detail.offered ?? []).length === 0
-      ? `Leave the effort out: “${detail.model ?? '?'}” offers no effort level.`
-      : `Pick an effort “${detail.model ?? '?'}” offers: ${quoted(detail.offered ?? [])}.` +
-        (detail.effort === undefined ? '' : ` It does not offer “${detail.effort}”.`),
-}
-
-/**
- * ⚑ **The refusal, whole** — the one constructor, so the rail, the detail and the sentence cannot
- * be built apart.
- */
-export function refuseModelChoice(
-  rail: ModelChoiceRail,
-  detail: ModelChoiceRefusalDetail,
-): ModelChoiceSaved {
-  return { ok: false, rail, reason: MODEL_CHOICE_SAID[rail](detail), detail }
-}
-
-/**
- * 🔴 **What an agent's default REACHES, said beside the control** (R2; standing rule 8.2: render it
- * from the thing rather than assert it about the thing).
- *
- * ⛔ **The scopes it must not overstate**: it is what the agent's NEW conversations start on —
- * whoever starts them — while a conversation already open keeps its own until it is changed there,
- * and an agent giving work may name another pair for its one conversation with this agent (R4).
- * ⚑ It names the provider it holds (`R31a`). ⛔ **It describes a default IN FORCE**
- * ({@link aChoiceIsInForce}); a surface draws it only for one.
- */
-export function whatAModelChoiceReaches(
-  choice: AgentModelChoice,
-  names?: Readonly<Partial<Record<Provider, string>>>,
-): string {
-  const name =
-    names === undefined
-      ? PROVIDER_NAME[choice.provider]
-      : (names[choice.provider] ?? 'the provider')
-  return (
-    `Its new conversations start on this, on ${name} — the ones you start ` +
-    'and the ones another agent starts for it. A conversation already open keeps its own until it ' +
-    'is changed there, and an agent that gives it work may name another for that one conversation.'
-  )
-}
-
-/**
- * ⚑ **682 · a choice in words** — `“gpt-5.6-terra” at high effort on Codex`, or `“haiku” on Claude`
- * for a model that offers no effort. ⛔ Rendered from the choice, so no sentence can name a half the
- * choice does not hold.
- */
-export function aChoiceInWords(
-  choice: AgentModelChoice,
-  names?: Readonly<Partial<Record<Provider, string>>>,
-): string {
-  const name =
-    names === undefined
-      ? PROVIDER_NAME[choice.provider]
-      : (names[choice.provider] ?? 'the provider')
-  return `${aPairInWords(choice)} on ${name}`
+export function theEffortToPick(model: string, offered: readonly string[]): string {
+  return offered.length === 0
+    ? `Leave the effort out: “${model}” offers no effort level.`
+    : `Pick an effort “${model}” offers: ${quoted(offered)}.`
 }
 
 /** ⚑ **D-042 · a pair in words** — `“opus” at max effort`, or `“haiku”` for a model with none. */

@@ -66,6 +66,8 @@ describe('433 §A · the provider a person can change', () => {
       kind: 'createSession',
       provider,
       profileId,
+      connectionId: `${provider}:sign-in`,
+      model: `fake-${provider}-a`,
       approvalMode: 'ask',
       cwd: root,
     })) as { sessionId: string }
@@ -117,6 +119,8 @@ describe('433 §A · the provider a person can change', () => {
       const inherited = (await callOn(brobotTools, 'give_work', {
         to: 'new',
         conversation_title: 'the first child',
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: PROJECT_MANAGER_PROFILE_ID,
         title: 'the first child',
@@ -134,6 +138,8 @@ describe('433 §A · the provider a person can change', () => {
       const chosen = (await callOn(secondParentTools, 'give_work', {
         to: 'new',
         conversation_title: 'the second child',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: PROJECT_MANAGER_PROFILE_ID,
         title: 'the second child',
@@ -165,6 +171,8 @@ describe('433 §A · the provider a person can change', () => {
       const child = (await callOn(brobotTools, 'give_work', {
         to: 'new',
         conversation_title: 'after clearing',
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: PROJECT_MANAGER_PROFILE_ID,
         title: 'after clearing',

@@ -1,3 +1,4 @@
+import { listsWithLastPick, settleProviderLaunch } from './provider-launch.fixture'
 import { afterEach, describe, expect, it } from 'vitest'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import { mount, unmountAll } from './harness'
@@ -85,19 +86,20 @@ describe('a conversation that is still opening can be walked away from (102)', (
     expect(cancels()).toBe(1)
   })
 
-  it('does not promise a key it has not bound', () => {
+  it('does not promise a key it has not bound', async () => {
     // ⚠️ **Found by review.** The composer's busy hint reads *"type to queue a message, or press Esc
     // to interrupt the turn"* — both halves about a TURN, and previously unreachable here because
     // this surface passed `interruptible: false`. Turning it on lit a sentence naming a key nobody
     // wired, on a surface with nothing to queue behind.
-    const { m } = surface({ busy: true })
+    const { m } = surface({ busy: true, lists: listsWithLastPick('claude') })
+    await settleProviderLaunch()
 
     expect(m.q('composer-hint').textContent).not.toContain('Esc')
     // Paired positive: the hint is not blank, it is the honest one.
     expect(m.q('composer-hint').textContent).toContain('starting this conversation')
   })
 
-  it('will not start a second conversation while the first is still opening', () => {
+  it('will not start a second conversation while the first is still opening', async () => {
     // ⚠️ **Found by review.** `canSend` allows a send while `busy` — 077's rule for a CONVERSATION,
     // where the second send queues behind the running turn. There is no turn here: a second press
     // starts a SECOND conversation, and its launch takes the name the first was cancellable by, so
@@ -118,11 +120,13 @@ describe('a conversation that is still opening can be walked away from (102)', (
       launcher({
         busy: true,
         draft: 'a second thought',
+        lists: listsWithLastPick('claude'),
         onStart: (_input: unknown, text: string) => started.push(text),
         'onUpdate:draft': (text: string) => drafted.push(text),
       }),
     )
 
+    await settleProviderLaunch()
     m.q('prompt-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }))
 
     expect(started).toEqual([])
@@ -131,16 +135,18 @@ describe('a conversation that is still opening can be walked away from (102)', (
     expect((m.q('prompt-input') as HTMLTextAreaElement).value).toBe('a second thought')
   })
 
-  it('…and does start one when nothing is opening, which is the pair for that', () => {
+  it('…and does start one when nothing is opening, which is the pair for that', async () => {
     const started: string[] = []
     const m = mount(
       NewConversation,
       launcher({
         draft: 'the first thought',
+        lists: listsWithLastPick('claude'),
         onStart: (_i: unknown, t: string) => started.push(t),
       }),
     )
 
+    await settleProviderLaunch()
     m.q('prompt-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }))
 
     expect(started).toEqual(['the first thought'])

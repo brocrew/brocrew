@@ -1,3 +1,4 @@
+import { listsWithLastPick } from './provider-launch.fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref, type Component } from 'vue'
 import { compatibilityConnectionId } from '@brobot2/shared'
@@ -61,6 +62,7 @@ function launcher(runtime: Record<string, unknown>): {
   const provider = ref<Provider>('codex')
   const book = createAttachmentBook()
   ;(window as unknown as { api: unknown }).api = { runtime }
+  const lists = listsWithLastPick(provider.value)
   const Frame = defineComponent({
     setup() {
       return () =>
@@ -73,6 +75,7 @@ function launcher(runtime: Record<string, unknown>): {
           defaultProvider: provider.value,
           models: null,
           choices: NO_LAUNCH_CHOICES,
+          lists,
           capabilities: allProviderCapabilities(),
           'onUpdate:draft': (text: string) => (words.value = text),
           onStart: () => (busy.value = true),
@@ -81,7 +84,9 @@ function launcher(runtime: Record<string, unknown>): {
   })
   const m = mount(Frame, {}, { width: 1200, height: 900 })
   const fail = async (): Promise<void> => {
-    ;(m.q('send-prompt') as HTMLButtonElement).click()
+    const send = m.q('send-prompt') as HTMLButtonElement
+    await expect.poll(() => send.disabled).toBe(false)
+    send.click()
     await nextTick()
     busy.value = false
     error.value = 'codex exited before it started: no such file or directory (cwd)'

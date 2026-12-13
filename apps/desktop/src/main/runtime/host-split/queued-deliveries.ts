@@ -371,9 +371,9 @@ export class QueuedDeliveries {
     pairAsked: ModelAndEffort | null = null,
     opening?: {
       readonly conversation?: NewSessionRecord
-      readonly queued: QueuedMessageEvent
+      readonly queued?: QueuedMessageEvent
       readonly mailboxEntry?: QueuedMessage
-      readonly recordAlongside?: () => void
+      readonly recordAlongside?: { readonly table: string; readonly write: () => void }
     },
   ): void {
     const session = typeof target === 'string' ? null : target
@@ -395,7 +395,8 @@ export class QueuedDeliveries {
     const nextOrdinal = (): number =>
       session === null ? next++ : this.host.takeLedgerOrdinal(session)
     const titledAt = titled === null ? null : nextOrdinal()
-    const queuedAt = opening === undefined ? null : nextOrdinal()
+    const queued = opening?.queued
+    const queuedAt = queued === undefined ? null : nextOrdinal()
     const ordinal = nextOrdinal()
     const event: WorkGivenEvent = {
       type: 'work_given',
@@ -417,15 +418,15 @@ export class QueuedDeliveries {
       owner,
       opening?.recordAlongside === undefined
         ? 'work,work_resource,events,archived_conversation'
-        : 'work,events,scheduled_work',
+        : `work,events,${opening.recordAlongside.table}`,
       () => {
         this.host.keepAgain(piece.inputBytes)
         if (opening?.conversation !== undefined) this.deps.store.create(opening.conversation)
         if (titled !== null && titledAt !== null) {
           this.deps.store.titleConversation(owner, titledAt, titled, at)
         }
-        if (opening !== undefined && queuedAt !== null) {
-          this.deps.store.append(owner, queuedAt, opening.queued, at)
+        if (queued !== undefined && queuedAt !== null) {
+          this.deps.store.append(owner, queuedAt, queued, at)
         }
         this.deps.store.recordGive(
           {
@@ -443,7 +444,7 @@ export class QueuedDeliveries {
           event,
           at,
         )
-        opening?.recordAlongside?.()
+        opening?.recordAlongside?.write()
         if (giver === null) return { receipt: null, publishArchiveRestoration: null }
         const sent = workSent({ ...piece, as: 'given', to: owner })
         const giverOrdinal = Math.max(
@@ -476,7 +477,7 @@ export class QueuedDeliveries {
     if (titled !== null && titledAt !== null) {
       publish(titledAt, titled)
     }
-    if (opening !== undefined && queuedAt !== null) publish(queuedAt, opening.queued)
+    if (queued !== undefined && queuedAt !== null) publish(queuedAt, queued)
     publish(ordinal, event)
     if (receipt !== null) {
       if (giverSession === null) this.host.showTheWindowsLookingAt(receipt.sessionId, receipt)

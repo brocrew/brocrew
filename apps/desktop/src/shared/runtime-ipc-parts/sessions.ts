@@ -7,7 +7,7 @@ import type {
 } from '../conversation-listing-contracts'
 import type { RunningState } from '../conversation-running'
 import type { SessionInstructions } from '../instruction-contracts'
-import type { AgentModelChoice, SessionSettingsDisclosure } from '../model-choice-contracts'
+import type { SessionSettingsDisclosure } from '../model-choice-contracts'
 import type { FirstMessageRefusal, LaunchRefusal } from './launch-vocabulary'
 import type { ConversationAtWork } from '../what-is-being-done'
 import type { WorkAncestry } from '../work-ancestry'
@@ -126,13 +126,8 @@ export interface RefusedLaunch {
   }
 }
 
-/**
- * `modelChoiceCleared`: the choice this move cleared, or null. An intersection, so readers
- * of it as an {@link AgentIdentity} are unchanged.
- */
-export type AgentProviderSet = AgentIdentity & {
-  readonly modelChoiceCleared: AgentModelChoice | null
-}
+/** The identity after its provider moved. */
+export type AgentProviderSet = AgentIdentity
 
 /** Paged by ordinal cursor, not page number, because the ledger grows while it is read. */
 export interface HistoryWindow {
@@ -247,7 +242,7 @@ export interface LaunchInput {
 }
 
 /** Reopen, with a key the window can cancel by. */
-export type ResumeInput = SessionInput & Partial<LaunchInput>
+export type ResumeInput = SessionInput & Partial<LaunchInput> & { choice?: ConversationStartChoice }
 
 /**
  * Draw a conversation in this window without starting it. `claim: true` takes one running
@@ -258,11 +253,18 @@ export interface LookInput extends SessionInput {
   checkStatus?: true
 }
 
+export interface ConversationStartChoice {
+  connectionId: string
+  model: string
+  effort?: string
+}
+
 /**
  * A send that starts the conversation when needed (`RuntimeHost.startAndSend`); `launchKey`
  * lets the composer's Stop cancel that start.
  */
-export type StartAndSendInput = SendInput & Partial<LaunchInput>
+export type StartAndSendInput = SendInput &
+  Partial<LaunchInput> & { choice?: ConversationStartChoice }
 
 /**
  * The message went. `sent` can be a `recorded` hand-over when this window does not hold the

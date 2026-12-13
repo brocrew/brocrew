@@ -360,11 +360,24 @@ describe('what a person must fix, said once', () => {
     itWithPosixChmod(
       '🔴 the launcher’s model field says it too — never Node’s errno (review of `716`)',
       async () => {
-        await host.close(await personOpens('writer'), window)
+        // Set up the writer without reading the model list before the disk refuses it.
+        const { sessionId } = await host.createSession(
+          {
+            provider: 'claude',
+            profileId: 'writer',
+            cwd: root,
+            approvalMode: 'auto',
+            connectionId: 'claude:sign-in',
+            model: 'fake-claude-a',
+            reasoningEffort: 'low',
+          },
+          window,
+        )
+        await host.close(sessionId, window)
         vi.spyOn(console, 'warn').mockImplementation(() => {})
         const refusal = aFolderTheDiskRefuses()
         homeFails = () => refusal
-        expect(await host.providerModels('writer', 'claude')).toEqual({
+        expect(await host.providerModels('writer', 'claude', 'claude:sign-in')).toEqual({
           ok: false,
           reason: 'refused',
           detail: `BroCrew could not make the folder ${join(root, 'locked', 'provider-home')}, because it may not write in ${join(root, 'locked')}. Give BroCrew permission to write to that folder`,

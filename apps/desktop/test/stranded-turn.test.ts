@@ -134,7 +134,15 @@ describe('a provider that goes on working after its turn ended (122)', () => {
 
   /** A session whose foreground turn has ended while the provider carries on talking. */
   async function afterTheTurnEnded(): Promise<string> {
-    const created = await host.createSession({ provider: 'claude' }, sink)
+    const created = await host.createSession(
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
+      sink,
+    )
     await host.send(created.sessionId, 'where is it?', sink)
     fq.emit(init('sess_provider_1', join(userData, 'scratch', created.sessionId)))
     await waitFor(() => statuses().includes('working'), 'the turn opening')
@@ -175,7 +183,15 @@ describe('a provider that goes on working after its turn ended (122)', () => {
     providerSession: string,
     words = 'ask me something',
   ): Promise<{ id: string; ask: NonNullable<Options['canUseTool']> }> {
-    const created = await host.createSession({ provider: 'claude' }, sink)
+    const created = await host.createSession(
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
+      sink,
+    )
     await host.send(created.sessionId, words, sink)
     fq.emit(init(providerSession, join(userData, 'scratch', created.sessionId)))
     await waitFor(() => statuses().includes('working'), 'the turn opening')

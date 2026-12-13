@@ -1,10 +1,14 @@
 import { expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref, isProxy, type Component } from 'vue'
-import type { ProviderProgram, RuntimeBridge } from '../../src/shared/runtime-ipc'
+import type { AuthState, Provider, ProviderProgram, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type { ResolvedProviderLaunch } from '../../src/shared/provider-launch'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
-import { PROVIDER_DESCRIPTORS, type ProviderDescriptor } from '@brobot2/shared'
+import {
+  compatibilityConnectionId,
+  PROVIDER_DESCRIPTORS,
+  type ProviderDescriptor,
+} from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { asClient, desktopClient } from '../lib/desktop-client'
 import { createSessionStore } from '../../src/renderer/src/lib/session-store'
@@ -13,7 +17,8 @@ import { useProfileSignIn } from '../../src/renderer/src/composables/useProfileS
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import { createModelLists as suppliedModelLists } from '../lib/model-lists-fixture'
 import { resolveProviderLaunch } from '../lib/provider-launch-fixture'
-import { providersBridge } from '../../look/fixtures/providers'
+import { providerConnectionFixtures, providersBridge } from '../../look/fixtures/providers'
+import { kindFixtureOf } from '../../look/fixtures/connection-reads'
 import { mount, unmountAll } from './harness'
 import {
   sessions,
@@ -186,7 +191,10 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     }
   })
 
-  async function placedProviderScreen(resolve: ClientProviderApi['resolveProviderLaunch']) {
+  async function placedProviderScreen(
+    resolve: ClientProviderApi['resolveProviderLaunch'],
+    rememberModel = false,
+  ) {
     const original = window.api
     providersBridge()
     const providerRuntime = window.api.runtime
@@ -199,6 +207,23 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     replaceFixtureAgentStore(createAgentStore(window.api.runtime))
     const api: ClientProviderApi = {
       ...windowClient(),
+      providerLaunchChoices: async (input) => {
+        const choices = await window.api.runtime.providerLaunchChoices(input)
+        const connection = providerConnectionFixtures().find(
+          ({ provider, authMethod }) => provider === input.provider && authMethod === 'sign-in',
+        )!
+        const first = choices.list.models[0]
+        const lastPicked =
+          rememberModel && first !== undefined ? { model: first.id, effort: null } : null
+        return {
+          ...choices,
+          list: { ...choices.list, lastPicked },
+          defaultModel: lastPicked,
+          defaultModelToSend: lastPicked,
+          defaultConnectionId: connection.id,
+          connections: [{ ...connection, kind: kindFixtureOf(connection), auth: choices.auth }],
+        }
+      },
       resolveProviderLaunch: (input) =>
         input.profileId === DEFAULT_PROFILE_ID || input.providers.length > 0
           ? providerRuntime.resolveProviderLaunch(input)
@@ -230,22 +255,36 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     const create = vi.spyOn(sessions, 'create').mockResolvedValue(null)
     useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
     await expect.poll(() => screen.all('start-as-agent').length).toBe(1)
-    await expect.poll(() => screen.q('start-as-agent').textContent).toContain('Default: Claude')
+    const sheet = screen.q('start-as-agent')
+    const face = sheet.querySelector<HTMLButtonElement>('[data-cy="model-picker-face"]')!
+    await expect.poll(() => face.textContent).toContain('Choose a model')
     expect(agentStore.identities.value?.identities[0]?.provider).toBe('codex')
     expect(resolve).toHaveBeenCalledWith({
       profileId: 'editor',
       askedProvider: null,
       providers: [],
     })
-    const prompt = screen
-      .q('start-as-agent')
-      .querySelector<HTMLTextAreaElement>('[data-cy="prompt-input"]')!
+    face.click()
+    const model = 'claude-opus-5-5'
+    const row = `[data-cy="model-picker-row"][data-model="${model}"] input`
+    await expect.poll(() => screen.host.querySelector(row)).not.toBeNull()
+    screen.host.querySelector<HTMLInputElement>(row)!.click()
+    await nextTick()
+    screen.q('model-picker-take').click()
+    await expect.poll(() => face.textContent).toContain(model)
+
+    const prompt = sheet.querySelector<HTMLTextAreaElement>('[data-cy="prompt-input"]')!
     prompt.value = 'Read this fictional draft.'
     prompt.dispatchEvent(new Event('input'))
     await nextTick()
     screen.q('start-as-agent').querySelector<HTMLButtonElement>('[data-cy="send-prompt"]')!.click()
     await expect.poll(() => create.mock.calls.length).toBe(1)
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ profileId: 'editor', provider: 'claude' })
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      profileId: 'editor',
+      provider: 'claude',
+      connectionId: compatibilityConnectionId('claude', 'sign-in'),
+      model,
+    })
     expect(runtime.send).not.toHaveBeenCalled()
   })
 
@@ -274,7 +313,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     const resolve = vi.fn<ClientProviderApi['resolveProviderLaunch']>(async () =>
       suppliedPlacedProvider('claude'),
     )
-    const screen = await placedProviderScreen(resolve)
+    const screen = await placedProviderScreen(resolve, true)
     useOverlays().open({ kind: 'agentProfile', profileSlug: 'editor', section: 'settings' })
     await expect.poll(() => screen.all('capabilities-sheet').length).toBe(1)
     expect(screen.q('capabilities-provider-note').textContent).toBe(
@@ -282,7 +321,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     )
     screen.q('capabilities-start-conversation').click()
     await expect.poll(() => screen.all('start-as-agent').length).toBe(1)
-    await expect.poll(() => screen.q('start-as-agent').textContent).toContain('Default: Claude')
+    await expect.poll(() => screen.q('start-as-agent').textContent).toContain('claude-opus-5-5')
     expect(resolve.mock.calls.map(([input]) => input.profileId)).toEqual(['editor', 'editor'])
   })
 
@@ -338,7 +377,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       .fn<ClientProviderApi['resolveProviderLaunch']>()
       .mockRejectedValueOnce(new Error('Fictional launch choice unreadable'))
       .mockResolvedValueOnce(suppliedPlacedProvider('claude'))
-    const screen = await placedProviderScreen(resolve)
+    const screen = await placedProviderScreen(resolve, true)
     useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
     await expect.poll(() => screen.all('overlay-provider-retry').length).toBe(1)
     expect(screen.q('overlay-provider-status').textContent).toContain(
@@ -364,7 +403,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     expect(screen.q('start-as-agent').querySelector('textarea')).toBe(prompt)
     expect(screen.q('start-as-agent').closest('[inert]')).not.toBeNull()
     finish(suppliedPlacedProvider('codex'))
-    await expect.poll(() => screen.q('start-as-agent').textContent).toContain('Default: Codex')
+    await expect.poll(() => screen.q('start-as-agent').textContent).toContain('gpt-5.5')
     expect(prompt.value).toBe('Keep this draft during the roster read.')
     expect(screen.q('start-as-agent').closest('[inert]')).toBeNull()
   })
@@ -385,26 +424,35 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     const api: ClientProviderApi = {
       ...windowClient(),
       resolveProviderLaunch: resolve,
-      providerLaunchChoices: async ({ provider }) => ({
-        auth: { state: 'usable', login: 'account', expiresAt: null },
-        ready: ready[provider],
-        defaultModel: { model: `${provider}-default`, effort: null },
-        defaultModelToSend: null,
-        list: {
-          provider,
-          notAsked: null,
-          standIn: null,
-          lastPicked: null,
-          startsOn: null,
-          models: ['default', 'person'].map((name) => ({
-            id: `${provider}-${name}`,
-            label: `${provider}-${name}`,
-            ...(name === 'default' ? { isDefault: true as const } : {}),
-            efforts: [],
-            addedBy: 'the-provider' as const,
-          })),
-        },
-      }),
+      providerLaunchChoices: async ({ provider }) => {
+        const connectionId = compatibilityConnectionId(provider, 'sign-in')
+        const connection = providerConnectionFixtures().find(({ id }) => id === connectionId)!
+        const auth: AuthState = ready[provider]
+          ? { state: 'usable', login: 'account', expiresAt: null }
+          : { state: 'absent', why: 'no-login', reason: 'The fictional connection is signed out.' }
+        return {
+          auth,
+          ready: ready[provider],
+          defaultConnectionId: connectionId,
+          connections: [{ ...connection, kind: kindFixtureOf(connection), auth }],
+          defaultModel: { model: `${provider}-default`, effort: null },
+          defaultModelToSend: null,
+          list: {
+            provider,
+            notAsked: null,
+            standIn: null,
+            lastPicked: { model: `${provider}-default`, effort: null },
+            startsOn: null,
+            models: ['default', 'person'].map((name) => ({
+              id: `${provider}-${name}`,
+              label: `${provider}-${name}`,
+              ...(name === 'default' ? { isDefault: true as const } : {}),
+              efforts: [],
+              addedBy: 'the-provider' as const,
+            })),
+          },
+        }
+      },
     }
     const lists = suppliedModelLists(() => api)
     replaceFixtureModelLists(lists)
@@ -430,14 +478,10 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
         runtime.agentIdentities.mockResolvedValueOnce({ ...agentStore.identities.value! })
         await agentStore.load()
       },
-      async changeReadiness(provider: 'claude' | 'codex', value: boolean) {
+      async changeReadiness(provider: Provider, value: boolean) {
         ready[provider] = value
-        lists.forget(DEFAULT_PROFILE_ID)
-        await Promise.all(
-          ['claude', 'codex'].map((one) =>
-            lists.read(one as 'claude' | 'codex', DEFAULT_PROFILE_ID),
-          ),
-        )
+        lists.forget(DEFAULT_PROFILE_ID, { provider, retainAnswered: true })
+        await lists.reread(provider)
       },
     }
   }
@@ -456,31 +500,51 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     expect(create.mock.calls[0]?.[0]).toMatchObject({ provider: 'codex' })
   })
 
-  it('retains an explicit root provider and model through a temporary core fallback', async () => {
+  it('keeps an explicit root connection and model while the connection is temporarily unavailable', async () => {
     const { screen, resolve, prompt, changeIdentity, changeReadiness } =
       await frontDoorChoiceScreen()
     screen.q('model-picker-face').click()
     await expect.poll(() => screen.all('model-picker-choose-codex').length).toBe(1)
     screen.q('model-picker-choose-codex').click()
-    await nextTick()
-    screen.host
-      .querySelector<HTMLInputElement>(
+    const connection = () =>
+      screen.host.querySelector<HTMLInputElement>(
+        '[data-cy="model-picker-connection"][data-connection="codex:sign-in"] input',
+      )
+    await expect.poll(connection).not.toBeNull()
+    connection()!.click()
+    await expect.poll(() => connection()?.checked).toBe(true)
+    const row = () =>
+      screen.host.querySelector<HTMLInputElement>(
         '[data-cy="model-picker-row"][data-model="codex-person"] input',
-      )!
-      .click()
-    await nextTick()
-    screen.q('model-picker-take').click()
+      )
+    await expect.poll(row).not.toBeNull()
+    row()!.click()
+    const take = screen.q('model-picker-take') as HTMLButtonElement
+    await expect.poll(() => take.disabled).toBe(false)
+    expect(row()!.checked).toBe(true)
+    take.click()
     await expect.poll(() => screen.q('model-picker-face').textContent).toContain('codex-person')
     await changeIdentity('claude')
     await changeReadiness('codex', false)
-    await expect.poll(() => screen.q('model-picker-face').textContent).toContain('claude-default')
-    await changeReadiness('codex', true)
-    await expect.poll(() => screen.q('model-picker-face').textContent).toContain('codex-person')
-    expect(resolve.mock.calls.at(-1)?.[0].askedProvider).toBe('codex')
+    const send = screen.q('send-prompt') as HTMLButtonElement
+    await expect.poll(() => send.disabled).toBe(true)
+    expect(screen.q('model-picker-face').textContent).toContain('codex-person')
+    expect(resolve.mock.calls.at(-1)?.[0]).toMatchObject({
+      askedProvider: 'codex',
+      askedConnectionId: 'codex:sign-in',
+    })
     expect(prompt.value).toBe('Keep this unsent provider draft.')
     const create = vi.spyOn(sessions, 'create').mockResolvedValue(null)
-    screen.q('send-prompt').click()
+    send.click()
+    expect(create).not.toHaveBeenCalled()
+    await changeReadiness('codex', true)
+    await expect.poll(() => send.disabled).toBe(false)
+    send.click()
     await expect.poll(() => create.mock.calls.length).toBe(1)
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ provider: 'codex', model: 'codex-person' })
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      provider: 'codex',
+      connectionId: 'codex:sign-in',
+      model: 'codex-person',
+    })
   })
 }

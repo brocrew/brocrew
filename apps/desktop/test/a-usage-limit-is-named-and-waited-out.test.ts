@@ -398,14 +398,22 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       host = aHost({
         createRuntime: (provider) => new AccountRuntime(provider, handles, issued, anOpenGate()),
       })
-      const { sessionId: a } = await host.createSession(
-        { provider: 'codex', profileId: 'fern', approvalMode: 'auto', cwd: root },
-        window,
-      )
-      const { sessionId: b } = await host.createSession(
-        { provider: 'codex', profileId: 'willow', approvalMode: 'auto', cwd: root },
-        window,
-      )
+      const openAccount = async (profileId: string): Promise<string> => {
+        const { sessionId } = await host.createSession(
+          {
+            provider: 'codex',
+            profileId,
+            connectionId: 'codex:sign-in',
+            model: 'fake-codex-a',
+            approvalMode: 'auto',
+            cwd: root,
+          },
+          window,
+        )
+        return sessionId
+      }
+      const a = await openAccount('fern')
+      const b = await openAccount('willow')
       for (const id of [a, b]) {
         await host.send(id, 'first fictional turn', window)
         await waitFor(
@@ -844,7 +852,13 @@ describe('F074 · a usage limit is named, and what the app would start waits for
 
     it('⚑ W4.172 · …and Codex’s says only what Codex has: a completed turn', async () => {
       const { sessionId: id } = await host.createSession(
-        { provider: 'codex', approvalMode: 'auto', cwd: root },
+        {
+          provider: 'codex',
+          connectionId: 'codex:sign-in',
+          model: 'fake-codex-a',
+          approvalMode: 'auto',
+          cwd: root,
+        },
         window,
       )
       anotherCodexWall(Date.now() + 60_000)

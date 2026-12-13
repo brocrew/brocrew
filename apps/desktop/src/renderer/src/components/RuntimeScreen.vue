@@ -23,6 +23,7 @@ import type {
 import { agentName } from '../../../shared/runtime-ipc'
 import { useAgentStore } from '../composables/useAgentStore'
 import { useRuntimeConversations } from '../composables/useRuntimeConversations'
+import { useFirstConversationChoice } from '../composables/useFirstConversationChoice'
 import { useFrontDoorResolve } from '../composables/useFrontDoorResolve'
 import { useUsageDoors } from '../composables/useUsageDoors'
 import { useClientApi } from '../client-provider/injection'
@@ -354,6 +355,7 @@ const {
   agentStore,
   areActionableReadsClosed: () => areActionableReadsClosed(),
 })
+const firstChoice = useFirstConversationChoice(active, modelLists)
 
 /** A retired key that nothing reads. */
 forgetPersistentPreference('brobot2.chatLightTheme')
@@ -391,6 +393,7 @@ const {
   persons,
   desktop,
   launchChoices,
+  firstChoice,
   refreshProfiles,
   say,
   runtime,
@@ -808,6 +811,7 @@ onUnmounted(() => {
             :drawer-open="drawerOpen"
             :drawer-tab="drawerTab"
             :pick-model="pickModelForActive"
+            :first-model-picker="firstChoice.picker.value"
             :capabilities="capabilities"
             :work="work"
             :waiting="theWaitIn(conversationWaits, active.sessionId)"

@@ -62,7 +62,6 @@ it.each(keyboardSheets)(
       const answers = {
         ...agentBookAnswers().book,
         checkDeleteConversation: async () => LISTED,
-        agentModelAndEffort: async () => null,
       }
       const previous = Object.getOwnPropertyDescriptors(runtime)
       const previousApi = window.api

@@ -19,6 +19,7 @@ import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { aSignInRecord } from './helpers/a-door'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -136,9 +137,21 @@ describe('through the host: a give never changes an agent’s provider', () => {
     rmSync(work, { recursive: true, force: true })
   })
 
+  const on = (provider: Provider, model = `fake-${provider}-a`) => ({
+    connectionId: `${provider}:sign-in`,
+    model,
+  })
+
   const personOpens = async (profileId: string, provider: Provider): Promise<string> => {
     const { sessionId } = await host.createSession(
-      { provider, profileId, cwd: work, approvalMode: 'ask' },
+      {
+        provider,
+        profileId,
+        cwd: work,
+        approvalMode: 'ask',
+        ...on(provider),
+        reasoningEffort: 'medium',
+      },
       window,
     )
     return sessionId
@@ -212,7 +225,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       const giver = await aGiverOn('codex')
       started.length = 0
 
-      const given = await give(giver, 'ana')
+      const given = await give(giver, 'ana', on('claude'))
 
       expect(given['outcome'], JSON.stringify(given)).toBe('ok')
       expect(given['started']).toBe(true)
@@ -227,7 +240,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       const giver = await aGiverOn('claude')
       started.length = 0
 
-      const given = await give(giver, 'ida')
+      const given = await give(giver, 'ida', on('codex'))
 
       expect(providerOfSession(String(given['agent']))).toBe('codex')
       expect(started).toEqual(['codex'])
@@ -242,7 +255,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       db.prepare("UPDATE agent_identity SET provider = NULL WHERE slug = 'ana'").run()
       expect(runsOnInTheRoster('ana')).toEqual({ provider: 'claude', from: 'its-conversations' })
 
-      const given = await give(await aGiverOn('codex'), 'ana')
+      const given = await give(await aGiverOn('codex'), 'ana', on('claude'))
 
       expect(providerOfSession(String(given['agent']))).toBe('claude')
     })
@@ -251,7 +264,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       await anAgentThatRanOn('ana', ['claude'])
       await host.setAgentProvider('ana', 'codex')
 
-      const given = await give(await aGiverOn('claude'), 'ana')
+      const given = await give(await aGiverOn('claude'), 'ana', on('codex'))
 
       expect(providerOfSession(String(given['agent']))).toBe('codex')
     })
@@ -266,14 +279,14 @@ describe('through the host: a give never changes an agent’s provider', () => {
     })
   })
 
-  describe('a give naming a model preserves the default and existing conversations', () => {
-    it('a model of another provider starts its conversation while the old provider and default stay put', async () => {
+  describe('a give naming a model preserves the saved provider and existing conversations', () => {
+    it('a model of another provider starts its conversation while the recorded and saved providers stay put', async () => {
       await anAgentThatRanOn('ana', ['claude'])
       const giver = await aGiverOn('codex')
       const before = { conversations: conversationsOf('ana'), pieces: piecesGiven() }
 
       const old = store.conversationsOf('ana').map((one) => one.conversation)
-      const given = await give(giver, 'ana', { model: 'fake-codex-a' })
+      const given = await give(giver, 'ana', { ...on('codex'), provider: 'codex' })
 
       expect(given['outcome'], JSON.stringify(given)).toBe('ok')
       expect(providerOfSession(String(given['agent']))).toBe('codex')
@@ -288,7 +301,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
 
     it('a model of its own provider is taken, from a giver on the other one', async () => {
       await anAgentThatRanOn('ana', ['claude'])
-      const given = await give(await aGiverOn('codex'), 'ana', { model: 'fake-claude-b' })
+      const given = await give(await aGiverOn('codex'), 'ana', on('claude', 'fake-claude-b'))
 
       expect(given['outcome'], JSON.stringify(given)).toBe('ok')
       expect(providerOfSession(String(given['agent']))).toBe('claude')
@@ -296,7 +309,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
     })
   })
 
-  describe('give_work and create_agent name each list as this app last read it', () => {
+  describe('give_work names each list as this app last read it', () => {
     const described = (tools: AgentToolset, tool: string, field: string): string => {
       const input = tools.tools.find((one) => one.name === tool)?.input as
         Record<string, { readonly description?: string }> | undefined
@@ -308,33 +321,29 @@ describe('through the host: a give never changes an agent’s provider', () => {
       await host.modelList('codex')
       await anAgentThatRanOn('ana', ['claude'])
       const before = await aGiverOn('codex')
-      for (const tool of ['give_work', 'create_agent']) {
-        expect(described(before, tool, 'model')).toContain(
-          ' Models to choose from, as last read — Claude: fake-claude-a, fake-claude-b · Codex: fake-codex-a, fake-codex-b.',
-        )
-        expect(described(before, tool, 'effort')).toContain(
-          ' Efforts each model offers, as last read — Claude: low, medium, high for fake-claude-a; none for fake-claude-b · Codex: low, medium, high for fake-codex-a; none for fake-codex-b.',
-        )
-      }
+      expect(described(before, 'give_work', 'model')).toContain(
+        ' Models to choose from, as last read — Claude: fake-claude-a, fake-claude-b · Codex: fake-codex-a, fake-codex-b.',
+      )
+      expect(described(before, 'give_work', 'effort')).toContain(
+        ' Efforts each model offers, as last read — Claude: low, medium, high for fake-claude-a; none for fake-claude-b · Codex: low, medium, high for fake-codex-a; none for fake-codex-b.',
+      )
 
-      const given = await give(before, 'ana', { model: 'claude-made-up' })
+      const given = await give(before, 'ana', on('claude', 'claude-made-up'))
       expect(given['outcome']).toBe('ok')
       expect(store.findLive(String(given['agent']))?.model).toBe('claude-made-up')
 
       await host.addHandAddedModel('claude', 'claude-by-hand')
       const after = await aGiverOn('codex')
 
-      for (const tool of ['give_work', 'create_agent']) {
-        expect(described(after, tool, 'model')).toContain(
-          ' Claude: fake-claude-a, fake-claude-b, claude-by-hand · Codex: fake-codex-a, fake-codex-b.',
-        )
-        expect(described(after, tool, 'effort')).toContain(
-          ' Claude: low, medium, high for fake-claude-a, claude-by-hand; none for fake-claude-b · Codex:',
-        )
-      }
+      expect(described(after, 'give_work', 'model')).toContain(
+        ' Claude: fake-claude-a, fake-claude-b, claude-by-hand · Codex: fake-codex-a, fake-codex-b.',
+      )
+      expect(described(after, 'give_work', 'effort')).toContain(
+        ' Claude: low, medium, high for fake-claude-a, claude-by-hand; none for fake-claude-b · Codex:',
+      )
       // ⚑ A launch keeps the words it was handed.
       expect(described(before, 'give_work', 'model')).not.toContain('claude-by-hand')
-      const listed = await give(after, 'ana', { model: 'claude-by-hand' })
+      const listed = await give(after, 'ana', on('claude', 'claude-by-hand'))
       expect(listed['outcome']).toBe('ok')
       expect(store.findLive(String(listed['agent']))?.model).toBe('claude-by-hand')
     })
@@ -351,8 +360,8 @@ describe('through the host: a give never changes an agent’s provider', () => {
     })
   })
 
-  describe('an agent whose conversations ran on both is a person’s to choose', () => {
-    it('a give that would start a conversation is refused, saying how many ran on each, and nothing is written', async () => {
+  describe('an agent whose conversations ran on both has no inferred provider', () => {
+    it('refuses an unnamed start with the choices and writes nothing', async () => {
       await anAgentThatRanOn('ana', ['claude', 'claude', 'codex'])
       expect(runsOnInTheRoster('ana')).toEqual({
         provider: null,
@@ -360,17 +369,27 @@ describe('through the host: a give never changes an agent’s provider', () => {
         startedOn: { claude: 2, codex: 1 },
       })
       const giver = await aGiverOn('codex')
+      await host.modelList('claude')
+      host.theGiveIsAsWritten = true
+      const connections = vi.spyOn(host['deps'].door.connections, 'list').mockReturnValue([
+        {
+          ...aSignInRecord('claude'),
+          kind: 'subscription',
+          status: { state: 'usable', expiresAt: null },
+        },
+      ])
       const before = { conversations: conversationsOf('ana'), pieces: piecesGiven() }
 
       const refused = await give(giver, 'ana')
+      connections.mockRestore()
 
       expect(refused).toMatchObject({
         outcome: 'refused',
-        rail: 'its-provider-is-not-chosen',
-        detail: { profileId: 'ana', startedOn: { claude: 2, codex: 1 } },
+        rail: 'name-the-connection-and-model',
+        detail: { missing: ['connectionId', 'model'] },
       })
-      expect(String(refused['reason'])).toContain('Ask a person to choose a provider for “ana”')
-      expect(String(refused['reason'])).toContain('Claude (2) and Codex (1)')
+      expect(refused['reason']).toContain('claude:sign-in')
+      expect(refused['reason']).toContain('fake-claude-a')
       expect({ conversations: conversationsOf('ana'), pieces: piecesGiven() }).toEqual(before)
       expect(store.providerOf('ana')).toBeNull()
     })
@@ -381,41 +400,43 @@ describe('through the host: a give never changes an agent’s provider', () => {
       expect(refused['rail']).toBe('agent-name-taken')
     })
 
-    it('once a person chooses, the same give starts on that provider', async () => {
+    it('starts on the named connection and model while the roster has no inferred provider', async () => {
       await anAgentThatRanOn('ana', ['claude', 'codex'])
       const giver = await aGiverOn('codex')
-      expect((await give(giver, 'ana'))['rail']).toBe('its-provider-is-not-chosen')
+      expect(store.providerOf('ana')).toBeNull()
 
-      await host.setAgentProvider('ana', 'claude')
-      const given = await give(giver, 'ana')
+      const given = await give(giver, 'ana', on('claude'))
 
       expect(given['outcome'], JSON.stringify(given)).toBe('ok')
       expect(providerOfSession(String(given['agent']))).toBe('claude')
+      expect(store.connectionOf(String(given['agent']))).toBe('claude:sign-in')
+      expect(given['runs_on']).toMatchObject({ model: 'fake-claude-a' })
     })
   })
 
   describe('an agent nothing has run takes its provider at its first start, and keeps it', () => {
-    it('with no model named, the giver’s — and a later giver on the other provider cannot change it', async () => {
+    it('uses the first giver’s provider when the named model is unlisted, and saves it for later gives', async () => {
       await host.createAgent({ slug: 'eve', displayName: null, provider: null })
       expect(runsOnInTheRoster('eve')).toEqual({ provider: null, from: 'nothing-yet' })
 
-      const first = await give(await aGiverOn('codex'), 'eve')
+      const first = await give(await aGiverOn('codex'), 'eve', on('codex', 'no-such-model'))
       expect(providerOfSession(String(first['agent']))).toBe('codex')
       expect(store.providerOf('eve')).toBe('codex')
 
       // ⚑ Another giver has no conversation with eve yet, so its give starts one: on eve's.
-      const second = await give(await aGiverOn('claude'), 'eve')
+      const second = await give(await aGiverOn('claude'), 'eve', on('codex'))
       expect(second['started']).toBe(true)
       expect(providerOfSession(String(second['agent']))).toBe('codex')
     })
 
-    it('a model named by a giver on the other provider chooses the provider whose list alone holds it', async () => {
+    it('an explicit choice on another provider prepares only that provider for the target', async () => {
       await host.createAgent({ slug: 'eve', displayName: null, provider: null })
-      // ⚑ An agent with a folder of its own: the lookup still reads the stand-in's lists, so the
-      // agent's home is never prepared for a provider it will not run on.
       mkdirSync(join(userData, 'provider-homes', 'default', 'eve'), { recursive: true })
 
-      const given = await give(await aGiverOn('codex'), 'eve', { model: 'fake-claude-a' })
+      const given = await give(await aGiverOn('codex'), 'eve', {
+        ...on('claude'),
+        provider: 'claude',
+      })
 
       expect(given['outcome'], JSON.stringify(given)).toBe('ok')
       expect(providerOfSession(String(given['agent']))).toBe('claude')
@@ -426,7 +447,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
     it('uses the giver’s provider when neither list holds the named model', async () => {
       await host.createAgent({ slug: 'eve', displayName: null, provider: null })
 
-      const given = await give(await aGiverOn('codex'), 'eve', { model: 'no-such-model' })
+      const given = await give(await aGiverOn('codex'), 'eve', on('codex', 'no-such-model'))
       expect(given['outcome']).toBe('ok')
       expect(providerOfSession(String(given['agent']))).toBe('codex')
       expect(store.findLive(String(given['agent']))?.model).toBe('no-such-model')
@@ -435,49 +456,17 @@ describe('through the host: a give never changes an agent’s provider', () => {
     it('a new agent with no provider yet keeps the provider its first give starts on', async () => {
       await host.createAgent({ slug: 'fresh', displayName: null, provider: null })
       expect(store.providerOf('fresh')).toBeNull()
-      const given = await give(await aGiverOn('claude'), 'fresh')
+      const given = await give(await aGiverOn('claude'), 'fresh', on('claude'))
       expect(given['outcome'], JSON.stringify(given)).toBe('ok')
       expect(store.providerOf('fresh')).toBe('claude')
     })
 
-    it('uses the actual default model for an effort-only create_agent', async () => {
-      const creator = await aGiverOn('codex')
-      const byProvider = await callOn(creator, 'create_agent', {
-        profile_slug: 'provider-default',
-        effort: 'high',
-      })
-      expect(byProvider).toMatchObject({ outcome: 'ok' })
-      expect(store.modelChoiceOf('provider-default')).toEqual({
-        provider: 'codex',
-        model: 'fake-codex-a',
-        effort: 'high',
-      })
-
-      store.aPersonPicked('codex', { model: 'fake-codex-b', effort: null }, tick())
-      const created = await callOn(creator, 'create_agent', {
-        profile_slug: 'last-picked',
-        effort: 'high',
-      })
-      expect(created).toMatchObject({ outcome: 'ok' })
-      expect(store.modelChoiceOf('last-picked')).toEqual({
-        provider: 'codex',
-        model: 'fake-codex-b',
-        effort: 'high',
-      })
-    })
-
-    it('create_agent keeps the provider it names, else its model’s, else its creator’s', async () => {
+    it('create_agent keeps the provider it names, else its creator’s', async () => {
       const creator = await aGiverOn('codex')
       await callOn(creator, 'create_agent', { profile_slug: 'named', provider: 'claude' })
-      await callOn(creator, 'create_agent', { profile_slug: 'by-model', model: 'fake-claude-a' })
       await callOn(creator, 'create_agent', { profile_slug: 'plain' })
 
       expect(store.providerOf('named')).toBe('claude')
-      expect(store.providerOf('by-model')).toBe('claude')
-      expect(store.modelChoiceOf('by-model')).toMatchObject({
-        provider: 'claude',
-        model: 'fake-claude-a',
-      })
       expect(store.providerOf('plain')).toBe('codex')
     })
   })
@@ -498,7 +487,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
         throw new Error('database or disk is full')
       })
 
-      const given = await give(giver, 'eve')
+      const given = await give(giver, 'eve', on('claude'))
 
       expect(given['outcome'], JSON.stringify(given)).toBe('ok')
       expect(providerOfSession(String(given['agent']))).toBe('claude')
@@ -512,20 +501,18 @@ describe('through the host: a give never changes an agent’s provider', () => {
       db.prepare("UPDATE agent_identity SET provider = 'gemini' WHERE slug = 'ana'").run()
       expect(runsOnInTheRoster('ana')).toEqual({ provider: 'claude', from: 'its-conversations' })
 
-      await give(await aGiverOn('codex'), 'ana')
+      await give(await aGiverOn('codex'), 'ana', on('claude'))
 
       expect(store.providerOf('ana')).toBe('claude')
     })
   })
 
   describe('saving it never writes over a person', () => {
-    it('a provider is saved only where none is, and a default model stays as it is', async () => {
+    it('a provider is saved only where none is', async () => {
       await host.createAgent({ slug: 'ana', displayName: null, provider: null })
-      store.setModelChoice('ana', { provider: 'codex', model: 'fake-codex-a', effort: 'high' })
 
       expect(store.saveProviderIfNoneIsSaved('ana', 'claude')).toBe(true)
       expect(store.providerOf('ana')).toBe('claude')
-      expect(store.modelChoiceOf('ana')).toMatchObject({ provider: 'codex' })
 
       expect(store.saveProviderIfNoneIsSaved('ana', 'codex')).toBe(false)
       expect(store.providerOf('ana')).toBe('claude')
@@ -567,7 +554,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       await anAgentThatRanOn('reader', [])
       await host.setAgentProvider('reader', 'codex')
 
-      const failed = await give(await aGiverOn('codex'), 'reader')
+      const failed = await give(await aGiverOn('codex'), 'reader', on('codex'))
 
       const kept = expectRecordedCannotRun(
         failed,

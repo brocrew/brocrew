@@ -151,6 +151,29 @@ function mountNewConversation(
   )
 }
 
+/** A ready route with a last pick for tests about sending or approval. */
+export function listsWithLastPick(provider: Provider, profileId?: string) {
+  const lists = spelledModelLists(() => ({
+    ...window.api.runtime,
+    async providerLaunchChoices({ provider, connectionId }) {
+      const lastPicked = { model: 'fictional-saved-model', effort: null }
+      return {
+        ...launchFacts({
+          provider,
+          notAsked: null,
+          standIn: null,
+          models: [],
+          startsOn: null,
+          lastPicked,
+        }),
+        defaultConnectionId: connectionId ?? compatibilityConnectionId(provider, 'sign-in'),
+      }
+    },
+  }))
+  void lists.read(provider, profileId)
+  return lists
+}
+
 /** Types into one of the page's fields, as a person does. */
 export async function typeInto(m: Mounted, cy: string, value: string): Promise<void> {
   const field = m.q(cy) as HTMLInputElement

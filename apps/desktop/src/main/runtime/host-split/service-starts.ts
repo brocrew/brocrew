@@ -2,10 +2,9 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { LaunchRegistry } from '../launch-registry'
 import { THE_ONE_CLOCK_ERA, type PlannedWake } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { FactsAQueueCarries, ThePieceWrittenDown, TurnFacts } from '../message-records'
+import type { FactsAQueueCarries, TurnFacts } from '../message-records'
 import type { StateLedger, WorkOutOf } from '../work-records'
 import { agentCallerId, type RuntimeEventSink, type Caller } from '../conversation-caller'
-import { type Provider } from '@brobot2/shared'
 import type { Exchange } from '../../../shared/last-exchange'
 import { type WorkThatNamesIt } from '../../../shared/piece-called'
 import { type QueueOutcome } from '../../../shared/runtime-ipc'
@@ -19,7 +18,6 @@ import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type { PieceRow, WhatAConversationIsWaitingOn } from '../../../shared/task-contracts'
-import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
 import type { QueuedMessage } from '../queued-message'
 import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
 import {
@@ -46,7 +44,6 @@ import {
 } from './services-and-records'
 import { type SessionSlot } from './session-slot'
 import { PREVIEW_CHARS } from '../../../shared/text-budgets'
-import { ServiceConversations } from './service-conversations'
 import type { DeliveryAndWindow } from './delivery-and-window'
 import type { SendNotices } from './send-notices'
 
@@ -109,7 +106,6 @@ interface ServiceStartsHost {
   profileOf(): (conversation: string) => string | null
   scheduleAttemptBook(): ReturnType<typeof createScheduleAttemptsOwner>
   scheduleEvidence(): Map<string, ScheduleEvidence>
-  serviceConversations(): ServiceConversations
   servicesHeldBack(): Set<string>
   servicesStarting(): Set<string>
   slots(): Map<string, SessionSlot>
@@ -175,10 +171,6 @@ export class ServiceStarts {
     return this.host.scheduleEvidence()
   }
 
-  private get serviceConversations(): ServiceConversations {
-    return this.host.serviceConversations()
-  }
-
   private get servicesHeldBack(): Set<string> {
     return this.host.servicesHeldBack()
   }
@@ -213,39 +205,6 @@ export class ServiceStarts {
 
   private get wakeUps(): Map<string, WakeUp> {
     return this.host.wakeUps()
-  }
-
-  theServiceAgent(
-    profile: string,
-  ):
-    | { readonly is: 'normal' | 'unknown'; readonly why?: string }
-    | { readonly is: 'service'; readonly identity: string; readonly conversation: string | null } {
-    return this.serviceConversations.theServiceAgent(profile)
-  }
-
-  recordTheServiceConversation(
-    profile: string,
-    provider: Provider,
-    asked: AgentModelChoice | null = null,
-    withStandingRoot = true,
-    connectionId?: string,
-  ): string {
-    return this.serviceConversations.recordTheServiceConversation(
-      profile,
-      provider,
-      asked,
-      withStandingRoot,
-      connectionId,
-    )
-  }
-
-  acceptAtTheService(
-    service: string,
-    giving: ThePieceWrittenDown,
-    messageId: string,
-    pairAsked: ModelAndEffort | null,
-  ): void {
-    return this.serviceConversations.acceptAtTheService(service, giving, messageId, pairAsked)
   }
 
   stillOnThePieceItWasCutOn(conversation: string): boolean {

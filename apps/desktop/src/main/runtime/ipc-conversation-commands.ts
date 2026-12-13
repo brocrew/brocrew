@@ -49,6 +49,14 @@ export function libraryQueryFromCommand(command: LibraryQuery): LibraryQuery {
  * The conversation half of `runtimeCommandSchema` (assembled in ipc-schemas.ts), kept apart to
  * stay under the file-size limit.
  */
+const startChoice = z
+  .object({
+    connectionId: z.string().trim().min(1),
+    model: z.string().trim().min(1).max(120),
+    effort: z.string().trim().min(1).max(60).optional(),
+  })
+  .optional()
+
 export const conversationCommands = [
   z.object({
     kind: z.literal('createSession'),
@@ -85,7 +93,7 @@ export const conversationCommands = [
   sendShaped('sendInterrupting'),
   sendShaped('queueMessage'),
   // `safeExtend` keeps the factory's refinement; `extend` refuses a refined object.
-  sendShaped('startAndSend').safeExtend({ launchKey: launchKey.optional() }),
+  sendShaped('startAndSend').safeExtend({ launchKey: launchKey.optional(), choice: startChoice }),
   // `messageId` is required, so a command without one fails the parse rather than cancelling a
   // message nobody named.
   z.object({ kind: z.literal('cancelQueuedMessage'), sessionId, messageId }),
@@ -168,7 +176,12 @@ export const conversationCommands = [
      */
     path: z.string().min(1).max(MAX_PATH_CHARS),
   }),
-  z.object({ kind: z.literal('resume'), sessionId, launchKey: launchKey.optional() }),
+  z.object({
+    kind: z.literal('resume'),
+    sessionId,
+    launchKey: launchKey.optional(),
+    choice: startChoice,
+  }),
   // Who is looking comes from the channel; `claim` only says whether a person pressed.
   z.object({
     kind: z.literal('look'),

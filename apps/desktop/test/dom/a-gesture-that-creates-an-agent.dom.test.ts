@@ -1,5 +1,6 @@
+import { listsWithLastPick } from './provider-launch.fixture'
 import { listingOf } from '../lib/listing-of'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref, type Ref } from 'vue'
 import { SUPPORTED_PROVIDERS, providerDescriptor } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -530,6 +531,7 @@ describe('§5 · the front door’s provider can MOVE under a pending gesture', 
         },
       },
     }
+    const lists = listsWithLastPick(provider.value)
     const m = mount(
       defineComponent({
         setup: () => () =>
@@ -540,6 +542,7 @@ describe('§5 · the front door’s provider can MOVE under a pending gesture', 
             draft: 'go',
             handing: book.handing(NEW_CONVERSATION),
             defaultProvider: provider.value,
+            lists,
             // ⚑ **The front door's three choices, unanswered** (435) — `NO_LAUNCH_CHOICES` is what an
             // untouched door holds, and `models: null` is *nobody has answered yet*. Both are required
             // props for `handing`'s reason: the typechecker is the only reader of `RuntimeScreen`'s
@@ -555,7 +558,9 @@ describe('§5 · the front door’s provider can MOVE under a pending gesture', 
     )
     /** Press Send, then have the launch fail — the only route to the credential panel. */
     const fail = async (): Promise<void> => {
-      ;(m.q('send-prompt') as HTMLButtonElement).click()
+      const send = m.q('send-prompt') as HTMLButtonElement
+      await expect.poll(() => send.disabled).toBe(false)
+      send.click()
       await settled()
       busy.value = false
       error.value = 'codex exited before it started: no such file or directory (cwd)'
@@ -622,6 +627,7 @@ describe('§6 · a conversation started as an identity a person created', () => 
   const placed = (): { m: Mounted; started: unknown[] } => {
     const started: unknown[] = []
     const agents = useAgentStore()
+    const lists = listsWithLastPick('claude', 'archivist')
     const catalogueClient = Object.create(desktopProviderApi, {
       providerCatalogue: { value: async () => SUPPORTED_PROVIDERS.map(providerDescriptor) },
     })
@@ -634,6 +640,7 @@ describe('§6 · a conversation started as an identity a person created', () => 
               profileSlug: 'archivist',
               provider: 'claude',
               agents,
+              lists,
               onStart: (input: unknown, words: string) => started.push([input, words]),
             })
         },
@@ -656,7 +663,9 @@ describe('§6 · a conversation started as an identity a person created', () => 
     const f = placed()
     await settled()
     await type(f.m, 'prompt-input', 'read the failing test')
-    ;(f.m.q('send-prompt') as HTMLButtonElement).click()
+    const send = f.m.q('send-prompt') as HTMLButtonElement
+    await expect.poll(() => send.disabled).toBe(false)
+    send.click()
     await settled()
     // ⛔ **The field the front door does not send, and the one it resolves the same way.** ⚠️
     // D-016 · no project, and no `cwd` while no folder is chosen — the host runs it in the app's
@@ -667,6 +676,8 @@ describe('§6 · a conversation started as an identity a person created', () => 
           provider: 'claude',
           profileId: 'archivist',
           approvalMode: 'ask',
+          connectionId: 'claude:sign-in',
+          model: 'fictional-saved-model',
         },
         'read the failing test',
       ],
@@ -685,11 +696,13 @@ describe('§6 · a conversation started as an identity a person created', () => 
   it('⚑ it names the provider in the same words it will start on', async () => {
     const f = placed()
     await settled()
-    await vi.waitFor(() => expect(f.m.q('start-as-agent').textContent).toContain('Claude'))
     // 151's rule: a provider in running prose is spelled the way a person reads it, and the value
-    // the launch sends is the same prop — so the sentence cannot name one and start the other.
+    // the launch sends is the same prop — so the picker cannot name one and start the other.
+    f.m.q('model-picker-face').click()
+    await settled()
+    const chosen = f.m.q('model-picker-choose-claude') as HTMLInputElement
+    expect(chosen.parentElement?.textContent).toContain('Claude')
     expect(f.m.q('start-as-agent-title').textContent).toContain('archivist')
-    expect((f.m.q('start-as-agent') as HTMLElement).textContent).toContain('Claude')
   })
 
   it('⛔ the door is reached from the identity’s own sheet, in one press', async () => {

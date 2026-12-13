@@ -45,6 +45,7 @@ describe('reply field failures travel through the real MCP server', () => {
       'list_tasks',
       'answer_question',
       'list_questions',
+      'create_agent',
       'ask_question',
       'read_transcript',
       'update_work',

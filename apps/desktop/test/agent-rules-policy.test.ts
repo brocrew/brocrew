@@ -1,5 +1,7 @@
-import type { RecordingSink } from './lib/host-fixture'
-import { openPolicySessionFixture, policySessionOpener } from './helpers/policy-session'
+import { openPersonSession } from './helpers/fake-launch-choice'
+import { latestToolset, type RecordingSink } from './lib/host-fixture'
+import type { Provider } from '@brobot2/shared'
+import { openPolicySessionFixture } from './helpers/policy-session'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentToolset, StartOptions, ResumeOptions } from '@brobot2/runtime'
 import type { AppDatabase } from '../src/main/db/connection'
@@ -86,7 +88,11 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   afterEach(() => fixture.close())
 
-  const start = policySessionOpener(() => ({ host, window, work, handed, tools }))
+  const start = async (profileId: string, provider?: Provider): Promise<string> => {
+    const { sessionId } = await openPersonSession(host, window, work, profileId, provider)
+    tools.set(sessionId, latestToolset(handed))
+    return sessionId
+  }
   const propose = (me: string, text = 'Proposed rules', expectedVersion = 0) =>
     policy().proposeAgentRules(
       me,
@@ -284,6 +290,8 @@ describe('standing-rule authority belongs to the host and changes remain attribu
         {
           to: 'new',
           conversation_title: 'Review a change',
+          connectionId: `${provider}:sign-in`,
+          model: `fake-${provider}-a`,
           profile: DEFAULT_PROFILE_ID,
           title: 'Review a change',
           brief: 'Propose a standing-rule change.',

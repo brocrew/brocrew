@@ -1,3 +1,4 @@
+import { listsWithLastPick } from './provider-launch.fixture'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, reactive, ref, type Component } from 'vue'
 // ⚠️ The MODULE, not the barrel — `@brobot2/runtime`'s index reaches `node:fs` and fails to import
@@ -92,6 +93,7 @@ function launcherFrame(
     },
   }
 
+  const lists = listsWithLastPick('codex')
   const Frame = defineComponent({
     name: 'TheWireFrame',
     setup() {
@@ -113,6 +115,7 @@ function launcherFrame(
           // bindings, so a silently-absent one is a silently-absent control.
           models: null,
           choices: NO_LAUNCH_CHOICES,
+          lists,
           capabilities: allProviderCapabilities(),
           'onUpdate:draft': (text: string) => (words.value = text),
           // The launch this surface starts — which is what marks the failure below as ITS failure.
@@ -125,7 +128,9 @@ function launcherFrame(
 
   /** Press Send, then have the launch fail — the only route to the credential panel. */
   const fail = async (): Promise<void> => {
-    ;(m.q('send-prompt') as HTMLButtonElement).click()
+    const send = m.q('send-prompt') as HTMLButtonElement
+    await expect.poll(() => send.disabled).toBe(false)
+    send.click()
     await nextTick()
     busy.value = false
     error.value = 'codex exited before it started: no such file or directory (cwd)'

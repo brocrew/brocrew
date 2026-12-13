@@ -163,6 +163,8 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
       provider: 'codex',
       profileId: 'brobot',
       connectionId: connection.id,
+      model: 'fake-codex-a',
+      reasoningEffort: 'medium',
     })
     expect(created).toHaveProperty('sessionId')
     const { sessionId } = created as { sessionId: string }
@@ -316,6 +318,8 @@ async function create(
     provider: 'codex',
     profileId: 'brobot',
     connectionId,
+    model: 'fake-codex-a',
+    reasoningEffort: 'medium',
     ...launch,
   })
   if (

@@ -85,7 +85,13 @@ describe('a shared sign-in’s change reaches every profile on it, and nothing e
     if (advance) clock += 1_000
     const lifeSince = clock
     const { sessionId } = await host.createSession(
-      { provider: 'codex', profileId, cwd: scratch.dir },
+      {
+        provider: 'codex',
+        profileId,
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
+        cwd: scratch.dir,
+      },
       window,
     )
     const handle = handles.at(-1)!

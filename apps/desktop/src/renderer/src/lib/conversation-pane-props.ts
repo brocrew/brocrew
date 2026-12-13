@@ -21,6 +21,7 @@ import type {
   SessionPathTarget,
 } from '../../../shared/runtime-ipc'
 import type { PickedModel } from './model-lists'
+import type { ModelPickerProps } from './model-picker-section'
 import type {
   ConversationIdentity,
   ConversationRenameInput,
@@ -54,6 +55,7 @@ export interface ConversationPaneProps {
 
   /** Called by the drawer's picker; absent, the picker cannot change the model. */
   pickModel?: ((pick: PickedModel) => Promise<WhatAPickBecame | null | undefined>) | undefined
+  firstModelPicker?: ModelPickerProps | null
   capabilities: ProviderCapabilityMap | null
   /** For the Work tab. Absent: not read yet. */
   work?: WorkGivenOutReading | null

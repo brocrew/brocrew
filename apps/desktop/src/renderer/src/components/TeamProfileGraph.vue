@@ -108,7 +108,6 @@ function value(node: GraphNode): number {
 }
 const settingSources: Record<GraphNode['configured']['source'], string> = {
   'conversation-setting': 'Saved conversation setting',
-  'identity-model-choice': 'Saved profile model choice',
   'identity-provider': 'Saved profile provider',
   unknown: 'Unknown',
 }

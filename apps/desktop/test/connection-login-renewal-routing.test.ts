@@ -145,6 +145,8 @@ async function fixture(
         cwd: world.folder,
         approvalMode: 'ask',
         connectionId: row.id,
+        model: 'fake-claude-a',
+        reasoningEffort: 'medium',
       },
       world.window,
     )

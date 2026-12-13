@@ -20,6 +20,7 @@ import type {
 import type {
   AnswerAck,
   CreateSessionInput,
+  ConversationStartChoice,
   PermissionDecision,
   ReleasedSession,
   SetSessionSettingInput,
@@ -138,6 +139,7 @@ export interface SessionStore {
     sessionId: string,
     text: string,
     attachments: readonly HandedPath[],
+    choice?: ConversationStartChoice,
   ): Promise<FirstMessageCameTo | null>
   /**
    * `sessionId` names a reopen or start-and-send; omitted, the front door's new conversation.

@@ -1,4 +1,4 @@
-import { createModelLists } from '../lib/provider-launch-fixture'
+import { listsWithLastPick } from './provider-launch.fixture'
 import { settleTicks } from '../helpers/test-timing'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -39,7 +39,7 @@ const mountLauncher = (start: () => void, over: Record<string, unknown>) =>
       defaultProvider: 'claude',
       capabilities: CAPABILITY_FIXTURE,
       choices: NO_LAUNCH_CHOICES,
-      lists: createModelLists(() => window.api.runtime),
+      lists: listsWithLastPick('claude'),
       handing: createAttachmentBook().handing(NEW_CONVERSATION),
       onStart: start,
       ...over,
@@ -131,7 +131,7 @@ it.each(['ask', 'auto'] as const)(
       approvalDefaultChosen: true,
       capabilities: CAPABILITY_FIXTURE,
       choices: NO_LAUNCH_CHOICES,
-      lists: createModelLists(() => window.api.runtime),
+      lists: listsWithLastPick('claude'),
       handing: createAttachmentBook().handing(NEW_CONVERSATION),
       onStart: start,
     })
@@ -264,7 +264,7 @@ it.each([null, 'Could not save the default.'])(
         release()
         await sendMessage()
       })
-    const lists = createModelLists(() => window.api.runtime)
+    const lists = listsWithLastPick('claude')
     const handing = createAttachmentBook().handing(NEW_CONVERSATION)
     const m = mount(
       defineComponent({

@@ -103,7 +103,15 @@ describe('A conversation started by a give inherits the giver’s approval mode'
       for (const mode of MODES) {
         for (const childProvider of SUPPORTED_PROVIDERS) {
           const parent = aParent(parentProvider, mode)
-          const out = admitGive(A_GIVE, asThe(parent), factsWith(parent, childProvider))
+          const out = admitGive(
+            {
+              ...A_GIVE,
+              connectionId: `${childProvider}:sign-in`,
+              model: `fake-${childProvider}-a`,
+            },
+            asThe(parent),
+            factsWith(parent, childProvider),
+          )
           expect(startOf(out), `${parentProvider}/${mode} → ${childProvider}`).toEqual({
             provider: childProvider,
             approvalMode: mode,

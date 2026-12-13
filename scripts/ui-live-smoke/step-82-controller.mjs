@@ -17,9 +17,9 @@ import { REPO_ROOT, THE_CHEAP_ONE_LISTED } from './settings.mjs'
 import { currentStep } from './step-runner.mjs'
 import { sleep, waitFor } from './waits.mjs'
 import {
-  aPersonChoosesTheModel,
   blockedFromTheRealDoor,
   carrySecurityBlock,
+  checkGiveLaunchChoice,
   openLauncher,
   placedThroughTheInterimDoor,
 } from './window-gestures.mjs'
@@ -288,10 +288,8 @@ export async function step82Controller({
    * unit's controller is closed first, so one runs at a time and its give starts a child with
    * nothing done in it.
    *
-   * The child's provider and model are a person's choice for `project-manager`, made before the
-   * give through the person's own doors ({@link aPersonChoosesTheModel}); a give takes neither. A
-   * list that does not offer the cheap model is the provider's answer: a stop before the give, NOT
-   * PERFORMED, never a dearer child.
+   * The give names the child's connection and model. If the connection's list omits the cheap
+   * model, stop before the give and mark the case NOT PERFORMED.
    *
    * A controller is told how its piece went (its stall when the child's turn ends with the work
    * open, the child's close), and a notice starts a stopped giver. Its prompt says to answer those
@@ -303,8 +301,8 @@ export async function step82Controller({
       await closeOwned(state.parentSessionId, `the controller before ${provider}/${outcome}`)
       state.parentSessionId = null
     }
-    if (state.childChosenFor !== provider) {
-      const chose = await aPersonChoosesTheModel(
+    if (state.childLaunch?.provider !== provider) {
+      const chose = await checkGiveLaunchChoice(
         cdp,
         'project-manager',
         provider,
@@ -313,12 +311,13 @@ export async function step82Controller({
       if (!chose.offered) {
         throw new MatrixStop('not-performed', `${provider}/${outcome}: ${chose.why}`, 30_000)
       }
-      state.childChosenFor = provider
+      state.childLaunch = chose.launch
     }
     const title = `480 ${provider}/${outcome} isolated permission measurement`
     const expectedGive = {
       profile: 'project-manager',
       to: 'new',
+      ...state.childLaunch,
       conversation_title: title,
       title,
       brief: childWork,

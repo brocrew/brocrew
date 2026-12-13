@@ -134,23 +134,12 @@ async function carrySecurityBlock(cdp, identities, block) {
   return carrier
 }
 
-/**
- * A person's model choice for an agent, made through the person's own doors: the list the provider
- * itself offers (`modelList`: its provider's rows, never a model a person added), then the save
- * (`setAgentModelAndEffort`), read back from its answer.
- *
- * A give takes no provider, model or mode: the conversation it starts runs on what a person chose for
- * that agent, else the agent's own provider, else the giver's, and on the provider's default model
- * when nobody chose one. So a step whose give pays for a first turn chooses the cheap model first.
- *
- * The provider's list decides: a model it does not offer, or a list it would not give, returns
- * `{ offered: false, why }` for the caller to report as not performed, never a dearer model spent in
- * silence. A save the app refuses for a model its list offered is the app contradicting itself, and
- * throws.
- */
-async function aPersonChoosesTheModel(cdp, profileId, provider, model) {
+/** Confirm the model is on the sign-in connection's provider list before giving work. */
+async function checkGiveLaunchChoice(cdp, profileId, provider, model) {
+  const connectionId = `${provider}:sign-in`
+  const input = JSON.stringify({ provider, profileId, connectionId })
   const listed = await cdp.evaluate(`
-    return await window.api.runtime.modelList({ provider: ${JSON.stringify(provider)}, profileId: ${JSON.stringify(profileId)} })
+    return await window.api.runtime.modelList(${input})
       .then((list) => list.notAsked === null
         ? list.models.filter((one) => one.addedBy === 'the-provider').map((one) => one.id)
         : 'UNLISTED: ' + list.notAsked.reason)
@@ -158,24 +147,10 @@ async function aPersonChoosesTheModel(cdp, profileId, provider, model) {
   if (!Array.isArray(listed) || !listed.includes(model)) {
     return {
       offered: false,
-      why: `${provider}'s list for ${profileId} does not offer ${model}: ${JSON.stringify(listed)}`,
+      why: `${connectionId}'s list for ${profileId} does not offer ${model}: ${JSON.stringify(listed)}`,
     }
   }
-  const saved = await cdp.evaluate(`
-    return await window.api.runtime.setAgentModelAndEffort({
-      profileId: ${JSON.stringify(profileId)},
-      provider: ${JSON.stringify(provider)},
-      model: ${JSON.stringify(model)},
-      effort: null,
-    }).then((saved) => saved.ok ? saved.choice : 'REFUSED: ' + JSON.stringify(saved))
-      .catch((error) => 'ERROR: ' + String(error))`)
-  if (saved?.provider !== provider || saved?.model !== model) {
-    throw new Error(
-      `a person's choice of ${provider} ${model} for ${profileId}, which its list offers, was ` +
-        `not saved: ${JSON.stringify(saved)}`,
-    )
-  }
-  return { offered: true }
+  return { offered: true, launch: { provider, connectionId, model } }
 }
 
 /**
@@ -588,7 +563,7 @@ export {
   refuseWhatTheFrontDoorCannotAsk,
   startedThroughTheFrontDoor,
   carrySecurityBlock,
-  aPersonChoosesTheModel,
+  checkGiveLaunchChoice,
   clickWhenReady,
   ensureHistoryAvailable,
   ensureInfoOpen,

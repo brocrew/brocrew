@@ -1,6 +1,7 @@
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { settleTicks } from '../helpers/test-timing'
-import { createModelLists } from '../lib/provider-launch-fixture'
+import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
+import { createModelLists } from '../lib/model-lists-fixture'
 import type { ModelCatalogue, ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
@@ -12,6 +13,7 @@ import { type ModelLists } from '../../src/renderer/src/lib/model-lists'
 import { theList } from '../../src/shared/model-choice'
 import {
   DEFAULT_PROFILE_ID,
+  type AuthState,
   type CreateSessionInput,
   type ModelChoice,
   type Provider,
@@ -32,8 +34,7 @@ import { mount, unmountAll, visible, type Mounted } from './harness'
  * a phrase is how `417` got deleted in the first place."*
  *
  *  1. **the composer is first** — the caret lands in it on mount, and nothing below is required;
- *  2. **a person can send without touching a control** — the defaults apply, and the payload of an
- *     untouched door is byte-identical to the one `417` shipped;
+ *  2. **a person picks a model first** when the connection has no last pick;
  *  3. **the choices are reachable from THIS screen** — and they reach the launch;
  *  4. **and they do not move the composer.**
  *
@@ -65,6 +66,13 @@ const REFUSED: Exclude<ModelCatalogue, { ok: true }> = {
   ok: false,
   reason: 'refused',
   detail: 'not signed in',
+  setupRequired: true,
+}
+
+const TRANSIENT: typeof REFUSED = {
+  ok: false,
+  reason: 'refused',
+  detail: 'temporary transport failure',
 }
 
 /**
@@ -91,12 +99,17 @@ function listsOver(answers: { value: Partial<Record<Provider, Answer>> }): Model
     }
   }
   return createModelLists(() => ({
-    modelList: ({ provider }) => {
+    async providerLaunchChoices({ provider }) {
       const answer = answers.value[provider] ?? []
-      return answer === 'pending'
-        ? new Promise<ModelList>(() => {})
-        : Promise.resolve(listOf(provider, answer))
+      const list =
+        answer === 'pending' ? await new Promise<ModelList>(() => {}) : listOf(provider, answer)
+      const auth: AuthState | undefined =
+        list.notAsked?.reason === 'refused' && !list.notAsked.setupRequired
+          ? { state: 'usable', login: 'account', expiresAt: null }
+          : undefined
+      return { ...launchFacts(list, auth), defaultConnectionId: `${provider}:sign-in` }
     },
+    resolveProviderLaunch: async (input) => resolveProviderLaunch(input, null),
     addHandAddedModel: ({ provider, model }) => {
       added[provider] = [...added[provider], model.trim()]
       return Promise.resolve(added[provider])
@@ -165,6 +178,11 @@ const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 
 /** ⚑ UI-012 · press the picker's face — the one gesture that opens its panel. */
 async function openPicker(m: Mounted): Promise<void> {
   ;(m.q('model-picker-face') as HTMLButtonElement).click()
+  await settle()
+}
+
+async function chooseProvider(m: Mounted, provider: Provider): Promise<void> {
+  m.q(`model-picker-choose-${provider}`).click()
   await settle()
 }
 
@@ -245,32 +263,14 @@ describe('§1 · the composer is first', () => {
   })
 })
 
-describe('§2 · a person can send without touching a control', () => {
-  it('🔴 the payload of an untouched door is exactly the one 417 shipped', async () => {
-    await page.viewport(REAL.width, REAL.height)
-    const { m, started } = open()
-    await nextTick()
-    await send(m)
-    // ⛔ **`asks nothing` survives as a property of the PAYLOAD.** `model` and `reasoningEffort`
-    // are omissions, and an omission is what the whole stack reads as *leave the default alone*.
-    expect(started[0]).toEqual({
-      provider: 'codex',
-      profileId: DEFAULT_PROFILE_ID,
-      approvalMode: 'ask',
-    })
-  })
-
-  it('⛔ …and nothing below the composer can refuse the press', async () => {
-    // ⚑ `composer-parity.test.ts` excuses `blocked` FOR THE LAUNCHER on `417`'s grounds — *"the
-    // launcher has nothing left to refuse a press over"* — and its own comment says the exemption
-    // must go the day that stops being true. Three controls later, it is still true.
-    await page.viewport(REAL.width, REAL.height)
-    const { m, started } = open()
-    await nextTick()
-    expect((m.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
-    await send(m)
-    expect(started).toHaveLength(1)
-  })
+it('leaves Send unavailable until there is a model pick', async () => {
+  await page.viewport(REAL.width, REAL.height)
+  const { m, started } = open()
+  await settle()
+  expect(m.q('model-picker-face').textContent).toContain('Choose a model')
+  expect((m.q('send-prompt') as HTMLButtonElement).disabled).toBe(true)
+  await send(m)
+  expect(started).toHaveLength(0)
 })
 
 describe('§3 · the choices are reachable from THIS screen, and they reach the launch', () => {
@@ -292,8 +292,8 @@ describe('§3 · the choices are reachable from THIS screen, and they reach the 
     door.answers.value = { claude: MEASURED_CLAUDE, codex: REFUSED }
     await nextTick()
     expect(door.m.all('provider-is-fixed')).toHaveLength(0)
-    // ⚑ UI-012 (R-3) · picking a Claude MODEL is choosing Claude.
     await openPicker(door.m)
+    await chooseProvider(door.m, 'claude')
     await draftRow(door.m, 'claude', 'haiku')
     await take(door.m)
     // ⚑ **One value, three readers.** The face shows it, the sentence names it, and the launch runs
@@ -301,8 +301,9 @@ describe('§3 · the choices are reachable from THIS screen, and they reach the 
     expect((door.m.q('model-picker-face').textContent ?? '').trim()).toBe('Claude · haiku')
     expect(door.m.all('provider-is-fixed')).toHaveLength(0)
     await send(door.m)
-    expect(door.started[0]?.provider).toBe('claude')
-    expect(door.started[0]?.model).toBe('haiku')
+    expect(door.started).toMatchObject([
+      { provider: 'claude', connectionId: 'claude:sign-in', model: 'haiku' },
+    ])
   })
 
   it('⚑ …a model the provider never listed is added by hand, and started on (038, `09` §6)', async () => {
@@ -311,6 +312,7 @@ describe('§3 · the choices are reachable from THIS screen, and they reach the 
     door.answers.value = { claude: MEASURED_CLAUDE, codex: REFUSED }
     await nextTick()
     await openPicker(door.m)
+    await chooseProvider(door.m, 'claude')
     section(door.m, 'claude')
       .querySelector<HTMLButtonElement>('[data-cy="model-picker-add-open"]')!
       .click()
@@ -356,6 +358,7 @@ describe('§3 · the choices are reachable from THIS screen, and they reach the 
       reachedTheWindow = 0
 
       await openPicker(door.m)
+      await chooseProvider(door.m, 'claude')
       section(door.m, 'claude')
         .querySelector<HTMLButtonElement>('[data-cy="model-picker-add-open"]')!
         .click()
@@ -444,12 +447,10 @@ describe('§3 · the choices are reachable from THIS screen, and they reach the 
     // UNKNOWN, never *"none"* — the host's own reading.
     // A confirmed usable sign-in still permits a named model when its catalogue read fails.
     const refused = open({ providerReadiness: { claude: true, codex: true } })
-    const transient = { ...REFUSED, detail: 'temporary transport failure' }
-    refused.answers.value = { claude: transient, codex: transient }
+    refused.answers.value = { claude: TRANSIENT, codex: TRANSIENT }
     await nextTick()
     await openPicker(refused.m)
-    refused.m.q('model-picker-choose-codex').click()
-    await settle()
+    await chooseProvider(refused.m, 'codex')
     section(refused.m, 'codex')
       .querySelector<HTMLButtonElement>('[data-cy="model-picker-add-open"]')!
       .click()
@@ -497,8 +498,8 @@ describe('§4 · and they do not move the composer', () => {
    */
   it('🔴 nothing the choices do moves the box a person is typing into', async () => {
     await page.viewport(REAL.width, REAL.height)
-    const door = open()
-    door.answers.value = { claude: REFUSED, codex: REFUSED }
+    const door = open({ providerReadiness: { claude: true, codex: true } })
+    door.answers.value = { claude: TRANSIENT, codex: TRANSIENT }
     await nextTick()
     const resting = box(door.m, 'composer-band')
     const still = (why: string): void => {
@@ -511,11 +512,12 @@ describe('§4 · and they do not move the composer', () => {
 
     // ⚑ UI-012 · the panel opens in the top layer, over the column, and reflows nothing.
     await openPicker(door.m)
+    await chooseProvider(door.m, 'codex')
+    expect(door.m.q('model-picker-panel').textContent).toContain(TRANSIENT.detail)
     still('a refusal in the open panel, which is the longest sentence this screen can draw')
-    ;(door.m.q('model-picker-cancel') as HTMLButtonElement).click()
-    await settle()
     door.answers.value = { claude: MEASURED_CLAUDE, codex: MEASURED_CLAUDE }
-    await openPicker(door.m)
+    door.m.q('model-picker-retry').click()
+    await expect.poll(() => door.m.all('model-picker-row').length).toBeGreaterThan(0)
     still('a list, so the rows arrive')
 
     // …and a person typing a long id into the add field, which is the state they are IN while this

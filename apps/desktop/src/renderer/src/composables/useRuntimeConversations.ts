@@ -1,6 +1,6 @@
 import { computed, inject, nextTick, onBeforeUnmount, type Ref } from 'vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import type { CreateSessionInput } from '../../../shared/runtime-ipc'
+import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
 import type { ClientDesktopApi } from '../../../shared/client-api'
 import { conversationOfSlot, newAgentDraftSlot } from '../../../shared/saved-drafts'
 import type { AgentStore } from '../lib/agent-store'
@@ -21,6 +21,7 @@ import { appClosing } from '../lib/app-closing'
 import { createLaunchGuard, saveFirstApproval } from '../lib/first-approval'
 import { LAUNCHER, type Surface } from './useSurface'
 import type { useRuntimeNavigation } from './useRuntimeNavigation'
+import type { useFirstConversationChoice } from './useFirstConversationChoice'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
 import type SessionLibrary from '../components/SessionLibrary.vue'
 import {
@@ -67,6 +68,7 @@ export function useRuntimeConversations({
   persons,
   desktop,
   launchChoices,
+  firstChoice,
   refreshProfiles,
   say,
   runtime,
@@ -81,6 +83,7 @@ export function useRuntimeConversations({
   persons: PersonsQueue
   desktop: () => ClientDesktopApi
   launchChoices: Ref<LaunchChoices>
+  firstChoice: ReturnType<typeof useFirstConversationChoice>
   refreshProfiles: () => Promise<void>
   say: (message: string) => void
   runtime: () => ClientScreenApi
@@ -253,25 +256,31 @@ export function useRuntimeConversations({
     intent: SendIntent = 'now',
     attachments: HandedPath[] = [],
     sessionId = activeId.value,
+    choice?: ConversationStartChoice,
   ): Promise<void> {
     if (!sessionId) return
     const submit = async (): Promise<boolean> => {
       const starting = store.isLaunching(sessionId)
       const record = store.get(sessionId)
       if ((record === null || record.phase === 'recorded') && !starting) {
-        return continueIt(sessionId, text, attachments, true, true)
+        const selected = choice ?? firstChoice.choiceFor(record) ?? undefined
+        if (firstChoice.needsChoice(record) && selected === undefined) return false
+        return continueIt(sessionId, text, attachments, true, true, selected)
       }
       return store.send(sessionId, text, starting ? 'queue' : intent, attachments)
     }
     await drafts.send(draftKey(sessionId), submit, intent === 'queue')
   }
 
-  /** The composer's {@link send} for a press whose composer closed while its file attached. */
-  function sendAfterAttaching(sessionId: string, intent: SendIntent): void {
-    void sendOnceAttached(drafts, draftKey(sessionId), (text, attachments) =>
-      send(text, intent, attachments, sessionId),
-    )
-  }
+  /** Keep the pair shown when an attaching file outlives its composer. */
+  const sendAfterAttaching = computed(() => {
+    const choice = firstChoice.choiceFor(active.value ?? null) ?? undefined
+    return (sessionId: string, intent: SendIntent): void => {
+      void sendOnceAttached(drafts, draftKey(sessionId), (text, attachments) =>
+        send(text, intent, attachments, sessionId, choice),
+      )
+    }
+  })
 
   async function continueIt(
     sessionId: string,
@@ -279,13 +288,14 @@ export function useRuntimeConversations({
     attachments: HandedPath[],
     giveTheWordsBack: boolean,
     draftKept = false,
+    choice?: ConversationStartChoice,
   ): Promise<boolean> {
     const from = view()
     // A send finished after the person left its conversation never moves them back to one.
     const watching = activeId.value === sessionId
     const answer: { came: FirstMessageCameTo | null } = { came: null }
     await draftSweep.reopening(sessionId, async () => {
-      answer.came = await store.startAndSend(sessionId, text, attachments)
+      answer.came = await store.startAndSend(sessionId, text, attachments, choice)
       return answer.came?.openHere ?? false
     })
     const came = answer.came

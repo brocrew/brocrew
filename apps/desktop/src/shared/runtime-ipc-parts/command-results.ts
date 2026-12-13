@@ -25,12 +25,7 @@ import type { ExternalMcpServerRow } from '../external-mcp'
 import type { LimitsDisplayAnswer } from '../limits-display'
 import type { LinkResolution } from '../link-resolution'
 import type { ListingAnswer, RecentConversation } from '../listing-published'
-import type {
-  AgentModelChoice,
-  ModelChoiceSaved,
-  ModelList,
-  SessionSettingChanged,
-} from '../model-choice-contracts'
+import type { ModelList, SessionSettingChanged } from '../model-choice-contracts'
 import type { MoveRequestAck } from '../move-contracts'
 import type { AgentInstructionsReading, InstructionUnread } from '../own-instructions'
 import type { OwnNotesReading, OwnNotesUnread } from '../own-notes'
@@ -317,10 +312,6 @@ export interface RuntimeCommandResults {
   takeBackWork: WorkTakenBackByAPerson
   /** The piece a person closed, or the rail that refused it ({@link WorkClosedByAPerson}). */
   closeWork: WorkClosedByAPerson
-  /** The choice read back, or the rail that refused it. */
-  setAgentModelAndEffort: ModelChoiceSaved
-  /** This identity's default model and effort, or `null` — it has none, or no such identity. */
-  agentModelAndEffort: AgentModelChoice | null
   modelList: ModelList
   providerLaunchChoices: ProviderLaunchChoices
   resolveProviderLaunch: ResolvedProviderLaunch

@@ -104,7 +104,7 @@ describe('nothing in a snapshot is a person’s, this computer’s, or BroBot’
     expect(all(claude)).toContain(PLACEHOLDER.brobotToolNames)
     expect(all(claude)).toContain(PLACEHOLDER.brobotServerParagraph)
     expect(all(claude)).toContain(PLACEHOLDER.memoryIndex)
-    expect(all(codexExec)).toContain(PLACEHOLDER.brobotToolDeclarations)
+    expect(all(codexExec)).toContain(PLACEHOLDER.brobotServerParagraph)
     expect(all(codexExec)).toContain(PLACEHOLDER.agentsFiles)
     expect(all(codexFunctions)).toContain(PLACEHOLDER.memorySummary)
     expect(all(codexFunctions)).not.toContain('"name":"brobot"')
@@ -379,6 +379,19 @@ describe('how a request is cut', () => {
     )
     expect(sections.find((one) => one.label === 'agent_listing_delta')?.text).toMatch(
       /^Available agent types for the Agent tool/,
+    )
+  })
+
+  it('scrubs BroCrew’s deferred namespace description from the Codex snapshot', () => {
+    const text =
+      '<tools>\nDeferred tool namespaces:\n- mcp__brobot: BroCrew instructions.\n- mcp__clock: Time.\n</tools>'
+    const { parts } = codexParts(
+      { input: [{ type: 'message', role: 'developer', content: [{ text }] }] },
+      [],
+      () => false,
+    )
+    expect(parts.at(-1)?.text).toBe(
+      `<tools>\nDeferred tool namespaces:\n${PLACEHOLDER.brobotServerParagraph}\n- mcp__clock: Time.\n</tools>`,
     )
   })
 

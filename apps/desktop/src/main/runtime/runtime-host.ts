@@ -375,7 +375,7 @@ import type {
   PendingCompactionEvent,
 } from '../../shared/conversation-events'
 import { SessionUnavailable } from './session-unavailable'
-import type { ListsAsLastRead, ModelRefusal } from '../models/model-rails'
+import type { ListsAsLastRead } from '../models/model-rails'
 import type {
   AdmittedSpawn,
   AStallAGiveNames,
@@ -386,6 +386,7 @@ import type {
   WhatItRunsOn,
 } from './spawn-rails'
 export type { GiveOutcome } from './spawn-rails'
+import { missingStartChoices, refuse, type SpawnRefusal } from './spawn-rails'
 import { foldProfileName } from '../../shared/identity'
 import { createSqliteAgentNotes } from '../database/sqlite/agents/own-notes'
 import type { AgentCreationBook, AgentNotes, AgentRulesBook } from '../database/agents'
@@ -451,6 +452,7 @@ import {
   type ReleasedSession,
   type ResumedSession,
   type FirstMessageAnswer,
+  type ConversationStartChoice,
   type RuntimeEventMessage,
   type QueueOutcome,
   type WordsKeptForItsStart,
@@ -682,9 +684,7 @@ import type { KnownAccount } from '../provider-accounts-file'
 import { whatTheThreadHolds } from './codex-lead'
 import type { AgentRemoved, ItsProvider } from '../../shared/agent-roster'
 import type {
-  AgentModelChoice,
   ModelAndEffort,
-  ModelChoiceSaved,
   SelectedModel,
   WhereItCameFrom,
 } from '../../shared/model-choice-contracts'
@@ -1210,14 +1210,6 @@ export class RuntimeHost implements LiveHost {
   /** Services' lives asked to stop, by how many of those stops are still on their way. */
   private readonly stopsOnTheirWay = new Map<HostedSession, number>()
 
-  /** Services whose next piece's pair is being read: nothing is placed for them meanwhile. */
-  private readonly servicesReadingAPair = new Set<string>()
-
-  private readonly pairsReadForTheHead = new Map<
-    string,
-    { piece: string; life: HostedSession } & ({ pair: ModelAndEffort } | { failed: string })
-  >()
-
   private readonly answeredInThisRun = new Map<string, 'answered' | 'rejected'>()
 
   get themes(): RuntimeHostDeps['themes'] {
@@ -1360,9 +1352,9 @@ export class RuntimeHost implements LiveHost {
         this.slots.has(conversation) || this.deps.store.recordedOne(conversation) !== null,
       profileOf: (conversation) =>
         this.profileOf(conversation) ?? this.slots.get(conversation)?.profileId ?? null,
-      connectionIdOf: (...asked) => this.agentBookAndModels.theConnectionIdNamed(...asked),
-      freshConnectionId: (provider, profile, requested, giver) =>
-        this.freshConnectionId(provider, profile, requested, giver),
+      connectionNamed: (...asked) => this.agentBookAndModels.theConnectionNamed(...asked),
+      connectionChoices: () => this.connectionChoices(),
+      modelChoices: () => this.modelChoices(),
       connectionOf: (conversation) =>
         this.slots.get(conversation)?.session?.connection.id ??
         this.deps.store.connectionOf(conversation),
@@ -1375,24 +1367,33 @@ export class RuntimeHost implements LiveHost {
         this.theBriefTo(conversation, giving, by, onRecorded, deliver),
       queueTheBrief: (to, brief, by, giving, onAStop) =>
         this.queueAs(to, brief, by, [], 'work', { giving }, null, 'as-it-finds-it', onAStop),
-      theServiceConversation: (profileId, conversation, provider, connectionId) => {
-        let service: string
-        if (conversation !== null) service = conversation
-        else if (provider === null) throw new Error(`${profileId} has no provider`)
-        else
-          service = this.recordTheServiceConversation(
+      giveToService: (profileId, conversation, provider, connectionId, giving, pairAsked) => {
+        const messageId = newQueuedMessageId()
+        if (conversation === null) {
+          if (provider === null) throw new Error(`${profileId} has no provider`)
+          return this.serviceConversations.recordTheServiceConversation(
             profileId,
             provider,
-            null,
             false,
             connectionId,
+            pairAsked ?? undefined,
+            { giving, messageId },
           )
-        return this.startupRepairs.has(service)
-          ? this.settleBeforeUse(service).then(() => service)
-          : service
+        }
+        const accept = (): string => {
+          this.serviceConversations.acceptAtTheService(
+            conversation,
+            giving,
+            messageId,
+            pairAsked,
+            connectionId,
+          )
+          return conversation
+        }
+        return this.startupRepairs.has(conversation)
+          ? this.settleBeforeUse(conversation).then(accept)
+          : accept()
       },
-      acceptAtTheService: (service, giving, pairAsked) =>
-        this.acceptAtTheService(service, giving, newQueuedMessageId(), pairAsked),
       whenItsActivePieceStalled: (service) => this.whenItsActivePieceStalled(service),
       queuedAhead: (piece, owner) => this.queuedAhead(piece, owner),
       stallsIn: (conversation, giver, stalledWhenRecorded) =>
@@ -2830,7 +2831,6 @@ export class RuntimeHost implements LiveHost {
       appendIntoItsLedger: (...args) => this.appendIntoItsLedger(...args),
       arrivals: () => this.arrivals,
       deps: () => this.deps,
-      freshConnectionId: (...args) => this.freshConnectionId(...args),
       flushQueued: (...args) => this.flushQueued(...args),
       freeForItsNextPiece: (...args) => this.freeForItsNextPiece(...args),
       heldAtAStop: () => this.heldAtAStop,
@@ -2842,7 +2842,6 @@ export class RuntimeHost implements LiveHost {
       modelCatalogues: () => this.modelCatalogues,
       now: (...args) => this.now(...args),
       originOf: (...args) => this.originOf(...args),
-      pairsReadForTheHead: () => this.pairsReadForTheHead,
       profileExecution: () => this.profileExecution,
       profileExecutionConflicts: () => this.profileExecutionConflicts,
       profileOf: () => this.profileOf,
@@ -2851,7 +2850,6 @@ export class RuntimeHost implements LiveHost {
       queuedAtAService: (...args) => this.queuedAtAService(...args),
       recordTheGive: (...args) => this.recordTheGive(...args),
       servicesHeldBack: () => this.servicesHeldBack,
-      servicesReadingAPair: () => this.servicesReadingAPair,
       servicesStarting: () => this.servicesStarting,
       servicesToAdvance: () => this.servicesToAdvance,
       settleBeforeUse: (...args) => this.settleBeforeUse(...args),
@@ -2865,7 +2863,6 @@ export class RuntimeHost implements LiveHost {
       theIdsItStandsFor: (...args) => this.theIdsItStandsFor(...args),
       thePairSetOn: (...args) => this.thePairSetOn(...args),
       theProviderOfConversation: (...args) => this.theProviderOfConversation(...args),
-      theSelectedModel: (...args) => this.theSelectedModel(...args),
       theServiceOf: (...args) => this.theServiceOf(...args),
       theWorldMoved: (...args) => this.theWorldMoved(...args),
     })
@@ -2908,7 +2905,6 @@ export class RuntimeHost implements LiveHost {
     profileOf: () => this.profileOf,
     scheduleAttemptBook: () => this.scheduleAttemptBook,
     scheduleEvidence: () => this.scheduleEvidence,
-    serviceConversations: () => this.serviceConversations,
     servicesHeldBack: () => this.servicesHeldBack,
     servicesStarting: () => this.servicesStarting,
     slots: () => this.slots,
@@ -2925,7 +2921,7 @@ export class RuntimeHost implements LiveHost {
   ):
     | { readonly is: 'normal' | 'unknown'; readonly why?: string }
     | { readonly is: 'service'; readonly identity: string; readonly conversation: string | null } {
-    return this.serviceStarts.theServiceAgent(profile)
+    return this.serviceConversations.theServiceAgent(profile)
   }
 
   private isAServicesAgent(profile: string): boolean {
@@ -2939,26 +2935,17 @@ export class RuntimeHost implements LiveHost {
   private recordTheServiceConversation(
     profile: string,
     provider: Provider,
-    asked: AgentModelChoice | null = null,
     withStandingRoot = true,
     connectionId?: string,
+    pair?: ModelAndEffort,
   ): string {
-    return this.serviceStarts.recordTheServiceConversation(
+    return this.serviceConversations.recordTheServiceConversation(
       profile,
       provider,
-      asked,
       withStandingRoot,
       connectionId,
+      pair,
     )
-  }
-
-  private acceptAtTheService(
-    service: string,
-    giving: ThePieceWrittenDown,
-    messageId: string,
-    pairAsked: ModelAndEffort | null,
-  ): void {
-    return this.serviceStarts.acceptAtTheService(service, giving, messageId, pairAsked)
   }
 
   private aServiceMayTakeItsNext(conversation: string): void {
@@ -3529,7 +3516,7 @@ export class RuntimeHost implements LiveHost {
     const id = this.deps.newSessionId()
     const recordingGive = firstGive !== undefined && spawn !== null
     if (recordingGive) {
-      const selected = this.freshConnectionId(input.provider, spawn.profileId, input.connectionId)
+      const selected = input.connectionId
       const cwd = this.deps.door.workingFolder(spawn.profileId, input.cwd, selected)
       const connection = this.deps.door.chosen(input.provider, selected)
       const conversation: NewSessionRecord = {
@@ -3563,11 +3550,7 @@ export class RuntimeHost implements LiveHost {
           ...(recordingGive
             ? {}
             : {
-                connectionId: this.freshConnectionId(
-                  input.provider,
-                  input.profileId ?? DEFAULT_PROFILE_ID,
-                  input.connectionId,
-                ),
+                connectionId: input.connectionId,
               }),
         },
         input.launchKey ?? null,
@@ -6498,9 +6481,13 @@ export class RuntimeHost implements LiveHost {
     const id = slot.id
     const parent = recorded ? slot.spawnedBy : (spawn?.parentSessionId ?? null)
     const instructionConversation = recorded ? id : null
-    const runsOn = recorded
-      ? this.deps.store.connectionOf(id)
-      : this.freshConnectionId(input.provider, profileId, input.connectionId)
+    const runsOn = input.connectionId ?? (recorded ? this.deps.store.connectionOf(id) : undefined)
+    if (input.model === undefined || (!recorded && runsOn === undefined)) {
+      throw new SessionUnavailable(
+        'nothing-names-a-model',
+        `${input.provider}: a new conversation names its connection and its model, and one was left out`,
+      )
+    }
     const folder = this.deps.door.workingFolder(profileId, input.cwd, runsOn ?? undefined)
     const connection = this.deps.door.chosen(input.provider, runsOn)
     slot.connectionId = connection.id
@@ -6524,9 +6511,8 @@ export class RuntimeHost implements LiveHost {
     this.refusalsTranslated(() => assertProfileMayBeCreated(profileId, appeared))
     const selected = await this.theSelectedModel(
       input.provider,
-      profileId,
       {
-        ...(input.model === undefined ? {} : { model: input.model }),
+        model: input.model,
         ...(input.reasoningEffort === undefined ? {} : { effort: input.reasoningEffort }),
       },
       connection.id,
@@ -7503,6 +7489,43 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
+  firstChoiceForMessage(
+    conversation: string,
+    names: Partial<ConversationStartChoice>,
+  ): { choice?: ConversationStartChoice } | { refusal: SpawnRefusal } {
+    const row = this.deps.store.findLive(conversation)
+    if (this.runsNow(conversation) || row?.model !== null) return {}
+    if (names.connectionId === undefined || names.model === undefined) {
+      return {
+        refusal: refuse('name-the-connection-and-model', {
+          continuing: true,
+          sendingMessage: true,
+          missing: missingStartChoices(names),
+          connections: this.connectionChoices(),
+          models: this.modelChoices(names.connectionId),
+        }),
+      }
+    }
+    const provider = this.theProviderOfConversation(conversation)
+    try {
+      const connection = this.agentBookAndModels.theConnectionNamed(
+        names.connectionId,
+        provider,
+        provider,
+      )
+      return {
+        choice: {
+          connectionId: connection.id,
+          model: names.model,
+          ...(names.effort === undefined ? {} : { effort: names.effort }),
+        },
+      }
+    } catch (error) {
+      if (!(error instanceof ProviderConnectionUnavailable)) throw error
+      return { refusal: refuse('malformed-request', { problems: [error.message] }) }
+    }
+  }
+
   /** Keep the recipient's message before opening a stopped conversation. */
   holdAgentMessageForStart(
     sessionId: string,
@@ -7510,6 +7533,7 @@ export class RuntimeHost implements LiveHost {
     by: Caller,
     facts: FactsAQueueCarries,
     says: AgentMessageKind,
+    choice?: ConversationStartChoice,
   ): Promise<RecordedAgentMessage | null> | null {
     const destination = this.theOneInItsPlace(sessionId)
     if (this.takesADeliveryNow(destination) || this.deps.store.recordedOne(destination) === null) {
@@ -7531,7 +7555,7 @@ export class RuntimeHost implements LiveHost {
       return startRecordedMessage(
         { id, to, ...(noteSending === undefined ? {} : { noteSending }) },
         {
-          start: () => this.ensureRunning(to, null),
+          start: () => this.ensureRunning(to, null, choice),
           waitForFlush: () => this.slots.get(to)?.session?.flushing,
           state: () => this.stateOfARecordedMessage(to, id),
           failedStart: (error) => this.sendFailedAfterRecording(error),
@@ -8033,8 +8057,12 @@ export class RuntimeHost implements LiveHost {
     return this.deliveryAndWindow.refuseBeforeAStart(sessionId, text, by, attachments, messageAct)
   }
 
-  private ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string> {
-    return this.deliveryAndWindow.ensureRunning(sessionId, window)
+  private ensureRunning(
+    sessionId: string,
+    window: RuntimeEventSink | null,
+    choice?: ConversationStartChoice,
+  ): Promise<string> {
+    return this.deliveryAndWindow.ensureRunning(sessionId, window, choice)
   }
 
   private startForADelivery(sessionId: string, window: RuntimeEventSink | null): Promise<string> {
@@ -8045,8 +8073,9 @@ export class RuntimeHost implements LiveHost {
     conversation: string,
     window: RuntimeEventSink | null,
     reopen?: { launchKey: string | null },
+    choice?: ConversationStartChoice,
   ): Promise<CreatedSession> {
-    return this.deliveryAndWindow.startTheRecordedConversation(conversation, window, reopen)
+    return this.deliveryAndWindow.startTheRecordedConversation(conversation, window, reopen, choice)
   }
 
   /** A recorded conversation with no thread to resume, started as a first message starts it. */
@@ -8055,8 +8084,9 @@ export class RuntimeHost implements LiveHost {
     sink: RuntimeEventSink | null,
     launchKey: string | null,
     page: 'handed-on' | 'not-read',
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession> {
-    const started = await this.startTheRecordedConversation(sessionId, sink, { launchKey })
+    const started = await this.startTheRecordedConversation(sessionId, sink, { launchKey }, choice)
     const attached =
       page === 'handed-on' && sink !== null
         ? this.attachHeldSession(sessionId, sink, 'attach')
@@ -8140,19 +8170,8 @@ export class RuntimeHost implements LiveHost {
     return this.queuedDeliveries.queueAs(...args)
   }
 
-  private recordTheGive(
-    target: HostedSession | string,
-    piece: ThePieceWrittenDown,
-    messageId: string | null,
-    /** The model and effort a give to a service asked for, kept for its turn. */
-    pairAsked?: ModelAndEffort | null,
-    opening?: {
-      readonly conversation?: NewSessionRecord
-      readonly queued: QueuedMessageEvent
-      readonly mailboxEntry?: QueuedMessage
-    },
-  ): void {
-    return this.queuedDeliveries.recordTheGive(target, piece, messageId, pairAsked, opening)
+  private recordTheGive(...args: Parameters<QueuedDeliveries['recordTheGive']>): void {
+    this.queuedDeliveries.recordTheGive(...args)
   }
 
   private noteWhatItGave(
@@ -9455,6 +9474,7 @@ export class RuntimeHost implements LiveHost {
   /** Run once at startup, before anything can start or reopen a conversation. */
   linkOlderConversations(): void {
     this.providerCredentials.linkOlderConversations()
+    this.deps.store.linkUnrecordedModels()
   }
 
   setApiKey(provider: Provider, key: string, connectionId?: string): Promise<ApiKeyChanged> {
@@ -10414,16 +10434,28 @@ export class RuntimeHost implements LiveHost {
     said: NewAgent,
     by: Caller,
     itsOwnRules: string | null,
-    itsDefault: AgentModelChoice | null,
   ): Promise<CreateAgentOutcome> {
-    return this.agentBookAndModels.createAgentFor(me, said, by, itsOwnRules, itsDefault)
+    return this.agentBookAndModels.createAgentFor(me, said, by, itsOwnRules)
+  }
+
+  private connectionChoices(): readonly string[] {
+    return this.deps.door.connections
+      .list()
+      .map((one) => `${one.name} (${one.id}), ${PROVIDER_NAME[one.provider]}`)
+  }
+
+  private modelChoices(connectionId?: string): readonly string[] {
+    const provider = this.deps.door.recorded().find((one) => one.id === connectionId)?.provider
+    return Object.entries(this.modelCatalogues.theListsAsLastRead(provider, connectionId)).map(
+      ([provider, rows]) =>
+        `${PROVIDER_NAME[provider as Provider]}: ${rows.map((row) => row.id).join(', ') || 'none'}`,
+    )
   }
 
   /** What creating an agent writes, as awaited commands; the store is read when used. */
   private readonly creationBook: AgentCreationBook = asyncAgentCreationBook(() => this.deps.store)
 
   private readonly agentCreation: AgentCreation = new AgentCreation({
-    store: () => this.deps.store,
     creation: () => this.creationBook,
     profileOf: (conversation) =>
       this.runningAs(conversation)?.profileId ??
@@ -10435,10 +10467,20 @@ export class RuntimeHost implements LiveHost {
         { kind: 'service', identityCreatedAt: created.createdAt },
         true,
       ),
-    serviceProvider: (profileId) =>
-      this.resolveProviderLaunch({ profileId, askedProvider: null, providers: [] }).provider,
-    recordServiceConversation: (profile, provider, choice) =>
-      this.recordTheServiceConversation(profile, provider, choice),
+    serviceConnection: (id, fallback) => {
+      const provider = this.deps.door.recorded().find((one) => one.id === id)?.provider ?? null
+      return this.agentBookAndModels.theConnectionNamed(id, provider, fallback)
+    },
+    connectionChoices: () => this.connectionChoices(),
+    modelChoices: (connectionId) => this.modelChoices(connectionId),
+    recordServiceConversation: (created, start) =>
+      this.recordTheServiceConversation(
+        created.slug,
+        start.connection.provider,
+        true,
+        start.connection.id,
+        start,
+      ),
     removeAgent: (profile) => this.removeAgent(profile),
     theProviderOfConversation: (conversation) => this.theProviderOfConversation(conversation),
     rulesAuthor: (me, by) => this.rulesAuthor(me, by),
@@ -10723,32 +10765,12 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.setAgentProvider(profileSlug, provider)
   }
 
-  setAgentModelAndEffort(
-    profileSlug: string,
-    choice: AgentModelChoice | null,
-  ): Promise<ModelChoiceSaved> {
-    return this.agentBookAndModels.setAgentModelAndEffort(profileSlug, choice)
-  }
-
-  agentModelAndEffort(profileSlug: string): AgentModelChoice | null {
-    return this.agentBookAndModels.agentModelAndEffort(profileSlug)
-  }
-
   modelList(
     provider: Provider,
     profileId: string = DEFAULT_PROFILE_ID,
     connectionId?: string,
   ): Promise<ModelList> {
     return this.agentBookAndModels.modelList(provider, profileId, connectionId)
-  }
-
-  private freshConnectionId(
-    provider: Provider,
-    profileId: string,
-    requested?: string,
-    giver?: string,
-  ): string | undefined {
-    return this.agentBookAndModels.freshConnectionId(provider, profileId, requested, giver)
   }
 
   providerLaunchChoices(
@@ -10780,29 +10802,16 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.deleteHandAddedModel(provider, model)
   }
 
-  judgeTheDefaultItNames(
-    me: string,
-    named: Provider | null,
-    asked: { readonly model?: string; readonly effort?: string; readonly connectionId?: string },
-  ): Promise<
-    | { readonly ok: true; readonly chosen: AgentModelChoice }
-    | { readonly ok: false; readonly refusal: ModelRefusal }
-  > {
-    return this.agentBookAndModels.judgeTheDefaultItNames(me, named, asked)
-  }
-
   private theListsAsLastRead(sessionId: string): ListsAsLastRead {
     return this.agentBookAndModels.theListsAsLastRead(sessionId)
   }
 
   private theSelectedModel(
     provider: Provider,
-    /** The identity whose default is asked — `null` for a conversation no identity holds. */
-    profileSlug: string | null,
-    named: { readonly model?: string; readonly effort?: string },
+    named: { readonly model: string; readonly effort?: string },
     connectionId?: string,
   ): Promise<SelectedModel> {
-    return this.agentBookAndModels.theSelectedModel(provider, profileSlug, named, connectionId)
+    return this.agentBookAndModels.theSelectedModel(provider, named, connectionId)
   }
 
   private recordWhatItReportsRunning(session: HostedSession): void {
@@ -11087,8 +11096,7 @@ export class RuntimeHost implements LiveHost {
     aPersonsWindowTakesIt: (sessionId, window) => this.aPersonsWindowTakesIt(sessionId, window),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     close: (sessionId, by) => this.close(sessionId, by),
-    resumeSession: (sessionId, sink, launchKey, because, page, restoreArchive) =>
-      this.resumeSession(sessionId, sink, launchKey, because, page, restoreArchive),
+    resumeSession: (...args) => this.resumeSession(...args),
   })
 
   startAndSend(
@@ -11097,6 +11105,7 @@ export class RuntimeHost implements LiveHost {
     sink: RuntimeEventSink,
     attachments: readonly HandedPath[] = [],
     launchKey: string | null = null,
+    choice?: ConversationStartChoice,
   ): Promise<FirstMessageAnswer> {
     if (this.serverConversations.needsStatus(sessionId)) {
       return Promise.resolve({
@@ -11108,7 +11117,14 @@ export class RuntimeHost implements LiveHost {
         },
       })
     }
-    return this.firstMessageStarts.startAndSend(sessionId, text, sink, attachments, launchKey)
+    return this.firstMessageStarts.startAndSend(
+      sessionId,
+      text,
+      sink,
+      attachments,
+      launchKey,
+      choice,
+    )
   }
 
   reopenForAPerson(
@@ -11116,8 +11132,9 @@ export class RuntimeHost implements LiveHost {
     sink: RuntimeEventSink,
     launchKey: string | null,
     intent: 'reopen' | 'message' = 'reopen',
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession> {
-    return this.firstMessageStarts.reopenForAPerson(sessionId, sink, launchKey, intent)
+    return this.firstMessageStarts.reopenForAPerson(sessionId, sink, launchKey, intent, choice)
   }
 
   resumeSession(
@@ -11128,10 +11145,19 @@ export class RuntimeHost implements LiveHost {
     /** Whether the caller hands the page of history on; a start this app makes for itself does not. */
     page: 'handed-on' | 'not-read' = 'handed-on',
     restoreArchive = false,
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession> {
     if (this.serverConversations.needsStatus(sessionId))
       return Promise.reject(new Error('Check status before reopening.'))
-    return this.resuming.resumeSession(sessionId, sink, launchKey, because, page, restoreArchive)
+    return this.resuming.resumeSession(
+      sessionId,
+      sink,
+      launchKey,
+      because,
+      page,
+      restoreArchive,
+      choice,
+    )
   }
 
   private beginOwnedWait(ownerId: string): { readonly ownerId: string; released: boolean } {
@@ -11207,8 +11233,9 @@ export class RuntimeHost implements LiveHost {
     sink: RuntimeEventSink,
     because?: ReopenedEvent['because'],
     page: 'handed-on' | 'not-read' = 'handed-on',
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession> {
-    return this.reopenAndAttach.reopenSession(slot, sink, because, page)
+    return this.reopenAndAttach.reopenSession(slot, sink, because, page, choice)
   }
 
   private attachHeldSession(
@@ -11861,8 +11888,7 @@ export class RuntimeHost implements LiveHost {
     theCopyHeldNow: (session) => this.theCopyHeldNow(session),
     startForWhatItHeld: (session) => this.startForWhatItHeld(session),
     somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
-    resumeSession: (sessionId, sink, launchKey, because, page, restoreArchive) =>
-      this.resumeSession(sessionId, sink, launchKey, because, page, restoreArchive),
+    resumeSession: (...args) => this.resumeSession(...args),
     replaceARefusedCopy: (provider, profileId, refused, copy, stillWanted, connection) =>
       this.replaceARefusedCopy(provider, profileId, refused, copy, stillWanted, connection),
     refusedLoginOfSession: (session) => this.refusedLoginOfSession(session),
