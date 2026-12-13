@@ -116,7 +116,6 @@ onUnmounted(() => {
           >Search tasks<input
             v-model="query"
             type="search"
-            maxlength="200"
             data-cy="files-task-search"
             placeholder="Task label or current title"
         /></label>

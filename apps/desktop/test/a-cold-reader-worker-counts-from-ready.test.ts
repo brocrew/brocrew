@@ -38,7 +38,12 @@ type Reader = { read(): Promise<unknown>; close(): Promise<void> }
 /** The idle window each reader is given here, in milliseconds. */
 const IDLE = 20
 
-const callers: { name: string; open(start: () => ReaderWorker): Reader; answer: unknown }[] = [
+const callers: {
+  name: string
+  open(start: () => ReaderWorker): Reader
+  answer: unknown
+  cause: string
+}[] = [
   {
     name: 'the Files library',
     open: (start) => {
@@ -48,7 +53,8 @@ const callers: { name: string; open(start: () => ReaderWorker): Reader; answer: 
         close: () => reader.close(),
       }
     },
-    answer: libraryUnavailable('budget'),
+    answer: libraryUnavailable('changed'),
+    cause: 'changed',
   },
   {
     name: 'the team graph',
@@ -60,6 +66,7 @@ const callers: { name: string; open(start: () => ReaderWorker): Reader; answer: 
       }
     },
     answer: graphUnavailable('budget'),
+    cause: 'budget',
   },
 ]
 
@@ -96,7 +103,7 @@ describe.each(callers)(
       await vi.advanceTimersByTimeAsync(IDLE - 5)
       expect(worker.closeAsked()).toBe(false)
       worker.reply(caller.answer)
-      expect(await first).toMatchObject({ cause: 'budget' })
+      expect(await first).toMatchObject({ cause: caller.cause })
 
       const stalled = reader.read()
       const seen = settledFlag(stalled)
@@ -139,7 +146,7 @@ describe.each(callers)(
       await vi.advanceTimersByTimeAsync(IDLE - 1)
       expect(worker.closeAsked()).toBe(false)
       worker.reply(caller.answer)
-      expect(await newer).toMatchObject({ cause: 'budget' })
+      expect(await newer).toMatchObject({ cause: caller.cause })
 
       const closing = reader.close()
       worker.emit('exit', 1)
@@ -188,7 +195,7 @@ describe.each(callers)(
       await vi.advanceTimersByTimeAsync(IDLE - 1)
       expect(worker.closeAsked()).toBe(false)
       worker.reply(caller.answer)
-      expect(await warm).toMatchObject({ cause: 'budget' })
+      expect(await warm).toMatchObject({ cause: caller.cause })
       expect(workers).toHaveLength(1)
       const closing = reader.close()
       worker.emit('exit', 1)

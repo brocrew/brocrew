@@ -209,7 +209,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
               aria-label="Search workspace files"
               data-cy="files-search"
               type="search"
-              maxlength="200"
               placeholder="Search files, people or tasks…"
           /></label>
           <select v-model="library.state.kind" aria-label="File kind" data-cy="files-kind">

@@ -351,7 +351,7 @@ it('preserves same-query data visibly stale after failure and distinguishes init
   const fixture = filesLibraryReplies()
   let fail = false
   const read: LibraryApi = (request) =>
-    fail ? Promise.resolve(libraryUnavailable('budget', 90)) : fixture.read(request)
+    fail ? Promise.resolve(libraryUnavailable('worker', 90)) : fixture.read(request)
   const { s, m } = await ready(false, 1180, 880, read)
   fail = true
   await s.library.refresh()
