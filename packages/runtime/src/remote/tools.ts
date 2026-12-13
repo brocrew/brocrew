@@ -117,7 +117,7 @@ export function openOwnTools(tools: AgentToolset | undefined, around?: AroundToo
 
 export type OwnTools = NonNullable<ReturnType<typeof openOwnTools>>
 
-/** Arguments are parsed here, as this Mac's MCP server parses them for an agent on this Mac. */
+/** What a host asks of the app about its tools, apart from the calls its proxy forwards. */
 export function offerTools(
   link: RemoteLink,
   key: string,
@@ -136,12 +136,9 @@ export function offerTools(
     if (!one) throw new Error(`No such BroCrew tool: ${name}`)
     return one
   }
-  const removeCheck = link.handle(`input:${key}`, async (raw) => {
-    const { name, args } = raw as { name: string; args: unknown }
-    const parsed = await lookup(name).input.safeParseAsync(args)
-    return parsed.success ? [] : parsed.error.issues
-  })
-  const removeCall = link.handle(`tool:${key}`, async (raw) => {
+  // A Codex thread from before its tools moved to the host's route still calls them as dynamic
+  // tools: its host checks such a call and asks for the tool to be run here.
+  const removeCall = link.handle(`dynamic-tool:${key}`, async (raw) => {
     const { name, args } = raw as { name: string; args: unknown }
     const { tool, input } = lookup(name)
     const given = (await input.parseAsync(args)) as Record<string, unknown>
@@ -165,7 +162,6 @@ export function offerTools(
       })),
     },
     dispose() {
-      removeCheck()
       removeCall()
       removeClassify()
     },
@@ -194,7 +190,7 @@ function advertised(input: z.core.JSONSchema.JSONSchema): ZodRawShape {
   )
 }
 
-/** Checking, classification and execution stay with the same host handlers. */
+/** Classification, and the run of an old thread's dynamic call, stay with the app's handlers. */
 export function toolsOnServer(
   link: RemoteLink,
   key: string,
@@ -210,7 +206,6 @@ export function toolsOnServer(
     tools: offered.tools.map((one) => ({
       ...one,
       input: advertised(one.input),
-      inputIssues: (args) => askMac(`input:${key}`, { name: one.name, args }),
       ...(one.classifiesArguments
         ? {
             beyondItsRailsWhen: (args: Readonly<Record<string, unknown>>) =>
@@ -220,7 +215,8 @@ export function toolsOnServer(
               }),
           }
         : {}),
-      call: (args) => askMac(`tool:${key}`, { name: one.name, args }),
+      // Reached only by a dynamic tool call of a Codex thread older than the host's route.
+      call: (args) => askMac(`dynamic-tool:${key}`, { name: one.name, args }),
     })),
   }
 }
