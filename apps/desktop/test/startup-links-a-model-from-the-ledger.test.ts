@@ -168,7 +168,7 @@ it('leaves the marker unset and rolls back earlier model writes when the link fa
 /** A reader whose answer is held until the test gives it, as a slow read off the main thread is. */
 function aSlowReader() {
   let answer!: (launches: readonly UnrecordedLaunch[]) => void
-  let stop!: (error: Error) => void
+  let stop: ((error: Error) => void) | undefined
   const read = vi.fn(
     () =>
       new Promise<readonly UnrecordedLaunch[]>((resolve, reject) => {
@@ -176,7 +176,7 @@ function aSlowReader() {
         stop = reject
       }),
   )
-  const reader: ModelLinkReader = { read, close: vi.fn(() => stop(new Error('closed'))) }
+  const reader: ModelLinkReader = { read, close: vi.fn(() => stop?.(new Error('closed'))) }
   return { reader, read, answer: (launches: readonly UnrecordedLaunch[]) => answer(launches) }
 }
 
