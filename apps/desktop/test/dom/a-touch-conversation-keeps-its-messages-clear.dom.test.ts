@@ -79,7 +79,11 @@ it.each([true, false])('jumps to latest with touch density %s', async (touch) =>
 })
 
 function composer(props: Record<string, unknown>) {
-  return mount(PromptComposer, { draft: '', touch: true, who: 'Ada', ...props }, { width: 390 })
+  return mount(
+    PromptComposer,
+    { draft: '', touch: true, compact: true, who: 'Ada', ...props },
+    { width: 390 },
+  )
 }
 
 it('offers one short queue hint and keeps the input and actions on one row', () => {
@@ -98,13 +102,20 @@ it.each([
   [{ state: 'busy', awaitingSend: true }, 'Sending…'],
   [{ state: 'frozen' }, 'Answer the request above to continue'],
   [{ state: 'busy', draft: 'Try another way' }, 'Not sent yet'],
-  [
-    { state: 'busy', interruptible: true, stopUnanswered: 'Stop is still pending' },
-    'Stop is still pending',
-  ],
 ])('keeps the send feedback for %j', (props, words) => {
   const view = composer(props)
   expect(view.q('composer-hint').textContent).toContain(words)
   if (props.state === 'starting') expect(visible(view.q('cancel-launch'))).toBe(true)
   if ('draft' in props) expect(visible(view.q('queue-prompt'))).toBe(true)
+})
+
+it('keeps the pending Stop message and one queue instruction', () => {
+  const view = composer({
+    state: 'busy',
+    interruptible: true,
+    stopUnanswered: 'Stop is still pending',
+  })
+  const input = view.q('prompt-input') as HTMLTextAreaElement
+  expect(input.placeholder).toBe('Queue a message…')
+  expect(view.q('composer-hint').textContent?.trim()).toBe('Stop is still pending.')
 })

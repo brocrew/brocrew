@@ -112,6 +112,8 @@ const props = withDefaults(
     canAttach?: boolean
     /** A touch screen: Send and Stop say their word, and no line names a key. */
     touch?: boolean
+    /** The single-row layout used in an opened conversation. */
+    compact?: boolean
     sendLabel?: string
     reserveNotice?: boolean
     /** The drop look is shown elsewhere (over the conversation), so the box keeps its own plain. */
@@ -129,6 +131,7 @@ const props = withDefaults(
     cwd: '',
     canAttach: false,
     touch: false,
+    compact: false,
     sendLabel: 'Send',
     reserveNotice: false,
   },
@@ -210,7 +213,7 @@ const busyChoices = computed(
 
 const queueHintInPlaceholder = computed(
   () =>
-    props.touch &&
+    props.compact &&
     !props.awaitingSend &&
     !voiceActive.value &&
     props.state === 'busy' &&
@@ -446,7 +449,7 @@ defineExpose({
        the header at the other end of the conversation (080). The two are the top and bottom edges
        of one reading surface, and a run where they disagree is a theme scope that lost one of
        them — which is a thing you see instantly and no SSR test can. -->
-  <div class="composer-wrap" :class="{ touch }" data-cy="composer-band">
+  <div class="composer-wrap" :class="{ touch, compact }" data-cy="composer-band">
     <!-- Call send() so Vue does not pass the SubmitEvent as a truthy interrupt request. -->
     <!-- The whole composer accepts drops when canStage, matching the paperclip's opt-in. -->
     <!-- The form's frozen colour follows the visible reason. -->
@@ -551,7 +554,7 @@ defineExpose({
                 // is already in flight; the foot says so, and offers the way out.
                 'Opening the conversation…'
               : state === 'busy'
-                ? touch
+                ? compact
                   ? 'Queue a message…'
                   : `${who} is working — type to queue a message…`
                 : placeholder
@@ -747,15 +750,21 @@ defineExpose({
         <template
           v-else-if="state === 'busy' && props.interruptible && props.stopUnanswered !== null"
         >
-          <template v-if="touch">{{ props.stopUnanswered }}. Type to queue a message.</template>
+          <template v-if="compact">{{ props.stopUnanswered }}.</template>
+          <template v-else-if="touch"
+            >{{ props.stopUnanswered }}. Type to queue a message.</template
+          >
           <template v-else>
             {{ props.stopUnanswered }}. <strong>Esc</strong> is Stop; type to queue a message.
           </template>
         </template>
         <!-- R43's words describe Stop and D-010's words describe queueing. -->
         <template v-else-if="state === 'busy' && props.interruptible">
-          {{ who }} is working — type to queue a message. <strong>Esc</strong> is Stop:
-          {{ A_STOP_ASKS_THE_TURN }}.
+          <template v-if="touch">{{ who }} is working — type to queue a message.</template>
+          <template v-else>
+            {{ who }} is working — type to queue a message. <strong>Esc</strong> is Stop:
+            {{ A_STOP_ASKS_THE_TURN }}.
+          </template>
         </template>
         <template v-else-if="state === 'busy'">{{ who }} is working…</template>
         <!-- The launch's own feedback, beside its own way out. -->
