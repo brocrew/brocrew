@@ -1,0 +1,244 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { waitFor } from './lib/f093-host'
+import { forestOf } from './lib/forest-of-host'
+import { seedHistoricalSuccessor } from './lib/historical-replacement'
+import { describe, expect, it } from 'vitest'
+import { FakeRuntime } from '@brobot2/runtime/testing'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
+import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import type { ForestConversation, NamedConversation } from '../src/shared/the-whole-forest'
+
+/**
+ * # D-034 — a chain of replacements, a restart, and a hand-edited loop
+ *
+ * ⚑ **The forest reading follows each replacement to the END of its chain** (`theOneInItsPlace`,
+ * the rule every other door follows), so every link names the same stand-in and the stand-in
+ * names every link; **it reads them from the host's memory of replacements**, which a new host
+ * loads off the old ledgers' `replaced_by` rows as it starts; and **a chain that loops** — only a
+ * hand-edited ledger can make one — **has no end, so it names none**.
+ *
+ * Lifted from the dev's scratch cases D–F, with the chain carried across a restart, and a hand-edited chain that ends set beside the loop.
+ *
+ * ⚑ The harness is `what-a-replacement-carries-and-what-it-leaves-behind.test.ts`'s, with every
+ * read and tool call taking the host it runs on, since two hosts share one database here.
+ */
+
+type Place = Pick<ForestConversation, 'standsInFor' | 'inItsPlace'>
+
+const drawnOne = (conversation: string): NamedConversation => ({
+  is: 'a-conversation',
+  conversation,
+})
+
+const NOWHERE: Place = { standsInFor: [], inItsPlace: null }
+
+/** ⚑ `standsInFor` has no defined order, so it is compared as a sorted list of ids and arms. */
+const sortedIds = (named: readonly NamedConversation[]): string[] =>
+  named.map((one) => `${one.is}:${one.conversation}`).sort()
+
+describe('D-034 — a chain, a restart and a hand-edited loop', () => {
+  const world = aToolWatchingWorld({
+    prefix: 'd034-chain',
+    clockStart: 7_100_000,
+    makeRuntime: (provider, { issued }) => new FakeRuntime(provider, { sessions: issued }),
+    hostClass: RuntimeHost,
+    approvalMode: 'auto',
+  })
+  const { personOpens, ledger } = world
+
+  const callOn = async (
+    on: RuntimeHost,
+    caller: string,
+    name: ToolName,
+    args: Record<string, unknown> = {},
+  ): Promise<Record<string, unknown>> => {
+    const tool = agentToolsFor(on, caller).tools.find((one) => one.name === name)
+    if (tool === undefined) throw new Error(`no such tool: ${name}`)
+    return (await tool.call(args)).structured as Record<string, unknown>
+  }
+
+  const turnsIn = (sessionId: string): number =>
+    ledger(sessionId).filter((event) => event.type === 'turn').length
+
+  const stopped = (on: RuntimeHost, id: string): Promise<void> =>
+    waitFor(
+      () =>
+        ![...on.resumableSessions()].some(
+          (row) => row.sessionId === id && row.running !== 'not-running',
+        ),
+      `${id} to be over`,
+    )
+
+  /** ⚑ Each drawn conversation's two D-034 fields, by id, as the host `on` reads the forest. */
+  const places = async (on: RuntimeHost): Promise<Map<string, Place>> => {
+    const read = new Map<string, Place>()
+    for (const node of (await forestOf(on)).nodes.rows) {
+      if (node.node !== 'a-conversation') continue
+      read.set(node.conversation, { standsInFor: node.standsInFor, inItsPlace: node.inItsPlace })
+    }
+    return read
+  }
+
+  const placeIn = (read: ReadonlyMap<string, Place>, id: string): Place => {
+    const place = read.get(id)
+    if (place === undefined) throw new Error(`${id} is not in this reading`)
+    return place
+  }
+
+  /** ⚑ A pm and the worker it gave work to, the worker stopped by the app with its piece open. */
+  const aWorkerOver = async (): Promise<{ pm: string; worker: string; label: string }> => {
+    await world.host.close(await personOpens('worker'), world.window)
+    const pm = await personOpens('pm')
+    const given = await callOn(world.host, pm, 'give_work', {
+      to: 'new',
+      conversation_title: 'The schema',
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: 'worker',
+      title: 'The schema',
+      brief: 'migrate it',
+    })
+    expect(given.outcome, JSON.stringify(given)).toBe('ok')
+    const worker = given.agent as string
+    await waitFor(() => turnsIn(worker) > 0, 'the brief turn')
+    await world.host.close(worker, THE_APP_ITSELF)
+    await stopped(world.host, worker)
+    return { pm, worker, label: given.label as string }
+  }
+
+  const recordSuccessor = (previous: string): string =>
+    seedHistoricalSuccessor(world.store, previous, world.nextSessionId(), world.tick())
+
+  const aChainOfTwo = async (): Promise<{
+    pm: string
+    worker: string
+    worker2: string
+    worker3: string
+  }> => {
+    const { pm, worker } = await aWorkerOver()
+    await world.host.closeAll()
+    const worker2 = recordSuccessor(worker)
+    const worker3 = recordSuccessor(worker2)
+    world.host = world.buildHost()
+    expect(new Set([worker, worker2, worker3]).size).toBe(3)
+    // ⚑ The premise: two replacements, one in each old ledger.
+    expect(ledger(worker)).toContainEqual({ type: 'replaced_by', sessionId: worker2 })
+    expect(ledger(worker2)).toContainEqual({ type: 'replaced_by', sessionId: worker3 })
+    return { pm, worker, worker2, worker3 }
+  }
+
+  /** ⚑ A hand edit: a `replaced_by` row written straight into `from`'s ledger. */
+  const handWrites = (from: string, to: string): void => {
+    world.store.append(
+      from,
+      world.store.nextOrdinal(from),
+      { type: 'replaced_by', sessionId: to },
+      world.tick(),
+    )
+  }
+
+  /** ⚑ Conversations a person opened, each stopped by the app. */
+  const stoppedConversations = async (profiles: readonly string[]): Promise<string[]> => {
+    const ids: string[] = []
+    for (const profile of profiles) ids.push(await personOpens(profile))
+    for (const id of ids) {
+      await world.host.close(id, THE_APP_ITSELF)
+      await stopped(world.host, id)
+    }
+    return ids
+  }
+
+  /** ⚑ Every host stopped, and a new one on the same database: what a restart is. */
+  const restart = async (): Promise<RuntimeHost> => {
+    for (const built of world.hosts) await built.closeAll()
+    return world.buildHost()
+  }
+
+  it('D · a chain: the worker replaced twice — the end of the chain stands in for both, and both name the end', async () => {
+    const { pm, worker, worker2, worker3 } = await aChainOfTwo()
+    const read = await places(world.host)
+    // ⚑ Every link names the END, never the next link.
+    expect(placeIn(read, worker).inItsPlace).toEqual(drawnOne(worker3))
+    expect(placeIn(read, worker2).inItsPlace).toEqual(drawnOne(worker3))
+    // ⛔ The middle link stands in for nobody: the one at the end stands in for them all.
+    expect(placeIn(read, worker2).standsInFor).toEqual([])
+    expect(placeIn(read, worker).standsInFor).toEqual([])
+    expect(sortedIds(placeIn(read, worker3).standsInFor)).toEqual(
+      sortedIds([drawnOne(worker), drawnOne(worker2)]),
+    )
+    expect(placeIn(read, worker3).inItsPlace).toBeNull()
+    // ⚑ Paired: the parent that gave the work stands nowhere.
+    expect(placeIn(read, pm)).toEqual(NOWHERE)
+  })
+
+  it('E · a restart: a second host on the same database reads the same places off the ledgers', async () => {
+    const { pm, worker } = await aWorkerOver()
+    await world.host.closeAll()
+    const next = recordSuccessor(worker)
+    world.host = world.buildHost()
+    const beforeTheRestart = await places(world.host)
+    expect(placeIn(beforeTheRestart, worker).inItsPlace).toEqual(drawnOne(next))
+
+    const again = await restart()
+    const afterTheRestart = await places(again)
+    expect(placeIn(afterTheRestart, worker)).toEqual({
+      standsInFor: [],
+      inItsPlace: drawnOne(next),
+    })
+    expect(placeIn(afterTheRestart, next)).toEqual({
+      standsInFor: [drawnOne(worker)],
+      inItsPlace: null,
+    })
+    // ⚑ Paired: the pm stands nowhere on either host, and every conversation reads the same on both.
+    expect(placeIn(afterTheRestart, pm)).toEqual(NOWHERE)
+    expect(afterTheRestart).toEqual(beforeTheRestart)
+  })
+
+  it('E · a chain survives a restart: on a second host both links still name the end, and the end both links', async () => {
+    const { worker, worker2, worker3 } = await aChainOfTwo()
+    const again = await restart()
+    const read = await places(again)
+    expect(placeIn(read, worker).inItsPlace).toEqual(drawnOne(worker3))
+    expect(placeIn(read, worker2)).toEqual({ standsInFor: [], inItsPlace: drawnOne(worker3) })
+    expect(sortedIds(placeIn(read, worker3).standsInFor)).toEqual(
+      sortedIds([drawnOne(worker), drawnOne(worker2)]),
+    )
+    expect(placeIn(read, worker3).inItsPlace).toBeNull()
+  })
+
+  it('F · a hand-edited loop of three names no stand-in, so no conversation is hidden behind another', async () => {
+    const [a, b, c] = await stoppedConversations(['pm', 'worker', 'lead'])
+    if (a === undefined || b === undefined || c === undefined)
+      throw new Error('three conversations')
+    // ⚑ Paired: before the hand edit, nobody stands anywhere.
+    for (const id of [a, b, c]) expect(placeIn(await places(world.host), id), id).toEqual(NOWHERE)
+    // A loop of three, written straight into the ledgers: a → b → c → a.
+    handWrites(a, b)
+    handWrites(b, c)
+    handWrites(c, a)
+    const again = await restart()
+    const read = await places(again)
+    for (const id of [a, b, c]) expect(placeIn(read, id), id).toEqual(NOWHERE)
+  })
+
+  it('F · the same hand edit WITHOUT the loop names the end, and a chain that runs into a loop names none', async () => {
+    const [a, b, c, d] = await stoppedConversations(['pm', 'worker', 'lead', 'worker'])
+    if (a === undefined || b === undefined || c === undefined || d === undefined) {
+      throw new Error('four conversations')
+    }
+    // ⚑ a → b → c ends at c: the loop guard is what silences the loop above, not the hand edit.
+    handWrites(a, b)
+    handWrites(b, c)
+    const ended = await places(await restart())
+    expect(placeIn(ended, a)).toEqual({ standsInFor: [], inItsPlace: drawnOne(c) })
+    expect(placeIn(ended, b)).toEqual({ standsInFor: [], inItsPlace: drawnOne(c) })
+    expect(sortedIds(placeIn(ended, c).standsInFor)).toEqual(sortedIds([drawnOne(a), drawnOne(b)]))
+    expect(placeIn(ended, c).inItsPlace).toBeNull()
+    expect(placeIn(ended, d)).toEqual(NOWHERE)
+
+    // ⛔ c → a closes the loop, and d → a runs into it: none of the four names a stand-in now.
+    handWrites(c, a)
+    handWrites(d, a)
+    const looped = await places(await restart())
+    for (const id of [a, b, c, d]) expect(placeIn(looped, id), id).toEqual(NOWHERE)
+  })
+})

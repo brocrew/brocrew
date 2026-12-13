@@ -1,0 +1,997 @@
+import { browserIdentity, fenceToolDefs, sharedAccess } from './authorization.js'
+import { PublicToolError } from '../shared/toolServer.js'
+import { WindowTargetError } from '../shared/browser/chromiumWindows.js'
+import { LocalFileGuardError } from '../localFileGuard.js'
+import { BrowserNotFoundError, ProfileInUseError } from '../browser/profileBrowser.js'
+import { OperationBlockedError } from '../shared/browser/browser-lease.js'
+import { ProfileInUseElsewhereError } from '../profiles/sharedStore.js'
+import { answerDialog, TabError } from '../tabs.js'
+import { randomBytes } from 'node:crypto'
+import type { ToolHandler, ToolResult } from '../shared/toolServer.js'
+import { MAX_TEXT, ToolError, jsonSchemaOf, parseArgs } from './schema.js'
+import {
+  DEFAULT_NETWORK_LIMIT,
+  KEY,
+  MAX_SCREENSHOT_BYTES,
+  cacheTabTitle,
+  checkUrl,
+  describeError,
+  generationOf,
+  jsonValue,
+  locate,
+  onTab,
+  openDialogNote,
+  useTab,
+  profileName,
+  raceTimeout,
+  ref,
+  since,
+  moreMarker,
+  networkLimit,
+  networkType,
+  pageMaxChars,
+  pageOffset,
+  pageText,
+  tabId,
+  timeoutMs,
+  timeoutOf,
+  titleAfterLoad,
+  titleOf,
+  url,
+  urlIncludes,
+  usableProfile,
+  withNotes,
+} from './common.js'
+import type { ToolDef, ToolDeps } from './common.js'
+import { clickElement } from './clickInput.js'
+import { openTab } from './openTab.js'
+import { buildFileToolDefs } from './fileTools.js'
+import { buildProfileToolDefs } from './profileTools.js'
+import { buildShowTabDefs } from './showTab.js'
+import { DESCRIPTION_MAX, ProfileStoreError } from '../profiles/store.js'
+export {
+  DEFAULT_TIMEOUT_MS,
+  MAX_SCREENSHOT_BYTES,
+  checkUrl,
+  describeError,
+  jsonValue,
+} from './common.js'
+export type { ToolDeps, ToolOutput } from './common.js'
+export function buildToolDefs(): ToolDef[] {
+  return fenceToolDefs([
+    {
+      downloadRouting: false,
+      spec: {
+        name: 'list_browser_profiles',
+        description:
+          'List the Chrome profiles: name, description, whether the user enabled it, temporary or not, open or closed.',
+        props: {},
+      },
+      async run(_a, deps) {
+        return {
+          json: deps.store.list().map((p) => {
+            const s = deps.browser.state(p.name)
+            return {
+              name: p.name,
+              displayName: p.displayName ?? p.name,
+              description: p.description,
+              temporary: p.temporary,
+              enabled: p.enabled,
+              allowExtensions: p.allowExtensions,
+              allowSettings: p.allowSettings,
+              open: s !== null,
+            }
+          }),
+        }
+      },
+    },
+    {
+      spec: {
+        name: 'create_browser_profile',
+        description:
+          'Create a new empty Chrome profile (one per account). Shared profiles start enabled in this workspace. Workspace-local profiles start disabled: the user enables them in Settings → Plugins → Chrome. temporary:true instead makes a throwaway profile that is enabled at once, never signed in and without extensions or settings access; it is deleted when the server restarts or by delete_browser_profile. name is optional for a temporary profile (tmp-xxxxxx).',
+        props: {
+          name: profileName,
+          description: {
+            type: 'string',
+            description: `What the profile is for (plain text, at most ${DESCRIPTION_MAX} characters).`,
+            maxLength: DESCRIPTION_MAX,
+          },
+          temporary: {
+            type: 'boolean',
+            description: 'true: a throwaway profile, enabled at once, deleted when idle.',
+          },
+        },
+      },
+      async run(a, deps) {
+        const temporary = a.temporary === true
+        if (a.name === undefined && !temporary)
+          throw new ToolError('name is required (only a temporary profile gets a generated name)')
+        if (deps.store.list().length >= MAX_PROFILES)
+          throw new ToolError(
+            `there are already ${MAX_PROFILES} profiles — ask the user to delete one in the Settings → Plugins → Chrome`,
+          )
+        const name = (a.name as string | undefined) ?? `tmp-${randomBytes(3).toString('hex')}`
+        try {
+          deps.logger?.info('admin action', {
+            action: 'create',
+            profile: name,
+            actor: 'agent-tool',
+            temporary,
+          })
+          const rec = deps.store.create(name, 'agent', {
+            temporary,
+            ...(a.description !== undefined ? { description: a.description as string } : {}),
+          })
+          return {
+            json: {
+              name: rec.name,
+              enabled: rec.enabled,
+              temporary: rec.temporary,
+              description: rec.description,
+              note: temporary
+                ? 'created enabled and temporary: it is deleted after 10 minutes idle, on a server restart, or by delete_browser_profile'
+                : sharedAccess(deps)
+                  ? 'created enabled in this workspace (signing in is optional)'
+                  : 'created disabled; the user enables it in the Settings → Plugins → Chrome (signing in is optional)',
+            },
+          }
+        } catch (e) {
+          if (e instanceof ProfileStoreError && /description/.test(e.message))
+            throw new ToolError(e.message)
+          throw new ToolError(
+            e instanceof Error && /already exists/.test(e.message)
+              ? `profile "${name}" already exists`
+              : 'the profile could not be created',
+          )
+        }
+      },
+    },
+    {
+      spec: {
+        name: 'set_browser_profile_description',
+        description: `Set the description of an available profile: a plain-text label of what the profile is for, at most ${DESCRIPTION_MAX} characters, shown in list_browser_profiles and the Plugins screen. An empty string clears it.`,
+        props: {
+          profile: profileName,
+          description: {
+            type: 'string',
+            description: 'The new description.',
+            maxLength: DESCRIPTION_MAX,
+          },
+        },
+        required: ['profile', 'description'],
+      },
+      async run(a, deps) {
+        const name = a.profile as string
+        if (!deps.store.get(name)) throw new ToolError(`profile "${name}" does not exist`)
+        try {
+          deps.logger?.info('admin action', {
+            action: 'description',
+            profile: name,
+            actor: 'agent-tool',
+          })
+          const rec = deps.store.setDescription(name, a.description as string)
+          return { json: { name: rec.name, description: rec.description } }
+        } catch (e) {
+          throw new ToolError(
+            e instanceof ProfileStoreError && /description/.test(e.message)
+              ? e.message
+              : 'the description could not be saved',
+          )
+        }
+      },
+    },
+    {
+      spec: {
+        name: 'delete_browser_profile',
+        description:
+          'Delete a local profile: closes its Chrome and removes its files. Shared global profiles require a fresh global deletion confirmation in Settings → Plugins → Chrome.',
+        props: { profile: profileName },
+        required: ['profile'],
+      },
+      async run(a, deps) {
+        const name = a.profile as string
+        const rec = deps.store.get(name)
+        if (!rec) throw new ToolError(`profile "${name}" does not exist`)
+        deps.logger?.info('admin action', {
+          action: 'delete',
+          profile: name,
+          actor: 'agent-tool',
+          temporary: rec.temporary,
+        })
+        await deps.browser.exclusive(name, async () => {
+          await deps.browser.close(name, deps.signal)
+          deps.signal?.throwIfAborted()
+          deps.store.remove(name)
+        })
+        return { json: { deleted: name } }
+      },
+    },
+    openTab,
+    {
+      downloadRouting: false,
+      spec: {
+        name: 'list_tabs',
+        description:
+          'List open tabs (tabId, windowId or null while unknown, profile, url, title) of all profiles, or one profile. Read-only; does not change recent-window preference.',
+        props: { profile: profileName },
+      },
+      async run(a, deps) {
+        const profile = a.profile as string | undefined
+        if (profile !== undefined) usableProfile(deps, profile)
+        const browser = browserIdentity(deps.browser)
+        const profiles = profile === undefined ? deps.store.list().map((p) => p.name) : [profile]
+        for (const name of profiles) {
+          if (deps.browser.state(name)) deps.tabs.watch(name, browser)
+        }
+        const tabs = deps.tabs.list(generationOf(deps), profile)
+        return {
+          json: tabs.map((t) => ({
+            tabId: t.id,
+            windowId: deps.browser.knownWindowId?.(t.profile, t.page) ?? null,
+            profile: t.profile,
+            url: t.page.url(),
+            title: t.title ?? '',
+            ...(t.notes.length ? { notes: [...t.notes] } : {}),
+            ...(openDialogNote(t) ? { dialog: openDialogNote(t) } : {}),
+          })),
+        }
+      },
+    },
+    {
+      spec: {
+        name: 'close_tab',
+        description: 'Close a tab.',
+        props: { tabId },
+        required: ['tabId'],
+      },
+      async run(a, deps) {
+        const { notes } = await onTab(deps, a, async ({ page }) => {
+          await page.close()
+        })
+        return withNotes({ ok: true }, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'navigate',
+        description:
+          'Go to a URL, or back / forward / reload (exactly one of url and action). Refs of the tab become invalid; call snapshot again.',
+        props: {
+          tabId,
+          url,
+          action: {
+            type: 'string',
+            description: 'back, forward or reload.',
+            enum: ['back', 'forward', 'reload'],
+          },
+          timeoutMs,
+        },
+        required: ['tabId'],
+      },
+      async run(a, deps) {
+        if ((a.url === undefined) === (a.action === undefined))
+          throw new ToolError('give exactly one of url and action')
+        const target = a.url === undefined ? undefined : checkUrl(a.url as string)
+        const ms = timeoutOf(a)
+        const { value, notes } = await onTab(deps, a, async ({ tab, page }) => {
+          const opts = {
+            waitUntil: 'domcontentloaded' as const,
+            timeout: ms,
+          }
+          const history = { waitUntil: 'commit' as const, timeout: ms }
+          tab.refs = null
+          let committed = false
+          const reached = (frame: ReturnType<typeof page.mainFrame>) => {
+            if (frame === page.mainFrame()) committed = true
+          }
+          page.on('framenavigated', reached)
+          let res: Awaited<ReturnType<typeof page.goto>> | undefined
+          let navigationError: string | undefined
+          try {
+            res = await (target !== undefined
+              ? page.goto(target, opts)
+              : a.action === 'back'
+                ? page.goBack(history)
+                : a.action === 'forward'
+                  ? page.goForward(history)
+                  : page.reload(opts))
+          } catch (error) {
+            if (committed && error instanceof Error && error.name === 'TimeoutError') {
+              navigationError = describeError(error)
+            } else {
+              throw new ToolError(
+                `NAVIGATION_FAILED ${tab.id}: ${describeError(error)}; current URL ${page.url()}`,
+              )
+            }
+          } finally {
+            page.off('framenavigated', reached)
+          }
+          deps.activity?.('page-loaded')
+          return {
+            url: page.url(),
+            title: await cacheTabTitle(tab, navigationError ? titleOf : titleAfterLoad),
+            status: res ? res.status() : null,
+            ...(navigationError ? { navigationError } : {}),
+          }
+        })
+        return withNotes(value, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'snapshot',
+        description:
+          'Read the page. mode "aria" (default): an accessibility tree whose interactive elements carry refs like [ref=e12]; use those refs in click, fill, etc. Refs are valid until the next snapshot or navigation. mode "text": the visible page text (falls back to the aria tree if the page is too heavy to read in time). At most maxChars (default 100000) per call; a long page ends with a "[more: ... offset=N]" marker, call again with that offset to read on.',
+        props: {
+          tabId,
+          mode: {
+            type: 'string',
+            description: 'aria (default) or text.',
+            enum: ['aria', 'text'],
+          },
+          offset: pageOffset,
+          maxChars: pageMaxChars,
+          timeoutMs,
+        },
+        required: ['tabId'],
+      },
+      async run(a, deps) {
+        const ms = timeoutOf(a)
+        const offset = (a.offset as number | undefined) ?? 0
+        const max = (a.maxChars as number | undefined) ?? MAX_TEXT
+        const { value, notes } = await onTab(
+          deps,
+          a,
+          async ({ tab, page }) => {
+            const head = async (extra = ''): Promise<string> =>
+              `url: ${page.url()}\ntitle: ${tab.title ?? ''}\n${offset ? `offset: ${offset}\n` : ''}${extra}\n`
+            const aria = async (
+              timeout: number,
+            ): Promise<{
+              body: string
+              next: number | null
+            }> => {
+              const full = await page.ariaSnapshot({ mode: 'ai', timeout })
+              tab.refs = new Set([...full.matchAll(/\[ref=([A-Za-z0-9]+)\]/g)].map((m) => m[1]))
+              return pageText(full, offset, max)
+            }
+            if (a.mode === 'text') {
+              let got: string | undefined
+              try {
+                got = String(
+                  await raceTimeout(
+                    page.evaluate(
+                      (r: { from: number; to: number }) =>
+                        (document.body?.innerText ?? '').slice(r.from, r.to),
+                      { from: offset, to: offset + max + 1 },
+                    ),
+                    Math.ceil(ms / 2),
+                  ),
+                )
+              } catch {
+                const f = await aria(Math.floor(ms / 2))
+                return {
+                  header: await head(
+                    '[text mode timed out on this page; showing the aria tree instead]\n',
+                  ),
+                  body: f.body + moreMarker('snapshot', f.next),
+                }
+              }
+              const more = got.length > max
+              return {
+                header: await head(),
+                body: got.slice(0, max) + moreMarker('snapshot', more ? offset + max : null),
+              }
+            }
+            const f = await aria(ms)
+            return {
+              header: await head(),
+              body: f.body + moreMarker('snapshot', f.next),
+            }
+          },
+          false,
+        )
+        return {
+          text: value.header + value.body + (notes.length ? `\n\nnotes: ${notes.join('; ')}` : ''),
+        }
+      },
+    },
+    {
+      spec: {
+        name: 'click',
+        description: 'Click an element by ref.',
+        props: {
+          tabId,
+          ref,
+          button: {
+            type: 'string',
+            description: 'left (default), right or middle.',
+            enum: ['left', 'right', 'middle'],
+          },
+          double: { type: 'boolean', description: 'Double-click.' },
+          timeoutMs,
+        },
+        required: ['tabId', 'ref'],
+      },
+      async run(a, deps) {
+        const { notes } = await onTab(deps, a, ({ tab, page }) =>
+          clickElement(
+            deps,
+            locate(tab, page, a.ref as string),
+            {
+              button: (a.button as 'left' | 'right' | 'middle' | undefined) ?? 'left',
+              clickCount: a.double === true ? 2 : 1,
+            },
+            timeoutOf(a),
+          ),
+        )
+        return withNotes({ ok: true }, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'fill',
+        description:
+          'Replace the value of an input or textarea by ref; submit:true presses Enter afterwards.',
+        props: {
+          tabId,
+          ref,
+          text: {
+            type: 'string',
+            description: 'The new value.',
+            maxLength: MAX_TEXT,
+          },
+          submit: {
+            type: 'boolean',
+            description: 'Press Enter after filling.',
+          },
+          timeoutMs,
+        },
+        required: ['tabId', 'ref', 'text'],
+      },
+      async run(a, deps) {
+        const ms = timeoutOf(a)
+        const { notes } = await onTab(deps, a, async ({ tab, page }) => {
+          const loc = locate(tab, page, a.ref as string)
+          await loc.fill(a.text as string, { timeout: ms })
+          if (a.submit === true) await loc.press('Enter', { timeout: ms })
+        })
+        return withNotes({ ok: true }, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'type',
+        description:
+          'Type text key by key into an element by ref (for fields that react to key events). Use fill for plain values.',
+        props: {
+          tabId,
+          ref,
+          text: {
+            type: 'string',
+            description: 'Text to type.',
+            maxLength: 10000,
+          },
+          delayMs: {
+            type: 'number',
+            description: 'Pause between keys in ms (default 0, max 1000).',
+            integer: true,
+            min: 0,
+            max: 1000,
+          },
+          timeoutMs,
+        },
+        required: ['tabId', 'ref', 'text'],
+      },
+      async run(a, deps) {
+        const ms = timeoutOf(a)
+        const { notes } = await onTab(deps, a, async ({ tab, page }) => {
+          await locate(tab, page, a.ref as string).pressSequentially(a.text as string, {
+            delay: (a.delayMs as number | undefined) ?? 0,
+            timeout: ms,
+          })
+        })
+        return withNotes({ ok: true }, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'press_key',
+        description:
+          'Press a key or chord ("Enter", "Control+A", "ArrowDown"), on an element by ref or on the page.',
+        props: {
+          tabId,
+          key: {
+            type: 'string',
+            description: 'Key name or chord.',
+            pattern: KEY,
+          },
+          ref,
+          timeoutMs,
+        },
+        required: ['tabId', 'key'],
+      },
+      async run(a, deps) {
+        const ms = timeoutOf(a)
+        const { notes } = await onTab(deps, a, async ({ tab, page }) => {
+          if (a.ref !== undefined)
+            await locate(tab, page, a.ref as string).press(a.key as string, {
+              timeout: ms,
+            })
+          else await page.keyboard.press(a.key as string)
+        })
+        return withNotes({ ok: true }, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'select',
+        description:
+          'Choose option(s) of a <select> by value or label. Returns the selected values.',
+        props: {
+          tabId,
+          ref,
+          values: {
+            type: 'array',
+            description: 'Option values or labels.',
+            maxItems: 50,
+            minItems: 1,
+            itemMaxLength: 500,
+          },
+          timeoutMs,
+        },
+        required: ['tabId', 'ref', 'values'],
+      },
+      async run(a, deps) {
+        const ms = timeoutOf(a)
+        const { value, notes } = await onTab(deps, a, ({ tab, page }) =>
+          locate(tab, page, a.ref as string).selectOption(a.values as string[], { timeout: ms }),
+        )
+        return withNotes({ selected: value }, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'hover',
+        description: 'Move the pointer over an element by ref.',
+        props: { tabId, ref, timeoutMs },
+        required: ['tabId', 'ref'],
+      },
+      async run(a, deps) {
+        const ms = timeoutOf(a)
+        const { notes } = await onTab(deps, a, ({ tab, page }) =>
+          locate(tab, page, a.ref as string).hover({ timeout: ms }),
+        )
+        return withNotes({ ok: true }, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'scroll',
+        description:
+          'Scroll an element into view (ref) and/or scroll the page by dy pixels (positive = down).',
+        props: {
+          tabId,
+          ref,
+          dy: {
+            type: 'number',
+            description: 'Pixels to scroll vertically.',
+            min: -20000,
+            max: 20000,
+          },
+          timeoutMs,
+        },
+        required: ['tabId'],
+      },
+      async run(a, deps) {
+        if (a.ref === undefined && a.dy === undefined) throw new ToolError('give ref, dy or both')
+        const ms = timeoutOf(a)
+        const { notes } = await onTab(deps, a, async ({ tab, page }) => {
+          if (a.ref !== undefined)
+            await locate(tab, page, a.ref as string).scrollIntoViewIfNeeded({
+              timeout: ms,
+            })
+          if (a.dy !== undefined) await page.mouse.wheel(0, a.dy as number)
+        })
+        return withNotes({ ok: true }, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'screenshot',
+        description: 'PNG screenshot of the viewport, the full page, or one element (ref).',
+        props: {
+          tabId,
+          scope: {
+            type: 'string',
+            description: 'viewport, full or element.',
+            enum: ['viewport', 'full', 'element'],
+          },
+          ref,
+          timeoutMs,
+        },
+        required: ['tabId', 'scope'],
+      },
+      async run(a, deps) {
+        const ms = timeoutOf(a)
+        if ((a.scope === 'element') !== (a.ref !== undefined))
+          throw new ToolError('scope "element" needs ref, and the other scopes take none')
+        const { value, notes } = await onTab(deps, a, async ({ tab, page }) => {
+          const png =
+            a.scope === 'element'
+              ? await locate(tab, page, a.ref as string).screenshot({
+                  timeout: ms,
+                })
+              : await page.screenshot({
+                  fullPage: a.scope === 'full',
+                  timeout: ms,
+                })
+          deps.activity?.('screenshot-captured')
+          if (png.length > MAX_SCREENSHOT_BYTES)
+            throw new ToolError('the screenshot is too large — use scope viewport or element')
+          return png
+        })
+        return {
+          image: value,
+          caption: `${a.scope as string} screenshot of ${a.tabId as string}${notes.length ? `\nnotes: ${notes.join('; ')}` : ''}`,
+        }
+      },
+    },
+    {
+      spec: {
+        name: 'evaluate',
+        description:
+          'Evaluate a JavaScript expression in the page and return its JSON result (capped at 100 KB). Reads what the signed-in page shows; same trust level as the other Chrome tools.',
+        props: {
+          tabId,
+          expression: {
+            type: 'string',
+            description:
+              'A JavaScript expression, or a function expression such as "(x) => x * 2" to be called with arg.',
+            minLength: 1,
+            maxLength: 20000,
+          },
+          arg: {
+            type: 'scalar',
+            description:
+              'Optional argument (text, number or boolean) passed to a function expression.',
+          },
+          timeoutMs,
+        },
+        required: ['tabId', 'expression'],
+      },
+      async run(a, deps) {
+        const ms = timeoutOf(a)
+        const { value, notes } = await onTab(deps, a, async ({ page }) =>
+          jsonValue(
+            await raceTimeout(
+              page.evaluate(
+                a.arg === undefined
+                  ? (a.expression as string)
+                  : `(${a.expression as string})(${JSON.stringify(a.arg)})`,
+              ),
+              ms,
+            ),
+          ),
+        )
+        return {
+          text: value + (notes.length ? `\nnotes: ${notes.join('; ')}` : ''),
+        }
+      },
+    },
+    {
+      spec: {
+        name: 'wait_for',
+        description:
+          'Wait until text appears/disappears, an element (ref) is visible/hidden, the URL contains a string, and/or the page reaches a load state. At least one condition.',
+        props: {
+          tabId,
+          text: {
+            type: 'string',
+            description: 'Text to wait for.',
+            minLength: 1,
+            maxLength: 500,
+          },
+          ref,
+          state: {
+            type: 'string',
+            description: 'visible (default) or hidden, for text and ref.',
+            enum: ['visible', 'hidden'],
+          },
+          urlIncludes: {
+            type: 'string',
+            description: 'Wait until the page URL contains this.',
+            minLength: 1,
+            maxLength: 500,
+          },
+          loadState: {
+            type: 'string',
+            description:
+              'Wait until the page reaches this load state (page-ready): domcontentloaded, load or networkidle.',
+            enum: ['domcontentloaded', 'load', 'networkidle'],
+          },
+          timeoutMs,
+        },
+        required: ['tabId'],
+      },
+      async run(a, deps) {
+        if (
+          a.text === undefined &&
+          a.ref === undefined &&
+          a.urlIncludes === undefined &&
+          a.loadState === undefined
+        )
+          throw new ToolError('give text, ref, urlIncludes or loadState')
+        const total = timeoutOf(a)
+        const state = (a.state as 'visible' | 'hidden' | undefined) ?? 'visible'
+        const { notes } = await onTab(deps, a, async ({ tab, page }) => {
+          const deadline = Date.now() + total
+          const left = (): number => Math.max(1, deadline - Date.now())
+          if (a.urlIncludes !== undefined)
+            await page.waitForURL((u) => u.href.includes(a.urlIncludes as string), {
+              timeout: left(),
+            })
+          if (a.loadState !== undefined)
+            await page.waitForLoadState(a.loadState as 'load', {
+              timeout: left(),
+            })
+          if (a.text !== undefined)
+            await page
+              .getByText(a.text as string)
+              .first()
+              .waitFor({ state, timeout: left() })
+          if (a.ref !== undefined)
+            await locate(tab, page, a.ref as string).waitFor({
+              state,
+              timeout: left(),
+            })
+        })
+        return withNotes({ ok: true }, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'handle_dialog',
+        description:
+          'Say how to answer the next alert/confirm/prompt dialog of this tab (accept or dismiss, with promptText for prompts). If a dialog is already open it is answered now. An unhandled dialog stays open until explicitly answered; page actions report the open dialog and may be blocked until handle_dialog answers it.',
+        props: {
+          tabId,
+          accept: {
+            type: 'boolean',
+            description: 'Accept (true) or dismiss (false).',
+          },
+          promptText: {
+            type: 'string',
+            description: 'Text for a prompt dialog.',
+            maxLength: 2000,
+          },
+        },
+        required: ['tabId', 'accept'],
+      },
+      async run(a, deps) {
+        const tab = await useTab(deps, a)
+        deps.tabs.resolve(a.tabId as string, generationOf(deps))
+        usableProfile(deps, tab.profile)
+        const applied = await answerDialog(tab, {
+          accept: a.accept === true,
+          ...(a.promptText !== undefined ? { promptText: a.promptText as string } : {}),
+        })
+        return { json: { ok: true, applied: `to the ${applied} dialog` } }
+      },
+    },
+    ...buildFileToolDefs(),
+    {
+      spec: {
+        name: 'mouse',
+        description:
+          'Pointer input at viewport coordinates (pixels from the top-left of what screenshot shows), for canvases and elements without a ref. action: click, double_click, move, drag (from x,y to x2,y2) or scroll (wheel at x,y by dx=x2, dy=y2 pixels, positive = right/down). Headless: nothing is focused or brought to the front.',
+        props: {
+          tabId,
+          action: {
+            type: 'string',
+            description: 'click, double_click, move, drag or scroll.',
+            enum: ['click', 'double_click', 'move', 'drag', 'scroll'],
+          },
+          x: {
+            type: 'number',
+            description: 'X in viewport pixels.',
+            min: 0,
+            max: 20000,
+          },
+          y: {
+            type: 'number',
+            description: 'Y in viewport pixels.',
+            min: 0,
+            max: 20000,
+          },
+          x2: {
+            type: 'number',
+            description: 'drag: end X. scroll: horizontal pixels (dx).',
+            min: -20000,
+            max: 20000,
+          },
+          y2: {
+            type: 'number',
+            description: 'drag: end Y. scroll: vertical pixels (dy).',
+            min: -20000,
+            max: 20000,
+          },
+          button: {
+            type: 'string',
+            description: 'left (default), right or middle.',
+            enum: ['left', 'right', 'middle'],
+          },
+          timeoutMs,
+        },
+        required: ['tabId', 'action', 'x', 'y'],
+      },
+      async run(a, deps) {
+        const action = a.action as string
+        const x = a.x as number,
+          y = a.y as number
+        const x2 = a.x2 as number | undefined,
+          y2 = a.y2 as number | undefined
+        if (action === 'drag' && (x2 === undefined || y2 === undefined))
+          throw new ToolError('drag needs x2 and y2')
+        if (action === 'scroll' && x2 === undefined && y2 === undefined)
+          throw new ToolError('scroll needs x2 and/or y2 (the pixels to scroll)')
+        if (action !== 'drag' && action !== 'scroll' && (x2 !== undefined || y2 !== undefined))
+          throw new ToolError('x2 and y2 are only for drag and scroll')
+        if (
+          action !== 'click' &&
+          action !== 'double_click' &&
+          a.button !== undefined &&
+          action !== 'drag'
+        )
+          throw new ToolError('button is only for click, double_click and drag')
+        const button = (a.button as 'left' | 'right' | 'middle' | undefined) ?? 'left'
+        const { notes } = await onTab(deps, a, async ({ page }) => {
+          const run = async (): Promise<void> => {
+            if (action === 'move') await page.mouse.move(x, y)
+            else if (action === 'click') await page.mouse.click(x, y, { button })
+            else if (action === 'double_click') await page.mouse.dblclick(x, y, { button })
+            else if (action === 'drag') {
+              await page.mouse.move(x, y)
+              await page.mouse.down({ button })
+              await page.mouse.move(x2 as number, y2 as number, {
+                steps: 10,
+              })
+              await page.mouse.up({ button })
+            } else {
+              await page.mouse.move(x, y)
+              await page.mouse.wheel(x2 ?? 0, y2 ?? 0)
+            }
+          }
+          await raceTimeout(run(), timeoutOf(a))
+        })
+        return withNotes({ ok: true }, notes)
+      },
+    },
+    {
+      spec: {
+        name: 'console',
+        description:
+          'The last 200 console lines of the tab (type and text). Pass the "last" of an earlier call as since to get only new lines.',
+        props: { tabId, since },
+        required: ['tabId'],
+      },
+      async run(a, deps) {
+        const tab = await useTab(deps, a)
+        deps.tabs.resolve(a.tabId as string, generationOf(deps))
+        usableProfile(deps, tab.profile)
+        return {
+          json: {
+            last: tab.console.lastSeq,
+            lines: tab.console.since(a.since as number | undefined),
+          },
+        }
+      },
+    },
+    {
+      spec: {
+        name: 'network',
+        description: `Requests of the tab, newest first: method, URL without query, status (0 = failed, null = pending), type. No headers and no bodies. At most ${DEFAULT_NETWORK_LIMIT} unless limit is given (max 200; the tab keeps its last 200); type / urlIncludes narrow it down first, and "omitted" counts the matching ones left out.`,
+        props: {
+          tabId,
+          since,
+          limit: networkLimit,
+          type: networkType,
+          urlIncludes,
+        },
+        required: ['tabId'],
+      },
+      async run(a, deps) {
+        const tab = await useTab(deps, a)
+        deps.tabs.resolve(a.tabId as string, generationOf(deps))
+        usableProfile(deps, tab.profile)
+        const type = typeof a.type === 'string' ? a.type.toLowerCase() : null
+        const needle = typeof a.urlIncludes === 'string' ? a.urlIncludes.toLowerCase() : null
+        const limit = typeof a.limit === 'number' ? a.limit : DEFAULT_NETWORK_LIMIT
+        const matching = tab.network
+          .since(a.since as number | undefined)
+          .filter(
+            (r) =>
+              (type === null || r.type.toLowerCase() === type) &&
+              (needle === null || r.url.toLowerCase().includes(needle)),
+          )
+        const requests = matching.slice(-limit).reverse()
+        const omitted = matching.length - requests.length
+        return {
+          json: {
+            last: tab.network.lastSeq,
+            requests,
+            ...(omitted > 0 ? { omitted } : {}),
+          },
+        }
+      },
+    },
+  ])
+}
+export const MAX_PROFILES = 20
+export function allToolDefs(): ToolDef[] {
+  return [...buildToolDefs(), ...buildProfileToolDefs(), ...buildShowTabDefs()]
+}
+export const TOOL_NAMES = allToolDefs().map((d) => d.spec.name)
+export function createAgentChromeTools(deps: ToolDeps): ToolHandler[] {
+  const roots = (): string => {
+    try {
+      return deps.guard().roots.join(', ')
+    } catch {
+      return 'the allowed folder'
+    }
+  }
+  const fill = (text: string): string =>
+    text.replace('{downloads}', () => deps.downloadsRoot).replace('{roots}', roots)
+  return allToolDefs().map((def) => ({
+    definition: {
+      name: def.spec.name,
+      description: fill(def.spec.description),
+      inputSchema: jsonSchemaOf(def.spec),
+    },
+    async execute(rawArgs, context): Promise<ToolResult> {
+      try {
+        const args = parseArgs(def.spec, rawArgs)
+        const out = await def.run(args, {
+          ...deps,
+          signal: context.signal,
+          activity: context.activity,
+        })
+        if ('image' in out) {
+          return {
+            content: [
+              {
+                type: 'image',
+                data: out.image.toString('base64'),
+                mimeType: 'image/png',
+              },
+              { type: 'text', text: out.caption },
+            ],
+          } as unknown as ToolResult
+        }
+        return {
+          content: [
+            {
+              type: 'text',
+              text: 'text' in out ? out.text : jsonValue(out.json),
+            },
+          ],
+        }
+      } catch (e) {
+        if (
+          e instanceof WindowTargetError ||
+          e instanceof ToolError ||
+          e instanceof TabError ||
+          e instanceof LocalFileGuardError ||
+          e instanceof ProfileInUseError ||
+          e instanceof ProfileInUseElsewhereError ||
+          e instanceof BrowserNotFoundError
+        )
+          throw new PublicToolError(e.message)
+        if (e instanceof OperationBlockedError)
+          throw new PublicToolError('the profile is being restarted — call again in a few seconds')
+        throw e
+      }
+    },
+  }))
+}

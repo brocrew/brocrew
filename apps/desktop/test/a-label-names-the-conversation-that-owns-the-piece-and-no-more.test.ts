@@ -1,0 +1,945 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { personOpener } from './helpers/person-opens-session'
+import { ProviderDouble, type ResumeGate } from './lib/host-fixture'
+import { addressedGive, givePagesToNewWorker } from './lib/give-fixture'
+import { wholeReply } from './lib/full-reply'
+import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import type { ActedBy } from '../src/shared/who-did-it'
+import { waitFor } from './lib/f093-host'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { expectIdsOnlyInLinkTargets } from './helpers/navigation-reply'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentToolset } from '@brobot2/runtime'
+import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { RuntimeHost } from './helpers/giver-notice-host'
+import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { RETITLE_SAID } from '../src/shared/piece-called'
+import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
+import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
+
+/** The conversation a person is behind: the sink a window hands the host. */
+/** What a tool answered: the payload a model parses and the sentence it reads. */
+interface Answer {
+  readonly structured: Record<string, unknown>
+  readonly text: string
+}
+
+const ADA_CONVERSATION = 'conversation W1.1 · Build the pages'
+
+describe('a label names the conversation that owns the piece, and no more', () => {
+  let resumeGate: ResumeGate
+  let announced: string[]
+  let atAnnouncement: ((what: string) => void) | null
+  beforeEach(() => {
+    resumeGate = { hold: null, entered: 0 }
+    announced = []
+    atAnnouncement = null
+  })
+  const world = aToolWatchingWorld({
+    prefix: 'label',
+    clockStart: 9_000_000,
+    hostClass: RuntimeHost,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) =>
+      new ProviderDouble(provider, handles, issued, resumeGate),
+    beforeClose: () => vi.restoreAllMocks(),
+    extraDeps: () => ({
+      interruptWaitMs: 40,
+      announce: (change: RuntimeChangeMessage) => {
+        announced.push(change.what)
+        atAnnouncement?.(change.what)
+      },
+    }),
+  })
+  const personOpens = personOpener(() => world, 'auto')
+  const { ledger, latestHandle } = world
+
+  const fullCall = async (
+    toolset: AgentToolset,
+    name: ToolName,
+    args: Record<string, unknown>,
+  ): Promise<Answer> => {
+    const tool = toolset.tools.find((one) => one.name === name)
+    if (tool === undefined) throw new Error(`no such tool: ${name}`)
+    const answer = await tool.call(args)
+    return { structured: answer.structured as Record<string, unknown>, text: answer.text }
+  }
+  const callOn = async (
+    toolset: AgentToolset,
+    name: ToolName,
+    args: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> => (await fullCall(toolset, name, args)).structured
+
+  /** A refusal, less the one field that echoes the spelling the caller used. */
+  const withoutTheEchoedSpelling = (refusal: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(refusal).filter(([key]) => key !== 'detail'))
+
+  const retitlesIn = (sessionId: string): TranscriptEvent[] =>
+    ledger(sessionId).filter((event) => event.type === 'work_retitled')
+  const worksAnnounced = (): number => announced.filter((what) => what === 'work').length
+
+  const makeItWork = async (handle: FakeSessionHandle): Promise<void> => {
+    handle.simulateThinking({ text: 'driving the browser', redacted: false })
+    await waitFor(() => handle.status() === 'working', 'the conversation to be working')
+  }
+
+  interface Family {
+    readonly brobot: string
+    readonly brobotTools: AgentToolset
+    readonly ada: string
+    readonly adaPiece: string
+    readonly ali: string
+    readonly aliHandle: FakeSessionHandle
+    readonly stranger: string
+    readonly strangerHandle: FakeSessionHandle
+  }
+  const aFamily = async (): Promise<Family> => {
+    const brobot = await personOpens(DEFAULT_PROFILE_ID)
+    const brobotTools = agentToolsFor(world.host, brobot)
+    await callOn(brobotTools, 'create_agent', { profile_slug: 'worker' })
+    const givenAda = await callOn(brobotTools, 'give_work', {
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: 'worker',
+      to: 'new',
+      conversation_title: 'Build the pages',
+      title: 'Build the pages',
+      brief: 'build the pages',
+    })
+    expect(givenAda, JSON.stringify(givenAda)).toMatchObject({
+      outcome: 'ok',
+      label: 'W1.1',
+      started: true,
+    })
+    const ada = givenAda.agent as string
+    await waitFor(() => ledger(ada).some((event) => event.type === 'turn'), 'Ada’s first turn')
+    await callOn(agentToolsFor(world.host, ada), 'create_agent', { profile_slug: 'tester' })
+    const givenAli = await callOn(agentToolsFor(world.host, ada), 'give_work', {
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: 'tester',
+      to: 'new',
+      conversation_title: 'Wire the routes',
+      title: 'Wire the routes',
+      brief: 'wire the routes',
+    })
+    expect(givenAli, JSON.stringify(givenAli)).toMatchObject({
+      outcome: 'ok',
+      label: 'W1.1.1',
+      started: true,
+    })
+    const ali = givenAli.agent as string
+    await waitFor(() => ledger(ali).some((event) => event.type === 'turn'), 'Ali’s first turn')
+    expect(world.handles).toHaveLength(3)
+    const aliHandle = latestHandle()
+    const stranger = await personOpens('reviewer')
+    const strangerHandle = latestHandle()
+    // ⚠️ The premises, read off the store and not off the subject: who started whom, and who owns
+    // which root.
+    expect(world.store.parentOf(ada)).toBe(brobot)
+    expect(world.store.parentOf(ali)).toBe(ada)
+    expect(world.store.parentOf(stranger)).toBeNull()
+    expect(world.store.rootOf(brobot)?.label).toBe('W1')
+    expect(world.store.rootOf(stranger)?.label).toBe('W2')
+    return {
+      brobot,
+      brobotTools,
+      ada,
+      adaPiece: givenAda.piece as string,
+      ali,
+      aliHandle,
+      stranger,
+      strangerHandle,
+    }
+  }
+
+  it('🔴 a piece’s label names the conversation that owns it: the status, interrupt and read doors take it exactly as they take the id', async () => {
+    const { brobotTools, ada, ali } = await aFamily()
+    const owners: [string, string, string][] = [
+      ['W1.1', ada, 'Build the pages'],
+      ['W1.1.1', ali, 'Wire the routes'],
+    ]
+
+    for (const [label, id, title] of owners) {
+      // get_agent_status — the same conversation, said by the same label and title.
+      const byLabel = await callOn(brobotTools, 'get_agent_status', { agent: label })
+      const byId = await callOn(brobotTools, 'get_agent_status', { agent: id })
+      expect(byLabel.outcome, JSON.stringify(byLabel)).toBe('ok')
+      expect(byId.outcome, JSON.stringify(byId)).toBe('ok')
+      expect((byLabel.agent as { agent: string }).agent).toBe(id)
+      expect((byId.agent as { agent: string }).agent).toBe(id)
+      expect((byLabel.agent as { named: unknown }).named).toEqual({ label, title })
+
+      // interrupt_agent — the same conversation, the same answer (it has no turn running).
+      const stoppedByLabel = await callOn(brobotTools, 'interrupt_agent', {
+        agent: label,
+        reason: 'no longer needed',
+      })
+      const stoppedById = await callOn(brobotTools, 'interrupt_agent', {
+        agent: id,
+        reason: 'no longer needed',
+      })
+      expect(stoppedByLabel, JSON.stringify(stoppedByLabel)).toMatchObject({
+        outcome: 'ok',
+        agent: id,
+      })
+      expect(stoppedByLabel).toEqual(stoppedById)
+
+      // read_transcript — the same conversation's lines.
+      const readByLabel = await fullCall(brobotTools, 'read_transcript', { agent: label })
+      const readById = await fullCall(brobotTools, 'read_transcript', { agent: id })
+      expect(readByLabel.structured, readByLabel.text).toMatchObject({ outcome: 'ok', agent: id })
+      expect(readById.structured, readById.text).toMatchObject({ outcome: 'ok', agent: id })
+      expect(wholeReply(readByLabel.text)).toBe(wholeReply(readById.text))
+    }
+    // ⚑ What the read carried is the child's own words, so "ok" is not an empty read.
+    const aliLines = await fullCall(brobotTools, 'read_transcript', { agent: 'W1.1.1' })
+    expect(aliLines.text).toContain('wire the routes')
+
+    // ⛔ And a label no piece carries is what an id no conversation carries is: the same refusal at
+    // each door, apart from the spelling the caller used.
+    const doors: [ToolName, Record<string, unknown>, string][] = [
+      ['get_agent_status', {}, 'no-such-agent'],
+      ['interrupt_agent', { reason: 'no longer needed' }, 'no-such-agent'],
+      ['read_transcript', {}, 'no-such-agent'],
+    ]
+    for (const [name, rest, rail] of doors) {
+      const noLabel = await callOn(brobotTools, name, { agent: 'W9.9', ...rest })
+      const noId = await callOn(brobotTools, name, { agent: 'sess_nothing', ...rest })
+      expect(noLabel, JSON.stringify(noLabel)).toMatchObject({ outcome: 'refused', rail })
+      expect(withoutTheEchoedSpelling(noLabel)).toEqual(withoutTheEchoedSpelling(noId))
+      expect(noLabel.detail).toEqual({ agent: 'W9.9' })
+      expect(noId.detail).toEqual({ agent: 'sess_nothing' })
+    }
+  })
+
+  it('a caller reads a card it did not start by label and id', async () => {
+    const { brobotTools, ada, stranger } = await aFamily()
+
+    const reachedByLabel = await callOn(brobotTools, 'get_agent_status', { agent: 'W2' })
+    expect(reachedByLabel, JSON.stringify(reachedByLabel)).toMatchObject({ outcome: 'ok' })
+    expect((reachedByLabel.agent as { agent: string }).agent).toBe(stranger)
+    expect((reachedByLabel.agent as { whose: { name: string } }).whose.name).toBe('Amara')
+
+    const rowsBefore = ledger(stranger).length
+
+    const byId = await callOn(brobotTools, 'get_agent_status', { agent: stranger })
+    expect(byId, JSON.stringify(byId)).toMatchObject({
+      outcome: 'ok',
+      agent: { agent: stranger },
+    })
+
+    const byLabel = await fullCall(brobotTools, 'get_agent_status', { agent: 'W2' })
+    const unknownLabel = await fullCall(brobotTools, 'get_agent_status', { agent: 'W9.9' })
+    expect(byLabel.structured, byLabel.text).toMatchObject({
+      outcome: 'ok',
+      agent: { agent: stranger },
+    })
+    expect(byLabel.structured).toEqual(byId)
+    expect(unknownLabel.structured).toMatchObject({ outcome: 'refused', rail: 'no-such-agent' })
+    expect(byLabel.text).toContain('Amara')
+    expect(ledger(stranger)).toHaveLength(rowsBefore)
+
+    // ⚑ The same reader, one fact over: its own child is still reached by label and by id.
+    const child = await callOn(brobotTools, 'get_agent_status', { agent: 'W1.1' })
+    expect(child, JSON.stringify(child)).toMatchObject({ outcome: 'ok' })
+    expect((child.agent as { agent: string }).agent).toBe(ada)
+  })
+
+  it('🔴 a caller interrupts by label the conversation below it, and a stranger’s', async () => {
+    const { brobot, brobotTools, ali, aliHandle, stranger, strangerHandle } = await aFamily()
+
+    const premise = await callOn(brobotTools, 'get_agent_status', { agent: ali })
+    expect(premise, JSON.stringify(premise)).toMatchObject({ outcome: 'ok' })
+
+    await makeItWork(aliHandle)
+    await makeItWork(strangerHandle)
+    // ⚠️ The stranger's own thinking is a row of its own: wait for it, so the count below is the
+    // one nothing else is still writing to.
+    await waitFor(
+      () => ledger(stranger).some((event) => event.type === 'thinking'),
+      'the stranger’s thinking to be recorded',
+    )
+    const strangerRows = ledger(stranger).length
+
+    // The chain admits the grandparent: Ali, by its label, is asked to stop.
+    const stopped = await callOn(brobotTools, 'interrupt_agent', {
+      agent: 'W1.1.1',
+      reason: 'the routes are no longer wanted',
+    })
+    expect(stopped, JSON.stringify(stopped)).toMatchObject({
+      outcome: 'ok',
+      agent: ali,
+      asked: true,
+    })
+    const interrupts = ledger(ali).filter((event) => event.type === 'work_interrupted')
+    expect(interrupts, JSON.stringify(interrupts)).toHaveLength(1)
+    expect(interrupts[0], JSON.stringify(interrupts)).toMatchObject({
+      by: 'an-agent',
+      agent: brobot,
+    })
+
+    const strangerByLabel = await callOn(brobotTools, 'interrupt_agent', {
+      agent: 'W2',
+      reason: 'the routes are no longer wanted',
+    })
+    const unknownLabel = await callOn(brobotTools, 'interrupt_agent', {
+      agent: 'W9.9',
+      reason: 'the routes are no longer wanted',
+    })
+    expect(strangerByLabel, JSON.stringify(strangerByLabel)).toMatchObject({
+      outcome: 'ok',
+      agent: stranger,
+      asked: true,
+    })
+    expect(unknownLabel).toMatchObject({ outcome: 'refused', rail: 'no-such-agent' })
+    const strangerById = await callOn(brobotTools, 'interrupt_agent', {
+      agent: stranger,
+      reason: 'the routes are no longer wanted',
+    })
+    expect(strangerById, JSON.stringify(strangerById)).toMatchObject({
+      outcome: 'ok',
+      agent: stranger,
+    })
+    expect(ledger(stranger).length).toBeGreaterThan(strangerRows)
+    expect(ledger(stranger).find((event) => event.type === 'work_interrupted')).toMatchObject({
+      by: 'an-agent',
+      agent: brobot,
+    })
+  })
+
+  it('a caller reads an unrelated conversation by label and id', async () => {
+    const { brobotTools, ali, stranger } = await aFamily()
+
+    const status = await callOn(brobotTools, 'get_agent_status', { agent: ali })
+    expect(status).toMatchObject({ outcome: 'ok' })
+    const read = await fullCall(brobotTools, 'read_transcript', { agent: 'W1.1.1' })
+    expect(read.structured, read.text).toMatchObject({ outcome: 'ok', agent: ali, name: 'Ali' })
+    expect(read.text).toContain('wire the routes')
+
+    const before = ledger(stranger)
+    const byLabel = await fullCall(brobotTools, 'read_transcript', { agent: 'W2' })
+    const byId = await fullCall(brobotTools, 'read_transcript', { agent: stranger })
+    expect(byLabel.structured, byLabel.text).toMatchObject({ outcome: 'ok', agent: stranger })
+    expect(byLabel.structured).toEqual(byId.structured)
+    expect(byLabel.text).toBe(byId.text)
+    const unknown = await fullCall(brobotTools, 'read_transcript', { agent: 'W9.9' })
+    expect(unknown.structured, unknown.text).toMatchObject({
+      outcome: 'refused',
+      rail: 'no-such-agent',
+    })
+    expect(ledger(stranger)).toEqual(before)
+  })
+
+  it.each(['person', 'agent', 'app', 'unknown'] as const)(
+    'keeps %s attribution on a root rename',
+    async (kind) => {
+      const owner = await personOpens(DEFAULT_PROFILE_ID)
+      const caller =
+        kind === 'person'
+          ? world.window
+          : kind === 'agent'
+            ? { ownerId: `agent:${owner}` }
+            : kind === 'app'
+              ? THE_APP_ITSELF
+              : { ownerId: 'mcp:unnamed' }
+      const actor: ActedBy =
+        kind === 'person'
+          ? { who: 'a-person' }
+          : kind === 'agent'
+            ? { who: 'an-agent', agent: owner }
+            : kind === 'app'
+              ? { who: 'the-app-itself' }
+              : { who: 'a-caller-this-app-cannot-name' }
+      expect(world.host.retitleForAPerson('W1', 'A colleague title', caller)).toMatchObject({
+        ok: true,
+      })
+      const row = retitlesIn(owner).at(-1)!
+      if (kind === 'app' || kind === 'unknown') expect(row).toMatchObject({ actor })
+      expect(world.host.retitleForAPerson('W999', 'Missing', caller).ok).toBe(false)
+    },
+  )
+
+  it('🔴 a person’s rename of a root piece writes one row by nobody, and the conversation is named by the new title from then on', async () => {
+    const brobot = await personOpens(DEFAULT_PROFILE_ID)
+    const rootPiece = world.store.rootOf(brobot)
+    expect(rootPiece?.label).toBe('W1')
+
+    expect(world.store.workThatNames(brobot)).toEqual({
+      label: 'W1',
+      title: null,
+      definitionOfDone: null,
+    })
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · BroBot')
+    expect(retitlesIn(brobot)).toHaveLength(0)
+
+    const renamed = world.host.retitleForAPerson('W1', '  Build the pages ')
+    expect(renamed).toEqual({
+      ok: true,
+      piece: rootPiece?.piece,
+      label: 'W1',
+      title: 'Build the pages',
+    })
+    expect(retitlesIn(brobot)).toEqual([
+      { type: 'work_retitled', piece: rootPiece?.piece, title: 'Build the pages', by: null },
+    ])
+    expect(world.store.workThatNames(brobot)).toEqual({
+      label: 'W1',
+      title: 'Build the pages',
+      definitionOfDone: null,
+    })
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · Build the pages')
+
+    const again = world.host.retitleForAPerson('W1', 'Ship the pages', {
+      ownerId: `agent:${brobot}`,
+    })
+    expect(again).toMatchObject({ ok: true, label: 'W1', title: 'Ship the pages' })
+    expect(retitlesIn(brobot).at(-1)).toMatchObject({ type: 'work_retitled', by: brobot })
+    expect(retitlesIn(brobot)).toHaveLength(2)
+    expect(world.store.workThatNames(brobot)).toEqual({
+      label: 'W1',
+      title: 'Ship the pages',
+      definitionOfDone: null,
+    })
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · Ship the pages')
+
+    const listed = await callOn(agentToolsFor(world.host, brobot), 'list_agents', {})
+    const mine = (listed.agents as { agent: string; named: unknown }[]).find(
+      (one) => one.agent === brobot,
+    )
+    expect(mine?.named).toEqual({ label: 'W1', title: 'Ship the pages', definitionOfDone: null })
+  })
+
+  it('⛔ a blank title is refused first, as a title of one line, before the piece is looked up; a name no piece carries is refused after it', async () => {
+    const brobot = await personOpens(DEFAULT_PROFILE_ID)
+    expect(world.store.rootOf(brobot)?.label).toBe('W1')
+    const rowsBefore = ledger(brobot).length
+
+    for (const [spelled, title] of [
+      ['W1', ''],
+      ['W1', '   '],
+      ['W99', '   '],
+    ] as const) {
+      const refused = world.host.retitleForAPerson(spelled, title)
+      expect(refused, `${spelled} / ${JSON.stringify(title)}`).toEqual({
+        ok: false,
+        rail: 'a-title-is-one-line',
+        reason: RETITLE_SAID['a-title-is-one-line'],
+      })
+    }
+    expect(RETITLE_SAID['a-title-is-one-line']).toBe(
+      'Nothing was renamed: a title is one line of 1 to 200 characters.',
+    )
+
+    for (const spelled of ['W99', 'W01', 'w1', ' W1 ', 'work_nope']) {
+      const refused = world.host.retitleForAPerson(spelled, 'Build the world')
+      expect(refused, spelled).toEqual({
+        ok: false,
+        rail: 'no-piece-by-that-name',
+        reason: RETITLE_SAID['no-piece-by-that-name'],
+      })
+    }
+    expect(RETITLE_SAID['no-piece-by-that-name']).toBe(
+      'Nothing was renamed: this app holds no piece by that name.',
+    )
+
+    expect(retitlesIn(brobot)).toHaveLength(0)
+    expect(ledger(brobot)).toHaveLength(rowsBefore)
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · BroBot')
+
+    const renamed = world.host.retitleForAPerson('W1', ' Build the world ')
+    expect(renamed).toMatchObject({ ok: true, label: 'W1', title: 'Build the world' })
+    expect(retitlesIn(brobot)).toHaveLength(1)
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · Build the world')
+  })
+
+  it('a person can rename a piece a conversation gave, by label or by id, and it announces', async () => {
+    const { brobot, ada, adaPiece } = await aFamily()
+    expect(world.store.workThatNames(ada)).toEqual({ label: 'W1.1', title: 'Build the pages' })
+    const announcedBefore = worksAnnounced()
+
+    const byLabel = world.host.retitleForAPerson('W1.1', 'A title from a person')
+    expect(byLabel).toMatchObject({ ok: true, label: 'W1.1', title: 'A title from a person' })
+    expect(retitlesIn(ada)).toHaveLength(1)
+    expect(world.store.workThatNames(ada)).toEqual({
+      label: 'W1.1',
+      title: 'A title from a person',
+    })
+    expect(worksAnnounced()).toBe(announcedBefore + 1)
+
+    const byId = world.host.retitleForAPerson(adaPiece, 'Another from a person')
+    expect(byId).toMatchObject({ ok: true, label: 'W1.1', title: 'Another from a person' })
+    expect(world.store.workThatNames(ada)).toEqual({
+      label: 'W1.1',
+      title: 'Another from a person',
+    })
+    expect(retitlesIn(brobot)).toHaveLength(0)
+  })
+
+  describe('a conversation holding several pieces', () => {
+    /**
+     * ⚑ **A parent in `ask` mode, and a child parked on its card** — so the child's first piece is
+     * open and not stalled, and a second give is admitted (held), as
+     * `a-conversation-holding-open-work-takes-no-more-from-anyone` measures.
+     */
+    const aChildHoldingTwoPieces = async (): Promise<{ parent: string; child: string }> => {
+      const parent = await personOpens(DEFAULT_PROFILE_ID, 'ask')
+      const parentTools = agentToolsFor(world.host, parent)
+      const first = await givePagesToNewWorker(
+        parentTools,
+        'Build the world clock page',
+        'build the world clock page',
+      )
+      const child = first.agent as string
+      await waitFor(
+        () => ledger(child).some((event) => event.type === 'permission_request'),
+        'the card the brief’s turn raised',
+      )
+      const second = await callOn(
+        parentTools,
+        'give_work',
+        addressedGive(first.label, 'worker', 'Test the clock page', 'test the clock page'),
+      )
+      expect(second, JSON.stringify(second)).toMatchObject({
+        outcome: 'ok',
+        agent: child,
+        label: 'W1.2',
+      })
+      return { parent, child }
+    }
+
+    it('keeps its first-task address and saved title as later tasks change', async () => {
+      const { parent, child } = await aChildHoldingTwoPieces()
+      const parentTools = agentToolsFor(world.host, parent)
+      expect(world.store.openPiecesOf(child).map((one) => one.label)).toEqual(['W1.1', 'W1.2'])
+
+      const canonicalLine = 'conversation W1.1 · Build the world clock page'
+      expect(world.store.workThatNames(child)).toEqual({
+        label: 'W1.2',
+        title: 'Test the clock page',
+        more: 1,
+      })
+      expect(world.host.nameByItsWork(child)).toBe(canonicalLine)
+
+      const retitled = await callOn(parentTools, 'update_work', {
+        piece: 'W1.2',
+        title: 'Test the world clock page',
+      })
+      expect(retitled, JSON.stringify(retitled)).toMatchObject({ outcome: 'ok' })
+      expect(world.store.workThatNames(child)).toEqual({
+        label: 'W1.2',
+        title: 'Test the world clock page',
+        more: 1,
+      })
+      expect(world.host.nameByItsWork(child)).toBe(canonicalLine)
+
+      const closedNewer = await callOn(parentTools, 'update_work', { piece: 'W1.2', close: true })
+      expect(closedNewer, JSON.stringify(closedNewer)).toMatchObject({ outcome: 'ok' })
+      expect(world.store.openPiecesOf(child).map((one) => one.label)).toEqual(['W1.1'])
+      expect(world.host.nameByItsWork(child)).toBe(canonicalLine)
+
+      const closedOlder = await callOn(parentTools, 'update_work', { piece: 'W1.1', close: true })
+      expect(closedOlder, JSON.stringify(closedOlder)).toMatchObject({ outcome: 'ok' })
+      expect(world.store.openPiecesOf(child)).toHaveLength(0)
+      expect(world.store.workThatNames(child)).toEqual({
+        label: 'W1.1',
+        title: 'Build the world clock page',
+        ended: 'closed',
+      })
+      expect(world.host.nameByItsWork(child)).toBe(canonicalLine)
+      expect(world.host.addressOf(child)).toBe('W1.1')
+      const byClosedTask = await fullCall(parentTools, 'get_agent_status', { agent: 'W1.2' })
+      expect(byClosedTask.structured).toMatchObject({ outcome: 'ok', agent: { agent: child } })
+      expect(byClosedTask.text).toContain(canonicalLine)
+    })
+  })
+
+  it('⚑ W4.209 · a card names who started it by the piece it started it from, never by the starter’s work now', async () => {
+    const { brobotTools, ada } = await aFamily()
+    // Ali's card names the piece Ada started it from after Ada takes on another piece.
+    const startedAli = 'started by Ada (the owner of W1.1 · Build the pages)'
+    expect((await fullCall(brobotTools, 'get_agent_status', { agent: 'W1.1.1' })).text).toContain(
+      startedAli,
+    )
+    const givenMore = await callOn(brobotTools, 'give_work', {
+      to: 'W1.1',
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: 'worker',
+      title: 'Write the tests',
+      brief: 'write the tests',
+    })
+    expect(givenMore, JSON.stringify(givenMore)).toMatchObject({ outcome: 'ok', label: 'W1.2' })
+    expect(world.store.workThatNames(ada)?.label).toBe('W1.2')
+    const aliNow = await fullCall(brobotTools, 'get_agent_status', { agent: 'W1.1.1' })
+    expect(aliNow.text).toContain(startedAli)
+    expect(aliNow.text).not.toContain('started by the owner of W1.2')
+  })
+
+  it('⚑ a sentence names another conversation by its work and hands back the label, and ids occur only in link targets or the structured payload', async () => {
+    const { brobotTools, brobot, ada, stranger } = await aFamily()
+    const adaHandle = world.handles[1]
+    if (adaHandle === undefined) throw new Error('Ada has no provider handle')
+    await waitFor(
+      () =>
+        adaHandle.status() === 'idle' &&
+        ledger(ada).filter((event) => event.type === 'turn').length >= 2,
+      'Ada to be idle after Ali’s notice',
+    )
+
+    // The status line names the conversation and shows the parent's recorded start piece.
+    const status = await fullCall(brobotTools, 'get_agent_status', { agent: 'W1.1' })
+    expect(status.text).toContain(`${ADA_CONVERSATION} · Ada (worker)`)
+    expect(status.text).toContain('started by BroBot (the owner of W1')
+    expect(status.text).toContain('holds W1.1 · Build the pages')
+
+    const interrupt = await fullCall(brobotTools, 'interrupt_agent', {
+      agent: 'W1.1',
+      reason: 'nothing to stop',
+    })
+    expect(interrupt.text).toContain(ADA_CONVERSATION)
+
+    const message = await fullCall(brobotTools, 'message_agent', {
+      agent: 'W1.1',
+      kind: 'follow-up',
+      piece: 'W1.1',
+      text: 'hello',
+    })
+    expect(message.text).toMatch(
+      /^(Delivered to|Held for) conversation W1\.1 · Build the pages[.:]/,
+    )
+    await waitFor(
+      () => ledger(ada).filter((event) => event.type === 'turn').length >= 3,
+      'Ada to answer the follow-up',
+    )
+
+    const read = await fullCall(brobotTools, 'read_transcript', { agent: 'W1.1' })
+    expect(wholeReply(read.text)).toContain('came from BroBot (the owner of W1)')
+
+    // IDs are destinations only; prose and visible link labels still name the conversation.
+    for (const said of [status.text, interrupt.text, message.text, read.text]) {
+      expectIdsOnlyInLinkTargets(said, [ada, brobot])
+      // A visible handle still fails, even when the answer also has a valid destination for it.
+      expect(() => expectIdsOnlyInLinkTargets(`${said}\n${ada}`, [ada, brobot])).toThrow()
+    }
+    // ⚑ ...and the payloads, the same readers' other half, do.
+    expect((status.structured.agent as { agent: string }).agent).toBe(ada)
+    expect((status.structured.agent as { spawnedBy: string }).spawnedBy).toBe(brobot)
+    expect(interrupt.structured.agent).toBe(ada)
+    expect(message.structured.agent).toBe(ada)
+    expect(read.structured.agent).toBe(ada)
+
+    // ⚑ The address a conversation hands back is its label, or its id when it holds no piece.
+    expect(world.host.addressOf(ada)).toBe('W1.1')
+    expect(world.host.addressOf(stranger)).toBe('W2')
+    world.store.create({
+      id: 'sess_bare',
+      provider: 'claude',
+      cwd: world.root,
+      approvalMode: 'auto',
+      profileId: 'worker',
+      parentSessionId: brobot,
+    })
+    expect(world.store.workThatNames('sess_bare')).toBeNull()
+    expect(world.host.nameByItsWork('sess_bare')).toBe('conversation sess_bare · Ada')
+    expect(world.host.addressOf('sess_bare')).toBe('sess_bare')
+  })
+
+  it('⚑ a person’s rename announces work once, after the row is down, and a refused rename announces nothing', async () => {
+    const { brobot, ada } = await aFamily()
+    const before = worksAnnounced()
+
+    expect(world.host.retitleForAPerson('W1', '   ').ok).toBe(false)
+    expect(world.host.retitleForAPerson('W99', 'Build the pages').ok).toBe(false)
+    expect(worksAnnounced()).toBe(before)
+
+    // The rename that lands: told once, and the world at that moment already has the row.
+    const seen: unknown[] = []
+    atAnnouncement = (what) => {
+      if (what === 'work') seen.push(world.store.workThatNames(brobot))
+    }
+    const renamed = world.host.retitleForAPerson('W1', 'Build the pages')
+    atAnnouncement = null
+    expect(renamed.ok).toBe(true)
+    expect(worksAnnounced()).toBe(before + 1)
+    expect(seen).toEqual([{ label: 'W1', title: 'Build the pages', definitionOfDone: null }])
+    expect(retitlesIn(brobot)).toHaveLength(1)
+    expect(retitlesIn(ada)).toHaveLength(0)
+  })
+
+  it('⚑ a rename of a conversation that is still starting is announced when its launch settles, with the row down', async () => {
+    const brobot = await personOpens(DEFAULT_PROFILE_ID)
+    await world.host.close(brobot, world.window)
+    expect(world.store.rootOf(brobot)?.label).toBe('W1')
+
+    // Hold the reopen at the provider, so the conversation is starting and has not registered.
+    let release: () => void = () => undefined
+    resumeGate.hold = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const entered = resumeGate.entered
+    const reopening = world.host.resumeSession(brobot, world.window)
+    await waitFor(() => resumeGate.entered === entered + 1, 'the reopen to reach the provider')
+    const before = worksAnnounced()
+
+    const renamed = world.host.retitleForAPerson('W1', 'Build the pages')
+    expect(renamed).toMatchObject({ ok: true, label: 'W1', title: 'Build the pages' })
+    // Not yet: the conversation has not registered, so the row waits for it — and so does the word.
+    expect(retitlesIn(brobot)).toHaveLength(0)
+    expect(worksAnnounced()).toBe(before)
+
+    const seen: unknown[] = []
+    atAnnouncement = (what) => {
+      if (what === 'work') seen.push(world.store.workThatNames(brobot))
+    }
+    release()
+    await reopening
+    await waitFor(() => worksAnnounced() > before, 'the rename to be announced')
+    atAnnouncement = null
+
+    expect(worksAnnounced()).toBe(before + 1)
+    expect(seen).toEqual([{ label: 'W1', title: 'Build the pages', definitionOfDone: null }])
+    expect(retitlesIn(brobot)).toHaveLength(1)
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · Build the pages')
+  })
+
+  describe('addressing a conversation by its recorded labels', () => {
+    const settledFamily = async (): Promise<Family> => {
+      const family = await aFamily()
+      await waitFor(
+        () => ledger(family.ada).filter((event) => event.type === 'turn').length >= 2,
+        'Ada’s child notice to finish',
+      )
+      const owned = () => world.store.piecesOwnedBy(family.ada).find((one) => one.label === 'W1.1')
+      await waitFor(() => owned()?.state === 'stalled', 'Ada’s notice to finish')
+      expect(owned()?.state).toBe('stalled')
+      return family
+    }
+    const acts = (events: readonly TranscriptEvent[]): TranscriptEvent[] =>
+      events.filter(
+        (event) => !['tool_call', 'tool_result', 'assistant_message', 'turn'].includes(event.type),
+      )
+    it.each(['ongoing', 'ended'])(
+      'stops the caller with an %s helper without acting on it',
+      async (life) => {
+        const { brobot, brobotTools, ada } = await settledFamily()
+        if (life === 'ended') {
+          expect(
+            await callOn(brobotTools, 'update_work', { piece: 'W1.1', close: true }),
+          ).toMatchObject({ outcome: 'ok' })
+        }
+        const before = acts(ledger(ada))
+        const queued = vi.spyOn(world.host, 'queueMessage')
+        const asked = vi.spyOn(world.host, 'raiseAQuestion')
+        const stopped = vi.spyOn(world.host, 'interruptAgent')
+        const refusalWritten = vi.spyOn(world.host, 'noteRefusal')
+        const reason = 'Stop the unfinished draft.'
+        const said = await fullCall(brobotTools, 'interrupt_agent', { agent: 'W1', reason })
+        expect(said.structured).toMatchObject({ outcome: 'ok', agent: brobot })
+        expect(said.text).not.toContain('Its helpers:')
+        expect(stopped).toHaveBeenCalledExactlyOnceWith(
+          brobot,
+          { ownerId: `agent:${brobot}` },
+          reason,
+        )
+        expect(acts(ledger(ada))).toEqual(before)
+        expect(queued).not.toHaveBeenCalled()
+        expect(asked).not.toHaveBeenCalled()
+        expect(refusalWritten).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each(['ongoing', 'ended'])(
+      'records a self Ask by root label without involving an %s helper',
+      async (life) => {
+        const { brobot, brobotTools, ada } = await settledFamily()
+        if (life === 'ended') {
+          expect(
+            await callOn(brobotTools, 'update_work', { piece: 'W1.1', close: true }),
+          ).toMatchObject({ outcome: 'ok' })
+        }
+        const before = acts(ledger(ada))
+        const result = await fullCall(brobotTools, 'ask_question', {
+          agent: 'W1',
+          who_answers: 'an-agent',
+          question: 'What should I check next?',
+        })
+        expect(result.structured).toMatchObject({
+          outcome: 'ok',
+          agent: brobot,
+          question: expect.any(String),
+        })
+        expect(acts(ledger(ada))).toEqual(before)
+      },
+    )
+
+    for (const tool of ['ask_question', 'interrupt_agent'] as const) {
+      const argsFor = (agent: string): Record<string, unknown> =>
+        tool === 'ask_question'
+          ? { agent, who_answers: 'an-agent', question: 'Which helper owns this?' }
+          : { agent, reason: 'Stop the unfinished draft.' }
+
+      it(`${tool} does not disclose the caller's helpers when addressing a stranger`, async () => {
+        const { brobotTools, stranger } = await settledFamily()
+        const said = await fullCall(brobotTools, tool, argsFor('W2'))
+        if (tool === 'interrupt_agent') {
+          expect(said.structured).toMatchObject({ outcome: 'ok', agent: stranger })
+        } else {
+          expect(said.structured.outcome, said.text).toBe('ok')
+        }
+        expect(said.text).not.toContain('Its helpers:')
+        expect(said.text).not.toContain('Ada (worker) on W1.1')
+      })
+    }
+
+    it('a self Ask by a non-root label reaches its owner without listing helpers', async () => {
+      const { ada } = await settledFamily()
+      const said = await fullCall(agentToolsFor(world.host, ada), 'ask_question', {
+        agent: 'W1.1',
+        who_answers: 'an-agent',
+        question: 'Which helper owns this?',
+      })
+      expect(said.structured).toMatchObject({ outcome: 'ok', agent: ada })
+      expect(said.text).toContain('conversation W1.1')
+      expect(said.text).not.toContain('W1.1.1')
+    })
+
+    it('an ended helper remains listed and its ended label still accepts a note and question', async () => {
+      const { brobot, brobotTools, ada } = await settledFamily()
+      expect(
+        await callOn(brobotTools, 'update_work', { piece: 'W1.1', close: true }),
+      ).toMatchObject({ outcome: 'ok' })
+      const agents = await fullCall(brobotTools, 'list_agents', {})
+      expect(agents.text).toContain('W1.1')
+      const tasks = await fullCall(brobotTools, 'list_tasks', { state: 'ended' })
+      expect(tasks.text).toContain('Ada (worker)')
+      const record = await fullCall(brobotTools, 'list_tasks', { piece: 'W1' })
+      expect(record.structured).toMatchObject({
+        children: [expect.objectContaining({ label: 'W1.1', owner: ada, profile: 'worker' })],
+      })
+      const note = await callOn(brobotTools, 'message_agent', {
+        agent: 'W1.1',
+        kind: 'note',
+        text: 'Read the completed piece.',
+      })
+      expect(note.outcome).toBe('ok')
+      expect(ledger(brobot)).toContainEqual(
+        expect.objectContaining({ type: 'message_sent', to: ada }),
+      )
+      const question = await callOn(brobotTools, 'ask_question', {
+        agent: 'W1.1',
+        who_answers: 'an-agent',
+        question: 'What did the finished piece find?',
+      })
+      expect(question.outcome).toBe('ok')
+      expect(ledger(brobot)).toContainEqual(
+        expect.objectContaining({ type: 'request_routed', parent: ada }),
+      )
+    })
+
+    it('a self Ask stays with the conversation after taking on work for a person', async () => {
+      const me = await personOpens(DEFAULT_PROFILE_ID)
+      const tools = agentToolsFor(world.host, me)
+      await world.host.setApprovalMode(me, 'ask', world.window)
+      await world.host.send(me, 'Please take on these notes.', world.window)
+      expect(
+        await callOn(tools, 'take_on_work', {
+          definition_of_done: 'The requested result and its checks are recorded.',
+          title: 'Write the notes',
+          brief: 'Write the notes here.',
+        }),
+      ).toMatchObject({ outcome: 'ok' })
+      const said = await fullCall(tools, 'ask_question', {
+        agent: 'W1',
+        who_answers: 'an-agent',
+        question: 'Which helper owns this?',
+      })
+      expect(said.structured).toMatchObject({ outcome: 'ok', agent: me })
+      expect(said.text).not.toContain('Its helpers:')
+    })
+
+    it('a visible helper whose identity is unknown still has a usable label, without an invented profile', async () => {
+      const { brobot, brobotTools, ada } = await settledFamily()
+      const readPiece = world.host.pieceRecord.bind(world.host)
+      vi.spyOn(world.host, 'pieceRecord').mockImplementation((caller, label) => {
+        const record = readPiece(caller, label)
+        const ownRoot = caller === brobot && label === 'W1'
+        if (!ownRoot || record.is === 'no-piece-by-that-name') return record
+        return {
+          ...record,
+          children: record.children.map((child) => {
+            if (child.owner !== ada) return child
+            return { ...child, state: 'working' as const }
+          }),
+        }
+      })
+      const premise = world.host.pieceRecord(brobot, 'W1')
+      expect(premise.is).not.toBe('no-piece-by-that-name')
+      if (premise.is === 'no-piece-by-that-name') throw new Error('the caller owns this root')
+      expect(premise.children.find((child) => child.owner === ada)?.state).toBe('working')
+      const read = world.host.agentCard.bind(world.host)
+      const spy = vi.spyOn(world.host, 'agentCard').mockImplementation((id, by, me) => {
+        const card = read(id, by, me)
+        return id === ada && card !== null
+          ? { ...card, whose: { is: 'an-identity-this-app-cannot-name' } }
+          : card
+      })
+      try {
+        const said = await fullCall(brobotTools, 'ask_question', {
+          agent: 'W1',
+          who_answers: 'an-agent',
+          question: 'Which helper owns this?',
+        })
+        expect(said.structured).toMatchObject({ outcome: 'ok', agent: brobot })
+        expect(said.text).not.toContain('W1.1')
+        const record = await fullCall(brobotTools, 'list_tasks', { piece: 'W1' })
+        expect(record.structured).toMatchObject({
+          children: [expect.objectContaining({ label: 'W1.1', owner: ada })],
+        })
+        expect((record.structured.children as Record<string, unknown>[])[0]).not.toHaveProperty(
+          'profile',
+        )
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('does not reveal a helper identity outside the same card reach', async () => {
+      const { brobot, brobotTools, ada } = await settledFamily()
+      const read = world.host.agentCard.bind(world.host)
+      const spy = vi
+        .spyOn(world.host, 'agentCard')
+        .mockImplementation((id, by, me) => (id === ada ? null : read(id, by, me)))
+      try {
+        const said = await fullCall(brobotTools, 'ask_question', {
+          agent: 'W1',
+          who_answers: 'an-agent',
+          question: 'Which helper owns this?',
+        })
+        expect(said.structured).toMatchObject({ outcome: 'ok', agent: brobot })
+        expect(said.text).not.toContain('Ada')
+        expect(said.text).not.toContain('worker')
+        const record = await fullCall(brobotTools, 'list_tasks', { piece: 'W1' })
+        expect((record.structured.children as Record<string, unknown>[])[0]).not.toHaveProperty(
+          'owner',
+        )
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('a Message reaches its own conversation by its root label and by its ID', async () => {
+      const me = await personOpens(DEFAULT_PROFILE_ID)
+      const tools = agentToolsFor(world.host, me)
+      const label = await fullCall(tools, 'message_agent', {
+        agent: 'W1',
+        kind: 'note',
+        text: 'Read this.',
+      })
+      expect(label.structured).toMatchObject({ outcome: 'ok', agent: me })
+      const id = await fullCall(tools, 'message_agent', {
+        agent: me,
+        kind: 'note',
+        text: 'Read this.',
+      })
+      expect(id.structured).toMatchObject({ outcome: 'ok', agent: me })
+    })
+  })
+})

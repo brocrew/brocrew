@@ -1,0 +1,92 @@
+{
+  "commit": "82054a3e7c1954398a7c5fc4765c95fafd2db22e",
+  "files": [
+    {
+      "path": "apps/desktop/src/main/plugins/lifecycle/profile-ledger.ts",
+      "file": "profile-ledger.ts",
+      "sourceSha256": "68191bc653303c342d6792880d22f360d0c5306b9b964f44c336165c12c79818",
+      "imports": {
+        "./proposals": "./proposals",
+        "../../../src/main/plugins/node-host-files": "../node-host-files",
+        "../../../src/main/plugins/private-files": "../private-files",
+        "../../../src/main/plugins/supervisor/protocol": "../supervisor/protocol"
+      }
+    },
+    {
+      "path": "apps/desktop/src/main/plugins/lifecycle/proposals.ts",
+      "file": "proposals.ts",
+      "sourceSha256": "8c90a0417a755d6f61418bfe0f18f88ce7615c742628116e10e9862bc489f52c",
+      "imports": {
+        "./chrome-apply": "./chrome-apply",
+        "./whatsapp-apply": "./whatsapp-apply"
+      }
+    },
+    {
+      "path": "apps/desktop/src/main/plugins/lifecycle/chrome-apply.ts",
+      "file": "chrome-apply.ts",
+      "sourceSha256": "bdb9dec89e0e8607e6d2fc22272132ad6072f21bf976cb2aab47519ea643d6aa",
+      "imports": {
+        "../../../src/main/plugins/node-host": "../node-host",
+        "../../../src/main/plugins/supervisor/protocol": "../supervisor/protocol"
+      }
+    },
+    {
+      "path": "apps/desktop/src/main/plugins/lifecycle/whatsapp-apply.ts",
+      "file": "whatsapp-apply.ts",
+      "sourceSha256": "4df64e4532e090200e7ab59ebedf66bd5c72ae48a4ec36d3f5354e0ba8ae5cf6",
+      "imports": {
+        "../plugin-configuration-parent/legacy-settings": "../../../shared/plugin-settings",
+        "../../../src/main/plugins/lifecycle/admin-read": "./admin-read",
+        "../../../src/main/plugins/node-host": "../node-host",
+        "../../../src/main/plugins/supervisor/protocol": "../supervisor/protocol"
+      }
+    },
+    {
+      "path": "apps/desktop/src/main/plugins/lifecycle/controller.ts",
+      "file": "controller.ts",
+      "sourceSha256": "d4210b53c7fd9e3afe25817511e3417d0503e773678e479bc4e4598159462715",
+      "imports": {
+        "../../../src/main/plugins/lifecycle/../contributions": "../contributions",
+        "../../../src/main/plugins/lifecycle/../node-policy": "../node-policy",
+        "../../../src/main/plugins/lifecycle/../catalogue/newer-version": "../catalogue/newer-version",
+        "../../../src/main/plugins/lifecycle/../catalogue/repo-list": "../catalogue/repo-list",
+        "./profile-ledger": "./profile-ledger",
+        "../plugin-configuration-parent/adapters": "./adapters",
+        "./proposals": "./proposals",
+        "../../../src/main/plugins/lifecycle/../package-digests": "../package-digests",
+        "../../../src/main/plugins/lifecycle/../package-verifier": "../package-verifier",
+        "../../../src/main/plugins/lifecycle/../supervisor/protocol": "../supervisor/protocol",
+        "../../../src/main/plugins/lifecycle/./download": "./download",
+        "../../../src/main/plugins/lifecycle/./files": "./files",
+        "../../../src/main/plugins/lifecycle/./vault": "./vault",
+        "../plugin-configuration-parent/legacy-settings": "../../../shared/plugin-settings",
+        "./types": "./types"
+      },
+      "unsignedApiSha256": "b1789d61f08a8f276241045207549c69eb33604751874352e42862155cdec32b"
+    },
+    {
+      "path": "apps/desktop/src/main/plugins/state/store.ts",
+      "file": "store.ts",
+      "sourceSha256": "9e2448ee349cef561a15f8ba5cabc55f4860b3e379d79982b7b1678c58f95366",
+      "imports": {
+        "../../../src/main/plugins/state/format": "./format",
+        "../../../src/main/plugins/state/disk": "./disk",
+        "../../../src/main/plugins/state/machine": "./machine"
+      }
+    },
+    {
+      "path": "apps/desktop/src/main/plugins/lifecycle/types.ts",
+      "file": "types.ts",
+      "sourceSha256": "ac046e1fcfda3d762a09ed490ea0db7fc1ef6104bef896073513eb426f449853",
+      "imports": {
+        "../../../src/shared/plugin-settings": "../../../shared/plugin-settings",
+        "../../../src/main/plugins/package-verifier": "../package-verifier",
+        "../../../src/main/plugins/package-schema": "../package-schema",
+        "./store": "../state/store",
+        "../../../src/main/plugins/state/format": "../state/format",
+        "../../../src/main/plugins/node-host": "../node-host"
+      },
+      "unsignedApiSha256": "d64a54e7b38da24a378020b33a2d8cfeba3dfaebc7eafd78acae77552de15ee6"
+    }
+  ]
+}

@@ -1,0 +1,396 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { describe, expect, it } from 'vitest'
+import { FakeRuntime } from '@brobot2/runtime/testing'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { SPAWN_RAILS } from '../src/main/runtime/spawn-rails'
+import { EVERY_AGENT_THIS_APP_HOLDS } from '../src/shared/capabilities'
+import { composeProfileBundle } from '../src/main/runtime/factory-text'
+import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
+import { readSessionInstructions } from '../src/main/runtime/instructions'
+import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
+// ⚑ **584 · the list this app assigns from first** (`HO-078` §5) — imported so §4 can say *the app
+// named it* rather than spelling the handle, which would pin the list's order at a door about what
+// crosses.
+import { HUMAN_NAMES } from '../src/shared/human-names'
+
+/**
+ * ⚑ **584 · a LOCAL constant** (`HO-078` §1). ⛔ `PROJECT_MANAGER_PROFILE_ID` named the one other
+ * identity this app used to ship, and a fresh install now ships `brobot` and nothing else — so the
+ * slug is a name somebody CREATES, which is what this file drives it as.
+ */
+const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
+
+/**
+ * 🔴 **488 · who exists, and what they were told** (HO-020 §"It carries", HO-031 §2.3's second half).
+ *
+ * ## ⛔ The gap, in BroBot's own orientation table
+ *
+ * ⚑ **Two rows of its first real session say where it got its answers**: *what identities exist* and
+ * *what may I spawn* were both answered **sqlite only**, with a shell.
+ *
+ * > 🔴 **"`list_agents` enumerates CONVERSATIONS, not identities, so an identity that has never run
+ * > is undiscoverable."** ⛔ *"An agent without shell access to `brobot2.sqlite` could not have
+ * > answered* who can you hire? *at all. That is not a small gap; it is the first question any
+ * > supervisor asks."*
+ *
+ * ## ⚠️ The ruling this file measures, and where it came from
+ *
+ * ⛔ **It used to be folded through the caller's start grant** — `admitSpawn` asked `can_spawn`
+ * before existence, so an agent only ever learned about identities it had been granted. 🔴 **D-014
+ * removed that grant**: any agent may start a conversation as any identity that exists, so
+ * `list_profiles` lists EVERY identity this app holds and its count says so.
+ *
+ * ⚑ **What the tool is worth** is §1 and §2 of this file: it answers *who can you hire* without a
+ * database, and a name it does not list is `no-such-profile`, PERMANENT, at the give door.
+ */
+
+describe('488 · who exists, and what they were told', () => {
+  const world = aToolWatchingWorld({
+    prefix: '488',
+    clockStart: Date.UTC(2031, 0, 1),
+    aPersonIsBehindIt: false,
+    makeRuntime: (provider, { issued }) => new FakeRuntime(provider, { sessions: issued }),
+    extraDeps: () => ({
+      readInstructions: (provider, cwd, providerHome, ctx) => {
+        const bundle = publishProfileBundle(provider, providerHome, composeProfileBundle(ctx))
+        const read = readSessionInstructions({ provider, cwd, providerHome, bundle })
+        return { instructions: read.instructions, systemHint: undefined, memoryLoaded: null }
+      },
+    }),
+  })
+  const { personOpens, bringIdentityIntoBeing, toolsOf } = world
+
+  const anAgentRunning = (profileId: string) => world.anAgentRunning(profileId, 'Work')
+
+  const namesIn = (said: Record<string, unknown>): string[] =>
+    (said['profiles'] as { profile: string }[]).map((one) => one.profile)
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §1 · the listing is every identity this app holds
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§1 · who exists, resolved', () => {
+    it('🔴 it answers *who can you hire* without a database, and names what each one is', async () => {
+      // ⛔ **PLANTED THROUGH THE PRODUCT'S OWN DOORS**, never by hand-writing rows: the identity is
+      // brought into being by the person's door, which is what makes the answer a reading of this
+      // app rather than of the fixture.
+      await world.host.createAgent({
+        slug: 'builder',
+        displayName: 'The Builder',
+        provider: 'codex',
+      })
+      const me = await anAgentRunning('lead')
+
+      const said = await toolsOf(me).call('list_profiles')
+      expect(said['outcome']).toBe('ok')
+      // ⚑ **D-014 · the row, found among every identity** — the listing is folded through nothing,
+      // so `builder` is one row of several and it carries what a person said about it.
+      const rows = said['profiles'] as Record<string, unknown>[]
+      expect(rows.find((one) => one['profile'] === 'builder')).toEqual({
+        profile: 'builder',
+        display_name: 'The Builder',
+        provider: 'codex',
+      })
+      expect(said['count']).toBe(rows.length)
+      // ⚠️ **And the line a person sees carries the same facts**, in the order a reader needs them —
+      // the slug first, because it is the only part of it `give_work` takes.
+      expect(await toolsOf(me).say('list_profiles')).toContain('builder · The Builder · codex')
+    })
+
+    it('🔴 every identity this app holds is listed, and nothing else is', async () => {
+      // ⛔ **The control plants TWO more**, standing rule 12: identities this app holds that the
+      // caller has never touched. ⚑ **D-014 · they are LISTED** — any agent may start any identity
+      // that exists — so the listing is the roster and not a fold of it.
+      await bringIdentityIntoBeing('builder')
+      await bringIdentityIntoBeing('auditor')
+      await bringIdentityIntoBeing('treasurer')
+      const me = await anAgentRunning('lead')
+
+      const said = await toolsOf(me).call('list_profiles')
+      // ⚠️ **Read against the person's own door in the same tick from the same store**, so the
+      // listing is compared to the rows rather than to a list this test wrote.
+      const everything = world.store.agentIdentities().map((one) => one.slug)
+      expect(namesIn(said)).toEqual(everything)
+      for (const held of ['builder', 'auditor', 'treasurer', 'lead']) {
+        expect(everything, `${held} was never minted`).toContain(held)
+      }
+      expect(said['count']).toBe(everything.length)
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §2 · listed ⟺ the give door will not answer `no-such-profile` (D-016 · R3)
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§2 · the biconditional with the door it exists to inform', () => {
+    it('🔴 every name is listed if and only if `give_work` does not answer `no-such-profile`', async () => {
+      // ⛔ **The only claim worth making about this tool, asked against the real door.** ⚑ Two
+      // names, one of each kind, so the biconditional is measured where the two readings DIVERGE
+      // and not only where they agree.
+      await bringIdentityIntoBeing('builder')
+      const me = await anAgentRunning('lead')
+
+      const tools = toolsOf(me)
+      const said = await tools.call('list_profiles')
+      const listed = new Set(namesIn(said))
+      expect(listed.has('builder')).toBe(true)
+      expect(listed.has('nobody-minted-this')).toBe(false)
+
+      // ⚑ **D-016 · R3 — the word, read off the rails** rather than retyped: a name no identity has
+      // is refused unless the give asks for a new agent, which this one does not.
+      const noSuchProfile = SPAWN_RAILS.find((rail) => rail === 'no-such-profile')
+      expect(noSuchProfile).toBeDefined()
+      for (const name of ['builder', 'nobody-minted-this']) {
+        const tried = await tools.call('give_work', {
+          to: 'new',
+          conversation_title: 'Work',
+          definition_of_done: 'The requested result and its checks are recorded.',
+          profile: name,
+          title: 'Work',
+          brief: 'work',
+        })
+        const unknown = tried['rail'] === noSuchProfile
+        expect(
+          listed.has(name),
+          `${name}: listed=${String(listed.has(name))} but no-such-profile=${String(unknown)}`,
+        ).toBe(!unknown)
+      }
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §3 · a count that says what it counted
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§3 · 448’s register, on the identity axis', () => {
+    it('⚑ a caller is told the count is of every agent this app holds', async () => {
+      await bringIdentityIntoBeing('builder')
+      const me = await anAgentRunning('lead')
+      const text = await toolsOf(me).say('list_profiles')
+      const said = await toolsOf(me).call('list_profiles')
+      expect(said['count_covers']).toBe(EVERY_AGENT_THIS_APP_HOLDS)
+      // 🔴 **FIRST, and that is the whole point of putting it in the text half at all.** ⛔ A person
+      // never sees the payload: `tool_result` carries a summary of at most 200 characters, and this
+      // is the one sentence that says what the number is.
+      expect(text.startsWith(`${EVERY_AGENT_THIS_APP_HOLDS}\n`)).toBe(true)
+    })
+
+    it('⛔ the sentence says the count is of what this app HOLDS, and the description points at it', () => {
+      // 🔴 **`447`'s harm on this axis** was a count read as a claim about something else. ⚑ D-014
+      // made the listing the roster, so the sentence may say exactly that — and it must.
+      expect(EVERY_AGENT_THIS_APP_HOLDS).toContain('every agent this app holds')
+      // ⚠️ **And the tool's own description carries the pointer half**, so a model is told to read
+      // the sentence before it summarises the number.
+      const one = agentToolsFor(world.host, 'sess_nobody').tools.find(
+        (tool) => tool.name === 'list_profiles',
+      )
+      expect(one?.description).toContain('what the count covers')
+      expect(one?.description).toContain('Every agent this app holds')
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §4 · what a row carries, and what it may not
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§4 · the disclosure, bounded', () => {
+    it('🔴 a row carries at most these facts', async () => {
+      // ⛔ **The entitlement ruling, asserted on the PAYLOAD and not on the type** — *a payload
+      // census must read call sites, not types*: the object is built field by field at the door, so
+      // this is the only place that can see what actually crossed.
+      await bringIdentityIntoBeing('builder')
+      expect(world.store.setAgentProvider('builder', 'codex')).toBe(true)
+      const me = await anAgentRunning('lead')
+
+      const said = await toolsOf(me).call('list_profiles')
+      const row = (said['profiles'] as Record<string, unknown>[])[0]
+      expect(row?.['profile'], 'the rows are in slug order, and builder is first').toBe('builder')
+      // ⚠️ **`provider` is present because a person set it** — the optional fields answering for
+      // themselves rather than being rendered as a value nobody chose. ⚑ D-014 removed `role` from
+      // the row altogether.
+      //
+      // 🔴 **584 · `display_name` moved from the first half of that sentence to the second**
+      // (`HO-078` §5: *the app assigns a human name to every identity it mints, and the agent never
+      // chooses and never asks*). ⛔ **It is present because THIS APP named it, not because anybody
+      // typed one** — the FACT under the assertion moved, its spelling did not, so the key list is
+      // re-aimed rather than the line being dropped. ⚑ What it pins is unchanged and is the whole
+      // point of the test: a row carries at most these facts and a conditional spread really is
+      // conditional, which `default_model`'s absence in the same sample is what measures.
+      // ⚑ **D-042 moved the spelling, not the fact** — `a_person_chose` is now `default_model` (R6:
+      // the agent's DEFAULT, still spread only when it has one in force).
+      expect(Object.keys(row ?? {}).sort()).toEqual(['display_name', 'profile', 'provider'])
+      // ⛔ **And the name came out of BroBot's own list, given first**, so *present* here is `584`'s
+      // assignment and not a value some fixture left behind — the difference between a fold and a
+      // coincidence, asked one field over from where it is claimed.
+      expect(HUMAN_NAMES as readonly string[]).toContain(String(row?.['display_name']))
+    })
+
+    it('🔴 the HOST’s reading is bounded too, and not only the payload built from it', async () => {
+      // ⛔ **`assert-in-the-gap-not-after-the-repair`.** The door builds its payload field by field,
+      // so a host that over-filled its reading would be invisible at the tool — and would become a
+      // leak the day anybody widened the door. ⚑ **Measured here it is a defect now**, which is the
+      // difference between a bound and a coincidence.
+      await bringIdentityIntoBeing('builder')
+      await anAgentRunning('lead')
+
+      // ⚑ **D-014 · the reading takes no caller** — every agent sees every identity.
+      const reading = world.host.profilesVisibleTo()
+      // ⚑ **682 · the agent's model is a field by ruling** (`677`'s inbox 8: *a spawner knows before
+      // it calls*) — the choice in force, which the caller meets at the rail anyway. ⛔ Still no
+      // ⚠️ D-014 took `role` off the report.
+      // ⚑ **D-042 · R6 moved it: `modelChoice` is now `defaultModel`** — the agent's DEFAULT, what
+      // its new conversations start on (`ProfileReport.defaultModel`). Still four fields.
+      expect(reading.profiles.length).toBeGreaterThan(0)
+      for (const one of reading.profiles) {
+        expect(Object.keys(one).sort(), one.profile).toEqual([
+          'defaultModel',
+          'displayName',
+          'profile',
+          'provider',
+        ])
+      }
+    })
+
+    it('⛔ no conversation of another identity crosses this door', async () => {
+      // 🔴 **`agentsVisibleTo` is a DIFFERENT door for conversations**, so carrying one here
+      // would let a caller read past the fold that door applies — *widening a predicate widens every
+      // question its field answers*.
+      await bringIdentityIntoBeing('builder')
+      const running = await personOpens('builder')
+      const me = await anAgentRunning('lead')
+
+      const said = await toolsOf(me).call('list_profiles')
+      expect(JSON.stringify(said), 'a session id crossed').not.toContain(running)
+      // ⛔ **Scoped to the ROWS**, because `count_covers` is a sentence about what the list is and
+      // says *conversation* on purpose — a census that swept the whole payload would be asserting
+      // about prose, which is the shape `a-source-census-must-strip-prose-before-it-asserts` names.
+      const rows = JSON.stringify(said['profiles'])
+      for (const word of ['state', 'session', 'running', 'conversation', 'project_', 'task']) {
+        expect(rows, `${word} crossed`).not.toContain(word)
+      }
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §5 · the door
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§5 · the door itself', () => {
+    it('⛔ it advertises a profile for one record and a cursor for the next roster page', () => {
+      const one = agentToolsFor(world.host, 'sess_nobody').tools.find(
+        (tool) => tool.name === 'list_profiles',
+      )
+      expect(Object.keys(one?.input ?? {})).toEqual(['profile', 'cursor'])
+    })
+
+    it('continues in profile order and can read a named record beyond the first page', async () => {
+      const me = await anAgentRunning('lead')
+      for (let index = 51; index >= 0; index -= 1) {
+        const slug = `roster-${String(index).padStart(2, '0')}`
+        world.store.createAgentIdentity({ slug, displayName: slug, provider: 'codex' }, null)
+      }
+      const expected = world.store.agentIdentities().map((identity) => identity.slug)
+      const tools = toolsOf(me)
+      const first = await tools.call('list_profiles')
+      expect(namesIn(first)).toEqual(expected.slice(0, 50))
+      expect(first).toMatchObject({ count: expected.length, next: expected[49] })
+      expect(await tools.say('list_profiles')).toContain(`pass ${expected[49]} as cursor`)
+
+      const second = await tools.call('list_profiles', { cursor: first['next'] })
+      expect(namesIn(second)).toEqual(expected.slice(50))
+      expect(second['count']).toBe(expected.length)
+      expect(second).not.toHaveProperty('next')
+      expect(second['provider_usage']).toEqual(first['provider_usage'])
+      expect(second['usage_windows_seen']).toEqual(first['usage_windows_seen'])
+
+      expect(await tools.call('list_profiles', { profile: 'roster-51' })).toMatchObject({
+        outcome: 'ok',
+        profile: 'roster-51',
+        conversations: [],
+      })
+    })
+
+    it('reports an unusable roster cursor and explains the two different reads', async () => {
+      const tools = toolsOf(await anAgentRunning('lead'))
+      for (const args of [{ cursor: '/' }, { profile: 'lead', cursor: 'lead' }]) {
+        expect(await tools.call('list_profiles', args)).toMatchObject({
+          outcome: 'refused',
+          rail: 'malformed-request',
+        })
+      }
+    })
+
+    it('🔴 an argument a caller invents changes nothing', async () => {
+      // Called with the arguments a model would most plausibly invent, the answer is byte-identical
+      // to the empty call.
+      await bringIdentityIntoBeing('builder')
+      await bringIdentityIntoBeing('auditor')
+      const me = await anAgentRunning('lead')
+
+      const tools = toolsOf(me)
+      const bare = await tools.call('list_profiles')
+      for (const invented of [
+        { profile_slug: 'auditor' },
+        { agent: 'auditor' },
+        { project: 'default' },
+      ]) {
+        expect(JSON.stringify(await tools.call('list_profiles', invented))).toEqual(
+          JSON.stringify(bare),
+        )
+      }
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §7 · 511 relay 2 · the tier that could staff, told by this door that it could not
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§7 · the state the person ran', () => {
+    /**
+     * On a clean base, BroBot creates a project, its manager, and `freeze-clock-worker`.
+     *
+     * > ⛔ *"Piece 1 is blocked before implementation. I checked available worker profiles twice;
+     * > both checks returned: **Your grant lets you start a conversation as nobody, so this list is
+     * > empty for that reason and no other.** The parent created `freeze-clock-worker`, but c…"*
+     *
+     * 🔴 **It never attempted the spawn.** ⚠️ It asked what it could start, was told *nobody*,
+     * believed it, and stopped — behaving perfectly on false information.
+     *
+     * ⚑ **D-014 · there is no grant left to fold the listing through**: any agent may start any
+     * identity that exists, so the project manager is told every one — the worker, itself, and the
+     * one name this app ships.
+     */
+    it('🔴 it names the worker, the manager and the one name this app ships — nobody is held back', async () => {
+      // ⛔ **Planted through the product's own doors**, never by hand-writing rows: BroBot exists
+      // because a conversation ran as it, and the two others are created at the person's door.
+      await bringIdentityIntoBeing(DEFAULT_PROFILE_ID)
+      await world.host.createAgent({
+        slug: 'freeze-clock-worker',
+        displayName: 'Freeze Clock Worker',
+        provider: 'codex',
+      })
+      await world.host.createAgent({
+        slug: PROJECT_MANAGER_PROFILE_ID,
+        displayName: null,
+        provider: null,
+      })
+      const me = await anAgentRunning(PROJECT_MANAGER_PROFILE_ID)
+
+      const said = await toolsOf(me).call('list_profiles')
+      // ⛔ **The whole list, pinned**, which is what stops this passing against a listing that
+      // happened to be short — `pm` is here because the fixture's parent ran as it.
+      expect(namesIn(said)).toEqual([
+        DEFAULT_PROFILE_ID,
+        'freeze-clock-worker',
+        'pm',
+        PROJECT_MANAGER_PROFILE_ID,
+      ])
+      expect(said['count_covers']).toBe(EVERY_AGENT_THIS_APP_HOLDS)
+      const text = await toolsOf(me).say('list_profiles')
+      expect(text).toContain('freeze-clock-worker · Freeze Clock Worker · codex')
+      // The incorrect sentence is absent; the positive above prevents an empty answer from
+      // satisfying the negative.
+      expect(text).not.toContain('as nobody')
+    })
+  })
+})

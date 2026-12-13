@@ -1,0 +1,788 @@
+/* Shared components consume tokens.css, imported first by base.css.
+ * Design values, including legacy aliases, are defined only in tokens.css.
+ */
+.bb-page-title {
+  font-size: var(--type-display);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+.bb-title {
+  font-size: var(--type-title);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+.bb-heading {
+  font-size: var(--type-heading);
+  font-weight: var(--fw-semibold);
+  line-height: var(--leading-snug);
+}
+.bb-label {
+  font-size: var(--type-small);
+  font-weight: var(--fw-semibold);
+}
+.bb-caption {
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.bb-mono {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.bb-muted {
+  color: var(--muted);
+}
+.bb-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.bb-grow {
+  flex: 1;
+  min-width: 0;
+}
+.bb-icon {
+  width: var(--icon);
+  height: var(--icon);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bb-icon-box {
+  display: grid;
+  place-items: center;
+  width: var(--row-icon);
+  height: var(--row-icon);
+  flex: none;
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  border-radius: var(--radius-sm);
+}
+/* The icon tile's other tones, one per state colour. */
+.bb-icon-box--success {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.bb-icon-box--danger {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+.bb-icon-box--waiting {
+  background: var(--waiting-bg);
+  color: var(--waiting-text);
+}
+.bb-icon-box--quiet {
+  background: var(--wash-2);
+  color: var(--muted);
+}
+.bb-icon-box > .icon {
+  width: var(--icon);
+  height: var(--icon);
+}
+/* A small spinner for a loading line, beside its muted words. */
+.bb-spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: calc(var(--border-width) * 2) solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: bb-spin 1s linear infinite;
+}
+@keyframes bb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb-spinner {
+    animation: none;
+  }
+}
+/* One entry in a card's list: its time, a tile in its state's colour, then its words (a main
+   line and a quieter second one) and whatever follows them. */
+.bb-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-7);
+  padding: var(--space-7) var(--space-8);
+  font-size: var(--type-body);
+  line-height: var(--leading-snug);
+}
+.bb-entry + .bb-entry {
+  border-top: var(--border-width) solid var(--line);
+}
+.bb-entry-time {
+  flex: none;
+  min-width: 8ch;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-small);
+}
+.bb-entry-words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.bb-entry-detail {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+.bb-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--control-gap);
+  min-height: var(--control-h);
+  padding: var(--space-3) var(--space-6);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text-soft);
+  font-size: var(--type-small);
+  line-height: var(--leading-snug);
+  text-decoration: none;
+}
+.bb-button:hover {
+  background: var(--accent-fill);
+  border-color: var(--accent-border);
+}
+.bb-button--primary {
+  color: var(--accent-text);
+  background: var(--accent-fill);
+  border-color: var(--accent-border);
+  font-weight: var(--fw-semibold);
+}
+/* A theme's solid accent style: primary buttons filled with the accent, their text in its ink. */
+:root[data-accent-style='solid'] .bb-button--primary {
+  border-color: var(--accent);
+  background: var(--accent-solid-bg);
+  color: var(--accent-ink);
+}
+:root[data-accent-style='solid'] .bb-button--primary:hover {
+  background: var(--accent-solid-hover);
+}
+.bb-button--quiet {
+  border-color: transparent;
+  background: transparent;
+}
+.bb-button--icon {
+  width: var(--control-icon);
+  padding: 0;
+  flex: none;
+}
+.bb-link {
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: var(--type-small);
+  text-decoration: none;
+}
+.bb-link:hover {
+  text-decoration: underline;
+}
+.bb-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-h);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-4) var(--space-6);
+  background: var(--panel-2);
+  color: var(--text);
+}
+/* A theme's bevelled controls, drawn inside the border so nothing moves: a button is raised, lit
+   above and left; a field is sunk, lit below and right. */
+:root[data-controls='bevel'] .bb-button {
+  box-shadow: var(--control-bevel-raised);
+}
+:root[data-controls='bevel'] .bb-input {
+  box-shadow: var(--control-bevel-sunk);
+}
+.bb-input::placeholder {
+  color: var(--placeholder);
+}
+/* An on/off switch: a pill whose knob moves right and fills with the accent when on. */
+.bb-switch {
+  width: 36px;
+  height: 22px;
+  flex: none;
+  margin: 0;
+  appearance: none;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  background-image: radial-gradient(circle, var(--muted) 0 7px, transparent 7.5px);
+  background-position: left 2px center;
+  background-repeat: no-repeat;
+  background-size: 18px 18px;
+  cursor: pointer;
+}
+.bb-switch:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: radial-gradient(circle, var(--panel) 0 7px, transparent 7.5px);
+  background-position: right 2px center;
+}
+.bb-switch:focus-visible {
+  outline: var(--border-accent-width) solid var(--accent);
+  outline-offset: var(--space-1);
+}
+/* A setting's name and the line that explains it, beside its control. */
+.bb-setting-copy {
+  flex: 1;
+  min-width: 0;
+}
+.bb-setting-copy h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.bb-setting-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-small);
+  line-height: var(--leading-relaxed);
+}
+.bb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-4);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: var(--leading-relaxed);
+  overflow-wrap: anywhere;
+}
+.bb-chip--accent {
+  color: var(--accent-text);
+  border-color: var(--accent-border-weak);
+  background: var(--accent-fill);
+}
+.bb-chip--pill {
+  border-radius: var(--radius-pill);
+}
+.bb-chip--success {
+  color: var(--success-text);
+  background: var(--success-bg);
+  border-color: var(--success-border);
+}
+.bb-chip--waiting {
+  color: var(--waiting-text);
+  background: var(--waiting-bg);
+  border-color: var(--waiting-pill-border);
+}
+.bb-card {
+  min-width: 0;
+  padding: var(--card-padding);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+}
+/* One request a person settles inside a queue list: an agent's ask or a server's request. */
+.bb-request {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  gap: var(--space-2);
+}
+/* A queue list's notice line, and the list itself, on the Waiting on you page. */
+.bb-queue-note {
+  margin: 0;
+  padding: 0 var(--space-9) var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+.bb-queue-list,
+.bb-queue-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  list-style: none;
+}
+.bb-queue-list {
+  padding: 0 var(--space-9) var(--space-5);
+  gap: var(--space-3);
+}
+/* In the corner card, each request is a row of the queue card, inside a card the corner scrolls;
+   the queue card's own rows are listed the same way. */
+.bb-queue-note.floating {
+  padding: 0;
+  line-height: var(--leading-tight);
+}
+.bb-queue-list.floating,
+.bb-queue-rows {
+  padding: 0;
+  gap: var(--space-4);
+}
+.bb-queue-list.floating .bb-request {
+  padding: var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+/* A queue row's press that goes to the work. */
+.bb-queue-go {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  font-size: var(--type-caption);
+  gap: var(--space-2);
+}
+.bb-queue-go .icon {
+  width: 10px;
+  height: 10px;
+}
+/* A long line of a queue row, cut to two lines; its own title carries it whole. */
+.bb-queue-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--type-caption);
+  line-height: var(--leading-tight);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* One item of a list a panel draws as raised cards: a request, a piece of work, a cast member. */
+.bb-raised-item {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  gap: var(--space-3);
+}
+/* A quiet boxed note under such a list: what it could not show, with its lead in bold. */
+.bb-note-box {
+  margin: 0;
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--wash-1);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: 1.5;
+}
+.bb-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.bb-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  min-width: 0;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--chat-bg);
+  font-size: var(--type-caption);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.bb-tile:hover {
+  background: var(--accent-fill);
+  border-color: var(--accent-border);
+}
+.bb-agent-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+.bb-menu {
+  min-width: var(--menu-min-w);
+  max-width: 100%;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-menu);
+}
+.bb-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: var(--control-h);
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.bb-menu-item:hover,
+.bb-menu-item[aria-current='page'] {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+}
+.bb-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--panel-2);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius);
+}
+.bb-tab {
+  min-height: var(--control-h);
+  flex: 1 1 auto;
+  padding: var(--space-3) var(--space-6);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: var(--type-small);
+  color: var(--muted);
+}
+.bb-tab[aria-selected='true'],
+.bb-tab[aria-pressed='true'] {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--accent-text);
+  box-shadow: var(--shadow-card);
+}
+.bb-dialog {
+  width: min(var(--dialog-w), calc(100% - var(--dialog-gutter) * 2));
+  max-width: none;
+  max-height: min(var(--dialog-max-h), calc(100dvh - var(--dialog-gutter) * 2));
+  padding: 0;
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--chat-bg);
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+  overflow: hidden;
+}
+.bb-dialog::backdrop {
+  background: var(--overlay-backdrop);
+  backdrop-filter: blur(var(--backdrop-blur));
+}
+.bb-dialog-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: min(var(--dialog-max-h), calc(100dvh - var(--dialog-gutter) * 2));
+  min-height: 0;
+}
+.bb-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-9) var(--dialog-padding);
+  border-bottom: var(--border-width) solid var(--line);
+  background: var(--panel);
+  flex: none;
+}
+.bb-dialog-body {
+  padding: var(--dialog-padding);
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.bb-disclosure {
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  /* ⚑ F100 · clip, never hidden: `hidden` makes a row a scroll box, whose minimum height is 0, so a
+     scrolling list of them squeezed each row to a line and an opened one had no room for its text. */
+  overflow: clip;
+}
+.bb-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  list-style: none;
+}
+.bb-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.bb-disclosure > summary::after {
+  content: '›';
+  color: var(--muted);
+  font-size: var(--type-heading);
+  margin-left: auto;
+}
+.bb-disclosure[open] > summary::after {
+  transform: rotate(90deg);
+}
+.bb-disclosure-body {
+  padding: 0 var(--space-6) var(--space-6);
+}
+.bb-reader {
+  padding: var(--space-8);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.bb-reader pre {
+  margin: var(--space-6) 0 0;
+  padding: var(--space-8);
+  border-radius: var(--radius-sm);
+  color: var(--text-soft);
+  background: var(--code-bg);
+  font: var(--type-small) / var(--leading-reading) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: var(--max-code-h);
+  overflow: auto;
+}
+.bb-notice {
+  padding: var(--space-6);
+  border-radius: var(--radius-sm);
+  background: var(--accent-fill);
+  color: var(--text-soft);
+  font-size: var(--type-small);
+}
+.bb-notice--waiting {
+  color: var(--waiting-text-soft);
+  background: var(--waiting-bg);
+}
+.bb-meter {
+  width: 100%;
+  height: var(--meter-h);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+}
+.bb-meter > span {
+  display: block;
+  height: 100%;
+  min-width: var(--space-1);
+  background: var(--accent);
+}
+.bb-avatar {
+  width: var(--avatar-main);
+  height: var(--avatar-main);
+  border-radius: var(--radius-pill);
+  object-fit: contain;
+}
+.bb-app-shell {
+  min-width: var(--app-min-w);
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+}
+.bb-conversation-layout {
+  display: grid;
+  grid-template-columns: minmax(var(--transcript-min), 1fr) clamp(
+      var(--drawer-min),
+      min(36vw, calc(100% - var(--transcript-min) - var(--border-width))),
+      var(--drawer-max)
+    );
+}
+
+@media (min-width: 1440px) {
+  .bb-app-shell {
+    --rail-w: var(--rail-w-wide);
+  }
+}
+@media (max-width: 1119px) {
+  .bb-app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 959px) {
+  .bb-conversation-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container agent-panel (max-width: 560px) {
+  .bb-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container agent-panel (max-width: 440px) {
+  .bb-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bb-agent-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bb-avatar {
+    width: var(--avatar-compact);
+    height: var(--avatar-compact);
+  }
+}
+@media (max-width: 560px) {
+  .bb-dialog {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .bb-dialog-shell {
+    height: 100%;
+    max-height: 100dvh;
+  }
+  .bb-dialog-body {
+    flex: 1;
+  }
+  .bb-dialog-head {
+    padding-block: var(--space-7);
+  }
+}
+
+.conversation-pane.bb-conversation-ground,
+.providers-surface.bb-conversation-ground,
+.activity-surface.bb-conversation-ground,
+.recovery.bb-conversation-ground,
+.reading-pane.bb-conversation-ground,
+.library.bb-conversation-ground,
+.tools-surface.bb-conversation-ground,
+.waiting-surface.bb-conversation-ground {
+  background-color: var(--conversation-bg-color, var(--chat-bg));
+  background-image: var(--conversation-bg-image, var(--paper-wash));
+  background-position: var(--conversation-bg-position, 0% 0%);
+  background-repeat: var(--conversation-bg-repeat, repeat);
+  background-size: var(--conversation-bg-size, auto);
+  image-rendering: var(--conversation-bg-rendering, auto);
+  color: var(--text);
+}
+
+.conversation-pane.bb-conversation-ground > *,
+.providers-surface.bb-conversation-ground > *,
+.activity-surface.bb-conversation-ground > *,
+.recovery.bb-conversation-ground > *,
+.reading-pane.bb-conversation-ground > *,
+.library.bb-conversation-ground > *,
+.tools-surface.bb-conversation-ground > *,
+.waiting-surface.bb-conversation-ground > * {
+  image-rendering: auto;
+}
+
+.agent-sheet.bb-knowledge-sheet,
+.tools-sheet.bb-knowledge-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+  overflow: hidden;
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.sheet-header.bb-knowledge-header {
+  display: flex;
+  min-height: var(--surface-header-h);
+  flex: 0 0 auto;
+  align-items: center;
+  padding: var(--space-5) var(--space-7) var(--space-5) var(--space-9);
+  border-bottom: var(--border-width) solid var(--line);
+  gap: var(--space-5);
+}
+
+.sheet-glyph.bb-knowledge-glyph {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  color: var(--muted);
+  place-items: center;
+}
+
+.sheet-header-copy.bb-knowledge-copy {
+  min-width: 0;
+}
+
+.sheet-header-copy.bb-knowledge-copy strong {
+  display: block;
+  color: var(--text);
+  font-size: var(--type-body);
+  font-weight: var(--fw-bold);
+}
+
+.sheet-header-copy.bb-knowledge-copy small {
+  display: block;
+}
+
+.icon-button.bb-knowledge-close {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--wash-2);
+  color: var(--muted);
+  place-items: center;
+}
+
+.providers-surface.bb-register-surface,
+.tools-surface.bb-register-surface {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.page.bb-register-page {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+/* A row's words beside its plate: the rail's menu items and every conversation row
+   (ConversationRow) share them. The title and each line under it stay on one line. */
+.rail-copy {
+  min-width: 0;
+}
+.rail-copy > strong,
+.rail-copy > .row-title-line > strong {
+  display: block;
+  overflow: hidden;
+  color: inherit;
+  font-size: var(--type-caption);
+  font-weight: var(--fw-medium);
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-copy :is(small, .row-status) {
+  display: block;
+  overflow: hidden;
+  margin-top: var(--space-1);
+  color: var(--row-muted, var(--muted));
+  font-size: var(--type-caption);
+  line-height: var(--leading-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-copy small.says {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}

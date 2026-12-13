@@ -1,0 +1,674 @@
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import type { WebContents } from 'electron'
+import { PDF_VIEWER_ORIGIN } from '../src/shared/content-security-policy'
+import {
+  GUARDED_NAVIGATION_EVENTS,
+  SESSION_RELEASE_EVENTS,
+  externalTarget,
+  installNavigationGuard,
+  installSessionRelease,
+  permitsNavigation,
+  permitsSubframe,
+  type AppDocument,
+} from '../src/main/window-navigation'
+
+/**
+ * Only the app's own document may hold the preload. The tests below are mostly near-misses — a
+ * sibling file, a traversal, a redirect, an origin that merely starts with the right characters —
+ * because the guard compares a DOCUMENT, not a scheme or a prefix.
+ */
+
+/** A packaged install, spaces and all — the app bundle's own name has one on plenty of machines. */
+const INDEX_HTML = resolve(
+  '/Applications/Bro Bot2.app/Contents/Resources/app.asar/out/renderer/index.html',
+)
+const PACKAGED: AppDocument = { indexHtml: INDEX_HTML }
+const INDEX_URL = pathToFileURL(INDEX_HTML).href
+
+/** What electron-vite composes: `${protocol}//${host}:${port}`, no trailing slash. */
+const DEV_SERVER_URL = 'http://localhost:5290'
+const DEV: AppDocument = { indexHtml: INDEX_HTML, devServerUrl: DEV_SERVER_URL }
+
+/** How a relative href in agent Markdown actually arrives: resolved against the loaded document. */
+const asClicked = (href: string): string => new URL(href, INDEX_URL).href
+
+describe('the packaged app permits exactly one document', () => {
+  it('permits its own index.html — including the percent-encoded space', () => {
+    expect(INDEX_URL, 'the fixture must exercise encoding, or it proves nothing').toContain('%20')
+    expect(permitsNavigation(PACKAGED, INDEX_URL)).toBe(true)
+  })
+
+  it('permits it under a query or fragment — same file, same bytes', () => {
+    // Allowed deliberately: both name the identical file, so no new code runs. `fileURLToPath` reads
+    // only the path, which is why they land on the same comparison.
+    //
+    // The fragment case never actually reaches the guard — Electron does not raise a navigation
+    // event for an in-page hash change — so this pins the predicate, not a live path.
+    expect(permitsNavigation(PACKAGED, `${INDEX_URL}?reload=1`)).toBe(true)
+    expect(permitsNavigation(PACKAGED, `${INDEX_URL}#/settings`)).toBe(true)
+  })
+
+  it('refuses a sibling file in its own directory', () => {
+    // The shortest version of the attack: the agent writes next to us and links to it.
+    const sibling = new URL('./evil.html', INDEX_URL).href
+    expect(sibling.startsWith('file://'), '017 would have taken this').toBe(true)
+    expect(permitsNavigation(PACKAGED, sibling)).toBe(false)
+  })
+
+  it('refuses a traversal, written the way a Markdown link would be', () => {
+    // ⚠️ This is the exact path from the finding. markdown-it drops a literal `file:` href, so an
+    // agent writes a RELATIVE one; the browser resolves it at click time and the result is a
+    // `file://` URL that 017 welcomed. The URL parser folds the `..` segments before we see them,
+    // and the folded path is not ours.
+    const clicked = asClicked('../../../../../../../tmp/evil.html')
+    expect(clicked).toBe(pathToFileURL(resolve('/tmp/evil.html')).href)
+    expect(permitsNavigation(PACKAGED, clicked)).toBe(false)
+  })
+
+  it('refuses a path that merely STARTS WITH the document path', () => {
+    // The same trick as the dev-origin one below, on the filesystem side. A prefix comparison would
+    // take both of these.
+    expect(permitsNavigation(PACKAGED, `${INDEX_URL}.evil.html`)).toBe(false)
+    expect(permitsNavigation(PACKAGED, `${INDEX_URL}/../evil.html`)).toBe(false)
+  })
+
+  it('refuses a file URL with a host — that machine is not this machine', () => {
+    expect(permitsNavigation(PACKAGED, 'file://evil.example/tmp/evil.html')).toBe(false)
+    // Same document path, someone else's host.
+    const withHost = INDEX_URL.replace('file://', 'file://evil.example')
+    expect(permitsNavigation(PACKAGED, withHost)).toBe(false)
+  })
+
+  it('…except the spellings that are not really hosts, which ARE our document', () => {
+    // ⚠️ Pinned because they surprised the review, and both were measured rather than reasoned
+    // about. WHATWG normalizes `localhost` (any case) in a file URL to an EMPTY host — it means
+    // "this machine" — so these arrive at the same path we packaged. Accepting them is right; a
+    // reader of the `host !== ''` check above would not guess it.
+    for (const candidate of [
+      INDEX_URL.replace('file://', 'file://localhost'),
+      INDEX_URL.replace('file://', 'file://LOCALHOST'),
+      // On POSIX, four slashes normalize to this file. On Windows they spell a different UNC-like URL.
+      ...(process.platform === 'win32' ? [] : [INDEX_URL.replace('file:///', 'file:////')]),
+    ]) {
+      expect(permitsNavigation(PACKAGED, candidate), candidate).toBe(true)
+    }
+    // …and the same spellings aimed anywhere else are still refused.
+    expect(permitsNavigation(PACKAGED, 'file://localhost/tmp/evil.html')).toBe(false)
+    expect(permitsNavigation(PACKAGED, 'file:////tmp/evil.html')).toBe(false)
+  })
+
+  it('refuses the dev server when there is no dev server', () => {
+    // A packaged app has no `ELECTRON_RENDERER_URL`, so nothing on http is ever its document —
+    // including a localhost server an agent could start itself.
+    expect(permitsNavigation(PACKAGED, `${DEV_SERVER_URL}/`)).toBe(false)
+    expect(permitsNavigation(PACKAGED, 'http://localhost:8080/')).toBe(false)
+  })
+
+  it('refuses everything that is not a document this app opens', () => {
+    for (const candidate of [
+      'https://evil.example/',
+      'http://evil.example/',
+      'about:blank',
+      'data:text/html,<script>fetch("x")</script>',
+      'javascript:void 0',
+      'chrome://settings',
+      'devtools://devtools/bundled/devtools_app.html',
+      '//evil.example/x',
+      'not a url',
+      '',
+    ]) {
+      expect(permitsNavigation(PACKAGED, candidate), candidate).toBe(false)
+    }
+  })
+})
+
+describe('development permits the dev server entry, by exact origin', () => {
+  it('permits the entry document, however the server spells it', () => {
+    for (const candidate of [
+      DEV_SERVER_URL,
+      `${DEV_SERVER_URL}/`,
+      `${DEV_SERVER_URL}/index.html`,
+      `${DEV_SERVER_URL}/?t=1`,
+    ]) {
+      expect(permitsNavigation(DEV, candidate), candidate).toBe(true)
+    }
+  })
+
+  it('refuses every origin that merely starts with the dev URL', () => {
+    // ⚠️ The `startsWith` half of the defect. Each of these passes `url.startsWith(devUrl)` and each
+    // is a different host — the third is the nastiest, because everything before the `@` is userinfo
+    // and the real authority is `evil.example`.
+    for (const candidate of [
+      'http://localhost:52900/',
+      'http://localhost:5290.evil.example/',
+      'http://localhost:5290@evil.example/',
+      'http://localhost:5290x/',
+    ]) {
+      expect(candidate.startsWith(DEV_SERVER_URL), 'the fixture must be a prefix').toBe(true)
+      expect(permitsNavigation(DEV, candidate), candidate).toBe(false)
+    }
+  })
+
+  it('refuses a different scheme, host or port on the same-looking authority', () => {
+    for (const candidate of [
+      'https://localhost:5290/',
+      'http://127.0.0.1:5290/',
+      'http://localhost:5291/',
+    ]) {
+      expect(permitsNavigation(DEV, candidate), candidate).toBe(false)
+    }
+  })
+
+  it('refuses another path on the dev server itself — it serves the whole repository', () => {
+    for (const candidate of [
+      `${DEV_SERVER_URL}/evil.html`,
+      `${DEV_SERVER_URL}/src/main/index.ts`,
+      `${DEV_SERVER_URL}/../evil.html`,
+    ]) {
+      expect(permitsNavigation(DEV, candidate), candidate).toBe(false)
+    }
+  })
+
+  it('refuses local files in dev — the packaged document is not the entry here', () => {
+    expect(permitsNavigation(DEV, INDEX_URL)).toBe(false)
+    expect(permitsNavigation(DEV, 'file:///tmp/evil.html')).toBe(false)
+  })
+
+  it('follows a base path, including the slash a reload adds', () => {
+    // ⚠️ The version of this that compares `target.pathname === server.pathname` exactly REFUSES the
+    // app's own document under `base: '/app/'`: electron-vite composes the URL without a trailing
+    // slash and the reload asks for one. Refusing our own entry is the worst failure this guard has,
+    // because it looks like the app is broken rather than like a link was blocked.
+    const based = { indexHtml: INDEX_HTML, devServerUrl: 'http://localhost:5290/app' }
+    for (const candidate of [
+      'http://localhost:5290/app',
+      'http://localhost:5290/app/',
+      'http://localhost:5290/app/index.html',
+    ]) {
+      expect(permitsNavigation(based, candidate), candidate).toBe(true)
+    }
+    // …and it is still one document, not a directory.
+    for (const candidate of [
+      'http://localhost:5290/',
+      'http://localhost:5290/app/evil.html',
+      'http://localhost:5290/apple/',
+    ]) {
+      expect(permitsNavigation(based, candidate), candidate).toBe(false)
+    }
+  })
+
+  it('refuses everything when the dev URL itself is opaque', () => {
+    // `origin` is the literal string 'null' for `file:`/`data:`/`about:`, and two of those compare
+    // EQUAL. Without the guard for it, pointing ELECTRON_RENDERER_URL at a file would make every
+    // file URL on the machine the dev server.
+    const opaque: AppDocument = { indexHtml: INDEX_HTML, devServerUrl: 'file:///tmp/dev.html' }
+    expect(permitsNavigation(opaque, 'file:///tmp/evil.html')).toBe(false)
+    expect(permitsNavigation(opaque, 'file:///tmp/dev.html')).toBe(false)
+  })
+})
+
+describe('what gets handed to the real browser', () => {
+  it('http and https, whatever the case', () => {
+    expect(externalTarget('https://example.com/x')).toBe('https://example.com/x')
+    expect(externalTarget('HTTP://Example.com/x')).toBe('HTTP://Example.com/x')
+  })
+
+  it('and nothing else — openExternal on an arbitrary scheme is its own way to launch something', () => {
+    for (const candidate of [
+      'file:///tmp/evil.html',
+      'data:text/html,x',
+      'javascript:void 0',
+      'mailto:a@b.c',
+      'ms-msdt:/id',
+      'not a url',
+      '',
+    ]) {
+      expect(externalTarget(candidate), candidate).toBeNull()
+    }
+  })
+})
+
+/**
+ * A stand-in for the WebContents, recording what the guard registers and letting a test fire it.
+ *
+ * `fire` puts one event on the wire; `gesture` puts a CLICK on the wire, in the order Electron
+ * delivers one. `will-navigate` is reached by no click in this app, so anything asserting a hand-off
+ * goes through `gesture`.
+ */
+function fakeContents(): {
+  contents: WebContents
+  registered: string[]
+  fire: (event: string, url: string, extra?: Record<string, unknown>) => { prevented: boolean }
+  /**
+   * A click, delivered in the order Electron 43.2.0 delivers it — measured, and the measurement is
+   * on {@link installNavigationGuard}. Returns the events that were actually REACHED, so a test can
+   * assert the ordering rather than assume it.
+   */
+  gesture: (
+    url: string,
+    options?: { isMainFrame?: boolean },
+  ) => { prevented: boolean; reached: string[] }
+  openWindow: (url: string) => { action: string }
+  attachWebview: () => { prevented: boolean }
+  /** Whether anything was wired to this event. */
+  listensTo: (event: string) => boolean
+  /** Raise an event that carries no navigation payload (`did-navigate`, `destroyed`). */
+  emit: (event: string, arg?: unknown) => void
+} {
+  const registered: string[] = []
+  const listeners = new Map<string, (arg: never) => unknown>()
+  let openHandler: ((details: { url: string }) => { action: string }) | null = null
+  const contents = {
+    on(event: string, listener: (arg: never) => unknown) {
+      // ⚠️ Loud rather than last-wins (094 review). `wired()` installs the guard AND the release on
+      // ONE fake, and this map held a single listener per name — so the day the two functions ever
+      // registered the same event, the first handler would vanish with no error and every test that
+      // fired it would silently exercise the other one.
+      if (listeners.has(event)) throw new Error(`'${event}' is already registered on this fake`)
+      registered.push(event)
+      listeners.set(event, listener)
+      return contents
+    },
+    setWindowOpenHandler(handler: (details: { url: string }) => { action: string }) {
+      openHandler = handler
+    },
+  }
+  const call = (event: string, arg: unknown): void => {
+    const listener = listeners.get(event)
+    if (!listener) throw new Error(`nothing is listening for '${event}'`)
+    listener(arg as never)
+  }
+  const fire = (
+    event: string,
+    url: string,
+    extra: Record<string, unknown> = {},
+  ): { prevented: boolean } => {
+    let prevented = false
+    // `isMainFrame: true` is the default because that is what every one of these events reports
+    // for a click in the app's own window; a subframe test passes `false` explicitly.
+    call(event, {
+      isMainFrame: true,
+      ...extra,
+      url,
+      preventDefault: () => void (prevented = true),
+    })
+    return { prevented }
+  }
+  return {
+    contents: contents as unknown as WebContents,
+    registered,
+    fire,
+    /**
+     * ⚠️ **Two rules, both measured on a real Electron 43.2.0 `BrowserWindow` (095) rather than read
+     * off `electron.d.ts`, which says only that `will-frame-navigate` also fires for the main
+     * frame:**
+     *
+     *  1. **`will-frame-navigate` is emitted FIRST.** On a window with nothing installed, a click
+     *     logged `will-frame-navigate` → `will-navigate`, in that order, every time.
+     *  2. **A cancel ends it there.** A window that prevented in `will-frame-navigate` alone never
+     *     saw `will-navigate` at all, and the navigation was refused — Electron's throttle returns
+     *     on the cancel. That is why the shipped guard, which prevents everything that is not its
+     *     own document, logged `will-frame-navigate` and nothing else for all five gestures.
+     *
+     * `will-navigate` never fires for a subframe, which is the other half of "once per gesture".
+     */
+    gesture: (url, { isMainFrame = true } = {}) => {
+      const reached = ['will-frame-navigate']
+      const frame = fire('will-frame-navigate', url, { isMainFrame })
+      if (frame.prevented || !isMainFrame) return { prevented: frame.prevented, reached }
+      reached.push('will-navigate')
+      return { prevented: fire('will-navigate', url, { isMainFrame }).prevented, reached }
+    },
+    openWindow: (url) => {
+      if (!openHandler) throw new Error('no window-open handler was installed')
+      return openHandler({ url })
+    },
+    attachWebview: () => {
+      let prevented = false
+      call('will-attach-webview', { preventDefault: () => void (prevented = true) })
+      return { prevented }
+    },
+    listensTo: (event) => listeners.has(event),
+    emit: (event, arg) => call(event, arg),
+  }
+}
+
+const guarded = (document: AppDocument) => {
+  const fake = fakeContents()
+  const opened: string[] = []
+  installNavigationGuard(fake.contents, document, (url) => opened.push(url))
+  return { ...fake, opened }
+}
+
+describe('the guard covers every surface that can put a document in this window', () => {
+  it('registers exactly the events it lists, and lists exactly the events it registers', () => {
+    // Both directions on purpose. Asserting only the first would pass with a fourth navigation event
+    // handled but undocumented; asserting only the second would pass with one listed and forgotten.
+    const { registered } = guarded(PACKAGED)
+    expect(registered).toEqual([...GUARDED_NAVIGATION_EVENTS, 'will-attach-webview'])
+  })
+
+  it('refuses a hostile URL on EVERY navigation event, not just will-navigate', async () => {
+    // ⚠️ Acceptance 3, and the assertion is at the guard rather than by inspection: a navigation
+    // that is `preventDefault()`ed never commits, so no document loads, so nothing inherits the
+    // preload. `will-redirect` matters most here — 017 checked the URL that was clicked and never
+    // the one a 3xx sent the window to.
+    for (const event of GUARDED_NAVIGATION_EVENTS) {
+      const { fire, opened } = guarded(PACKAGED)
+      expect(fire(event, asClicked('../../../../../../../tmp/evil.html')).prevented, event).toBe(
+        true,
+      )
+      expect(opened, 'a local file is dropped, never handed to the OS').toEqual([])
+    }
+  })
+
+  it('lets the app document through on the event its own load arrives by', () => {
+    // ⚠️ **This used to be every event, and 074 split it.** "Is this our document" and "should this
+    // window navigate to it AGAIN" are two questions (069 §1.5), and only a redirect can be the app
+    // opening its own entry — measured against Electron 43: a programmatic `loadFile` raises none of
+    // the three for the main frame, a click raises `will-frame-navigate` (and `will-navigate` too,
+    // but only on a window that prevents nothing — 095), and a programmatic load through a 302
+    // raises `will-redirect`. So this is the one that must still say yes, or a dev server that
+    // redirects would refuse the app its own startup.
+    for (const document of [PACKAGED, DEV] as const) {
+      const { fire } = guarded(document)
+      const base = document === PACKAGED ? INDEX_URL : `${DEV_SERVER_URL}/`
+      // Every spelling `permitsNavigation` admits, not just the bare one (review). A dev server that
+      // 3xx'd to `…/?v=2` would otherwise meet an untested branch during the app's own startup —
+      // which is the one failure mode of this asymmetry that is not visible as a security hole.
+      for (const url of [base, `${base}?v=2`, `${base}#top`]) {
+        expect(fire('will-redirect', url).prevented, url).toBe(false)
+      }
+    }
+  })
+
+  it('refuses a SECOND navigation to its own document, which would drop every live session', () => {
+    // ⚠️ Acceptance 7 (074, from 069 §1.5). `[refresh](?v=2)` carries no scheme, so markdown-it's
+    // `BAD_PROTO_RE` passes it and it renders as a live anchor in a model's reply; the browser then
+    // resolves it against the document URL into this app's own entry, which `permitsNavigation`
+    // correctly says yes to. Measured: it is permitted in BOTH builds — packaged because
+    // `fileURLToPath` drops the query, dev because `?v=2` leaves `pathname` as `/`.
+    //
+    // The cost is not a reload. `main/index.ts` USED to release the window's sessions on
+    // `did-start-loading` — which fires for a load about to be refused — so one click on one line
+    // of model-authored markdown ended
+    // every conversation in the window.
+    const selfNavigations = [
+      [PACKAGED, `${INDEX_URL}?v=2`],
+      [PACKAGED, `${INDEX_URL}#top`],
+      [DEV, `${DEV_SERVER_URL}/?v=2`],
+      [DEV, `${DEV_SERVER_URL}/index.html`],
+    ] as const
+    for (const [document, url] of selfNavigations) {
+      for (const event of ['will-navigate', 'will-frame-navigate'] as const) {
+        const { fire, opened } = guarded(document)
+        expect(fire(event, url, { isMainFrame: true }).prevented, `${event} ${url}`).toBe(true)
+        // Silent. In dev our own document is an `http:` URL, so a hand-off would answer the click by
+        // opening the app's dev server in the user's browser — a second wrong answer.
+        expect(opened, `${event} ${url}`).toEqual([])
+      }
+    }
+  })
+
+  it('a CLICK on a web link reaches the real browser — once', () => {
+    // ⚠️ **The test this replaces fired `will-navigate` by hand and passed for a year over a
+    // hand-off that never ran** (095, from 094 §6 P4). `gesture` is the whole fix: it delivers the
+    // click the way Electron delivers one, so "the handler opens a tab" can no longer stand in for
+    // "a click opens a tab".
+    const { gesture, opened } = guarded(PACKAGED)
+    const clicked = 'https://example.com/docs'
+    const outcome = gesture(clicked)
+    expect(outcome.prevented, 'the navigation is still refused').toBe(true)
+    expect(
+      outcome.reached,
+      'the guard prevents in the first event, so the second never arrives',
+    ).toEqual(['will-frame-navigate'])
+    expect(opened, 'one click, one tab').toEqual([clicked])
+  })
+
+  it('a SUBFRAME link still reaches the browser — refusing is not the same as swallowing', () => {
+    // `will-navigate` never fires for a subframe, so a rule that made the main frame the one that
+    // hands off would drop an external link in an iframe silently. No iframe exists today — the
+    // guard refuses the subframe's own load, measured — and the rule is written so it does not
+    // have to.
+    const { gesture, opened } = guarded(PACKAGED)
+    const outcome = gesture('https://example.com/x', { isMainFrame: false })
+    expect(outcome.prevented).toBe(true)
+    expect(outcome.reached).toEqual(['will-frame-navigate'])
+    expect(opened).toEqual(['https://example.com/x'])
+  })
+
+  it('and a click at anything that is not a web link is dropped, never handed to the OS', () => {
+    // `openExternal` on an arbitrary scheme is its own way to launch something (`ms-msdt:` is the
+    // canonical one). Measured on the live probe too: a `mailto:` click reached the guard and
+    // handed off nothing.
+    for (const url of ['mailto:a@b.c', 'ms-msdt:/id', asClicked('../evil.html')]) {
+      const { gesture, opened } = guarded(PACKAGED)
+      expect(gesture(url).prevented, url).toBe(true)
+      expect(opened, url).toEqual([])
+    }
+  })
+
+  it('a redirect is refused but never opened — it is not a gesture', () => {
+    const { fire, opened } = guarded(PACKAGED)
+    expect(fire('will-redirect', 'https://example.com/y', { isMainFrame: true }).prevented).toBe(
+      true,
+    )
+    expect(opened, 'the click that started it was already handled').toEqual([])
+  })
+
+  it('denies every window open, including one aimed at the app itself', () => {
+    // A second window is a second preload. There is no url that earns one.
+    const { openWindow, opened } = guarded(PACKAGED)
+    for (const url of [INDEX_URL, 'file:///tmp/evil.html', 'https://example.com/']) {
+      expect(openWindow(url).action, url).toBe('deny')
+    }
+    expect(opened, 'only the web link goes outside').toEqual(['https://example.com/'])
+  })
+
+  it('refuses to attach a webview — the one document that would get its own preload', () => {
+    expect(guarded(PACKAGED).attachWebview().prevented).toBe(true)
+  })
+})
+
+/**
+ * 🔴 D-032 · one kind of subframe is admitted — a kept PDF, drawn by Chromium's viewer — and only in
+ * the shape measured on Electron 43.2.0 (`permitsSubframe`'s table): the window's `blob:` iframe,
+ * then the viewer's page the browser makes, then the PDF's own frame, which navigates to the viewer's
+ * origin. Everything else stays refused.
+ */
+describe('D-032 · the one subframe a kept PDF loads in, and nothing else', () => {
+  const BLOB = 'blob:file:///7f9c0b1e-2d3a-4c5b-9e8f-0a1b2c3d4e5f'
+  const DEV_BLOB = `blob:${DEV_SERVER_URL}/7f9c0b1e-2d3a-4c5b-9e8f-0a1b2c3d4e5f`
+  const VIEWER_PAGE = `${PDF_VIEWER_ORIGIN}/index.html`
+  const PDF_FRAME = `${PDF_VIEWER_ORIGIN}/5cddf959-c621-40aa-9af6-0308cbe7a250`
+
+  /**
+   * The last of `urls` as a frame, each one above it its parent, and the window's own frame at the
+   * top — `WebFrameMain`'s two fields.
+   */
+  const frameUnder = (...urls: string[]): { url: string; parent: unknown } => {
+    let frame: { url: string; parent: unknown } = { url: INDEX_URL, parent: null }
+    for (const url of urls) frame = { url, parent: frame }
+    return frame
+  }
+
+  it('admits the blob the window minted, directly under it, and the PDF frame under the viewer', () => {
+    expect(permitsSubframe(PACKAGED, BLOB, [])).toBe(true)
+    expect(permitsSubframe(PACKAGED, PDF_FRAME, [VIEWER_PAGE, BLOB])).toBe(true)
+    expect(permitsSubframe(DEV, DEV_BLOB, [])).toBe(true)
+    // ⛔ The viewer's own page is made by the browser and raises no navigation (measured), so one
+    // asked for directly under the blob is not the shape that was measured, and is refused.
+    expect(permitsSubframe(PACKAGED, VIEWER_PAGE, [BLOB])).toBe(false)
+  })
+
+  it('refuses a blob anywhere but directly under the window', () => {
+    expect(permitsSubframe(PACKAGED, BLOB, [BLOB])).toBe(false)
+    expect(permitsSubframe(PACKAGED, BLOB, [VIEWER_PAGE, BLOB])).toBe(false)
+  })
+
+  it('refuses a blob another origin minted', () => {
+    for (const url of [
+      'blob:https://example.com/7f9c0b1e-2d3a-4c5b-9e8f-0a1b2c3d4e5f',
+      'blob:file://evil.example/7f9c0b1e',
+      'blob:null/7f9c0b1e',
+      DEV_BLOB,
+    ]) {
+      expect(permitsSubframe(PACKAGED, url, []), url).toBe(false)
+    }
+    for (const url of [
+      BLOB,
+      `blob:${DEV_SERVER_URL}0/7f9c0b1e`,
+      'blob:http://localhost/7f9c0b1e',
+    ]) {
+      expect(permitsSubframe(DEV, url, []), url).toBe(false)
+    }
+  })
+
+  it('refuses the viewer anywhere but under such a blob', () => {
+    expect(permitsSubframe(PACKAGED, VIEWER_PAGE, [])).toBe(false)
+    expect(permitsSubframe(PACKAGED, PDF_FRAME, [])).toBe(false)
+    expect(permitsSubframe(PACKAGED, PDF_FRAME, [VIEWER_PAGE])).toBe(false)
+    expect(permitsSubframe(PACKAGED, PDF_FRAME, ['https://example.com/', BLOB])).toBe(false)
+    expect(permitsSubframe(PACKAGED, PDF_FRAME, [VIEWER_PAGE, VIEWER_PAGE, BLOB])).toBe(false)
+    expect(permitsSubframe(PACKAGED, PDF_FRAME, [VIEWER_PAGE, DEV_BLOB])).toBe(false)
+    // ⛔ Another extension, or the viewer's id behind a user, a port or a longer host — in the
+    // measured tree, as the frame asked for and as the page above it.
+    for (const url of [
+      'chrome-extension://aaaabbbbccccddddeeeeffffgggghhhh/x',
+      `chrome-extension://evil@${PDF_VIEWER_ORIGIN.slice('chrome-extension://'.length)}/x`,
+      `${PDF_VIEWER_ORIGIN}:8080/x`,
+      `${PDF_VIEWER_ORIGIN}.evil/x`,
+    ]) {
+      expect(permitsSubframe(PACKAGED, url, [VIEWER_PAGE, BLOB]), url).toBe(false)
+      expect(permitsSubframe(PACKAGED, PDF_FRAME, [url, BLOB]), url).toBe(false)
+    }
+  })
+
+  it('refuses every other URL in a subframe, as before', () => {
+    for (const url of [
+      'https://example.com/',
+      'data:text/html,<p>hi</p>',
+      'file:///tmp/evil.html',
+      INDEX_URL,
+      'about:blank',
+    ]) {
+      expect(permitsSubframe(PACKAGED, url, []), url).toBe(false)
+      expect(permitsSubframe(PACKAGED, url, [VIEWER_PAGE, BLOB]), url).toBe(false)
+    }
+  })
+
+  it('through the installed guard: admitted on will-frame-navigate, in a subframe, with its tree', () => {
+    const { fire, opened } = guarded(PACKAGED)
+    const sub = (url: string, frame: unknown) => ({ isMainFrame: false, frame })
+    expect(fire('will-frame-navigate', BLOB, sub(BLOB, frameUnder(BLOB))).prevented).toBe(false)
+    expect(
+      fire(
+        'will-frame-navigate',
+        PDF_FRAME,
+        sub(PDF_FRAME, frameUnder(BLOB, VIEWER_PAGE, PDF_FRAME)),
+      ).prevented,
+    ).toBe(false)
+    // ⛔ …and refused without the tree, as a redirect, or in the window's own frame.
+    expect(fire('will-frame-navigate', BLOB, { isMainFrame: false }).prevented).toBe(true)
+    expect(fire('will-frame-navigate', BLOB, sub(BLOB, null)).prevented).toBe(true)
+    expect(fire('will-redirect', BLOB, sub(BLOB, frameUnder(BLOB))).prevented).toBe(true)
+    expect(fire('will-frame-navigate', BLOB, { isMainFrame: true }).prevented).toBe(true)
+    expect(fire('will-navigate', BLOB, { isMainFrame: true }).prevented).toBe(true)
+    // ⛔ The window's own frame, named as such, whatever `isMainFrame` says.
+    expect(
+      fire('will-frame-navigate', BLOB, { isMainFrame: true, frame: frameUnder() }).prevented,
+    ).toBe(true)
+    expect(fire('will-frame-navigate', BLOB, sub(BLOB, frameUnder())).prevented).toBe(true)
+    // ⛔ A frame that cannot be read — its process is gone — is refused, not let past.
+    const gone = {
+      url: BLOB,
+      get parent(): never {
+        throw new Error('Render frame was disposed before WebFrameMain could be accessed')
+      },
+    }
+    expect(fire('will-frame-navigate', BLOB, sub(BLOB, gone)).prevented).toBe(true)
+    expect(opened, 'a blob or the viewer is never handed to the browser').toEqual([])
+  })
+})
+
+/**
+ * A refused navigation must not cost a single session. `did-start-loading` fires the moment a load
+ * begins, before anyone is asked whether it may, so the release hangs off events that mean the
+ * document really changed — measured on a real `BrowserWindow`; {@link SESSION_RELEASE_EVENTS}
+ * carries the table.
+ */
+describe('sessions are released by a navigation that happened, never by one that was attempted', () => {
+  /** Both installed on ONE WebContents, exactly as `createWindow` does it. */
+  const wired = (document: AppDocument) => {
+    const fake = fakeContents()
+    const released: string[] = []
+    installNavigationGuard(fake.contents, document, () => {})
+    installSessionRelease(fake.contents, () => released.push('released'))
+    return { ...fake, released }
+  }
+
+  it('registers exactly the events it lists, and lists exactly the events it registers', () => {
+    // Both directions, in the shape the guard's own registration test uses: one direction alone
+    // would pass with an event handled but undocumented, the other with one listed and forgotten.
+    const fake = fakeContents()
+    installSessionRelease(fake.contents, () => {})
+    expect(fake.registered).toEqual([...SESSION_RELEASE_EVENTS])
+  })
+
+  it.each(['did-start-loading', 'did-start-navigation'])(
+    'nothing is wired to %s — the event that fires for a load about to be refused',
+    (event) => {
+      // ⚠️ **This is the whole defect, as a negative.** Both of these were measured firing for a
+      // click the guard then refused: `did-start-loading` is the one 074 left wired, and
+      // `did-start-navigation` is the trap in the obvious fix — Electron raises it from
+      // `WillStartRequest`, BEFORE it consults `will-frame-navigate`, so it is wrong for a subtler
+      // reason. Asserted on the WebContents rather than by reading the source — though only for
+      // what these two functions register: a listener added directly in `createWindow`, bypassing
+      // them both, is invisible here and is what the structural test below is for. (Corrected in
+      // review, which caught this claiming more than it can see.)
+      const fake = wired(PACKAGED)
+      // Paired positive, in the SAME test (review): `listensTo` is the whole instrument here, and a
+      // version of it that always answered `false` would make every assertion below pass over
+      // nothing at all.
+      expect(fake.listensTo('did-navigate'), 'positive: listensTo can say yes').toBe(true)
+      expect(fake.listensTo(event)).toBe(false)
+    },
+  )
+
+  it('a click on a link to the app’s own document releases nothing', () => {
+    // 069 §1.5 end to end, at the seam where the two halves meet: the gesture, the refusal, and
+    // the sessions in one test. `?v=2` is the spelling a model writes as `[refresh](?v=2)`.
+    for (const href of ['?v=2', 'index.html']) {
+      const { fire, released } = wired(PACKAGED)
+      expect(fire('will-frame-navigate', asClicked(href)).prevented, href).toBe(true)
+      expect(released, `"${href}" was refused and still cost the conversations`).toEqual([])
+    }
+  })
+
+  it('but a document that really was replaced still releases them', () => {
+    // ⚠️ **The reason the wiring exists, and the half a careless fix would silently drop.** A
+    // renderer that has been replaced has forgotten its session ids, so its providers would run on
+    // with nothing able to answer them. `did-navigate` is what a `webContents.reload()` — ⌘R, the
+    // menu, devtools — actually raises; measured, alongside the refusals above.
+    const navigated = wired(PACKAGED)
+    navigated.emit('did-navigate', undefined)
+    expect(navigated.released).toEqual(['released'])
+
+    const destroyed = wired(PACKAGED)
+    destroyed.emit('destroyed', undefined)
+    expect(destroyed.released, 'a window that is gone holds nothing either').toEqual(['released'])
+  })
+
+  it('…and so does a renderer that CRASHED, which neither of those covers', () => {
+    // ⚠️ 095, from 094 §6 and the dispatch's §4. Measured by calling `forcefullyCrashRenderer()` on
+    // the probe window: exactly one event arrived, `render-process-gone` — no `did-navigate`, no
+    // `destroyed`, because the window is still open and still holding a dead renderer. Until this
+    // line every provider in that window ran on with nobody left to answer it.
+    const crashed = wired(PACKAGED)
+    crashed.emit('render-process-gone', undefined)
+    expect(crashed.released, 'a crash orphans exactly what a reload does').toEqual(['released'])
+  })
+})

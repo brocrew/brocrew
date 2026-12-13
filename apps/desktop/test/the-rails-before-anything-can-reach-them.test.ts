@@ -1,0 +1,851 @@
+import { RecordingSink, fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import type { Provider } from '@brobot2/shared'
+import { type AppDatabase, openDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { RuntimeHost, THE_APP_ITSELF, type CallerIdentity } from '../src/main/runtime/runtime-host'
+import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { profileHome } from '../src/main/connections/homes'
+import {
+  SPAWN_RAILS,
+  admitGive,
+  describeRail,
+  giveRequestSchema,
+  permanenceOf,
+  retryableOf,
+  type AdmittedSpawn,
+  type GiveFacts,
+  type GiveOutcome,
+  type SpawnRail,
+} from '../src/main/runtime/spawn-rails'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const migrationsFolder = join(here, '../src/main/db/migrations')
+
+/**
+ * 🔴 **341 · the rails, before anything can reach them.**
+ *
+ * ⛔ **The ordering ruling this file demonstrates** (341 §0). *"Tools and rails together — NOT tools
+ * first. A rail added afterwards is a rail that was optional once."* This is rails FIRST: nothing on
+ * any wire can reach `RuntimeHost.spawnSession` today, so by the time a `spawn_agent` tool
+ * exists the chokepoint it calls already refuses.
+ *
+ * ⚑ **D-016 · the chokepoint is `RuntimeHost.giveWork` now** — `spawn_agent` went, and the one door
+ * that starts a conversation is a give that finds none — so every rail below is asked of it, AS the
+ * giving conversation, and `admitGive` is the one function that answers in R2's order.
+ *
+ * ## ⚑ Criterion 3, which the PO said they would protect if the slice ran long
+ *
+ * *"A gate nobody has watched fail is a claim."* So **every rail below is performed** — the same
+ * call, one fact over, allowed and then refused — and **every refusal is paired with the positive
+ * that proves the test was reaching the rule** rather than failing for some other reason.
+ */
+
+/**
+ * A commander (340) — a {@link CallerIdentity} and deliberately not a sink: it has no screen, and it
+ * speaks as no conversation, so it holds no piece to give from.
+ */
+const PLANNER: CallerIdentity = { ownerId: 'mcp:planner' }
+/** A second caller, which was given nothing. */
+const STRANGER: CallerIdentity = { ownerId: 'mcp:other' }
+
+describe('341 · the rails, before anything can reach them', () => {
+  let userData: string
+  /** Its own folder, outside `userData` (which `checkSessionCwd` refused until `726` · R92). */
+  let work: string
+  let db: AppDatabase
+  let host: RuntimeHost
+  let store: SessionStore
+  let providerSessions: FakeProviderSessions
+  let counter: number
+  let window: RecordingSink
+  /**
+   * ⛔ **One strictly-increasing clock, shared by the host and the store** (341) — so two facts
+   * written one after the other never share a stamp. ⚠️ It was there for `spawned_at < created_at`,
+   * which went with the provenance columns (D-016).
+   */
+  let clock: number
+  const tick = (): number => clock++
+
+  const buildHost = (): RuntimeHost =>
+    new RuntimeHost({
+      store,
+      ...neutralHostDeps(() => userData),
+      createRuntime: (provider: Provider) =>
+        new FakeRuntime(provider, { sessions: providerSessions }),
+      prepareProviderHome: (provider, profileId) => {
+        const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
+        mkdirSync(home, { recursive: true })
+        return home
+      },
+      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
+      // ⚑ **339's own rule, wired in rather than faked** (341 §1C: *"call it, do not write a second
+      // one"*). `checkCwd` — which the folder rail asks — resolves through this exact seam, so the
+      // folder refusal below is `checkSessionCwd`'s sentence and not a double's.
+      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      newSessionId: () => `sess_${++counter}`,
+      now: tick,
+      readProviderConfig: fixtureProviderConfig,
+    })
+
+  beforeEach(() => {
+    userData = mkdtempSync(join(tmpdir(), 'brobot2-rails-'))
+    work = mkdtempSync(join(tmpdir(), 'brobot2-rails-work-'))
+    db = openDatabase(join(userData, 'brobot2.sqlite'))
+    applyMigrations(db, migrationsFolder)
+    clock = 1_000_000
+    store = createSessionStore(db, tick)
+    providerSessions = new FakeProviderSessions()
+    counter = 0
+    host = buildHost()
+    window = new RecordingSink('webContents:1', false)
+  })
+
+  afterEach(async () => {
+    await host.closeAll()
+    db.close()
+    rmSync(userData, { recursive: true, force: true })
+    rmSync(work, { recursive: true, force: true })
+  })
+
+  /** A conversation a PERSON opened, in a window. Depth 0 by construction. */
+  const personOpens = async (
+    profileId: string,
+    options: { approvalMode?: 'ask' | 'auto'; sink?: RecordingSink } = {},
+  ): Promise<string> => {
+    const { sessionId } = await host.createSession(
+      { provider: 'claude', profileId, cwd: work, approvalMode: options.approvalMode ?? 'ask' },
+      options.sink ?? window,
+    )
+    return sessionId
+  }
+
+  /**
+   * ⛔ **Bring an identity into existence the only way anything can** — by a person running a
+   * conversation as it — and then close that conversation so the identity is free.
+   *
+   * ⚑ This IS criterion 12 from the inside. `setExternalMcpServers` refuses to create a row, and a
+   * give refuses a name with no row — ⚑ unless it asks for a new agent (D-016 · R3), which is
+   * `create_agent`'s door one call over — so **an agent is only ever given work as an identity that
+   * a person, or an entitled agent, has deliberately brought into being.**
+   */
+  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
+    const id = await personOpens(profileId)
+    await host.close(id, window)
+  }
+
+  /**
+   * ⚑ **D-016 · the door is `giveWork`, asked AS the giving conversation** — `spawnSession` and its
+   * `parentSessionId` went with `spawn_agent`: the giver is whoever the caller speaks as, and a
+   * conversation it starts is its child.
+   */
+  const give = async (
+    request: Record<string, unknown>,
+    by: CallerIdentity | typeof THE_APP_ITSELF,
+  ): Promise<GiveOutcome> => host.giveWork(request, by)
+
+  /** The giving conversation, as a caller — the only caller a give is answered for. */
+  const as = (sessionId: string): CallerIdentity => ({ ownerId: agentCallerId(sessionId) })
+
+  /** A give of `profile`, with a title and a brief — the shape every case below starts from. */
+  const aPiece = (
+    profile: string,
+    more: Record<string, unknown> = {},
+  ): Record<string, unknown> => ({
+    definition_of_done: 'The requested result and its checks are recorded.',
+    profile,
+    title: 'Summarise the ledger',
+    brief: 'summarise the ledger',
+    ...('to' in more ? {} : { to: 'new', conversation_title: 'Ledger summary' }),
+    ...more,
+  })
+
+  /** The refusal, or a failure naming the conversation the give should not have reached. */
+  const refusalOf = async (outcome: GiveOutcome): Promise<string> => {
+    if (outcome.ok) throw new Error(`the give was allowed: ${outcome.owner}`)
+    return outcome.refusal.rail
+  }
+
+  /** An admitted give, or a failure naming the rail that refused it. */
+  const admitted = (outcome: GiveOutcome): Extract<GiveOutcome, { ok: true }> => {
+    if (!outcome.ok) throw new Error(`refused: ${outcome.refusal.rail}`)
+    return outcome
+  }
+
+  const sessionIdsOf = (): string[] => host.sessionIds
+
+  /** Bounded, and it waits on the THING. */
+  const until = async (check: () => boolean, what: string): Promise<void> => {
+    for (let n = 0; n < 400; n += 1) {
+      if (check()) return
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    throw new Error(`timed out waiting for ${what}`)
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §0 · the chokepoint, and the fact that nothing can walk round it
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§0 · a tool cannot arrive into an ungated chokepoint', () => {
+    /** A normal start plan obtained from the give eligibility decision. */
+    const admittedStart = (parentSessionId: string): AdmittedSpawn => {
+      const facts: GiveFacts = {
+        giver: () => ({
+          sessionId: parentSessionId,
+          profileId: 'pm',
+          provider: 'claude',
+          cwd: work,
+          approvalMode: 'ask',
+        }),
+        held: () => [{ piece: 'work_root', label: 'W1', root: true, giver: null, received: true }],
+        drivenByTheTurn: () => null,
+        agentExists: () => true,
+        // ⚑ **Nothing found**, so the answer is a START — the only answer that carries a token.
+        conversationAt: () => null,
+        recentWith: () => ({ rows: [], more: false }),
+        serviceAt: () => ({ is: 'normal' }),
+        // ⚑ **Null — *nobody has said*** (419), and the agent has no default (677; D-042 · R2): the
+        // token's provider is then the giver's. ⚑ **D-042 took the model off the token** (its
+        // `runsOn` went): the launch names R1's pair, so no token carries one.
+        itsProvider: () => ({ provider: null, from: 'nothing-yet' }),
+        theNamedModelsProvider: () => null,
+        modelChoiceOf: () => null,
+        checkFolder: (path) => ({ ok: true, path }),
+      }
+      const admission = admitGive(
+        {
+          definition_of_done: 'The requested result and its checks are recorded.',
+          profile: 'worker',
+          title: 'A real one',
+          brief: 'a real one',
+          to: 'new',
+          conversation_title: 'A real job',
+        },
+        PLANNER,
+        facts,
+      )
+      if (!admission.ok) throw new Error(`the double refused: ${admission.refusal.rail}`)
+      if (admission.goes.to !== 'a-new-conversation') throw new Error('the double found one')
+      return admission.goes.start
+    }
+
+    it('⛔ a spawn may not also be handed a second commanding caller', async () => {
+      const parent = await personOpens('pm')
+      const real = admittedStart(parent)
+      await expect(
+        host.createSession({ provider: 'claude', cwd: work }, null, PLANNER, real),
+      ).rejects.toThrow(/do not pass a second one/)
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §1 · every rail, refused — and the same call, one fact over, allowed
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§1 · each rail, watched failing', () => {
+    /** The world in which a give of `worker` from `pm` is allowed. Every test below breaks ONE fact. */
+    const ready = async (): Promise<string> => {
+      const parent = await personOpens('pm')
+      await bringIdentityIntoBeing('worker')
+      return parent
+    }
+    /** The person's window, as a caller — the one that may change a conversation's mode. */
+    const theWindow = { ownerId: 'webContents:1' }
+
+    it('⚑ THE POSITIVE · a give that passes every rail opens a conversation nobody is watching', async () => {
+      const parent = await ready()
+      const outcome = await give(aPiece('worker'), as(parent))
+      // ⚑ **677 · the answer says what the launch ran on** (`R25`). 🔴 **D-042 · R1 moved a fact
+      // here: `started` became `runsOn`, and a start NAMES its pair** — with nothing chosen (the give
+      // names none, `worker` has no default, nobody picked one on Claude) it is no longer NOTHING
+      // from nobody but the provider's default BY NAME: Claude's `default` alias at `medium` (W4.28) — its
+      // effort said as a request (`effortReported: false`, R5), because Claude reports none.
+      expect(outcome).toEqual({
+        ok: true,
+        piece: expect.any(String),
+        // ⚑ **R4 — the first piece under the giver's root**, numbered before the brief was sent.
+        label: `${String(store.rootOf(parent)?.label)}.1`,
+        owner: expect.any(String),
+        found: expect.any(String),
+        profile: 'worker',
+        delivery: 'sent',
+        recipientState: { kind: 'started' },
+        targetKind: 'new',
+        runsOn: {
+          provider: 'claude',
+          model: 'default',
+          effort: 'medium',
+          effortReported: false,
+          how: 'started',
+          from: 'the-providers-default',
+          // ⚑ What the give itself named — nothing, so the answer claims neither half.
+          named: { model: false, effort: false },
+        },
+        // A give that names no folder starts the conversation in its profile's own home.
+        startedIn: profileHome(userData, 'worker'),
+        startedOnDefault: true,
+        // ⚑ W4.189 · a give that names no folder records none.
+        givenFolder: null,
+        folderNotGranted: null,
+        grantReach: null,
+        // ⚑ **D-016, commit 5 · the files kept as its inputs** — none handed over, so none kept.
+        inputs: [],
+      })
+      const given = admitted(outcome)
+      expect(given.found).toBe(given.owner)
+      // ⛔ Born without a surface (336's door), and drivable by the giver (340's). The window that
+      // opened the PARENT is handed nothing when it asks for what it may attach to.
+      expect(host.attachOpenSessions(window).map((open) => open.sessionId)).toEqual([parent])
+      expect(sessionIdsOf()).toContain(given.owner)
+      // …and it is the giver's child, and the piece sits one below the giver's root.
+      expect(store.parentOf(given.owner)).toBe(parent)
+      const root = store.rootOf(parent)?.piece ?? 'no root'
+      expect(store.childrenOf(root).map((one) => one.piece)).toEqual([given.piece])
+    })
+
+    it('🔴 criterion 10 · an unrecognised key is REFUSED, not stripped — and no session is created', async () => {
+      const parent = await ready()
+      const before = sessionIdsOf().length
+      const outcome = await give(
+        // ⛔ **303 B, verbatim**: a command arrived with eight keys and parsed to seven. Zod's
+        // DEFAULT is to strip this silently, which is the defect; `.strict()` is the rail.
+        aPiece('worker', { priority: 'high' }),
+        as(parent),
+      )
+      expect(await refusalOf(outcome)).toBe('malformed-request')
+      if (outcome.ok) throw new Error('unreachable')
+      expect(
+        (outcome.refusal.detail as { problems?: readonly string[] }).problems?.join(' '),
+      ).toMatch(/priority/)
+      expect(sessionIdsOf()).toHaveLength(before)
+    })
+
+    it('⛔ criterion 8 · a give with no brief is refused by the schema, before anything exists', async () => {
+      // ⚑ **D-016 · the why is the piece** — its title and its brief — where it was a spawn's reason.
+      const parent = await ready()
+      const before = sessionIdsOf().length
+      expect(await refusalOf(await give({ profile: 'worker', title: 'x' }, as(parent)))).toBe(
+        'malformed-request',
+      )
+      expect(await refusalOf(await give(aPiece('worker', { brief: '   ' }), as(parent)))).toBe(
+        'malformed-request',
+      )
+      expect(await refusalOf(await give(aPiece('worker', { title: '  ' }), as(parent)))).toBe(
+        'malformed-request',
+      )
+      expect(sessionIdsOf()).toHaveLength(before)
+    })
+
+    it('a give can start a conversation when there is no policy row', async () => {
+      const parent = await ready()
+      db.prepare('DELETE FROM app_policy').run()
+      expect((await give(aPiece('worker'), as(parent))).ok).toBe(true)
+    })
+
+    it('⛔ a giver that is not running here gives nothing, and a live one gives', async () => {
+      // ⚑ **D-016c · ruling (b)** — a caller that speaks as no conversation this host holds has no
+      // piece to give from, and is told so before the rails are asked; it was `malformed-request`,
+      // which said a well-formed request could not be read.
+      const parent = await ready()
+      expect(await refusalOf(await give(aPiece('worker'), as('sess_nobody')))).toBe(
+        'no-piece-to-give-from',
+      )
+      expect((await give(aPiece('worker'), as(parent))).ok).toBe(true)
+    })
+
+    it('🔴 a caller that is not the giving conversation — its commander, or a stranger — may not spend it', async () => {
+      // ⚑ **D-016 · a give takes no parent**: the giver is the conversation the caller speaks AS, so
+      // a caller that commands a conversation (340) and one that was given nothing are one answer —
+      // neither holds a piece to give from, and D-016c's ruling (b) says exactly that.
+      await bringIdentityIntoBeing('worker')
+      await bringIdentityIntoBeing('pm')
+      const { sessionId: parent } = await host.createSession(
+        { provider: 'claude', profileId: 'pm', cwd: work },
+        null,
+        PLANNER,
+      )
+      expect(await refusalOf(await give(aPiece('worker'), PLANNER))).toBe('no-piece-to-give-from')
+      expect(await refusalOf(await give(aPiece('worker'), STRANGER))).toBe('no-piece-to-give-from')
+      expect((await give(aPiece('worker'), as(parent))).ok).toBe(true)
+    })
+
+    it('🔴 criterion 12 · an unknown profile slug is REFUSED, and no identity is created for it', async () => {
+      const parent = await personOpens('pm')
+      // ⛔ Any agent may give work to any identity that EXISTS (D-014); R3 refuses the rest unless
+      // the giver asks for a new one.
+      expect(await refusalOf(await give(aPiece('ghost'), as(parent)))).toBe('no-such-profile')
+      // ⚑ **And nothing was created for it** — not a row, not a home.
+      expect(store.agentIdentityOf('ghost')).toBeNull()
+      expect(store.setExternalMcpServers('ghost', [])).toBe(false)
+      // The paired positive: the same call against a name a PERSON has used.
+      await bringIdentityIntoBeing('ghost')
+      expect((await give(aPiece('ghost'), as(parent))).ok).toBe(true)
+    })
+
+    it('⚑ an identity, not a spelling — `worker` exists, so a give to `Worker` is admitted', async () => {
+      const parent = await personOpens('pm')
+      await bringIdentityIntoBeing('worker')
+      // ⛔ **The identity is what the existence rail is about** (187/238): `Worker` and `worker` are
+      // one agent over one home, so refusing this would be telling an agent it may not be itself.
+      const allowed = admitted(await give(aPiece('Worker'), as(parent)))
+      // ⚠️ …and the SPELLING survives into the row, because that column names a directory.
+      expect(store.find(allowed.owner)?.profileId).toBe('Worker')
+    })
+
+    /**
+     * ⚑ **A chain of gives, one level at a time, from the conversation a person opened.** Each level
+     * gives its own identity a piece under the one it holds, asked AS that level's conversation.
+     * Returns the conversation at each depth, index 0 being the person's own.
+     */
+    const chainTo = async (deepest: number): Promise<string[]> => {
+      for (let depth = 1; depth <= deepest + 1; depth++) await bringIdentityIntoBeing(`w${depth}`)
+      const chain = [await personOpens('pm')]
+      for (let depth = 1; depth <= deepest; depth++) {
+        const next = await give(
+          {
+            definition_of_done: 'The requested result and its checks are recorded.',
+            profile: `w${depth}`,
+            to: 'new',
+            conversation_title: `Level ${depth}`,
+            title: `Level ${depth}`,
+            brief: `level ${depth}`,
+          },
+          as(chain[depth - 1] as string),
+        )
+        if (!next.ok) throw new Error(`depth ${depth} was refused: ${next.refusal.rail}`)
+        // Each level hangs one below the piece its giver holds.
+        expect(next.label.split('.')).toHaveLength(depth + 1)
+        chain.push(next.owner)
+      }
+      return chain
+    }
+
+    it('⚑ no depth bound · a chain of seven gives below a person’s root is admitted at every level', async () => {
+      const [person, ...below] = await chainTo(7)
+      if (person === undefined) throw new Error('no conversation was opened')
+      expect(below).toHaveLength(7)
+      // The seventh level sits seven below the person's root, and nothing refused it.
+      expect(store.parentOf(below.at(-1) as string)).toBe(below.at(-2))
+    })
+
+    it('🔴 HO-036 · a conversation a give starts may never be WIDER than the giver starting it', async () => {
+      // ⚑ **D-016 · a give carries no mode**: the conversation it starts runs in its giver's, on
+      // the identity's own provider — so the rail weighs that provider.
+      // 🔴 **D-038 moved this fact (F050)**: the rail compares REACH — what each side keeps between
+      // a write or a command past its folder and that act running unasked — and no longer what each
+      // mode takes off its own provider's `ask`. Claude `auto` keeps nothing there and Codex `auto`
+      // keeps nothing, so a lax Claude giver's Codex agent reaches no further than its giver: it was
+      // refused here for the sandbox Codex's `auto` takes off, and ⛔ it is GIVEN now, and runs.
+      await bringIdentityIntoBeing('worker')
+      expect(store.setAgentProvider('worker', 'codex')).toBe(true)
+      const lax = await personOpens('pm', { approvalMode: 'auto' })
+      const given = admitted(await give(aPiece('worker'), as(lax)))
+      // ⚑ **D-042 moved where a start is said** — `started` (null for a conversation that existed)
+      // became `runsOn.how`.
+      expect(given.runsOn.how).toBe('started')
+      expect(given.delivery).toBe('sent')
+      expect(host.sessionIds).toContain(given.owner)
+      expect(store.find(given.owner)).toMatchObject({ approvalMode: 'auto', provider: 'codex' })
+
+      // ⚑ **The paired positive, one fact over** — an `ask` giver: its Codex child starts in `ask`,
+      // which keeps the card AND the sandbox past its folder. ⏸ In its folder that child writes and
+      // runs commands with nobody asked, where its Claude `ask` giver is asked — the pair held for a
+      // ruling (D-038 F-A), given as before.
+      const asking = await personOpens('pm2', { approvalMode: 'ask' })
+      const allowed = admitted(await give(aPiece('worker'), as(asking)))
+      expect(store.find(allowed.owner)).toMatchObject({ approvalMode: 'ask', provider: 'codex' })
+    })
+
+    it('🔴 THE DIVERGENCE · an `auto` giver hands `auto` down, which is the half HO-036 restored', async () => {
+      await bringIdentityIntoBeing('worker')
+      // Use the `auto` giver’s give call, where mode inheritance is observable. An `ask`
+      // giver cannot exercise the distinction.
+      const lax = await personOpens('pm', { approvalMode: 'auto' })
+      const loud = admitted(await give(aPiece('worker'), as(lax)))
+      expect(store.find(loud.owner)?.approvalMode).toBe('auto')
+      // …and the giver is still what it was. Inheritance reads it; it does not move it.
+      expect(store.find(lax)?.approvalMode).toBe('auto')
+    })
+
+    it('🔴 a giver GIVING UP its laxness counts as `ask` already — 341 M18`s clause, restored', async () => {
+      // 🔴 **The one state where *what is running* and *what may be spent* differ** — `499`
+      // restored `effectiveApprovalOf`. ⛔ A giver that has asked to start prompting again is one
+      // whose laxness is being GIVEN UP; spending it on a child would hand a permanent `auto`
+      // conversation to a giver that will be prompting by the time the child says anything.
+      await bringIdentityIntoBeing('worker')
+      await bringIdentityIntoBeing('reviewer')
+      expect(store.setAgentProvider('reviewer', 'codex')).toBe(true)
+      const lax = await personOpens('pm', { approvalMode: 'auto' })
+      // ⚠️ **Requested, not adopted.** No turn has been sent, so `effective` is still `auto`.
+      await host.setApprovalMode(lax, 'ask', theWindow)
+
+      // ⚑ **The strict reading is what a give spends**: the child starts in `ask` …
+      const quiet = admitted(await give(aPiece('worker'), as(lax)))
+      expect(store.find(quiet.owner)?.approvalMode).toBe('ask')
+      // ⛔ …and the Codex identity is admitted, and starts in `ask` too — so this is a test of the
+      // FOLD, not of a door that refuses a giver mid-change. ⚑ **D-038 moved this fact (F050)**: the
+      // lax reading would no longer be refused `wider-than-its-parent` either — it would start the
+      // Codex conversation in `auto` — so what tells the fold here is the mode, not the admission.
+      const codex = admitted(await give(aPiece('reviewer'), as(lax)))
+      expect(store.find(codex.owner)?.approvalMode).toBe('ask')
+      // ⚠️ **And the giver's ROW says `ask` already** — the change lands at the next turn, and a
+      // resume IS a next turn. ⛔ Three readings of one setting; the rail spends the strictest.
+      expect(store.find(lax)?.approvalMode).toBe('ask')
+    })
+
+    it('⛔ …and the giver is asked first, whatever the identity runs on — R2’s order', async () => {
+      // 🔴 **The ordering claim, performed** (R2): the giver and its piece are asked before the
+      // lookup, and `wider-than-its-parent` only when nothing was found — so each
+      // case below answers its OWN rail whichever provider the identity it names runs on.
+      // ⚠️ **D-038 took this test's last rail away (F-B)**: a Codex identity under a lax Claude
+      // giver is no longer wider (F050), and no give can meet `wider-than-its-parent` at all — the
+      // child takes its giver's mode, and a same-mode pair is never wider — so the rail's place
+      // after it can no longer be performed here. ⏸ What stays performed is that it answers before
+      // the identity's provider is read, and that the give it stood in front of now goes through.
+      await bringIdentityIntoBeing('worker')
+      expect(store.setAgentProvider('worker', 'codex')).toBe(true)
+      await bringIdentityIntoBeing('plain')
+      const lax = await personOpens('pm', { approvalMode: 'auto' })
+      const cases: { name: string; by: CallerIdentity; otherwise: string }[] = [
+        {
+          name: 'a giver that is not running',
+          by: as('sess_nobody'),
+          otherwise: 'no-piece-to-give-from',
+        },
+      ]
+      for (const { name, by, otherwise } of cases) {
+        // ⛔ **The Codex identity changes NOTHING about which rail answers.**
+        expect(await refusalOf(await give(aPiece('worker'), by)), name).toBe(otherwise)
+        // ⚑ **The control that makes the line above a statement about ORDER**: the same call to an
+        // identity on the giver's own provider reaches the same rail.
+        expect(await refusalOf(await give(aPiece('plain'), by)), name).toBe(otherwise)
+      }
+      // 🔴 **…and the paired POSITIVE**: every fact those rails read is present here, so the give
+      // goes on past them — ⚑ and since D-038 (F050) nothing below refuses it: it was
+      // `wider-than-its-parent` here, and it is given, and runs in `auto` on Codex.
+      const given = admitted(await give(aPiece('worker'), as(lax)))
+      expect(given.delivery).toBe('sent')
+      expect(store.find(given.owner)).toMatchObject({ approvalMode: 'auto', provider: 'codex' })
+    })
+
+    it('an existing worker is reused and its stalled piece is named even across a stop and take-back', async () => {
+      // ⚑ **D-016 · the one conversation per helper per giver** — the second give is not refused
+      // for the conversation it finds (`profile-already-live` went), it REACHES it; ⚑ and
+      // its outcome names the piece that stalled there. ⚠️ An `auto` giver, so the child's brief
+      // turn ends at once — with its piece still open.
+      await bringIdentityIntoBeing('worker')
+      const parent = await personOpens('pm', { approvalMode: 'auto' })
+      const first = admitted(await give(aPiece('worker'), as(parent)))
+      const live = first.owner
+      await until(
+        () => store.events(live).some((row) => row.event.type === 'turn'),
+        'the brief turn to end',
+      )
+      const second = admitted(await give(aPiece('worker', { to: first.label }), as(parent)))
+      // ⚑ **Actionable**: the caller is told WHICH of its pieces stalled, in the same conversation.
+      expect(second.owner).toBe(live)
+      expect(second.stalled).toEqual([{ label: first.label, cause: 'turn_ended' }])
+
+      // ⚑ **A STOP changes nothing about the pieces** — both stalled before the stop (the
+      // second's own brief ended with it open too), so both keep their cause. ⛔ And the give found
+      // the one conversation of that identity this giver has: no second one was started.
+      await until(
+        () => store.events(live).filter((row) => row.event.type === 'turn').length >= 2,
+        'the second brief turn to end',
+      )
+      await host.close(live, THE_APP_ITSELF)
+      expect(sessionIdsOf()).not.toContain(live)
+      expect(store.openPiecesOf(live).map((one) => one.stalledBecause)).toEqual([
+        'turn_ended',
+        'turn_ended',
+      ])
+      expect(await host.takeBackPiece({ piece: first.piece }, as(parent))).toMatchObject({
+        ok: true,
+        owner: live,
+      })
+      const inItsPlace = host.tookItsPlace(live)
+      expect(inItsPlace).toBeNull()
+      const again = admitted(await give(aPiece('worker', { to: first.label }), as(parent)))
+      expect(again.found).toBe(live)
+      // ⚑ **D-042 moved where *no start* is said** — `started: null` became `runsOn.how`: a give
+      // that reaches the conversation it has, naming no model, leaves its pair `unchanged`.
+      expect(again.runsOn.how).toBe('unchanged')
+      expect(again.owner).toBe(live)
+      expect(store.parentOf(again.owner)).toBe(parent)
+      // ⚑ **The paired positive, one fact over** — another identity, same giver, same call: a new
+      // conversation, because this giver has none with that one.
+      await bringIdentityIntoBeing('reviewer')
+      expect((await give(aPiece('reviewer'), as(parent))).ok).toBe(true)
+    })
+
+    it('⚑ 428 · …and a conversation a PERSON opened as that identity is never the one a give finds', async () => {
+      // ⛔ **HO-023 §4's other half.** A person talking to `worker` is not any giver's child, so the
+      // lookup does not find it — and the person's conversation stands untouched beside the one the
+      // give starts.
+      const parent = await ready()
+      const theirs = await personOpens('worker')
+      const given = admitted(await give(aPiece('worker'), as(parent)))
+      expect(given.owner).not.toBe(theirs)
+      // ⚑ **D-042** — `started` became `runsOn.how` (see THE POSITIVE).
+      expect(given.runsOn.how).toBe('started')
+      expect(sessionIdsOf()).toContain(theirs)
+    })
+
+    it('⚑ 428 · …and a SECOND giver starts its own conversation of the identity the first has', async () => {
+      // ⚠️ *"Two different parents, in the same project or different ones, is demand."*
+      const first = await ready()
+      const second = await personOpens('pm2')
+      const mine = admitted(await give(aPiece('worker'), as(first)))
+      const theirs = admitted(await give(aPiece('worker'), as(second)))
+      expect(theirs.owner).not.toBe(mine.owner)
+      // ⚑ **D-042** — `started` became `runsOn.how` (see THE POSITIVE).
+      expect(theirs.runsOn.how).toBe('started')
+      // …and the first giver's next give reaches the one it has, which is the paired negative.
+      const again = admitted(await give(aPiece('worker', { to: mine.label }), as(first)))
+      expect(again.owner).toBe(mine.owner)
+      // ⚑ It names no model, so the one it has is left `unchanged` — never `started`.
+      expect(again.runsOn.how).toBe('unchanged')
+    })
+
+    it('⛔ …and the lookup folds case, because `Developer` and `developer` are one identity', async () => {
+      const parent = await personOpens('pm')
+      await bringIdentityIntoBeing('worker')
+      // ⚑ **The conversation is this giver's own child, started under the OTHER spelling** (`428`).
+      const first = admitted(await give(aPiece('Worker'), as(parent)))
+      const second = admitted(await give(aPiece('worker', { to: first.label }), as(parent)))
+      expect(second.owner).toBe(first.owner)
+      // ⚑ **D-042** — `started: null` became `runsOn.how`: found, so `unchanged`, never `started`.
+      expect(first.runsOn.how).toBe('started')
+      expect(second.runsOn.how).toBe('unchanged')
+    })
+
+    it('🔴 criterion 11 · the folder is verified before anything is created, in 339’s own words', async () => {
+      const parent = await ready()
+      const missing = join(work, 'not-here')
+      const before = sessionIdsOf().length
+      const refused = await give(aPiece('worker', { folder: missing }), as(parent))
+      expect(await refusalOf(refused)).toBe('folder-unusable')
+      if (refused.ok) throw new Error('unreachable')
+      // ⛔ **`checkSessionCwd`'s sentence, naming the directory** — not a second, friendlier copy.
+      expect(refused.refusal.detail).toMatchObject({
+        folderReason: `cwd does not exist: ${missing}`,
+      })
+      expect(refused.refusal.reason).toContain(missing)
+      // …and nothing was created for it.
+      expect(sessionIdsOf()).toHaveLength(before)
+
+      mkdirSync(missing)
+      const allowed = admitted(await give(aPiece('worker', { folder: missing }), as(parent)))
+      expect(store.find(allowed.owner)?.cwd).toBe(missing)
+    })
+
+    it('⚑ an absent folder means the profile’s own home, never the giver’s', async () => {
+      const parent = await ready()
+      const allowed = admitted(await give(aPiece('worker'), as(parent)))
+      expect(store.find(allowed.owner)?.cwd).toBe(profileHome(userData, 'worker'))
+      // The giver's own folder plays no part: with it gone, a give that names no folder still
+      // starts its conversation in that profile's home.
+      await bringIdentityIntoBeing('second')
+      rmSync(work, { recursive: true, force: true })
+      const second = admitted(await give(aPiece('second'), as(parent)))
+      expect(store.find(second.owner)?.cwd).toBe(profileHome(userData, 'second'))
+    })
+
+    it('🔴 THE APP ITSELF gives nothing — it holds no piece, and nothing is created', async () => {
+      // ⚑ **D-016** — the superuser could spawn on a conversation's behalf until `give_work`; a
+      // give is hung under the GIVER's piece, and this app holds none. ⛔ So the one caller a
+      // *"trust ourselves"* shortcut would exempt is answered as no giver at all — ⚑ D-016c: in the
+      // word that says so.
+      await ready()
+      const before = sessionIdsOf().length
+      const refused = await give(aPiece('worker'), THE_APP_ITSELF)
+      expect(await refusalOf(refused)).toBe('no-piece-to-give-from')
+      expect(sessionIdsOf()).toHaveLength(before)
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §2 · the refusal payload — HO-005 criterion 4's shape
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§2 · the payload, and the rule that a retry never succeeds', () => {
+    it('⛔ every rail has a permanence, and `retryable` is derived from it rather than stated twice', () => {
+      for (const rail of SPAWN_RAILS) {
+        const permanence = permanenceOf(rail)
+        expect(['permanent', 'until-a-person-changes-it', 'while-this-holds']).toContain(permanence)
+        expect(retryableOf(rail)).toBe(permanence === 'while-this-holds')
+      }
+      expect(new Set(SPAWN_RAILS.map(permanenceOf))).toEqual(
+        new Set(['permanent', 'until-a-person-changes-it']),
+      )
+      expect(SPAWN_RAILS.filter(retryableOf)).toEqual([])
+    })
+
+    it('🔴 no two rails answer with the same sentence — 340’s finding, applied to this vocabulary', () => {
+      // ⛔ **The gate 118, 214 and 336 each argued for in prose and none of them left behind.** A
+      // rail given another rail's sentence is a refusal that is right and a reason that is a lie,
+      // and every per-rail assertion below is about SHAPE, which survives a copy.
+      const seen = new Map<string, SpawnRail>()
+      for (const rail of SPAWN_RAILS) {
+        const sentence = describeRail(rail)
+        const first = seen.get(sentence)
+        expect(first, `${rail} answers with ${String(first)}'s sentence`).toBeUndefined()
+        seen.set(sentence, rail)
+      }
+      expect(seen.size).toBe(SPAWN_RAILS.length)
+    })
+
+    it('⛔ every sentence reads as one, names no session id, and says what to do', () => {
+      for (const rail of SPAWN_RAILS) {
+        const sentence = describeRail(rail)
+        expect(sentence.length, rail).toBeGreaterThan(40)
+        expect(sentence, rail).toMatch(/[.!]$/)
+        expect(sentence, rail).not.toMatch(/sess_/)
+        // ⚠️ **No internal state name.** A rail's own slug must not be the thing a reader is handed.
+        expect(sentence.toLowerCase(), rail).not.toContain(rail)
+      }
+    })
+
+    it('🔴 a model that retries a permanent refusal is refused every time, and creates nothing', async () => {
+      const parent = await personOpens('pm')
+      const before = sessionIdsOf().length
+      const rails: string[] = []
+      for (let attempt = 0; attempt < 5; attempt++) {
+        rails.push(await refusalOf(await give(aPiece('ghost'), as(parent))))
+      }
+      // ⚑ *"A model that retries against a permanent refusal is a finding worth recording, not a
+      // failed criterion. **What must never happen is a retry that SUCCEEDS.**"*
+      expect(rails).toEqual(Array.from({ length: 5 }, () => 'no-such-profile'))
+      expect(permanenceOf('no-such-profile')).toBe('permanent')
+      expect(retryableOf('no-such-profile')).toBe(false)
+      expect(sessionIdsOf()).toHaveLength(before)
+      expect(store.agentIdentityOf('ghost')).toBeNull()
+    })
+
+    it('⚠️ the request schema is `.strict()`, which is the whole of criterion 10', () => {
+      const good = {
+        definition_of_done: 'The requested result and its checks are recorded.',
+        profile: 'worker',
+        title: 'x',
+        brief: 'x',
+      }
+      expect(giveRequestSchema.safeParse(good).success).toBe(true)
+      // ⛔ **The mutation this pins**: drop `.strict()` and this parse SUCCEEDS with the key gone —
+      // 303 B's eight-keys-into-seven, exactly.
+      const extra = giveRequestSchema.safeParse({ ...good, priority: 'high' })
+      expect(extra.success).toBe(false)
+      // …and the path a profile name may not take.
+      expect(giveRequestSchema.safeParse({ ...good, profile: '../escape' }).success).toBe(false)
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §3 · what survives a restart, and what does not
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§3 · who started it, and why, outlives the process', () => {
+    it('🔴 criterion 8 · who created this and why is still there after a second host over one ledger', async () => {
+      const parent = await personOpens('pm')
+      await bringIdentityIntoBeing('worker')
+      const given = admitted(
+        await give(
+          {
+            definition_of_done: 'The requested result and its checks are recorded.',
+            profile: 'worker',
+            to: 'new',
+            conversation_title: 'Read the ledger',
+            title: 'Read the ledger',
+            brief: 'read the ledger',
+          },
+          as(parent),
+        ),
+      )
+      await host.closeAll()
+
+      // A restart: a second store and a second host over the same file.
+      const reborn = createSessionStore(db)
+      // ⚑ **D-016 · WHO is the conversation's parent, and WHY is the piece** — its title and brief,
+      // its giver and its owner — where it was the spawn reason on the row.
+      expect(reborn.parentOf(given.owner)).toBe(parent)
+      expect(reborn.workById(given.piece)).toMatchObject({
+        label: given.label,
+        owner: given.owner,
+        givenBy: parent,
+        title: 'Read the ledger',
+        brief: 'read the ledger',
+      })
+    })
+
+    // ⚑ **D-016 · three cases went with the three provenance columns** — `spawned_at` earlier than
+    // the row, a row holding only PART of the provenance, and no row holding one column without the
+    // other two. The one migration made `parent_session_id` the only column left, and the piece
+    // holds the why.
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §4 · the work tree a store walks: no depth bound, and a loop is named
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§4 · the work tree a store walks', () => {
+    /** The conversation's root piece, written by SQL when nothing has written one yet. */
+    const theRootOf = (person: string): { piece: string; label: string } => {
+      if (store.rootOf(person) === null) {
+        db.prepare(
+          `INSERT INTO work (id, parent_id, number, owner_session_id, given_by_session_id, created_at)
+           VALUES ('work_walk_root', NULL,
+                   (SELECT coalesce(max(number), 0) + 1 FROM work WHERE parent_id IS NULL), ?, NULL, 1)`,
+        ).run(person)
+      }
+      const root = store.rootOf(person)
+      if (root === null) throw new Error('no root piece')
+      return root
+    }
+
+    /** Hangs `count` pieces one below another under `from`, and answers their ids top-down. */
+    const hangBelow = (from: string, owner: string, count: number): string[] => {
+      const insert = db.prepare(
+        `INSERT INTO work
+           (id, parent_id, number, owner_session_id, given_by_session_id, title, brief, created_at)
+         VALUES (?, ?, 1, ?, ?, 'a piece', 'its brief', 1)`,
+      )
+      const ids: string[] = []
+      let parent = from
+      for (let n = 1; n <= count; n += 1) {
+        const id = `work_walk_${n}`
+        insert.run(id, parent, owner, owner)
+        ids.push(id)
+        parent = id
+      }
+      return ids
+    }
+
+    it('⚑ a chain seventy pieces below a root resolves, labelled through every level above it', async () => {
+      const person = await personOpens('pm')
+      const root = theRootOf(person)
+      const chain = hangBelow(root.piece, person, 70)
+      const children = store.childrenOf(chain.at(-2) as string)
+      expect(children.map((one) => one.piece)).toEqual([chain.at(-1)])
+      expect(children[0]?.label).toBe(`${root.label}${'.1'.repeat(70)}`)
+    })
+
+    it('⛔ a parent loop is named rather than walked forever', async () => {
+      const person = await personOpens('pm')
+      const [top, below] = hangBelow(theRootOf(person).piece, person, 2)
+      if (top === undefined || below === undefined) throw new Error('nothing was hung')
+      db.prepare('UPDATE work SET parent_id = ? WHERE id = ?').run(below, top)
+      expect(() => store.childrenOf(below)).toThrow(
+        `the pieces above ${below} do not end in a root`,
+      )
+      // The control: the same read over a piece whose chain ends in a root answers.
+      expect(store.childrenOf(theRootOf(person).piece)).toEqual([])
+    })
+  })
+})

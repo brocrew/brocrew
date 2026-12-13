@@ -1,0 +1,621 @@
+import { raiseRegionQuestion } from './lib/routed-region-question'
+import { personOpener } from './helpers/person-opens-session'
+import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
+import {
+  fixtureProviderConfig,
+  neutralHostDeps,
+  RecordingSink,
+  migrationsFolder,
+} from './lib/host-fixture'
+import { waitFor } from './lib/f093-host'
+import type { RoutedRequest } from '../src/shared/question-contracts'
+import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import type { AgentToolset } from '@brobot2/runtime'
+import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { Provider } from '@brobot2/shared'
+import { type AppDatabase, openDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { resourcesRoot } from '../src/main/resources/resources'
+import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import {
+  CHAIN_HOP_LIMIT,
+  REQUEST_IS_OPEN,
+  chainSentence,
+  deriveRoutedRequests,
+  escalationChain,
+} from '../src/shared/questions'
+import { callOn } from './helpers/call-tool'
+import { ProviderDouble } from './lib/provider-double'
+
+/**
+ * ⛔ **612 · a SPAN THIS SUITE ADVANCES BY, and no longer a window anything reads** (HO-088 §3.1).
+ *
+ * ⚑ **It said:** *"the window this suite runs at, and it is SHORT on purpose (398 §6) — the only
+ * honest way to have a short timeout is for the production path to read the same value a test
+ * writes, see §9 for the assertion that it does."* ⚠️ **§9 no longer asserts that**, because there
+ * is no production path and no `escalationWindowMs` to inject.
+ *
+ * 🔴 **What it is for now**: the two tests that advance time keep a NAMED span rather than a bare
+ * multiple, so *five of the window this app used to have* stays legible as the thing being waited
+ * out. ⛔ **Nothing reads it but this file**, which is the whole claim it can still support.
+ */
+const ESCALATE_WINDOW = 3_000
+
+describe('398 · 612 · the two clocks this app had, and the nothing that replaced them', () => {
+  let userData: string
+  let root: string
+  let db: AppDatabase
+  let store: SessionStore
+  let host: RuntimeHost
+  let hosts: RuntimeHost[]
+  let handles: FakeSessionHandle[]
+  let issued: FakeProviderSessions
+  let counter: number
+  let clock: number
+  let window: RecordingSink
+  let pairs: number
+  const tick = (): number => clock++
+
+  const buildHost = (
+    over: SessionStore = store,
+    // ⚑ **612 · `escalate` stood here and is GONE with the deadline** (HO-088 §3.1), and `616`
+    // took `proposal` with the hold (HO-093 §2). ⚠️ **There is no window of this kind left to
+    // inject**, so the parameter is gone rather than left empty — see §9, which no longer has a
+    // sign guard to re-aim.
+  ): RuntimeHost => {
+    const built = new RuntimeHost({
+      store: over,
+      ...neutralHostDeps(() => userData),
+      resourcesRoot: () => resourcesRoot(userData),
+      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
+      prepareProviderHome: (provider: Provider, profileId?: string) => {
+        const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
+        mkdirSync(home, { recursive: true })
+        return home
+      },
+      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
+      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      newSessionId: () => `sess_${++counter}`,
+      now: tick,
+      readProviderConfig: fixtureProviderConfig,
+    })
+    hosts.push(built)
+    return built
+  }
+
+  beforeEach(() => {
+    userData = mkdtempSync(join(tmpdir(), 'brobot2-clocks-'))
+    root = mkdtempSync(join(tmpdir(), 'brobot2-clocks-root-'))
+    db = openDatabase(join(userData, 'brobot2.sqlite'))
+    applyMigrations(db, migrationsFolder)
+    clock = 9_000_000
+    store = createSessionStore(db, tick)
+    counter = 0
+    hosts = []
+    handles = []
+    issued = new FakeProviderSessions()
+    host = buildHost()
+    window = new RecordingSink('webContents:1')
+    pairs = 0
+  })
+
+  afterEach(async () => {
+    for (const built of hosts) await built.closeAll()
+    db.close()
+    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+  })
+
+  /** Move the wall clock forward without pretending anything happened. */
+  const waitOutMs = (ms: number): void => {
+    clock += ms
+  }
+
+  const aHistoricalForward = (forwarder: string, asker: string, original: string): string =>
+    recordForwardedQuestion(store, tick, { asker, original, forwarder, to: 'a-person' })
+
+  const personOpens = (profileId: string, on: RuntimeHost, provider: Provider) =>
+    personOpener(() => ({ host: on, root, window }), 'ask', provider)(profileId)
+
+  // ⚑ On the provider its conversations will run on: an agent keeps the one it first ran on.
+  const bringIdentityIntoBeing = async (
+    profileId: string,
+    provider: Provider = 'claude',
+  ): Promise<void> => {
+    const id = await personOpens(profileId, host, provider)
+    await host.close(id, window)
+  }
+
+  const ledger = (sessionId: string): readonly PersistedEventInfo[] => store.events(sessionId)
+  const events = (sessionId: string): TranscriptEvent[] =>
+    ledger(sessionId).map((entry) => entry.event)
+
+  const latestHandle = (): FakeSessionHandle => {
+    const handle = handles.at(-1)
+    if (handle === undefined) throw new Error('no provider handle has been issued')
+    return handle
+  }
+
+  /**
+   * `393`'s helper: a PM in a window with one child of its own, started through the real door.
+   *
+   * ⚑ **D-016 · the door is a give**, and its brief is the child's first turn — which parks on the
+   * Fake's permission card, since the PM is in `ask` and a give runs in its giver's mode. ⚠️ So the
+   * child's routed requests hold that card too, and a test reads its QUESTION by its id.
+   */
+  const aPmAndItsWorker = async (
+    provider: Provider = 'claude',
+    on: RuntimeHost = host,
+  ): Promise<{
+    pm: string
+    pmProfile: string
+    worker: string
+    pmTools: AgentToolset
+    workerHandle: FakeSessionHandle
+  }> => {
+    const nth = ++pairs
+    const pmProfile = `pm-${String(nth)}`
+    const workerProfile = `worker-${String(nth)}`
+    for (const one of [workerProfile, `${workerProfile}-b`])
+      await bringIdentityIntoBeing(one, provider)
+    const pm = await personOpens(pmProfile, on, provider)
+    const pmTools = agentToolsFor(on, pm)
+    const given = await callOn(pmTools, 'give_work', {
+      to: 'new',
+      conversation_title: 'The work',
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: workerProfile,
+      title: 'The work',
+      brief: 'the work this dispatch is about',
+    })
+    expect(given.outcome, JSON.stringify(given)).toBe('ok')
+    return { pm, pmProfile, worker: given.agent as string, pmTools, workerHandle: latestHandle() }
+  }
+
+  // ⛔ **612 · `aChildAsksItsParent` stood here and is GONE** (HO-088 §3.1). ⚑ It built *"a child
+  // that has asked its parent something and is waiting on the answer"*, and it had exactly ONE
+  // caller: §9's *the STORE refuses a zero window too, because a hatch one enforcer honours is a
+  // hatch*. ⚠️ **That test went with the store's guard**, which went with the sweep that read it —
+  // `398 M16` is retired by this dispatch for the same reason and names it.
+  //
+  // 🔴 **The STATE it built is still reached, in eight tests, inline.** It is not a helper this
+  // file stopped needing; it is a helper whose one caller named the removed enforcer, and the
+  // places that build the state now do so beside the ACT they are about.
+
+  // ⛔ **612 · `escalatedIds` stood here and is GONE** (HO-088 §3.1). ⚑ It listed *which of a
+  // conversation's questions have been escalated, in ledger order*, and the answer is now NONE for
+  // every conversation this app will ever write. ⚠️ **The negative is asserted inline where it
+  // belongs** — `events(worker).filter(…'request_escalated')` toEqual `[]`, beside the act that
+  // reaches the person — rather than through a helper whose name promises a population.
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §2 · 612 · nothing passes while nothing is running, because nothing is waiting to
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§2 · there is no decider, and a launch had nothing to sweep even when there was', () => {
+    it('🔴 a question CANNOT survive a launch, which is why there is no launch sweep for it', async () => {
+      // ⛔ **The measurement that justifies an absence.** `396`'s `settleStrandedRequests` closes
+      // EVERY open routed request at every launch — the provider holding it is gone — so by the time
+      // a launch could ask *"has anybody failed to answer this in time?"* there is nothing open to
+      // ask it about. ⚑ Shipping a launch sweep anyway would be an option with no acceptance case,
+      // and the one record it could ever write would name a person who could not have answered.
+      const { worker, workerHandle } = await aPmAndItsWorker()
+      const raised = await raiseRegionQuestion(workerHandle, () => events(worker))
+      expect(store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)?.state).toBe(
+        'open',
+      )
+
+      // A crash, and five windows pass with nothing running.
+      waitOutMs(ESCALATE_WINDOW * 5)
+      buildHost(createSessionStore(db, tick))
+
+      const row = store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)
+      // ⛔ **`stranded`, not `open` and not escalated** — the launch wrote the ending, and there was
+      // never a window in which an escalation would have meant anything.
+      expect(row?.state).toBe('stranded')
+      expect(REQUEST_IS_OPEN[row?.state ?? 'open']).toBe(false)
+      expect(row?.escalatedAt).toBeNull()
+      // ⚑ **612 · and there is nothing left to ask** (HO-088 §3.1). This line read
+      // `expect(store.escalationsDue(clock, 1, () => true)).toEqual([])`; the decision function is
+      // gone, so the absence is asserted where absences belong — §2's second test, over the source.
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §3 · what "idle" means — and the three things it is not
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §4 · both providers
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§4 · both providers', () => {
+    for (const provider of ['claude', 'codex'] as const) {
+      it(`⛔ ${provider}: a question its parent will not answer reaches a person`, async () => {
+        const { pm, worker, workerHandle } = await aPmAndItsWorker(provider)
+        expect(store.recordedOne(worker)?.provider).toBe(provider)
+        const raised = await raiseRegionQuestion(workerHandle, () => events(worker))
+        // ⚑ **612 · the PM passes it up** (HO-088 §3.2), because no window does it any more. ⛔ The
+        // row in the person's queue is the PM's own, carrying the worker's words — which is what
+        // makes *the original words travelled* a property of the ledger rather than a promise.
+        const passed = aHistoricalForward(pm, worker, raised.id)
+        expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([
+          raised.id,
+          passed,
+        ])
+        expect(store.questionsRaisedIn(pm).get(passed)?.prompt).toBe('which region?')
+        expect(store.questionsRaisedIn(pm).get(passed)?.passedUpFrom).toBe(raised.id)
+      })
+    }
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §5 · 612 · criterion 11 — a question reaches a person because somebody DECIDED
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  const askRegion = async (worker: string, on: RuntimeHost = host): Promise<{ id: string }> => {
+    const asked = await callOn(agentToolsFor(on, worker), 'ask_question', {
+      who_answers: 'the-parent',
+      question: 'which region?',
+      options: ['eu', 'us'],
+    })
+    expect(asked.outcome, JSON.stringify(asked)).toBe('ok')
+    return { id: asked.question as string }
+  }
+
+  const theParentAnswersEu = async (pm: string, question: string): Promise<void> => {
+    const answered = await callOn(agentToolsFor(host, pm), 'answer_question', {
+      question,
+      answers: [{ part: 'answer', answer: ['eu'] }],
+    })
+    expect(answered.outcome, JSON.stringify(answered)).toBe('ok')
+  }
+
+  describe('§5 · a question reaches a person because somebody decided', () => {
+    it('⛔ the paired negative: the PARENT answers it, and nobody else is ever told', async () => {
+      const { pm, worker } = await aPmAndItsWorker()
+      const raised = await askRegion(worker)
+      const askedAt =
+        store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)?.at ?? 0
+
+      await theParentAnswersEu(pm, raised.id)
+
+      // ⚠️ **612 · this advanced five windows and asserted the sweep found nothing** (HO-088
+      // §3.1, standing rule 26). ⛔ **There is no window to be inside**, so the claim it was FOR —
+      // *a question the parent answered never reaches a person* — is now true by construction and
+      // is asserted over time that passes rather than over a deadline that does not.
+      clock = askedAt + 5_000_000
+      const row = store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)
+      expect(row?.state).toBe('answered')
+      expect(row?.escalatedAt).toBeNull()
+      expect(host.questionsForAPerson().rows).toHaveLength(0)
+      expect(events(worker).filter((event) => event.type === 'request_escalated')).toEqual([])
+    })
+
+    /**
+     * 🔴 **612 · this asserted the stamp's ARITHMETIC and there is no stamp** (HO-088 §3.1,
+     * standing rule 26: strip AND re-aim).
+     *
+     * ⛔ **It read: *the escalation is stamped when it FELL DUE, and is written exactly once*** —
+     * looked four windows late, checked the row carried `askedAt + ESCALATE_WINDOW` rather than
+     * the moment of the look, then looked again and asserted nothing moved. ⚑ **Every one of
+     * those clauses was about a row nothing writes now.**
+     *
+     * ⚠️ **What replaces it is the strongest form of the same subject**: no elapsed time, of any
+     * size, produces one. ⛔ **Asserted over a LONG wait and a live host**, because the defect a
+     * removal like this creates is a timer somebody left armed somewhere.
+     */
+    it('🔴 no amount of elapsed time stamps anything, and nothing is armed to try', async () => {
+      const { worker } = await aPmAndItsWorker()
+      const raised = await askRegion(worker)
+      const askedAt =
+        store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)?.at ?? 0
+      expect(askedAt).toBeGreaterThan(0)
+
+      // ⛔ **A thousand of the window this app used to have**, on the host's own clock.
+      clock = askedAt + 30_000_000
+      // ⚑ **And REAL time too**, because the thing that could still fire is a `setTimeout`
+      // somebody left behind — a logical clock would never reach it. ⚠️ Bounded (rule 13): 120 ms
+      // is three orders of magnitude more than the 40 ms window every fixture in this repo used.
+      await new Promise((resolve) => setTimeout(resolve, 120))
+
+      const row = store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)
+      expect(row?.escalatedAt).toBeNull()
+      expect(row?.state).toBe('open')
+      expect(events(worker).filter((event) => event.type === 'request_escalated')).toEqual([])
+      expect(host.questionsForAPerson().rows).toEqual([])
+
+      // 🔴 **The POSITIVE CONTROL, and it is the whole of `612`'s §6.2**: the question is still
+      // reachable — a parent that will not answer says so, and the person gets it at once.
+      // ⚑ D-016 · the parent is read off the store's one parent column.
+      const passed = aHistoricalForward(store.parentOf(worker) ?? '', worker, raised.id)
+      expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([passed])
+      // ⛔ **And it arrived with no stamp**, because nothing escalated: it was addressed there.
+      const persons = host.questionsForAPerson().rows[0]
+      expect(persons?.request.escalatedAt).toBeNull()
+      expect(persons?.request.went.is).toBe('the-person-the-asker-named')
+    })
+
+    it('🔴 passing it up does not un-ask it: the parent can still answer, and does', async () => {
+      const { pm, worker } = await aPmAndItsWorker()
+      const raised = await askRegion(worker)
+      // ⚑ **612 · the PM passes it up rather than a window passing** (HO-088 §3.1).
+      const passed = aHistoricalForward(pm, worker, raised.id)
+      expect(store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)?.state).toBe(
+        'open',
+      )
+
+      // ⛔ **And it can STILL answer the one it passed on**, which is the property this test has
+      // always been about. ⚠️ `HO-088` §3.1 words it: *"A parent answers the question, or passes
+      // it up"* — and doing the second does not spend the first.
+      await theParentAnswersEu(pm, raised.id)
+
+      const row = store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)
+      expect(row?.state).toBe('answered')
+      // ⚑ **And the PASSED-UP row is still open**, because it is the PM's own question and nobody
+      // answered that one — which is `611`'s ruling that a hop is not a cascade.
+      expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([passed])
+    })
+
+    it('🔴 two answers to one question: the FIRST wins and the second is refused BY NAME', async () => {
+      const { pm, worker } = await aPmAndItsWorker()
+      const pmTools = agentToolsFor(host, pm)
+      const raised = await askRegion(worker)
+      // ⚑ **612 · no clock puts it in front of anybody**; this test is about the two DOORS, and
+      // both are reachable the moment the question is routed.
+
+      // A PERSON answers it on the child, through the door a person has always used. ⚠️ The window
+      // has to TAKE THE CONVERSATION OVER first, which is `336`'s rule and not this dispatch's:
+      // answering for a person is refused for a session nobody holds.
+      host.claimSession(worker, window)
+      const ack = await host.respondUserInput(
+        worker,
+        raised.id,
+        { kind: 'answer', answers: { answer: ['eu'] } },
+        window,
+      )
+      expect(ack.outcome).toBe('taken')
+
+      // ⛔ **And the parent, arriving second, is told what it named rather than that it is wrong.**
+      const second = await callOn(pmTools, 'answer_question', {
+        question: raised.id,
+        answers: [{ part: 'answer', answer: ['us'] }],
+      })
+      expect(second.outcome).toBe('refused')
+      expect(second.rail).toBe('question-has-already-ended')
+      expect((second.detail as { state?: string } | undefined)?.state).toBe('answered')
+    })
+
+    it('⛔ a PERMISSION is never escalated, and every refusal shape is the control', async () => {
+      const { worker, workerHandle } = await aPmAndItsWorker()
+      host.claimSession(worker, window)
+      // ⚑ **D-016 · the give's brief is the turn that raises the card** — no second message needed.
+      await waitFor(
+        () => workerHandle.status() === 'waiting_permission',
+        'the worker to raise its permission card',
+      )
+      await waitFor(
+        () => events(worker).some((event) => event.type === 'permission_request'),
+        'the card to reach the ledger',
+      )
+      const routed = store.routedRequestsOf(worker)
+      // ⚑ **The control that makes the negative worth anything**: something permission-shaped really
+      // did arrive at the channel and really was recorded, with the shape that kept it out.
+      expect(routed.length).toBeGreaterThan(0)
+      expect(routed.every((one) => one.went.is === 'the-person-the-channel-left-it-with')).toBe(
+        true,
+      )
+      expect(routed.every((one) => one.went.to === 'a-person')).toBe(true)
+
+      // ⚠️ **612 · this drove ten windows and asserted the sweep skipped it** (HO-088 §3.1). ⛔
+      // There is no sweep, so what it was FOR is asserted directly: a permission is never in the
+      // question queue and never carries a stamp, whatever time passes.
+      waitOutMs(30_000_000)
+      expect(store.routedRequestsOf(worker).every((one) => one.escalatedAt === null)).toBe(true)
+      expect(host.questionsForAPerson().rows).toHaveLength(0)
+      // ⛔ **And they are still LISTED.** The rows are not narrowed anywhere, so the census that
+      // would catch a provider starting to send permissions here is still an instrument.
+      expect(store.routedRequestsOf(worker).length).toBe(routed.length)
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §6 · the chain
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§6 · worker waiting on PM, PM waiting on you', () => {
+    const request = (
+      over: Partial<RoutedRequest> & { requestId: string; askedBy: string; parent: string },
+    ): RoutedRequest => ({
+      went: { is: 'the-parent', to: 'the-parent' },
+      at: 1,
+      state: 'open',
+      endedAt: null,
+      escalatedAt: 1,
+      ...over,
+    })
+
+    it('🔴 a chain of ONE is still a chain, and it reads as HO-007 wrote it', () => {
+      const worker = request({ requestId: 'req_1', askedBy: 'sess_worker', parent: 'sess_pm' })
+      const chain = escalationChain(worker, () => null)
+      expect(chain.endsWithAPerson).toBe(true)
+      expect(chain.links).toEqual([{ waiting: 'sess_worker', requestId: 'req_1', on: 'sess_pm' }])
+      expect(chainSentence(chain, (id) => id.replace('sess_', ''))).toBe(
+        'worker waiting on pm, pm waiting on you',
+      )
+    })
+
+    it('⛔ a PM blocked on its own question makes the chain longer, in order', () => {
+      const worker = request({ requestId: 'req_1', askedBy: 'sess_worker', parent: 'sess_pm' })
+      const pm = request({ requestId: 'req_2', askedBy: 'sess_pm', parent: 'sess_lead' })
+      const chain = escalationChain(worker, (id) => (id === 'sess_pm' ? pm : null))
+      expect(chain.endsWithAPerson).toBe(true)
+      expect(chain.links.map((link) => link.waiting)).toEqual(['sess_worker', 'sess_pm'])
+      expect(chainSentence(chain, (id) => id.replace('sess_', ''))).toBe(
+        'worker waiting on pm, pm waiting on lead, lead waiting on you',
+      )
+    })
+
+    it('⛔ a CYCLE is refused, and the sentence does not name a person after it', () => {
+      // ⚠️ **Unreachable today** — provenance is written once, inside `createTx`, the child's id is
+      // minted before its slot is reserved, and there is no re-parent path. ⛔ **All of that is code
+      // that could change, and a walk relying on it would HANG rather than refuse.**
+      const a = request({ requestId: 'req_a', askedBy: 'sess_a', parent: 'sess_b' })
+      const b = request({ requestId: 'req_b', askedBy: 'sess_b', parent: 'sess_a' })
+      const chain = escalationChain(a, (id) => (id === 'sess_b' ? b : id === 'sess_a' ? a : null))
+      expect(chain.endsWithAPerson).toBe(false)
+      expect(chain.links).toHaveLength(2)
+      expect(chainSentence(chain, (id) => id)).toContain('could not be followed')
+      expect(chainSentence(chain, (id) => id)).not.toContain('waiting on you')
+    })
+
+    it('⛔ an absurd chain stops at the bound rather than walking for ever', () => {
+      // A fresh conversation at every hop, so `seen` never fires and only the bound can stop it.
+      const chain = escalationChain(
+        request({ requestId: 'req_0', askedBy: 'sess_0', parent: 'sess_1' }),
+        (id) => {
+          const nth = Number(id.replace('sess_', ''))
+          return request({
+            requestId: `req_${String(nth)}`,
+            askedBy: `sess_${String(nth)}`,
+            parent: `sess_${String(nth + 1)}`,
+          })
+        },
+      )
+      expect(chain.links).toHaveLength(CHAIN_HOP_LIMIT)
+      expect(chain.endsWithAPerson).toBe(false)
+    })
+
+    it('🔴 the live chain, off a real ledger, names the conversations a person sees', async () => {
+      const { pm, worker } = await aPmAndItsWorker()
+      const raised = await askRegion(worker)
+      // ⚑ **612 · the PM passes it up** (HO-088 §3.2) — and the chain below is the PASSER's,
+      // which is one hop shorter than the escalated chain this test used to read and is the shape
+      // `HO-088` §6 describes: the hop that could not answer is the one that acted.
+      const passed = aHistoricalForward(pm, worker, raised.id)
+
+      const waiting = host.questionsForAPerson().rows
+      expect(waiting).toHaveLength(1)
+      const only = waiting[0]
+      // ⚠️ **612 · the row is the PASSER's** (HO-088 §3.2), where an escalated row was the child's.
+      // ⛔ **So the chain is ONE hop ending at the person** rather than two — the conversation that
+      // could not answer is the one that ACTED, which is what `HO-088` §3.1 asked for and what a
+      // window passing could never say.
+      expect(only?.request.askedBy).toBe(pm)
+      expect(only?.request.requestId).toBe(passed)
+      expect(only?.chain.links).toEqual([{ waiting: pm, requestId: passed, on: null }])
+      expect(only?.chain.endsWithAPerson).toBe(true)
+      // ⚑ **The sentence ends at a person**, and it names conversations rather than ids where it can.
+      expect(only?.sentence).toContain('waiting on you')
+      expect(only?.sentence.split(' waiting on ')).toHaveLength(2)
+      // 🔴 **And the ORIGINAL question is still the worker's, open, in the worker's own ledger** —
+      // passing up is not a cascade.
+      expect(store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)?.state).toBe(
+        'open',
+      )
+    })
+
+    it('⛔ the wire carries it: the command answers a person and takes nothing', async () => {
+      const { pm, worker } = await aPmAndItsWorker()
+      const raised = await askRegion(worker)
+      const passed = aHistoricalForward(pm, worker, raised.id)
+
+      const { executeRuntimeCommand } = await import('../src/main/runtime/ipc')
+      const answered = (await executeRuntimeCommand(host, window, {
+        kind: 'questionsForAPerson',
+      })) as {
+        rows: { request: { requestId: string }; sentence: string }[]
+        walk: string
+        ledgers: number
+      }
+      // ⚑ **612 · the row on the wire is the PASSER's** — see §6's chain test.
+      expect(answered.rows.map((one) => one.request.requestId)).toEqual([passed])
+      expect(answered.rows[0]?.sentence).toContain('waiting on you')
+      // ⚑ **453 · and the WALK crosses the wire with it** — see `LedgerWalk`. ⛔ The word and the
+      // ledger count are what stop an empty `rows` from being read as *nothing is waiting*.
+      expect(answered.walk).toBe('every-conversation-that-routed')
+      expect(answered.ledgers).toBeGreaterThan(0)
+      // ⚑ **D-046 · and it carries the WORDS** — the question as it was asked, so a window draws it
+      // whichever conversation asked it and whether or not it holds that conversation.
+      expect(JSON.stringify(answered)).toContain('which region?')
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §7 · the two vocabularies, kept apart
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  // §8 · the windows, and the censuses
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§8 · 612 · nothing happens on its own, and the act does', () => {
+    /**
+     * 🔴 **This asserted the OPPOSITE and it is the sharpest inversion in the dispatch**
+     * (HO-088 §3.1, standing rule 20: a rule is proven by VIOLATING it).
+     *
+     * ⛔ **It read: *an unanswered question escalates ON ITS OWN, with nothing in the test pushing
+     * it*** — end to end through the real arm, `routeRequest` arming one look, the look asking the
+     * store, the store deciding, the host writing. ⚑ **Every link in that chain is gone**, so the
+     * test that proved the wiring works now proves there is none.
+     *
+     * ⚠️ **The window it used was ONE millisecond**, because two clocks were in play; the same
+     * shape is kept here so the wait is real time rather than logical time — a `setTimeout`
+     * somebody left armed is exactly what this is looking for.
+     */
+    it('🔴 an unanswered question never escalates, and a recorded forward is still in the queue', async () => {
+      const on = buildHost(store)
+      const { pm, worker } = await aPmAndItsWorker('claude', on)
+      const raised = await askRegion(worker, on)
+      // ⛔ **Real time, bounded** (rule 13): 150 ms is nearly four times the 40 ms window every
+      // fixture in this repo used, and 150 000 times the 1 ms this test used to arm.
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      expect(events(worker).filter((event) => event.type === 'request_escalated')).toEqual([])
+      expect(
+        store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)?.escalatedAt,
+      ).toBeNull()
+      expect(on.questionsForAPerson().rows).toEqual([])
+
+      const forwarded = aHistoricalForward(pm, worker, raised.id)
+      expect(on.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([forwarded])
+    })
+  })
+
+  describe('§9 · one number, one decision, one order', () => {
+    it('🔴 a stamp still lands on a question the parent answered a moment earlier', () => {
+      // ⛔ **The race two writers USED to create, folded — and the ledgers holding it are real.**
+      // The store decided while the row was open and the host wrote a moment later; if the parent
+      // answered in between, the stamp arrived at a CLOSED row. ⚠️ Dropping it there would make
+      // *"was a person ever told?"* depend on which of two independent writers happened to run
+      // first — the answer would be `null` for exactly the escalations that turned out to be
+      // unnecessary, which is the population worth counting.
+      //
+      // Current writers cannot produce this race, but historical ledgers contain the shape
+      // and `questionsAPersonMustAnswer` admits it through `escalatedAt`. Test the fold over
+      // synthetic entries rather than a host path that can no longer reach it.
+      const entries: PersistedEventInfo[] = [
+        {
+          ordinal: 0,
+          at: 10,
+          event: { type: 'request_routed', requestId: 'ui_1', to: 'the-parent', parent: 'sess_pm' },
+        },
+        {
+          ordinal: 1,
+          at: 20,
+          event: { type: 'user_decision', requestId: 'ui_1', outcome: 'answered' },
+        },
+        { ordinal: 2, at: 15, event: { type: 'request_escalated', requestId: 'ui_1' } },
+      ]
+      const [row] = deriveRoutedRequests('sess_worker', entries)
+      expect(row?.state).toBe('answered')
+      expect(row?.escalatedAt).toBe(15)
+    })
+  })
+})

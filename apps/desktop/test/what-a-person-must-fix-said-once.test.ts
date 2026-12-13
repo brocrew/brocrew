@@ -1,0 +1,504 @@
+import { stopAGivenWorker, wakeWithAFollowUp } from './lib/stopped-worker-fixture'
+import { callOn as callTool } from './helpers/call-tool'
+import { personOpener } from './helpers/person-opens-session'
+import { recordedMessageWakeFailure } from './lib/recorded-message-wake'
+import { format } from 'node:util'
+import { expectRecordedCannotRun, expectTaskKept } from './lib/recorded-send'
+import { RecordingSink, fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AuthUnavailableError, ResumeError } from '@brobot2/runtime'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { ClaudeRuntime } from '@brobot2/runtime/claude'
+import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { Provider } from '@brobot2/shared'
+import { type AppDatabase, openDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { RuntimeHost } from './helpers/giver-notice-host'
+import * as tools from '../src/main/runtime/agent-tools'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { CodexUnavailableError } from '../src/main/providers/codex/program'
+import { SessionUnavailable, describeUnavailable } from '../src/main/runtime/session-unavailable'
+import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
+
+// Windows chmod cannot create the POSIX EACCES fixture these witnesses require.
+const itWithPosixChmod = process.platform === 'win32' ? it.skip : it
+
+const here = dirname(fileURLToPath(import.meta.url))
+const migrationsFolder = join(here, '../src/main/db/migrations')
+
+const REAL_ARCH = Object.getOwnPropertyDescriptor(process, 'arch') as PropertyDescriptor
+
+/** ⚑ Claude's missing program, made by the real adapter over the SDK's real resolver. */
+async function claudesMissingProgram(root: string): Promise<Error> {
+  Object.defineProperty(process, 'arch', { ...REAL_ARCH, value: 'mips' })
+  try {
+    return await new ClaudeRuntime(
+      undefined,
+      async () => true,
+      undefined,
+      undefined,
+      () => {
+        throw new Error('716: a Claude CLI was spawned by a test that must never start one')
+      },
+    )
+      .start({ cwd: root, providerHome: join(root, 'claude-home-716'), approvalMode: 'auto' })
+      .then(
+        () => new Error('claude start RESOLVED'),
+        (thrown: unknown) => thrown as Error,
+      )
+  } finally {
+    Object.defineProperty(process, 'arch', REAL_ARCH)
+  }
+}
+
+describe('what a person must fix, said once', () => {
+  let userData: string
+  let root: string
+  let db: AppDatabase
+  let store: SessionStore
+  let host: RuntimeHost
+  let handles: FakeSessionHandle[]
+  let issued: FakeProviderSessions
+  let counter: number
+  let window: RecordingSink
+  let gate: ResumeGate
+  /** ⚑ The HOST's own step failing — `prepareProviderHome`, which every launch and reopen runs. */
+  let homeFails: (() => Error) | undefined
+
+  beforeEach(() => {
+    userData = mkdtempSync(join(tmpdir(), 'brobot2-716-'))
+    root = mkdtempSync(join(tmpdir(), 'brobot2-716-root-'))
+    db = openDatabase(join(userData, 'brobot2.sqlite'))
+    applyMigrations(db, migrationsFolder)
+    store = createSessionStore(db)
+    counter = 0
+    handles = []
+    issued = new FakeProviderSessions()
+    gate = anOpenGate()
+    homeFails = undefined
+    host = new RuntimeHost({
+      store,
+      ...neutralHostDeps(() => userData),
+      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
+      prepareProviderHome: (provider: Provider, profileId?: string) => {
+        if (homeFails !== undefined) throw homeFails()
+        const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
+        mkdirSync(home, { recursive: true })
+        return home
+      },
+      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
+      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      newSessionId: () => `sess_${++counter}`,
+      readProviderConfig: fixtureProviderConfig,
+    })
+    window = new RecordingSink('webContents:1')
+  })
+
+  afterEach(async () => {
+    Object.defineProperty(process, 'arch', REAL_ARCH)
+    vi.restoreAllMocks()
+    await host.closeAll()
+    db.close()
+    for (const dir of [userData, root]) {
+      chmodSync(dir, 0o700)
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  /** ⚑ Node's own `EACCES`, from a `mkdir` under a directory with no write bit — measured each time. */
+  const aFolderTheDiskRefuses = (): Error => {
+    const locked = join(root, 'locked')
+    mkdirSync(locked, { recursive: true })
+    chmodSync(locked, 0o500)
+    try {
+      mkdirSync(join(locked, 'provider-home'))
+    } catch (error) {
+      return error as Error
+    } finally {
+      chmodSync(locked, 0o700)
+    }
+    throw new Error('the mkdir under a read-only directory was allowed — is this running as root?')
+  }
+
+  const personOpens = personOpener(() => ({ host, root, window }), 'auto')
+
+  const callOn = (caller: string, name: tools.ToolName, args: Record<string, unknown> = {}) =>
+    callTool(tools.agentToolsFor(host, caller), name, args)
+
+  const aPmThatMaySpawn = async (): Promise<string> => {
+    await host.close(await personOpens('worker'), window)
+    const pm = await personOpens('pm')
+    return pm
+  }
+
+  /**
+   * ⚑ **D-016 · the give that starts the worker** — `spawn_agent`'s start, re-aimed: the PM has no
+   * conversation with `worker` yet, so the give starts one, and its launch is what fails here.
+   */
+  const spawnWorker = (pm: string): Promise<Record<string, unknown>> =>
+    callOn(pm, 'give_work', {
+      to: 'new',
+      conversation_title: 'The work',
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: 'worker',
+      title: 'The work',
+      brief: 'the work',
+    })
+
+  const aWorkerThatStopped = (pm: string) => stopAGivenWorker({ host, store }, callOn, pm)
+
+  const wakeByMessage = (pm: string, worker: string, label: string) =>
+    wakeWithAFollowUp(callOn, pm, worker, label)
+
+  // ───────────────────────────────────────────────────────────────────────────────
+  const programFailure = 'could not run its provider’s program'
+  const folderFailure = 'could not make or write a folder'
+
+  const aKeptGive = (result: Record<string, unknown>, reason: string, needsPerson = true) => {
+    const receipt = expectRecordedCannotRun(result, 'task', reason, needsPerson)
+    expectTaskKept(store, receipt)
+    return receipt
+  }
+
+  // §1 · give_work's start (`spawn_agent` until D-016) — R66 and R67, the permanent word
+  // ───────────────────────────────────────────────────────────────────────────────
+
+  describe('§1 · `give_work`’s start: every start a person must fix has the permanent word', () => {
+    it('names Codex’s missing program and keeps the task', async () => {
+      const pm = await aPmThatMaySpawn()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      gate.startFails = () =>
+        new CodexUnavailableError('Codex isn’t available — the bundled Codex binary is missing.')
+      const kept = aKeptGive(await spawnWorker(pm), programFailure)
+      expect(host.sessionIds).not.toContain(kept.recipient.id)
+    })
+
+    it('names Claude’s missing program and keeps the task', async () => {
+      const produced = await claudesMissingProgram(root)
+      const pm = await aPmThatMaySpawn()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      gate.startFails = () => produced
+      const kept = aKeptGive(await spawnWorker(pm), programFailure)
+      expect(host.sessionIds).not.toContain(kept.recipient.id)
+    })
+
+    itWithPosixChmod(
+      '🔴 R66 — a folder the disk refused (Node’s own EACCES): the same word, in a FOLDER’s sentence',
+      async () => {
+        const pm = await aPmThatMaySpawn()
+        const logged = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const refusal = aFolderTheDiskRefuses()
+        homeFails = () => refusal
+        const result = await spawnWorker(pm)
+        const kept = aKeptGive(result, folderFailure)
+        expect(JSON.stringify(kept.recipient.state)).not.toContain('program')
+        expect(JSON.stringify(result)).not.toContain(join(root, 'locked'))
+        const diagnostic = logged.mock.calls.map((args) => format(...args)).join(' ')
+        expect(diagnostic).toContain('EACCES')
+        expect(diagnostic).toContain(join(root, 'locked'))
+      },
+    )
+
+    it.each([
+      ['EROFS', 'mkdir'],
+      ['ENOSPC', 'mkdir'],
+      ['ENOTDIR', 'open'],
+    ])('retains the task when %s comes from %s', async (code, syscall) => {
+      const pm = await aPmThatMaySpawn()
+      const logged = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      homeFails = () => Object.assign(new Error(`${code}: ${syscall}`), { code, syscall })
+      aKeptGive(await spawnWorker(pm), folderFailure)
+      expect(logged.mock.calls.map((args) => format(...args)).join(' ')).toContain(code)
+    })
+
+    it('names its sign-in cause while keeping the task', async () => {
+      const pm = await aPmThatMaySpawn()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      gate.startFails = () => new AuthUnavailableError('claude', 'signed out')
+      const kept = aKeptGive(await spawnWorker(pm), 'Claude sign-in could not be used')
+      expect(JSON.stringify(kept.recipient.state)).not.toContain('somebody stopped it first')
+    })
+
+    it('keeps the task during a machine shortage without asking for a person', async () => {
+      const pm = await aPmThatMaySpawn()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      homeFails = () =>
+        Object.assign(new Error('EMFILE: open'), { code: 'EMFILE', syscall: 'open' })
+      aKeptGive(await spawnWorker(pm), 'BroCrew had too many files open', false)
+    })
+
+    it('keeps the task when an unexpected start error occurs without leaking the diagnostic', async () => {
+      const pm = await aPmThatMaySpawn()
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const diagnostic = 'providerHome ancestor passes through a symlink'
+      homeFails = () => new Error(diagnostic)
+      const result = await spawnWorker(pm)
+      aKeptGive(result, 'for a reason BroCrew records only in its log', false)
+      expect(JSON.stringify(result)).not.toContain(diagnostic)
+      expect(warned.mock.calls.map((args) => format(...args)).join(' ')).toContain(diagnostic)
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────
+  // §2 · the wake — the WAKE's permanent word, and the sentence that says which
+  // ───────────────────────────────────────────────────────────────────────────────
+
+  describe('§2 · the start a message makes: the wake’s own permanent word, saying which', () => {
+    it('🔴 a missing program at a wake: `that-conversation-could-not-be-resumed`, in the program’s words', async () => {
+      const pm = await aPmThatMaySpawn()
+      const { worker, label } = await aWorkerThatStopped(pm)
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      gate.resumeFails = () => new CodexUnavailableError('Codex isn’t available.')
+      const refused = await wakeByMessage(pm, worker, label)
+      recordedMessageWakeFailure(
+        store,
+        worker,
+        refused,
+        'could-not-start',
+        /could not run its provider’s program/,
+        true,
+      )
+    })
+
+    itWithPosixChmod(
+      '🔴 a folder the disk refused at a wake: the wake’s word, in the folder’s words',
+      async () => {
+        const pm = await aPmThatMaySpawn()
+        const { worker, label } = await aWorkerThatStopped(pm)
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const refusal = aFolderTheDiskRefuses()
+        homeFails = () => refusal
+        const refused = await wakeByMessage(pm, worker, label)
+        recordedMessageWakeFailure(
+          store,
+          worker,
+          refused,
+          'could-not-start',
+          /could not make or write a folder/,
+          true,
+        )
+      },
+    )
+
+    it('a lost session is distinguished from a missing program or unwritable folder', async () => {
+      const pm = await aPmThatMaySpawn()
+      const { worker, label } = await aWorkerThatStopped(pm)
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      issued.forgetAll()
+      recordedMessageWakeFailure(
+        store,
+        worker,
+        await wakeByMessage(pm, worker, label),
+        'provider-file-missing',
+        /session file is missing/,
+      )
+      expect(store.replacements()).toEqual([])
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────
+  // §3 · a person's two doors — New Conversation and a message that continues one (D-017b)
+  // ───────────────────────────────────────────────────────────────────────────────
+
+  describe('§3 · what a PERSON reads when a folder was refused', () => {
+    itWithPosixChmod(
+      '🔴 New Conversation: what failed, where, why, and what to do — not Node’s errno',
+      async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const refusal = aFolderTheDiskRefuses()
+        homeFails = () => refusal
+        // ⚑ Node names the folder that was NOT made; the one a person can fix is the one holding it
+        // (review of `716`), and the sentence names both.
+        const notMade = join(root, 'locked', 'provider-home')
+        await expect(personOpens('writer')).rejects.toThrow(
+          `This conversation did not open: BroCrew could not make the folder ${notMade}, because it may not write in ${join(root, 'locked')}. Give BroCrew permission to write to that folder, then start it again.`,
+        )
+      },
+    )
+
+    // ⚑ **D-017b · re-aimed, not stripped** (rule 26): there is no *Reopen* press — a person's
+    // message to a stopped conversation continues it (`startAndSend`, which reopens underneath), so
+    // the sentence is said of continuing it and its remedy is to send the message again.
+    it('🔴 a message to a stopped conversation: the same, said of continuing it', async () => {
+      const sessionId = await personOpens('writer')
+      await host.close(sessionId, window)
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      homeFails = () =>
+        Object.assign(new Error('ENOSPC: mkdir'), { code: 'ENOSPC', syscall: 'mkdir' })
+      const SAID =
+        'This conversation did not continue: BroCrew could not make or write a folder it needs, because the disk or its quota is full. Free some space on it, then send it your message again.'
+      // ⚑ The person's door — the message — and the sentence it answers with, nothing sent.
+      const answer = await host.startAndSend(sessionId, 'carry on', window)
+      expect('notSent' in answer ? answer.notSent : null).toMatchObject({
+        refusedBy: 'the-start',
+        said: SAID,
+      })
+      // ⚑ …which is the reopen underneath, said in the same words.
+      await expect(host.resumeSession(sessionId, window)).rejects.toThrow(SAID)
+    })
+
+    it('🔴 a call on an entry that EXISTS is refused by that entry — not by the folder that holds it', () => {
+      // A metadata operation on an existing entry is refused by that entry.
+      expect(
+        describeUnavailable(
+          'its-folder-could-not-be-made' as never,
+          {
+            folder: { code: 'EPERM', path: '/h/claude', syscall: 'chmod' },
+          } as never,
+        ),
+      ).toBe(
+        'This conversation did not open: BroCrew could not set the permissions of /h/claude, because it may not change it. Give BroCrew permission to change it, then start it again.',
+      )
+    })
+
+    itWithPosixChmod(
+      '🔴 the launcher’s model field says it too — never Node’s errno (review of `716`)',
+      async () => {
+        await host.close(await personOpens('writer'), window)
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const refusal = aFolderTheDiskRefuses()
+        homeFails = () => refusal
+        expect(await host.providerModels('writer', 'claude')).toEqual({
+          ok: false,
+          reason: 'refused',
+          detail: `BroCrew could not make the folder ${join(root, 'locked', 'provider-home')}, because it may not write in ${join(root, 'locked')}. Give BroCrew permission to write to that folder`,
+        })
+      },
+    )
+
+    it('⚑ control — what a provider’s RESUME failed on stays the provider’s, never a folder', async () => {
+      // ⚑ True on `main` too. ⛔ Without the reader's stop at a `ResumeError`, an `open` the adapter
+      // made reading its transcript would be told a folder BroCrew could not make (review of `716`).
+      const sessionId = await personOpens('writer')
+      await host.close(sessionId, window)
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const ref = { provider: 'claude' as const, sessionId: 'x', cwd: root, rotation: 0 }
+      gate.resumeFails = () =>
+        new ResumeError(ref, 'resume setup failed: EACCES: permission denied', {
+          cause: Object.assign(new Error('EACCES: permission denied, open'), {
+            code: 'EACCES',
+            syscall: 'open',
+            path: join(root, 'transcript.jsonl'),
+          }),
+        })
+      const failure = await host.resumeSession(sessionId, window).catch((error: Error) => error)
+      expect((failure as Error).message).toContain('resume setup failed')
+      // ⚑ Neither folder sentence: the reader would have said *could not write* for an `open`.
+      expect((failure as Error).message).not.toContain('BroCrew could not')
+    })
+  })
+
+  // ───────────────────────────────────────────────────────────────────────────────
+  // §4 · `710` F-7 — the refusal's word, answered to a launcher that asks
+  // ───────────────────────────────────────────────────────────────────────────────
+
+  describe('§4 · `710` F-7 — `createSession` answers a refusal, with its word, when asked', () => {
+    const create = (extra: Record<string, unknown> = {}): Promise<unknown> =>
+      executeRuntimeCommand(host, window, {
+        kind: 'createSession',
+        provider: 'claude',
+        profileId: 'writer',
+        approvalMode: 'auto',
+        cwd: root,
+        ...extra,
+      })
+
+    let warned: ReturnType<typeof vi.spyOn> | null = null
+    const answered = async (fail: () => void): Promise<unknown> => {
+      warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      fail()
+      return await create({ answerARefusal: true })
+    }
+
+    it.each([
+      [
+        'a folder the disk refused',
+        'folder',
+        () => {
+          homeFails = () =>
+            Object.assign(new Error('EROFS: mkdir'), { code: 'EROFS', syscall: 'mkdir' })
+        },
+      ],
+      [
+        'a machine that ran short',
+        'machine',
+        () => {
+          homeFails = () =>
+            Object.assign(new Error('EMFILE: open'), { code: 'EMFILE', syscall: 'open' })
+        },
+      ],
+      [
+        'Codex’s missing program',
+        'program',
+        () => {
+          gate.startFails = () => new CodexUnavailableError('Codex isn’t available.')
+        },
+      ],
+      [
+        'a sign-in',
+        'sign-in',
+        () => {
+          homeFails = () => new AuthUnavailableError('claude', 'Claude machine login unavailable')
+        },
+      ],
+      [
+        'a spawn’s code no wait clears',
+        'program',
+        () => {
+          gate.startFails = () =>
+            Object.assign(new Error('spawn /x/claude ENOENT'), {
+              code: 'ENOENT',
+              syscall: 'spawn /x/claude',
+            })
+        },
+      ],
+      [
+        'a start that took too long',
+        'launch',
+        () => {
+          gate.startFails = () =>
+            new SessionUnavailable('took-too-long', 'x', { waitedForMs: 15_000 })
+        },
+      ],
+      [
+        'a start stopped before it opened',
+        'cancelled',
+        () => {
+          gate.startFails = () => new SessionUnavailable('cancelled', 'x')
+        },
+      ],
+    ])(
+      '🔴 %s is answered `%s`, with the sentence a rejection would carry',
+      async (_what, reason, fail) => {
+        const answer = await answered(fail)
+        expect(answer).toMatchObject({ refused: { reason } })
+        // ⚑ …and logged whole, as a rejection would have been (review of `716`): nothing else
+        // prints an answer, and a missing program's own words ride only as its cause.
+        expect(
+          warned?.mock.calls.some((call: unknown[]) =>
+            String(call[0]).includes(`was refused (${reason}) and answered`),
+          ),
+        ).toBe(true)
+        const said = (answer as { refused: { said: string } }).refused.said
+        // ⚑ the same words the unasked-for rejection carries, byte for byte
+        await expect(create()).rejects.toThrow(said)
+      },
+    )
+
+    it('control — a failure with no word is still rejected, even when asked', async () => {
+      homeFails = () => new Error('providerHome ancestor passes through a symlink')
+      await expect(create({ answerARefusal: true })).rejects.toThrow('passes through a symlink')
+    })
+
+    it('⚑ control — a start that works answers the session, asked or not', async () => {
+      const created = (await create({ answerARefusal: true })) as { sessionId?: string }
+      expect(created.sessionId).toMatch(/^sess_/)
+    })
+  })
+})
