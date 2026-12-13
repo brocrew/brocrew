@@ -723,6 +723,7 @@ const fromPane: PanelFromThePane = {
           :has-queued="hasQueued"
           :stop-unanswered="stopUnansweredWords"
           :touch="props.touch"
+          :compact="props.touch"
           @send="(text, intent, handed) => emit('send', text, intent, handed)"
           @interrupt="emit('interrupt')"
           @update:draft="(text) => emit('update:draft', text)"
