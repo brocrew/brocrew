@@ -5,6 +5,7 @@ import type { ModelChoice } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import type { GiveOutcome, RuntimeHost } from '../src/main/runtime/runtime-host'
+import type { ConnectionView } from '../src/shared/connection-views'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 
 let world: AServiceWorld
@@ -88,6 +89,46 @@ function fixture(provider: Provider, connectionId: string | null) {
   })
   return service
 }
+
+it('lists cold models by connection and skips connections known to be unavailable', async () => {
+  fixture('codex', 'endpoint-a')
+  expect(world.store.setAgentProvider('fern', null)).toBe(true)
+  const caller = await world.aPersonOpens(host, 'caller')
+  const connection = (id: string, status: ConnectionView['status']): ConnectionView => ({
+    id,
+    status,
+    name: id,
+    provider: 'codex',
+    kind: 'subscription',
+  })
+  vi.spyOn(host.connectionReads(), 'list').mockReturnValue([
+    connection('endpoint-a', { state: 'usable', expiresAt: null }),
+    connection('endpoint-b', { state: 'usable', expiresAt: null }),
+    connection('codex:api-key', { state: 'absent', reason: 'No key has been saved.' }),
+    connection('codex:sign-in', { state: 'stale', reason: 'The sign-in expired.' }),
+  ])
+  const reads = world.listedOn.length
+
+  const answer = await world.gives(host, caller, 'fern')
+
+  expect(answer).toMatchObject({
+    ok: false,
+    refusal: {
+      rail: 'name-the-connection-and-model',
+      detail: {
+        models: [
+          expect.stringContaining('endpoint-a (endpoint-a): model-a'),
+          expect.stringContaining('endpoint-b (endpoint-b): model-legacy'),
+        ],
+        modelListProblems: [
+          expect.stringContaining('codex:api-key'),
+          expect.stringContaining('codex:sign-in'),
+        ],
+      },
+    },
+  })
+  expect(world.listedOn.slice(reads)).toEqual(['codex', 'codex'])
+})
 
 it('rolls back an older service’s first give when its named model cannot be written', async () => {
   const service = fixture('codex', 'endpoint-a')
