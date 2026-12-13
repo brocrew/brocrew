@@ -46,6 +46,7 @@ it.each([320, 390])('keeps Back and a two-line title in one header at %i px', as
       facets: { doing: 'idle', being: 'live' },
       desktopActions: false,
       compact: true,
+      agentName: 'Site builder',
       fallbackTitle: 'Tidy the landing page header and make the logo larger on small screens',
       goBack: () => returns++,
     },
@@ -54,6 +55,9 @@ it.each([320, 390])('keeps Back and a two-line title in one header at %i px', as
   shown.host.style.flexDirection = 'column'
   await nextTick()
   const bar = shown.q('session-header')
+  expect(bar.querySelector('.header-agent-name')?.textContent).toContain('Site builder')
+  expect(bar.querySelector('[data-cy="provider-chip"]')).toBeNull()
+  expect(bar.getBoundingClientRect().height).toBeLessThanOrEqual(80)
   const title = shown.q('conversation-title')
   const back = bar.querySelector<HTMLButtonElement>('.header-back')!
   expect(bar.querySelectorAll('.conversation-row')).toHaveLength(1)
@@ -64,4 +68,27 @@ it.each([320, 390])('keeps Back and a two-line title in one header at %i px', as
   expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth)
   back.click()
   expect(returns).toBe(1)
+})
+
+it('keeps pending settings and approval feedback in the Back header', async () => {
+  const shown = mount(
+    SessionHeader,
+    {
+      session: {
+        ...META,
+        pendingApprovalMode: 'auto',
+        settings: { ...META.settings, pendingModel: { value: 'next-model' } },
+      },
+      status: 'idle',
+      facets: { doing: 'idle', being: 'live' },
+      desktopActions: false,
+      compact: true,
+      goBack: () => {},
+    },
+    { width: 390, height: 250 },
+  )
+  shown.host.style.flexDirection = 'column'
+  await nextTick()
+  expect(shown.q('live-settings-pending').textContent).toContain('next-model requested')
+  expect(shown.q('session-approval-next').textContent).toContain('Auto next message')
 })

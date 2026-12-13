@@ -104,6 +104,7 @@ const connectionName = computed(
 
 /** No session yet: the bar is titling the launcher. */
 const unstarted = computed(() => props.session === null)
+const compactNavigation = computed(() => props.compact && props.goBack !== undefined)
 
 const providerLabel = useProviderLabel()
 const providerDetail = computed(() => {
@@ -206,6 +207,9 @@ const panelToggleName = computed(() =>
       </template>
       <template #status>
         <div v-if="!(unstarted && props.starting)" class="agent-standing" data-cy="agent-standing">
+          <span v-if="compactNavigation && props.agentName" class="header-agent-name">
+            {{ props.agentName }} ·
+          </span>
           <MarkdownWords
             v-if="!unstarted"
             compact
@@ -268,7 +272,7 @@ const panelToggleName = computed(() =>
       <!-- Rendered only when there is a name to render: with no session and no default handed in
          there is nothing true to say, and an empty chip is a control that looks broken. -->
       <span
-        v-else-if="providerChip !== ''"
+        v-else-if="providerChip !== '' && !compactNavigation"
         class="provider-chip"
         :title="providerDetail"
         data-cy="provider-chip"
@@ -320,7 +324,7 @@ const panelToggleName = computed(() =>
 
       <!-- Mode changes belong on the agent card; the header shows the confirmed mode. -->
       <span
-        v-if="session"
+        v-if="session && (!compactNavigation || session.pendingApprovalMode)"
         class="liveness auto yolo-mark"
         data-cy="session-approval-indicator"
         :data-mode="session.approvalMode"
@@ -475,6 +479,18 @@ const panelToggleName = computed(() =>
 .session-header.with-back > .conversation-row,
 .session-header.with-back > .header-state {
   grid-column: 2 / 3;
+}
+
+.session-header.compact.with-back .agent-standing {
+  min-height: 0;
+}
+
+.session-header.compact.with-back .header-state:empty {
+  display: none;
+}
+
+.header-agent-name {
+  color: var(--muted);
 }
 
 .header-back {

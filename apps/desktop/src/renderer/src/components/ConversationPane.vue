@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
+import { agentName } from '../../../shared/runtime-ipc'
 
 import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
 
@@ -405,6 +406,11 @@ const fromPane: PanelFromThePane = {
       :desktop-actions="props.desktopActions"
       :compact="props.touch"
       :go-back="props.goBack"
+      :agent-name="
+        props.touch
+          ? agentName(props.record.meta?.profileId ?? null, props.identities ?? null)
+          : undefined
+      "
       :session="props.record.meta"
       :status="control.status"
       :drawer-open="props.drawerOpen"

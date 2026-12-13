@@ -20,6 +20,8 @@ export interface SessionHeaderProps {
   compact?: boolean
   /** Return through the surrounding browser navigation. */
   goBack?: () => void
+  /** The host roster name beside the compact conversation standing. */
+  agentName?: string
   /** The running session, or null for a thread that has not been started. */
   session: CreatedSession | null
   status: SessionStatus | null
