@@ -168,26 +168,36 @@ async function removeRun(runs: string, name: string): Promise<void> {
 
 /**
  * An earlier build proved some runs stopped by a later start of the computer and kept that proof in
- * `supervisor/reboot-proofs`. This build keeps no such proof: the runs a certificate there names
- * go, with the folder. Callers hold the fence.
+ * `supervisor/reboot-proofs`. This build keeps no such proof: the runs a published certificate
+ * there names go, and then the folder. Anything that fails leaves the certificates for the next
+ * start, and the probe still asks every run that is left. Callers hold the fence.
  */
 async function dropRunsAnEarlierBuildProved(root: string): Promise<void> {
   const proofs = join(root, 'supervisor/reboot-proofs')
   const certificates = join(proofs, 'certificates')
-  for (const name of await readdir(certificates).catch(() => []))
-    try {
-      const proof = JSON.parse(await readFile(join(certificates, name), 'utf8')) as {
-        marker?: { census?: { id?: unknown }[] }
+  try {
+    if (await exists(certificates))
+      for (const name of await readdir(certificates)) {
+        // A certificate was published under its own id; a `.proof-*` beside it never was.
+        if (!name.endsWith('.json') || !z.uuid().safeParse(name.slice(0, -5)).success) continue
+        const text = await readFile(join(certificates, name), 'utf8')
+        let named: { id?: unknown }[] = []
+        try {
+          const proof = JSON.parse(text) as { marker?: { census?: { id?: unknown }[] } }
+          named = proof.marker?.census ?? []
+        } catch {
+          // A certificate that can't be read names no run.
+        }
+        for (const run of named) {
+          const id = z.uuid().safeParse(run.id)
+          if (id.success && (await exists(join(root, 'host/runs', id.data))))
+            await removeRun(join(root, 'host/runs'), id.data)
+        }
       }
-      for (const run of proof.marker?.census ?? []) {
-        const id = z.uuid().safeParse(run.id)
-        if (id.success && (await exists(join(root, 'host/runs', id.data))))
-          await removeRun(join(root, 'host/runs'), id.data)
-      }
-    } catch {
-      // A proof that can't be read names no run; its runs are asked like any other.
-    }
-  await rm(proofs, { recursive: true, force: true })
+    await rm(proofs, { recursive: true, force: true })
+  } catch {
+    // Tried again at the next start.
+  }
 }
 
 /**

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { lstat, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,12 +9,27 @@ const removal = vi.hoisted(() => ({
   /** While set, a run folder's removal waits at its rename; `held` says one is waiting. */
   hold: undefined as Promise<void> | undefined,
   held: false,
+  /** The next removal's rename is refused, once. */
+  refuseOnce: false,
+  /** The next removal of the old proofs folder is refused, once. */
+  keepProofsOnce: false,
 }))
 vi.mock('node:fs/promises', async () => {
   const fs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
   return {
     ...fs,
+    rm: (...args: Parameters<typeof fs.rm>) => {
+      if (removal.keepProofsOnce && String(args[0]).endsWith('reboot-proofs')) {
+        removal.keepProofsOnce = false
+        return Promise.reject(Object.assign(new Error('fictional refusal'), { code: 'EPERM' }))
+      }
+      return fs.rm(...args)
+    },
     rename: (...args: Parameters<typeof fs.rename>) => {
+      if (removal.refuseOnce && String(args[1]).includes('.removing-')) {
+        removal.refuseOnce = false
+        return Promise.reject(Object.assign(new Error('fictional refusal'), { code: 'EPERM' }))
+      }
       if (removal.hold && String(args[1]).includes('.removing-')) {
         removal.held = true
         return removal.hold.then(() => fs.rename(...args))
@@ -28,7 +44,7 @@ import {
   removeProvenRuns,
 } from '../src/main/plugins/supervisor/recovery-proof'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
-import { exitedRun, recordedRun } from './plugin-run-folders'
+import { exitedRun, rebootCertificate, recordedRun } from './plugin-run-folders'
 import type { DrainTrace } from '../src/main/plugins/supervisor/drain-trace'
 
 // A run can't be proven stopped when its process record names a group whose number now belongs to
@@ -114,6 +130,43 @@ describe('a plugin run whose stop cannot be proven', () => {
     await writeFile(join(run, 'exit.json'), JSON.stringify({ ...record, exited: true }))
     await attempt()
     await expect(lstat(run)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+  it('keeps an earlier build’s certificate until the run it names is removed, and takes no unpublished one', async () => {
+    // A run that only the certificate proves must not lose it to one refused removal.
+    await fixture('blocked')
+    const runId = run.split(/[\\/]/).at(-1)!
+    const certificate = await rebootCertificate(root, [runId])
+    // Written whole but never published under its id: it proves nothing, as it never did.
+    const unpublished = join(
+      root,
+      'supervisor/reboot-proofs/certificates',
+      `.proof-${randomUUID()}`,
+    )
+    await writeFile(unpublished, await readFile(certificate, 'utf8'), { mode: 0o600 })
+    await rm(certificate)
+    await refused()
+    expect((await lstat(run)).isDirectory()).toBe(true)
+    await rebootCertificate(root, [runId])
+    removal.refuseOnce = true
+    await refused()
+    expect((await lstat(run)).isDirectory()).toBe(true)
+    expect(await readdir(join(root, 'supervisor/reboot-proofs/certificates'))).toHaveLength(1)
+    await attempt()
+    await expect(lstat(run)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(lstat(join(root, 'supervisor/reboot-proofs'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    })
+  })
+  it('starts when the old proofs folder can’t be removed, and removes it at the next start', async () => {
+    await folder()
+    await rebootCertificate(root, [])
+    removal.keepProofsOnce = true
+    expect(await previousRunsProvenStopped(root)).toBe(true)
+    expect((await lstat(join(root, 'supervisor/reboot-proofs'))).isDirectory()).toBe(true)
+    expect(await previousRunsProvenStopped(root)).toBe(true)
+    await expect(lstat(join(root, 'supervisor/reboot-proofs'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    })
   })
   it('the owner gives up its fence only after a run folder still being removed is gone', async () => {
     await folder()
