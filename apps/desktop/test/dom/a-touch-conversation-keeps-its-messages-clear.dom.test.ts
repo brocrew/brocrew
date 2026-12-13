@@ -41,9 +41,9 @@ it.each([true, false])('jumps to latest with touch density %s', async (touch) =>
   await onJumpToLatest.mock.results[0]?.value
   await nextTick()
   await nextTick()
-  const distanceFromLatest = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight
+  const remaining = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight
   expect(pane.all('jump-to-latest')).toHaveLength(0)
-  expect(distanceFromLatest).toBeLessThanOrEqual(1)
+  expect(remaining).toBeLessThanOrEqual(1)
 })
 
 function composer(props: Record<string, unknown>) {
