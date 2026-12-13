@@ -1,9 +1,5 @@
 import { computed, ref, useId, watch, type ComputedRef, type Ref } from 'vue'
-import {
-  railSectionHeading,
-  RAIL_GROUP_NAMES,
-  RAIL_SECTION_REMEMBERED,
-} from '../lib/rail-sections'
+import { railSectionHeading, RAIL_GROUP_NAMES, RAIL_SECTION_REMEMBERED } from '../lib/rail-sections'
 import { groupWorkers, workerName } from '../lib/conversation-list'
 import { RECENT_CONVERSATION_PAGE_SIZE } from '../../../shared/listing-published'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'

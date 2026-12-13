@@ -187,9 +187,7 @@ defineExpose({ showConversation })
         tabindex="-1"
       >
         <div class="phone-scroll">
-          <p v-if="groups === null" class="phone-empty" role="status">
-            Conversations unavailable
-          </p>
+          <p v-if="groups === null" class="phone-empty" role="status">Conversations unavailable</p>
           <p v-else-if="groups.length === 0" class="phone-empty">No conversations</p>
           <ConversationGroup
             v-for="group in groups"

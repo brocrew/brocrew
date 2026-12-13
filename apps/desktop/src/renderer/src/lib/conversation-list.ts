@@ -155,7 +155,10 @@ export function conversationTitle(label: string, named: WorkThatNamesIt | null):
  * the same words after it ({@link conversationTitle}'s count of more, or how it ended); who it runs
  * as when the work has no title yet.
  */
-export function conversationTitleWithoutLabel(label: string, named: WorkThatNamesIt | null): string {
+export function conversationTitleWithoutLabel(
+  label: string,
+  named: WorkThatNamesIt | null,
+): string {
   if (named === null) return label
   const said = theWorkThatNamesItSaid(named)
   return `${named.title ?? label}${said.slice(pieceLine(named.label, named.title).length)}`

@@ -120,7 +120,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(opened).toHaveBeenCalledTimes(2)
 })
 
-it('draws the list in the rail\'s groups, with a count, and opens a starred one by its row', async () => {
+it("draws the list in the rail's groups, with a count, and opens a starred one by its row", async () => {
   const starred: ConversationRowView = { ...row, id: 'sess_starred', title: 'Kept for later' }
   const opened = vi.fn()
   const host = mount(

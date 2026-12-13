@@ -271,7 +271,10 @@ defineExpose({ focusItem, jumpBack })
     ref="el"
     class="stream"
     :data-touch="props.touch || undefined"
-    data-cy="transcript" @scroll="onScroll" @load.capture="grew">
+    data-cy="transcript"
+    @scroll="onScroll"
+    @load.capture="grew"
+  >
     <!-- INSIDE the scroll container, and first, so it moves with the content it belongs to: a
          "load earlier" pinned outside would sit still while the conversation slid under it.
          Rendered only when there IS something older — an always-present control that does nothing
