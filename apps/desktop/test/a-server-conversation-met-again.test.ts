@@ -206,11 +206,14 @@ it("answers a provider's own tools at the address it holds when its conversation
     // The app quits in the turn and starts again, while the conversation goes on, on its server.
     await first.recordOpenForQuit()
     await first.closeAll()
-    restarted = given.host()
     given.nextLink()
-    expect(
-      await executeRuntimeCommand(restarted, sink, { kind: 'look', sessionId, checkStatus: true }),
-    ).toMatchObject({ liveness: { state: 'live' } })
+    const again = (restarted = given.host())
+    // The app meets it again at its start, and Check again finds it met or meets it itself.
+    await vi.waitFor(async () =>
+      expect(
+        await executeRuntimeCommand(again, sink, { kind: 'look', sessionId, checkStatus: true }),
+      ).toMatchObject({ liveness: { state: 'live' } }),
+    )
     // The app that quit took its endpoint along: the session the provider held is not known here.
     await expect(profiles(before)).rejects.toMatchObject({ code: 404 })
     // Its client starts a new session at the same address, and its call is answered.
