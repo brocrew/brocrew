@@ -66,6 +66,21 @@ describe('347 · the Claude half of the tool asymmetry', () => {
     }
   })
 
+  it('keeps the call limit the in-process server had: an inherited MCP_TOOL_TIMEOUT, else Claude’s default', () => {
+    expect(claudeToolCallLimitMs({})).toBe(100_000_000)
+    // Read as Claude reads it: parseInt, a whole exponent form, or a number grouped in thousands.
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: '600000' })).toBe(600_000)
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: ' 1e5 ' })).toBe(100_000)
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: '100_000' })).toBe(100_000)
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: '2.5e3' })).toBe(2500)
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: '120s' })).toBe(1000)
+    // Claude raises anything below a second to a second.
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: '10' })).toBe(1000)
+    // Below 1, empty, a fraction in exponent form or not a number: Claude treats it as unset.
+    for (const unset of ['0', '', '1.5e0', 'soon'])
+      expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: unset })).toBe(100_000_000)
+  })
+
   it('⛔ no toolset and an EMPTY toolset both mean no server at all', async () => {
     expect(claudeMcpServersFor(undefined)).toBeUndefined()
     // ⛔ **An empty one is not "a server with nothing in it".** A server advertising no tools still
