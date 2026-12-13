@@ -125,3 +125,4 @@ export type WorkspaceAdmissionCheck = (
   workspaceId: string,
   read: ReturnType<LifecycleOptions['state']['readWorkspaceAdmission']>,
 ) => boolean
+export type WorkspaceAdmission = ReturnType<LifecycleOptions['state']['readWorkspaceAdmission']>
