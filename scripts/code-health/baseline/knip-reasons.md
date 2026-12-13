@@ -1,0 +1,78 @@
+# Retained Knip baseline entries
+
+Each entry names the consumer of a dependency, export or file that Knip could not resolve.
+
+- `binaries|apps/desktop/test/handed-path-send.test.ts|mkfifo`. The handed-path fixture creates a POSIX named pipe.
+- `binaries|apps/desktop/test/instructions.test.ts|mkfifo`. The instructions tests create POSIX pipes where instruction files would normally be.
+- `binaries|apps/desktop/test/no-byte-authority.test.ts|mkfifo`. The file-reading test uses a POSIX pipe in place of a regular report.
+- `binaries|apps/desktop/test/saved-methods.test.ts|mkfifo`. The saved-methods test puts a POSIX pipe at the index path.
+- `binaries|apps/desktop/test/the-dock-label-tells-workspaces-apart.test.ts|mkfifo`. The Dock label tests put POSIX pipes at the workspace name and list paths.
+- `binaries|apps/desktop/test/workflow-output.test.ts|mkfifo`. The workflow output test substitutes a POSIX pipe for a file.
+- `binaries|packages/runtime/smoke/codex-background-probe.smoke.ts|pgrep`. The smoke probe checks whether its own uniquely named fixture process is still running.
+- `binaries|packages/runtime/smoke/command-output-probe.smoke.ts|pgrep`. The command output smoke probe checks the lifetime of its own fixture subprocess.
+- `binaries|packages/runtime/smoke/steer-probe.smoke.ts|pgrep`. The steering smoke probe checks whether its own fixture subprocess survived.
+- `binaries|packages/runtime/test/the-same-choices-the-cli-offers.test.ts|mkfifo`. The provider test puts POSIX pipes at the persisted rules and approvals paths.
+- `binaries|scripts/app-closes-check.mjs|sample`. The macOS shutdown check captures the hung test process's thread sample.
+- `binaries|scripts/check-plugins.mjs|go`. The plugin check runs the installed Go toolchain for Go-based plugin code.
+- `binaries|scripts/check-protocol.mjs|diff`. The protocol check compares regenerated source with the committed protocol tree.
+- `binaries|scripts/lib/windows-owned-launch.mjs|netstat`. The Windows launch helper finds the PID listening on the test port.
+- `binaries|scripts/macos-packaged-check.mjs|hdiutil`. The macOS package check attaches and detaches a test disk image.
+- `binaries|scripts/macos-packaged-check.mjs|plutil`. The macOS package check reads the app bundle's plist.
+- `binaries|scripts/packaged-smoke.mjs|du`. The packaged smoke check measures the bundled Codex directory.
+- `binaries|scripts/resume-live-smoke.mjs|sqlite3`. The resume smoke probe queries its fixture SQLite database.
+- `binaries|scripts/ui-live-smoke.mjs|caffeinate`. The macOS live smoke probe keeps the machine awake for its own process lifetime.
+- `binaries|scripts/ui-live-smoke/provider-records.mjs|sqlite3`. The smoke helper queries a temporary copy of the fixture ledger.
+- `devDependencies|apps/desktop/package.json|@vitest/browser`. Vitest loads the browser runner for the desktop DOM and look projects.
+- `exports|apps/desktop/drizzle.config.ts|default`. Drizzle Kit loads this default for the desktop migration generation and check commands.
+- `exports|apps/desktop/src/renderer/src/composables/useSurface.ts|SURFACE_WITHOUT_A_WORD`. TypeScript checks that every surface missing from the place table is explicitly covered.
+- `exports|apps/desktop/test/fixtures/owned-process-group.ts|PluginSupervisor`. The supervisor and long-home tests require the bundled export in spawned Node processes.
+- `exports|apps/desktop/test/helpers/plugin-disclosure-reader-worker.ts|displayRead`. The disclosure concurrency test requires this export in a spawned worker.
+- `exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Hex`. The supervisor renewal test parses earlier commands through the historical schema carrying this field.
+- `exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Wire`. The supervisor renewal test uses the earlier hello schema and wire contract from this fixture.
+- `exports|apps/desktop/theme-native.vite.config.ts|default`. Electron Vite loads this standalone config to build the native-pictures smoke entry.
+- `exports|apps/desktop/vitest.look.config.ts|default`. The look capture script passes this config to Vitest by path.
+- `exports|coverage-measurement.config.ts|default`. The coverage workflow passes this config to Vitest for both shards and report merging.
+- `exports|eslint.config.js|default`. ESLint discovers this flat config at the repository root.
+- `exports|plugins/chrome/build.mjs|CHROME_TARGETS`. The plugin release builder dynamically imports the Chrome build script and reads its targets.
+- `exports|plugins/chrome/src/index.ts|createProfileStore`. The archive and Windows browser tests import this export from the built Chrome server.
+- `exports|plugins/chrome/src/index.ts|loadConfig`. The Windows browser discovery test reads this export from the built Chrome server.
+- `exports|plugins/chrome/src/index.ts|startAgentChrome`. The Chrome package and archive tests start the server through this bundled export.
+- `exports|plugins/whatsapp/build.mjs|WHATSAPP_TARGETS`. The plugin release builder dynamically imports the WhatsApp build script and reads its targets.
+- `exports|scripts/gates/plugin-packaged/owner.mjs|clean`. The packaged owner test extracts the declaration by its exported spelling and exercises cleanup.
+- `exports|scripts/gates/plugin-packaged/owner.mjs|run`. The packaged owner test extracts the declaration by its exported spelling and exercises orchestration.
+- `exports|scripts/gates/plugin-packaged/release.mjs|releaseBundler`. The packaged release test calls this export through a generated dynamic import.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|DELIVERY_WORDS`. The reload fixture imports these words to verify delivery.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|MARKER`. The projected main app controller imports the marker used in its reload receipt.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|MODE`. Both reload entry points import the mode used in their receipts.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|OPS`. The reload command validator uses this list inside the byte-pinned source fixture.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|SDK_VERSION`. Both reload entry points import the SDK version used in their receipts.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|SHA256`. The reload projector verifies the exact contract module bytes recorded in reload-inputs.json, including this declaration.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|SOURCE`. Both reload entry points import the source commit recorded in their receipts.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|TREE`. Both reload entry points import the source tree recorded in their receipts.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|assertCommand`. The projected main app controller calls this validator for reload commands.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|assertStatus`. The projected main app controller calls this validator for its status receipt.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|deliveryMessages`. The two reload entry points call this helper to identify delivered fixture messages.
+- `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|exactKeys`. The reload receipt and command validators call this helper within the byte-pinned contract.
+- `exports|scripts/lib/smoke-globalsetup.mjs|default`. The root smoke Vitest config loads this default through globalSetup.
+- `files|apps/desktop/build/windows-sign.cjs|apps/desktop/build/windows-sign.cjs`. Electron Builder calls this signer by path and the Windows signing test requires it directly.
+- `files|apps/desktop/test/fixtures/plugin-restart-process.ts|apps/desktop/test/fixtures/plugin-restart-process.ts`. The fresh-session test bundles this entry for a separate Node process.
+- `files|plugins/chrome/test/host-test-contracts.ts|plugins/chrome/test/host-test-contracts.ts`. The Chrome TypeScript project includes this file to check the host fixture types.
+- `files|scripts/gates/plugin-v2/reload-source/controlled-sdk.mjs|scripts/gates/plugin-v2/reload-source/controlled-sdk.mjs`. The reload projection copies this pinned fixture and uses it as the SDK alias target.
+- `files|scripts/gates/plugin-v2/reload-source/fixture.mjs|scripts/gates/plugin-v2/reload-source/fixture.mjs`. The reload projector copies the pinned fixture named by reload-inputs.json.
+- `files|scripts/gates/plugin-v2/reload-source/main-app-controller.mjs|scripts/gates/plugin-v2/reload-source/main-app-controller.mjs`. The reload projection reads and imports this pinned controller into its test app.
+- `files|scripts/gates/plugin-v2/verify-reload.mjs|scripts/gates/plugin-v2/verify-reload.mjs`. The documented reload proof command runs this verifier and the controls test reads its source.
+- `files|scripts/lib/owned-launcher.mjs|scripts/lib/owned-launcher.mjs`. The UI smoke settings pass this launcher path to the child process and the owned-process tests read it.
+- `files|scripts/test-voice-fixture.mjs|scripts/test-voice-fixture.mjs`. The voice fixture instructions run this script to check the stored audio with the local helper.
+- `types|apps/desktop/src/main/providers/program-policy.ts|ProviderProgramOperations`. The desktop provider registry and both provider entries refer to this type through import expressions.
+- `unlisted|scripts/gates/plugin-packaged/provider-fixture.mjs|@modelcontextprotocol/sdk`. The packaged provider fixture imports the SDK client from the desktop installation by path.
+- `unlisted|scripts/install-electron.mjs|electron`. The script resolves the installed Electron package's installer by path.
+- `unlisted|scripts/lib/plugin-chrome-admin-fixture.mjs|esbuild`. The admin fixture resolves esbuild through Vite for its fixture build.
+- `unlisted|scripts/lib/plugin-chrome-admin-fixture.mjs|vite`. The admin fixture resolves Vite to locate its esbuild dependency.
+- `unlisted|scripts/recovery-real-entry-check.mjs|electron`. The recovery check resolves the installed desktop Electron binary through its package.
+- `unlisted|scripts/test/hidden-launch.test.mjs|electron`. The test reads the installed Electron manifest to check the launcher contract.
+- `unlisted|scripts/test/plugin-packaged-browser.test.mjs|playwright-core`. The packaged browser test resolves Chromium from the Chrome plugin's installed Playwright package.
+- `unlisted|scripts/test/plugin-packaged-provider.test.mjs|@modelcontextprotocol/sdk`. The packaged provider test imports the installed desktop SDK client by path.
+- `unlisted|scripts/test/plugin-packaged-provider.test.mjs|playwright-core`. The packaged provider test resolves the browser package from the Chrome plugin installation.
+- `unlisted|scripts/test/windows-signing.test.mjs|electron-builder`. The signing tests load the installed Electron Builder configuration and helpers.
+- `unlisted|scripts/test/windows-signing.test.mjs|electron-updater`. The signing tests load the installed Electron Updater NSIS implementation.
+- `unresolved|coverage-measurement.config.ts|test/dom/setup/the-window-is-a-wire.ts`. The coverage config inherits the DOM setup path and runs it relative to the desktop root.
