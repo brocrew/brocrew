@@ -340,6 +340,8 @@ export function withManagedPluginAttachments(
         if (key === 'status' && pending) return () => 'working'
         if (key === 'send')
           return (...args: Parameters<SessionHandle['send']>) => {
+            const onWaitingToSend = args[3]
+            if (onWaitingToSend) args.length = args[2] === undefined ? 2 : 3
             if (pending) return Promise.reject(new TurnInProgress())
             if (lost) return Promise.reject(new StoppedBeforeSend())
             if (closed || inner.status() !== 'idle') {
@@ -350,8 +352,20 @@ export function withManagedPluginAttachments(
               const wait = new AbortController()
               pending = wait
               let handedInput = false
+              let waiting = onWaitingToSend
+              const showWaiting = () => {
+                waiting?.(() => {
+                  if (pending !== wait) return false
+                  wait.abort()
+                  return true
+                })
+                waiting = undefined
+              }
               try {
-                if (refreshing) await bounded(refreshing, wait.signal, null)
+                if (refreshing) {
+                  showWaiting()
+                  await bounded(refreshing, wait.signal, null)
+                }
                 // Share a fresh attachment budget across reading routes and checking health.
                 const until = performance.now() + PLUGIN_ATTACHMENT_WAIT_MS
                 const left = () => Math.max(0, until - performance.now())
@@ -427,6 +441,7 @@ export function withManagedPluginAttachments(
                         if (refreshing === applying) refreshing = undefined
                       })
                     refreshing = applying
+                    showWaiting()
                     await bounded(applying, wait.signal, null)
                   } else if (
                     inner.ref &&

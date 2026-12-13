@@ -351,7 +351,11 @@ export class HeldQueue {
     const taking: QueuedMessage[] = []
     session.passedOverAPress = false
     for (const queued of session.mailbox) {
-      if (queued.retryAfterUsageRefusal !== undefined || (onlyAPersons && !aPersonsOwn(queued)))
+      if (
+        queued.cancelBeforeSend !== undefined ||
+        queued.retryAfterUsageRefusal !== undefined ||
+        (onlyAPersons && !aPersonsOwn(queued))
+      )
         continue
       // Card 743 · a press waits for an earlier press still in its checks; other words go.
       if (
@@ -493,7 +497,7 @@ export class HeldQueue {
     const waiting: QueuedMessage[] = []
     for (const queued of held) {
       if (queued.moveHandoverStarted) continue
-      const cut = session.handingOver.includes(queued)
+      const cut = queued.cancelBeforeSend !== undefined || session.handingOver.includes(queued)
       const aContinuation = queued.authorship.appNotice === 'a-turn-the-app-cut'
       if (!cut && !aContinuation) {
         delete queued.interrupting

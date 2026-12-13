@@ -116,52 +116,52 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send'] as const)(
       (error: Error) => error.message,
     )
     let stopping: Promise<unknown> = Promise.resolve()
-    let timer: ReturnType<typeof setTimeout> | undefined
     try {
       await refreshing
       const held = events.find(
         ({ event }) =>
           event.type === 'message_queued' && event.text === 'the person’s fictional original words',
       )?.event
-      expect(held).toMatchObject({ type: 'message_queued' })
+      const messageId = held?.type === 'message_queued' ? held.messageId : undefined
+      expect(messageId).toEqual(expect.any(String))
       expect(sent).not.toHaveBeenCalled()
+      await expect(result).resolves.toBe('sent')
       if (cause === 'Stop') stopping = host.interrupt(sessionId, sink)
-      else if (cause === 'cancel' && held?.type === 'message_queued' && held.messageId !== undefined)
-        stopping = host.cancelQueuedMessage(sessionId, held.messageId, sink)
+      else if (cause === 'cancel' && messageId !== undefined)
+        stopping = host.cancelQueuedMessage(sessionId, messageId, sink)
       else if (cause === 'interrupt-and-send')
-        stopping = host.sendInterrupting(sessionId, 'the person’s fictional replacement words', sink)
+        stopping = host.sendInterrupting(
+          sessionId,
+          'the person’s fictional replacement words',
+          sink,
+        )
       void stopping.catch(() => {})
       if (cause === 'settled') finish()
+      await vi.waitFor(() => {
+        const endings = events.filter(
+          ({ event }) => event.type === 'message_unqueued' && event.messageId === messageId,
+        )
+        expect(endings).toHaveLength(1)
+        expect(endings[0]?.event).toMatchObject({
+          type: 'message_unqueued',
+          reason: cause === 'settled' ? 'sent' : 'cancelled',
+        })
+      })
+      if (cause !== 'settled') finish()
       await stopping
-      const said = await Promise.race([
-        result,
-        new Promise<string>((resolve) => {
-          timer = setTimeout(() => resolve('still pending'), 2500)
-        }),
-      ])
       // The plugin refresh never retires the usable handle or starts a second one.
       expect(oldHandle.close).not.toHaveBeenCalled()
       expect(resumed).not.toHaveBeenCalled()
       expect(resent).not.toHaveBeenCalled()
-      expect(said).toBe('sent')
       if (cause === 'settled') {
         expect(sent).toHaveBeenCalledOnce()
         expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional original words')
       } else if (cause === 'interrupt-and-send') {
-        finish()
         await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
         expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional replacement words')
       } else {
         expect(sent).not.toHaveBeenCalled()
       }
-      expect(events.filter(({ event }) => event.type === 'message_unqueued')).toContainEqual(
-        expect.objectContaining({
-          event: expect.objectContaining({
-            messageId: held?.type === 'message_queued' ? held.messageId : undefined,
-            reason: cause === 'settled' ? 'sent' : 'cancelled',
-          }),
-        }),
-      )
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(
         events.filter(
@@ -171,7 +171,6 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send'] as const)(
         ),
       ).toHaveLength(cause === 'settled' ? 1 : 0)
     } finally {
-      clearTimeout(timer)
       finish?.()
       releaseExit()
       await stopping.catch(() => {})

@@ -276,8 +276,16 @@ export interface SessionHandle {
   /** Ask the provider for its account: undefined is unreported and null is no named account. */
   account?(): SessionAccount | null | undefined
 
-  /** onInputAccepted runs when the provider takes this input, which may be after send resolves. */
-  send(text: string, origin?: TurnProvenance, onInputAccepted?: () => void): Promise<void>
+  /**
+   * onInputAccepted runs when the provider takes this input, which may be after send resolves.
+   * onWaitingToSend lets the caller show a held input until preparation ends or it is cancelled.
+   */
+  send(
+    text: string,
+    origin?: TurnProvenance,
+    onInputAccepted?: () => void,
+    onWaitingToSend?: (cancel: () => boolean) => void,
+  ): Promise<void>
 
   /** Starts a turn with no new input, so the provider answers the message it already holds. */
   carryOn?(): Promise<void>

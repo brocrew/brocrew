@@ -1,4 +1,4 @@
-import type { QueuedMessage } from '../queued-message'
+import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
 import { sessionSignInKey } from './sign-ins'
 import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
 import type { HostedSession, ProviderHandover } from './hosted-session'
@@ -146,6 +146,16 @@ interface SendBlockHost {
   readonly pendingAskRecording: WeakMap<HostedSession, { retry: () => void; release: () => void }>
   beginAskHandoff(session: HostedSession, originals: readonly AskHandoffInput[]): RecordedAskAttempt
   handToProvider: TurnHandover['handToProvider']
+  readonly heldQueue: {
+    holdsQueued(session: HostedSession, queued: QueuedMessage): boolean
+    takeQueued(session: HostedSession, queued: QueuedMessage): boolean
+    endItUnsent(
+      session: HostedSession,
+      queued: QueuedMessage,
+      why: { readonly reason: 'abandoned'; readonly detail: string },
+    ): void
+  }
+  takeQueuedBack(session: HostedSession, queued: QueuedMessage): void
   settleUnacceptedAsk(
     session: HostedSession,
     attempt: RecordedAskAttempt | undefined,
@@ -226,11 +236,14 @@ export class SendBlock {
       return Promise.reject(error)
     }
     if (now) {
-      return this.host.sendAs(sessionId, text, by, attachments, {
+      const held = aPersonIsAsking(by) ? Promise.withResolvers<void>() : undefined
+      const sent = this.host.sendAs(sessionId, text, by, attachments, {
         facts,
         ifItLosesTheRace: 'hold-it',
         onAStop: 'start-it-again',
+        ...(held === undefined ? {} : { onHeld: held.resolve }),
       })
+      return held === undefined ? sent : Promise.race([sent, held.promise])
     }
     const straightIn = (to: string): Promise<QueueOutcome> =>
       this.host
@@ -278,6 +291,7 @@ export class SendBlock {
         }
     ) & {
       readonly onAStop?: 'start-it-again'
+      readonly onHeld?: () => void
     },
   ): Promise<WordsKeptForItsStart | void> {
     const { facts } = how
@@ -340,16 +354,37 @@ export class SendBlock {
       ...(handing === null ? {} : { piece: handing.piece, label: handing.label }),
       ...(drives === null ? {} : { drives }),
     }
-    const about =
-      this.host.originOf(by)?.who === 'a-caller-with-an-id'
-        ? (facts.aboutPiece?.piece ?? null)
-        : null
+    const from = this.host.originOf(by)
+    const about = from?.who === 'a-caller-with-an-id' ? (facts.aboutPiece?.piece ?? null) : null
     const moveHandoff = this.host.beginImmediateMoveHandoff(session, by, turn)
     const personalWorkTurnBefore = session.personalWorkTurn
     const personalHandover = session.personalHandover + 1
     let askAttempt: RecordedAskAttempt | undefined
     let handover: ProviderHandover
     let usageRefusableInput: readonly QueuedMessage[] | undefined
+    const waiting: { message?: QueuedMessage } = {}
+    const onHeld = how.onHeld
+    const onWaitingToSend =
+      onHeld === undefined || session.handle.refreshManagedPlugins === undefined
+        ? undefined
+        : (cancelBeforeSend: () => boolean) => {
+            const message: QueuedMessage = {
+              id: newQueuedMessageId(),
+              kind: 'work',
+              text,
+              since: this.host.now(),
+              attachments: turn.attachments ?? [],
+              authorship,
+              ...(from === null ? {} : { origin: from }),
+              ...(drives === null ? {} : { drives }),
+              cancelBeforeSend,
+            }
+            this.host.publishOurs(session, rowOfHeldMessage(message))
+            session.mailbox.push(message)
+            waiting.message = message
+            this.host.publishStateIfChanged(session)
+            onHeld()
+          }
     try {
       if (
         facts.messageAct === undefined &&
@@ -379,7 +414,7 @@ export class SendBlock {
       if (
         how.ifItLosesTheRace === 'pass-it-on' &&
         how.messageToHold !== undefined &&
-        this.host.originOf(by)?.who !== 'a-person'
+        from?.who !== 'a-person'
       ) {
         usageRefusableInput = [how.messageToHold(authorship, drives)]
         session.usageRefusableInput = usageRefusableInput
@@ -391,8 +426,10 @@ export class SendBlock {
         handing,
         drives,
         about,
-        this.host.originOf(by),
+        from,
         turn,
+        undefined,
+        onWaitingToSend,
       )
       await handover.accepted
     } catch (error) {
@@ -402,6 +439,21 @@ export class SendBlock {
         session.personalWorkTurn = personalWorkTurnBefore
       if (session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
       this.host.forgetReplyHandoff(moveHandoff)
+      if (waiting.message !== undefined) {
+        const held = waiting.message
+        if (this.host.heldQueue.holdsQueued(session, held)) {
+          if (error instanceof TurnInProgress) delete held.cancelBeforeSend
+          else if (error instanceof StoppedBeforeSend) this.host.takeQueuedBack(session, held)
+          else
+            this.host.heldQueue.endItUnsent(session, held, {
+              reason: 'abandoned',
+              detail: errorMessage(error),
+            })
+        }
+        this.host.publishStateIfChanged(session)
+        this.host.flushQueued(session)
+        return
+      }
       if (
         how.onAStop === 'start-it-again' &&
         !(error instanceof TurnInProgress) &&
@@ -448,6 +500,16 @@ export class SendBlock {
         return this.whatAFailedStartKept(thrown)
       }
       return
+    }
+    if (waiting.message !== undefined) {
+      const held = waiting.message
+      if (!this.host.heldQueue.takeQueued(session, held)) return
+      this.host.publishOurs(session, {
+        type: 'message_unqueued',
+        messageId: held.id,
+        reason: 'sent',
+        text: held.text,
+      })
     }
     // A turn is where a queued mode change is adopted (034), so this is where the header can stop
     // saying "from your next message" and start saying what the session is now doing.

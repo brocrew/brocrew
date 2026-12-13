@@ -13,6 +13,8 @@ import type { QueuedMessageDisclosure } from '../../shared/runtime-ipc'
 export const newQueuedMessageId = (): string => `msg_${randomUUID()}`
 
 export interface QueuedMessage {
+  /** The current handoff is waiting to send these words. Cancel returns false once they leave. */
+  cancelBeforeSend?: () => boolean
   /** Its durable queue ending was written before this move's provider handoff. */
   moveHandoverStarted?: true
   /** Held again after a usage-limit refusal that gave no reset time. */

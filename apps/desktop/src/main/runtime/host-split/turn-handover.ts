@@ -21,7 +21,12 @@ import {
   ACommandTakesNoAttachments,
 } from '../a-command-goes-as-typed'
 import { A_PERSON_ASKED, noticesThatRideThisInput } from './deliveries'
-import { PROVIDER_COMMAND_PREFIX, type TurnProvenance, StoppedBeforeSend } from '@brobot2/runtime'
+import {
+  PROVIDER_COMMAND_PREFIX,
+  type SessionHandle,
+  type TurnProvenance,
+  StoppedBeforeSend,
+} from '@brobot2/runtime'
 import { messageNamingThePiece } from '../reply-rails'
 import { messageWithHandedPaths } from '../handed-path'
 import type { MoveOrigin } from '../../../shared/move-contracts'
@@ -153,6 +158,7 @@ export class TurnHandover {
     >,
     /** Set when somebody asked for this conversation's running turn to be stopped to read these words now. */
     interrupting?: AStopAskedFor,
+    onWaitingToSend?: Parameters<SessionHandle['send']>[3],
   ): ProviderHandover {
     session.aPersonsWordsOpenedIt = from?.who === 'a-person'
     const whose: WhoseTurnItIs = {
@@ -224,7 +230,12 @@ export class TurnHandover {
     )
     const kept = this.host.aTurnIsHandedOver(session, whose, askedForTheStop)
     try {
-      return this.sendOrdinaryInput(session, input, this.host.stampFor(from, handed))
+      return this.sendOrdinaryInput(
+        session,
+        input,
+        this.host.stampFor(from, handed),
+        onWaitingToSend,
+      )
     } catch (error) {
       session.itsTurnIs = kept
       throw error
@@ -414,6 +425,7 @@ export class TurnHandover {
     session: HostedSession,
     input: AnOrdinaryInput,
     stamp: TurnProvenance | undefined,
+    onWaitingToSend?: Parameters<SessionHandle['send']>[3],
   ): ProviderHandover {
     const { words, lead, is, heldNotices } = input
     const consumed = session.leadJustHandedOver
@@ -436,13 +448,18 @@ export class TurnHandover {
       if (inputAccepted && inputRecorded) this.host.noteHeldNoticesSent(session, heldNotices)
     }
     try {
-      const accepted =
-        heldNotices.length === 0
-          ? session.handle.send(words, stamp)
-          : session.handle.send(words, stamp, () => {
+      const onInputAccepted =
+        heldNotices.length > 0
+          ? () => {
               inputAccepted = true
               noteNotices()
-            })
+            }
+          : undefined
+      const accepted = onWaitingToSend
+        ? session.handle.send(words, stamp, onInputAccepted, onWaitingToSend)
+        : onInputAccepted
+          ? session.handle.send(words, stamp, onInputAccepted)
+          : session.handle.send(words, stamp)
       // Observe refusal without adding an await or replacing the original success promise.
       void accepted.catch(restore)
       return {

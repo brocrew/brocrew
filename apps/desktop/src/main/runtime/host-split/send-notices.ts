@@ -166,7 +166,10 @@ export class SendNotices {
       )
     }
     const inTheMailbox = queued !== undefined && session.mailbox.includes(queued)
-    if (session.flushing && (queued === undefined || inTheMailbox)) {
+    if (
+      (session.flushing && (queued === undefined || inTheMailbox)) ||
+      queued?.cancelBeforeSend?.() === false
+    ) {
       throw new Error('too late to cancel: that message is already being sent')
     }
     if (!queued) throw new Error('there is no queued message to cancel')
