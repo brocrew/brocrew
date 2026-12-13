@@ -711,7 +711,7 @@ describe('adopting existing sessions', () => {
       writeClaudeTranscript(profile_id, transcriptId, cwd, {
         records: theCLIsTranscript(transcriptId, cwd),
       })
-      return { created, cwd, transcriptId }
+      return { created, cwd, profile_id, transcriptId }
     }
 
     it('a launch closed before its first init is listed ONCE, and its row names its transcript', async () => {
@@ -827,10 +827,7 @@ describe('adopting existing sessions', () => {
       it('🔴 the app KILLED after the CLI wrote: the next launch’s scan knows the transcript as that row’s, and the row can be reopened', async () => {
         const before = claudeHost()
         const window = new APersonsWindow()
-        const { created, cwd, profile_id, transcriptId } = await sendBeforeInit(before, window)
-        writeClaudeTranscript(profile_id, transcriptId, cwd, {
-          records: theCLIsTranscript(transcriptId, cwd),
-        })
+        const { created, cwd, profile_id, transcriptId } = await openBeforeInit(before, window)
         // ⚑ …and a conversation a PERSON made in the same home and folder — the control.
         const personsOwn = 'd5c1f0e2-7b3a-4c8e-9f10-2a3b4c5d6e7f'
         writeClaudeTranscript(profile_id, personsOwn, cwd)
@@ -871,15 +868,7 @@ describe('adopting existing sessions', () => {
         const fixture = claudeHost()
         const { host, query } = fixture
         const window = new APersonsWindow()
-        const {
-          created,
-          cwd,
-          profile_id,
-          transcriptId: launchId,
-        } = await sendBeforeInit(fixture, window)
-        writeClaudeTranscript(profile_id, launchId, cwd, {
-          records: theCLIsTranscript(launchId, cwd),
-        })
+        const { created, cwd, profile_id } = await openBeforeInit(fixture, window)
         await host.close(created.sessionId, window)
         query.end()
         // ⚑ The ref moves on the way a `/clear` moves it — through the ledger's own door — and the

@@ -1,6 +1,13 @@
 import { expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref, isProxy, type Component } from 'vue'
-import type { AuthState, Provider, ProviderProgram, RuntimeBridge } from '../../src/shared/runtime-ipc'
+import type {
+  AuthState,
+  CreatedSession,
+  Provider,
+  ProviderProgram,
+  RefusedLaunch,
+  RuntimeBridge,
+} from '../../src/shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type { ResolvedProviderLaunch } from '../../src/shared/provider-launch'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
@@ -16,7 +23,8 @@ import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import { useProfileSignIn } from '../../src/renderer/src/composables/useProfileSignIn'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import { createModelLists as suppliedModelLists } from '../lib/model-lists-fixture'
-import { resolveProviderLaunch } from '../lib/provider-launch-fixture'
+import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
+import { deferred } from '../helpers/test-timing'
 import { providerConnectionFixtures, providersBridge } from '../../look/fixtures/providers'
 import { kindFixtureOf } from '../../look/fixtures/connection-reads'
 import { mount, unmountAll } from './harness'
@@ -547,4 +555,103 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       model: 'codex-person',
     })
   })
+
+  it.each(['launch', 'sign-in'] as const)(
+    'draws the exact launcher refusal and offers sign-in help only for the matching %s word',
+    async (word) => {
+      const answer = deferred<CreatedSession | RefusedLaunch>()
+      const check = vi.fn<RuntimeBridge['checkProviderAuth']>(async () => ({
+        state: 'unknown',
+        reason: 'The fictional sign-in check could not answer.',
+      }))
+      const catalogue = vi.fn<RuntimeBridge['modelList']>(async ({ provider }) => ({
+        provider,
+        notAsked: null,
+        standIn: null,
+        models: [
+          {
+            id: 'fictional-model',
+            label: 'Fictional model',
+            isDefault: true,
+            addedBy: 'the-provider',
+            efforts: [],
+          },
+        ],
+        lastPicked: { model: 'fictional-model', effort: null },
+        startsOn: null,
+      }))
+      const previousCatalogue = Object.getOwnPropertyDescriptor(runtime, 'modelList')
+      const previousChoices = Object.getOwnPropertyDescriptor(runtime, 'providerLaunchChoices')
+      const previous = Object.getOwnPropertyDescriptor(runtime, 'checkProviderAuth')
+      const previousApi = window.api
+      Object.assign(runtime, {
+        checkProviderAuth: check,
+        modelList: catalogue,
+        providerLaunchChoices: async (
+          input: Parameters<RuntimeBridge['providerLaunchChoices']>[0],
+        ) => ({
+          ...launchFacts(await catalogue(input)),
+          defaultConnectionId: input.connectionId ?? `${input.provider}:sign-in`,
+        }),
+      })
+      window.api = { ...previousApi, runtime: runtime as unknown as RuntimeBridge }
+      runtime.createSession.mockReturnValueOnce(answer.promise)
+      runtime.profiles.mockResolvedValueOnce([DEFAULT_PROFILE_ID])
+      const screen = mount(RuntimeScreen, {})
+      try {
+        await expect.poll(() => agentStore.loaded.value).toBe(true)
+        await expect.poll(() => screen.all('prompt-input').length).toBe(1)
+        const input = screen.q('prompt-input') as HTMLTextAreaElement
+        input.value = 'Read the fictional draft.'
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        await expect.poll(() => (screen.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
+        screen.q('send-prompt').click()
+        await expect.poll(() => runtime.createSession.mock.calls.length).toBe(1)
+        await expect.poll(() => screen.all('cancel-launch').length).toBe(1)
+        expect(screen.all('command-error')).toHaveLength(0)
+        expect(check).not.toHaveBeenCalled()
+        const start = runtime.createSession.mock.calls[0]![0]
+        expect(start).toMatchObject({
+          connectionId: `${start.provider}:sign-in`,
+          model: 'fictional-model',
+        })
+        await expect
+          .poll(() => catalogue.mock.calls.some(([input]) => input.provider === start.provider))
+          .toBe(true)
+        answer.resolve({ refused: { reason: word, said: 'The fictional launch did not open.' } })
+        await expect.poll(() => screen.all('cancel-launch').length).toBe(0)
+        // Both words can carry a remedy only the host's sentence says (a key to prepare, a model to
+        // choose): the sentence stays visible, with no summary over it and nothing behind Details.
+        await expect
+          .poll(() => screen.q('command-error').textContent)
+          .toBe('The fictional launch did not open.')
+        expect(screen.q('command-error').nextElementSibling?.tagName).not.toBe('DETAILS')
+        expect(screen.all('command-error')).toHaveLength(1)
+        expect(sessions.launchRefusal.value).toBe(word)
+        if (word === 'sign-in') {
+          await expect.poll(() => check.mock.calls.length).toBe(1)
+          await expect.poll(() => screen.all('sign-in-panel').length).toBe(1)
+          expect(screen.q('sign-in-reason').textContent).toBe("Couldn't check the sign-in.")
+          expect(
+            screen.q('sign-in-panel').querySelector('[data-cy="error-details-text"]')?.textContent,
+          ).toContain('The fictional sign-in check could not answer.')
+          expect(screen.q('sign-in-open-providers')).toBeTruthy()
+        } else {
+          await nextTick()
+          expect(check).not.toHaveBeenCalled()
+          expect(screen.all('sign-in-panel')).toHaveLength(0)
+        }
+      } finally {
+        screen.unmount()
+        if (previous) Object.defineProperty(runtime, 'checkProviderAuth', previous)
+        else Reflect.deleteProperty(runtime, 'checkProviderAuth')
+        if (previousCatalogue) Object.defineProperty(runtime, 'modelList', previousCatalogue)
+        else Reflect.deleteProperty(runtime, 'modelList')
+        if (previousChoices)
+          Object.defineProperty(runtime, 'providerLaunchChoices', previousChoices)
+        else Reflect.deleteProperty(runtime, 'providerLaunchChoices')
+        window.api = previousApi
+      }
+    },
+  )
 }
