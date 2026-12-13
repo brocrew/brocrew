@@ -298,7 +298,10 @@ function withData(event: string, data: string): string {
 export function offerForwarding(
   link: RemoteLink,
   key: string,
-  servers: (server: string, ownTools: boolean) => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
+  servers: (
+    server: string,
+    ownTools: boolean,
+  ) => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
   files?: PluginCallFiles,
 ): { dispose(): void } {
   // Its own agents: no idle timeout ends a quiet reply, as none ends one called directly.
@@ -502,7 +505,9 @@ export function offerForwarding(
       flow.resume()
     })
     try {
-      const to = (await servers(asked.server, asked.ownTools === true)).find((one) => one.name === asked.server)
+      const to = (await servers(asked.server, asked.ownTools === true)).find(
+        (one) => one.name === asked.server,
+      )
       if (to === undefined)
         throw new Error(`This conversation has no server called ${asked.server}.`)
       controller.signal.throwIfAborted()

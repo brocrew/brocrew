@@ -163,10 +163,20 @@ it.each(HOSTS)(
     unselected.pathname = `/${handle.serverSessionKey}/brobot`
     const response = await fetch(unselected, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
-        protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'fixture', version: '1' },
-      } }),
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-03-26',
+          capabilities: {},
+          clientInfo: { name: 'fixture', version: '1' },
+        },
+      }),
     })
     await response.text()
     expect(response.status).toBe(502)
@@ -174,23 +184,29 @@ it.each(HOSTS)(
   },
 )
 
-it.each(HOSTS)('a disconnected external request gets 404 before its upload finishes %s', async (_where, local) => {
-  const first = await throughTheHost(local, toolset(async () => ({ text: 'unused' })))
-  first.app.close()
-  const url = new URL(first.config.url)
-  url.pathname = `/${first.handle.serverSessionKey}/outside`
-  let upload!: ReturnType<typeof request>
-  const status = new Promise<number | undefined>((resolve, reject) => {
-    upload = request(url, { method: 'POST', headers: { 'content-length': '100' } }, (reply) => {
-      reply.resume()
-      resolve(reply.statusCode)
+it.each(HOSTS)(
+  'a disconnected external request gets 404 before its upload finishes %s',
+  async (_where, local) => {
+    const first = await throughTheHost(
+      local,
+      toolset(async () => ({ text: 'unused' })),
+    )
+    first.app.close()
+    const url = new URL(first.config.url)
+    url.pathname = `/${first.handle.serverSessionKey}/outside`
+    let upload!: ReturnType<typeof request>
+    const status = new Promise<number | undefined>((resolve, reject) => {
+      upload = request(url, { method: 'POST', headers: { 'content-length': '100' } }, (reply) => {
+        reply.resume()
+        resolve(reply.statusCode)
+      })
+      upload.on('error', reject)
+      upload.write('{')
     })
-    upload.on('error', reject)
-    upload.write('{')
-  })
-  ends.push(() => upload.destroy())
-  expect(await atOnce(status)).toBe(404)
-})
+    ends.push(() => upload.destroy())
+    expect(await atOnce(status)).toBe(404)
+  },
+)
 
 for (const operation of ['launch', 'reconnect'] as const) {
   it.each(HOSTS)(
