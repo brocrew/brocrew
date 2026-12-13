@@ -12,6 +12,7 @@ import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
+import { sinkOwnerId } from '../src/main/runtime/window-caller'
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -104,7 +105,7 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send', 'receipt lost'] as c
     })
     const events: RuntimeEventMessage[] = []
     const sink: RuntimeEventSink = {
-      ownerId: 'fictional-owner',
+      ownerId: sinkOwnerId({ id: 1 }),
       aPersonIsBehindIt: true,
       alive: true,
       send: (event) => {
@@ -129,6 +130,7 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send', 'receipt lost'] as c
         ({ event }) =>
           event.type === 'message_queued' && event.text === 'the person’s fictional original words',
       )?.event
+      expect(held).toMatchObject({ humanInitiated: true })
       const messageId = held?.type === 'message_queued' ? held.messageId : undefined
       expect(messageId).toEqual(expect.any(String))
       expect(sent).not.toHaveBeenCalled()
