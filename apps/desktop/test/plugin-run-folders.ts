@@ -23,8 +23,31 @@ export async function exitedRun(runs: string, exited = true, runId: string = ran
 }
 
 /**
- * Writes a reboot certificate naming these runs into a plugin root, well formed with fictional
- * identities, or torn so that it can't be read.
+ * A fictional run folder under plugin root `root` whose guardian recorded these process groups and
+ * no exit; returns the folder.
+ */
+export async function recordedRun(root: string, groups: [number, string][]) {
+  const runId = randomUUID()
+  const run = join(root, 'host/runs', runId)
+  await mkdir(run, { recursive: true, mode: 0o700 })
+  await writeFile(
+    join(run, 'process.json'),
+    JSON.stringify({
+      format: 1,
+      runId,
+      pluginId: 'fictional',
+      releaseDigest: 'f'.repeat(64),
+      guardianPid: 404941,
+      groups,
+    }),
+    { mode: 0o600 },
+  )
+  return run
+}
+
+/**
+ * Writes a reboot certificate naming these runs into a plugin root, as an earlier build kept one,
+ * or torn so that it can't be read.
  */
 export async function rebootCertificate(root: string, runIds: string[], torn = false) {
   const certificates = join(root, 'supervisor/reboot-proofs/certificates')

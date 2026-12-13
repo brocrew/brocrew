@@ -2,8 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { blocking } from '../blockingStep.js'
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
-/** Kept local because Chrome is exported as a standalone package. The app's supervisor has
- * the same native reader in resources/plugin-host/volume-identity.mjs. */
+/** Kept local because Chrome is exported as a standalone package. */
 export function readVolumeIdentity(
   file: string,
   device: string,

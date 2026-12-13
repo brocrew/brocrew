@@ -33,7 +33,7 @@ import { liveGroupMembers, stopGroups } from '../resources/plugin-host/process-g
 import { createRepoAwarePluginVerifier } from '../src/main/plugins/package-verifier'
 import { hookOnlyFields, manifestFor, packageFixture } from './plugin-package-fixtures'
 import { sharedDataOwner } from '../src/main/plugins/shared-data'
-import { exitedRun, rebootCertificate } from './plugin-run-folders'
+import { exitedRun } from './plugin-run-folders'
 import { removalsSettled } from '../src/main/plugins/supervisor/recovery-proof'
 
 const { preparePluginNodeRuntime, runtimeFiles, resumePluginNodeRuntime } = nodeRuntime
@@ -279,27 +279,18 @@ const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'));`,
     expect(await readdir(resolve(handle.receiptPath, '..'))).not.toContain('auth.json')
     expect(await handle.stop()).toEqual({ exited: true })
   })
-  it.each(['readable', 'torn'] as const)(
-    'a clean stop removes recorded run folders, except unproven and certificate-named ones (%s certificate)',
-    async (certificate) => {
-      // As in the app, the host's folder is the plugin root's host folder.
-      const { host, home } = await context(5000, 'host')
-      const runs = join(home, 'runs')
-      const earlier = await exitedRun(runs),
-        unproven = await exitedRun(runs, false),
-        named = await exitedRun(runs)
-      await rebootCertificate(resolve(home, '..'), [named], certificate === 'torn')
-      const handle = await host.start(fixture())
-      await handle.ready()
-      const own = resolve(handle.receiptPath, '..').split(/[\\/]/).at(-1)!
-      expect(await handle.stop()).toEqual({ exited: true })
-      await removalsSettled()
-      if (certificate === 'readable')
-        expect((await readdir(runs)).sort()).toEqual([unproven, named].sort())
-      // Its own receipt is in place, yet nothing goes while a certificate can't be read.
-      else expect((await readdir(runs)).sort()).toEqual([earlier, unproven, named, own].sort())
-    },
-  )
+  it('a clean stop removes recorded run folders, except unproven ones', async () => {
+    // As in the app, the host's folder is the plugin root's host folder.
+    const { host, home } = await context(5000, 'host')
+    const runs = join(home, 'runs')
+    await exitedRun(runs)
+    const unproven = await exitedRun(runs, false)
+    const handle = await host.start(fixture())
+    await handle.ready()
+    expect(await handle.stop()).toEqual({ exited: true })
+    await removalsSettled()
+    expect(await readdir(runs)).toEqual([unproven])
+  })
   it('inherits the parent environment while using the durable app copy and private roots', async () => {
     const { host, home } = await context()
     process.env.FICTIONAL_HOST_MARKER = 'fictional-only'
