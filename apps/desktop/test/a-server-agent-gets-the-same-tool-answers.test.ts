@@ -7,7 +7,7 @@ import { RemoteLink } from '@brobot2/shared/remote-link'
 import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
-import { openClaudeAgentTools } from '../../../packages/runtime/src/claude/agent-tools'
+import { openOwnTools } from '../../../packages/runtime/src/remote/tools'
 import { declaredToolsetOf } from '../../../packages/runtime/src/tool-inventory'
 import { agentToolsFor, type AgentToolHost } from '../src/main/runtime/agent-tools'
 import { codexAround } from './lib/a-codex-runtime-around'
@@ -41,12 +41,14 @@ function echoing(toolset: AgentToolset): AgentToolset {
 }
 
 async function served(toolset: AgentToolset) {
-  const address = (await openClaudeAgentTools(toolset))!
+  // Behind a host the tools are at its route; the app serving them itself opens their endpoint.
+  const own = toolset.atHost ? undefined : openOwnTools(toolset)
+  const url = (await toolset.atHost?.()) ?? (await own!.route()).url
   const client = new Client({ name: 'fictional-agent', version: '1' })
-  await client.connect(new StreamableHTTPClientTransport(new URL(address.launch.url)))
+  await client.connect(new StreamableHTTPClientTransport(new URL(url)))
   closes.push(async () => {
     await client.close()
-    await address.close()
+    own?.dispose()
   })
   // What a provider reads is the JSON on the wire.
   const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value))

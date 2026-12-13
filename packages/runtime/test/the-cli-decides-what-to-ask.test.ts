@@ -1,3 +1,4 @@
+import './helpers/runtimes-with-no-host'
 import type { Options, PermissionResult, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'

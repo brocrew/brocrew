@@ -1,3 +1,4 @@
+import '../../../../packages/runtime/test/helpers/runtimes-with-no-host'
 import { tmpdir } from 'node:os'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'

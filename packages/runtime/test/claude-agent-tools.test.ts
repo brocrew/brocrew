@@ -1,7 +1,8 @@
+import './helpers/runtimes-with-no-host'
 import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import * as claudeTools from '../src/claude/agent-tools'
@@ -11,6 +12,7 @@ import {
   openClaudeAgentTools,
 } from '../src/claude/agent-tools'
 import { createAgentMcpServer } from '../src/agent-mcp-server'
+import { openOwnTools } from '../src/remote/tools'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { ClaudeRuntime, type ClaudeQuery, type QueryFactory } from '../src/claude/claude-runtime'
@@ -38,30 +40,29 @@ const oneTool: AgentToolset = {
 
 describe('347 · the Claude half of the tool asymmetry', () => {
   it('⚑ a toolset becomes one MCP server at a local address under its own name, as for Codex', async () => {
-    const tools = await openClaudeAgentTools(oneTool)
+    const own = openOwnTools(oneTool)!
+    onTestFinished(() => own.dispose())
+    const atHost = async () => (await own.route()).url
+    const launch = (await openClaudeAgentTools({ ...oneTool, atHost }))!
+    const servers = claudeMcpServersFor(launch)
+    expect(Object.keys(servers!)).toEqual(['brobot'])
+    // Claude's own default call limit, named so the address gets no idle or request limit the
+    // in-process server never had.
+    expect(servers!['brobot']).toEqual({
+      type: 'http',
+      url: launch.url,
+      timeout: claudeToolCallLimitMs(),
+    })
+    expect(launch.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/)
+    // The child reaches the app's own handler at that address.
+    const client = new Client({ name: 'fictional-claude-child', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(launch.url)))
     try {
-      const servers = claudeMcpServersFor(tools!.launch)
-      expect(Object.keys(servers!)).toEqual(['brobot'])
-      // Claude's own default call limit, named so the address gets no idle or request limit the
-      // in-process server never had.
-      expect(servers!['brobot']).toEqual({
-        type: 'http',
-        url: tools!.launch.url,
-        timeout: claudeToolCallLimitMs(),
-      })
-      expect(tools!.launch.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/)
-      // The child reaches the app's own handler at that address.
-      const client = new Client({ name: 'fictional-claude-child', version: '1' })
-      await client.connect(new StreamableHTTPClientTransport(new URL(tools!.launch.url)))
-      try {
-        expect((await client.listTools()).tools.map((one) => one.name)).toEqual(['ping'])
-        const answered = await client.callTool({ name: 'ping', arguments: { text: 'hi' } })
-        expect(answered.content).toEqual([{ type: 'text', text: 'pong' }])
-      } finally {
-        await client.close()
-      }
+      expect((await client.listTools()).tools.map((one) => one.name)).toEqual(['ping'])
+      const answered = await client.callTool({ name: 'ping', arguments: { text: 'hi' } })
+      expect(answered.content).toEqual([{ type: 'text', text: 'pong' }])
     } finally {
-      await tools?.close()
+      await client.close()
     }
   })
 
@@ -195,9 +196,6 @@ describe('347 · the Claude half of the tool asymmetry', () => {
           await finishTurn()
         } finally {
           await handle?.close()
-          // The session's close resolves only once its tool address is closed.
-          const url = (built.mock.results[0]?.value?.brobot as { url?: string } | undefined)?.url
-          if (url !== undefined) await expect(fetch(url, { method: 'POST' })).rejects.toThrow()
           rmSync(root, { recursive: true, force: true })
         }
       }
@@ -363,4 +361,8 @@ describe('348 · what the child’s arguments look like by the time a tool sees 
     // and can return the same structured malformed-request payload it returns on Codex.
     expect(seen).toMatchObject({ kind: 'status' })
   })
+})
+
+it('opens no endpoint of its own for a toolset its host gave no route', async () => {
+  await expect(openClaudeAgentTools(oneTool)).rejects.toThrow('no route to brobot')
 })

@@ -1,3 +1,4 @@
+import './helpers/runtimes-with-no-host'
 import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import { startLocalMcpServer, type LocalServer } from './helpers/local-mcp-server'
 import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'

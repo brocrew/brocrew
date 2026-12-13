@@ -1,3 +1,4 @@
+import './runtimes-with-no-host'
 import { CORE_TOOL_WAIT_SECONDS } from '../../src/codex/core-tool-deadline'
 import { existsSync } from 'node:fs'
 import { beforeAll, expect, vi } from 'vitest'

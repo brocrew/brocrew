@@ -1,17 +1,18 @@
+import './helpers/runtimes-with-no-host'
 import * as coreDeadline from '../src/codex/core-tool-deadline'
-import { request as httpRequest, type ServerResponse } from 'node:http'
 import { MessageActCalls } from '../src/message-act'
 import { requestKey } from '../src/wire-values'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CodexRuntime } from '../src/codex'
+import { openCodexCoreMcp } from '../src/codex/core-mcp'
+import type { AgentCallContext } from '../src/codex/runtime-parts/agent-tool-call'
 import type { AgentToolDefinition, AgentToolset } from '../src/agent-tools'
 import type { RuntimeEvent } from '../src'
 import type { SessionRef } from '../src/session-ref'
-import { deferred, readinessHomes, Wire } from './fixtures/plugin-readiness'
+import { readinessHomes, Wire } from './fixtures/plugin-readiness'
 import { CORE_APPROVAL_TIMEOUT, CORE_TOOL_WAIT_SECONDS } from '../src/codex/core-tool-deadline'
 
 const clients: Client[] = []
@@ -83,120 +84,6 @@ const metadata = (callId: string, turn = 'fictional-turn-1', thread = 'fictional
   callId,
   'x-codex-turn-metadata': { thread_id: thread, turn_id: turn },
 })
-
-function observePostResponse(observe: (response: ServerResponse) => void): void {
-  const prototype = StreamableHTTPServerTransport.prototype
-  const { handleRequest } = prototype
-  vi.spyOn(prototype, 'handleRequest').mockImplementation(function (
-    this: StreamableHTTPServerTransport,
-    request,
-    response,
-    body,
-  ) {
-    if (request.method === 'POST') observe(response)
-    return handleRequest.call(this, request, response, body)
-  })
-}
-
-it.each(['unseen', 'abandoned', 'closed', 'finished'])(
-  'logs a core tools/list timeout with HTTP outcome %s',
-  async (outcome) => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const disconnected = deferred<void>()
-    let disconnect: (() => void) | undefined
-    if (outcome === 'closed') {
-      const prototype = StreamableHTTPServerTransport.prototype
-      const { send } = prototype
-      vi.spyOn(prototype, 'send').mockImplementation(function (
-        this: StreamableHTTPServerTransport,
-        message,
-        options,
-      ) {
-        if ('result' in message && 'tools' in message.result) disconnect?.()
-        return send.call(this, message, options)
-      })
-    }
-    const { client, mcp, wire, endpoint } = await opened(offered(async () => ({ text: 'unused' })))
-    if (outcome === 'abandoned') {
-      const arrived = deferred<void>()
-      const closed = deferred<void>()
-      observePostResponse((response) => {
-        response.once('close', () => closed.resolve())
-        arrived.resolve()
-      })
-      const post = httpRequest(endpoint.url, {
-        method: 'POST',
-        headers: {
-          accept: 'application/json, text/event-stream',
-          'content-type': 'application/json',
-          'mcp-session-id': mcp.sessionId!,
-        },
-      })
-      post.on('error', () => {})
-      try {
-        post.write('{"jsonrpc":"2.0",')
-        await arrived.promise
-      } finally {
-        post.destroy()
-      }
-      await closed.promise
-    }
-    if (outcome === 'finished') await client.listTools()
-    if (outcome === 'closed') {
-      observePostResponse((response) => {
-        disconnect = () => {
-          // Older Node can report writableFinished on close without emitting finish.
-          response.prependOnceListener('close', () => {
-            vi.spyOn(response, 'writableFinished', 'get').mockReturnValue(true)
-          })
-          response.once('close', () => disconnected.resolve())
-          response.destroy()
-        }
-      })
-      await expect(client.listTools()).rejects.toThrow()
-      await disconnected.promise
-    }
-    await mcp.terminateSession()
-    const startup = (params: Record<string, unknown>) => {
-      wire.queue.push({
-        kind: 'notification',
-        method: 'mcpServer/startupStatus/updated',
-        params: {
-          threadId: 'fictional-thread',
-          name: 'brobot',
-          status: 'failed',
-          error:
-            'MCP client for `brobot` failed to start: MCP startup failed: timed out awaiting tools/list after 30s',
-          ...params,
-        },
-      })
-    }
-    startup({ status: 'ready', error: null })
-    startup({ name: 'fictional-peer' })
-    startup({ threadId: 'fictional-other-thread' })
-    startup({ error: 'MCP startup failed: timed out awaiting initialize after 30s' })
-    startup({})
-    const expected =
-      outcome === 'unseen'
-        ? { outcome }
-        : outcome === 'abandoned'
-          ? { outcome: 'undecoded', pending: 0, closedPosts: 1 }
-          : {
-              outcome,
-              arrivedMs: expect.any(Number),
-              decodedMs: expect.any(Number),
-              replyMs: expect.any(Number),
-              ...(outcome === 'finished'
-                ? { finishedMs: expect.any(Number), status: 200 }
-                : { closedMs: expect.any(Number) }),
-            }
-    await vi.waitFor(() =>
-      expect(warn.mock.calls.filter(([line]) => String(line).startsWith('[codex-mcp]'))).toEqual([
-        ['[codex-mcp] core tools/list timeout', { ...expected, reportedMs: expect.any(Number) }],
-      ]),
-    )
-  },
-)
 
 it('fresh and resumed threads discover the current core catalogue, without fresh dynamic tools', async () => {
   const freshCalls: Record<string, unknown>[] = []
@@ -332,7 +219,6 @@ it('preserves a rail refusal and rejects unbound, late and repeated calls', asyn
   await fixture.client.callTool({ ...args, _meta: metadata('late') })
   expect(call).toHaveBeenCalledTimes(1)
   await fixture.handle.close()
-  await expect(fetch(fixture.endpoint.url)).rejects.toThrow()
 })
 
 it('pairs a message receipt with the exact native MCP completion', async () => {
@@ -364,29 +250,6 @@ it('pairs a message receipt with the exact native MCP completion', async () => {
       fixture.events.some((event) => event.type === 'tool_result' && event.messageAct === act),
     ).toBe(true),
   )
-})
-
-it('closes the owned endpoint when thread startup fails', async () => {
-  const location = home()
-  const wire = new Wire(location)
-  const request = wire.request.bind(wire)
-  vi.spyOn(wire, 'request').mockImplementation(async (method, params) => {
-    const answer = await request(method, params)
-    if (method === 'thread/start') throw new Error('fictional startup failure')
-    return answer
-  })
-  await expect(
-    new CodexRuntime(() => wire).start({
-      ...location,
-      approvalMode: 'ask',
-      model: 'm',
-      agentTools: offered(async () => ({ text: 'unused' })),
-    }),
-  ).rejects.toThrow()
-  const params = wire.requests.find((one) => one.method === 'thread/start')!.params as {
-    config: { mcp_servers: { brobot: { url: string } } }
-  }
-  await expect(fetch(params.config.mcp_servers.brobot.url)).rejects.toThrow()
 })
 
 it('expires a prompted call with a short injected deadline and never accepts a late action', async () => {
@@ -477,4 +340,15 @@ it('keeps a completed action successful if receipt bookkeeping throws', async ()
   expect(result.content).toEqual([{ type: 'text', text: 'acted once' }])
   expect(result.isError).not.toBe(true)
   expect(call).toHaveBeenCalledTimes(1)
+})
+
+it('opens no endpoint of its own for a toolset its host gave no route', async () => {
+  const context = { tools: offered(async () => ({ text: 'unused' })) } as AgentCallContext
+  await expect(
+    openCodexCoreMcp(
+      context,
+      () => null,
+      () => {},
+    ),
+  ).rejects.toThrow('no route to brobot')
 })

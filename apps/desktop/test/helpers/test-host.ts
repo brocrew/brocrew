@@ -1,3 +1,4 @@
+import '../../../../packages/runtime/test/helpers/runtimes-with-no-host'
 import type { AgentRuntime } from '@brobot2/runtime'
 import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'

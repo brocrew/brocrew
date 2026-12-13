@@ -88,6 +88,13 @@ export interface AgentToolset {
   readonly tools: readonly AgentToolDefinition[]
 }
 
+/** Where a provider reaches this toolset: its host's route, the only address the tools have. */
+export function routeAtHost(toolset: AgentToolset, check?: HostedToolCheck): Promise<string> {
+  if (toolset.atHost === undefined)
+    throw new Error(`A runtime with no host has no route to ${toolset.server}`)
+  return toolset.atHost(check)
+}
+
 /**
  * Advertises the members as an enum, but an unknown word passes through the catch so the
  * handler answers with its own refusal; a plain z.enum lets Claude's MCP SDK reject it first.

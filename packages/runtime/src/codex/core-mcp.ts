@@ -1,6 +1,6 @@
-import type { AgentToolAnswer } from '../agent-tools'
+import { routeAtHost, type AgentToolAnswer } from '../agent-tools'
 import { answerCodexToolCall } from './agent-tools'
-import { openAgentMcpHttp, type AgentMcpLaunch } from '../agent-mcp-http'
+import type { AgentMcpLaunch } from '../agent-mcp-http'
 import { CORE_TOOL_WAIT_SECONDS } from './core-tool-deadline'
 import { handleAgentToolCall, type AgentCallContext } from './runtime-parts/agent-tool-call'
 import { isRecord, readString, requestKey } from '../wire-values'
@@ -92,32 +92,19 @@ function codexToolCheck(
 }
 
 /**
- * Where Codex reaches BroCrew's tools, with its check of each call: at its host's route when the
- * toolset has one, where the endpoint on the app's machine asks the host's check before it runs a
- * tool, and otherwise at an endpoint of its own.
+ * Where Codex reaches BroCrew's tools, with its check of each call: at its host's route, where the
+ * endpoint on the app's machine asks the host's check before it runs a tool.
  */
 export async function openCodexCoreMcp(
   context: AgentCallContext,
   thread: () => string | null,
   spend: (id: string) => void,
-) {
+): Promise<AgentMcpLaunch | undefined> {
   const tools = context.tools
   if (tools === undefined || tools.tools.length === 0) return undefined
   const check = codexToolCheck(context, thread, spend)
-  if (tools.atHost === undefined)
-    return openAgentMcpHttp(tools, (tool, args, extra) =>
-      check(
-        tool.name,
-        args,
-        {
-          meta: isRecord(extra) ? extra['_meta'] : undefined,
-          signal: isRecord(extra) ? (extra['signal'] as AbortSignal | undefined) : undefined,
-        },
-        () => tool.call(args),
-      ),
-    )
-  const url = await tools.atHost((call, run) => check(call.name, call.arguments, call, run))
-  return { launch: { name: tools.server, url }, close: async () => {}, noteStartup() {} }
+  const url = await routeAtHost(tools, (call, run) => check(call.name, call.arguments, call, run))
+  return { name: tools.server, url }
 }
 
 // Native approval passes through only this owned transport; the app floor still decides each call.

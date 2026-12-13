@@ -10,10 +10,8 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 import { expect, it } from 'vitest'
 import { claudeKeychainTokenProvider, claudeProjectDirName } from '@brobot2/runtime/claude'
-import {
-  claudeMcpServersFor,
-  openClaudeAgentTools,
-} from '../../../packages/runtime/src/claude/agent-tools'
+import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
+import { openOwnTools } from '../../../packages/runtime/src/remote/tools'
 import { buildChildEnv } from '../../../packages/runtime/src/internal/child-env'
 import {
   describeHits,
@@ -243,8 +241,8 @@ it('358 · which door publishes the tool inventory, and when', async () => {
 
   const toolset = realToolset()
   // The app's real launch: the toolset at its local tool address.
-  const address = await openClaudeAgentTools(toolset)
-  const mcpServers = claudeMcpServersFor(address?.launch)
+  const address = openOwnTools(toolset)
+  const mcpServers = claudeMcpServersFor(await address?.route())
   expect(mcpServers, 'the real product translation must produce a server to measure').toBeDefined()
 
   const home = join(tmpdir(), `brobot2-tool-inventory-${process.pid}`)
@@ -299,7 +297,7 @@ it('358 · which door publishes the tool inventory, and when', async () => {
     isolatedHits = pathsNaming(home, markers).hits
     configBornAt = firstStartTimeOf(join(home, '.claude.json'))
   } finally {
-    await address?.close()
+    address?.dispose()
     rmSync(home, { recursive: true, force: true })
     rmSync(cwd, { recursive: true, force: true })
   }
