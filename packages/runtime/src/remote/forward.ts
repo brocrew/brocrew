@@ -327,7 +327,7 @@ function toolResultOf(
   const resultIn = (one: string): unknown => {
     try {
       const message = JSON.parse(one) as { id?: unknown; result?: unknown } | null
-      return message?.id === id ? message.result : undefined
+      return message?.id === id ? message?.result : undefined
     } catch {
       return undefined
     }
