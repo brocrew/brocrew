@@ -2,7 +2,7 @@ import { giveToSeededWorker } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import { recordHistoricalReplacement } from './lib/historical-replacement'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,7 +17,12 @@ import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/g
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import { RecordingSink, neutralHostDeps, numberedLaunches } from './lib/host-fixture'
+import {
+  closeHostFixtureFailFast,
+  RecordingSink,
+  neutralHostDeps,
+  numberedLaunches,
+} from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 
 /**
@@ -101,11 +106,7 @@ describe('the survivors the tree landing left', () => {
       window = new RecordingSink('webContents:1')
     })
 
-    afterEach(async () => {
-      for (const built of hosts) await built.closeAll()
-      db.close()
-      for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-    })
+    afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
     const events = (sessionId: string): TranscriptEvent[] =>
       store.events(sessionId).map((entry) => entry.event)
