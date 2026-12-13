@@ -20,12 +20,8 @@ import { join } from 'node:path'
 import { app, BrowserWindow, shell } from 'electron'
 import { providerRecord, SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { withDeadline } from '@brobot2/runtime'
-import {
-  PROVIDERS_CHANGED_CHANNEL,
-  RUNTIME_STATES_CHANNEL,
-  type ProvidersChangedMessage,
-  type RuntimeStatesMessage,
-} from '../shared/runtime-ipc'
+import { PROVIDERS_CHANGED_CHANNEL, RUNTIME_STATES_CHANNEL } from '../shared/runtime-ipc'
+import type { desktopPhoneAccess } from './phone/desktop-phone-access'
 import { buildIdentity } from './build-identity'
 import { LIMITS_DISPLAY_CHANGED_CHANNEL } from '../shared/limits-display'
 import { LimitsReaderLifetime } from './database/limits-reader-lifetime'
@@ -119,8 +115,7 @@ export interface RuntimeHostWiring {
   pluginController: ReturnType<typeof productionPluginController>
   pluginSupervisor: PluginSupervisorAttachment
   windowChangeNotices: ReturnType<typeof changeNotices>
-  phoneProvidersMoved?: (message: ProvidersChangedMessage) => void
-  phoneStatesMoved?: (message: RuntimeStatesMessage) => void
+  phoneNotices?: Pick<ReturnType<typeof desktopPhoneAccess>, 'providersMoved' | 'statesMoved'>
   waitingCountMoved: (count: number, unread: number) => void
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
@@ -436,7 +431,7 @@ export async function composeRuntimeHost(
         mainThreadWork,
         'window provider broadcast',
       )
-      wiring.phoneProvidersMoved?.(message)
+      wiring.phoneNotices?.providersMoved(message)
     },
     openExternal: (url) => shell.openExternal(url),
     revealPath: (path) => shell.showItemInFolder(path),
@@ -478,7 +473,7 @@ export async function composeRuntimeHost(
         mainThreadWork,
         'window state broadcast',
       )
-      wiring.phoneStatesMoved?.(message)
+      wiring.phoneNotices?.statesMoved(message)
     },
     readProcessMemory: (pids: readonly number[]) =>
       process.platform === 'win32'
