@@ -1,3 +1,4 @@
+import { isRecord as isObject } from './shared/records.js'
 import fs from 'node:fs'
 import { privateFolder } from './privatePaths.js'
 import path from 'node:path'
@@ -16,8 +17,6 @@ export const HELPER_ID = 'inepmalcpnmbpdjooamdnkhojadimbgn'
 const MAX_JSON_BYTES = 20 * 1024 * 1024
 const MAX_MANIFEST_BYTES = 1024 * 1024
 const BUILTIN_LOCATIONS = new Set([5, 10])
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 const printable = (v: unknown, max: number): string =>
   typeof v === 'string'
     ? v
