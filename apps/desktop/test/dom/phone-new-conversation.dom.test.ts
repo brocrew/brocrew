@@ -4,7 +4,7 @@ import NewConversation from '../../src/renderer/src/components/NewConversation.v
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import { createAttachmentBook } from '../../src/renderer/src/lib/drafts'
-import type { ClientSessionApi } from '../../src/shared/client-session-api'
+import { fakeBridge } from '../lib/session-store-double'
 import { createSessionStore } from '../../src/renderer/src/lib/session-store'
 import { createModelLists } from '../lib/model-lists-fixture'
 import { desktopClient } from '../lib/desktop-client'
@@ -16,9 +16,8 @@ providerLaunchFixture()
 it.each([false, true])(
   'uses the shared create path, with a remembered pick: %s',
   async (remembered) => {
-    const createSession = vi.fn<ClientSessionApi['createSession']>(async () => ({
-      refused: { reason: 'launch', said: 'Try again.' },
-    }))
+    const bridge = fakeBridge()
+    const createSession = vi.fn(bridge.createSession)
     const base = desktopClient(() => window.api.runtime)
     const read = base.providerLaunchChoices
     const api = {
@@ -39,7 +38,7 @@ it.each([false, true])(
     }
     const lists = createModelLists(() => api)
     await lists.read('codex')
-    const store = createSessionStore(Object.create(api.sessions, { createSession: { value: createSession } }))
+    const store = createSessionStore({ ...bridge, createSession })
     const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
     const m = mount(
       defineComponent({
