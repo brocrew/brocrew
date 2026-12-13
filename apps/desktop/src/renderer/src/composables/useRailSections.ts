@@ -5,7 +5,7 @@ import { RECENT_CONVERSATION_PAGE_SIZE } from '../../../shared/listing-published
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { AppInfo } from '@brobot2/shared'
 import { usePersistentToggle } from './usePersistentToggle'
-import type { RailRow } from './useRailRows'
+import type { RailRow, RailSectionRow } from '../lib/conversation-row-view'
 
 const sectionNames = {
   starred: 'Starred',
@@ -14,15 +14,7 @@ const sectionNames = {
   recent: 'Recent',
 } as const
 export type RailSectionKey = keyof typeof sectionNames
-export type RailSectionRow = Omit<
-  RailRow,
-  'facets' | 'standing' | 'initialIdentity' | 'section'
-> & {
-  readonly facets: RailRow['facets'] | null
-  readonly standing?: RailRow['standing']
-  /** A provider-only row has no recorded identity to look up. */
-  readonly initialIdentity?: RailRow['initialIdentity'] | null
-}
+export type { RailSectionRow } from '../lib/conversation-row-view'
 
 /** What the rail's sections read. */
 export interface RailSectionsProps {

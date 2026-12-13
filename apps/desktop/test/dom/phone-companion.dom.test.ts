@@ -1,28 +1,26 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import type { ConversationRowView } from '../../src/renderer/src/lib/conversation-row'
+import { phoneConversationRows, phoneWorkerRows } from './phone-conversation-rows'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import { settleTicks } from '../helpers/test-timing'
-import { mount, unmountAll } from './harness'
+import { mount, unmountAll, paneProps, record } from './harness'
+import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { throughTheClient } from './through-the-client'
 
 afterEach(unmountAll)
 
-const row: ConversationRowView = {
-  id: 'sess_phone',
-  facets: { doing: 'working' },
-  head: 'plain',
-  plateLabel: 'Ada',
-  title: 'W2 · Draft the release note',
-  status: { profile: 'Ada', word: 'working' },
-}
+const row = { ...phoneConversationRows(1)[0]!, named: { label: 'W5', title: 'Illustration notes' } }
+
 const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
 it.each([320, 430])('uses the shared row and injected memory read at %i px', async (width) => {
+  localStorage.clear()
   const connected = ref(true)
+  const coverageComplete = ref(false)
+  const rows = [row, ...phoneWorkerRows()]
   const processMemory = vi.fn(async () => ({
-    conversations: [{ conversation: row.id, bytes: 314 * 1024 ** 2 }],
+    conversations: rows.map((one) => ({ conversation: one.sessionId, bytes: 314 * 1024 ** 2 })),
   }))
   const opened = vi.fn()
   const host = mount(
@@ -36,9 +34,11 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
               {
                 mac: 'Studio Mac',
                 connected: connected.value,
+                coverageComplete: coverageComplete.value,
+                minute: 0,
                 waitingCount: 1,
-                conversations: [row],
-                running: [row],
+                conversations: rows,
+                running: rows,
                 conversation: selected.value,
                 onOpen(id: string) {
                   selected.value = id
@@ -74,9 +74,21 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   const status = '[aria-label="Status"]'
 
   await click('nav button:last-child')
-  expect(host.querySelector(`${list} .conversation-row strong`)?.textContent).toBe(row.title)
-  await click(`${list} [role="button"]`)
-  expect(opened).toHaveBeenCalledExactlyOnceWith(row.id)
+  expect(host.querySelector(`${list} .conversation-row strong`)?.textContent).toBe(
+    'W5 · Illustration notes',
+  )
+  expect(host.querySelector(`${list} [data-cy="rail-count-recent"]`)?.textContent).toBe('3 shown')
+  coverageComplete.value = true
+  await nextTick()
+  expect(host.querySelector(`${list} [data-cy="rail-count-recent"]`)?.textContent).toBe('3 of 3')
+  expect(host.querySelector(`${list} .rail-group`)).not.toBeNull()
+  await click(`${list} [data-cy="rail-toggle-recent"]`)
+  expect(host.querySelector(`${list} [role="button"]`)).toBeNull()
+  await click(`${list} [data-cy="rail-toggle-recent"]`)
+  host.querySelector<HTMLElement>(`${list} [role="button"]`)!.focus()
+  await userEvent.keyboard('{Enter}')
+  await settle()
+  expect(opened).toHaveBeenCalledExactlyOnceWith(row.sessionId)
   const draft = host.querySelector<HTMLTextAreaElement>('textarea')!
   draft.value = 'Keep this draft'
   await back(() => click(`${pane} button`))
@@ -86,11 +98,22 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
 
   await click('header button')
   expect(processMemory).toHaveBeenCalledTimes(1)
-  expect(host.querySelector(`${status} .conversation-row strong`)?.textContent).toBe(row.title)
+  expect(host.querySelector(`${status} .conversation-row strong`)?.textContent).toBe(row.label)
+  expect(host.querySelector(`${status} .conversation-row`)?.textContent).toContain(
+    'Illustration notes',
+  )
   expect([...host.querySelectorAll(`${status} dd`)].map((dd) => dd.textContent)).toEqual([
-    '1',
-    '314 MB',
+    '3',
+    '942 MB',
   ])
+  expect(
+    [...host.querySelectorAll(`${status} .conversation-row strong`)].map(
+      (title) => title.textContent,
+    ),
+  ).toEqual([row.label, 'Worker', 'Worker'])
+  expect(host.querySelectorAll(`${status} .phone-status-row`)[1]?.textContent).toContain(
+    'Worker notes',
+  )
   const shell = host.querySelector<HTMLElement>('.phone-companion')!
   expect(shell.scrollWidth).toBeLessThanOrEqual(width)
   await back(() => click(`${status} button`))
@@ -101,7 +124,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(host.textContent).toContain('Data is out of date')
   draft.focus()
   expect(document.activeElement).not.toBe(draft)
-  await page.getByRole('button', { name: 'Status 1 running' }).click()
+  await page.getByRole('button', { name: 'Status 3 running' }).click()
   await back(() =>
     page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Back' }).click(),
   )
@@ -118,4 +141,67 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(document.activeElement).not.toBe(staleRow)
   await userEvent.keyboard('{Enter}')
   expect(opened).toHaveBeenCalledTimes(2)
+})
+
+it('pages the shared group and shows the pane header on the phone', async () => {
+  localStorage.clear()
+  const conversations = phoneConversationRows(20)
+  const host = mount(
+    throughTheClient(
+      defineComponent({
+        setup() {
+          const selected = ref<string | null>(null)
+          return () =>
+            h(
+              PhoneCompanion,
+              {
+                mac: 'Mac',
+                connected: true,
+                coverageComplete: true,
+                minute: 0,
+                waitingCount: 0,
+                conversations,
+                running: [],
+                conversation: selected.value,
+                onOpen: (id: string) => {
+                  selected.value = id
+                },
+              },
+              {
+                conversation: () =>
+                  h(
+                    ConversationPane,
+                    paneProps({
+                      record: record([]),
+                      desktopActions: false,
+                      touch: true,
+                      drawerOpen: false,
+                    }),
+                  ),
+              },
+            )
+        },
+      }),
+      { processMemory: async () => null },
+    ),
+    {},
+    { width: 390, height: 844 },
+  ).host
+  host.querySelector<HTMLElement>('nav button:last-child')!.click()
+  await settle()
+  const list = host.querySelector<HTMLElement>('[data-screen="conversations"]')!
+  expect(list.querySelectorAll('[role="button"]')).toHaveLength(15)
+  const more = list.querySelector<HTMLElement>('[data-cy="rail-show-more"]')!
+  expect(more.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  more.click()
+  await settle()
+  expect(list.querySelectorAll('[role="button"]')).toHaveLength(20)
+  list.querySelector<HTMLElement>('[role="button"]')!.click()
+  await settle()
+  const headers = host.querySelectorAll<HTMLElement>('.session-header')
+  expect(headers).toHaveLength(1)
+  expect(headers[0]!.classList.contains('compact')).toBe(true)
+  expect(getComputedStyle(headers[0]!).display).not.toBe('none')
+  expect(headers[0]!.scrollWidth).toBeLessThanOrEqual(headers[0]!.clientWidth)
+  expect(host.querySelector('.phone-conversation-name')).toBeNull()
 })

@@ -6,15 +6,8 @@ import type {
 } from '../../../shared/conversation-title'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import { useConversationIdentities } from './useConversationIdentities'
-import { agoWords } from '../lib/clock'
-import {
-  conversationTitle,
-  workerName,
-  workerState,
-  workerSubtitles,
-} from '../lib/conversation-list'
+import { conversationRowTitle, conversationRowView } from '../lib/conversation-row-view'
 import type { ConversationRowCy, ConversationRowView } from '../lib/conversation-row'
-import { OPEN_IN_ANOTHER_WINDOW } from '../lib/taking-over'
 import type { workByConversation } from '../lib/working-together'
 import type { RailSectionRow } from './useRailSections'
 
@@ -57,80 +50,16 @@ export function useRailRowViews(
     return identities.value.get(row.sessionId) ?? row.initialIdentity
   }
 
-  function rowTitle(row: RailSectionRow): string {
-    const identity = identityOf(row)
-    if (row.brobot) {
-      const title = identity?.profileFallback ? null : (identity?.title ?? row.named?.title)
-      return [identity?.address ?? row.sessionId, title?.trim()].filter(Boolean).join(' · ')
-    }
-    return identity?.title ?? conversationTitle(row.label, row.named)
-  }
-
-  function profileName(row: RailSectionRow): string {
-    return row.worker && props.agents?.identities.some((one) => one.id === row.worker?.identity)
-      ? workerName(row.worker, props.agents.identities)
-      : row.label
-  }
-
-  function statusLine(row: RailSectionRow, detailed = false): string {
-    return [
-      !row.brobot && row.named ? row.label : null,
-      row.provider ? providerLabel(row.provider as Provider) : null,
-      detailed ? (row.detail ?? row.word) : row.word,
-      !row.brobot && row.activityAt !== undefined
-        ? agoWords(row.activityAt, railMinute.value)
-        : null,
-      row.elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,
-      row.place,
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  }
-
-  /** What one rail row draws, in the shared row's terms. */
-  function railView(row: RailSectionRow): ConversationRowView {
-    const identity = identityOf(row)
-    const worker = !!row.worker
-    const workerTop = worker && !identity
-    return {
-      id: row.sessionId,
-      facets: row.facets,
-      plateLabel: row.label,
-      head: row.brobot ? 'brobot' : workerTop ? 'worker' : 'plain',
-      canonical: !!identity,
-      title: workerTop ? row.label : rowTitle(row),
-      titleHint: workerTop
-        ? [row.label, row.named?.title].filter(Boolean).join(' · ')
-        : rowTitle(row),
-      topWord: workerTop ? workerState(row.word, row.named) : undefined,
-      topWordHint: workerTop ? (row.detail ?? workerState(row.word, row.named)) : undefined,
-      status: {
-        profile: !row.brobot && (identity || (row.named && !worker)) ? profileName(row) : null,
-        provider: row.brobot || !identity ? (row.provider as Provider | null) : null,
-        word:
-          row.word && (row.brobot || !worker || identity)
-            ? worker && !row.brobot
-              ? workerState(row.word, row.named)
-              : row.word
-            : null,
-        detail: row.detail,
-        standing: row.standing,
-        needing: row.facets?.needing,
-        activityAt: row.brobot ? undefined : row.activityAt,
-        elsewhere: row.elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,
-        place: row.place,
-        hint: statusLine(row, true),
-      },
-      address: !row.brobot && identity ? identity.address : null,
-      addressProvider: !row.brobot && identity ? (row.provider as Provider | null) : null,
-      namedByYou: !row.brobot && identity?.author?.kind === 'person',
-      pieces:
-        worker && !row.brobot
-          ? workerSubtitles(row.sessionId, row.named, workByHolder.value.get(row.sessionId) ?? [])
-          : [],
-      opening: !row.brobot && !identity ? row.opening : null,
-    }
-  }
+  const rowTitle = (row: RailSectionRow): string => conversationRowTitle(row, identityOf(row))
+  const railView = (row: RailSectionRow, form?: 'agent'): ConversationRowView =>
+    conversationRowView(row, {
+      identity: identityOf(row),
+      form,
+      agents: props.agents,
+      minute: railMinute.value,
+      workByHolder: workByHolder.value,
+      providerLabel,
+    })
 
   function railCy(row: RailSectionRow): ConversationRowCy {
     return {

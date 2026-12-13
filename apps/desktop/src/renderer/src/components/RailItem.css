@@ -1,0 +1,57 @@
+.rail-item {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-height: var(--control-h);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-soft);
+  gap: var(--space-4);
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  text-align: left;
+}
+
+.rail-item + .rail-item {
+  margin-top: var(--space-1);
+}
+
+.rail-item:hover {
+  --row-muted: var(--rail-item-hover-ink, var(--muted));
+  background: var(--rail-item-hover-bg, var(--wash-4));
+  color: var(--rail-item-hover-ink, var(--text-soft));
+}
+
+/* A row a theme gives an ink draws all its text in it: the name and the lines under it. */
+.rail-item.active {
+  --row-muted: var(--rail-item-active-ink, var(--text));
+  border-color: var(--accent-border);
+  background: var(--rail-item-active-bg, var(--chrome-selection));
+  color: var(--rail-item-active-ink, var(--text));
+}
+
+.rail-item.active::before {
+  position: absolute;
+  top: var(--space-4);
+  bottom: var(--space-4);
+  left: -1px;
+  width: var(--border-accent-width);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  content: '';
+}
+
+.rail-item .icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* Explanatory copy is bounded; its title retains the complete sentence. */
+.rail-item:hover :deep(.rail-standing-with-age) {
+  color: var(--rail-item-hover-ink, var(--text));
+}
+.rail-item.active :deep(.rail-standing-with-age) {
+  color: var(--rail-item-active-ink, var(--text));
+}

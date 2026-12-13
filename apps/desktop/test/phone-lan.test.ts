@@ -725,7 +725,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         // Each conversation's history entry brings back that conversation, also past Status.
         const showing = (text: string) => conversation.getByText(text, { exact: true }).isVisible()
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
-        await list.getByRole('button', { name: /reviewer/i }).click()
+        await list.getByRole('button', { name: 'W5 · Illustration notes', exact: true }).click()
         await conversation.getByText('Reviewer fictional reply', { exact: true }).waitFor()
         await phone.getByRole('button', { name: /^Status/ }).click()
         for (let step = 0; step < 3; step += 1) await phone.goBack()

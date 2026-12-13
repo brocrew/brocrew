@@ -1,0 +1,83 @@
+import { defineComponent, h, nextTick, ref } from 'vue'
+import { expect } from 'vitest'
+import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
+import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import { phoneConversationRows, phoneWorkerRows } from '../../test/dom/phone-conversation-rows'
+import { paneProps, record } from '../../test/dom/harness'
+import { throughTheClient } from '../../test/dom/through-the-client'
+import { scene, crop, boxOf } from '../capture'
+import { OPENING } from '../fixtures/conversation'
+import { wearTheme } from '../fixtures/themes'
+import { providersBridge } from '../fixtures/providers'
+
+scene('phone-shared-presentation', async (stage) => {
+  wearTheme('crew-night')
+  providersBridge()
+  localStorage.clear()
+  const rows = phoneConversationRows(20)
+  rows.unshift({ ...rows[0]!, sessionId: 'W1', section: 'brobot', brobot: true, label: 'BroBot' })
+  rows.splice(2, 2, ...phoneWorkerRows())
+  rows[1] = { ...rows[1]!, named: { label: 'W5', title: 'Illustration notes' } }
+  const held = record(OPENING)
+  const surface = defineComponent({
+    setup() {
+      const selected = ref<string | null>(null)
+      return () =>
+        h(
+          PhoneCompanion,
+          {
+            mac: 'Mac',
+            connected: true,
+            coverageComplete: true,
+            minute: 0,
+            waitingCount: 0,
+            conversations: rows,
+            running: rows,
+            conversation: selected.value,
+            onOpen: (id: string) => {
+              selected.value = id
+            },
+          },
+          {
+            conversation: () =>
+              h(
+                ConversationPane,
+                paneProps({
+                  record: held,
+                  desktopActions: false,
+                  touch: true,
+                  drawerOpen: false,
+                }),
+              ),
+          },
+        )
+    },
+  })
+  const mounted = stage.mount(
+    throughTheClient(surface, {
+      processMemory: async () => ({
+        conversations: rows.map((row) => ({ conversation: row.sessionId, bytes: 314 * 1024 ** 2 })),
+      }),
+    }),
+    {},
+  )
+  mounted.host.querySelector<HTMLElement>('nav button:last-child')!.click()
+  await nextTick()
+  expect(mounted.host.querySelectorAll('[role="button"]')).toHaveLength(16)
+  await crop('phone-shared-list', boxOf(mounted.host))
+  const scroller = mounted.host.querySelector<HTMLElement>(
+    '[data-screen="conversations"] .phone-scroll',
+  )!
+  scroller.scrollTop = scroller.scrollHeight
+  await crop('phone-shared-list-bottom', boxOf(mounted.host))
+  mounted.host.querySelector<HTMLElement>('[role="button"]')!.click()
+  await nextTick()
+  const header = mounted.host.querySelector<HTMLElement>('.session-header')!
+  expect(getComputedStyle(header).display).not.toBe('none')
+  expect(header.classList.contains('compact')).toBe(true)
+  await crop('phone-shared-conversation', boxOf(mounted.host))
+  mounted.host.querySelector<HTMLElement>('header button')!.click()
+  await nextTick()
+  await new Promise((done) => setTimeout(done, 0))
+  await crop('phone-shared-status', boxOf(mounted.host))
+})

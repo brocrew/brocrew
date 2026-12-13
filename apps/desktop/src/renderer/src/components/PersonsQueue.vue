@@ -402,9 +402,12 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
         <strong data-cy="persons-queue-heading">{{
           expanded ? corner.heading : 'Waiting on you'
         }}</strong>
-        <span v-if="!expanded || corner.count > 0" class="pq-count" data-cy="persons-queue-count">{{
-          corner.count
-        }}</span>
+        <span
+          v-if="!expanded || corner.count > 0"
+          class="pq-count count badge"
+          data-cy="persons-queue-count"
+          >{{ corner.count }}</span
+        >
       </button>
     </header>
 
