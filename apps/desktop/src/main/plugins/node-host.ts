@@ -32,11 +32,11 @@ import { runtimeFiles, type PluginNodeRuntime } from './node-runtime'
 import { sharedDataEnvironment, type SharedDataOwner } from './shared-data'
 import { createFileNotThroughALink } from './private-files'
 import {
-  endWindowsTree,
   stopGroups,
   liveGroupMembers,
   readPriorityClamped,
 } from '../../../resources/plugin-host/process-groups.mjs'
+import { endWindowsTree } from './windows-tree'
 import { recordDrainTrace } from './supervisor/drain-trace'
 import { supportsCallReceipts } from './receipt-slots'
 import { removeProvenRuns } from './supervisor/recovery-proof'
