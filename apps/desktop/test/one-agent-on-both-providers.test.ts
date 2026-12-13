@@ -13,6 +13,7 @@ import { agentCallerId, toolsToldInTextFor } from '../src/main/runtime/agent-too
 import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+import { aSignInRecord } from './helpers/a-door'
 
 const on = (provider: Provider, model = `fake-${provider}-a`) => ({
   provider,
@@ -638,17 +639,68 @@ describe('one normal agent on both providers', () => {
     expect(world.startedAs).toEqual(['review-lead'])
   })
 
-  it('does not choose a service’s first provider from an explicit give when no default exists', async () => {
-    world.anAgent('room-booker', 'service', 'claude')
-    expect(world.store.setAgentProvider('room-booker', null)).toBe(true)
-    const host = world.aHost()
-    const giver = await caller(host)
-    expect(await world.gives(host, giver, 'room-booker', { provider: 'codex' })).toMatchObject({
-      ok: false,
-      refusal: { rail: 'its-provider-is-not-chosen' },
-    })
-    expect(world.startedAs).toEqual(['review-lead'])
-  })
+  it.each(['warm', 'cold', 'slow'] as const)(
+    'lists the first choices for a service with no provider when the model list is %s',
+    async (catalogue) => {
+      world.anAgent('room-booker', 'service', 'claude')
+      expect(world.store.setAgentProvider('room-booker', null)).toBe(true)
+      const host = world.aHost()
+      const giver = await caller(host)
+      vi.spyOn(host.connectionReads(), 'list').mockReturnValue(
+        (['claude', 'codex'] as const).map((provider) => ({
+          ...aSignInRecord(provider),
+          kind: 'subscription',
+          status: { state: 'usable', expiresAt: null },
+        })),
+      )
+      await host.modelList('claude', undefined, 'claude:sign-in')
+      if (catalogue === 'warm') await host.modelList('codex', undefined, 'codex:sign-in')
+      const before = world.conversationsRecorded()
+      expect(world.listedOn.filter((provider) => provider === 'codex')).toHaveLength(
+        catalogue === 'warm' ? 1 : 0,
+      )
+      const give = () => world.gives(host, giver, 'room-booker')
+      let answered: Awaited<ReturnType<typeof give>> | undefined
+      if (catalogue === 'slow') {
+        let release = () => {}
+        world.listsWait = new Promise<void>((resolve) => {
+          release = resolve
+        })
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        try {
+          const pending = give().then((reply) => {
+            answered = reply
+          })
+          await vi.advanceTimersByTimeAsync(60_000)
+          expect(answered, 'the refusal must settle while the list is still pending').toBeDefined()
+          await pending
+        } finally {
+          release()
+          world.listsWait = null
+          vi.useRealTimers()
+        }
+      } else {
+        answered = await give()
+      }
+      expect(answered).toMatchObject({
+        ok: false,
+        refusal: {
+          rail: 'name-the-connection-and-model',
+          detail: { missing: ['connectionId', 'model'] },
+          reason: expect.stringContaining('codex:sign-in'),
+        },
+      })
+      expect(answered?.ok === false && answered.refusal.reason).toContain('fake-claude-a')
+      expect(answered?.ok === false && answered.refusal.reason).toContain(
+        catalogue === 'slow' ? 'could not be read in time' : 'fake-codex-a',
+      )
+      expect(world.listedOn.filter((provider) => provider === 'codex')).toHaveLength(1)
+      expect(world.conversationsRecorded()).toBe(before)
+      expect(world.store.piecesGivenBy(giver)).toEqual([])
+      expect(world.store.providerOf('room-booker')).toBeNull()
+      expect(world.startedAs).toEqual(['review-lead'])
+    },
+  )
 
   it('refuses a first service give when its named provider disagrees with the connection', async () => {
     world.anAgent('room-booker', 'service', 'claude')
