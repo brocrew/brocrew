@@ -30,7 +30,7 @@ import type { ListingAnswer } from '../../../shared/listing-published'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
-import { createDraftBook, draftSlot } from '../lib/drafts'
+import { createDraftBook, draftSlot, joiningTheBox } from '../lib/drafts'
 import { sendOnceAttached } from '../lib/send-after-attaching'
 import { sendFromConversation } from '../lib/send-from-conversation'
 import PhoneCompanion from './PhoneCompanion.vue'
@@ -107,12 +107,12 @@ async function start(
       if (!id) return false
       selected.value = id
       companion.value?.showConversation(id)
+      choices.value = { ...NO_LAUNCH_CHOICES }
       const sent = await store.send(id, text, 'now', attachments)
       if (!sent) {
-        drafts.write(draftSlot(id), text)
+        drafts.write(draftSlot(id), joiningTheBox(drafts.read(draftSlot(id)), text))
         drafts.paths.handing(draftSlot(id)).stage(attachments)
       }
-      choices.value = { ...NO_LAUNCH_CHOICES }
       return true
     })
   } finally {
