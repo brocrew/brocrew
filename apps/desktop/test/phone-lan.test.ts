@@ -772,7 +772,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await backFromConversation.click()
         await list.waitFor()
 
-        await list.getByRole('button', { name: 'Illustration notes', exact: true }).click()
+        await list.locator(`[data-cy="open-session-${reviewerId}"]`).click()
         const reviewerReply = conversation.getByText('Reviewer fictional reply', { exact: true })
         await reviewerReply.waitFor()
         await phone.goBack()
