@@ -333,3 +333,19 @@ jobs:
             ${{ runner.temp }}/chrome-native-birth/package/bin/chrome-process-birth.exe
           retention-days: 14
           if-no-files-found: error
+
+  installer-codex:
+    name: Installed Codex completion (Windows)
+    if: github.repository == 'brocrew/brocrew'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis --version=3.11 -y --no-progress
+      - name: A cut-short installed Codex fails visibly before completion
+        shell: pwsh
+        run: ./scripts/test/windows-installer-codex.ps1

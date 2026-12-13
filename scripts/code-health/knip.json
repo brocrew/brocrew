@@ -128,6 +128,7 @@
         "test/fixtures/quit-active-sqlite.child.ts",
         "test/fixtures/owner-lock-supervisor.child.ts",
         "smoke/packaged-plugin-service.ts",
+        "smoke/windows-installer-next-start.mjs",
         "test/themes/native-pictures.smoke.ts"
       ],
       "paths": {

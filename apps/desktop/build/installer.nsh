@@ -19,6 +19,15 @@
   Push $R4
   Push $R5
   Push $R6
+  ; Both setup and updates must run the installed program before completion or reopening.
+  File /oname=$PLUGINSDIR\check-codex.ps1 "${BUILD_RESOURCES_DIR}\check-codex.ps1"
+  nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\check-codex.ps1" -Program "$INSTDIR\resources\codex-vendor\x86_64-pc-windows-msvc\bin\codex.exe" -HomeRoot "$PLUGINSDIR\codex-home"'
+  Pop $R0
+  ${If} $R0 != "0"
+    MessageBox MB_OK|MB_ICONSTOP "Codex could not run. Reinstall BroCrew." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
   ${GetParameters} $R0
   StrLen $R3 $R0
   StrCpy $R1 0
