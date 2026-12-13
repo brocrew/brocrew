@@ -135,7 +135,7 @@ function toolset(call: AgentToolset['tools'][number]['call']): AgentToolset {
 }
 
 it.each(HOSTS)(
-  'Codex keeps the relay without opening a second own-tools endpoint %s',
+  "an old thread's dynamic call is run on the app's machine at its host's asking, with no endpoint opened for it %s",
   async (_where, local) => {
     const opened = endpointCalls()
     const { app, host } = links()
@@ -157,6 +157,11 @@ it.each(HOSTS)(
     const tools = start.mock.calls[0]![0].agentTools!
     expect(await tools.tools[0]!.call({ text: 'go' })).toEqual({ text: 'through the relay' })
     expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(true)
+    // A host of an earlier build, still running, has its arguments checked by the app first.
+    const issues = (args: unknown) =>
+      host.ask<unknown[]>(`input:${handle.serverSessionKey}`, { name: 'echo', args })
+    expect(await issues({ text: 'go' })).toEqual([])
+    expect(await issues({ text: 5 })).toHaveLength(1)
     expect(opened).not.toHaveBeenCalled()
     const outside = start.mock.calls[0]![0].externalMcp!.servers[0]!
     const unselected = new URL(outside.via!)

@@ -112,11 +112,6 @@ function attachedTools(
         onTheCurrentMac(bridge, (tools) => tools.tools[index]!.call(args), {
           text: TOOL_INTERRUPTED.message,
         }),
-      // An interrupted check lets the call say that it was interrupted.
-      ...(tool.inputIssues && {
-        inputIssues: (args: unknown) =>
-          onTheCurrentMac(bridge, (tools) => tools.tools[index]!.inputIssues!(args), []),
-      }),
       ...(tool.beyondItsRailsWhen && {
         beyondItsRailsWhen(args: Readonly<Record<string, unknown>>) {
           const current = bridge.current
