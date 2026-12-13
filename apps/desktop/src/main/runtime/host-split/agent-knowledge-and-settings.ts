@@ -391,34 +391,39 @@ export class AgentKnowledgeAndSettings {
 
   /**
    * The connection a person last picked a model on, when a new conversation with none named would
-   * start elsewhere. A pick on a connection that is gone, or on a key that is no longer saved, is
-   * passed over for the newest one that can be used; with none, the default stands.
+   * start elsewhere. A pick on a connection that is gone, or on a key that is not saved or was
+   * refused, is passed over for the next newest. A pick on the program's own login leaves the
+   * default, which already falls back to a saved key while that login is not held.
    */
   private pickedInsteadOfTheDefault(provider: Provider): string | undefined {
-    for (const key of this.deps.store.pickedKeys()) {
+    const { door, store } = this.deps
+    for (const key of store.pickedKeys()) {
       // The provider's own key holds picks from before connections kept their own.
       if ((SUPPORTED_PROVIDERS as readonly string[]).includes(key)) continue
-      const row = this.usableConnection(provider, key)
-      if (row !== undefined) {
-        return row.id === this.deps.door.chosen(provider).id ? undefined : row.id
-      }
+      const row = this.connectionOf(provider, key)
+      if (row === undefined) continue
+      if (door.runsOnTheProgramLogin(provider, row.id)) return undefined
+      if (!onAServer(row) && !this.aSavedKeyStands(provider, row.id)) continue
+      return row.id === door.chosen(provider).id ? undefined : row.id
     }
     return undefined
   }
 
-  private usableConnection(provider: Provider, id: string): ProviderConnection | undefined {
+  private connectionOf(provider: Provider, id: string): ProviderConnection | undefined {
     try {
       const row = this.deps.door.chosen(provider, id)
-      // A connection that is neither on the program's login nor on a server runs on a saved key.
-      const keyless =
-        !this.deps.door.runsOnTheProgramLogin(provider, row.id) &&
-        !onAServer(row) &&
-        !this.deps.door.keys.saved(provider, row.id).set
-      return row.provider === provider && !keyless ? row : undefined
+      return row.provider === provider ? row : undefined
     } catch (error) {
       if (error instanceof ProviderConnectionUnavailable) return undefined
       throw error
     }
+  }
+
+  /** As the Providers page reads a saved key: kept, readable, and not refused. */
+  private aSavedKeyStands(provider: Provider, id: string): boolean {
+    const key = this.deps.door.keys.saved(provider, id)
+    const held = this.deps.door.keys.refusals.against(id, key.setAt)
+    return key.set && key.inUse && !held.rejected && held.unpaidAt === undefined
   }
 
   async providerLaunchChoices(
