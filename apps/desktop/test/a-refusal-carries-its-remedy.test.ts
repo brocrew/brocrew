@@ -693,7 +693,8 @@ describe('425 · a refusal carries its remedy', () => {
       // `the-conversation-that-asked-has-gone` left with the forced question route.
       // R-07 removes `resource-bytes-changed`, which nothing produced.
       // Card 524 · −10: the unproduced words, six in `TOOL_REFUSALS` and four in `QUESTION_RAILS`.
-      expect(quiet).toHaveLength(60)
+      // Card 1156 · −1: `resource-not-a-form-this-app-keeps`, which nothing produced.
+      expect(quiet).toHaveLength(59)
       for (const [rail, permanence] of [
         ['service-provider-is-fixed', 'permanent'],
         ['its-provider-is-fixed', 'permanent'],
@@ -904,7 +905,8 @@ describe('425 · a refusal carries its remedy', () => {
       // `summary-too-long` and `answer-too-long`, because long words are kept as files.
       // Card 524 · −11: the words nothing produced.
       // Card 525 · −4: the copy words, with the copy ending they refused.
-      expect(walked).toHaveLength(76)
+      // Card 1156 · −1: `resource-not-a-form-this-app-keeps`, which nothing produced.
+      expect(walked).toHaveLength(75)
       expect(everyRail().some((one) => one.rail === 'not-a-conversation-below-you')).toBe(false)
       expect(walked).toEqual(everyRail().map((one) => `${one.vocabulary} · ${one.rail}`))
     })
