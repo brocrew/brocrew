@@ -38,7 +38,7 @@ import type SideRail from '../components/SideRail.vue'
 import type ConversationPane from '../components/ConversationPane.vue'
 import type { SheetStart } from '../components/RuntimeOverlaySheets.vue'
 
-export { firstMessageBelongsTo, type FirstMessageHome } from '../lib/start-conversation'
+export { firstMessageBelongsTo } from '../lib/start-conversation'
 
 /** Keeps conversation drafts through launch, send, queue, archive, deletion and sign-in reopen outcomes. */
 export function useRuntimeConversations({
