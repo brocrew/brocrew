@@ -112,7 +112,7 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
   async function wire() {
     // Owner-policy snapshots need a prepared package, not a timed background download.
     if (installed && !legacyEntry && !v1Owner)
-      void new PluginPackageVault(f.root, f.opts.target).stage(
+      await new PluginPackageVault(f.root, f.opts.target).stage(
         offer.release,
         offer.archive,
         catalogue(offer),
@@ -499,10 +499,12 @@ it('waits for the owned package preparation even when it outlasts the polling wi
     this: PluginPackageVault,
     ...args
   ) {
-    work = ready.promise.then(() => stage.apply(this, args)).then((result) => {
-      staged = true
-      return result
-    })
+    work = ready.promise
+      .then(() => stage.apply(this, args))
+      .then((result) => {
+        staged = true
+        return result
+      })
     return work
   })
   const release = setTimeout(() => ready.resolve(), 1200)
