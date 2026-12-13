@@ -18,7 +18,7 @@ import {
 } from '../src/main/runtime/agent-tools'
 import { aTaskChoiceSaid } from '../src/main/runtime/tool-families/delivery'
 import { SPAWN_RAILS, refuse, type SpawnRefusalDetail } from '../src/main/runtime/spawn-rails'
-import { REPLY_RAILS, refuseReply, replyUnkeptFileReason } from '../src/main/runtime/reply-rails'
+import { REPLY_RAILS, refuseReply } from '../src/main/runtime/reply-rails'
 import { QUESTION_RAILS, refuseQuestion } from '../src/main/runtime/question-rails'
 import { INTERRUPT_RAILS, refuseInterrupt } from '../src/main/runtime/interrupt-rails'
 import { RESOURCE_RAILS, refuseResource } from '../src/main/resources/resources'
@@ -114,8 +114,8 @@ import { PROVIDER_NAME } from '../src/shared/runtime-ipc'
  * ⚑ **D-016 · commit 5** (the giver's verbs) added two — `the-giver-briefs-a-piece` (282
  * characters; its act ends at 186) and `that-piece-was-already-closed` (137, a row with no act, so it
  * is in {@link NO_ACT} beside its taken-back twin) — and reworded the acts of `that-piece-has-ended`
- * and `that-is-your-own-work` (ending at 169 and 191) and `resource-not-a-form-this-app-keeps`'s
- * (198): each is said at more than one door now, so each says what is true at all of them.
+ * and `that-is-your-own-work` (ending at 169 and 191): each is said at more than one door now, so
+ * each says what is true at all of them.
  * ⚑ **D-016 · commit 6** (a request the person makes) added one — `no-work-of-your-own` (223
  * characters; its act ends at 181) — and reworded `the-giver-briefs-a-piece` (288; its act
  * is *Ask with ask_question…* now, true of a piece a person gave too, and ends at 192),
@@ -393,13 +393,6 @@ const OVERRIDES: readonly {
     rail: 'work-search-unavailable',
     spreadAs: 'reason',
     sentence: pastWorkSearchRefusal('unavailable').reason,
-  },
-  // The longest fixed file-kind wording retains the summary action inside the cut.
-  {
-    key: 'RESOURCE_RAILS|resource-not-a-form-this-app-keeps/reply-file-kind',
-    rail: 'resource-not-a-form-this-app-keeps',
-    spreadAs: 'replyUnkeptFileReason',
-    sentence: replyUnkeptFileReason('/fictional/file.unrecognised'),
   },
   // ⚑ **D-017** — `675`'s two per-caller sentences went (`THIS_ONE_IS_YOURS_TO_WAKE` at
   // `message_agent`, `THE_ASKER_IS_YOURS_TO_WAKE` with `the-conversation-that-asked-has-ended`):
@@ -692,13 +685,6 @@ const ACT: Readonly<Record<string, string>> = {
   // resources, and the registry's words (projects, tasks, registration, the tree) went with it.
   // ⚑ **726 · R92** — the act no longer says *inside this conversation’s working directory*.
   'RESOURCE_RAILS|resource-unreadable': 'Write a file and offer that path instead',
-  // ⚑ **731** — the act keeps the work and names its path; the folder is a habit after it (`726` §9).
-  // ⚑ **D-016 · commit 5** — door-neutral: a reply, a give's inputs and `update_work` all say it, so
-  // the path is named in *what you write*, not in a reply's summary.
-  'RESOURCE_RAILS|resource-not-a-form-this-app-keeps/reply-file-kind':
-    'Name its full path in summary',
-  'RESOURCE_RAILS|resource-not-a-form-this-app-keeps':
-    'Keep it where it is and name its full path in what you write',
   'RESOURCE_RAILS|resource-could-not-be-kept':
     'Trying again will not help until a person sorts out what stopped it',
   'RESOURCE_RAILS|no-such-resource': 'check the id in the reply or piece record',
