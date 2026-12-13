@@ -1927,6 +1927,7 @@ export class RuntimeHost implements LiveHost {
       reconcileAfterRepairs()
     }
     this.stopHearingCommits = this.deps.store.onCommitted((change) => this.heardACommit(change))
+    void this.serverConversations.reattachAfterRestart(workRunningElsewhere(this))
   }
 
   private beginTheDeferredStartup(): void {
@@ -11262,8 +11263,13 @@ export class RuntimeHost implements LiveHost {
     recordedHandover: (sessionId, sink) => this.recordedHandover(sessionId, sink),
   })
 
-  look(sessionId: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession> {
-    return this.windowLooksAndClaims.look(sessionId, sink, claim)
+  look(
+    sessionId: string,
+    sink: RuntimeEventSink,
+    claim: boolean,
+    arrived?: Promise<void>,
+  ): Promise<ResumedSession> {
+    return this.windowLooksAndClaims.look(sessionId, sink, claim, arrived)
   }
 
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
@@ -11285,7 +11291,7 @@ export class RuntimeHost implements LiveHost {
     terminate: (id) => this.sessionLives.terminate(id, 'ended', 'unknown', this.now(), null),
     close: (id) => this.close(id, THE_APP_ITSELF),
     whatAClosingReopenWaitsFor: (session) => this.whatAClosingReopenWaitsFor(session),
-    look: (id, sink, claim) => this.look(id, sink, claim),
+    look: (id, sink, claim, arrived) => this.look(id, sink, claim, arrived),
     recordedHandover: (id, sink) => this.recordedHandover(id, sink),
   })
 

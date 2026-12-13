@@ -307,7 +307,9 @@ it('a Stop pressed while disconnected is sent after a quit, a reopen and Check a
     await turn.app.recordOpenForQuit()
     await turn.app.closeAll()
     reopened = turn.host()
-    expect(await executeRuntimeCommand(reopened, sink, { kind: 'look', sessionId })).toMatchObject({
+    expect(
+      await executeRuntimeCommand(reopened, sink, { kind: 'look', sessionId, checkStatus: true }),
+    ).toMatchObject({
       liveness: { state: 'disconnected', stopRequested: true },
     })
     expect(handle.interrupt).not.toHaveBeenCalled()

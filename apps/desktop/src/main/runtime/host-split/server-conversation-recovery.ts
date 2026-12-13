@@ -20,6 +20,7 @@ import type { Launching } from './launching'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
 import { externalMcpContext } from './server-requests'
+import { NO_SURFACE } from './unclaimed-sessions'
 
 interface ConversationHost {
   slot(id: string): SessionSlot | undefined
@@ -39,7 +40,12 @@ interface ConversationHost {
   /** The app's own close: what goes in meanwhile is kept for its next start. */
   close(id: string): Promise<void>
   whatAClosingReopenWaitsFor(session: HostedSession): string | null
-  look(id: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession>
+  look(
+    id: string,
+    sink: RuntimeEventSink,
+    claim: boolean,
+    arrived?: Promise<void>,
+  ): Promise<ResumedSession>
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
 }
 
@@ -47,6 +53,7 @@ export class ServerConversationRecovery {
   private readonly checking = new Set<string>()
   private retryTimer: ReturnType<typeof setInterval> | undefined
   private closed = false
+  private afterRestart: string[] = []
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
 
@@ -69,8 +76,23 @@ export class ServerConversationRecovery {
     )
   }
 
+  async reattachAfterRestart(elsewhere: ReadonlySet<string>): Promise<void> {
+    this.afterRestart = this.deps.store
+      .startupRepairOwners('unfinished')
+      .filter((id) => !elsewhere.has(id) && !this.host.slot(id) && this.needsStatus(id))
+    this.refreshRetry()
+    await this.retryDisconnected()
+  }
+
+  private retryIds(): string[] {
+    this.afterRestart = this.afterRestart.filter(
+      (id) => this.checking.has(id) || this.needsStatus(id),
+    )
+    return [...new Set([...this.afterRestart, ...this.disconnected().map((session) => session.id)])]
+  }
+
   refreshRetry(): void {
-    if (!this.closed && !this.host.quitting() && this.disconnected().length > 0) {
+    if (!this.closed && !this.host.quitting() && this.retryIds().length > 0) {
       this.retryTimer ??= setInterval(() => {
         void this.retryDisconnected()
       }, 30_000)
@@ -84,11 +106,15 @@ export class ServerConversationRecovery {
   async retryDisconnected(): Promise<void> {
     if (this.closed || this.host.quitting()) return
     await Promise.all(
-      this.disconnected().map(async (session) => {
+      this.retryIds().map(async (id) => {
         try {
-          await this.checkStatus(session.id, session.sink, THE_APP_ITSELF)
+          await this.checkStatus(
+            id,
+            this.host.slot(id)?.session?.sink ?? NO_SURFACE,
+            THE_APP_ITSELF,
+          )
         } catch (error) {
-          console.warn(`Could not recheck ${session.id}: ${errorMessage(error)}`)
+          console.warn(`Could not recheck ${id}: ${errorMessage(error)}`)
         }
       }),
     )
@@ -145,18 +171,20 @@ export class ServerConversationRecovery {
     by: Caller = sink,
   ): Promise<ResumedSession> {
     // An automatic check keeps the existing owner and never attaches a departed window.
-    const look = (claim = false) =>
+    const look = (claim = false, arrived?: Promise<void>) =>
       by === THE_APP_ITSELF
         ? Promise.resolve(this.host.recordedHandover(sessionId, sink))
-        : this.host.look(sessionId, sink, claim)
+        : this.host.look(sessionId, sink, claim, arrived)
     const store = this.deps.store
     const row = store.recordedOne(sessionId)
     const launch = recordedServerLaunch(store, sessionId)
     const slot = this.host.slot(sessionId)
     const live = slot?.session
     if (!row || !launch || row.status === 'ended' || row.status === 'errored') return look()
-    if (this.checking.has(sessionId) || (slot && live?.liveness.current.state !== 'disconnected'))
-      return look()
+    if (this.checking.has(sessionId)) {
+      return look(true, slot?.session === null ? slot.arrived : undefined)
+    }
+    if (slot && live?.liveness.current.state !== 'disconnected') return look(true)
     if (slot) this.host.assertMayControl(slot, by)
 
     const parent = store.parentOf(sessionId)
@@ -164,8 +192,8 @@ export class ServerConversationRecovery {
     const held =
       slot ??
       this.host.reserve(sessionId, {
-        ownerId: sink.ownerId,
-        ownerIsAPerson: sink.aPersonIsBehindIt,
+        ownerId: by === THE_APP_ITSELF ? null : sink.ownerId,
+        ownerIsAPerson: by !== THE_APP_ITSELF && sink.aPersonIsBehindIt,
         commandedBy: parent === null ? null : agentCallerId(parent),
         spawnedBy: parent,
         anAgentAskedForIt: parent !== null,

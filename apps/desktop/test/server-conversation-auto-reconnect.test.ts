@@ -47,13 +47,8 @@ it('reconnects on the next 30-second check after the network returns, without an
         'live',
       )
     })
-    expect(f.start).toHaveBeenCalledOnce()
-    expect(f.resume).not.toHaveBeenCalled()
+    f.expectOriginalTurn(f.id)
     expect(f.sent).not.toHaveBeenCalled()
-    expect(f.turns.running()).toBe(1)
-    expect(
-      f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn'),
-    ).toHaveLength(1)
     expect(vi.getTimerCount()).toBe(f.timerBaseline)
     vi.advanceTimersByTime(60_000)
     expect(reconnects).toHaveBeenCalledOnce()
