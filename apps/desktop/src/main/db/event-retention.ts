@@ -1,6 +1,6 @@
 import { observeDatabaseMemory } from '../database-memory'
 import Database from 'better-sqlite3'
-import { keptChatter, repeatingWarning, type KeptChatter } from '../providers/kept-chatter'
+import { keptChatter, repeatingWarning, type KeptChatter } from '../providers/worker-safe'
 import { setTimeout as pause, setImmediate as seeMessages } from 'node:timers/promises'
 import {
   ANCHORS,
