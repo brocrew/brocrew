@@ -358,25 +358,7 @@ it('pairs a message receipt with the exact native MCP completion', async () => {
     _meta: metadata('message-call'),
   })
   expect(result._meta).toEqual({ 'brobot/message-act': act })
-  fixture.wire.queue.push({
-    kind: 'notification',
-    method: 'item/completed',
-    params: {
-      threadId: 'fictional-thread',
-      turnId: 'fictional-turn-1',
-      item: {
-        id: 'message-call',
-        type: 'mcpToolCall',
-        server: 'brobot',
-        tool: 'message_agent',
-        arguments: { agent: 'other' },
-        status: 'completed',
-        durationMs: 1,
-        result,
-        error: null,
-      },
-    },
-  })
+  fixture.wire.toolCallCompleted('message-call', 'message_agent', { agent: 'other' }, result)
   await vi.waitFor(() =>
     expect(
       fixture.events.some((event) => event.type === 'tool_result' && event.messageAct === act),

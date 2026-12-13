@@ -61,7 +61,7 @@ export function beyondItsRailsOf(
 }
 
 /** A call to one of a toolset's tools, as its endpoint on the app's machine is about to run it. */
-export interface HostedToolCall {
+interface HostedToolCall {
   readonly name: string
   /** As the endpoint parsed them. */
   readonly arguments: Record<string, unknown>

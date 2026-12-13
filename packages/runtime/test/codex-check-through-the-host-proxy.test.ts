@@ -244,25 +244,7 @@ it.each(HOSTS)(
       content: [{ type: 'text', text: 'sent' }],
       _meta: { 'brobot/message-act': ACT },
     })
-    wire.queue.push({
-      kind: 'notification',
-      method: 'item/completed',
-      params: {
-        threadId: 'fictional-thread',
-        turnId: 'fictional-turn-1',
-        item: {
-          id: 'message-call',
-          type: 'mcpToolCall',
-          server: 'brobot',
-          tool: 'message_agent',
-          arguments: { agent: 'other' },
-          status: 'completed',
-          durationMs: 1,
-          result,
-          error: null,
-        },
-      },
-    })
+    wire.toolCallCompleted('message-call', 'message_agent', { agent: 'other' }, result)
     await vi.waitFor(() =>
       expect(events.some((one) => one.type === 'tool_result' && one.messageAct === ACT)).toBe(true),
     )
