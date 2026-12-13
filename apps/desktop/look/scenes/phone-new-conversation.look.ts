@@ -43,6 +43,8 @@ scene('phone-new-conversation', async (stage) => {
         {
           mac: 'Mac',
           connected: true,
+          coverageComplete: true,
+          minute: 0,
           waitingCount: 0,
           conversations: [],
           running: [],

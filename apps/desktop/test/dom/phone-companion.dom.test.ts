@@ -10,13 +10,14 @@ import { throughTheClient } from './through-the-client'
 
 afterEach(unmountAll)
 
-const row = phoneConversationRows(1)[0]!
+const row = { ...phoneConversationRows(1)[0]!, named: { label: 'W5', title: 'Illustration notes' } }
 
 const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
 it.each([320, 430])('uses the shared row and injected memory read at %i px', async (width) => {
   localStorage.clear()
   const connected = ref(true)
+  const coverageComplete = ref(false)
   const processMemory = vi.fn(async () => ({
     conversations: [{ conversation: row.sessionId, bytes: 314 * 1024 ** 2 }],
   }))
@@ -32,6 +33,8 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
               {
                 mac: 'Studio Mac',
                 connected: connected.value,
+                coverageComplete: coverageComplete.value,
+                minute: 0,
                 waitingCount: 1,
                 conversations: [row],
                 running: [row],
@@ -70,7 +73,13 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   const status = '[aria-label="Status"]'
 
   await click('nav button:last-child')
-  expect(host.querySelector(`${list} .conversation-row strong`)?.textContent).toBe(row.label)
+  expect(host.querySelector(`${list} .conversation-row strong`)?.textContent).toBe(
+    'W5 · Illustration notes',
+  )
+  expect(host.querySelector(`${list} [data-cy="rail-count-recent"]`)?.textContent).toBe('1 shown')
+  coverageComplete.value = true
+  await nextTick()
+  expect(host.querySelector(`${list} [data-cy="rail-count-recent"]`)?.textContent).toBe('1 of 1')
   expect(host.querySelector(`${list} .rail-group`)).not.toBeNull()
   await click(`${list} [data-cy="rail-toggle-recent"]`)
   expect(host.querySelector(`${list} [role="button"]`)).toBeNull()
@@ -89,6 +98,9 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   await click('header button')
   expect(processMemory).toHaveBeenCalledTimes(1)
   expect(host.querySelector(`${status} .conversation-row strong`)?.textContent).toBe(row.label)
+  expect(host.querySelector(`${status} .conversation-row`)?.textContent).toContain(
+    'Illustration notes',
+  )
   expect([...host.querySelectorAll(`${status} dd`)].map((dd) => dd.textContent)).toEqual([
     '1',
     '314 MB',
@@ -136,6 +148,8 @@ it('pages the shared group and shows the pane header on the phone', async () => 
               {
                 mac: 'Mac',
                 connected: true,
+                coverageComplete: true,
+                minute: 0,
                 waitingCount: 0,
                 conversations,
                 running: [],

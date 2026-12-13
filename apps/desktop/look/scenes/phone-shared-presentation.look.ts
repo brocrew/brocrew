@@ -8,12 +8,15 @@ import { throughTheClient } from '../../test/dom/through-the-client'
 import { scene, crop, boxOf } from '../capture'
 import { OPENING } from '../fixtures/conversation'
 import { wearTheme } from '../fixtures/themes'
+import { providersBridge } from '../fixtures/providers'
 
 scene('phone-shared-presentation', async (stage) => {
   wearTheme('crew-night')
+  providersBridge()
   localStorage.clear()
   const rows = phoneConversationRows(20)
   rows.unshift({ ...rows[0]!, sessionId: 'W1', section: 'brobot', brobot: true, label: 'BroBot' })
+  rows[1] = { ...rows[1]!, named: { label: 'W5', title: 'Illustration notes' } }
   const held = record(OPENING)
   const surface = defineComponent({
     setup() {
@@ -24,9 +27,11 @@ scene('phone-shared-presentation', async (stage) => {
           {
             mac: 'Mac',
             connected: true,
+            coverageComplete: true,
+            minute: 0,
             waitingCount: 0,
             conversations: rows,
-            running: [],
+            running: rows,
             conversation: selected.value,
             onOpen: (id: string) => {
               selected.value = id
@@ -47,7 +52,14 @@ scene('phone-shared-presentation', async (stage) => {
         )
     },
   })
-  const mounted = stage.mount(throughTheClient(surface, { processMemory: async () => null }), {})
+  const mounted = stage.mount(
+    throughTheClient(surface, {
+      processMemory: async () => ({
+        conversations: rows.map((row) => ({ conversation: row.sessionId, bytes: 314 * 1024 ** 2 })),
+      }),
+    }),
+    {},
+  )
   mounted.host.querySelector<HTMLElement>('nav button:last-child')!.click()
   await nextTick()
   expect(mounted.host.querySelectorAll('[role="button"]')).toHaveLength(16)
@@ -63,4 +75,8 @@ scene('phone-shared-presentation', async (stage) => {
   expect(getComputedStyle(header).display).not.toBe('none')
   expect(header.classList.contains('compact')).toBe(true)
   await crop('phone-shared-conversation', boxOf(mounted.host))
+  mounted.host.querySelector<HTMLElement>('header button')!.click()
+  await nextTick()
+  await new Promise((done) => setTimeout(done, 0))
+  await crop('phone-shared-status', boxOf(mounted.host))
 })

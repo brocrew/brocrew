@@ -51,9 +51,10 @@ export function useRailRowViews(
   }
 
   const rowTitle = (row: RailSectionRow): string => conversationRowTitle(row, identityOf(row))
-  const railView = (row: RailSectionRow): ConversationRowView =>
+  const railView = (row: RailSectionRow, form?: 'agent'): ConversationRowView =>
     conversationRowView(row, {
       identity: identityOf(row),
+      form,
       agents: props.agents,
       minute: railMinute.value,
       workByHolder: workByHolder.value,

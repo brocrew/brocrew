@@ -40,8 +40,19 @@ export function conversationRowView(
     minute: number
     workByHolder: ReturnType<typeof workByConversation>
     providerLabel: (provider: Provider) => string
+    form?: 'agent'
   },
 ): ConversationRowView {
+  if (context.form === 'agent') {
+    return {
+      id: row.sessionId,
+      facets: row.facets,
+      plateLabel: row.label,
+      head: 'plain',
+      title: row.label,
+      status: { word: row.named?.title ?? row.named?.label ?? null },
+    }
+  }
   const { identity, agents, minute, workByHolder, providerLabel } = context
   const rowTitle = (row: RailSectionRow) => conversationRowTitle(row, identity)
   function profileName(row: RailSectionRow): string {

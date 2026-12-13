@@ -11,13 +11,14 @@ import ConversationGroup from '../components/ConversationGroup.vue'
 import type { RailRow } from '../composables/useRailRows'
 import { useRailSections } from '../composables/useRailSections'
 import { useRailRowViews } from '../composables/useRailRowViews'
-import { useMinuteClock } from '../composables/useMinuteClock'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 
 const props = defineProps<{
   mac: string
   connected: boolean
+  coverageComplete: boolean
+  minute: number
   waitingCount: number | null
   conversations: readonly RailRow[] | null
   running: readonly RailRow[] | null
@@ -32,7 +33,7 @@ type Screen = 'waiting' | 'conversations' | 'conversation' | 'status' | 'new'
 const screen = ref<Screen>('waiting')
 const pages = ref<HTMLElement | null>(null)
 const client = useClientApi()
-const minute = useMinuteClock()
+const minute = computed(() => props.minute)
 const groupProps = {
   get agents() {
     return props.agents ?? null
@@ -43,7 +44,7 @@ const { sections, sectionOpen, rowsIdOf, moreRecent, recentLimit } = useRailSect
   groupProps,
   computed(() => props.conversations ?? []),
   computed(() => props.conversation),
-  computed(() => props.conversations !== null),
+  computed(() => props.coverageComplete),
   ref([]),
   ref([]),
 )
@@ -198,13 +199,17 @@ defineExpose({ showConversation })
           <button type="button" :disabled="!connected" @click="newConversation">
             New conversation
           </button>
-          <span v-if="conversations?.length" class="phone-count">{{ conversations.length }}</span>
+          <span v-if="conversations?.length" class="phone-count">{{
+            coverageComplete ? conversations.length : `${conversations.length} shown`
+          }}</span>
         </div>
         <div class="phone-scroll">
           <p v-if="conversations === null" class="phone-empty" role="status">
             Conversations unavailable
           </p>
-          <p v-else-if="conversations.length === 0" class="phone-empty">No conversations</p>
+          <p v-else-if="conversations.length === 0" class="phone-empty">
+            {{ coverageComplete ? 'No conversations' : 'No conversations shown' }}
+          </p>
           <div :inert="!connected || undefined">
             <ConversationGroup
               v-for="section in sections"
@@ -297,7 +302,11 @@ defineExpose({ showConversation })
             class="phone-status-row"
             :inert="!connected || undefined"
           >
-            <ConversationRow :row="views.railView(row)" :minute="minute" id-prefix="phone-status">
+            <ConversationRow
+              :row="views.railView(row, 'agent')"
+              :minute="minute"
+              id-prefix="phone-status"
+            >
               <template #aside>
                 <span v-if="bytesByConversation.has(row.sessionId)" class="phone-memory">
                   {{ processMemoryWords(bytesByConversation.get(row.sessionId)!) }}
