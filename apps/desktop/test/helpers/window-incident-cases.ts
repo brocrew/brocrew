@@ -3,7 +3,6 @@ import type { AppDatabase } from '../../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
 import { WindowReadEngine } from '../../src/main/db/window-read-engine'
 import { WindowIncidentReads } from '../../src/main/db/window-incident-reads'
-import { WindowRoutingReads } from '../../src/main/db/window-routing-reads'
 import { windowReadResult } from '../../src/main/database/window-read-protocol'
 import { WindowReadUnavailable } from '../../src/main/database/window-reads'
 import { rowsUnreadOnce } from '../../src/shared/rows-unread'
@@ -219,12 +218,8 @@ export function windowIncidentCases(
     row('alpha', 'work_closed', { type: 'work_closed', piece: 'closed-child' })
     const host = aLibraryHost(directory, { store })
     hosts.push(host)
-    const context = host as unknown as {
-      oneWorkReadPerAnswer(
-        pieces?: SessionStore['piecesOwnedBy'],
-      ): (id: string) => readonly { label: string }[]
-      windowRoutingReads: WindowRoutingReads
-    }
+    const context = host['perAnswerReads']
+    const routing = host['windowRoutingReads']
     const expected = [{ label: root.label }, { label: `${root.label}.2` }]
     expect(context.oneWorkReadPerAnswer()('alpha')).toEqual(expected)
     const snapshot = engine.read({ kind: 'routes' })
@@ -233,7 +228,7 @@ export function windowIncidentCases(
     const raw = vi.spyOn(store, 'piecesOwnedBy').mockImplementation(() => {
       throw new Error('raw reader')
     })
-    context.windowRoutingReads.run(snapshot, () => {
+    routing.run(snapshot, () => {
       expect(context.oneWorkReadPerAnswer()('alpha')).toEqual(expected)
       expect(raw).not.toHaveBeenCalled()
       expect(context.oneWorkReadPerAnswer(explicit)('alpha')).toEqual([{ label: root.label }])
@@ -243,7 +238,7 @@ export function windowIncidentCases(
     const incomplete = structuredClone(snapshot)
     const owner = incomplete.work!.owners.find((one) => one.id === 'alpha')!
     Object.assign(owner.openWork, { skipped: [['alpha', [1]]] })
-    context.windowRoutingReads.run(incomplete, () => {
+    routing.run(incomplete, () => {
       expect(() => context.oneWorkReadPerAnswer()('alpha')).toThrow(WindowReadUnavailable)
     })
     raw.mockRestore()

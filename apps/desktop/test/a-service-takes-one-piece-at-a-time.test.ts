@@ -247,12 +247,6 @@ describe('a service takes one piece at a time', () => {
   })
 
   describe('while the pair its agent starts on is being read', () => {
-    /** The host's own read of the pair an agent starts on. */
-    interface ReadsAPair {
-      theSelectedModel(
-        ...args: unknown[]
-      ): Promise<{ readonly model: string; readonly effort: string }>
-    }
     type Given = Extract<GiveOutcome, { ok: true }>
     /** An unnamed Codex service; its first resumed pair reads low, later reads keep the provider default. */
     const aCodexServiceOnAPieceThatAskedHigh = async (): Promise<{
@@ -278,10 +272,10 @@ describe('a service takes one piece at a time', () => {
       await vi.waitFor(() => {
         expect(stateOf(service, one.piece)).toBe('stalled')
       })
-      const reader = host as unknown as ReadsAPair
-      const read = reader.theSelectedModel.bind(host)
+      const reader = host['agentBookAndModels']
+      const read = reader.theSelectedModel.bind(reader)
       let reads = 0
-      vi.spyOn(reader, 'theSelectedModel').mockImplementation(async (...args: unknown[]) => {
+      vi.spyOn(reader, 'theSelectedModel').mockImplementation(async (...args) => {
         const nth = ++reads
         const own = await read(...args)
         return nth === 1 ? { ...own, effort: 'low' } : own

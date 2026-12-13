@@ -890,14 +890,7 @@ describe('Service lifecycle', () => {
       world.anAgent('browser-driver')
       world.anAgent('writer', 'nothing kept')
       const host = world.aHost()
-      const reader = host as unknown as {
-        instructionContext(
-          profileId: string | null,
-          cwd: string,
-          parentSessionId: string | null,
-          conversation: string | null,
-        ): Parameters<typeof composeProfileBundle>[0]
-      }
+      const reader = host['launchInstructionFacts']
       const service = reader.instructionContext('browser-driver', world.folder, null, null)
       const writer = reader.instructionContext('writer', world.folder, null, null)
       expect(composeProfileBundle(service)).toContain(
