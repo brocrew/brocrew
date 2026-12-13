@@ -15,6 +15,8 @@ import type { ActivityLine, AgentFacets } from './agent-state'
 
 /** What `SessionHeader` is given (moved out of `SessionHeader.vue` unchanged). */
 export interface SessionHeaderProps {
+  /** Compact spacing for a narrow conversation surface. */
+  compact?: boolean
   /** The running session, or null for a thread that has not been started. */
   session: CreatedSession | null
   status: SessionStatus | null
