@@ -1,6 +1,6 @@
 import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import { PassThrough } from 'node:stream'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -10,6 +10,7 @@ import type { AgentToolset } from '../src/index'
 import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
 import { createRemoteRuntime } from '../src/remote/runtime'
 import { turnOperations } from '../src/remote/server'
+import { PLUGIN_ATTACHMENT_WAIT_MS, withManagedPluginAttachments } from '../src/managed-plugin-session'
 import { recordingClaudeRuntime } from './fake-claude-query'
 import { startLocalMcpServer } from './helpers/local-mcp-server'
 
@@ -21,6 +22,7 @@ import { startLocalMcpServer } from './helpers/local-mcp-server'
 
 const ends: (() => unknown)[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   for (const end of ends.splice(0).reverse()) await end()
 })
 
@@ -223,3 +225,39 @@ it.each(
     )
   },
 )
+
+
+it.each([false, true])('keeps a turn unsent until a held refresh refuses, on the app machine %s', async (onTheAppsMachine) => {
+  const { claude, runtime, given, route } = await aClaudeBehindAHost(onTheAppsMachine)
+  const replacement = await startLocalMcpServer(['lookup'], undefined, 'replacement lookup')
+  ends.push(() => void replacement.close())
+  let refuse!: (error: Error) => void
+  const setMcpServers = vi.fn(() => new Promise<never>((_resolve, reject) => { refuse = reject }))
+  Object.assign(claude.fq, { setMcpServers })
+  let servers = given.managedPluginMcp
+  const raw = await runtime.start({ cwd: '/fictional-work', ...given })
+  const send = vi.spyOn(raw, 'send')
+  vi.spyOn(runtime, 'start').mockResolvedValue(raw)
+  const handle = await withManagedPluginAttachments(runtime, {
+    read: async () => ({ revision: servers[0]!.url, servers }),
+    close: async () => {},
+  }).start({ cwd: '/fictional-work', ...given })
+  ends.push(() => handle.close())
+  const client = await connectedAt(claude.options()!.mcpServers!['plugin-fictional'])
+  expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(['screenshot'])
+  servers = [route('plugin-fictional', replacement.url)]
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const sending = handle.send('Use the cached screenshot tool after the refresh decision.')
+  try {
+    await vi.waitFor(() => expect(setMcpServers).toHaveBeenCalledOnce())
+    await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
+    expect(send).not.toHaveBeenCalled()
+    expect(handle.status()).toBe('working')
+  } finally {
+    refuse(new Error('fictional refusal after the wrapper budget'))
+    await sending
+    vi.useRealTimers()
+  }
+  expect(send).toHaveBeenCalledExactlyOnceWith('Use the cached screenshot tool after the refresh decision.')
+  expect(await client.callTool({ name: 'screenshot' })).toMatchObject({ content: [{ type: 'text', text: 'original screenshot' }] })
+})
