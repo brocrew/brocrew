@@ -4,12 +4,14 @@ import type { SessionStore } from '../src/main/db/session-store'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { DEFAULT_CONVERSATION_PROVIDER } from '@brobot2/shared'
+import { theFormStartsOn } from '../src/renderer/src/lib/model-lists'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import {
   addServerConnection,
   listProviderConnections,
   resolveProviderConnection,
 } from '../src/main/connections/records'
+import { createModelLists } from './lib/model-lists-fixture'
 import {
   aHostListingPerConnection,
   aPersonsWindow,
@@ -151,9 +153,44 @@ describe('the form starts on the last pick', () => {
       provider: DEFAULT_CONVERSATION_PROVIDER,
       connectionId: `${DEFAULT_CONVERSATION_PROVIDER}:sign-in`,
     })
-    // A connection he names himself keeps its own pick.
-    const named = await host.providerLaunchChoices('claude', DEFAULT_PROFILE_ID, 'claude:sign-in')
-    expect(named.list.lastPicked).toEqual(PLAN)
+    // The window then reads that connection by name: still nothing preselected, whoever named it.
+    for (const connection of ['claude:sign-in', 'claude:api-key']) {
+      const named = await host.providerLaunchChoices('claude', DEFAULT_PROFILE_ID, connection)
+      expect(named).toMatchObject({ defaultModel: null, defaultModelToSend: null })
+      expect(named.list).toMatchObject({ lastPicked: null, startsOn: null })
+    }
+  })
+
+  it('the window follows the unnamed read to the named one and still shows no model', async () => {
+    await aHost()
+    store.aPersonPicked('claude:sign-in', PLAN, 1)
+    store.aPersonPicked('fictional-removed-connection', KEY, 2)
+    const lists = createModelLists(() => ({
+      providerLaunchChoices: (input) =>
+        host.providerLaunchChoices(input.provider, input.profileId, input.connectionId),
+      resolveProviderLaunch: async (input) => host.resolveProviderLaunch(input),
+      addHandAddedModel: async () => [],
+      deleteHandAddedModel: async () => [],
+    }))
+
+    await lists.read('claude', DEFAULT_PROFILE_ID)
+    const route = lists.choices('claude', DEFAULT_PROFILE_ID)?.defaultConnectionId
+    expect(route).toBe('claude:sign-in')
+    await lists.read('claude', DEFAULT_PROFILE_ID, { connectionId: route })
+
+    for (const choices of [
+      lists.choices('claude', DEFAULT_PROFILE_ID),
+      lists.choices('claude', DEFAULT_PROFILE_ID, route),
+    ]) {
+      expect(choices).not.toBeNull()
+      expect(theFormStartsOn(choices)).toBeNull()
+      expect(choices?.defaultModel).toBeNull()
+    }
+
+    // Once he picks, the pick is the latest and the same path shows it.
+    store.aPersonPicked('claude:sign-in', PLAN, 3)
+    await lists.read('claude', DEFAULT_PROFILE_ID, { connectionId: route, afresh: true })
+    expect(theFormStartsOn(lists.choices('claude', DEFAULT_PROFILE_ID, route))).toEqual(PLAN)
   })
 
   it('an offline server stays preselected as unavailable, not replaced by a usable pick', async () => {
