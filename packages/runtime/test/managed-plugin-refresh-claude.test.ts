@@ -88,11 +88,15 @@ it.each(['settles', 'stop', 'close'] as const)('a pending Claude refresh keeps i
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-slow-refresh-')))
   const frames = new AsyncQueue<SDKMessage>()
   let finish!: () => void
+  let firstRefresh = true
   const setMcpServers = vi.fn(
-    () =>
+    (offered: Parameters<NonNullable<ClaudeQuery['setMcpServers']>>[0]) =>
       new Promise<{ added: string[]; removed: string[]; errors: Record<string, string> }>(
         (resolve) => {
-          finish = () => resolve({ added: [], removed: [], errors: {} })
+          if (firstRefresh) {
+            firstRefresh = false
+            finish = () => resolve({ added: Object.keys(offered), removed: [], errors: {} })
+          } else resolve({ added: Object.keys(offered), removed: [], errors: {} })
         },
       ),
   )
@@ -115,8 +119,12 @@ it.each(['settles', 'stop', 'close'] as const)('a pending Claude refresh keeps i
     return handle
   }
   let servers = [] as { name: string; url: string; capability: string }[]
+  let delayRead = false
   const wrapped = withManagedPluginAttachments(raw, {
-    read: async () => ({ revision: String(servers.length), servers }),
+    read: async () => {
+      if (delayRead) await new Promise((resolve) => setTimeout(resolve, 10))
+      return { revision: String(servers.length), servers }
+    },
     close: async () => {},
   })
   const handle = await wrapped.start({ cwd: root, providerHome: root })
@@ -144,6 +152,8 @@ it.each(['settles', 'stop', 'close'] as const)('a pending Claude refresh keeps i
       await expect(sending).rejects.toMatchObject({ name: 'Error', message: "Your message wasn't sent. Press Send to try again." })
       expect(sent).not.toHaveBeenCalled()
       if (how === 'stop') {
+        servers = [{ ...servers[0], name: 'plugin-willow' }]
+        delayRead = true
         retrying = handle.send('a later turn')
         await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
         expect(handle.status()).toBe('working')
@@ -154,13 +164,17 @@ it.each(['settles', 'stop', 'close'] as const)('a pending Claude refresh keeps i
   } finally {
     finish()
     await sending.catch(() => {})
+    await vi.advanceTimersByTimeAsync(10)
     await retrying
   }
   await vi.advanceTimersByTimeAsync(0)
   if (how === 'settles') expect(sent).toHaveBeenCalledExactlyOnceWith('fictional turn')
   else if (how === 'stop') expect(sent).toHaveBeenCalledExactlyOnceWith('a later turn')
   else expect(sent).not.toHaveBeenCalled()
-  expect(setMcpServers).toHaveBeenCalledOnce()
+  if (how === 'stop') {
+    expect(setMcpServers).toHaveBeenCalledTimes(2)
+    expect(Object.keys(setMcpServers.mock.calls[1][0])).toEqual(['plugin-willow'])
+  } else expect(setMcpServers).toHaveBeenCalledOnce()
 })
 it('Claude uses its supported refresh and preserves the person server while replacing only the managed route', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-claude-refresh-'))),
