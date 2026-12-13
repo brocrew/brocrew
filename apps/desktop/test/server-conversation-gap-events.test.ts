@@ -3,7 +3,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 
-it.each(['drop', 'restart', 'finished while away'] as const)(
+it.each(['drop', 'restart', 'finished while away', 'answer in flight'] as const)(
   'records gap tool calls once and in order after %s',
   async (how) => {
     const f = fixture('drop')
@@ -22,7 +22,17 @@ it.each(['drop', 'restart', 'finished while away'] as const)(
       handle['push']({ type: 'tool_call', id: 'gap-before', name: 'Bash', summary: 'before drop' })
       handle['push']({ type: 'tool_result', id: 'gap-before', ok: true, summary: 'before result' })
       await vi.waitFor(() => expect(tools()).toHaveLength(2))
-      if (how !== 'drop') {
+      if (how === 'answer in flight') {
+        const delivery = app['eventDelivery']
+        const deliver = delivery.deliver.bind(delivery)
+        const lost = vi.spyOn(delivery, 'deliver').mockImplementation((session, event) => {
+          if (event.type !== 'assistant_message') deliver(session, event)
+        })
+        handle['push']({ type: 'assistant_message', text: 'Gap work complete.', messageId: 'gap-answer' })
+        await vi.waitFor(() => expect(lost).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'assistant_message' })))
+        lost.mockRestore()
+      }
+      if (how !== 'drop' && how !== 'answer in flight') {
         await app.recordOpenForQuit()
         await app.closeAll()
       } else {
@@ -30,17 +40,18 @@ it.each(['drop', 'restart', 'finished while away'] as const)(
         await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
       }
       handle['push']({ type: 'tool_call', id: 'gap-during', name: 'Bash', summary: 'command during gap' })
-      if (how === 'finished while away') {
+      if (how === 'finished while away' || how === 'answer in flight') {
         handle['push']({ type: 'tool_result', id: 'gap-during', ok: true, summary: 'gap result' })
+        if (how === 'finished while away') handle['push']({ type: 'assistant_message', text: 'Gap work complete.', messageId: 'gap-answer' })
         await handle.interrupt()
       }
       // Join the server's event pump before a fresh link is attached.
       await new Promise<void>((resolve) => setImmediate(resolve))
       f.nextLink()
-      if (how !== 'drop') app = f.host(true)
+      if (how !== 'drop' && how !== 'answer in flight') app = f.host(true)
       const later = new RecordingSink('later-window')
       await app.checkServerStatus(id, later)
-      if (how !== 'finished while away') {
+      if (how !== 'finished while away' && how !== 'answer in flight') {
         handle['push']({ type: 'tool_result', id: 'gap-during', ok: true, summary: 'gap result' })
       }
       await vi.waitFor(() => expect(tools()).toEqual([
@@ -51,6 +62,12 @@ it.each(['drop', 'restart', 'finished while away'] as const)(
       ]))
       await app.checkServerStatus(id, later)
       expect(tools()).toHaveLength(4)
+      if (how === 'finished while away' || how === 'answer in flight') {
+        const events = f.world.store.events(id).map(({ event }) => event)
+        expect(events.filter((event) => event.type === 'assistant_message' && event.messageId === 'gap-answer')).toHaveLength(1)
+        expect(events.filter((event) => event.type === 'turn')).toHaveLength(1)
+        expect(events.findIndex((event) => event.type === 'assistant_message' && event.messageId === 'gap-answer')).toBeLessThan(events.findIndex((event) => event.type === 'turn'))
+      }
       expect(f.start).toHaveBeenCalledOnce()
       expect(f.resume).not.toHaveBeenCalled()
       expect(sent).not.toHaveBeenCalled()
