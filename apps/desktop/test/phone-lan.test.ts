@@ -259,7 +259,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           throw new Error('The fictional scan could not open the phone view.')
         })
         try {
-          await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+          await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         } catch {
           throw new Error(`Phone did not connect. ${steps.join('; ')}`)
         }
@@ -353,7 +353,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           window.dispatchEvent(new Event('test:drop-phone-link'))
         })()`)
         await afterDrop
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         const reloading = deferred()
         const releaseListing = deferred()
         await paired.route('**/api/command', async (route) => {
@@ -371,12 +371,12 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           })()`)
           await reopened
           await reloading.promise
-          await paired.getByText('Mac · Disconnected', { exact: true }).waitFor()
+          await paired.getByTitle('Mac · Disconnected', { exact: true }).waitFor()
           expect(await option.evaluate((button) => button.closest('[inert]') !== null)).toBe(true)
         } finally {
           releaseListing.resolve()
         }
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         await option.click()
         await expect
           .poll(() => answer)
@@ -386,7 +386,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           })
         await refuseUnpaired({ kind: 'personsQueue' })
         await paired.getByRole('button', { name: 'Conversations', exact: true }).click()
-        const conversations = paired.locator('section[aria-label="Conversations"]')
+        const conversations = paired.getByRole('region', { name: 'Conversations', exact: true })
         const groups = conversations.locator('.rail-group')
         const starredGroup = conversations.locator('[data-cy="rail-section-starred"]')
         const kept = starredGroup.getByRole('button', { name: starred.title, exact: true })
@@ -488,22 +488,22 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const woke = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
         await woke
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         await paired.getByText('Other fictional conversation', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
         await worker.click()
         await paired.getByText('Reply during phone sleep', { exact: true }).waitFor()
-        await paired.getByRole('button', { name: /^Status/ }).click()
+        await paired.getByRole('button', { name: /^\d+ running$/ }).click()
         refuseLook = true
         const restoredSocket = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
         await restoredSocket
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
-        await paired.getByRole('heading', { name: 'Conversations' }).waitFor()
+        await conversations.waitFor()
         expect(pageErrors).toEqual([])
         await access.stop()
-        await paired.getByText('Mac · Disconnected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Disconnected', { exact: true }).waitFor()
       } finally {
         await browser.close()
       }
@@ -647,7 +647,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const pageErrors: string[] = []
         phone.on('pageerror', (error) => pageErrors.push(error.message))
         await phone.goto(access.scanUrl)
-        await phone.getByText('Mac · Connected', { exact: true }).waitFor()
+        await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
         const phoneUrl = phone.url()
         const waitingCard = (sessionId: string) =>
           phone
@@ -675,7 +675,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect(answers).toEqual([staleId])
 
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
-        const list = phone.locator('section[aria-label="Conversations"]')
+        const list = phone.getByRole('region', { name: 'Conversations', exact: true })
         const workerRow = list.getByRole('button', { name: /worker/i })
         await workerRow.focus()
         await phone.keyboard.press('Enter')
@@ -743,7 +743,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
 
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         await workerRow.click()
-        await phone.getByRole('button', { name: /^Status/ }).click()
+        await phone.getByRole('button', { name: /^\d+ running$/ }).click()
         await phone.goBack()
         expect
           .soft(
@@ -754,9 +754,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await phone.goBack()
         expect
           .soft(
-            await soon(async () =>
-              phone.getByRole('heading', { name: 'Conversations' }).isVisible(),
-            ),
+            await soon(() => list.isVisible()),
             'phone Back from a conversation returns to the list',
           )
           .toBe(true)
@@ -770,7 +768,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         await list.getByRole('button', { name: 'W5 · Illustration notes', exact: true }).click()
         await conversation.getByText('Reviewer fictional reply', { exact: true }).waitFor()
-        await phone.getByRole('button', { name: /^Status/ }).click()
+        await phone.getByRole('button', { name: /^\d+ running$/ }).click()
         for (let step = 0; step < 3; step += 1) await phone.goBack()
         expect
           .soft(
@@ -785,7 +783,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         await list.getByRole('button', { name: /broken/i }).click()
         await expect.poll(() => brokenLooks).toBe(1)
-        await phone.getByRole('heading', { name: 'Conversations' }).waitFor()
+        await list.waitFor()
         await phone.goBack()
         await phone.goBack()
         expect
@@ -816,7 +814,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await option.waitFor()
 
         // Status as approved: large figures, then each running agent by name with its memory.
-        await phone.getByRole('button', { name: /^Status/ }).click()
+        await phone.getByRole('button', { name: /^\d+ running$/ }).click()
         const status = phone.locator('section[aria-label="Status"]')
         await status.getByText('314 MB', { exact: true }).first().waitFor()
         expect
