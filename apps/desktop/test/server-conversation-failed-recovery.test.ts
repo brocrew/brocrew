@@ -56,11 +56,13 @@ it.each(['timer', 'header'] as const)(
         expect(check).toHaveBeenCalledOnce()
       }
       expect(f.sink.liveness.at(-1)?.state).toBe('disconnected')
-      check.mockResolvedValue({
-        offered: true,
-        auth: { state: 'usable', login: 'account', expiresAt: null },
+      check.mockImplementation(async () => {
+        f.nextLink()
+        return {
+          offered: true,
+          auth: { state: 'usable', login: 'account', expiresAt: null },
+        }
       })
-      f.nextLink()
       if (how === 'timer') {
         vi.advanceTimersByTime(30_000)
         await vi.waitFor(() => expect(f.sink.liveness.at(-1)?.state).toBe('live'))
@@ -78,6 +80,24 @@ it.each(['timer', 'header'] as const)(
     }
   },
 )
+
+it('reattaches to a reachable older host without making readiness a prerequisite', async () => {
+  const f = await dropped()
+  const check = vi.spyOn(f.door, 'ownStanding').mockResolvedValue({
+    offered: false,
+    auth: { state: 'unknown', reason: 'An older version of the server program is still running a turn.' },
+  })
+  try {
+    f.nextLink()
+    await expect(executeRuntimeCommand(f.app, f.sink, {
+      kind: 'look', sessionId: f.id, checkStatus: true,
+    })).resolves.toMatchObject({ liveness: { state: 'live' } })
+    expect(check).not.toHaveBeenCalled()
+    f.expectOriginalTurn(f.id)
+  } finally {
+    await f.done()
+  }
+})
 
 it('ends a turn lost with the server program and sends the queued message once', async () => {
   const f = await dropped(true)
