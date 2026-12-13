@@ -26,8 +26,7 @@ it('reuses the SQLite WAL during sustained writes with repeated reader snapshots
     stopCheckpointing: undefined as (() => Promise<void>) | undefined,
     storageWorker: null as ((options: WorkerOptions) => Worker) | null,
     startWorkspaceCheckpointing: undefined as unknown,
-    recoveryStartRecorded: undefined,
-    withRecoveryCopies: () => Promise.resolve(),
+    recoveryCopies: { recordOpened: () => undefined },
     presentation: { hidden: false },
   }
   try {
