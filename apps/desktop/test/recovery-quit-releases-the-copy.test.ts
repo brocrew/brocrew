@@ -210,7 +210,7 @@ for (const route of [
       pluginController: { close: async () => {} },
       pluginSupervisor: { quit: async () => {} },
       BrowserWindow: { getAllWindows: () => [] },
-      theLastDraftSaves: async () => {},
+      appDrafts: { theLastDraftSaves: async () => {} },
       armTheLastResort: () => {},
       indexes: { exit: (code: number) => (context.app as { exit(code: number): void }).exit(code) },
       process: {

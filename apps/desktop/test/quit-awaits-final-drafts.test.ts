@@ -389,9 +389,12 @@ it('keeps a failed book when another requested renderer disappears', async () =>
 it('wires the last-draft request into the shutdown sequence', () => {
   const index = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
   // ⚑ the quit's last-book step: its own lifetime step, asking the windows that read drafts
-  expect(index).toMatch(/keepUnsentDrafts: \(\) => theLastDraftSaves\(\),/)
-  expect(index).toContain('const token = draftReaders.get(contents.id)')
-  expect(index).toContain('await requestLastDraftSaves(writer, readers, LAST_DRAFT_SAVE_CHANNEL)')
+  expect(index).toMatch(/keepUnsentDrafts: appDrafts\.theLastDraftSaves,/)
+  const appDrafts = readFileSync(new URL('../src/main/app-drafts.ts', import.meta.url), 'utf8')
+  expect(appDrafts).toContain('const token = draftReaders.get(contents.id)')
+  expect(appDrafts).toContain(
+    'await requestLastDraftSaves(writer, readers, LAST_DRAFT_SAVE_CHANNEL)',
+  )
   const drafts = readFileSync(new URL('../src/main/drafts-file.ts', import.meta.url), 'utf8')
   expect(drafts).toContain('writer.expectQuitSaves(readers.map(({ token }) => token))')
   expect(drafts).toContain('frame.send(channel)')

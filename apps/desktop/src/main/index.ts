@@ -123,9 +123,7 @@ import { updateNativeTitleBar } from './native-title-bar'
 import type { DraftStorage } from './database/drafts'
 import { createSqliteDraftStorage } from './database/sqlite/workspace/drafts'
 import { conversationsHeld, migrationsRecorded } from './database/sqlite/workspace/app-counts'
-import { createDraftWriter, requestLastDraftSaves, type DraftWriter } from './drafts-file'
-import { restoreSavedDrafts, type RestoreSavedDraftsDeps } from './saved-drafts'
-import { LAST_DRAFT_SAVE_CHANNEL } from '../shared/saved-drafts'
+import { createAppDrafts } from './app-drafts'
 import { keepTheSystemZone, readTheSystemZoneNow } from './system-zone'
 import { LOCAL_ZONE_MOVED_CHANNEL, readLocalTimeFrom, type LocalZone } from '../shared/local-time'
 import { createAppWindows, isDevServer } from './app-window'
@@ -246,24 +244,7 @@ let dockLabel: Promise<DockLabelHost> | undefined
 
 let soleAtThisLaunch = false
 
-let draftLookups: Pick<RestoreSavedDraftsDeps, 'exists' | 'openRequests'> | null = null
-
-let draftWriter: DraftWriter | null = null
-
-const draftReaders = new Map<number, string>()
-
-async function theLastDraftSaves(): Promise<void> {
-  const writer = draftWriter
-  if (writer === null) return
-  const readers = BrowserWindow.getAllWindows().flatMap((window) => {
-    if (window.isDestroyed()) return []
-    const contents = window.webContents
-    const token = draftReaders.get(contents.id)
-    return token === undefined ? [] : [{ contents, token }]
-  })
-  const outcome = await requestLastDraftSaves(writer, readers, LAST_DRAFT_SAVE_CHANNEL)
-  if (outcome === 'failed') throw new Error('the last unsent drafts could not be written to disk')
-}
+const appDrafts = createAppDrafts()
 
 function initDatabase(): AppDatabase {
   const existing = workspaceStartup(app)
@@ -334,9 +315,7 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     acquiredHost: (started) => {
       host = started
     },
-    keepDraftLookups: (lookups) => {
-      draftLookups = lookups
-    },
+    keepDraftLookups: appDrafts.keepDraftLookups,
     waitingCountMoved: attentionCounted,
   })
 }
@@ -477,38 +456,7 @@ function registerIpc(
   ipcMain.handle('app:info', () => readAppInfo())
   startAttentionSignals(presentation.hidden, appWindows.firstWindowLoad, runtimeHost)
   if (db === null) throw new Error('Database not initialised')
-  const writer = createDraftWriter(drafts)
-  draftWriter = writer
-  // The quit asks a window for its last book only once it listens; it waits for every one it asked.
-  ipcMain.on('app:answers-last-draft-save', (event) => {
-    const reader = event.sender
-    const frame = event.senderFrame
-    if (frame && !frame.isDestroyed() && !frame.detached && frame === reader.mainFrame) {
-      if (!draftReaders.has(reader.id)) {
-        const forget = (): void => {
-          draftReaders.delete(reader.id)
-          reader.removeListener('render-process-gone', forget)
-          reader.removeListener('destroyed', forget)
-          reader.removeListener('did-navigate', forget)
-        }
-        reader.once('render-process-gone', forget)
-        reader.once('destroyed', forget)
-        reader.once('did-navigate', forget)
-      }
-      draftReaders.set(reader.id, frame.frameToken)
-    }
-  })
-  ipcMain.handle('app:saved-drafts', () => {
-    return restoreSavedDrafts(drafts.read(), {
-      exists: (sessionId) => draftLookups?.exists(sessionId) ?? true,
-      openRequests: (requests) => draftLookups?.openRequests?.(requests) ?? null,
-      drop: (slots) => void writer.retire(slots),
-    })
-  })
-  ipcMain.handle('app:save-drafts', (event, saved: unknown) => {
-    const frame = event.senderFrame
-    return writer.write(saved, frame && !frame.isDestroyed() ? frame.frameToken : undefined)
-  })
+  appDrafts.register(drafts)
   ipcMain.handle('app:local-zone', () => localZone())
   registerPickerIpc(pick)
   const pageReceipt = appWindows.receivePageReports(() => runtimeHost.closing)
@@ -1160,7 +1108,7 @@ const lifetime = createAppLifetime({
       await pluginSupervisor.quit(updates?.relaunching() ? 'relaunch' : reason)
     }
   },
-  keepUnsentDrafts: () => theLastDraftSaves(),
+  keepUnsentDrafts: appDrafts.theLastDraftSaves,
   stopArchiveWork: () => {
     void eventRetention?.stop()
     void startupRecovery.stopRecoveryWork()

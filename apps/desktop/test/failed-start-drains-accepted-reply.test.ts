@@ -120,7 +120,7 @@ it.each(['fulfilled', 'rejected'] as const)(
       },
       BrowserWindow: { getAllWindows: () => [] },
       APP_CLOSING_CHANNEL: 'closing',
-      theLastDraftSaves: async () => {},
+      appDrafts: { theLastDraftSaves: async () => {} },
       closeWorkspaceDatabaseAtQuit: closeDatabase,
       storageWorker: vi.fn(),
       stopOrphanedCommands: async () => {},
