@@ -18,6 +18,7 @@ import {
   providerDefinitions,
 } from '../../providers/index'
 import {
+  compatibilityConnectionId,
   onAServer,
   ProviderConnectionUnavailable,
   SUPPORTED_PROVIDERS,
@@ -390,23 +391,32 @@ export class AgentKnowledgeAndSettings {
   }
 
   /**
-   * The connection a person last picked a model on, when a new conversation with none named would
-   * start elsewhere. A pick on a connection that is gone, or on a key that is not saved or was
-   * refused, is passed over for the next newest. A pick on the program's own login leaves the
-   * default, which already falls back to a saved key while that login is not held.
+   * The newest pick of a person that can still be used, on `only` or on any provider: where a new
+   * conversation with nothing named would start. A pick on a connection that is gone, or on a key
+   * that is not saved or was refused, is passed over for the next newest. One on the program's own
+   * login names no connection, so the default stands: it already falls back to a saved key while
+   * that login is not held.
    */
-  private pickedInsteadOfTheDefault(provider: Provider): string | undefined {
+  private lastPick(only?: Provider): { provider: Provider; connectionId?: string } | undefined {
     const { door, store } = this.deps
     for (const key of store.pickedKeys()) {
       // The provider's own key holds picks from before connections kept their own.
       if ((SUPPORTED_PROVIDERS as readonly string[]).includes(key)) continue
-      const row = this.connectionOf(provider, key)
-      if (row === undefined) continue
-      if (door.runsOnTheProgramLogin(provider, row.id)) return undefined
-      if (!onAServer(row) && !this.aSavedKeyStands(provider, row.id)) continue
-      return row.id === door.chosen(provider).id ? undefined : row.id
+      for (const provider of only === undefined ? SUPPORTED_PROVIDERS : [only]) {
+        const row = this.connectionOf(provider, key)
+        if (row === undefined) continue
+        if (row.id === compatibilityConnectionId(provider, 'sign-in')) return { provider }
+        const keyed = !door.runsOnTheProgramLogin(provider, row.id) && !onAServer(row)
+        if (keyed && !this.aSavedKeyStands(provider, row.id)) break
+        return { provider, connectionId: row.id }
+      }
     }
     return undefined
+  }
+
+  private pickedInsteadOfTheDefault(provider: Provider): string | undefined {
+    const picked = this.lastPick(provider)?.connectionId
+    return picked === this.deps.door.chosen(provider).id ? undefined : picked
   }
 
   private connectionOf(provider: Provider, id: string): ProviderConnection | undefined {
@@ -467,10 +477,14 @@ export class AgentKnowledgeAndSettings {
   resolveProviderLaunch(input: ResolveProviderLaunchInput): ResolvedProviderLaunch {
     const profileId = input.profileId ?? DEFAULT_PROFILE_ID
     const catalogues = this.host.modelCatalogues()
-    const provider =
-      input.askedProvider ??
-      theProviderForAnAgentStart(catalogues.itsProvider(profileId), () => null)
-    const resolved = resolveLaunch(input, provider)
+    const identity = theProviderForAnAgentStart(catalogues.itsProvider(profileId), () => null)
+    // A fresh form, with no provider named and no agent's own, opens on the latest pick's provider.
+    const asked =
+      input.askedProvider === null && identity === null && input.askedConnectionId === undefined
+        ? (this.lastPick()?.provider ?? null)
+        : input.askedProvider
+    const provider = asked ?? identity
+    const resolved = resolveLaunch({ ...input, askedProvider: asked }, provider)
     const selected = input.askedConnectionId
     if (selected !== undefined) {
       // A removed connection is still named, so what asks can show it and offer another.
