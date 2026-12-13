@@ -39,6 +39,10 @@ new=$(mktemp "$dir/server.mjs.XXXXXX")
 cat > "$new"
 got=$(wc -c < "$new")
 [ "$((got))" -eq ${size} ] || { rm -f "$new"; echo "The server program arrived cut short." >&2; exit 1; }
+# Already in place and running, as after a later install: nothing to replace or restart.
+if cmp -s "$new" "$dir/server.mjs" && systemctl --user is-active --quiet ${service}; then
+  rm -f "$new"; exit 0
+fi
 mv "$new" "$dir/server.mjs"
 cat > "$HOME/.config/systemd/user/${service}.service" <<UNIT
 [Unit]
