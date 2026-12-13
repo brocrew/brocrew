@@ -19,6 +19,7 @@ import {
 } from './lifecycle'
 import {
   openQueuedItem,
+  heldMessageNamed,
   isAnId,
   questionSent,
   keepWhatWasSent,
@@ -192,6 +193,12 @@ export function foldEvent(
     }
 
     case 'message_queued': {
+      if (
+        event.sendInProgress === false &&
+        event.messageId !== undefined &&
+        heldMessageNamed(state, event.messageId) !== undefined
+      )
+        return
       // Not sent, and shown as not sent (077). It arrives on the stream like everything else, so a
       // message queued live and the same message replayed on resume land by the same path.
       state.items.push({

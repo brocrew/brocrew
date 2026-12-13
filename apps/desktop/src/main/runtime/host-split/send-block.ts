@@ -184,6 +184,10 @@ interface SendBlockHost {
     event: Parameters<SendBlock['publishOurs']>[1],
     at?: number,
   ): RuntimeEventMessage
+  recordRows(
+    session: HostedSession,
+    events: () => readonly TranscriptEvent[],
+  ): RuntimeEventMessage[]
   recordAcceptedAsk(
     session: HostedSession,
     event: TranscriptEvent,
@@ -236,14 +240,19 @@ export class SendBlock {
       return Promise.reject(error)
     }
     if (now) {
-      const held = aPersonIsAsking(by) ? Promise.withResolvers<void>() : undefined
+      let onHeld = (): void => {}
+      const held = aPersonIsAsking(by)
+        ? new Promise<void>((resolve) => {
+            onHeld = resolve
+          })
+        : undefined
       const sent = this.host.sendAs(sessionId, text, by, attachments, {
         facts,
         ifItLosesTheRace: 'hold-it',
         onAStop: 'start-it-again',
-        ...(held === undefined ? {} : { onHeld: held.resolve }),
+        ...(held === undefined ? {} : { onHeld }),
       })
-      return held === undefined ? sent : Promise.race([sent, held.promise])
+      return held === undefined ? sent : Promise.race([sent, held])
     }
     const straightIn = (to: string): Promise<QueueOutcome> =>
       this.host
@@ -442,8 +451,10 @@ export class SendBlock {
       if (waiting.message !== undefined) {
         const held = waiting.message
         if (this.host.heldQueue.holdsQueued(session, held)) {
-          if (error instanceof TurnInProgress) delete held.cancelBeforeSend
-          else if (error instanceof StoppedBeforeSend) this.host.takeQueuedBack(session, held)
+          if (error instanceof TurnInProgress) {
+            this.host.publishOurs(session, { ...rowOfHeldMessage(held), sendInProgress: false })
+            delete held.cancelBeforeSend
+          } else if (error instanceof StoppedBeforeSend) this.host.takeQueuedBack(session, held)
           else
             this.host.heldQueue.endItUnsent(session, held, {
               reason: 'abandoned',
@@ -501,15 +512,16 @@ export class SendBlock {
       }
       return
     }
-    if (waiting.message !== undefined) {
-      const held = waiting.message
+    const held = waiting.message
+    let ending: UnqueuedMessageEvent | undefined
+    if (held !== undefined) {
       if (!this.host.heldQueue.takeQueued(session, held)) return
-      this.host.publishOurs(session, {
+      ending = {
         type: 'message_unqueued',
         messageId: held.id,
         reason: 'sent',
         text: held.text,
-      })
+      }
     }
     // A turn is where a queued mode change is adopted (034), so this is where the header can stop
     // saying "from your next message" and start saying what the session is now doing.
@@ -518,14 +530,17 @@ export class SendBlock {
         ? undefined
         : {
             attempt: askAttempt,
+            ...(ending === undefined ? {} : { endings: [ending] }),
             afterCommit: (endings: readonly RuntimeEventMessage[] | null) => {
-              if (endings !== null) this.host.publishStateIfChanged(session)
+              if (endings === null) return
+              for (const row of endings) this.host.publishRecordedOurs(session, row)
+              this.host.publishStateIfChanged(session)
             },
             noteInputRecorded: () => handover.noteInputRecorded?.(),
           }
     if (askReceipt === undefined) this.host.publishStateIfChanged(session)
     try {
-      this.host.publishOurs(session, turn, undefined, moveHandoff, personalHandover, askReceipt)
+      this.publishOurs(session, turn, undefined, moveHandoff, personalHandover, askReceipt, ending)
     } catch (error) {
       this.host.forgetReplyHandoff(moveHandoff)
       // The provider has the words: a turn record that could not be saved is that record's
@@ -697,6 +712,7 @@ export class SendBlock {
     moveHandoff?: object,
     personalHandover?: number,
     askReceipt?: AcceptedAskReceipt,
+    ending?: UnqueuedMessageEvent,
   ): void {
     if (event.type === 'user_turn') {
       this.host.aTurnWentIn.add(session)
@@ -743,6 +759,16 @@ export class SendBlock {
       if (session.promptStart !== undefined) event.promptStart = session.promptStart
     }
     if (askReceipt === undefined) {
+      if (ending !== undefined) {
+        // Keep the held row until the turn that replaces it is durable.
+        const rows = this.host.recordRows(session, () => [ending, event])
+        for (const row of rows) {
+          if (row.event.type === 'user_turn')
+            this.host.publishRecordedOurs(session, row, moveHandoff, personalHandover)
+          else this.host.publishRecordedOurs(session, row)
+        }
+        return
+      }
       this.host.publishRecordedOurs(
         session,
         this.host.recordOurs(session, event, at),

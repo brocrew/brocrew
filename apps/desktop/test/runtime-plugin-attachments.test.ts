@@ -163,6 +163,20 @@ it.each(refreshOutcomes)(
         )
         expect(sent).toHaveBeenCalledOnce()
         expect(events.some(({ event }) => event.type === 'message_unqueued')).toBe(false)
+        await db.backup(beforeReceipt)
+        const reopened = openDatabase(beforeReceipt, { fileMustExist: true })
+        try {
+          const recovered = createSessionStore(reopened)
+          expect(recovered.messagesWaitingIn(sessionId)).toMatchObject([{ messageId, text }])
+          expect(recovered.settleStrandedMessages(Date.now(), new Set())).toBe(1)
+          expect(recovered.newestOfType?.(sessionId, 'message_unqueued')?.event).toMatchObject({
+            messageId,
+            reason: 'abandoned',
+            text,
+          })
+        } finally {
+          reopened.close()
+        }
         return
       }
       if (cause === 'turn write refused') {

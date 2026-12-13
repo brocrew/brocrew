@@ -135,7 +135,7 @@ export class AskRecording {
     this.host.tellWhoeverGaveTheWork(session.id)
   }
 
-  recordAskRows(
+  recordRows(
     session: HostedSession,
     events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
   ): RuntimeEventMessage[] {
@@ -201,7 +201,7 @@ export class AskRecording {
     originals: readonly AskHandoffInput[],
   ): RecordedAskAttempt {
     let attempt: RecordedAskAttempt | undefined
-    const [row] = this.recordAskRows(session, (generation, ordinal) => {
+    const [row] = this.recordRows(session, (generation, ordinal) => {
       const reference = askLedgerReference(session.id, generation, ordinal)
       attempt = { reference, generation, ordinal }
       return [{ type: 'ask_handoff_attempted', attempt: reference, originals }]
@@ -218,7 +218,7 @@ export class AskRecording {
   ): void {
     if (attempt === undefined || !(error instanceof StoppedBeforeSend)) return
     try {
-      const [row] = this.recordAskRows(session, () => [
+      const [row] = this.recordRows(session, () => [
         { type: 'ask_handoff_not_accepted', attempt: attempt.reference },
       ])
       if (row !== undefined) this.host.emitOurs(session, row)

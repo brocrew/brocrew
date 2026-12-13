@@ -7059,6 +7059,7 @@ export class RuntimeHost implements LiveHost {
       theWordsHandedOverFor: (...args) => this.theWordsHandedOverFor(...args),
       publishRecordedOurs: (...args) => this.publishRecordedOurs(...args),
       recordOurs: (...args) => this.recordOurs(...args),
+      recordRows: (...args) => this.askRecording.recordRows(...args),
       recordAcceptedAsk: (...args) => this.recordAcceptedAsk(...args),
     })
   }
@@ -7194,7 +7195,7 @@ export class RuntimeHost implements LiveHost {
     session: HostedSession,
     events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
   ): RuntimeEventMessage[] {
-    return this.askRecording.recordAskRows(session, events)
+    return this.askRecording.recordRows(session, events)
   }
 
   private recordAcceptedAsk(

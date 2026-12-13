@@ -96,12 +96,12 @@ export interface QueuedMessageEvent {
    * (settleStrandedMessages) leaves it waiting until a life begins after it.
    */
   forItsNextStart?: true
-  /** A live Send owns delivery. A later launch must not send this record again. */
-  sendInProgress?: true
+  /** True while a live Send owns delivery. False returns the same message to the queue. */
+  sendInProgress?: boolean
 }
 
 /**
- * How a held message ended; written exactly once per message_queued.
+ * How a held message ended; written exactly once per held message.
  *
  * - handover: a provider handoff may have happened; delivery is unconfirmed.
  * - sent: a user_turn follows and opens the turn.

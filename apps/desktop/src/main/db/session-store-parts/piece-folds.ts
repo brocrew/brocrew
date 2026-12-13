@@ -244,6 +244,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           payload: string | null
         }[]
         const ended = new Map<unknown, number>()
+        const lastQueued = new Map<unknown, number>()
         let lastTornEnding = -Infinity
         let lastStart = -Infinity
         for (const one of rows) {
@@ -253,6 +254,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
             if (one.type === 'message_unqueued')
               lastTornEnding = Math.max(lastTornEnding, one.ordinal)
           } else if (one.type === 'message_unqueued') ended.set(one.message_id, one.ordinal)
+          else lastQueued.set(one.message_id, one.ordinal)
         }
         if (conversation.status === 'ended' || conversation.status === 'errored') {
           torn.push(...tornHere)
@@ -263,6 +265,8 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           if (one.payload === null) continue
           if (one.for_its_next_start === 1 && lastStart <= one.ordinal) continue
           const stored = aStoredObject(one.payload)
+          if (stored?.sendInProgress === true && lastQueued.get(one.message_id) !== one.ordinal)
+            continue
           const origin = moveOriginOf(stored?.movedFrom)
           if (origin !== undefined) {
             const decisionRow = selectTheDecisionOn.get(
