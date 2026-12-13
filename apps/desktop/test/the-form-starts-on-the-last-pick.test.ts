@@ -3,7 +3,7 @@ import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
-import { DEFAULT_CONVERSATION_PROVIDER } from '@brobot2/shared'
+import { DEFAULT_CONVERSATION_PROVIDER, type Provider } from '@brobot2/shared'
 import { theFormStartsOn } from '../src/renderer/src/lib/model-lists'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import {
@@ -139,9 +139,11 @@ describe('the form starts on the last pick', () => {
     store.aPersonPicked('codex:api-key', KEY, 2)
     store.aPersonPicked('claude:api-key', KEY, 3)
     store.aPersonPicked('fictional-removed-connection', KEY, 4)
+    // The provider a form opens on with no pick stays, and the other one not being ready moves nothing.
+    const other: Provider = DEFAULT_CONVERSATION_PROVIDER === 'claude' ? 'codex' : 'claude'
     const providers = [
-      { provider: 'claude' as const, ready: true },
-      { provider: 'codex' as const, ready: true },
+      { provider: DEFAULT_CONVERSATION_PROVIDER, ready: true },
+      { provider: other, ready: false },
     ]
 
     const choices = await read()
@@ -261,39 +263,74 @@ describe('the form starts on the last pick', () => {
     expect(standing(choices)).toBe('absent')
   })
 
-  it('a fresh form opens on the latest pick across providers, and flips back', async () => {
+  it.each([
+    { claude: true, codex: true },
+    { claude: false, codex: true },
+    { claude: true, codex: false },
+    { claude: false, codex: false },
+  ])(
+    'a fresh form opens on the latest pick across providers, and flips back (ready: $claude, $codex)',
+    async (ready) => {
+      await aHost()
+      await host.setApiKey('claude', 'fictional-key-not-real')
+      await host.setApiKey('codex', 'fictional-key-not-real')
+      const providers = [
+        { provider: 'claude' as const, ready: ready.claude },
+        { provider: 'codex' as const, ready: ready.codex },
+      ]
+      const fresh = () => host.resolveProviderLaunch({ askedProvider: null, providers })
+      store.aPersonPicked('claude:api-key', KEY, 1)
+      store.aPersonPicked('codex:api-key', KEY, 2)
+      await reload()
+
+      expect(fresh()).toMatchObject({
+        provider: 'codex',
+        pickerProvider: 'codex',
+        connectionId: 'codex:api-key',
+      })
+      const onCodex = await host.providerLaunchChoices('codex', DEFAULT_PROFILE_ID)
+      expect(onCodex.defaultConnectionId).toBe('codex:api-key')
+      expect(onCodex.defaultModel).toEqual(KEY)
+
+      store.aPersonPicked('claude:api-key', KEY, 3)
+      expect(fresh()).toMatchObject({ provider: 'claude', connectionId: 'claude:api-key' })
+      // A provider the person names is the one asked for, whatever was picked last (a provider
+      // named with no connection is still left to its readiness, as for any start).
+      if (ready.codex) {
+        expect(host.resolveProviderLaunch({ askedProvider: 'codex', providers })).toMatchObject({
+          provider: 'codex',
+          connectionId: 'codex:api-key',
+        })
+      }
+
+      // A pick on a sign-in names no connection: the form opens on that provider's default one.
+      store.aPersonPicked('codex:sign-in', PLAN, 4)
+      expect(fresh()).toMatchObject({ provider: 'codex', connectionId: 'codex:sign-in' })
+      // Readiness is only reported: the pick's provider stays whether or not it is ready.
+      expect(fresh().readiness).toEqual(providers)
+    },
+  )
+
+  it('the newest pick stays on its provider, not ready, over an older pick that is ready', async () => {
     await aHost()
     await host.setApiKey('claude', 'fictional-key-not-real')
     await host.setApiKey('codex', 'fictional-key-not-real')
-    const providers = [
-      { provider: 'claude' as const, ready: true },
-      { provider: 'codex' as const, ready: true },
-    ]
-    const fresh = () => host.resolveProviderLaunch({ askedProvider: null, providers })
-    store.aPersonPicked('claude:api-key', KEY, 1)
-    store.aPersonPicked('codex:api-key', KEY, 2)
-    await reload()
+    store.aPersonPicked('codex:api-key', KEY, 1)
+    store.aPersonPicked('claude:api-key', KEY, 2)
 
-    expect(fresh()).toMatchObject({
-      provider: 'codex',
-      pickerProvider: 'codex',
-      connectionId: 'codex:api-key',
+    const answer = host.resolveProviderLaunch({
+      askedProvider: null,
+      providers: [
+        { provider: 'claude', ready: false },
+        { provider: 'codex', ready: true },
+      ],
     })
-    const onCodex = await host.providerLaunchChoices('codex', DEFAULT_PROFILE_ID)
-    expect(onCodex.defaultConnectionId).toBe('codex:api-key')
-    expect(onCodex.defaultModel).toEqual(KEY)
-
-    store.aPersonPicked('claude:api-key', KEY, 3)
-    expect(fresh()).toMatchObject({ provider: 'claude', connectionId: 'claude:api-key' })
-    // A provider the person names is the one asked for, whatever was picked last.
-    expect(host.resolveProviderLaunch({ askedProvider: 'codex', providers })).toMatchObject({
-      provider: 'codex',
-      connectionId: 'codex:api-key',
+    expect(answer).toMatchObject({
+      provider: 'claude',
+      pickerProvider: 'claude',
+      connectionId: 'claude:api-key',
     })
-
-    // A pick on a sign-in names no connection: the form opens on that provider's default one.
-    store.aPersonPicked('codex:sign-in', PLAN, 4)
-    expect(fresh()).toMatchObject({ provider: 'codex', connectionId: 'codex:sign-in' })
+    expect(answer.readiness).toContainEqual({ provider: 'claude', ready: false })
   })
 
   it('an agent that names neither connection nor model is still refused', async () => {
