@@ -192,6 +192,8 @@ export async function probeCodexAuthInHome(
   providerHome: string,
   cwd: string,
   signal?: AbortSignal,
+  /** How long Codex may take to answer; a server gives its own step's limit. */
+  limitMs = CREDENTIAL_HANDSHAKE_TIMEOUT_MS,
 ): Promise<AuthState> {
   let server: ShortLivedServer | undefined
   try {
@@ -199,7 +201,7 @@ export async function probeCodexAuthInHome(
     // A check boots a real app-server in the home, so it takes the same boot gate as a launch.
     const bootSettled = await beginCodexHomeBoot(providerHome, { signal })
     server = spawnShortLivedServer(bootSettled, transports, providerHome, cwd, signal)
-    const bounded = deadlineBudget(CREDENTIAL_HANDSHAKE_TIMEOUT_MS)
+    const bounded = deadlineBudget(limitMs)
     await initializeShortLivedServer(server, bounded)
     bootSettled()
     const state = await bounded(probeCodexAuth(server.transport), 'auth status')

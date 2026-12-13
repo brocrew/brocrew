@@ -8,10 +8,10 @@ import { z } from 'zod'
 import { createRemoteRuntime } from '@brobot2/runtime/remote'
 import type { RuntimeEvent, SessionHandle, StartOptions } from '@brobot2/runtime'
 import { RemoteLink } from '@brobot2/shared/remote-link'
-import { nodeFolder, serverFolder } from '@brobot2/shared/remote-server'
-import { buildServerProgram } from '../../../scripts/build-server-program.mjs'
-import { checkServer, serverProgramFrom } from '../src/main/remote-server/check'
-import { serverBridge } from '../src/main/remote-server/session-link'
+import { nodeFolder, agentHostFolder } from '@brobot2/shared/remote-server'
+import { buildAgentHost } from '../../../scripts/build-agent-host.mjs'
+import { checkAgentHost, agentHostFrom } from '../src/main/remote-server/check'
+import { agentHostBridge } from '../src/main/remote-server/session-link'
 import { handedOnTheServer, serverFiles } from '../src/main/remote-server/files'
 import { runSsh, spawnSsh, type SshSeams } from '../src/main/remote-server/ssh'
 import { NODE_VERSION } from '../src/main/remote-server/install'
@@ -66,7 +66,7 @@ async function aTurn(session: SessionHandle, text: string, decision: 'allow' | '
 
 // Keep the real SSH child's process handle so a test can kill or suspend only that transport.
 function controlledBridge() {
-  const command = `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${serverFolder('$HOME', target.connection)}/server.mjs" bridge`
+  const command = `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${agentHostFolder('$HOME', target.connection)}/server.mjs" bridge`
   const child = spawnSsh(target.host, command, ssh)
   let loseNextSend = false
   const outgoing = new Transform({
@@ -366,18 +366,18 @@ it.skipIf(config === undefined)(
   'starts, streams, approves, denies, stops, resumes and calls BroCrew over real SSH',
   async () => {
     const out = join(work, 'server.mjs')
-    await buildServerProgram({
+    await buildAgentHost({
       entry: join(import.meta.dirname, '../test/lib/remote-turn-entry.ts'),
       out,
     })
-    const program = serverProgramFrom(readFileSync(out))
-    const first = await checkServer(target, program, { ssh, startWait: 30 })
+    const program = agentHostFrom(readFileSync(out))
+    const first = await checkAgentHost(target, program, { ssh, startWait: 30 })
     if (first.state === 'needs-admin') expect(pasted(first.command!, config ?? '')).toBe(0)
-    expect((await checkServer(target, program, { ssh })).state).toBe('ready')
+    expect((await checkAgentHost(target, program, { ssh })).state).toBe('ready')
     const home = (await onServer('printf %s "$HOME"')).stdout
     const cwd = `${home}/turn-work`
     expect((await onServer('mkdir -p "$HOME/turn-work"')).code).toBe(0)
-    link = serverBridge(target, ssh)
+    link = agentHostBridge(target, ssh)
     const prepare = {
       provider: 'codex',
       profileId: 'robin',
@@ -468,10 +468,8 @@ it.skipIf(config === undefined)(
       text: 'echo: BroCrew received the server file',
     })
     await session.send('hold')
-    const newer = serverProgramFrom(
-      Buffer.concat([program.bytes, Buffer.from('\n// next build\n')]),
-    )
-    expect(await checkServer(target, newer, { ssh })).toMatchObject({
+    const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// next build\n')]))
+    expect(await checkAgentHost(target, newer, { ssh })).toMatchObject({
       state: 'cannot-connect',
       reason: expect.stringContaining('still running a turn'),
     })

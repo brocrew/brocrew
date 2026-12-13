@@ -6,9 +6,8 @@
 import { AuthUnavailableError, type AgentRuntime, type AuthHealth } from '@brobot2/runtime'
 import {
   claudeAuthHealthAsync,
-  claudeKeychainTokenProviderAsync,
   claudeKeychainTokenProviderForALaunch,
-  type ClaudeStart,
+  type ClaudeLaunch,
 } from '@brobot2/runtime/claude'
 import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import type { ProviderConnection } from '@brobot2/shared'
@@ -47,12 +46,11 @@ export interface ClaudeAuthSeams extends Omit<ClaudeSignInSeams, 'login'> {
 }
 
 /** The start of a runtime no connection was prepared for: it reads the key at each launch. */
-export function claudeStartAtEachLaunch(seams: ClaudeRuntimeConnectionSeams): ClaudeStart {
+export function claudeStartAtEachLaunch(seams: ClaudeRuntimeConnectionSeams): ClaudeLaunch {
   const key = seams.key
   return {
     apiKeyProvider: key === undefined ? undefined : () => key() ?? null,
     launchTokenProvider: seams.launchLogin ?? claudeKeychainTokenProviderForALaunch(),
-    authTokenProviderAsync: claudeKeychainTokenProviderAsync(),
     whyNoLogin: whyNoLoginFor(seams),
   }
 }
@@ -139,7 +137,7 @@ export async function prepareClaudeLaunch(
   paths: ProviderHomePaths,
   prepareFolder: PrepareFolder,
   seams: ClaudeConnectionSeams,
-  runtimeFor: (prepared: PreparedConnection<ClaudeStart>) => AgentRuntime,
+  runtimeFor: (prepared: PreparedConnection<ClaudeLaunch>) => AgentRuntime,
   profileId: string,
   connection: ProviderConnection,
 ): Promise<{ readonly home: string; readonly runtime: AgentRuntime }> {

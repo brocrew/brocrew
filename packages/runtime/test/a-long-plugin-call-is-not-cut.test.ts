@@ -1,7 +1,11 @@
+import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { RemoteLink } from '@brobot2/shared/remote-link'
 import { CodexRuntime } from '../src/codex'
+import { createRemoteRuntime } from '../src/remote/runtime'
+import { turnOperations } from '../src/remote/server'
 import { recordingClaudeRuntime } from './fake-claude-query'
 import { readinessHomes, route, Wire } from './fixtures/plugin-readiness'
 import { startLocalMcpServer } from './helpers/local-mcp-server'
@@ -35,25 +39,39 @@ interface Entry {
 }
 
 /** The entries a program is given for a plugin and for one of the person's servers. */
-async function entriesFor(provider: 'claude' | 'codex', before: () => Promise<void>) {
+async function entriesFor(
+  provider: 'claude' | 'codex',
+  local: boolean,
+  before: () => Promise<void>,
+) {
+  const toHost = new PassThrough()
+  const toApp = new PassThrough()
+  const app = new RemoteLink(toApp, toHost)
+  const host = new RemoteLink(toHost, toApp)
   const plugin = await startLocalMcpServer(['screenshot'], CAPABILITY, before)
   const hub = await startLocalMcpServer(['lookup'], undefined, before)
-  ends.push(
-    () => void plugin.close(),
-    () => void hub.close(),
-  )
   const given = {
     managedPluginMcp: [{ ...route, url: plugin.url, capability: CAPABILITY }],
     externalMcp: { servers: [{ name: 'hub', url: hub.url }] },
   }
+  const closes = (handle: { close(): Promise<void> }) =>
+    ends.push(
+      () => void plugin.close(),
+      () => void hub.close(),
+      () => app.close(),
+      () => host.close(),
+      () => handle.close().catch(() => {}),
+    )
   if (provider === 'claude') {
     const claude = recordingClaudeRuntime()
-    const handle = await claude.runtime.start({
-      cwd: '/fictional-work',
-      providerHome: '/fictional-home',
-      ...given,
-    })
-    ends.push(() => handle.close().catch(() => {}))
+    turnOperations({ runtimeFor: () => claude.runtime, onTheAppsMachine: local }).bind(host)
+    closes(
+      await createRemoteRuntime('claude', app, { onTheAppsMachine: local }).start({
+        cwd: '/fictional-work',
+        providerHome: '/fictional-home',
+        ...given,
+      }),
+    )
     const servers = claude.options()!.mcpServers!
     const entry = (name: string): Entry => {
       const one = servers[name]
@@ -64,8 +82,16 @@ async function entriesFor(provider: 'claude' | 'codex', before: () => Promise<vo
   }
   const location = home()
   const wire = new Wire(location)
-  const handle = await new CodexRuntime(() => wire).start({ ...location, model: 'm', ...given })
-  ends.push(() => handle.close().catch(() => {}))
+  turnOperations({ runtimeFor: () => new CodexRuntime(() => wire), onTheAppsMachine: local }).bind(
+    host,
+  )
+  closes(
+    await createRemoteRuntime('codex', app, { onTheAppsMachine: local }).start({
+      ...location,
+      model: 'm',
+      ...given,
+    }),
+  )
   const launched = wire.requests.find((one) => one.method === 'thread/start')!.params as {
     config: {
       mcp_servers: Record<
@@ -88,45 +114,55 @@ async function entriesFor(provider: 'claude' | 'codex', before: () => Promise<vo
 const CASES = (['claude', 'codex'] as const).flatMap((provider) =>
   (
     [
-      ["a plugin's tool", 'plugin', 'screenshot'],
-      ["a tool of the person's own server", 'server', 'lookup'],
+      ["on the app's machine", true],
+      ['on a server', false],
     ] as const
-  ).map(([what, which, tool]) => [provider, what, which, tool] as const),
+  ).flatMap(([where, local]) =>
+    (
+      [
+        ["a plugin's tool", 'plugin', 'screenshot'],
+        ["a tool of the person's own server", 'server', 'lookup'],
+      ] as const
+    ).map(([what, which, tool]) => [provider, what, where, local, which, tool] as const),
+  ),
 )
 
-it.each(CASES)('%s is answered by %s after 90 seconds', async (provider, _what, which, tool) => {
-  let started = false
-  let release!: () => void
-  const held = new Promise<void>((resolve) => (release = resolve))
-  ends.push(release)
-  const entries = await entriesFor(provider, () => {
-    started = true
-    return held
-  })
-  const entry = entries[which]
-  const client = new Client({ name: 'fictional-program', version: '1' })
-  ends.push(() => client.close().catch(() => {}))
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(entry.url), {
-      requestInit: { headers: entry.headers ?? {} },
-    }),
-  )
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  let settled = false
-  const answer = client.callTool(
-    { name: tool, arguments: {} },
-    undefined,
-    // With no word from its entry the client gives the call its own 60 seconds.
-    entry.waitMs === undefined ? undefined : { timeout: entry.waitMs },
-  )
-  void answer.then(
-    () => (settled = true),
-    () => (settled = true),
-  )
-  await vi.waitFor(() => expect(started).toBe(true))
-  await vi.advanceTimersByTimeAsync(90_000)
-  expect(settled).toBe(false)
-  release()
-  vi.useRealTimers()
-  expect((await answer).content).toEqual([{ type: 'text', text: 'never called' }])
-})
+it.each(CASES)(
+  '%s is answered by %s after 90 seconds %s',
+  async (provider, _what, _where, local, which, tool) => {
+    let started = false
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    ends.push(release)
+    const entries = await entriesFor(provider, local, () => {
+      started = true
+      return held
+    })
+    const entry = entries[which]
+    const client = new Client({ name: 'fictional-program', version: '1' })
+    ends.push(() => client.close().catch(() => {}))
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(entry.url), {
+        requestInit: { headers: entry.headers ?? {} },
+      }),
+    )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let settled = false
+    const answer = client.callTool(
+      { name: tool, arguments: {} },
+      undefined,
+      // With no word from its entry the client gives the call its own 60 seconds.
+      entry.waitMs === undefined ? undefined : { timeout: entry.waitMs },
+    )
+    void answer.then(
+      () => (settled = true),
+      () => (settled = true),
+    )
+    await vi.waitFor(() => expect(started).toBe(true))
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(settled).toBe(false)
+    release()
+    vi.useRealTimers()
+    expect((await answer).content).toEqual([{ type: 'text', text: 'never called' }])
+  },
+)

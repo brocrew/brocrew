@@ -41,6 +41,7 @@ export function replacedSignInNotice(name: string): string {
 }
 
 function signInWords(event: ErrorEvent, name: string | undefined): ErrorEvent {
+  if (event.presentation?.providersWords === true) return event
   if (event.onAKey === true || event.signIn?.message !== undefined) return event
   const state = event.signIn?.state ?? (event.cause === 'auth_stale' ? 'stale' : undefined)
   const provider = name ?? 'The provider'

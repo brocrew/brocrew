@@ -2,7 +2,7 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { AgentToolset } from '../src/agent-tools'
-import { claudeMcpServersFor } from '../src/claude/agent-tools'
+import { createAgentMcpServer } from '../src/agent-mcp-server'
 import { normalizeMessage } from '../src/claude/normalize'
 import { answerCodexToolCall } from '../src/codex/agent-tools'
 import { normalizeNotification } from '../src/codex/normalize'
@@ -256,9 +256,9 @@ describe('message receipts belong to their tool result', () => {
 
   it('keeps Claude tool_use_id bound to the actual adapter answer, without a live answer ring', async () => {
     const receipts = new ClaudeMessageReceipts('mcp__brobot__message_agent')
-    const servers = claudeMcpServersFor(tools)!
+    // The server the Claude child reaches at its local tool address.
     const instance = (
-      servers.brobot as unknown as {
+      createAgentMcpServer(tools) as unknown as {
         instance: {
           _registeredTools: Record<
             string,

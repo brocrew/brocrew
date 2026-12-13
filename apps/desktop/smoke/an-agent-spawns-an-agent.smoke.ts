@@ -25,11 +25,12 @@ import {
  * server — *"was never committed"*, so the one live measurement of an `mcpToolCall` was *"literally
  * accurate and literally unrepeatable from this tree."* ⚑ **This file is the rig, committed.**
  *
- * ## ⚑ Why it needs no stdio server, no socket and no port
+ * ## ⚑ Why it needs no stdio server
  *
- * The pinned SDK ships `createSdkMcpServer` — an IN-PROCESS transport — so the tools run in the
- * same process as the chokepoint they call. `307` had to stand up a real stdio server to prove the
- * doorway existed; the doorway it proved is reachable from here with a `StartOptions` field.
+ * The adapter serves BroCrew's tools on the shared local HTTP address, in the same process as the
+ * chokepoint they call. `307` had to stand up a real stdio server to prove the doorway existed; the
+ * doorway it proved is reachable from here with a `StartOptions` field. This rig drives the adapter
+ * directly: it does not go through the agent host's message receiver.
  *
  * ## ⚠️ What this costs, and what it touches
  *

@@ -1,6 +1,6 @@
 import type { Provider } from '@brobot2/shared'
 import type { RemoteLink, RemoteOperation } from '@brobot2/shared/remote-link'
-import type { AgentToolset } from '../agent-tools'
+import type { AgentToolAnswer, AgentToolset, HostedToolCheck } from '../agent-tools'
 import type { RuntimeEvent } from '../events'
 import type {
   AgentRuntime,
@@ -10,16 +10,49 @@ import type {
   TurnProvenance,
 } from '../runtime'
 import type { SessionRef } from '../session-ref'
-import { remoteMethods, sessionState, type RemoteSessionState } from './state'
-import { TOOL_INTERRUPTED, toolsOnServer, type RemoteTools } from './tools'
-import { remoteFailure } from './errors'
+import {
+  machineMethods,
+  remoteMethods,
+  sessionState,
+  type LaunchCallback,
+  type RemoteSessionState,
+} from './state'
+import { TOOL_INTERRUPTED, toolsOnServer, type CheckedAtTheHost, type RemoteTools } from './tools'
+import { remoteFailure, withRuntimeFacts } from './errors'
+import { toolProxy } from './forward'
+import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 
 interface TurnRequest {
   key: string
   provider: Provider
-  options: StartOptions
+  options: StartOptions & { callsBack?: readonly LaunchCallback[] }
   ref?: SessionRef
   tools?: RemoteTools
+  /** What this launch's runtime starts on, as the app prepared it; a server's host has its own. */
+  startsOn?: unknown
+}
+
+/** The app's own callbacks for one launch, each answered over the link. */
+function callsBackOver(
+  link: () => RemoteLink | undefined,
+  key: string,
+  names: readonly LaunchCallback[],
+  created: (handle: SessionHandle) => void,
+): Partial<Pick<StartOptions, LaunchCallback>> {
+  return {
+    ...(names.includes('startPhases') && {
+      startPhases: (phase, detail) => link()?.tell(`phase:${key}`, { phase, detail }),
+    }),
+    ...(names.includes('observeManagedPlugins') && {
+      observeManagedPlugins: (event) => link()?.tell(`plugins:${key}`, event),
+    }),
+    ...(names.includes('beforeSkillDiscovery') && {
+      beforeSkillDiscovery: async () => {
+        await link()?.ask(`skills:${key}`, {})
+      },
+    }),
+    ...(names.includes('onSessionCreated') && { onSessionCreated: created }),
+  }
 }
 
 interface ToolLink {
@@ -33,6 +66,7 @@ interface Session {
   handle?: SessionHandle
   released?: RemoteSessionState
   awaitingEnding: boolean
+  undelivered: RuntimeEvent[]
   bridge: { current?: ToolLink }
   offered: RemoteTools | undefined
   approvals: Set<string>
@@ -44,7 +78,8 @@ interface Session {
 function toolLink(link: RemoteLink, key: string, offered: RemoteTools | undefined): ToolLink {
   const closed = new AbortController()
   const removeClose = link.onClose(() => closed.abort(TOOL_INTERRUPTED))
-  return { link, closed, removeClose, tools: toolsOnServer(link, key, offered, closed.signal) }
+  const tools = toolsOnServer(link, key, offered, closed.signal)
+  return { link, closed, removeClose, tools }
 }
 
 /** Runs on the Mac the bridge reaches now; a lost bridge gives the interrupted value. */
@@ -63,22 +98,21 @@ async function onTheCurrentMac<T>(
   }
 }
 
-function attachedTools(bridge: Session['bridge']): AgentToolset | undefined {
+function attachedTools(
+  bridge: Session['bridge'],
+  atHost: (server: string, check?: HostedToolCheck) => Promise<string>,
+): AgentToolset | undefined {
   const initial = bridge.current?.tools
   if (!initial) return undefined
   return {
     ...initial,
+    atHost: (check) => atHost(initial.server, check),
     tools: initial.tools.map((tool, index) => ({
       ...tool,
       call: (args) =>
         onTheCurrentMac(bridge, (tools) => tools.tools[index]!.call(args), {
           text: TOOL_INTERRUPTED.message,
         }),
-      // An interrupted check lets the call say that it was interrupted.
-      ...(tool.inputIssues && {
-        inputIssues: (args: unknown) =>
-          onTheCurrentMac(bridge, (tools) => tools.tools[index]!.inputIssues!(args), []),
-      }),
       ...(tool.beyondItsRailsWhen && {
         beyondItsRailsWhen(args: Readonly<Record<string, unknown>>) {
           const current = bridge.current
@@ -107,10 +141,10 @@ function isWorking(session: Session): boolean {
   return session.awaitingEnding || (status !== 'idle' && status !== 'ended' && status !== 'errored')
 }
 
-function releaseIfIdle(session: Session): void {
+function releaseIfIdle(session: Session, onTheAppsMachine: boolean): void {
   const handle = session.handle
   if (!handle || session.bridge.current || isWorking(session)) return
-  session.released = { ...sessionState(handle), methods: [], status: 'ended' }
+  session.released = { ...sessionState(handle, onTheAppsMachine), methods: [], status: 'ended' }
   session.handle = undefined
   void handle.close().catch((error: unknown) => {
     console.warn('Could not release the detached server conversation.', error)
@@ -146,23 +180,66 @@ function turnStatus(session: Session | undefined) {
   }
 }
 
+/** Each server as the provider reaches it: through the proxy, at `at(name)`. */
+function viaTheProxy<T extends { readonly name: string }>(
+  servers: readonly T[],
+  at: (server: string) => string,
+): T[] {
+  return servers.map((one) => ({ ...one, via: at(one.name) }))
+}
+
+/** The session calls whose first argument is the plugin routes the provider is given. */
+const PLUGIN_ROUTE_CALLS = new Set<string>([
+  'refreshManagedPlugins',
+  'awaitManagedPlugins',
+  'managedPluginHealth',
+])
+
 /** Live handles and the most recent result belong to the service, not a bridge. */
 export function turnOperations(deps: {
-  runtimeFor(provider: Provider): AgentRuntime
+  runtimeFor(provider: Provider, startsOn?: unknown): AgentRuntime
   afterStart?(provider: Provider, options: StartOptions): unknown
+  /** This host runs on the app's machine. */
+  onTheAppsMachine?: boolean
 }) {
   const sessions = new Map<string, Session>()
   const launching = new Map<string, AbortController>()
+  /** The check each provider handed over with its route, and the calls it is deciding. */
+  const checks = new Map<string, HostedToolCheck>()
+  const deciding = new Map<
+    string,
+    {
+      readonly gone: AbortController
+      ran?: (answer: AgentToolAnswer) => void
+      failed?: (error: Error) => void
+      finished?: Promise<CheckedAtTheHost>
+    }
+  >()
+  const forget = (key: string) => {
+    proxy.forget(key)
+    checks.delete(key)
+  }
+  const listing = new Map<string, AbortController>()
+  // On the app's machine a handle the app will ask its sign-in after closing it still answers its
+  // machine calls, as it does called directly, until the app lets go of it.
+  const closedHere = new Map<string, SessionHandle>()
+  const onTheAppsMachine = deps.onTheAppsMachine === true
+  const stateOf = (handle: SessionHandle) => sessionState(handle, onTheAppsMachine)
+  // A provider reaches the plugin tools and the person's servers here, wherever its host runs.
+  const proxy = toolProxy()
   const statusOf = (key: string) =>
     launching.has(key) ? { status: 'working' as const } : turnStatus(sessions.get(key))
   return {
     running: () => launching.size + [...sessions.values()].filter(isWorking).length,
     bind(link: RemoteLink): void {
+      // Listening from here on either kind of host, so a call that gives routes keeps its place.
+      void proxy.ready().catch(() => {})
       link.onClose(() => {
+        proxy.lose(link)
         for (const session of sessions.values()) {
           if (session.bridge.current?.link !== link) continue
           detach(session)
-          releaseIfIdle(session)
+          releaseIfIdle(session, onTheAppsMachine)
         }
       })
       const operation = (name: string, run: RemoteOperation) =>
@@ -170,7 +247,7 @@ export function turnOperations(deps: {
           try {
             return await run(args, link)
           } catch (error) {
-            throw remoteFailure(error)
+            throw remoteFailure(error, onTheAppsMachine)
           }
         })
       const attached = (key: string) => {
@@ -181,78 +258,228 @@ export function turnOperations(deps: {
         return { session, handle: session.handle }
       }
       const launch = async (raw: unknown, resume: boolean) => {
-        const { key, provider, options, ref, tools } = raw as TurnRequest
-        const runtime = deps.runtimeFor(provider)
+        const { key, provider, options, ref, tools, startsOn } = raw as TurnRequest
+        const { callsBack = [], ...given } = options
+        const runtime = deps.runtimeFor(provider, startsOn)
         const controller = new AbortController()
-        const bridge: Session['bridge'] = { current: toolLink(link, key, tools) }
-        launching.set(key, controller)
-        const context: ProviderRuntimeContext = {
-          ...options,
-          signal: controller.signal,
-          agentTools: attachedTools(bridge),
+        const bridge: Session['bridge'] = {
+          current: toolLink(link, key, tools),
         }
+        // A handle the provider hands over early is the app's to close if the launch then fails.
+        let session: Session | undefined
+        const register = (handle: SessionHandle): Session => {
+          if (session) return session
+          const started: Session = {
+            handle,
+            awaitingEnding: false,
+            undelivered: [],
+            bridge,
+            offered: tools,
+            approvals: new Set(),
+            waits: new Map(),
+          }
+          session = started
+          if (bridge.current?.closed.signal.aborted) detach(started)
+          sessions.set(key, started)
+          const tell = (extra: object) =>
+            bridge.current?.link.tell(`event:${key}`, { state: stateOf(handle), ...extra })
+          void (async () => {
+            try {
+              for await (const event of handle.events()) {
+                recordEvent(started, event)
+                if (bridge.current) tell({ event })
+                else started.undelivered.push(event)
+                if (event.type === 'turn' || event.type === 'status')
+                  releaseIfIdle(started, onTheAppsMachine)
+              }
+              tell({ ended: true })
+            } catch (error) {
+              if (error instanceof Error) tell({ error: error.message })
+            } finally {
+              started.awaitingEnding = false
+              releaseIfIdle(started, onTheAppsMachine)
+              // Its provider is gone, so nothing dials its addresses again. A session opened in
+              // its place under the same key keeps its own.
+              if (sessions.get(key) === started) forget(key)
+            }
+          })()
+          return started
+        }
+        launching.set(key, controller)
+        const reached = () => bridge.current?.link
+        /** Every tool server is reached through the host's proxy. */
+        const proxied = async (): Promise<typeof given> => {
+          const plugins = given.managedPluginMcp ?? []
+          const external = given.externalMcp?.servers ?? []
+          if (plugins.length + external.length === 0) return given
+          await proxy.ready()
+          const at = proxy.serve(key, reached)
+          return {
+            ...given,
+            managedPluginMcp: viaTheProxy(plugins, at),
+            ...(given.externalMcp && {
+              externalMcp: {
+                ...given.externalMcp,
+                servers: viaTheProxy(external, at),
+              },
+            }),
+          }
+        }
+        const context = (launched: typeof given): ProviderRuntimeContext => ({
+          ...launched,
+          ...callsBackOver(
+            () => bridge.current?.link,
+            key,
+            callsBack,
+            (handle) => {
+              register(handle)
+              link.tell(`created:${key}`, { state: stateOf(handle) })
+            },
+          ),
+          signal: controller.signal,
+          agentTools: attachedTools(bridge, async (server, check) => {
+            await proxy.ready()
+            if (check === undefined) checks.delete(key)
+            else checks.set(key, check)
+            return proxy.serve(key, reached, server, check !== undefined)(server)
+          }),
+        })
         let handle: SessionHandle
         try {
+          const launched = await proxied()
           handle = resume
-            ? await runtime.resume(ref!, context)
-            : await runtime.start({ ...options, ...context })
+            ? await runtime.resume(ref!, context(launched))
+            : await runtime.start({ ...launched, ...context(launched) })
         } catch (error) {
           bridge.current?.removeClose()
-          throw error
+          if (session === undefined) forget(key)
+          throw onTheAppsMachine ? withRuntimeFacts(error, runtime) : error
         } finally {
           launching.delete(key)
         }
-        const session: Session = {
-          handle,
-          awaitingEnding: false,
-          bridge,
-          offered: tools,
-          approvals: new Set(),
-          waits: new Map(),
+        const started = register(handle)
+        const state = stateOf(handle)
+        releaseIfIdle(started, onTheAppsMachine)
+        return {
+          state,
+          facts: deps.afterStart?.(provider, given),
+          // About the provider, not the machine: a conversation on a server is started afresh too.
+          canRecreateMissingUnusedSession: runtime.canRecreateMissingUnusedSession,
         }
-        if (bridge.current?.closed.signal.aborted) detach(session)
-        sessions.set(key, session)
-        const tell = (extra: object) =>
-          bridge.current?.link.tell(`event:${key}`, { state: sessionState(handle), ...extra })
-        void (async () => {
-          try {
-            for await (const event of handle.events()) {
-              recordEvent(session, event)
-              tell({ event })
-              if (event.type === 'turn' || event.type === 'status') releaseIfIdle(session)
-            }
-            tell({ ended: true })
-          } catch (error) {
-            if (error instanceof Error) tell({ error: error.message })
-          } finally {
-            session.awaitingEnding = false
-            releaseIfIdle(session)
-          }
-        })()
-        const state = sessionState(handle)
-        releaseIfIdle(session)
-        return { state, facts: deps.afterStart?.(provider, options) }
       }
       operation('turn.start', (raw) => launch(raw, false))
       operation('turn.resume', (raw) => launch(raw, true))
-      operation('turn.cancel', (raw) => launching.get((raw as { key: string }).key)?.abort())
+      // Asked by the endpoint on the app's machine before it runs a tool of a checked route.
+      operation('turn.tool', (raw, from) => {
+        const { key, id, ...call } = raw as {
+          key: string
+          id: string
+          name: string
+          arguments: Record<string, unknown>
+          meta: unknown
+        }
+        const check = checks.get(key)
+        // Its session ended meanwhile, and its check with it: the tool does not run.
+        if (check === undefined)
+          return { answer: { text: TOOL_INTERRUPTED.message } } satisfies CheckedAtTheHost
+        const one: NonNullable<ReturnType<typeof deciding.get>> = { gone: new AbortController() }
+        const removeClose = from.onClose(() => one.gone.abort(TOOL_INTERRUPTED))
+        deciding.set(`${key}:${id}`, one)
+        return new Promise<CheckedAtTheHost>((resolve) => {
+          one.finished = check({ ...call, signal: one.gone.signal }, () => {
+            if (one.gone.signal.aborted) return Promise.reject(TOOL_INTERRUPTED)
+            return new Promise<AgentToolAnswer>((ran, failed) => {
+              Object.assign(one, { ran, failed })
+              one.gone.signal.addEventListener('abort', () => failed(TOOL_INTERRUPTED), {
+                once: true,
+              })
+              // It may run now; the check goes on once it is told what the tool answered.
+              resolve({ run: true })
+            })
+          })
+            .then(
+              (answer): CheckedAtTheHost => ({ answer }),
+              (error: unknown): CheckedAtTheHost => ({
+                error: error instanceof Error ? error.message : String(error),
+              }),
+            )
+            .finally(() => {
+              removeClose()
+              deciding.delete(`${key}:${id}`)
+            })
+          void one.finished.then(resolve)
+        })
+      })
+      operation('turn.ran', (raw) => {
+        const { key, id, answer, error } = raw as CheckedAtTheHost & { key: string; id: string }
+        const one = deciding.get(`${key}:${id}`)
+        if (one?.ran === undefined || one.failed === undefined)
+          return { error: TOOL_INTERRUPTED.message } satisfies CheckedAtTheHost
+        if (answer === undefined) one.failed(new Error(error))
+        else one.ran(answer)
+        return one.finished
+      })
+      operation('turn.tool-gone', (raw) => {
+        const { key, id } = raw as { key: string; id: string }
+        deciding.get(`${key}:${id}`)?.gone.abort()
+      })
+      operation('turn.cancel', (raw) => {
+        const { key } = raw as { key: string }
+        const cancelled = launching.get(key) ?? listing.get(key)
+        cancelled?.abort()
+      })
+      // A model list asked for a connection on the app's machine, with its own context.
+      operation('turn.models', async (raw) => {
+        const { key, provider, context, startsOn } = raw as {
+          key: string
+          provider: Provider
+          context: ProviderRuntimeContext
+          startsOn?: unknown
+        }
+        const controller = new AbortController()
+        listing.set(key, controller)
+        try {
+          return await deps
+            .runtimeFor(provider, startsOn)
+            .listModels({ ...context, signal: controller.signal })
+        } finally {
+          listing.delete(key)
+        }
+      })
       operation('turn.status', (raw) => statusOf((raw as { key: string }).key))
+      operation('turn.forget', (raw) => {
+        closedHere.delete((raw as { key: string }).key)
+      })
       operation('turn.reconnect', async (raw) => {
         const { key } = raw as { key: string }
         const session = sessions.get(key)
         if (!session) return statusOf(key)
-        if (!session.handle) return { ...turnStatus(session), released: session.released }
+        if (!session.handle)
+          return {
+            ...turnStatus(session),
+            released: session.released,
+            events: session.undelivered.splice(0),
+          }
         // Client registrations can be gone even when the shared link stays open.
         detach(session)
         if (session.approvals.size) await session.handle.interrupt()
         if (sessions.get(key) !== session) return turnStatus(undefined)
-        if (!session.handle) return { ...turnStatus(session), released: session.released }
+        if (!session.handle)
+          return {
+            ...turnStatus(session),
+            released: session.released,
+            events: session.undelivered.splice(0),
+          }
         const next = toolLink(link, key, session.offered)
         if (!next.closed.signal.aborted) {
           detach(session)
           session.bridge.current = next
         }
-        return { ...turnStatus(session), state: sessionState(session.handle) }
+        return {
+          ...turnStatus(session),
+          state: stateOf(session.handle),
+          events: session.undelivered.splice(0),
+        }
       })
       operation('turn.wait', (raw) => {
         const { key, wait, waiting } = raw as { key: string; wait: string; waiting: boolean }
@@ -267,10 +494,25 @@ export function turnOperations(deps: {
       operation('turn.call', async (raw) => {
         const { key, method, args } = raw as {
           key: string
-          method: (typeof remoteMethods)[number]
+          method: (typeof remoteMethods)[number] | (typeof machineMethods)[number]
           args: unknown[]
         }
+        const closed = closedHere.get(key)
+        if (
+          closed !== undefined &&
+          machineMethods.includes(method as (typeof machineMethods)[number])
+        ) {
+          const value: unknown = await Reflect.apply(
+            closed[method] as (...args: unknown[]) => unknown,
+            closed,
+            args.map((one) => (one === null ? undefined : one)),
+          )
+          return { value, state: stateOf(closed) }
+        }
         const { session, handle } = attached(key)
+        // Kept from the start of its close, so a let-go before the close ends still holds.
+        if (method === 'close' && onTheAppsMachine && args[0] === 'sign-in-asked-after')
+          closedHere.set(key, handle)
         let value: unknown
         if (method === 'send') {
           value = await handle.send(
@@ -280,12 +522,21 @@ export function turnOperations(deps: {
               session.awaitingEnding = true
               session.answer = undefined
               session.ending = undefined
-              link.tell(`event:${key}`, { state: sessionState(handle), accepted: args[2] })
+              link.tell(`event:${key}`, { state: stateOf(handle), accepted: args[2] })
             },
           )
         } else {
           // Positional arguments omitted in JSON arrive as null.
           const parameters = args.map((one) => (one === null ? undefined : one))
+          // Plugin routes given later are reached through the proxy too.
+          if (PLUGIN_ROUTE_CALLS.has(method) && Array.isArray(parameters[0])) {
+            // Listening since the link was bound, so this keeps the call's place in order.
+            if (!proxy.listening()) await proxy.ready()
+            parameters[0] = viaTheProxy(
+              parameters[0] as ManagedPluginMcpServer[],
+              proxy.serve(key, () => session.bridge.current?.link),
+            )
+          }
           value = await Reflect.apply(
             handle[method] as (...args: unknown[]) => unknown,
             handle,
@@ -297,9 +548,12 @@ export function turnOperations(deps: {
         }
         if (method === 'close') {
           sessions.delete(key)
+          forget(key)
+          // Closed once: its ended events must not close it again.
+          session.handle = undefined
           detach(session)
         }
-        return { value, state: sessionState(handle) }
+        return { value, state: stateOf(handle) }
       })
     },
   }

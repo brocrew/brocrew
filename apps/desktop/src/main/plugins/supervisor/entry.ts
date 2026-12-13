@@ -1,5 +1,5 @@
 // Self-contained standalone Node entry. Electron never owns the global process tree.
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { createPluginNodeHost } from '../node-host'
 import { removeOtherRuntimes, resumePluginNodeRuntime } from '../node-runtime'
 import { sourceBytes, digest } from '../node-host-files'
@@ -14,6 +14,7 @@ import { previousRunsProvenStopped } from './recovery-proof'
 import { recordDrainTrace } from './drain-trace'
 import { openLog, serviceLogFile } from '../../logging/log'
 import { PluginSupervisorError, ownerDiagnosticLine } from './protocol'
+import { pluginHostRoot } from '../root-layout'
 
 export async function runPluginSupervisor(configPath: string, expectedDigest: string) {
   const bytes = await sourceBytes(configPath, 1024 * 1024)
@@ -22,7 +23,7 @@ export async function runPluginSupervisor(configPath: string, expectedDigest: st
   const config = LaunchConfig.parse(JSON.parse(bytes.toString('utf8')))
   openLog(serviceLogFile(config.root), { console: false, sync: true })
   if (config.sharedDataOwner)
-    checkedSharedDataOwner(config.sharedDataOwner, join(config.root, 'host'))
+    checkedSharedDataOwner(config.sharedDataOwner, pluginHostRoot(config.root))
 
   const runtime = await resumePluginNodeRuntime(config.runtime)
   const receipts = dirname(configPath)
@@ -52,7 +53,7 @@ export async function runPluginSupervisor(configPath: string, expectedDigest: st
   // Copies left by earlier releases: this owner holds the fence and no earlier run is alive.
   void removeOtherRuntimes(config.runtime.directory)
   const host = createPluginNodeHost({
-    root: join(config.root, 'host'),
+    root: pluginHostRoot(config.root),
     runtime,
     sharedDataOwner: config.sharedDataOwner,
   })

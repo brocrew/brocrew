@@ -1,10 +1,12 @@
 import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
+import type { ForwardedServer } from '@brobot2/runtime/remote'
+import type { Provider } from '@brobot2/shared'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { ResumedSession } from '../../../shared/runtime-ipc'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
-import { agentCallerId } from '../agent-tools'
-import type { RuntimeEventSink } from '../conversation-caller'
+import { AGENT_TOOL_SERVER, agentCallerId } from '../agent-tools'
+import { THE_APP_ITSELF, type Caller, type RuntimeEventSink } from '../conversation-caller'
 import {
   NO_PROVIDER_CONFIG,
   recordedServerLaunch,
@@ -13,15 +15,18 @@ import {
 } from '../host-connections'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionEnding } from '../session-disclosures'
-import { livenessFor, type HostedSession } from './hosted-session'
+import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import type { Launching } from './launching'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
+import { externalMcpContext } from './server-requests'
+import { NO_SURFACE } from './unclaimed-sessions'
 
 interface ConversationHost {
   slot(id: string): SessionSlot | undefined
+  slots(): Iterable<SessionSlot>
   quitting(): boolean
-  assertMayControl(slot: SessionSlot, sink: RuntimeEventSink): void
+  assertMayControl(slot: SessionSlot, by: Caller): void
   reserve(id: string, held: Parameters<Launching['reserve']>[1]): SessionSlot
   finishReservation(slot: SessionSlot): Promise<void>
   register: RegistrationAndLedger['register']
@@ -32,41 +37,164 @@ interface ConversationHost {
   sendTheStopStillOwed(session: HostedSession, stillWorking: boolean): void
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
   terminate(id: string): Promise<boolean>
-  look(id: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession>
+  /** The app's own close: what goes in meanwhile is kept for its next start. */
+  close(id: string): Promise<void>
+  whatAClosingReopenWaitsFor(session: HostedSession): string | null
+  look(
+    id: string,
+    sink: RuntimeEventSink,
+    claim: boolean,
+    arrived?: Promise<void>,
+  ): Promise<ResumedSession>
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
+  reattached(session: HostedSession): void
 }
 
 export class ServerConversationRecovery {
   private readonly checking = new Set<string>()
+  private retryTimer: ReturnType<typeof setInterval> | undefined
+  private closed = false
+  private afterRestart: string[] = []
+  /** Conversations met again on a new link, which carry no plugin refresh of their own. */
+  private readonly metAgain = new WeakSet<HostedSession>()
 
   constructor(
-    private readonly readDeps: () => Pick<RuntimeHostDeps, 'store' | 'door'>,
+    private readonly readDeps: () => Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'>,
     private readonly host: ConversationHost,
   ) {}
 
-  private get deps(): Pick<RuntimeHostDeps, 'store' | 'door'> {
+  private get deps(): Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'> {
     return this.readDeps()
   }
 
-  async checkStatus(sessionId: string, sink: RuntimeEventSink): Promise<ResumedSession> {
+  private disconnected(): HostedSession[] {
+    return Array.from(this.host.slots()).flatMap(({ phase, session }) =>
+      phase === 'live' &&
+      session?.liveness.current.state === 'disconnected' &&
+      whichServerStarted(session.connection, session.handle).onServer
+        ? [session]
+        : [],
+    )
+  }
+
+  async reattachAfterRestart(elsewhere: ReadonlySet<string>): Promise<void> {
+    this.afterRestart = this.deps.store
+      .startupRepairOwners('unfinished')
+      .filter((id) => !elsewhere.has(id) && !this.host.slot(id) && this.needsStatus(id))
+    this.refreshRetry()
+    await this.retryDisconnected()
+  }
+
+  private retryIds(): string[] {
+    this.afterRestart = this.afterRestart.filter(
+      (id) => this.checking.has(id) || this.needsStatus(id),
+    )
+    return [...new Set([...this.afterRestart, ...this.disconnected().map((session) => session.id)])]
+  }
+
+  refreshRetry(): void {
+    if (!this.closed && !this.host.quitting() && this.retryIds().length > 0) {
+      this.retryTimer ??= setInterval(() => {
+        void this.retryDisconnected()
+      }, 30_000)
+      this.retryTimer.unref()
+    } else if (this.retryTimer !== undefined) {
+      clearInterval(this.retryTimer)
+      this.retryTimer = undefined
+    }
+  }
+
+  async retryDisconnected(): Promise<void> {
+    if (this.closed || this.host.quitting()) return
+    await Promise.all(
+      this.retryIds().map(async (id) => {
+        try {
+          await this.checkStatus(
+            id,
+            this.host.slot(id)?.session?.sink ?? NO_SURFACE,
+            THE_APP_ITSELF,
+          )
+        } catch (error) {
+          console.warn(`Could not recheck ${id}: ${errorMessage(error)}`)
+        }
+      }),
+    )
+    this.refreshRetry()
+  }
+
+  stop(): void {
+    this.closed = true
+    this.refreshRetry()
+  }
+
+  /**
+   * What a conversation met again on a server reaches through its host's proxy: the profile's
+   * plugin routes as they are now, each with its own capability, and the person's servers. Its
+   * provider still holds the addresses and capabilities of its launch.
+   */
+  private reaches(provider: Provider, profileId: string) {
+    const external =
+      externalMcpContext(this.deps.store, provider, profileId).externalMcp?.servers ?? []
+    let source: ReturnType<NonNullable<RuntimeHostDeps['pluginAttachments']>['agent']> | undefined
+    let read: Promise<readonly ForwardedServer[]> | undefined
+    return {
+      servers: () =>
+        (read ??= (async () => {
+          let routes: Awaited<ReturnType<NonNullable<typeof source>['read']>>['servers'] = []
+          try {
+            source = this.deps.pluginAttachments?.agent([
+              AGENT_TOOL_SERVER,
+              ...external.map((one) => one.name),
+            ])
+            routes = (await source?.read())?.servers ?? []
+          } catch {
+            // Plugins that cannot be read now are not reached; the person's servers still are.
+          }
+          return [
+            ...routes.map((one) => ({
+              name: one.name,
+              url: one.url,
+              ...(one.pluginId === undefined ? {} : { pluginId: one.pluginId }),
+              bearer: one.capability,
+            })),
+            ...external,
+          ]
+        })()),
+      release: () => {
+        void source?.close().catch(() => {})
+      },
+    }
+  }
+
+  async checkStatus(
+    sessionId: string,
+    sink: RuntimeEventSink,
+    by: Caller = sink,
+  ): Promise<ResumedSession> {
+    // An automatic check keeps the existing owner and never attaches a departed window.
+    const look = (claim = false, arrived?: Promise<void>) =>
+      by === THE_APP_ITSELF
+        ? Promise.resolve(this.host.recordedHandover(sessionId, sink))
+        : this.host.look(sessionId, sink, claim, arrived)
     const store = this.deps.store
     const row = store.recordedOne(sessionId)
     const launch = recordedServerLaunch(store, sessionId)
     const slot = this.host.slot(sessionId)
     const live = slot?.session
-    if (!row || !launch || row.status === 'ended' || row.status === 'errored')
-      return this.host.look(sessionId, sink, false)
-    if (this.checking.has(sessionId) || (slot && live?.liveness.current.state !== 'disconnected'))
-      return this.host.look(sessionId, sink, false)
-    if (slot) this.host.assertMayControl(slot, sink)
+    if (!row || !launch || row.status === 'ended' || row.status === 'errored') return look()
+    if (this.checking.has(sessionId)) {
+      return look(true, slot?.session === null ? slot.arrived : undefined)
+    }
+    if (slot && live?.liveness.current.state !== 'disconnected') return look(true)
+    if (slot) this.host.assertMayControl(slot, by)
 
     const parent = store.parentOf(sessionId)
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
     const held =
       slot ??
       this.host.reserve(sessionId, {
-        ownerId: sink.ownerId,
-        ownerIsAPerson: sink.aPersonIsBehindIt,
+        ownerId: by === THE_APP_ITSELF ? null : sink.ownerId,
+        ownerIsAPerson: by !== THE_APP_ITSELF && sink.aPersonIsBehindIt,
         commandedBy: parent === null ? null : agentCallerId(parent),
         spawnedBy: parent,
         anAgentAskedForIt: parent !== null,
@@ -75,33 +203,62 @@ export class ServerConversationRecovery {
         connectionId: launch.connectionId,
       })
     this.checking.add(sessionId)
+    const stopped = () =>
+      this.host.slot(sessionId) !== held || held.launch.signal.aborted || this.host.quitting()
     try {
       let failure: string | undefined
-      const result = await (async () => {
+      const reconnect = async () => {
+        if (stopped()) return null
         const server = this.deps.door.serverFor?.(row.provider, launch.connectionId)
         if (!server) return null
         const status = await server.runtime.checkStatus(launch.serverSessionKey)
-        if (status.status === 'gone' || held.launch.signal.aborted || this.host.quitting())
-          return { status, server, session: undefined }
+        if (status.status === 'gone' || stopped()) return { status, server, session: undefined }
         const connected = await server.runtime.reconnect(
           launch.serverSessionKey,
           this.host.tools(sessionId),
           row.cwd,
+          this.reaches(row.provider, profileId),
+          live?.handle,
         )
         return { status: connected, server, session: connected.session }
-      })().catch((error: unknown) => {
-        failure = errorMessage(error)
-        return null
-      })
+      }
+      const result = await reconnect()
+        .catch(async (error: unknown) => {
+          if (stopped()) throw error
+          const standing = await this.deps.door.ownStanding(launch.connectionId)
+          if (standing === null) throw error
+          if (standing.auth.state !== 'usable') {
+            failure = 'reason' in standing.auth ? standing.auth.reason : undefined
+            return null
+          }
+          return reconnect()
+        })
+        .catch((error: unknown) => {
+          failure = errorMessage(error)
+          return null
+        })
       const quitting = this.host.quitting()
-      if (this.host.slot(sessionId) !== held || held.launch.signal.aborted || quitting) {
+      if (stopped()) {
         if (quitting) await result?.session?.close('app-quit')
         else result?.session?.dispose()
         return this.host.recordedHandover(sessionId, sink)
       }
       if (result?.status.status === 'gone') {
+        if (store.theOpenTurn(sessionId)) {
+          const ending = {
+            type: 'turn',
+            state: 'failed',
+            wordOf: 'this-app',
+            providerFailure: {
+              message: 'The agent host no longer has this turn, so it ended without an answer.',
+            },
+          } as const
+          if (live) this.host.deliver(live, ending)
+          else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())
+        }
         if (live) {
           live.stopping = Promise.resolve(false)
+          this.host.deliver(live, { type: 'status', state: 'ended' })
           await this.host.finalize(live, 'stream-ended')
         } else await this.host.terminate(sessionId)
         const handover = this.host.recordedHandover(sessionId, sink)
@@ -111,7 +268,7 @@ export class ServerConversationRecovery {
         }
       }
       if (!result?.session) {
-        const handover = await this.host.look(sessionId, sink, false)
+        const handover = await look()
         return failure === undefined
           ? handover
           : { ...handover, liveness: { ...handover.liveness, detail: failure } }
@@ -137,10 +294,60 @@ export class ServerConversationRecovery {
           continuesARecording: true,
           reattachingServerSession: true,
         })
+      // Registered again after a restart, it has seen no status of its own. It starts from the
+      // recorded one, before what the server kept is replayed, so a window attaching is told a
+      // running turn is running and offers Stop.
+      if (!live) session.beingDone.observe({ type: 'status', state: row.status }, Date.now())
+      const undelivered = result.status.events ?? []
+      const turn = store.theOpenTurn(sessionId)
+      const { status } = result
+      const opening = turn && store.recordedTurnMessage(sessionId, turn.id)
+      const last = turn
+        ? store.newestOfType?.(sessionId, 'assistant_message', start, opening?.ordinal)?.event
+        : undefined
+      let recoveredFinished = false
+      const recoverFinished = () => {
+        if (recoveredFinished) return
+        recoveredFinished = true
+        if (
+          turn &&
+          status.status === 'finished' &&
+          status.answer &&
+          !undelivered.some(
+            (event) =>
+              event.type === 'assistant_message' &&
+              event.phase !== 'commentary' &&
+              event.parentToolCallId === undefined,
+          ) &&
+          (last?.type !== 'assistant_message' ||
+            (status.answer.messageId === undefined
+              ? last.text !== status.answer.text
+              : last.messageId !== status.answer.messageId))
+        )
+          this.host.deliver(session, status.answer)
+        if (
+          turn &&
+          status.status === 'finished' &&
+          status.ending &&
+          !undelivered.some((event) => event.type === 'turn')
+        )
+          this.host.deliver(session, status.ending)
+      }
+      for (const event of undelivered) {
+        if (
+          event.type === 'turn' ||
+          (event.type === 'status' && TURN_ENDINGS.has(event.state)) ||
+          (event.type === 'session' && event.state === 'ended')
+        )
+          recoverFinished()
+        this.host.deliver(session, event)
+      }
+      recoverFinished()
       if (live) {
         live.handle = handle
         if (!handle.released) live.pump = this.host.pump(live)
       }
+      if (!handle.released) this.metAgain.add(session)
       this.refreshStop(session)
       this.host.sendTheStopStillOwed(session, result.status.status === 'working')
       const raised = store.questionsRaisedIn(sessionId)
@@ -152,51 +359,41 @@ export class ServerConversationRecovery {
           continue
         this.host.interruptRequest(session, request.requestId)
       }
-      const turn = store.theOpenTurn(sessionId)
-      const { status } = result
-      if (turn && status.status === 'finished') {
-        const opening = store.recordedTurnMessage(sessionId, turn.id)
-        const last = store.newestOfType?.(
-          sessionId,
-          'assistant_message',
-          start,
-          opening?.ordinal,
-        )?.event
-        if (
-          status.answer &&
-          (last?.type !== 'assistant_message' ||
-            (status.answer.messageId === undefined
-              ? last.text !== status.answer.text
-              : last.messageId !== status.answer.messageId))
-        )
-          this.host.deliver(session, status.answer)
-        if (status.ending) this.host.deliver(session, status.ending)
-      }
       if (handle.released) {
         if (handle.ref && store.findLive(sessionId)?.ref?.sessionId !== handle.ref.sessionId) {
           this.host.deliver(session, { type: 'session', state: 'started', ref: handle.ref })
         }
         // The open window folds the terminal event before it can take a recorded handover.
-        if (live) this.host.deliver(session, { type: 'status', state: 'ended' })
+        if (
+          live &&
+          !undelivered.some((event) => event.type === 'status' && event.state === 'ended')
+        )
+          this.host.deliver(session, { type: 'status', state: 'ended' })
         await this.host.finalize(session, 'stream-ended')
         return this.host.recordedHandover(sessionId, sink)
       }
       const providerStatus = handle.status()
       const checkedStatus = { type: 'status', state: providerStatus } as const
-      if (providerStatus !== row.status) this.host.deliver(session, checkedStatus)
+      if (
+        providerStatus !== row.status &&
+        !undelivered.some((event) => event.type === 'status' && event.state === providerStatus)
+      )
+        this.host.deliver(session, checkedStatus)
       else session.liveness.observe(checkedStatus)
       if (providerStatus === 'ended' || providerStatus === 'errored')
         await this.host.finalize(
           session,
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
-      return this.host.look(sessionId, sink, true)
+      if (!live && parent === null) this.host.reattached(session)
+      return look(true)
     } finally {
       this.checking.delete(sessionId)
       if (!slot) {
         if (held.session === null) await this.host.finishReservation(held)
         held.settle()
       }
+      this.refreshRetry()
     }
   }
 
@@ -207,6 +404,20 @@ export class ServerConversationRecovery {
     if (!launch) return false
     const row = this.deps.store.recordedOne(sessionId)
     return row !== null && row.status !== 'ended' && row.status !== 'errored'
+  }
+
+  /**
+   * A conversation met again is closed once it is idle and nothing waits to go in, as the app
+   * closes one of its own accord to open it again, and by the same test. Its next message reopens
+   * it as any other's does, with its profile's plugins as they are then.
+   */
+  closeIfMetAgain(session: HostedSession): void {
+    if (!this.metAgain.has(session) || session.mailbox.length > 0 || this.host.quitting()) return
+    if (this.host.whatAClosingReopenWaitsFor(session) !== null) return
+    this.metAgain.delete(session)
+    void this.host.close(session.id).catch((error: unknown) => {
+      console.warn(`Could not close ${session.id} after meeting it again: ${errorMessage(error)}`)
+    })
   }
 
   refreshStop(session: HostedSession): void {

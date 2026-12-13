@@ -55,7 +55,8 @@ import { committedChangesOf } from './database/committed-changes'
 import { DEFAULT_SILENCE_WINDOW_MS } from './runtime/liveness'
 import { agentFoldersOver } from './agent-folders'
 import { withAgentLaunch } from './agent-launch'
-import { serverLinkOver } from './remote-server/link'
+import { agentHostLinkOver } from './remote-server/link'
+import { pluginHome } from './plugins/root-layout'
 import {
   listProfileIds,
   listProviderHomes,
@@ -113,6 +114,8 @@ export interface RuntimeHostWiring {
   mainThreadWork: MainThreadWork
   pluginController: ReturnType<typeof productionPluginController>
   pluginSupervisor: PluginSupervisorAttachment
+  /** The root this workspace's plugins are kept under, or none; it throws when it cannot be told. */
+  pluginRoot?: () => string | null
   windowChangeNotices: ReturnType<typeof changeNotices>
   waitingCountMoved: (count: number, unread: number) => void
   migrationsAppliedOrNull: () => number | null
@@ -125,7 +128,7 @@ export interface RuntimeHostWiring {
   keepDraftLookups: (lookups: Pick<RestoreSavedDraftsDeps, 'exists' | 'openRequests'>) => void
 }
 
-function serverProgramFile(): string {
+function agentHostFile(): string {
   return join(
     app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'),
     'brocrew-server',
@@ -322,7 +325,14 @@ export async function composeRuntimeHost(
       beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
     },
   })
-  const serverLink = serverLinkOver(serverProgramFile())
+  const serverLink = agentHostLinkOver(agentHostFile(), (plugin) => {
+    try {
+      const root = wiring.pluginRoot?.()
+      return root ? pluginHome(root, plugin) : undefined
+    } catch {
+      return undefined
+    }
+  })
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
     pluginAttachments: {

@@ -24,6 +24,12 @@ export interface CodexStart {
   readonly signIn?: CodexFolderSignIn
 }
 
+/**
+ * What a connection on the app's machine prepares for one launch: its key, or none. The agent
+ * host adds this machine's sign-in readers.
+ */
+export type CodexLaunch = Pick<CodexStart, 'apiKey'>
+
 /** The sign-in a launch starts on. A launch on a key reads none. */
 export function signInAtLaunch(
   signIn: CodexFolderSignIn | undefined,

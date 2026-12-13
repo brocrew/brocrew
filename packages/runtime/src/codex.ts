@@ -24,7 +24,7 @@ export {
   type CodexLaunchContext,
 } from './codex/codex-runtime'
 
-export { codexServer } from './codex/server-readiness'
+export { codexAgentHostProvider } from './codex/server-readiness'
 
 export type { CodexTransport, CodexIncoming } from './codex/codex-transport'
 
@@ -57,6 +57,8 @@ export { CODEX_CONFIG_LAYOUT } from './codex/configuration'
 
 export { CODEX_TOOL_NAMING } from './codex/tool-naming'
 
+export { CodexUnavailableError } from './codex/codex-unavailable'
+
 export {
   NoCodexSignInOnThisComputerError,
   CodexRefusedItsSignInError,
@@ -77,4 +79,4 @@ export {
 export { CODEX_LAUNCH_SETTING_KEYS } from './codex/launch-setting-keys'
 
 export { codexFolderSignIn } from './codex/folder-sign-in'
-export type { CodexStart } from './codex/start'
+export type { CodexLaunch, CodexStart } from './codex/start'

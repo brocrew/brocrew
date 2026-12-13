@@ -4,9 +4,11 @@ import { randomUUID } from 'node:crypto'
 import { claudeBuiltInSkillOptions } from './built-in-skills'
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { claudeMcpServersFor } from './agent-tools'
+import type { AgentMcpLaunch } from '../agent-mcp-http'
+import { claudeMcpServersFor, openClaudeAgentTools } from './agent-tools'
 import type { ExternalMcpReach } from '../external-mcp'
 import { qualifyWith } from '../tool-inventory'
 import { CLAUDE_TOOL_NAMING } from './tool-naming'
@@ -30,6 +32,7 @@ import {
   type ApprovalMode,
   isAutoApprove,
   type ModelChoice,
+  phasesOf,
   type ProviderRuntimeContext,
   type ReasoningEffort,
   resolveReasoningEffort,
@@ -43,6 +46,7 @@ import type { SessionRef } from '../session-ref'
 import { AsyncQueue } from '../internal/async-queue'
 import { AuthUnavailableError } from '../internal/auth'
 import {
+  claudeConfigHome,
   whyNoClaudeLogin,
   type ClaudeApiKeyProviderAsync,
   type ClaudeAuthTokenProvider,
@@ -482,6 +486,7 @@ export class ClaudeRuntime implements AgentRuntime {
     program?: string,
     private readonly managedProviderHomesRoot?: string,
     private readonly readableFolders: readonly string[] = [],
+    private readonly configuration: 'profile' | 'default' = 'profile',
   ) {
     this.queryFactory = queryFactory
     this.sessionExists = sessionExists
@@ -502,6 +507,12 @@ export class ClaudeRuntime implements AgentRuntime {
 
   private readonly whyNoLogin: () => string
 
+  private homeFor(providerHome: string): string {
+    return this.configuration === 'default'
+      ? claudeConfigHome(process.env, homedir())
+      : providerHome
+  }
+
   private queryOrWhyNot(params: Parameters<QueryFactory>[0]): ClaudeQuery {
     const program = this.program
     if (program !== undefined) params.options.pathToClaudeCodeExecutable = program
@@ -520,6 +531,7 @@ export class ClaudeRuntime implements AgentRuntime {
 
   async start(opts: StartOptions): Promise<SessionHandle> {
     assertNotCancelled(opts.signal, 'claude start')
+    const phase = phasesOf(opts.startPhases)
     const input = new AsyncQueue<SDKUserMessage>()
 
     const effort = claudeEffort(resolveReasoningEffort(opts) ?? '') ?? undefined
@@ -539,11 +551,12 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.workFolders,
       opts.managedPluginMcp,
       opts.observeManagedPlugins,
+      this.configuration === 'default',
     )
     handle.noteAlwaysRulesFile()
     const auth = await this.authForALaunch()
     assertNotCancelled(opts.signal, 'claude start')
-    opts.startPhases?.('credentials-read')
+    phase('credentials-read')
 
     const kept = await keptSettingsForALaunch(
       opts.providerHome,
@@ -551,7 +564,8 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.signal,
     )
     assertNotCancelled(opts.signal, 'claude start')
-    opts.startPhases?.('rules-read')
+    phase('rules-read')
+    const tools = await openClaudeAgentTools(opts.agentTools)
     const options = this.optionsFor(
       handle,
       confinementFor(opts.cwd, opts),
@@ -561,6 +575,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.planMode,
 
       opts.agentTools,
+      tools,
 
       opts.externalMcp,
       auth,
@@ -583,7 +598,7 @@ export class ClaudeRuntime implements AgentRuntime {
 
     options.sessionId = launchedAs
     handle.holdLaunchRef(launchedAs, async () =>
-      launchTranscriptCwd(launchedAs, opts.cwd, opts.providerHome),
+      launchTranscriptCwd(launchedAs, opts.cwd, this.homeFor(opts.providerHome)),
     )
     let query: ClaudeQuery | null = null
     try {
@@ -593,7 +608,7 @@ export class ClaudeRuntime implements AgentRuntime {
       if (refusedAfterItsPipes !== null) throw refusedAfterItsPipes
 
       assertNotCancelled(opts.signal, 'claude start')
-      if (child.pid !== undefined) opts.startPhases?.('spawned')
+      if (child.pid !== undefined) phase('spawned')
     } catch (error) {
       if (query !== null) {
         try {
@@ -698,6 +713,7 @@ export class ClaudeRuntime implements AgentRuntime {
       throw new ResumeError(ref, `wrong provider: expected claude, got ${ref.provider}`)
     }
 
+    const phase = phasesOf(options.startPhases)
     let input: AsyncQueue<SDKUserMessage> | null = null
     let query: ClaudeQuery | null = null
 
@@ -705,14 +721,14 @@ export class ClaudeRuntime implements AgentRuntime {
     try {
       assertNotCancelled(options.signal, 'claude resume')
 
-      if (!(await this.sessionExists(ref.sessionId, ref.cwd, options.providerHome))) {
+      if (!(await this.sessionExists(ref.sessionId, ref.cwd, this.homeFor(options.providerHome)))) {
         throw new ResumeError(ref, `session not found: ${ref.sessionId}`, { noSuchSession: true })
       }
-      options.startPhases?.('transcript-found')
+      phase('transcript-found')
       const auth = await this.authForALaunch()
 
       assertNotCancelled(options.signal, 'claude resume')
-      options.startPhases?.('credentials-read')
+      phase('credentials-read')
 
       const stillPlanning = options.planMode === true && options.planModeEnded !== true
       input = new AsyncQueue<SDKUserMessage>()
@@ -733,6 +749,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.workFolders,
         options.managedPluginMcp,
         options.observeManagedPlugins,
+        this.configuration === 'default',
       )
       handle.noteAlwaysRulesFile()
 
@@ -742,8 +759,9 @@ export class ClaudeRuntime implements AgentRuntime {
         options.signal,
       )
       assertNotCancelled(options.signal, 'claude resume')
-      options.startPhases?.('rules-read')
+      phase('rules-read')
 
+      const tools = await openClaudeAgentTools(options.agentTools)
       const built = this.optionsFor(
         handle,
 
@@ -756,6 +774,7 @@ export class ClaudeRuntime implements AgentRuntime {
         stillPlanning,
 
         options.agentTools,
+        tools,
 
         options.externalMcp,
         auth,
@@ -780,7 +799,7 @@ export class ClaudeRuntime implements AgentRuntime {
       if (spawnFailed !== null) throw spawnFailed
 
       assertNotCancelled(options.signal, 'claude resume')
-      if (child.pid !== undefined) options.startPhases?.('spawned')
+      if (child.pid !== undefined) phase('spawned')
       handle.attachQuery(query, child)
       handle.begin('resumed')
       return handle
@@ -817,6 +836,7 @@ export class ClaudeRuntime implements AgentRuntime {
     effort?: ReasoningEffort,
     planMode?: boolean,
     agentTools?: AgentToolset,
+    toolAddress?: AgentMcpLaunch,
     externalMcp?: ExternalMcpReach,
 
     auth?: { key: string | null; login?: string | null },
@@ -838,9 +858,13 @@ export class ClaudeRuntime implements AgentRuntime {
     if (injected) handle.noteLaunchCredential(injected)
     if (onAKey) handle.noteLaunchedOnAKey()
 
-    const mcpServers = claudeMcpServersFor(agentTools, externalMcp?.servers ?? [], managedPluginMcp)
+    const mcpServers = claudeMcpServersFor(
+      toolAddress,
+      externalMcp?.servers ?? [],
+      managedPluginMcp,
+    )
     handle.configurePluginRefresh(
-      (next) => claudeMcpServersFor(agentTools, externalMcp?.servers ?? [], next) ?? {},
+      (next) => claudeMcpServersFor(toolAddress, externalMcp?.servers ?? [], next) ?? {},
     )
 
     handle.noteDeclaredToolset(agentTools)
@@ -934,7 +958,7 @@ export class ClaudeRuntime implements AgentRuntime {
 
     const additions: Record<string, string> = {
       ...agentGitHubEnv(providerHome),
-      CLAUDE_CONFIG_DIR: providerHome,
+      ...(this.configuration === 'profile' ? { CLAUDE_CONFIG_DIR: providerHome } : {}),
       ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
     }
 

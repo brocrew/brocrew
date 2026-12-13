@@ -11,7 +11,7 @@ import type { AgentToolset } from '../../agent-tools'
 import type { ExternalMcpReach } from '../../external-mcp'
 import type { ManagedPluginMcpServer } from '../../managed-plugin-mcp'
 import type { McpCallsInFlight } from '../external-mcp'
-import type { AgentMcpLaunch } from '../agent-mcp-http'
+import type { AgentMcpLaunch } from '../../agent-mcp-http'
 import { keptToolApprovals } from '../kept-tool-approvals'
 import { approvalProfileProblems, sandboxTypeOf, threadOpeningParams } from './request-params'
 

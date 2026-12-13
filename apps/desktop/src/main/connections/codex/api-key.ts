@@ -10,7 +10,7 @@ const KEY_CHECK = {
 import type { ApiKeyCheck } from '../../../shared/runtime-ipc'
 import { checkKeyModelList } from '../key-check'
 import { AuthUnavailableError, type AuthState } from '@brobot2/runtime'
-import { codexAuthHealth, codexFolderSignIn, type CodexStart } from '@brobot2/runtime/codex'
+import { codexFolderSignIn, type CodexLaunch, type CodexStart } from '@brobot2/runtime/codex'
 import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
 import type { ConnectionKind } from '../kind'
 
@@ -51,7 +51,7 @@ export const NOT_A_CODEX_SIGN_IN: AuthState = {
 }
 
 /** A Codex API key: held in the program's memory only, so nothing is written in the folder. */
-export function codexApiKey(): ConnectionKind<CodexStart> {
+export function codexApiKey(): ConnectionKind<CodexLaunch> {
   return {
     id: 'codex-api-key',
     provider: 'codex',
@@ -61,7 +61,7 @@ export function codexApiKey(): ConnectionKind<CodexStart> {
       const key = await readCodexKey(() => connection.secret())
       if (key === null)
         throw new AuthUnavailableError('codex', 'The selected API key is unavailable')
-      return { apiKey: key, authHealth: codexAuthHealth, signIn: codexSignInAsRead }
+      return { apiKey: key }
     },
   }
 }

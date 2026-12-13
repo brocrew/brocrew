@@ -550,7 +550,6 @@ import type { AgentStatusRead } from './tool-families/host'
 import {
   type AQuestionAStopEnded,
   type ACallerWithAnId,
-  type AStopAskedFor,
   type TurnOrigin,
   type WhereTheSenderStands,
 } from './turn-origin'
@@ -1926,6 +1925,7 @@ export class RuntimeHost implements LiveHost {
       reconcileAfterRepairs()
     }
     this.stopHearingCommits = this.deps.store.onCommitted((change) => this.heardACommit(change))
+    void this.serverConversations.reattachAfterRestart(workRunningElsewhere(this))
   }
 
   private beginTheDeferredStartup(): void {
@@ -6453,7 +6453,7 @@ export class RuntimeHost implements LiveHost {
     connection: ProviderConnection,
     profileId: string | null,
   ): AgentRuntime {
-    if (onAServer(connection) || !this.deps.pluginAttachments) return runtime
+    if (!this.deps.pluginAttachments) return runtime
     try {
       return withManagedPluginAttachments(
         runtime,
@@ -6859,61 +6859,8 @@ export class RuntimeHost implements LiveHost {
     return this.turnHandover.beginMoveHandoff(session, person)
   }
 
-  private handToProvider(
-    session: HostedSession,
-    text: string,
-    handed: readonly HandedPath[],
-    /**
-     * 🔴 **The piece this turn gives or gives a new brief, or `null` when it delivers none** (412 as
-     * a task, `410` F1; D-016 · R4) — see {@link ThePieceATurnCarries}: its label goes into the
-     * sender line and into `messageNamingThePiece`'s last line, its title beside the label, and its
-     * inputs beside them.
-     *
-     * ⛔ **Required at every call site, and one of the three passes `null`.** An optional parameter
-     * here would make *"this turn gives no piece"* the thing a fourth send path gets by forgetting,
-     * and the symptom would be an owner that cannot name its piece — which is the defect R4 closes,
-     * arriving from inside. ⚑ `a-default-no-call-site-reaches`: there is no default.
-     */
-    handing: ThePieceATurnCarries | null,
-    drives: string | null,
-    about: string | null,
-    /**
-     * 🔴 **Who these words came from, or `null` when the APP composed them** (414, 607) — see
-     * {@link messageNamingItsSender}.
-     *
-     * ⚠️ **It read *"the conversation these words came from, or `null` when a person typed them"*
-     * until 607**, and both halves moved: the person now has {@link THE_PERSON_AT_A_WINDOW}, which
-     * is not a conversation, and `null` is left to {@link THE_APP_ITSELF} alone.
-     *
-     * ⛔ **Required at every call site, for {@link handing}'s reason exactly.** ⚑ Two of the three
-     * DERIVE it — {@link originOf} from `by`, which is `413`'s ruling that the marking lives at
-     * the door rather than in a producer that has to remember. ⚠️ **The third cannot**: the flush
-     * has no caller, so it reads {@link QueuedMessage.origin} — the value the door already
-     * derived — exactly as it reads {@link QueuedMessage.piece} one field over.
-     */
-    from: TurnOrigin | null,
-    /**
-     * Whose words these are, as their row says ({@link aPersonsOwnWords}): a turn with a person's
-     * own words in it is theirs, and a piece's ending asks it no stop.
-     */
-    authorship: Pick<
-      UserTurnEvent,
-      'attribution' | 'work' | 'relayedFrom' | 'appNotice' | 'movedFrom' | 'says'
-    >,
-    /** Set when somebody asked for this conversation's running turn to be stopped to read these words now. */
-    interrupting?: AStopAskedFor,
-  ): ProviderHandover {
-    return this.turnHandover.handToProvider(
-      session,
-      text,
-      handed,
-      handing,
-      drives,
-      about,
-      from,
-      authorship,
-      interrupting,
-    )
+  private handToProvider(...args: Parameters<TurnHandover['handToProvider']>): ProviderHandover {
+    return this.turnHandover.handToProvider(...args)
   }
 
   private handTogetherToProvider(
@@ -7073,6 +7020,10 @@ export class RuntimeHost implements LiveHost {
       },
       beginAskHandoff: (...args) => this.beginAskHandoff(...args),
       handToProvider: (...args) => this.handToProvider(...args),
+      get heldQueue() {
+        return readHost().heldQueue
+      },
+      takeQueuedBack: (...args) => this.takeQueuedBack(...args),
       settleUnacceptedAsk: (...args) => this.settleUnacceptedAsk(...args),
       publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
       publishOurs: (...args) => this.publishOurs(...args),
@@ -7096,6 +7047,7 @@ export class RuntimeHost implements LiveHost {
       theWordsHandedOverFor: (...args) => this.theWordsHandedOverFor(...args),
       publishRecordedOurs: (...args) => this.publishRecordedOurs(...args),
       recordOurs: (...args) => this.recordOurs(...args),
+      recordRows: (...args) => this.askRecording.recordRows(...args),
       recordAcceptedAsk: (...args) => this.recordAcceptedAsk(...args),
     })
   }
@@ -7145,8 +7097,17 @@ export class RuntimeHost implements LiveHost {
     moveHandoff?: object,
     personalHandover?: number,
     askReceipt?: AcceptedAskReceipt,
+    endings?: readonly UnqueuedMessageEvent[],
   ): void {
-    this.sendBlock.publishOurs(session, event, at, moveHandoff, personalHandover, askReceipt)
+    this.sendBlock.publishOurs(
+      session,
+      event,
+      at,
+      moveHandoff,
+      personalHandover,
+      askReceipt,
+      endings,
+    )
     if (event.type === 'work_interrupted') this.serverConversations.refreshStop(session)
   }
 
@@ -7231,7 +7192,7 @@ export class RuntimeHost implements LiveHost {
     session: HostedSession,
     events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
   ): RuntimeEventMessage[] {
-    return this.askRecording.recordAskRows(session, events)
+    return this.askRecording.recordRows(session, events)
   }
 
   private recordAcceptedAsk(
@@ -8358,6 +8319,7 @@ export class RuntimeHost implements LiveHost {
     ) {
       return
     }
+    this.serverConversations.closeIfMetAgain(session)
     if (session.mailbox.length === 0 || session.flushing) return
     this.dropObsoleteReconciliationNotices(session)
     this.letGoOfAContinuationNotForThisLife(session)
@@ -8675,6 +8637,7 @@ export class RuntimeHost implements LiveHost {
           ...message,
           id: newQueuedMessageId(),
           since: at,
+          ...(message.sendInProgress === undefined ? {} : { sendInProgress: false }),
           retryAfterUsageRefusal: { account, at },
         }
         this.publishOurs(session, rowOfHeldMessage(retry))
@@ -8893,6 +8856,7 @@ export class RuntimeHost implements LiveHost {
         )
         if (originals.length > 0) askAttempt = this.beginAskHandoff(session, originals)
         usageRefusableInput = sending.map(({ queued }) => queued)
+        this.sendBlock.setQueuedSendProgress(session, usageRefusableInput, true)
         session.usageRefusableInput = usageRefusableInput
         handover =
           sending.length === 1 && one !== undefined
@@ -8925,9 +8889,19 @@ export class RuntimeHost implements LiveHost {
       const still = going.filter(({ queued }) => this.holdsQueued(session, queued))
       const [command] = still
       if (error instanceof ACommandTakesNoAttachments && command !== undefined) {
+        this.sendBlock.setQueuedSendProgress(
+          session,
+          still.map(({ queued }) => queued),
+          false,
+        )
         this.endAHeldCommandThatCarriesFiles(session, command.queued, error.message)
         return true
       }
+      this.sendBlock.settleQueuedSendFailure(
+        session,
+        still.map(({ queued }) => queued),
+        error,
+      )
       if (!(error instanceof TurnInProgress) && !session.itsSignInMovedOn) {
         const failure = theProviderLostIt(error) ? 'missing-session' : 'handoff-unconfirmed'
         for (const { queued } of sending) {
@@ -9005,62 +8979,66 @@ export class RuntimeHost implements LiveHost {
             },
             noteInputRecorded: () => handover.noteInputRecorded?.(),
           }
-    if (askReceipt === undefined) finish()
+    const withTurn =
+      askReceipt === undefined && went.some(({ queued }) => queued.sendInProgress === true)
+        ? [...endings.values()]
+        : undefined
+    if (askReceipt === undefined) finish(withTurn === undefined ? undefined : null)
     else session.handingOver = went.map(({ queued }) => queued)
-    const recorded = (): false => {
+    const publishTurn = (turn: UserTurnEvent): false => {
+      try {
+        this.publishOurs(
+          session,
+          turn,
+          undefined,
+          moveHandoff,
+          personalHandover,
+          askReceipt,
+          withTurn,
+        )
+      } catch (error) {
+        if (withTurn === undefined || !(error instanceof RecordWriteFailed)) throw error
+        this.publishStateIfChanged(session)
+        return false
+      }
+      if (withTurn !== undefined) finish([])
       if (askReceipt === undefined) handover.noteInputRecorded?.()
       return false
     }
     const askedForTheStop = went.some((one) => one.queued.interrupting !== undefined)
     if (went.length > 1) {
-      this.publishOurs(
-        session,
-        {
-          type: 'user_turn',
-          ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
-          humanInitiated: went.some((one) => one.queued.authorship.humanInitiated === true),
-          text: went.map(({ words }) => words).join('\n\n'),
-          parts: went.map((one) => ({
-            text: one.words,
-            ...(one.handed.paths.length > 0 ? { attachments: one.handed.paths } : {}),
-            ...one.queued.authorship,
-            ...this.originalAskPart(one.queued),
-            ...(one.queued.piece === undefined || one.queued.label === undefined
-              ? {}
-              : { piece: one.queued.piece, label: one.queued.label }),
-            ...(one.queued.drives === undefined ? {} : { drives: one.queued.drives }),
-          })),
-          ...(askedForTheStop ? { askedForTheStop } : {}),
-        },
-        undefined,
-        moveHandoff,
-        personalHandover,
-        askReceipt,
-      )
-      return recorded()
-    }
-    const { queued, words, handed } = alone
-    this.publishOurs(
-      session,
-      {
+      return publishTurn({
         type: 'user_turn',
         ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
-        text: words,
-        ...(handed.paths.length > 0 ? { attachments: handed.paths } : {}),
-        ...queued.authorship,
-        ...this.originalAskPart(queued),
-        ...(queued.piece === undefined || queued.label === undefined
-          ? {}
-          : { piece: queued.piece, label: queued.label }),
-        ...(queued.drives === undefined ? {} : { drives: queued.drives }),
+        humanInitiated: went.some((one) => one.queued.authorship.humanInitiated === true),
+        text: went.map(({ words }) => words).join('\n\n'),
+        parts: went.map((one) => ({
+          text: one.words,
+          ...(one.handed.paths.length > 0 ? { attachments: one.handed.paths } : {}),
+          ...one.queued.authorship,
+          ...this.originalAskPart(one.queued),
+          ...(one.queued.piece === undefined || one.queued.label === undefined
+            ? {}
+            : { piece: one.queued.piece, label: one.queued.label }),
+          ...(one.queued.drives === undefined ? {} : { drives: one.queued.drives }),
+        })),
         ...(askedForTheStop ? { askedForTheStop } : {}),
-      },
-      undefined,
-      moveHandoff,
-      personalHandover,
-      askReceipt,
-    )
-    return recorded()
+      })
+    }
+    const { queued, words, handed } = alone
+    return publishTurn({
+      type: 'user_turn',
+      ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
+      text: words,
+      ...(handed.paths.length > 0 ? { attachments: handed.paths } : {}),
+      ...queued.authorship,
+      ...this.originalAskPart(queued),
+      ...(queued.piece === undefined || queued.label === undefined
+        ? {}
+        : { piece: queued.piece, label: queued.label }),
+      ...(queued.drives === undefined ? {} : { drives: queued.drives }),
+      ...(askedForTheStop ? { askedForTheStop } : {}),
+    })
   }
 
   private handOnWhatItHeld(session: HostedSession): void {
@@ -9918,7 +9896,9 @@ export class RuntimeHost implements LiveHost {
   }
 
   private runFinalize(session: HostedSession, ending: SessionEnding): Promise<void> {
-    return this.finalizeAndArchive.runFinalize(session, ending)
+    return this.finalizeAndArchive
+      .runFinalize(session, ending)
+      .finally(() => this.serverConversations.refreshRetry())
   }
 
   private startForWhatItHeld(session: HostedSession): Promise<void> {
@@ -10634,6 +10614,16 @@ export class RuntimeHost implements LiveHost {
     return this.resuming.reopenForItsTools(conversation, told)
   }
 
+  /** What closing a conversation, for it to open again, waits for: its turn, a person, its own work. */
+  private whatAClosingReopenWaitsFor(session: HostedSession): WhatAReopenWaitsFor | null {
+    const cutTurnWaits =
+      this.cutHoldsTheFirstBatch.has(session.id) ||
+      this.continuationLife.get(session.id) === session
+    return cutTurnWaits
+      ? 'its-turn'
+      : (this.whatAReopenWaitsFor(session) ?? (this.aCardIsOpenIn(session) ? 'a-person' : null))
+  }
+
   private reopenWhenItsToolsMoved(session: HostedSession): boolean {
     if (session.reopeningForItsTools === true) return true
     const told = session.itsToolsMoved
@@ -10650,12 +10640,7 @@ export class RuntimeHost implements LiveHost {
       }
       return false
     }
-    const cutTurnWaits =
-      this.cutHoldsTheFirstBatch.has(session.id) ||
-      this.continuationLife.get(session.id) === session
-    const waits = cutTurnWaits
-      ? 'its-turn'
-      : (this.whatAReopenWaitsFor(session) ?? (this.aCardIsOpenIn(session) ? 'a-person' : null))
+    const waits = this.whatAClosingReopenWaitsFor(session)
     if (waits === 'its-turn' || waits === 'a-person') return false
     if (waits !== null) {
       delete session.itsToolsMoved
@@ -11242,12 +11227,20 @@ export class RuntimeHost implements LiveHost {
     recordedHandover: (sessionId, sink) => this.recordedHandover(sessionId, sink),
   })
 
-  look(sessionId: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession> {
-    return this.windowLooksAndClaims.look(sessionId, sink, claim)
+  look(
+    sessionId: string,
+    sink: RuntimeEventSink,
+    claim: boolean,
+    arrived?: Promise<void>,
+  ): Promise<ResumedSession> {
+    return this.windowLooksAndClaims.look(sessionId, sink, claim, arrived)
   }
 
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
+    reattached: (session) =>
+      this.windowLooksAndClaims.serverReattached(session.id, livenessFor(session)),
     slot: (id) => this.slots.get(id),
+    slots: () => this.slots.values(),
     quitting: () => this.quitRecorded,
     assertMayControl: (slot, sink) => this.assertMayControl(slot, sink),
     reserve: (id, held) => this.reserve(id, held, null),
@@ -11262,12 +11255,18 @@ export class RuntimeHost implements LiveHost {
       this.stopAsks.sendTheStopStillOwed(session, stillWorking),
     finalize: (session, ending) => this.finalize(session, ending),
     terminate: (id) => this.sessionLives.terminate(id, 'ended', 'unknown', this.now(), null),
-    look: (id, sink, claim) => this.look(id, sink, claim),
+    close: (id) => this.close(id, THE_APP_ITSELF),
+    whatAClosingReopenWaitsFor: (session) => this.whatAClosingReopenWaitsFor(session),
+    look: (id, sink, claim, arrived) => this.look(id, sink, claim, arrived),
     recordedHandover: (id, sink) => this.recordedHandover(id, sink),
   })
 
   checkServerStatus(sessionId: string, sink: RuntimeEventSink): Promise<ResumedSession> {
     return this.serverConversations.checkStatus(sessionId, sink)
+  }
+
+  recheckDisconnectedServers(): Promise<void> {
+    return this.serverConversations.retryDisconnected()
   }
 
   stopLooking(sessionId: string, ownerId: string): void {
@@ -11295,6 +11294,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly registration = new RegistrationAndLedger(() => this.deps, {
+    livenessChanged: () => this.serverConversations.refreshRetry(),
     deliveryFailures: () => this.deliveryFailures,
     launches: () => this.launches,
     livesWithUnrecordedWrites: () => this.livesWithUnrecordedWrites,
@@ -11426,6 +11426,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private async closeAllOwned(): Promise<void> {
+    this.serverConversations.stop()
     this.scheduleStartsClosed = true
     this.waitingCount.close()
     const readersClosed = Promise.allSettled(
@@ -11891,8 +11892,9 @@ export class RuntimeHost implements LiveHost {
       return waits === null || waits === waived
     }
     const connectionPicked = session.nextConnectionPick() !== undefined
+    // With no reopen of this kind owed, what just cleared may be all a met-again close waited for.
     if ((!connectionPicked && session.itsSignInMovedOn !== true) || !this.aReopenIsOwedFor(session))
-      return
+      return this.serverConversations.closeIfMetAgain(session)
     if (session.reopeningOnTheCurrentSignIn === true || this.launches.closed) return
     if (!connectionPicked && this.itsReopenDidNotHelp(session)) {
       if (session.reopenedForWhatWaited?.stopped === false) {
@@ -12194,8 +12196,13 @@ export class RuntimeHost implements LiveHost {
     streamBroke: (session) => {
       this.itsStreamBroke.add(session)
     },
-    finishStream: (session, ending) =>
-      this.finalize(session, ending).then(() => this.reopenOnARenewedSignIn(session)),
+    finishStream: (session, ending) => {
+      // A reopen asks the closed handle whether its sign-in moved; after it, nothing asks it.
+      const { handle } = session
+      return this.finalize(session, ending)
+        .then(() => this.reopenOnARenewedSignIn(session))
+        .finally(() => handle.letGo?.())
+    },
     confirmedTurn: (session) => this.serverConversations.refreshStop(session),
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
     aTurnWentIn: () => this.aTurnWentIn,

@@ -1,5 +1,5 @@
 /**
- * What the Mac and BroCrew's server program say to each other, and what a server reports.
+ * What the app and the agent host say to each other, and what a server reports.
  * One message format: a line of JSON per message. It names no provider.
  */
 import { createHash } from 'node:crypto'
@@ -15,13 +15,13 @@ export interface ServerState {
   readonly linkFailed?: true
 }
 
-export interface ServerRequest {
+export interface AgentHostRequest {
   readonly id: number
   readonly op: string
   readonly args?: unknown
 }
 
-export type ServerReply =
+export type AgentHostReply =
   | { readonly id: number; readonly ok: true; readonly value: unknown }
   | {
       readonly id: number
@@ -30,13 +30,13 @@ export type ServerReply =
       readonly details?: Record<string, unknown>
     }
 
-/** The server program's answer to `status`: which build it is, and how many turns it is running. */
-export interface ServerStatus {
+/** The agent host's answer to `status`: which build it is, and how many turns it is running. */
+export interface AgentHostStatus {
   readonly version: string
   readonly running: number
 }
 
-export function encodeLine(message: ServerRequest | ServerReply): string {
+export function encodeLine(message: AgentHostRequest | AgentHostReply): string {
   return JSON.stringify(message) + '\n'
 }
 
@@ -50,8 +50,8 @@ export class LineReader {
   }
 }
 
-/** Names one build of the server program: the Mac and the server work it out from the same bytes. */
-export function programVersion(bytes: Uint8Array): string {
+/** Names one build of the agent host: the Mac and the server work it out from the same bytes. */
+export function agentHostVersion(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex').slice(0, 16)
 }
 
@@ -70,19 +70,19 @@ export function shellQuoted(text: string): string {
 }
 
 /** Where BroCrew keeps its files on a server, under the account's home. A socket's path must stay short. */
-export const SERVER_ROOT = '.brocrew'
+export const AGENT_HOST_ROOT = '.brocrew'
 
-/** How long the server lets one step run, such as its provider's install; the app's check waits as long. */
-export const SERVER_STEP_LIMIT_MS = 900_000
+/** How long the agent host lets one step run, such as a provider install. The app waits as long. */
+export const AGENT_HOST_STEP_LIMIT_MS = 900_000
 
 /** Where one version of Node lives on the server; the program runs on it. */
 export function nodeFolder(home: string, version: string): string {
-  return `${home}/${SERVER_ROOT}/node/${version}`
+  return `${home}/${AGENT_HOST_ROOT}/node/${version}`
 }
 
-/** The folder one connection's program and socket live in. */
-export function serverFolder(home: string, connection: string): string {
-  return `${home}/${SERVER_ROOT}/c/${connection}`
+/** Where one connection's agent host and its socket live. */
+export function agentHostFolder(home: string, connection: string): string {
+  return `${home}/${AGENT_HOST_ROOT}/c/${connection}`
 }
 
 export function serviceName(connection: string): string {

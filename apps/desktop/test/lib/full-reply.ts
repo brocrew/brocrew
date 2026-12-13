@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { readFileSync } from 'node:fs'
 import type { AgentToolset } from '@brobot2/runtime'
-import { claudeMcpServersFor } from '../../../../packages/runtime/src/claude/agent-tools'
+import { createAgentMcpServer } from '../../../../packages/runtime/src/agent-mcp-server'
 
 /** **484 · the path a long reply names** on its last line, spaces and all; `null` when it names none. */
 export function fullReplyPath(text: string): string | null {
@@ -41,11 +41,7 @@ export async function toolTextViaClaude(
   name: string,
   args: Record<string, unknown>,
 ): Promise<string> {
-  const server = (
-    claudeMcpServersFor(toolset)!['brobot'] as unknown as {
-      instance: { server: { connect(transport: unknown): Promise<void>; close(): Promise<void> } }
-    }
-  ).instance.server
+  const server = createAgentMcpServer(toolset).instance.server
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
   const client = new Client({ name: 'fictional-long-reply-reader', version: '1' })
   try {

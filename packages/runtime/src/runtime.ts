@@ -40,6 +40,17 @@ export type StartPhase =
 /** Told each {@link StartPhase} as a launch reaches it; `bytes` is the size of the thread's answer. */
 export type StartPhaseSink = (phase: StartPhase, detail?: { readonly bytes?: number }) => void
 
+/** Reporting a launch phase must never throw into the launch it describes. */
+export function phasesOf(sink: StartPhaseSink | undefined): StartPhaseSink {
+  return (phase, detail) => {
+    try {
+      sink?.(phase, detail)
+    } catch {
+      // Reporting a phase must never stop the launch it reports on.
+    }
+  }
+}
+
 export interface ProviderRuntimeContext {
   /** Whether another agent started this conversation; supplied again on resume. */
   startedByAgent?: boolean
@@ -146,6 +157,11 @@ export function isAutoApprove(context: { approvalMode?: ApprovalMode }): boolean
 }
 
 export interface StartOptions extends ProviderRuntimeContext {
+  /**
+   * The handle this one takes the place of, already closed, when a conversation is opened again in
+   * place. A runtime that knows the conversation by more than its ref keeps what it was known by.
+   */
+  replaces?: SessionHandle
   /** So the caller can close a handle whose handshake then fails. */
   onSessionCreated?: (handle: SessionHandle) => void
   /** Working directory the session runs in; becomes part of its `SessionRef`. */
@@ -166,6 +182,8 @@ export interface StartOptions extends ProviderRuntimeContext {
 }
 
 export interface ResumeOptions extends ProviderRuntimeContext {
+  /** As {@link StartOptions.replaces}. */
+  replaces?: SessionHandle
   /** So the caller can close a handle whose handshake then fails. */
   onSessionCreated?: (handle: SessionHandle) => void
   /** Compose instructions again on resume so profile edits take effect instead of replaying an old snapshot. */
@@ -198,6 +216,11 @@ export type CompactResult =
   | { readonly compacted: true; readonly note?: string }
   | { readonly compacted: false; readonly reason: string }
 
+/** Resolving means the new list was taken, even if some servers could not connect. */
+export interface ManagedPluginRefreshResult {
+  readonly failed: readonly string[]
+}
+
 export interface SessionHandle {
   /** True while the handle is closing; the host sends it no new turn. */
   isRetiring?(): boolean
@@ -205,7 +228,7 @@ export interface SessionHandle {
   refreshManagedPlugins?(
     servers: readonly ManagedPluginMcpServer[],
     reconnect?: readonly string[],
-  ): Promise<void>
+  ): Promise<ManagedPluginRefreshResult | void>
   /**
    * Sets which managed servers turns wait for: those matching a route this handle was launched
    * with.
@@ -253,8 +276,16 @@ export interface SessionHandle {
   /** Ask the provider for its account: undefined is unreported and null is no named account. */
   account?(): SessionAccount | null | undefined
 
-  /** onInputAccepted runs when the provider takes this input, which may be after send resolves. */
-  send(text: string, origin?: TurnProvenance, onInputAccepted?: () => void): Promise<void>
+  /**
+   * onInputAccepted runs when the provider takes this input, which may be after send resolves.
+   * onWaitingToSend lets the caller show a held input until preparation ends or it is cancelled.
+   */
+  send(
+    text: string,
+    origin?: TurnProvenance,
+    onInputAccepted?: () => void,
+    onWaitingToSend?: (cancel: () => boolean) => void,
+  ): Promise<void>
 
   /** Starts a turn with no new input, so the provider answers the message it already holds. */
   carryOn?(): Promise<void>
@@ -335,8 +366,14 @@ export interface SessionHandle {
    */
   waitForAPerson(): () => void
 
-  /** 'app-quit' lets an adapter do quit-only cleanup. */
-  close(reason?: 'app-quit'): Promise<void>
+  /**
+   * 'app-quit' lets an adapter do quit-only cleanup. 'sign-in-asked-after': the app still asks this
+   * handle its sign-in once closed, until it lets go.
+   */
+  close(reason?: 'app-quit' | 'sign-in-asked-after'): Promise<void>
+
+  /** The app asks this closed handle nothing more; a host on its machine stops answering for it. */
+  letGo?(): void
 }
 
 /** A failed resume retains its requested ref and cause; it must not silently create a fresh session. */

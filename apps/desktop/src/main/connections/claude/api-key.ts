@@ -12,9 +12,8 @@ const KEY_CHECK = {
 import { AuthUnavailableError, type AuthState } from '@brobot2/runtime'
 import {
   claudeCredentialsFileReader,
-  claudeKeychainTokenProviderAsync,
   parseClaudeOAuthToken,
-  type ClaudeStart,
+  type ClaudeLaunch,
 } from '@brobot2/runtime/claude'
 import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
 import type { ApiKeyCheck } from '../../../shared/runtime-ipc'
@@ -147,7 +146,7 @@ async function readClaudeKey(
   }
 }
 
-export function claudeApiKey(seams: ClaudeKeySeams): ConnectionKind<ClaudeStart> {
+export function claudeApiKey(seams: ClaudeKeySeams): ConnectionKind<ClaudeLaunch> {
   return {
     id: 'claude-api-key',
     provider: 'claude',
@@ -159,7 +158,6 @@ export function claudeApiKey(seams: ClaudeKeySeams): ConnectionKind<ClaudeStart>
       return {
         apiKeyProvider: () => key,
         launchTokenProvider: loginOnce(seams),
-        authTokenProviderAsync: claudeKeychainTokenProviderAsync(),
         whyNoLogin: whyNoLoginFor(seams),
       }
     },

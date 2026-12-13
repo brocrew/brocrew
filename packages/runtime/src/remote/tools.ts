@@ -1,7 +1,15 @@
+import { randomUUID } from 'node:crypto'
 import { z, type ZodRawShape } from 'zod'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
-import { beyondItsRailsOf, type AgentToolDefinition, type AgentToolset } from '../agent-tools'
+import {
+  beyondItsRailsOf,
+  type AgentToolAnswer,
+  type HostedToolCheck,
+  type AgentToolDefinition,
+  type AgentToolset,
+} from '../agent-tools'
 import { servedInput } from '../agent-mcp-server'
+import { openAgentMcpHttp } from '../agent-mcp-http'
 
 export interface RemoteTools {
   readonly server: string
@@ -20,10 +28,96 @@ export interface RemoteTools {
 export type AroundToolCall = (
   name: string,
   args: Record<string, unknown>,
-  run: (args: Record<string, unknown>) => Promise<unknown>,
-) => Promise<unknown>
+  run: (args: Record<string, unknown>) => Promise<AgentToolAnswer>,
+) => Promise<AgentToolAnswer>
 
-/** Arguments are parsed here, as this Mac's MCP server parses them for an agent on this Mac. */
+function callTool(
+  tool: AgentToolDefinition,
+  args: Record<string, unknown>,
+  around?: AroundToolCall,
+): Promise<AgentToolAnswer> {
+  return around === undefined ? tool.call(args) : around(tool.name, args, (one) => tool.call(one))
+}
+
+/** What the host's check answers a call: run the tool, or what its provider is told. */
+export interface CheckedAtTheHost {
+  readonly run?: true
+  readonly answer?: AgentToolAnswer
+  readonly error?: string
+}
+
+const saidOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+/**
+ * The check a provider handed its host, asked over the link before a tool runs on this machine and
+ * told what the tool answered. A link lost meanwhile answers the call as interrupted.
+ */
+export function checkAtTheHost(link: RemoteLink, key: string): HostedToolCheck {
+  return async (call, run) => {
+    // Its provider gave the call up before it got here: there is nothing to ask or to run.
+    if (call.signal.aborted) return { text: TOOL_INTERRUPTED.message }
+    const id = randomUUID()
+    const gone = () => link.tell('turn.tool-gone', { key, id })
+    call.signal.addEventListener('abort', gone, { once: true })
+    let told: CheckedAtTheHost
+    try {
+      const { name, arguments: given, meta } = call
+      told = await link.ask<CheckedAtTheHost>('turn.tool', {
+        key,
+        id,
+        name,
+        arguments: given,
+        meta,
+      })
+      if (told.run === true) {
+        // Given up while its host was deciding: the tool does not start, and its host is told.
+        const ran = call.signal.aborted
+          ? { error: TOOL_INTERRUPTED.message }
+          : await run().then(
+              (answer) => ({ answer }),
+              (error: unknown) => ({ error: saidOf(error) }),
+            )
+        told = await link.ask<CheckedAtTheHost>('turn.ran', { key, id, ...ran })
+      }
+    } catch {
+      return { text: TOOL_INTERRUPTED.message }
+    } finally {
+      call.signal.removeEventListener('abort', gone)
+    }
+    if (told.answer === undefined) throw new Error(told.error)
+    return told.answer
+  }
+}
+
+/** The existing MCP endpoint, owned by the conversation on the app's machine. */
+export function openOwnTools(tools: AgentToolset | undefined, around?: AroundToolCall) {
+  if (tools === undefined || tools.tools.length === 0) return undefined
+  let endpoint: ReturnType<typeof openAgentMcpHttp> | undefined
+  const own = {
+    /** Asked before each tool runs, while the host's route was handed a check by its provider. */
+    check: undefined as HostedToolCheck | undefined,
+    async route() {
+      endpoint ??= openAgentMcpHttp(tools, (tool, args, extra) => {
+        const run = () => callTool(tool, args, around)
+        if (own.check === undefined) return run()
+        const { _meta: meta, signal } = extra as { _meta?: unknown; signal: AbortSignal }
+        return own.check({ name: tool.name, arguments: args, meta, signal }, run)
+      })
+      return (await endpoint).launch
+    },
+    dispose() {
+      void endpoint?.then(
+        (one) => one.close(),
+        () => {},
+      )
+    },
+  }
+  return own
+}
+
+export type OwnTools = NonNullable<ReturnType<typeof openOwnTools>>
+
+/** What a host asks of the app about its tools, apart from the calls its proxy forwards. */
 export function offerTools(
   link: RemoteLink,
   key: string,
@@ -42,16 +136,21 @@ export function offerTools(
     if (!one) throw new Error(`No such BroCrew tool: ${name}`)
     return one
   }
+  // Asked only by a host of a build from before the tools moved to its route, which may still be
+  // running a conversation this app meets again: it has the arguments checked here first.
   const removeCheck = link.handle(`input:${key}`, async (raw) => {
     const { name, args } = raw as { name: string; args: unknown }
     const parsed = await lookup(name).input.safeParseAsync(args)
     return parsed.success ? [] : parsed.error.issues
   })
+  // A Codex thread from before its tools moved to the host's route still calls them as dynamic
+  // tools: its host checks such a call and asks for the tool to be run here. The ask keeps the
+  // name every host has used for it.
   const removeCall = link.handle(`tool:${key}`, async (raw) => {
     const { name, args } = raw as { name: string; args: unknown }
     const { tool, input } = lookup(name)
     const given = (await input.parseAsync(args)) as Record<string, unknown>
-    return around === undefined ? tool.call(given) : around(name, given, (one) => tool.call(one))
+    return callTool(tool, given, around)
   })
   const removeClassify = link.handle(`classify:${key}`, (raw) => {
     const { name, args } = raw as { name: string; args: unknown }
@@ -79,7 +178,6 @@ export function offerTools(
 }
 
 export const TOOL_INTERRUPTED = new Error('The BroCrew call was interrupted.')
-const TOOL_CALL_LIMIT_MS = 120_000
 
 /**
  * Each field is listed exactly as the Mac lists it and lets any value through to the Mac's check.
@@ -101,7 +199,7 @@ function advertised(input: z.core.JSONSchema.JSONSchema): ZodRawShape {
   )
 }
 
-/** Checking, classification and execution stay with the same host handlers. */
+/** Classification, and the run of an old thread's dynamic call, stay with the app's handlers. */
 export function toolsOnServer(
   link: RemoteLink,
   key: string,
@@ -109,23 +207,14 @@ export function toolsOnServer(
   disconnected?: AbortSignal,
 ): AgentToolset | undefined {
   if (!offered) return undefined
-  async function askMac<T>(op: string, args: unknown): Promise<T> {
-    const call = new AbortController()
-    const timer = setTimeout(() => call.abort(TOOL_INTERRUPTED), TOOL_CALL_LIMIT_MS)
-    const signal =
-      disconnected === undefined ? call.signal : AbortSignal.any([disconnected, call.signal])
-    try {
-      return await link.ask<T>(op, args, signal)
-    } finally {
-      clearTimeout(timer)
-    }
+  function askMac<T>(op: string, args: unknown): Promise<T> {
+    return link.ask<T>(op, args, disconnected)
   }
   return {
     ...offered,
     tools: offered.tools.map((one) => ({
       ...one,
       input: advertised(one.input),
-      inputIssues: (args) => askMac(`input:${key}`, { name: one.name, args }),
       ...(one.classifiesArguments
         ? {
             beyondItsRailsWhen: (args: Readonly<Record<string, unknown>>) =>
@@ -135,6 +224,7 @@ export function toolsOnServer(
               }),
           }
         : {}),
+      // Reached only by a dynamic tool call of a Codex thread older than the host's route.
       call: (args) => askMac(`tool:${key}`, { name: one.name, args }),
     })),
   }

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { RuntimeEvent } from '../src/events'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { ClaudeRuntime, type ClaudeQuery } from '../src/claude/claude-runtime'
 import { AsyncQueue } from '../src/internal/async-queue'
@@ -103,19 +104,23 @@ it.each(['success', 'errors', 'rejected', 'sync'] as const)(
     if (result === 'rejected') pending.reject(new Error('fictional'))
     else pending.resolve({ errors: result === 'errors' ? { [willow.name]: 'fictional' } : {} })
     await settled
-    expect(status).toHaveBeenCalledTimes(result === 'success' ? 1 : 0)
+    expect(status).toHaveBeenCalledTimes(result === 'success' || result === 'errors' ? 1 : 0)
     f.observations.length = 0
     f.init([fern.name, willow.name])
     await vi.waitFor(() => expect(f.observations.length).toBeGreaterThan(0))
     expect(f.observations.map((one) => one.server)).toEqual(
-      result === 'success' ? [willow.name] : [fern.name, willow.name],
+      result === 'success' || result === 'errors' ? [willow.name] : [fern.name, willow.name],
     )
     expect(f.observations.every((one) => one.route === null)).toBe(true)
   },
 )
 
 it('latest attempt replaces historical names, including failed removal to empty', async () => {
-  const f = await fixture({ setMcpServers: async () => ({ errors: { fictional: 'failed' } }) })
+  const f = await fixture({
+    setMcpServers: async () => {
+      throw new Error('fictional refusal')
+    },
+  })
   await f.handle.refreshManagedPlugins!([willow]).catch(() => {})
   await f.handle.refreshManagedPlugins!([]).catch(() => {})
   f.init([fern.name, willow.name])
@@ -177,6 +182,30 @@ it.each([
     outcome,
     ...(tools === null ? {} : { tools }),
     route: matched ? route(fern) : null,
+  })
+})
+
+it("matches a refreshed plugin at its host's proxy, the address Claude was given for it", async () => {
+  // Through a host's proxy the program is given the proxy's address and reports that one. The
+  // route's own address stays what it is known by.
+  const proxied = { ...fern, via: 'http://127.0.0.1:9100/fictional-session/plugin-fern' }
+  const f = await fixture({
+    mcpServerStatus: vi.fn(async () => [
+      {
+        name: fern.name,
+        status: 'connected',
+        tools: [{ name: 'list' }],
+        config: { type: 'http', url: proxied.via },
+      },
+    ]) as ClaudeQuery['mcpServerStatus'],
+  })
+  await f.handle.refreshManagedPlugins!([proxied])
+  await vi.waitFor(() => expect(f.observations).toHaveLength(1))
+  expect(f.observations[0]).toEqual({
+    server: fern.name,
+    outcome: 'discovered',
+    tools: ['list'],
+    route: route(fern),
   })
 })
 
@@ -357,3 +386,39 @@ it.each(['failed', 'disabled', 'pending', 'needs-auth'] as const)(
     })
   },
 )
+
+it('reports the failed servers of an accepted list even after an earlier refresh was refused', async () => {
+  const setMcpServers = vi
+    .fn(async () => ({ errors: { [willow.name]: 'fictional connection failure' } }))
+    .mockRejectedValueOnce(new Error('fictional refresh refusal'))
+  const f = await fixture({ setMcpServers })
+  const sent = vi.spyOn(f.handle, 'send').mockResolvedValue(undefined)
+  vi.spyOn(f.runtime, 'start').mockResolvedValue(f.handle)
+  let servers = [fern]
+  const handle = await withManagedPluginAttachments(f.runtime, {
+    read: async () => ({ revision: servers[0]!.name, servers }),
+    close: async () => {},
+  }).start({ cwd: '/fictional', providerHome: '/fictional/home' })
+  const events: RuntimeEvent[] = []
+  const reading = (async () => {
+    for await (const event of handle.events()) events.push(event)
+  })()
+  servers = [willow]
+  await handle.send('turn after refused refresh')
+  await handle.send('first turn after accepted refresh')
+  await handle.send('second turn with the accepted list')
+  expect(setMcpServers).toHaveBeenCalledTimes(2)
+  expect(sent).toHaveBeenCalledTimes(3)
+  await handle.close()
+  await reading
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: 'unknown',
+      raw: expect.objectContaining({
+        method: 'plugin/attachment',
+        stage: 'sdk-refresh',
+        servers: [willow.name],
+      }),
+    }),
+  )
+})

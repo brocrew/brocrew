@@ -110,7 +110,7 @@ interface QuestionsItRaisesHost {
     onRecipient?: (recipient: string) => void,
   ): Promise<QueueOutcome>
   receiptForSend(facts: SendFacts): ReturnType<typeof sendReceipt>
-  recordAskRows: AskRecording['recordAskRows']
+  recordAskRows: AskRecording['recordRows']
   rememberWordsHeldAtAStop(sessionId: string, held: QueuedMessage): void
   runsNow(sessionId: string): boolean
   sendFailedAfterRecording(error: unknown): Extract<SendRecipientState, { kind: 'cannot-run' }>

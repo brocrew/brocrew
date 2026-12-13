@@ -1,5 +1,5 @@
 import { RemoteLink } from '@brobot2/shared/remote-link'
-import { lastLineOf, nodeFolder, serverFolder } from '@brobot2/shared/remote-server'
+import { lastLineOf, nodeFolder, agentHostFolder } from '@brobot2/shared/remote-server'
 import { NODE_VERSION } from './install'
 import { spawnSsh, type SshSeams } from './ssh'
 
@@ -11,10 +11,10 @@ interface Target {
 const connections = new Map<string, { host: string; link: RemoteLink }>()
 
 /** One streaming bridge per connection, shared by its launch preparation and conversations. */
-export function serverBridge(target: Target, seams: SshSeams = {}): RemoteLink {
+export function agentHostBridge(target: Target, seams: SshSeams = {}): RemoteLink {
   const held = connections.get(target.connection)
   if (held?.host === target.host) return held.link
-  const command = `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${serverFolder('$HOME', target.connection)}/server.mjs" bridge`
+  const command = `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${agentHostFolder('$HOME', target.connection)}/server.mjs" bridge`
   const child = spawnSsh(target.host, command, seams)
   const link = new RemoteLink(child.stdout!, child.stdin!)
   let stderr = ''

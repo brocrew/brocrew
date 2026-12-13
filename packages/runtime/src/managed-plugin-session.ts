@@ -9,6 +9,7 @@ import { managedPluginHttpServers, sameManagedRoute } from './managed-plugin-mcp
 import { AsyncQueue } from './internal/async-queue'
 import { ManagedPluginOwnership } from './managed-plugin-ownership'
 import { RejectedSessionLaunch } from './rejected-session-launch'
+import { RemoteSessionDisconnected } from './remote/errors'
 import {
   ManagedPluginFailure,
   managedPluginFailure,
@@ -91,7 +92,7 @@ export class StoppedBeforeSend extends Error {
 async function bounded<T>(
   work: Promise<T>,
   signal?: AbortSignal,
-  within: number = PLUGIN_ATTACHMENT_WAIT_MS,
+  within: number | null = PLUGIN_ATTACHMENT_WAIT_MS,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   let stop!: () => void
@@ -100,10 +101,11 @@ async function bounded<T>(
       work,
       new Promise<never>((_, reject) => {
         stop = () => reject(new ManagedPluginFailure('wrapper-wait', 'cancelled'))
-        timer = setTimeout(
-          () => reject(new ManagedPluginFailure('wrapper-wait', 'timeout')),
-          within,
-        )
+        if (within !== null)
+          timer = setTimeout(
+            () => reject(new ManagedPluginFailure('wrapper-wait', 'timeout')),
+            within,
+          )
         signal?.addEventListener('abort', stop, { once: true })
         if (signal?.aborted) stop()
       }),
@@ -242,9 +244,15 @@ export function withManagedPluginAttachments(
         ),
       )
     let reported = false
-    function noteUnavailable(error?: unknown, stage: PluginFailureStage = 'attachment-read') {
-      if (reported) return
-      reported = true
+    function noteUnavailable(
+      error?: unknown,
+      stage: PluginFailureStage = 'attachment-read',
+      failed?: readonly string[],
+    ) {
+      if (failed === undefined) {
+        if (reported) return
+        reported = true
+      }
       const failure = managedPluginFailure(error, stage)
       events.push(
         wrapUnknown(
@@ -252,6 +260,7 @@ export function withManagedPluginAttachments(
           {
             method: 'plugin/attachment',
             outcome: 'unavailable',
+            ...(failed === undefined ? {} : { servers: failed }),
             stage: failure.pluginStage,
             cause: failure.pluginCause,
             message: failure.message,
@@ -266,8 +275,7 @@ export function withManagedPluginAttachments(
       pending: AbortController | undefined
     let pendingSend: Promise<void> | undefined
     let closing: Promise<void> | undefined
-    // A plugin refresh still running after the send's wait. It keeps going and is adopted when
-    // it settles; later sends neither wait for it again nor start another.
+    // Stop cancels the message, while the provider finishes its refresh. Later sends join it.
     let refreshing: Promise<void> | undefined
     let dispatched = false,
       providerActive = false,
@@ -308,8 +316,14 @@ export function withManagedPluginAttachments(
                 providerActive = true
               events.push(event)
             }
-        } catch {
-          /* The provider's normalized events own its error reporting. */
+        } catch (error) {
+          // The provider's normalized events own its error reporting. A lost link to its host is
+          // not the provider's: it passes on, so the conversation reads as disconnected. Whoever
+          // meets the conversation again brings its plugins anew, so these are let go here.
+          if (current === generation && error instanceof RemoteSessionDisconnected) {
+            void bounded(source.close()).catch(() => undefined)
+            events.fail(error)
+          }
         } finally {
           if (current === generation) events.close()
         }
@@ -318,12 +332,16 @@ export function withManagedPluginAttachments(
     listen(inner)
     const seed = { ...options }
     const proxy = new Proxy({} as SessionHandle, {
+      // What its handle has, it has: a conversation on a server is known by its handle's key.
+      has: (_target, key) => Reflect.has(inner, key),
       get(_target, key) {
         if (key === 'events') return () => events
         if (key === 'awaitProcessExit') return () => ownership.awaitProcessExit()
         if (key === 'status' && pending) return () => 'working'
         if (key === 'send')
           return (...args: Parameters<SessionHandle['send']>) => {
+            const onWaitingToSend = args[3]
+            if (onWaitingToSend) args.length = args[2] === undefined ? 2 : 3
             if (pending) return Promise.reject(new TurnInProgress())
             if (lost) return Promise.reject(new StoppedBeforeSend())
             if (closed || inner.status() !== 'idle') {
@@ -333,13 +351,24 @@ export function withManagedPluginAttachments(
             const send = async () => {
               const wait = new AbortController()
               pending = wait
-              let reopening = false
               let handedInput = false
-              // Share the attachment budget across reading routes, checking health and SDK refresh.
-              // Once a provider reopen starts, this send owns it through reply, close or Stop.
-              const until = performance.now() + PLUGIN_ATTACHMENT_WAIT_MS
-              const left = () => Math.max(0, until - performance.now())
+              let waiting = onWaitingToSend
+              const showWaiting = () => {
+                waiting?.(() => {
+                  if (pending !== wait) return false
+                  wait.abort()
+                  return true
+                })
+                waiting = undefined
+              }
               try {
+                if (refreshing) {
+                  showWaiting()
+                  await bounded(refreshing, wait.signal, null)
+                }
+                // Share a fresh attachment budget across reading routes and checking health.
+                const until = performance.now() + PLUGIN_ATTACHMENT_WAIT_MS
+                const left = () => Math.max(0, until - performance.now())
                 let next: ManagedPluginAttachment | undefined
                 try {
                   next = await read(wait.signal, left(), 'before-send-read')
@@ -386,40 +415,34 @@ export function withManagedPluginAttachments(
                 ) {
                   if (inner.refreshManagedPlugins) {
                     const offered = next
-                    let settled = false
                     const applying = (
                       stale.length
                         ? inner.refreshManagedPlugins(offered.servers, stale)
                         : inner.refreshManagedPlugins(offered.servers)
-                    ).then(
-                      () => {
-                        settled = true
-                        if (!closed) {
-                          attachment = offered
-                          currentDiscoveryObserver = discoveryObserver(offered.servers)
-                        }
-                      },
-                      (error: unknown) => {
-                        settled = true
-                        throw error
-                      },
                     )
-                    try {
-                      await bounded(applying, wait.signal, left())
-                    } catch (error) {
-                      if (settled) noteUnavailable(error, 'sdk-refresh')
-                      else {
-                        // Still applying: keep the usable handle, let the refresh finish on its
-                        // own and adopt it then. The message goes out (or, after Stop, does not).
-                        refreshing = applying
-                        void applying
-                          .catch((late: unknown) => noteUnavailable(late, 'sdk-refresh'))
-                          .finally(() => {
-                            if (refreshing === applying) refreshing = undefined
-                          })
-                        if (wait.signal.aborted && !closed) throw new StoppedBeforeSend()
-                      }
-                    }
+                      .then(
+                        (result) => {
+                          if (!closed) {
+                            attachment = offered
+                            currentDiscoveryObserver = discoveryObserver(offered.servers)
+                            if (result?.failed.length)
+                              noteUnavailable(
+                                new Error('Plugin unavailable. Try again.'),
+                                'sdk-refresh',
+                                result.failed,
+                              )
+                          }
+                        },
+                        (error: unknown) => {
+                          noteUnavailable(error, 'sdk-refresh')
+                        },
+                      )
+                      .finally(() => {
+                        if (refreshing === applying) refreshing = undefined
+                      })
+                    refreshing = applying
+                    showWaiting()
+                    await bounded(applying, wait.signal, null)
                   } else if (
                     inner.ref &&
                     inner.status() === 'idle' &&
@@ -429,7 +452,6 @@ export function withManagedPluginAttachments(
                     // Codex has no per-thread MCP configuration update, and only one app-server
                     // at a time may write a thread: the old one closes before the thread is
                     // resumed with the new routes. Reopen only between turns.
-                    reopening = true
                     const saved = inner.ref
                     const preparedSettings = settingsRevision
                     const resume = {
@@ -449,6 +471,8 @@ export function withManagedPluginAttachments(
                           ...resume,
                           managedPluginMcp: servers,
                           observeManagedPlugins: discoveryObserver(servers),
+                          // Retired above: what takes its place keeps what it was known by.
+                          replaces: inner,
                           onSessionCreated: (handle: SessionHandle) => {
                             allocated = handle
                             ownership.track(handle)
@@ -550,7 +574,7 @@ export function withManagedPluginAttachments(
                 handedInput = true
                 return inner.send(...args)
               } catch (error) {
-                if (!handedInput && reopening && wait.signal.aborted) throw new StoppedBeforeSend()
+                if (!handedInput && wait.signal.aborted) throw new StoppedBeforeSend()
                 throw error
               } finally {
                 if (pending === wait) pending = undefined

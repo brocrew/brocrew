@@ -31,8 +31,10 @@ async function mountDisconnected() {
 
 it('a Check again the host cannot answer says so and can be pressed again', async () => {
   const view = await mountDisconnected()
-  runtime.look.mockRejectedValueOnce(new Error('The server did not answer.'))
+  runtime.look.mockRejectedValueOnce(new Error('The agent host did not answer.'))
   await page.getByRole('button', { name: 'Check again', exact: true }).click()
-  await expect.poll(() => view.q('toast').textContent?.trim()).toBe('The server did not answer.')
+  await expect
+    .poll(() => view.q('toast').textContent?.trim())
+    .toBe('The agent host did not answer.')
   await expect.element(page.getByRole('button', { name: 'Check again', exact: true })).toBeVisible()
 })

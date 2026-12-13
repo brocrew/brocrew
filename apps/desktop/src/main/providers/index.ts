@@ -1,6 +1,7 @@
 /// <reference types="electron-vite/node" />
 
 import type { AgentRuntime } from '@brobot2/runtime'
+import { theAppsHost } from '@brobot2/runtime/host'
 import { withWorkerMemory } from '../worker-memory'
 import { CLAUDE_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/claude'
 import { CODEX_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/codex'
@@ -23,6 +24,7 @@ import {
   codexAuth,
   codexConnectionInputs,
   codexHomeStrategy,
+  codexSignInAsRead,
   prepareCodexLaunch,
   type CodexAuthSeams,
   type CodexConnectionDesktopSeams,
@@ -236,7 +238,7 @@ export function doorOverModules(
       if (!record) throw new ProviderConnectionUnavailable()
       const connection = bound(record.provider).resolve(connectionId)
       const at = revision(record.provider, connectionId)
-      // A server's program runs there: nothing of this Mac's folder or sign-in is prepared for it.
+      // The agent host runs there: nothing of this Mac's folder or sign-in is prepared for it.
       if (onAServer(record)) {
         if (servers === undefined) throw new Error('This build cannot reach servers.')
         const of = { host: record.sshHost!, connection: record.id, provider: record.provider }
@@ -309,8 +311,12 @@ const claudeFolder =
   (paths: ProviderHomePaths, provision: ProvisionHome | undefined) => (profileId: string) =>
     prepareStateHome(paths, profileId, provision)
 
-export function bindClaudeModule(paths: ProviderHomePaths, seams: ClaudeModuleSeams) {
-  const provider = createClaudeModule(seams)
+export function bindClaudeModule(
+  paths: ProviderHomePaths,
+  seams: ClaudeModuleSeams,
+  host?: ReturnType<typeof theAppsHost>,
+) {
+  const provider = createClaudeModule(seams, host)
   const folder = claudeFolder(paths, seams.home.provisionHome)
   const connections: ClaudeConnectionSeams = seams
   return {
@@ -331,8 +337,17 @@ const codexFolder =
     return folder
   }
 
-export function bindCodexModule(paths: ProviderHomePaths, seams: CodexModuleSeams) {
-  const provider = createCodexModule(seams)
+const codexRuntimeOnThisMachine = (seams: CodexModuleSeams) => ({
+  ...seams.runtime,
+  signIn: codexSignInAsRead,
+})
+
+export function bindCodexModule(
+  paths: ProviderHomePaths,
+  seams: CodexModuleSeams,
+  host = theAppsHost({ codex: codexRuntimeOnThisMachine(seams) }),
+) {
+  const provider = createCodexModule(seams, host)
   const folder = codexFolder(paths, seams.home.provisionHome)
   const connections: CodexConnectionSeams = seams
   return {
@@ -351,8 +366,12 @@ export function createProviderModules(
   seams: ProviderModuleInputs,
   connectionsFor?: (provider: Provider) => ProviderConnectionOperations,
 ): { readonly modules: ProviderModules; readonly access: ProviderAccesses } {
-  const claude = bindClaudeModule(pathsFor('claude'), seams.claude)
-  const codex = bindCodexModule(pathsFor('codex'), seams.codex)
+  const host = theAppsHost({
+    claude: seams.claude.runtime,
+    codex: codexRuntimeOnThisMachine(seams.codex),
+  })
+  const claude = bindClaudeModule(pathsFor('claude'), seams.claude, host)
+  const codex = bindCodexModule(pathsFor('codex'), seams.codex, host)
   const modules: ProviderModules = { claude: claude.module, codex: codex.module }
   const access: ProviderAccesses = { claude: claude.access, codex: codex.access }
   if (!connectionsFor) return { modules, access }

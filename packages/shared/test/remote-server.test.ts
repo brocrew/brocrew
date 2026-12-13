@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { encodeLine, LineReader, serverFolder, serviceName } from '../src/remote-server'
+import { encodeLine, LineReader, agentHostFolder, serviceName } from '../src/remote-server'
 
 it('sends one message as one line and reads it back, however the stream is cut', () => {
   const request = { id: 7, op: 'status', args: { provider: 'codex' } }
@@ -16,6 +16,6 @@ it('sends one message as one line and reads it back, however the stream is cut',
 })
 
 it('names a connection folder and its service from the connection id alone', () => {
-  expect(serverFolder('/home/ubuntu', 'c-1_a')).toBe('/home/ubuntu/.brocrew/c/c-1_a')
+  expect(agentHostFolder('/home/ubuntu', 'c-1_a')).toBe('/home/ubuntu/.brocrew/c/c-1_a')
   expect(serviceName('c-1_a')).toBe('brocrew-server-c-1_a')
 })

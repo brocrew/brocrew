@@ -95,13 +95,29 @@ export class WindowLooksAndClaims {
     return this.readDeps()
   }
 
-  async look(sessionId: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession> {
+  async look(
+    sessionId: string,
+    sink: RuntimeEventSink,
+    claim: boolean,
+    arrived?: Promise<void>,
+  ): Promise<ResumedSession> {
     const thisLook = this.startLooking(sessionId, sink)
-    const waiting = this.host.startupRepairs().has(sessionId)
-      ? this.host.beginOwnedWait(sink.ownerId)
-      : null
+    const opening = this.host.slots().get(sessionId)
+    if (
+      arrived === undefined &&
+      claim &&
+      opening?.session === null &&
+      opening.ownerId === null &&
+      recordedServerLaunch(this.deps.store, sessionId) !== undefined
+    )
+      arrived = opening.arrived
+    const waiting =
+      arrived !== undefined || this.host.startupRepairs().has(sessionId)
+        ? this.host.beginOwnedWait(sink.ownerId)
+        : null
     try {
       if (waiting !== null) {
+        if (arrived !== undefined) await arrived
         await this.host.settleBeforeUse(sessionId)
         this.host.refusalsTranslated(() => this.host.assertSurfaceIsStillThere(waiting, sessionId))
       }
@@ -171,6 +187,13 @@ export class WindowLooksAndClaims {
     if (looking === undefined) return
     looking.delete(ownerId)
     if (looking.size === 0) this.host.lookingAtItsRecord().delete(sessionId)
+  }
+
+  serverReattached(sessionId: string, liveness: SessionLiveness): void {
+    for (const look of this.host.lookingAtItsRecord().get(sessionId)?.values() ?? []) {
+      if (look.sink.alive && look.sink.aPersonIsBehindIt)
+        look.sink.sendLiveness({ sessionId, liveness, serverReattached: true })
+    }
   }
 
   recordedHandover(sessionId: string, sink: RuntimeEventSink): ResumedSession {

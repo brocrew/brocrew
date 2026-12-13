@@ -116,7 +116,7 @@ describe('provider authentication policy facts', () => {
   })
 
   it('keeps no copy of a sign-in to replace on either provider', () => {
-    const copy = { dev: 1n, ino: 2n, size: 3n, mtimeNs: 4n }
+    const copy = { dev: '1', ino: '2', size: '3', mtimeNs: '4' }
     const own = policies().codex.copy
     expect(own.carriesAcceptedAfterAccountChange).toBe(true)
     expect(policies().claude.copy.carriesAcceptedAfterAccountChange).toBe(false)
@@ -174,7 +174,7 @@ describe('provider authentication policy facts', () => {
   })
 
   it('rejects opaque evidence that is not a native copy', () => {
-    const copy = { dev: 1n, ino: 2n, size: 3n, mtimeNs: 4n }
+    const copy = { dev: '1', ino: '2', size: '3', mtimeNs: '4' }
     const same = policies().codex.copy.same
     for (const foreign of [
       42,
@@ -182,7 +182,7 @@ describe('provider authentication policy facts', () => {
       {},
       { dev: 1n, ino: 2n },
       { ...copy, size: 3 },
-      { ...copy, mtimeNs: '4' },
+      { ...copy, mtimeNs: 4n },
     ]) {
       expect(same(foreign, foreign)).toBe(false)
       expect(same(copy, foreign)).toBe(false)

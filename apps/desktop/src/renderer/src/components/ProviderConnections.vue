@@ -673,6 +673,7 @@ function status(row: ConnectionView): string {
       :name="props.name"
       :fields="addingKind?.fields"
       :note="addingKind?.note"
+      :help="addingKind?.help"
       :suggested-name="addingAs"
       :check-spends="
         addingKind === undefined || takesAKey(addingKind)

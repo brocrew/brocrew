@@ -3,7 +3,6 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AuthUnavailableError } from '@brobot2/runtime'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
-import { CodexRuntime } from '@brobot2/runtime/codex'
 import * as codexRuntimeModule from '@brobot2/runtime/codex'
 import { ScriptedAppServer } from './lib/scripted-codex-host'
 import { threadStartResponse } from '../../../packages/runtime/test/fixtures/codex-protocol'
@@ -584,7 +583,7 @@ for (const gesture of ['save', 'check', 'sibling launch', 'earlier sibling launc
     )
     f.prepared.mockImplementation(async (_provider, profile, connection) => {
       const launch = await modules.codex.prepareLaunch(profile, connection!)
-      expect(launch.runtime).toBeInstanceOf(CodexRuntime)
+      expect(launch.runtime.provider).toBe('codex')
       if (profile === 'fern' && connection?.authMethod === 'sign-in') {
         expect(modeIn(launch.home)).toBe('chatgpt')
         oauthBefore = readFileSync(join(launch.home, 'auth.json'))

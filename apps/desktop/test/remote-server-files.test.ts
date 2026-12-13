@@ -286,3 +286,144 @@ describe.skipIf(process.platform === 'win32')('a BroCrew tool call from the serv
     ).toEqual({ text: '/Users/someone/x is a folder', structured: {} })
   })
 })
+
+describe.skipIf(process.platform === 'win32')('a plugin call from the server', () => {
+  /** The folder the plugin host keeps for a plugin, with the two folders it makes in each. */
+  const aPluginHome = (plugin: string) => {
+    const home = join(mac, 'plugins', 'data', plugin)
+    mkdirSync(join(home, 'files'), { recursive: true })
+    mkdirSync(join(home, 'downloads'), { recursive: true })
+    return home
+  }
+  const during = new AbortController().signal
+  const calls = () => {
+    const { pluginCalls } = serverFiles(
+      { host: 'build-box', connection: 'c1', cwd: join(server, 'srv/work') },
+      { ssh: { sftpProgram: fake.sftp }, pluginHome: (plugin) => aPluginHome(plugin) },
+    )
+    return {
+      given: (plugin: string, tool: string, args: Record<string, unknown>) =>
+        pluginCalls.given(plugin, tool, args, during),
+      returned: (
+        plugin: string,
+        tool: string,
+        result: Parameters<typeof pluginCalls.returned>[2],
+      ) => pluginCalls.returned(plugin, tool, result, during),
+    }
+  }
+  const textOf = (value: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
+
+  it.each([
+    ['chrome', 'upload_file', 'paths', true],
+    ['whatsapp', 'send_to_group', 'file', false],
+    ['google', 'gmail_create_draft', 'attachments', true],
+    ['google', 'gmail_update_draft', 'attachments', true],
+    ['google', 'drive_save_file', 'file', false],
+  ] as const)(
+    "brings the file %s's %s names in %s into that plugin's files folder, for the call",
+    async (plugin, tool, field, list) => {
+      const there = aServerFile('notes.txt', 'from the server')
+      const args = { [field]: list ? [there] : there, text: there }
+      const given = await calls().given(plugin, tool, args)
+      const here = (list ? (given.args[field] as string[])[0] : given.args[field]) as string
+      expect(here.startsWith(join(aPluginHome(plugin), 'files') + '/')).toBe(true)
+      expect(here.endsWith('/notes.txt')).toBe(true)
+      expect(readFileSync(here, 'utf8')).toBe('from the server')
+      // Only the named field is a file; the same words elsewhere stay as the agent wrote them.
+      expect(given.args['text']).toBe(there)
+      given.release()
+      expect(existsSync(here)).toBe(false)
+      expect(readdirSync(join(aPluginHome(plugin), 'files'))).toEqual([])
+    },
+  )
+
+  it('passes a call that names no file straight through, touching nothing', async () => {
+    const args = { tabId: 't1', ref: 'e2' }
+    expect((await calls().given('chrome', 'click', args)).args).toBe(args)
+    expect((await calls().given('fictional', 'upload_file', { paths: ['/a'] })).args).toEqual({
+      paths: ['/a'],
+    })
+    expect(sftpCalls()).toEqual([])
+  })
+
+  it('stops the call when a file cannot be copied, and leaves nothing behind', async () => {
+    const one = aServerFile('one.txt', 'one')
+    await expect(
+      calls().given('chrome', 'upload_file', { paths: [one, join(server, 'srv/work/gone.txt')] }),
+    ).rejects.toThrow(/Could not copy .*gone\.txt from the server/)
+    expect(readdirSync(join(aPluginHome('chrome'), 'files'))).toEqual([])
+  })
+
+  it("names the server's copy of a file the plugin saved in its downloads folder", async () => {
+    const saved = join(aPluginHome('whatsapp'), 'downloads', 'a "quoted" photo.jpg')
+    writeFileSync(saved, 'the photo')
+    const result = {
+      content: [
+        { type: 'image', data: 'cHJldmlldw==', mimeType: 'image/jpeg' },
+        { type: 'text', text: JSON.stringify({ saved, kind: 'image', bytes: 9 }) },
+      ],
+      structuredContent: { saved },
+    }
+    const answered = await calls().returned('whatsapp', 'get_media', result)
+    const told = JSON.parse((answered.content![1] as { text: string }).text) as { saved: string }
+    expect(told).toEqual({ saved: expect.stringContaining(server + '/'), kind: 'image', bytes: 9 })
+    expect(told.saved.endsWith('/a "quoted" photo.jpg')).toBe(true)
+    expect(readFileSync(told.saved, 'utf8')).toBe('the photo')
+    expect(answered.content![0]).toEqual(result.content[0])
+    expect(answered.structuredContent).toEqual({ saved: told.saved })
+  })
+
+  it('leaves alone a path outside the downloads folder, a folder, and words that are not JSON', async () => {
+    const home = aPluginHome('chrome')
+    const elsewhere = aMacFile('elsewhere.txt', 'not a download')
+    const inFiles = join(home, 'files', 'mine.txt')
+    writeFileSync(inFiles, 'an upload')
+    const saved = join(home, 'downloads', 'report.pdf')
+    writeFileSync(saved, 'the report')
+    for (const result of [
+      textOf({ path: elsewhere }),
+      textOf({ path: inFiles }),
+      textOf({ folder: join(home, 'downloads') }),
+      textOf({ path: join(home, 'downloads', 'never-saved.pdf') }),
+      { content: [{ type: 'text', text: `Saved to ${saved}` }] },
+      { isError: true },
+    ]) {
+      expect(await calls().returned('chrome', 'download', result)).toBe(result)
+    }
+    expect(sftpCalls()).toEqual([])
+  })
+
+  it("swaps the saved file's own value only, and answers a result that has no words", async () => {
+    const saved = join(aPluginHome('chrome'), 'downloads', 'report.pdf')
+    writeFileSync(saved, 'the report')
+    // Another value that merely begins with the saved file's path is not that file.
+    const answered = await calls().returned(
+      'chrome',
+      'download',
+      textOf({ path: saved, note: `${saved}.backup was not kept` }),
+    )
+    const told = JSON.parse((answered.content![0] as { text: string }).text) as {
+      path: string
+      note: string
+    }
+    expect(readFileSync(told.path, 'utf8')).toBe('the report')
+    expect(told.note).toBe(`${saved}.backup was not kept`)
+    // A result may carry its values without any words.
+    const structured = await calls().returned('chrome', 'download', {
+      structuredContent: { path: saved },
+    })
+    expect(structured.content).toBeUndefined()
+    expect(readFileSync((structured.structuredContent as { path: string }).path, 'utf8')).toBe(
+      'the report',
+    )
+  })
+
+  it('says why when a saved file cannot be copied to the server', async () => {
+    const saved = join(aPluginHome('google'), 'downloads', 'sheet.csv')
+    writeFileSync(saved, 'a,b')
+    said('unreachable')
+    await expect(calls().returned('google', 'drive_download', textOf({ saved }))).rejects.toThrow(
+      /Could not copy sheet\.csv to the server: ssh: Could not resolve hostname/,
+    )
+  })
+})

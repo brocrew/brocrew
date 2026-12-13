@@ -15,3 +15,9 @@ export interface ClaudeStart {
   /** What a person reads when there is nothing to run on. */
   readonly whyNoLogin: () => string
 }
+
+/**
+ * What a connection on the app's machine prepares for one launch. The agent host adds the login
+ * read before each turn, from this machine's own reader.
+ */
+export type ClaudeLaunch = Omit<ClaudeStart, 'authTokenProviderAsync'>

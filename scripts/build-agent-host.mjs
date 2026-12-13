@@ -1,11 +1,11 @@
-// Build-time only: bundles the server program, which runs on a server under its own Node, into
+// Build-time only: bundles the agent host, which runs on a server under its own Node, into
 // one file the app carries and installs there.
 import { createRequire } from 'node:module'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const req = createRequire(resolve(root, 'apps/desktop/package.json'))
-export async function buildServerProgram({
+export async function buildAgentHost({
   entry = resolve(root, 'apps/desktop/src/server/main.ts'),
   out = resolve(root, 'apps/desktop/resources/brocrew-server/server.mjs'),
 } = {}) {
@@ -25,4 +25,4 @@ export async function buildServerProgram({
   })
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  await buildServerProgram()
+  await buildAgentHost()

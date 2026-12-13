@@ -1,20 +1,21 @@
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { CallToolResultSchema, ListToolsResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
-import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
+import { openOwnTools } from '../../../packages/runtime/src/remote/tools'
 import { declaredToolsetOf } from '../../../packages/runtime/src/tool-inventory'
 import { agentToolsFor, type AgentToolHost } from '../src/main/runtime/agent-tools'
 import { codexAround } from './lib/a-codex-runtime-around'
 
 /**
- * An agent on a server calls the same BroCrew tools as an agent on this Mac: the listing it reads
- * and every answer it gets, to right and wrong arguments alike, are the ones it would get here.
+ * An agent behind a host, on a server or on this Mac, calls the same BroCrew tools as an agent the
+ * app serves itself: the listing it reads and every answer it gets, to right and wrong arguments
+ * alike, are the ones it would get here.
  */
 
 const links: RemoteLink[] = []
@@ -40,19 +41,14 @@ function echoing(toolset: AgentToolset): AgentToolset {
 }
 
 async function served(toolset: AgentToolset) {
-  const configured = claudeMcpServersFor(toolset)!
-  const low = (
-    configured[toolset.server] as unknown as {
-      instance: { server: { connect(transport: unknown): Promise<void>; close(): Promise<void> } }
-    }
-  ).instance.server
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  // Behind a host the tools are at its route; the app serving them itself opens their endpoint.
+  const own = toolset.atHost ? undefined : openOwnTools(toolset)
+  const url = (await toolset.atHost?.()) ?? (await own!.route()).url
   const client = new Client({ name: 'fictional-agent', version: '1' })
-  await low.connect(serverTransport)
-  await client.connect(clientTransport, { timeout: 5000 })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url)))
   closes.push(async () => {
     await client.close()
-    await low.close()
+    own?.dispose()
   })
   // What a provider reads is the JSON on the wire.
   const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
@@ -71,8 +67,17 @@ async function served(toolset: AgentToolset) {
   }
 }
 
-/** The same tools offered to a fictional agent on a server, as that server's agent receives them. */
-async function onAServer(toolset: AgentToolset): Promise<AgentToolset> {
+/** Where the host runs: on a server, or on this Mac beside the app. */
+const HOSTS = [
+  ['on a server', false],
+  ["on this Mac's host", true],
+] as const
+
+/** The same tools offered to a fictional agent behind a host, as that host's agent receives them. */
+async function behindAHost(
+  toolset: AgentToolset,
+  onTheAppsMachine: boolean,
+): Promise<AgentToolset> {
   const outbound = new PassThrough()
   const inbound = new PassThrough()
   const mac = new RemoteLink(inbound, outbound)
@@ -86,8 +91,9 @@ async function onAServer(toolset: AgentToolset): Promise<AgentToolset> {
         received = options.agentTools
         return fake.start(options)
       }),
+    onTheAppsMachine,
   }).bind(server)
-  const session = await createRemoteRuntime('codex', mac).start({
+  const session = await createRemoteRuntime('codex', mac, { onTheAppsMachine }).start({
     cwd: '/srv/fictional-work',
     providerHome: '/srv/fictional-home',
     agentTools: toolset,
@@ -108,29 +114,40 @@ function inputsFor(schema: Record<string, unknown>): (Record<string, unknown> | 
   return [undefined, {}, unknownWords, wrongTypes, { extra_field: 'x' }]
 }
 
-it('lists every tool and answers every argument as an agent on this Mac gets them', async () => {
-  const tools = echoing(agentToolsFor({} as AgentToolHost, 'fictional-conversation'))
-  const here = await served(tools)
-  const there = await served(await onAServer(tools))
-  const listedHere = await here.list()
-  const listedThere = await there.list()
-  const differing: string[] = []
-  for (const listed of listedHere.tools) {
-    const remote = listedThere.tools.find((one) => one.name === listed.name)
-    if (JSON.stringify(remote) !== JSON.stringify(listed)) differing.push(`${listed.name}: listing`)
-    for (const args of inputsFor(listed.inputSchema)) {
-      const answerHere = await here.call(listed.name, args)
-      const answerThere = await there.call(listed.name, args)
-      if (JSON.stringify(answerThere) !== JSON.stringify(answerHere))
-        differing.push(`${listed.name}: ${JSON.stringify(args) ?? 'no arguments'}`)
+it.each(HOSTS)(
+  'lists every tool and answers every argument %s as the app serving them itself does',
+  async (_where, onTheAppsMachine) => {
+    const tools = echoing(agentToolsFor({} as AgentToolHost, 'fictional-conversation'))
+    const here = await served(tools)
+    const there = await served(await behindAHost(tools, onTheAppsMachine))
+    const listedHere = await here.list()
+    const listedThere = await there.list()
+    const differing: string[] = []
+    for (const listed of listedHere.tools) {
+      const remote = listedThere.tools.find((one) => one.name === listed.name)
+      if (JSON.stringify(remote) !== JSON.stringify(listed))
+        differing.push(`${listed.name}: listing`)
+      for (const args of inputsFor(listed.inputSchema)) {
+        const answerHere = await here.call(listed.name, args)
+        const answerThere = await there.call(listed.name, args)
+        if (JSON.stringify(answerThere) !== JSON.stringify(answerHere))
+          differing.push(`${listed.name}: ${JSON.stringify(args) ?? 'no arguments'}`)
+      }
     }
-  }
-  expect(listedHere.tools).toHaveLength(34)
-  expect(listedThere.tools.map((one) => one.name)).toEqual(listedHere.tools.map((one) => one.name))
-  expect(differing).toEqual([])
-})
+    expect(listedHere.tools).toHaveLength(34)
+    expect(listedThere.tools.map((one) => one.name)).toEqual(
+      listedHere.tools.map((one) => one.name),
+    )
+    expect(differing).toEqual([])
+  },
+)
 
-it('says what the agent was given as it says for an agent on this Mac', async () => {
-  const tools = agentToolsFor({} as AgentToolHost, 'fictional-conversation')
-  expect(declaredToolsetOf(await onAServer(tools))).toEqual(declaredToolsetOf(tools))
-})
+it.each(HOSTS)(
+  'says what the agent %s was given as the app serving them itself says',
+  async (_where, onTheAppsMachine) => {
+    const tools = agentToolsFor({} as AgentToolHost, 'fictional-conversation')
+    expect(declaredToolsetOf(await behindAHost(tools, onTheAppsMachine))).toEqual(
+      declaredToolsetOf(tools),
+    )
+  },
+)

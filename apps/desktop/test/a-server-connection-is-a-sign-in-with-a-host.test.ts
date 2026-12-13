@@ -144,6 +144,7 @@ describe('adding a server', () => {
         { name: 'host', label: 'Server', secret: false, placeholder: 'build-box or you@host' },
       ],
       note: 'First run `ssh <server>` once in Terminal.',
+      help: { label: 'Help', url: 'https://brocrew.app/help/remote-server' },
       signIn: false,
       actions: ['check', 'rename', 'remove'],
       attention: { absent: 'Needs attention', stale: 'Needs attention' },
@@ -294,12 +295,12 @@ describe('the door over a server connection', () => {
 
     answer = standing({
       state: 'cannot-connect',
-      reason: 'An older version of the server program is still running a turn.',
+      reason: 'An older version of the agent host is still running a turn.',
     })
     expect((await d.ownStanding(server.id))?.auth).toMatchObject({
       state: 'unknown',
       server: 'cannot-connect',
-      reason: 'An older version of the server program is still running a turn.',
+      reason: 'An older version of the agent host is still running a turn.',
     })
 
     answer = standing({
@@ -500,10 +501,14 @@ describe('starting an agent on a server', () => {
       cwd: '',
       skills: { digest: 'd', bodies: [['delegate', 'text']] },
     })
-    // Nothing that names this Mac's own folders or plugins goes; the server puts in its own.
+    // Nothing that names this Mac's own folders goes; the server puts in its own.
     const sent = JSON.stringify(asked[0])
     expect(sent).toContain('"profileSlug":"brobot"')
-    expect(sent).not.toMatch(/mac-methods|shared-skills|chrome/)
+    expect(sent).not.toMatch(/mac-methods|shared-skills/)
+    // The person's plugins go, with the fact that they run on this computer, not on the server.
+    expect(JSON.parse(sent)).toMatchObject({
+      context: { plugins: [{ id: 'chrome' }], pluginsRunElsewhere: true },
+    })
   })
 
   it('takes what the started program says it read', async () => {

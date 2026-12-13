@@ -4,7 +4,6 @@ import { z } from 'zod'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { agentToolHandlerInput, type AgentToolAnswer } from '@brobot2/runtime'
-import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
 import { answerCodexToolCall } from '../../../packages/runtime/src/codex/agent-tools'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
@@ -82,8 +81,7 @@ describe('reply field failures travel through the real MCP server', () => {
       },
     }
     const set = { server: 'brobot', tools: [offered] }
-    const configured = claudeMcpServersFor(set)!
-    return { set, ...(await rawMcpWire(configured, selected.name, closes)) }
+    return { set, ...(await rawMcpWire(set, selected.name, closes)) }
   }
 
   const words = (packet: Packet): string => {

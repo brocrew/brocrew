@@ -5,7 +5,7 @@ import { CallToolResultSchema, ListToolsResultSchema } from '@modelcontextprotoc
 import type { AgentToolAnswer } from '@brobot2/runtime'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
+import { createAgentMcpServer } from '../../../packages/runtime/src/agent-mcp-server'
 import { answerCodexToolCall } from '../../../packages/runtime/src/codex/agent-tools'
 import type { SendReceipt } from '../src/shared/tool-outcome'
 import * as recordedReceipt from '../src/main/runtime/send-receipt'
@@ -115,12 +115,8 @@ describe('five more tools answer field failures through Claude MCP', () => {
         },
       ],
     }
-    const configured = claudeMcpServersFor(set)!
-    const low = (
-      configured.brobot as unknown as {
-        instance: { server: { connect(transport: unknown): Promise<void>; close(): Promise<void> } }
-      }
-    ).instance.server
+    // The server the local tool address serves.
+    const low = createAgentMcpServer(set).instance.server
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
     const client = new Client({ name: 'fictional-test', version: '1' })
     closes.push(async () => {
