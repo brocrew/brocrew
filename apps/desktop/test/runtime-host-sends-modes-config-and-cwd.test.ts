@@ -555,6 +555,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
       status: 'idle' as const,
       approvalMode: 'ask' as const,
       profileId: 'default',
+      model: 'fake-codex-a',
       updatedAt: Date.now(),
     }
     const moved = join(userData, 'somewhere-else')
@@ -601,6 +602,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
       status: 'idle' as const,
       approvalMode: 'ask' as const,
       profileId: 'default',
+      model: 'fake-claude-a',
       updatedAt: Date.now(),
     }
     const { host, resumedHints } = hostWith(() => workspace, {
@@ -632,6 +634,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
       status: 'idle' as const,
       approvalMode: 'ask' as const,
       profileId: 'default',
+      model: 'fake-claude-a',
       updatedAt: Date.now(),
     }
     const { host, resumedHints } = hostWith(() => elsewhere, {
@@ -641,7 +644,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
     } as typeof NULL_SESSION_STORE)
 
     await expect(host.resumeSession(recorded.sessionId, new RecordingSink())).rejects.toThrow()
-    expect(resumedHints[0]).toBeUndefined()
+    expect(resumedHints).toEqual([undefined])
     await host.closeAll()
   })
 })

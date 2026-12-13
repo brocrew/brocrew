@@ -7,6 +7,7 @@ import { authPolicy as claudeAuthPolicy } from '../src/main/providers/claude/aut
 import * as claudeRegistration from '../src/main/providers/claude/registration'
 import { usageWindow as claudeUsageWindow } from '../src/main/providers/claude/usage-window'
 import { authPolicy as codexAuthPolicy } from '../src/main/providers/codex/auth-policy'
+import { effortFromLaunchSettings } from '../src/main/providers/codex/launch-settings'
 import * as codexRegistration from '../src/main/providers/codex/registration'
 import { usageWindow as codexUsageWindow } from '../src/main/providers/codex/usage-window'
 import { unstartedProviderModules } from './helpers/unstarted-provider-modules'
@@ -64,7 +65,11 @@ const AS_BEFORE = {
       ["the machine's conventional Codex home", 'Codex’s own folder'],
       ['the CODEX_HOME this shell redirects to', 'the folder Codex is set to keep its files in'],
     ],
-    launch: { freshTimeoutMs: 15_000, resumeTimeoutMs: 60_000 },
+    launch: {
+      freshTimeoutMs: 15_000,
+      resumeTimeoutMs: 60_000,
+      effortFromSettings: effortFromLaunchSettings,
+    },
     auth: ['check', 'credentialHome', 'reprovision', 'signIn', 'signInHeld'],
   },
 } as const
