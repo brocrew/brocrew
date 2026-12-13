@@ -247,7 +247,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     // A removed note stays here, so a conversation that knew it is told it went away.
     for (const note of notes ?? []) {
       promptUpdates.push({
-        key: `note:${note.title}`,
+        key: `note:${note.id}`,
         revision: String(note.version),
         description: `Your own note “${note.title}”`,
         text: note.text === null ? 'This note was removed.' : note.text || 'This note has no text.',

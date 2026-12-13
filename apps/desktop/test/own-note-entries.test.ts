@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { splitOwnNotes, withOwnNote } from '../src/shared/own-note-entries'
+import { ownNotesPage, splitOwnNotes } from '../src/shared/own-note-entries'
+
+/** The page with one note set, as the page kept for older builds is joined. */
+function withOwnNote(book: string, title: string, text: string | null, was = title): string {
+  const notes = splitOwnNotes(book)
+  const next = text === null ? [] : [{ title, text }]
+  const at = notes.findIndex((note) => note.title === was)
+  if (at === -1) notes.push(...next)
+  else notes.splice(at, 1, ...next)
+  return ownNotesPage(notes)
+}
 
 const page = '## Scope\nKeep the agreed scope.\n\n## Build\nRun the checks.\n\n## Style\nBe brief.'
 const kept = [
@@ -8,7 +18,7 @@ const kept = [
   { title: 'Style', text: 'Be brief.' },
 ]
 
-describe('notes are the sections of one page', () => {
+describe('the page joined from the notes keeps each note its own section', () => {
   it('splits at # and ## headings and leaves smaller headings inside their note', () => {
     expect(splitOwnNotes(page)).toEqual(kept)
     expect(splitOwnNotes('# One\r\n### Detail\r\nText.')).toEqual([

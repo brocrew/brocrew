@@ -8,6 +8,7 @@ import type { OwnNotesReading, OwnNotesVersion } from '../../src/shared/own-note
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll, type Mounted } from './harness'
 import { openChange } from './notes-history-open.fixture'
+import { pagesReading } from '../lib/own-notes-reading'
 
 afterEach(() => {
   unmountAll()
@@ -36,15 +37,15 @@ function notes(text = 'Injected notes.', initialVersion = 2) {
       { profileId }: { profileId: string },
     ): Promise<OwnNotesReading> {
       expect(this).toBe(transport)
-      return { profile: profileId, versions: [current] }
+      return pagesReading(profileId, [current])
     }),
     saveOwnNotes: vi.fn(async function (
       this: unknown,
       input: Parameters<RuntimeBridge['saveOwnNotes']>[0],
     ) {
       expect(this).toBe(transport)
-      current = version(3, input.text)
-      return { profile: input.profileId, versions: [current] }
+      current = version(3, input.text === null ? '' : `## ${input.title}\n${input.text}`)
+      return pagesReading(input.profileId, [current])
     }),
     undoOwnNotes: vi.fn(async function (
       this: unknown,
@@ -52,7 +53,7 @@ function notes(text = 'Injected notes.', initialVersion = 2) {
     ) {
       expect(this).toBe(transport)
       current = version(4, text)
-      return { profile: profileId, versions: [current] }
+      return pagesReading(profileId, [current])
     }),
     markOwnNotesSeen: vi.fn(async function (this: unknown) {
       expect(this).toBe(transport)
@@ -139,9 +140,11 @@ describe('OwnNotes selected client', () => {
     await vi.waitFor(() =>
       expect(f.transport.saveOwnNotes).toHaveBeenCalledExactlyOnceWith({
         profileId: 'quill',
-        text: '## Notes\n  Exact replacement.',
-        why: 'Edited “Notes”',
         expectedVersion: 2,
+        noteId: 'note-1',
+        title: 'Notes',
+        text: '  Exact replacement.\n',
+        why: 'Edited “Notes”',
       }),
     )
     await vi.waitFor(() =>
@@ -239,7 +242,7 @@ describe('OwnNotes selected client', () => {
       expect(f.transport.agentOwnNotes).toHaveBeenCalledWith({ profileId: 'wren' }),
     )
     await vi.waitFor(() => expect(view.host.querySelector('[data-cy="own-note"]')).not.toBeNull())
-    finish({ profile: 'quill', versions: [version(9, 'Stale old profile.')] })
+    finish(pagesReading('quill', [version(9, 'Stale old profile.')]))
     await nextTick()
     expect(view.q('own-notes').textContent).toContain('Injected notes.')
     expect(view.q('own-notes').textContent).not.toContain('Stale old profile.')

@@ -2,22 +2,21 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { agentIdentityRowId } from '../src/shared/identity'
 import {
-  datedOwnNotes,
-  ownNoteChanges,
+  ownNotePageChanges,
+  ownNotesPage,
   splitOwnNotes,
-  withOwnNote,
   type OwnNote,
 } from '../src/shared/own-note-entries'
-import type { OwnNotesVersion } from '../src/shared/own-notes'
+import type { OwnNotesReading, OwnNotesVersion } from '../src/shared/own-notes'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
-const NEW_TABLE = 'identity_own_note_versions'
+const NEW_TABLES = ['identity_own_note_versions', 'identity_own_note_changes']
 const person = { who: 'a-person' } as const
 const agentOf = (profile: string) => ({ who: 'an-agent', agent: `ses-${profile}` }) as const
 
@@ -92,10 +91,10 @@ describe('own notes move from whole pages to one row per note, once and losing n
     applyMigrations(db, migrations)
     store = createSessionStore(db, () => clock++)
   }
-  /** A database as the build before this one left it: without the table of note rows. */
+  /** A database as the build before this one left it: without the tables of note rows. */
   const openAsOlderBuild = () => {
     open()
-    db.exec(`DROP TABLE ${NEW_TABLE}`)
+    for (const table of NEW_TABLES) db.exec(`DROP TABLE ${table}`)
   }
   const oldPages = (profile: string): OwnNotesVersion[] =>
     (
@@ -122,45 +121,83 @@ describe('own notes move from whole pages to one row per note, once and losing n
   const oldTable = () =>
     JSON.stringify(db.prepare('SELECT * FROM identity_own_notes ORDER BY id').all())
   const newRows = (profile?: string) =>
-    (
-      db
-        .prepare(`SELECT count(*) AS n FROM ${NEW_TABLE} WHERE @id IS NULL OR identity_id = @id`)
-        .get({ id: profile === undefined ? null : agentIdentityRowId(profile) }) as { n: number }
-    ).n
-  const shownNotes = (profile: string): OwnNote[] =>
-    splitOwnNotes(store.ownNotesOf(profile)!.versions[0]?.text ?? '')
+    NEW_TABLES.reduce(
+      (sum, table) =>
+        sum +
+        (
+          db
+            .prepare(`SELECT count(*) AS n FROM ${table} WHERE @id IS NULL OR identity_id = @id`)
+            .get({ id: profile === undefined ? null : agentIdentityRowId(profile) }) as {
+            n: number
+          }
+        ).n,
+      0,
+    )
+  const reading = (profile: string): OwnNotesReading => store.ownNotesOf(profile)!
+  /** The notes as the sheet lists them. */
   const keptNotes = (profile: string): OwnNote[] =>
-    store
-      .currentOwnNotesOf(profile)!
-      .notes.flatMap(({ title, text }) => (text === null ? [] : [{ title, text }]))
-  const history = (versions: readonly OwnNotesVersion[]) =>
-    ownNoteChanges(versions).map(({ version, title, before, after }) => ({
-      version: version.version,
-      by: version.by,
-      reason: version.reason,
-      title,
-      before,
-      after,
-    }))
-
-  /** The notes list as the sheet shows it: title, text, and who changed it when. */
-  const sheet = (versions: readonly OwnNotesVersion[]) =>
-    datedOwnNotes(versions).map(({ title, text, version }) => ({
+    reading(profile).notes.map(({ title, text }) => ({ title, text }))
+  const byVersionAndTitle = <T extends { version: number; title: string }>(entries: T[]) =>
+    entries.sort((a, b) => b.version - a.version || a.title.localeCompare(b.title))
+  /** Every change to a note, as the pages say it and as History shows it. */
+  const pageHistory = (pages: readonly OwnNotesVersion[]) =>
+    byVersionAndTitle(
+      ownNotePageChanges(pages).map(({ page, title, before, after }) => ({
+        version: page.version,
+        by: page.by,
+        reason: page.reason,
+        title,
+        before,
+        after,
+      })),
+    )
+  const shownHistory = (profile: string) =>
+    byVersionAndTitle(
+      reading(profile).history.map(({ change, title, before, after }) => ({
+        version: change.version,
+        by: change.by,
+        reason: change.reason,
+        title,
+        before,
+        after,
+      })),
+    )
+  /** Each note in the sheet's list with who changed it last and when, as the pages say it. */
+  const pageSheet = (pages: readonly OwnNotesVersion[]) => {
+    const changes = ownNotePageChanges(pages)
+    return splitOwnNotes(pages[0]?.text ?? '').map((note) => {
+      const { page } = changes.find((change) => change.title === note.title)!
+      return { ...note, version: page.version, by: page.by, writtenAt: page.writtenAt }
+    })
+  }
+  const shownSheet = (profile: string) =>
+    reading(profile).notes.map(({ title, text, change }) => ({
       title,
       text,
-      version: version.version,
-      by: version.by,
-      writtenAt: version.writtenAt,
+      version: change.version,
+      by: change.by,
+      writtenAt: change.writtenAt,
     }))
-  /** What Restore on each History entry, and Undo of the newest, would leave. */
-  const controls = (versions: readonly OwnNotesVersion[]) => ({
-    restores: ownNoteChanges(versions).map((change) =>
-      splitOwnNotes(
-        withOwnNote(versions[0]!.text, change.title, change.after ?? change.before ?? ''),
-      ),
-    ),
-    undo: splitOwnNotes(versions[1]?.text ?? ''),
-  })
+  /** Saves one note as the sheet does. */
+  const save = (
+    profile: string,
+    note: { id: string | null; title: string; text: string | null },
+    by: { who: 'a-person' } | { who: 'an-agent'; agent: string } = person,
+  ) =>
+    store.saveOwnNote(
+      profile,
+      {
+        expectedVersion: reading(profile).version,
+        noteId: note.id,
+        title: note.title,
+        text: note.text,
+        why: 'A change from the sheet',
+      },
+      by,
+      clock++,
+    )
+  const idOf = (profile: string, title: string) =>
+    reading(profile).notes.find((note) => note.title === title)!.id
 
   beforeEach(() => {
     folder = mkdtempSync(join(tmpdir(), 'own-notes-move-'))
@@ -216,12 +253,9 @@ describe('own notes move from whole pages to one row per note, once and losing n
     for (const { profile, pages, unread } of before) {
       const notes = splitOwnNotes(pages[0]?.text ?? '')
       expect(keptNotes(profile)).toEqual(notes)
-      expect(shownNotes(profile)).toEqual(notes)
-      expect(history(store.ownNotesOf(profile)!.versions)).toEqual(history(pages))
-      expect(sheet(store.ownNotesOf(profile)!.versions)).toEqual(sheet(pages))
-      if (pages.length > 0)
-        expect(controls(store.ownNotesOf(profile)!.versions)).toEqual(controls(pages))
-      expect(store.currentOwnNotesOf(profile)!.current?.version ?? 0).toBe(pages[0]?.version ?? 0)
+      expect(shownHistory(profile)).toEqual(pageHistory(pages))
+      expect(shownSheet(profile)).toEqual(pageSheet(pages))
+      expect(reading(profile).version).toBe(pages[0]?.version ?? 0)
       expect(store.ownNotesUnread(profile)).toEqual(unread)
     }
     expect(keptNotes('ana').map((note) => note.title)).toEqual([
@@ -237,147 +271,190 @@ describe('own notes move from whole pages to one row per note, once and losing n
       { title: 'Notes', text: 'Text with no heading at all.\nSecond line.' },
     ])
     expect(keptNotes('di')).toEqual([])
-    expect(store.ownNotesOf('di')).toEqual({ profile: 'di', versions: [] })
 
-    // One row per note change; the old pages are untouched and the move does not repeat.
+    // The old pages are untouched, every version has its row, and the move does not repeat.
     const rows = newRows()
     expect(rows).toBeGreaterThan(0)
     expect(newRows('di')).toBe(0)
     expect(oldTable()).toBe(oldRows)
     db.close()
     open()
-    expect(keptNotes('ana').map((note) => note.title)).toHaveLength(5)
+    expect(keptNotes('ana')).toHaveLength(5)
     expect(newRows()).toBe(rows)
+  })
+
+  it('keeps a note exactly as written and its history across a rename from the sheet', () => {
+    open()
+    const exact = '# A heading kept\r\nText with trailing spaces.  \n\n```sh\nopen fence'
+    expect(save('bo', { id: null, title: 'Exact', text: exact })).toMatchObject({ version: 4 })
+    const id = idOf('bo', 'Exact')
+    expect(reading('bo').notes.find((note) => note.id === id)!.text).toBe(exact)
+    // Only the page kept for older builds is tidied, so that the note stays one section.
+    expect(splitOwnNotes(oldPages('bo')[0]!.text).map((note) => note.title)).toEqual([
+      'Back again',
+      'Exact',
+    ])
+
+    expect(save('bo', { id, title: 'Renamed', text: exact })).toMatchObject({ version: 5 })
+    expect(save('bo', { id, title: 'Renamed', text: 'Edited.' })).toMatchObject({ version: 6 })
+    const history = reading('bo').history.filter((entry) => entry.id === id)
+    expect(history.map(({ title, before, after }) => ({ title, before, after }))).toEqual([
+      { title: 'Renamed', before: exact, after: 'Edited.' },
+      { title: 'Renamed', before: exact, after: exact },
+      { title: 'Exact', before: null, after: exact },
+    ])
+    expect(keptNotes('bo').map((note) => note.title)).toEqual(['Back again', 'Renamed'])
   })
 
   it('undoes, restores and saves after the move as the sheet does', () => {
     open()
     const pages = oldPages('ana')
-    const page = () => store.currentOwnNotesOf('ana')!.current!
-    // Undo the rename: the note is back under its old title, in its old place.
+    // Undo the older build's rename: the note is back under its old title, in its old place.
     const undone = store.undoOwnNotes('ana', { expectedVersion: 8 }, person, clock++)!
     expect(undone).toMatchObject({ version: 9, restoredFromVersion: 7 })
-    expect(shownNotes('ana')).toEqual(splitOwnNotes(pages[1]!.text))
+    expect(keptNotes('ana')).toEqual(splitOwnNotes(pages[1]!.text))
 
-    const removed = ownNoteChanges(store.ownNotesOf('ana')!.versions).find(
-      (change) => change.title === 'Preserved history' && change.after === null,
+    const removed = reading('ana').history.find(
+      (entry) => entry.title === 'Preserved history' && entry.after === null,
     )!
-    const restored = store.writeOwnNotes(
-      'ana',
-      {
-        expectedVersion: 9,
-        text: withOwnNote(page().text, removed.title, removed.before),
-        why: `Restored “${removed.title}”`,
-      },
-      person,
-      clock++,
-    )!
-    expect(restored.version).toBe(10)
-    expect(shownNotes('ana').at(-1)).toEqual({
+    expect(
+      save('ana', { id: removed.id, title: removed.title, text: removed.before }),
+    ).toMatchObject({ version: 10 })
+    expect(keptNotes('ana').at(-1)).toEqual({
       title: 'Preserved history',
       text: 'Kept from older notes.',
     })
 
-    const edited = store.writeOwnNotes(
-      'ana',
-      {
-        expectedVersion: 10,
-        text: withOwnNote(page().text, 'Current role', 'Owns the window.'),
-        why: 'Edited “Current role”',
-      },
-      agentOf('ana'),
-      clock++,
-    )!
-    expect(edited.version).toBe(11)
+    const role = idOf('ana', 'Current role')
+    expect(
+      save('ana', { id: role, title: 'Current role', text: 'Owns the window.' }, agentOf('ana')),
+    ).toMatchObject({ version: 11 })
     const rows = db
-      .prepare(`SELECT title, text FROM ${NEW_TABLE} WHERE identity_id = ? AND version = 11`)
+      .prepare(
+        'SELECT note_id, title, text FROM identity_own_note_changes WHERE identity_id = ? AND version = 11',
+      )
       .all(agentIdentityRowId('ana'))
-    expect(rows).toEqual([{ title: 'Current role', text: 'Owns the window.' }])
+    expect(rows).toEqual([{ note_id: role, title: 'Current role', text: 'Owns the window.' }])
     expect(store.ownNotesUnread('ana')).toMatchObject({ unread: true, newestAgentVersion: 11 })
   })
 
   it('keeps whole pages for an older build, and takes in what an older build saved', () => {
     open()
-    const page = () => store.currentOwnNotesOf('bo')!.current!
-    const edited = store.writeOwnNotes(
-      'bo',
-      {
-        expectedVersion: 3,
-        text: withOwnNote(page().text, 'Plan', 'Ship on Monday.'),
-        why: 'Added “Plan”',
-      },
-      person,
-      clock++,
-    )!
-    expect(edited.version).toBe(4)
-    // An older build reads the newest whole page, which this build kept with the same version.
-    expect(oldPages('bo')[0]).toEqual(edited)
+    expect(save('bo', { id: null, title: 'Plan', text: 'Ship on Monday.' })).toMatchObject({
+      version: 4,
+    })
+    // An older build reads the newest whole page, kept with the same version.
+    expect(oldPages('bo')[0]).toMatchObject({ version: 4, reason: 'A change from the sheet' })
     expect(splitOwnNotes(oldPages('bo')[0]!.text)).toEqual(keptNotes('bo'))
+    const before = { notes: keptNotes('bo'), history: shownHistory('bo') }
 
     // That older build edits one note on that page and saves the whole page as version 5.
-    db.prepare(
-      `INSERT INTO identity_own_notes
-        (id, identity_id, version, text, author, actor, reason, restored_from_version, created_at)
-        VALUES ('notes:bo:5', ?, 5, ?, NULL, ?, 'Edited “Back again”', NULL, ?)`,
-    ).run(
-      agentIdentityRowId('bo'),
-      withOwnNote(oldPages('bo')[0]!.text, 'Back again', 'Edited by an older build.'),
-      JSON.stringify(person),
-      clock++,
+    const olderSave = (version: number, text: string, why: string) =>
+      db
+        .prepare(
+          `INSERT INTO identity_own_notes
+            (id, identity_id, version, text, author, actor, reason, restored_from_version, created_at)
+            VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, ?)`,
+        )
+        .run(
+          `notes:bo:${String(version)}`,
+          agentIdentityRowId('bo'),
+          version,
+          text,
+          JSON.stringify(person),
+          why,
+          clock++,
+        )
+    olderSave(
+      5,
+      ownNotesPage([
+        { title: 'Back again', text: 'Edited by an older build.' },
+        { title: 'Plan', text: 'Ship on Monday.' },
+      ]),
+      'Edited “Back again”',
     )
     expect(keptNotes('bo')).toEqual([
       { title: 'Back again', text: 'Edited by an older build.' },
       { title: 'Plan', text: 'Ship on Monday.' },
     ])
-    expect(store.currentOwnNotesOf('bo')!.notes[0]).toMatchObject({ version: 5 })
-    expect(history(store.ownNotesOf('bo')!.versions)).toEqual(history(oldPages('bo')))
-    const rows = db
-      .prepare(`SELECT title, text FROM ${NEW_TABLE} WHERE identity_id = ? AND version = 5`)
-      .all(agentIdentityRowId('bo'))
-    expect(rows).toEqual([{ title: 'Back again', text: 'Edited by an older build.' }])
-    expect(
-      store.writeOwnNotes(
-        'bo',
-        { expectedVersion: 5, text: withOwnNote(page().text, 'Plan', null), why: 'Removed' },
-        person,
-        clock++,
-      ),
-    ).toMatchObject({ version: 6 })
+    expect(shownHistory('bo').slice(1)).toEqual(before.history)
+    expect(shownHistory('bo')[0]).toMatchObject({
+      version: 5,
+      title: 'Back again',
+      before: 'After a clear.',
+      after: 'Edited by an older build.',
+    })
+    expect(store.currentOwnNotesOf('bo')!.notes.map((note) => note.version)).toEqual([5, 4, 2])
+
+    // An older build that only moves the notes: nothing changes for a turn, and Undo moves them back.
+    olderSave(
+      6,
+      ownNotesPage([
+        { title: 'Plan', text: 'Ship on Monday.' },
+        { title: 'Back again', text: 'Edited by an older build.' },
+      ]),
+      'Moved notes',
+    )
+    expect(keptNotes('bo').map((note) => note.title)).toEqual(['Plan', 'Back again'])
+    expect(store.currentOwnNotesOf('bo')!.notes.map((note) => note.version)).toEqual([4, 5, 2])
+    expect(store.undoOwnNotes('bo', { expectedVersion: 6 }, person, clock++)).toMatchObject({
+      version: 7,
+    })
+    expect(keptNotes('bo').map((note) => note.title)).toEqual(['Back again', 'Plan'])
+    expect(before.notes.map((note) => note.title)).toEqual(['Back again', 'Plan'])
   })
 
-  it('keeps a profile on its old pages when the move fails, and moves it on a later read', () => {
+  it('keeps a profile on its old pages when the move fails, and tries again on a save', () => {
     open()
     const pages = oldPages('ana')
     const oldRows = oldTable()
-    db.exec(`CREATE TRIGGER refuse_move BEFORE INSERT ON ${NEW_TABLE}
+    db.exec(`CREATE TRIGGER refuse_move BEFORE INSERT ON identity_own_note_versions
       BEGIN SELECT RAISE(ABORT, 'refused for the test'); END`)
-
-    expect(keptNotes('ana')).toEqual(splitOwnNotes(pages[0]!.text))
-    expect(store.ownNotesOf('ana')).toEqual({ profile: 'ana', versions: pages })
-    expect(store.currentOwnNotesOf('ana')!.current).toEqual(pages[0])
-    expect(
-      store.writeOwnNotes(
-        'ana',
-        { expectedVersion: 8, text: withOwnNote(pages[0]!.text, 'New', 'Text'), why: 'Add' },
-        person,
-        clock++,
-      ),
-    ).toBeNull()
-    expect(newRows()).toBe(0)
-    expect(oldTable()).toBe(oldRows)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(keptNotes('ana')).toEqual(splitOwnNotes(pages[0]!.text))
+      expect(shownHistory('ana')).toEqual(pageHistory(pages))
+      expect(store.currentOwnNotesOf('ana')!.current).toEqual({
+        ...pages[0],
+        text: store.currentOwnNotesOf('ana')!.current!.text,
+      })
+      expect(splitOwnNotes(store.currentOwnNotesOf('ana')!.current!.text)).toEqual(
+        splitOwnNotes(pages[0]!.text),
+      )
+      expect(save('ana', { id: null, title: 'New', text: 'Text' })).toBeNull()
+      expect(warn).toHaveBeenCalledOnce()
+      expect(newRows()).toBe(0)
+      expect(oldTable()).toBe(oldRows)
+    } finally {
+      warn.mockRestore()
+    }
 
     db.exec('DROP TRIGGER refuse_move')
-    expect(keptNotes('ana')).toEqual(splitOwnNotes(pages[0]!.text))
-    expect(newRows('ana')).toBeGreaterThan(0)
-    expect(oldTable()).toBe(oldRows)
+    // Reads keep to the pages until a save tries again.
+    expect(newRows('ana')).toBe(0)
+    expect(save('ana', { id: null, title: 'New', text: 'Text' })).toMatchObject({ version: 9 })
+    expect(keptNotes('ana').at(-1)).toEqual({ title: 'New', text: 'Text' })
+    expect(oldPages('ana').slice(1)).toEqual(pages)
   })
 
   it('keeps the newest state of every note, a removed one too', () => {
     open()
     const now = store.currentOwnNotesOf('bo')!
     expect(now.notes).toEqual([
-      { title: 'Back again', text: 'After a clear.', version: 3, writtenAt: expect.any(Number) },
-      { title: 'Only note', text: null, version: 2, writtenAt: expect.any(Number) },
+      {
+        id: expect.any(String),
+        title: 'Back again',
+        text: 'After a clear.',
+        version: 3,
+        writtenAt: expect.any(Number),
+      },
+      {
+        id: expect.any(String),
+        title: 'Only note',
+        text: null,
+        version: 2,
+        writtenAt: expect.any(Number),
+      },
     ])
   })
 })

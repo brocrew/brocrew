@@ -1,140 +1,132 @@
-import { ownNoteSection, splitOwnNotes } from '../../../../shared/own-note-entries'
-import type { OwnNoteNow, OwnNotesVersion } from '../../../../shared/own-notes'
+import {
+  ownNotePageChanges,
+  ownNotesPage,
+  splitOwnNotes,
+  type OwnNote,
+} from '../../../../shared/own-note-entries'
+import type {
+  KeptOwnNote,
+  OwnNoteHistoryEntry,
+  OwnNoteNow,
+  OwnNotesChange,
+  OwnNotesReading,
+  OwnNotesVersion,
+} from '../../../../shared/own-notes'
 
-/** Who made a version, when and why: everything of a page version but its text. */
-export type OwnNotesChange = Omit<OwnNotesVersion, 'text'>
+/** One version of a profile's notes: who made it, and every note's id in order after it. */
+interface NotesVersionRecord {
+  readonly change: OwnNotesChange
+  readonly order: readonly string[]
+}
 
-/** One change of one note: `text` null removes it, and `titles` is every note's title after it. */
-export interface OwnNoteRow {
+/** What one version did to one note: its title and text after it, `text` null when removed. */
+export interface NoteRecord {
+  readonly version: number
+  readonly id: string
   readonly title: string
   readonly text: string | null
-  readonly titles: readonly string[]
-  readonly change: OwnNotesChange
 }
 
-/** The notes after some versions: their order and each one's text. */
-export interface OwnNotesState {
-  readonly titles: readonly string[]
-  readonly texts: ReadonlyMap<string, string>
+/** A profile's notes as kept: its versions and its note changes, both oldest first. */
+export interface KeptNotes {
+  readonly versions: readonly NotesVersionRecord[]
+  readonly notes: readonly NoteRecord[]
 }
 
-const NO_NOTES: OwnNotesState = { titles: [], texts: new Map() }
+export const NO_NOTES: KeptNotes = { versions: [], notes: [] }
 
-/**
- * The rows that turn `before` into the notes of `page`: one for each note added, changed or gone.
- * A page that only moves notes keeps its new order on one row whose text is unchanged.
- */
-export function rowsForPage(
-  before: OwnNotesState,
-  page: string,
-  change: OwnNotesChange,
-): OwnNoteRow[] {
-  const notes = splitOwnNotes(page)
-  const titles = notes.map((note) => note.title)
-  const kept = new Set(titles)
-  const rows: { title: string; text: string | null }[] = [
-    ...notes.filter((note) => before.texts.get(note.title) !== note.text),
-    ...before.titles.filter((title) => !kept.has(title)).map((title) => ({ title, text: null })),
+const newestById = (notes: readonly NoteRecord[]) => new Map(notes.map((note) => [note.id, note]))
+
+/** The notes as they are now, in order. */
+export function currentNotes(kept: KeptNotes): (OwnNote & { readonly id: string })[] {
+  const newest = newestById(kept.notes)
+  return (kept.versions.at(-1)?.order ?? []).map((id) => {
+    const note = newest.get(id)!
+    return { id, title: note.title, text: note.text! }
+  })
+}
+
+/** The notes joined into one page, for a launch and for older builds. */
+export const notesPage = (kept: KeptNotes): string => ownNotesPage(currentNotes(kept))
+
+/** Each note's newest state: the current ones in order, then removed ones, newest first. */
+export function notesNow(kept: KeptNotes): OwnNoteNow[] {
+  const writtenAt = new Map(kept.versions.map(({ change }) => [change.version, change.writtenAt]))
+  const newest = newestById(kept.notes)
+  const order = kept.versions.at(-1)?.order ?? []
+  const shown = new Set(order)
+  const now = (note: NoteRecord): OwnNoteNow => ({
+    id: note.id,
+    title: note.title,
+    text: note.text,
+    version: note.version,
+    writtenAt: writtenAt.get(note.version)!,
+  })
+  return [
+    ...order.map((id) => now(newest.get(id)!)),
+    ...[...newest.values()]
+      .filter((note) => !shown.has(note.id))
+      .sort((a, b) => b.version - a.version)
+      .map(now),
   ]
-  const moved = titles.find((title, at) => before.titles[at] !== title)
-  if (rows.length === 0 && moved !== undefined)
-    rows.push({ title: moved, text: before.texts.get(moved)! })
-  return rows.map((row) => ({ ...row, titles, change }))
 }
 
-/** The notes after one version's rows. */
-function withRows(before: OwnNotesState, rows: readonly OwnNoteRow[]): OwnNotesState {
-  if (rows.length === 0) return before
-  const texts = new Map(before.texts)
-  for (const row of rows)
-    if (row.text === null) texts.delete(row.title)
-    else texts.set(row.title, row.text)
-  return { titles: rows[0]!.titles, texts }
-}
-
-/** Rows, oldest first, one array per version. */
-function byVersion(rows: readonly OwnNoteRow[]): OwnNoteRow[][] {
-  const versions: OwnNoteRow[][] = []
-  for (const row of rows) {
-    const last = versions.at(-1)
-    if (last?.[0]!.change.version === row.change.version) last.push(row)
-    else versions.push([row])
-  }
-  return versions
-}
-
-/** Whole-page versions, oldest first, as the rows that would have written them after `from`. */
-export function rowsFromPages(
-  pages: readonly OwnNotesVersion[],
-  from: OwnNotesState = NO_NOTES,
-): OwnNoteRow[] {
-  let state = from
-  return pages.flatMap(({ text, ...change }) => {
-    const rows = rowsForPage(state, text, change)
-    state = withRows(state, rows)
-    return rows
+/** The notes and their history, as the agent sheet shows them. */
+export function readingOf(kept: KeptNotes): Omit<OwnNotesReading, 'profile'> {
+  const changes = new Map(kept.versions.map(({ change }) => [change.version, change]))
+  const before = new Map<string, string | null>()
+  const history: OwnNoteHistoryEntry[] = kept.notes.map((note) => {
+    const entry = {
+      change: changes.get(note.version)!,
+      id: note.id,
+      title: note.title,
+      before: before.get(note.id) ?? null,
+      after: note.text,
+    }
+    before.set(note.id, note.text)
+    return entry
   })
+  const newest = newestById(kept.notes)
+  const notes: KeptOwnNote[] = currentNotes(kept).map((note) => ({
+    ...note,
+    change: changes.get(newest.get(note.id)!.version)!,
+  }))
+  return { version: kept.versions.at(-1)?.change.version ?? 0, notes, history: history.reverse() }
 }
 
-/** The page the notes make, each note one section in order. */
-function pageOf(state: OwnNotesState, sections = new Map<string, string>()): string {
-  return state.titles
-    .map((title, at) => {
-      const text = state.texts.get(title)!
-      const first = at === 0
-      const key = `${String(first)}\n${title}\n${text}`
-      let section = sections.get(key)
-      if (section === undefined)
-        sections.set(key, (section = ownNoteSection({ title, text }, first)))
-      return section
-    })
-    .join('\n\n')
-}
-
-/** Every version's whole page, newest first, as readers of the page see it. Rows are oldest first. */
-export function pagesFromRows(rows: readonly OwnNoteRow[]): OwnNotesVersion[] {
-  const sections = new Map<string, string>()
-  let state = NO_NOTES
-  return byVersion(rows)
-    .map((version) => {
-      state = withRows(state, version)
-      return { ...version[0]!.change, text: pageOf(state, sections) }
-    })
-    .reverse()
-}
-
-/** The notes after `rows`, oldest first and holding at least each note's newest row. */
-export function stateAfter(rows: readonly OwnNoteRow[]): OwnNotesState {
-  const texts = new Map<string, string | null>()
-  for (const row of rows) texts.set(row.title, row.text)
-  const titles = rows.at(-1)?.titles ?? []
-  return { titles, texts: new Map(titles.map((title) => [title, texts.get(title) as string])) }
-}
+/** The title a note's heading reads back as from a page. */
+const pageTitle = (note: OwnNote): string =>
+  splitOwnNotes(ownNotesPage([note]))[0]?.title ?? note.title
 
 /**
- * Where the notes stand after `rows` (oldest first, at least each note's newest row): the page,
- * then every note's newest state, current ones in page order and removed ones newest first.
+ * Whole pages (oldest first) taken in after `kept`, whose page is `base`: what each page changed
+ * against the page before it, as note changes. A title a page adds is a new note.
  */
-export function notesNow(rows: readonly OwnNoteRow[]): { page: string; notes: OwnNoteNow[] } {
-  const newest = new Map<string, OwnNoteRow>()
-  for (const row of rows) newest.set(row.title, row)
-  const state = stateAfter(rows)
-  const { titles } = state
-  const now = (row: OwnNoteRow): OwnNoteNow => ({
-    title: row.title,
-    text: row.text,
-    version: row.change.version,
-    writtenAt: row.change.writtenAt,
-  })
-  const shown = new Set(titles)
-  return {
-    page: pageOf(state),
-    notes: [
-      ...titles.map((title) => now(newest.get(title)!)),
-      ...[...newest.values()]
-        .filter((row) => !shown.has(row.title))
-        .sort((a, b) => b.change.version - a.change.version)
-        .map(now),
-    ],
+export function replayPages(
+  kept: KeptNotes,
+  base: string,
+  pages: readonly OwnNotesVersion[],
+  newId: () => string,
+): KeptNotes {
+  const ids = new Map(currentNotes(kept).map((note) => [pageTitle(note), note.id]))
+  const changed = ownNotePageChanges([...pages].reverse().concat({ ...pages[0]!, text: base }))
+  const versions: NotesVersionRecord[] = []
+  const notes: NoteRecord[] = []
+  for (const page of pages) {
+    for (const { title, before, after } of changed.filter((one) => one.page === page)) {
+      const id = (before === null ? undefined : ids.get(title)) ?? newId()
+      if (after === null) ids.delete(title)
+      else ids.set(title, id)
+      notes.push({ version: page.version, id, title, text: after })
+    }
+    const { text, ...change } = page
+    versions.push({ change, order: splitOwnNotes(text).map((note) => ids.get(note.title)!) })
   }
+  return { versions, notes }
 }
+
+/** Two keepings, one after the other. */
+export const keptThen = (first: KeptNotes, then: KeptNotes): KeptNotes => ({
+  versions: [...first.versions, ...then.versions],
+  notes: [...first.notes, ...then.notes],
+})

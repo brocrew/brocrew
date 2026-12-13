@@ -1341,6 +1341,82 @@
         }
       }
     },
+    "identity_own_note_changes": {
+      "name": "identity_own_note_changes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "identity_id": {
+          "name": "identity_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note_id": {
+          "name": "note_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "identity_own_note_changes_uq": {
+          "name": "identity_own_note_changes_uq",
+          "columns": [
+            "identity_id",
+            "version",
+            "note_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "identity_own_note_changes_identity_id_agent_identity_id_fk": {
+          "name": "identity_own_note_changes_identity_id_agent_identity_id_fk",
+          "tableFrom": "identity_own_note_changes",
+          "tableTo": "agent_identity",
+          "columnsFrom": [
+            "identity_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "identity_own_note_versions": {
       "name": "identity_own_note_versions",
       "columns": {
@@ -1365,22 +1441,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "titles": {
-          "name": "titles",
+        "note_order": {
+          "name": "note_order",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -1427,19 +1489,9 @@
           "name": "identity_own_note_versions_uq",
           "columns": [
             "identity_id",
-            "version",
-            "title"
-          ],
-          "isUnique": true
-        },
-        "identity_own_note_versions_title_idx": {
-          "name": "identity_own_note_versions_title_idx",
-          "columns": [
-            "identity_id",
-            "title",
             "version"
           ],
-          "isUnique": false
+          "isUnique": true
         }
       },
       "foreignKeys": {

@@ -5,9 +5,10 @@ import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import ProfileSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.vue'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
-import type { OwnNotesVersion } from '../../src/shared/own-notes'
+import type { OwnNotesReading, OwnNotesVersion } from '../../src/shared/own-notes'
 import { mount, windowCleanup, type Mounted } from './harness'
 import { openChange } from './notes-history-open.fixture'
+import { pagesReading } from '../lib/own-notes-reading'
 import { throughTheClient } from './through-the-client'
 import { aBridgeOfAnEmptyProfile, aStoreOfQuill } from './profile-sheet-fakes.fixture'
 
@@ -40,10 +41,9 @@ const openBook = (f: ReturnType<typeof fixture>) =>
 function fixture() {
   let versions: OwnNotesVersion[] = [agentVersion()]
   const changes = new Set<(change: { what: 'agents' }) => void>()
-  const agentOwnNotes = vi.fn(async ({ profileId }: { profileId: string }) => ({
-    profile: profileId,
-    versions,
-  }))
+  const agentOwnNotes = vi.fn(async ({ profileId }: { profileId: string }) =>
+    pagesReading(profileId, versions),
+  )
   const markOwnNotesSeen = vi.fn(async () => true)
   const markAgentRulesSeen = vi.fn(async () => true)
   const saveOwnNotes = vi.fn<RuntimeBridge['saveOwnNotes']>().mockResolvedValue(null)
@@ -146,9 +146,11 @@ describe('Own notes in the agent book', () => {
     await vi.waitFor(() =>
       expect(f.saveOwnNotes).toHaveBeenCalledWith({
         profileId: 'quill',
-        text: pageOf('  Keep this exact new wish.'),
-        why: 'Edited “Scope”',
         expectedVersion: 2,
+        noteId: 'note-1',
+        title: 'Scope',
+        text: '  Keep this exact new wish.\n',
+        why: 'Edited “Scope”',
       }),
     )
     expect(f.undoOwnNotes).not.toHaveBeenCalled()
@@ -238,7 +240,7 @@ describe('Own notes in the agent book', () => {
     }
     f.saveOwnNotes.mockImplementation(async () => {
       f.publish([edited, agentVersion()])
-      return { profile: 'quill', versions: [edited, agentVersion()] }
+      return pagesReading('quill', [edited, agentVersion()])
     })
     const Sheet = throughTheClient(ProfileSheet, f.bridge)
     const view = mount(
@@ -299,7 +301,7 @@ describe('Own notes in the agent book', () => {
 
   it('ignores an old profile read, including an A to B to A response race', async () => {
     const f = fixture()
-    const pending: ((value: { profile: string; versions: OwnNotesVersion[] }) => void)[] = []
+    const pending: ((value: OwnNotesReading) => void)[] = []
     f.agentOwnNotes.mockImplementation(() => new Promise((resolve) => pending.push(resolve)))
     const profile = ref('quill')
     const Sheet = throughTheClient(ProfileSheet, f.bridge)
@@ -325,10 +327,10 @@ describe('Own notes in the agent book', () => {
     )
     open()
     await vi.waitFor(() => expect(pending).toHaveLength(3))
-    pending[2]!({ profile: 'quill', versions: [agentVersion(3, 'Current reply.')] })
+    pending[2]!(pagesReading('quill', [agentVersion(3, 'Current reply.')]))
     await vi.waitFor(() => expect(view.q('own-notes').textContent).toContain('Current reply.'))
-    pending[0]!({ profile: 'quill', versions: [agentVersion(2, 'Old same-profile reply.')] })
-    pending[1]!({ profile: 'wren', versions: [agentVersion(4, 'Other profile reply.')] })
+    pending[0]!(pagesReading('quill', [agentVersion(2, 'Old same-profile reply.')]))
+    pending[1]!(pagesReading('wren', [agentVersion(4, 'Other profile reply.')]))
     await new Promise((done) => setTimeout(done, 30))
     expect(view.q('own-notes').textContent).toContain('Current reply.')
     expect(view.q('own-notes').textContent).not.toContain('Old same-profile reply.')
@@ -343,7 +345,7 @@ describe('Own notes in the agent book', () => {
     const view = openBook(f)
     view.q('profile-tab-notes').click()
     await vi.waitFor(() => expect(f.markOwnNotesSeen).toHaveBeenCalled())
-    let finish!: (value: { profile: string; versions: OwnNotesVersion[] }) => void
+    let finish!: (value: OwnNotesReading) => void
     f.agentOwnNotes.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -356,7 +358,7 @@ describe('Own notes in the agent book', () => {
     await startEdit(view)
     await input(view.q('own-notes-text'), 'My newly typed draft.')
     await input(view.q('own-notes-title'), 'Scope, renamed')
-    finish({ profile: 'quill', versions: [agentVersion(3, 'An update read before this draft.')] })
+    finish(pagesReading('quill', [agentVersion(3, 'An update read before this draft.')]))
     await new Promise((done) => setTimeout(done, 30))
     expect((view.q('own-notes-text') as HTMLTextAreaElement).value).toBe('My newly typed draft.')
     expect((view.q('own-notes-title') as HTMLInputElement).value).toBe('Scope, renamed')
@@ -370,7 +372,7 @@ describe('Own notes in the agent book', () => {
     const view = openBook(f)
     view.q('profile-tab-notes').click()
     await vi.waitFor(() => expect(f.markOwnNotesSeen).toHaveBeenCalled())
-    let finish!: (value: { profile: string; versions: OwnNotesVersion[] }) => void
+    let finish!: (value: OwnNotesReading) => void
     f.agentOwnNotes.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -385,14 +387,14 @@ describe('Own notes in the agent book', () => {
       author: null,
       reason: 'Edited “Scope”',
     }
-    f.saveOwnNotes.mockResolvedValue({ profile: 'quill', versions: [person, agentVersion()] })
+    f.saveOwnNotes.mockResolvedValue(pagesReading('quill', [person, agentVersion()]))
     await startEdit(view)
     await input(view.q('own-notes-text'), 'Saved by the person.')
     view.q('own-notes-save').click()
     await vi.waitFor(() =>
       expect(view.q('own-notes').textContent).toContain('Saved by the person.'),
     )
-    finish({ profile: 'quill', versions: [agentVersion()] })
+    finish(pagesReading('quill', [agentVersion()]))
     await new Promise((done) => setTimeout(done, 30))
     expect(view.q('own-notes').textContent).toContain('Saved by the person.')
     view.q('own-notes-history').click()

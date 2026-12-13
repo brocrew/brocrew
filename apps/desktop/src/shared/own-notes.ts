@@ -7,26 +7,55 @@ export interface OwnNotesBaseline {
   readonly expectedVersion: number
 }
 
-export interface OwnNotesWrite extends OwnNotesBaseline {
-  readonly text: string
+/** One note saved: `noteId` null adds a note, `text` null removes the note. */
+export interface OwnNoteSave extends OwnNotesBaseline {
+  readonly noteId: string | null
+  readonly title: string
+  readonly text: string | null
   readonly why: string
 }
 
-export interface OwnNotesVersion {
+/** Who made a version of the notes, when and why. */
+export interface OwnNotesChange {
   readonly version: number
-  readonly text: string
   readonly by: ActedBy
   /** Null for a person's edit; an agent's name is captured at the write. */
   readonly author: RulesAuthor | null
   readonly reason: string
-  /** Zero restores absence; null is a new edit, including an ordinary clear. */
+  /** The version an Undo went back to; null for any other change. */
   readonly restoredFromVersion: number | null
   readonly writtenAt: number
 }
 
+/** A version with every note joined into one page, as a launch and older builds read it. */
+export interface OwnNotesVersion extends OwnNotesChange {
+  readonly text: string
+}
+
+/** One note as it is now, with the version that last changed its title or text. */
+export interface KeptOwnNote {
+  readonly id: string
+  readonly title: string
+  readonly text: string
+  readonly change: OwnNotesChange
+}
+
+/** What one version did to one note; `null` is a note that did not exist. */
+export interface OwnNoteHistoryEntry {
+  readonly change: OwnNotesChange
+  readonly id: string
+  readonly title: string
+  readonly before: string | null
+  readonly after: string | null
+}
+
 export interface OwnNotesReading {
   readonly profile: string
-  readonly versions: readonly OwnNotesVersion[]
+  /** The newest version; zero before any. */
+  readonly version: number
+  readonly notes: readonly KeptOwnNote[]
+  /** Newest first. */
+  readonly history: readonly OwnNoteHistoryEntry[]
 }
 
 export interface OwnNotesUnread {
@@ -48,6 +77,7 @@ export function ownNotesTextFits(text: string): boolean {
 
 /** A note as it is now, or as it was removed (`text` null), with the version that last changed it. */
 export interface OwnNoteNow {
+  readonly id: string
   readonly title: string
   readonly text: string | null
   readonly version: number
@@ -109,12 +139,15 @@ export const OWN_NOTES_TOO_LONG_PROBLEM = 'All notes together are over 4000 char
 export const OWN_NOTE_MISSING_PROBLEM = 'There is no note with that title to remove.'
 
 /** The host checks the full request before the store repeats the baseline check in its transaction. */
-export function ownNotesWriteFits(said: OwnNotesWrite): boolean {
+export function ownNoteSaveFits(said: OwnNoteSave): boolean {
   return (
     Number.isSafeInteger(said.expectedVersion) &&
     said.expectedVersion >= 0 &&
-    typeof said.text === 'string' &&
-    ownNotesTextFits(said.text) &&
+    (said.noteId === null || typeof said.noteId === 'string') &&
+    typeof said.title === 'string' &&
+    said.title.trim() !== '' &&
+    ownNotesTextFits(said.title) &&
+    (said.text === null || (typeof said.text === 'string' && ownNotesTextFits(said.text))) &&
     typeof said.why === 'string' &&
     said.why.trim() !== '' &&
     ownNotesTextFits(said.why)

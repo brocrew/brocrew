@@ -239,7 +239,7 @@ export interface InstructionContext {
     readonly version: number
     readonly text: string
     /** Each note, removed ones too, with the version that last changed it. */
-    readonly notes?: readonly { readonly title: string; readonly version: number }[]
+    readonly notes?: readonly { readonly id: string; readonly version: number }[]
   } | null
   /** The real controller's current catalogue; null/absent means no Plugins section. */
   readonly plugins?: readonly PluginInstructionEntry[] | null

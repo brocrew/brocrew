@@ -1,38 +1,44 @@
+import { randomUUID } from 'node:crypto'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { AppDatabase } from '../../../db/connection'
-import { agentIdentityRowId, ownNoteRowId, ownNotesRowId } from '../../../../shared/identity'
+import {
+  agentIdentityRowId,
+  ownNoteChangeRowId,
+  ownNotesRowId,
+  ownNotesVersionRowId,
+} from '../../../../shared/identity'
 import { agentName, foldProfileName } from '../../../../shared/runtime-ipc'
 import type { RulesAuthor } from '../../../../shared/own-instructions'
+import { ownNotesPage } from '../../../../shared/own-note-entries'
 import {
+  ownNoteSaveFits,
   ownNotesTextFits,
+  type OwnNoteSave,
   type OwnNotesBaseline,
+  type OwnNotesChange,
   type OwnNotesPage,
   type OwnNotesReading,
   type OwnNotesUnread,
   type OwnNotesVersion,
-  type OwnNotesWrite,
 } from '../../../../shared/own-notes'
 import type { ActedBy } from '../../../../shared/who-did-it'
 import type { OwnNotesSeenMark } from '../../agents'
 import {
+  currentNotes,
+  keptThen,
   notesNow,
-  pagesFromRows,
-  rowsForPage,
-  rowsFromPages,
-  stateAfter,
-  type OwnNoteRow,
-  type OwnNotesChange,
+  notesPage,
+  readingOf,
+  replayPages,
+  NO_NOTES,
+  type KeptNotes,
+  type NoteRecord,
 } from './own-note-rows'
 
 export interface OwnNotesStore {
   currentOwnNotesOf(profile: string): OwnNotesPage | null
   ownNotesOf(profile: string): OwnNotesReading | null
-  writeOwnNotes(
-    profile: string,
-    said: OwnNotesWrite,
-    by: ActedBy,
-    at: number,
-  ): OwnNotesVersion | null
+  saveOwnNote(profile: string, said: OwnNoteSave, by: ActedBy, at: number): OwnNotesVersion | null
   undoOwnNotes(
     profile: string,
     baseline: OwnNotesBaseline,
@@ -53,7 +59,8 @@ type ChangeRow = {
   created_at: number
 }
 type PageRow = ChangeRow & { text: string }
-type NoteRow = ChangeRow & { title: string; text: string | null; titles: string }
+type VersionRow = ChangeRow & { note_order: string }
+type NoteRow = { version: number; note_id: string; title: string; text: string | null }
 
 const changeOf = (row: ChangeRow): OwnNotesChange => ({
   version: row.version,
@@ -64,20 +71,13 @@ const changeOf = (row: ChangeRow): OwnNotesChange => ({
   writtenAt: row.created_at,
 })
 const fromPage = (row: PageRow): OwnNotesVersion => ({ ...changeOf(row), text: row.text })
-const fromNote = (row: NoteRow): OwnNoteRow => ({
-  title: row.title,
-  text: row.text,
-  titles: JSON.parse(row.titles) as string[],
-  change: changeOf(row),
-})
 
 /**
  * A profile-wide set of notes, independent of provider, conversation lifetime and standing-rule
- * history. Each change of one note is its own row, and readers get whole pages built from them.
- * Older builds open the same workspace and know only whole pages, so every version is also kept
- * as a whole page, and pages newer than the rows (the first use, or an older build's saves) are
- * replayed as changes before reading or writing. A replay that fails changes nothing: the notes
- * are read from the pages, and saving waits for a later replay.
+ * history, kept note by note with every version. Older builds open the same workspace and know
+ * only whole pages, so each version is also kept as a whole page, and pages newer than the note
+ * rows (the first use, or an older build's saves) are taken in before a read or a write. If that
+ * fails, nothing changes: the notes are read from the pages, and saving waits for a later try.
  */
 export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
   // Lazy statements keep the ordinary session reader independent of this optional book reading.
@@ -88,32 +88,16 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
     ),
     writer: db.prepare(`SELECT i.id, i.slug, i.display_name AS displayName
       FROM provider_session s JOIN agent_identity i ON i.id = s.agent_identity_id WHERE s.id = ?`),
-    pages: db.prepare('SELECT * FROM identity_own_notes WHERE identity_id = ? ORDER BY version'),
-    page: db.prepare('SELECT * FROM identity_own_notes WHERE identity_id = ? AND version = ?'),
-    pagesAfter: db.prepare(
+    pages: db.prepare(
       'SELECT * FROM identity_own_notes WHERE identity_id = ? AND version > ? ORDER BY version',
     ),
-    insertPage: db.prepare(`INSERT INTO identity_own_notes
-      (id, identity_id, version, text, author, actor, reason, restored_from_version, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-    rowsThrough: db.prepare(
-      'SELECT coalesce(max(version), 0) AS version FROM identity_own_note_versions WHERE identity_id = ?',
-    ),
-    notes: db.prepare(
+    page: db.prepare('SELECT text FROM identity_own_notes WHERE identity_id = ? AND version = ?'),
+    versions: db.prepare(
       'SELECT * FROM identity_own_note_versions WHERE identity_id = ? ORDER BY version',
     ),
-    newestNotes: db.prepare(`SELECT n.* FROM identity_own_note_versions n
-      WHERE n.identity_id = ? AND n.version = (SELECT max(m.version)
-        FROM identity_own_note_versions m WHERE m.identity_id = n.identity_id AND m.title = n.title)
-      ORDER BY n.version`),
-    notesAt: db.prepare(
-      'SELECT * FROM identity_own_note_versions WHERE identity_id = ? AND version = ?',
+    notes: db.prepare(
+      'SELECT * FROM identity_own_note_changes WHERE identity_id = ? ORDER BY version',
     ),
-    noteBefore: db.prepare(`SELECT text FROM identity_own_note_versions
-      WHERE identity_id = ? AND title = ? AND version < ? ORDER BY version DESC LIMIT 1`),
-    titlesBefore: db.prepare(`SELECT titles FROM identity_own_note_versions
-      WHERE identity_id = ? AND version < ? ORDER BY version DESC LIMIT 1`),
-    // An old page can be newer than every note row: a save that changed no note.
     newest: db.prepare(`SELECT max(
         coalesce((SELECT max(version) FROM identity_own_notes WHERE identity_id = @id), 0),
         coalesce((SELECT max(version) FROM identity_own_note_versions WHERE identity_id = @id), 0)
@@ -124,10 +108,14 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
         coalesce((SELECT max(version) FROM identity_own_note_versions
           WHERE identity_id = @id AND json_extract(actor, '$.who') = 'an-agent'), 0)
       ) AS version`),
-    insert: db.prepare(`INSERT INTO identity_own_note_versions
-      (id, identity_id, version, title, text, titles, author, actor, reason, restored_from_version,
-        created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    insertVersion: db.prepare(`INSERT INTO identity_own_note_versions
+      (id, identity_id, version, note_order, author, actor, reason, restored_from_version, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    insertNote: db.prepare(`INSERT INTO identity_own_note_changes
+      (id, identity_id, version, note_id, title, text) VALUES (?, ?, ?, ?, ?, ?)`),
+    insertPage: db.prepare(`INSERT INTO identity_own_notes
+      (id, identity_id, version, text, author, actor, reason, restored_from_version, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     seen: db.prepare('SELECT seen_through FROM identity_own_notes_seen WHERE identity_id = ?'),
     markSeen:
       db.prepare(`INSERT INTO identity_own_notes_seen (identity_id, seen_through) VALUES (?, ?)
@@ -144,52 +132,99 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
     Number.isSafeInteger(baseline.expectedVersion) &&
     baseline.expectedVersion >= 0 &&
     baseline.expectedVersion === newestVersion(id)
-  const oldPages = (id: string) => (sql().pages.all(id) as PageRow[]).map(fromPage)
-  const newestNotes = (id: string) => (sql().newestNotes.all(id) as NoteRow[]).map(fromNote)
-  const insert = (target: Identity, row: OwnNoteRow) => {
-    const { change } = row
-    sql().insert.run(
-      ownNoteRowId(target.slug, change.version, row.title),
-      target.id,
-      change.version,
-      row.title,
-      row.text,
-      JSON.stringify(row.titles),
-      change.author === null ? null : JSON.stringify(change.author),
-      JSON.stringify(change.by),
-      change.reason,
-      change.restoredFromVersion,
-      change.writtenAt,
-    )
+  const pagesAfter = (id: string, version: number) =>
+    (sql().pages.all(id, version) as PageRow[]).map(fromPage)
+  const keptOf = (id: string): KeptNotes => ({
+    versions: (sql().versions.all(id) as VersionRow[]).map((row) => ({
+      change: changeOf(row),
+      order: JSON.parse(row.note_order) as string[],
+    })),
+    notes: (sql().notes.all(id) as NoteRow[]).map((row) => ({
+      version: row.version,
+      id: row.note_id,
+      title: row.title,
+      text: row.text,
+    })),
+  })
+
+  /**
+   * The one place that writes notes: each added version with its note changes after `before`,
+   * and, for a version saved here, its whole page for older builds.
+   */
+  const write = (target: Identity, before: KeptNotes, added: KeptNotes, withPages: boolean) => {
+    let now = before
+    for (const version of added.versions) {
+      const { change } = version
+      const notes = added.notes.filter((note) => note.version === change.version)
+      now = keptThen(now, { versions: [version], notes })
+      const made = [
+        change.author === null ? null : JSON.stringify(change.author),
+        JSON.stringify(change.by),
+        change.reason,
+        change.restoredFromVersion,
+        change.writtenAt,
+      ] as const
+      sql().insertVersion.run(
+        ownNotesVersionRowId(target.slug, change.version),
+        target.id,
+        change.version,
+        JSON.stringify(version.order),
+        ...made,
+      )
+      for (const note of notes)
+        sql().insertNote.run(
+          ownNoteChangeRowId(target.slug, change.version, note.id),
+          target.id,
+          change.version,
+          note.id,
+          note.title,
+          note.text,
+        )
+      if (withPages)
+        sql().insertPage.run(
+          ownNotesRowId(target.slug, change.version),
+          target.id,
+          change.version,
+          notesPage(now),
+          ...made,
+        )
+    }
+    return now
   }
 
-  /** The rows that bring the notes up to the pages newer than them. */
-  const behind = (target: Identity): OwnNoteRow[] => {
-    const through = (sql().rowsThrough.get(target.id) as { version: number }).version
-    const pages = (sql().pagesAfter.all(target.id, through) as PageRow[]).map(fromPage)
-    return pages.length === 0 ? [] : rowsFromPages(pages, stateAfter(newestNotes(target.id)))
-  }
-  /** Replays pages newer than the rows. False when that failed and changed nothing. */
-  const caughtUp = (target: Identity): boolean => {
-    if (behind(target).length === 0) return true
+  // A profile whose pages could not be taken in is tried again by its next save, not every read.
+  const stuck = new Set<string>()
+  /** The notes with every newer page taken in, or null when that failed and changed nothing. */
+  const caughtUp = (target: Identity, saving: boolean): KeptNotes | null => {
+    if (stuck.has(target.id) && !saving) return null
+    const behind = (kept: KeptNotes): KeptNotes => {
+      const through = kept.versions.at(-1)?.change.version ?? 0
+      const pages = pagesAfter(target.id, through)
+      if (pages.length === 0) return NO_NOTES
+      const base = sql().page.get(target.id, through) as { text: string } | undefined
+      return replayPages(kept, base?.text ?? notesPage(kept), pages, randomUUID)
+    }
+    const kept = keptOf(target.id)
+    if (behind(kept).versions.length === 0) return kept
     try {
-      db.transaction(() => {
-        for (const row of behind(target)) insert(target, row)
-      }).immediate()
-      return true
+      const now = db
+        .transaction(() => {
+          const kept = keptOf(target.id)
+          return write(target, kept, behind(kept), false)
+        })
+        .immediate()
+      stuck.delete(target.id)
+      return now
     } catch (error) {
-      console.warn(`own notes of ${target.slug} stay on their pages: ${errorMessage(error)}`)
-      return false
+      if (!stuck.has(target.id))
+        console.warn(`own notes of ${target.slug} stay on their pages: ${errorMessage(error)}`)
+      stuck.add(target.id)
+      return null
     }
   }
-  /** The newest version's maker, also when that version is an old save that changed no note. */
-  const newestChange = (id: string, rows: readonly OwnNoteRow[]): OwnNotesChange | null => {
-    const version = newestVersion(id)
-    if (version === 0) return null
-    const newest = rows.at(-1)?.change
-    if (newest?.version === version) return newest
-    return changeOf(sql().page.get(id, version) as PageRow)
-  }
+  /** The notes for reading: kept, or replayed from the pages when they could not be taken in. */
+  const readable = (target: Identity): KeptNotes =>
+    caughtUp(target, false) ?? replayPages(NO_NOTES, '', pagesAfter(target.id, 0), randomUUID)
 
   const atomic = <T>(run: () => T): T | null => {
     try {
@@ -207,124 +242,103 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
       throw error
     }
   }
-  /** Writes the next version's rows, made by `rowsFor`; a change of no note writes nothing. */
+  /** Saves the next version: `notes` changed and every note's id in `order` after it. */
   const append = (
     target: Identity,
-    why: string,
-    by: ActedBy,
-    at: number,
-    restoredFromVersion: number | null,
-    rowsFor: (change: OwnNotesChange) => OwnNoteRow[],
+    kept: KeptNotes,
+    change: Omit<OwnNotesChange, 'version' | 'author'>,
+    order: readonly string[],
+    notes: readonly Omit<NoteRecord, 'version'>[],
   ): OwnNotesVersion | null => {
     let author: RulesAuthor | null = null
-    if (by.who === 'an-agent') {
-      if (typeof by.agent !== 'string') return null
-      const writer = sql().writer.get(by.agent) as Identity | undefined
+    if (change.by.who === 'an-agent') {
+      if (typeof change.by.agent !== 'string') return null
+      const writer = sql().writer.get(change.by.agent) as Identity | undefined
       if (writer) author = { profile: writer.slug, name: agentName(writer.slug, [writer]) }
     }
-    const newest = newestVersion(target.id)
-    const change = {
-      version: newest + 1,
-      by,
-      author,
-      reason: why,
-      restoredFromVersion,
-      writtenAt: at,
-    }
-    const rows = rowsFor(change)
-    for (const row of rows) insert(target, row)
-    const { page } = notesNow(newestNotes(target.id))
-    if (rows.length === 0) return { ...change, version: newest, text: page }
-    sql().insertPage.run(
-      ownNotesRowId(target.slug, change.version),
-      target.id,
-      change.version,
-      page,
-      author === null ? null : JSON.stringify(author),
-      JSON.stringify(by),
-      why,
-      restoredFromVersion,
-      at,
+    const version = newestVersion(target.id) + 1
+    const made = { ...change, version, author }
+    const now = write(
+      target,
+      kept,
+      { versions: [{ change: made, order }], notes: notes.map((note) => ({ ...note, version })) },
+      true,
     )
     // The person's own edit/Undo is seen; it does not acknowledge a later agent version.
-    if (by.who === 'a-person') sql().markSeen.run(target.id, change.version)
-    return { ...change, text: page }
+    if (change.by.who === 'a-person') sql().markSeen.run(target.id, version)
+    return { ...made, text: notesPage(now) }
   }
 
   return {
     currentOwnNotesOf(profile) {
       const known = identity(profile)
       if (!known) return null
-      if (!caughtUp(known)) {
-        const pages = oldPages(known.id)
-        return {
-          profile: known.slug,
-          current: pages.at(-1) ?? null,
-          notes: notesNow(rowsFromPages(pages)).notes,
-        }
-      }
-      const rows = newestNotes(known.id)
-      const { page, notes } = notesNow(rows)
-      const change = newestChange(known.id, rows)
+      const kept = readable(known)
+      const newest = kept.versions.at(-1)?.change
       return {
         profile: known.slug,
-        current: change === null ? null : { ...change, text: page },
-        notes,
+        current: newest === undefined ? null : { ...newest, text: notesPage(kept) },
+        notes: notesNow(kept),
       }
     },
     ownNotesOf(profile) {
       const known = identity(profile)
-      if (!known) return null
-      if (!caughtUp(known)) return { profile: known.slug, versions: oldPages(known.id).reverse() }
-      const rows = (sql().notes.all(known.id) as NoteRow[]).map(fromNote)
-      const versions = pagesFromRows(rows)
-      const change = newestChange(known.id, rows)
-      if (change !== null && change.version !== versions[0]?.version)
-        versions.unshift({ ...change, text: versions[0]?.text ?? '' })
-      return { profile: known.slug, versions }
+      return known ? { profile: known.slug, ...readingOf(readable(known)) } : null
     },
-    writeOwnNotes(profile, said, by, at) {
+    saveOwnNote(profile, said, by, at) {
       return atomic(() => {
         const target = identity(profile)
-        if (
-          !target ||
-          typeof said.text !== 'string' ||
-          !ownNotesTextFits(said.text) ||
-          typeof said.why !== 'string' ||
-          said.why.trim() === '' ||
-          !ownNotesTextFits(said.why) ||
-          !Number.isSafeInteger(at) ||
-          at < 0 ||
-          !caughtUp(target) ||
-          !baselineMatches(target.id, said)
+        if (!target || !ownNoteSaveFits(said) || !Number.isSafeInteger(at) || at < 0) return null
+        const kept = caughtUp(target, true)
+        if (kept === null || !baselineMatches(target.id, said)) return null
+        const notes = currentNotes(kept)
+        const id = said.noteId ?? randomUUID()
+        const shown = notes.some((note) => note.id === id)
+        if (said.noteId !== null && !kept.notes.some((note) => note.id === id)) return null
+        if (said.text === null && !shown) return null
+        const same = notes.find((note) => note.id === id)
+        if (same?.title === said.title && same.text === said.text)
+          return { ...kept.versions.at(-1)!.change, text: notesPage(kept) }
+        const order = notes.map((note) => note.id).filter((one) => one !== id || said.text !== null)
+        if (said.text !== null && !shown) order.push(id)
+        const after = order.map((one) =>
+          one === id
+            ? { title: said.title, text: said.text! }
+            : notes.find((note) => note.id === one)!,
         )
-          return null
-        const before = stateAfter(newestNotes(target.id))
-        return append(target, said.why, by, at, null, (change) =>
-          rowsForPage(before, said.text, change),
+        if (!ownNotesTextFits(ownNotesPage(after))) return null
+        return append(
+          target,
+          kept,
+          { by, reason: said.why, restoredFromVersion: null, writtenAt: at },
+          order,
+          [{ id, title: said.title, text: said.text }],
         )
       })
     },
     undoOwnNotes(profile, baseline, by, at) {
       return atomic(() => {
         const target = identity(profile)
-        if (!target || !caughtUp(target) || !baselineMatches(target.id, baseline)) return null
+        const kept = target ? caughtUp(target, true) : null
+        if (!target || kept === null || !baselineMatches(target.id, baseline)) return null
         const undone = baseline.expectedVersion
-        const changed = sql().notesAt.all(target.id, undone) as NoteRow[]
-        if (changed.length === 0) return null
-        const before = sql().titlesBefore.get(target.id, undone) as { titles: string } | undefined
-        const titles = JSON.parse(before?.titles ?? '[]') as string[]
-        return append(target, 'Undo latest change', by, at, undone - 1, (change) =>
-          changed.map(({ title }) => ({
-            title,
-            text:
-              (
-                sql().noteBefore.get(target.id, title, undone) as
-                  { text: string | null } | undefined
-              )?.text ?? null,
-            titles,
-            change,
-          })),
+        if (undone === 0 || kept.versions.at(-1)?.change.version !== undone) return null
+        const earlier = new Map(
+          kept.notes.filter((note) => note.version < undone).map((note) => [note.id, note]),
+        )
+        // A version that changed only the order, such as an older build's, undoes to that order.
+        const notes = kept.notes
+          .filter((note) => note.version === undone)
+          .map((note) => {
+            const before = earlier.get(note.id)
+            return { id: note.id, title: before?.title ?? note.title, text: before?.text ?? null }
+          })
+        return append(
+          target,
+          kept,
+          { by, reason: 'Undo latest change', restoredFromVersion: undone - 1, writtenAt: at },
+          kept.versions.at(-2)?.order ?? [],
+          notes,
         )
       })
     },

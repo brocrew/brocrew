@@ -1,23 +1,17 @@
 import MarkdownIt from 'markdown-it'
-import type { OwnNotesVersion } from './own-notes'
 
 /**
- * The notes page is one versioned text. A note is one of its `# ` or `## ` sections, so each note's
- * date and history are read from the page's versions.
+ * Notes are kept one by one. They are also joined into one page, for a launch and for older
+ * builds; on a page, a note is one of its `# ` or `## ` sections.
  */
 export interface OwnNote {
   readonly title: string
   readonly text: string
 }
 
-/** One note, with the version that last changed it. */
-export interface DatedOwnNote extends OwnNote {
-  readonly version: OwnNotesVersion
-}
-
-/** What one version did to one note; `null` is a note that did not exist. */
-export interface OwnNoteChange {
-  readonly version: OwnNotesVersion
+/** What one page made of one note, against the page before it; `null` is no such note. */
+export interface OwnNotePageChange<Page> {
+  readonly page: Page
   readonly title: string
   readonly before: string | null
   readonly after: string | null
@@ -85,60 +79,36 @@ function contained(text: string): string {
 }
 
 /** One note as its own section of the page; untitled text stays untitled at the top. */
-export const ownNoteSection = (note: OwnNote, first = false): string =>
+const section = (note: OwnNote, first: boolean): string =>
   first && note.title === UNTITLED && note.text !== ''
     ? contained(note.text)
     : note.text === ''
       ? `## ${note.title}`
       : `## ${note.title}\n${contained(note.text)}`
 
-function joinOwnNotes(notes: readonly OwnNote[]): string {
-  return notes.map((note) => ownNoteSection(note)).join('\n\n')
+/** The notes joined into one page. Only the page is tidied, so that each note stays a section. */
+export function ownNotesPage(notes: readonly OwnNote[]): string {
+  return notes.map((note, at) => section(note, at === 0)).join('\n\n')
 }
 
 /** The title used when saving and identifying a note. */
 export const ownNoteTitle = (title: string): string => title.trim().replace(/\s+/g, ' ')
 
-/**
- * The page with one note set: replaced in place, added at the end, or removed when `text` is null.
- * `was` names the note being renamed. Callers normalize new titles; stored titles stay literal.
- */
-export function withOwnNote(
-  book: string,
-  title: string,
-  text: string | null,
-  was: string = title,
-): string {
-  const notes = splitOwnNotes(book)
-  const next = text === null ? [] : [{ title, text: text.trimEnd() }]
-  const at = notes.findIndex((note) => note.title === was)
-  if (at === -1) notes.push(...next)
-  else notes.splice(at, 1, ...next)
-  return joinOwnNotes(notes)
-}
-
-/** Every change to a single note, newest first. `versions` is newest first, as a reading gives it. */
-export function ownNoteChanges(versions: readonly OwnNotesVersion[]): OwnNoteChange[] {
-  const books = versions.map((version) => splitOwnNotes(version.text))
-  return versions.flatMap((version, index) => {
+/** Every change each page made to a single note, newest first. `pages` is newest first. */
+export function ownNotePageChanges<Page extends { readonly text: string }>(
+  pages: readonly Page[],
+): OwnNotePageChange<Page>[] {
+  const books = pages.map((page) => splitOwnNotes(page.text))
+  return pages.flatMap((page, index) => {
     const now = new Map(books[index]!.map((note) => [note.title, note.text]))
     const then = new Map((books[index + 1] ?? []).map((note) => [note.title, note.text]))
     return [...new Set([...now.keys(), ...then.keys()])]
       .filter((title) => now.get(title) !== then.get(title))
       .map((title) => ({
-        version,
+        page,
         title,
         before: then.get(title) ?? null,
         after: now.get(title) ?? null,
       }))
   })
-}
-
-/** The page's notes in their order, each with the version that last changed it. */
-export function datedOwnNotes(versions: readonly OwnNotesVersion[]): DatedOwnNote[] {
-  const changes = ownNoteChanges(versions)
-  return splitOwnNotes(versions[0]?.text ?? '').map((note) => ({
-    ...note,
-    version: changes.find((change) => change.title === note.title)!.version,
-  }))
 }

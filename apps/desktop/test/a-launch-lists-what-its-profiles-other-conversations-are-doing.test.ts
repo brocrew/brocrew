@@ -502,7 +502,7 @@ describe('§3 · launch instructions and changing turn facts', () => {
       expect(
         await host.saveOwnNotes(
           'ali',
-          { expectedVersion: 0, text: notes, why: 'Fixture note.' },
+          { expectedVersion: 0, noteId: null, title: 'Notes', text: notes, why: 'Fixture note.' },
           window,
         ),
       ).not.toBeNull()
@@ -584,7 +584,13 @@ describe('§3 · launch instructions and changing turn facts', () => {
       else if (kept)
         handle?.simulateContextReading({ kind: 'tokens', used: 456 }, 'message_start', true)
       await waitFor(() => readings() === (kept ? 2 : 1), 'the readings')
-      const note = { expectedVersion: 0, text: 'A later note.', why: 'Fixture.' }
+      const note = {
+        expectedVersion: 0,
+        noteId: null,
+        title: 'Notes',
+        text: 'A later note.',
+        why: 'Fixture.',
+      }
       expect(host.saveOwnNotes('ali', note, window)).not.toBeNull()
       await quitAndRelaunch()
       await host.resumeSession(target.id, window)
@@ -623,7 +629,7 @@ describe('§3 · launch instructions and changing turn facts', () => {
       expect(
         await host.saveOwnNotes(
           'ali',
-          { expectedVersion: 0, text: notes, why: 'Fixture.' },
+          { expectedVersion: 0, noteId: null, title: 'Notes', text: notes, why: 'Fixture.' },
           window,
         ),
       ).not.toBeNull()
@@ -643,7 +649,7 @@ describe('§3 · launch instructions and changing turn facts', () => {
       expect(refreshed.systemHint ?? refreshed.firstTurnLead).toContain(notes)
       await host.send(target.id, 'continue after the rebuild', window)
       await waitFor(() => providerHeard(target.id).length === 2, 'the first rebuilt turn')
-      expect(providerHeard(target.id)[1]).not.toContain('Your own notes (changed at')
+      expect(providerHeard(target.id)[1]).not.toContain('Your own note “Notes” (changed at')
     },
   )
 

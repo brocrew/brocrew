@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import {
-  datedOwnNotes,
-  ownNoteChanges,
-  ownNoteTitle,
-  splitOwnNotes,
-  withOwnNote,
-  type OwnNoteChange,
-} from '../../../shared/own-note-entries'
+import { ownNotesPage, ownNoteTitle } from '../../../shared/own-note-entries'
 import {
   ownNotesTextFits,
+  type OwnNoteHistoryEntry,
+  type OwnNoteSave,
+  type OwnNotesChange,
   type OwnNotesReading,
-  type OwnNotesVersion,
 } from '../../../shared/own-notes'
 import { useClientApi } from '../client-provider/injection'
 import { shortStamp } from '../lib/clock'
@@ -29,37 +24,30 @@ const error = ref<string | null>(null)
 const busy = ref(false)
 const view = ref<'notes' | 'history'>('notes')
 const opened = ref<string | null>(null)
-/** The note being written: `was` is its saved title and `from` its saved text. */
+/** The note being written: `was` is its id, null for a new note, and `from` its saved text. */
 const draft = ref<{ was: string | null; from: string; title: string; text: string } | null>(null)
 const confirming = ref<string | null>(null)
-const versions = computed(() => reading.value?.versions ?? [])
-const current = computed(() => versions.value[0] ?? null)
-const book = computed(() => current.value?.text ?? '')
-const notes = computed(() => datedOwnNotes(versions.value))
-const changes = computed(() => ownNoteChanges(versions.value))
-const savedText = (title: string) =>
-  splitOwnNotes(book.value).find((note) => note.title === title)?.text ?? null
+const version = computed(() => reading.value?.version ?? 0)
+const notes = computed(() => reading.value?.notes ?? [])
+const changes = computed(() => reading.value?.history ?? [])
+const savedText = (id: string) => notes.value.find((note) => note.id === id)?.text ?? null
 const changedElsewhere = computed(() => {
   const written = draft.value
   return written !== null && written.was !== null && savedText(written.was) !== written.from
 })
+/** All notes as they would be saved, joined the way their size is counted. */
 const nextBook = computed(() => {
   const written = draft.value
-  return written === null
-    ? book.value
-    : withOwnNote(
-        book.value,
-        ownNoteTitle(written.title),
-        written.text,
-        written.was ?? ownNoteTitle(written.title),
-      )
+  const next = { title: ownNoteTitle(written?.title ?? ''), text: written?.text ?? '' }
+  const kept = notes.value.map((note) => (note.id === written?.was ? next : note))
+  return ownNotesPage(written !== null && written.was === null ? [...kept, next] : kept)
 })
 const characters = computed(() => [...nextBook.value].length.toLocaleString('en-US'))
 const problem = computed(() => {
   const written = draft.value
   if (written === null) return null
   const title = ownNoteTitle(written.title)
-  if (notes.value.some((note) => note.title !== written.was && ownNoteTitle(note.title) === title))
+  if (notes.value.some((note) => note.id !== written.was && ownNoteTitle(note.title) === title))
     return 'A note already has this title.'
   if (!ownNotesTextFits(nextBook.value)) return 'All notes together are too long.'
   return null
@@ -73,7 +61,8 @@ const canSave = computed(() => {
     !changedElsewhere.value &&
     problem.value === null &&
     written.title.trim() !== '' &&
-    (written.title !== written.was || written.text !== written.from)
+    (written.title !== notes.value.find((note) => note.id === written.was)?.title ||
+      written.text !== written.from)
   )
 })
 let epoch = 0
@@ -126,7 +115,7 @@ async function read() {
     if (answer == null || answer.profile !== profileId) throw new Error('Notes reading unavailable')
     unreadable.value = false
     adopt(answer)
-    acknowledge(answer.versions[0]?.version ?? 0, generation)
+    acknowledge(answer.version, generation)
   } catch {
     if (generation === epoch && request === sequence) unreadable.value = true
   } finally {
@@ -145,13 +134,13 @@ async function change(
   busy.value = true
   error.value = null
   try {
-    const result = await run(profileId, current.value?.version ?? 0)
+    const result = await run(profileId, version.value)
     if (generation !== epoch) return
     if (result == null || result.profile !== profileId) throw new Error('Notes not saved')
     adopt(result)
     draft.value = null
     confirming.value = null
-    acknowledge(current.value?.version ?? 0, generation)
+    acknowledge(version.value, generation)
   } catch {
     if (generation === epoch) {
       error.value = failure
@@ -161,10 +150,11 @@ async function change(
     if (generation === epoch) busy.value = false
   }
 }
-function write(text: string, why: string) {
+/** Saves one note: added, edited, removed or restored. */
+function write(note: Omit<OwnNoteSave, 'expectedVersion'>) {
   return change(
     async (profileId, expectedVersion) =>
-      api.value?.saveOwnNotes({ profileId, text, why, expectedVersion }),
+      api.value?.saveOwnNotes({ profileId, expectedVersion, ...note }),
     "Couldn't save. Try again.",
   )
 }
@@ -172,16 +162,27 @@ async function save() {
   const written = draft.value
   if (!canSave.value || written === null) return
   const title = ownNoteTitle(written.title)
-  await write(nextBook.value, `${written.was === null ? 'Added' : 'Edited'} “${title}”`)
-  if (draft.value === null) opened.value = title
+  await write({
+    noteId: written.was,
+    title,
+    text: written.text,
+    why: `${written.was === null ? 'Added' : 'Edited'} “${title}”`,
+  })
+  if (draft.value === null)
+    opened.value = notes.value.find((note) => note.title === title)?.id ?? null
 }
-function remove(title: string) {
-  return write(withOwnNote(book.value, title, null), `Removed “${title}”`)
+function remove(id: string, title: string) {
+  return write({ noteId: id, title, text: null, why: `Removed “${title}”` })
 }
 /** The note as one change left it, or as it was before a removal. */
-const restorable = (one: OwnNoteChange) => one.after ?? one.before ?? ''
-function restore(one: OwnNoteChange) {
-  return write(withOwnNote(book.value, one.title, restorable(one)), `Restored “${one.title}”`)
+const restorable = (one: OwnNoteHistoryEntry) => one.after ?? one.before ?? ''
+function restore(one: OwnNoteHistoryEntry) {
+  return write({
+    noteId: one.id,
+    title: one.title,
+    text: restorable(one),
+    why: `Restored “${one.title}”`,
+  })
 }
 function undo() {
   return change(
@@ -189,10 +190,11 @@ function undo() {
     "Couldn't undo. Try again.",
   )
 }
-function edit(title: string) {
-  const text = savedText(title) ?? ''
+function edit(id: string) {
+  const note = notes.value.find((one) => one.id === id)
+  if (note === undefined) return
   error.value = null
-  draft.value = { was: title, from: text, title, text }
+  draft.value = { was: id, from: note.text, title: note.title, text: note.text }
 }
 function add() {
   error.value = null
@@ -201,7 +203,7 @@ function add() {
 /** Closing the editor leaves the newest version on screen, so it counts as read. */
 function cancel() {
   draft.value = null
-  acknowledge(current.value?.version ?? 0, epoch)
+  acknowledge(version.value, epoch)
 }
 function useTheirs() {
   const written = draft.value
@@ -224,17 +226,16 @@ function showHistory(show: boolean) {
   opened.value = null
   view.value = show ? 'history' : 'notes'
 }
-function author(version: OwnNotesVersion) {
-  return version.by.who === 'a-person'
+function author(change: OwnNotesChange) {
+  return change.by.who === 'a-person'
     ? 'You'
-    : version.author?.name || version.author?.profile || props.profileSlug
+    : change.author?.name || change.author?.profile || props.profileSlug
 }
-const done = (one: OwnNoteChange) =>
+const done = (one: OwnNoteHistoryEntry) =>
   one.before === null ? 'added' : one.after === null ? 'removed' : 'changed'
-const keyOf = (one: OwnNoteChange) => `${one.version.version} ${one.title}`
+const keyOf = (one: OwnNoteHistoryEntry) => `${one.change.version} ${one.id}`
 function visibleAgain() {
-  if (props.active && document.visibilityState === 'visible')
-    acknowledge(current.value?.version ?? 0, epoch)
+  if (props.active && document.visibilityState === 'visible') acknowledge(version.value, epoch)
 }
 watch(
   () => props.profileSlug,
@@ -316,24 +317,24 @@ onBeforeUnmount(() => {
         <SheetEntry
           v-for="one in changes"
           :key="keyOf(one)"
-          :title="`${author(one.version)} ${done(one)} “${one.title}”`"
-          :meta="shortStamp(one.version.writtenAt)"
-          :line="one.version.reason"
+          :title="`${author(one.change)} ${done(one)} “${one.title}”`"
+          :meta="shortStamp(one.change.writtenAt)"
+          :line="one.change.reason"
           :open="opened === keyOf(one)"
-          :data-cy="`own-notes-version-${one.version.version}`"
+          :data-cy="`own-notes-version-${one.change.version}`"
           @toggle="toggle(keyOf(one))"
         >
-          <p class="hint">{{ one.version.reason }}</p>
+          <p class="hint">{{ one.change.reason }}</p>
           <p class="label">Before</p>
           <pre>{{ one.before ?? 'No note' }}</pre>
           <p class="label">After</p>
           <pre>{{ one.after ?? 'No note' }}</pre>
           <template
-            v-if="one.version === current || savedText(one.title) !== restorable(one)"
+            v-if="one.change.version === version || savedText(one.id) !== restorable(one)"
             #actions
           >
             <button
-              v-if="one.version === current"
+              v-if="one.change.version === version"
               type="button"
               :disabled="busy || unreadable"
               data-cy="own-notes-undo"
@@ -371,25 +372,25 @@ onBeforeUnmount(() => {
       <ul class="rows" v-else>
         <SheetEntry
           v-for="note in notes"
-          :key="note.title"
+          :key="note.id"
           :title="note.title"
-          :meta="`${author(note.version)} · ${shortStamp(note.version.writtenAt)}`"
+          :meta="`${author(note.change)} · ${shortStamp(note.change.writtenAt)}`"
           :line="note.text"
           :clamp="2"
-          :open="opened === note.title"
+          :open="opened === note.id"
           data-cy="own-note"
-          @toggle="toggle(note.title)"
+          @toggle="toggle(note.id)"
         >
           <MarkdownWords :text="note.text" />
           <template #actions>
-            <template v-if="confirming === note.title">
+            <template v-if="confirming === note.id">
               <span>Remove this note?</span>
               <button
                 type="button"
                 class="danger"
                 :disabled="busy"
                 data-cy="own-notes-remove-confirm"
-                @click="remove(note.title)"
+                @click="remove(note.id, note.title)"
               >
                 Remove
               </button>
@@ -400,7 +401,7 @@ onBeforeUnmount(() => {
                 type="button"
                 :disabled="busy || unreadable"
                 data-cy="own-notes-edit"
-                @click="edit(note.title)"
+                @click="edit(note.id)"
               >
                 Edit
               </button>
@@ -408,7 +409,7 @@ onBeforeUnmount(() => {
                 type="button"
                 :disabled="busy || unreadable"
                 data-cy="own-notes-remove"
-                @click="confirming = note.title"
+                @click="confirming = note.id"
               >
                 Remove
               </button>
@@ -443,7 +444,7 @@ onBeforeUnmount(() => {
       </button>
       <template v-else>
         <button
-          v-if="versions.length > 0"
+          v-if="changes.length > 0"
           type="button"
           class="start"
           data-cy="own-notes-history"

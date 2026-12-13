@@ -5,7 +5,7 @@ import type {
   OwnNotesReading,
   OwnNotesUnread,
   OwnNotesVersion,
-  OwnNotesWrite,
+  OwnNoteSave,
 } from '../../shared/own-notes'
 import type { AgentIdentity, IdentityCreator } from '../../shared/agent-identity-contracts'
 import type { NewAgent } from '../../shared/runtime-ipc-parts/identity'
@@ -18,9 +18,9 @@ export type OwnNotesSeenMark =
 export interface AgentNotes {
   currentOwnNotesOf(profile: string): Promise<OwnNotesPage | null>
   ownNotesOf(profile: string): Promise<OwnNotesReading | null>
-  writeOwnNotes(
+  saveOwnNote(
     profile: string,
-    said: OwnNotesWrite,
+    said: OwnNoteSave,
     by: ActedBy,
     at: number,
   ): Promise<OwnNotesVersion | null>

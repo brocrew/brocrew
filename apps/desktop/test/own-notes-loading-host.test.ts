@@ -21,6 +21,7 @@ import {
 import { toolsToldInTextFor } from '../src/main/runtime/agent-tools'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
+import { splitOwnNotes } from '../src/shared/own-note-entries'
 import { prepareBuiltInSkills, readBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 
 // The explicit provider argument is the new composition seam; keep the RED compilable.
@@ -146,10 +147,18 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
   // Finish the fake turn without a permission card; these cases test loading and lead retention.
   const start = async (provider: Provider, profileId = 'lark') =>
     (await host.createSession({ provider, profileId, cwd, approvalMode: 'auto' }, window)).sessionId
+  /** Sets the profile's one note; empty text removes it. */
   const save = async (profile: string, text: string, expectedVersion = 0) => {
+    const held = store.currentOwnNotesOf(profile)?.notes.find((note) => note.text !== null)
     const result = await host.saveOwnNotes(
       profile,
-      { text, expectedVersion, why: 'Keep this standing wish.' },
+      {
+        expectedVersion,
+        noteId: held?.id ?? null,
+        title: 'Notes',
+        text: text === '' ? null : text,
+        why: 'Keep this standing wish.',
+      },
       window,
     )
     expect(result).not.toBeNull()
@@ -272,6 +281,38 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
       expect(turns(me)[2]?.sent).toContain('This note was removed.')
       expect(turns(me)[2]?.sent).not.toContain('Second page.')
       expect(turns(me)[2]?.sent).not.toContain('## The brobot tools')
+    },
+  )
+
+  it.each(['claude', 'codex'] as const)(
+    'keeps a note with headings and an open code block as written, and the notes after it whole, on %s',
+    async (provider) => {
+      const seed = await start(provider)
+      await host.close(seed, window)
+      const odd = '## Not a note\n```\nopen'
+      const note = (expectedVersion: number, title: string, text: string) =>
+        host.saveOwnNotes(
+          'lark',
+          { expectedVersion, noteId: null, title, text, why: 'Fixture.' },
+          window,
+        )
+      expect(await note(0, 'Odd', odd)).not.toBeNull()
+      expect(await note(1, 'After', 'Still its own note.')).not.toBeNull()
+      const me = await start(provider)
+      expect(me).toBeTruthy()
+      const read = reads.at(-1)!
+      const page = (read.context.ownNotes as { text: string }).text
+      expect(splitOwnNotes(page)).toEqual([
+        { title: 'Odd', text: '### Not a note\n```\nopen\n```' },
+        { title: 'After', text: 'Still its own note.' },
+      ])
+      const sent = provider === 'claude' ? options.at(-1)?.systemHint : read.read.firstTurnLead
+      expect(sent).toContain('> ### Not a note')
+      expect(sent).toContain('> ## After\n> Still its own note.')
+      expect(store.ownNotesOf('lark')!.notes.map(({ title, text }) => ({ title, text }))).toEqual([
+        { title: 'Odd', text: odd },
+        { title: 'After', text: 'Still its own note.' },
+      ])
     },
   )
 

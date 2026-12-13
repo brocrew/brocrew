@@ -20,9 +20,9 @@ import {
 } from '../src/main/runtime/runtime-host'
 import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import type {
+  OwnNoteSave,
   OwnNoteWrite,
   OwnNotesReading,
-  OwnNotesWrite,
   OwnNotesUnread,
 } from '../src/shared/own-notes'
 
@@ -32,7 +32,7 @@ type NotesHost = {
   readOwnNotes(me: string, about: string | undefined, by: Caller, title?: string): Promise<Result>
   writeOwnNotes(me: string, said: OwnNoteWrite, by: Caller): Promise<Result>
   agentOwnNotes(profile: string): OwnNotesReading | null
-  saveOwnNotes(profile: string, said: OwnNotesWrite, by: Caller): Promise<OwnNotesReading | null>
+  saveOwnNotes(profile: string, said: OwnNoteSave, by: Caller): Promise<OwnNotesReading | null>
   undoOwnNotes(
     profile: string,
     expectedVersion: number,
@@ -44,7 +44,7 @@ type NotesHost = {
 type NotesCommand =
   | { kind: 'agentOwnNotes'; profileId: string }
   | { kind: 'agentOwnNotesUnread'; profileId: string }
-  | ({ kind: 'saveOwnNotes'; profileId: string } & OwnNotesWrite)
+  | ({ kind: 'saveOwnNotes'; profileId: string } & OwnNoteSave)
   | { kind: 'undoOwnNotes'; profileId: string; expectedVersion: number }
   | { kind: 'markOwnNotesSeen'; profileId: string; throughVersion: number }
 
@@ -105,8 +105,14 @@ describe('own notes tools bind to their caller and person controls stay in the w
   })
   /** The page that holds only that note. */
   const page = (note: string) => `## Scope\n${note}`
-  const said = (text = 'Keep the agreed scope.'): OwnNotesWrite => ({
+  /** The id of the profile's note with that title. */
+  const idOf = (profile: string, title = 'Scope') =>
+    store.currentOwnNotesOf(profile)!.notes.find((note) => note.title === title && note.text)!.id
+  /** A person's save of that note as a new note. */
+  const said = (text = 'Keep the agreed scope.'): OwnNoteSave => ({
     expectedVersion: 0,
+    noteId: null,
+    title: 'Scope',
     text,
     why: 'The person asked me to keep this.',
   })
@@ -199,7 +205,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
           problems: ['The notes changed; read them again before replacing them.'],
         },
       })
-      expect(store.ownNotesOf('lark')!.versions).toEqual([])
+      expect(store.ownNotesOf('lark')!.history).toEqual([])
     },
   )
 
@@ -229,7 +235,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
     })
     expect(reading).not.toHaveProperty('by')
     expect(JSON.stringify(reading)).not.toContain(other)
-    expect(store.ownNotesOf('wren')!.versions[0]!.by).toEqual({
+    expect(store.ownNotesOf('wren')!.history[0]!.change.by).toEqual({
       who: 'an-agent',
       agent: other,
     })
@@ -238,12 +244,12 @@ describe('own notes tools bind to their caller and person controls stay in the w
       rail: 'no-such-agent',
     })
     expect(store.agentIdentityOf('absent')).toBeNull()
-    expect(store.ownNotesOf('lark')!.versions).toEqual([])
+    expect(store.ownNotesOf('lark')!.history).toEqual([])
   })
 
   it('reports a store refusal after a valid baseline without claiming the notes changed', async () => {
     const me = await start('lark')
-    const write = vi.spyOn(store, 'writeOwnNotes').mockReturnValueOnce(null)
+    const write = vi.spyOn(store, 'saveOwnNote').mockReturnValueOnce(null)
     try {
       expect(await call(me, 'write_own_notes', input())).toMatchObject({
         outcome: 'refused',
@@ -253,7 +259,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
         },
       })
       expect(write).toHaveBeenCalledOnce()
-      expect(store.ownNotesOf('lark')!.versions).toEqual([])
+      expect(store.ownNotesOf('lark')!.history).toEqual([])
     } finally {
       write.mockRestore()
     }
@@ -380,11 +386,14 @@ describe('own notes tools bind to their caller and person controls stay in the w
       author: { profile: 'lark', name: 'Lark' },
     })
     store.setAgentDisplayName('lark', 'New name')
-    expect(store.ownNotesOf('lark')!.versions[0]).toMatchObject({
-      text: page('  Keep exact text.\nSecond line.'),
-      by: { who: 'an-agent', agent: me },
-      author: { profile: 'lark', name: 'Lark' },
-      reason: input().why,
+    expect(store.ownNotesOf('lark')!.history[0]).toMatchObject({
+      title: 'Scope',
+      after: '  Keep exact text.\r\nSecond line.  ',
+      change: {
+        by: { who: 'an-agent', agent: me },
+        author: { profile: 'lark', name: 'Lark' },
+        reason: input().why,
+      },
     })
     expect(store.ownInstructionsOf('lark').versions).toEqual([])
   })
@@ -398,8 +407,8 @@ describe('own notes tools bind to their caller and person controls stay in the w
         outcome: 'refused',
         rail: 'malformed-request',
       })
-      expect(store.ownNotesOf('lark')!.versions).toEqual([])
-      expect(store.ownNotesOf('wren')!.versions).toEqual([])
+      expect(store.ownNotesOf('lark')!.history).toEqual([])
+      expect(store.ownNotesOf('wren')!.history).toEqual([])
     },
   )
 
@@ -432,7 +441,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
     await host.close(me, window)
     expect((await notes().writeOwnNotes(me, saidNote(), caller(me))).ok).toBe(false)
     expect((await notes().readOwnNotes(me, undefined, caller(me))).ok).toBe(false)
-    expect(store.ownNotesOf('lark')!.versions).toEqual([])
+    expect(store.ownNotesOf('lark')!.history).toEqual([])
   })
 
   it.each(['claude', 'codex'] as const)(
@@ -480,7 +489,10 @@ describe('own notes tools bind to their caller and person controls stay in the w
           current_version: 1,
         }),
       ).toMatchObject({ outcome: 'ok', version: 2 })
-      expect(store.ownNotesOf('lark')!.versions[0]!.by).toEqual({ who: 'an-agent', agent: helper })
+      expect(store.ownNotesOf('lark')!.history[0]!.change.by).toEqual({
+        who: 'an-agent',
+        agent: helper,
+      })
     },
   )
 
@@ -497,8 +509,8 @@ describe('own notes tools bind to their caller and person controls stay in the w
       rail: 'malformed-request',
       detail: { problems: ['The notes changed; read them again before replacing them.'] },
     })
-    expect(store.ownNotesOf('lark')!.versions).toHaveLength(1)
-    expect(store.ownNotesOf('lark')!.versions[0]!.by).toEqual({ who: 'an-agent', agent: one })
+    expect(store.ownNotesOf('lark')!.history).toHaveLength(1)
+    expect(store.ownNotesOf('lark')!.history[0]!.change.by).toEqual({ who: 'an-agent', agent: one })
   })
 
   it('checks the baseline again after awaiting the page', async () => {
@@ -508,7 +520,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
     const read = vi.spyOn(store, 'currentOwnNotesOf').mockImplementationOnce((profile) => {
       const page = current(profile)
       queueMicrotask(() => {
-        store.writeOwnNotes(
+        store.saveOwnNote(
           profile,
           said('The competing edit.'),
           { who: 'an-agent', agent: other },
@@ -525,12 +537,11 @@ describe('own notes tools bind to their caller and person controls stay in the w
           problems: ['The notes could not be saved. Read them again before retrying.'],
         },
       })
-      const versions = store.ownNotesOf('lark')!.versions
-      expect(versions).toHaveLength(1)
-      expect(versions[0]).toMatchObject({
-        version: 1,
-        text: 'The competing edit.',
-        by: { who: 'an-agent', agent: other },
+      const { history } = store.ownNotesOf('lark')!
+      expect(history).toHaveLength(1)
+      expect(history[0]).toMatchObject({
+        after: 'The competing edit.',
+        change: { version: 1, by: { who: 'an-agent', agent: other } },
       })
     } finally {
       read.mockRestore()
@@ -565,7 +576,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
       outcome: 'ok',
       version: 1,
     })
-    expect(store.ownNotesOf('lark')!.versions[0]!.text).toBe(page('😀'.repeat(room)))
+    expect(store.currentOwnNotesOf('lark')!.current!.text).toBe(page('😀'.repeat(room)))
   })
 
   it('keeps person editing and version controls', async () => {
@@ -577,18 +588,24 @@ describe('own notes tools bind to their caller and person controls stay in the w
     expect(store.ownNotesUnread('lark').unread).toBe(true)
     expect(await command(window, { kind: 'agentOwnNotes', profileId: 'lark' })).toMatchObject({
       profile: 'lark',
-      versions: [{ version: 1 }],
+      version: 1,
     })
     expect(
       await command(window, {
         kind: 'saveOwnNotes',
         profileId: 'lark',
         expectedVersion: 1,
+        noteId: idOf('lark'),
+        title: 'Scope',
         text: 'Person note.',
         why: 'An agreed correction.',
       }),
     ).toMatchObject({
-      versions: [{ version: 2, by: { who: 'a-person' }, author: null }, { version: 1 }],
+      version: 2,
+      history: [
+        { change: { version: 2, by: { who: 'a-person' }, author: null } },
+        { change: { version: 1 } },
+      ],
     })
     expect(store.ownNotesUnread('lark')).toMatchObject({ unread: false, seenThrough: 2 })
     expect(
@@ -597,15 +614,12 @@ describe('own notes tools bind to their caller and person controls stay in the w
     expect(
       await command(window, { kind: 'undoOwnNotes', profileId: 'lark', expectedVersion: 2 }),
     ).toMatchObject({
-      versions: [
-        {
-          version: 3,
-          text: page('Agent note.'),
-          by: { who: 'a-person' },
-          reason: 'Undo latest change',
-        },
-        { version: 2 },
-        { version: 1 },
+      version: 3,
+      notes: [{ title: 'Scope', text: 'Agent note.' }],
+      history: [
+        { change: { version: 3, by: { who: 'a-person' }, reason: 'Undo latest change' } },
+        { change: { version: 2 } },
+        { change: { version: 1 } },
       ],
     })
     expect(store.instructionUnread('lark').seenThrough).toBe(0)
@@ -622,7 +636,13 @@ describe('own notes tools bind to their caller and person controls stay in the w
       expect(
         await notes().saveOwnNotes(
           'lark',
-          { expectedVersion: 0, text: 'Original.', why: 'Original reason' },
+          {
+            expectedVersion: 0,
+            noteId: null,
+            title: 'Scope',
+            text: 'Original.',
+            why: 'Original reason',
+          },
           window,
         ),
       ).not.toBeNull()
@@ -640,15 +660,19 @@ describe('own notes tools bind to their caller and person controls stay in the w
             : { who: 'an-agent', agent: 'unresolved-agent-session' }
       const said = {
         expectedVersion: 1,
-        text: 'Actual correction.\nCafé.',
+        noteId: idOf('lark'),
+        title: 'Scope',
+        text: 'Actual correction.\r\nCafé.  ',
         why: 'Actual caller reason',
       }
       expect(await notes().saveOwnNotes('missing', said, by)).toBeNull()
       const written = await notes().saveOwnNotes('lark', said, by)
       expect(written).toMatchObject({
-        versions: [
-          { version: 2, text: said.text, by: actor, author: null, reason: said.why },
-          { version: 1 },
+        version: 2,
+        notes: [{ text: said.text }],
+        history: [
+          { change: { version: 2, by: actor, author: null, reason: said.why } },
+          { change: { version: 1 } },
         ],
       })
       expect(await notes().saveOwnNotes('lark', said, by)).toBeNull()
@@ -656,22 +680,28 @@ describe('own notes tools bind to their caller and person controls stay in the w
       expect(await notes().undoOwnNotes('lark', 3, by)).toBeNull()
       const restored = await notes().undoOwnNotes('lark', 2, by)
       expect(restored).toMatchObject({
-        versions: [
+        version: 3,
+        notes: [{ text: 'Original.' }],
+        history: [
           {
-            version: 3,
-            text: 'Original.',
-            by: actor,
-            author: null,
-            restoredFromVersion: 1,
-            reason: 'Undo latest change',
+            change: {
+              version: 3,
+              by: actor,
+              author: null,
+              restoredFromVersion: 1,
+              reason: 'Undo latest change',
+            },
           },
-          { version: 2 },
-          { version: 1 },
+          { change: { version: 2 } },
+          { change: { version: 1 } },
         ],
       })
       const rows = db
         .prepare(
-          'SELECT version,text,actor,author,reason,restored_from_version FROM identity_own_note_versions WHERE identity_id=? ORDER BY version',
+          `SELECT v.version, c.text, v.actor, v.author, v.reason, v.restored_from_version
+           FROM identity_own_note_versions v JOIN identity_own_note_changes c
+             ON c.identity_id = v.identity_id AND c.version = v.version
+           WHERE v.identity_id = ? ORDER BY v.version`,
         )
         .all(agentIdentityRowId('lark')) as {
         version: number
@@ -718,13 +748,16 @@ describe('own notes tools bind to their caller and person controls stay in the w
         kind: 'saveOwnNotes',
         profileId: 'lark',
         expectedVersion: 1,
+        noteId: idOf('lark'),
+        title: 'Scope',
         text: 'Colleague correction.',
         why: 'Correct the note.',
       }),
     ).toMatchObject({
-      versions: [
-        { version: 2, by: { who: 'an-agent', agent: me }, author: { profile: 'wren' } },
-        { version: 1 },
+      version: 2,
+      history: [
+        { change: { version: 2, by: { who: 'an-agent', agent: me }, author: { profile: 'wren' } } },
+        { change: { version: 1 } },
       ],
     })
     expect(
@@ -736,10 +769,12 @@ describe('own notes tools bind to their caller and person controls stay in the w
     expect(
       await command(agentSink, { kind: 'undoOwnNotes', profileId: 'lark', expectedVersion: 2 }),
     ).toMatchObject({
-      versions: [
-        { version: 3, text: page('Original note.'), by: { who: 'an-agent', agent: me } },
-        { version: 2 },
-        { version: 1 },
+      version: 3,
+      notes: [{ text: 'Original note.' }],
+      history: [
+        { change: { version: 3, by: { who: 'an-agent', agent: me } } },
+        { change: { version: 2 } },
+        { change: { version: 1 } },
       ],
     })
     expect(
@@ -823,7 +858,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
     ]) {
       await expect(executeRuntimeCommand(host, window, commandWithExtra)).rejects.toThrow()
     }
-    expect(store.ownNotesOf('lark')!.versions).toEqual([])
+    expect(store.ownNotesOf('lark')!.history).toEqual([])
     expect(store.agentIdentityOf('absent')).toBeNull()
   })
 
@@ -883,9 +918,15 @@ describe('own notes tools bind to their caller and person controls stay in the w
     const write = (current_version: number, title: string, note: string) =>
       call(me, 'write_own_notes', { ...input(note), current_version, title })
     // A person left a code block open in "Mine".
-    store.writeOwnNotes(
+    store.saveOwnNote(
       'lark',
-      { expectedVersion: 0, text: '## Mine\n```\nstray', why: 'A person wrote it.' },
+      {
+        expectedVersion: 0,
+        noteId: null,
+        title: 'Mine',
+        text: '```\nstray',
+        why: 'A person wrote it.',
+      },
       { who: 'a-person' },
       tick(),
     )
@@ -906,7 +947,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
     expect(splitOwnNotes(store.currentOwnNotesOf('lark')!.current!.text)[0]!.text).toContain(
       'stray',
     )
-    // A heading or an open code block inside a note is fixed, not refused.
+    // A heading or an open code block inside a note is kept as written; only the page is tidied.
     expect(await write(3, 'Build', '## Another note\nText.\n```\nopen')).toMatchObject({
       outcome: 'ok',
       version: 4,
@@ -915,7 +956,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
     expect((await call(me, 'read_own_notes', {}))['notes']).toMatchObject([
       {},
       {},
-      { title: 'Build', text: expect.stringContaining('### Another note') },
+      { title: 'Build', text: '## Another note\nText.\n```\nopen' },
     ])
   })
 
@@ -936,7 +977,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
         caller(me),
       ),
     ).toMatchObject({ ok: false, detail: tooLong })
-    expect(store.ownNotesOf('lark')!.versions).toHaveLength(1)
+    expect(store.ownNotesOf('lark')!.history).toHaveLength(1)
 
     await write(1, 'Big', 'x')
     for (let version = 2; version < 30; version += 1)

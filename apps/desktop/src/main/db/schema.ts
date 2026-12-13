@@ -746,9 +746,9 @@ export const identityOwnNotesSeen = sqliteTable(
 )
 
 /**
- * One row per change of one note: `text` null is the note removed, and `titles` is every note's
- * title in order after the change. A profile's version counts across all its notes and continues
- * `identity_own_notes`, whose pages are moved here once per profile and then only read.
+ * Own notes kept one by one: a row per version of a profile's notes, with every note's id in order
+ * after it, and a row per change of one note. Version numbers carry on from `identity_own_notes`,
+ * whose whole pages older builds still read and write.
  */
 export const identityOwnNoteVersions = sqliteTable(
   'identity_own_note_versions',
@@ -758,19 +758,30 @@ export const identityOwnNoteVersions = sqliteTable(
       .notNull()
       .references(() => agentIdentity.id, { onDelete: 'cascade' }),
     version: integer('version').notNull(),
-    title: text('title').notNull(),
-    text: text('text'),
-    titles: text('titles').notNull(),
+    noteOrder: text('note_order').notNull(),
     author: text('author'),
     actor: text('actor').notNull(),
     reason: text('reason').notNull(),
     restoredFromVersion: integer('restored_from_version'),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [
-    uniqueIndex('identity_own_note_versions_uq').on(t.identityId, t.version, t.title),
-    index('identity_own_note_versions_title_idx').on(t.identityId, t.title, t.version),
-  ],
+  (t) => [uniqueIndex('identity_own_note_versions_uq').on(t.identityId, t.version)],
+)
+
+/** One change of one own note: its title and text as written, `text` null when removed. */
+export const identityOwnNoteChanges = sqliteTable(
+  'identity_own_note_changes',
+  {
+    id: text('id').primaryKey(),
+    identityId: text('identity_id')
+      .notNull()
+      .references(() => agentIdentity.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    noteId: text('note_id').notNull(),
+    title: text('title').notNull(),
+    text: text('text'),
+  },
+  (t) => [uniqueIndex('identity_own_note_changes_uq').on(t.identityId, t.version, t.noteId)],
 )
 
 /** Its existence tells a start that a 0.2.18-or-later build already tried the side-file import. */

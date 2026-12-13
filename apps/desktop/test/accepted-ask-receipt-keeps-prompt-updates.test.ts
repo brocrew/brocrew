@@ -143,9 +143,15 @@ describe(prefix, () => {
     const reader = createSessionStore(db)
     const read = () => observation(reader, recipient)
     // One known change the reopened conversation has not yet been told about.
-    const notes = fixture.store.writeOwnNotes(
+    const notes = fixture.store.saveOwnNote(
       'recipient',
-      { expectedVersion: 0, text: 'Keep the cover sheet with the record.', why: 'Fictional note.' },
+      {
+        expectedVersion: 0,
+        noteId: null,
+        title: 'Notes',
+        text: 'Keep the cover sheet with the record.',
+        why: 'Fictional note.',
+      },
       { who: 'a-person' },
       Date.now(),
     )
@@ -219,7 +225,11 @@ describe(prefix, () => {
       expect(acceptedCalls).toHaveLength(1)
       expect(noteCalls(fixture)).toEqual(acceptedCalls)
       // The new obligation: the known change rides the durable turn the retry recorded.
-      expect(accepted.turns[0]?.promptUpdates).toMatchObject({ 'note:': 'seen', 'note:Notes': '1' })
+      const [kept] = fixture.store.currentOwnNotesOf('recipient')!.notes
+      expect(accepted.turns[0]?.promptUpdates).toMatchObject({
+        'note:': 'seen',
+        [`note:${kept!.id}`]: '1',
+      })
     } finally {
       release()
       failure.mockRestore()

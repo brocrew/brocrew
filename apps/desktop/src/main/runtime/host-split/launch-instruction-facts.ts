@@ -92,7 +92,7 @@ export class LaunchInstructionFacts {
           : {
               version: notes?.current?.version ?? 0,
               text: notes?.current?.text ?? '',
-              notes: (notes?.notes ?? []).map(({ title, version }) => ({ title, version })),
+              notes: (notes?.notes ?? []).map(({ id, version }) => ({ id, version })),
             },
       plugins: readPluginInstructions(this.deps.plugins),
       build: this.theBuildRunning(),
@@ -116,9 +116,7 @@ export class LaunchInstructionFacts {
         ? { notes: String(context.ownNotes?.version ?? 0) }
         : {
             'note:': 'seen',
-            ...Object.fromEntries(
-              notes.map(({ title, version }) => [`note:${title}`, String(version)]),
-            ),
+            ...Object.fromEntries(notes.map(({ id, version }) => [`note:${id}`, String(version)])),
           }),
       rules: String(context.rulesVersion ?? 0),
       plugins: sha256Hex(Buffer.from(pluginInstructionSection(context.plugins ?? null) ?? '')),

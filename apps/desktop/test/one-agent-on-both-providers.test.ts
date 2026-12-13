@@ -221,17 +221,27 @@ describe('one normal agent on both providers', () => {
           }
         },
       })
-      const saved = await host.saveOwnNotes(
-        'draft-reader',
-        {
-          expectedVersion: 0,
-          text: textOne,
-          why: 'Keep the fictional catalogue revision.',
-        },
-        world.window,
-      )
+      // The person saves the one note; empty text removes it.
+      const personSave = (said: { expectedVersion: number; text: string; why: string }) =>
+        host.saveOwnNotes(
+          'draft-reader',
+          {
+            ...said,
+            noteId:
+              world.store.currentOwnNotesOf('draft-reader')?.notes.find((one) => one.text !== null)
+                ?.id ?? null,
+            title: 'Notes',
+            text: said.text === '' ? null : said.text,
+          },
+          world.window,
+        )
+      const saved = await personSave({
+        expectedVersion: 0,
+        text: textOne,
+        why: 'Keep the fictional catalogue revision.',
+      })
       expect(saved).not.toBeNull()
-      const v1 = saved!.versions.at(-1)!.version
+      const v1 = saved!.version
       const defaults = {
         provider: world.store.providerOf('draft-reader'),
         model: world.store.modelChoiceOf('draft-reader'),
@@ -311,13 +321,13 @@ describe('one normal agent on both providers', () => {
         text: textTwo,
         why: 'Record the next fictional revision.',
       }
-      // An agent sets one note by title; the person's save is the whole page.
+      // An agent sets one note by title; the person saves it by its id.
       const note = (text: string) => ({ title: 'Notes', note: text })
       let v2: number
       if (writerProvider === 'person') {
-        const written = await host.saveOwnNotes('draft-reader', update, world.window)
+        const written = await personSave(update)
         expect(written).not.toBeNull()
-        v2 = written!.versions[0]!.version
+        v2 = written!.version
       } else {
         const written = await host.writeOwnNotes(
           writer,
@@ -370,9 +380,9 @@ describe('one normal agent on both providers', () => {
       }
       let v3: number
       if (writerProvider === 'person') {
-        const cleared = await host.saveOwnNotes('draft-reader', clear, world.window)
+        const cleared = await personSave(clear)
         expect(cleared).not.toBeNull()
-        v3 = cleared!.versions[0]!.version
+        v3 = cleared!.version
       } else {
         // Claiming the window does not revoke this live owner's own-notes write authority.
         const cleared = await host.writeOwnNotes(
@@ -409,11 +419,9 @@ describe('one normal agent on both providers', () => {
       }
       for (const capture of originals)
         expect(capture.context.ownNotes).toMatchObject({ version: v1, text: textOne })
-      expect(host.agentOwnNotes('draft-reader')?.versions.map(({ version }) => version)).toEqual([
-        v3,
-        v2,
-        v1,
-      ])
+      expect(
+        host.agentOwnNotes('draft-reader')?.history.map(({ change }) => change.version),
+      ).toEqual([v3, v2, v1])
       expect({
         provider: world.store.providerOf('draft-reader'),
         model: world.store.modelChoiceOf('draft-reader'),
