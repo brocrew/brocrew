@@ -1,6 +1,6 @@
 /**
  * The shape of a provider's own retention rules for its stored chatter. Each adapter writes its
- * table against these types; `./kept-chatter` reads the tables through `./worker-safe`.
+ * table against these types; `./worker-safe` reads the tables.
  */
 
 /**
