@@ -112,6 +112,8 @@ const props = withDefaults(
     canAttach?: boolean
     /** A touch screen: Send and Stop say their word, and no line names a key. */
     touch?: boolean
+    /** The single-row layout used in an opened conversation. */
+    compact?: boolean
     sendLabel?: string
     reserveNotice?: boolean
     /** The drop look is shown elsewhere (over the conversation), so the box keeps its own plain. */
@@ -129,6 +131,7 @@ const props = withDefaults(
     cwd: '',
     canAttach: false,
     touch: false,
+    compact: false,
     sendLabel: 'Send',
     reserveNotice: false,
   },
@@ -206,6 +209,16 @@ const onlyKeys = computed(
 
 const busyChoices = computed(
   () => props.state === 'busy' && !props.awaitingSend && canSendNow.value,
+)
+
+const queueHintInPlaceholder = computed(
+  () =>
+    props.compact &&
+    !props.awaitingSend &&
+    !voiceActive.value &&
+    props.state === 'busy' &&
+    !busyChoices.value &&
+    (!props.interruptible || props.stopUnanswered === null),
 )
 
 /**
@@ -436,7 +449,7 @@ defineExpose({
        the header at the other end of the conversation (080). The two are the top and bottom edges
        of one reading surface, and a run where they disagree is a theme scope that lost one of
        them — which is a thing you see instantly and no SSR test can. -->
-  <div class="composer-wrap" :class="{ touch }" data-cy="composer-band">
+  <div class="composer-wrap" :class="{ touch, compact }" data-cy="composer-band">
     <!-- Call send() so Vue does not pass the SubmitEvent as a truthy interrupt request. -->
     <!-- The whole composer accepts drops when canStage, matching the paperclip's opt-in. -->
     <!-- The form's frozen colour follows the visible reason. -->
@@ -541,8 +554,9 @@ defineExpose({
                 // is already in flight; the foot says so, and offers the way out.
                 'Opening the conversation…'
               : state === 'busy'
-                ? // Typing stays open while busy. D-010 queues behind anything already waiting.
-                  `${who} is working — type to queue a message…`
+                ? compact
+                  ? 'Queue a message…'
+                  : `${who} is working — type to queue a message…`
                 : placeholder
         "
         data-cy="prompt-input"
@@ -706,7 +720,7 @@ defineExpose({
       <!-- A blocking reason replaces the send hint. The launcher keeps its in-flight feedback,
            and a frozen or ended conversation keeps its more actionable state. -->
       <p
-        v-if="(props.awaitingSend || blockedWords === null) && !onlyKeys"
+        v-if="(props.awaitingSend || blockedWords === null) && !onlyKeys && !queueHintInPlaceholder"
         class="composer-hint"
         :class="{ frozen: frozenLook }"
         :role="props.awaitingSend ? 'status' : undefined"
@@ -736,7 +750,10 @@ defineExpose({
         <template
           v-else-if="state === 'busy' && props.interruptible && props.stopUnanswered !== null"
         >
-          <template v-if="touch">{{ props.stopUnanswered }}. Type to queue a message.</template>
+          <template v-if="compact">{{ props.stopUnanswered }}.</template>
+          <template v-else-if="touch"
+            >{{ props.stopUnanswered }}. Type to queue a message.</template
+          >
           <template v-else>
             {{ props.stopUnanswered }}. <strong>Esc</strong> is Stop; type to queue a message.
           </template>

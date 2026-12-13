@@ -71,6 +71,9 @@ it.each([
     await settle()
     const start = m.q('send-prompt') as HTMLButtonElement
     const field = m.host.querySelector('textarea')!
+    expect(start.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      field.getBoundingClientRect().bottom,
+    )
     expect(start.textContent).toBe(touch ? 'Start' : '')
     if (!touch) expect(start.title).toContain('Send')
     expect(start.disabled).toBe(!remembered)

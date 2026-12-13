@@ -517,7 +517,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
 <style scoped>
 /* ⚑ **406** — the same quiet subject mark `WorkReportEntry` carries, in the same position. */
 .msg {
-  display: grid;
+  display: var(--transcript-message-display, grid);
   max-width: var(--measure-message);
   margin: 0 auto var(--space-10);
   gap: var(--space-5);
@@ -549,7 +549,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
 /* DASHED, and that is the whole visual argument: everything else in this column has been said to
    somebody. A dashed edge reads as provisional at a glance, before any label is read. */
 .msg-avatar {
-  display: grid;
+  display: var(--transcript-avatar-display, grid);
   width: var(--avatar);
   height: var(--avatar);
   border: var(--border-width) dashed var(--line-strong);

@@ -24,11 +24,16 @@ const props = defineProps<{
   starredEntries?: ReadonlyMap<string, LibraryEntry>
   running: readonly RailRow[] | null
   conversation: string | null
+  conversationReady?: boolean
   notice?: string | null
   agents?: AgentIdentities | null
 }>()
 const emit = defineEmits<{ open: [id: string]; new: [] }>()
-defineSlots<{ waiting(): unknown; conversation(): unknown; new: () => unknown }>()
+defineSlots<{
+  waiting(): unknown
+  conversation(props: { back: () => void }): unknown
+  new: () => unknown
+}>()
 
 type Screen = 'waiting' | 'conversations' | 'conversation' | 'status' | 'new'
 const screen = ref<Screen>('waiting')
@@ -40,6 +45,7 @@ const groupProps = {
     return props.agents ?? null
   },
   workspaceFolder: null,
+  form: 'phone' as const,
 }
 const noStars = new Map<string, LibraryEntry>()
 const starredRows = computed(() =>
@@ -164,18 +170,28 @@ defineExpose({ showConversation })
 <template>
   <div class="phone-companion" :class="{ conversing: screen === 'conversation' }">
     <header class="phone-head">
-      <div class="phone-brand"><BrandMark /> BroCrew</div>
-      <button type="button" class="phone-status-link" @click="go('status')">
-        Status <span v-if="running !== null">{{ running.length }} running</span>
+      <BrandMark />
+      <strong class="phone-brand">BroCrew</strong>
+      <span
+        class="phone-dot"
+        :data-on="connected || undefined"
+        :title="`${mac} · ${connected ? 'Connected' : 'Disconnected'}`"
+      ></span>
+      <span class="phone-spacer"></span>
+      <button
+        v-if="screen === 'conversations'"
+        type="button"
+        class="phone-head-button phone-new"
+        :disabled="!connected"
+        @click="newConversation"
+      >
+        New
+      </button>
+      <button type="button" class="phone-head-button phone-status-link" @click="go('status')">
+        <template v-if="running !== null">{{ running.length }} running</template>
+        <template v-else>Status</template>
       </button>
     </header>
-    <div class="phone-connection">
-      <span class="phone-dot" :data-on="connected || undefined"></span>
-      <span
-        >{{ mac }}
-        <span class="phone-muted">· {{ connected ? 'Connected' : 'Disconnected' }}</span></span
-      >
-    </div>
     <p v-if="!connected" class="phone-stale" role="status">Data is out of date</p>
     <div ref="pages" class="phone-pages">
       <section
@@ -185,10 +201,6 @@ defineExpose({ showConversation })
         data-screen="waiting"
         tabindex="-1"
       >
-        <div class="phone-title">
-          <h1>Waiting on you</h1>
-          <span v-if="waitingCount" class="phone-count">{{ waitingCount }}</span>
-        </div>
         <div class="phone-scroll" :inert="!connected || undefined"><slot name="waiting" /></div>
       </section>
       <section
@@ -198,15 +210,6 @@ defineExpose({ showConversation })
         data-screen="conversations"
         tabindex="-1"
       >
-        <div class="phone-title">
-          <h1>Conversations</h1>
-          <button type="button" :disabled="!connected" @click="newConversation">
-            New conversation
-          </button>
-          <span v-if="conversations?.length" class="phone-count">{{
-            coverageComplete ? conversations.length : `${conversations.length} shown`
-          }}</span>
-        </div>
         <div class="phone-scroll">
           <p v-if="conversations === null" class="phone-empty" role="status">
             Conversations unavailable
@@ -261,7 +264,7 @@ defineExpose({ showConversation })
         data-screen="conversation"
         tabindex="-1"
       >
-        <div class="phone-conversation-title">
+        <div v-if="!conversationReady" class="phone-conversation-title">
           <button type="button" class="phone-back" @click="back">
             <span aria-hidden="true">‹</span> Back
           </button>
@@ -269,9 +272,9 @@ defineExpose({ showConversation })
         <div
           v-if="conversation !== null"
           class="phone-conversation-body"
-          :inert="!connected || undefined"
+          :inert="(!connected && !conversationReady) || undefined"
         >
-          <slot name="conversation" />
+          <slot name="conversation" :back="back" />
         </div>
       </section>
       <section
@@ -366,45 +369,46 @@ defineExpose({ showConversation })
   background-attachment: fixed;
 }
 .phone-head,
-.phone-connection,
 .phone-tabs {
   background: var(--rail);
 }
+/* Thin chrome: one bar on top and one below, so the screen's own content gets the height. */
 .phone-head {
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-8) var(--space-9) var(--space-5);
+  gap: var(--space-4);
+  min-height: 44px;
+  padding: 0 var(--space-3) 0 var(--space-6);
 }
 .phone-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
   font-size: var(--type-heading);
   font-weight: var(--fw-semibold);
 }
-.phone-status-link span {
-  margin-inline-start: var(--space-3);
+.phone-spacer {
+  flex: 1;
+}
+.phone-head-button {
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border: none;
+  background: none;
+}
+.phone-new {
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+.phone-status-link {
   color: var(--success);
 }
-.phone-connection {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-9) var(--space-7);
-  font-size: var(--type-caption);
-}
 .phone-dot {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--waiting);
 }
 .phone-dot[data-on] {
   background: var(--success);
-}
-.phone-muted {
-  color: var(--muted);
 }
 .phone-stale {
   margin: 0;
@@ -429,6 +433,9 @@ defineExpose({ showConversation })
   height: 100%;
   min-height: 0;
 }
+.phone-page[data-screen='conversations'] {
+  background: var(--rail);
+}
 .phone-page:focus {
   outline: none;
 }
@@ -442,13 +449,6 @@ defineExpose({ showConversation })
 .phone-title h1 {
   margin: 0;
   font-size: var(--type-title);
-}
-.phone-count {
-  padding: var(--space-1) var(--space-4);
-  border-radius: var(--radius-pill);
-  background: var(--panel-2);
-  color: var(--muted);
-  font-size: var(--type-caption);
 }
 .phone-scroll {
   flex: 1;
@@ -481,27 +481,10 @@ defineExpose({ showConversation })
   min-height: 0;
   flex-direction: column;
 }
-/* On the phone a conversation is its transcript and message box; Graph and Files wait. */
-.phone-conversation :deep(.main-tabs) {
+/* The shared pane supplies the conversation header; the global bars give it the height. */
+.conversing > .phone-head,
+.conversing > .phone-tabs {
   display: none;
-}
-/* The agent's words get a surface of their own, so a theme's picture never runs under them. */
-.phone-conversation :deep(.msg.assistant .msg-body) {
-  padding: var(--space-8);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--panel);
-}
-/* A short screen is usually the keyboard. The bars and an eight-line draft would leave Send no
-   room; the connection line stays, and Back still leads out of the conversation. */
-@media (max-height: 600px) {
-  .conversing > .phone-head,
-  .conversing > .phone-tabs {
-    display: none;
-  }
-  .conversing :deep(.composer textarea) {
-    max-height: calc(4 * var(--line) + 2 * var(--pad-block));
-  }
 }
 .phone-status {
   padding: 0 var(--space-9);
@@ -563,7 +546,7 @@ button {
   display: flex;
   flex: none;
   gap: var(--space-4);
-  padding: var(--space-4) var(--space-5) var(--space-10);
+  padding: 0 var(--space-3);
   border-top: var(--border-width) solid var(--line);
 }
 .phone-tabs button {

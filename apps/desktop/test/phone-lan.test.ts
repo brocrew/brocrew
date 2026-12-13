@@ -259,7 +259,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           throw new Error('The fictional scan could not open the phone view.')
         })
         try {
-          await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+          await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         } catch {
           throw new Error(`Phone did not connect. ${steps.join('; ')}`)
         }
@@ -308,7 +308,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const openApproval = paired.locator(`[data-cy="persons-queue-go-${approvalId}:${REQUEST}"]`)
         await openApproval.click()
         await paired.getByText('Reply during phone handover', { exact: true }).waitFor()
-        await paired.getByRole('button', { name: /^Waiting on you/ }).click()
+        await paired.getByRole('button', { name: 'Back', exact: true }).click()
         await openApproval.click()
         await paired.getByText('Reply during phone handover', { exact: true }).waitFor()
         const approvalSent = deferred()
@@ -326,7 +326,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           const transcript = paired.locator('section[aria-label="Conversation"]')
           await transcript.locator('[data-permission-decision="allow"]').click()
           await approvalSent.promise
-          await paired.getByRole('button', { name: /^Waiting on you/ }).click()
+          await paired.getByRole('button', { name: 'Back', exact: true }).click()
           expect(await offered()).toBe(false)
           // A read that leaves the decisions out keeps the last ones and says newer may be missing.
           const short = paired.locator('[data-cy="waiting-list-short"]')
@@ -353,7 +353,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           window.dispatchEvent(new Event('test:drop-phone-link'))
         })()`)
         await afterDrop
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         const reloading = deferred()
         const releaseListing = deferred()
         await paired.route('**/api/command', async (route) => {
@@ -371,12 +371,12 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           })()`)
           await reopened
           await reloading.promise
-          await paired.getByText('Mac · Disconnected', { exact: true }).waitFor()
+          await paired.getByTitle('Mac · Disconnected', { exact: true }).waitFor()
           expect(await option.evaluate((button) => button.closest('[inert]') !== null)).toBe(true)
         } finally {
           releaseListing.resolve()
         }
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         await option.click()
         await expect
           .poll(() => answer)
@@ -386,7 +386,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           })
         await refuseUnpaired({ kind: 'personsQueue' })
         await paired.getByRole('button', { name: 'Conversations', exact: true }).click()
-        const conversations = paired.locator('section[aria-label="Conversations"]')
+        const conversations = paired.getByRole('region', { name: 'Conversations', exact: true })
         const groups = conversations.locator('.rail-group')
         const starredGroup = conversations.locator('[data-cy="rail-section-starred"]')
         const kept = starredGroup.getByRole('button', { name: starred.title, exact: true })
@@ -488,22 +488,24 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const woke = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
         await woke
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
         await paired.getByText('Other fictional conversation', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         await worker.click()
         await paired.getByText('Reply during phone sleep', { exact: true }).waitFor()
-        await paired.getByRole('button', { name: /^Status/ }).click()
+        await paired.getByRole('button', { name: 'Back', exact: true }).click()
+        await conversations.waitFor()
+        await paired.getByRole('button', { name: /^\d+ running$/ }).click()
         refuseLook = true
         const restoredSocket = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
         await restoredSocket
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
-        await paired.getByRole('heading', { name: 'Conversations' }).waitFor()
+        await conversations.waitFor()
         expect(pageErrors).toEqual([])
         await access.stop()
-        await paired.getByText('Mac · Disconnected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Disconnected', { exact: true }).waitFor()
       } finally {
         await browser.close()
       }
@@ -647,7 +649,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const pageErrors: string[] = []
         phone.on('pageerror', (error) => pageErrors.push(error.message))
         await phone.goto(access.scanUrl)
-        await phone.getByText('Mac · Connected', { exact: true }).waitFor()
+        await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
         const phoneUrl = phone.url()
         const waitingCard = (sessionId: string) =>
           phone
@@ -675,7 +677,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect(answers).toEqual([staleId])
 
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
-        const list = phone.locator('section[aria-label="Conversations"]')
+        const list = phone.getByRole('region', { name: 'Conversations', exact: true })
         const workerRow = list.getByRole('button', { name: /worker/i })
         await workerRow.focus()
         await phone.keyboard.press('Enter')
@@ -732,6 +734,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           .soft(await soon(() => onScreen(520)), 'the composer stays above the keyboard')
           .toBe(true)
         await phone.setViewportSize({ width: 390, height: 844 })
+        const backFromConversation = conversation.getByRole('button', { name: 'Back', exact: true })
+        await backFromConversation.click()
         await phone.getByRole('button', { name: /^Waiting on you/ }).click()
         expect
           .soft(
@@ -742,58 +746,85 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect(answers).toEqual([staleId])
 
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
-        await workerRow.click()
-        await phone.getByRole('button', { name: /^Status/ }).click()
+        const status = phone.getByRole('region', { name: 'Status', exact: true })
+        const openStatus = phone.getByRole('button', { name: /^\d+ running$/ })
+        await openStatus.click()
+        await status.waitFor()
         await phone.goBack()
         expect
           .soft(
-            await soon(async () => phone.url() === phoneUrl && (await conversation.isVisible())),
-            'phone Back from Status returns to the conversation',
+            await soon(async () => phone.url() === phoneUrl && (await list.isVisible())),
+            'phone Back from Status returns to the list',
           )
           .toBe(true)
+        await phone.goForward()
+        await status.waitFor()
+        await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+        await list.waitFor()
+
+        // Browser history visits the conversation, list, and Status via visible navigation.
+        await workerRow.click()
+        const workerReply = conversation.getByText('Fictional reply 40', { exact: true })
+        await workerReply.waitFor()
+        expect.soft(await draft.inputValue(), 'Back keeps the draft').toBe('Kept on Back')
         await phone.goBack()
         expect
           .soft(
-            await soon(async () =>
-              phone.getByRole('heading', { name: 'Conversations' }).isVisible(),
-            ),
+            await soon(() => list.isVisible()),
             'phone Back from a conversation returns to the list',
           )
           .toBe(true)
-        if (phone.url() === phoneUrl) {
-          await workerRow.click()
-          expect.soft(await draft.inputValue(), 'Back keeps the draft').toBe('Kept on Back')
-        }
+        await phone.goBack()
+        expect
+          .soft(await soon(() => status.isVisible()), 'Back through the list returns to Status')
+          .toBe(true)
+        await phone.goForward()
+        await list.waitFor()
+        await phone.goForward()
+        expect
+          .soft(
+            await soon(() => workerReply.isVisible()),
+            'Forward restores the worker conversation',
+          )
+          .toBe(true)
+        await backFromConversation.click()
+        await list.waitFor()
 
-        // Each conversation's history entry brings back that conversation, also past Status.
-        const showing = (text: string) => conversation.getByText(text, { exact: true }).isVisible()
-        await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
-        await list.getByRole('button', { name: 'W5 · Illustration notes', exact: true }).click()
-        await conversation.getByText('Reviewer fictional reply', { exact: true }).waitFor()
-        await phone.getByRole('button', { name: /^Status/ }).click()
-        for (let step = 0; step < 3; step += 1) await phone.goBack()
+        const reviewerRow = list.locator(`[data-cy="open-session-${reviewerId}"]`)
+        expect(await reviewerRow.getAttribute('aria-label')).toBe('W5 · Illustration notes')
+        await reviewerRow.getByText('Illustration notes', { exact: true }).click()
+        const reviewerReply = conversation.getByText('Reviewer fictional reply', { exact: true })
+        await reviewerReply.waitFor()
+        await phone.goBack()
+        await list.waitFor()
+        await phone.goForward()
         expect
           .soft(
             await soon(
-              async () =>
-                (await showing('Fictional reply 40')) &&
-                !(await showing('Reviewer fictional reply')),
+              async () => (await reviewerReply.isVisible()) && !(await workerReply.isVisible()),
             ),
-            'Back from B through the list returns to A',
+            'Forward restores the reviewer conversation',
           )
           .toBe(true)
-        await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+        await backFromConversation.click()
+        await list.waitFor()
+
         await list.getByRole('button', { name: /broken/i }).click()
         await expect.poll(() => brokenLooks).toBe(1)
-        await phone.getByRole('heading', { name: 'Conversations' }).waitFor()
+        await list.waitFor()
         await phone.goBack()
-        await phone.goBack()
+        await list.waitFor()
+        await phone.goForward()
         expect
-          .soft(
-            await soon(() => showing('Fictional reply 40')),
-            'Back past a conversation that failed to open returns to A',
-          )
+          .soft(await soon(() => list.isVisible()), 'history keeps a failed open on the list')
           .toBe(true)
+        expect(brokenLooks).toBe(1)
+        await workerRow.click()
+        await workerReply.waitFor()
+        expect
+          .soft(await draft.inputValue(), 'a failed open keeps the earlier draft')
+          .toBe('Kept on Back')
+        await backFromConversation.click()
 
         // A read that leaves the questions out keeps the last ones, saying newer may be missing.
         askQuestion = true
@@ -816,8 +847,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await option.waitFor()
 
         // Status as approved: large figures, then each running agent by name with its memory.
-        await phone.getByRole('button', { name: /^Status/ }).click()
-        const status = phone.locator('section[aria-label="Status"]')
+        await openStatus.click()
         await status.getByText('314 MB', { exact: true }).first().waitFor()
         expect
           .soft(

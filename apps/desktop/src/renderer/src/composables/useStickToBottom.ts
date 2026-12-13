@@ -59,6 +59,12 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
     measure(node)
   }
 
+  function resume(): void {
+    stuck = true
+    leftTheEnd = null
+    toNewest()
+  }
+
   watch(signal, async () => {
     await nextTick() // after the new content is in the DOM
     toNewest()
@@ -83,16 +89,12 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
     el,
     (box) => {
       if (!box) return
-      if (drawn) {
-        stuck = true
-        leftTheEnd = null
-        toNewest()
-      }
+      if (drawn) resume()
       drawn = true
     },
     { flush: 'post' },
   )
 
   // A picture's height is known only once its file has loaded, and nothing else says it grew.
-  return { el, onScroll, release, grew: toNewest, endInView: readonly(endInView) }
+  return { el, onScroll, release, resume, grew: toNewest, endInView: readonly(endInView) }
 }

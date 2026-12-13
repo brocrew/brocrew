@@ -73,9 +73,7 @@ scene('phone-new-conversation', async (stage) => {
   const mounted = stage.mount(throughTheClient(surface, { processMemory: async () => null }), {})
   mounted.host.querySelector<HTMLElement>('nav button:last-child')!.click()
   await nextTick()
-  mounted.host
-    .querySelector<HTMLElement>('[data-screen="conversations"] .phone-title button')!
-    .click()
+  mounted.host.querySelector<HTMLElement>('.phone-new')!.click()
   for (let i = 0; i < 5; i++) {
     await nextTick()
     await new Promise((done) => setTimeout(done, 0))

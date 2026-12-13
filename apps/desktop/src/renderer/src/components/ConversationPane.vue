@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
+import { agentName } from '../../../shared/runtime-ipc'
 
 import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
 
@@ -192,6 +193,7 @@ const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
+const jumpOffered = ref(false)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
 
@@ -404,6 +406,13 @@ const fromPane: PanelFromThePane = {
     <SessionHeader
       :desktop-actions="props.desktopActions"
       :compact="props.touch"
+      :go-back="props.goBack"
+      :inactive="props.inactive"
+      :agent-name="
+        props.touch
+          ? agentName(props.record.meta?.profileId ?? null, props.identities ?? null)
+          : undefined
+      "
       :session="props.record.meta"
       :status="control.status"
       :drawer-open="props.drawerOpen"
@@ -433,7 +442,13 @@ const fromPane: PanelFromThePane = {
          `meta`: before the host describes the conversation, the header's *"Starting…"* says it. -->
     <SessionShelf v-if="props.record.meta" :facets="agentFacets" />
 
-    <div class="pane-body" ref="paneBody" :data-drawer="props.drawerOpen" :data-fit="fit">
+    <div
+      class="pane-body"
+      ref="paneBody"
+      :data-drawer="props.drawerOpen"
+      :data-fit="fit"
+      :inert="props.inactive || undefined"
+    >
       <!-- Put the conversation in the main panel's slot while retaining these bindings here; the right panel is its sibling. -->
       <ConversationMain
         ref="main"
@@ -444,6 +459,7 @@ const fromPane: PanelFromThePane = {
         @dragleave="dragsOnTheConversation.dragleave"
         @drop="dragsOnTheConversation.drop"
         :conversation="props.record.sessionId"
+        :conversation-only="props.touch"
         :forest="props.forest ?? null"
         :forest-pending="props.forestPending"
         :forest-error="props.forestError"
@@ -501,6 +517,8 @@ const fromPane: PanelFromThePane = {
           :take-back="props.onTakeBack"
           :at-tail="props.record.window.atTail"
           :jump-to-latest="props.onJumpToLatest"
+          :touch="props.touch"
+          @behind="jumpOffered = $event"
           :draft-for="draftFor"
           :tail-for="tailFor"
           :can-watch-commands="canWatchCommands"
@@ -677,6 +695,15 @@ const fromPane: PanelFromThePane = {
           v-bind="props.firstModelPicker"
         />
 
+        <button
+          v-if="props.touch && jumpOffered && view"
+          type="button"
+          class="jump-latest-bar"
+          data-cy="jump-to-latest"
+          @click="view.jumpBack()"
+        >
+          Jump to latest
+        </button>
         <!-- Keyed by conversation, so switching REBUILDS the field instead of re-pointing it.
              Keeping one textarea alive across a switch left one thing behind that the draft prop
              cannot reach: an in-progress IME composition. Vue's v-model refuses to write a new
@@ -703,6 +730,7 @@ const fromPane: PanelFromThePane = {
           :has-queued="hasQueued"
           :stop-unanswered="stopUnansweredWords"
           :touch="props.touch"
+          :compact="props.touch"
           @send="(text, intent, handed) => emit('send', text, intent, handed)"
           @interrupt="emit('interrupt')"
           @update:draft="(text) => emit('update:draft', text)"

@@ -6,7 +6,10 @@ import ConversationRow from './ConversationRow.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import ProviderLimitHistory from './ProviderLimitHistory.vue'
 import { computed, ref, useId, watch } from 'vue'
-import { theWorkThatNamesItSaid } from '../../../shared/piece-called'
+import {
+  theWorkThatNamesItSaid,
+  theWorkThatNamesItSaidWithoutItsLabel,
+} from '../../../shared/piece-called'
 import { clockTime } from '../../../shared/clock'
 import ActivityPill from './ActivityPill.vue'
 import { fullTime } from '../lib/clock'
@@ -57,7 +60,12 @@ const moreId = `conversation-more-${useId()}`
 const identity = computed(() =>
   props.identity?.conversation === props.session?.sessionId ? (props.identity ?? null) : null,
 )
-const task = computed(() => (props.named === null ? null : theWorkThatNamesItSaid(props.named)))
+const task = computed(() => {
+  if (props.named === null) return null
+  return props.compact
+    ? theWorkThatNamesItSaidWithoutItsLabel(props.named, props.named.label)
+    : theWorkThatNamesItSaid(props.named)
+})
 const title = computed(() => {
   if (!props.session) return 'New conversation'
   return (
@@ -104,6 +112,7 @@ const connectionName = computed(
 
 /** No session yet: the bar is titling the launcher. */
 const unstarted = computed(() => props.session === null)
+const compactNavigation = computed(() => props.compact && props.goBack !== undefined)
 
 const providerLabel = useProviderLabel()
 const providerDetail = computed(() => {
@@ -172,12 +181,16 @@ const panelToggleName = computed(() =>
 <template>
   <header
     class="session-header"
-    :class="{ compact: props.compact }"
+    :class="{ compact: props.compact, 'with-back': props.goBack !== undefined }"
     :title="reportedAtFull || undefined"
     data-cy="session-header"
   >
+    <button v-if="props.goBack" type="button" class="header-back" @click="props.goBack">
+      <span aria-hidden="true">‹</span> Back
+    </button>
     <ConversationRow
-      form="compact"
+      :inert="props.inactive || undefined"
+      :form="props.compact && props.goBack ? 'stacked' : 'compact'"
       id-prefix="header"
       :row="{
         id: props.session?.sessionId ?? 'new',
@@ -191,6 +204,7 @@ const panelToggleName = computed(() =>
     >
       <template #title>
         <ConversationTitleEditor
+          :compact="props.compact"
           :session="props.session"
           :title="title"
           :identity="identity"
@@ -202,6 +216,9 @@ const panelToggleName = computed(() =>
       </template>
       <template #status>
         <div v-if="!(unstarted && props.starting)" class="agent-standing" data-cy="agent-standing">
+          <span v-if="compactNavigation && props.agentName" class="header-agent-name">
+            {{ props.agentName }} ·
+          </span>
           <MarkdownWords
             v-if="!unstarted"
             compact
@@ -246,7 +263,7 @@ const panelToggleName = computed(() =>
          person reaches for shrank at the same rate as a pill nobody presses, and an act lost its
          word to three letters on a window that is not narrow. Three groups now, and the priority
          is in the flex rather than in a comment. -->
-    <div class="header-state">
+    <div class="header-state" :inert="props.inactive || undefined">
       <!-- One read while a launch is in flight, in place of the cluster rather than beside it (101
          §9). No Cancel up here: the slot is the composer foot, and two would be two. -->
       <!-- `role="status"` (implicit `aria-live="polite"`) because this is the only announcement a
@@ -264,7 +281,7 @@ const panelToggleName = computed(() =>
       <!-- Rendered only when there is a name to render: with no session and no default handed in
          there is nothing true to say, and an empty chip is a control that looks broken. -->
       <span
-        v-else-if="providerChip !== ''"
+        v-else-if="providerChip !== '' && !compactNavigation"
         class="provider-chip"
         :title="providerDetail"
         data-cy="provider-chip"
@@ -316,7 +333,7 @@ const panelToggleName = computed(() =>
 
       <!-- Mode changes belong on the agent card; the header shows the confirmed mode. -->
       <span
-        v-if="session"
+        v-if="session && (!compactNavigation || session.pendingApprovalMode)"
         class="liveness auto yolo-mark"
         data-cy="session-approval-indicator"
         :data-mode="session.approvalMode"
@@ -335,7 +352,7 @@ const panelToggleName = computed(() =>
     <!-- ⛔ **Everything that NEVER gives** (`578`, `EXT-010` §1.2). `flex: 0 0 auto` on the group,
          so the acts keep their words at every width the app can be and the state beside them is
          what yields. ⚠️ The order inside is unchanged and its argument is unchanged with it. -->
-    <div class="header-acts">
+    <div class="header-acts" :inert="props.inactive || undefined">
       <!-- The acts on a whole conversation, behind one press. Each is drawn only where it can act:
            Hand it back where the host allows it (`handBackOffer`), Archive and Delete… where the
            screen supplies an archive. Archive keeps everything; Delete… opens a confirmation. -->
@@ -459,12 +476,57 @@ const panelToggleName = computed(() =>
 .session-header.compact {
   min-height: 0;
   padding: var(--space-6) var(--space-7);
+  background: var(--rail);
+  color: var(--frame-ink, var(--chrome-text));
 }
 
 /* The conversation's row (plate, title, state word) spans the bar's first line. */
 .session-header > .conversation-row {
   grid-column: 1 / 3;
   grid-row: 1;
+}
+
+.session-header.with-back > .conversation-row,
+.session-header.with-back > .header-state {
+  grid-column: 2 / 3;
+}
+
+.session-header.compact.with-back {
+  padding-block: var(--space-2);
+  row-gap: 0;
+}
+
+.session-header.compact.with-back .agent-standing {
+  min-height: 0;
+}
+
+.session-header.compact.with-back .header-state:empty {
+  display: none;
+}
+
+.header-agent-name {
+  color: inherit;
+  opacity: 0.76;
+}
+
+.session-header.compact .agent-standing .standing-word {
+  color: inherit;
+}
+
+.session-header.compact :is(.provider-chip, .pending-tag, .liveness) {
+  color: var(--frame-ink, var(--chrome-text));
+}
+
+.header-back {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  white-space: nowrap;
 }
 
 .header-spacer {

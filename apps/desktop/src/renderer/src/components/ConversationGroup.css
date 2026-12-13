@@ -178,3 +178,21 @@
 .rail-group.touch .rail-item {
   min-height: 44px;
 }
+
+.rail-group.touch + .rail-group.touch {
+  margin-top: 0;
+}
+
+.rail-group.touch .section-toggle {
+  margin-bottom: 0;
+  border-radius: 0;
+  background: var(--rail);
+}
+
+.rail-group.touch
+  .rail-group-rows
+  :deep(.rail-copy:not(.rail-brobot-copy) > strong:not(.rail-canonical-title)) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
