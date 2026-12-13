@@ -1,6 +1,6 @@
 # Retained Knip baseline entries
 
-Each entry names the consumer of a dependency, export or file that Knip could not resolve.
+Each entry identifies an external consumer, a compile-time check, or a fixture whose bytes or export spelling an existing check relies on.
 
 - `binaries|apps/desktop/test/handed-path-send.test.ts|mkfifo`. The handed-path fixture creates a POSIX named pipe.
 - `binaries|apps/desktop/test/instructions.test.ts|mkfifo`. The instructions tests create POSIX pipes where instruction files would normally be.
@@ -24,11 +24,10 @@ Each entry names the consumer of a dependency, export or file that Knip could no
 - `binaries|scripts/ui-live-smoke/provider-records.mjs|sqlite3`. The smoke helper queries a temporary copy of the fixture ledger.
 - `devDependencies|apps/desktop/package.json|@vitest/browser`. Vitest loads the browser runner for the desktop DOM and look projects.
 - `exports|apps/desktop/drizzle.config.ts|default`. Drizzle Kit loads this default for the desktop migration generation and check commands.
-- `exports|apps/desktop/src/renderer/src/composables/useSurface.ts|SURFACE_WITHOUT_A_WORD`. TypeScript checks that every surface missing from the place table is explicitly covered.
 - `exports|apps/desktop/test/fixtures/owned-process-group.ts|PluginSupervisor`. The supervisor and long-home tests require the bundled export in spawned Node processes.
 - `exports|apps/desktop/test/helpers/plugin-disclosure-reader-worker.ts|displayRead`. The disclosure concurrency test requires this export in a spawned worker.
-- `exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Hex`. The supervisor renewal test parses earlier commands through the historical schema carrying this field.
-- `exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Wire`. The supervisor renewal test uses the earlier hello schema and wire contract from this fixture.
+- `exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Hex`. The renewal test parses the historical `Earlier.Command` schema, which uses Hex. Keeping the fixture export unchanged avoids the clone found when it was made local.
+- `exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Wire`. The renewal test uses `Earlier.Command` and `Earlier.OWNER_WIRE`. Keeping Wire exported preserves the historical fixture and avoids the clone found during cleanup.
 - `exports|apps/desktop/theme-native.vite.config.ts|default`. Electron Vite loads this standalone config to build the native-pictures smoke entry.
 - `exports|apps/desktop/vitest.look.config.ts|default`. The look capture script passes this config to Vitest by path.
 - `exports|coverage-measurement.config.ts|default`. The coverage workflow passes this config to Vitest for both shards and report merging.
@@ -72,7 +71,7 @@ Each entry names the consumer of a dependency, export or file that Knip could no
 - `unlisted|scripts/test/hidden-launch.test.mjs|electron`. The test reads the installed Electron manifest to check the launcher contract.
 - `unlisted|scripts/test/plugin-packaged-browser.test.mjs|playwright-core`. The packaged browser test resolves Chromium from the Chrome plugin's installed Playwright package.
 - `unlisted|scripts/test/plugin-packaged-provider.test.mjs|@modelcontextprotocol/sdk`. The packaged provider test imports the installed desktop SDK client by path.
-- `unlisted|scripts/test/plugin-packaged-provider.test.mjs|playwright-core`. The packaged provider test resolves the browser package from the Chrome plugin installation.
+- `unlisted|scripts/test/plugin-packaged-provider.test.mjs|playwright-core`. The packaged provider test checks for the Chrome plugin’s installed Playwright package manifest to decide whether its protocol test can run.
 - `unlisted|scripts/test/windows-signing.test.mjs|electron-builder`. The signing tests load the installed Electron Builder configuration and helpers.
 - `unlisted|scripts/test/windows-signing.test.mjs|electron-updater`. The signing tests load the installed Electron Updater NSIS implementation.
 - `unresolved|coverage-measurement.config.ts|test/dom/setup/the-window-is-a-wire.ts`. The coverage config inherits the DOM setup path and runs it relative to the desktop root.

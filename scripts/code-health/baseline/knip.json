@@ -21,7 +21,6 @@
   "binaries|scripts/ui-live-smoke/provider-records.mjs|sqlite3",
   "devDependencies|apps/desktop/package.json|@vitest/browser",
   "exports|apps/desktop/drizzle.config.ts|default",
-  "exports|apps/desktop/src/renderer/src/composables/useSurface.ts|SURFACE_WITHOUT_A_WORD",
   "exports|apps/desktop/test/fixtures/owned-process-group.ts|PluginSupervisor",
   "exports|apps/desktop/test/helpers/plugin-disclosure-reader-worker.ts|displayRead",
   "exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Hex",
