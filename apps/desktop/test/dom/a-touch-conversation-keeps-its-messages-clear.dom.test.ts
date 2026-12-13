@@ -129,7 +129,12 @@ it.each([680, 844])('keeps room to type while running at 390 × %i', async (heig
   const field = input.getBoundingClientRect()
   expect(field.width).toBeGreaterThanOrEqual(160)
   expect(field.height).toBeLessThan(100)
-  for (const hook of ['attach-path', 'queue-prompt', 'interrupt-send-prompt', 'interrupt-session']) {
+  for (const hook of [
+    'attach-path',
+    'queue-prompt',
+    'interrupt-send-prompt',
+    'interrupt-session',
+  ]) {
     const button = view.q(hook)
     expect(visible(button)).toBe(true)
     expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
