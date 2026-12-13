@@ -83,7 +83,7 @@ it('keeps Send on the live Claude handle when refresh takes longer than the atta
     expect(f.send).not.toHaveBeenCalled()
     expect(f.close).not.toHaveBeenCalled()
     expect(f.raw.start).toHaveBeenCalledTimes(1)
-    expect(a.status()).toBe('idle')
+    expect(a.status()).toBe('working')
     await expect(a.send('second words')).rejects.toBeInstanceOf(TurnInProgress)
     expect(f.refreshManagedPlugins).toHaveBeenCalledOnce()
     f.settle().resolve()
