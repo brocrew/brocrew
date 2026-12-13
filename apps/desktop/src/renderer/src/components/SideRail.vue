@@ -589,108 +589,108 @@ const platform = platformHere()
           "
           @toggle="fold(section.key)"
         >
-            <template v-for="row in section.rows" :key="row.sessionId">
-              <p
-                v-if="section.workerHeads.has(row.sessionId)"
-                class="rail-worker-heading"
-                data-cy="rail-worker-heading"
-                :data-identity="section.workerHeads.get(row.sessionId)?.identity"
-                :data-giver="section.workerHeads.get(row.sessionId)?.giver"
-                :title="section.workerHeads.get(row.sessionId)?.label"
+          <template v-for="row in section.rows" :key="row.sessionId">
+            <p
+              v-if="section.workerHeads.has(row.sessionId)"
+              class="rail-worker-heading"
+              data-cy="rail-worker-heading"
+              :data-identity="section.workerHeads.get(row.sessionId)?.identity"
+              :data-giver="section.workerHeads.get(row.sessionId)?.giver"
+              :title="section.workerHeads.get(row.sessionId)?.label"
+            >
+              {{ section.workerHeads.get(row.sessionId)?.label }}
+            </p>
+            <div class="rail-row" :class="{ 'with-star': showStars }">
+              <div
+                class="rail-item"
+                :class="{ active: row.sessionId === onScreenId }"
+                :data-worker="row.worker ? true : undefined"
+                role="button"
+                tabindex="0"
+                :data-cy="`open-${section.key === 'starred' ? 'starred' : 'session'}-${row.sessionId}`"
+                :data-session-id="row.sessionId"
+                :data-active="row.sessionId === onScreenId"
+                :aria-label="rowTitle(row)"
+                :aria-description="
+                  [
+                    row.worker
+                      ? workerDescription(row.worker, props.agents?.identities ?? null)
+                      : null,
+                    row.detail,
+                    identityOf(row)?.address,
+                    !row.worker && row.named && identityOf(row)
+                      ? conversationTitle(row.label, row.named)
+                      : null,
+                    identityOf(row)?.author?.kind === 'person' ? 'Named by you' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                "
+                :aria-describedby="
+                  !row.brobot && row.opening && !identityOf(row)
+                    ? `${section.rowIdPrefix}-opening-${row.sessionId} ${section.rowIdPrefix}-state-${row.sessionId}`
+                    : `${section.rowIdPrefix}-state-${row.sessionId}`
+                "
+                :title="
+                  props.collapsed
+                    ? [
+                        row.worker && row.named ? row.label : null,
+                        rowTitle(row),
+                        !row.brobot ? identityOf(row)?.address : null,
+                        row.worker
+                          ? workerDescription(row.worker, props.agents?.identities ?? null)
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join('\n')
+                    : row.worker
+                      ? workerDescription(row.worker, props.agents?.identities ?? null)
+                      : undefined
+                "
+                @click="openRailRow(section.key, row.sessionId)"
+                v-button-keys
               >
-                {{ section.workerHeads.get(row.sessionId)?.label }}
-              </p>
-              <div class="rail-row" :class="{ 'with-star': showStars }">
-                <div
-                  class="rail-item"
-                  :class="{ active: row.sessionId === onScreenId }"
-                  :data-worker="row.worker ? true : undefined"
-                  role="button"
-                  tabindex="0"
-                  :data-cy="`open-${section.key === 'starred' ? 'starred' : 'session'}-${row.sessionId}`"
-                  :data-session-id="row.sessionId"
-                  :data-active="row.sessionId === onScreenId"
-                  :aria-label="rowTitle(row)"
-                  :aria-description="
-                    [
-                      row.worker
-                        ? workerDescription(row.worker, props.agents?.identities ?? null)
-                        : null,
-                      row.detail,
-                      identityOf(row)?.address,
-                      !row.worker && row.named && identityOf(row)
-                        ? conversationTitle(row.label, row.named)
-                        : null,
-                      identityOf(row)?.author?.kind === 'person' ? 'Named by you' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' ') || undefined
-                  "
-                  :aria-describedby="
-                    !row.brobot && row.opening && !identityOf(row)
-                      ? `${section.rowIdPrefix}-opening-${row.sessionId} ${section.rowIdPrefix}-state-${row.sessionId}`
-                      : `${section.rowIdPrefix}-state-${row.sessionId}`
-                  "
-                  :title="
-                    props.collapsed
-                      ? [
-                          row.worker && row.named ? row.label : null,
-                          rowTitle(row),
-                          !row.brobot ? identityOf(row)?.address : null,
-                          row.worker
-                            ? workerDescription(row.worker, props.agents?.identities ?? null)
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join('\n')
-                      : row.worker
-                        ? workerDescription(row.worker, props.agents?.identities ?? null)
-                        : undefined
-                  "
-                  @click="openRailRow(section.key, row.sessionId)"
-                  v-button-keys
+                <ConversationRow
+                  :row="railView(row)"
+                  :minute="railMinute"
+                  :id-prefix="section.rowIdPrefix"
+                  layout="contents"
+                  :cy="railCy(row)"
                 >
-                  <ConversationRow
-                    :row="railView(row)"
-                    :minute="railMinute"
-                    :id-prefix="section.rowIdPrefix"
-                    layout="contents"
-                    :cy="railCy(row)"
-                  >
-                    <template #lead>
-                      <svg v-if="row.facets === null" class="icon" aria-hidden="true">
-                        <use href="#i-chat" />
-                      </svg>
-                      <span
-                        v-if="props.collapsed && row.named"
-                        class="work-label"
-                        aria-hidden="true"
-                        :data-cy="`rail-work-label-${row.sessionId}`"
-                        >{{ row.named.label }}</span
-                      >
-                    </template>
-                  </ConversationRow>
-                </div>
-                <ConversationStarButton
-                  v-if="showStars"
-                  class="rail-star"
-                  :target="starredEntries.get(row.sessionId) ?? row.sessionId"
-                />
+                  <template #lead>
+                    <svg v-if="row.facets === null" class="icon" aria-hidden="true">
+                      <use href="#i-chat" />
+                    </svg>
+                    <span
+                      v-if="props.collapsed && row.named"
+                      class="work-label"
+                      aria-hidden="true"
+                      :data-cy="`rail-work-label-${row.sessionId}`"
+                      >{{ row.named.label }}</span
+                    >
+                  </template>
+                </ConversationRow>
               </div>
-            </template>
+              <ConversationStarButton
+                v-if="showStars"
+                class="rail-star"
+                :target="starredEntries.get(row.sessionId) ?? row.sessionId"
+              />
+            </div>
+          </template>
           <template #after>
-          <button
-            v-if="section.key === 'recent' && section.open && moreRecent > 0"
-            class="rail-item rail-show-more"
-            type="button"
-            data-cy="rail-show-more"
-            :aria-label="`Show ${moreRecent} more recent conversations`"
-            :title="props.collapsed ? `Show ${moreRecent} more` : undefined"
-            @click="recentLimit += RECENT_CONVERSATION_PAGE_SIZE"
-          >
-            <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
-            <span class="rail-copy">Show {{ moreRecent }} more</span>
-          </button>
+            <button
+              v-if="section.key === 'recent' && section.open && moreRecent > 0"
+              class="rail-item rail-show-more"
+              type="button"
+              data-cy="rail-show-more"
+              :aria-label="`Show ${moreRecent} more recent conversations`"
+              :title="props.collapsed ? `Show ${moreRecent} more` : undefined"
+              @click="recentLimit += RECENT_CONVERSATION_PAGE_SIZE"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+              <span class="rail-copy">Show {{ moreRecent }} more</span>
+            </button>
           </template>
         </ConversationGroup>
         <!-- 🔴 **685 · the waits reading could not read every row** (`676` F-R18a) — so a row above
