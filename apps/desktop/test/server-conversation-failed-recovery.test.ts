@@ -5,7 +5,7 @@ import { RecordingSink } from './lib/host-fixture'
 
 afterEach(() => vi.useRealTimers())
 
-async function dropped() {
+async function dropped(queueMessage = false) {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const made = fixture('drop')
   const app = made.host()
@@ -14,6 +14,10 @@ async function dropped() {
   await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'Original turn.' })
   await vi.waitFor(() => expect(made.world.store.theOpenTurn(id)).not.toBeNull())
   const handle = await made.start.mock.results[0]!.value
+  if (queueMessage)
+    await executeRuntimeCommand(app, sink, {
+      kind: 'send', sessionId: id, text: 'The later message.',
+    })
   made.client.close()
   await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
   return {
@@ -76,11 +80,8 @@ it.each(['timer', 'header'] as const)(
 )
 
 it('ends a turn lost with the server program and sends the queued message once', async () => {
-  const f = await dropped()
+  const f = await dropped(true)
   try {
-    await executeRuntimeCommand(f.app, f.sink, {
-      kind: 'send', sessionId: f.id, text: 'The later message.',
-    })
     f.nextLink(true)
     await executeRuntimeCommand(f.app, f.sink, {
       kind: 'look', sessionId: f.id, checkStatus: true,
