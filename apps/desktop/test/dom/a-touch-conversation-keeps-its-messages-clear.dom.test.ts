@@ -36,7 +36,17 @@ it.each([true, false])('jumps to latest with touch density %s', async (touch) =>
   }
   jump.click()
   expect(onJumpToLatest).toHaveBeenCalledTimes(1)
-  await vi.waitFor(() => expect(pane.all('jump-to-latest')).toHaveLength(0))
+  await onJumpToLatest.mock.results[0]?.value
+  await nextTick()
+  await nextTick()
+  const distanceFromLatest = () =>
+    transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight
+  expect(pane.all('jump-to-latest')).toHaveLength(0)
+  expect(distanceFromLatest()).toBeLessThanOrEqual(1)
+
+  pane.host.style.height = '450px'
+  await vi.waitFor(() => expect(distanceFromLatest()).toBeLessThanOrEqual(1))
+  expect(pane.all('jump-to-latest')).toHaveLength(0)
 })
 
 function composer(props: Record<string, unknown>) {
