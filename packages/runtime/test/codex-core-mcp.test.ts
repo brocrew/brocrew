@@ -8,6 +8,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CodexRuntime } from '../src/codex'
+import { openCodexCoreMcp } from '../src/codex/core-mcp'
+import type { AgentCallContext } from '../src/codex/runtime-parts/agent-tool-call'
 import type { AgentToolDefinition, AgentToolset } from '../src/agent-tools'
 import type { RuntimeEvent } from '../src'
 import type { SessionRef } from '../src/session-ref'
@@ -477,4 +479,15 @@ it('keeps a completed action successful if receipt bookkeeping throws', async ()
   expect(result.content).toEqual([{ type: 'text', text: 'acted once' }])
   expect(result.isError).not.toBe(true)
   expect(call).toHaveBeenCalledTimes(1)
+})
+
+it('opens no endpoint of its own for a toolset its host gave no route', async () => {
+  const context = { tools: offered(async () => ({ text: 'unused' })) } as AgentCallContext
+  await expect(
+    openCodexCoreMcp(
+      context,
+      () => null,
+      () => {},
+    ),
+  ).rejects.toThrow('no route to brobot')
 })

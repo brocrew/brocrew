@@ -364,3 +364,7 @@ describe('348 · what the child’s arguments look like by the time a tool sees 
     expect(seen).toMatchObject({ kind: 'status' })
   })
 })
+
+it('opens no endpoint of its own for a toolset its host gave no route', async () => {
+  await expect(openClaudeAgentTools(oneTool)).rejects.toThrow('no route to brobot')
+})
