@@ -49,7 +49,9 @@ export function pluginConversationDelivery(host: PluginMessageHost) {
     )
     if (waitingForStart !== null)
       void host.start(waitingForStart).catch((error: unknown) => {
-        console.warn(`The plugin message is recorded but its conversation could not start: ${errorMessage(error)}`)
+        console.warn(
+          `The plugin message is recorded but its conversation could not start: ${errorMessage(error)}`,
+        )
       })
     return { accepted: true }
   }
