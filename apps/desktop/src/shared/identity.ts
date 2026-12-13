@@ -32,6 +32,11 @@ export function ownNotesRowId(profileSlug: string, version: number): string {
   return `notes${SEP}${foldProfileName(profileSlug)}${SEP}${String(version)}`
 }
 
+/** One change of one own note, named by its natural key. */
+export function ownNoteRowId(profileSlug: string, version: number, title: string): string {
+  return `note${SEP}${foldProfileName(profileSlug)}${SEP}${String(version)}${SEP}${title}`
+}
+
 export { foldProfileName }
 
 export function memoryAmendmentRowId(profileSlug: string, seq: number): string {

@@ -235,7 +235,12 @@ export interface InstructionContext {
   readonly profileSlug: string | null
   readonly displayName?: string | null
   /** The profile's own notes as this launch read them; null or absent adds no section. */
-  readonly ownNotes?: { readonly version: number; readonly text: string } | null
+  readonly ownNotes?: {
+    readonly version: number
+    readonly text: string
+    /** Each note, removed ones too, with the version that last changed it. */
+    readonly notes?: readonly { readonly title: string; readonly version: number }[]
+  } | null
   /** The real controller's current catalogue; null/absent means no Plugins section. */
   readonly plugins?: readonly PluginInstructionEntry[] | null
   readonly cwd: string

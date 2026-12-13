@@ -84,12 +84,16 @@ function contained(text: string): string {
   return [rest, ...closers].join('\n')
 }
 
+/** One note as its own section of the page; untitled text stays untitled at the top. */
+export const ownNoteSection = (note: OwnNote, first = false): string =>
+  first && note.title === UNTITLED && note.text !== ''
+    ? contained(note.text)
+    : note.text === ''
+      ? `## ${note.title}`
+      : `## ${note.title}\n${contained(note.text)}`
+
 function joinOwnNotes(notes: readonly OwnNote[]): string {
-  return notes
-    .map((note) =>
-      note.text === '' ? `## ${note.title}` : `## ${note.title}\n${contained(note.text)}`,
-    )
-    .join('\n\n')
+  return notes.map((note) => ownNoteSection(note)).join('\n\n')
 }
 
 /** The title used when saving and identifying a note. */

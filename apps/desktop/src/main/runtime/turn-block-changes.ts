@@ -11,6 +11,7 @@ export const TURN_HELPER_OWNERS = 32
 export const TURN_HELPER_PIECES = 256
 const TURN_LIST_LINES = 5
 const MEMORY_PREFIX = 'memory:'
+const NOTE_PREFIX = 'note:'
 export const SAVED_METHODS = 'Saved methods'
 
 export type PromptCollectionPrefix = 'method:' | 'skill:' | `memory:${string}:`
@@ -117,6 +118,17 @@ export function turnBlockChanges(
       promptUpdates[prefix] = 'seen'
       baselineChanged = true
     }
+  }
+  const notes = updates.filter(({ key }) => key.startsWith(NOTE_PREFIX))
+  if (notes.length > 0 && promptUpdates[NOTE_PREFIX] === undefined) {
+    // Until now this conversation was told whole notes pages, up to version `told`.
+    const told = Number(promptUpdates.notes ?? 0)
+    for (const note of notes)
+      if (Number(note.revision) <= told) promptUpdates[note.key] = note.revision
+      else if (note.empty) promptUpdates[note.key] = 'told as a page'
+    delete promptUpdates.notes
+    promptUpdates[NOTE_PREFIX] = 'seen'
+    baselineChanged = true
   }
   for (const update of updates) {
     const seen = promptUpdates[update.key]

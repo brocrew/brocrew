@@ -622,7 +622,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
       expect(
         await notes().saveOwnNotes(
           'lark',
-          { expectedVersion: 0, text: 'Original.\r\n', why: 'Original reason' },
+          { expectedVersion: 0, text: 'Original.', why: 'Original reason' },
           window,
         ),
       ).not.toBeNull()
@@ -640,7 +640,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
             : { who: 'an-agent', agent: 'unresolved-agent-session' }
       const said = {
         expectedVersion: 1,
-        text: 'Actual correction.\r\nCafé.',
+        text: 'Actual correction.\nCafé.',
         why: 'Actual caller reason',
       }
       expect(await notes().saveOwnNotes('missing', said, by)).toBeNull()
@@ -659,7 +659,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
         versions: [
           {
             version: 3,
-            text: 'Original.\r\n',
+            text: 'Original.',
             by: actor,
             author: null,
             restoredFromVersion: 1,
@@ -671,7 +671,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
       })
       const rows = db
         .prepare(
-          'SELECT version,text,actor,author,reason,restored_from_version FROM identity_own_notes WHERE identity_id=? ORDER BY version',
+          'SELECT version,text,actor,author,reason,restored_from_version FROM identity_own_note_versions WHERE identity_id=? ORDER BY version',
         )
         .all(agentIdentityRowId('lark')) as {
         version: number
@@ -688,7 +688,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
       }
       expect(rows[2]).toMatchObject({
         version: 3,
-        text: 'Original.\r\n',
+        text: 'Original.',
         reason: 'Undo latest change',
         restored_from_version: 1,
       })

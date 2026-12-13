@@ -46,10 +46,20 @@ export function ownNotesTextFits(text: string): boolean {
   return true
 }
 
+/** A note as it is now, or as it was removed (`text` null), with the version that last changed it. */
+export interface OwnNoteNow {
+  readonly title: string
+  readonly text: string | null
+  readonly version: number
+  readonly writtenAt: number
+}
+
 /** A bounded current-page read; history is read only when the book asks for it. */
 export interface OwnNotesPage {
   readonly profile: string
   readonly current: OwnNotesVersion | null
+  /** Every note ever kept, newest state each: the current ones in page order, then removed ones. */
+  readonly notes: readonly OwnNoteNow[]
 }
 
 /** One note an agent sets: empty `note` removes it. */

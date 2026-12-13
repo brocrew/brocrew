@@ -238,7 +238,7 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
       )
       const updated = turns(me)[0]?.sent
       if (provider === 'codex') expect(updated).toContain('> First page.')
-      expect(updated).toContain('Your own notes (changed at')
+      expect(updated).toContain('Your own note “Notes” (changed at')
       expect(updated).toContain('Second page.')
       expect(updated).not.toContain('> Second page.')
 
@@ -268,8 +268,8 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
       await host.send(me, 'Continue after clearing the page.', window)
       await vi.waitFor(() => expect(turns(me)).toHaveLength(3))
       expect(turns(me)[2]?.lead).toBeUndefined()
-      expect(turns(me)[2]?.sent).toContain('Your own notes (changed at')
-      expect(turns(me)[2]?.sent).toContain('Your own notes are empty.')
+      expect(turns(me)[2]?.sent).toContain('Your own note “Notes” (changed at')
+      expect(turns(me)[2]?.sent).toContain('This note was removed.')
       expect(turns(me)[2]?.sent).not.toContain('Second page.')
       expect(turns(me)[2]?.sent).not.toContain('## The brobot tools')
     },

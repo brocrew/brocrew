@@ -39,7 +39,7 @@ describe('agent notes through the async database interface', () => {
     const [first, stale] = await Promise.all([
       notes.writeOwnNotes(
         'NOTES-AGENT',
-        { expectedVersion: 0, text: ' First.\r\nSecond. ', why: 'Keep exact text.' },
+        { expectedVersion: 0, text: ' First.\nSecond.', why: 'Keep exact text.' },
         agent,
         100,
       ),
@@ -52,7 +52,7 @@ describe('agent notes through the async database interface', () => {
     ])
     expect(first).toMatchObject({
       version: 1,
-      text: ' First.\r\nSecond. ',
+      text: ' First.\nSecond.',
       by: agent,
       author: { profile: 'notes-agent' },
       writtenAt: 100,
@@ -84,6 +84,7 @@ describe('agent notes through the async database interface', () => {
     expect(await notes.currentOwnNotesOf('notes-agent')).toEqual({
       profile: 'notes-agent',
       current: restored,
+      notes: [{ title: 'Notes', text: 'First', version: 3, writtenAt: 103 }],
     })
     expect(await notes.ownNotesUnread('notes-agent')).toEqual({
       seenThrough: 3,

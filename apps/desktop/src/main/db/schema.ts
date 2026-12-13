@@ -745,6 +745,34 @@ export const identityOwnNotesSeen = sqliteTable(
   (t) => [check('identity_own_notes_seen_ck', sql`${t.seenThrough} >= 0`)],
 )
 
+/**
+ * One row per change of one note: `text` null is the note removed, and `titles` is every note's
+ * title in order after the change. A profile's version counts across all its notes and continues
+ * `identity_own_notes`, whose pages are moved here once per profile and then only read.
+ */
+export const identityOwnNoteVersions = sqliteTable(
+  'identity_own_note_versions',
+  {
+    id: text('id').primaryKey(),
+    identityId: text('identity_id')
+      .notNull()
+      .references(() => agentIdentity.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    title: text('title').notNull(),
+    text: text('text'),
+    titles: text('titles').notNull(),
+    author: text('author'),
+    actor: text('actor').notNull(),
+    reason: text('reason').notNull(),
+    restoredFromVersion: integer('restored_from_version'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('identity_own_note_versions_uq').on(t.identityId, t.version, t.title),
+    index('identity_own_note_versions_title_idx').on(t.identityId, t.title, t.version),
+  ],
+)
+
 /** Its existence tells a start that a 0.2.18-or-later build already tried the side-file import. */
 export const importedSideFile = sqliteTable('imported_side_file', {
   name: text('name').primaryKey(),

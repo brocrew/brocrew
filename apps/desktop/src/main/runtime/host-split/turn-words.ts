@@ -209,7 +209,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     const profileId = this.host.slots().get(session.id)?.profileId
     if (profileId == null) return {}
     const profile = foldProfileName(profileId)
-    const notes = this.deps.store.currentOwnNotesOf(profile)?.current
+    const notes = this.deps.store.currentOwnNotesOf(profile)?.notes
     const rules = this.host.currentRulesOf(profile)
     const plugins = pluginInstructionSection(readPluginInstructions(this.deps.plugins))
     const starter = this.host.promptStarter(this.host.slots().get(session.id)?.spawnedBy ?? null)
@@ -244,13 +244,15 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
         observed: true,
       },
     ]
-    if (notes !== null && notes !== undefined) {
+    // A removed note stays here, so a conversation that knew it is told it went away.
+    for (const note of notes ?? []) {
       promptUpdates.push({
-        key: 'notes',
-        revision: String(notes.version),
-        description: 'Your own notes',
-        text: notes.text || 'Your own notes are empty.',
-        at: notes.writtenAt,
+        key: `note:${note.title}`,
+        revision: String(note.version),
+        description: `Your own note “${note.title}”`,
+        text: note.text === null ? 'This note was removed.' : note.text || 'This note has no text.',
+        at: note.writtenAt,
+        empty: note.text === null,
       })
     }
     if (rules !== null && rules !== undefined) {

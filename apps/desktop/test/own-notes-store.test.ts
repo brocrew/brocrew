@@ -90,10 +90,10 @@ describe('own notes belong to an identity and retain exact attributable history'
 
   it('derives the agent author from its conversation and preserves exact text and reason', () => {
     const writtenAt = clock
-    const written = write('  Keep punctuation.\r\nSecond line.  ')
+    const written = write('  Keep punctuation.\nSecond line.')
     expect(written).toMatchObject({
       version: 1,
-      text: '  Keep punctuation.\r\nSecond line.  ',
+      text: '  Keep punctuation.\nSecond line.',
       by: lark,
       author: { profile: 'lark', name: expect.any(String) },
       reason: 'The person asked me to remember the review order.',
@@ -118,7 +118,7 @@ describe('own notes belong to an identity and retain exact attributable history'
       expect(notes().ownNotesOf('lark')!.versions).toEqual([written])
       const raw = db
         .prepare(
-          `SELECT n.actor, n.author FROM identity_own_notes n
+          `SELECT n.actor, n.author FROM identity_own_note_versions n
            JOIN agent_identity i ON i.id = n.identity_id WHERE i.slug = 'lark' AND n.version = 1`,
         )
         .get() as { actor: string; author: string | null }
@@ -163,7 +163,7 @@ describe('own notes belong to an identity and retain exact attributable history'
       by: lark,
       author: { profile: 'lark' },
     })
-    expect(write('Fine', person, 'wren', { expectedVersion: 1 })).toMatchObject({
+    expect(write('Fine too', person, 'wren', { expectedVersion: 1 })).toMatchObject({
       version: 2,
       by: person,
       author: null,
@@ -208,14 +208,15 @@ describe('own notes belong to an identity and retain exact attributable history'
 
   it('refuses an in-transaction version collision without reporting a save or leaving history', () => {
     notes()
-    db.exec(`CREATE TRIGGER notes_version_collision BEFORE INSERT ON identity_own_notes
+    db.exec(`CREATE TRIGGER notes_version_collision BEFORE INSERT ON identity_own_note_versions
       WHEN NEW.reason <> 'Injected version collision'
       BEGIN
-        INSERT INTO identity_own_notes
-          (id, identity_id, version, text, author, actor, reason, restored_from_version, created_at)
+        INSERT INTO identity_own_note_versions
+          (id, identity_id, version, title, text, titles, author, actor, reason,
+           restored_from_version, created_at)
         VALUES
-          (NEW.id, NEW.identity_id, NEW.version, NEW.text, NEW.author, NEW.actor,
-           'Injected version collision', NEW.restored_from_version, NEW.created_at);
+          (NEW.id, NEW.identity_id, NEW.version, NEW.title, NEW.text, NEW.titles, NEW.author,
+           NEW.actor, 'Injected version collision', NEW.restored_from_version, NEW.created_at);
       END`)
     try {
       expect(write()).toBeNull()

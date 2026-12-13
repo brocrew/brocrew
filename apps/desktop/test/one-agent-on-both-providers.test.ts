@@ -273,7 +273,7 @@ describe('one normal agent on both providers', () => {
       const checkLaunch = async (provider: 'claude' | 'codex', version: number, text: string) => {
         const owner = owners[provider]
         const capture = captures.filter((read) => read.provider === provider).at(-1)!
-        expect(capture.context.ownNotes).toEqual({ version, text })
+        expect(capture.context.ownNotes).toMatchObject({ version, text })
         expect(launches(owner).at(-1)!.given).toMatchObject({ ownNotesVersion: version })
         expect(await host.whatThisAgentWasGiven(owner)).toMatchObject({ ownNotesVersion: version })
         expect(world.store.recordedOne(owner)?.provider).toBe(provider)
@@ -313,7 +313,6 @@ describe('one normal agent on both providers', () => {
       }
       // An agent sets one note by title; the person's save is the whole page.
       const note = (text: string) => ({ title: 'Notes', note: text })
-      const savedTwo = writerProvider === 'person' ? textTwo : `## Notes\n${textTwo}`
       let v2: number
       if (writerProvider === 'person') {
         const written = await host.saveOwnNotes('draft-reader', update, world.window)
@@ -336,10 +335,10 @@ describe('one normal agent on both providers', () => {
           await host.readOwnNotes(owner, undefined, { ownerId: agentCallerId(owner) }),
         ).toMatchObject({
           ok: true,
-          result: { profile: 'draft-reader', version: v2, text: savedTwo },
+          result: { profile: 'draft-reader', version: v2, text: textTwo },
         })
       for (const capture of originals)
-        expect(capture.context.ownNotes).toEqual({ version: v1, text: textOne })
+        expect(capture.context.ownNotes).toMatchObject({ version: v1, text: textOne })
       expect(claudeStart?.systemHint).toContain('> ' + textOne)
       expect(claudeStart?.systemHint).not.toContain(textTwo)
       for (const provider of ['claude', 'codex'] as const) {
@@ -362,7 +361,7 @@ describe('one normal agent on both providers', () => {
           .filter((event) => event.type === 'user_turn')
           .at(-1)
         expect(sent?.sent).toContain(textTwo)
-        expect(sent?.sent).toContain('Your own notes (changed at')
+        expect(sent?.sent).toContain('Your own note “Notes” (changed at')
       }
       const clear = {
         expectedVersion: v2,
@@ -401,7 +400,7 @@ describe('one normal agent on both providers', () => {
           .ledger(owners[provider])
           .filter((event) => event.type === 'user_turn')
           .at(-1)
-        expect(turn?.sent).toContain('Your own notes are empty.')
+        expect(turn?.sent).toContain('This note was removed.')
         expect(launches(owners[provider]).map((launch) => launch.given?.ownNotesVersion)).toEqual([
           v1,
           v1,
@@ -409,7 +408,7 @@ describe('one normal agent on both providers', () => {
         ])
       }
       for (const capture of originals)
-        expect(capture.context.ownNotes).toEqual({ version: v1, text: textOne })
+        expect(capture.context.ownNotes).toMatchObject({ version: v1, text: textOne })
       expect(host.agentOwnNotes('draft-reader')?.versions.map(({ version }) => version)).toEqual([
         v3,
         v2,

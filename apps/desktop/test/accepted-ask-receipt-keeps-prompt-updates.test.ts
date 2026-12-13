@@ -219,7 +219,7 @@ describe(prefix, () => {
       expect(acceptedCalls).toHaveLength(1)
       expect(noteCalls(fixture)).toEqual(acceptedCalls)
       // The new obligation: the known change rides the durable turn the retry recorded.
-      expect(accepted.turns[0]?.promptUpdates).toMatchObject({ notes: '1' })
+      expect(accepted.turns[0]?.promptUpdates).toMatchObject({ 'note:': 'seen', 'note:Notes': '1' })
     } finally {
       release()
       failure.mockRestore()

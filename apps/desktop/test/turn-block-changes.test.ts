@@ -115,6 +115,88 @@ describe('turn block changes', () => {
     ])
   })
 
+  describe('own notes, one by one', () => {
+    const note = (title: string, version: number, text: string | null) => ({
+      key: `note:${title}` as const,
+      revision: String(version),
+      description: `Your own note “${title}”`,
+      text: text ?? 'This note was removed.',
+      at: version * 1000,
+      empty: text === null,
+    })
+    const said = (changes: { extra: { profileChanges?: readonly string[] } }) =>
+      changes.extra.profileChanges ?? []
+
+    it('tells only the note that changed, and a known note that went away', () => {
+      const launched = {
+        ...EMPTY_TURN_BLOCK,
+        promptUpdates: { 'note:': 'seen', 'note:Role': '1', 'note:Plan': '2', 'note:Old': '3' },
+      }
+      const quiet = turnBlockChanges(
+        {
+          ...input,
+          promptUpdates: [
+            note('Role', 1, 'Builder.'),
+            note('Plan', 2, 'Ship.'),
+            note('Old', 3, 'x'),
+          ],
+        },
+        launched,
+      )
+      expect(said(quiet)).toEqual([])
+
+      const changed = turnBlockChanges(
+        {
+          ...input,
+          promptUpdates: [
+            note('Role', 1, 'Builder.'),
+            note('Plan', 4, 'Ship on Monday.'),
+            note('Old', 5, null),
+            note('Never known', 2, null),
+          ],
+        },
+        quiet.next,
+      )
+      expect(said(changed)).toEqual([
+        'Your own note “Plan” (changed at 1970-01-01T00:00:04.000Z).\n\nShip on Monday.',
+        'Your own note “Old” (changed at 1970-01-01T00:00:05.000Z).\n\nThis note was removed.',
+      ])
+      expect(block(changed.extra)).not.toContain('Builder.')
+
+      const again = turnBlockChanges(
+        {
+          ...input,
+          promptUpdates: [
+            note('Role', 1, 'Builder.'),
+            note('Plan', 4, 'Ship on Monday.'),
+            note('Old', 5, null),
+            note('Never known', 2, null),
+          ],
+        },
+        changed.next,
+      )
+      expect(said(again)).toEqual([])
+    })
+
+    it('tells a conversation told whole pages only what changed after the page it was told', () => {
+      const pages = { ...EMPTY_TURN_BLOCK, promptUpdates: { notes: '3', rules: '1' } }
+      const updates = [
+        note('Role', 1, 'Builder.'),
+        note('Plan', 4, 'Ship.'),
+        note('Gone before', 2, null),
+        note('Gone since', 5, null),
+      ]
+      const first = turnBlockChanges({ ...input, promptUpdates: updates }, pages)
+      expect(said(first)).toEqual([
+        'Your own note “Plan” (changed at 1970-01-01T00:00:04.000Z).\n\nShip.',
+        'Your own note “Gone since” (changed at 1970-01-01T00:00:05.000Z).\n\nThis note was removed.',
+      ])
+      expect(first.next.promptUpdates).not.toHaveProperty('notes')
+      expect(first.next.promptUpdates).toMatchObject({ 'note:': 'seen', rules: '1' })
+      expect(said(turnBlockChanges({ ...input, promptUpdates: updates }, first.next))).toEqual([])
+    })
+  })
+
   it('says current work when it changes and after two hours, on person and app turns alike', () => {
     const first = turnBlockChanges(input, EMPTY_TURN_BLOCK)
     expect(block(first.extra)).toContain(TURN_BLOCK_WORDS.nobody)
