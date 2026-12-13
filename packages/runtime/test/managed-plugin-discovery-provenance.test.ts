@@ -116,7 +116,11 @@ it.each(['success', 'errors', 'rejected', 'sync'] as const)(
 )
 
 it('latest attempt replaces historical names, including failed removal to empty', async () => {
-  const f = await fixture({ setMcpServers: async () => { throw new Error('fictional refusal') } })
+  const f = await fixture({
+    setMcpServers: async () => {
+      throw new Error('fictional refusal')
+    },
+  })
   await f.handle.refreshManagedPlugins!([willow]).catch(() => {})
   await f.handle.refreshManagedPlugins!([]).catch(() => {})
   f.init([fern.name, willow.name])
@@ -383,9 +387,10 @@ it.each(['failed', 'disabled', 'pending', 'needs-auth'] as const)(
   },
 )
 
-
 it('adopts an accepted list with connection failures and reports the failed servers without refreshing it again', async () => {
-  const setMcpServers = vi.fn(async () => ({ errors: { [willow.name]: 'fictional connection failure' } }))
+  const setMcpServers = vi.fn(async () => ({
+    errors: { [willow.name]: 'fictional connection failure' },
+  }))
   const f = await fixture({ setMcpServers })
   const sent = vi.spyOn(f.handle, 'send').mockResolvedValue(undefined)
   vi.spyOn(f.runtime, 'start').mockResolvedValue(f.handle)
@@ -395,7 +400,9 @@ it('adopts an accepted list with connection failures and reports the failed serv
     close: async () => {},
   }).start({ cwd: '/fictional', providerHome: '/fictional/home' })
   const events: RuntimeEvent[] = []
-  const reading = (async () => { for await (const event of handle.events()) events.push(event) })()
+  const reading = (async () => {
+    for await (const event of handle.events()) events.push(event)
+  })()
   servers = [willow]
   await handle.send('first turn after accepted refresh')
   await handle.send('second turn with the accepted list')
@@ -403,8 +410,14 @@ it('adopts an accepted list with connection failures and reports the failed serv
   expect(sent).toHaveBeenCalledTimes(2)
   await handle.close()
   await reading
-  expect(events).toContainEqual(expect.objectContaining({
-    type: 'unknown',
-    raw: expect.objectContaining({ method: 'plugin/attachment', stage: 'sdk-refresh', servers: [willow.name] }),
-  }))
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: 'unknown',
+      raw: expect.objectContaining({
+        method: 'plugin/attachment',
+        stage: 'sdk-refresh',
+        servers: [willow.name],
+      }),
+    }),
+  )
 })
