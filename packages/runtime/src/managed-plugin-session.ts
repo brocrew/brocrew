@@ -348,12 +348,11 @@ export function withManagedPluginAttachments(
               const wait = new AbortController()
               pending = wait
               let handedInput = false
-              // Share the attachment budget across reading routes and checking health.
-              // Once a provider reopen starts, this send owns it through reply, close or Stop.
-              const until = performance.now() + PLUGIN_ATTACHMENT_WAIT_MS
-              const left = () => Math.max(0, until - performance.now())
               try {
                 if (refreshing) await bounded(refreshing, wait.signal, null)
+                // Share a fresh attachment budget across reading routes and checking health.
+                const until = performance.now() + PLUGIN_ATTACHMENT_WAIT_MS
+                const left = () => Math.max(0, until - performance.now())
                 let next: ManagedPluginAttachment | undefined
                 try {
                   next = await read(wait.signal, left(), 'before-send-read')
@@ -404,25 +403,27 @@ export function withManagedPluginAttachments(
                       stale.length
                         ? inner.refreshManagedPlugins(offered.servers, stale)
                         : inner.refreshManagedPlugins(offered.servers)
-                    ).then(
-                      (result) => {
-                        if (!closed) {
-                          attachment = offered
-                          currentDiscoveryObserver = discoveryObserver(offered.servers)
-                          if (result?.failed.length)
-                            noteUnavailable(
-                              new Error('Plugin unavailable. Try again.'),
-                              'sdk-refresh',
-                              result.failed,
-                            )
-                        }
-                      },
-                      (error: unknown) => {
-                        noteUnavailable(error, 'sdk-refresh')
-                      },
-                    ).finally(() => {
-                      if (refreshing === applying) refreshing = undefined
-                    })
+                    )
+                      .then(
+                        (result) => {
+                          if (!closed) {
+                            attachment = offered
+                            currentDiscoveryObserver = discoveryObserver(offered.servers)
+                            if (result?.failed.length)
+                              noteUnavailable(
+                                new Error('Plugin unavailable. Try again.'),
+                                'sdk-refresh',
+                                result.failed,
+                              )
+                          }
+                        },
+                        (error: unknown) => {
+                          noteUnavailable(error, 'sdk-refresh')
+                        },
+                      )
+                      .finally(() => {
+                        if (refreshing === applying) refreshing = undefined
+                      })
                     refreshing = applying
                     await bounded(applying, wait.signal, null)
                   } else if (

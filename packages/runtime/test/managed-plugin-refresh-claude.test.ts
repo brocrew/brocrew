@@ -83,99 +83,107 @@ it.each([false, true])(
     })
   },
 )
-it.each(['settles', 'stop', 'close'] as const)('a pending Claude refresh keeps its message unsent until it %s', async (how) => {
-  vi.useFakeTimers()
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-slow-refresh-')))
-  const frames = new AsyncQueue<SDKMessage>()
-  let finish!: () => void
-  let firstRefresh = true
-  const setMcpServers = vi.fn(
-    (offered: Parameters<NonNullable<ClaudeQuery['setMcpServers']>>[0]) =>
-      new Promise<{ added: string[]; removed: string[]; errors: Record<string, string> }>(
-        (resolve) => {
-          if (firstRefresh) {
-            firstRefresh = false
-            finish = () => resolve({ added: Object.keys(offered), removed: [], errors: {} })
-          } else resolve({ added: Object.keys(offered), removed: [], errors: {} })
-        },
-      ),
-  )
-  const query: ClaudeQuery = {
-    interrupt: async () => {},
-    close: () => frames.close(),
-    return: async () => frames.close(),
-    setMcpServers,
-    [Symbol.asyncIterator]: () => frames[Symbol.asyncIterator](),
-  }
-  const raw = new ClaudeRuntime(
-    () => query,
-    async () => true,
-  )
-  const open = raw.start.bind(raw)
-  const sent = vi.fn(async () => {})
-  raw.start = async (options) => {
-    const handle = await open(options)
-    vi.spyOn(handle, 'send').mockImplementation(sent)
-    return handle
-  }
-  let servers = [] as { name: string; url: string; capability: string }[]
-  let delayRead = false
-  const wrapped = withManagedPluginAttachments(raw, {
-    read: async () => {
-      if (delayRead) await new Promise((resolve) => setTimeout(resolve, 10))
-      return { revision: String(servers.length), servers }
-    },
-    close: async () => {},
-  })
-  const handle = await wrapped.start({ cwd: root, providerHome: root })
-  cleanup.push(async () => {
-    await handle.close()
-    rmSync(root, { recursive: true, force: true })
-  })
-  servers = [{ name: 'plugin-fern', url: 'http://127.0.0.1:8123/mcp', capability: 'a'.repeat(64) }]
-  const sending = handle.send('fictional turn')
-  let retrying: Promise<void> | undefined
-  let refused: unknown
-  void sending.catch((error) => {
-    refused = error
-  })
-  await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
-  try {
-    expect(setMcpServers).toHaveBeenCalledOnce()
-    expect(refused).toBeUndefined()
-    // Discovery changes proxy routes before it settles, so the old message budget cannot dispatch.
-    expect(sent).not.toHaveBeenCalled()
-    expect(handle.status()).toBe('working')
-    if (how !== 'settles') {
-      if (how === 'stop') await handle.interrupt()
-      else await handle.close()
-      await expect(sending).rejects.toMatchObject({ name: 'Error', message: "Your message wasn't sent. Press Send to try again." })
-      expect(sent).not.toHaveBeenCalled()
-      if (how === 'stop') {
-        servers = [{ ...servers[0], name: 'plugin-willow' }]
-        delayRead = true
-        retrying = handle.send('a later turn')
-        await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
-        expect(handle.status()).toBe('working')
-        expect(sent).not.toHaveBeenCalled()
-        expect(setMcpServers).toHaveBeenCalledOnce()
-      }
+it.each(['settles', 'stop', 'close'] as const)(
+  'a pending Claude refresh keeps its message unsent until it %s',
+  async (how) => {
+    vi.useFakeTimers()
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-slow-refresh-')))
+    const frames = new AsyncQueue<SDKMessage>()
+    let finish!: () => void
+    let firstRefresh = true
+    const setMcpServers = vi.fn(
+      (offered: Parameters<NonNullable<ClaudeQuery['setMcpServers']>>[0]) =>
+        new Promise<{ added: string[]; removed: string[]; errors: Record<string, string> }>(
+          (resolve) => {
+            if (firstRefresh) {
+              firstRefresh = false
+              finish = () => resolve({ added: Object.keys(offered), removed: [], errors: {} })
+            } else resolve({ added: Object.keys(offered), removed: [], errors: {} })
+          },
+        ),
+    )
+    const query: ClaudeQuery = {
+      interrupt: async () => {},
+      close: () => frames.close(),
+      return: async () => frames.close(),
+      setMcpServers,
+      [Symbol.asyncIterator]: () => frames[Symbol.asyncIterator](),
     }
-  } finally {
-    finish()
-    await sending.catch(() => {})
-    await vi.advanceTimersByTimeAsync(10)
-    await retrying
-  }
-  await vi.advanceTimersByTimeAsync(0)
-  if (how === 'settles') expect(sent).toHaveBeenCalledExactlyOnceWith('fictional turn')
-  else if (how === 'stop') expect(sent).toHaveBeenCalledExactlyOnceWith('a later turn')
-  else expect(sent).not.toHaveBeenCalled()
-  if (how === 'stop') {
-    expect(setMcpServers).toHaveBeenCalledTimes(2)
-    expect(Object.keys(setMcpServers.mock.calls[1][0])).toEqual(['plugin-willow'])
-  } else expect(setMcpServers).toHaveBeenCalledOnce()
-})
+    const raw = new ClaudeRuntime(
+      () => query,
+      async () => true,
+    )
+    const open = raw.start.bind(raw)
+    const sent = vi.fn(async () => {})
+    raw.start = async (options) => {
+      const handle = await open(options)
+      vi.spyOn(handle, 'send').mockImplementation(sent)
+      return handle
+    }
+    let servers = [] as { name: string; url: string; capability: string }[]
+    let delayRead = false
+    const wrapped = withManagedPluginAttachments(raw, {
+      read: async () => {
+        if (delayRead) await new Promise((resolve) => setTimeout(resolve, 10))
+        return { revision: String(servers.length), servers }
+      },
+      close: async () => {},
+    })
+    const handle = await wrapped.start({ cwd: root, providerHome: root })
+    cleanup.push(async () => {
+      await handle.close()
+      rmSync(root, { recursive: true, force: true })
+    })
+    servers = [
+      { name: 'plugin-fern', url: 'http://127.0.0.1:8123/mcp', capability: 'a'.repeat(64) },
+    ]
+    const sending = handle.send('fictional turn')
+    let retrying: Promise<void> | undefined
+    let refused: unknown
+    void sending.catch((error) => {
+      refused = error
+    })
+    await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
+    try {
+      expect(setMcpServers).toHaveBeenCalledOnce()
+      expect(refused).toBeUndefined()
+      // Discovery changes proxy routes before it settles, so the old message budget cannot dispatch.
+      expect(sent).not.toHaveBeenCalled()
+      expect(handle.status()).toBe('working')
+      if (how !== 'settles') {
+        if (how === 'stop') await handle.interrupt()
+        else await handle.close()
+        await expect(sending).rejects.toMatchObject({
+          name: 'Error',
+          message: "Your message wasn't sent. Press Send to try again.",
+        })
+        expect(sent).not.toHaveBeenCalled()
+        if (how === 'stop') {
+          servers = [{ ...servers[0], name: 'plugin-willow' }]
+          delayRead = true
+          retrying = handle.send('a later turn')
+          await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
+          expect(handle.status()).toBe('working')
+          expect(sent).not.toHaveBeenCalled()
+          expect(setMcpServers).toHaveBeenCalledOnce()
+        }
+      }
+    } finally {
+      finish()
+      await sending.catch(() => {})
+      await vi.advanceTimersByTimeAsync(10)
+      await retrying
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    if (how === 'settles') expect(sent).toHaveBeenCalledExactlyOnceWith('fictional turn')
+    else if (how === 'stop') expect(sent).toHaveBeenCalledExactlyOnceWith('a later turn')
+    else expect(sent).not.toHaveBeenCalled()
+    if (how === 'stop') {
+      expect(setMcpServers).toHaveBeenCalledTimes(2)
+      expect(Object.keys(setMcpServers.mock.calls[1][0])).toEqual(['plugin-willow'])
+    } else expect(setMcpServers).toHaveBeenCalledOnce()
+  },
+)
 it('Claude uses its supported refresh and preserves the person server while replacing only the managed route', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-claude-refresh-'))),
     providerHome = join(root, 'home')
