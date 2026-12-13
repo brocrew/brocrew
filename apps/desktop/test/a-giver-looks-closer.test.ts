@@ -2,16 +2,11 @@ import { newConversationGive } from './lib/give-fixture'
 import { wholeReply } from './lib/full-reply'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { type AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
+import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
@@ -28,13 +23,13 @@ import { ToolWatchingRuntime } from './lib/provider-double'
 import {
   syntheticProviderHome,
   neutralHostDeps,
+  closeHostFixtureFailFast,
   RecordingSink,
+  fixtureFolder,
+  fixtureDatabase,
   fixtureLaunches,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 describe('D-012 · a giver looks closer', () => {
   let userData: string
@@ -47,10 +42,9 @@ describe('D-012 · a giver looks closer', () => {
   let window: RecordingSink
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-d012-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-d012-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    userData = fixtureFolder('brobot2-d012-')
+    root = fixtureFolder('brobot2-d012-root-')
+    db = fixtureDatabase(userData)
     store = createSessionStore(db)
     counter = 0
     order = []
@@ -66,11 +60,7 @@ describe('D-012 · a giver looks closer', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const personOpens = async (profileId: string): Promise<{ id: string; tools: AgentToolset }> => {
     const { sessionId } = await host.createSession(

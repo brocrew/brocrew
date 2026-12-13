@@ -2,7 +2,6 @@ import { claimAndAllowNewestCard } from './lib/claim-and-allow-card'
 import { waitFor } from './lib/f093-host'
 import { wholeReply } from './lib/full-reply'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { type AgentToolset } from '@brobot2/runtime'
@@ -13,6 +12,7 @@ import { RuntimeHost } from './helpers/test-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
 import { ToolWatchingRuntime } from './lib/provider-double'
 import {
+  closeHostFixtureFailFast,
   RecordingSink,
   fixtureFolder,
   fixtureDatabase,
@@ -67,11 +67,7 @@ describe('F080 · a giver reads its child’s wake', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const personOpens = async (profileId: string): Promise<{ id: string; tools: AgentToolset }> => {
     const { sessionId } = await host.createSession(

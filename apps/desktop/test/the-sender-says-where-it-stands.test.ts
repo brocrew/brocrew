@@ -1,6 +1,5 @@
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -14,6 +13,7 @@ import { theDirectionLine } from '../src/main/runtime/turn-origin'
 import { agentName } from '../src/shared/runtime-ipc'
 import { ToolWatchingRuntime } from './lib/provider-double'
 import {
+  closeHostFixtureFailFast,
   RecordingSink,
   fixtureFolder,
   fixtureDatabase,
@@ -70,11 +70,7 @@ describe('D-011 · the sender says where it stands', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const personOpens = async (profileId: string): Promise<{ id: string; tools: AgentToolset }> => {
     const { sessionId } = await host.createSession(
