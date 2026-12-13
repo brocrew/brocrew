@@ -387,10 +387,10 @@ it.each(['failed', 'disabled', 'pending', 'needs-auth'] as const)(
   },
 )
 
-it('adopts an accepted list with connection failures and reports the failed servers without refreshing it again', async () => {
-  const setMcpServers = vi.fn(async () => ({
-    errors: { [willow.name]: 'fictional connection failure' },
-  }))
+it('reports the failed servers of an accepted list even after an earlier refresh was refused', async () => {
+  const setMcpServers = vi
+    .fn(async () => ({ errors: { [willow.name]: 'fictional connection failure' } }))
+    .mockRejectedValueOnce(new Error('fictional refresh refusal'))
   const f = await fixture({ setMcpServers })
   const sent = vi.spyOn(f.handle, 'send').mockResolvedValue(undefined)
   vi.spyOn(f.runtime, 'start').mockResolvedValue(f.handle)
@@ -404,10 +404,11 @@ it('adopts an accepted list with connection failures and reports the failed serv
     for await (const event of handle.events()) events.push(event)
   })()
   servers = [willow]
+  await handle.send('turn after refused refresh')
   await handle.send('first turn after accepted refresh')
   await handle.send('second turn with the accepted list')
-  expect(setMcpServers).toHaveBeenCalledOnce()
-  expect(sent).toHaveBeenCalledTimes(2)
+  expect(setMcpServers).toHaveBeenCalledTimes(2)
+  expect(sent).toHaveBeenCalledTimes(3)
   await handle.close()
   await reading
   expect(events).toContainEqual(
