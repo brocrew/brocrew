@@ -4,8 +4,7 @@ import NewConversation from '../../src/renderer/src/components/NewConversation.v
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import { createAttachmentBook } from '../../src/renderer/src/lib/drafts'
-import { fakeBridge } from '../lib/session-store-double'
-import { createSessionStore } from '../../src/renderer/src/lib/session-store'
+import type { NewConversationProps } from '../../src/renderer/src/lib/new-conversation-props'
 import { createModelLists } from '../lib/model-lists-fixture'
 import { desktopClient } from '../lib/desktop-client'
 import { mount } from './harness'
@@ -14,10 +13,9 @@ import { providerLaunchFixture, settleProviderLaunch as settle } from './provide
 providerLaunchFixture()
 
 it.each([false, true])(
-  'uses the shared create path, with a remembered pick: %s',
+  'submits the shown pair, with a remembered pick: %s',
   async (remembered) => {
-    const bridge = fakeBridge()
-    const createSession = vi.fn(bridge.createSession)
+    const createSession = vi.fn<NonNullable<NewConversationProps['submit']>>(async () => {})
     const base = desktopClient(() => window.api.runtime)
     const read = base.providerLaunchChoices
     const api = {
@@ -38,7 +36,6 @@ it.each([false, true])(
     }
     const lists = createModelLists(() => api)
     await lists.read('codex')
-    const store = createSessionStore({ ...bridge, createSession })
     const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
     const m = mount(
       defineComponent({
@@ -59,9 +56,7 @@ it.each([false, true])(
               'onUpdate:choices': (next) => {
                 choices.value = next
               },
-              submit: async (input) => {
-                await store.create(input)
-              },
+              submit: createSession,
             })
         },
       }),
@@ -110,6 +105,5 @@ it.each([false, true])(
       model: remembered ? 'remembered-model' : 'chosen-model',
       approvalMode: 'ask',
     })
-    store.dispose()
   },
 )
