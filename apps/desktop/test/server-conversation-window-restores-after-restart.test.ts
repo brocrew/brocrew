@@ -22,9 +22,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it.each([false, true])(
-  'restores the saved server conversation without a press (reply held: %s)',
-  async (held) => {
+it.each([
+  { held: false, owner: 'restored' },
+  { held: true, owner: 'restored' },
+  { held: false, owner: 'another-window' },
+  { held: true, owner: 'departed' },
+])(
+  'restores the saved server conversation without stealing or retaining a departed window ($held, $owner)',
+  async ({ held, owner }) => {
     const f = fixture('drop')
     const original = f.host()
     const oldWindow = new RecordingSink('old-window')
@@ -58,6 +63,8 @@ it.each([false, true])(
       vi.stubGlobal('window', new EventTarget())
       vi.stubGlobal('localStorage', { getItem: () => id, setItem() {} })
       const sink = new RecordingSink('restored-window')
+      const other = new RecordingSink('another-window')
+      if (owner === 'another-window') await app.look(id, other, true)
       const bridge = fakeBridge()
       bridge.look = (input) => executeRuntimeCommand(app, sink, { kind: 'look', ...input })
       const store = createSessionStore(bridge)
@@ -81,15 +88,27 @@ it.each([false, true])(
       })!
       const restoring = mounted[0]!()
       await new Promise<void>((resolve) => setImmediate(resolve))
+      if (owner === 'departed') {
+        sink.alive = false
+        await app.closeSessionsForOwner(sink.ownerId, 'it-comes-back')
+      }
       reply.release()
       await restoring
-      expect(shown.activeId.value).toBe(id)
-      expect(store.isLive(id)).toBe(true)
+      if (owner === 'departed') {
+        expect(shown.activeId.value).toBeNull()
+        expect((await app.look(id, other, true)).handover).toBe('attached')
+      } else {
+        expect(shown.activeId.value).toBe(id)
+        expect(store.isLive(id)).toBe(owner === 'restored')
+      }
       expect(app.unclaimedSessions().some((one) => one.sessionId === id)).toBe(false)
       f.expectOriginalTurn(id)
       expect(sentAgain).not.toHaveBeenCalled()
       await expect(
-        executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId: id }),
+        executeRuntimeCommand(app, owner === 'restored' ? sink : other, {
+          kind: 'interrupt',
+          sessionId: id,
+        }),
       ).resolves.toBeUndefined()
     } finally {
       reply.release()
