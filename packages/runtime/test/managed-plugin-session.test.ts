@@ -490,7 +490,7 @@ it('a cancelled refresh never sends a late turn and never reopens in the middle 
     a = await f.runtime.start(initial)
   const release = holdTheNextRead(f)
   const sending = a.send('fictional words')
-  const refused = expect(sending).rejects.toThrow('stopped')
+  const refused = expect(sending).rejects.toBeInstanceOf(StoppedBeforeSend)
   await a.interrupt()
   release({ revision: 'late', servers: [] })
   await refused
@@ -672,7 +672,7 @@ it('cancellation during a public health read cannot send or refresh after a late
   expect(typeof health.release).toBe('function')
   await a.interrupt()
   health.release!([route.name])
-  expect(await outcome).toMatchObject({ message: expect.stringContaining('stopped') })
+  expect(await outcome).toBeInstanceOf(StoppedBeforeSend)
   expect(f.opened[0]!.send).not.toHaveBeenCalled()
   expect(f.opened[0]!.handle.refreshManagedPlugins).not.toHaveBeenCalled()
   await a.close()
