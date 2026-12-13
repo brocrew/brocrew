@@ -415,6 +415,7 @@ const fromPane: PanelFromThePane = {
       :capabilities="props.capabilities"
       :named="props.named ?? null"
       :identity="props.identity"
+      :fallback-title="props.fallbackTitle"
       :open-task="props.desktopActions === false ? undefined : showTaskSection"
       :rename="props.rename"
       :archive="props.archive"

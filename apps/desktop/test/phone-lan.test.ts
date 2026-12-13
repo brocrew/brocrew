@@ -22,6 +22,7 @@ import {
 } from './helpers/queue-fixtures'
 import { listed, servePhoneOver } from './helpers/phone-fixtures'
 import { deferred } from './helpers/test-timing'
+import { phoneStarredEntry } from './helpers/phone-starred-entry'
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   'pairs one browser, reads and answers through the existing queue, and disconnects',
@@ -39,6 +40,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
       { ordinal: 0, at: 1, event: { type: 'assistant_message', text: 'Earlier fictional reply' } },
     ])
     const otherId = 'sess_fictional_reviewer'
+    const starredId = 'sess_fictional_starred'
+    const starred = phoneStarredEntry(starredId, 'Kept for later')
+    let stars = [starred, phoneStarredEntry(null, 'Only on the Mac')]
     const snapshotId = 'sess_fictional_snapshot'
     const approvalId = 'sess_fictional_approval'
     const permission = PENDING[1]!
@@ -77,6 +81,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     let refuseLook = false
     let afterSleep = false
     let listWorker = true
+    let listOrdinary = true
     let access: PhoneAccess | undefined
     const deliver = (message: RuntimeEventMessage) => access?.publish({ kind: 'event', message })
     const host = {
@@ -99,6 +104,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         transcriptReads += 1
         if (refuseLook) throw new Error('This fictional conversation is unavailable.')
         if (sessionId === otherId) return other
+        if (sessionId === starredId) return { ...other, sessionId: starredId }
         if (sessionId === approvalId) return approval
         if (!afterSleep) return opened
         return {
@@ -160,13 +166,16 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         },
       }),
       listConversations: (): ListingAnswer => ({
-        resumable: [
-          ...(listWorker ? [listing] : []),
-          { ...listing, sessionId: otherId, profileId: 'reviewer' },
-        ],
+        resumable: listOrdinary
+          ? [
+              ...(listWorker ? [listing] : []),
+              { ...listing, sessionId: otherId, profileId: 'reviewer' },
+            ]
+          : [],
         unresumable: [],
         published: { epoch, seq: 1, covers: { population: 'listing', complete: true } },
       }),
+      listStarredConversations: () => stars,
       respondUserInput: (
         _sessionId: string,
         _requestId: string,
@@ -378,7 +387,41 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await refuseUnpaired({ kind: 'personsQueue' })
         await paired.getByRole('button', { name: 'Conversations', exact: true }).click()
         const conversations = paired.locator('section[aria-label="Conversations"]')
+        const groups = conversations.locator('.rail-group')
+        const starredGroup = conversations.locator('[data-cy="rail-section-starred"]')
+        const kept = starredGroup.getByRole('button', { name: starred.title, exact: true })
+        await kept.waitFor()
+        expect(await groups.first().getAttribute('data-cy')).toBe('rail-section-starred')
+        expect(await starredGroup.locator('[data-cy="rail-count-starred"]').textContent()).toBe('1')
+        expect(await starredGroup.getByText('Only on the Mac').count()).toBe(0)
+        const recent = conversations.locator('[data-cy="rail-section-recent"]')
+        await recent.waitFor()
+        listOrdinary = false
+        access.publish({ kind: 'change', message: { what: 'conversations' } })
+        await recent.waitFor({ state: 'detached' })
+        expect(await conversations.getByText('No conversations', { exact: true }).count()).toBe(0)
+        await starredGroup.getByRole('button', { name: /^Starred/ }).click()
+        await kept.waitFor({ state: 'hidden' })
+        await starredGroup.getByRole('button', { name: /^Starred/ }).click()
+        await kept.click()
+        const starredPane = paired.locator('section[aria-label="Conversation"]')
+        const starredHeader = starredPane.locator(
+          `[data-session-id="${starredId}"] .session-header`,
+        )
+        await starredHeader.getByText(starred.title, { exact: true }).waitFor()
+        const renamed = { ...starred, title: 'Kept for tomorrow' }
+        stars = [renamed]
+        access.publish({ kind: 'change', message: { what: 'conversations' } })
+        await starredHeader.getByText(renamed.title, { exact: true }).waitFor()
+        await starredPane.getByRole('button', { name: 'Back', exact: true }).click()
+        stars = []
+        access.publish({ kind: 'change', message: { what: 'starred-conversations' } })
+        await starredGroup.waitFor({ state: 'detached' })
+        await conversations.getByText('No conversations', { exact: true }).waitFor()
+        listOrdinary = true
+        access.publish({ kind: 'change', message: { what: 'conversations' } })
         const worker = conversations.getByRole('button', { name: /worker/i })
+        await worker.waitFor()
         listWorker = false
         await worker.click()
         await paired.getByText('Earlier fictional reply', { exact: true }).waitFor()

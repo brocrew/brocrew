@@ -3,6 +3,7 @@ import { expect } from 'vitest'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { phoneConversationRows, phoneWorkerRows } from '../../test/dom/phone-conversation-rows'
+import { phoneStarredEntry } from '../../test/helpers/phone-starred-entry'
 import { paneProps, record } from '../../test/dom/harness'
 import { throughTheClient } from '../../test/dom/through-the-client'
 import { scene, crop, boxOf } from '../capture'
@@ -18,6 +19,11 @@ scene('phone-shared-presentation', async (stage) => {
   rows.unshift({ ...rows[0]!, sessionId: 'W1', section: 'brobot', brobot: true, label: 'BroBot' })
   rows.splice(2, 2, ...phoneWorkerRows())
   rows[1] = { ...rows[1]!, named: { label: 'W5', title: 'Illustration notes' } }
+  const star = phoneStarredEntry('starred-record', 'Shorter installer walk')
+  const starredEntries = new Map([
+    ['starred-record', star],
+    [rows[1]!.sessionId, phoneStarredEntry(rows[1]!.sessionId, 'Illustration notes')],
+  ])
   const held = record(OPENING)
   const surface = defineComponent({
     setup() {
@@ -32,6 +38,7 @@ scene('phone-shared-presentation', async (stage) => {
             minute: 0,
             waitingCount: 0,
             conversations: rows,
+            starredEntries,
             running: rows,
             conversation: selected.value,
             onOpen: (id: string) => {
@@ -44,6 +51,7 @@ scene('phone-shared-presentation', async (stage) => {
                 ConversationPane,
                 paneProps({
                   record: held,
+                  fallbackTitle: selected.value === star.recordId ? star.title : undefined,
                   desktopActions: false,
                   touch: true,
                   drawerOpen: false,
@@ -63,18 +71,22 @@ scene('phone-shared-presentation', async (stage) => {
   )
   mounted.host.querySelector<HTMLElement>('nav button:last-child')!.click()
   await nextTick()
-  expect(mounted.host.querySelectorAll('[role="button"]')).toHaveLength(16)
+  expect(mounted.host.querySelectorAll('[role="button"]')).toHaveLength(18)
+  expect(mounted.host.querySelector('.rail-group')?.getAttribute('data-cy')).toBe(
+    'rail-section-starred',
+  )
   await crop('phone-shared-list', boxOf(mounted.host))
   const scroller = mounted.host.querySelector<HTMLElement>(
     '[data-screen="conversations"] .phone-scroll',
   )!
   scroller.scrollTop = scroller.scrollHeight
   await crop('phone-shared-list-bottom', boxOf(mounted.host))
-  mounted.host.querySelector<HTMLElement>('[role="button"]')!.click()
+  mounted.host.querySelector<HTMLElement>('[data-cy="open-starred-starred-record"]')!.click()
   await nextTick()
   const header = mounted.host.querySelector<HTMLElement>('.session-header')!
   expect(getComputedStyle(header).display).not.toBe('none')
   expect(header.classList.contains('compact')).toBe(true)
+  expect(header.textContent).toContain(star.title)
   await crop('phone-shared-conversation', boxOf(mounted.host))
   mounted.host.querySelector<HTMLElement>('header button')!.click()
   await nextTick()

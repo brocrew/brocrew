@@ -63,6 +63,7 @@ const title = computed(() => {
   return (
     identity.value?.title ??
     task.value ??
+    props.fallbackTitle ??
     (basenameOf(props.session.cwd) || props.session.sessionId)
   )
 })

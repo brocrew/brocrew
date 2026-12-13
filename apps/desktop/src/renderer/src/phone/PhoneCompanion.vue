@@ -9,7 +9,7 @@ import { processMemoryWords } from '../lib/process-memory'
 import { readOrNull } from '../lib/read-or-null'
 import ConversationGroup from '../components/ConversationGroup.vue'
 import type { RailRow } from '../composables/useRailRows'
-import { useRailSections } from '../composables/useRailSections'
+import { starredRailRows, useRailSections } from '../composables/useRailSections'
 import { useRailRowViews } from '../composables/useRailRowViews'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
@@ -21,6 +21,7 @@ const props = defineProps<{
   minute: number
   waitingCount: number | null
   conversations: readonly RailRow[] | null
+  starredEntries?: ReadonlyMap<string, LibraryEntry>
   running: readonly RailRow[] | null
   conversation: string | null
   notice?: string | null
@@ -40,16 +41,19 @@ const groupProps = {
   },
   workspaceFolder: null,
 }
+const noStars = new Map<string, LibraryEntry>()
+const starredRows = computed(() =>
+  starredRailRows(props.starredEntries ?? noStars, props.conversations ?? []),
+)
 const { sections, sectionOpen, rowsIdOf, moreRecent, recentLimit } = useRailSections(
   groupProps,
   computed(() => props.conversations ?? []),
   computed(() => props.conversation),
   computed(() => props.coverageComplete),
   ref([]),
-  ref([]),
+  starredRows,
 )
 const views = useRailRowViews(groupProps, sections, minute, ref(new Map()), useProviderLabel())
-const noStars = new Map<string, LibraryEntry>()
 
 const memory = ref<ProcessMemory | null>(null)
 const bytesByConversation = computed(
@@ -207,7 +211,7 @@ defineExpose({ showConversation })
           <p v-if="conversations === null" class="phone-empty" role="status">
             Conversations unavailable
           </p>
-          <p v-else-if="conversations.length === 0" class="phone-empty">
+          <p v-else-if="sections.length === 0" class="phone-empty">
             {{ coverageComplete ? 'No conversations' : 'No conversations shown' }}
           </p>
           <div :inert="!connected || undefined">
@@ -225,7 +229,7 @@ defineExpose({ showConversation })
               :rail-minute="minute"
               :more-recent="moreRecent"
               :show-stars="false"
-              :starred-entries="noStars"
+              :starred-entries="starredEntries ?? noStars"
               @fold="sectionOpen[section.key].value = !sectionOpen[section.key].value"
               @more="recentLimit += moreRecent"
               @select="(_, id) => open(id)"
