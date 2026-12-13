@@ -26,6 +26,8 @@ fi`
 /**
  * Puts the program (read from stdin) in place, as a user service that starts at boot. A dropped
  * link ends the stream rather than failing it, so a program that arrives short is not put in place.
+ * Each copy has its own file until it is complete, so a copy still running on the server after its
+ * ssh was cut never shares a file with the next one.
  */
 function putProgram(connection: string, startWait: number, size: number): string {
   const dir = serverFolder('$HOME', connection)
@@ -33,10 +35,11 @@ function putProgram(connection: string, startWait: number, size: number): string
   return `set -eu
 dir="${dir}"
 mkdir -p "$dir" "$HOME/.config/systemd/user"
-cat > "$dir/server.mjs.new"
-got=$(wc -c < "$dir/server.mjs.new")
-[ "$((got))" -eq ${size} ] || { rm -f "$dir/server.mjs.new"; echo "The server program arrived cut short." >&2; exit 1; }
-mv "$dir/server.mjs.new" "$dir/server.mjs"
+new=$(mktemp "$dir/server.mjs.XXXXXX")
+cat > "$new"
+got=$(wc -c < "$new")
+[ "$((got))" -eq ${size} ] || { rm -f "$new"; echo "The server program arrived cut short." >&2; exit 1; }
+mv "$new" "$dir/server.mjs"
 cat > "$HOME/.config/systemd/user/${service}.service" <<UNIT
 [Unit]
 Description=BroCrew server program (${connection})

@@ -56,7 +56,7 @@ echo "$*" >> "${root}/ssh.log"
 # The link dies part-way through the program being copied: the server reads a cut-short stream that
 # ends, and runs on, as a server does when the Mac's ssh is killed.
 if [ -f "${root}/cut-short" ]; then
-  case "$*" in *server.mjs.new*)
+  case "$*" in *"server.mjs.XXXXXX"*)
     head -c 4096 > "${root}/partial"
     HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*" < "${root}/partial"; exit ;;
   esac
@@ -208,7 +208,7 @@ describe.skipIf(process.platform === 'win32')(
       say('link-dies', '')
       const answer = await checkServer(TARGET, program, options())
       expect(answer).toMatchObject({ state: 'cannot-connect', linkFailed: true })
-      expect(calls('ssh.log', 'cat > "$dir/server.mjs.new"')).toBe(1)
+      expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
       expect(calls('systemctl.log', 'restart')).toBe(1)
     })
 
@@ -230,7 +230,7 @@ describe.skipIf(process.platform === 'win32')(
         checkServer(TARGET, program, options()),
       ])
       expect([first.state, second.state]).toEqual(['ready', 'ready'])
-      expect(calls('ssh.log', 'cat > "$dir/server.mjs.new"')).toBe(1)
+      expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
       expect(calls('systemctl.log', 'restart')).toBe(1)
     })
 
@@ -253,7 +253,7 @@ describe.skipIf(process.platform === 'win32')(
         const [gone, kept] = cancelled === 'first' ? [first, second] : [second, first]
         await expect(gone).rejects.toThrow('closed by the person')
         expect((await kept).state).toBe('ready')
-        expect(calls('ssh.log', 'cat > "$dir/server.mjs.new"')).toBe(1)
+        expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
       },
     )
 
