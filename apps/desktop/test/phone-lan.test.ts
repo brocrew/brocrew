@@ -757,15 +757,19 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         ).toBe(true)
         await phone.goForward()
         await status.waitFor()
-        await status.getByRole('button', { name: 'Back', exact: true }).click()
+        await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         await list.waitFor()
 
-        // Each opened conversation can be revisited with browser Forward after going Back.
+        // Browser history visits the conversation, list, and Status via visible navigation.
         await workerRow.click()
         const workerReply = conversation.getByText('Fictional reply 40', { exact: true })
         await workerReply.waitFor()
         expect.soft(await draft.inputValue(), 'Back keeps the draft').toBe('Kept on Back')
         await phone.goBack()
+        await list.waitFor()
+        await phone.goBack()
+        await status.waitFor()
+        await phone.goForward()
         await list.waitFor()
         await phone.goForward()
         await workerReply.waitFor()
@@ -790,6 +794,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await list.waitFor()
         await phone.goForward()
         await list.waitFor()
+        expect(brokenLooks).toBe(1)
         await workerRow.click()
         await workerReply.waitFor()
         expect.soft(await draft.inputValue(), 'a failed open keeps the earlier draft').toBe(
