@@ -162,12 +162,20 @@ async function page(work: Stub): Promise<Mounted> {
 }
 
 const rowIds = (m: Mounted, section: string): string[] =>
-  [...m.q(`scheduled-${section}`).querySelectorAll<HTMLElement>('li.sch-row')].map((li) =>
-    li.dataset['cy']!.replace('schedule-row-', ''),
+  [...m.q(`scheduled-${section}`).querySelectorAll<HTMLElement>('li.entry')].map((li) =>
+    li.dataset['cy']!.replace('scheduled-row-', ''),
   )
 
 const rowIn = (m: Mounted, section: string, id: string): HTMLElement =>
-  m.q(`scheduled-${section}`).querySelector<HTMLElement>(`[data-cy="schedule-row-${id}"]`)!
+  m.q(`scheduled-${section}`).querySelector<HTMLElement>(`[data-cy="scheduled-row-${id}"]`)!
+
+const words = (row: HTMLElement, part: 'title' | 'meta' | 'line' | 'badge'): string | undefined =>
+  row.querySelector(`.${part}`)?.textContent ?? undefined
+
+async function showTab(m: Mounted, tab: 'open' | 'delivered'): Promise<void> {
+  m.q(`scheduled-tab-${tab}`).click()
+  await settled()
+}
 
 beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW)
@@ -212,13 +220,14 @@ describe('the Scheduled entry in the rail', () => {
 })
 
 describe('the Scheduled page', () => {
-  it('lists Due, Upcoming by time, and Delivered, under one caption', async () => {
+  it('keeps Due and Upcoming on one tab and Delivered on another, under one caption', async () => {
     const m = await page(stub(ROWS))
     expect(m.q('scheduled-caption').textContent!.trim()).toBe('1 due · 5 upcoming')
+    expect(m.all('scheduled-tab-open')).toHaveLength(1)
+    expect(m.q('scheduled-tab-open').getAttribute('aria-selected')).toBe('true')
     expect(m.all('scheduled-section').map((one) => one.querySelector('h2')!.textContent)).toEqual([
       'Due',
       'Upcoming',
-      'Delivered',
     ])
     expect(rowIds(m, 'due')).toEqual([STANDUP_DUE])
     expect(rowIds(m, 'upcoming')).toEqual([
@@ -228,54 +237,57 @@ describe('the Scheduled page', () => {
       'ada-to-ada',
       'brobot-to-bo',
     ])
+    await showTab(m, 'delivered')
+    expect(m.q('scheduled-tab-delivered').getAttribute('aria-selected')).toBe('true')
+    expect(m.all('scheduled-section').map((one) => one.querySelector('h2')!.textContent)).toEqual([
+      'Delivered',
+    ])
     expect(rowIds(m, 'delivered')).toEqual(['brobot-to-you'])
   })
 
-  it('says each row’s time, who it is from and to, and its subject', async () => {
+  it('says each row’s title, time, who it is from and to, and a Work tag', async () => {
     const m = await page(stub(ROWS))
     const you = rowIn(m, 'upcoming', 'ada-to-you')
-    expect(you.querySelector('[data-cy="schedule-next-ada-to-you"]')!.textContent).toBe(
-      dayAndClockFormat(at(1, 9)),
-    )
-    expect(you.querySelector('[data-cy="schedule-asks-ada-to-you"]')!.textContent).toBe(
-      'Ada → you · Check the Atlas release notes',
-    )
-    expect(
-      rowIn(m, 'upcoming', 'brobot-to-bo').querySelector('[data-cy="schedule-asks-brobot-to-bo"]')!
-        .textContent,
-    ).toBe('BroBot → Bo · Work: Run the weekly report')
-    for (const id of ['ada-to-you', 'brobot-to-bo']) {
-      expect(
-        rowIn(m, 'upcoming', id).querySelector(`[data-cy="schedule-repeat-${id}"]`)!.textContent,
-      ).toBe('every 2 hours')
-    }
-    const due = rowIn(m, 'due', STANDUP_DUE)
-    expect(due.querySelector(`[data-cy="schedule-when-${STANDUP_DUE}"]`)!.textContent).toBe(
-      `due today ${clockTime(at(0, 6))}`,
-    )
+    expect(words(you, 'title')).toBe('Check the Atlas release notes')
+    expect(words(you, 'meta')).toBe(dayAndClockFormat(at(1, 9)))
+    expect(words(you, 'line')).toBe('Ada → you · every 2 hours')
+    expect(words(you, 'badge')).toBeUndefined()
+    const bo = rowIn(m, 'upcoming', 'brobot-to-bo')
+    expect(words(bo, 'title')).toBe('Run the weekly report')
+    expect(words(bo, 'badge')).toBe('Work')
+    expect(words(bo, 'line')).toBe('BroBot → Bo · every 2 hours')
+    expect(words(rowIn(m, 'due', STANDUP_DUE), 'meta')).toBe(`due today ${clockTime(at(0, 6))}`)
+    await showTab(m, 'delivered')
     const done = rowIn(m, 'delivered', 'brobot-to-you')
-    expect(done.querySelector('[data-cy="schedule-when-brobot-to-you"]')!.textContent).toBe(
-      `delivered today ${clockTime(at(0, 8))}`,
-    )
+    expect(words(done, 'meta')).toBe(`delivered today ${clockTime(at(0, 8))}`)
     expect(done.querySelector('button.bb-button')).toBeNull()
   })
 
   it('says a held row is held and why, and a repeating row’s repeat', async () => {
     const m = await page(stub(ROWS))
     const held = rowIn(m, 'upcoming', 'ada-to-ali')
-    expect(held.querySelector('[data-cy="schedule-when-ada-to-ali"]')!.textContent).toBe(
-      `held since today ${clockTime(NOW - 90 * MIN)}`,
-    )
-    expect(held.querySelector('[data-cy="schedule-asks-ada-to-ali"]')!.textContent).toBe(
-      'Ada → Ali · Retest the contact form · Ali is stopped',
-    )
+    expect(words(held, 'meta')).toBe(`held since today ${clockTime(NOW - 90 * MIN)}`)
+    expect(words(held, 'line')).toBe('Ada → Ali · Ali is stopped')
     for (const section of ['due', 'upcoming']) {
       const id = section === 'due' ? STANDUP_DUE : 'daily-standup'
-      const daily = rowIn(m, section, id)
-      expect(daily.querySelector(`[data-cy="schedule-repeat-${id}"]`)!.textContent).toBe(
-        'every day 06:00',
-      )
+      expect(words(rowIn(m, section, id), 'line')).toBe('Ada → you · every day 06:00')
     }
+  })
+
+  it('shows five delivered rows, and Show more adds ten', async () => {
+    const many = Array.from({ length: 17 }, (_, i) =>
+      row({ id: `done-${String(i)}`, lastDelivery: delivered(at(0, 1) - i * MIN) }),
+    )
+    const m = await page(stub(many))
+    await showTab(m, 'delivered')
+    expect(rowIds(m, 'delivered')).toHaveLength(5)
+    m.q('scheduled-more').click()
+    await settled()
+    expect(rowIds(m, 'delivered')).toHaveLength(15)
+    m.q('scheduled-more').click()
+    await settled()
+    expect(rowIds(m, 'delivered')).toHaveLength(17)
+    expect(m.all('scheduled-more')).toHaveLength(0)
   })
 
   it('Cancel cancels an upcoming row, and Dismiss dismisses a due one at its time', async () => {
@@ -317,10 +329,7 @@ describe('the Scheduled page', () => {
       'Due',
       'Upcoming',
     ])
-    expect(
-      rowIn(m, 'due', yesterday).querySelector(`[data-cy="schedule-when-${yesterday}"]`)!
-        .textContent,
-    ).toBe(`due ${dayAndClockFormat(at(-1, 6))}`)
+    expect(words(rowIn(m, 'due', yesterday), 'meta')).toBe(`due ${dayAndClockFormat(at(-1, 6))}`)
     for (const [key, dueAt] of [
       [yesterday, at(-1, 6)],
       [today, at(0, 6)],
@@ -339,14 +348,13 @@ describe('the Scheduled page', () => {
     work.rows = ROWS
     work.changed()
     await settled()
+    await showTab(m, 'delivered')
     expect(rowIds(m, 'delivered')).toEqual(['brobot-to-you'])
   })
 
   it('opens a row in the job dialog with BroCrew’s own words', async () => {
     const m = await page(stub(ROWS))
-    rowIn(m, 'upcoming', 'ada-to-you')
-      .querySelector<HTMLElement>('[data-cy="schedule-open-ada-to-you"]')!
-      .click()
+    rowIn(m, 'upcoming', 'ada-to-you').querySelector<HTMLElement>('.head')!.click()
     await settled()
     const dialog = document.querySelector<HTMLElement>('[data-cy="scheduled-job-dialog"]')!
     expect(dialog).not.toBeNull()
