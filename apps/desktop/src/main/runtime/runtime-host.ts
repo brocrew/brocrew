@@ -9473,7 +9473,10 @@ export class RuntimeHost implements LiveHost {
   /** Run once at startup, before anything can start or reopen a conversation. */
   linkOlderConversations(): void {
     this.providerCredentials.linkOlderConversations()
-    this.deps.store.linkUnrecordedModels()
+    this.deps.store.linkUnrecordedModels(
+      (provider, settings) =>
+        providerDefinitions[provider]?.launch.effortFromSettings?.(settings) ?? null,
+    )
   }
 
   setApiKey(provider: Provider, key: string, connectionId?: string): Promise<ApiKeyChanged> {

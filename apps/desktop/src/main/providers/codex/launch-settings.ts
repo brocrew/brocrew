@@ -1,5 +1,21 @@
 import type { LaunchSettingValue } from '@brobot2/runtime'
+import { isPlainRecord } from '@brobot2/runtime/wire-values'
 import { settingWords } from '../../../shared/launch-setting-display'
+
+export function effortFromLaunchSettings(settings: unknown): string | null {
+  if (!Array.isArray(settings)) return null
+  const overrides = settings.find(
+    (entry: unknown): entry is Record<string, unknown> =>
+      isPlainRecord(entry) && entry['key'] === 'thread-overrides',
+  )?.['value']
+  if (!Array.isArray(overrides)) return null
+  for (const entry of overrides) {
+    if (typeof entry !== 'string') continue
+    const effort = /^model_reasoning_effort="([a-z0-9_-]+)"$/.exec(entry)?.[1]
+    if (effort !== undefined) return effort
+  }
+  return null
+}
 
 /** Display the values this adapter records, including older kept launch values. */
 export function launchSetting(key: string, value: LaunchSettingValue) {
