@@ -1,6 +1,8 @@
+import type { Provider } from '@brobot2/shared'
 import type { ClientApi } from '../../../shared/client-api'
 import type { ClientComposerApi } from '../../../shared/client-composer-api'
 import type { LocalZone } from '../../../shared/local-time'
+import type { ProviderModelReadInput } from '../../../shared/provider-launch'
 import {
   PHONE_LINK_HEADER,
   type PhoneCommand,
@@ -9,6 +11,7 @@ import {
 } from '../../../shared/phone-commands'
 import type { ThemeReading, ThemeRefused } from '../../../shared/theme-library'
 import type {
+  CreateSessionInput,
   DroppedPathVerdict,
   RuntimeChangeMessage,
   RuntimeCommandResult,
@@ -111,6 +114,15 @@ export function phoneClient() {
   const client = {
     composer,
     providerCatalogue: () => command<'providerCatalogue'>({ kind: 'providerCatalogue' }),
+    providerLaunchChoices: (input: ProviderModelReadInput) =>
+      command<'providerLaunchChoices'>({ kind: 'providerLaunchChoices', ...input }),
+    connectionKinds: (provider: Provider) =>
+      command<'connectionKinds'>({ kind: 'connectionKinds', provider }),
+    connectionViews: (provider?: Provider) =>
+      command<'connectionViews'>({ kind: 'connectionViews', provider }),
+    agents: {
+      agentIdentities: () => command<'agentIdentities'>({ kind: 'agentIdentities' }),
+    } satisfies Pick<ClientApi['agents'], 'agentIdentities'>,
     sessions: {
       personsQueue: () => command<'personsQueue'>({ kind: 'personsQueue' }),
       listConversations: () => command<'listConversations'>({ kind: 'listConversations' }),
@@ -120,6 +132,11 @@ export function phoneClient() {
       look: (input) => command<'look'>({ kind: 'look', ...input }),
       latestHistory: (input) => command<'latestHistory'>({ kind: 'latestHistory', ...input }),
       earlierHistory: (input) => command<'earlierHistory'>({ kind: 'earlierHistory', ...input }),
+      createSession: ((input: CreateSessionInput & { readonly answerARefusal?: true }) =>
+        command<'createSession'>({
+          kind: 'createSession',
+          ...input,
+        })) as ClientApi['sessions']['createSession'],
       startAndSend: (input) => command<'startAndSend'>({ kind: 'startAndSend', ...input }),
       send: (input) => command<'send'>({ kind: 'send', ...input }),
       sendInterrupting: (input) =>
@@ -152,6 +169,7 @@ export function phoneClient() {
       | 'look'
       | 'latestHistory'
       | 'earlierHistory'
+      | 'createSession'
       | 'startAndSend'
       | 'send'
       | 'sendInterrupting'
