@@ -179,19 +179,22 @@ async function dropRunsAnEarlierBuildProved(root: string): Promise<void> {
     if (await exists(certificates))
       for (const name of await readdir(certificates)) {
         // A certificate was published under its own id; a `.proof-*` beside it never was.
-        if (!name.endsWith('.json') || !z.uuid().safeParse(name.slice(0, -5)).success) continue
+        const id = name.endsWith('.json') ? name.slice(0, -5) : ''
+        if (!z.uuid().safeParse(id).success) continue
         const text = await readFile(join(certificates, name), 'utf8')
         let named: { id?: unknown }[] = []
         try {
-          const proof = JSON.parse(text) as { marker?: { census?: { id?: unknown }[] } }
-          named = proof.marker?.census ?? []
+          const proof = JSON.parse(text) as {
+            marker?: { nonce?: unknown; census?: { id?: unknown }[] }
+          }
+          if (proof.marker?.nonce === id) named = proof.marker.census ?? []
         } catch {
           // A certificate that can't be read names no run.
         }
         for (const run of named) {
-          const id = z.uuid().safeParse(run.id)
-          if (id.success && (await exists(join(root, 'host/runs', id.data))))
-            await removeRun(join(root, 'host/runs'), id.data)
+          const runId = z.uuid().safeParse(run.id)
+          if (runId.success && (await exists(join(root, 'host/runs', runId.data))))
+            await removeRun(join(root, 'host/runs'), runId.data)
         }
       }
     await rm(proofs, { recursive: true, force: true })

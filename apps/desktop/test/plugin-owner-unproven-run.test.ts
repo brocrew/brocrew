@@ -131,18 +131,17 @@ describe('a plugin run whose stop cannot be proven', () => {
     await attempt()
     await expect(lstat(run)).rejects.toMatchObject({ code: 'ENOENT' })
   })
-  it('keeps an earlier build’s certificate until the run it names is removed, and takes no unpublished one', async () => {
+  it('keeps an earlier build’s certificate until the run it names is removed, and takes none unpublished or misnamed', async () => {
     // A run that only the certificate proves must not lose it to one refused removal.
     await fixture('blocked')
     const runId = run.split(/[\\/]/).at(-1)!
     const certificate = await rebootCertificate(root, [runId])
-    // Written whole but never published under its id: it proves nothing, as it never did.
-    const unpublished = join(
-      root,
-      'supervisor/reboot-proofs/certificates',
-      `.proof-${randomUUID()}`,
-    )
-    await writeFile(unpublished, await readFile(certificate, 'utf8'), { mode: 0o600 })
+    // Written whole but never published under its id, or lying under another id: neither proves
+    // anything, as it never did.
+    const certificates = join(root, 'supervisor/reboot-proofs/certificates')
+    const text = await readFile(certificate, 'utf8')
+    await writeFile(join(certificates, `.proof-${randomUUID()}`), text, { mode: 0o600 })
+    await writeFile(join(certificates, `${randomUUID()}.json`), text, { mode: 0o600 })
     await rm(certificate)
     await refused()
     expect((await lstat(run)).isDirectory()).toBe(true)
