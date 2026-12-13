@@ -112,7 +112,7 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
   async function wire() {
     // Owner-policy snapshots need a prepared package, not a timed background download.
     if (installed && !legacyEntry && !v1Owner)
-      await new PluginPackageVault(f.root, f.opts.target).stage(
+      void new PluginPackageVault(f.root, f.opts.target).stage(
         offer.release,
         offer.archive,
         catalogue(offer),
@@ -484,10 +484,14 @@ it('rechecks retained archive bytes against the currently admitted release metad
   expect(f.starts()).toBe(before.starts)
 })
 
-it('waits for the owned package preparation even when it outlasts the polling window', async () => {
+it('finishes owned package preparation before connecting and attaching', async () => {
   const f = await setup(true)
   const stage = PluginPackageVault.prototype.stage
   const ready = deferred<void>()
+  const connection = vi.spyOn(
+    await import('../src/main/plugins/lifecycle/person-control'),
+    'connectPersonPluginControl',
+  )
   let work: ReturnType<typeof stage> | undefined
   let staged = false
   const attach = f.controller.attach.bind(f.controller)
@@ -507,13 +511,15 @@ it('waits for the owned package preparation even when it outlasts the polling wi
       })
     return work
   })
-  const release = setTimeout(() => ready.resolve(), 1200)
+  const wiring = f.wire()
   try {
-    await expect(f.wire()).resolves.toBeDefined()
+    expect(connection).not.toHaveBeenCalled()
+    ready.resolve()
+    await expect(wiring).resolves.toBeDefined()
+    expect(connection).toHaveBeenCalledOnce()
     expect(attachment).toHaveBeenCalledOnce()
   } finally {
-    clearTimeout(release)
     ready.resolve()
-    await work
+    await Promise.allSettled([work, wiring])
   }
 })
