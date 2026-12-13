@@ -92,12 +92,20 @@ function app(): PinnableApp {
 }
 const index = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
 const parsed = ts.createSourceFile('index.ts', index, ts.ScriptTarget.ESNext, true)
-function declaration(name: string): string {
-  const node = parsed.statements.find(
-    (node) => ts.isFunctionDeclaration(node) && node.name?.text === name,
-  )
-  if (!node) throw new Error('missing startup function')
-  return node.getText(parsed)
+const recovery = ts.createSourceFile(
+  'workspace-startup-recovery.ts',
+  readFileSync(new URL('../src/main/workspace-startup-recovery.ts', import.meta.url), 'utf8'),
+  ts.ScriptTarget.ESNext,
+  true,
+)
+const recoveryFactory = recovery.statements.find(
+  (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'createWorkspaceStartupRecovery',
+) as ts.FunctionDeclaration
+
+function declaration(name: string, statements = parsed.statements): string {
+  const node = statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === name)
+  if (!node) throw new Error(`missing startup function ${name}`)
+  return node.getText()
 }
 
 async function startup(
@@ -223,10 +231,22 @@ async function startup(
   if (exits.length) return { lines, exits, databaseStarts, exists: existsSync(workspace) }
   beforeCheck?.()
   const code =
-    ['theRecoveryService', 'theVerdictBeforeTheData', 'endAFailedStart', 'stopCheckingTheData']
-      .map(declaration)
-      .join('\n') +
-    `\n(async () => { const ownership = 'unknown'; try { ${index.slice(begin, end)} } catch(error) { pluginStartupTrace.failure('app-startup', error, 'all'); await endAFailedStart(error, ownership) } })()`
+    [
+      declaration('theRecoveryService', recoveryFactory.body!.statements),
+      declaration('theVerdictBeforeTheData', recoveryFactory.body!.statements),
+      declaration('endAFailedStart'),
+      declaration('stopCheckingTheData'),
+      `const checking = () => { checkingTheData = true }
+      const settled = stopCheckingTheData
+      const log = sayAtOnce
+      const working = sayWorkingIfItTakesLong
+      const progress = () => {}
+      const startupRecovery = {
+        theVerdictBeforeTheData, compactDataBeforeOpen, openTheDatabaseOffMain,
+        get aborted() { return recoveryCaptureAbort.signal.aborted }
+      }`,
+    ].join('\n') +
+    `\n;(async () => { const ownership = 'unknown'; try { ${index.slice(begin, end)} } catch(error) { pluginStartupTrace.failure('app-startup', error, 'all'); await endAFailedStart(error, ownership) } })()`
   try {
     await runInNewContext(
       ts.transpileModule(code, {

@@ -326,7 +326,9 @@ describe('§5 · the wiring in main', () => {
   const startsCatch = index.indexOf('.catch((error: unknown) => {', index.indexOf('.whenReady()'))
 
   it('🔴 the start-up check runs before the database is opened at all', () => {
-    const decided = index.indexOf('const verdict = await theVerdictBeforeTheData(ownership)')
+    const decided = index.indexOf(
+      'const verdict = await startupRecovery.theVerdictBeforeTheData(ownership)',
+    )
     expect(decided).toBeGreaterThan(index.indexOf('.whenReady()'))
     expect(decided).toBeLessThan(index.indexOf('const database = initDatabase()'))
   })
@@ -352,7 +354,7 @@ describe('§5 · the wiring in main', () => {
     // cannot say, it is still said to be newer.
     const means = body('async function whatAFailedStartEndsOn(', '\n}\n')
     expect(means).toMatch(
-      /if \(error instanceof NewerDatabaseError \|\| error instanceof UnreadableDatabaseError\) \{\s+const again = await theVerdictBeforeTheData\(ownership\)/,
+      /if \(error instanceof NewerDatabaseError \|\| error instanceof UnreadableDatabaseError\) \{\s+const again = await startupRecovery\.theVerdictBeforeTheData\(ownership\)/,
     )
     expect(means).toMatch(/if \(error instanceof NewerDatabaseError\) \{[\s\S]*?kind: 'newer',/)
     expect(means).not.toContain('showErrorBox')

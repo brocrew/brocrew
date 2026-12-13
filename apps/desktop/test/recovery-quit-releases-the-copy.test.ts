@@ -22,6 +22,15 @@ import { bundleAWorker } from './helpers/bundle-a-worker'
 
 const index = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
 const parsed = ts.createSourceFile('index.ts', index, ts.ScriptTarget.ESNext, true)
+const recovery = ts.createSourceFile(
+  'workspace-startup-recovery.ts',
+  readFileSync(new URL('../src/main/workspace-startup-recovery.ts', import.meta.url), 'utf8'),
+  ts.ScriptTarget.ESNext,
+  true,
+)
+const recoveryFactory = recovery.statements.find(
+  (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'createWorkspaceStartupRecovery',
+) as ts.FunctionDeclaration
 const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.meta.url))
 const gate = () => {
   let resolve!: () => void
@@ -49,7 +58,7 @@ function wire(context: Record<string, unknown>) {
     'stopWindowServices',
     'stopCheckingTheData',
   ])
-  const functions = parsed.statements.filter(
+  const functions = [...parsed.statements, ...recoveryFactory.body!.statements].filter(
     (node) => ts.isFunctionDeclaration(node) && wanted.has(node.name?.text ?? ''),
   )
   const lifetime = parsed.statements.find(
@@ -70,8 +79,14 @@ function wire(context: Record<string, unknown>) {
       ),
   )
   const code =
-    [...functions, lifetime, ...listeners].map((node) => node.getText(parsed)).join('\n') +
-    '\nglobalThis.quitWindow = openTheRecoveryWindow; globalThis.beginInspection = theVerdictBeforeTheData; globalThis.shutdown = () => lifetime.shuttingDown'
+    functions.map((node) => node.getText()).join('\n') +
+    `\nconst checking = () => { checkingTheData = true }
+    const settled = stopCheckingTheData
+    const startupRecovery = { theVerdictBeforeTheData, stopRecoveryWork, exit: indexes.exit }
+    ${[lifetime, ...listeners].map((node) => node.getText(parsed)).join('\n')}
+    globalThis.quitWindow = openTheRecoveryWindow
+    globalThis.beginInspection = startupRecovery.theVerdictBeforeTheData
+    globalThis.shutdown = () => lifetime.shuttingDown`
   runInNewContext(
     ts.transpileModule(code, {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },

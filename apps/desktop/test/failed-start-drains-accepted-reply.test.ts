@@ -114,7 +114,10 @@ it.each(['fulfilled', 'rejected'] as const)(
         drain: async () => void order.push('updates-drained'),
       },
       eventRetention: { stop: vi.fn(async () => {}) },
-      stopRecoveryWork: vi.fn(async () => {}),
+      startupRecovery: {
+        stopRecoveryWork: vi.fn(async () => {}),
+        exit: (code: number) => app.exit(code),
+      },
       BrowserWindow: { getAllWindows: () => [] },
       APP_CLOSING_CHANNEL: 'closing',
       theLastDraftSaves: async () => {},
@@ -125,7 +128,6 @@ it.each(['fulfilled', 'rejected'] as const)(
       startFailed: true,
       app,
       armTheLastResort: vi.fn(),
-      indexes: { exit: (code: number) => app.exit(code) },
       process,
       Buffer,
       STDERR_FD: 2,
@@ -187,7 +189,7 @@ it.each(['fulfilled', 'rejected'] as const)(
     expect(order.indexOf('host-drained')).toBeLessThan(order.indexOf('updates-drained'))
     expect(order.indexOf('updates-drained')).toBeLessThan(order.indexOf('database-close'))
     expect(context.eventRetention.stop).toHaveBeenCalledTimes(2)
-    expect(context.stopRecoveryWork).toHaveBeenCalledTimes(2)
+    expect(context.startupRecovery.stopRecoveryWork).toHaveBeenCalledTimes(2)
     expect(unhandled).toEqual([])
     expect(db.open).toBe(false)
   },
