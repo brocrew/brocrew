@@ -1102,6 +1102,7 @@ export class RuntimeHost implements LiveHost {
       (provider, settings) =>
         providerDefinitions[provider]?.launch.effortFromSettings?.(settings) ?? null,
       () => this.theWorldMoved('conversations'),
+      this.deps.modelLinkDeadlineMs,
     )
     this.libraryImport = new LibraryImport(this.deps, {
       slots: () => this.slots,
