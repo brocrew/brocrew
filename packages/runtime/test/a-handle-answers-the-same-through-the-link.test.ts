@@ -626,7 +626,12 @@ async function aReportThrows(
 async function noEarlyHandle(runtime: AgentRuntime, standIn: StandIn) {
   standIn.handsOverEarly = false
   const seen: unknown[] = []
-  const handle = await runtime.start(launchOptions(seen))
+  const handle = await runtime.start({
+    cwd: '/work',
+    providerHome: '/homes/codex',
+    startPhases: (...args) => seen.push(['phase', argsOf(args)]),
+    onSessionCreated: () => seen.push(['created']),
+  })
   seen.push(['started'])
   await handle.close()
   return seen
@@ -705,7 +710,24 @@ it("gives a server's host today's launch values with the servers its proxy reach
     servers: [{ name: 'hub', url: 'http://127.0.0.1:3066/mcp' }],
   })
   expect(wire).not.toContain('/shared-skills')
-  expect(seen).toEqual([['created']])
+  const { args } = JSON.parse(wire.split('\n')[0]!) as { args: { key: string } }
+  const localHooks = await Promise.all(
+    [
+      host.ask(`skills:${args.key}`, {}),
+      host.ask(`plugins:${args.key}`, { server: 'chrome', outcome: 'discovered', tools: ['open'] }),
+    ].map((answer) =>
+      answer.then(
+        () => true,
+        () => false,
+      ),
+    ),
+  )
+  expect(localHooks).toEqual([false, false])
+  expect(seen).toEqual([
+    ['phase', ['spawned']],
+    ['phase', ['thread-answered', { bytes: 42 }]],
+    ['created'],
+  ])
   expect(handle.providerPid).toBeUndefined()
   expect(handle.signInSuperseded).toBeUndefined()
   expect(handle.checkSignIn).toBeUndefined()
@@ -715,6 +737,56 @@ it("gives a server's host today's launch values with the servers its proxy reach
   expect(handle.refreshManagedPlugins).toBeDefined()
   await handle.close()
 })
+
+it.each([true, false])(
+  'reports progress and hands over a usable handle before launch ends (app host: %s)',
+  async (onTheAppsMachine) => {
+    for (const resume of [false, true]) {
+      const standIn = new StandIn()
+      standIn.held = true
+      const reached = new Promise<void>((resolve) => {
+        standIn.reached = resolve
+      })
+      const cancel = new AbortController()
+      const seen: unknown[] = []
+      let early: SessionHandle | undefined
+      let settled = false
+      const options: StartOptions = {
+        cwd: '/work',
+        providerHome: '/homes/codex',
+        signal: cancel.signal,
+        startPhases: (...args) => seen.push(['phase', argsOf(args)]),
+        onSessionCreated: (handle: SessionHandle) => {
+          early = handle
+          seen.push(['created'])
+        },
+      }
+      const runtime = throughTheLink(standIn, onTheAppsMachine)
+      const launching = (resume ? runtime.resume(REF, options) : runtime.start(options)).finally(
+        () => {
+          settled = true
+        },
+      )
+      try {
+        await reached
+        await vi.waitFor(() => {
+          expect(seen).toEqual([
+            ['phase', ['spawned']],
+            ['phase', ['thread-answered', { bytes: 42 }]],
+            ['created'],
+          ])
+        })
+        expect(settled).toBe(false)
+        await early!.interrupt()
+        expect(callsHeard(standIn)).toContainEqual(['call', 'interrupt', []])
+      } finally {
+        cancel.abort()
+        await launching.catch(() => {})
+        await early?.close()
+      }
+    }
+  },
+)
 
 it('answers every member and event of a handle the same, called directly or through the link', async () => {
   const direct = new StandIn()
@@ -765,13 +837,16 @@ it.each(['startPhases', 'observeManagedPlugins'] as const)(
   },
 )
 
-it('hands no handle over early when its provider hands none', async () => {
-  const direct = new StandIn()
-  const hosted = new StandIn()
-  expect(await noEarlyHandle(throughTheLink(hosted), hosted)).toEqual(
-    await noEarlyHandle(direct, direct),
-  )
-})
+it.each([true, false])(
+  'hands no handle over when its provider hands none (app host: %s)',
+  async (onTheAppsMachine) => {
+    const direct = new StandIn()
+    const hosted = new StandIn()
+    expect(await noEarlyHandle(throughTheLink(hosted, onTheAppsMachine), hosted)).toEqual(
+      await noEarlyHandle(direct, direct),
+    )
+  },
+)
 
 /** The launch failures the app tells apart by type: a missing program, a missing sign-in to copy. */
 const MACHINE_FAILURES = [

@@ -49,12 +49,15 @@ function launchOptions(
   options: ProviderRuntimeContext & { cwd?: string; systemHint?: string; ultracode?: boolean },
   onTheAppsMachine: boolean,
 ) {
+  const callsBack = launchCallbacks.filter(
+    (name) =>
+      (options as Partial<Record<LaunchCallback, unknown>>)[name] !== undefined &&
+      (onTheAppsMachine || name === 'startPhases' || name === 'onSessionCreated'),
+  )
   if (onTheAppsMachine) {
     return {
       ...Object.fromEntries(Object.entries(options).filter(([name]) => !NOT_DATA.has(name))),
-      callsBack: launchCallbacks.filter(
-        (name) => (options as Partial<Record<LaunchCallback, unknown>>)[name] !== undefined,
-      ),
+      callsBack,
     }
   }
   const {
@@ -73,6 +76,7 @@ function launchOptions(
     externalMcp,
   } = options
   return {
+    callsBack,
     providerHome,
     cwd,
     startedByAgent,
@@ -459,11 +463,12 @@ function answerTheLaunch(
   link: RemoteLink,
   key: string,
   options: StartOptions | ResumeOptions,
+  names: readonly LaunchCallback[],
   created: (state: RemoteSessionState) => void,
   fate: LaunchFate,
 ): { forTheLaunch: (() => void)[]; forTheSession: (() => void)[] } {
-  const answer = (op: string, given: unknown, run: (raw: unknown) => unknown) =>
-    given === undefined
+  const answer = (op: string, name: LaunchCallback, run: (raw: unknown) => unknown) =>
+    !names.includes(name)
       ? []
       : [
           link.handle(`${op}:${key}`, async (raw) => {
@@ -473,17 +478,17 @@ function answerTheLaunch(
         ]
   const reportPhase = phasesOf(options.startPhases)
   return {
-    forTheLaunch: answer('created', options.onSessionCreated, (raw) =>
+    forTheLaunch: answer('created', 'onSessionCreated', (raw) =>
       created((raw as { state: RemoteSessionState }).state),
     ),
     forTheSession: [
-      ...answer('phase', options.startPhases, (raw) => {
+      ...answer('phase', 'startPhases', (raw) => {
         const { phase, detail } = raw as { phase: StartPhase; detail?: { bytes?: number } }
         if (detail === undefined) reportPhase(phase)
         else reportPhase(phase, detail)
       }),
-      ...answer('skills', options.beforeSkillDiscovery, () => options.beforeSkillDiscovery!()),
-      ...answer('plugins', options.observeManagedPlugins, (raw) =>
+      ...answer('skills', 'beforeSkillDiscovery', () => options.beforeSkillDiscovery!()),
+      ...answer('plugins', 'observeManagedPlugins', (raw) =>
         observeManagedPlugins(options.observeManagedPlugins, raw as ManagedPluginDiscovery),
       ),
     ],
@@ -551,26 +556,26 @@ export function createRemoteRuntime(
     // A handle the app took early is the app's to close if the launch then fails.
     let appHoldsIt = false
     const fate: LaunchFate = {}
-    const answers = onTheAppsMachine
-      ? answerTheLaunch(
-          link,
-          key,
-          options,
-          (state) => {
-            session.adopt(state, tools.dispose)
-            try {
-              options.onSessionCreated?.(session)
-            } catch (error) {
-              // As on this machine the launch ends here; the host still starting is asked to stop.
-              fate.threw = { error }
-              cancel()
-              throw error
-            }
-            appHoldsIt = true
-          },
-          fate,
-        )
-      : { forTheLaunch: [], forTheSession: [] }
+    const offered = launchOptions(options, onTheAppsMachine)
+    const answers = answerTheLaunch(
+      link,
+      key,
+      options,
+      offered.callsBack,
+      (state) => {
+        session.adopt(state, tools.dispose)
+        try {
+          options.onSessionCreated?.(session)
+        } catch (error) {
+          // As on this machine the launch ends here; the host still starting is asked to stop.
+          fate.threw = { error }
+          cancel()
+          throw error
+        }
+        appHoldsIt = true
+      },
+      fate,
+    )
     session.whileItLives.push(...answers.forTheSession)
     session.plugins = options.managedPluginMcp ?? []
     const external = options.externalMcp?.servers ?? []
@@ -597,7 +602,7 @@ export function createRemoteRuntime(
       }>(ref ? 'turn.resume' : 'turn.start', {
         key,
         provider,
-        options: launchOptions(options, onTheAppsMachine),
+        options: offered,
         ref,
         tools: tools.offered,
         startsOn,
@@ -608,8 +613,6 @@ export function createRemoteRuntime(
       // Its host went on, but here the launch ended at onSessionCreated.
       if (fate.threw !== undefined) throw fate.threw.error
       callbacks.onStarted?.(answer.facts)
-      // A host on the app's machine hands the handle over early only if its provider does.
-      if (!appHoldsIt && !onTheAppsMachine) options.onSessionCreated?.(session)
       return session
     } catch (error) {
       unanswered?.()

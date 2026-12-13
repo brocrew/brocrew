@@ -52,7 +52,7 @@ export const remoteMethods = [
   'managedPluginHealth',
 ] as const satisfies readonly (keyof SessionHandle)[]
 
-/** A launch's callbacks into the app; only an app beside its host gives them. */
+/** A launch's callbacks into the app, answered over the host's link. */
 export const launchCallbacks = [
   'startPhases',
   'beforeSkillDiscovery',
