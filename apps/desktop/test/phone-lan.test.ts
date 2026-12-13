@@ -751,10 +751,12 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await openStatus.click()
         await status.waitFor()
         await phone.goBack()
-        expect(
-          await soon(async () => phone.url() === phoneUrl && (await list.isVisible())),
-          'phone Back from Status returns to the list',
-        ).toBe(true)
+        expect
+          .soft(
+            await soon(async () => phone.url() === phoneUrl && (await list.isVisible())),
+            'phone Back from Status returns to the list',
+          )
+          .toBe(true)
         await phone.goForward()
         await status.waitFor()
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
@@ -766,24 +768,40 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await workerReply.waitFor()
         expect.soft(await draft.inputValue(), 'Back keeps the draft').toBe('Kept on Back')
         await phone.goBack()
-        await list.waitFor()
+        expect
+          .soft(
+            await soon(() => list.isVisible()),
+            'phone Back from a conversation returns to the list',
+          )
+          .toBe(true)
         await phone.goBack()
-        await status.waitFor()
+        expect
+          .soft(await soon(() => status.isVisible()), 'Back through the list returns to Status')
+          .toBe(true)
         await phone.goForward()
         await list.waitFor()
         await phone.goForward()
-        await workerReply.waitFor()
+        expect
+          .soft(await soon(() => workerReply.isVisible()), 'Forward restores the worker conversation')
+          .toBe(true)
         await backFromConversation.click()
         await list.waitFor()
 
-        await list.locator(`[data-cy="open-session-${reviewerId}"]`).click()
+        const reviewerRow = list.locator(`[data-cy="open-session-${reviewerId}"]`)
+        await reviewerRow.getByText('Illustration notes', { exact: true }).click()
         const reviewerReply = conversation.getByText('Reviewer fictional reply', { exact: true })
         await reviewerReply.waitFor()
         await phone.goBack()
         await list.waitFor()
         await phone.goForward()
-        await reviewerReply.waitFor()
-        expect(await workerReply.isVisible()).toBe(false)
+        expect
+          .soft(
+            await soon(
+              async () => (await reviewerReply.isVisible()) && !(await workerReply.isVisible()),
+            ),
+            'Forward restores the reviewer conversation',
+          )
+          .toBe(true)
         await backFromConversation.click()
         await list.waitFor()
 
@@ -793,7 +811,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await phone.goBack()
         await list.waitFor()
         await phone.goForward()
-        await list.waitFor()
+        expect
+          .soft(await soon(() => list.isVisible()), 'history keeps a failed open on the list')
+          .toBe(true)
         expect(brokenLooks).toBe(1)
         await workerRow.click()
         await workerReply.waitFor()
