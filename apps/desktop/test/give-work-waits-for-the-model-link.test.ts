@@ -9,7 +9,7 @@ import { callOn } from './helpers/call-tool'
 import { doorOver, type TestHostDeps } from './helpers/test-host'
 import { aFakeLinkWorker, LINK_WORKER_FAILURES } from './helpers/a-fake-link-worker'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
-import { RecordingSink, waitFor } from './lib/host-fixture'
+import { fixtureLaunches, neutralHostDeps, RecordingSink, waitFor } from './lib/host-fixture'
 
 const scratch = hostsOverAScratchDatabase('brobot2-give-link-', { synthetic: true })
 const window = new RecordingSink('webContents:1')
@@ -19,9 +19,12 @@ const TOOLS = ['give_work', 'message_agent'] as const
 function aHost(overrides: Parameters<typeof scratch.host>[0] = {}) {
   const door = doorOver({
     store: scratch.store,
+    ...neutralHostDeps(() => scratch.dir),
+    ...fixtureLaunches(() => scratch.dir),
+    newSessionId: () => 'sess_door',
     createRuntime: (provider) => new FakeRuntime(provider),
     prepareProviderHome: (provider) => join(scratch.dir, 'homes', provider),
-  } as TestHostDeps)
+  } satisfies TestHostDeps)
   return scratch.host({
     door: listingOneSignIn(door),
     ...overrides,
