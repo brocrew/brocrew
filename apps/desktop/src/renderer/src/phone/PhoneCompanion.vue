@@ -447,6 +447,9 @@ defineExpose({ showConversation })
 .phone-empty {
   padding: 0 var(--space-9);
 }
+.phone-scroll :deep(.rail-group + .rail-group) {
+  margin-top: 0;
+}
 .phone-scroll :deep(.section-toggle) {
   border-radius: 0;
   background: var(--rail);
@@ -463,6 +466,7 @@ defineExpose({ showConversation })
   gap: var(--space-5);
   padding: var(--space-6) var(--space-7);
   border-bottom: var(--border-width) solid var(--line);
+  background: var(--rail);
 }
 .phone-conversation-name {
   flex: 1;
