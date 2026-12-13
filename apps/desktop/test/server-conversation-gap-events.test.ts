@@ -36,6 +36,7 @@ it.each(['drop', 'restart', 'finished while away', 'answer in flight'] as const)
         await app.recordOpenForQuit()
         await app.closeAll()
         f.client.close()
+        await new Promise<void>((resolve) => setImmediate(resolve))
       } else {
         f.client.close()
         await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
