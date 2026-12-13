@@ -715,7 +715,12 @@ it("gives a server's host today's launch values with the servers its proxy reach
     [
       host.ask(`skills:${args.key}`, {}),
       host.ask(`plugins:${args.key}`, { server: 'chrome', outcome: 'discovered', tools: ['open'] }),
-    ].map((answer) => answer.then(() => true, () => false)),
+    ].map((answer) =>
+      answer.then(
+        () => true,
+        () => false,
+      ),
+    ),
   )
   expect(localHooks).toEqual([false, false])
   expect(seen).toEqual([
