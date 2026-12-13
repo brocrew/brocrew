@@ -66,6 +66,7 @@ it.each(['drop', 'restart', 'finished while away', 'answer in flight'] as const)
         name: 'Bash',
         summary: 'command during gap',
       })
+      if (how === 'drop') handle['push']({ type: 'status', state: 'waiting_permission' })
       if (how === 'finished while away' || how === 'answer in flight') {
         handle['push']({ type: 'tool_result', id: 'gap-during', ok: true, summary: 'gap result' })
         if (how === 'finished while away')
@@ -104,6 +105,7 @@ it.each(['drop', 'restart', 'finished while away', 'answer in flight'] as const)
       )
       await app.checkServerStatus(id, later)
       expect(tools()).toHaveLength(4)
+      if (how === 'drop') expect(f.world.store.events(id).filter(({ event }) => event.type === 'status' && event.state === 'waiting_permission')).toHaveLength(1)
       if (how === 'finished while away' || how === 'answer in flight') {
         const events = f.world.store.events(id).map(({ event }) => event)
         expect(
