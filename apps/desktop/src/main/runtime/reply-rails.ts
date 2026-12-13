@@ -15,7 +15,6 @@ import { TASK_IS_OPEN, A_PERSON_MUST_ACT_SENTENCE } from '../../shared/work-repo
 import { undrivenSentence } from '../../shared/stalled-work'
 import type { ResourceRefusal } from '../resources/resources'
 import type { RailPermanence } from '../../shared/refusals'
-import { HELD_FORMS_SAID } from '../../shared/documents'
 import type { RefusalRemedy } from '../../shared/refusals'
 import {
   ASKED_TO_STOP,
@@ -112,29 +111,6 @@ export interface ReplyRefusal {
   readonly reason: string
   readonly remedy: RefusalRemedy | null
   readonly detail: ReplyRefusalDetail
-}
-
-const UNKEPT_FILE_KIND_NAMES: Readonly<Record<string, string>> = {
-  '.zsh': 'a .zsh file',
-  '.sh': 'a .sh file',
-  '.ts': 'a .ts file',
-  '.js': 'a .js file',
-  '.json': 'a .json file',
-  '.txt': 'a .txt file',
-  '.zip': 'a .zip file',
-  '.csv': 'a .csv file',
-}
-
-/** Names only known kinds, so an unrecognised extension is not echoed back. */
-export function replyUnkeptFileReason(path: unknown): string {
-  const dot = typeof path === 'string' ? path.lastIndexOf('.') : -1
-  const slash = typeof path === 'string' ? path.lastIndexOf('/') : -1
-  const extension = typeof path === 'string' && dot > slash + 1 ? path.slice(dot).toLowerCase() : ''
-  const kind =
-    (Object.hasOwn(UNKEPT_FILE_KIND_NAMES, extension)
-      ? UNKEPT_FILE_KIND_NAMES[extension]
-      : undefined) ?? 'a file of an unrecognised kind'
-  return `This app does not keep ${kind}. It keeps ${HELD_FORMS_SAID}. Name its full path in summary instead of resources; keep the file where it is. Nothing was kept or recorded.`
 }
 
 const REPLY_SENTENCES: Readonly<Record<ReplyRail, string>> = {
