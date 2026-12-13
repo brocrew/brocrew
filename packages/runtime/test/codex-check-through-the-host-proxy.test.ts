@@ -354,12 +354,17 @@ it.each(HOSTS)(
         { jsonrpc: '2.0', id: 71, method: 'tools/call', params: compact('batched') },
         { jsonrpc: '2.0', id: 72, method: 'tools/list' },
       ]),
-    }).then(async (reply) =>
-      (await reply.text())
-        .split(/\r?\n/)
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => JSON.parse(line.slice(5)) as { id: number; result: unknown }),
-    )
+    }).then(async (reply) => {
+      // One reply for the batch: as JSON, or as events that each carry one answer or several.
+      const text = await reply.text()
+      const sent = /^\s*[[{]/.test(text)
+        ? [text]
+        : text
+            .split(/\r?\n/)
+            .filter((line) => line.startsWith('data:'))
+            .map((line) => line.slice(5))
+      return sent.flatMap((one) => JSON.parse(one) as { id: number; result: unknown }[])
+    })
     const open = await card()
     expect(call).not.toHaveBeenCalled()
     await handle.respondPermission(open.id, { outcome: 'allow' })
