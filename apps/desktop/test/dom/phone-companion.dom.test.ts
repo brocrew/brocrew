@@ -4,7 +4,8 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import type { RailRow } from '../../src/renderer/src/composables/useRailRows'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import { settleTicks } from '../helpers/test-timing'
-import { mount, unmountAll } from './harness'
+import { mount, unmountAll, paneProps, record } from './harness'
+import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { throughTheClient } from './through-the-client'
 
 afterEach(unmountAll)
@@ -132,4 +133,69 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(document.activeElement).not.toBe(staleRow)
   await userEvent.keyboard('{Enter}')
   expect(opened).toHaveBeenCalledTimes(2)
+})
+
+it('pages the shared group and shows the pane header on the phone', async () => {
+  localStorage.clear()
+  const conversations = Array.from({ length: 20 }, (_, i) => ({
+    ...row,
+    sessionId: `listed-${i}`,
+    label: `Conversation ${i + 1}`,
+  }))
+  const host = mount(
+    throughTheClient(
+      defineComponent({
+        setup() {
+          const selected = ref<string | null>(null)
+          return () =>
+            h(
+              PhoneCompanion,
+              {
+                mac: 'Mac',
+                connected: true,
+                waitingCount: 0,
+                conversations,
+                running: [],
+                conversation: selected.value,
+                onOpen: (id: string) => {
+                  selected.value = id
+                },
+              },
+              {
+                conversation: () =>
+                  h(
+                    ConversationPane,
+                    paneProps({
+                      record: record([]),
+                      desktopActions: false,
+                      touch: true,
+                      drawerOpen: false,
+                    }),
+                  ),
+              },
+            )
+        },
+      }),
+      { processMemory: async () => null },
+    ),
+    {},
+    { width: 390, height: 844 },
+  ).host
+  host.querySelector<HTMLElement>('nav button:last-child')!.click()
+  await settle()
+  const list = host.querySelector<HTMLElement>('[data-screen="conversations"]')!
+  expect(list.querySelectorAll('[role="button"]')).toHaveLength(15)
+  const more = list.querySelector<HTMLElement>('[data-cy="rail-show-more"]')!
+  expect(more.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  more.click()
+  await settle()
+  expect(list.querySelectorAll('[role="button"]')).toHaveLength(20)
+  list.querySelector<HTMLElement>('[role="button"]')!.click()
+  await settle()
+  const headers = host.querySelectorAll<HTMLElement>('.session-header')
+  expect(headers).toHaveLength(1)
+  expect(headers[0]!.classList.contains('compact')).toBe(true)
+  expect(getComputedStyle(headers[0]!).display).not.toBe('none')
+  expect(headers[0]!.scrollWidth).toBeLessThanOrEqual(headers[0]!.clientWidth)
+  expect(host.querySelector('.phone-conversation-name')).toBeNull()
 })
