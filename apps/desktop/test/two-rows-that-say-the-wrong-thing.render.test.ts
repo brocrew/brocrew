@@ -141,7 +141,7 @@ describe('a held message that has already handed its work over', () => {
       cancelled: 'not sent · you cancelled it',
       retracted: 'not sent',
       abandoned: 'not sent · the conversation ended first',
-      handover: MOVE_SEND_UNCONFIRMED,
+      handover: 'Delivery unconfirmed.',
     }
     expect(Object.keys(READS).sort()).toEqual([...MAILBOX_ENDINGS].sort())
 
@@ -155,6 +155,12 @@ describe('a held message that has already handed its work over', () => {
       expect(row, `the ${ending} row must stay on screen`).toBeDefined()
       expect(stateWords(await renderRow(row!))).toBe(READS[ending])
     }
+  })
+
+  it('an unconfirmed moved request still points to the other conversation', async () => {
+    const movedFrom = { sessionId: 'sess_source', name: 'Source', ordinal: 1, requestId: 'req_1' }
+    const state = fold([queuedEvent({ movedFrom }), endedEvent('handover', { movedFrom })])
+    expect(stateWords(await renderRow(heldRow(state)!))).toBe(MOVE_SEND_UNCONFIRMED)
   })
 
   it('a detailed abandonment keeps its own reason', async () => {
