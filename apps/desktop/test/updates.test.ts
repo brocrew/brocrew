@@ -618,9 +618,15 @@ describe('§3 · other workspaces, from the process table', () => {
   })
 
   it('how Windows is asked: the processes of this executable’s name', () => {
-    const win = listingCommand('C:\\P\\BroBot.exe')
-    expect(win.file).toBe('powershell.exe')
-    expect(win.args.at(-1)).toContain(`Win32_Process -Filter "Name='BroBot.exe'"`)
+    expect(listingCommand("C:\\P\\Bro'Bot.exe")).toEqual({
+      file: 'powershell.exe',
+      args: [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `Get-CimInstance Win32_Process -Filter "Name='Bro''Bot.exe'" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`,
+      ],
+    })
   })
 })
 

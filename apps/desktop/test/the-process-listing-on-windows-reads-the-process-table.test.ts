@@ -54,8 +54,13 @@ describe('the listing on Windows', () => {
       asked.push(command)
       return TABLE
     })
-    expect(asked).toEqual([WINDOWS_LISTING])
-    expect(WINDOWS_LISTING).toContain('Get-CimInstance Win32_Process')
+    expect(asked).toEqual([
+      '$now = [DateTime]::UtcNow.ToFileTimeUtc(); ' +
+        'Get-CimInstance Win32_Process | ForEach-Object { ' +
+        '$born = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }; ' +
+        '"$($_.ProcessId) $($_.ParentProcessId) $($_.WorkingSetSize) ' +
+        '$($_.KernelModeTime + $_.UserModeTime) $born $now" }',
+    ])
     expect(started.commands).toEqual([])
     expect(rows).toEqual([
       { pid: 0, ppid: 0, rssKb: 8, cpu: 0 },
@@ -94,12 +99,17 @@ describe('the listing on Windows', () => {
         const [file, argv, options, callback] = args as [
           string,
           string[],
-          { timeout?: number },
+          { timeout?: number; maxBuffer?: number; encoding?: string; windowsHide?: boolean },
           (error: Error | null, stdout: string) => void,
         ]
         expect(file).toBe('powershell.exe')
         expect(argv).toEqual(['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LISTING])
         expect(options.timeout).toBeUndefined()
+        expect(options).toMatchObject({
+          maxBuffer: 8 * 1024 * 1024,
+          encoding: 'utf8',
+          windowsHide: true,
+        })
         setTimeout(() => callback(null, TABLE), 30_000)
         return {}
       }

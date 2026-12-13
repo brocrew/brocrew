@@ -1,6 +1,11 @@
 import { execFile } from 'node:child_process'
 import { withDeadline } from '@brobot2/runtime'
 import { providerRecord, type Provider } from '@brobot2/shared'
+import {
+  readWindowsProcessTable,
+  windowsProcessTableCommand,
+  windowsProcessTableScript,
+} from '@brobot2/shared/windows-process-table'
 import type { ProviderResources } from '../../shared/runtime-ipc'
 import { PS_MAX_BUFFER_BYTES, PS_READ_DEADLINE_MS, PS_TIMEOUT_MS } from '../process-tree'
 
@@ -78,19 +83,19 @@ export function memoryOf(
  * kernel and user mode and the two instants, all in 100-nanosecond units. A process with no
  * creation time (the system's own) is given 0, and its CPU is then read as 0.
  */
-export const WINDOWS_LISTING =
-  '$now = [DateTime]::UtcNow.ToFileTimeUtc(); ' +
-  'Get-CimInstance Win32_Process | ForEach-Object { ' +
-  '$born = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }; ' +
-  '"$($_.ProcessId) $($_.ParentProcessId) $($_.WorkingSetSize) ' +
-  '$($_.KernelModeTime + $_.UserModeTime) $born $now" }'
+export const WINDOWS_LISTING = windowsProcessTableScript(
+  'ForEach-Object { ' +
+    '$born = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }; ' +
+    '"$($_.ProcessId) $($_.ParentProcessId) $($_.WorkingSetSize) ' +
+    '$($_.KernelModeTime + $_.UserModeTime) $born $now" }',
+  { before: '$now = [DateTime]::UtcNow.ToFileTimeUtc(); ' },
+)
 
 function powerShell(command: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', command],
-      { maxBuffer: PS_MAX_BUFFER_BYTES, encoding: 'utf8', windowsHide: true },
+    readWindowsProcessTable(
+      windowsProcessTableCommand(command),
+      { maxBuffer: PS_MAX_BUFFER_BYTES },
       (error, stdout) => (error ? reject(error) : resolve(stdout)),
     )
   })
