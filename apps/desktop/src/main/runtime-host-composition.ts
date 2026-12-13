@@ -490,7 +490,7 @@ export async function composeRuntimeHost(
           ),
   })
   // Before any window or startup work can start or reopen a conversation.
-  runtimeHost.linkOlderConversations()
+  runtimeHost.linkOlderConversations((message) => logInfo('database', message))
   wiring.acquiredHost?.(runtimeHost)
   knowledgeChanged = () => runtimeHost.agentKnowledgeChanged()
   void runtimeHost.readForWindow(() => undefined, 'listing').catch(() => {})

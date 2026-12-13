@@ -9471,11 +9471,12 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** Run once at startup, before anything can start or reopen a conversation. */
-  linkOlderConversations(): void {
+  linkOlderConversations(logModelLink: (message: string) => void = () => {}): void {
     this.providerCredentials.linkOlderConversations()
     this.deps.store.linkUnrecordedModels(
       (provider, settings) =>
         providerDefinitions[provider]?.launch.effortFromSettings?.(settings) ?? null,
+      logModelLink,
     )
   }
 
