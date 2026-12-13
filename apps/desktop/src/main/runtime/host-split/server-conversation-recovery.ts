@@ -205,6 +205,11 @@ export class ServerConversationRecovery {
     try {
       let failure: string | undefined
       const result = await (async () => {
+        const standing = await this.deps.door.ownStanding(launch.connectionId)
+        if (standing !== null && standing.auth.state !== 'usable') {
+          failure = 'reason' in standing.auth ? standing.auth.reason : undefined
+          return null
+        }
         const server = this.deps.door.serverFor?.(row.provider, launch.connectionId)
         if (!server) return null
         const status = await server.runtime.checkStatus(launch.serverSessionKey)
@@ -229,8 +234,21 @@ export class ServerConversationRecovery {
         return this.host.recordedHandover(sessionId, sink)
       }
       if (result?.status.status === 'gone') {
+        if (store.theOpenTurn(sessionId)) {
+          const ending = {
+            type: 'turn',
+            state: 'failed',
+            wordOf: 'this-app',
+            providerFailure: {
+              message: 'The server program restarted, so this turn ended without an answer.',
+            },
+          } as const
+          if (live) this.host.deliver(live, ending)
+          else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())
+        }
         if (live) {
           live.stopping = Promise.resolve(false)
+          this.host.deliver(live, { type: 'status', state: 'ended' })
           await this.host.finalize(live, 'stream-ended')
         } else await this.host.terminate(sessionId)
         const handover = this.host.recordedHandover(sessionId, sink)
@@ -360,6 +378,7 @@ export class ServerConversationRecovery {
         if (held.session === null) await this.host.finishReservation(held)
         held.settle()
       }
+      this.refreshRetry()
     }
   }
 
