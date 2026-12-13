@@ -3,7 +3,10 @@ import { page } from 'vitest/browser'
 import { answerTheCatalogue } from './answered-catalogue'
 import { unmountAll, windowCleanup } from './harness'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
-import { phoneWaitingWithApprovals, assertPhoneWaitingApprovals } from './phone-waiting-with-approvals'
+import {
+  phoneWaitingWithApprovals,
+  assertPhoneWaitingApprovals,
+} from './phone-waiting-with-approvals'
 
 beforeAll(answerTheCatalogue)
 afterEach(() => {
