@@ -1,6 +1,10 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
-import { DEFAULT_PROFILE_ID, type Provider, type ProviderProgram } from '../../../shared/runtime-ipc'
+import {
+  DEFAULT_PROFILE_ID,
+  type Provider,
+  type ProviderProgram,
+} from '../../../shared/runtime-ipc'
 import type { LaunchChoices } from '../lib/launch-choices'
 import type { ModelLists } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
@@ -33,9 +37,10 @@ export function useLaunchProvider(
   )
 
   const launchReadiness = ref<Record<Provider, boolean | null>>(
-    Object.fromEntries(
-      SUPPORTED_PROVIDERS.map((provider) => [provider, null]),
-    ) as Record<Provider, boolean | null>,
+    Object.fromEntries(SUPPORTED_PROVIDERS.map((provider) => [provider, null])) as Record<
+      Provider,
+      boolean | null
+    >,
   )
 
   /** The person's own pick that the provider now shown answered. */
@@ -109,9 +114,15 @@ export function useLaunchProvider(
     if (!up) void resolveFrontDoor()
   })
 
-  watch([enabled, defaultProfileKnown], ([ready, known]) => {
-    if (ready && known) for (const provider of SUPPORTED_PROVIDERS) void modelLists.read(provider, DEFAULT_PROFILE_ID, { once: true })
-  }, { immediate: true })
+  watch(
+    [enabled, defaultProfileKnown],
+    ([ready, known]) => {
+      if (ready && known)
+        for (const provider of SUPPORTED_PROVIDERS)
+          void modelLists.read(provider, DEFAULT_PROFILE_ID, { once: true })
+    },
+    { immediate: true },
+  )
   return {
     provider: frontDoorProvider,
     readiness: launchReadiness,

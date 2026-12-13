@@ -26,7 +26,9 @@ scene('phone-new-conversation', async (stage) => {
       list: {
         ...answer.list,
         lastPicked: null,
-        models: [{ id: 'sample-model', label: 'Sample model', efforts: [], addedBy: 'the-provider' }],
+        models: [
+          { id: 'sample-model', label: 'Sample model', efforts: [], addedBy: 'the-provider' },
+        ],
       },
     }
   }
@@ -34,23 +36,57 @@ scene('phone-new-conversation', async (stage) => {
   await lists.read('codex')
   const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
   const handing = createAttachmentBook().handing('phone-capture')
-  const surface = defineComponent({ setup: () => () => h(PhoneCompanion, {
-    mac: 'Mac', connected: true, waitingCount: 0, conversations: [], running: [], conversation: null,
-  }, { new: () => h(NewConversation, {
-    touch: true, busy: false, error: null, draft: 'Plan a simple website.', handing,
-    defaultProvider: 'codex', defaultApprovalMode: 'ask', capabilities: null,
-    choices: choices.value, lists,
-    'onUpdate:choices': (pick) => { choices.value = pick },
-  }) }) })
+  const surface = defineComponent({
+    setup: () => () =>
+      h(
+        PhoneCompanion,
+        {
+          mac: 'Mac',
+          connected: true,
+          waitingCount: 0,
+          conversations: [],
+          running: [],
+          conversation: null,
+        },
+        {
+          new: () =>
+            h(NewConversation, {
+              touch: true,
+              busy: false,
+              error: null,
+              draft: 'Plan a simple website.',
+              handing,
+              defaultProvider: 'codex',
+              defaultApprovalMode: 'ask',
+              capabilities: null,
+              choices: choices.value,
+              lists,
+              'onUpdate:choices': (pick) => {
+                choices.value = pick
+              },
+            }),
+        },
+      ),
+  })
   const mounted = stage.mount(throughTheClient(surface, { processMemory: async () => null }), {})
   mounted.host.querySelector<HTMLElement>('nav button:last-child')!.click()
   await nextTick()
-  mounted.host.querySelector<HTMLElement>('[data-screen="conversations"] .phone-title button')!.click()
-  for (let i = 0; i < 5; i++) { await nextTick(); await new Promise((done) => setTimeout(done, 0)) }
+  mounted.host
+    .querySelector<HTMLElement>('[data-screen="conversations"] .phone-title button')!
+    .click()
+  for (let i = 0; i < 5; i++) {
+    await nextTick()
+    await new Promise((done) => setTimeout(done, 0))
+  }
   const start = mounted.host.querySelector<HTMLButtonElement>('[data-cy="send-prompt"]')!
   expect(start.disabled).toBe(true)
   await crop('phone-new-built-empty', boxOf(mounted.host))
-  choices.value = { provider: 'codex', connectionId: 'codex:sign-in', model: 'sample-model', reasoningEffort: '' }
+  choices.value = {
+    provider: 'codex',
+    connectionId: 'codex:sign-in',
+    model: 'sample-model',
+    reasoningEffort: '',
+  }
   await nextTick()
   expect(start.disabled).toBe(false)
   await crop('phone-new-built-picked', boxOf(mounted.host))
