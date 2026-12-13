@@ -18,6 +18,8 @@ export interface SessionHeaderProps {
   desktopActions?: boolean
   /** Compact spacing for a narrow conversation surface. */
   compact?: boolean
+  /** Return through the surrounding browser navigation. */
+  goBack?: () => void
   /** The running session, or null for a thread that has not been started. */
   session: CreatedSession | null
   status: SessionStatus | null

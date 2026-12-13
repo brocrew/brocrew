@@ -172,12 +172,15 @@ const panelToggleName = computed(() =>
 <template>
   <header
     class="session-header"
-    :class="{ compact: props.compact }"
+    :class="{ compact: props.compact, 'with-back': props.goBack !== undefined }"
     :title="reportedAtFull || undefined"
     data-cy="session-header"
   >
+    <button v-if="props.goBack" type="button" class="header-back" @click="props.goBack">
+      <span aria-hidden="true">‹</span> Back
+    </button>
     <ConversationRow
-      form="compact"
+      :form="props.compact ? 'stacked' : 'compact'"
       id-prefix="header"
       :row="{
         id: props.session?.sessionId ?? 'new',
@@ -191,6 +194,7 @@ const panelToggleName = computed(() =>
     >
       <template #title>
         <ConversationTitleEditor
+          :compact="props.compact"
           :session="props.session"
           :title="title"
           :identity="identity"
@@ -459,12 +463,30 @@ const panelToggleName = computed(() =>
 .session-header.compact {
   min-height: 0;
   padding: var(--space-6) var(--space-7);
+  background: var(--rail);
 }
 
 /* The conversation's row (plate, title, state word) spans the bar's first line. */
 .session-header > .conversation-row {
   grid-column: 1 / 3;
   grid-row: 1;
+}
+
+.session-header.with-back > .conversation-row,
+.session-header.with-back > .header-state {
+  grid-column: 2 / 3;
+}
+
+.header-back {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  white-space: nowrap;
 }
 
 .header-spacer {

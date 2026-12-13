@@ -41,18 +41,20 @@ scene('phone-shared-presentation', async (stage) => {
             starredEntries,
             running: rows,
             conversation: selected.value,
+            conversationReady: true,
             onOpen: (id: string) => {
               selected.value = id
             },
           },
           {
-            conversation: () =>
+            conversation: ({ back }: { back: () => void }) =>
               h(
                 ConversationPane,
                 paneProps({
                   record: held,
                   fallbackTitle: selected.value === star.recordId ? star.title : undefined,
                   desktopActions: false,
+                  goBack: back,
                   touch: true,
                   drawerOpen: false,
                 }),

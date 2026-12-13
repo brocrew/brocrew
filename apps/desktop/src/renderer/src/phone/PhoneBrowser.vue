@@ -408,6 +408,7 @@ onUnmounted(() => {
     :conversations="views"
     :starred-entries="starredEntries"
     :conversation="selected"
+    :conversation-ready="!!active?.meta"
     :running="running"
     :waiting-count="homeNeedsYou.total"
     :agents="identities"
@@ -463,11 +464,12 @@ onUnmounted(() => {
         @open-providers="say('Set up a provider on the Mac.')"
       />
     </template>
-    <template #conversation>
+    <template #conversation="{ back }">
       <ConversationPane
         v-if="active?.meta && conversationStore"
         :record="active"
         :desktop-actions="false"
+        :go-back="back"
         :named="activeListed?.named"
         :fallback-title="starredTitle"
         :listed-state="activeListed?.state"

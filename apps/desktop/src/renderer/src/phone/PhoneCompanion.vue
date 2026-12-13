@@ -24,11 +24,16 @@ const props = defineProps<{
   starredEntries?: ReadonlyMap<string, LibraryEntry>
   running: readonly RailRow[] | null
   conversation: string | null
+  conversationReady?: boolean
   notice?: string | null
   agents?: AgentIdentities | null
 }>()
 const emit = defineEmits<{ open: [id: string]; new: [] }>()
-defineSlots<{ waiting(): unknown; conversation(): unknown; new: () => unknown }>()
+defineSlots<{
+  waiting(): unknown
+  conversation(props: { back: () => void }): unknown
+  new: () => unknown
+}>()
 
 type Screen = 'waiting' | 'conversations' | 'conversation' | 'status' | 'new'
 const screen = ref<Screen>('waiting')
@@ -258,7 +263,7 @@ defineExpose({ showConversation })
         data-screen="conversation"
         tabindex="-1"
       >
-        <div class="phone-conversation-title">
+        <div v-if="!conversationReady" class="phone-conversation-title">
           <button type="button" class="phone-back" @click="back">
             <span aria-hidden="true">‹</span> Back
           </button>
@@ -268,7 +273,7 @@ defineExpose({ showConversation })
           class="phone-conversation-body"
           :inert="!connected || undefined"
         >
-          <slot name="conversation" />
+          <slot name="conversation" :back="back" />
         </div>
       </section>
       <section

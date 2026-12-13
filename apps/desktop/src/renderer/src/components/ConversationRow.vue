@@ -19,7 +19,7 @@ import type { StarTarget } from '../composables/useConversationStars'
 const props = withDefaults(
   defineProps<{
     row: ConversationRowView
-    form?: 'full' | 'compact'
+    form?: 'full' | 'compact' | 'stacked'
     /** The current minute, from the list's clock, for the age. */
     minute?: number
     plate?: 'compact' | 'row'
@@ -136,8 +136,7 @@ const tailParts = computed(() =>
             :class="{ 'rail-canonical-title': props.row.canonical }"
             :data-cy="props.cy.title"
             :title="props.row.titleHint ?? props.row.title"
-            >{{ props.row.title }}</strong
-          ><span
+            >{{ props.row.title }}</strong><span
             v-for="mark in props.row.marks"
             :key="mark.key"
             class="row-mark"
@@ -162,7 +161,7 @@ const tailParts = computed(() =>
         :data-cy="props.cy.topWord"
         >{{ props.row.topWord }}</span
       >
-      <slot v-if="props.form === 'compact' || props.row.head === 'brobot'" name="status">
+      <slot v-if="props.form !== 'full' || props.row.head === 'brobot'" name="status">
         <small
           :id="`${props.idPrefix}-state-${props.row.id}`"
           class="rail-brobot-standing"

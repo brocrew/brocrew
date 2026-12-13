@@ -44,6 +44,7 @@ export interface ConversationPaneProps {
   desktopActions?: boolean
   /** A touch screen: the message box names its buttons and no key. */
   touch?: boolean
+  goBack?: () => void
   /** The main panel reads the forest lazily; `null` means it has not been read. */
   forest?: ForestView | null | (() => ForestView | null)
   forestPending?: boolean

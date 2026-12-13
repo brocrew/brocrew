@@ -404,6 +404,7 @@ const fromPane: PanelFromThePane = {
     <SessionHeader
       :desktop-actions="props.desktopActions"
       :compact="props.touch"
+      :go-back="props.goBack"
       :session="props.record.meta"
       :status="control.status"
       :drawer-open="props.drawerOpen"

@@ -35,3 +35,33 @@ it('keeps the shared title, standing and panel action in a narrow compact header
   action.q('toggle-session-panel').click()
   expect(toggles).toBe(1)
 })
+
+it.each([320, 390])('keeps Back and a two-line title in one header at %i px', async (width) => {
+  let returns = 0
+  const shown = mount(
+    SessionHeader,
+    {
+      session: META,
+      status: 'idle',
+      facets: { doing: 'idle', being: 'live' },
+      desktopActions: false,
+      compact: true,
+      fallbackTitle: 'Tidy the landing page header and make the logo larger on small screens',
+      goBack: () => returns++,
+    },
+    { width, height: 250 },
+  )
+  shown.host.style.flexDirection = 'column'
+  await nextTick()
+  const bar = shown.q('session-header')
+  const title = shown.q('conversation-title')
+  const back = bar.querySelector<HTMLButtonElement>('.header-back')!
+  expect(bar.querySelectorAll('.conversation-row')).toHaveLength(1)
+  expect(back.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  const lineHeight = parseFloat(getComputedStyle(title).lineHeight)
+  expect(title.getBoundingClientRect().height).toBeGreaterThan(lineHeight)
+  expect(title.getBoundingClientRect().height).toBeLessThanOrEqual(2 * lineHeight + 1)
+  expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth)
+  back.click()
+  expect(returns).toBe(1)
+})

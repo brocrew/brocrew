@@ -12,6 +12,7 @@ import { readableError } from '../lib/session-record'
 const props = defineProps<{
   session: Pick<CreatedSession, 'sessionId' | 'cwd'> | null
   title: string
+  compact?: boolean
   task: string | null
   taskTitle: string | null
   identity: ConversationIdentity | null
@@ -74,7 +75,7 @@ watch(renamable, stopRenaming, { flush: 'sync' })
 </script>
 
 <template>
-  <div class="header-title">
+  <div class="header-title" :class="{ compact: props.compact }">
     <h1 :title="props.session?.cwd ?? ''" data-cy="conversation-title">
       <template v-if="renamable && renaming">
         <input
@@ -161,6 +162,14 @@ h1 {
   line-height: var(--leading-tight);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.header-title.compact h1 {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--type-reading);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .title-press {

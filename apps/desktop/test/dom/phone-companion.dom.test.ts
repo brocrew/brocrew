@@ -173,17 +173,19 @@ it('pages the shared group and shows the pane header on the phone', async () => 
                 conversations,
                 running: [],
                 conversation: selected.value,
+                conversationReady: true,
                 onOpen: (id: string) => {
                   selected.value = id
                 },
               },
               {
-                conversation: () =>
+                conversation: ({ back }: { back: () => void }) =>
                   h(
                     ConversationPane,
                     paneProps({
                       record: record([]),
                       desktopActions: false,
+                      goBack: back,
                       touch: true,
                       drawerOpen: false,
                     }),
@@ -214,6 +216,8 @@ it('pages the shared group and shows the pane header on the phone', async () => 
   expect(getComputedStyle(headers[0]!).display).not.toBe('none')
   expect(headers[0]!.scrollWidth).toBeLessThanOrEqual(headers[0]!.clientWidth)
   expect(host.querySelector('.phone-conversation-name')).toBeNull()
+  expect(host.querySelector('.phone-conversation-title')).toBeNull()
+  expect(headers[0]!.querySelector('.header-back')).not.toBeNull()
   for (const selector of ['.phone-head', '.phone-tabs']) {
     expect(getComputedStyle(host.querySelector(selector)!).display).toBe('none')
   }
