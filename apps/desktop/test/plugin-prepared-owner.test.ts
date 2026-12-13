@@ -489,7 +489,10 @@ it('waits for the owned package preparation even when it outlasts the polling wi
   const stage = PluginPackageVault.prototype.stage
   const ready = deferred<void>()
   let work: ReturnType<typeof stage> | undefined
-  vi.spyOn(PluginPackageVault.prototype, 'stage').mockImplementationOnce(function (this: PluginPackageVault, ...args) {
+  vi.spyOn(PluginPackageVault.prototype, 'stage').mockImplementationOnce(function (
+    this: PluginPackageVault,
+    ...args
+  ) {
     work = ready.promise.then(() => stage.apply(this, args))
     return work
   })
