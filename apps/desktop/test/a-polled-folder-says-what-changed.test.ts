@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, open, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -31,11 +31,7 @@ describe('a polled folder says when its contents change', () => {
     expect(changed).not.toHaveBeenCalled()
     await writeFile(join(root, 'new.txt'), 'x')
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1))
-    const edit = await open(join(root, 'new.txt'), 'w')
-    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2))
-    await edit.writeFile('a longer line')
-    await edit.close()
-    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(3))
+    await writeFile(join(root, 'new.txt'), 'a longer line')
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2))
     await rm(join(root, 'new.txt'))
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(3))

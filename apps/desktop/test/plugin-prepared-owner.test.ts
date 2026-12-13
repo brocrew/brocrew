@@ -110,6 +110,13 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
   })
   closers.push(() => bridge.close())
   async function wire() {
+    // Owner-policy snapshots need a prepared package, not a timed background download.
+    if (installed && !legacyEntry && !v1Owner)
+      await new PluginPackageVault(f.root, f.opts.target).stage(
+        offer.release,
+        offer.archive,
+        catalogue(offer),
+      )
     const channel = await connectPersonPluginControl({
       path: bridge.path,
       key,
@@ -117,9 +124,6 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
     })
     closers.push(async () => channel.close())
     await channel.call({ kind: 'attach', workspaceId: randomUUID() })
-    // Attaching fetches a newer modern release in the background; let it land before any snapshot.
-    if (installed && !legacyEntry && !v1Owner)
-      await vi.waitFor(() => new PluginPackageVault(f.root, f.opts.target).load(next.release))
     return channel
   }
   const digest = () => pluginSha256(catalogue(offer).bytes)
@@ -480,15 +484,14 @@ it('rechecks retained archive bytes against the currently admitted release metad
   expect(f.starts()).toBe(before.starts)
 })
 
-
 it('waits for the owned package preparation even when it outlasts the polling window', async () => {
   const f = await setup(true)
   const stage = PluginPackageVault.prototype.stage
   const ready = deferred<void>()
-  let work: Promise<unknown> | undefined
-  vi.spyOn(PluginPackageVault.prototype, 'stage').mockImplementationOnce(function (...args) {
+  let work: ReturnType<typeof stage> | undefined
+  vi.spyOn(PluginPackageVault.prototype, 'stage').mockImplementationOnce(function (this: PluginPackageVault, ...args) {
     work = ready.promise.then(() => stage.apply(this, args))
-    return work as ReturnType<typeof stage>
+    return work
   })
   const release = setTimeout(() => ready.resolve(), 1200)
   try {
