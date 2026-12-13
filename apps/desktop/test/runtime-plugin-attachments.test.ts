@@ -28,6 +28,8 @@ const refreshOutcomes = [
   'command',
   'receipt lost',
   'busy',
+  'busy then receipt lost',
+  'busy then turn write refused',
   'turn write refused',
 ] as const
 
@@ -42,12 +44,12 @@ it.each(refreshOutcomes)(
     const original = raw.start.bind(raw)
     const sent = vi.fn<SessionHandle['send']>(async () => {})
     const beforeReceipt = join(root, 'before-send-receipt.sqlite')
-    if (cause === 'receipt lost') {
-      sent.mockImplementationOnce(async () => {
-        await db.backup(beforeReceipt)
-      })
+    const loseReceipt: SessionHandle['send'] = async () => {
+      await db.backup(beforeReceipt)
     }
-    let oldHandle!: SessionHandle
+    if (cause === 'receipt lost') sent.mockImplementationOnce(loseReceipt)
+    let oldHandle!: Awaited<ReturnType<FakeRuntime['start']>>
+    let startCompetingTurn!: () => Promise<void>
     let finish!: () => void
     let releaseExit!: () => void
     const exit = new Promise<void>((resolve) => {
@@ -59,6 +61,11 @@ it.each(refreshOutcomes)(
     })
     vi.spyOn(raw, 'start').mockImplementation(async (options) => {
       const handle = await original(options)
+      const send = handle.send.bind(handle)
+      startCompetingTurn = async () => {
+        handle.holdNextTurn()
+        await send('fictional competing turn')
+      }
       vi.spyOn(handle, 'send').mockImplementation(sent)
       oldHandle = handle
       vi.spyOn(handle, 'close')
@@ -152,9 +159,10 @@ it.each(refreshOutcomes)(
       expect(messageId).toEqual(expect.any(String))
       expect(sent).not.toHaveBeenCalled()
       await expect(result).resolves.toBe('sent')
-      if (cause === 'busy') {
+      const retried = cause === 'busy then receipt lost' || cause === 'busy then turn write refused'
+      if (cause === 'busy' || retried) {
         sent.mockImplementationOnce(async () => {
-          vi.spyOn(oldHandle, 'status').mockReturnValue('working')
+          await startCompetingTurn()
           throw new TurnInProgress()
         })
         finish()
@@ -163,23 +171,27 @@ it.each(refreshOutcomes)(
         )
         expect(sent).toHaveBeenCalledOnce()
         expect(events.some(({ event }) => event.type === 'message_unqueued')).toBe(false)
-        await db.backup(beforeReceipt)
-        const reopened = openDatabase(beforeReceipt, { fileMustExist: true })
-        try {
-          const recovered = createSessionStore(reopened)
-          expect(recovered.messagesWaitingIn(sessionId)).toMatchObject([{ messageId, text }])
-          expect(recovered.settleStrandedMessages(Date.now(), new Set())).toBe(1)
-          expect(recovered.newestOfType?.(sessionId, 'message_unqueued')?.event).toMatchObject({
-            messageId,
-            reason: 'abandoned',
-            text,
-          })
-        } finally {
-          reopened.close()
+        if (cause === 'busy') {
+          await db.backup(beforeReceipt)
+          checkRestart('abandoned')
+          return
         }
-        return
+        if (cause === 'busy then receipt lost') {
+          sent.mockImplementationOnce(loseReceipt)
+          await oldHandle.interrupt()
+          await vi.waitFor(() =>
+            expect(store.newestOfType?.(sessionId, 'message_unqueued')?.event).toMatchObject({
+              messageId,
+              reason: 'sent',
+            }),
+          )
+          expect(sent).toHaveBeenCalledTimes(2)
+          expect(sent.mock.calls[1]?.[0]).toContain(text)
+          checkRestart('handover')
+          return
+        }
       }
-      if (cause === 'turn write refused') {
+      if (cause === 'turn write refused' || cause === 'busy then turn write refused') {
         const refused = vi.fn()
         db.function('fictional_turn_write_refused', () => {
           refused()
@@ -190,9 +202,10 @@ it.each(refreshOutcomes)(
             SELECT fictional_turn_write_refused();
             SELECT RAISE(ABORT, 'fictional turn write refused');
           END`)
-        finish()
+        if (retried) await oldHandle.interrupt()
+        else finish()
         await vi.waitFor(() => expect(refused).toHaveBeenCalledOnce())
-        expect(sent).toHaveBeenCalledOnce()
+        expect(sent).toHaveBeenCalledTimes(retried ? 2 : 1)
         expect(store.messagesWaitingIn(sessionId)).toEqual([])
         expect(store.settleStrandedMessages(Date.now(), new Set())).toBe(1)
         expect(store.newestOfType?.(sessionId, 'message_unqueued')?.event).toMatchObject({
@@ -246,17 +259,20 @@ it.each(refreshOutcomes)(
       expect(
         events.filter(({ event }) => event.type === 'user_turn' && event.text === text),
       ).toHaveLength(delivered ? 1 : 0)
-      if (cause === 'receipt lost') {
-        // The provider has the input but this copy predates its queue ending.
+      if (cause === 'receipt lost') checkRestart('handover')
+
+      function checkRestart(reason: 'abandoned' | 'handover') {
         const reopened = openDatabase(beforeReceipt, { fileMustExist: true })
         try {
           const recovered = createSessionStore(reopened)
-          expect(recovered.messagesWaitingIn(sessionId)).toEqual([])
+          expect(recovered.messagesWaitingIn(sessionId)).toEqual(
+            reason === 'abandoned' ? [expect.objectContaining({ messageId, text })] : [],
+          )
           expect(recovered.settleStrandedMessages(Date.now(), new Set())).toBe(1)
           expect(recovered.newestOfType?.(sessionId, 'message_unqueued')?.event).toMatchObject({
             messageId,
-            reason: 'handover',
-            text: 'the person’s fictional original words',
+            reason,
+            text,
           })
         } finally {
           reopened.close()
