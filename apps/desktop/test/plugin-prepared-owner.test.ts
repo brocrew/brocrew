@@ -110,6 +110,13 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
   })
   closers.push(() => bridge.close())
   async function wire() {
+    // Owner-policy snapshots need a prepared package, not a timed background download.
+    if (installed && !legacyEntry && !v1Owner)
+      await new PluginPackageVault(f.root, f.opts.target).stage(
+        offer.release,
+        offer.archive,
+        catalogue(offer),
+      )
     const channel = await connectPersonPluginControl({
       path: bridge.path,
       key,
@@ -117,9 +124,6 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
     })
     closers.push(async () => channel.close())
     await channel.call({ kind: 'attach', workspaceId: randomUUID() })
-    // Attaching fetches a newer modern release in the background; let it land before any snapshot.
-    if (installed && !legacyEntry && !v1Owner)
-      await vi.waitFor(() => new PluginPackageVault(f.root, f.opts.target).load(next.release))
     return channel
   }
   const digest = () => pluginSha256(catalogue(offer).bytes)
@@ -478,4 +482,44 @@ it('rechecks retained archive bytes against the currently admitted release metad
   expect(f.state.inspect()).toEqual(before.state)
   expect(f.events).toEqual(before.events)
   expect(f.starts()).toBe(before.starts)
+})
+
+it('finishes owned package preparation before connecting and attaching', async () => {
+  const f = await setup(true)
+  const stage = PluginPackageVault.prototype.stage
+  const ready = deferred<void>()
+  const connection = vi.spyOn(
+    await import('../src/main/plugins/lifecycle/person-control'),
+    'connectPersonPluginControl',
+  )
+  let work: ReturnType<typeof stage> | undefined
+  let staged = false
+  const attach = f.controller.attach.bind(f.controller)
+  const attachment = vi.spyOn(f.controller, 'attach').mockImplementation(async (...args) => {
+    expect(staged).toBe(true)
+    return attach(...args)
+  })
+  vi.spyOn(PluginPackageVault.prototype, 'stage').mockImplementationOnce(function (
+    this: PluginPackageVault,
+    ...args
+  ) {
+    work = ready.promise
+      .then(() => stage.apply(this, args))
+      .then((result) => {
+        staged = true
+        return result
+      })
+    return work
+  })
+  const wiring = f.wire()
+  try {
+    expect(connection).not.toHaveBeenCalled()
+    ready.resolve()
+    await expect(wiring).resolves.toBeDefined()
+    expect(connection).toHaveBeenCalledOnce()
+    expect(attachment).toHaveBeenCalledOnce()
+  } finally {
+    ready.resolve()
+    await Promise.allSettled([work, wiring])
+  }
 })
