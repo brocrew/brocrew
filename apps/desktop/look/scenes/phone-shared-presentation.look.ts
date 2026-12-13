@@ -1,4 +1,4 @@
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { expect } from 'vitest'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
@@ -30,7 +30,7 @@ scene('phone-shared-presentation', async (stage) => {
     ['starred-record', star],
     [rows[1]!.sessionId, phoneStarredEntry(rows[1]!.sessionId, 'Illustration notes')],
   ])
-  const held = record(Array.from({ length: 4 }, () => OPENING).flat())
+  const held = reactive(record(Array.from({ length: 4 }, () => OPENING).flat()))
   held.meta = { ...held.meta!, profileId: 'site-builder' }
   const surface = defineComponent({
     setup() {
