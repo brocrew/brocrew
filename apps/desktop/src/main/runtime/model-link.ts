@@ -57,8 +57,9 @@ export class ModelLink {
       : running
   }
 
-  close(): void {
-    this.reader?.close()
+  /** Stops a read in flight; settles once its worker has exited. */
+  async close(): Promise<void> {
+    await this.reader?.close()
   }
 
   private async record(logProgress: ModelLinkLogger): Promise<void> {

@@ -15,8 +15,8 @@ export interface UnrecordedLaunch {
 /** Reads {@link UnrecordedLaunch}es without holding the thread that asks. */
 export interface ModelLinkReader {
   read(): Promise<readonly UnrecordedLaunch[]>
-  /** Stops a read in flight; its promise rejects. */
-  close(): void
+  /** Stops a read in flight, which rejects; settles once its worker is gone. */
+  close(): void | Promise<void>
 }
 
 /** What a finished link recorded. */
