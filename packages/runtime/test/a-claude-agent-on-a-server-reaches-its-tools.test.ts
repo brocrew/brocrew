@@ -158,13 +158,13 @@ it("gives the server's Claude a plugin it is given between turns at its host's p
   expect(await toolsAt(added)).toEqual(['later'])
 })
 
-it.each([
-  ['a server', false],
-  ["the app's machine", true],
-] as const)(
-  'keeps the next turn and its routes in agreement behind %s after an unsuccessful refresh',
-  async (_where, onTheAppsMachine) => {
-    for (const failure of ['refused', 'connection-errors', 'reconnect'] as const) {
+it.each(
+  ([['a server', false], ["the app's machine", true]] as const).flatMap(([where, onTheAppsMachine]) =>
+    (['refused', 'connection-errors', 'reconnect'] as const).map((failure) => ({ where, onTheAppsMachine, failure })),
+  ),
+)(
+  'keeps the next turn and its routes in agreement behind $where after $failure',
+  async ({ onTheAppsMachine, failure }) => {
       const { claude, runtime, given, route } = await aClaudeBehindAHost(onTheAppsMachine)
       const capability = 'd'.repeat(64)
       const replacement = await startLocalMcpServer(['lookup'], capability, 'replacement lookup')
@@ -204,6 +204,5 @@ it.each([
       expect(new Set(replacement.authorizations)).toEqual(
         new Set(accepted ? [`Bearer ${capability}`] : []),
       )
-    }
   },
 )
