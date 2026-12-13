@@ -62,14 +62,13 @@ it.each([
     const app = f.host(true)
     const scope = effectScope()
     try {
-      if (retries)
-        await vi.waitFor(() => expect(app.unclaimedSessions()).toHaveLength(0))
+      if (retries) await vi.waitFor(() => expect(app.unclaimedSessions()).toHaveLength(0))
       else await vi.waitFor(() => expect(reconnect).toHaveBeenCalledOnce())
       if (!held && !retries)
         await vi.waitFor(() =>
-          expect(
-            app.unclaimedSessions().some((one) => one.sessionId === id && one.running),
-          ).toBe(true),
+          expect(app.unclaimedSessions().some((one) => one.sessionId === id && one.running)).toBe(
+            true,
+          ),
         )
       vi.stubGlobal('window', new EventTarget())
       vi.stubGlobal('localStorage', { getItem: () => id, setItem() {} })
@@ -177,7 +176,6 @@ it.each([
       await expect(
         executeRuntimeCommand(app, controlling, { kind: 'interrupt', sessionId: id }),
       ).resolves.toBeUndefined()
-
     } finally {
       reply.release()
       acceptAttached.release()
