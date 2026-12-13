@@ -1,5 +1,5 @@
 import type { ConversationRowView } from './conversation-row'
-import { railSectionOf } from './rail-sections'
+import { RAIL_GROUP_NAMES, railSectionOf } from './rail-sections'
 
 /** One group of the phone's conversation list, as the rail draws its own. */
 export interface PhoneGroup {
@@ -28,16 +28,16 @@ export function phoneGroups(
   const brobot = listed.filter((row) => railSectionOf(row.identity) === 'brobot')
   const others = listed.filter((row) => railSectionOf(row.identity) !== 'brobot')
   const groups: PhoneGroup[] = [
-    { key: 'starred', heading: 'Starred', rows: starred },
+    { key: 'starred', heading: RAIL_GROUP_NAMES.starred, rows: starred },
     { key: 'brobot', heading: brobotHeading, rows: brobot.map((row) => row.view) },
     {
       key: 'needs-you',
-      heading: 'Needs you',
+      heading: RAIL_GROUP_NAMES['needs-you'],
       rows: others.filter((row) => row.waiting).map((row) => row.view),
     },
     {
       key: 'recent',
-      heading: 'Recent',
+      heading: RAIL_GROUP_NAMES.recent,
       rows: others.filter((row) => !row.waiting).map((row) => row.view),
     },
   ]

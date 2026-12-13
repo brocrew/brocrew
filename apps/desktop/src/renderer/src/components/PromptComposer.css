@@ -455,3 +455,10 @@
 .touch .queue-button:disabled {
   display: none;
 }
+
+/* A short screen is usually the keyboard: four lines of draft keep Send in view. */
+@media (max-height: 600px) {
+  .touch .composer textarea {
+    max-height: calc(4 * var(--line) + 2 * var(--pad-block));
+  }
+}

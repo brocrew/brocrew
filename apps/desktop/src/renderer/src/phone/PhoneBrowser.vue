@@ -22,13 +22,23 @@ import {
   withThePendingCards,
   type CardPress,
 } from '../lib/attention'
-import { conversationList, type ListedConversation } from '../lib/conversation-list'
+import {
+  conversationList,
+  conversationTitleWithoutLabel,
+  type ListedConversation,
+} from '../lib/conversation-list'
 import { phoneGroups } from '../lib/phone-groups'
 import { railSectionHeading } from '../lib/rail-sections'
 import { libraryConversationTitle } from '../lib/conversation-row'
 import { homeAttention } from '../lib/home-attention'
 import { owedHere } from '../lib/owed-here'
-import { facetsOfState, recordFacets, standingWord, stateForRecord } from '../lib/agent-state'
+import {
+  facetsOfState,
+  recordFacets,
+  standingOf,
+  standingWord,
+  stateForRecord,
+} from '../lib/agent-state'
 import { isWorking } from '../composables/useConnectionUsage'
 import { useQueueAnswers } from '../composables/useQueueAnswers'
 import { useQueueReading } from '../composables/useQueueReading'
@@ -168,7 +178,7 @@ const rowView = (row: ListedConversation): ConversationRowView => {
     facets,
     plateLabel: row.label,
     head: 'plain',
-    title: row.named?.title ?? row.label,
+    title: conversationTitleWithoutLabel(row.label, row.named),
     status: { profile: row.label, word: standingWord(facets, row.state) },
   }
 }
@@ -198,7 +208,7 @@ const groups = computed(() => {
     listed.map((row) => ({
       view: rowView(row),
       identity: row.identity,
-      waiting: row.state.is === 'needs-you',
+      waiting: standingOf(facetsOfState(row.state)) === 'waiting',
     })),
     starred.value,
     railSectionHeading('brobot', identities.value?.identities ?? null),
@@ -234,7 +244,7 @@ const conversationHead = computed((): ConversationRowView | null => {
     facets,
     plateLabel: row.label,
     head: 'plain',
-    title: row.named?.title ?? row.label,
+    title: conversationTitleWithoutLabel(row.label, row.named),
     status: { profile: row.label, word: standingWord(facets, stateForRecord(record)) },
   }
 })

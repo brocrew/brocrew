@@ -18,7 +18,11 @@ import {
   foldProfileName,
 } from '../../../shared/runtime-ipc'
 
-import { theWorkThatNamesItSaid, type WorkThatNamesIt } from '../../../shared/piece-called'
+import {
+  pieceLine,
+  theWorkThatNamesItSaid,
+  type WorkThatNamesIt,
+} from '../../../shared/piece-called'
 import { mergeProviderBlock, type ProviderBlockFacts } from './provider-limit-status'
 import { basenameOf } from './paths'
 import { waitOnSays } from './work-waits'
@@ -144,6 +148,17 @@ export function withConversationStates(
  */
 export function conversationTitle(label: string, named: WorkThatNamesIt | null): string {
   return named === null ? label : theWorkThatNamesItSaid(named)
+}
+
+/**
+ * What a list draws when the work's label is left out, as the phone's does: the work's title, then
+ * the same words after it ({@link conversationTitle}'s count of more, or how it ended); who it runs
+ * as when the work has no title yet.
+ */
+export function conversationTitleWithoutLabel(label: string, named: WorkThatNamesIt | null): string {
+  if (named === null) return label
+  const said = theWorkThatNamesItSaid(named)
+  return `${named.title ?? label}${said.slice(pieceLine(named.label, named.title).length)}`
 }
 
 export interface WorkerGroup<T> {

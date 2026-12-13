@@ -54,3 +54,11 @@ export const RAIL_SECTION_REMEMBERED: Readonly<Record<RailSectionKey, string>> =
   brobot: 'brobot2.railBroBotOpen',
   agents: 'brobot2.railOtherAgentsOpen',
 }
+
+/** What each of the rail's four conversation groups is called; the phone's list says the same. */
+export const RAIL_GROUP_NAMES = {
+  starred: 'Starred',
+  brobot: 'BroBot',
+  'needs-you': 'Needs you',
+  recent: 'Recent',
+} as const

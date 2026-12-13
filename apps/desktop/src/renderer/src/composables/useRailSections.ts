@@ -1,5 +1,9 @@
 import { computed, ref, useId, watch, type ComputedRef, type Ref } from 'vue'
-import { railSectionHeading, RAIL_SECTION_REMEMBERED } from '../lib/rail-sections'
+import {
+  railSectionHeading,
+  RAIL_GROUP_NAMES,
+  RAIL_SECTION_REMEMBERED,
+} from '../lib/rail-sections'
 import { groupWorkers, workerName } from '../lib/conversation-list'
 import { RECENT_CONVERSATION_PAGE_SIZE } from '../../../shared/listing-published'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
@@ -7,12 +11,7 @@ import type { AppInfo } from '@brobot2/shared'
 import { usePersistentToggle } from './usePersistentToggle'
 import type { RailRow } from './useRailRows'
 
-const sectionNames = {
-  starred: 'Starred',
-  brobot: 'BroBot',
-  'needs-you': 'Needs you',
-  recent: 'Recent',
-} as const
+const sectionNames = RAIL_GROUP_NAMES
 export type RailSectionKey = keyof typeof sectionNames
 export type RailSectionRow = Omit<
   RailRow,
