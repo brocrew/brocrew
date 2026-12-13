@@ -69,13 +69,14 @@ it.each([false, true])('restores the saved server conversation without a press (
     expect(shown.activeId.value).toBe(id)
     expect(store.isLive(id)).toBe(true)
     expect(app.unclaimedSessions().some((one) => one.sessionId === id)).toBe(false)
-    await expect(executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId: id })).resolves.toBeUndefined()
     f.expectOriginalTurn(id)
+    await expect(executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId: id })).resolves.toBeUndefined()
   } finally {
     reply.release()
     scope.stop()
     await app.recordOpenForQuit()
     await app.closeAll()
+    await (await f.start.mock.results[0]!.value).close()
     f.close()
     await f.world.cleanUp()
   }
