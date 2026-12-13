@@ -6,6 +6,8 @@ import { aWakeUpWorld } from './lib/wake-up-world'
 import { settle, waitFor } from './scheduled-jobs-provider-fixture'
 import { deferred, deferredRelease } from './helpers/test-timing'
 import { readLocalTimeFrom } from '../src/shared/local-time'
+import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
+import { visibleItems } from '../src/renderer/src/lib/transcript-mode'
 
 describe('BroCrew scheduled work', () => {
   const world = aWakeUpWorld()
@@ -495,6 +497,60 @@ describe('BroCrew scheduled work', () => {
       message: 'the machine refused to spawn',
       presentation: { message: 'Couldn’t start. Scheduled delivery is queued.' },
     })
+  })
+
+  it('asks for a pair and delivers a queued reminder after the person starts an old conversation', async () => {
+    const at = world.clock + 60_000
+    const title = 'Check the figures after returning'
+    const [, oldConversation] = await world.aFirstLife(
+      async ([sender, recipient]) => {
+        await world.host.setApprovalMode(recipient!, 'auto', world.window)
+        await schedule(sender!, 'reminder', recipient!, when(at), title)
+      },
+      'scheduler',
+      'recipient',
+    )
+    const target = oldConversation!
+    const model = world.store.find(target)!.model!
+    const connectionId = world.store.connectionOf(target)!
+    world.db.prepare('UPDATE provider_session SET model = NULL WHERE id = ?').run(target)
+    expect(world.store.find(target)?.model).toBeNull()
+
+    const host = world.restartsAt(at)
+    const wake = vi.spyOn(
+      host as unknown as { wakeReconciliationRecipient(conversation: string): Promise<boolean> },
+      'wakeReconciliationRecipient',
+    )
+    await waitFor(
+      () => read()[0]?.lastDelivery != null && world.store.scheduledWork().needingWake().length === 0,
+      'the automatic wake to settle',
+    )
+    clock(host).checkScheduledWork()
+    await settle()
+    expect(wake).toHaveBeenCalledOnce()
+    expect(world.handlesOf(target)).toHaveLength(1)
+    const waiting = world.store.messagesWaitingIn(target)
+    expect(waiting).toHaveLength(1)
+
+    const transcript = createTranscript()
+    for (const event of world.ledger(target)) applyEvent(transcript, event)
+    const notices = visibleItems(transcript.items).flatMap((item) =>
+      item.kind === 'notice' ? [item.text] : [],
+    )
+
+    const answer = await executeRuntimeCommand(host, world.window, {
+      kind: 'startAndSend',
+      sessionId: target,
+      text: 'Continue with the figures.',
+      choice: { connectionId, model },
+    })
+    expect(answer).toMatchObject({ sent: { sessionId: target } })
+    const reminderTurns = () =>
+      world.ledger(target).filter((event) => event.type === 'user_turn' && event.sent?.includes(title))
+    await waitFor(() => reminderTurns().length > 0, 'the queued reminder to reach the provider')
+    expect(world.store.messagesWaitingIn(target)).toHaveLength(0)
+    expect(reminderTurns()).toHaveLength(1)
+    expect(notices).toEqual(['Scheduled delivery queued. Choose a connection and model.'])
   })
 
   it('leaves an explicit Stop in force until the person sends another message', async () => {
