@@ -58,10 +58,6 @@ defineEmits<{ toggle: [] }>()
 </template>
 
 <style scoped>
-.rail-group + .rail-group {
-  margin-top: var(--space-6);
-}
-
 .section-label {
   display: flex;
   height: auto;
