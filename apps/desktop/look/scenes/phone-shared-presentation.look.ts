@@ -88,7 +88,11 @@ scene('phone-shared-presentation', async (stage) => {
   expect(header.classList.contains('compact')).toBe(true)
   expect(header.textContent).toContain(star.title)
   await crop('phone-shared-conversation', boxOf(mounted.host))
-  mounted.host.querySelector<HTMLElement>('header button')!.click()
+  const returned = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
+  history.back()
+  await returned
+  await nextTick()
+  mounted.host.querySelector<HTMLElement>('.phone-status-link')!.click()
   await nextTick()
   await new Promise((done) => setTimeout(done, 0))
   await crop('phone-shared-status', boxOf(mounted.host))
