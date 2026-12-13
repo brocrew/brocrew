@@ -1,7 +1,7 @@
 import { managedPluginHttpServers, type ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
-import { openAgentMcpHttp, type AgentMcpLaunch } from '../agent-mcp-http'
-import type { AgentToolset } from '../agent-tools'
+import type { AgentMcpLaunch } from '../agent-mcp-http'
+import { routeAtHost, type AgentToolset } from '../agent-tools'
 
 /**
  * How Claude reads a whole-number setting such as `MCP_TOOL_TIMEOUT` (CLI 2.1.322): an exponent
@@ -79,10 +79,10 @@ export function claudeMcpServersFor(
   return { ...servers, [ownServer]: { type: 'http', url: tools!.url, timeout } }
 }
 
-/** BroCrew's tools for one Claude launch, at a local address as Codex takes them; none for an empty set. */
-export async function openClaudeAgentTools(toolset: AgentToolset | undefined) {
+/** BroCrew's tools for one Claude launch, at its host's route as Codex takes them; none for an empty set. */
+export async function openClaudeAgentTools(
+  toolset: AgentToolset | undefined,
+): Promise<AgentMcpLaunch | undefined> {
   if (toolset === undefined || toolset.tools.length === 0) return undefined
-  if (toolset.atHost !== undefined)
-    return { launch: { name: toolset.server, url: await toolset.atHost() }, close: async () => {} }
-  return openAgentMcpHttp(toolset, (one, args) => one.call(args))
+  return { name: toolset.server, url: await routeAtHost(toolset) }
 }

@@ -1,3 +1,4 @@
+import './helpers/runtimes-with-no-host'
 import { readFileSync } from 'node:fs'
 import { callAtAddress } from './helpers/call-at-address'
 import type { CanUseTool, SDKMessage } from '@anthropic-ai/claude-agent-sdk'

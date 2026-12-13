@@ -1,3 +1,4 @@
+import './helpers/runtimes-with-no-host'
 import { existsSync } from 'node:fs'
 import type {
   AccountInfo,

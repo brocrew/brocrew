@@ -566,32 +566,25 @@ export class ClaudeRuntime implements AgentRuntime {
     assertNotCancelled(opts.signal, 'claude start')
     phase('rules-read')
     const tools = await openClaudeAgentTools(opts.agentTools)
-    handle.closeWithSession(tools?.close)
-    let options: ReturnType<typeof this.optionsFor>
-    try {
-      options = this.optionsFor(
-        handle,
-        confinementFor(opts.cwd, opts),
-        opts.model,
-        opts.systemHint,
-        effort,
-        opts.planMode,
+    const options = this.optionsFor(
+      handle,
+      confinementFor(opts.cwd, opts),
+      opts.model,
+      opts.systemHint,
+      effort,
+      opts.planMode,
 
-        opts.agentTools,
-        tools?.launch,
+      opts.agentTools,
+      tools,
 
-        opts.externalMcp,
-        auth,
-        kept,
-        opts.builtInSkills,
-        opts.sharedSkillsRoot,
-        opts.managedPluginMcp,
-        opts.startedByAgent,
-      )
-    } catch (error) {
-      await tools?.close()
-      throw error
-    }
+      opts.externalMcp,
+      auth,
+      kept,
+      opts.builtInSkills,
+      opts.sharedSkillsRoot,
+      opts.managedPluginMcp,
+      opts.startedByAgent,
+    )
     handle.noteSharedSkills(opts.sharedSkillsRoot)
 
     if (opts.ultracode === true) {
@@ -627,7 +620,6 @@ export class ClaudeRuntime implements AgentRuntime {
       input.close()
 
       await child.close()
-      await tools?.close()
       const spawnFailure = await child.spawnFailure()
       if (spawnFailure === null) throw error
       throw spawnFailure
@@ -726,7 +718,6 @@ export class ClaudeRuntime implements AgentRuntime {
     let query: ClaudeQuery | null = null
 
     let child: ClaudeChildWitness | null = null
-    let tools: Awaited<ReturnType<typeof openClaudeAgentTools>>
     try {
       assertNotCancelled(options.signal, 'claude resume')
 
@@ -770,8 +761,7 @@ export class ClaudeRuntime implements AgentRuntime {
       assertNotCancelled(options.signal, 'claude resume')
       phase('rules-read')
 
-      tools = await openClaudeAgentTools(options.agentTools)
-      handle.closeWithSession(tools?.close)
+      const tools = await openClaudeAgentTools(options.agentTools)
       const built = this.optionsFor(
         handle,
 
@@ -784,7 +774,7 @@ export class ClaudeRuntime implements AgentRuntime {
         stillPlanning,
 
         options.agentTools,
-        tools?.launch,
+        tools,
 
         options.externalMcp,
         auth,
@@ -823,7 +813,6 @@ export class ClaudeRuntime implements AgentRuntime {
       }
       input?.close()
       await child?.close()
-      await tools?.close()
 
       if (
         error instanceof ResumeError ||

@@ -1,3 +1,4 @@
+import './helpers/runtimes-with-no-host'
 import type { RuntimeEvent } from '../src/index'
 import { CodexRuntime, type CodexIncoming, type CodexTransport } from '../src/codex'
 import { AsyncQueue } from '../src/internal/async-queue'

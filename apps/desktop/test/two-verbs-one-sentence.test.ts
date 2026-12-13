@@ -5,7 +5,7 @@ import { type AgentToolset } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { openClaudeAgentTools } from '../../../packages/runtime/src/claude/agent-tools'
+import { openOwnTools } from '../../../packages/runtime/src/remote/tools'
 import { agentMcpCatalogue } from '../../../packages/runtime/test/helpers/agent-mcp-catalogue'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
@@ -168,15 +168,15 @@ async function codexDescriptions(toolset: AgentToolset): Promise<Record<string, 
 
 /** What the Claude child lists at its local tool address. */
 async function claudeDescriptions(toolset: AgentToolset): Promise<Record<string, string>> {
-  const address = await openClaudeAgentTools(toolset)
+  const own = openOwnTools(toolset)!
   const client = new Client({ name: 'fictional-claude-child', version: '1' })
   try {
-    await client.connect(new StreamableHTTPClientTransport(new URL(address!.launch.url)))
+    await client.connect(new StreamableHTTPClientTransport(new URL((await own.route()).url)))
     const { tools } = await client.listTools()
     return Object.fromEntries(tools.map((one) => [one.name, one.description ?? '']))
   } finally {
     await client.close()
-    await address?.close()
+    own.dispose()
   }
 }
 
