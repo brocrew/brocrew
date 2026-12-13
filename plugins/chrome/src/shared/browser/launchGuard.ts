@@ -31,8 +31,8 @@ export function defaultChromeDirs(
         path.win32.join(local, 'Microsoft', 'Edge'),
       ])
   }
-  // The host intentionally rewrites HOME/XDG_CONFIG_HOME for the plugin. Those
-  // values may add a configured root, but must never hide the person's real root.
+  // XDG_CONFIG_HOME may add a configured root (earlier app builds pointed it at the plugin's
+  // own folder), but must never hide the root of the person's own account.
   const roots = new Set([path.join(home, '.config'), env.XDG_CONFIG_HOME])
   return [...roots]
     .filter((root): root is string => !!root)
