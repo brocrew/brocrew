@@ -44,11 +44,12 @@ function composer(props: Record<string, unknown>) {
 }
 
 it('offers one short queue hint and keeps the input and actions on one row', () => {
-  const working = composer({ state: 'busy', interruptible: true })
+  const working = composer({ state: 'busy', interruptible: true, canAttach: true })
   const input = working.q('prompt-input') as HTMLTextAreaElement
   expect(input.placeholder).toBe('Queue a message…')
   expect(working.all('composer-hint')).toHaveLength(0)
   expect(working.all('queue-prompt').filter(visible)).toHaveLength(0)
+  expect(visible(working.q('attach-path'))).toBe(true)
   const stop = working.q('interrupt-session').getBoundingClientRect()
   expect(stop.top).toBeLessThan(input.getBoundingClientRect().bottom)
 })

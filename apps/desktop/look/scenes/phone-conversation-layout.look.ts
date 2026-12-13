@@ -1,13 +1,22 @@
 import { expect } from 'vitest'
 import { nextTick } from 'vue'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { paneProps, record } from '../../test/dom/harness'
-import { scrollLines } from '../../test/dom/scroll-lines'
 import { boxOf, crop, scene } from '../capture'
 import { READING_THE_HEADER } from '../fixtures/conversation'
 
+const HEADER_UPDATE =
+  'I have read the header file and the stylesheet. The logo is set at 24 pixels and the spacing around it is tight on small screens. I will raise the logo to 40 pixels, add room above and below it, and then check how the page looks at phone width before I report back.'
+
 scene('phone-conversation-layout', async (stage) => {
-  const held = record([...READING_THE_HEADER, ...scrollLines(1, 12).map(({ event }) => event)])
+  const held = record([
+    ...READING_THE_HEADER,
+    { type: 'assistant_message', text: HEADER_UPDATE } as TranscriptEvent,
+    { type: 'user_turn', text: 'Thanks. Keep the colours as they are.' } as TranscriptEvent,
+    { type: 'assistant_message', text: 'I’ll keep the colours as they are.' } as TranscriptEvent,
+    { type: 'activity', phase: 'thinking', detail: '' } as TranscriptEvent,
+  ])
   const pane = stage.mount(
     ConversationPane,
     paneProps({
@@ -18,8 +27,9 @@ scene('phone-conversation-layout', async (stage) => {
     }),
   )
   const transcript = pane.host.querySelector<HTMLElement>('[data-cy="transcript"]')!
+  const composer = pane.host.querySelector<HTMLElement>('[data-cy="composer-band"]')!
   await nextTick()
-  await crop('phone-conversation-at-tail', boxOf(pane.host))
+  await crop('phone-conversation-at-tail', boxOf(transcript, composer))
 
   transcript.scrollTop = 0
   transcript.dispatchEvent(new Event('scroll'))
@@ -27,5 +37,5 @@ scene('phone-conversation-layout', async (stage) => {
   const bar = pane.host.querySelector<HTMLButtonElement>('[data-cy="jump-to-latest"]')!
   expect(bar.textContent).toContain('Jump to latest')
   expect(transcript.contains(bar)).toBe(false)
-  await crop('phone-conversation-scrolled', boxOf(pane.host))
+  await crop('phone-conversation-scrolled', boxOf(transcript, composer))
 })
