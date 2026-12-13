@@ -2,7 +2,7 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { expect } from 'vitest'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import type { RailRow } from '../../src/renderer/src/composables/useRailRows'
+import { phoneConversationRows } from '../../test/lib/phone-conversation-rows'
 import { paneProps, record } from '../../test/dom/harness'
 import { throughTheClient } from '../../test/dom/through-the-client'
 import { scene, crop, boxOf } from '../capture'
@@ -12,20 +12,7 @@ import { wearTheme } from '../fixtures/themes'
 scene('phone-shared-presentation', async (stage) => {
   wearTheme('crew-night')
   localStorage.clear()
-  const rows: RailRow[] = Array.from({ length: 20 }, (_, i) => ({
-    sessionId: `conversation-${i + 1}`,
-    section: 'agents',
-    brobot: false,
-    facets: { doing: 'idle' },
-    standing: 'idle',
-    label: `Conversation ${i + 1}`,
-    named: null,
-    word: 'Idle',
-    provider: null,
-    place: null,
-    opening: null,
-    elsewhere: false,
-  }))
+  const rows = phoneConversationRows(20)
   rows.unshift({ ...rows[0]!, sessionId: 'W1', section: 'brobot', brobot: true, label: 'BroBot' })
   const held = record(OPENING)
   const surface = defineComponent({

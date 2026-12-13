@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import type { RailRow } from '../../src/renderer/src/composables/useRailRows'
+import { phoneConversationRows } from '../lib/phone-conversation-rows'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import { settleTicks } from '../helpers/test-timing'
 import { mount, unmountAll, paneProps, record } from './harness'
@@ -10,20 +10,7 @@ import { throughTheClient } from './through-the-client'
 
 afterEach(unmountAll)
 
-const row: RailRow = {
-  sessionId: 'sess_phone',
-  section: 'agents',
-  brobot: false,
-  facets: { doing: 'working' },
-  standing: 'working',
-  label: 'Ada',
-  named: null,
-  word: 'working',
-  provider: null,
-  place: null,
-  opening: null,
-  elsewhere: false,
-}
+const row = phoneConversationRows(1)[0]!
 
 const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
@@ -137,11 +124,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
 
 it('pages the shared group and shows the pane header on the phone', async () => {
   localStorage.clear()
-  const conversations = Array.from({ length: 20 }, (_, i) => ({
-    ...row,
-    sessionId: `listed-${i}`,
-    label: `Conversation ${i + 1}`,
-  }))
+  const conversations = phoneConversationRows(20)
   const host = mount(
     throughTheClient(
       defineComponent({
