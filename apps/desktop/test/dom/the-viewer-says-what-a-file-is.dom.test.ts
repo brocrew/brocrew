@@ -243,7 +243,7 @@ describe('the viewer says what a file is', () => {
   })
 
   it('a Show in the file manager press that settles after a later one does not speak for it', async () => {
-    type Said = { ok: true; changed: boolean } | { ok: false; reason: 'gone' }
+    type Said = { ok: true } | { ok: false; reason: 'gone' }
     const answers: ((said: Said) => void)[] = []
     const reveal = vi.fn(
       () =>
@@ -259,7 +259,7 @@ describe('the viewer says what a file is', () => {
     finder.click()
     finder.click()
     await vi.waitFor(() => expect(answers).toHaveLength(2))
-    answers[1]!({ ok: true, changed: false })
+    answers[1]!({ ok: true })
     await nextTick()
     // Control: the latest press found the file where it is kept, so nothing is said.
     expect(m.all('canonical-document-revealed')).toEqual([])

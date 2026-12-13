@@ -456,7 +456,7 @@ describe('D-032 · why a file is not drawn, in plain words, with Show in Finder 
   const IMAGE = reading('res_big', 'huge.png', 'image')
   const PDF = reading('res_big', 'huge.pdf', 'pdf')
   const MB = 1024 ** 2
-  const reveal: ResourceRevealer = async () => ({ ok: true, changed: false })
+  const reveal: ResourceRevealer = async () => ({ ok: true })
 
   const CASES: readonly {
     reason: string
@@ -536,7 +536,7 @@ describe('D-032 · what Show in Finder says', () => {
   it('🔴 on a Windows PC the button, the refusals and what it says name Explorer, never Finder', async () => {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32')
     const answers: ResourceReveal[] = [
-      { ok: true, changed: true },
+      { ok: false, reason: 'gone' },
       { ok: false, reason: 'unreadable' },
     ]
     let asked = 0
@@ -544,10 +544,7 @@ describe('D-032 · what Show in Finder says', () => {
     const m = viewer({ result: RESULT, drawing: DRAWS.res_png, reveal })
     const button = m.q('canonical-document-finder')
     expect(read(button)).toBe('Show in Explorer')
-    for (const said of [
-      'Shown in Explorer. It no longer matches what was kept.',
-      'Can’t read this file.',
-    ]) {
+    for (const said of ['The file is no longer where this app kept it.', 'Can’t read this file.']) {
       const before = asked
       button.click()
       await vi.waitFor(() => expect(asked).toBe(before + 1))
@@ -569,10 +566,9 @@ describe('D-032 · what Show in Finder says', () => {
     )
   })
 
-  it('🔴 asks by the id; says nothing when it showed the file, and says so when the bytes changed, are gone or unreadable', async () => {
+  it('🔴 asks by the id; says nothing when it showed the file, and says so when the file is gone or unreadable', async () => {
     const answers: ResourceReveal[] = [
-      { ok: true, changed: false },
-      { ok: true, changed: true },
+      { ok: true },
       { ok: false, reason: 'gone' },
       { ok: false, reason: 'unreadable' },
     ]
@@ -592,27 +588,23 @@ describe('D-032 · what Show in Finder says', () => {
 
     await press()
     expect(asked).toEqual(['res_png'])
-    // ⛔ Shown and unchanged: nothing to say.
+    // ⛔ Shown: nothing to say.
     expect(m.all('canonical-document-revealed')).toHaveLength(0)
 
-    await press()
-    expect(read(m.q('canonical-document-revealed'))).toBe(
-      `Shown in ${FILE_MANAGER}. It no longer matches what was kept.`,
-    )
     await press()
     expect(read(m.q('canonical-document-revealed'))).toBe(
       'The file is no longer where this app kept it.',
     )
     await press()
     expect(read(m.q('canonical-document-revealed'))).toBe('Can’t read this file.')
-    expect(asked).toEqual(['res_png', 'res_png', 'res_png', 'res_png'])
+    expect(asked).toEqual(['res_png', 'res_png', 'res_png'])
   })
 
   it('⛔ a read that names no kept file offers no Finder — ⚑ one that could not be read does, by the pressed id', async () => {
     const asked: string[] = []
     const reveal: ResourceRevealer = async (id) => {
       asked.push(id)
-      return { ok: true, changed: true }
+      return { ok: true }
     }
     const none = viewer({
       resourceId: 'res_gone',
@@ -625,18 +617,15 @@ describe('D-032 · what Show in Finder says', () => {
     expect(none.all('canonical-document-finder')).toHaveLength(0)
     unmountAll()
 
-    const changed = viewer({
+    const unread = viewer({
       resourceId: 'res_moved',
       result: { ok: false, reason: 'unreadable' },
       reveal,
     })
-    changed.q('canonical-document-finder').click()
-    await vi.waitFor(() =>
-      expect(read(changed.q('canonical-document-revealed'))).toBe(
-        `Shown in ${FILE_MANAGER}. It no longer matches what was kept.`,
-      ),
-    )
-    expect(asked).toEqual(['res_moved'])
+    unread.q('canonical-document-finder').click()
+    await vi.waitFor(() => expect(asked).toEqual(['res_moved']))
+    await nextTick()
+    expect(unread.all('canonical-document-revealed')).toHaveLength(0)
   })
 })
 
