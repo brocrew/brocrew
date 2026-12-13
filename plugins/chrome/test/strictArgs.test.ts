@@ -16,8 +16,7 @@ it.each([
       return type
     },
   } as PropSchema
-  expect(
-    validateArgs({ type: 'object', properties: { arg: prop } }, { arg: value }),
-  ).toEqual(error === null ? [] : [error])
+  const errors = validateArgs({ type: 'object', properties: { arg: prop } }, { arg: value })
+  expect(errors).toEqual(error === null ? [] : [error])
   expect(count).toBe(reads)
 })
