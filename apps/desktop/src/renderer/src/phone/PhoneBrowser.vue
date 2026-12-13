@@ -279,7 +279,6 @@ const doors: PersonsQueueDoors = {
 const refresh = oneReadAtATime(async () => {
   const readingFrom = socket
   if (readingFrom?.readyState !== WebSocket.OPEN) return
-  void refreshStars()
   try {
     const [queue, conversations] = await Promise.all([
       sessions.personsQueue(),
@@ -346,6 +345,7 @@ function connect(): void {
               if (socket === next && selected.value === showing) selected.value = restored
             })
       void refresh()
+      void refreshStars()
       void refreshIdentities()
       void readChoices()
       void followTheme()
@@ -354,7 +354,8 @@ function connect(): void {
     isCurrent: () => socket === next,
     moved: (message) => {
       if (message.what === 'persons' || message.what === 'conversations') void refresh()
-      if (message.what === 'starred-conversations') void refreshStars()
+      if (message.what === 'conversations' || message.what === 'starred-conversations')
+        void refreshStars()
       if (message.what === 'agents') {
         void refreshIdentities()
         void modelLists.reread()
