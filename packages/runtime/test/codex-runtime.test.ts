@@ -1,4 +1,3 @@
-import { CORE_TOOL_WAIT_SECONDS } from '../src/codex/core-tool-deadline'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +7,7 @@ import { CodexRuntime } from '../src/codex'
 import { completedTurn, turnCompletedNotification } from './fixtures/codex-protocol'
 import {
   EVERY_THREAD_OVERLAY,
+  aPersonsServer,
   FakeTransport,
   adopt,
   collect,
@@ -325,9 +325,7 @@ describe('CodexRuntime — approvals', () => {
     // *"that file has already cost this project a hard parse failure and a deleted `trust_level`."*
     expect((started?.params as { config?: unknown }).config).toEqual({
       ...EVERY_THREAD_OVERLAY,
-      mcp_servers: {
-        kibana: { url: 'http://127.0.0.1:7001/mcp', tool_timeout_sec: CORE_TOOL_WAIT_SECONDS },
-      },
+      mcp_servers: { kibana: aPersonsServer('http://127.0.0.1:7001/mcp') },
     })
     await handle.close()
   })
@@ -369,9 +367,7 @@ describe('CodexRuntime — approvals', () => {
     const resumed = transport.requests.find((one) => one.method === 'thread/resume')
     expect((resumed?.params as { config?: unknown }).config).toEqual({
       ...EVERY_THREAD_OVERLAY,
-      mcp_servers: {
-        kibana: { url: 'http://127.0.0.1:7001/mcp', tool_timeout_sec: CORE_TOOL_WAIT_SECONDS },
-      },
+      mcp_servers: { kibana: aPersonsServer('http://127.0.0.1:7001/mcp') },
     })
     await handle.close()
   })
@@ -1691,11 +1687,9 @@ describe('CodexRuntime — approvals', () => {
     ).toEqual({
       ...EVERY_THREAD_OVERLAY,
       mcp_servers: {
-        brobot723: {
-          url: 'http://127.0.0.1:7723/mcp',
-          tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
-          tools: { note_it: { approval_mode: 'approve' } },
-        },
+        brobot723: aPersonsServer('http://127.0.0.1:7723/mcp', {
+          note_it: { approval_mode: 'approve' },
+        }),
       },
     })
     await again.close()
@@ -1781,14 +1775,12 @@ describe('CodexRuntime — approvals', () => {
     const expected = {
       ...EVERY_THREAD_OVERLAY,
       mcp_servers: {
-        kibana: {
-          url: 'http://127.0.0.1:7001/mcp',
-          tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
-          tools: { search: { approval_mode: 'approve' } },
-        },
+        kibana: aPersonsServer('http://127.0.0.1:7001/mcp', {
+          search: { approval_mode: 'approve' },
+        }),
         // ⚑ The control: no kept approval for it, so exactly what it was; and a kept approval for a
         // server this launch does not declare declares nothing.
-        grafana: { url: 'http://127.0.0.1:7002/mcp', tool_timeout_sec: CORE_TOOL_WAIT_SECONDS },
+        grafana: aPersonsServer('http://127.0.0.1:7002/mcp'),
       },
     }
     const started = new FakeTransport()
