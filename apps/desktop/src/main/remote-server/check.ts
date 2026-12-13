@@ -41,13 +41,19 @@ interface ServerOptions {
   readonly startWait?: number
 }
 
-/** The check running for each server connection; a check asked meanwhile shares it. */
-const checking = new Map<string, Promise<ServerState>>()
+/** The check running for each server connection, and how many callers still wait for it. */
+interface Shared {
+  readonly answer: Promise<ServerState>
+  readonly stop: AbortController
+  waiting: number
+}
+const checking = new Map<string, Shared>()
 
 /**
  * Installs or replaces the program when this build's is not the one running, then asks it. One
  * dropped link sends every conversation on the server to check at once, and two installs at once
- * would copy and restart over each other, so a check asked while one runs shares its answer.
+ * would copy and restart over each other, so a check asked while one runs shares it. A caller who
+ * cancels stops waiting alone; the check itself stops only when no caller waits for it any more.
  */
 export function checkServer(
   target: ServerTarget,
@@ -55,11 +61,37 @@ export function checkServer(
   options: ServerOptions = {},
 ): Promise<ServerState> {
   const key = JSON.stringify([target.host, target.connection, target.provider])
-  const running = checking.get(key)
-  if (running) return running
-  const next = checkOnce(target, program, options).finally(() => checking.delete(key))
-  checking.set(key, next)
-  return next
+  let shared = checking.get(key)
+  if (!shared) {
+    const stop = new AbortController()
+    const answer = checkOnce(target, program, { ...options, signal: stop.signal }).finally(() =>
+      checking.delete(key),
+    )
+    // Every caller may have stopped waiting; the answer then has no one to reach.
+    answer.catch(() => {})
+    shared = { answer, stop, waiting: 0 }
+    checking.set(key, shared)
+  }
+  const one = shared
+  one.waiting += 1
+  const signal = options.signal
+  if (!signal) return one.answer
+  const leave = () => {
+    one.waiting -= 1
+    if (one.waiting === 0) one.stop.abort(signal.reason)
+  }
+  if (signal.aborted) {
+    leave()
+    return Promise.reject(signal.reason)
+  }
+  return new Promise((resolve, reject) => {
+    const cancel = () => {
+      reject(signal.reason)
+      leave()
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    one.answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel))
+  })
 }
 
 async function checkOnce(
