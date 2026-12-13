@@ -2,12 +2,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
+import { drawnReady } from './drawn'
 import { mount, paneProps, record, unmountAll, visible } from './harness'
 import { scrollLines } from './scroll-lines'
 
 afterEach(unmountAll)
 
 it.each([true, false])('jumps to latest with touch density %s', async (touch) => {
+  await drawnReady()
   const onJumpToLatest = vi.fn(async () => {})
   const held = record(scrollLines(1, 60).map(({ event }) => event))
   const pane = mount(ConversationPane, paneProps({ record: held, touch, onJumpToLatest }), {
@@ -15,7 +17,6 @@ it.each([true, false])('jumps to latest with touch density %s', async (touch) =>
     height: 500,
   })
   const transcript = pane.q('transcript')
-  await document.fonts.ready
   await nextTick()
   expect(transcript.scrollHeight).toBeGreaterThan(transcript.clientHeight)
   expect(pane.all('jump-to-latest')).toHaveLength(0)
