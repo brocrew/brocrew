@@ -32,12 +32,19 @@ export interface TurnBlockSnapshot {
   readonly personWait: { readonly signature: string; readonly at: number } | null
   readonly hintedTurn: string | null
   readonly currentWork: { readonly signature: string; readonly at: number } | null
+  readonly givenWork: GivenWorkSnapshot | null
 }
 
 export const EMPTY_TURN_BLOCK: TurnBlockSnapshot = {
   personWait: null,
   hintedTurn: null,
   currentWork: null,
+  givenWork: null,
+}
+
+interface GivenWorkSnapshot {
+  readonly rows: ReadonlyMap<string, { readonly signature: string; readonly at: number }>
+  readonly overflow: { readonly count: number; readonly at: number }
 }
 
 export function turnBlockChanges(
@@ -180,7 +187,7 @@ export function turnBlockChanges(
     }
   }
   const diagnosed = new Set<string>()
-  extra.helpers = {
+  const helpers = {
     rows: rows.map((row) => {
       const { providerTurnFailure, ...ordinary } = row
       if (providerTurnFailure === undefined) return row
@@ -197,6 +204,8 @@ export function turnBlockChanges(
       ? { incomplete: true }
       : {}),
   }
+  const given = givenWorkChanges(helpers, input.now, before.givenWork)
+  if (given.helpers !== undefined) extra.helpers = given.helpers
   const due =
     input.person ||
     before.personWait === null ||
@@ -232,6 +241,55 @@ export function turnBlockChanges(
             : before.personWait,
       hintedTurn: hint ? input.replyQuestionTurn : before.hintedTurn,
       currentWork: currentDue ? { signature: currentWork, at: input.now } : before.currentWork,
+      givenWork: given.next,
     },
+  }
+}
+
+function givenWorkChanges(
+  helpers: NonNullable<ExtraTurnFacts['helpers']>,
+  now: number,
+  before: GivenWorkSnapshot | null,
+): { helpers?: ExtraTurnFacts['helpers']; next: GivenWorkSnapshot | null } {
+  if (helpers.incomplete) return { helpers, next: before }
+
+  const { rows, more } = helpers
+  const overflow = before?.overflow
+  const overflowDue =
+    overflow === undefined ||
+    more !== overflow.count ||
+    now - overflow.at > WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS
+  // If the list fits again, show it whole: the absence of the overflow line is meaningful.
+  const wholeListFits = more === 0 && (overflow?.count ?? 0) > 0
+  const seen = new Map<string, { signature: string; at: number }>()
+  const said = rows.filter((row) => {
+    const previous = before?.rows.get(row.piece)
+    const signature = JSON.stringify([
+      row.label,
+      row.owner,
+      row.conversation,
+      row.name,
+      row.state,
+      row.changedAt,
+      row.urgent,
+      row.providerTurnFailure,
+    ])
+    if (
+      !wholeListFits &&
+      !row.urgent &&
+      row.providerTurnFailure === undefined &&
+      previous?.signature === signature &&
+      now - previous.at <= WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS
+    ) {
+      seen.set(row.piece, previous)
+      return false
+    }
+    seen.set(row.piece, { signature, at: now })
+    return true
+  })
+  const moreToSay = overflowDue ? more : 0
+  return {
+    helpers: said.length > 0 || moreToSay > 0 ? { rows: said, more: moreToSay } : undefined,
+    next: { rows: seen, overflow: overflowDue ? { count: more, at: now } : overflow },
   }
 }

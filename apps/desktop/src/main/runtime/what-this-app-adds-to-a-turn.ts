@@ -256,7 +256,7 @@ function extraLines(facts: ExtraTurnFacts, now: number): string[] {
   if (facts.helpers !== undefined) {
     const { more } = facts.helpers
     const rows = facts.helpers.rows.filter((row) => row.state !== null)
-    if (rows.length > 0) lines.push(TURN_BLOCK_WORDS.helpersHeading)
+    if (rows.length > 0 || more > 0) lines.push(TURN_BLOCK_WORDS.helpersHeading)
     // Neighbouring rows held in one conversation share its line, so it is said once.
     let heading: string | null = null
     for (const row of rows.slice(0, 5)) {

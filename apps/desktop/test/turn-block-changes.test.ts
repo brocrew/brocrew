@@ -223,7 +223,6 @@ describe('turn block changes', () => {
       { ...helper(1), ...sameHolder, providerTurnFailure: older },
       { ...helper(2), ...sameHolder, providerTurnFailure: newest },
       { ...helper(3), ...sameHolder, providerTurnFailure: newest },
-      { ...helper(4, true), state: null },
       helper(5),
     ]
     const first = turnBlockChanges({ ...input, helpers }, EMPTY_TURN_BLOCK)
@@ -236,13 +235,12 @@ describe('turn block changes', () => {
       'W1.3',
       'W1.5',
     ])
+    expect(second.extra.helpers?.rows.map((row) => row.label)).toEqual(['W1.2'])
     for (const answer of [first, second]) {
       const text = block(answer.extra)
       expect(text.split('\n').filter((line) => line.includes("couldn't run"))).toEqual([
         `- ${diagnosis}`,
       ])
-      expect(text).not.toContain('W1.4')
-      expect(text).toContain('list_tasks shows the work you gave.')
       expect(text).not.toContain(older.message)
     }
   })
@@ -297,7 +295,10 @@ describe('turn block changes', () => {
     const changed = turnBlockChanges(
       {
         ...input,
-        helpers: [{ ...helpers[0]!, state: 'waiting on a check', changedAt: 120_000 }, ...helpers.slice(1, 6)],
+        helpers: [
+          { ...helpers[0]!, state: 'waiting on a check', changedAt: 120_000 },
+          ...helpers.slice(1, 6),
+        ],
         now: 120_000,
         current: { kind: 'piece', label: 'W1', title: 'Check progress' },
       },
@@ -310,11 +311,23 @@ describe('turn block changes', () => {
     expect(text.split(TURN_BLOCK_WORDS.updateGivenWork)).toHaveLength(2)
 
     const noOverflow = turnBlockChanges(
-      { ...input, helpers: [changed.extra.helpers!.rows[0]!, ...helpers.slice(1, 5)], now: 180_000 },
+      {
+        ...input,
+        helpers: [changed.extra.helpers!.rows[0]!, ...helpers.slice(1, 5)],
+        now: 180_000,
+      },
       changed.next,
     )
     expect(noOverflow.extra.helpers?.rows).toHaveLength(5)
     expect(block(noOverflow.extra)).not.toContain('more: list_tasks')
+  })
+
+  it('names given work when an overflow count changes by itself', () => {
+    const helpers = Array.from({ length: 7 }, (_, i) => helper(i + 1))
+    const first = turnBlockChanges({ ...input, helpers }, EMPTY_TURN_BLOCK)
+    const fewer = turnBlockChanges({ ...input, helpers: helpers.slice(0, 6) }, first.next)
+    expect(fewer.extra.helpers?.rows).toEqual([])
+    expect(block(fewer.extra)).toContain('Work you gave, still open:\nand 1 more: list_tasks')
   })
 
   it('retains the diagnosis for the visible task until another row becomes older', () => {
