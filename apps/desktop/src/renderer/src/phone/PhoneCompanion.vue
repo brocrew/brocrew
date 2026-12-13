@@ -45,6 +45,7 @@ const groupProps = {
     return props.agents ?? null
   },
   workspaceFolder: null,
+  form: 'phone' as const,
 }
 const noStars = new Map<string, LibraryEntry>()
 const starredRows = computed(() =>

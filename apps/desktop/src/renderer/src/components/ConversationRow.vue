@@ -136,7 +136,8 @@ const tailParts = computed(() =>
             :class="{ 'rail-canonical-title': props.row.canonical }"
             :data-cy="props.cy.title"
             :title="props.row.titleHint ?? props.row.title"
-            >{{ props.row.title }}</strong><span
+            >{{ props.row.title }}</strong
+          ><span
             v-for="mark in props.row.marks"
             :key="mark.key"
             class="row-mark"
@@ -176,8 +177,14 @@ const tailParts = computed(() =>
               v-if="part.key === 'provider'"
               :provider="s.provider!"
               :data-cy="props.cy.provider"
-            /><span v-else :data-cy="part.cy" :title="part.hint">{{ part.text }}</span></template
-          ></small
+            /><span
+              v-else
+              :data-cy="part.cy"
+              :title="part.hint"
+              :aria-hidden="part.key === 'word' && s.whole ? true : undefined"
+              >{{ part.text }}</span
+            ></template
+          ><span v-if="s.whole" class="whole-words">{{ s.whole }}</span></small
         >
       </slot>
       <small
@@ -216,9 +223,10 @@ const tailParts = computed(() =>
             >
               <span
                 class="rail-standing-word-text"
+                :aria-hidden="s.whole ? true : undefined"
                 :data-cy="props.layout === 'own' ? props.cy.word : undefined"
                 >{{ s.word }}</span
-              >
+              ><span v-if="s.whole" class="whole-words">{{ s.whole }}</span>
             </span></template
           ></span
         ><span v-if="age !== null" class="rail-standing-age">
@@ -270,6 +278,15 @@ const tailParts = computed(() =>
 </template>
 
 <style scoped>
+/* The whole words of a state drawn short: heard by a reader, never seen. */
+.whole-words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .conversation-row[data-layout='contents'] {
   display: contents;
 }
