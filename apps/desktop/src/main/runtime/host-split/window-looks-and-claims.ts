@@ -108,7 +108,7 @@ export class WindowLooksAndClaims {
         : null
     try {
       if (waiting !== null) {
-        await arrived
+        if (arrived !== undefined) await arrived
         await this.host.settleBeforeUse(sessionId)
         this.host.refusalsTranslated(() => this.host.assertSurfaceIsStillThere(waiting, sessionId))
       }
