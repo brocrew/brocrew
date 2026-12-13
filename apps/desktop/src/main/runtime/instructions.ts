@@ -5,12 +5,13 @@ import type { InstructionInputs, SessionLaunchRead } from '../../shared/instruct
 export * from '../../shared/instruction-types'
 export * from '../../shared/instruction-limits'
 export { THIS_CONVERSATION_HEADER } from './instruction-headings'
-export { readInstructionFile, realPath } from '../providers/instruction-io'
 export {
+  readInstructionFile,
+  realPath,
   composeSystemHint,
   conversationBlock,
   headingAsSent,
-} from '../providers/instruction-composition'
+} from '../providers/provider-table'
 
 /**
  * Called on every start AND every resume, deliberately: a launch reads the live profile again.

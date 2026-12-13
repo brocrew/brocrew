@@ -16,3 +16,6 @@ const providerFacts: Readonly<Record<Provider, ProviderFacts>> = {
 export const providerDefinitions: Readonly<Record<Provider, ProviderDefinition>> = providerFacts
 /** Instruction and memory readers supplied by each registered adapter. */
 export const providerKnowledge: Readonly<Record<Provider, ProviderKnowledge>> = providerFacts
+
+export { newestMemoryNotes, readInstructionFile, realPath } from './instruction-io'
+export { composeSystemHint, conversationBlock, headingAsSent } from './instruction-composition'

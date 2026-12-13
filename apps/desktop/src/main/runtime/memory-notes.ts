@@ -3,8 +3,11 @@ import { lstatSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Provider } from '@brobot2/shared'
 import { MEMORY_NOTES_PER_EVENT, MEMORY_NOTE_TEXT_CAP } from '../../shared/runtime-ipc'
-import { newestMemoryNotes as adHocNotes, readInstructionFile } from '../providers/instruction-io'
-import { providerKnowledge } from '../providers/provider-table'
+import {
+  newestMemoryNotes as adHocNotes,
+  readInstructionFile,
+  providerKnowledge,
+} from '../providers/provider-table'
 
 /**
  * Codex publishes no event when its agent writes a memory, so names that appear in its notes
