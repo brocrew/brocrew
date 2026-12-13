@@ -43,12 +43,54 @@ async function beforeRestart({ ended = false, second = false } = {}) {
     sent,
     otherSent,
     restart: () => (restarted = f.host(true)),
+    expectNoNewInput: () => {
+      expect(f.start).toHaveBeenCalledTimes(second ? 2 : 1)
+      expect(f.resume).not.toHaveBeenCalled()
+      expect(sent).not.toHaveBeenCalled()
+      if (otherSent !== undefined) expect(otherSent).not.toHaveBeenCalled()
+    },
     done: async () => {
       await restarted?.recordOpenForQuit()
       await restarted?.closeAll()
       await Promise.all(handles.map((one) => one.close()))
       f.close()
       await f.world.cleanUp()
+    },
+  }
+}
+
+async function heldStartup(failFirst = false) {
+  const f = await beforeRestart()
+  const reply = deferredRelease()
+  f.nextLink()
+  const reconnected = vi.fn(async () => {
+    if (reconnected.mock.calls.length !== 1) return
+    await reply.promise
+    if (failFirst) throw new Error('Fictional link interruption during reattachment.')
+  })
+  f.holdReconnectReply(reconnected)
+  const app = f.restart()
+  try {
+    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
+  } catch (error) {
+    reply.release()
+    await f.done()
+    throw error
+  }
+  return {
+    ...f,
+    app,
+    reply,
+    reconnected,
+    expectControl: async (sink: RecordingSink) => {
+      expect((await app.checkServerStatus(f.id, sink)).liveness.state).toBe('live')
+      await expect(
+        executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId: f.id }),
+      ).resolves.toBeUndefined()
+    },
+    done: async () => {
+      reply.release()
+      await f.done()
     },
   }
 }
@@ -66,13 +108,8 @@ it('reattaches an unfinished server conversation at startup without a window, st
         'live',
       )
     })
-    expect(f.start).toHaveBeenCalledOnce()
-    expect(f.resume).not.toHaveBeenCalled()
+    f.expectOriginalTurn(f.id)
     expect(f.sent).not.toHaveBeenCalled()
-    expect(f.turns.running()).toBe(1)
-    expect(
-      f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn'),
-    ).toHaveLength(1)
   } finally {
     await f.done()
   }
@@ -95,9 +132,7 @@ it('retries an unreachable startup conversation after 30 seconds without startin
         'live',
       )
     })
-    expect(f.start).toHaveBeenCalledOnce()
-    expect(f.resume).not.toHaveBeenCalled()
-    expect(f.sent).not.toHaveBeenCalled()
+    f.expectNoNewInput()
   } finally {
     await f.done()
   }
@@ -113,104 +148,64 @@ it('leaves an ended server conversation alone at startup and on later retry tick
     vi.advanceTimersByTime(60_000)
     expect(ask).not.toHaveBeenCalled()
     expect(f.world.store.recordedOne(f.id)?.status).toBe('ended')
-    expect(f.start).toHaveBeenCalledOnce()
-    expect(f.sent).not.toHaveBeenCalled()
+    f.expectNoNewInput()
   } finally {
     await f.done()
   }
 })
 
 it('keeps retrying when wake overlaps a startup check that then fails', async () => {
-  const f = await beforeRestart()
-  const reply = deferredRelease()
+  const f = await heldStartup(true)
   try {
-    f.nextLink()
-    const reconnected = vi.fn(async () => {
-      if (reconnected.mock.calls.length === 1) {
-        await reply.promise
-        throw new Error('Fictional link interruption during reattachment.')
-      }
-    })
-    f.holdReconnectReply(reconnected)
-    const app = f.restart()
-    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
-    await app.recheckDisconnectedServers()
+    await f.app.recheckDisconnectedServers()
     const later = new RecordingSink('later-window')
-    const checked = app.checkServerStatus(f.id, later)
-    reply.release()
+    const checked = f.app.checkServerStatus(f.id, later)
+    f.reply.release()
     await checked
     await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
     vi.advanceTimersByTime(30_000)
-    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(f.reconnected).toHaveBeenCalledTimes(2))
     await vi.waitFor(async () => {
-      expect((await app.checkServerStatus(f.id, later)).liveness.state).toBe('live')
+      expect((await f.app.checkServerStatus(f.id, later)).liveness.state).toBe('live')
     })
-    expect(f.start).toHaveBeenCalledOnce()
-    expect(f.sent).not.toHaveBeenCalled()
+    f.expectNoNewInput()
   } finally {
-    reply.release()
     await f.done()
   }
 })
 
 it('lets Check again claim the startup reattachment already in flight', async () => {
-  const f = await beforeRestart()
-  const reply = deferredRelease()
+  const f = await heldStartup()
   try {
-    f.nextLink()
-    const reconnected = vi.fn(async () => {
-      await reply.promise
-    })
-    f.holdReconnectReply(reconnected)
-    const app = f.restart()
-    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
     const later = new RecordingSink('later-window')
-    const checked = app.checkServerStatus(f.id, later)
-    reply.release()
+    const checked = f.app.checkServerStatus(f.id, later)
+    f.reply.release()
     expect((await checked).liveness.state).toBe('live')
-    expect((await app.checkServerStatus(f.id, later)).liveness.state).toBe('live')
-    await expect(
-      executeRuntimeCommand(app, later, { kind: 'interrupt', sessionId: f.id }),
-    ).resolves.toBeUndefined()
-    expect(reconnected).toHaveBeenCalledOnce()
-    expect(f.start).toHaveBeenCalledOnce()
-    expect(f.sent).not.toHaveBeenCalled()
+    await f.expectControl(later)
+    expect(f.reconnected).toHaveBeenCalledOnce()
+    f.expectNoNewInput()
   } finally {
-    reply.release()
     await f.done()
   }
 })
 
 it('does not attach a window that leaves while its startup check is waiting', async () => {
-  const f = await beforeRestart()
-  const reply = deferredRelease()
+  const f = await heldStartup()
   try {
-    f.nextLink()
-    const reconnected = vi.fn(async () => {
-      await reply.promise
-    })
-    f.holdReconnectReply(reconnected)
-    const app = f.restart()
-    await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce())
     const leaving = new RecordingSink('departing-window')
-    const checked = app.checkServerStatus(f.id, leaving).then(
+    const checked = f.app.checkServerStatus(f.id, leaving).then(
       () => 'attached',
       () => 'departed',
     )
     leaving.alive = false
-    await app.closeSessionsForOwner(leaving.ownerId, 'it-comes-back')
-    reply.release()
+    await f.app.closeSessionsForOwner(leaving.ownerId, 'it-comes-back')
+    f.reply.release()
     expect(await checked).toBe('departed')
     const later = new RecordingSink('later-window')
-    expect((await app.checkServerStatus(f.id, later)).liveness.state).toBe('live')
-    await expect(
-      executeRuntimeCommand(app, later, { kind: 'interrupt', sessionId: f.id }),
-    ).resolves.toBeUndefined()
-    expect(reconnected).toHaveBeenCalledOnce()
-    expect(f.start).toHaveBeenCalledOnce()
-    expect(f.sent).not.toHaveBeenCalled()
+    await f.expectControl(later)
+    expect(f.reconnected).toHaveBeenCalledOnce()
+    f.expectNoNewInput()
   } finally {
-    reply.release()
     await f.done()
   }
 })
@@ -254,10 +249,7 @@ it('retries another conversation while the first startup reply is still held', a
     expect(
       (await app.checkServerStatus(f.secondId!, new RecordingSink('later-window'))).liveness.state,
     ).toBe('live')
-    expect(f.start).toHaveBeenCalledTimes(2)
-    expect(f.resume).not.toHaveBeenCalled()
-    expect(f.sent).not.toHaveBeenCalled()
-    expect(f.otherSent).not.toHaveBeenCalled()
+    f.expectNoNewInput()
   } finally {
     reply.release()
     await f.done()
