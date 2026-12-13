@@ -145,6 +145,7 @@ import type {
   ConversationTaskPageInput,
 } from '../../shared/conversation-task-page'
 import { GiveWork } from './give-work'
+import { ModelLink } from './model-link'
 import type {
   ConversationIdentity,
   ConversationIdentityBatchInput,
@@ -1095,6 +1096,13 @@ export class RuntimeHost implements LiveHost {
       ...deps,
       store: this.windowRoutingReads.store(this.windowIncidentReads.store(deps.store)),
     }
+    this.modelLink = new ModelLink(
+      this.deps.store,
+      this.deps.modelLinkReader,
+      (provider, settings) =>
+        providerDefinitions[provider]?.launch.effortFromSettings?.(settings) ?? null,
+      () => this.theWorldMoved('conversations'),
+    )
     this.libraryImport = new LibraryImport(this.deps, {
       slots: () => this.slots,
       startupRepairs: () => this.startupRepairs,
@@ -1172,6 +1180,7 @@ export class RuntimeHost implements LiveHost {
     })
     this.giveWorkRunner = new GiveWork({
       store: () => this.deps.store,
+      afterTheModelLink: (conversation) => this.afterTheModelLink(conversation),
       resourcesRoot: () => this.deps.resourcesRoot?.(),
       modelCatalogues: () => this.modelCatalogues,
       runningAs: (sessionId) => this.agentDirectoryReads.runningAs(sessionId),
@@ -7225,14 +7234,20 @@ export class RuntimeHost implements LiveHost {
     return this.providerCredentials.apiKeyStatus(provider, connectionId)
   }
 
-  /** Run once at startup, before anything can start or reopen a conversation. */
-  linkOlderConversations(logModelLink: (message: string) => void = () => {}): void {
+  private readonly modelLink: ModelLink
+
+  /**
+   * Run once at startup. A send or reopen of a conversation with no model waits for it
+   * ({@link afterTheModelLink}); everything else runs while it reads.
+   */
+  linkOlderConversations(logModelLink: (message: string) => void = () => {}): Promise<void> {
     this.providerCredentials.linkOlderConversations()
-    this.deps.store.linkUnrecordedModels(
-      (provider, settings) =>
-        providerDefinitions[provider]?.launch.effortFromSettings?.(settings) ?? null,
-      logModelLink,
-    )
+    return this.modelLink.link(logModelLink)
+  }
+
+  /** What a conversation with no model yet waits for before it is started or asked for a pair. */
+  afterTheModelLink(conversation: string): Promise<void> | null {
+    return this.modelLink.after(conversation)
   }
 
   setApiKey(provider: Provider, key: string, connectionId?: string): Promise<ApiKeyChanged> {
@@ -8217,6 +8232,7 @@ export class RuntimeHost implements LiveHost {
     reserve: (...args) => this.launching.reserve(...args),
     restoreConversation: (...args) => this.restoreConversation(...args),
     runsNow: (...args) => this.runsNow(...args),
+    afterTheModelLink: (...args) => this.afterTheModelLink(...args),
     settleBeforeUse: (...args) => this.startupAfterRestart.settleBeforeUse(...args),
     settleTeardown: (...args) => this.teardown.settleTeardown(...args),
     settleTheLastLaunch: (...args) => this.teardown.settleTheLastLaunch(...args),
@@ -8942,6 +8958,7 @@ export class RuntimeHost implements LiveHost {
       [
         () => this.deps.memoryKnowledge?.close(),
         () => this.deps.limitsReader?.close(),
+        () => this.modelLink.close(),
         () => this.deps.workSearchReader?.close(),
         () => this.deps.pastWorkSearchReader?.close(),
         () => this.deps.windowReader?.close(),

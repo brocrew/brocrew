@@ -131,6 +131,7 @@ export interface AgentToolHost {
     facts?: FactsAQueueCarries,
     says?: AgentMessageKind,
   ): Promise<QueueOutcome>
+  afterTheModelLink(conversation: string): Promise<void> | null
   firstChoiceForMessage(
     conversation: string,
     names: Partial<ConversationStartChoice>,

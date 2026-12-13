@@ -1,6 +1,6 @@
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../../../db/connection'
-import type { LaunchEffortReader, ModelLinkLogger } from '../../session-models'
+import type { LaunchEffortReader, UnrecordedLaunch } from '../../session-models'
 import type { SessionModelsStore } from './store-operations'
 
 // The workspace's application data version, independent of its Drizzle schema migrations.
@@ -24,33 +24,8 @@ export function createSqliteSessionModels(db: AppDatabase, now: () => number): S
        SET model = reported_model, reasoning_effort = COALESCE(reported_effort, reasoning_effort)
        WHERE model IS NULL AND trim(reported_model) <> ''`,
   )
-  const withoutModel = db.prepare<[], { id: string; provider: Provider }>(
-    'SELECT id, provider FROM provider_session WHERE model IS NULL',
-  )
-  // A reopen can keep its predecessor's prompt while recording its own launch settings.
-  const newestNamedLaunch = db.prepare<
-    [{ session: string }],
-    { model: string; settings: string | null }
-  >(
-    `SELECT json_extract(start, '$.promptStart.model') AS model, settings
-       FROM (
-         SELECT launch.ordinal, COALESCE(prompt.payload, launch.payload) AS start,
-                CASE WHEN json_valid(launch.payload) THEN launch.payload -> '$.given.settings' END AS settings
-           FROM events AS launch INDEXED BY events_kind_owner_idx
-           LEFT JOIN events AS prompt INDEXED BY events_kind_owner_idx
-             ON prompt.type = 'launched' AND prompt.session_id = launch.session_id
-             AND prompt.generation = launch.generation AND prompt.ordinal < launch.ordinal
-             AND prompt.ordinal = CASE WHEN json_valid(launch.payload) THEN
-               CASE WHEN json_type(launch.payload, '$.promptStart.from') = 'integer'
-                    THEN json_extract(launch.payload, '$.promptStart.from') END
-             END
-          WHERE launch.type = 'launched' AND launch.session_id = @session
-            AND launch.generation = COALESCE(
-              (SELECT active FROM derived_generation WHERE session_id = @session), 0)
-       )
-       WHERE CASE WHEN json_valid(start) THEN json_type(start, '$.promptStart.model') = 'text'
-         AND trim(model) <> '' END
-       ORDER BY ordinal DESC LIMIT 1`,
+  const countWithoutModel = db.prepare<[], { count: number }>(
+    'SELECT count(*) AS count FROM provider_session WHERE model IS NULL',
   )
   const linkLaunchModel = db.prepare(
     `UPDATE provider_session SET model = ?, reasoning_effort = COALESCE(?, reasoning_effort)
@@ -58,24 +33,21 @@ export function createSqliteSessionModels(db: AppDatabase, now: () => number): S
   )
   const modelsWereLinked = () =>
     Number(db.pragma('user_version', { simple: true })) >= MODELS_LINKED_VERSION
+  // Only this transaction writes, from what the launch read found, so nothing is recorded until
+  // that read has finished.
   const linkModelsOnce = db.transaction(
-    (readLaunchEffort: LaunchEffortReader, logProgress: ModelLinkLogger) => {
-      if (modelsWereLinked()) return
-      const startedAt = performance.now()
-      logProgress('conversation model link: started')
+    (launches: readonly UnrecordedLaunch[], readLaunchEffort: LaunchEffortReader) => {
+      if (modelsWereLinked()) return undefined
       // The provider's last report can reflect a model change after launch.
       const fromReports = linkReportedModels.run().changes
-      const pending = withoutModel.all()
+      const pending = countWithoutModel.get()?.count ?? 0
       let fromLaunches = 0
-      for (const { id, provider } of pending) {
-        const launch = newestNamedLaunch.get({ session: id })
-        if (launch === undefined) continue
-        const effort =
-          launch.settings === null ? null : readLaunchEffort(provider, JSON.parse(launch.settings))
-        fromLaunches += linkLaunchModel.run(launch.model, effort, id).changes
+      for (const { id, provider, model, settings } of launches) {
+        const effort = settings === null ? null : readLaunchEffort(provider, JSON.parse(settings))
+        fromLaunches += linkLaunchModel.run(model, effort, id).changes
       }
       db.pragma(`user_version = ${MODELS_LINKED_VERSION}`)
-      return { startedAt, fromReports, fromLaunches, leftUnnamed: pending.length - fromLaunches }
+      return { fromReports, fromLaunches, leftUnnamed: pending - fromLaunches }
     },
   )
   const readWhatItRunsOn = db.prepare(
@@ -83,20 +55,10 @@ export function createSqliteSessionModels(db: AppDatabase, now: () => number): S
        FROM provider_session WHERE id = ?`,
   )
   return {
-    linkUnrecordedModels(readLaunchEffort, logProgress) {
-      const linked = modelsWereLinked()
-        ? undefined
-        : linkModelsOnce.immediate(readLaunchEffort, logProgress)
-      if (linked === undefined) {
-        logProgress('conversation model link: already done, skipped')
-        return
-      }
-      const { startedAt, fromReports, fromLaunches, leftUnnamed } = linked
-      const elapsedMs = Math.round(performance.now() - startedAt)
-      logProgress(
-        `conversation model link: finished, linked ${fromReports} from provider reports, ` +
-          `${fromLaunches} from launch records, ${leftUnnamed} left unnamed, in ${elapsedMs} ms`,
-      )
+    modelsWereLinked,
+    unrecordedLaunches: () => readUnrecordedLaunches(db),
+    linkUnrecordedModels(launches, readLaunchEffort) {
+      return linkModelsOnce.immediate(launches, readLaunchEffort)
     },
     setModel(sessionId, model, connectionId) {
       writeModel.run(model, connectionId ?? null, now(), sessionId)
@@ -131,4 +93,46 @@ export function createSqliteSessionModels(db: AppDatabase, now: () => number): S
           }
     },
   }
+}
+
+/**
+ * The newest named launch of each conversation with no model and no provider report, read from its
+ * ledger. This is the slow read of the link: it takes a connection of its own off the main thread.
+ */
+export function readUnrecordedLaunches(db: AppDatabase): UnrecordedLaunch[] {
+  const withoutModel = db.prepare<[], { id: string; provider: Provider }>(
+    `SELECT id, provider FROM provider_session
+       WHERE model IS NULL AND COALESCE(trim(reported_model), '') = ''`,
+  )
+  // A reopen can keep its predecessor's prompt while recording its own launch settings.
+  const newestNamedLaunch = db.prepare<
+    [{ session: string }],
+    { model: string; settings: string | null }
+  >(
+    `SELECT json_extract(start, '$.promptStart.model') AS model, settings
+       FROM (
+         SELECT launch.ordinal, COALESCE(prompt.payload, launch.payload) AS start,
+                CASE WHEN json_valid(launch.payload) THEN launch.payload -> '$.given.settings' END AS settings
+           FROM events AS launch INDEXED BY events_kind_owner_idx
+           LEFT JOIN events AS prompt INDEXED BY events_kind_owner_idx
+             ON prompt.type = 'launched' AND prompt.session_id = launch.session_id
+             AND prompt.generation = launch.generation AND prompt.ordinal < launch.ordinal
+             AND prompt.ordinal = CASE WHEN json_valid(launch.payload) THEN
+               CASE WHEN json_type(launch.payload, '$.promptStart.from') = 'integer'
+                    THEN json_extract(launch.payload, '$.promptStart.from') END
+             END
+          WHERE launch.type = 'launched' AND launch.session_id = @session
+            AND launch.generation = COALESCE(
+              (SELECT active FROM derived_generation WHERE session_id = @session), 0)
+       )
+       WHERE CASE WHEN json_valid(start) THEN json_type(start, '$.promptStart.model') = 'text'
+         AND trim(model) <> '' END
+       ORDER BY ordinal DESC LIMIT 1`,
+  )
+  const launches: UnrecordedLaunch[] = []
+  for (const { id, provider } of withoutModel.all()) {
+    const launch = newestNamedLaunch.get({ session: id })
+    if (launch !== undefined) launches.push({ id, provider, ...launch })
+  }
+  return launches
 }

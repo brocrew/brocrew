@@ -27,7 +27,11 @@ import type {
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 import type { MoveReceipt } from '../../../shared/move-contracts'
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
-import type { LaunchEffortReader, ModelLinkLogger } from '../../database/session-models'
+import type {
+  LaunchEffortReader,
+  ModelsLinked,
+  UnrecordedLaunch,
+} from '../../database/session-models'
 import type { OwnInstructionsCommit } from '../agent-knowledge-history'
 import type { ThreadLeadRow } from '../../database/sqlite/ledger/thread-lead-reader'
 import type {
@@ -285,7 +289,12 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   ): { timestampChanged: boolean; descentChanged: boolean }
   learnDescent(sessionId: string, child?: ChildDescent): boolean
   setApprovalMode(sessionId: string, mode: 'ask' | 'auto'): void
-  linkUnrecordedModels(readLaunchEffort: LaunchEffortReader, logProgress: ModelLinkLogger): void
+  modelsWereLinked(): boolean
+  unrecordedLaunches(): UnrecordedLaunch[]
+  linkUnrecordedModels(
+    launches: readonly UnrecordedLaunch[],
+    readLaunchEffort: LaunchEffortReader,
+  ): ModelsLinked | undefined
   setModel(sessionId: string, model: string | null, connectionId?: string): void
   setReasoningEffort(sessionId: string, effort: string | null): void
   aPersonSetItsModelOrEffort(sessionId: string, at: number): void

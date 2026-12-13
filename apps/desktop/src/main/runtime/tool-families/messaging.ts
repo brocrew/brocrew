@@ -150,6 +150,7 @@ const MESSAGE_PIECE_ARGUMENT = 'piece' satisfies keyof MessageAgentArguments
 export function createMessageAgentTool(
   host: Pick<
     AgentToolHost,
+    | 'afterTheModelLink'
     | 'firstChoiceForMessage'
     | 'holdAgentMessageForStart'
     | 'messageDestination'
@@ -299,6 +300,8 @@ export function createMessageAgentTool(
         const aboutPiece = typeof named === 'string' ? named : spelled
         const it = host.whatAPieceIsTo(me, agent, aboutPiece)
         if (destination === null) return refusalAnswer(refuseTool('no-such-agent', { agent }))
+        const linking = host.afterTheModelLink(destination)
+        if (linking !== null) await linking
         const picked = host.firstChoiceForMessage(destination, names.data)
         if ('refusal' in picked) {
           return answer({ outcome: 'refused', ...picked.refusal }, picked.refusal.reason)

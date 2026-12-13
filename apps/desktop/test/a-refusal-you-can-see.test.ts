@@ -173,6 +173,7 @@ describe('405 · a refusal you can see', () => {
     whatAPieceIsTo: (...args) => host.whatAPieceIsTo(...args),
     readResource: (...args) => host.readResource(...args),
     queueMessage: (...args) => host.queueMessage(...args),
+    afterTheModelLink: (...args) => host.afterTheModelLink(...args),
     firstChoiceForMessage: (...args) => host.firstChoiceForMessage(...args),
     holdAgentMessageForStart: (...args) => host.holdAgentMessageForStart(...args),
     stateOfARecordedMessage: (...args) => host.stateOfARecordedMessage(...args),
