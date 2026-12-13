@@ -97,6 +97,7 @@ export interface GiveWorkHost {
     giving: Giving,
     pairAsked: ModelAndEffort | null,
   ) => string | Promise<string>
+  readonly afterTheModelLink: (conversation: string) => Promise<void> | null
   readonly whenItsActivePieceStalled: (service: string) => number | null
   readonly queuedAhead: (piece: string, owner: string) => number | null
   readonly stallsIn: (
@@ -140,6 +141,8 @@ export class GiveWork {
 
   async give(input: unknown, by: Caller): Promise<GiveOutcome> {
     const h = this.host
+    const linking = this.afterTheModelLinkOfWhoItGoesTo(input)
+    if (linking !== null) await linking
     const speaking = sessionSpeakingAs(by)
     // Read a named model or effort before admission when it can be used.
     const asking =
@@ -532,6 +535,22 @@ export class GiveWork {
     const profileId = h.profileOf(conversation)
     if (profileId === null) return null
     return { conversation, profileId, provider: h.theProviderOfConversation(conversation) }
+  }
+
+  /** What a give to an existing conversation waits for while the startup model link may name it. */
+  private afterTheModelLinkOfWhoItGoesTo(input: unknown): Promise<void> | null {
+    const parsed = giveRequestSchema.safeParse(input)
+    if (!parsed.success) return null
+    const h = this.host
+    const service = h.theServiceAtAGive(parsed.data.profile)
+    const to = parsed.data.to
+    const conversation =
+      service.is === 'service'
+        ? service.conversation
+        : to === undefined || to === 'new'
+          ? null
+          : h.resolveConversationAddress(to)
+    return conversation === null ? null : h.afterTheModelLink(conversation)
   }
 
   private needsStartChoice(conversation: string): boolean {

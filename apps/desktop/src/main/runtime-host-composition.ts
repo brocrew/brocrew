@@ -12,7 +12,7 @@ import { keepTranscriptsForever } from './transcript-retention'
 import { stopWorkerCommands } from './command-cleanup'
 import { keptShippedSkills } from './skills/prepare-built-in-skills'
 import { readTextPack } from './skills/text-pack'
-import { createDatabaseWriteLog, logInfo } from './logging/log'
+import { createDatabaseWriteLog, logInfo, logWarn } from './logging/log'
 import { broadcastRuntime } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
 import { execFile } from 'node:child_process'
@@ -28,6 +28,7 @@ import { limitsWriterSampler } from './db/fresh-limits-snapshot'
 import { windowWriterSampler } from './database/window-writer-stamp'
 import { startLimitsReader } from './db/start-limits-reader'
 import { startWindowReader } from './db/start-window-reader'
+import { startSessionModelReader } from './db/start-session-model-reader'
 import { startFilesLibrary } from './db/start-files-library'
 import { FilesLibraryWindows, filesLibraryRevision } from './database/files-library-windows'
 import { announceTurnEndings } from './runtime/turn-ending-notices'
@@ -345,6 +346,7 @@ export async function composeRuntimeHost(
     workSearchReader: startWorkSearch(database.name),
     pastWorkSearchReader: startPastWorkSearch(),
     windowReader: startWindowReader(database.name),
+    modelLinkReader: startSessionModelReader(database.name),
     filesLibraries: new FilesLibraryWindows(() => startFilesLibrary(database.name)),
     filesLibraryRevision: filesLibraryRevision(
       database,
@@ -489,8 +491,13 @@ export async function composeRuntimeHost(
             'the process memory read',
           ),
   })
-  // Before any window or startup work can start or reopen a conversation.
-  runtimeHost.linkOlderConversations((message) => logInfo('database', message))
+  // The link reads in a worker while the window opens; only a send or reopen of a conversation it
+  // may still name waits for it. A failed link leaves the marker unset, so the next start retries.
+  runtimeHost
+    .linkOlderConversations((message) => logInfo('database', message))
+    .catch((error: unknown) =>
+      logWarn('database', `conversation model link did not finish: ${String(error)}`),
+    )
   wiring.acquiredHost?.(runtimeHost)
   knowledgeChanged = () => runtimeHost.agentKnowledgeChanged()
   void runtimeHost.readForWindow(() => undefined, 'listing').catch(() => {})

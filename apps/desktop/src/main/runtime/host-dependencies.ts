@@ -11,6 +11,7 @@ import type {
   WindowStoreReader,
 } from '../database/index'
 import type { SessionStore } from '../db/session-store'
+import type { ModelLinkReader } from '../database/session-models'
 import type { PluginInstructionSource } from '../plugins/instructions'
 import type { SkillsWindow } from '../../shared/skills-window'
 import type { SkillImportNotice } from '../../shared/recent-activity'
@@ -198,6 +199,8 @@ export interface RuntimeHostDeps {
   /** Production startup repairs wait until the first full list has been served. */
   deferStartupUntilFirstList?: boolean
   windowReader?: WindowStoreReader
+  /** Reads the ledger for the once-only model link off the main thread. */
+  modelLinkReader?: ModelLinkReader
   filesLibraries?: FilesLibraryWindows
   filesLibraryRevision?: () => string | null
   teamProfileGraphs?: TeamProfileGraphWindows

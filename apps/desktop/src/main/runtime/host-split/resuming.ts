@@ -37,6 +37,7 @@ type ResumingDeps = Pick<RuntimeHostDeps, 'store'>
 interface ResumingHost {
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   aRefusalAPersonReads(failed: unknown, id: string, reopening?: boolean): unknown
+  afterTheModelLink(conversation: string): Promise<void> | null
   assertSurfaceIsStillThere: FirstMessageStarts['assertSurfaceIsStillThere']
   attachHeldSession: ReopenAndAttach['attachHeldSession']
   beginOwnedWait(ownerId: string): { readonly ownerId: string; released: boolean }
@@ -306,6 +307,9 @@ export class Resuming {
       const aPersonsReopen = !this.startingForADelivery.has(sessionId)
       await this.host.settleTeardown(sessionId, aPersonsReopen)
       await this.host.settleTheLastLaunch(sessionId, aPersonsReopen)
+      // Its model may be the one the startup link is about to record.
+      const linking = this.host.afterTheModelLink(sessionId)
+      if (linking !== null) await linking
       if (waiting !== null) {
         this.host.refusalsTranslated(() => this.host.assertSurfaceIsStillThere(waiting, sessionId))
       }
