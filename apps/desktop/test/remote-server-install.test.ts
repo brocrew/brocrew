@@ -16,14 +16,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
   encodeLine,
   LineReader,
-  programVersion,
-  serverFolder,
+  agentHostVersion,
+  agentHostFolder,
   serviceName,
   type ServerState,
 } from '@brobot2/shared/remote-server'
-import { buildServerProgram } from '../../../scripts/build-server-program.mjs'
-import { checkServer, serverModels, serverProgramFrom } from '../src/main/remote-server/check'
-import { installServer, NODE_VERSION } from '../src/main/remote-server/install'
+import { buildAgentHost } from '../../../scripts/build-agent-host.mjs'
+import { checkAgentHost, agentHostModels, agentHostFrom } from '../src/main/remote-server/check'
+import { installAgentHost, NODE_VERSION } from '../src/main/remote-server/install'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const childProcess = await importOriginal<typeof import('node:child_process')>()
@@ -31,7 +31,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 })
 
 /**
- * The server program is installed and started over `ssh`. Here the "server" is a folder: a stand-in
+ * The agent host is installed and started over `ssh`. Here the "server" is a folder: a stand-in
  * `ssh` runs the command in it, with the account's home inside, and a stand-in `systemctl` starts
  * the program the unit names. The real ssh, systemd, Node download and Codex run in the container
  * check (apps/desktop/smoke/remote-server-container.smoke.ts).
@@ -41,7 +41,7 @@ const CONNECTION = 'c1'
 const TARGET = { host: 'build-box', connection: CONNECTION, provider: 'codex' }
 
 let work: string
-let program: ReturnType<typeof serverProgramFrom>
+let program: ReturnType<typeof agentHostFrom>
 let server: string
 let home: string
 
@@ -103,16 +103,16 @@ const calls = (file: string, what: string): number =>
         .split('\n')
         .filter((line) => line.includes(what)).length
     : 0
-const installed = () => readFileSync(join(serverFolder(home, CONNECTION), 'server.mjs'))
+const installed = () => readFileSync(join(agentHostFolder(home, CONNECTION), 'server.mjs'))
 
 beforeAll(async () => {
   work = mkdtempSync(join(tmpdir(), 'rsb-'))
   const out = join(work, 'server.mjs')
-  await buildServerProgram({
-    entry: join(import.meta.dirname, 'lib/remote-server-entry.ts'),
+  await buildAgentHost({
+    entry: join(import.meta.dirname, 'lib/agent-host-entry.ts'),
     out,
   })
-  program = serverProgramFrom(readFileSync(out))
+  program = agentHostFrom(readFileSync(out))
 })
 afterAll(() => rmSync(work, { recursive: true, force: true }))
 
@@ -127,28 +127,28 @@ afterEach(() => {
 })
 
 describe.skipIf(process.platform === 'win32')(
-  'BroCrew installs its server program over ssh',
+  'BroCrew installs the agent host over an ssh connection',
   () => {
     it('checks Claude and reads its models through the same server paths', async () => {
       say('linger', 'yes')
       const target = { ...TARGET, provider: 'claude' }
-      expect(await checkServer(target, program, options())).toEqual({
+      expect(await checkAgentHost(target, program, options())).toEqual({
         state: 'ready',
         reason: 'Claude is installed.',
       })
-      expect(await serverModels(target, options())).toEqual(['claude-stand-in-model'])
+      expect(await agentHostModels(target, options())).toEqual(['claude-stand-in-model'])
       const missing: ServerState = {
         state: 'cannot-connect',
         reason: "Claude isn't installed on the server.",
       }
       say('readiness', JSON.stringify(missing))
-      expect(await checkServer(target, program, options())).toEqual(missing)
+      expect(await checkAgentHost(target, program, options())).toEqual(missing)
       expect(calls('systemctl.log', 'restart')).toBe(1)
     })
 
     it('installs and starts the program on the first check, then reports what it says', async () => {
       say('linger', 'yes')
-      expect(await checkServer(TARGET, program, options())).toEqual({
+      expect(await checkAgentHost(TARGET, program, options())).toEqual({
         state: 'ready',
         reason: 'Stand-in is ready.',
       })
@@ -158,7 +158,7 @@ describe.skipIf(process.platform === 'win32')(
         'utf8',
       )
       expect(unit).toContain(
-        `ExecStart=${home}/.brocrew/node/${NODE_VERSION}/bin/node ${serverFolder(home, CONNECTION)}/server.mjs serve`,
+        `ExecStart=${home}/.brocrew/node/${NODE_VERSION}/bin/node ${agentHostFolder(home, CONNECTION)}/server.mjs serve`,
       )
       expect(unit).toContain('WantedBy=default.target')
       expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(1)
@@ -168,7 +168,7 @@ describe.skipIf(process.platform === 'win32')(
     it('reads past what a login prints before the program answers', async () => {
       say('linger', 'yes')
       say('noise', '')
-      expect((await checkServer(TARGET, program, options())).state).toBe('ready')
+      expect((await checkAgentHost(TARGET, program, options())).state).toBe('ready')
     })
 
     it('ends Check when ssh connects but the program never answers', async () => {
@@ -177,7 +177,7 @@ describe.skipIf(process.platform === 'win32')(
       const caller = timeout(500)
       const deadline = vi.spyOn(AbortSignal, 'timeout').mockImplementationOnce(() => timeout(25))
       try {
-        const answer = await checkServer(TARGET, program, options({ signal: caller }))
+        const answer = await checkAgentHost(TARGET, program, options({ signal: caller }))
         expect(answer.state).toBe('cannot-connect')
         expect(deadline).toHaveBeenCalledWith(30_000)
         expect(caller.aborted).toBe(false)
@@ -188,7 +188,7 @@ describe.skipIf(process.platform === 'win32')(
 
     it('waits for the readiness answer as long as the server lets its provider install run', async () => {
       say('linger', 'yes')
-      await checkServer(TARGET, program, options())
+      await checkAgentHost(TARGET, program, options())
       // Every other question still ends at its 30 s, made 2 s here; the readiness answer, like a
       // provider install on a slow server, takes longer than that.
       say('readiness-wait', '3000')
@@ -197,7 +197,7 @@ describe.skipIf(process.platform === 'win32')(
         .spyOn(AbortSignal, 'timeout')
         .mockImplementation((ms) => timeout(ms === 30_000 ? 2_000 : ms))
       try {
-        expect((await checkServer(TARGET, program, options())).state).toBe('ready')
+        expect((await checkAgentHost(TARGET, program, options())).state).toBe('ready')
       } finally {
         shorter.mockRestore()
       }
@@ -205,16 +205,16 @@ describe.skipIf(process.platform === 'win32')(
 
     it('leaves a program of the same build alone', async () => {
       say('linger', 'yes')
-      await checkServer(TARGET, program, options())
-      expect((await checkServer(TARGET, program, options())).state).toBe('ready')
+      await checkAgentHost(TARGET, program, options())
+      expect((await checkAgentHost(TARGET, program, options())).state).toBe('ready')
       expect(calls('systemctl.log', 'restart')).toBe(1)
     })
 
     it('installs nothing when the link dies while it asks the program, as a dropped connection does', async () => {
       say('linger', 'yes')
-      await checkServer(TARGET, program, options())
+      await checkAgentHost(TARGET, program, options())
       say('link-dies', '')
-      const answer = await checkServer(TARGET, program, options())
+      const answer = await checkAgentHost(TARGET, program, options())
       expect(answer).toMatchObject({ state: 'cannot-connect', linkFailed: true })
       expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
       expect(calls('systemctl.log', 'restart')).toBe(1)
@@ -222,11 +222,12 @@ describe.skipIf(process.platform === 'win32')(
 
     it('keeps the program in place when a new one arrives cut short', async () => {
       say('linger', 'yes')
-      await checkServer(TARGET, program, options())
-      const newer = serverProgramFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      await checkAgentHost(TARGET, program, options())
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
       say('cut-short', '')
-      const answer = await checkServer(TARGET, newer, options())
+      const answer = await checkAgentHost(TARGET, newer, options())
       expect(answer.state).toBe('cannot-connect')
+      expect(answer.reason).toBe('Install failed: The agent host arrived cut short.')
       expect(installed().equals(program.bytes)).toBe(true)
       expect(calls('systemctl.log', 'restart')).toBe(1)
     })
@@ -234,8 +235,8 @@ describe.skipIf(process.platform === 'win32')(
     it('runs one check at a time per connection, so conversations checking at once share one install', async () => {
       say('linger', 'yes')
       const [first, second] = await Promise.all([
-        checkServer(TARGET, program, options()),
-        checkServer(TARGET, program, options()),
+        checkAgentHost(TARGET, program, options()),
+        checkAgentHost(TARGET, program, options()),
       ])
       expect([first.state, second.state]).toEqual(['ready', 'ready'])
       expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
@@ -247,12 +248,12 @@ describe.skipIf(process.platform === 'win32')(
       async (cancelled) => {
         say('linger', 'yes')
         const stop = new AbortController()
-        const first = checkServer(
+        const first = checkAgentHost(
           TARGET,
           program,
           options(cancelled === 'first' ? { signal: stop.signal } : {}),
         )
-        const second = checkServer(
+        const second = checkAgentHost(
           TARGET,
           program,
           options(cancelled === 'second' ? { signal: stop.signal } : {}),
@@ -271,7 +272,7 @@ describe.skipIf(process.platform === 'win32')(
       const stop = new AbortController()
       const reason = new Error('closed by the person')
       stop.abort(reason)
-      const result = await checkServer(TARGET, program, options({ signal: stop.signal })).catch(
+      const result = await checkAgentHost(TARGET, program, options({ signal: stop.signal })).catch(
         (failure: unknown) => failure,
       )
       expect(launch).not.toHaveBeenCalled()
@@ -281,9 +282,9 @@ describe.skipIf(process.platform === 'win32')(
     it('checks afresh when asked just after every waiting caller cancelled the check', async () => {
       say('linger', 'yes')
       const stop = new AbortController()
-      const gone = checkServer(TARGET, program, options({ signal: stop.signal }))
+      const gone = checkAgentHost(TARGET, program, options({ signal: stop.signal }))
       stop.abort(new Error('closed by the person'))
-      const fresh = checkServer(TARGET, program, options())
+      const fresh = checkAgentHost(TARGET, program, options())
       await expect(gone).rejects.toThrow('closed by the person')
       expect((await fresh).state).toBe('ready')
     })
@@ -291,27 +292,29 @@ describe.skipIf(process.platform === 'win32')(
     it('restarts nothing when the same program is installed again on a running service', async () => {
       // As a copy still running on the server after its ssh was cut, behind a later install.
       say('linger', 'yes')
-      await checkServer(TARGET, program, options())
-      await installServer('build-box', CONNECTION, program.bytes, { program: join(server, 'ssh') })
+      await checkAgentHost(TARGET, program, options())
+      await installAgentHost('build-box', CONNECTION, program.bytes, {
+        program: join(server, 'ssh'),
+      })
       expect(calls('systemctl.log', 'restart')).toBe(1)
       expect(installed().equals(program.bytes)).toBe(true)
     })
 
     it('replaces an older program when no turn is running', async () => {
       say('linger', 'yes')
-      await checkServer(TARGET, program, options())
-      const newer = serverProgramFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
-      expect((await checkServer(TARGET, newer, options())).state).toBe('ready')
+      await checkAgentHost(TARGET, program, options())
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      expect((await checkAgentHost(TARGET, newer, options())).state).toBe('ready')
       expect(installed().equals(newer.bytes)).toBe(true)
       expect(calls('systemctl.log', 'restart')).toBe(2)
     })
 
     it('leaves an older program that is running a turn, and says so', async () => {
       say('linger', 'yes')
-      await checkServer(TARGET, program, options())
+      await checkAgentHost(TARGET, program, options())
       say('running', '1')
-      const newer = serverProgramFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
-      const answer = await checkServer(TARGET, newer, options())
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      const answer = await checkAgentHost(TARGET, newer, options())
       expect(answer.state).toBe('cannot-connect')
       expect(answer.reason).toMatch(/turn/)
       expect(answer.command).toBeUndefined()
@@ -320,7 +323,7 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it('asks for the admin command when the service would stop at logout', async () => {
-      const answer = await checkServer(TARGET, program, options())
+      const answer = await checkAgentHost(TARGET, program, options())
       expect(answer.state).toBe('needs-admin')
       expect(answer.reason).toBe('The server needs one admin command.')
       expect(answer.command).toBe(
@@ -340,7 +343,7 @@ describe.skipIf(process.platform === 'win32')(
           command,
         }),
       )
-      const answer = await checkServer({ ...TARGET, host: 'you@build-box' }, program, options())
+      const answer = await checkAgentHost({ ...TARGET, host: 'you@build-box' }, program, options())
       expect(answer.state).toBe('needs-admin')
       // A stand-in sudo that writes down what it was asked and what it was given to write.
       const stand = join(server, 'stand')
@@ -372,7 +375,7 @@ describe.skipIf(process.platform === 'win32')(
       say('linger', 'yes')
       const said: ServerState = { state: 'not-signed-in', reason: 'Codex is not signed in.' }
       say('readiness', JSON.stringify(said))
-      expect(await checkServer(TARGET, program, options())).toEqual(said)
+      expect(await checkAgentHost(TARGET, program, options())).toEqual(said)
     })
 
     it('offers a sign-in the person pastes in Terminal: over ssh -t, whatever the server command holds', async () => {
@@ -382,7 +385,7 @@ describe.skipIf(process.platform === 'win32')(
         'readiness',
         JSON.stringify({ state: 'not-signed-in', reason: 'Not signed in on the server.', command }),
       )
-      const answer = await checkServer({ ...TARGET, host: 'build$team' }, program, options())
+      const answer = await checkAgentHost({ ...TARGET, host: 'build$team' }, program, options())
       expect(answer).toMatchObject({
         state: 'not-signed-in',
         reason: 'Not signed in on the server.',
@@ -408,7 +411,7 @@ describe.skipIf(process.platform === 'win32')(
       const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
       Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
       try {
-        const answer = await checkServer(TARGET, program, options())
+        const answer = await checkAgentHost(TARGET, program, options())
         expect(answer.command).toBe(`ssh -t build-box "${command}"`)
       } finally {
         Object.defineProperty(process, 'platform', platform)
@@ -416,7 +419,7 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it("gives ssh's own error and the command to try when the server cannot be reached", async () => {
-      expect(await checkServer({ ...TARGET, host: 'unreachable' }, program, options())).toEqual({
+      expect(await checkAgentHost({ ...TARGET, host: 'unreachable' }, program, options())).toEqual({
         state: 'cannot-connect',
         reason: 'ssh: Could not resolve hostname unreachable: Name or service not known',
         command: 'ssh unreachable',
@@ -428,7 +431,7 @@ describe.skipIf(process.platform === 'win32')(
       const platform = process.platform
       Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
       try {
-        const answer = await checkServer({ ...TARGET, host: 'lan-box' }, program, options())
+        const answer = await checkAgentHost({ ...TARGET, host: 'lan-box' }, program, options())
         expect(answer).toMatchObject({ state: 'cannot-connect', command: 'ssh lan-box' })
         expect(answer.reason).toBe(
           'ssh: connect to host lan-box port 22: No route to host. ' +
@@ -450,7 +453,7 @@ exit 6
 `,
       )
       chmodSync(join(server, 'bin', 'curl'), 0o755)
-      const answer = await checkServer(TARGET, program, options())
+      const answer = await checkAgentHost(TARGET, program, options())
       expect(answer.state).toBe('cannot-connect')
       expect(answer.reason).toMatch(/^Install failed: .*Could not resolve host: nodejs.org/)
       const args = readFileSync(join(server, 'curl.log'), 'utf8').trim().split('\n')
@@ -460,27 +463,29 @@ exit 6
 
     it('says so when the program was installed and did not start', async () => {
       say('no-start', '')
-      const answer = await checkServer(TARGET, program, options({ startWait: 1 }))
+      const answer = await checkAgentHost(TARGET, program, options({ startWait: 1 }))
       expect(answer.state).toBe('cannot-connect')
-      expect(answer.reason).toMatch(/did not start/)
+      expect(answer.reason).toBe('Install failed: The agent host did not start.')
     })
 
     it("never touches the account's Codex folder", async () => {
       say('linger', 'yes')
       mkdirSync(join(home, '.codex'))
       writeFileSync(join(home, '.codex/auth.json'), '{"theirs":true}')
-      await checkServer(TARGET, program, options())
+      await checkAgentHost(TARGET, program, options())
       expect(readdirSync(join(home, '.codex'))).toEqual(['auth.json'])
       expect(readFileSync(join(home, '.codex/auth.json'), 'utf8')).toBe('{"theirs":true}')
     })
 
     it('reads the server model list from the program, and installs nothing to do it', async () => {
       say('linger', 'yes')
-      await expect(serverModels(TARGET, options())).rejects.toThrow(/did not answer/)
+      await expect(agentHostModels(TARGET, options())).rejects.toThrow(
+        /^The agent host did not answer:/,
+      )
       expect(existsSync(join(home, '.brocrew/c'))).toBe(false)
-      await checkServer(TARGET, program, options())
-      expect(await serverModels(TARGET, options())).toEqual(['stand-in-model'])
-      await expect(serverModels({ ...TARGET, provider: 'nobody' }, options())).rejects.toThrow(
+      await checkAgentHost(TARGET, program, options())
+      expect(await agentHostModels(TARGET, options())).toEqual(['stand-in-model'])
+      await expect(agentHostModels({ ...TARGET, provider: 'nobody' }, options())).rejects.toThrow(
         Error,
       )
     })
@@ -488,11 +493,11 @@ exit 6
 )
 
 describe.skipIf(process.platform === 'win32')(
-  'the server program as built from the real source',
+  'the agent host as built from the real source',
   () => {
     it('serves and answers its status through the bridge, as the build it is', async () => {
       const out = join(work, 'real.mjs')
-      await buildServerProgram({ out })
+      await buildAgentHost({ out })
       const bytes = readFileSync(out)
       const folder = mkdtempSync(join(tmpdir(), 'rsr-'))
       const own = join(folder, 'real.mjs')
@@ -516,7 +521,7 @@ describe.skipIf(process.platform === 'win32')(
         expect(JSON.parse(await line)).toEqual({
           id: 1,
           ok: true,
-          value: { version: programVersion(bytes), running: 0 },
+          value: { version: agentHostVersion(bytes), running: 0 },
         })
         bridge.stdin.end()
       } finally {

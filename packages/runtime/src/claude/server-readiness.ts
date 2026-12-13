@@ -1,5 +1,9 @@
 import { execFile } from 'node:child_process'
-import { lastLineOf, SERVER_STEP_LIMIT_MS, type ServerState } from '@brobot2/shared/remote-server'
+import {
+  lastLineOf,
+  AGENT_HOST_STEP_LIMIT_MS,
+  type ServerState,
+} from '@brobot2/shared/remote-server'
 
 export interface ClaudeServerSeams {
   readonly env: NodeJS.ProcessEnv
@@ -8,7 +12,7 @@ export interface ClaudeServerSeams {
 
 /** The account supplies Claude and its sign-in; readiness only runs its PATH program. */
 export function claudeServerReadiness(
-  { env, timeoutMs = SERVER_STEP_LIMIT_MS }: ClaudeServerSeams = { env: process.env },
+  { env, timeoutMs = AGENT_HOST_STEP_LIMIT_MS }: ClaudeServerSeams = { env: process.env },
 ): Promise<ServerState> {
   return new Promise((resolve) => {
     execFile(

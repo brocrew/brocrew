@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { buildServerProgram } from '../../../scripts/build-server-program.mjs'
-import { askServer } from '../src/main/remote-server/ask'
-import { checkServer, serverProgramFrom } from '../src/main/remote-server/check'
+import { buildAgentHost } from '../../../scripts/build-agent-host.mjs'
+import { askAgentHost } from '../src/main/remote-server/ask'
+import { checkAgentHost, agentHostFrom } from '../src/main/remote-server/check'
 import { serverFiles } from '../src/main/remote-server/files'
 import { runSsh, type SshSeams } from '../src/main/remote-server/ssh'
 import { pasted } from './remote-server-paste'
@@ -51,36 +51,36 @@ it.skipIf(config === undefined)(
   'installs, starts and keeps the program on a real server, and replaces it only when idle',
   async () => {
     const out = join(work, 'server.mjs')
-    await buildServerProgram({ out })
-    const program = serverProgramFrom(readFileSync(out))
+    await buildAgentHost({ out })
+    const program = agentHostFrom(readFileSync(out))
     say('program', { bytes: program.bytes.length, version: program.version })
 
-    const first = await checkServer(target, program, { ssh, startWait: 30 })
+    const first = await checkAgentHost(target, program, { ssh, startWait: 30 })
     say('first check', first)
     expect(first.state).toBe('needs-admin')
     expect(first.command).toMatch(/^ssh -t \S+ 'sudo loginctl enable-linger \S+/)
     say('asks for the sandbox rule too', first.command?.includes('apparmor_parser') === true)
     expect(pasted(first.command!, config ?? '')).toBe(0)
 
-    const second = await checkServer(target, program, { ssh })
+    const second = await checkAgentHost(target, program, { ssh })
     say('second check', second)
     expect(second.state).toBe('not-signed-in')
     const pid = await mainPid()
     expect(Number(pid)).toBeGreaterThan(0)
 
     // The same build is left alone.
-    await checkServer(target, program, { ssh })
+    await checkAgentHost(target, program, { ssh })
     expect(await mainPid()).toBe(pid)
 
     // A newer build replaces it, nothing running.
-    const newer = serverProgramFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
-    const third = await checkServer(target, newer, { ssh })
+    const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+    const third = await checkAgentHost(target, newer, { ssh })
     say('after the newer build', third)
     expect(third.state).toBe('not-signed-in')
     expect(await mainPid()).not.toBe(pid)
-    expect((await askServer<{ version: string }>(host, 'smoke1', 'status', {}, ssh)).version).toBe(
-      newer.version,
-    )
+    expect(
+      (await askAgentHost<{ version: string }>(host, 'smoke1', 'status', {}, ssh)).version,
+    ).toBe(newer.version)
 
     // Codex's own sign-in folder is the account's own, and it was never made.
     expect((await onTheServer('test ! -e "$HOME/.codex"')).code).toBe(0)

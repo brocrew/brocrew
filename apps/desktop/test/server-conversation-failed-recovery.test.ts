@@ -138,7 +138,7 @@ it('reattaches to a reachable older host without making readiness a prerequisite
     offered: false,
     auth: {
       state: 'unknown',
-      reason: 'An older version of the server program is still running a turn.',
+      reason: 'An older version of the agent host is still running a turn.',
     },
   })
   try {
@@ -157,7 +157,7 @@ it('reattaches to a reachable older host without making readiness a prerequisite
   }
 })
 
-it('ends a turn lost with the server program and sends the queued message once', async () => {
+it('ends a turn lost with the agent host and sends the queued message once', async () => {
   const f = await dropped(true)
   const providerSends = vi.spyOn(FakeSessionHandle.prototype, 'send')
   try {
@@ -172,7 +172,7 @@ it('ends a turn lost with the server program and sends the queued message once',
       state: 'failed',
       wordOf: 'this-app',
       providerFailure: {
-        message: 'The server no longer has this turn, so it ended without an answer.',
+        message: 'The agent host no longer has this turn, so it ended without an answer.',
       },
     })
     await vi.waitFor(() => {

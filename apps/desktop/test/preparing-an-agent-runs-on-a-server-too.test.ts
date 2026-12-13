@@ -19,7 +19,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url))
 const desktop = resolve(here, '..')
 
-describe('the preparation as a server program carries it', () => {
+describe('the preparation as a agent host carries it', () => {
   it('bundles for a server without Electron or anything of the app’s windows', async () => {
     const req = createRequire(resolve(desktop, 'package.json'))
     const { build } = req(req.resolve('esbuild', { paths: [req.resolve('vite')] }))

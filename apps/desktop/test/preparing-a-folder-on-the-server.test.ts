@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { serverAgentFolders } from '../src/server/agent-folders'
+import { agentHostFolders } from '../src/server/agent-folders'
 import { skillsAsSent } from '../src/main/prepare-agent'
 import { readBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 
@@ -17,7 +17,7 @@ it('prepares default and typed folders on the server, with server skills and sta
   const root = join(account, 'c', 'connection-one')
   const typed = join(account, 'project')
   mkdirSync(typed)
-  const folders = serverAgentFolders(root, account)
+  const folders = agentHostFolders(root, account)
   const request = {
     provider: 'codex' as const,
     profileId: 'robin',
@@ -55,7 +55,7 @@ it.each([
   async (provider, toldIn) => {
     const account = mkdtempSync(join(tmpdir(), 'remote-home-'))
     roots.push(account)
-    const folders = serverAgentFolders(join(account, 'c', 'connection-one'), account)
+    const folders = agentHostFolders(join(account, 'c', 'connection-one'), account)
     const answer = await folders.prepare({
       provider,
       profileId: 'robin',

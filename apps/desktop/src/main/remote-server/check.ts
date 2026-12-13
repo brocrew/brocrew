@@ -1,24 +1,24 @@
 import type { ModelChoice } from '@brobot2/runtime'
 import {
-  programVersion,
-  SERVER_STEP_LIMIT_MS,
+  agentHostVersion,
+  AGENT_HOST_STEP_LIMIT_MS,
   shellQuoted,
   type ServerState,
-  type ServerStatus,
+  type AgentHostStatus,
 } from '@brobot2/shared/remote-server'
-import { askServer, NoAnswer, SshFailed } from './ask'
-import { installServer } from './install'
+import { askAgentHost, NoAnswer, SshFailed } from './ask'
+import { installAgentHost } from './install'
 import type { SshSeams } from './ssh'
 
-/** The server program as this build of the app carries it. */
-interface ServerProgram {
+/** The agent host as this build of the app carries it. */
+interface AgentHost {
   readonly bytes: Uint8Array
   readonly version: string
 }
 
-export const serverProgramFrom = (bytes: Uint8Array): ServerProgram => ({
+export const agentHostFrom = (bytes: Uint8Array): AgentHost => ({
   bytes,
-  version: programVersion(bytes),
+  version: agentHostVersion(bytes),
 })
 
 /** One word of a line the person pastes on this computer. Windows' cmd.exe knows no single quotes. */
@@ -34,10 +34,10 @@ interface ServerTarget {
   readonly provider: string
 }
 
-interface ServerOptions {
+interface AgentHostCheckOptions {
   readonly ssh?: SshSeams
   readonly signal?: AbortSignal
-  /** How long to wait, in seconds, for a program that was just installed to start. */
+  /** How long to wait, in seconds, for the freshly installed agent host to start. */
   readonly startWait?: number
 }
 
@@ -50,15 +50,15 @@ interface Shared {
 const checking = new Map<string, Shared>()
 
 /**
- * Installs or replaces the program when this build's is not the one running, then asks it. One
+ * Installs or replaces the agent host when this build's is not the one running, then asks it. One
  * dropped link sends every conversation on the server to check at once, and two installs at once
  * would copy and restart over each other, so a check asked while one runs shares it. A caller who
  * cancels stops waiting alone; the check itself stops only when no caller waits for it any more.
  */
-export function checkServer(
+export function checkAgentHost(
   target: ServerTarget,
-  program: ServerProgram,
-  options: ServerOptions = {},
+  program: AgentHost,
+  options: AgentHostCheckOptions = {},
 ): Promise<ServerState> {
   const signal = options.signal
   if (signal?.aborted) return Promise.reject(signal.reason)
@@ -70,7 +70,7 @@ export function checkServer(
       () => {},
       () => {},
     )
-    const fresh = ended.then(() => checkServer(target, program, options))
+    const fresh = ended.then(() => checkAgentHost(target, program, options))
     return signal ? whileWaiting(fresh, signal) : fresh
   }
   if (!shared) {
@@ -106,15 +106,15 @@ function whileWaiting<T>(answer: Promise<T>, signal: AbortSignal, left = () => {
 
 async function checkOnce(
   target: ServerTarget,
-  program: ServerProgram,
-  options: ServerOptions,
+  program: AgentHost,
+  options: AgentHostCheckOptions,
 ): Promise<ServerState> {
   const { host, connection, provider } = target
   const ssh = options.ssh ?? {}
   const ask = <T>(op: string, args?: unknown, wait?: number) =>
-    askServer<T>(host, connection, op, args, ssh, options.signal, wait)
+    askAgentHost<T>(host, connection, op, args, ssh, options.signal, wait)
   try {
-    const running = await ask<ServerStatus>('status').catch((error) => {
+    const running = await ask<AgentHostStatus>('status').catch((error) => {
       if (error instanceof NoAnswer) return null
       throw error
     })
@@ -122,13 +122,13 @@ async function checkOnce(
       if (running !== null && running.running > 0) {
         return {
           state: 'cannot-connect',
-          reason: 'An older version of the server program is still running a turn.',
+          reason: 'An older version of the agent host is still running a turn.',
         }
       }
-      await installServer(host, connection, program.bytes, ssh, options)
+      await installAgentHost(host, connection, program.bytes, ssh, options)
     }
     // A first readiness installs the provider on the server, which may take as long as it allows.
-    const answer = await ask<ServerState>('readiness', { provider }, SERVER_STEP_LIMIT_MS)
+    const answer = await ask<ServerState>('readiness', { provider }, AGENT_HOST_STEP_LIMIT_MS)
     // A sign-in or an admin step is done by the person, in a terminal on the Mac: the server's
     // command goes over ssh, with a terminal for sudo to ask its question.
     return (answer.state === 'not-signed-in' || answer.state === 'needs-admin') &&
@@ -159,11 +159,11 @@ function withLocalNetworkSwitch(reason: string): string {
 }
 
 /** The model list the server's provider reads, without installing anything. */
-export async function serverModels(
+export async function agentHostModels(
   target: ServerTarget,
-  options: ServerOptions = {},
+  options: AgentHostCheckOptions = {},
 ): Promise<ModelChoice[]> {
-  return askServer<ModelChoice[]>(
+  return askAgentHost<ModelChoice[]>(
     target.host,
     target.connection,
     'models',

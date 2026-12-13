@@ -38,7 +38,7 @@ module.exports = {
       from: {
         path: '^(apps/desktop/src/|packages/shared/src/)',
         // A connection folder may reach its own provider's runtime; the rules below keep it there.
-        // The server program's one composition file names its providers.
+        // The agent host's one composition file names its providers.
         pathNot:
           '^apps/desktop/src/(main/(providers/(index\\.ts$|provider-table\\.ts$|worker-safe\\.ts$|workspace-layout\\.mjs$|claude/|codex/)|connections/(claude|codex)/)|server/main\\.ts$)',
       },
@@ -63,7 +63,7 @@ module.exports = {
       to: { path: '^packages/runtime/src/(claude|codex)(/|\\.ts$)' },
     },
     {
-      // The app, the server program included, reaches the agent host's package only through the
+      // The app and the standalone agent host reach the runtime package only through the
       // entries its package.json declares.
       name: 'app-reaches-agent-host-through-its-entries',
       severity: 'error',

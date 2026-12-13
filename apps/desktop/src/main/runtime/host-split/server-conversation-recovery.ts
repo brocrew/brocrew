@@ -249,7 +249,7 @@ export class ServerConversationRecovery {
             state: 'failed',
             wordOf: 'this-app',
             providerFailure: {
-              message: 'The server no longer has this turn, so it ended without an answer.',
+              message: 'The agent host no longer has this turn, so it ended without an answer.',
             },
           } as const
           if (live) this.host.deliver(live, ending)

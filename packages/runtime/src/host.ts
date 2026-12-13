@@ -52,8 +52,8 @@ export interface ProviderStarts {
 }
 
 /**
- * The agent host: the one place a provider's runtime is built, on this Mac and on a server. The
- * app and the server program both ask it; each passes the programs of the machine it runs on.
+ * The common agent host builds each provider's runtime. The app and standalone entry both
+ * use it, passing the provider programs from the machine they run on.
  */
 export function agentHost(programs: HostPrograms) {
   const build: { [P in keyof ProviderStarts]: (start: ProviderStarts[P]) => AgentRuntime } = {

@@ -238,7 +238,7 @@ export function doorOverModules(
       if (!record) throw new ProviderConnectionUnavailable()
       const connection = bound(record.provider).resolve(connectionId)
       const at = revision(record.provider, connectionId)
-      // A server's program runs there: nothing of this Mac's folder or sign-in is prepared for it.
+      // The agent host runs there: nothing of this Mac's folder or sign-in is prepared for it.
       if (onAServer(record)) {
         if (servers === undefined) throw new Error('This build cannot reach servers.')
         const of = { host: record.sshHost!, connection: record.id, provider: record.provider }

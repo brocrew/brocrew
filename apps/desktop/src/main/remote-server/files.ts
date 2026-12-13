@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, posix, sep } from 'node:path'
 import type { PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
-import { lastLineOf, serverFolder } from '@brobot2/shared/remote-server'
+import { lastLineOf, agentHostFolder } from '@brobot2/shared/remote-server'
 import { PLUGIN_FILE_FIELDS } from '../plugins/file-fields'
 import { pathSaid } from '../runtime/tool-families/documents'
 import { CONNECTION_OPTIONS, type SshSeams } from './ssh'
@@ -112,7 +112,7 @@ export function serverFiles(
     try {
       // Each put has a folder of its own, so a copy that dies half-way is never named to anyone.
       // Relative to where sftp starts, which is the account's home folder.
-      const folder = `${serverFolder('.', connection).slice(2)}/files/${randomBytes(6).toString('hex')}`
+      const folder = `${agentHostFolder('.', connection).slice(2)}/files/${randomBytes(6).toString('hex')}`
       const parents = folder.split('/').map((_, i, all) => all.slice(0, i + 1).join('/'))
       const result = await runSftp(
         host,

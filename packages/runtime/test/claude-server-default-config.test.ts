@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { agentHost } from '../src/host'
-import { claudeProjectDirName, claudeServer } from '../src/claude'
+import { claudeProjectDirName, claudeAgentHostProvider } from '../src/claude'
 import { collect, FakeQuery, init } from './fake-claude-query'
 import type { RuntimeEvent } from '../src/index'
 
@@ -35,7 +35,7 @@ function server() {
     'claude',
     'default',
   )
-  const provider = claudeServer(root, (program) =>
+  const provider = claudeAgentHostProvider(root, (program) =>
     agentHost({ claude: { program: () => program } }).runtimeFor('claude', 'default'),
   )
   return { root, profile, fake, options, runtime, provider }

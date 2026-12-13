@@ -1,5 +1,5 @@
 import type { Readable, Writable } from 'node:stream'
-import { encodeLine, LineReader, type ServerReply, type ServerRequest } from './remote-server'
+import { encodeLine, LineReader, type AgentHostReply, type AgentHostRequest } from './remote-server'
 
 export type RemoteOperation = (args: unknown, link: RemoteLink) => unknown
 
@@ -108,9 +108,9 @@ export class RemoteLink {
   }
 
   private receive(line: string): void {
-    let message: ServerRequest | ServerReply
+    let message: AgentHostRequest | AgentHostReply
     try {
-      message = JSON.parse(line) as ServerRequest | ServerReply
+      message = JSON.parse(line) as AgentHostRequest | AgentHostReply
       if (message === null || typeof message !== 'object') return
     } catch {
       return // SSH login scripts may write a greeting before the bridge starts.

@@ -7,11 +7,11 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   encodeLine,
   LineReader,
-  type ServerReply,
+  type AgentHostReply,
   type ServerState,
 } from '@brobot2/shared/remote-server'
 import { bridge, listen } from '../src/server/listen'
-import { serverReadiness, type ServerProvider } from '../src/server/readiness'
+import { agentHostReadiness, type AgentHostProvider } from '../src/server/readiness'
 
 // A server is Linux: its socket is a file, which Windows has no such thing as.
 const unixIt = it.skipIf(process.platform === 'win32')
@@ -30,7 +30,7 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-async function ask(op: string, args?: unknown): Promise<ServerReply> {
+async function ask(op: string, args?: unknown): Promise<AgentHostReply> {
   const socket: Socket = connect(socketPath)
   const reader = new LineReader()
   const reply = new Promise<string>((resolve, reject) => {
@@ -44,7 +44,7 @@ async function ask(op: string, args?: unknown): Promise<ServerReply> {
   socket.write('SSH greeting\n' + encodeLine({ id: 1, op, args }))
   const line = await reply
   socket.destroy()
-  return JSON.parse(line) as ServerReply
+  return JSON.parse(line) as AgentHostReply
 }
 
 unixIt(
@@ -89,38 +89,38 @@ unixIt('carries what one side writes to the socket and what comes back to the ot
   await done
 })
 
-unixIt(
-  'says what it could not reach when there is no server program behind the socket',
-  async () => {
-    await expect(bridge(socketPath, new PassThrough(), new PassThrough())).rejects.toThrow(
-      /server.sock/,
-    )
-  },
-)
+unixIt('says what it could not reach when there is no agent host behind the socket', async () => {
+  await expect(bridge(socketPath, new PassThrough(), new PassThrough())).rejects.toThrow(
+    /server.sock/,
+  )
+})
 
 // What a server reports: the core asks systemd about the service, and the provider about itself.
 const READY: ServerState = { state: 'ready', reason: 'Codex is signed in.' }
-const provider = (state: ServerState): ServerProvider => ({
+const provider = (state: ServerState): AgentHostProvider => ({
   readiness: async () => state,
   models: async () => [],
 })
 const lingers = (on: boolean) => async () => on
 
 it('is ready when the service outlives a logout and the provider is ready', async () => {
-  expect(await serverReadiness(provider(READY), { user: 'ana', lingerOn: lingers(true) })).toEqual(
-    READY,
-  )
+  expect(
+    await agentHostReadiness(provider(READY), { user: 'ana', lingerOn: lingers(true) }),
+  ).toEqual(READY)
 })
 
 it('passes on the provider saying it is not signed in', async () => {
   const notSignedIn: ServerState = { state: 'not-signed-in', reason: 'Codex is not signed in.' }
   expect(
-    await serverReadiness(provider(notSignedIn), { user: 'ana', lingerOn: lingers(true) }),
+    await agentHostReadiness(provider(notSignedIn), { user: 'ana', lingerOn: lingers(true) }),
   ).toEqual(notSignedIn)
 })
 
 it('asks for one admin command when the service would stop at logout', async () => {
-  const answer = await serverReadiness(provider(READY), { user: 'ana', lingerOn: lingers(false) })
+  const answer = await agentHostReadiness(provider(READY), {
+    user: 'ana',
+    lingerOn: lingers(false),
+  })
   expect(answer.state).toBe('needs-admin')
   expect(answer.command).toBe('sudo loginctl enable-linger ana')
   expect(answer.reason).toBe('The server needs one admin command.')
@@ -133,7 +133,7 @@ it('says the same one line when only the provider needs an admin command', async
     command: 'sudo true',
   }
   expect(
-    await serverReadiness(provider(sandbox), { user: 'ana', lingerOn: lingers(true) }),
+    await agentHostReadiness(provider(sandbox), { user: 'ana', lingerOn: lingers(true) }),
   ).toEqual({
     state: 'needs-admin',
     reason: 'The server needs one admin command.',
@@ -147,7 +147,10 @@ it('joins the admin steps so one copied line settles both', async () => {
     reason: 'Ubuntu blocks the Codex sandbox.',
     command: 'sudo true',
   }
-  const answer = await serverReadiness(provider(sandbox), { user: 'ana', lingerOn: lingers(false) })
+  const answer = await agentHostReadiness(provider(sandbox), {
+    user: 'ana',
+    lingerOn: lingers(false),
+  })
   expect(answer.state).toBe('needs-admin')
   expect(answer.command).toBe('sudo loginctl enable-linger ana && sudo true')
   expect(answer.reason).toBe('The server needs one admin command.')
@@ -156,7 +159,7 @@ it('joins the admin steps so one copied line settles both', async () => {
 it('reports a provider that cannot work as it says, whatever else is missing', async () => {
   const broken: ServerState = { state: 'cannot-connect', reason: 'Codex did not install.' }
   expect(
-    await serverReadiness(provider(broken), { user: 'ana', lingerOn: lingers(false) }),
+    await agentHostReadiness(provider(broken), { user: 'ana', lingerOn: lingers(false) }),
   ).toEqual(broken)
 })
 
@@ -164,5 +167,5 @@ it('reports the provider answer when the account linger probe fails', async () =
   const lingerOn = async () => {
     throw new Error('loginctl unavailable')
   }
-  expect(await serverReadiness(provider(READY), { user: 'ana', lingerOn })).toEqual(READY)
+  expect(await agentHostReadiness(provider(READY), { user: 'ana', lingerOn })).toEqual(READY)
 })

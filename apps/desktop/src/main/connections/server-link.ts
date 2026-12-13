@@ -5,7 +5,7 @@ import type { ConnectionKind } from './kind'
 
 /** What the host asks of the server side; the host names no provider's program in it. */
 export interface ServerLink {
-  /** Sets the server up where it is missing, then asks it. Answers `cannot-connect` when it cannot. */
+  /** Sets up the agent host where it is missing, then asks it. Answers `cannot-connect` when it cannot. */
   check(of: ServerTarget, signal?: AbortSignal): Promise<ServerState>
   /** The models the provider's program on that server offers. Installs nothing. */
   models(of: ServerTarget, signal?: AbortSignal): Promise<ModelChoice[]>
@@ -13,7 +13,7 @@ export interface ServerLink {
 }
 
 /**
- * A server's program as the door hands it out, with the server's model-reading operation.
+ * The agent host as the door hands it out, with the provider's model-reading operation.
  */
 export function aServerRuntime(of: ServerTarget, link: ServerLink): AgentRuntime {
   return {
@@ -38,7 +38,7 @@ export function serverKind(provider: Provider): ConnectionKind<never> {
     help: { label: 'Help', url: REMOTE_SERVER_HELP_URL },
     onAServer: true,
     prepare: async () => {
-      throw new Error('A server runs its own program, so there is nothing to prepare here.')
+      throw new Error('A server runs its own agent host, so there is nothing to prepare here.')
     },
   }
 }

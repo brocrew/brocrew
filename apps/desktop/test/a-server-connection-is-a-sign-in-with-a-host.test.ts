@@ -295,12 +295,12 @@ describe('the door over a server connection', () => {
 
     answer = standing({
       state: 'cannot-connect',
-      reason: 'An older version of the server program is still running a turn.',
+      reason: 'An older version of the agent host is still running a turn.',
     })
     expect((await d.ownStanding(server.id))?.auth).toMatchObject({
       state: 'unknown',
       server: 'cannot-connect',
-      reason: 'An older version of the server program is still running a turn.',
+      reason: 'An older version of the agent host is still running a turn.',
     })
 
     answer = standing({
