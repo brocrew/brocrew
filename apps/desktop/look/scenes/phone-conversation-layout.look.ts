@@ -2,6 +2,7 @@ import { expect } from 'vitest'
 import { nextTick } from 'vue'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import { drawnReady } from '../../test/dom/drawn'
 import { paneProps, record } from '../../test/dom/harness'
 import { boxOf, crop, scene } from '../capture'
 import { READING_THE_HEADER } from '../fixtures/conversation'
@@ -10,6 +11,7 @@ const HEADER_UPDATE =
   'I have read the header file and the stylesheet. The logo is set at 24 pixels and the spacing around it is tight on small screens. I will raise the logo to 40 pixels, add room above and below it, and then check how the page looks at phone width before I report back.'
 
 scene('phone-conversation-layout', async (stage) => {
+  await drawnReady()
   const held = record([
     ...READING_THE_HEADER,
     { type: 'assistant_message', text: HEADER_UPDATE } as TranscriptEvent,
