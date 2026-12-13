@@ -691,9 +691,8 @@ describe('425 · a refusal carries its remedy', () => {
       // R03 removes the permanent ancestry-only read refusal; a known conversation is readable.
       // Two provider choices cannot be cleared by retrying: a fixed service and a full pool.
       // `the-conversation-that-asked-has-gone` left with the forced question route.
-      // R-07 removes `resource-bytes-changed`, which nothing produced.
+      // R-07 removes `resource-bytes-changed`, which nothing produced; card 1156 removes one more.
       // Card 524 · −10: the unproduced words, six in `TOOL_REFUSALS` and four in `QUESTION_RAILS`.
-      // Card 1156 · −1: `resource-not-a-form-this-app-keeps`, which nothing produced.
       expect(quiet).toHaveLength(59)
       for (const [rail, permanence] of [
         ['service-provider-is-fixed', 'permanent'],
@@ -903,9 +902,8 @@ describe('425 · a refusal carries its remedy', () => {
       // `the-conversation-that-asked-has-gone` left with the forced question route.
       // R-07 removes `resource-bytes-changed`, which nothing produced. Two more go with card 102:
       // `summary-too-long` and `answer-too-long`, because long words are kept as files.
-      // Card 524 · −11: the words nothing produced.
+      // Card 524 · −11 and card 1156 · −1: the words nothing produced.
       // Card 525 · −4: the copy words, with the copy ending they refused.
-      // Card 1156 · −1: `resource-not-a-form-this-app-keeps`, which nothing produced.
       expect(walked).toHaveLength(75)
       expect(everyRail().some((one) => one.rail === 'not-a-conversation-below-you')).toBe(false)
       expect(walked).toEqual(everyRail().map((one) => `${one.vocabulary} · ${one.rail}`))
