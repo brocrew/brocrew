@@ -3,7 +3,12 @@ import path from 'node:path'
 import { chromeChoice } from './shared/browser/chrome-executable.js'
 import type { BrowserChoice } from './shared/browser/launchConfig.js'
 import { sharedProfilesRelease, sharedProfilesReleased } from './sharedProfilesRelease.js'
-import { ConfigError, configLocation, privateDirectory, readTokenPair } from '../../shared/config.js'
+import {
+  ConfigError,
+  configLocation,
+  privateDirectory,
+  readTokenPair,
+} from '../../shared/config.js'
 export { ConfigError } from '../../shared/config.js'
 export interface AgentChromeConfig {
   port: number
@@ -20,11 +25,7 @@ export interface AgentChromeConfig {
 }
 
 export function loadConfig(env: Record<string, string | undefined>): AgentChromeConfig {
-  const { home, authPath, port } = configLocation(
-    env.BROCREW_CHROME_DATA,
-    env.BROCREW_CHROME_AUTH,
-    env.BROCREW_CHROME_PORT,
-  )
+  const { home, authPath, port } = configLocation(env, 'BROCREW_CHROME')
   if (env.BROCREW_CHROME_EXECUTABLE && !path.isAbsolute(env.BROCREW_CHROME_EXECUTABLE))
     throw new ConfigError('Plugin unavailable. Try again.')
   privateDirectory(home)

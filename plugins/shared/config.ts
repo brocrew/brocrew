@@ -5,13 +5,14 @@ export class ConfigError extends Error {}
 const unavailable = () => new ConfigError('Plugin unavailable. Try again.')
 
 export function configLocation(
-  home: string | undefined,
-  authPath: string | undefined,
-  portValue: string | undefined,
+  env: Record<string, string | undefined>,
+  prefix: string,
 ) {
+  const home = env[prefix + '_DATA']
+  const authPath = env[prefix + '_AUTH']
   if (!home || !path.isAbsolute(home) || !authPath || !path.isAbsolute(authPath))
     throw unavailable()
-  const port = Number(portValue ?? '0')
+  const port = Number(env[prefix + '_PORT'] ?? '0')
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw unavailable()
   return { home, authPath, port }
 }

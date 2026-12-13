@@ -21,11 +21,7 @@ export interface WhatsAppConfig {
 }
 
 export function loadConfig(env: Record<string, string | undefined>): WhatsAppConfig {
-  const { home, authPath, port } = configLocation(
-    env.BROCREW_WHATSAPP_DATA,
-    env.BROCREW_WHATSAPP_AUTH,
-    env.BROCREW_WHATSAPP_PORT,
-  )
+  const { home, authPath, port } = configLocation(env, 'BROCREW_WHATSAPP')
   privateDirectory(home)
   const pair = readTokenPair(authPath)
   const folders = {
