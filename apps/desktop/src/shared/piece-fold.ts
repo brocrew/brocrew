@@ -1,7 +1,16 @@
 import { aPersonsOwnWords } from './a-persons-own-words'
+import type { ActedBy } from './who-did-it'
+import { TASK_IS_OPEN } from './work-report-contracts'
+import { AN_ASK_RIDES_ON } from './stalled-work'
 import type { TranscriptEvent } from './conversation-events'
 import type { AskToStop } from './how-work-stopped'
-import type { PieceRow, StoppedOnALimit, StoppedOnALogin, TaskStallCause } from './task-contracts'
+import type {
+  PieceRow,
+  StoppedOnALimit,
+  StoppedOnALogin,
+  TaskStallCause,
+  TaskState,
+} from './task-contracts'
 
 interface HeldForTheQueue {
   readonly cause: TaskStallCause
@@ -160,6 +169,102 @@ export function withProviderFailure(
   const { providerTurnFailure, ...rest } = row
   void providerTurnFailure
   return rest
+}
+
+/** Settling clears the stall and stamps an ending only for a closed state. */
+export function settledPiece(
+  row: PieceRow,
+  {
+    state,
+    at,
+    by,
+    carried,
+    actor,
+  }: {
+    readonly state: Exclude<TaskState, 'stalled'>
+    readonly at: number
+    readonly by: string | null
+    readonly carried: Pick<
+      PieceRow,
+      | 'outcome'
+      | 'summary'
+      | 'resources'
+      | 'needsUserAction'
+      | 'statusLine'
+      | 'resultDocument'
+      | 'savedMethod'
+    > | null
+    readonly actor?: ActedBy
+  },
+): PieceRow {
+  // stalled is an open state, so only closed states stamp endedAt.
+  const endedAt = TASK_IS_OPEN[state] ? row.endedAt : at
+  // endedBy is stamped and kept by the same rule as endedAt.
+  const endedBy = TASK_IS_OPEN[state] ? row.endedBy : by
+  return {
+    ...(TASK_IS_OPEN[state] ? row : withProviderFailure(row, null)),
+    ...(carried ?? {}),
+    endedBy,
+    ...(actor === undefined || TASK_IS_OPEN[state] ? {} : { endedByActor: actor }),
+    state,
+    endedAt,
+    stalledBecause: null,
+    stalledAt: null,
+    stalledBy: null,
+  }
+}
+
+/** A stall replaces its previous background, limit and login details. */
+export function stalledPiece(
+  row: PieceRow,
+  {
+    cause,
+    at,
+    by,
+    stopped,
+    limit,
+    login,
+  }: {
+    readonly cause: TaskStallCause
+    readonly at: number
+    readonly by: PieceRow['stalledBy']
+    readonly stopped: readonly string[]
+    readonly limit?: StoppedOnALimit
+    readonly login?: StoppedOnALogin
+  },
+  reopenedSinceItsLoginWasRefused: boolean,
+): PieceRow {
+  // ⚑ Written or dropped at every stall, so a row never carries an earlier stall's list or limit.
+  const {
+    stoppedInTheBackground: earlier,
+    stoppedOnALimit: earlierLimit,
+    stoppedOnALogin: earlierLogin,
+    ...unstalled
+  } = row
+  void earlier
+  void earlierLimit
+  void earlierLogin
+  return {
+    ...unstalled,
+    ...(stopped.length > 0 ? { stoppedInTheBackground: stopped } : {}),
+    ...(limit === undefined ? {} : { stoppedOnALimit: limit }),
+    // Marked reopened when a reopened row came since the refusal.
+    ...(login === undefined
+      ? {}
+      : {
+          stoppedOnALogin:
+            login.reopened || reopenedSinceItsLoginWasRefused
+              ? { ...login, reopened: true }
+              : login,
+        }),
+    state: 'stalled',
+    endedAt: null,
+    stalledBecause: cause,
+    stalledAt: at,
+    // Only turn-ending causes carry who asked; restart, unsent message and replacement stalls
+    // have no turn for an ask to precede.
+    stalledBy: AN_ASK_RIDES_ON[cause] ? by : null,
+  }
 }
 
 interface WentBackTo {

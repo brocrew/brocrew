@@ -16,12 +16,13 @@ import {
   aPersonOpenedTheTurnFor,
   failureAtTurnEnd,
   limitAtTurnEnd,
+  settledPiece,
+  stalledPiece,
   theDriveOf,
   withProviderFailure,
 } from './piece-fold'
 import type { AsTheCutLeftIt, PieceFold } from './piece-fold'
 import {
-  AN_ASK_RIDES_ON,
   A_TURN_THAT_ANSWERED_A_PERSON_ENDS_ON,
   ITS_OWNER_RUNNING_AGAIN_DRIVES_IT,
 } from './stalled-work'
@@ -149,33 +150,12 @@ export function derivePieces(
     at: number,
     /** Whose act ended the row; null names nobody. */
     by: string | null,
-    carried: Pick<
-      PieceRow,
-      | 'outcome'
-      | 'summary'
-      | 'resources'
-      | 'needsUserAction'
-      | 'statusLine'
-      | 'resultDocument'
-      | 'savedMethod'
-    > | null = null,
+    carried: Parameters<typeof settledPiece>[1]['carried'] = null,
     actor?: ActedBy,
   ): void => {
     const held = open.get(piece)
     if (held === undefined) return
-    // stalled is an open state, so only closed states stamp endedAt.
-    const endedAt = TASK_IS_OPEN[state] ? held.row.endedAt : at
-    // endedBy is stamped and kept by the same rule as endedAt.
-    const endedBy = TASK_IS_OPEN[state] ? held.row.endedBy : by
-    const next: PieceRow = {
-      ...(TASK_IS_OPEN[state] ? held.row : withProviderFailure(held.row, null)),
-      ...(carried ?? {}),
-      endedBy,
-      ...(actor === undefined || TASK_IS_OPEN[state] ? {} : { endedByActor: actor }),
-      state,
-      endedAt,
-      ...NOT_STALLED,
-    }
+    const next = settledPiece(held.row, { state, at, by, carried, actor })
     noteChange(held.row, next)
     rows[held.index] = next
     if (TASK_IS_OPEN[state]) open.set(piece, { row: next, index: held.index })
@@ -206,37 +186,11 @@ export function derivePieces(
     if (held === undefined) return
     // could_not_be_reopened is final: later rows do not re-word it.
     if (held.row.stalledBecause === 'could_not_be_reopened') return
-    // ⚑ Written or dropped at every stall, so a row never carries an earlier stall's list or limit.
-    const {
-      stoppedInTheBackground: earlier,
-      stoppedOnALimit: earlierLimit,
-      stoppedOnALogin: earlierLogin,
-      ...unstalled
-    } = held.row
-    void earlier
-    void earlierLimit
-    void earlierLogin
-    const next: PieceRow = {
-      ...unstalled,
-      ...(stopped.length > 0 ? { stoppedInTheBackground: stopped } : {}),
-      ...(limit === undefined ? {} : { stoppedOnALimit: limit }),
-      // Marked reopened when a reopened row came since the refusal.
-      ...(login === undefined
-        ? {}
-        : {
-            stoppedOnALogin:
-              login.reopened || reopenedSinceItsLoginWasRefused
-                ? { ...login, reopened: true }
-                : login,
-          }),
-      state: 'stalled',
-      endedAt: null,
-      stalledBecause: cause,
-      stalledAt: at,
-      // Only turn-ending causes carry who asked; restart, unsent message and replacement stalls
-      // have no turn for an ask to precede.
-      stalledBy: AN_ASK_RIDES_ON[cause] ? by : null,
-    }
+    const next = stalledPiece(
+      held.row,
+      { cause, at, by, stopped, limit, login },
+      reopenedSinceItsLoginWasRefused,
+    )
     rewrite(piece, held, next)
     options.onStall?.(piece, sourceOrdinal)
   }
