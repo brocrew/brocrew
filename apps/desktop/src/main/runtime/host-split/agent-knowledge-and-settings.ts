@@ -491,10 +491,13 @@ export class AgentKnowledgeAndSettings {
     const profileId = asked.profileId ?? DEFAULT_PROFILE_ID
     const catalogues = this.host.modelCatalogues()
     const identity = theProviderForAnAgentStart(catalogues.itsProvider(profileId), () => null)
-    // A fresh form, with no provider named and no agent's own, asks for the latest pick's provider
-    // and connection as if he had named them, so no provider's readiness moves it elsewhere.
+    // A fresh form, with no provider named, asks for the latest pick's provider and connection as if
+    // he had named them, so no provider's readiness moves it elsewhere. An agent's own provider
+    // stays its own; the front door has none that a conversation it once started on can set.
     const latest =
-      asked.askedProvider === null && identity === null && asked.askedConnectionId === undefined
+      asked.askedProvider === null &&
+      (identity === null || profileId === DEFAULT_PROFILE_ID) &&
+      asked.askedConnectionId === undefined
         ? this.theLatestPick()
         : undefined
     const input =
