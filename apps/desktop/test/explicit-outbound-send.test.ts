@@ -930,7 +930,15 @@ describe('explicit outbound sends', () => {
       )
     const text = 'Keep this message across the failed wake.'
     const sent = await send('message_agent', { agent: target, text })
-    expect(wake).toHaveBeenCalledExactlyOnceWith(target, null, null, undefined, 'not-read')
+    expect(wake).toHaveBeenCalledExactlyOnceWith(
+      target,
+      null,
+      null,
+      undefined,
+      'not-read',
+      false,
+      undefined,
+    )
     const receipt = sent.structured?.receipt as SendReceipt
     expect(receipt.recipient).toMatchObject({ id: target, state: { kind: 'cannot-run' } })
     const id = receipt.recorded.id
