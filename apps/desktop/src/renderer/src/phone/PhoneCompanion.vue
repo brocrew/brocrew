@@ -449,6 +449,10 @@ defineExpose({ showConversation })
 .phone-empty {
   padding: 0 var(--space-9);
 }
+.phone-scroll :deep(.section-toggle) {
+  border-radius: 0;
+  background: var(--rail);
+}
 .phone-row {
   padding: var(--space-3) var(--space-6);
   border-bottom: var(--border-width) solid var(--line);
