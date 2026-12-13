@@ -15,7 +15,7 @@ import {
 } from '../host-connections'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionEnding } from '../session-disclosures'
-import { livenessFor, type HostedSession } from './hosted-session'
+import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import type { Launching } from './launching'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
@@ -273,7 +273,10 @@ export class ServerConversationRecovery {
       const last = turn
         ? store.newestOfType?.(sessionId, 'assistant_message', start, opening?.ordinal)?.event
         : undefined
-      const recoverAnswer = () => {
+      let recoveredFinished = false
+      const recoverFinished = () => {
+        if (recoveredFinished) return
+        recoveredFinished = true
         if (
           turn &&
           status.status === 'finished' &&
@@ -290,12 +293,14 @@ export class ServerConversationRecovery {
               : last.messageId !== status.answer.messageId))
         )
           this.host.deliver(session, status.answer)
+        if (turn && status.status === 'finished' && status.ending && !undelivered.some((event) => event.type === 'turn'))
+          this.host.deliver(session, status.ending)
       }
       for (const event of undelivered) {
-        if (event.type === 'turn') recoverAnswer()
+        if (event.type === 'turn' || (event.type === 'status' && TURN_ENDINGS.has(event.state)) || (event.type === 'session' && event.state === 'ended')) recoverFinished()
         this.host.deliver(session, event)
       }
-      if (!undelivered.some((event) => event.type === 'turn')) recoverAnswer()
+      recoverFinished()
       if (live) {
         live.handle = handle
         if (!handle.released) live.pump = this.host.pump(live)
@@ -312,13 +317,6 @@ export class ServerConversationRecovery {
           continue
         this.host.interruptRequest(session, request.requestId)
       }
-      if (
-        turn &&
-        status.status === 'finished' &&
-        status.ending &&
-        !undelivered.some((event) => event.type === 'turn')
-      )
-        this.host.deliver(session, status.ending)
       if (handle.released) {
         if (handle.ref && store.findLive(sessionId)?.ref?.sessionId !== handle.ref.sessionId) {
           this.host.deliver(session, { type: 'session', state: 'started', ref: handle.ref })
