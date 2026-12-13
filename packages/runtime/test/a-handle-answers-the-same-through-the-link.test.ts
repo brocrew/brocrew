@@ -733,12 +733,11 @@ it.each([true, false])(
       const seen: unknown[] = []
       let early: SessionHandle | undefined
       let settled = false
-      const options = {
+      const options: StartOptions = {
         cwd: '/work',
         providerHome: '/homes/codex',
         signal: cancel.signal,
-        startPhases: (...args: Parameters<NonNullable<StartOptions['startPhases']>>) =>
-          seen.push(['phase', argsOf(args)]),
+        startPhases: (...args) => seen.push(['phase', argsOf(args)]),
         onSessionCreated: (handle: SessionHandle) => {
           early = handle
           seen.push(['created'])
@@ -820,13 +819,16 @@ it.each(['startPhases', 'observeManagedPlugins'] as const)(
   },
 )
 
-it.each([true, false])('hands no handle over when its provider hands none (app host: %s)', async (onTheAppsMachine) => {
-  const direct = new StandIn()
-  const hosted = new StandIn()
-  expect(await noEarlyHandle(throughTheLink(hosted, onTheAppsMachine), hosted)).toEqual(
-    await noEarlyHandle(direct, direct),
-  )
-})
+it.each([true, false])(
+  'hands no handle over when its provider hands none (app host: %s)',
+  async (onTheAppsMachine) => {
+    const direct = new StandIn()
+    const hosted = new StandIn()
+    expect(await noEarlyHandle(throughTheLink(hosted, onTheAppsMachine), hosted)).toEqual(
+      await noEarlyHandle(direct, direct),
+    )
+  },
+)
 
 /** The launch failures the app tells apart by type: a missing program, a missing sign-in to copy. */
 const MACHINE_FAILURES = [
