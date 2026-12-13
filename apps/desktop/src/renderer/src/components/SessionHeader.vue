@@ -180,7 +180,7 @@ const panelToggleName = computed(() =>
       <span aria-hidden="true">‹</span> Back
     </button>
     <ConversationRow
-      :form="props.compact ? 'stacked' : 'compact'"
+      :form="props.compact && props.goBack ? 'stacked' : 'compact'"
       id-prefix="header"
       :row="{
         id: props.session?.sessionId ?? 'new',
