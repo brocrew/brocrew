@@ -2,8 +2,7 @@ import { clockTime, dayAndClockFormat } from '../../../shared/clock'
 import { sameLocalDay } from '../../../shared/local-time'
 import type { ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
 import { scheduledRepeatWords } from '../../../shared/scheduled-work-words'
-import { comingTimeWords, scheduledPromptPreview } from './scheduled-job-details'
-import type { ScheduleLine } from './scheduled-work'
+import { comingTimeWords } from './scheduled-job-details'
 
 /**
  * The app-wide Scheduled list: BroCrew's own reminders and scheduled work, as the schedule bar draws
@@ -102,29 +101,28 @@ export function repeatWords(row: ScheduledWorkRow): string | undefined {
   return scheduledRepeatWords(row)
 }
 
-export interface ScheduledRowLine extends ScheduleLine {
-  next: string
-  preview: string
+export interface ScheduledRowWords {
+  title: string
+  work: boolean
+  meta: string
+  line: string
 }
 
-export function scheduledRowLine(
+/** What a row says: its title, a Work tag, its time, and who it is from and to, held, repeating. */
+export function scheduledRowWords(
   entry: ScheduledEntry,
   section: ScheduledSection,
   now: number,
-): ScheduledRowLine {
+): ScheduledRowWords {
   const { row } = entry
   const time = scheduledTimeOf(entry, section, now)
   const { from, to } = fromAndTo(row)
-  const subject = [`${from} → ${to}`, `${row.kind === 'work' ? 'Work: ' : ''}${row.title}`]
-  const held = section === 'upcoming' ? heldWords(row) : null
-  if (held !== null) subject.push(held)
-  const repeat = repeatWords(row)
+  const line = [`${from} → ${to}`, section === 'upcoming' ? heldWords(row) : null, repeatWords(row)]
   return {
-    id: entry.key,
-    next: 'coming' in time ? time.coming : '',
-    ...('passed' in time ? { when: { text: time.passed, cut: 0, full: time.passed } } : {}),
-    ...(repeat === undefined ? {} : { repeat }),
-    preview: scheduledPromptPreview(subject.join(' · ')),
+    title: row.title,
+    work: row.kind === 'work',
+    meta: 'coming' in time ? time.coming : time.passed,
+    line: line.filter(Boolean).join(' · '),
   }
 }
 

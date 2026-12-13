@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { scheduledRowLine } from '../src/renderer/src/lib/scheduled-list'
+import { repeatWords } from '../src/renderer/src/lib/scheduled-list'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aWakeUpWorld } from './lib/wake-up-world'
 import { waitFor } from './scheduled-jobs-provider-fixture'
@@ -63,9 +63,7 @@ describe('one schedule repeats every N hours', () => {
     expect(read()).toHaveLength(1)
     const row = read()[0]!
     expect(row).toMatchObject({ everyHours: 2, dailyAt: null, nextDueAt: start + 8 * HOUR })
-    expect(
-      scheduledRowLine({ key: row.id, row, dueAt: null }, 'upcoming', world.clock).repeat,
-    ).toBe('every 2 hours')
+    expect(repeatWords(row)).toBe('every 2 hours')
     check()
     expect(read()[0]?.lastDelivery?.dueAt).toBe(firstDue)
     const secondDue = start + 8 * HOUR
@@ -100,9 +98,7 @@ describe('one schedule repeats every N hours', () => {
     const { result, at } = await remindPersonEvery(hours)
     expect(result.structured).toMatchObject({ outcome: 'ok', dueAt: at + hours * HOUR })
     const row = read()[0]!
-    expect(
-      scheduledRowLine({ key: row.id, row, dueAt: null }, 'upcoming', world.clock).repeat,
-    ).toBe(hours === 1 ? 'every hour' : `every ${hours} hours`)
+    expect(repeatWords(row)).toBe(hours === 1 ? 'every hour' : `every ${hours} hours`)
   })
   it('keeps fractional-hour deadlines usable by toast and Dismiss over successive runs', async () => {
     const { result, at } = await remindPersonEvery(0.333333)

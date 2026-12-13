@@ -1,4 +1,5 @@
-<!-- The one row every list in the agent sheet draws: a title, a date, and its text once opened. -->
+<!-- The one row every list in the agent sheet draws: a title, a date, and its text once opened. The
+  end slot puts a control, such as Cancel, after the row. -->
 <script setup lang="ts">
 withDefaults(
   defineProps<{
@@ -17,20 +18,23 @@ defineEmits<{ toggle: [] }>()
 
 <template>
   <li class="entry">
-    <button
-      class="head"
-      type="button"
-      data-cy="entry-open"
-      :aria-expanded="open"
-      @click="$emit('toggle')"
-    >
-      <span class="title">{{ title }}</span>
-      <span v-if="badge" class="badge">{{ badge }}</span>
-      <span class="meta">{{ meta }}</span>
-      <span v-if="line && !open" class="line" :style="{ '-webkit-line-clamp': clamp }">{{
-        line
-      }}</span>
-    </button>
+    <div class="row">
+      <button
+        class="head"
+        type="button"
+        data-cy="entry-open"
+        :aria-expanded="open"
+        @click="$emit('toggle')"
+      >
+        <span class="title">{{ title }}</span>
+        <span v-if="badge" class="badge">{{ badge }}</span>
+        <span class="meta">{{ meta }}</span>
+        <span v-if="line && !open" class="line" :style="{ '-webkit-line-clamp': clamp }">{{
+          line
+        }}</span>
+      </button>
+      <div v-if="$slots.end" class="end"><slot name="end" /></div>
+    </div>
     <div v-if="open" class="body">
       <slot />
       <div v-if="$slots.actions" class="actions"><slot name="actions" /></div>
@@ -46,9 +50,19 @@ defineEmits<{ toggle: [] }>()
 .entry:last-child {
   border-bottom: 0;
 }
+.row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-8);
+}
+.end {
+  flex: none;
+}
 .head {
   display: flex;
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   flex-wrap: wrap;
   align-items: baseline;
   padding: var(--space-5) 0;
