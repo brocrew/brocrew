@@ -1,7 +1,7 @@
 import { newConversationGive } from './lib/give-fixture'
 import type { ToolRefusedEvent, TranscriptEvent } from '../src/shared/conversation-events'
 import { navigationReply } from './helpers/navigation-reply'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +22,7 @@ import {
   refusalIn,
   type ToolName,
 } from '../src/main/runtime/agent-tools'
-import { MAX_TEXT_RESOURCE_BYTES, refuseResource } from '../src/main/resources/resources'
+import { refuseResource } from '../src/main/resources/resources'
 import {
   MAX_REFUSAL_TOLD,
   PERMANENCE_SAID,
@@ -487,14 +487,13 @@ describe('405 · a refusal you can see', () => {
       await bringIdentityIntoBeing('worker')
       const pm = await personOpens('pm')
       const file = join(work, 'PRIVATE_CALLER_PATH.md')
-      writeFileSync(file, Buffer.alloc(MAX_TEXT_RESOURCE_BYTES + 1, 'x'))
       const { set } = toolsOf(pm)
       const give = set.tools.find((one) => one.name === 'give_work')!
       const answered = await give.call({
         ...newConversationGive('worker', 'Read the fictional input', 'Read the fictional input'),
         inputs: [file],
       })
-      expect(answered.structured).toMatchObject({ outcome: 'refused', rail: 'resource-too-large' })
+      expect(answered.structured).toMatchObject({ outcome: 'refused', rail: 'resource-unreadable' })
       expect(answered.text).toContain(file)
       expect(JSON.stringify(answered.structured!['detail'])).toContain(JSON.stringify(file))
       const rows = refusalsIn(pm)
@@ -502,7 +501,7 @@ describe('405 · a refusal you can see', () => {
       expect(rows[0]?.told).toEqual({ text: answered.structured!['reason'], dropped: 0 })
       expect(JSON.stringify(rows)).not.toContain(file)
       expect(JSON.stringify(rows)).not.toContain('PRIVATE_CALLER_PATH')
-      expect(rows[0]?.rail).toBe('resource-too-large')
+      expect(rows[0]?.rail).toBe('resource-unreadable')
       expect(answered.text.startsWith(String(rows[0]?.told?.text))).toBe(true)
     })
 

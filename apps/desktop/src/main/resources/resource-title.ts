@@ -6,7 +6,7 @@ import type { OfferedFile } from './resources'
  * 🔴 **D-026 · R2 — the most characters a title FOUND in a kept file's text holds**: a piece's own
  * bound ({@link PIECE_TITLE_CHARS}), counted as that bound is counted (`string.length`), because a
  * file's title is drawn where a piece's is — one line, beside a label — and a Markdown file's first
- * line can be all of {@link MAX_TEXT_RESOURCE_BYTES}. ⚑ A longer heading or `<title>` is cut and
+ * line can be as long as the file. ⚑ A longer heading or `<title>` is cut and
  * ends in `…`, so the line says it was cut; ⛔ never inside a surrogate pair.
  *
  * ⚠️ **A name, the fallback, is kept whole**, so a title can be as long as a file's name, which the
@@ -38,10 +38,10 @@ const TITLE_OF_FORM: Readonly<Record<DocumentForm, ((text: string) => string | n
  *  - **anything else, no heading, or an empty one**: its name — never cut, since a name is one path
  *    segment and is what the rule falls back to.
  *
- * ⚑ A title found is capped at {@link RESOURCE_TITLE_CHARS}. ⚠️ The bytes were decoded fatally
- * when they were offered ({@link readOfferedResource}), so this decode substitutes nothing, and it
- * drops a leading byte order mark (`TextDecoder`'s default), which `Buffer.toString` would keep in
- * front of a first `#`.
+ * ⚑ A title found is capped at {@link RESOURCE_TITLE_CHARS}. ⚠️ A file that is not UTF-8 is kept
+ * all the same, so this decode substitutes U+FFFD for what it cannot read, and it drops a leading
+ * byte order mark (`TextDecoder`'s default), which `Buffer.toString` would keep in front of a
+ * first `#`.
  */
 export function resourceTitle(file: Pick<OfferedFile, 'name' | 'form' | 'bytes'>): string {
   return titleBy(TITLE_OF_FORM[file.form], file)

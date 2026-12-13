@@ -171,7 +171,7 @@ describe('§2 · the resource rails’ remedy, in words that state no condition 
     applyEvent(state, {
       type: 'tool_refused',
       tool: 'report_work',
-      rail: 'resource-too-large',
+      rail: 'resource-unreadable',
       permanence: 'while-this-holds',
       retryable: true,
       remedy,
@@ -190,26 +190,17 @@ describe('§2 · the resource rails’ remedy, in words that state no condition 
     expect(line.endsWith(' · it can offer a supported file instead')).toBe(true)
     // ⚑ **The same act as the model's sentence**, not a second opinion about it: the model's names a
     // file of a type this app holds, and neither register says Markdown.
-    for (const rail of [
-      'resource-unreadable',
-      'resource-too-large',
-      'resource-empty',
-      'resource-not-text',
-    ] as const) {
-      const said = refuseResource(rail)
-      expect(said.remedy, rail).toBe(WORD)
-      expect(said.reason, rail).toContain(
-        'Write a file and offer that path instead — one of the types this app holds',
-      )
-      expect(said.reason, rail).not.toMatch(/markdown|workspace/i)
-    }
+    const said = refuseResource('resource-unreadable')
+    expect(said.remedy).toBe(WORD)
+    expect(said.reason).toContain('Write a file and offer that path instead.')
+    expect(said.reason).not.toMatch(/markdown|workspace/i)
   })
 
   it('⚑ THE CONTROL — the stored code word is kept, and read back, and the other clauses are as they were', () => {
     // ⚑ The PM: *"The stored code word may stay as a code."* It is in `tool_refused` rows already
     // written, and a build that stopped recognising it would draw those rows with no remedy at all.
     expect(isRefusalRemedy(WORD)).toBe(true)
-    expect(resourceRemedyOf('resource-empty')).toBe(WORD)
+    expect(resourceRemedyOf('resource-unreadable')).toBe(WORD)
     expect(lineFor('shorten-the-summary-and-attach-the-long-form')).toMatch(
       / · it can shorten the summary and give the path to the full version$/,
     )

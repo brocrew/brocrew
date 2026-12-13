@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -194,11 +194,7 @@ describe('the ledger quote adds only the reviewed app clauses', () => {
     [
       'a supplied path',
       answered(
-        refuseResource('resource-too-large', {
-          path: '/fictional/PRIVATE_CALLER_PATH.txt',
-          bytes: 20_000_000,
-          limit: 10_485_760,
-        }),
+        refuseResource('resource-unreadable', { path: '/fictional/PRIVATE_CALLER_PATH.txt' }),
       ),
       'PRIVATE_CALLER_PATH',
     ],
@@ -306,7 +302,7 @@ describe('permanence, true on every rail of its class', () => {
 
   it('never promises an identical retry, where the caller has to change its call or its file', () => {
     const lasting = [
-      answered(refuseResource('resource-too-large', { bytes: 30_000_000, limit: 10_485_760 })),
+      answered(refuseResource('resource-unreadable', { path: '/work/notes.md' })),
       answered(refuseTool('that-conversation-has-not-started', { agent: 'sess_typed' })),
     ]
     for (const one of lasting) {
@@ -522,22 +518,6 @@ describe('each actionable detail, in words', () => {
       ` The file was /work/notes.md. ${WHILE}`,
     ],
     [
-      'how large a file is, and the most kept',
-      answered(refuseResource('resource-too-large', { bytes: 30_000_000, limit: 10_485_760 })),
-      ` It is 30 MB; the most kept of that kind is 10.5 MB. ${WHILE}`,
-    ],
-    [
-      'which file was too large, as the agent spelled it',
-      answered(
-        refuseResource('resource-too-large', {
-          path: 'notes/big.md',
-          bytes: 30_000_000,
-          limit: 10_485_760,
-        }),
-      ),
-      ` The file was notes/big.md. It is 30 MB; the most kept of that kind is 10.5 MB. ${WHILE}`,
-    ],
-    [
       'a provider program that is missing, which has no error code',
       answered(
         refuseTool('agent-could-not-be-started', {
@@ -584,39 +564,19 @@ describe('each actionable detail, in words', () => {
   })
 })
 
-describe('a file too large to keep is named as the agent spelled it', () => {
+describe('a refused file is named by its resolved path', () => {
   let dir = ''
   beforeEach(() => {
-    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'brobot2-too-large-')))
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'brobot2-refused-file-')))
   })
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('uses the supplied path over the resolved one, and the resolved one when none is supplied', () => {
-    const real = join(dir, 'big.md')
-    writeFileSync(real, 'a'.repeat(1_048_577))
-
-    const supplied = readOfferedResource(real, 'notes/big.md')
-    if (supplied.ok) throw new Error('a file over the cap was offered')
-    expect(supplied.refusal.rail).toBe('resource-too-large')
-    expect(supplied.refusal.detail).toEqual({
-      path: 'notes/big.md',
-      bytes: 1_048_577,
-      limit: 1_048_576,
-    })
-    expect(added(answered(supplied.refusal))).toContain(' The file was notes/big.md.')
-    expect(added(answered(supplied.refusal))).not.toContain(real)
-
-    const unsupplied = readOfferedResource(real)
-    if (unsupplied.ok) throw new Error('a file over the cap was offered')
-    expect(unsupplied.refusal.detail).toEqual({ path: real, bytes: 1_048_577, limit: 1_048_576 })
-  })
-
-  it('leaves every other refusal naming the resolved path', () => {
+  it('names the resolved path of a file that cannot be read', () => {
     const real = join(dir, 'empty.md')
     mkdirSync(real)
-    const directory = readOfferedResource(real, 'notes/empty.md')
+    const directory = readOfferedResource(real)
     if (directory.ok) throw new Error('a directory was offered')
     expect(directory.refusal.rail).toBe('resource-unreadable')
     expect(directory.refusal.detail).toEqual({ path: real })

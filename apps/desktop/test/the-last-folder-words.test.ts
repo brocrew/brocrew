@@ -51,10 +51,8 @@ describe('731 · the last folder words', () => {
 
   it('⚑ THE CONTROL — a file that could be held is still told to write another, with no habit', () => {
     // The two acts differ on purpose (`635` M12): *write another file* is for a carrier that failed.
-    for (const rail of ['resource-too-large', 'resource-empty', 'resource-not-text'] as const) {
-      const reason = refuseResource(rail).reason
-      expect(reason, rail).toContain('Write a file and offer that path instead')
-      expect(reason, rail).not.toContain('Use the assigned folder')
-    }
+    const reason = refuseResource('resource-unreadable').reason
+    expect(reason).toContain('Write a file and offer that path instead')
+    expect(reason).not.toContain('Use the assigned folder')
   })
 })

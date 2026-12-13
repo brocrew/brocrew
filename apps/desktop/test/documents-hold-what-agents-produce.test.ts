@@ -26,7 +26,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { RuntimeHost } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { MOST_BYTES_OF_FORM, resourcesRoot } from '../src/main/resources/resources'
+import { resourcesRoot } from '../src/main/resources/resources'
 import {
   DOCUMENT_FORMS,
   FORM_OF_EXTENSION,
@@ -431,60 +431,46 @@ describe('635 · the store widens, and viewing never executes', () => {
   // §4 · the size bound — `HO-097` §1.4
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  describe('§4 · how big a resource may be', () => {
+  describe('§4 · no size is refused', () => {
     it('keeps large generic files by path without exceeding the inline text bound', async () => {
-      const bytes = Buffer.alloc(MOST_BYTES_OF_FORM.markdown + 1, 0x61)
+      const bytes = Buffer.alloc(1_048_577, 0x61)
       const id = await mustKeep(wrote('large.txt', bytes))
       const read = host.readResource(id)
       if (!read.ok || read.content.as !== 'file') throw new Error('expected a kept path')
       expect(read.content.preview).toBeNull()
       expect(readFileSync(read.content.path)).toEqual(bytes)
-      const oversized = await offer(await aPiece(), [
-        wrote('oversized.bin', Buffer.alloc(MOST_BYTES_OF_FORM.file + 1)),
-      ])
-      if (oversized.ok) throw new Error('a file beyond the file bound was kept')
-      expect(oversized.refusal.rail).toBe('resource-too-large')
-      expect(oversized.refusal.detail).toMatchObject({ limit: MOST_BYTES_OF_FORM.file })
     })
 
-    it('⚑ a picture larger than a REPORT may be is taken, and the bound is the form’s', async () => {
-      // ⛔ **Measured where the two readings DIVERGE** (standing rule 3): a file over the text
-      // bound and under the binary one. A single bound cannot tell these two answers apart.
-      const big = Buffer.alloc(MOST_BYTES_OF_FORM.markdown + 1024)
+    it('keeps a file over 16 MiB, which no window draws, and reads it back', async () => {
+      const bytes = Buffer.alloc(16_777_217, 0x61)
+      const id = await mustKeep(wrote('oversized.bin', bytes))
+      const read = host.readResource(id)
+      if (!read.ok || read.content.as !== 'file') throw new Error('expected a kept path')
+      expect(read.content.preview).toBeNull()
+      expect(readFileSync(read.content.path).equals(bytes)).toBe(true)
+    })
+
+    it('keeps a Markdown file that is not UTF-8 and hands back its path, with no preview', async () => {
+      const bytes = Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a])
+      const id = await mustKeep(wrote('latin.md', bytes))
+      const read = host.readResource(id)
+      if (!read.ok) throw new Error('expected a kept file')
+      expect(read.form).toBe('markdown')
+      if (read.content.as !== 'file') throw new Error('expected a kept path')
+      expect(read.content.preview).toBeNull()
+      expect(readFileSync(read.content.path)).toEqual(bytes)
+    })
+
+    it('keeps a picture and a Markdown file of the same size over the old text bound', async () => {
+      const big = Buffer.alloc(1_048_576 + 1024)
       Buffer.from('89504e470d0a1a0a', 'hex').copy(big)
-      expect(big.length).toBeGreaterThan(MOST_BYTES_OF_FORM.markdown)
-      expect(big.length).toBeLessThan(MOST_BYTES_OF_FORM.image)
       const resource = await mustKeep(wrote('big.png', big))
-      // 🔴 **READ IT BACK.** ⛔ Keeping is half the promise; a reader whose ceiling did not follow
-      // the writer would copy this file, hash it, list it — and then refuse to open the app's own
-      // resource.
       const back = host.readResource(resource)
       expect(back.ok, JSON.stringify(back)).toBe(true)
       if (back.ok) expect(back.form).toBe('image')
 
-      // ⚠️ **The same size as MARKDOWN is refused**, which is what makes the green above the
-      // FORM's bound rather than one number having moved.
-      const refused = await offer(await aPiece(), [wrote('big.md', 'x'.repeat(big.length))])
-      expect(refused.ok).toBe(false)
-      if (refused.ok) return
-      expect(refused.refusal.rail).toBe('resource-too-large')
-      // ⛔ **`while-this-holds`, so it DOES carry a remedy** — `628`'s rule, from the other side.
-      expect(refused.refusal.permanence).toBe('while-this-holds')
-      expect(refused.refusal.remedy).not.toBeNull()
-      // ⚑ **And the detail names the number this file was measured against.**
-      expect(refused.refusal.detail).toMatchObject({ limit: MOST_BYTES_OF_FORM.markdown })
-
-      // The detail names the file as the agent spelled it, so among several it can tell which. A
-      // relative path is read from the replying conversation's own folder.
-      const replying = await aPiece()
-      const itsFolder = store.recordedOne(replying.owner)?.cwd ?? ''
-      mkdirSync(join(itsFolder, 'notes'), { recursive: true })
-      writeFileSync(join(itsFolder, 'notes/too-big.md'), 'x'.repeat(big.length))
-      const named = await offer(replying, [wrote('fits.md', 'fits'), 'notes/too-big.md'])
-      expect(named.ok).toBe(false)
-      if (named.ok) return
-      expect(named.refusal.rail).toBe('resource-too-large')
-      expect(named.refusal.detail).toMatchObject({ path: 'notes/too-big.md' })
+      const markdown = await offer(await aPiece(), [wrote('big.md', 'x'.repeat(big.length))])
+      expect(markdown.ok, JSON.stringify(markdown)).toBe(true)
     })
   })
 

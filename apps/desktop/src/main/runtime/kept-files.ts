@@ -42,6 +42,7 @@ import {
   keptFilePath,
   keptFileToShow,
   keptPictureOrPdf,
+  keptTextForAPerson,
   refuseResource,
   resourceBytes,
   type ResourceRefusal,
@@ -402,7 +403,7 @@ export class KeptFiles {
     if (root === undefined) return { ok: false, reason: 'no-store' }
     const row = this.deps.store.resource(resourceId)
     if (row === null) return { ok: false, reason: 'no-such-resource' }
-    const read = resourceBytes(root, row)
+    const read = keptTextForAPerson(root, row)
     if (!read.ok) return { ok: false, reason: 'unreadable' }
     return {
       ok: true,
@@ -410,8 +411,8 @@ export class KeptFiles {
       name: row.name,
       path: keptFilePath(root, row),
       form: read.form,
-      text: read.content.as === 'file' ? read.content.preview : read.content.text,
-      bytes: read.bytes.length,
+      text: read.text,
+      bytes: read.bytes,
     }
   }
 
@@ -611,7 +612,7 @@ export class KeptFiles {
         return { ok: false, refusal: refuseResource('resource-unreadable', { path }) }
       const placed = resolveResource(folder, path)
       if (!placed.ok) return placed
-      const read = readOfferedFile(placed.realPath, path)
+      const read = readOfferedFile(placed.realPath)
       if (!read.ok) return read
       files.push(read)
     }

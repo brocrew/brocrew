@@ -5,7 +5,7 @@ import {
   syntheticProviderHome,
 } from './lib/host-fixture'
 import type { ToolRefusedEvent, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -409,9 +409,6 @@ describe('425 · a refusal carries its remedy', () => {
           'INTERRUPT_RAILS · that-conversation-has-not-started',
           'QUESTION_RAILS · move-offer-is-held',
           'QUESTION_RAILS · that-answer-cannot-be-sent',
-          'RESOURCE_RAILS · resource-empty',
-          'RESOURCE_RAILS · resource-not-text',
-          'RESOURCE_RAILS · resource-too-large',
           'RESOURCE_RAILS · resource-unreadable',
           // ⚑ **D-010 retired two** — `703`'s held message the caller cannot withdraw, and
           // `agent-already-has-a-message-waiting`: a conversation holds any number of messages now.
@@ -439,7 +436,9 @@ describe('425 · a refusal carries its remedy', () => {
       // services added two. Four more: a piece that cannot end with the copies of its questions.
       // Card 524: one fewer, `that-piece-is-still-queued`, which nothing produced.
       // Card 525: four fewer, the copy words, with the copy ending they refused.
-      expect(carrying).toHaveLength(19)
+      // ⚑ **Card 1156 · three fewer, so sixteen.** The size, empty-file and not-text rails went with
+      // the refusals they served.
+      expect(carrying).toHaveLength(16)
     })
 
     it('🔴 the named rails with no remedy are independently not retryable', () => {
@@ -535,7 +534,7 @@ describe('425 · a refusal carries its remedy', () => {
       // ⚑ Card 525: four fewer, the copy words, with the copy ending they refused.
       const retryable = everyRail().filter((one) => one.permanence === 'while-this-holds')
       // ⚑ Two fewer — a long summary and a long answer are kept as files, never refused.
-      expect(retryable).toHaveLength(19)
+      expect(retryable).toHaveLength(16)
       expect(retryable.filter((one) => one.remedy === null)).toEqual([])
     })
 
@@ -799,9 +798,6 @@ describe('425 · a refusal carries its remedy', () => {
       // because older `tool_refused` rows store them (§4 reads one back).
       for (const stored of STORED_ONLY) expect(by.get(stored)).toBeUndefined()
       expect(by.get('offer-a-workspace-markdown-file-that-reads')).toEqual([
-        'RESOURCE_RAILS · resource-empty',
-        'RESOURCE_RAILS · resource-not-text',
-        'RESOURCE_RAILS · resource-too-large',
         'RESOURCE_RAILS · resource-unreadable',
       ])
       // ⛔ **No remedy is spelled like a rail**, which a fold onto rail names would have produced.
@@ -908,7 +904,7 @@ describe('425 · a refusal carries its remedy', () => {
       // `summary-too-long` and `answer-too-long`, because long words are kept as files.
       // Card 524 · −11: the words nothing produced.
       // Card 525 · −4: the copy words, with the copy ending they refused.
-      expect(walked).toHaveLength(79)
+      expect(walked).toHaveLength(76)
       expect(everyRail().some((one) => one.rail === 'not-a-conversation-below-you')).toBe(false)
       expect(walked).toEqual(everyRail().map((one) => `${one.vocabulary} · ${one.rail}`))
     })
@@ -935,12 +931,10 @@ describe('425 · a refusal carries its remedy', () => {
     it('⛔ the same rail refused with different detail says the same word, byte for byte', () => {
       // 🔴 **The detail is where a session id, a path and a caller's own prose live**, and the remedy
       // is derived from the RAIL alone. ⚑ A remedy computed from the request would differ here.
-      const first = refuseResource('resource-too-large', {
-        bytes: 9_000_000,
-        limit: 1_048_576,
+      const first = refuseResource('resource-unreadable', {
         path: '/Users/somebody/northwind-acquisition/secret.md',
       })
-      const second = refuseResource('resource-too-large', {})
+      const second = refuseResource('resource-unreadable', {})
       expect(first.remedy).toBe(second.remedy)
       expect(first.remedy).toBe('offer-a-workspace-markdown-file-that-reads')
     })
@@ -974,12 +968,10 @@ describe('425 · a refusal carries its remedy', () => {
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
   describe('§3 · the resource shapes, refused and then satisfied', () => {
-    it('🔴 each malformed resource shape is refused with the same act, and the act works', async () => {
+    it('🔴 a file that is not there is refused with its act, and the act works', async () => {
       const piece = await aPieceToReplyTo()
       const shapes: { rail: ResourceRail; path: string }[] = [
         { rail: 'resource-unreadable', path: join(work, 'nothing-here.md') },
-        { rail: 'resource-too-large', path: wrote('big.md', `${'a'.repeat(1_048_576)}\n`) },
-        { rail: 'resource-not-text', path: wrote('bytes.md', Buffer.from([0xff, 0xfe, 0x00])) },
       ]
       for (const shape of shapes) {
         const refused = await offer(piece, shape.path)
@@ -1010,6 +1002,21 @@ describe('425 · a refusal carries its remedy', () => {
       const empty = readOfferedResource(wrote('empty.md', ''))
       if (!empty.ok) throw new Error(`refused: ${empty.refusal.rail}`)
       expect(empty.bytes).toEqual(Buffer.alloc(0))
+    })
+
+    it('keeps a Markdown file over 1 MiB, a file over 16 MiB and a Markdown file that is not UTF-8', async () => {
+      const kept = [
+        wrote('big.md', `${'a'.repeat(1_048_576)}\n`),
+        wrote('bytes.md', Buffer.from([0xff, 0xfe, 0x00])),
+        wrote('huge.bin', Buffer.alloc(16_777_217, 1)),
+      ]
+      for (const path of kept) {
+        const accepted = await offer(await aPieceToReplyTo(), path)
+        expect(accepted.ok, `${path} ${JSON.stringify(accepted)}`).toBe(true)
+        const read = readOfferedResource(path)
+        if (!read.ok) throw new Error(`refused: ${read.refusal.rail}`)
+        expect(read.bytes.length).toBe(statSync(path).size)
+      }
     })
 
     it('keeps ordinary and empty files while missing-file refusals retain their remedy', async () => {
