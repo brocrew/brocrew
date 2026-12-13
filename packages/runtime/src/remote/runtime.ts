@@ -9,6 +9,7 @@ import {
   type ApprovalMode,
   type CompactResult,
   type ModelChoice,
+  type ManagedPluginRefreshResult,
   phasesOf,
   type ProviderRuntimeContext,
   type ResumeOptions,
@@ -203,8 +204,12 @@ class RemoteSession implements RemoteSessionHandle {
           servers: readonly ManagedPluginMcpServer[],
           reconnect?: unknown,
         ) => {
+          const previous = this.plugins
           this.plugins = servers
-          return this.call('refreshManagedPlugins', [servers, reconnect])
+          return this.call<ManagedPluginRefreshResult | void>('refreshManagedPlugins', [servers, reconnect]).catch((error: unknown) => {
+            this.plugins = previous
+            throw error
+          })
         },
       })
     }

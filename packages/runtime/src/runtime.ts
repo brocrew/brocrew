@@ -216,6 +216,11 @@ export type CompactResult =
   | { readonly compacted: true; readonly note?: string }
   | { readonly compacted: false; readonly reason: string }
 
+/** Resolving means the new list was taken, even if some servers could not connect. */
+export interface ManagedPluginRefreshResult {
+  readonly failed: readonly string[]
+}
+
 export interface SessionHandle {
   /** True while the handle is closing; the host sends it no new turn. */
   isRetiring?(): boolean
@@ -223,7 +228,7 @@ export interface SessionHandle {
   refreshManagedPlugins?(
     servers: readonly ManagedPluginMcpServer[],
     reconnect?: readonly string[],
-  ): Promise<void>
+  ): Promise<ManagedPluginRefreshResult | void>
   /**
    * Sets which managed servers turns wait for: those matching a route this handle was launched
    * with.
