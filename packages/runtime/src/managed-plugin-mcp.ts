@@ -47,6 +47,8 @@ export function managedPluginHttpServers(servers: readonly ManagedPluginMcpServe
 export function withManagedPluginMcp(
   config: { [key: string]: JsonValue | undefined },
   servers: readonly ManagedPluginMcpServer[] = [],
+  /** How long a call to one of them may take; left unsaid, Codex cuts it at 60 seconds. */
+  toolTimeoutSeconds?: number,
 ): { [key: string]: JsonValue | undefined } {
   const managed = managedPluginHttpServers(servers)
   if (Object.keys(managed).length === 0) return config
@@ -57,7 +59,11 @@ export function withManagedPluginMcp(
   for (const [name, value] of Object.entries(managed)) {
     if (Object.keys(merged).some((key) => key.toLowerCase() === name.toLowerCase()))
       throw new Error('Plugin unavailable. Try again.')
-    merged[name] = { url: value.url, http_headers: value.headers }
+    merged[name] = {
+      url: value.url,
+      http_headers: value.headers,
+      ...(toolTimeoutSeconds !== undefined && { tool_timeout_sec: toolTimeoutSeconds }),
+    }
   }
   return { ...config, mcp_servers: merged }
 }

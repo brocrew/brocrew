@@ -64,19 +64,19 @@ export function claudeMcpServersFor(
     }
     taken.add(one.name)
   }
+  // Each entry says how long a call may take, as the entry for BroCrew's own tools does: left
+  // unsaid, the program cuts a call to an http server after 60 seconds.
+  const timeout = claudeToolCallLimitMs()
   for (const one of external) {
-    servers[one.name] = { type: 'http', url: one.via ?? one.url }
+    servers[one.name] = { type: 'http', url: one.via ?? one.url, timeout }
   }
   for (const [name, config] of Object.entries(pluginServers)) {
     if ([...taken].some((existing) => existing.toLowerCase() === name.toLowerCase()))
       throw new Error('Plugin unavailable. Try again.')
-    servers[name] = config
+    servers[name] = { ...config, timeout }
   }
   if (ownServer === null) return servers
-  return {
-    ...servers,
-    [ownServer]: { type: 'http', url: tools!.url, timeout: claudeToolCallLimitMs() },
-  }
+  return { ...servers, [ownServer]: { type: 'http', url: tools!.url, timeout } }
 }
 
 /** BroCrew's tools for one Claude launch, at a local address as Codex takes them; none for an empty set. */

@@ -1,4 +1,5 @@
 import { withCodexCoreMcp } from '../core-mcp'
+import { CORE_TOOL_WAIT_SECONDS } from '../core-tool-deadline'
 import type { AgentMcpLaunch } from '../../agent-mcp-http'
 import type { PlanPhase } from '../../next-turn'
 export type { PlanPhase } from '../../next-turn'
@@ -137,7 +138,11 @@ function threadConfigOverlay(
     ...(codexExternalMcpConfig(externalMcp, kept) ?? {}),
   }
   if (workRoots.length > 0) overlay['sandbox_workspace_write.writable_roots'] = [...workRoots]
-  return withCodexCoreMcp(withManagedPluginMcp(overlay, managedPluginMcp), coreMcp, coreToolNames)
+  return withCodexCoreMcp(
+    withManagedPluginMcp(overlay, managedPluginMcp, CORE_TOOL_WAIT_SECONDS),
+    coreMcp,
+    coreToolNames,
+  )
 }
 
 export interface ThreadOpening {
