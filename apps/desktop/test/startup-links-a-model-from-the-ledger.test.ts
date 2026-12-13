@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { KeptPromptStart } from '../src/shared/instruction-contracts'
 import type { WhatALaunchGave } from '../src/shared/what-this-agent-was-given'
 import { createSessionStore } from '../src/main/db/session-store'
@@ -117,6 +117,30 @@ it('marks an empty workspace done and leaves later rows alone', () => {
 
   expect(row()).toMatchObject({ model: null, reasoningEffort: null })
   expect(dataVersion()).toBe(1)
+})
+
+it('logs the completed link and the next startup skip', () => {
+  const host = legacyConversation()
+  launched({ model: older })
+  legacyConversation('reported-conversation')
+  scratch.store.setReportedModel('reported-conversation', newer, 'high')
+  legacyConversation('unnamed-conversation')
+  const nextHost = scratch.host()
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    host.linkOlderConversations()
+    nextHost.linkOlderConversations()
+
+    expect(info.mock.calls).toEqual([
+      ['conversation model link: started'],
+      [expect.stringMatching(
+        /^conversation model link: finished, linked 1 from provider reports, 1 from launch records, 1 left unnamed, in \d+ ms$/,
+      )],
+      ['conversation model link: already done, skipped'],
+    ])
+  } finally {
+    info.mockRestore()
+  }
 })
 
 it('leaves the marker unset and rolls back earlier model writes when the link fails', () => {
