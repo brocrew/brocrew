@@ -481,6 +481,11 @@ const panelToggleName = computed(() =>
   grid-column: 2 / 3;
 }
 
+.session-header.compact.with-back {
+  padding-block: var(--space-2);
+  row-gap: 0;
+}
+
 .session-header.compact.with-back .agent-standing {
   min-height: 0;
 }

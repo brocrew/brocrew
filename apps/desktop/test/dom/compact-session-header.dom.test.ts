@@ -70,7 +70,7 @@ it.each([320, 390])('keeps Back and a two-line title in one header at %i px', as
         display: getComputedStyle(one).display,
       })),
     ),
-  ).toBeLessThanOrEqual(80)
+  ).toBeLessThanOrEqual(72)
   const title = shown.q('conversation-title')
   const back = bar.querySelector<HTMLButtonElement>('.header-back')!
   expect(bar.querySelectorAll('.conversation-row')).toHaveLength(1)
