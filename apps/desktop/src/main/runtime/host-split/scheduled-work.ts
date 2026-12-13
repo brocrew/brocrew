@@ -390,7 +390,10 @@ export class ScheduledWork {
           recordAlongside: {
             table: 'scheduled_work',
             write: () =>
-              complete({ kind: 'work', conversation: target, piece: giving.piece }, queued.messageId),
+              complete(
+                { kind: 'work', conversation: target, piece: giving.piece },
+                queued.messageId,
+              ),
           },
         })
       }

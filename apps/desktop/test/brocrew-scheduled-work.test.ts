@@ -509,7 +509,8 @@ describe('BroCrew scheduled work', () => {
     const host = world.restartsAt(at)
     const wake = vi.spyOn(host['reconciliationNotices'], 'wakeReconciliationRecipient')
     await waitFor(
-      () => read()[0]?.lastDelivery != null && world.store.scheduledWork().needingWake().length === 0,
+      () =>
+        read()[0]?.lastDelivery != null && world.store.scheduledWork().needingWake().length === 0,
       'the automatic wake to settle',
     )
     clock(host).checkScheduledWork()
@@ -533,7 +534,9 @@ describe('BroCrew scheduled work', () => {
     })
     expect(answer).toMatchObject({ sent: { sessionId: target } })
     const reminderTurns = () =>
-      world.ledger(target).filter((event) => event.type === 'user_turn' && event.sent?.includes(title))
+      world
+        .ledger(target)
+        .filter((event) => event.type === 'user_turn' && event.sent?.includes(title))
     await waitFor(() => reminderTurns().length > 0, 'the queued reminder to reach the provider')
     expect(world.store.messagesWaitingIn(target)).toHaveLength(0)
     expect(reminderTurns()).toHaveLength(1)

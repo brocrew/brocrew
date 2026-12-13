@@ -100,7 +100,9 @@ it('the Providers card asks for a pair when the catalogue has a default but no l
     'Choose a connection and model to start.',
   )
   expect(
-    newConversationModelWords(list({ lastPicked: { model: 'claude-opus-5-5[1M]', effort: 'high' } })),
+    newConversationModelWords(
+      list({ lastPicked: { model: 'claude-opus-5-5[1M]', effort: 'high' } }),
+    ),
   ).toBe(`Last pick · ${OPUS_1M} · high`)
 })
 
