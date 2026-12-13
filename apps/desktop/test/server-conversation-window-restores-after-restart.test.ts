@@ -29,9 +29,11 @@ it.each([
   { held: true, owner: 'departed' },
   { held: true, owner: 'navigated-away' },
   { held: false, owner: 'retry' },
+  { held: false, owner: 'retry-navigated-away' },
 ])(
   'restores the saved server conversation without stealing or retaining a departed window ($held, $owner)',
   async ({ held, owner }) => {
+    const retries = owner.startsWith('retry')
     const f = fixture('drop')
     const original = f.host()
     const oldWindow = new RecordingSink('old-window')
@@ -48,18 +50,20 @@ it.each([
     await original.closeAll()
     f.nextLink()
     const reply = deferredRelease()
+    const attached = deferredRelease()
+    const acceptAttached = deferredRelease()
     const reconnect = vi.fn(async () => {
       if (held) await reply.promise
     })
     f.holdReconnectReply(reconnect)
-    if (owner === 'retry') f.close()
+    if (retries) f.close()
     const app = f.host(true)
     const scope = effectScope()
     try {
-      if (owner === 'retry')
+      if (retries)
         await vi.waitFor(() => expect(app.unclaimedSessions()).toHaveLength(0))
       else await vi.waitFor(() => expect(reconnect).toHaveBeenCalledOnce())
-      if (!held && owner !== 'retry')
+      if (!held && !retries)
         await vi.waitFor(() =>
           expect(
             app.unclaimedSessions().some((one) => one.sessionId === id && one.running),
@@ -71,7 +75,15 @@ it.each([
       const other = new RecordingSink('another-window')
       if (owner === 'another-window') await app.look(id, other, true)
       const bridge = fakeBridge()
-      bridge.look = (input) => executeRuntimeCommand(app, sink, { kind: 'look', ...input })
+      let holdAttached = false
+      bridge.look = async (input) => {
+        const result = await executeRuntimeCommand(app, sink, { kind: 'look', ...input })
+        if (holdAttached && result.handover === 'attached') {
+          attached.release()
+          await acceptAttached.promise
+        }
+        return result
+      }
       bridge.release = (input) => executeRuntimeCommand(app, sink, { kind: 'release', ...input })
       bridge.stopLooking = async (input) => app.stopLooking(input.sessionId, sink.ownerId)
       sink.send = (message) =>
@@ -111,15 +123,28 @@ it.each([
       }
       reply.release()
       await restoring
-      if (owner === 'retry') {
+      if (retries) {
         expect(store.isLive(id)).toBe(false)
         f.nextLink()
-        await app.recheckDisconnectedServers()
+        holdAttached = owner === 'retry-navigated-away'
+        const retrying = app.recheckDisconnectedServers()
+        if (holdAttached) {
+          await attached.promise
+          shown.place.value = 'sessions'
+          store.forget(id)
+          acceptAttached.release()
+        }
+        await retrying
         await vi.waitFor(() => expect(store.isLive(id)).toBe(true))
       }
-      if (owner === 'departed' || owner === 'navigated-away') {
+      if (owner === 'departed') {
         expect(shown.activeId.value).toBeNull()
         expect((await app.look(id, other, true)).handover).toBe('attached')
+      } else if (owner === 'navigated-away' || owner === 'retry-navigated-away') {
+        // As with ordinary navigation, the window keeps its live conversation off screen.
+        expect(shown.place.value).toBe('sessions')
+        expect((await app.look(id, other, true)).handover).toBe('recorded')
+        expect((await app.look(id, sink, true)).handover).toBe('attached')
       } else {
         expect(shown.activeId.value).toBe(id)
         expect(store.isLive(id)).toBe(owner !== 'another-window')
@@ -128,13 +153,19 @@ it.each([
       f.expectOriginalTurn(id)
       expect(sentAgain).not.toHaveBeenCalled()
       await expect(
-        executeRuntimeCommand(app, owner === 'restored' || owner === 'retry' ? sink : other, {
+        executeRuntimeCommand(app, owner === 'departed' || owner === 'another-window' ? other : sink, {
           kind: 'interrupt',
           sessionId: id,
         }),
       ).resolves.toBeUndefined()
+      if (owner === 'navigated-away' || owner === 'retry-navigated-away') {
+        sink.alive = false
+        await app.closeSessionsForOwner(sink.ownerId, 'it-comes-back')
+        expect((await app.checkServerStatus(id, other)).handover).toBe('attached')
+      }
     } finally {
       reply.release()
+      acceptAttached.release()
       scope.stop()
       await app.recordOpenForQuit()
       await app.closeAll()

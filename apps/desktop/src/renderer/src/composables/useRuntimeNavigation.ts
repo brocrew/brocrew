@@ -120,7 +120,6 @@ export function useRuntimeNavigation({
 
   const cancelStartupRestore = (): void => {
     conversationRequests += 1
-    store.forget(conversationAtStartup)
   }
   const stopHearingStartupIntent = (): void => {
     window.removeEventListener('click', cancelStartupRestore, true)
@@ -140,21 +139,11 @@ export function useRuntimeNavigation({
     window.addEventListener('click', cancelStartupRestore, true)
     window.addEventListener('keydown', cancelStartupRestore, true)
     try {
-      let opened = await store.look(conversationAtStartup, 'again')
-      if (opened === null) return
-      if (
-        conversationRequests === requestedAt &&
-        arrivals === arrivedAt &&
-        store.get(opened)?.meta?.liveness.state === 'disconnected'
-      )
-        opened = await store.look(opened)
+      const opened = await store.look(conversationAtStartup)
       if (opened === null) return
       if (conversationRequests === requestedAt && arrivals === arrivedAt)
         showConversation(opened, asked)
-      if (opened !== onScreenNow.value) {
-        if (store.get(opened)?.meta?.mayHandItBack) await store.release(opened)
-        store.forget(opened)
-      }
+      if (opened !== onScreenNow.value) store.forget(opened)
     } finally {
       stopHearingStartupIntent()
     }
