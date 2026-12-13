@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 import type { KeptPromptStart } from '../src/shared/instruction-contracts'
 import type { WhatALaunchGave } from '../src/shared/what-this-agent-was-given'
 import { createSessionStore } from '../src/main/db/session-store'
+import * as logging from '../src/main/logging/log'
 import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
@@ -126,17 +127,20 @@ it('logs the completed link and the next startup skip', () => {
   scratch.store.setReportedModel('reported-conversation', newer, 'high')
   legacyConversation('unnamed-conversation')
   const nextHost = scratch.host()
-  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  const info = vi.spyOn(logging, 'logInfo').mockImplementation(() => {})
   try {
     host.linkOlderConversations()
     nextHost.linkOlderConversations()
 
     expect(info.mock.calls).toEqual([
-      ['conversation model link: started'],
-      [expect.stringMatching(
-        /^conversation model link: finished, linked 1 from provider reports, 1 from launch records, 1 left unnamed, in \d+ ms$/,
-      )],
-      ['conversation model link: already done, skipped'],
+      ['database', 'conversation model link: started'],
+      [
+        'database',
+        expect.stringMatching(
+          /^conversation model link: finished, linked 1 from provider reports, 1 from launch records, 1 left unnamed, in \d+ ms$/,
+        ),
+      ],
+      ['database', 'conversation model link: already done, skipped'],
     ])
   } finally {
     info.mockRestore()
