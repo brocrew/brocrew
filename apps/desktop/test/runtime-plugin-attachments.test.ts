@@ -18,7 +18,7 @@ afterEach(async () => {
   for (const close of cleanups.splice(0)) await close()
 })
 
-it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send'] as const)(
+it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send', 'receipt lost'] as const)(
   'a pending refresh shows the held message before it is %s',
   async (cause) => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-refused-refresh-')))
@@ -27,6 +27,12 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send'] as const)(
     const raw = new FakeRuntime('claude')
     const original = raw.start.bind(raw)
     const sent = vi.fn<SessionHandle['send']>(async () => {})
+    const beforeReceipt = join(root, 'before-send-receipt.sqlite')
+    if (cause === 'receipt lost') {
+      sent.mockImplementationOnce(async () => {
+        await db.backup(beforeReceipt)
+      })
+    }
     let oldHandle!: SessionHandle
     let finish!: () => void
     let releaseExit!: () => void
@@ -116,6 +122,7 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send'] as const)(
       (error: Error) => error.message,
     )
     let stopping: Promise<unknown> = Promise.resolve()
+    const delivered = cause === 'settled' || cause === 'receipt lost'
     try {
       await refreshing
       const held = events.find(
@@ -136,7 +143,7 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send'] as const)(
           sink,
         )
       void stopping.catch(() => {})
-      if (cause === 'settled') finish()
+      if (delivered) finish()
       await vi.waitFor(() => {
         const endings = events.filter(
           ({ event }) => event.type === 'message_unqueued' && event.messageId === messageId,
@@ -144,16 +151,16 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send'] as const)(
         expect(endings).toHaveLength(1)
         expect(endings[0]?.event).toMatchObject({
           type: 'message_unqueued',
-          reason: cause === 'settled' ? 'sent' : 'cancelled',
+          reason: delivered ? 'sent' : 'cancelled',
         })
       })
-      if (cause !== 'settled') finish()
+      if (!delivered) finish()
       await stopping
       // The plugin refresh never retires the usable handle or starts a second one.
       expect(oldHandle.close).not.toHaveBeenCalled()
       expect(resumed).not.toHaveBeenCalled()
       expect(resent).not.toHaveBeenCalled()
-      if (cause === 'settled') {
+      if (delivered) {
         expect(sent).toHaveBeenCalledOnce()
         expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional original words')
       } else if (cause === 'interrupt-and-send') {
@@ -169,7 +176,23 @@ it.each(['settled', 'Stop', 'cancel', 'interrupt-and-send'] as const)(
             event.type === 'user_turn' &&
             event.text.includes('the person’s fictional original words'),
         ),
-      ).toHaveLength(cause === 'settled' ? 1 : 0)
+      ).toHaveLength(delivered ? 1 : 0)
+      if (cause === 'receipt lost') {
+        // The provider has the input but this copy predates its queue ending.
+        const reopened = openDatabase(beforeReceipt, { fileMustExist: true })
+        try {
+          const recovered = createSessionStore(reopened)
+          expect(recovered.messagesWaitingIn(sessionId)).toEqual([])
+          expect(recovered.settleStrandedMessages(Date.now(), new Set())).toBe(1)
+          expect(recovered.newestOfType?.(sessionId, 'message_unqueued')?.event).toMatchObject({
+            messageId,
+            reason: 'handover',
+            text: 'the person’s fictional original words',
+          })
+        } finally {
+          reopened.close()
+        }
+      }
     } finally {
       finish?.()
       releaseExit()
