@@ -1,3 +1,4 @@
+import { CORE_TOOL_WAIT_SECONDS } from '../../src/codex/core-tool-deadline'
 import { existsSync } from 'node:fs'
 import { beforeAll, expect, vi } from 'vitest'
 import { type RuntimeEvent, type SessionHandle } from '../../src/index'
@@ -20,6 +21,13 @@ import {
 
 /** ⚑ What every thread's overlay carries: Codex's planning tool on, and its own question tool off. */
 const EVERY_THREAD_OVERLAY = { ...CODEX_PLAN_TOOL_CONFIG, ...CODEX_QUESTION_TOOL_CONFIG }
+
+/** A server the person added, as Codex is given it: its address, and how long a call may take. */
+export const aPersonsServer = (url: string, tools?: Record<string, unknown>) => ({
+  url,
+  tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
+  ...(tools && { tools }),
+})
 
 /**
  * ⚠️ **736 · every launch in a file that imports this helper reads the kept rules of

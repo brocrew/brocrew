@@ -20,6 +20,7 @@ import { MAX_PERMISSION_DETAIL_CHARS } from '../events'
 import type { GrantRule } from '../permission'
 import type { ExternalMcpReach } from '../external-mcp'
 import { wordsForACard } from '../words-on-a-card'
+import { CORE_TOOL_WAIT_SECONDS } from './core-tool-deadline'
 import type { KeptToolApproval } from './kept-tool-approvals'
 import type { JsonValue } from './protocol/serde_json/JsonValue'
 
@@ -34,11 +35,13 @@ export function codexExternalMcpConfig(
     const always = kept.filter(
       (approval) => approval.server === one.name && approval.url === one.url,
     )
+    // As long as a call to BroCrew's own tools may take: left unsaid, Codex cuts it at 60 seconds.
+    const reached = { url: one.url, tool_timeout_sec: CORE_TOOL_WAIT_SECONDS }
     servers[one.name] =
       always.length === 0
-        ? { url: one.url }
+        ? reached
         : {
-            url: one.url,
+            ...reached,
             tools: Object.fromEntries(
               always.map((approval) => [approval.tool, { approval_mode: 'approve' }]),
             ),

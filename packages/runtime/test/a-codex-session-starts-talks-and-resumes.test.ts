@@ -1,3 +1,4 @@
+import { CORE_TOOL_WAIT_SECONDS } from '../src/codex/core-tool-deadline'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -571,8 +572,11 @@ describe('Codex launch settings stay with the launch', () => {
             // ⚑ Codex's own question tool is off on every thread, start and resume.
             'tools.experimental_request_user_input.enabled': false,
             mcp_servers: {
-              first: { url: 'http://127.0.0.1:7001/mcp' },
-              second: { url: 'http://127.0.0.1:7002/mcp' },
+              first: { url: 'http://127.0.0.1:7001/mcp', tool_timeout_sec: CORE_TOOL_WAIT_SECONDS },
+              second: {
+                url: 'http://127.0.0.1:7002/mcp',
+                tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
+              },
             },
             ...(approval === 'ask'
               ? { 'sandbox_workspace_write.writable_roots': ['/fictional/shared'] }
@@ -730,10 +734,14 @@ it.each(['start', 'resume'] as const)(
       expect((request?.params as { config: unknown }).config).toEqual({
         ...EVERY_THREAD_OVERLAY,
         mcp_servers: {
-          'fictional-registry': { url: 'http://127.0.0.1:8124/mcp' },
+          'fictional-registry': {
+            url: 'http://127.0.0.1:8124/mcp',
+            tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
+          },
           'plugin-fern': {
             url: route.url,
             http_headers: { Authorization: `Bearer ${route.capability}` },
+            tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
           },
         },
       })

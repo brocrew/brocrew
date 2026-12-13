@@ -1,3 +1,4 @@
+import { CORE_TOOL_WAIT_SECONDS } from '../src/codex/core-tool-deadline'
 import { execFileSync } from 'node:child_process'
 import {
   mkdirSync,
@@ -281,9 +282,13 @@ describe('§2 · Codex’s kept *Always allow* — beside `config.toml`, and in 
       codexExternalMcpConfig(reach, [{ server: 'kibana', url: KIBANA, tool: 'search' }]),
     ).toEqual({
       mcp_servers: {
-        kibana: { url: KIBANA, tools: { search: { approval_mode: 'approve' } } },
+        kibana: {
+          url: KIBANA,
+          tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
+          tools: { search: { approval_mode: 'approve' } },
+        },
         // ⚑ THE CONTROL, one server over: none kept, so exactly what a launch sent before `736`.
-        other: { url: 'http://127.0.0.1:2/mcp' },
+        other: { url: 'http://127.0.0.1:2/mcp', tool_timeout_sec: CORE_TOOL_WAIT_SECONDS },
       },
     })
   })
@@ -296,7 +301,11 @@ describe('§2 · Codex’s kept *Always allow* — beside `config.toml`, and in 
     }
     expect(
       codexExternalMcpConfig(reach, [{ server: 'kibana', url: KIBANA, tool: 'search' }]),
-    ).toEqual({ mcp_servers: { other: { url: 'http://127.0.0.1:2/mcp' } } })
+    ).toEqual({
+      mcp_servers: {
+        other: { url: 'http://127.0.0.1:2/mcp', tool_timeout_sec: CORE_TOOL_WAIT_SECONDS },
+      },
+    })
     // …and a launch granted no server sends nothing at all, kept approvals or not.
     expect(
       codexExternalMcpConfig(undefined, [{ server: 'kibana', url: KIBANA, tool: 'search' }]),
@@ -311,7 +320,11 @@ describe('§2 · Codex’s kept *Always allow* — beside `config.toml`, and in 
     }
     expect(
       codexExternalMcpConfig(reach, [{ server: 'kibana', url: KIBANA, tool: 'search' }]),
-    ).toEqual({ mcp_servers: { kibana: { url: 'http://127.0.0.1:9/mcp' } } })
+    ).toEqual({
+      mcp_servers: {
+        kibana: { url: 'http://127.0.0.1:9/mcp', tool_timeout_sec: CORE_TOOL_WAIT_SECONDS },
+      },
+    })
   })
 
   it('⛔ a keep REFUSES to write over a file it could not read — the approvals already in it are not lost', () => {
