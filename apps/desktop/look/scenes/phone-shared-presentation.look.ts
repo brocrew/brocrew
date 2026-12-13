@@ -51,6 +51,7 @@ scene('phone-shared-presentation', async (stage) => {
                 ConversationPane,
                 paneProps({
                   record: held,
+                  fallbackTitle: selected.value === star.recordId ? star.title : undefined,
                   desktopActions: false,
                   touch: true,
                   drawerOpen: false,
@@ -80,11 +81,12 @@ scene('phone-shared-presentation', async (stage) => {
   )!
   scroller.scrollTop = scroller.scrollHeight
   await crop('phone-shared-list-bottom', boxOf(mounted.host))
-  mounted.host.querySelector<HTMLElement>('[role="button"]')!.click()
+  mounted.host.querySelector<HTMLElement>('[data-cy="open-starred-starred-record"]')!.click()
   await nextTick()
   const header = mounted.host.querySelector<HTMLElement>('.session-header')!
   expect(getComputedStyle(header).display).not.toBe('none')
   expect(header.classList.contains('compact')).toBe(true)
+  expect(header.textContent).toContain(star.title)
   await crop('phone-shared-conversation', boxOf(mounted.host))
   mounted.host.querySelector<HTMLElement>('header button')!.click()
   await nextTick()

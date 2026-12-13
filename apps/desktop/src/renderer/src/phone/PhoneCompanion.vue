@@ -211,7 +211,7 @@ defineExpose({ showConversation })
           <p v-if="conversations === null" class="phone-empty" role="status">
             Conversations unavailable
           </p>
-          <p v-else-if="conversations.length === 0" class="phone-empty">
+          <p v-else-if="sections.length === 0" class="phone-empty">
             {{ coverageComplete ? 'No conversations' : 'No conversations shown' }}
           </p>
           <div :inert="!connected || undefined">

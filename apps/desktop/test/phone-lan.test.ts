@@ -81,6 +81,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     let refuseLook = false
     let afterSleep = false
     let listWorker = true
+    let listOrdinary = true
     let access: PhoneAccess | undefined
     const deliver = (message: RuntimeEventMessage) => access?.publish({ kind: 'event', message })
     const host = {
@@ -165,10 +166,12 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         },
       }),
       listConversations: (): ListingAnswer => ({
-        resumable: [
-          ...(listWorker ? [listing] : []),
-          { ...listing, sessionId: otherId, profileId: 'reviewer' },
-        ],
+        resumable: listOrdinary
+          ? [
+              ...(listWorker ? [listing] : []),
+              { ...listing, sessionId: otherId, profileId: 'reviewer' },
+            ]
+          : [],
         unresumable: [],
         published: { epoch, seq: 1, covers: { population: 'listing', complete: true } },
       }),
@@ -391,6 +394,12 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect(await groups.first().getAttribute('data-cy')).toBe('rail-section-starred')
         expect(await starredGroup.locator('[data-cy="rail-count-starred"]').textContent()).toBe('1')
         expect(await starredGroup.getByText('Only on the Mac').count()).toBe(0)
+        const recent = conversations.locator('[data-cy="rail-section-recent"]')
+        await recent.waitFor()
+        listOrdinary = false
+        access.publish({ kind: 'change', message: { what: 'conversations' } })
+        await recent.waitFor({ state: 'detached' })
+        expect(await conversations.getByText('No conversations', { exact: true }).count()).toBe(0)
         await starredGroup.getByRole('button', { name: /^Starred/ }).click()
         await kept.waitFor({ state: 'hidden' })
         await starredGroup.getByRole('button', { name: /^Starred/ }).click()
@@ -408,7 +417,11 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         stars = []
         access.publish({ kind: 'change', message: { what: 'starred-conversations' } })
         await starredGroup.waitFor({ state: 'detached' })
+        await conversations.getByText('No conversations', { exact: true }).waitFor()
+        listOrdinary = true
+        access.publish({ kind: 'change', message: { what: 'conversations' } })
         const worker = conversations.getByRole('button', { name: /worker/i })
+        await worker.waitFor()
         listWorker = false
         await worker.click()
         await paired.getByText('Earlier fictional reply', { exact: true }).waitFor()
