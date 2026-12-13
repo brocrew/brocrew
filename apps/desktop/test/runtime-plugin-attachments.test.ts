@@ -30,6 +30,7 @@ const refreshOutcomes = [
   'busy',
   'busy then receipt lost',
   'busy then turn write refused',
+  'busy then mixed turn write refused',
   'turn write refused',
 ] as const
 
@@ -159,7 +160,10 @@ it.each(refreshOutcomes)(
       expect(messageId).toEqual(expect.any(String))
       expect(sent).not.toHaveBeenCalled()
       await expect(result).resolves.toBe('sent')
-      const retried = cause === 'busy then receipt lost' || cause === 'busy then turn write refused'
+      const mixed = cause === 'busy then mixed turn write refused'
+      const retried =
+        cause === 'busy then receipt lost' || cause === 'busy then turn write refused' || mixed
+      const other = 'fictional ordinarily queued words'
       if (cause === 'busy' || retried) {
         sent.mockImplementationOnce(async () => {
           await startCompetingTurn()
@@ -190,8 +194,9 @@ it.each(refreshOutcomes)(
           checkRestart('handover')
           return
         }
+        if (mixed) await host.queueMessage(sessionId, other, sink)
       }
-      if (cause === 'turn write refused' || cause === 'busy then turn write refused') {
+      if (cause === 'turn write refused' || cause === 'busy then turn write refused' || mixed) {
         const refused = vi.fn()
         db.function('fictional_turn_write_refused', () => {
           refused()
@@ -206,13 +211,19 @@ it.each(refreshOutcomes)(
         else finish()
         await vi.waitFor(() => expect(refused).toHaveBeenCalledOnce())
         expect(sent).toHaveBeenCalledTimes(retried ? 2 : 1)
+        expect(sent.mock.calls[retried ? 1 : 0]?.[0]).toContain(text)
+        if (mixed) expect(sent.mock.calls[1]?.[0]).toContain(other)
         expect(store.messagesWaitingIn(sessionId)).toEqual([])
-        expect(store.settleStrandedMessages(Date.now(), new Set())).toBe(1)
-        expect(store.newestOfType?.(sessionId, 'message_unqueued')?.event).toMatchObject({
-          messageId,
-          reason: 'handover',
-          text,
-        })
+        expect(store.settleStrandedMessages(Date.now(), new Set())).toBe(mixed ? 2 : 1)
+        const endings = db
+          .prepare("SELECT payload FROM events WHERE session_id = ? AND type = 'message_unqueued'")
+          .all(sessionId) as { payload: string }[]
+        expect(endings.map(({ payload }) => JSON.parse(payload))).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ messageId, reason: 'handover', text }),
+            ...(mixed ? [expect.objectContaining({ reason: 'handover', text: other })] : []),
+          ]),
+        )
         return
       }
       if (cause === 'Stop') stopping = host.interrupt(sessionId, sink)
