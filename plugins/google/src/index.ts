@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { createLogger } from '../../shared/logger.js'
 import { startGoogle } from './app.js'
 import { ConfigError, loadConfig } from './config.js'
+import { announceListening } from '../../shared/announce-listening.js'
 
 async function main(): Promise<void> {
   const logger = createLogger('google')
@@ -11,14 +12,7 @@ async function main(): Promise<void> {
     process.stderr.write(`google: cannot start: ${why}\n`)
     return process.exit(1)
   })
-  const { port } = running.httpServer.address() as { port: number }
-  if (process.connected)
-    process.send?.({
-      channel: 'brocrew-plugin-node:v1',
-      runId: process.env.BROCREW_PLUGIN_RUN_ID,
-      type: 'listening',
-      port,
-    })
+  announceListening(running.httpServer)
   const stop = () => void running.close().finally(() => process.exit(0))
   process.once('SIGTERM', stop)
   process.once('SIGINT', stop)
