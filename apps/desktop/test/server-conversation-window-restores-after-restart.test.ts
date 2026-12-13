@@ -29,6 +29,8 @@ it.each([false, true])('restores the saved server conversation without a press (
   const id = await create(original, oldWindow, f.connection.id)
   await executeRuntimeCommand(original, oldWindow, { kind: 'send', sessionId: id, text: 'Keep working.' })
   await vi.waitFor(() => expect(f.world.store.theOpenTurn(id)).not.toBeNull())
+  const providerHandle = await f.start.mock.results[0]!.value
+  const sentAgain = vi.spyOn(providerHandle, 'send')
   await original.recordOpenForQuit()
   await original.closeAll()
   f.nextLink()
@@ -70,13 +72,14 @@ it.each([false, true])('restores the saved server conversation without a press (
     expect(store.isLive(id)).toBe(true)
     expect(app.unclaimedSessions().some((one) => one.sessionId === id)).toBe(false)
     f.expectOriginalTurn(id)
+    expect(sentAgain).not.toHaveBeenCalled()
     await expect(executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId: id })).resolves.toBeUndefined()
   } finally {
     reply.release()
     scope.stop()
     await app.recordOpenForQuit()
     await app.closeAll()
-    await (await f.start.mock.results[0]!.value).close()
+    await providerHandle.close()
     f.close()
     await f.world.cleanUp()
   }
