@@ -13,7 +13,6 @@ import {
   agentBookAnswers,
   replaceFixtureAgentStore,
 } from './runtime-screen-fixture'
-import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
