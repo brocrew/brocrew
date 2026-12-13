@@ -211,8 +211,7 @@ export class ServerConversationRecovery {
         const server = this.deps.door.serverFor?.(row.provider, launch.connectionId)
         if (!server) return null
         const status = await server.runtime.checkStatus(launch.serverSessionKey)
-        if (status.status === 'gone' || stopped())
-          return { status, server, session: undefined }
+        if (status.status === 'gone' || stopped()) return { status, server, session: undefined }
         const connected = await server.runtime.reconnect(
           launch.serverSessionKey,
           this.host.tools(sessionId),
