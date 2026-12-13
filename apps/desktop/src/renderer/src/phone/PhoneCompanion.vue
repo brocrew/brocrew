@@ -447,7 +447,7 @@ defineExpose({ showConversation })
 .phone-empty {
   padding: 0 var(--space-9);
 }
-.phone-scroll :deep(.rail-group + .rail-group) {
+.phone-companion .phone-scroll :deep(.rail-group + .rail-group) {
   margin-top: 0;
 }
 .phone-scroll :deep(.section-toggle) {
