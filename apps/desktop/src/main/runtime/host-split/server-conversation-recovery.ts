@@ -215,6 +215,7 @@ export class ServerConversationRecovery {
           this.host.tools(sessionId),
           row.cwd,
           this.reaches(row.provider, profileId),
+          live?.handle,
         )
         return { status: connected, server, session: connected.session }
       })().catch((error: unknown) => {

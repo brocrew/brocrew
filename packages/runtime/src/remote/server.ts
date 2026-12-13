@@ -97,11 +97,15 @@ async function onTheCurrentMac<T>(
   }
 }
 
-function attachedTools(bridge: Session['bridge']): AgentToolset | undefined {
+function attachedTools(
+  bridge: Session['bridge'],
+  atHost: (server: string) => Promise<string>,
+): AgentToolset | undefined {
   const initial = bridge.current?.tools
   if (!initial) return undefined
   return {
     ...initial,
+    atHost: () => atHost(initial.server),
     tools: initial.tools.map((tool, index) => ({
       ...tool,
       call: (args) =>
@@ -289,7 +293,7 @@ export function turnOperations(deps: {
         }
         launching.set(key, controller)
         const reached = () => bridge.current?.link
-        /** Each plugin and each of the person's servers, reached through the proxy. */
+        /** Every tool server is reached through the host's proxy. */
         const proxied = async (): Promise<typeof given> => {
           const plugins = given.managedPluginMcp ?? []
           const external = given.externalMcp?.servers ?? []
@@ -319,7 +323,10 @@ export function turnOperations(deps: {
             },
           ),
           signal: controller.signal,
-          agentTools: attachedTools(bridge),
+          agentTools: attachedTools(bridge, async (server) => {
+            await proxy.ready()
+            return proxy.serve(key, reached, server)(server)
+          }),
         })
         let handle: SessionHandle
         try {

@@ -11,6 +11,7 @@ import {
 import { Agent as SecureAgent, request as secureRequest } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
+import { TOOL_INTERRUPTED } from './tools'
 
 /**
  * The tool proxy: a provider reaches the plugin tools and the person's own servers at its agent
@@ -53,6 +54,8 @@ async function bodyOf(message: IncomingMessage): Promise<Buffer> {
 interface Forwarded {
   readonly id: string
   readonly server: string
+  /** Selected by the provider adapter through this host route. */
+  readonly ownTools?: boolean
   readonly method: string
   readonly search: string
   readonly headers: Headers
@@ -62,6 +65,7 @@ interface Forwarded {
 
 interface Route {
   readonly link: () => RemoteLink | undefined
+  ownTools?: string
   /** Ends each request still open on this route. */
   readonly open: Map<string, () => void>
 }
@@ -77,26 +81,48 @@ export function toolProxy() {
     const [, key = '', server = ''] = url.pathname.split('/').map(decodeURIComponent)
     const route = routes.get(key)
     const link = route?.link()
-    if (route === undefined || link === undefined || server === '') {
+    if (route === undefined || server === '' || (link === undefined && server !== route.ownTools)) {
       reply.writeHead(404).end()
       return
     }
     const id = randomUUID()
+    let call: ToolCall | undefined
     // Open from its first byte: the session's end or the link's loss ends even an upload.
     route.open.set(id, () => {
-      if (!reply.writableEnded) reply.destroy()
+      if (reply.writableEnded) return
+      if (call !== undefined && !reply.headersSent) {
+        reply.writeHead(200, { 'content-type': 'application/json' }).end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: call.id,
+            result: { content: [{ type: 'text', text: TOOL_INTERRUPTED.message }] },
+          }),
+        )
+      } else reply.destroy()
     })
     let removeHead = () => {}
     let removeChunk = () => {}
     try {
       const body = await bodyOf(incoming)
+      if (server === route.ownTools)
+        call = toolCallOf({
+          method: incoming.method ?? 'GET',
+          ...(body.length > 0 && { body: body.toString('base64') }),
+        })
+      if (link === undefined) {
+        if (call !== undefined) route.open.get(id)?.()
+        else reply.writeHead(404).end()
+        return
+      }
       removeHead = link.handle(`forward-head:${id}`, (raw) => {
+        if (reply.writableEnded) return
         const { status, headers } = raw as { status: number; headers: Headers }
         // Sent at once, as the server sent them: a quiet event stream still opens.
         reply.writeHead(status, headers).flushHeaders()
       })
       let paused = false
       removeChunk = link.handle(`forward-chunk:${id}`, (raw) => {
+        if (reply.writableEnded) return
         // A provider reading slowly holds the server back, as it would reading it directly. The
         // pieces already on their way arrive meanwhile; one pause covers them all.
         if (!reply.write(Buffer.from((raw as { data: string }).data, 'base64')) && !paused) {
@@ -115,6 +141,7 @@ export function toolProxy() {
       await link.ask(`forward:${key}`, {
         id,
         server,
+        ownTools: server === route.ownTools,
         method: incoming.method ?? 'GET',
         search: url.search,
         headers: forwardable(incoming.headers),
@@ -122,6 +149,7 @@ export function toolProxy() {
       } satisfies Forwarded)
       reply.end()
     } catch (error) {
+      if (reply.writableEnded) return
       if (reply.headersSent || reply.destroyed) reply.destroy()
       else reply.writeHead(502, { 'content-type': 'text/plain' }).end((error as Error).message)
     } finally {
@@ -160,10 +188,12 @@ export function toolProxy() {
      * Serves a session once listening: the address of each of its servers, reached over its
      * current link. Synchronous, so a call that gives new routes keeps its place among the calls.
      */
-    serve(key: string, link: () => RemoteLink | undefined) {
+    serve(key: string, link: () => RemoteLink | undefined, ownTools?: string) {
       const address = at
       if (address === undefined) throw new Error('The tool proxy is not listening yet.')
-      if (!routes.has(key)) routes.set(key, { link, open: new Map() })
+      const route = routes.get(key)
+      if (route === undefined) routes.set(key, { link, ownTools, open: new Map() })
+      else if (ownTools !== undefined) route.ownTools = ownTools
       return (server: string) =>
         `${address}/${encodeURIComponent(key)}/${encodeURIComponent(server)}`
     },
@@ -226,7 +256,7 @@ interface ToolCall {
 }
 
 /** The request as a plugin tool call, if it is one. */
-function toolCallOf(asked: Forwarded): ToolCall | undefined {
+function toolCallOf(asked: Pick<Forwarded, 'method' | 'body'>): ToolCall | undefined {
   if (asked.method !== 'POST' || asked.body === undefined) return undefined
   try {
     const message = JSON.parse(Buffer.from(asked.body, 'base64').toString('utf8')) as {
@@ -268,7 +298,10 @@ function withData(event: string, data: string): string {
 export function offerForwarding(
   link: RemoteLink,
   key: string,
-  servers: () => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
+  servers: (
+    server: string,
+    ownTools: boolean,
+  ) => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
   files?: PluginCallFiles,
 ): { dispose(): void } {
   // Its own agents: no idle timeout ends a quiet reply, as none ends one called directly.
@@ -472,7 +505,9 @@ export function offerForwarding(
       flow.resume()
     })
     try {
-      const to = (await servers()).find((one) => one.name === asked.server)
+      const to = (await servers(asked.server, asked.ownTools === true)).find(
+        (one) => one.name === asked.server,
+      )
       if (to === undefined)
         throw new Error(`This conversation has no server called ${asked.server}.`)
       controller.signal.throwIfAborted()

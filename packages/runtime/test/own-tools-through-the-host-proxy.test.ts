@@ -1,0 +1,451 @@
+import { PassThrough } from 'node:stream'
+import { request } from 'node:http'
+import { afterEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import { RemoteLink } from '@brobot2/shared/remote-link'
+import type { AgentToolset } from '../src/agent-tools'
+import type { RuntimeEvent } from '../src/events'
+import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
+import { ClaudeRuntime } from '../src/claude/claude-runtime'
+import { createRemoteRuntime } from '../src/remote/runtime'
+import { turnOperations } from '../src/remote/server'
+import type { AroundToolCall } from '../src/remote/tools'
+import type { ForwardedServer } from '../src/remote/forward'
+import * as mcpHttp from '../src/agent-mcp-http'
+import { FakeRuntime } from './fake-runtime'
+import { atOnce, collect, FakeQuery, init, sdkToolCall, toolOpts } from './fake-claude-query'
+
+const HOSTS = [
+  ["on the app's machine", true],
+  ['on a server', false],
+] as const
+
+const ends: (() => unknown)[] = []
+afterEach(async () => {
+  vi.useRealTimers()
+  for (const end of ends.splice(0).reverse()) await end()
+  vi.restoreAllMocks()
+})
+
+function links() {
+  const toHost = new PassThrough()
+  const toApp = new PassThrough()
+  return { app: new RemoteLink(toApp, toHost), host: new RemoteLink(toHost, toApp) }
+}
+
+function endpointCalls() {
+  const opened = vi.spyOn(mcpHttp, 'openAgentMcpHttp')
+  ends.push(async () => {
+    for (const result of opened.mock.results)
+      if (result.type === 'return') await result.value.then((endpoint) => endpoint.close())
+  })
+  return opened
+}
+
+async function throughTheHost(
+  onTheAppsMachine: boolean,
+  tools: AgentToolset,
+  around?: AroundToolCall,
+) {
+  const { app, host } = links()
+  const fq = new FakeQuery()
+  let options!: Options
+  const runtime = new ClaudeRuntime(
+    (params) => {
+      options = params.options
+      fq.cli.listen(params.prompt)
+      return fq
+    },
+    async () => true,
+  )
+  const turns = turnOperations({ runtimeFor: () => runtime, onTheAppsMachine })
+  turns.bind(host)
+  const asks = vi.spyOn(host, 'ask')
+  const handle = await createRemoteRuntime('claude', app, {
+    onTheAppsMachine,
+    ...(around === undefined ? {} : { toolCalls: () => around }),
+  }).start({
+    cwd: '/tmp/x',
+    providerHome: '/tmp/x/home',
+    approvalMode: 'ask',
+    agentTools: tools,
+  })
+  const events: RuntimeEvent[] = []
+  const consumer = collect(handle, events)
+  // Losing the link fails the event stream while the tool still gets its interrupted answer.
+  void consumer.catch(() => {})
+  ends.push(async () => {
+    await handle.close().catch(() => {})
+    fq.end()
+    app.close()
+    host.close()
+    await consumer.catch(() => {})
+  })
+  fq.emit(init('fictional-thread', '/tmp/x'))
+  await vi.waitFor(() => expect(events.some((one) => one.type === 'session')).toBe(true))
+  await handle.send('Work on this turn.')
+  const config = options.mcpServers![tools.server]!
+  if (config.type !== 'http') throw new Error('Expected the own tools HTTP route')
+  const client = new Client({ name: 'fictional-claude', version: '1' })
+  ends.push(() => client.close())
+  const transport = new StreamableHTTPClientTransport(new URL(config.url))
+  await client.connect(transport)
+  return { app, handle, client, config, asks, events, options, turns, transport }
+}
+
+async function reattach(
+  first: Awaited<ReturnType<typeof throughTheHost>>,
+  tools: AgentToolset,
+  local: boolean,
+  servers: () => Promise<readonly ForwardedServer[]> = async () => [],
+) {
+  const { app, host } = links()
+  first.turns.bind(host)
+  const again = await createRemoteRuntime('claude', app, { onTheAppsMachine: local }).reconnect(
+    first.handle.serverSessionKey,
+    tools,
+    '/tmp/x',
+    { servers, release() {} },
+    first.handle,
+  )
+  ends.push(async () => {
+    await again.session?.close()
+    app.close()
+    host.close()
+  })
+}
+
+function toolset(call: AgentToolset['tools'][number]['call']): AgentToolset {
+  return {
+    server: 'brobot',
+    instructions: 'The conversation tools.',
+    tools: [
+      {
+        name: 'echo',
+        description: 'Repeat the text.',
+        input: { text: z.string().default('default text') },
+        beyondItsRails: 'nothing-its-rails-do-not-cover',
+        call,
+      },
+    ],
+  }
+}
+
+it.each(HOSTS)(
+  'Codex keeps the relay without opening a second own-tools endpoint %s',
+  async (_where, local) => {
+    const opened = endpointCalls()
+    const { app, host } = links()
+    const fake = new FakeRuntime('codex')
+    const start = vi.spyOn(fake, 'start')
+    const asks = vi.spyOn(host, 'ask')
+    turnOperations({ runtimeFor: () => fake, onTheAppsMachine: local }).bind(host)
+    const handle = await createRemoteRuntime('codex', app, { onTheAppsMachine: local }).start({
+      cwd: '/tmp/x',
+      providerHome: '/tmp/x/home',
+      agentTools: toolset(async () => ({ text: 'through the relay' })),
+      externalMcp: { servers: [{ name: 'outside', url: 'http://127.0.0.1:1/mcp' }] },
+    })
+    ends.push(async () => {
+      await handle.close()
+      app.close()
+      host.close()
+    })
+    const tools = start.mock.calls[0]![0].agentTools!
+    expect(await tools.tools[0]!.call({ text: 'go' })).toEqual({ text: 'through the relay' })
+    expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(true)
+    expect(opened).not.toHaveBeenCalled()
+    const outside = start.mock.calls[0]![0].externalMcp!.servers[0]!
+    const unselected = new URL(outside.via!)
+    unselected.pathname = `/${handle.serverSessionKey}/brobot`
+    const response = await fetch(unselected, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-03-26',
+          capabilities: {},
+          clientInfo: { name: 'fixture', version: '1' },
+        },
+      }),
+    })
+    await response.text()
+    expect(response.status).toBe(502)
+    expect(opened).not.toHaveBeenCalled()
+  },
+)
+
+it.each(HOSTS)(
+  'a disconnected external request gets 404 before its upload finishes %s',
+  async (_where, local) => {
+    const first = await throughTheHost(
+      local,
+      toolset(async () => ({ text: 'unused' })),
+    )
+    first.app.close()
+    const url = new URL(first.config.url)
+    url.pathname = `/${first.handle.serverSessionKey}/outside`
+    let upload!: ReturnType<typeof request>
+    const status = new Promise<number | undefined>((resolve, reject) => {
+      upload = request(url, { method: 'POST', headers: { 'content-length': '100' } }, (reply) => {
+        reply.resume()
+        resolve(reply.statusCode)
+      })
+      upload.on('error', reject)
+      upload.write('{')
+    })
+    ends.push(() => upload.destroy())
+    expect(await atOnce(status)).toBe(404)
+  },
+)
+
+for (const operation of ['launch', 'reconnect'] as const) {
+  it.each(HOSTS)(
+    `a failed ${operation} setup leaves no own-tools listener %s`,
+    async (_where, local) => {
+      const opened = endpointCalls()
+      const { app, host } = links()
+      ends.push(() => {
+        app.close()
+        host.close()
+      })
+      const runtime = createRemoteRuntime('claude', app, {
+        onTheAppsMachine: local,
+        pluginCalls: () => {
+          throw new Error('fixture setup failed')
+        },
+      })
+      const tools = toolset(async () => ({ text: 'unused' }))
+      const launched =
+        operation === 'launch'
+          ? runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home', agentTools: tools })
+          : runtime.reconnect('fixture-key', tools, '/tmp/x')
+      await expect(launched).rejects.toThrow('fixture setup failed')
+      expect(opened).not.toHaveBeenCalled()
+    },
+  )
+}
+
+it.each(HOSTS)('Claude calls its own tools through the host proxy %s', async (_where, local) => {
+  const call = vi.fn(async (args: Record<string, unknown>) => ({ text: String(args['text']) }))
+  const { client, config, handle, asks } = await throughTheHost(local, toolset(call))
+  expect(new URL(config.url).pathname).toBe(`/${handle.serverSessionKey}/brobot`)
+  expect(config.timeout).toBe(claudeToolCallLimitMs())
+  expect((await client.listTools()).tools.map((one) => one.name)).toEqual(['echo'])
+  expect(await client.callTool({ name: 'echo', arguments: {} })).toEqual({
+    content: [{ type: 'text', text: 'default text' }],
+  })
+  expect(call).toHaveBeenCalledWith({ text: 'default text' })
+  expect(asks.mock.calls.some(([op]) => op === `forward:${handle.serverSessionKey}`)).toBe(true)
+  expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(false)
+})
+
+it.each(HOSTS)(
+  'keeps the existing own-tool wrapper and message receipt through the proxy %s',
+  async (_where, local) => {
+    const act = 'message_act_01234567-0123-4123-8123-0123456789ab'
+    const call = vi.fn(async () => ({
+      text: 'sent',
+      structured: {
+        outcome: 'ok',
+        delivery: 'sent',
+        kind: 'note',
+        agent: 'helper',
+        messageAct: act,
+      },
+    }))
+    const around: AroundToolCall = async (name, args, run) => {
+      expect(name).toBe('message_agent')
+      const answer = await run({ ...args, path: '/mac/copied.txt' })
+      return { ...answer, text: `${answer.text}, with the returned path copied` }
+    }
+    const { client } = await throughTheHost(
+      local,
+      {
+        server: 'brobot',
+        tools: [
+          {
+            name: 'message_agent',
+            description: 'Deliver a note.',
+            input: { path: z.string() },
+            beyondItsRails: 'nothing-its-rails-do-not-cover',
+            call,
+          },
+        ],
+      },
+      around,
+    )
+    expect(
+      await client.callTool({ name: 'message_agent', arguments: { path: '/server/notes.txt' } }),
+    ).toEqual({
+      content: [{ type: 'text', text: 'sent, with the returned path copied' }],
+      _meta: { 'brobot/message-act': act },
+    })
+    expect(call).toHaveBeenCalledWith({ path: '/mac/copied.txt' })
+  },
+)
+
+it.each(HOSTS)(
+  'a dropped Mac link answers an own tool call as interrupted %s',
+  async (_where, local) => {
+    let started = false
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const { app, client } = await throughTheHost(
+      local,
+      toolset(async () => {
+        started = true
+        await held
+        return { text: 'finished' }
+      }),
+    )
+    ends.push(release)
+    const answer = client.callTool({ name: 'echo', arguments: {} })
+    await vi.waitFor(() => expect(started).toBe(true))
+    app.close()
+    expect(await answer).toEqual({
+      content: [{ type: 'text', text: 'The BroCrew call was interrupted.' }],
+    })
+  },
+)
+
+it.each(HOSTS)(
+  'an own tool call waits past 120 seconds with the same provider setting %s',
+  async (_where, local) => {
+    let started = false
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const { client, config } = await throughTheHost(
+      local,
+      toolset(async () => {
+        started = true
+        await held
+        return { text: 'finished' }
+      }),
+    )
+    ends.push(release)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let settled = false
+    const answer = client.callTool({ name: 'echo', arguments: {} }, undefined, {
+      timeout: config.timeout,
+    })
+    void answer.then(
+      () => (settled = true),
+      () => (settled = true),
+    )
+    await vi.waitFor(() => expect(started).toBe(true))
+    await vi.advanceTimersByTimeAsync(120_001)
+    expect(settled).toBe(false)
+    release()
+    vi.useRealTimers()
+    expect(await answer).toEqual({ content: [{ type: 'text', text: 'finished' }] })
+  },
+)
+
+it.each(HOSTS)(
+  'the existing own-tools connection works again after the Mac link returns %s',
+  async (_where, local) => {
+    const tools = toolset(async (args) => ({ text: String(args['text']) }))
+    const first = await throughTheHost(local, tools)
+    const mcpSession = first.transport.sessionId
+    expect(mcpSession).toBeTypeOf('string')
+    expect(await first.client.callTool({ name: 'echo', arguments: { text: 'before' } })).toEqual({
+      content: [{ type: 'text', text: 'before' }],
+    })
+    first.app.close()
+    await reattach(first, tools, local)
+    expect(await first.client.callTool({ name: 'echo', arguments: { text: 'after' } })).toEqual({
+      content: [{ type: 'text', text: 'after' }],
+    })
+    expect(first.transport.sessionId).toBe(mcpSession)
+  },
+)
+
+it.each(HOSTS)(
+  'an own call during a lost link is interrupted and keeps its MCP session %s',
+  async (_where, local) => {
+    const tools = toolset(async () => ({ text: 'answered' }))
+    const first = await throughTheHost(local, tools)
+    const session = first.transport.sessionId
+    first.app.close()
+    expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
+      content: [{ type: 'text', text: 'The BroCrew call was interrupted.' }],
+    })
+    expect(first.transport.sessionId).toBe(session)
+    await reattach(first, tools, local)
+    expect(await first.client.callTool({ name: 'echo', arguments: {} })).toEqual({
+      content: [{ type: 'text', text: 'answered' }],
+    })
+    expect(first.transport.sessionId).toBe(session)
+  },
+)
+
+it.each(HOSTS)(
+  'an own call after reconnect does not wait for plugin discovery %s',
+  async (_where, local) => {
+    const tools = toolset(async () => ({ text: 'answered' }))
+    const first = await throughTheHost(local, tools)
+    first.app.close()
+    let release!: (value: readonly ForwardedServer[]) => void
+    const plugins = new Promise<readonly ForwardedServer[]>((resolve) => (release = resolve))
+    const read = vi.fn(() => plugins)
+    await reattach(first, tools, local, read)
+    ends.push(() => release([]))
+    const answer = first.client.callTool({ name: 'echo', arguments: {} })
+    expect(await atOnce(answer)).toEqual({ content: [{ type: 'text', text: 'answered' }] })
+    expect(read).not.toHaveBeenCalled()
+  },
+)
+
+it.each(HOSTS)(
+  'Claude still asks before a call beyond its rails and a denied call does not run %s',
+  async (_where, local) => {
+    const call = vi.fn(async () => ({ text: 'ran' }))
+    const classification = vi.fn((args: Readonly<Record<string, unknown>>) =>
+      args['interrupt'] === true
+        ? ('it-destroys-work-in-flight' as const)
+        : ('nothing-its-rails-do-not-cover' as const),
+    )
+    const { client, options, events, handle } = await throughTheHost(local, {
+      server: 'brobot',
+      tools: [
+        {
+          name: 'act',
+          description: 'Act, optionally interrupting work.',
+          input: { interrupt: z.boolean() },
+          beyondItsRails: 'nothing-its-rails-do-not-cover',
+          beyondItsRailsWhen: classification,
+          call,
+        },
+      ],
+    })
+    const invoke = async (interrupt: boolean, id: string) => {
+      const args = { interrupt }
+      const decision = await sdkToolCall(options, 'mcp__brobot__act', args, toolOpts(id))
+      return decision?.behavior === 'allow'
+        ? client.callTool({ name: 'act', arguments: args })
+        : decision
+    }
+    expect(await invoke(false, 'ordinary')).toEqual({ content: [{ type: 'text', text: 'ran' }] })
+    const denied = invoke(true, 'beyond-rails')
+    await vi.waitFor(() =>
+      expect(
+        events.some((one) => one.type === 'permission_request' && one.id === 'beyond-rails'),
+      ).toBe(true),
+    )
+    expect(call).toHaveBeenCalledTimes(1)
+    await handle.respondPermission('beyond-rails', { outcome: 'deny' })
+    expect(await denied).toMatchObject({ behavior: 'deny' })
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(classification.mock.calls.map(([args]) => args['interrupt'])).toEqual([false, true])
+  },
+)

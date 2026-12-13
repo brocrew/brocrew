@@ -26,7 +26,7 @@ import {
   type RemoteEvent,
   type RemoteSessionState,
 } from './state'
-import { offerTools, type AroundToolCall } from './tools'
+import { offerTools, openOwnTools, type AroundToolCall, type OwnTools } from './tools'
 import { offerForwarding, type ForwardedServer, type PluginCallFiles } from './forward'
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import { localFailure, RemoteSessionDisconnected, type FailureTypes } from './errors'
@@ -97,6 +97,8 @@ interface RemoteSessionHandle extends SessionHandle {
   /** Release this client's registrations while the transport and server session stay open. */
   dispose(): void
   letGo(): void
+  readonly ownToolsRoute: OwnTools | undefined
+  takeOwnTools(): OwnTools | undefined
 }
 
 export interface RemoteRuntime extends AgentRuntime {
@@ -112,6 +114,8 @@ export interface RemoteRuntime extends AgentRuntime {
      * first call arrives and let go when the conversation is.
      */
     reaches?: { servers(): Promise<readonly ForwardedServer[]>; release(): void },
+    /** The handle already held in this app, whose own-tools MCP session stays open. */
+    previous?: SessionHandle,
   ): Promise<RemoteTurnStatus & { session?: RemoteSessionHandle }>
 }
 
@@ -144,6 +148,7 @@ class RemoteSession implements RemoteSessionHandle {
     /** What a failed call is, as the app reads it. */
     private readonly failure: (error: unknown) => unknown,
     private readonly onTheAppsMachine: boolean,
+    private ownTools?: OwnTools,
   ) {
     this.removeEvents = link.handle(`event:${key}`, (raw) => {
       const message = raw as RemoteEvent
@@ -223,6 +228,20 @@ class RemoteSession implements RemoteSessionHandle {
 
   get serverSessionKey(): string {
     return this.key
+  }
+
+  get ownToolsRoute(): OwnTools | undefined {
+    return this.ownTools
+  }
+
+  takeOwnTools(): OwnTools | undefined {
+    const tools = this.ownTools
+    this.ownTools = undefined
+    return tools
+  }
+
+  adoptOwnTools(tools: OwnTools | undefined): void {
+    this.ownTools = tools
   }
 
   /** The last session launched there under this one's key: this one, if none was since. */
@@ -401,9 +420,11 @@ class RemoteSession implements RemoteSessionHandle {
     }
   }
   letGo(): void {
+    this.takeOwnTools()?.dispose()
     if (this.onTheAppsMachine) void this.link.ask('turn.forget', { key: this.key }).catch(() => {})
   }
   dispose(): void {
+    this.takeOwnTools()?.dispose()
     this.removeEvents()
     this.removeTools()
     this.removeClosed()
@@ -500,20 +521,18 @@ export function createRemoteRuntime(
     // Read before anything is registered, so a launch cancelled meanwhile sends nothing.
     const startsOn = await callbacks.startsOn?.()
     options.signal?.throwIfAborted()
+    const cwd = ref?.cwd ?? ('cwd' in options ? options.cwd : undefined)
+    const around = cwd === undefined ? undefined : callbacks.toolCalls?.(cwd)
+    const pluginFiles = cwd === undefined ? undefined : callbacks.pluginCalls?.(cwd)
+    const ownTools = openOwnTools(options.agentTools, around)
     // Opened again in place on a server, it stays known by the key its conversation was recorded
     // under, which is how the app finds it after a lost link. One whose close did not succeed
     // keeps its key, and what is opened beside it gets a new one, as every launch did before.
     const replaced =
       !onTheAppsMachine && options.replaces instanceof RemoteSession ? options.replaces : undefined
     const key = replaced?.keyForWhatReplacesIt() ?? randomUUID()
-    const session = new RemoteSession(link, key, failure, onTheAppsMachine)
-    const cwd = ref?.cwd ?? ('cwd' in options ? options.cwd : undefined)
-    const tools = offerTools(
-      link,
-      key,
-      options.agentTools,
-      cwd === undefined ? undefined : callbacks.toolCalls?.(cwd),
-    )
+    const session = new RemoteSession(link, key, failure, onTheAppsMachine, ownTools)
+    const tools = offerTools(link, key, options.agentTools, around)
     const cancel = () => {
       void link.ask('turn.cancel', { key }).catch(() => {})
     }
@@ -546,8 +565,11 @@ export function createRemoteRuntime(
     const forwarding = offerForwarding(
       link,
       key,
-      () => [...session.plugins.map((one) => ({ ...one, bearer: one.capability })), ...external],
-      cwd === undefined ? undefined : callbacks.pluginCalls?.(cwd),
+      async (server, selected) =>
+        selected && server === options.agentTools?.server && ownTools !== undefined
+          ? [await ownTools.route()]
+          : [...session.plugins.map((one) => ({ ...one, bearer: one.capability })), ...external],
+      pluginFiles,
     )
     session.whileItLives.push(() => forwarding.dispose())
     options.signal?.addEventListener('abort', cancel, { once: true })
@@ -619,13 +641,29 @@ export function createRemoteRuntime(
       context.signal?.removeEventListener('abort', cancel)
     }
   }
-  const reconnect: RemoteRuntime['reconnect'] = async (key, agentTools, cwd, reaches) => {
-    const tools = offerTools(link, key, agentTools, callbacks.toolCalls?.(cwd))
+  const reconnect: RemoteRuntime['reconnect'] = async (key, agentTools, cwd, reaches, previous) => {
+    const around = callbacks.toolCalls?.(cwd)
+    const pluginFiles = callbacks.pluginCalls?.(cwd)
+    const prior = previous as Partial<RemoteSessionHandle> | undefined
+    const retained = prior?.ownToolsRoute
+    const ownTools = retained ?? openOwnTools(agentTools, around)
+    const tools = offerTools(link, key, agentTools, around)
     const session = new RemoteSession(link, key, failure, onTheAppsMachine)
-    if (reaches !== undefined) {
+    if (reaches !== undefined || ownTools !== undefined) {
       // Its provider still dials its host's proxy; this link answers it from here on.
-      const forwarding = offerForwarding(link, key, reaches.servers, callbacks.pluginCalls?.(cwd))
-      session.whileItLives.push(() => forwarding.dispose(), reaches.release)
+      const forwarding = offerForwarding(
+        link,
+        key,
+        async (server, selected) =>
+          selected && server === agentTools?.server && ownTools !== undefined
+            ? [await ownTools.route()]
+            : ((await reaches?.servers()) ?? []),
+        pluginFiles,
+      )
+      session.whileItLives.push(
+        () => forwarding.dispose(),
+        () => reaches?.release(),
+      )
     }
     let attached = false
     try {
@@ -633,17 +671,22 @@ export function createRemoteRuntime(
         RemoteTurnStatus & { state?: RemoteSessionState; released?: RemoteSessionState }
       >('turn.reconnect', { key })
       if (released !== undefined) {
+        session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
+        prior?.dispose?.()
         session.adoptReleased(released)
         return { ...status, session }
       }
       if (state === undefined) return status
       session.adopt(state, tools.dispose)
+      session.adoptOwnTools(prior?.takeOwnTools?.() ?? ownTools)
+      prior?.dispose?.()
       attached = true
       return { ...status, session }
     } catch (error) {
       throw failure(error)
     } finally {
       if (!attached) {
+        if (retained === undefined) ownTools?.dispose()
         tools.dispose()
         session.dispose()
       }

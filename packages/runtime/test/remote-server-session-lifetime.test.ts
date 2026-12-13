@@ -364,7 +364,7 @@ it('settles a tool call from a dropped link and sends a new call through the new
     return (
       _name: string,
       args: Record<string, unknown>,
-      run: (args: Record<string, unknown>) => Promise<unknown>,
+      run: (args: Record<string, unknown>) => Promise<AgentToolAnswer>,
     ) => run({ ...args, path: 'wrapped on the new link' })
   })
   const runtime = createRemoteRuntime('codex', next.client, { toolCalls })
