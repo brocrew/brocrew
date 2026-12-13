@@ -397,10 +397,10 @@ const canPickReadyServer = computed(
     ),
 )
 const launchBlocked = computed<SendBlock[]>(() => {
-  if (approvalBlocked.value === null) return shownPick.value === null ? [{ words: shownEmpty }] : []
+  if (approvalBlocked.value === null) return shownPick.value === null ? [{ words: shownEmpty.value }] : []
   const choosingServer =
     launchReadiness.value?.[props.defaultProvider] === false && canPickReadyServer.value
-  return [{ words: choosingServer ? shownEmpty : approvalBlocked.value }]
+  return [{ words: choosingServer ? shownEmpty.value : approvalBlocked.value }]
 })
 
 const recentHeadingId = useId()

@@ -324,7 +324,7 @@ function connect(): void {
               if (socket === next && selected.value === showing) selected.value = restored
             })
       void refresh()
-      void wire.agentIdentities().then((read) => { if (socket === next) identities.value = read })
+      void wire.agentIdentities().catch(() => null).then((read) => { if (socket === next) identities.value = read })
       void followTheme()
     },
     theme: () => void followTheme(),
@@ -407,6 +407,7 @@ onUnmounted(() => {
         @update:choices="choices = $event"
         @update:draft="drafts.write(newDraft, $event)"
         @cancel="conversationStore?.cancelLaunch()"
+        @open-providers="say('Set up a provider on the Mac.')"
       />
     </template>
     <template #conversation>
