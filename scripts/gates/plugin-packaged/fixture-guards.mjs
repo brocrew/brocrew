@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** The private repositories whose hosted runners may run the gate; each workflow also requires private. */
+/** The repositories whose hosted runners may run the gate; its workflow names the same one and the gate branch. */
 const GATE_REPOSITORIES = ['brocrew/brocrew']
 export function requireCI(env = process.env, platform = process.platform, arch = process.arch) {
   if (
