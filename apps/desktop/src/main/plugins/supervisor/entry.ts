@@ -33,13 +33,7 @@ export async function runPluginSupervisor(configPath: string, expectedDigest: st
     // Cover quit and reopen or an app update. Real update duration has not been measured.
     idleGraceMs: 10 * 60_000,
     recoverPrevious: async (previous) => {
-      if (
-        await previousRunsProvenStopped(config.root, {
-          previous,
-          jobScripts: config.runtime.directory,
-        })
-      )
-        return true
+      if (await previousRunsProvenStopped(config.root, config.runtime.directory)) return true
       throw new PluginSupervisorError('cleanup-pending', {
         diagnostic: {
           phase: previous?.phase ?? 'missing',

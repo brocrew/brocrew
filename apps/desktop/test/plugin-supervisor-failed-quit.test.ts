@@ -236,7 +236,7 @@ describe.skipIf(process.platform === 'win32')(
         const owner = await PluginSupervisor.start({
           root,
           workspaceRoots: [workspaceRoot],
-          recoverPrevious: (previous) => previousRunsProvenStopped(root, { previous }),
+          recoverPrevious: () => previousRunsProvenStopped(root),
         })
         await owner.shutdown()
         await owner.closed

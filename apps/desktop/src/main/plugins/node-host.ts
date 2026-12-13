@@ -630,7 +630,7 @@ export function createPluginNodeHost(options: {
       }
       if (clean) starts.delete(manifest.id)
       exited.resolve({ exited: clean })
-      // Keeps runs a reboot proof names. The app's host root is <plugin root>/host.
+      // The app's host root is <plugin root>/host.
       if (clean) void removeProvenRuns(dirname(root))
     }
     child.stderr?.setEncoding('utf8')

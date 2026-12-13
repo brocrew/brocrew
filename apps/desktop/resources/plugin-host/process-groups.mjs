@@ -60,6 +60,10 @@ export function readPriorityClamped(pid, options = {}) {
     return null
   }
 }
+/**
+ * A group leader's user and the second it started, as `uid:seconds`. `ps` prints a start in the
+ * system's time zone, so it is asked in UTC: the same process keeps one birth across a zone change.
+ */
 export function groupIdentity(pid) {
   let output
   try {
@@ -67,15 +71,19 @@ export function groupIdentity(pid) {
       timeout: 2000,
       maxBuffer: 4096,
       encoding: 'utf8',
-      env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
+      env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', TZ: 'UTC0' },
     })
   } catch (error) {
     if (error.status === 1) return null
     throw error
   }
   const found = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(output)
-  return found && Number(found[2]) === pid ? `${found[1]}:${found[3]}` : null
+  if (!found || Number(found[2]) !== pid) return null
+  const started = Date.parse(`${found[3]} UTC`)
+  return `${found[1]}:${Number.isFinite(started) ? started / 1000 : found[3]}`
 }
+/** A birth as `groupIdentity` gives it now. One recorded before that held a local-time text. */
+const zoneFree = /^\d+:\d+$/
 export async function liveGroupMembers(group) {
   const { stdout } = await run('/bin/ps', ['-axo', 'pid=,pgid=,stat='], {
     timeout: 2000,
@@ -131,9 +139,15 @@ export async function stopGroups(groups, graceMs = 1500, onFailure = () => {}) {
         }
         stage = 'group-identity'
         const birth = groupIdentity(group)
-        if (birth && identities.get(group) && birth !== identities.get(group)) {
-          failed(new Error('group-identity: changed birth'))
-          certain = false
+        const recorded = identities.get(group)
+        if (birth && recorded && birth !== recorded) {
+          // Another process leads this number now. A number is not handed out again while its
+          // group has a member, so the recorded group is gone, and this one is left alone. A birth
+          // in the old local-time form may be this same process, which proves nothing.
+          if (!zoneFree.test(recorded) || !zoneFree.test(birth)) {
+            failed(new Error('group-identity: changed birth'))
+            certain = false
+          }
           active.delete(group)
           retired.add(group)
           continue

@@ -163,15 +163,12 @@ describe('blocked standalone owner self-exit under its unchanged fence', () => {
       expect(trace).toContain(
         "cause: 'Error code=EPERM: Bearer fictional-secret /fictional/private-owner-path'",
       )
-      const advice = vi.fn()
       const successor = await PluginSupervisor.start({
         root: target.root,
         workspaceRoots: [target.workspaceRoot],
-        recoverPrevious: (previous) =>
-          previousRunsProvenStopped(target.root, { previous, onRebootRequired: advice }),
+        recoverPrevious: () => previousRunsProvenStopped(target.root),
       })
       successors.push(successor)
-      expect(advice).not.toHaveBeenCalled()
       const after = await lstat(join(target.root, 'supervisor/owner-lock.sqlite'), { bigint: true })
       expect([after.dev, after.ino]).toEqual([fence.dev, fence.ino])
     },

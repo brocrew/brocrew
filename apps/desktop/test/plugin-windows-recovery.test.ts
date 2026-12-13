@@ -55,23 +55,14 @@ afterEach(async () => {
 })
 
 it.each(['missing', 'failed'])(
-  'recovers a recorded Windows job after a %s exit receipt without asking for a boot observation',
+  'recovers a recorded Windows job after a %s exit receipt',
   async (exit) => {
     if (exit === 'failed')
       await writeFile(join(run, 'exit.json'), JSON.stringify({ ...processRecord, exited: false }))
-    const reboot = vi.fn()
-    expect(
-      await previousRunsProvenStopped(root, {
-        previous: null,
-        jobScripts: 'C:\\fictional\\runtime',
-        readBootWitness: reboot,
-        onRebootRequired: reboot,
-      }),
-    ).toBe(true)
+    expect(await previousRunsProvenStopped(root, 'C:\\fictional\\runtime')).toBe(true)
     expect(native.recover).toHaveBeenCalledOnce()
     expect(native.recover.mock.calls[0]?.[0]).toBe((job.job as { name: string }).name)
     expect(native.recover.mock.calls[0]?.[2]).toBe('C:\\fictional\\runtime')
-    expect(reboot).not.toHaveBeenCalled()
     // A run with a process record goes only once its exit receipt is written.
     expect(await readdir(join(root, 'host/runs'))).toEqual([])
   },
@@ -79,9 +70,7 @@ it.each(['missing', 'failed'])(
 
 it('keeps a Windows run unresolved when the native job cannot be stopped and observed empty', async () => {
   native.recover.mockResolvedValue(false)
-  expect(
-    await previousRunsProvenStopped(root, { previous: null, jobScripts: 'C:\\fictional' }),
-  ).toBe(false)
+  expect(await previousRunsProvenStopped(root, 'C:\\fictional')).toBe(false)
   expect(native.recover).toHaveBeenCalledOnce()
   await expect(readFile(join(run, 'exit.json'))).rejects.toMatchObject({ code: 'ENOENT' })
 })

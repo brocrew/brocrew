@@ -15,7 +15,7 @@ import { createConnection } from 'node:net'
 import { setPriority, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { immutableMode, isWithinOrSame } from '../src/main/plugins/private-files'
 import { localEndpoint } from '../src/main/plugins/local-endpoint'
 import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
@@ -36,12 +36,6 @@ import { writeReceipt } from '../resources/plugin-host/receipts.mjs'
 import { manifestFor, packageFixture } from './plugin-package-fixtures'
 
 const scripts = resolve(__dirname, '../resources/plugin-host')
-
-const optionalRecoveryReader = vi.hoisted(() => vi.fn(async () => null))
-vi.mock('../resources/plugin-host/boot-witness.mjs', async (original) => ({
-  ...(await original<typeof import('../resources/plugin-host/boot-witness.mjs')>()),
-  readBootWitness: optionalRecoveryReader,
-}))
 
 describe('the plugin host on Windows, by its platform seams', () => {
   it('compares Windows folders without case, by their own separator, and never across drives', () => {
@@ -439,8 +433,6 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
       const host = createPluginNodeHost({ root: folder, runtime, readyMs: 25000 })
       const handle = await host.start(fixture(serverSource(browser)))
       const ready = await readyOrWhy(handle)
-      // A new run does not need evidence about a historical boot or owner.
-      expect(optionalRecoveryReader).not.toHaveBeenCalled()
       expect([true, false, null]).toContain(ready.priorityClamped)
       const runDirectory = resolve(handle.receiptPath, '..')
       const reserved = JSON.parse(
