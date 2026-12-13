@@ -396,10 +396,14 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await starredGroup.getByRole('button', { name: /^Starred/ }).click()
         await kept.click()
         const starredPane = paired.locator('section[aria-label="Conversation"]')
-        await starredPane
-          .locator(`[data-session-id="${starredId}"] .session-header`)
-          .getByText(starred.title, { exact: true })
-          .waitFor()
+        const starredHeader = starredPane.locator(
+          `[data-session-id="${starredId}"] .session-header`,
+        )
+        await starredHeader.getByText(starred.title, { exact: true }).waitFor()
+        const renamed = { ...starred, title: 'Kept for tomorrow' }
+        stars = [renamed]
+        access.publish({ kind: 'change', message: { what: 'conversations' } })
+        await starredHeader.getByText(renamed.title, { exact: true }).waitFor()
         await starredPane.getByRole('button', { name: 'Back', exact: true }).click()
         stars = []
         access.publish({ kind: 'change', message: { what: 'starred-conversations' } })

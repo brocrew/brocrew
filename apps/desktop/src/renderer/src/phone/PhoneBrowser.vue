@@ -279,6 +279,7 @@ const doors: PersonsQueueDoors = {
 const refresh = oneReadAtATime(async () => {
   const readingFrom = socket
   if (readingFrom?.readyState !== WebSocket.OPEN) return
+  void refreshStars()
   try {
     const [queue, conversations] = await Promise.all([
       sessions.personsQueue(),
@@ -345,7 +346,6 @@ function connect(): void {
               if (socket === next && selected.value === showing) selected.value = restored
             })
       void refresh()
-      void refreshStars()
       void refreshIdentities()
       void readChoices()
       void followTheme()
