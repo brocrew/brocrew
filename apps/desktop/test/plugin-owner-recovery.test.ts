@@ -526,14 +526,31 @@ describe('plugin owner recovery after the caller stops waiting', () => {
         }
       },
     )
-    it.each(['birth-mismatch', 'EPERM'] as const)(
+    it('reads a birth free of the time zone: a user and the second its leader started', async () => {
+      // `ps` prints a start in the system's time zone; a birth read that way changed with the zone.
+      const { spawned } = await orphan()
+      expect(birthOf(spawned)).toMatch(/^\d+:\d+$/)
+    })
+    it('is proven when another process now leads its recorded group number, and that one is left alone', async () => {
+      // A number is not handed out again while its group has a member, so a leader with another
+      // birth means the recorded group is gone.
+      const { root, options } = await fixture()
+      const { spawned } = await orphan()
+      const run = await recordedRun(root, [[spawned.pid!, '0:1']])
+      await recoversWithoutAdvice(root, options.workspaceRoot)
+      await expect(lstat(run)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(gone(spawned)).toBe(false)
+    })
+    it.each(['a birth in the old local-time form', 'EPERM'] as const)(
       'stays unresolved when its recorded group cannot be proven (%s)',
       async (kind) => {
         const { root, options } = await fixture()
         const { spawned } = await orphan()
         const birth = birthOf(spawned)
+        // A birth recorded before starts were read zone-free may be this same process under
+        // another zone, so it proves nothing either way.
         const run = await recordedRun(root, [
-          [spawned.pid!, kind === 'birth-mismatch' ? '0:Thu Jan  1 00:00:00 1970' : birth],
+          [spawned.pid!, kind === 'EPERM' ? birth : '0:Thu Jan  1 00:00:00 1970'],
         ])
         await deadOwner(root, options.workspaceRoot)
         if (kind === 'EPERM') {
