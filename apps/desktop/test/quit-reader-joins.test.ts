@@ -18,13 +18,14 @@ it.each(['success', 'sign-in failure', 'session failure'])(
     const names = [
       'memoryKnowledge',
       'limitsReader',
+      'modelLink',
       'workSearchReader',
       'pastWorkSearchReader',
       'windowReader',
       'filesLibraries',
       'teamProfileGraphs',
     ]
-    const deps = Object.fromEntries(
+    const closers = Object.fromEntries(
       names.map((name) => [
         name,
         {
@@ -38,9 +39,11 @@ it.each(['success', 'sign-in failure', 'session failure'])(
         },
       ]),
     )
+    const { modelLink, ...deps } = closers
     // Only the surrounding host effects are fictional; closeAll and its join are the product methods.
     const host = Object.assign(Object.create(RuntimeHost.prototype), {
       deps: { ...deps, store: {} },
+      modelLink,
       startupRepairs: new Set<string>(),
       agentKnowledgeOperations: new Set<Promise<unknown>>(),
       recordDeletions: new Map(),
