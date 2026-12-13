@@ -139,7 +139,7 @@ export function useRuntimeNavigation({
     window.addEventListener('click', cancelStartupRestore, true)
     window.addEventListener('keydown', cancelStartupRestore, true)
     try {
-      const opened = await store.look(conversationAtStartup, 'again')
+      const opened = await store.look(conversationAtStartup)
       if (opened === null) return
       if (conversationRequests === requestedAt && arrivals === arrivedAt)
         showConversation(opened, asked)
