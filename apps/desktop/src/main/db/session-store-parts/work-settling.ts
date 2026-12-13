@@ -23,7 +23,12 @@ import type { AppDatabase, AppStatement } from '../connection'
 import { FOLD_TERM } from '../fold-index'
 import { createProviderLimitReader, type SessionReadPhases } from '../provider-limit-reader'
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
-import { attachmentsStoredOn, authorshipStoredOn, noteUnreadRow } from '../stored-event-codec'
+import {
+  aStoredObject,
+  attachmentsStoredOn,
+  authorshipStoredOn,
+  noteUnreadRow,
+} from '../stored-event-codec'
 import { A_RESTART_LEFT_THE_MESSAGE_WAITING } from '../turn-evidence-read'
 import type { SessionStore } from './session-store-contract'
 import type {
@@ -348,6 +353,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     for (const held of stranded) {
       if (running.has(held.session_id)) continue
       try {
+        const unconfirmed = aStoredObject(held.payload)?.sendInProgress === true
         const generation = activeGeneration(held.session_id)
         const max = selectMaxOrdinal.get(held.session_id, generation) as
           { max_ordinal: number | null } | undefined
@@ -357,9 +363,9 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
           {
             type: 'message_unqueued',
             messageId: held.message_id,
-            reason: 'abandoned',
+            reason: unconfirmed ? 'handover' : 'abandoned',
             text: held.text ?? '',
-            detail: A_RESTART_LEFT_THE_MESSAGE_WAITING,
+            ...(unconfirmed ? {} : { detail: A_RESTART_LEFT_THE_MESSAGE_WAITING }),
             ...authorshipStoredOn(held.payload),
             ...attachmentsStoredOn(held.payload),
           },

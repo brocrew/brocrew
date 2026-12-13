@@ -379,7 +379,7 @@ export class SendBlock {
               ...(drives === null ? {} : { drives }),
               cancelBeforeSend,
             }
-            this.host.publishOurs(session, rowOfHeldMessage(message))
+            this.host.publishOurs(session, { ...rowOfHeldMessage(message), sendInProgress: true })
             session.mailbox.push(message)
             waiting.message = message
             this.host.publishStateIfChanged(session)

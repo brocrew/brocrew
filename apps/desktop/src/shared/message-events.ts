@@ -96,12 +96,14 @@ export interface QueuedMessageEvent {
    * (settleStrandedMessages) leaves it waiting until a life begins after it.
    */
   forItsNextStart?: true
+  /** A live Send owns delivery. A later launch must not send this record again. */
+  sendInProgress?: true
 }
 
 /**
  * How a held message ended; written exactly once per message_queued.
  *
- * - handover: a moved request was handed to the provider; delivery is unconfirmed.
+ * - handover: a provider handoff may have happened; delivery is unconfirmed.
  * - sent: a user_turn follows and opens the turn.
  * - cancelled: a person, or the agent that gave the work, took it back.
  * - retracted: the app took back its own notice; detail says why.

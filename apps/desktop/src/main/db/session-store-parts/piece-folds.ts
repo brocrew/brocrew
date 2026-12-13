@@ -499,6 +499,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       const stored = aStoredObject(row.payload)
       const messageId = stored?.messageId
       if (stored === null || typeof messageId !== 'string') return []
+      if (stored.sendInProgress === true) return []
       if (queueEndingStillApplies(ended.get(messageId), row.ordinal, stored)) return []
       const unansweredQuestion = theQuestionItAsks(stored.unansweredQuestion)?.asks
       const piece = isAStoredId(stored.piece) ? stored.piece : null

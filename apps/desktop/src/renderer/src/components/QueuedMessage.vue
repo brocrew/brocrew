@@ -392,7 +392,9 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
                since 708, a command that met its flush with files on it — and only one of them is
                true of any given message; `detail` says which. ⚑ A ledger written before held words
                survived a moved sign-in can still carry that sentence (648). -->
-            <template v-else-if="item.outcome === 'handover'">{{ MOVE_SEND_UNCONFIRMED }}</template>
+            <template v-else-if="item.outcome === 'handover'">
+              {{ item.movedFrom ? MOVE_SEND_UNCONFIRMED : 'Delivery unconfirmed.' }}
+            </template>
             <template v-else-if="item.detail">not sent · {{ item.detail }}</template>
             <template v-else-if="item.outcome === 'abandoned'">
               not sent · the conversation ended first
