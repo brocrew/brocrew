@@ -10,7 +10,9 @@ import { CodexRuntime } from '../src/codex'
 import { CORE_TOOL_WAIT_SECONDS } from '../src/codex/core-tool-deadline'
 import { createRemoteRuntime } from '../src/remote/runtime'
 import { turnOperations } from '../src/remote/server'
+import { checkAtTheHost } from '../src/remote/tools'
 import { atOnce } from './fake-claude-query'
+import { FakeRuntime } from './fake-runtime'
 import { readinessHomes, Wire } from './fixtures/plugin-readiness'
 
 /**
@@ -396,3 +398,62 @@ it.each(HOSTS)(
     expect(call).not.toHaveBeenCalled()
   },
 )
+
+it('a tool is not run when the check its host had for it is gone', async () => {
+  const toHost = new PassThrough()
+  const toApp = new PassThrough()
+  const app = new RemoteLink(toApp, toHost)
+  const host = new RemoteLink(toHost, toApp)
+  ends.push(() => {
+    app.close()
+    host.close()
+  })
+  turnOperations({ runtimeFor: () => new FakeRuntime('codex') }).bind(host)
+  expect(
+    await app.ask('turn.tool', {
+      key: 'fictional-ended-session',
+      id: 'fictional-call',
+      name: 'compact_agent',
+      arguments: {},
+    }),
+  ).toEqual({ answer: { text: 'The BroCrew call was interrupted.' } })
+})
+
+it('a call its provider already gave up is not asked about and not run', async () => {
+  const link = { ask: vi.fn(), tell: vi.fn() }
+  const run = vi.fn(async () => ({ text: 'ran' }))
+  const given = AbortSignal.abort()
+  expect(
+    await checkAtTheHost(link as unknown as RemoteLink, 'fictional-key')(
+      { name: 'compact_agent', arguments: {}, meta: undefined, signal: given },
+      run,
+    ),
+  ).toEqual({ text: 'The BroCrew call was interrupted.' })
+  expect(link.ask).not.toHaveBeenCalled()
+  expect(run).not.toHaveBeenCalled()
+})
+
+it('a call given up while its host was deciding is not run, and its host is told so', async () => {
+  const given = new AbortController()
+  const link = {
+    tell: vi.fn(),
+    ask: vi.fn(async (operation: string) => {
+      // The provider gives the call up just as the host lets it through.
+      if (operation === 'turn.tool') given.abort()
+      return operation === 'turn.tool'
+        ? { run: true }
+        : { answer: { text: 'this session cannot take tool calls right now' } }
+    }),
+  }
+  const run = vi.fn(async () => ({ text: 'ran' }))
+  await checkAtTheHost(link as unknown as RemoteLink, 'fictional-key')(
+    { name: 'compact_agent', arguments: {}, meta: undefined, signal: given.signal },
+    run,
+  )
+  expect(run).not.toHaveBeenCalled()
+  expect(link.tell).toHaveBeenCalledWith('turn.tool-gone', expect.anything())
+  expect(link.ask).toHaveBeenLastCalledWith(
+    'turn.ran',
+    expect.objectContaining({ error: 'The BroCrew call was interrupted.' }),
+  )
+})
