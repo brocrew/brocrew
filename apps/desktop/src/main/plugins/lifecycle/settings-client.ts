@@ -74,7 +74,12 @@ const Cards = z
   )
   .max(200)
 export async function connectPluginSettings(options: {
-  message?: (pluginId: string, message: import('../../../../../../plugins/shared/conversation-messages').ConversationMessage) => Promise<import('../../../../../../plugins/shared/conversation-messages').ConversationMessageReceipt>
+  message?: (
+    pluginId: string,
+    message: import('../../../../../../plugins/shared/conversation-messages').ConversationMessage,
+  ) => Promise<
+    import('../../../../../../plugins/shared/conversation-messages').ConversationMessageReceipt
+  >
   path: string
   personKey: string
   root: string

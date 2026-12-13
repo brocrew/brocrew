@@ -29,10 +29,15 @@ import type {
 } from '../../shared/plugin-settings'
 import { thisMachine, type PluginTarget } from './package-schema'
 import type { SharedDataOwner } from './shared-data'
-import type { ConversationMessage, ConversationMessageReceipt } from '../../../../../plugins/shared/conversation-messages'
+import type {
+  ConversationMessage,
+  ConversationMessageReceipt,
+} from '../../../../../plugins/shared/conversation-messages'
 
 export function productionPluginController() {
-  let receiveMessage: ((pluginId: string, message: ConversationMessage) => Promise<ConversationMessageReceipt>) | undefined
+  let receiveMessage:
+    | ((pluginId: string, message: ConversationMessage) => Promise<ConversationMessageReceipt>)
+    | undefined
   let failure: PluginUnavailableReason = 'service-start'
   let startupDiagnostic: PluginStartupDiagnostic | undefined
   let acceptingBusy:

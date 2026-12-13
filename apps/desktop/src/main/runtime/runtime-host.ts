@@ -4,6 +4,7 @@ import type { AddedProviderConnection } from '../../shared/provider-connection-e
 import { type AskHandoffInput, type AskLedgerReference } from '../../shared/ask-delivery-contracts'
 import { ServerConversationRecovery } from './host-split/server-conversation-recovery'
 import { RecordWriteFailed } from './record-write'
+import { pluginConversationDelivery } from './plugin-messages'
 import { InstructionDecisions } from './host-split/instruction-decisions'
 import { WorkspaceAnswers } from './host-split/workspace-answers'
 import { AgentCreation } from './agent-creation'
@@ -6427,14 +6428,17 @@ export class RuntimeHost implements LiveHost {
     try {
       return withManagedPluginAttachments(
         runtime,
-        this.deps.pluginAttachments.agent([
-          AGENT_TOOL_SERVER,
-          ...(externalMcpContext(
-            this.deps.store,
-            connection.provider,
-            profileId,
-          ).externalMcp?.servers.map((one) => one.name) ?? []),
-        ], { conversation, label: this.nameByItsWork(conversation) }),
+        this.deps.pluginAttachments.agent(
+          [
+            AGENT_TOOL_SERVER,
+            ...(externalMcpContext(
+              this.deps.store,
+              connection.provider,
+              profileId,
+            ).externalMcp?.servers.map((one) => one.name) ?? []),
+          ],
+          { conversation, label: this.nameByItsWork(conversation) },
+        ),
       )
     } catch {
       return runtime
@@ -7421,6 +7425,36 @@ export class RuntimeHost implements LiveHost {
       onRecipient,
     )
   }
+
+  readonly messageFromPlugin = pluginConversationDelivery({
+    inLine: (...args) => this.inLineWithItsRails(...args),
+    conversationIds: (to) => this.theIdsItStandsFor(to),
+    evidence: (...args) => this.deps.store.whatBecameOfAMessage(...args),
+    waiting: (to, id) =>
+      this.deps.store
+        .messagesWaitingIn(to)
+        .some((one) => one.messageId === id || one.messageAct === id),
+    hold: (to, text, facts, id) =>
+      new Promise<void>((resolve, reject) => {
+        try {
+          this.holdUntilItStarts(
+            to,
+            text,
+            facts,
+            'work',
+            (where) => {
+              if (where === 'nowhere')
+                reject(new Error('The plugin message could not be recorded.'))
+              else resolve()
+            },
+            id,
+          )
+        } catch (error) {
+          reject(error)
+        }
+      }),
+    start: (to) => this.ensureRunning(to, null),
+  })
 
   /** Keep the recipient's message before opening a stopped conversation. */
   holdAgentMessageForStart(

@@ -142,10 +142,10 @@ export class ServerConversationRecovery {
         (read ??= (async () => {
           let routes: Awaited<ReturnType<NonNullable<typeof source>['read']>>['servers'] = []
           try {
-            source = this.deps.pluginAttachments?.agent([
-              AGENT_TOOL_SERVER,
-              ...external.map((one) => one.name),
-            ], { conversation, label: conversation })
+            source = this.deps.pluginAttachments?.agent(
+              [AGENT_TOOL_SERVER, ...external.map((one) => one.name)],
+              { conversation, label: conversation },
+            )
             routes = (await source?.read())?.servers ?? []
           } catch {
             // Plugins that cannot be read now are not reached; the person's servers still are.

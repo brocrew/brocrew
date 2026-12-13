@@ -52,12 +52,20 @@ export class WorkspacePluginAttachments {
       Partial<Pick<PluginSupervisorAttachment, 'recordTrace'>>,
     private readonly workspaceId: string,
   ) {}
-  agent(occupied: readonly string[], caller?: Omit<ConversationContext, 'workspace'>): ManagedPluginAttachmentSource {
+  agent(
+    occupied: readonly string[],
+    caller?: Omit<ConversationContext, 'workspace'>,
+  ): ManagedPluginAttachmentSource {
     const incarnation = randomUUID()
     const trace = createRouteAdmissionTrace((event) => this.owner.recordTrace?.(event))({
       incarnation,
     })
-    const input = { workspaceId: this.workspaceId, incarnation, occupied: [...occupied], ...(caller ? { caller } : {}) }
+    const input = {
+      workspaceId: this.workspaceId,
+      incarnation,
+      occupied: [...occupied],
+      ...(caller ? { caller } : {}),
+    }
     let closed = false
     return {
       observe: (event) => {

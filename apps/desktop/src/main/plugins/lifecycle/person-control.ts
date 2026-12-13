@@ -11,7 +11,10 @@ import { PersonChannel } from './transport'
 import type { PluginLifecycleController, PreparedPluginMutation } from './controller'
 import type { LifecycleWorkspace, PluginArchiveTransfer } from './types'
 import { ProjectionReceipt } from '../state/format'
-import type { ConversationMessage, ConversationMessageReceipt } from '../../../../../../plugins/shared/conversation-messages'
+import type {
+  ConversationMessage,
+  ConversationMessageReceipt,
+} from '../../../../../../plugins/shared/conversation-messages'
 import { ConversationMessageSchema } from '../conversation-message-contract'
 
 const id = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
@@ -85,7 +88,11 @@ const ProjectionChange = z.strictObject({
   receipt: ProjectionReceipt.nullable(),
 })
 export const ConsumerCommand = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('conversation-message'), pluginId: id, message: ConversationMessageSchema }),
+  z.strictObject({
+    kind: z.literal('conversation-message'),
+    pluginId: id,
+    message: ConversationMessageSchema,
+  }),
   z.strictObject({ kind: z.literal('revoke'), pluginId: id, installId: z.uuid() }),
   z.strictObject({ kind: z.literal('reconcile'), change: ProjectionChange }),
   z.strictObject({
@@ -562,12 +569,24 @@ export async function servePersonPluginControl(options: {
   }
   return {
     path,
-    async sendMessage(pluginId: string, message: ConversationMessage): Promise<ConversationMessageReceipt> {
-      const session = [...sessions].find((one) =>
-        one.workspaceId === message.workspace && one.handle && !one.lost && !one.failed && one.channel.open,
+    async sendMessage(
+      pluginId: string,
+      message: ConversationMessage,
+    ): Promise<ConversationMessageReceipt> {
+      const session = [...sessions].find(
+        (one) =>
+          one.workspaceId === message.workspace &&
+          one.handle &&
+          !one.lost &&
+          !one.failed &&
+          one.channel.open,
       )
       if (!session) throw new Error('The app is not connected to this workspace.')
-      return await session.channel.call({ kind: 'conversation-message', pluginId, message }) as ConversationMessageReceipt
+      return (await session.channel.call({
+        kind: 'conversation-message',
+        pluginId,
+        message,
+      })) as ConversationMessageReceipt
     },
     endConsumers,
     async close(options: { endConsumers?: boolean } = {}): Promise<void> {

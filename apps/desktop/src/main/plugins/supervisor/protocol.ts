@@ -1,7 +1,6 @@
 import { PLUGIN_FRAMEWORK_FEATURES } from '../hooks/definitions'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import { CONVERSATION_MESSAGES_FEATURE } from '../../../../../../plugins/shared/conversation-messages'
 import { ConversationContextSchema } from '../conversation-message-contract'
 
 export const OWNER_LIMITS = {
@@ -42,7 +41,7 @@ export const IDLE_STOP_HANDOFF = 'idle-stop-handoff'
 export const QUIT_RELEASE = 'quit-release'
 /** Add a feature here and require it below when a release must replace an older idle service. */
 const SERVICE_FIXES_V1 = 'service-fixes-v1'
-export const REQUIRED_OWNER_FEATURES: readonly string[] = [SERVICE_FIXES_V1, CONVERSATION_MESSAGES_FEATURE]
+export const REQUIRED_OWNER_FEATURES: readonly string[] = [SERVICE_FIXES_V1]
 export const OWNER_WIRE: WireVersion = {
   major: 2,
   minMinor: 0,

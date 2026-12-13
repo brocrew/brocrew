@@ -31,16 +31,21 @@ export class PluginHostMessages {
       const parsed = Request.safeParse(input)
       if (!parsed.success || parsed.data.runId !== runId) return
       const { request, message } = parsed.data
-      void Promise.resolve().then(() => {
-        if (!this.receive) throw new Error('The app is not connected.')
-        return this.receive(plugin, message)
-      }).then(
-        (receipt) => send({ type: 'conversation-message-reply', request, ...receipt }),
-        (error: unknown) => send({
-          type: 'conversation-message-reply', request, accepted: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      )
+      void Promise.resolve()
+        .then(() => {
+          if (!this.receive) throw new Error('The app is not connected.')
+          return this.receive(plugin, message)
+        })
+        .then(
+          (receipt) => send({ type: 'conversation-message-reply', request, ...receipt }),
+          (error: unknown) =>
+            send({
+              type: 'conversation-message-reply',
+              request,
+              accepted: false,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+        )
     })
   }
 

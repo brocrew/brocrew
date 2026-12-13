@@ -17,7 +17,10 @@ import {
 import type { ManagedPluginMcpServer } from '@brobot2/runtime/managed-plugin-mcp'
 import { ReceiptSlots, queryCallReceipt } from './receipt-slots'
 import { CALL_RECEIPT_META, type CallTicket } from '../../../../../plugins/shared/call-receipts'
-import { CONVERSATION_CONTEXT, type ConversationContext } from '../../../../../plugins/shared/conversation-messages'
+import {
+  CONVERSATION_CONTEXT,
+  type ConversationContext,
+} from '../../../../../plugins/shared/conversation-messages'
 import type {
   BrokerAgent,
   BrokerCallCause,

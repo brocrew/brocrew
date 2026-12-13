@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import type { ConversationContext, ConversationMessage } from '../../../../../plugins/shared/conversation-messages'
+import type {
+  ConversationContext,
+  ConversationMessage,
+} from '../../../../../plugins/shared/conversation-messages'
 
 export const ConversationContextSchema = z.object({
   workspace: z.string(),

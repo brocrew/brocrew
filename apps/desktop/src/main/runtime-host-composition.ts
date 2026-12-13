@@ -2,7 +2,6 @@ import { toolRepliesFolder } from './runtime/tool-families/long-replies'
 import { wholeOpenRequests, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { providerKnowledge } from './providers/index'
 import { WorkspacePluginAttachments } from './plugins/attachments'
-import { pluginConversationDelivery } from './runtime/plugin-messages'
 import { pluginWorkspaceIdentity } from './plugins/supervisor/client'
 import { productionPluginController } from './plugins/production'
 import { PluginSupervisorAttachment } from './plugins/supervisor/client'
@@ -500,7 +499,7 @@ export async function composeRuntimeHost(
             'the process memory read',
           ),
   })
-  pluginController.receiveMessages(pluginConversationDelivery(runtimeHost))
+  pluginController.receiveMessages(runtimeHost.messageFromPlugin)
   // Before any window or startup work can start or reopen a conversation.
   runtimeHost.linkOlderConversations()
   wiring.acquiredHost?.(runtimeHost)

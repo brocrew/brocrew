@@ -12,10 +12,15 @@ export interface ConversationMessage extends ConversationContext {
   id: string
   text: string
 }
-export function conversationContext(meta: Record<string, unknown> | undefined): ConversationContext | undefined {
+export function conversationContext(
+  meta: Record<string, unknown> | undefined,
+): ConversationContext | undefined {
   const value = meta?.[CONVERSATION_CONTEXT] as Partial<ConversationContext> | undefined
-  return typeof value?.workspace === 'string' && typeof value.conversation === 'string' &&
-    typeof value.label === 'string' ? value as ConversationContext : undefined
+  return typeof value?.workspace === 'string' &&
+    typeof value.conversation === 'string' &&
+    typeof value.label === 'string'
+    ? (value as ConversationContext)
+    : undefined
 }
 export interface ConversationMessageReceipt {
   accepted: true
@@ -30,11 +35,19 @@ export function conversationMessages(parent: NodeJS.Process = process) {
   const available = new Set<(workspace: string) => void>()
   const receive = (input: unknown) => {
     const value = input as {
-      channel?: string; runId?: string; type?: string; request?: string
-      workspace?: string; accepted?: boolean; error?: string
+      channel?: string
+      runId?: string
+      type?: string
+      request?: string
+      workspace?: string
+      accepted?: boolean
+      error?: string
     } | null
-    if (value?.channel !== 'brocrew-plugin-node:v1' ||
-        value.runId !== parent.env.BROCREW_PLUGIN_RUN_ID) return
+    if (
+      value?.channel !== 'brocrew-plugin-node:v1' ||
+      value.runId !== parent.env.BROCREW_PLUGIN_RUN_ID
+    )
+      return
     if (value.type === 'workspace-connected' && typeof value.workspace === 'string') {
       for (const listener of available) listener(value.workspace)
     } else if (value.type === 'conversation-message-reply' && value.request) {
@@ -58,19 +71,27 @@ export function conversationMessages(parent: NodeJS.Process = process) {
       const request = randomUUID()
       return new Promise((resolve, reject) => {
         pending.set(request, { resolve, reject })
-        parent.send!({
-          channel: 'brocrew-plugin-node:v1', runId: parent.env.BROCREW_PLUGIN_RUN_ID,
-          type: 'conversation-message', request, message,
-        }, (error: Error | null) => {
-          if (!error) return
-          pending.delete(request)
-          reject(error)
-        })
+        parent.send!(
+          {
+            channel: 'brocrew-plugin-node:v1',
+            runId: parent.env.BROCREW_PLUGIN_RUN_ID,
+            type: 'conversation-message',
+            request,
+            message,
+          },
+          (error: Error | null) => {
+            if (!error) return
+            pending.delete(request)
+            reject(error)
+          },
+        )
       })
     },
     onWorkspaceConnected(listener: (workspace: string) => void) {
       available.add(listener)
-      return () => { available.delete(listener) }
+      return () => {
+        available.delete(listener)
+      }
     },
     close() {
       parent.off('message', receive)

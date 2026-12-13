@@ -201,10 +201,20 @@ describe.skipIf(process.platform === 'win32')('app-supplied plugin Node host', (
     )
     const child = await host.start(fixture(body))
     const ready = await child.ready()
-    const reply = await (await fetch(ready.origin + '/v1/message', { headers: ready.admin().headers })).json()
-    expect(reply).toMatchObject({ type: 'conversation-message-reply', request: 'fictional-request', accepted: true })
+    const reply = await (
+      await fetch(ready.origin + '/v1/message', { headers: ready.admin().headers })
+    ).json()
+    expect(reply).toMatchObject({
+      type: 'conversation-message-reply',
+      request: 'fictional-request',
+      accepted: true,
+    })
     expect(receive).toHaveBeenCalledWith('chrome', {
-      workspace: 'fictional-workspace', conversation: 'sess_fictional', label: 'Fictional', id: 'event', text: 'A new event',
+      workspace: 'fictional-workspace',
+      conversation: 'sess_fictional',
+      label: 'Fictional',
+      id: 'event',
+      text: 'A new event',
     })
     expect(await child.stop()).toEqual({ exited: true })
   })

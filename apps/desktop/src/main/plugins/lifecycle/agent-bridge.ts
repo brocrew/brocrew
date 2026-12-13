@@ -457,8 +457,13 @@ export function createLifecycleAgentBridge(options: {
           plugin: id,
           hostRun: view.runId,
         })
-        const route = await openRoute(entry.broker, agent, diagnostic(id), trace,
-          request.caller ? { workspace: request.workspaceId, ...request.caller } : undefined)
+        const route = await openRoute(
+          entry.broker,
+          agent,
+          diagnostic(id),
+          trace,
+          request.caller ? { workspace: request.workspaceId, ...request.caller } : undefined,
+        )
         trace.emit('route-issued')
         if (!live() || !entry.broker.status().available) {
           await closeRoute(route)

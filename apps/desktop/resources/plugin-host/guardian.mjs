@@ -151,9 +151,11 @@ process.on('message', (message) => {
   if (message?.channel !== 'brocrew-plugin-node:v1' || message.runId !== config.runId) return
   if (message.type === 'stop') void finish()
   else if (
-    !finishing && child?.connected &&
+    !finishing &&
+    child?.connected &&
     ['conversation-message-reply', 'workspace-connected'].includes(message.type)
-  ) child.send(message, () => {})
+  )
+    child.send(message, () => {})
   else if (
     message.type === 'admit' &&
     !finishing &&
