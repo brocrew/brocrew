@@ -76,7 +76,7 @@ export interface SessionLiveness {
   /** Explicit null retires history; omission is no update. */
   readonly providerBlockLastKnown?: LastKnownProviderBlock | null
   state: LivenessState
-  /** The server has yet to confirm the requested stop. */
+  /** The agent host has yet to confirm the requested stop. */
   stopRequested?: boolean
   /**
    * Epoch ms the state began; for `silent`, when the provider went quiet. The renderer ticks

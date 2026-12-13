@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('../src/server/command', async (original) => ({
   ...(await original<typeof import('../src/server/command')>()),
-  runServer: vi.fn(async () => {}),
+  runAgentHost: vi.fn(async () => {}),
 }))
 
 const given = process.env['PATH']

@@ -2,13 +2,13 @@ import type { ServerState } from '@brobot2/shared/remote-server'
 import type { AgentRuntime } from '@brobot2/runtime'
 
 /** What one provider does on a server: gets itself ready, and says whether it can work. */
-export interface ServerProvider {
+export interface AgentHostProvider {
   readiness(): Promise<ServerState>
   models(): Promise<unknown>
   runtime?(): AgentRuntime
 }
 
-export interface ServerFacts {
+export interface AgentHostFacts {
   readonly user: string
   /** Whether systemd keeps this account's services running after it logs out. */
   readonly lingerOn: (user: string) => Promise<boolean>
@@ -18,9 +18,9 @@ export interface ServerFacts {
  * What the server is: the provider's own answer, with the one thing the service itself needs.
  * Every admin step is joined into one line and one command.
  */
-export async function serverReadiness(
-  provider: ServerProvider,
-  { user, lingerOn }: ServerFacts,
+export async function agentHostReadiness(
+  provider: AgentHostProvider,
+  { user, lingerOn }: AgentHostFacts,
 ): Promise<ServerState> {
   const lingers = await lingerOn(user).catch(() => undefined)
   const answer = await provider.readiness()

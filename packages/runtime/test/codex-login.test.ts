@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodexIncoming, CodexTransport } from '../src/codex'
 import { A_CHECK_NOT_ANSWERED_SAYS, signInNotCheckedInTime } from '../src/auth-state'
 import { AsyncQueue } from '../src/internal/async-queue'
-import { SERVER_STEP_LIMIT_MS } from '@brobot2/shared/remote-server'
+import { AGENT_HOST_STEP_LIMIT_MS } from '@brobot2/shared/remote-server'
 import {
   CREDENTIAL_HANDSHAKE_TIMEOUT_MS,
   probeCodexAuthInHome,
@@ -296,14 +296,14 @@ describe('185 · a credential gesture owns its app-server from the spawn', () =>
         home,
         home,
         undefined,
-        SERVER_STEP_LIMIT_MS,
+        AGENT_HOST_STEP_LIMIT_MS,
       ).finally(() => {
         settled = true
       })
       await vi.advanceTimersByTimeAsync(CREDENTIAL_HANDSHAKE_TIMEOUT_MS + 1_000)
       // A slow Codex on a server is not reported as failed at the usual budget.
       expect(settled).toBe(false)
-      await vi.advanceTimersByTimeAsync(SERVER_STEP_LIMIT_MS)
+      await vi.advanceTimersByTimeAsync(AGENT_HOST_STEP_LIMIT_MS)
       expect(await checking).toMatchObject({ state: 'unknown', timedOut: true })
     } finally {
       vi.useRealTimers()
