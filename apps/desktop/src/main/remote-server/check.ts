@@ -41,11 +41,73 @@ interface ServerOptions {
   readonly startWait?: number
 }
 
-/** Installs or replaces the program when this build's is not the one running, then asks it. */
-export async function checkServer(
+/** The check running for each server connection, and how many callers still wait for it. */
+interface Shared {
+  readonly answer: Promise<ServerState>
+  readonly stop: AbortController
+  waiting: number
+}
+const checking = new Map<string, Shared>()
+
+/**
+ * Installs or replaces the program when this build's is not the one running, then asks it. One
+ * dropped link sends every conversation on the server to check at once, and two installs at once
+ * would copy and restart over each other, so a check asked while one runs shares it. A caller who
+ * cancels stops waiting alone; the check itself stops only when no caller waits for it any more.
+ */
+export function checkServer(
   target: ServerTarget,
   program: ServerProgram,
   options: ServerOptions = {},
+): Promise<ServerState> {
+  const signal = options.signal
+  if (signal?.aborted) return Promise.reject(signal.reason)
+  const key = JSON.stringify([target.host, target.connection, target.provider])
+  let shared = checking.get(key)
+  if (shared?.stop.signal.aborted) {
+    // Every caller left it and it is ending: let it end, then check afresh.
+    const ended = shared.answer.then(
+      () => {},
+      () => {},
+    )
+    const fresh = ended.then(() => checkServer(target, program, options))
+    return signal ? whileWaiting(fresh, signal) : fresh
+  }
+  if (!shared) {
+    const stop = new AbortController()
+    const answer = checkOnce(target, program, { ...options, signal: stop.signal }).finally(() =>
+      checking.delete(key),
+    )
+    // Every caller may have stopped waiting; the answer then has no one to reach.
+    answer.catch(() => {})
+    shared = { answer, stop, waiting: 0 }
+    checking.set(key, shared)
+  }
+  const one = shared
+  one.waiting += 1
+  if (!signal) return one.answer
+  return whileWaiting(one.answer, signal, () => {
+    one.waiting -= 1
+    if (one.waiting === 0) one.stop.abort(signal.reason)
+  })
+}
+
+/** Waits for `answer` until `signal` cancels this caller's wait, then calls `left`. */
+function whileWaiting<T>(answer: Promise<T>, signal: AbortSignal, left = () => {}): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const cancel = () => {
+      reject(signal.reason)
+      left()
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel))
+  })
+}
+
+async function checkOnce(
+  target: ServerTarget,
+  program: ServerProgram,
+  options: ServerOptions,
 ): Promise<ServerState> {
   const { host, connection, provider } = target
   const ssh = options.ssh ?? {}

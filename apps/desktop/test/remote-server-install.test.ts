@@ -23,7 +23,7 @@ import {
 } from '@brobot2/shared/remote-server'
 import { buildServerProgram } from '../../../scripts/build-server-program.mjs'
 import { checkServer, serverModels, serverProgramFrom } from '../src/main/remote-server/check'
-import { NODE_VERSION } from '../src/main/remote-server/install'
+import { installServer, NODE_VERSION } from '../src/main/remote-server/install'
 
 /**
  * The server program is installed and started over `ssh`. Here the "server" is a folder: a stand-in
@@ -51,12 +51,25 @@ if [ "$host" = lan-box ]; then
 fi
 [ -f "${root}/noise" ] && echo "Welcome to the server"
 echo "$*" >> "${root}/ssh.log"
+# The link dies under this ssh: it is killed, as a dropped connection kills it.
+[ -f "${root}/link-dies" ] && kill -9 $$
+# The link dies part-way through the program being copied: the server reads a cut-short stream that
+# ends, and runs on, as a server does when the Mac's ssh is killed.
+if [ -f "${root}/cut-short" ]; then
+  case "$*" in *"server.mjs.XXXXXX"*)
+    head -c 4096 > "${root}/partial"
+    HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*" < "${root}/partial"; exit ;;
+  esac
+fi
 HOME="${root}/h" PATH="${root}/bin:$PATH" exec sh -c "$*"
 `
 
 const SYSTEMCTL = (root: string) => `#!/bin/sh
 echo "systemctl $*" >> "${root}/systemctl.log"
 verb="$2"; unit="$3"
+if [ "$verb" = is-active ]; then
+  [ -f "${root}/pid" ] && kill -0 "$(cat "${root}/pid")" 2>/dev/null; exit
+fi
 if [ "$verb" = restart ] && [ ! -f "${root}/no-start" ]; then
   [ -f "${root}/pid" ] && kill "$(cat "${root}/pid")" 2>/dev/null
   line=$(sed -n 's/^ExecStart=//p' "$HOME/.config/systemd/user/$unit.service")
@@ -190,6 +203,89 @@ describe.skipIf(process.platform === 'win32')(
       await checkServer(TARGET, program, options())
       expect((await checkServer(TARGET, program, options())).state).toBe('ready')
       expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('installs nothing when the link dies while it asks the program, as a dropped connection does', async () => {
+      say('linger', 'yes')
+      await checkServer(TARGET, program, options())
+      say('link-dies', '')
+      const answer = await checkServer(TARGET, program, options())
+      expect(answer).toMatchObject({ state: 'cannot-connect', linkFailed: true })
+      expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('keeps the program in place when a new one arrives cut short', async () => {
+      say('linger', 'yes')
+      await checkServer(TARGET, program, options())
+      const newer = serverProgramFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      say('cut-short', '')
+      const answer = await checkServer(TARGET, newer, options())
+      expect(answer.state).toBe('cannot-connect')
+      expect(installed().equals(program.bytes)).toBe(true)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('runs one check at a time per connection, so conversations checking at once share one install', async () => {
+      say('linger', 'yes')
+      const [first, second] = await Promise.all([
+        checkServer(TARGET, program, options()),
+        checkServer(TARGET, program, options()),
+      ])
+      expect([first.state, second.state]).toEqual(['ready', 'ready'])
+      expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it.each(['first', 'second'] as const)(
+      'lets the %s of two checks at once be cancelled without cancelling the other',
+      async (cancelled) => {
+        say('linger', 'yes')
+        const stop = new AbortController()
+        const first = checkServer(
+          TARGET,
+          program,
+          options(cancelled === 'first' ? { signal: stop.signal } : {}),
+        )
+        const second = checkServer(
+          TARGET,
+          program,
+          options(cancelled === 'second' ? { signal: stop.signal } : {}),
+        )
+        stop.abort(new Error('closed by the person'))
+        const [gone, kept] = cancelled === 'first' ? [first, second] : [second, first]
+        await expect(gone).rejects.toThrow('closed by the person')
+        expect((await kept).state).toBe('ready')
+        expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
+      },
+    )
+
+    it('starts no check for a caller already cancelled', async () => {
+      const stop = new AbortController()
+      stop.abort(new Error('closed by the person'))
+      await expect(checkServer(TARGET, program, options({ signal: stop.signal }))).rejects.toThrow(
+        'closed by the person',
+      )
+      expect(calls('ssh.log', 'bridge')).toBe(0)
+    })
+
+    it('checks afresh when asked just after every waiting caller cancelled the check', async () => {
+      say('linger', 'yes')
+      const stop = new AbortController()
+      const gone = checkServer(TARGET, program, options({ signal: stop.signal }))
+      stop.abort(new Error('closed by the person'))
+      const fresh = checkServer(TARGET, program, options())
+      await expect(gone).rejects.toThrow('closed by the person')
+      expect((await fresh).state).toBe('ready')
+    })
+
+    it('restarts nothing when the same program is installed again on a running service', async () => {
+      // As a copy still running on the server after its ssh was cut, behind a later install.
+      say('linger', 'yes')
+      await checkServer(TARGET, program, options())
+      await installServer('build-box', CONNECTION, program.bytes, { program: join(server, 'ssh') })
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+      expect(installed().equals(program.bytes)).toBe(true)
     })
 
     it('replaces an older program when no turn is running', async () => {

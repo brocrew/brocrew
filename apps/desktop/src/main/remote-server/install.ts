@@ -23,15 +23,27 @@ if [ ! -x "$dest/bin/node" ]; then
   mv "$tmp" "$dest"
 fi`
 
-/** Puts the program (read from stdin) in place, as a user service that starts at boot. */
-function putProgram(connection: string, startWait: number): string {
+/**
+ * Puts the program (read from stdin) in place, as a user service that starts at boot. A dropped
+ * link ends the stream rather than failing it, so a program that arrives short is not put in place.
+ * Each copy has its own file until it is complete, so a copy still running on the server after its
+ * ssh was cut never shares a file with the next one.
+ */
+function putProgram(connection: string, startWait: number, size: number): string {
   const dir = serverFolder('$HOME', connection)
   const service = serviceName(connection)
   return `set -eu
 dir="${dir}"
 mkdir -p "$dir" "$HOME/.config/systemd/user"
-cat > "$dir/server.mjs.new"
-mv "$dir/server.mjs.new" "$dir/server.mjs"
+new=$(mktemp "$dir/server.mjs.XXXXXX")
+cat > "$new"
+got=$(wc -c < "$new")
+[ "$((got))" -eq ${size} ] || { rm -f "$new"; echo "The server program arrived cut short." >&2; exit 1; }
+# Already in place and running, as after a later install: nothing to replace or restart.
+if cmp -s "$new" "$dir/server.mjs" && systemctl --user is-active --quiet ${service}; then
+  rm -f "$new"; exit 0
+fi
+mv "$new" "$dir/server.mjs"
 cat > "$HOME/.config/systemd/user/${service}.service" <<UNIT
 [Unit]
 Description=BroCrew server program (${connection})
@@ -63,9 +75,14 @@ export async function installServer(
 ): Promise<void> {
   const node = await runSsh(host, inSh(GET_NODE), seams, { signal: options.signal })
   if (node.code !== 0) throw new Error(`Install failed: ${lastLineOf(node.stderr)}`)
-  const put = await runSsh(host, inSh(putProgram(connection, options.startWait ?? 10)), seams, {
-    stdin: program,
-    signal: options.signal,
-  })
+  const put = await runSsh(
+    host,
+    inSh(putProgram(connection, options.startWait ?? 10, program.length)),
+    seams,
+    {
+      stdin: program,
+      signal: options.signal,
+    },
+  )
   if (put.code !== 0) throw new Error(`Install failed: ${lastLineOf(put.stderr)}`)
 }
