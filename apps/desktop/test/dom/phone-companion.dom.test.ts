@@ -329,3 +329,78 @@ it('draws a worker waiting on another by its work, with the short name and the w
     expect(described.querySelector('.whole-words')?.textContent).toBe(`waiting on ${ada}`)
   }
 })
+
+it('keeps the loaded conversation Back usable when the link drops', async () => {
+  const connected = ref(true)
+  const selected = ref<string | null>(null)
+  const draft = ref('Keep this draft')
+  const held = record([])
+  const shown = mount(
+    throughTheClient(
+      defineComponent({
+        setup: () => () =>
+          h(
+            PhoneCompanion,
+            {
+              mac: 'Mac',
+              connected: connected.value,
+              coverageComplete: true,
+              minute: 0,
+              waitingCount: 0,
+              conversations: [row],
+              running: [],
+              conversation: selected.value,
+              conversationReady: true,
+              onOpen: (id: string) => {
+                selected.value = id
+              },
+            },
+            {
+              conversation: ({ back }: { back: () => void }) =>
+                h(
+                  ConversationPane,
+                  paneProps({
+                    record: held,
+                    touch: true,
+                    desktopActions: false,
+                    drawerOpen: false,
+                    goBack: back,
+                    inactive: !connected.value,
+                    draft: draft.value,
+                    'onUpdate:draft': (text: string) => {
+                      draft.value = text
+                    },
+                  }),
+                ),
+            },
+          ),
+      }),
+      { processMemory: async () => null },
+    ),
+    {},
+    { width: 390, height: 680 },
+  )
+  shown.host.querySelector<HTMLElement>('nav button:last-child')!.click()
+  await settle()
+  shown.host.querySelector<HTMLElement>('[data-screen="conversations"] [role="button"]')!.click()
+  await settle()
+  connected.value = false
+  await nextTick()
+  const back = shown.host.querySelector<HTMLButtonElement>('.header-back')!
+  const input = shown.host.querySelector<HTMLTextAreaElement>('textarea')!
+  expect(back.closest('[inert]')).toBeNull()
+  expect(input.closest('[inert]')).not.toBeNull()
+  input.focus()
+  expect(document.activeElement).not.toBe(input)
+  const returned = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
+  await page
+    .getByRole('region', { name: 'Conversation', exact: true })
+    .getByRole('button', { name: 'Back', exact: true })
+    .click()
+  await returned
+  await settle()
+  expect(
+    (shown.host.querySelector('[data-screen="conversations"]') as HTMLElement).style.display,
+  ).not.toBe('none')
+  expect(draft.value).toBe('Keep this draft')
+})
