@@ -89,7 +89,10 @@ export class ModelLink {
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         reject(new Error('the model link read did not answer in time'))
-        reader.close()
+        // A worker that cannot be stopped does not change the error the waiters and the log get.
+        void Promise.resolve()
+          .then(() => reader.close())
+          .catch(() => {})
       }, this.deadlineMs)
     })
     try {
