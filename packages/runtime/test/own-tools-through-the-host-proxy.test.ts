@@ -13,6 +13,8 @@ import { createRemoteRuntime } from '../src/remote/runtime'
 import { turnOperations } from '../src/remote/server'
 import type { AroundToolCall } from '../src/remote/tools'
 import type { ForwardedServer } from '../src/remote/forward'
+import * as mcpHttp from '../src/agent-mcp-http'
+import { FakeRuntime } from './fake-runtime'
 import { atOnce, collect, FakeQuery, init, sdkToolCall, toolOpts } from './fake-claude-query'
 
 const HOSTS = [
@@ -24,17 +26,30 @@ const ends: (() => unknown)[] = []
 afterEach(async () => {
   vi.useRealTimers()
   for (const end of ends.splice(0).reverse()) await end()
+  vi.restoreAllMocks()
 })
+
+function links() {
+  const toHost = new PassThrough()
+  const toApp = new PassThrough()
+  return { app: new RemoteLink(toApp, toHost), host: new RemoteLink(toHost, toApp) }
+}
+
+function endpointCalls() {
+  const opened = vi.spyOn(mcpHttp, 'openAgentMcpHttp')
+  ends.push(async () => {
+    for (const result of opened.mock.results)
+      if (result.type === 'return') await result.value.then((endpoint) => endpoint.close())
+  })
+  return opened
+}
 
 async function throughTheHost(
   onTheAppsMachine: boolean,
   tools: AgentToolset,
   around?: AroundToolCall,
 ) {
-  const toHost = new PassThrough()
-  const toApp = new PassThrough()
-  const app = new RemoteLink(toApp, toHost)
-  const host = new RemoteLink(toHost, toApp)
+  const { app, host } = links()
   const fq = new FakeQuery()
   let options!: Options
   const runtime = new ClaudeRuntime(
@@ -86,10 +101,7 @@ async function reattach(
   local: boolean,
   servers: () => Promise<readonly ForwardedServer[]> = async () => [],
 ) {
-  const toHost = new PassThrough()
-  const toApp = new PassThrough()
-  const app = new RemoteLink(toApp, toHost)
-  const host = new RemoteLink(toHost, toApp)
+  const { app, host } = links()
   first.turns.bind(host)
   const again = await createRemoteRuntime('claude', app, { onTheAppsMachine: local }).reconnect(
     first.handle.serverSessionKey,
@@ -119,6 +131,47 @@ function toolset(call: AgentToolset['tools'][number]['call']): AgentToolset {
       },
     ],
   }
+}
+
+it.each(HOSTS)('Codex keeps the relay without opening a second own-tools endpoint %s', async (_where, local) => {
+  const opened = endpointCalls()
+  const { app, host } = links()
+  const fake = new FakeRuntime('codex')
+  const start = vi.spyOn(fake, 'start')
+  const asks = vi.spyOn(host, 'ask')
+  turnOperations({ runtimeFor: () => fake, onTheAppsMachine: local }).bind(host)
+  const handle = await createRemoteRuntime('codex', app, { onTheAppsMachine: local }).start({
+    cwd: '/tmp/x',
+    providerHome: '/tmp/x/home',
+    agentTools: toolset(async () => ({ text: 'through the relay' })),
+  })
+  ends.push(async () => {
+    await handle.close()
+    app.close()
+    host.close()
+  })
+  const tools = start.mock.calls[0]![0].agentTools!
+  expect(await tools.tools[0]!.call({ text: 'go' })).toEqual({ text: 'through the relay' })
+  expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(true)
+  expect(opened).not.toHaveBeenCalled()
+})
+
+for (const operation of ['launch', 'reconnect'] as const) {
+  it.each(HOSTS)(`a failed ${operation} setup leaves no own-tools listener %s`, async (_where, local) => {
+    const opened = endpointCalls()
+    const { app, host } = links()
+    ends.push(() => { app.close(); host.close() })
+    const runtime = createRemoteRuntime('claude', app, {
+      onTheAppsMachine: local,
+      pluginCalls: () => { throw new Error('fixture setup failed') },
+    })
+    const tools = toolset(async () => ({ text: 'unused' }))
+    const launched = operation === 'launch'
+      ? runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home', agentTools: tools })
+      : runtime.reconnect('fixture-key', tools, '/tmp/x')
+    await expect(launched).rejects.toThrow('fixture setup failed')
+    expect(opened).not.toHaveBeenCalled()
+  })
 }
 
 it.each(HOSTS)('Claude calls its own tools through the host proxy %s', async (_where, local) => {
