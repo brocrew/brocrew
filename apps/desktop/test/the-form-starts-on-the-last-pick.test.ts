@@ -4,9 +4,11 @@ import type { SessionStore } from '../src/main/db/session-store'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { DEFAULT_CONVERSATION_PROVIDER, type Provider } from '@brobot2/shared'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { theFormStartsOn } from '../src/renderer/src/lib/model-lists'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import {
+  addProviderConnection,
   addServerConnection,
   listProviderConnections,
   resolveProviderConnection,
@@ -17,6 +19,7 @@ import {
   aPersonsWindow,
   openAScratchStore,
   removeAScratchStore,
+  reopenAScratchStore,
 } from './lib/a-host-listing-per-connection'
 
 /**
@@ -63,6 +66,15 @@ describe('the form starts on the last pick', () => {
 
   async function reload(): Promise<void> {
     await host.closeAll()
+    await aHost()
+  }
+
+  /** A normal quit and start: the host closed, the database file opened again, a new host over it. */
+  async function restart(): Promise<void> {
+    await host.closeAll()
+    const reopened = reopenAScratchStore(userData, db)
+    db = reopened.db
+    store = reopened.store
     await aHost()
   }
 
@@ -331,6 +343,79 @@ describe('the form starts on the last pick', () => {
       connectionId: 'claude:api-key',
     })
     expect(answer.readiness).toContainEqual({ provider: 'claude', ready: false })
+  })
+
+  it.each([
+    { provider: 'codex' as const, name: 'an added key connection' },
+    { provider: 'claude' as const, name: 'an added key connection' },
+  ])('a pick made through the host on $provider’s $name survives a restart', async ({ provider }) => {
+    await aHost()
+    const added = addProviderConnection(db, { provider, name: 'Fictional key' })
+    await host.setApiKey(provider, 'fictional-key-not-real', added.id)
+    const providers = [
+      { provider: 'claude' as const, ready: true },
+      { provider: 'codex' as const, ready: true },
+    ]
+    await host.aPersonPicked(provider, DEFAULT_PROFILE_ID, KEY, added.id)
+    expect(store.lastPicked(provider, added.id)).toEqual(KEY)
+
+    await restart()
+
+    expect(host.resolveProviderLaunch({ askedProvider: null, providers })).toMatchObject({
+      provider,
+      connectionId: added.id,
+    })
+    const choices = await host.providerLaunchChoices(provider, DEFAULT_PROFILE_ID)
+    expect(choices.defaultConnectionId).toBe(added.id)
+    expect(choices.list.lastPicked).toEqual(KEY)
+    expect(choices.defaultModel).toEqual(KEY)
+  })
+
+  it('a pick the form’s own start recorded is what the window shows after a restart', async () => {
+    await aHost()
+    const added = addProviderConnection(db, { provider: 'codex', name: 'Fictional key' })
+    await host.setApiKey('codex', 'fictional-key-not-real', added.id)
+    await executeRuntimeCommand(host, aPersonsWindow, {
+      kind: 'createSession',
+      provider: 'codex',
+      profileId: DEFAULT_PROFILE_ID,
+      connectionId: added.id,
+      model: KEY.model,
+      reasoningEffort: KEY.effort,
+      cwd: userData,
+    })
+    await vi.waitFor(() => expect(store.lastPicked('codex', added.id)).toEqual(KEY))
+
+    await restart()
+    const lists = createModelLists(() => ({
+      providerLaunchChoices: (input) =>
+        host.providerLaunchChoices(input.provider, input.profileId, input.connectionId),
+      resolveProviderLaunch: async (input) => host.resolveProviderLaunch(input),
+      addHandAddedModel: async () => [],
+      deleteHandAddedModel: async () => [],
+    }))
+
+    // The window's order: resolve the fresh form, read that provider, then the route it answers.
+    const { provider } = await lists.resolve({ askedProvider: null, providers: [] })
+    expect(provider).toBe('codex')
+    await lists.read(provider, DEFAULT_PROFILE_ID)
+    const route = lists.choices(provider, DEFAULT_PROFILE_ID)?.defaultConnectionId
+    expect(route).toBe(added.id)
+    await lists.read(provider, DEFAULT_PROFILE_ID, { connectionId: route })
+    expect(theFormStartsOn(lists.choices(provider, DEFAULT_PROFILE_ID, route))).toEqual(KEY)
+  })
+
+  it('a pick on the default connection through the host survives a restart', async () => {
+    await aHost()
+    await host.aPersonPicked('claude', DEFAULT_PROFILE_ID, PLAN, 'claude:sign-in')
+    expect(store.lastPicked('claude', 'claude:sign-in')).toEqual(PLAN)
+
+    await restart()
+
+    const choices = await read()
+    expect(choices.defaultConnectionId).toBe('claude:sign-in')
+    expect(choices.list.lastPicked).toEqual(PLAN)
+    expect(choices.defaultModel).toEqual(PLAN)
   })
 
   it('an agent that names neither connection nor model is still refused', async () => {
