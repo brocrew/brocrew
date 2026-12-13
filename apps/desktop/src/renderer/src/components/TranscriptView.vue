@@ -619,21 +619,10 @@ defineExpose({ focusItem, jumpBack })
 </template>
 
 <style scoped>
-/* A touch screen gives the messages the width: no avatar column and a slim edge. */
 .stream[data-touch] {
+  --transcript-message-display: block;
+  --transcript-avatar-display: none;
   padding: var(--space-4);
-}
-.stream[data-touch] :deep(.msg) {
-  display: block;
-}
-.stream[data-touch] :deep(.msg-avatar) {
-  display: none;
-}
-.stream[data-touch] :deep(.msg.assistant .msg-body) {
-  padding: var(--space-5) var(--space-6);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--panel);
 }
 
 /* Break long paths and identifiers inside the transcript, not the whole window. */

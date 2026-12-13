@@ -8,6 +8,38 @@ import { scrollLines } from './scroll-lines'
 
 afterEach(unmountAll)
 
+it('draws readable touch messages without an avatar column', async () => {
+  await drawnReady()
+  const held = record([
+    { type: 'user_turn', text: 'Check the layout.' },
+    ...scrollLines(1, 1).map(({ event }) => event),
+    { type: 'message_queued', messageId: 'queued', kind: 'work', text: 'Check the footer too.' },
+  ])
+  held.transcript.items.push({
+    kind: 'appNotice',
+    id: 'notice',
+    text: 'A person approved the plan.',
+    notice: 'a-decision-a-person-made',
+  })
+  const pane = mount(ConversationPane, paneProps({ record: held, touch: true }), { width: 390 })
+  const stream = getComputedStyle(pane.q('transcript'))
+  expect(stream.paddingInlineStart).toBe('8px')
+  expect(stream.paddingInlineEnd).toBe('8px')
+
+  const hooks = ['user-message', 'assistant-message', 'queued-message', 'app-notice-message']
+  for (const hook of hooks) {
+    const body = pane.q(hook)
+    const message = body.closest('.msg')!
+    expect(getComputedStyle(body).fontSize).toBe('15px')
+    expect(getComputedStyle(message).display).toBe('block')
+    expect(getComputedStyle(message.querySelector('.msg-avatar')!).display).toBe('none')
+  }
+  const bubble = getComputedStyle(pane.q('assistant-message'))
+  expect(bubble.paddingBlockStart).toBe('10px')
+  expect(bubble.paddingInlineStart).toBe('12px')
+  expect(bubble.borderTopWidth).toBe('1px')
+})
+
 it.each([true, false])('jumps to latest with touch density %s', async (touch) => {
   await drawnReady()
   const onJumpToLatest = vi.fn(async () => {})
