@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { AuthUnavailableError, type AuthHealth } from '../internal/auth'
-import { exactLstatOrNull, isTheSameFile } from '../internal/provider-home'
+import { exactLstatOrNull } from '../internal/provider-home'
 import { nativeAccountTag } from './account-identity'
 import { isRecord } from '../wire-values'
 
@@ -18,12 +18,15 @@ export class NoCodexSignInOnThisComputerError extends AuthUnavailableError {
   }
 }
 
-/** dev and ino name the file; size and mtimeNs change when it is rewritten in place. */
+/**
+ * dev and ino name the file; size and mtimeNs change when it is rewritten in place. Exact integers
+ * in decimal, so the identity also crosses a link as JSON.
+ */
 export interface CodexCopyIdentity {
-  readonly dev: bigint
-  readonly ino: bigint
-  readonly size: bigint
-  readonly mtimeNs: bigint
+  readonly dev: string
+  readonly ino: string
+  readonly size: string
+  readonly mtimeNs: string
 }
 
 /**
@@ -51,7 +54,12 @@ export function personalCodexAuthPath(): string {
 export function codexCopyIdentityIn(providerHome: string): CodexCopyIdentity | null {
   const held = exactLstatOrNull(join(providerHome, CODEX_AUTH_FILE))
   if (held === null || !held.isFile()) return null
-  return { dev: held.dev, ino: held.ino, size: held.size, mtimeNs: held.mtimeNs }
+  return {
+    dev: String(held.dev),
+    ino: String(held.ino),
+    size: String(held.size),
+    mtimeNs: String(held.mtimeNs),
+  }
 }
 
 /** Whether two looks at a home found the same copy, unchanged; never where either found none. */
@@ -64,7 +72,8 @@ export function isTheSameCodexCopy(
     one !== undefined &&
     other !== null &&
     other !== undefined &&
-    isTheSameFile(one, other) &&
+    one.dev === other.dev &&
+    one.ino === other.ino &&
     one.size === other.size &&
     one.mtimeNs === other.mtimeNs
   )

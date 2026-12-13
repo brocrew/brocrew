@@ -176,7 +176,7 @@ ready()`
       },
       presentation: { hidden: false },
       process: { platform: 'darwin', resourcesPath: '/fictional/resources' },
-      pluginSupervisorRoot: () => '/fictional/plugins',
+      pluginRootNow: () => '/fictional/plugins',
       pluginStartupTrace: {
         begin: () => () => undefined,
         failure: (_phase: string, error: unknown) => {

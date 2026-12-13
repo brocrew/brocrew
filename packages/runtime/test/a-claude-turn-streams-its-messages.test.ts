@@ -1,4 +1,6 @@
+import './helpers/runtimes-with-no-host'
 import { readFileSync } from 'node:fs'
+import { callAtAddress } from './helpers/call-at-address'
 import type { CanUseTool, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
 import { type AgentToolset, type RuntimeEvent } from '../src/index'
@@ -67,18 +69,9 @@ describe('ClaudeRuntime internal message receipts', () => {
     try {
       fq.emit(init('sess_1', '/tmp/x'))
       await vi.waitFor(has(events, (event) => event.type === 'session'))
-      const server = sdkOptions().mcpServers?.brobot as unknown as {
-        instance: {
-          _registeredTools: Record<
-            string,
-            { handler(args: unknown, extra: unknown): Promise<unknown> }
-          >
-        }
-      }
-      const raw = (await server.instance._registeredTools.message_agent!.handler({}, {})) as {
-        content: unknown[]
-        _meta?: unknown
-      }
+      const server = sdkOptions().mcpServers?.brobot as { type: string; url: string }
+      expect(server.type).toBe('http')
+      const raw = await callAtAddress(server.url, 'message_agent')
       expect(raw.content).toEqual([{ type: 'text', text: 'Done.' }])
       fq.emit(use('owned', 'mcp__brobot__message_agent', 'parent'))
       fq.emit(use('foreign', 'mcp__other__message_agent'))

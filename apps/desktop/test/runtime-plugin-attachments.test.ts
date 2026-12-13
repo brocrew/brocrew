@@ -5,29 +5,52 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
-import { type SessionHandle } from '@brobot2/runtime'
+import { TurnInProgress, type SessionHandle } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { createSessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
+import { sinkOwnerId } from '../src/main/runtime/window-caller'
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const close of cleanups.splice(0)) await close()
 })
 
-it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
-  'a never-settling refresh keeps the live handle and delivers after %s without a resend',
+const refreshOutcomes = [
+  'settled',
+  'Stop',
+  'cancel',
+  'interrupt-and-send',
+  'close',
+  'command',
+  'receipt lost',
+  'busy',
+  'busy then receipt lost',
+  'busy then turn write refused',
+  'busy then mixed turn write refused',
+  'turn write refused',
+] as const
+
+it.each(refreshOutcomes)(
+  'a pending refresh shows the held message before it is %s',
   async (cause) => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-refused-refresh-')))
     const db = openDatabase(join(root, 'fictional.sqlite'))
     applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
+    const store = createSessionStore(db)
     const raw = new FakeRuntime('claude')
     const original = raw.start.bind(raw)
     const sent = vi.fn<SessionHandle['send']>(async () => {})
-    let oldHandle!: SessionHandle
+    const beforeReceipt = join(root, 'before-send-receipt.sqlite')
+    const loseReceipt: SessionHandle['send'] = async () => {
+      await db.backup(beforeReceipt)
+    }
+    if (cause === 'receipt lost') sent.mockImplementationOnce(loseReceipt)
+    let oldHandle!: Awaited<ReturnType<FakeRuntime['start']>>
+    let startCompetingTurn!: () => Promise<void>
     let finish!: () => void
     let releaseExit!: () => void
     const exit = new Promise<void>((resolve) => {
@@ -39,10 +62,18 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
     })
     vi.spyOn(raw, 'start').mockImplementation(async (options) => {
       const handle = await original(options)
+      const send = handle.send.bind(handle)
+      startCompetingTurn = async () => {
+        handle.holdNextTurn()
+        await send('fictional competing turn')
+      }
       vi.spyOn(handle, 'send').mockImplementation(sent)
       oldHandle = handle
       vi.spyOn(handle, 'close')
       Object.defineProperty(handle, 'awaitProcessExit', { value: () => exit })
+      Object.defineProperty(handle, 'providerCommands', {
+        value: async () => ({ prefix: '/', commands: [{ name: 'fictional' }] }),
+      })
       Object.defineProperty(handle, 'refreshManagedPlugins', {
         value: () => {
           began()
@@ -63,7 +94,7 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
     })
     let servers: { name: string; url: string; capability: string }[] = []
     const host = new RuntimeHost({
-      store: createSessionStore(db),
+      store,
       ...neutralHostDeps(() => root),
       createRuntime: () => raw,
       pluginAttachments: {
@@ -98,7 +129,7 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
     })
     const events: RuntimeEventMessage[] = []
     const sink: RuntimeEventSink = {
-      ownerId: 'fictional-owner',
+      ownerId: sinkOwnerId({ id: 1 }),
       aPersonIsBehindIt: true,
       alive: true,
       send: (event) => {
@@ -110,56 +141,155 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
     servers = [
       { name: 'plugin-fern', url: 'http://127.0.0.1:8123/mcp', capability: 'a'.repeat(64) },
     ]
-    const sending = host.send(sessionId, 'the person’s fictional original words', sink)
+    const text =
+      cause === 'command' ? '/fictional keep as typed' : 'the person’s fictional original words'
+    const sending = host.send(sessionId, text, sink)
     const result = sending.then(
       () => 'sent',
       (error: Error) => error.message,
     )
     let stopping: Promise<unknown> = Promise.resolve()
-    let timer: ReturnType<typeof setTimeout> | undefined
+    const delivered = cause === 'settled' || cause === 'receipt lost' || cause === 'command'
     try {
       await refreshing
-      if (cause !== 'timeout') {
-        stopping =
-          cause === 'Stop'
-            ? host.interrupt(sessionId, sink)
-            : host.sendInterrupting(sessionId, 'the person’s fictional replacement words', sink)
-        void stopping.catch(() => {})
+      const held = events.find(
+        ({ event }) => event.type === 'message_queued' && event.text === text,
+      )?.event
+      expect(held).toMatchObject({ humanInitiated: true })
+      const messageId = held?.type === 'message_queued' ? held.messageId : undefined
+      expect(messageId).toEqual(expect.any(String))
+      expect(sent).not.toHaveBeenCalled()
+      await expect(result).resolves.toBe('sent')
+      const mixed = cause === 'busy then mixed turn write refused'
+      const retried =
+        cause === 'busy then receipt lost' || cause === 'busy then turn write refused' || mixed
+      const other = 'fictional ordinarily queued words'
+      if (cause === 'busy' || retried) {
+        sent.mockImplementationOnce(async () => {
+          await startCompetingTurn()
+          throw new TurnInProgress()
+        })
+        finish()
+        await vi.waitFor(() =>
+          expect(store.messagesWaitingIn(sessionId)).toMatchObject([{ messageId, text }]),
+        )
+        expect(sent).toHaveBeenCalledOnce()
+        expect(events.some(({ event }) => event.type === 'message_unqueued')).toBe(false)
+        if (cause === 'busy') {
+          await db.backup(beforeReceipt)
+          checkRestart('abandoned')
+          return
+        }
+        if (cause === 'busy then receipt lost') {
+          sent.mockImplementationOnce(loseReceipt)
+          await oldHandle.interrupt()
+          await vi.waitFor(() =>
+            expect(store.newestOfType?.(sessionId, 'message_unqueued')?.event).toMatchObject({
+              messageId,
+              reason: 'sent',
+            }),
+          )
+          expect(sent).toHaveBeenCalledTimes(2)
+          expect(sent.mock.calls[1]?.[0]).toContain(text)
+          checkRestart('handover')
+          return
+        }
+        if (mixed) await host.queueMessage(sessionId, other, sink)
       }
+      if (cause === 'turn write refused' || cause === 'busy then turn write refused' || mixed) {
+        const refused = vi.fn()
+        db.function('fictional_turn_write_refused', () => {
+          refused()
+          return null
+        })
+        db.exec(`CREATE TRIGGER refuse_fictional_turn BEFORE INSERT ON events
+          WHEN NEW.type = 'user_turn' BEGIN
+            SELECT fictional_turn_write_refused();
+            SELECT RAISE(ABORT, 'fictional turn write refused');
+          END`)
+        if (retried) await oldHandle.interrupt()
+        else finish()
+        await vi.waitFor(() => expect(refused).toHaveBeenCalledOnce())
+        expect(sent).toHaveBeenCalledTimes(retried ? 2 : 1)
+        expect(sent.mock.calls[retried ? 1 : 0]?.[0]).toContain(text)
+        if (mixed) expect(sent.mock.calls[1]?.[0]).toContain(other)
+        expect(store.messagesWaitingIn(sessionId)).toEqual([])
+        expect(store.settleStrandedMessages(Date.now(), new Set())).toBe(mixed ? 2 : 1)
+        const endings = db
+          .prepare("SELECT payload FROM events WHERE session_id = ? AND type = 'message_unqueued'")
+          .all(sessionId) as { payload: string }[]
+        expect(endings.map(({ payload }) => JSON.parse(payload))).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ messageId, reason: 'handover', text }),
+            ...(mixed ? [expect.objectContaining({ reason: 'handover', text: other })] : []),
+          ]),
+        )
+        return
+      }
+      if (cause === 'Stop') stopping = host.interrupt(sessionId, sink)
+      else if (cause === 'cancel' && messageId !== undefined)
+        stopping = host.cancelQueuedMessage(sessionId, messageId, sink)
+      else if (cause === 'close') {
+        releaseExit()
+        stopping = host.close(sessionId, sink)
+      } else if (cause === 'interrupt-and-send')
+        stopping = host.sendInterrupting(
+          sessionId,
+          'the person’s fictional replacement words',
+          sink,
+        )
+      void stopping.catch(() => {})
+      if (delivered) finish()
+      const endings = () =>
+        events.filter(
+          ({ event }) => event.type === 'message_unqueued' && event.messageId === messageId,
+        )
+      await vi.waitFor(() => expect(endings()).toHaveLength(1))
+      if (!delivered) finish()
       await stopping
-      const said = await Promise.race([
-        result,
-        new Promise<string>((resolve) => {
-          timer = setTimeout(() => resolve('still pending'), 2500)
-        }),
-      ])
       // The plugin refresh never retires the usable handle or starts a second one.
-      expect(oldHandle.close).not.toHaveBeenCalled()
+      expect(oldHandle.close).toHaveBeenCalledTimes(cause === 'close' ? 1 : 0)
       expect(resumed).not.toHaveBeenCalled()
       expect(resent).not.toHaveBeenCalled()
-      if (cause === 'timeout') {
-        expect(said).toBe('sent')
+      if (delivered) {
         expect(sent).toHaveBeenCalledOnce()
-        expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional original words')
+        if (cause === 'command') expect(sent.mock.calls[0]?.[0]).toBe(text)
+        else expect(sent.mock.calls[0]?.[0]).toContain(text)
+      } else if (cause === 'interrupt-and-send') {
+        await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
+        expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional replacement words')
       } else {
-        // Stop keeps its meaning: the original words are not sent.
-        expect(said).toBe("Your message wasn't sent. Press Send to try again.")
-        if (cause === 'Stop') expect(sent).not.toHaveBeenCalled()
-        else {
-          await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
-          expect(sent.mock.calls[0]?.[0]).toContain('the person’s fictional replacement words')
-        }
+        expect(sent).not.toHaveBeenCalled()
       }
       await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(endings()).toHaveLength(1)
+      expect(endings()[0]?.event).toMatchObject({
+        type: 'message_unqueued',
+        reason: delivered ? 'sent' : 'cancelled',
+      })
       expect(
-        events.filter(
-          ({ event }) =>
-            event.type === 'user_turn' &&
-            event.text.includes('the person’s fictional original words'),
-        ),
-      ).toHaveLength(cause === 'timeout' ? 1 : 0)
+        events.filter(({ event }) => event.type === 'user_turn' && event.text === text),
+      ).toHaveLength(delivered ? 1 : 0)
+      if (cause === 'receipt lost') checkRestart('handover')
+
+      function checkRestart(reason: 'abandoned' | 'handover') {
+        const reopened = openDatabase(beforeReceipt, { fileMustExist: true })
+        try {
+          const recovered = createSessionStore(reopened)
+          expect(recovered.messagesWaitingIn(sessionId)).toEqual(
+            reason === 'abandoned' ? [expect.objectContaining({ messageId, text })] : [],
+          )
+          expect(recovered.settleStrandedMessages(Date.now(), new Set())).toBe(1)
+          expect(recovered.newestOfType?.(sessionId, 'message_unqueued')?.event).toMatchObject({
+            messageId,
+            reason,
+            text,
+          })
+        } finally {
+          reopened.close()
+        }
+      }
     } finally {
-      clearTimeout(timer)
       finish?.()
       releaseExit()
       await stopping.catch(() => {})

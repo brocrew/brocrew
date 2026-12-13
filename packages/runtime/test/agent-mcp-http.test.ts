@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { openAgentMcpHttp } from '../src/codex/agent-mcp-http'
+import { openAgentMcpHttp } from '../src/agent-mcp-http'
 import type { AgentMcpDispatch } from '../src/agent-mcp-server'
 import type { AgentToolset } from '../src/agent-tools'
 

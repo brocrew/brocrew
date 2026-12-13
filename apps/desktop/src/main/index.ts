@@ -479,6 +479,14 @@ function readAppInfo(): AppInfo {
 }
 
 const pluginController = productionPluginController()
+/** The root this workspace's plugins are kept under, or none; it throws when it cannot be told. */
+const pluginRootNow = (): string | null =>
+  pluginSupervisorRoot({
+    appData: app.getPath('appData'),
+    workspaceRoot: app.getPath('userData'),
+    hidden: presentation.hidden,
+    scratchRoot: app.commandLine.getSwitchValue('plugin-global-root'),
+  })
 
 function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
   return composeRuntimeHost(database, {
@@ -487,6 +495,7 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     mainThreadWork,
     pluginController,
     pluginSupervisor,
+    pluginRoot: pluginRootNow,
     windowChangeNotices,
     migrationsAppliedOrNull,
     themes: () => themes,
@@ -574,12 +583,7 @@ function registerIpc(
   const storageData = app.getPath('userData')
   let storagePlugins: string | null | undefined
   try {
-    storagePlugins = pluginSupervisorRoot({
-      appData: app.getPath('appData'),
-      workspaceRoot: storageData,
-      hidden: presentation.hidden,
-      scratchRoot: app.commandLine.getSwitchValue('plugin-global-root'),
-    })
+    storagePlugins = pluginRootNow()
   } catch {
     // An unavailable plugin root remains unavailable in Storage too.
   }
@@ -1426,6 +1430,9 @@ function start(ownership: HostGateVerdict): void {
       } catch (error) {
         console.warn('the stall watch could not start:', error)
       }
+      powerMonitor.on('resume', () => {
+        void host?.recheckDisconnectedServers()
+      })
       let finishStartupPhase = pluginStartupTrace.begin('workspace-recovery', 'startup')
       const verdict = await theVerdictBeforeTheData(ownership)
       finishStartupPhase(verdict.kind === 'open' ? undefined : verdict.kind)
@@ -1533,12 +1540,7 @@ function start(ownership: HostGateVerdict): void {
         }
       }
       try {
-        const root = pluginSupervisorRoot({
-          appData: app.getPath('appData'),
-          workspaceRoot: app.getPath('userData'),
-          hidden: presentation.hidden,
-          scratchRoot: app.commandLine.getSwitchValue('plugin-global-root'),
-        })
+        const root = pluginRootNow()
         if (root && ownership === 'sole') {
           finishStartupPhase = pluginStartupTrace.begin('workspace-admission')
           pluginController.start({

@@ -109,7 +109,11 @@ export class LaunchInstructionFacts {
     return {
       notes: String(context.ownNotes?.version ?? 0),
       rules: String(context.rulesVersion ?? 0),
-      plugins: sha256Hex(Buffer.from(pluginInstructionSection(context.plugins ?? null) ?? '')),
+      plugins: sha256Hex(
+        Buffer.from(
+          pluginInstructionSection(context.plugins ?? null, context.pluginsRunElsewhere) ?? '',
+        ),
+      ),
       starter: context.startedBy ?? '',
       ...(context.peerRevision === undefined ? {} : { peers: context.peerRevision }),
       ...Object.fromEntries(

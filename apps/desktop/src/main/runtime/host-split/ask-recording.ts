@@ -135,13 +135,11 @@ export class AskRecording {
     this.host.tellWhoeverGaveTheWork(session.id)
   }
 
-  recordAskRows(
+  recordRows(
     session: HostedSession,
     events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
   ): RuntimeEventMessage[] {
-    const rows = this.host.writeRecord(session.id, 'events', () =>
-      this.appendAskRows(session, events),
-    )
+    const rows = this.host.writeRecord(session.id, 'events', () => this.appendRows(session, events))
     const last = rows.at(-1)
     if (last !== undefined) {
       session.ordinal = Math.max(session.ordinal, last.ordinal + 1)
@@ -150,8 +148,7 @@ export class AskRecording {
     return rows
   }
 
-  // Invoked only within the writer's outer transaction.
-  private appendAskRows(
+  private appendRows(
     session: HostedSession,
     events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
   ): RuntimeEventMessage[] {
@@ -182,7 +179,7 @@ export class AskRecording {
         attempt.reference,
       )
       if (prior !== null) return null
-      return this.appendAskRows(session, () => [...endings, event])
+      return this.appendRows(session, () => [...endings, event])
     })
     if (rows === null) return null
     const written = rows.pop()
@@ -201,7 +198,7 @@ export class AskRecording {
     originals: readonly AskHandoffInput[],
   ): RecordedAskAttempt {
     let attempt: RecordedAskAttempt | undefined
-    const [row] = this.recordAskRows(session, (generation, ordinal) => {
+    const [row] = this.recordRows(session, (generation, ordinal) => {
       const reference = askLedgerReference(session.id, generation, ordinal)
       attempt = { reference, generation, ordinal }
       return [{ type: 'ask_handoff_attempted', attempt: reference, originals }]
@@ -218,7 +215,7 @@ export class AskRecording {
   ): void {
     if (attempt === undefined || !(error instanceof StoppedBeforeSend)) return
     try {
-      const [row] = this.recordAskRows(session, () => [
+      const [row] = this.recordRows(session, () => [
         { type: 'ask_handoff_not_accepted', attempt: attempt.reference },
       ])
       if (row !== undefined) this.host.emitOurs(session, row)

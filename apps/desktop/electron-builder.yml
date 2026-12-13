@@ -96,7 +96,7 @@ extraResources:
   # a local-only theme never sits there (`the-themes-the-app-ships-are-valid.test.ts`).
   - from: resources/themes
     to: themes
-  # The server program, which this app installs on a server over ssh (`scripts/build-server-program.mjs`).
+  # The agent host, which this app installs on a server over ssh (`scripts/build-agent-host.mjs`).
   - from: resources/brocrew-server
     to: brocrew-server
     filter: ['**/*.mjs']
@@ -108,6 +108,7 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: BroCrew uses your microphone when you press Dictate to turn speech into text on this Mac.
     NSSpeechRecognitionUsageDescription: BroCrew turns your speech into text on this Mac so you can review it before sending.
+    NSLocalNetworkUsageDescription: BroCrew connects with ssh to servers you add on your own network.
     # One-time-code AutoFill only in fields marked for it, and none are. Otherwise the first
     # focused text field starts a macOS AutoFill helper tied to the app, and after Quit the Dock
     # keeps the app's icon, saying "Running in Background".

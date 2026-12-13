@@ -12,7 +12,7 @@ import {
 import { join } from 'node:path'
 import {
   lastLineOf,
-  SERVER_STEP_LIMIT_MS,
+  AGENT_HOST_STEP_LIMIT_MS,
   shellQuoted,
   type ServerState,
 } from '@brobot2/shared/remote-server'
@@ -20,14 +20,14 @@ import type { AuthState } from '../auth-state'
 import type { AgentRuntime, ModelChoice } from '../runtime'
 import { withProviderHomeLock } from '../internal/provider-home'
 import { probeCodexAuthInHome } from './codex-login'
-import { CodexRuntime, createSpawnTransportFactory } from './codex-runtime'
+import { createSpawnTransportFactory } from './codex-runtime'
 import { CODEX_PROTOCOL_VERSION } from './protocol-version'
 
 /** What Codex needs from the server it runs on, as seams so the steps can be tried without one. */
 export interface CodexServerSeams {
   /** BroCrew's folder on the server. Codex, its npm cache and its sign-in live in it. */
   readonly root: string
-  /** The folder with the server program's own `node` and `npm`. */
+  /** The folder with the agent host's own `node` and `npm`. */
   readonly nodeFolder: string
   readonly arch: string
   /** What Ubuntu's switch on unprivileged namespaces says, where the server has one. */
@@ -52,7 +52,7 @@ const SANDBOX_RULE =
   '| sudo tee /etc/apparmor.d/bwrap >/dev/null && sudo apparmor_parser -r /etc/apparmor.d/bwrap'
 
 function placesOf(seams: CodexServerSeams) {
-  // The server program runs only on x64 and arm64: its Node download refuses the rest.
+  // The agent host runs only on x64 and arm64: its Node download refuses the rest.
   const platform = PACKAGES[seams.arch]!
   const prefix = join(seams.root, 'codex', CODEX_PROTOCOL_VERSION)
   return {
@@ -118,7 +118,7 @@ export async function codexServerReadiness(seams: CodexServerSeams): Promise<Ser
     const failed = await withProviderHomeLock(
       places.prefix,
       () => (existsSync(installed) ? null : installCodex(seams, places)),
-      { timeoutMs: SERVER_STEP_LIMIT_MS },
+      { timeoutMs: AGENT_HOST_STEP_LIMIT_MS },
     )
     if (failed !== null) return failed
   }
@@ -148,7 +148,7 @@ function run(
     execFile(
       file,
       [...args],
-      { env: { ...process.env, ...env }, timeout: SERVER_STEP_LIMIT_MS },
+      { env: { ...process.env, ...env }, timeout: AGENT_HOST_STEP_LIMIT_MS },
       (error, stdout, stderr) =>
         resolve({
           code: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,
@@ -195,8 +195,12 @@ export function bindCodexServerRuntime(runtime: AgentRuntime, sharedHome: string
   }
 }
 
-/** Codex on this server, as the server program offers it. */
-export function codexServer(root: string, nodeFolder: string) {
+/** Codex on this server, as the agent host offers it; the agent host builds its runtime. */
+export function codexAgentHostProvider(
+  root: string,
+  nodeFolder: string,
+  runtimeFor: (program: string) => AgentRuntime,
+) {
   const seams: CodexServerSeams = {
     root,
     nodeFolder,
@@ -209,19 +213,27 @@ export function codexServer(root: string, nodeFolder: string) {
       }
     },
     run,
-    signIn: (binary, home) => probeCodexAuthInHome(createSpawnTransportFactory(binary), home, home),
+    // A slow Codex on the server is not reported as failed: it may take as long as any server step.
+    signIn: (binary, home) =>
+      probeCodexAuthInHome(
+        createSpawnTransportFactory(binary),
+        home,
+        home,
+        undefined,
+        AGENT_HOST_STEP_LIMIT_MS,
+      ),
   }
   return {
     readiness: () => codexServerReadiness(seams),
     runtime: (): AgentRuntime => {
       const { binary, home, installed } = placesOf(seams)
       if (!existsSync(installed)) throw new Error('Codex is not installed.')
-      return bindCodexServerRuntime(new CodexRuntime(createSpawnTransportFactory(binary)), home)
+      return bindCodexServerRuntime(runtimeFor(binary), home)
     },
     models: async (): Promise<ModelChoice[]> => {
       const { binary, home, installed } = placesOf(seams)
       if (!existsSync(installed)) throw new Error('Codex is not installed.')
-      return new CodexRuntime(createSpawnTransportFactory(binary)).listModels({
+      return runtimeFor(binary).listModels({
         providerHome: home,
       })
     },

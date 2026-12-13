@@ -55,6 +55,10 @@
       "types": "./src/codex.ts",
       "default": "./src/codex.ts"
     },
+    "./host": {
+      "types": "./src/host.ts",
+      "default": "./src/host.ts"
+    },
     "./remote": {
       "types": "./src/remote.ts",
       "default": "./src/remote.ts"

@@ -68,7 +68,6 @@ import {
 } from '../wire-values'
 import {
   initializeParams,
-  phasesOf,
   sayingTheRelease,
   aFailedStart,
   planPhaseOf,
@@ -102,6 +101,7 @@ import {
   type AgentInfo,
   type ApprovalMode,
   isAutoApprove,
+  phasesOf,
   type ReasoningEffort,
   type SessionSettingsState,
   type TurnProvenance,
@@ -237,7 +237,6 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly toolAnswers = new ToolAnswers()
   private currentStatus: SessionStatus = 'idle'
   private currentTurn: CodexTurn | null = null
-  private coreMcp: Awaited<ReturnType<typeof openCodexCoreMcp>>
   private managedPluginsChecked: string | undefined
   private managedPluginObservationVersion = 0
   private managedPluginFailureReported = false
@@ -478,7 +477,7 @@ export class CodexSessionHandle implements SessionHandle {
     const kept = keptToolApprovals(this.providerHome)
     grantKeptTools(kept, this.externalMcp, this.mcpCalls)
     const workRoots = this.sendingWorkFolders(this.approvals.effective, this.folders.effective)
-    this.coreMcp = await openCodexCoreMcp(
+    const coreMcp = await openCodexCoreMcp(
       this.agentCallContext(),
       () => this._ref?.sessionId ?? null,
       (id) => this.spendRequest(id),
@@ -498,7 +497,7 @@ export class CodexSessionHandle implements SessionHandle {
         kept,
         workRoots,
         this.managedPluginMcp,
-        this.coreMcp?.launch,
+        coreMcp,
       ),
     )
     const answerBytes = this.transport.responseBytes?.(
@@ -699,7 +698,6 @@ export class CodexSessionHandle implements SessionHandle {
       for (const event of reports) this.emit(event)
       return
     }
-    if (method === 'mcpServer/startupStatus/updated') this.coreMcp?.noteStartup(params)
     if (method === 'skills/changed') this.readCommandList(method)
     if (method === 'thread/settings/updated') {
       this.checkSettingsProfile(params)
@@ -1278,7 +1276,6 @@ export class CodexSessionHandle implements SessionHandle {
     this.machine.fatalError(reason, endedByThisAdapter)
     this.terminated = true
     this.eventQueue.close()
-    void this.closeCoreTools()
     void Promise.resolve(this.transport.close()).catch(() => {})
   }
 
@@ -1712,19 +1709,12 @@ export class CodexSessionHandle implements SessionHandle {
     return (this.closing ??= this.doClose())
   }
 
-  async closeCoreTools(): Promise<void> {
-    const owned = this.coreMcp
-    this.coreMcp = undefined
-    await owned?.close()
-  }
-
   private async doClose(): Promise<void> {
     this.cancelManagedPluginWait()
     this.commandTails.clear()
     this.backgroundTerminals.close()
     if (!this.machine.beginClose()) {
       this.settleRequests()
-      await this.closeCoreTools()
       await withTimeout(this.drainInFlight(), CLOSE_FLUSH_TIMEOUT_MS)
       this.terminated = true
       this.eventQueue.close()
@@ -1732,7 +1722,6 @@ export class CodexSessionHandle implements SessionHandle {
       return
     }
     this.settleRequests()
-    await this.closeCoreTools()
     await withTimeout(this.drainInFlight(), CLOSE_FLUSH_TIMEOUT_MS)
     if (this.machine.hasProviderWork) {
       this.machine.requestInterrupt()
@@ -1841,7 +1830,6 @@ export class CodexRuntime implements AgentRuntime {
       await handle.begin('started', opts.model, opts.systemHint, bootSettled)
       if (cancel.cancelled) throw new Error('codex start was cancelled')
     } catch (error) {
-      await handle.closeCoreTools()
       await transport.close() // bounded process teardown, no leak, before rejecting
       throw aFailedStart(error, opts.agentTools?.server)
     } finally {
@@ -1936,7 +1924,6 @@ export class CodexRuntime implements AgentRuntime {
       // A resumed thread may already list background commands from an earlier app-server.
       handle.refreshBackgroundWork()
     } catch (error) {
-      await handle.closeCoreTools()
       await transport.close() // bounded process teardown, no leak, before rejecting
       if (error instanceof AuthUnavailableError) throw error
       const noSuchSession = codexNoLongerHasTheThread(error, ref.sessionId, options.providerHome)

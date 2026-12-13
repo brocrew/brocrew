@@ -7,6 +7,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { CodexUnavailableError } from '@brobot2/runtime/codex'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -212,18 +213,24 @@ describe('provider homes', () => {
     expect(modules.claude.runtimeFor(prepared(claudeStartAtEachLaunch({}))).provider).toBe('claude')
     expect(asked).toBe(0)
     expect(modules.codex.runtimeFor(prepared(codexStartOnTheFolder)).provider).toBe('codex')
-    expect(asked).toBe(1)
+    // The agent host resolves it when a launch builds the program, never before.
+    expect(asked).toBe(0)
   })
 
-  it('a codexCommand that throws surfaces as the launch error, not a half-built runtime', () => {
-    expect(() =>
-      providerModulesIn(userData, {
-        codexCommand: () => {
-          throw new Error("Codex isn't available — test")
-        },
-        claudeProgram: () => '/installed/bin/claude',
-      }).modules.codex.runtimeFor(prepared(codexStartOnTheFolder)),
-    ).toThrow(/Codex isn't available/)
+  it('a codexCommand that throws surfaces as the launch error, not a half-built runtime', async () => {
+    const runtime = providerModulesIn(userData, {
+      codexCommand: () => {
+        throw new CodexUnavailableError("Codex isn't available — test")
+      },
+      claudeProgram: () => '/installed/bin/claude',
+    }).modules.codex.runtimeFor(prepared(codexStartOnTheFolder))
+    await expect(
+      runtime.start({ cwd: '/fictional/work', providerHome: '/fictional/state' }),
+    ).rejects.toThrow(/Codex isn't available/)
+    // As itself, so the launch refusal still says the program is missing.
+    await expect(
+      runtime.start({ cwd: '/fictional/work', providerHome: '/fictional/state' }),
+    ).rejects.toBeInstanceOf(CodexUnavailableError)
   })
 
   describe('the profiles a person can choose', () => {

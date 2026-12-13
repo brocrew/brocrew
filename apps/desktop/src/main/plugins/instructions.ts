@@ -1,4 +1,5 @@
 import { PLUGIN_STATES, type PluginState } from '../../shared/plugin-settings'
+import { PLUGIN_FILE_FIELDS } from './file-fields'
 
 /** Verified catalogue purpose plus the lifecycle/broker's current state; never tool names. */
 export interface PluginInstructionEntry {
@@ -22,7 +23,32 @@ export interface PluginInstructionSource {
 export const PLUGINS_HEADING = 'Plugins'
 const PLUGIN_SUGGESTION =
   'When an available plugin would help, suggest it; the person installs it in Settings → Plugins.'
-const PLUGIN_TRUST = 'Plugins run with your computer user’s rights; they are not sandboxed.'
+const PLUGIN_TRUST =
+  'Plugins run on the person’s computer with that computer user’s rights; they are not sandboxed.'
+
+/**
+ * For a conversation whose program runs on another machine than the person's plugins. It names the
+ * tools whose files are carried across, from the one table that carries them, and promises no more.
+ */
+function pluginsRunElsewhere(entries: readonly PluginInstructionEntry[]): string {
+  const carried = entries
+    .filter((entry) => entry.tools !== 'none')
+    .flatMap((entry) =>
+      Object.keys(PLUGIN_FILE_FIELDS[entry.id] ?? {}).map(
+        (tool) => `${entry.name ?? entry.id} ${tool}`,
+      ),
+    )
+  return [
+    'Plugins run on the person’s computer, not on this one.',
+    ...(carried.length === 0
+      ? []
+      : [
+          `For these tools, give a file by its path on this computer, whatever folder the tool names, and BroCrew copies it over for the call: ${carried.join(', ')}.`,
+        ]),
+    `${carried.length === 0 ? 'A' : 'Any other'} plugin tool reads paths on the person’s computer.`,
+    'When a tool’s answer names a file it saved, BroCrew copies the file here where it can, and the answer then gives its path here.',
+  ].join(' ')
+}
 
 const line = (value: unknown, maximum: number): value is string =>
   typeof value === 'string' &&
@@ -67,10 +93,13 @@ export function readPluginInstructions(
 }
 export function pluginInstructionParagraphs(
   entries: readonly PluginInstructionEntry[],
+  /** The conversation's program runs on another machine than the plugins. */
+  elsewhere = false,
 ): readonly string[] {
   return [
     PLUGIN_SUGGESTION,
     PLUGIN_TRUST,
+    ...(elsewhere ? [pluginsRunElsewhere(entries)] : []),
     ...entries.map((entry) => {
       const tools =
         entry.tools === 'none'
@@ -88,8 +117,9 @@ export function pluginInstructionParagraphs(
 }
 export function pluginInstructionSection(
   entries: readonly PluginInstructionEntry[] | null,
+  elsewhere = false,
 ): string | null {
   return entries === null
     ? null
-    : `## ${PLUGINS_HEADING}\n\n${pluginInstructionParagraphs(entries).join('\n\n')}`
+    : `## ${PLUGINS_HEADING}\n\n${pluginInstructionParagraphs(entries, elsewhere).join('\n\n')}`
 }

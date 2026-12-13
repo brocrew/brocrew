@@ -2,17 +2,17 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   withManagedPluginAttachments,
   PLUGIN_ATTACHMENT_WAIT_MS,
+  StoppedBeforeSend,
   type ManagedPluginAttachment,
   type ManagedPluginAttachmentSource,
 } from '../src/managed-plugin-session'
 import type { AgentRuntime, SessionHandle } from '../src/runtime'
 import { AsyncQueue } from '../src/internal/async-queue'
 import type { RuntimeEvent } from '../src/events'
+import { TurnInProgress } from '../src/turn-in-progress'
 
-// W4.1476 item 8: an optional plugin never blocks Send. The live 0.2.4 symptom was Claude's
-// "Your message wasn't sent" after a pending plugin refresh outlasted the 1500 ms wrapper wait
-// (managed-plugin-session.ts refreshRefusal). These controls use a Claude-shaped fictional
-// handle: it has refreshManagedPlugins, so no Codex reopen path is involved.
+// Route reads have an attachment budget. A refresh already in progress owns the route change
+// until it settles, so a Send waits for it on the live Claude handle.
 
 const route = { name: 'plugin-fern', url: 'http://127.0.0.1:8123/mcp', capability: 'a'.repeat(64) }
 const changed = { ...route, capability: 'b'.repeat(64) }
@@ -72,29 +72,23 @@ function claudeFixture() {
   }
 }
 
-it('delivers the message once on the live Claude handle when a plugin refresh hangs past the wait', async () => {
+it('keeps Send on the live Claude handle when refresh takes longer than the attachment budget', async () => {
   vi.useFakeTimers()
   const f = claudeFixture()
   const a = await f.runtime.start(initial)
   f.change({ revision: 'two', servers: [changed] })
-  let outcome: unknown = 'pending'
-  void a.send('fictional words').then(
-    () => (outcome = 'sent'),
-    (error: unknown) => (outcome = error),
-  )
-  await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
+  const sending = a.send('fictional words')
   try {
-    expect(outcome).toBe('sent')
-    expect(f.send).toHaveBeenCalledTimes(1)
-    expect(f.send).toHaveBeenCalledWith('fictional words')
-    // A usable handle is never retired just because plugin tools are late.
+    await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
+    expect(f.send).not.toHaveBeenCalled()
     expect(f.close).not.toHaveBeenCalled()
     expect(f.raw.start).toHaveBeenCalledTimes(1)
-    expect(a.status()).not.toBe('ended')
-    // The next message also goes out, without stacking a second concurrent refresh.
-    await a.send('second words')
-    expect(f.send).toHaveBeenCalledTimes(2)
-    expect(f.refreshManagedPlugins).toHaveBeenCalledTimes(1)
+    expect(a.status()).toBe('working')
+    await expect(a.send('second words')).rejects.toBeInstanceOf(TurnInProgress)
+    expect(f.refreshManagedPlugins).toHaveBeenCalledOnce()
+    f.settle().resolve()
+    await expect(sending).resolves.toBeUndefined()
+    expect(f.send).toHaveBeenCalledExactlyOnceWith('fictional words')
   } finally {
     f.settle().resolve()
     await a.close()
@@ -111,14 +105,15 @@ it.each(['resolve', 'reject'] as const)(
     const sending = a.send('fictional words')
     await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
     try {
-      await expect(sending).resolves.toBeUndefined()
+      expect(f.send).not.toHaveBeenCalled()
       if (late === 'resolve') f.settle().resolve()
       else f.settle().reject(new Error('fictional refresh failure'))
-      await vi.advanceTimersByTimeAsync(0)
-      expect(f.send).toHaveBeenCalledTimes(1)
+      await expect(sending).resolves.toBeUndefined()
+      expect(f.send).toHaveBeenCalledExactlyOnceWith('fictional words')
       expect(f.close).not.toHaveBeenCalled()
       await a.send('second words')
       expect(f.send).toHaveBeenCalledTimes(2)
+      expect(f.send).toHaveBeenLastCalledWith('second words')
     } finally {
       await a.close()
     }
@@ -130,24 +125,21 @@ it('Stop during a slow refresh keeps that message unsent but leaves the next Sen
   const f = claudeFixture()
   const a = await f.runtime.start(initial)
   f.change({ revision: 'two', servers: [changed] })
-  let outcome: unknown = 'pending'
-  void a.send('stopped words').then(
-    () => (outcome = 'sent'),
-    (error: unknown) => (outcome = error),
-  )
+  const stopped = expect(a.send('stopped words')).rejects.toBeInstanceOf(StoppedBeforeSend)
   await vi.advanceTimersByTimeAsync(0)
   await a.interrupt()
   await vi.advanceTimersByTimeAsync(0)
   try {
-    // Stop keeps its meaning: the stopped message is not delivered.
-    expect(outcome).toBeInstanceOf(Error)
+    await stopped
     expect(f.send).not.toHaveBeenCalled()
-    // But the plugin's unsettled refresh does not end the conversation.
     expect(f.close).not.toHaveBeenCalled()
+    const next = a.send('next words')
     await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
-    await a.send('next words')
-    expect(f.send).toHaveBeenCalledTimes(1)
-    expect(f.send).toHaveBeenCalledWith('next words')
+    expect(f.send).not.toHaveBeenCalled()
+    expect(f.refreshManagedPlugins).toHaveBeenCalledOnce()
+    f.settle().resolve()
+    await next
+    expect(f.send).toHaveBeenCalledExactlyOnceWith('next words')
   } finally {
     f.settle().resolve()
     await a.close()

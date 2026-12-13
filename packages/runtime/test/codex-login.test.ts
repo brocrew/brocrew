@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodexIncoming, CodexTransport } from '../src/codex'
 import { A_CHECK_NOT_ANSWERED_SAYS, signInNotCheckedInTime } from '../src/auth-state'
 import { AsyncQueue } from '../src/internal/async-queue'
+import { AGENT_HOST_STEP_LIMIT_MS } from '@brobot2/shared/remote-server'
 import {
   CREDENTIAL_HANDSHAKE_TIMEOUT_MS,
   probeCodexAuthInHome,
@@ -285,6 +286,30 @@ describe('185 · a credential gesture owns its app-server from the spawn', () =>
    * answer names Codex as too slow. A bound at or above the host's thirty-five seconds would leave the
    * host's deadline in charge, which cannot say who was slow, and the child alive for the difference.
    */
+  it('a check given a server step’s limit is still waiting when the usual budget ends', async () => {
+    const home = join(root, 'codex')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      let settled = false
+      const checking = probeCodexAuthInHome(
+        transports(null),
+        home,
+        home,
+        undefined,
+        AGENT_HOST_STEP_LIMIT_MS,
+      ).finally(() => {
+        settled = true
+      })
+      await vi.advanceTimersByTimeAsync(CREDENTIAL_HANDSHAKE_TIMEOUT_MS + 1_000)
+      // A slow Codex on a server is not reported as failed at the usual budget.
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(AGENT_HOST_STEP_LIMIT_MS)
+      expect(await checking).toMatchObject({ state: 'unknown', timedOut: true })
+    } finally {
+      vi.useRealTimers()
+    }
+  }, 20_000)
+
   it('says Codex was too slow, within its own budget, when a later step goes quiet', async () => {
     const home = join(root, 'codex')
     // Answers the handshake, then goes silent — so the budget is spent on the SECOND request.

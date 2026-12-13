@@ -4,7 +4,7 @@ import { AuthUnavailableError } from '@brobot2/runtime'
 import { NoCodexSignInOnThisComputerError } from '@brobot2/runtime/codex'
 import { ClaudeUnavailableError } from '@brobot2/runtime/claude'
 import { providerAuthPolicies } from '../src/main/providers/index'
-import { CodexUnavailableError } from '../src/main/providers/codex/program'
+import { CodexUnavailableError } from '@brobot2/runtime/codex'
 import { whyALaunchWasRefused } from '../src/main/runtime/launch-refusal'
 
 function classifier(

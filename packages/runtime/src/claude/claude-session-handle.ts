@@ -60,6 +60,7 @@ import {
   isAutoApprove,
   type ReasoningEffort,
   type SessionHandle,
+  type ManagedPluginRefreshResult,
   type SessionSettingsState,
   type TurnProvenance,
 } from '../runtime'
@@ -68,6 +69,7 @@ import { sessionAccountFrom, type SessionAccount } from '../session-account'
 import { sessionRefSchema, type SessionRef } from '../session-ref'
 import { AsyncQueue } from '../internal/async-queue'
 import type { ClaudeAuthTokenProviderAsync } from './auth'
+import { providerSignInWords, rejectedCredentialCause } from './credential-rejection'
 import { didNotAnswerInTime, withDeadline, withTimeout } from '../internal/bounded'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
@@ -314,6 +316,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   configurePluginRefresh(build: NonNullable<ClaudeSessionHandle['pluginRefresh']>): void {
     this.pluginRefresh = build
   }
+
   async managedPluginHealth(
     servers: readonly ManagedPluginMcpServer[],
   ): Promise<readonly string[] | undefined> {
@@ -336,7 +339,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   async refreshManagedPlugins(
     servers: readonly ManagedPluginMcpServer[],
     reconnect: readonly string[] = [],
-  ): Promise<void> {
+  ): Promise<ManagedPluginRefreshResult | void> {
     const generation = ++this.managedPluginGeneration
     const query = this.query
     const next = servers.map((server) => ({ ...server }))
@@ -345,14 +348,15 @@ export class ClaudeSessionHandle implements SessionHandle {
       if (!query?.setMcpServers || !this.pluginRefresh)
         throw new Error('Plugin unavailable. Try again.')
       const result = await query.setMcpServers(this.pluginRefresh(next))
+      const failed = new Set<string>()
       if (
         result &&
         typeof result === 'object' &&
         'errors' in result &&
         result.errors &&
-        Object.keys(result.errors).length
+        typeof result.errors === 'object'
       )
-        throw new Error('Plugin unavailable. Try again.')
+        for (const name of Object.keys(result.errors)) failed.add(name)
 
       for (const name of new Set(reconnect)) {
         if (
@@ -362,8 +366,13 @@ export class ClaudeSessionHandle implements SessionHandle {
         )
           throw new Error('Plugin unavailable. Try again.')
         if (!next.some((one) => one.name === name)) continue
-        if (!query.reconnectMcpServer) throw new Error('Plugin unavailable. Try again.')
-        await query.reconnectMcpServer(name)
+        try {
+          if (!query.reconnectMcpServer) throw new Error('Plugin unavailable. Try again.')
+          await query.reconnectMcpServer(name)
+          failed.delete(name)
+        } catch {
+          failed.add(name)
+        }
       }
       if (
         this.query !== query ||
@@ -373,6 +382,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         throw new Error('Plugin unavailable. Try again.')
       this.managedPluginMcp = next
       this.observeRefreshedPlugins(query, generation, next)
+      if (failed.size) return { failed: [...failed] }
     } catch {
       throw new Error('Plugin unavailable. Try again.')
     }
@@ -382,10 +392,10 @@ export class ClaudeSessionHandle implements SessionHandle {
     generation: number,
     servers: readonly ManagedPluginMcpServer[],
   ): void {
-    const offered = servers.map(({ name, url, pluginId }) => ({
-      name,
-      url,
-      ...(pluginId === undefined ? {} : { pluginId }),
+    const offered = servers.map(({ name, url, via, pluginId }) => ({
+      route: { name, url, ...(pluginId === undefined ? {} : { pluginId }) },
+      // Where the program was told to reach it: its host's proxy, when it is behind one.
+      dials: via ?? url,
     }))
     // This inventory read never joins refresh, Send or close.
     void (async () => {
@@ -393,7 +403,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         if (!query.mcpServerStatus) return
         const rows = await query.mcpServerStatus()
         if (!Array.isArray(rows)) return
-        for (const route of offered) {
+        for (const { route, dials } of offered) {
           if (
             this.query !== query ||
             this.managedPluginGeneration !== generation ||
@@ -402,9 +412,7 @@ export class ClaudeSessionHandle implements SessionHandle {
             return
           const matches = rows.filter(
             (row) =>
-              row.name === route.name &&
-              row.config?.type === 'http' &&
-              row.config.url === route.url,
+              row.name === route.name && row.config?.type === 'http' && row.config.url === dials,
           )
           const row = matches.length === 1 ? matches[0] : undefined
           const tools =
@@ -484,6 +492,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     seedWorkFolders: readonly string[] = [],
     private managedPluginMcp: readonly ManagedPluginMcpServer[] = [],
     private readonly managedPluginObserver?: ManagedPluginObserver,
+    private readonly ownSignIn = false,
   ) {
     this._targetRef = targetRef ?? null
     this._ref = null
@@ -852,7 +861,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     if (this.terminated) return
     this.noteTheCommandsWaitedOn(event)
 
-    this.coalescer.feed(event)
+    this.coalescer.feed(this.ownSignIn ? providerSignInWords(event) : event)
   }
 
   noteSessionCrons(raw: unknown, source: string): void {
@@ -983,7 +992,14 @@ export class ClaudeSessionHandle implements SessionHandle {
         )) {
           const classified =
             said.type === 'error' && said.cause === 'auth_stale'
-              ? { ...said, cause: await this.rejectedCredentialCause() }
+              ? {
+                  ...said,
+                  cause: await rejectedCredentialCause(
+                    this.launchedOnAKey,
+                    this.launchCredential,
+                    this.authTokenProviderAsync,
+                  ),
+                }
               : said
           if (this.terminated) return
           const event =
@@ -1234,19 +1250,6 @@ export class ClaudeSessionHandle implements SessionHandle {
     if (current === this.launchCredential) return false
     this._signInSuperseded = true
     return true
-  }
-
-  private async rejectedCredentialCause(): Promise<'auth' | 'auth_stale'> {
-    if (this.launchedOnAKey || this.launchCredential === null || !this.authTokenProviderAsync) {
-      return 'auth_stale'
-    }
-    try {
-      const current = await this.authTokenProviderAsync()
-      if (current !== null && current === this.launchCredential) return 'auth'
-    } catch {
-      // An unreadable credential cannot prove the rejected token is still current.
-    }
-    return 'auth_stale'
   }
 
   get signInSuperseded(): boolean {

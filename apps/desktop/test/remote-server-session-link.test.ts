@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { expect, it, vi } from 'vitest'
-import { serverBridge } from '../src/main/remote-server/session-link'
+import { agentHostBridge } from '../src/main/remote-server/session-link'
 
 vi.mock('../src/main/remote-server/ssh', () => ({
   spawnSsh: () => {
@@ -24,17 +24,17 @@ vi.mock('../src/main/remote-server/ssh', () => ({
 
 it('opens a fresh bridge when a status check immediately follows a link drop', async () => {
   const target = { connection: 'fictional-connection', host: 'fictional-host' }
-  const dropped = serverBridge(target)
-  expect(serverBridge(target)).toBe(dropped)
+  const dropped = agentHostBridge(target)
+  expect(agentHostBridge(target)).toBe(dropped)
   dropped.close()
 
-  const next = serverBridge(target)
+  const next = agentHostBridge(target)
   try {
     await expect(next.ask('turn.status', { key: 'session' })).resolves.toEqual({
       status: 'working',
     })
     await dropped.closed
-    expect(serverBridge(target)).toBe(next)
+    expect(agentHostBridge(target)).toBe(next)
   } finally {
     next.close()
   }
@@ -42,13 +42,13 @@ it('opens a fresh bridge when a status check immediately follows a link drop', a
 
 it('closes the previous bridge when the same connection changes host', async () => {
   const target = { connection: 'another-connection', host: 'old-host' }
-  const previous = serverBridge(target)
+  const previous = agentHostBridge(target)
   const changed = { ...target, host: 'new-host' }
-  const next = serverBridge(changed)
+  const next = agentHostBridge(changed)
   try {
     await expect(previous.ask('turn.status')).rejects.toThrow()
     await expect(next.ask('turn.status')).resolves.toEqual({ status: 'working' })
-    expect(serverBridge(changed)).toBe(next)
+    expect(agentHostBridge(changed)).toBe(next)
   } finally {
     previous.close()
     next.close()

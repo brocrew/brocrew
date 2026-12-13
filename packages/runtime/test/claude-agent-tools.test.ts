@@ -1,11 +1,20 @@
+import './helpers/runtimes-with-no-host'
 import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import * as claudeTools from '../src/claude/agent-tools'
-import { claudeMcpServersFor } from '../src/claude/agent-tools'
+import {
+  claudeMcpServersFor,
+  claudeToolCallLimitMs,
+  openClaudeAgentTools,
+} from '../src/claude/agent-tools'
+import { createAgentMcpServer } from '../src/agent-mcp-server'
+import { openOwnTools } from '../src/remote/tools'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { ClaudeRuntime, type ClaudeQuery, type QueryFactory } from '../src/claude/claude-runtime'
 import { AsyncQueue } from '../src/internal/async-queue'
 import {
@@ -30,21 +39,55 @@ const oneTool: AgentToolset = {
 }
 
 describe('347 · the Claude half of the tool asymmetry', () => {
-  it('⚑ a toolset becomes one in-process MCP server under its own name', () => {
-    const servers = claudeMcpServersFor(oneTool)
-    expect(servers).toBeDefined()
+  it('⚑ a toolset becomes one MCP server at a local address under its own name, as for Codex', async () => {
+    const own = openOwnTools(oneTool)!
+    onTestFinished(() => own.dispose())
+    const atHost = async () => (await own.route()).url
+    const launch = (await openClaudeAgentTools({ ...oneTool, atHost }))!
+    const servers = claudeMcpServersFor(launch)
     expect(Object.keys(servers!)).toEqual(['brobot'])
-    // ⚑ **In-process, not stdio** — which is the whole reason 347 needed no wire door. The SDK's
-    // own discriminator for this is the `sdk` type with a live instance attached.
-    expect((servers!['brobot'] as { type?: string }).type).toBe('sdk')
+    // Claude's own default call limit, named so the address gets no idle or request limit the
+    // in-process server never had.
+    expect(servers!['brobot']).toEqual({
+      type: 'http',
+      url: launch.url,
+      timeout: claudeToolCallLimitMs(),
+    })
+    expect(launch.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/)
+    // The child reaches the app's own handler at that address.
+    const client = new Client({ name: 'fictional-claude-child', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(launch.url)))
+    try {
+      expect((await client.listTools()).tools.map((one) => one.name)).toEqual(['ping'])
+      const answered = await client.callTool({ name: 'ping', arguments: { text: 'hi' } })
+      expect(answered.content).toEqual([{ type: 'text', text: 'pong' }])
+    } finally {
+      await client.close()
+    }
   })
 
-  it('⛔ no toolset and an EMPTY toolset both mean no server at all', () => {
+  it('keeps the call limit the in-process server had: an inherited MCP_TOOL_TIMEOUT, else Claude’s default', () => {
+    expect(claudeToolCallLimitMs({})).toBe(100_000_000)
+    // Read as Claude reads it: parseInt, a whole exponent form, or a number grouped in thousands.
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: '600000' })).toBe(600_000)
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: ' 1e5 ' })).toBe(100_000)
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: '100_000' })).toBe(100_000)
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: '2.5e3' })).toBe(2500)
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: '120s' })).toBe(1000)
+    // Claude raises anything below a second to a second.
+    expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: '10' })).toBe(1000)
+    // Below 1, empty, a fraction in exponent form or not a number: Claude treats it as unset.
+    for (const unset of ['0', '', '1.5e0', 'soon'])
+      expect(claudeToolCallLimitMs({ MCP_TOOL_TIMEOUT: unset })).toBe(100_000_000)
+  })
+
+  it('⛔ no toolset and an EMPTY toolset both mean no server at all', async () => {
     expect(claudeMcpServersFor(undefined)).toBeUndefined()
     // ⛔ **An empty one is not "a server with nothing in it".** A server advertising no tools still
     // appears in the child's inventory and in its prompt — a capability block that promises a
     // catalogue and then lists none, which is acceptance #7 written as an MCP handshake.
-    expect(claudeMcpServersFor({ server: 'brobot', tools: [] })).toBeUndefined()
+    expect(await openClaudeAgentTools(undefined)).toBeUndefined()
+    expect(await openClaudeAgentTools({ server: 'brobot', tools: [] })).toBeUndefined()
   })
 
   it('🔴 the adapter builds the server exactly ONCE per query', async () => {
@@ -109,7 +152,7 @@ describe('347 · the Claude half of the tool asymmetry', () => {
             built.mock.results[0]!.value,
           )
           expect(built.mock.results[0]!.value).toMatchObject({
-            brobot: { type: 'sdk' },
+            brobot: { type: 'http' },
             'person-server': { type: 'http' },
             'plugin-fern': { type: 'http' },
           })
@@ -153,11 +196,6 @@ describe('347 · the Claude half of the tool asymmetry', () => {
           await finishTurn()
         } finally {
           await handle?.close()
-          for (const result of built.mock.results) {
-            if (result.type === 'return' && result.value?.brobot?.type === 'sdk') {
-              await result.value.brobot.instance.close()
-            }
-          }
           rmSync(root, { recursive: true, force: true })
         }
       }
@@ -176,7 +214,7 @@ describe('347 · the Claude half of the tool asymmetry', () => {
  */
 describe('348 · what the child’s arguments look like by the time a tool sees them', () => {
   /**
-   * Drive the in-process server the way the CLI does: a minimal duck-typed transport, an
+   * Drive the server the local address serves, the way the CLI does: a minimal duck-typed transport, an
    * `initialize` handshake, then one `tools/call`.
    *
    * ⚠️ **Deliberately not a hand-rolled reimplementation of the parse.** The stripping happens
@@ -187,8 +225,8 @@ describe('348 · what the child’s arguments look like by the time a tool sees 
     toolset: AgentToolset,
     args: Record<string, unknown>,
   ): Promise<{ seen: Record<string, unknown> | null; advertised: unknown }> {
-    const servers = claudeMcpServersFor(toolset)
-    const low = (servers!['brobot'] as { instance: { server: unknown } }).instance.server as {
+    // The server the local address serves to the Claude child.
+    const low = createAgentMcpServer(toolset).instance.server as {
       connect(transport: unknown): Promise<void>
     }
     const out: Record<string, unknown>[] = []
@@ -323,4 +361,8 @@ describe('348 · what the child’s arguments look like by the time a tool sees 
     // and can return the same structured malformed-request payload it returns on Codex.
     expect(seen).toMatchObject({ kind: 'status' })
   })
+})
+
+it('opens no endpoint of its own for a toolset its host gave no route', async () => {
+  await expect(openClaudeAgentTools(oneTool)).rejects.toThrow('no route to brobot')
 })

@@ -163,13 +163,15 @@ export function readAfterStart(
   }
 }
 
-/** The receiving machine supplies its own folders and available tools. */
+/**
+ * The receiving machine supplies its own folders. The plugins stay the person's, on this computer:
+ * its agent reaches them from there, and is told so.
+ */
 export function contextForAnotherMachine(context: InstructionContext): InstructionContext {
   const kept = { ...context }
   delete kept.savedMethodsHelp
   delete kept.sharedSkillsDirectory
-  delete kept.plugins
-  return kept
+  return { ...kept, pluginsRunElsewhere: true }
 }
 
 /** The skills as text a server can be sent: the bodies as pairs, since a map is not text. */

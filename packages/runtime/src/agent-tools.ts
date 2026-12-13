@@ -1,8 +1,7 @@
 import { z, type ZodRawShape } from 'zod'
 
 /**
- * Provider-neutral toolset. Claude serves it through the in-process SDK MCP server; Codex
- * serves the same factory over a loopback HTTP MCP endpoint.
+ * Provider-neutral toolset. Both providers take it from the same loopback HTTP MCP endpoint.
  */
 
 /**
@@ -42,11 +41,6 @@ export interface AgentToolDefinition {
   readonly input: ZodRawShape
   /** Missing declared fields reach this tool's own validator, with its typed schema still advertised. */
   readonly handlerOwnsMissingInput?: boolean
-  /**
-   * Set when the arguments are checked where the tool runs, as a server agent's are on this Mac:
-   * the issues its parse there found, none when they pass. The input then only advertises.
-   */
-  readonly inputIssues?: (args: unknown) => Promise<readonly z.core.$ZodRawIssue[]>
   /** Must not throw; see AgentToolAnswer. */
   readonly call: (args: Record<string, unknown>) => Promise<AgentToolAnswer>
 }
@@ -61,12 +55,44 @@ export function beyondItsRailsOf(
   return tool.beyondItsRailsWhen(args as Readonly<Record<string, unknown>>)
 }
 
+/** A call to one of a toolset's tools, as its endpoint on the app's machine is about to run it. */
+interface HostedToolCall {
+  readonly name: string
+  /** As the endpoint parsed them. */
+  readonly arguments: Record<string, unknown>
+  /** The call's `_meta`, as the provider sent it. */
+  readonly meta: unknown
+  /** Aborted when the provider gives the call up, or its host's link to the app is lost. */
+  readonly signal: AbortSignal
+}
+
+/**
+ * A provider's own check of each call to its toolset, run at its host before the tool runs on the
+ * app's machine. `run` runs the tool; what the check returns is what the provider is told.
+ */
+export type HostedToolCheck = (
+  call: HostedToolCall,
+  run: () => Promise<AgentToolAnswer>,
+) => Promise<AgentToolAnswer>
+
 export interface AgentToolset {
   /** Part of every tool name the model sees; renaming it renames every tool. */
   readonly server: string
   /** Sent as the MCP server's instructions on both providers. */
   readonly instructions?: string
+  /**
+   * The host's proxy route to this toolset's endpoint on the app's machine. A provider that
+   * checks each call itself gives its check: the endpoint asks the host before it runs a tool.
+   */
+  readonly atHost?: (check?: HostedToolCheck) => Promise<string>
   readonly tools: readonly AgentToolDefinition[]
+}
+
+/** Where a provider reaches this toolset: its host's route, the only address the tools have. */
+export function routeAtHost(toolset: AgentToolset, check?: HostedToolCheck): Promise<string> {
+  if (toolset.atHost === undefined)
+    throw new Error(`A runtime with no host has no route to ${toolset.server}`)
+  return toolset.atHost(check)
 }
 
 /**

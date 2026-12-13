@@ -15,6 +15,9 @@ vi.mock('@brobot2/runtime/codex', async (original) => ({
     constructor(_transport: unknown, _authHealth: unknown, apiKey?: string) {
       startedOn.push(apiKey)
     }
+    start(): never {
+      throw new Error('fictional: the program is not started')
+    }
   },
 }))
 
@@ -80,12 +83,20 @@ const connection = (authMethod: 'sign-in' | 'api-key'): ProviderConnection => ({
 
 const signInFile = () => readFileSync(join(home, 'auth.json'), 'utf8')
 
+/** Prepares a launch and starts it, so the agent host builds its program. */
+async function launch(f: ReturnType<typeof workspace>, on: ProviderConnection) {
+  const { runtime } = await f.module.prepareLaunch('willow', on)
+  await expect(runtime.start({ cwd: home, providerHome: home })).rejects.toThrow(
+    'fictional: the program is not started',
+  )
+}
+
 it('a launch on a saved key, and one after the key is removed, leave the sign-in file as it was', async () => {
   const f = workspace()
-  await f.module.prepareLaunch('willow', connection('api-key'))
+  await launch(f, connection('api-key'))
   expect(signInFile()).toBe(SUBSCRIPTION)
   f.removeTheKey()
-  await f.module.prepareLaunch('willow', connection('sign-in'))
+  await launch(f, connection('sign-in'))
   expect(signInFile()).toBe(SUBSCRIPTION)
   expect(f.change).not.toHaveBeenCalled()
   expect(startedOn).toEqual([KEY, undefined])
@@ -93,18 +104,15 @@ it('a launch on a saved key, and one after the key is removed, leave the sign-in
 
 it('a launch on the key connection starts on the key as it is at that launch', async () => {
   const f = workspace()
-  await f.module.prepareLaunch('willow', connection('api-key'))
+  await launch(f, connection('api-key'))
   f.replaceTheKey('fictional-moss-key')
-  await f.module.prepareLaunch('willow', connection('api-key'))
+  await launch(f, connection('api-key'))
   expect(startedOn).toEqual([KEY, 'fictional-moss-key'])
 })
 
 it('a key conversation and a subscription conversation start side by side without changing it', async () => {
   const f = workspace()
-  await Promise.all([
-    f.module.prepareLaunch('willow', connection('api-key')),
-    f.module.prepareLaunch('willow', connection('sign-in')),
-  ])
+  await Promise.all([launch(f, connection('api-key')), launch(f, connection('sign-in'))])
   expect(signInFile()).toBe(SUBSCRIPTION)
   expect(f.change).not.toHaveBeenCalled()
 })

@@ -52,6 +52,7 @@ it.each(['success', 'sign-in failure', 'session failure'])(
       windowIncidentReads: { invalidate() {} },
       windowReads: { forgetKept() {} },
       waitingCount: { close() {} },
+      serverConversations: { stop() {} },
       launches: { closeAdmission() {}, pending: () => Promise.resolve(), size: 0 },
       providerLimitExpiry: null,
       providerLimitFacts: { invalidate() {} },

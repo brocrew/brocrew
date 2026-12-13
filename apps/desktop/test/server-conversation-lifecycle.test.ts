@@ -1,156 +1,16 @@
-import { PassThrough, Transform } from 'node:stream'
-import { RemoteLink } from '@brobot2/shared/remote-link'
-import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { IpcMainInvokeEvent } from 'electron'
 import { expect, it, vi } from 'vitest'
-import { withAgentLaunch } from '../src/main/agent-launch'
-import { addServerConnection } from '../src/main/connections/records'
+import type { PluginInstructionSource } from '../src/main/plugins/instructions'
 import { createSqliteDraftStorage } from '../src/main/database/sqlite/workspace/drafts'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, registerRuntimeIpc } from '../src/main/runtime/ipc'
 import { readableError } from '../src/renderer/src/lib/session-record'
 import { RUNTIME_COMMAND_CHANNEL } from '../src/shared/runtime-ipc'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { aDoor, aSignInRecord } from './helpers/a-door'
-import { aServiceWorld } from './helpers/a-service-world'
 import { deferredRelease } from './helpers/test-timing'
-import { fixtureHostPaths, fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
-
-const cwd = '/fictional-work'
-const providerHome = '/fictional-provider-home'
-
-function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
-  const world = aServiceWorld()
-  const connection = addServerConnection(world.db, {
-    provider: 'codex',
-    name: 'Build box',
-    host: 'fictional-host',
-  })
-  const fake = new FakeRuntime('codex')
-  const resume = vi.spyOn(fake, 'resume')
-  const answerMayLeave = deferredRelease()
-  const start = vi.spyOn(fake, 'start').mockImplementation(async (options) => {
-    const handle = await FakeRuntime.prototype.start.call(fake, options)
-    if (how === 'drop') handle.holdNextTurn()
-    if (how === 'quit') {
-      const events = handle.events()
-      handle.events = async function* () {
-        for await (const event of events) {
-          if (event.type === 'assistant_message') await answerMayLeave.promise
-          yield event
-        }
-      }
-    }
-    return handle
-  })
-  const serverTurns = () =>
-    turnOperations({
-      runtimeFor: () => fake,
-      afterStart: () => ({
-        config: fixtureProviderConfig('codex', providerHome),
-        memoryNotes: { dir: null, names: [] },
-      }),
-    })
-  const turns = serverTurns()
-  let beforeReconnectReply: (() => Promise<void>) | undefined
-  let nextInputDropped: (() => void) | undefined
-  let nextWriteFails: true | string | undefined
-  const bridge = (operations = turns) => {
-    const toServer = new Transform({
-      transform(chunk, _encoding, done) {
-        if (
-          nextWriteFails === true ||
-          (nextWriteFails && JSON.parse(String(chunk)).args?.method === nextWriteFails)
-        ) {
-          nextWriteFails = undefined
-          return done(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))
-        }
-        if (!nextInputDropped) return done(null, chunk)
-        const request = JSON.parse(String(chunk)) as { op?: string; args?: { method?: string } }
-        if (request.op !== 'turn.call' || request.args?.method !== 'send') return done(null, chunk)
-        const dropped = nextInputDropped
-        nextInputDropped = undefined
-        dropped()
-        done()
-      },
-    })
-    const toApp = new PassThrough()
-    const client = new RemoteLink(toApp, toServer)
-    const server = new RemoteLink(toServer, toApp)
-    const handle = server.handle.bind(server)
-    vi.spyOn(server, 'handle').mockImplementation((operation, run) => {
-      if (operation !== 'turn.reconnect') return handle(operation, run)
-      return handle(operation, async (args, link) => {
-        const result = await run(args, link)
-        await beforeReconnectReply?.()
-        return result
-      })
-    })
-    operations.bind(server)
-    return client
-  }
-  let client = bridge()
-  let launches = 0
-  const door = withAgentLaunch(
-    aDoor(() => world.folder, [connection, aSignInRecord('codex'), aSignInRecord('claude')]),
-    { resolveCwd: () => world.folder, readProviderConfig: fixtureProviderConfig },
-    {
-      runtime: (_of, onStarted) => createRemoteRuntime('codex', client, { onStarted }),
-      prepare: async () => ({
-        cwd,
-        providerHome,
-      }),
-      files: () => ({
-        copy: async (paths) => expect(paths).toEqual([]),
-        pathOf: (path) => path,
-      }),
-    },
-  )
-  const host = () =>
-    new RuntimeHost({
-      ...fixtureHostPaths(() => world.folder),
-      store: world.store,
-      door,
-      listProfiles: () => ['brobot'],
-      pluginAttachments: {
-        agent: () => ({
-          read: async () => ({ revision: '', servers: [] }),
-          close: async () => {},
-        }),
-      },
-      readProviderConfig: () => {
-        throw new Error('A server conversation must not read config from this Mac.')
-      },
-      newSessionId: () => `fictional-conversation-${++launches}`,
-    })
-  return {
-    host,
-    world,
-    start,
-    resume,
-    client,
-    turns,
-    connection,
-    nextLink: (restarted = false) => {
-      client.close()
-      client = bridge(restarted ? serverTurns() : turns)
-      return client
-    },
-    answerMayLeave,
-    holdReconnectReply: (wait: () => Promise<void>) => {
-      beforeReconnectReply = wait
-    },
-    dropNextInput: (dropped: () => void) => {
-      nextInputDropped = dropped
-    },
-    /** Break the pipe at the next write, or at the next call of this session method. */
-    failNextWrite: (method?: string) => {
-      nextWriteFails = method ?? true
-    },
-    close: () => client.close(),
-  }
-}
+import { RecordingSink } from './lib/host-fixture'
+import { A_ROUTE, create, fixture } from './lib/a-server-conversation'
 
 it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) => {
   const { host, world, start, resume, client, turns, connection, nextLink, close, answerMayLeave } =
@@ -245,12 +105,8 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
     }
     await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).toBeNull())
     expect(world.store.lastEndedTurn(sessionId)?.how).toBe('it-was-stopped')
-    if (how === 'drop')
-      await vi.waitFor(() =>
-        expect(world.store.newestOfType?.(sessionId, 'status')?.event).toMatchObject({
-          state: 'idle',
-        }),
-      )
+    // Met again, it is closed once it is idle: its next message reopens it.
+    if (how === 'drop') await vi.waitFor(() => expect(handle.status()).toBe('ended'))
     if (how !== 'drop') {
       const answers = world.store
         .events(sessionId)
@@ -287,14 +143,6 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
         serverSessionKey,
       )
     }
-    if (how === 'drop') {
-      nextLink(true)
-      await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
-      expect(
-        await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true }),
-      ).toMatchObject({ liveness: { state: 'ended', detail: 'Server session is gone.' } })
-      expect(start).toHaveBeenCalledOnce()
-    }
   } finally {
     answerMayLeave.release()
     await app.recordOpenForQuit()
@@ -304,29 +152,6 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
     await world.cleanUp()
   }
 })
-
-async function create(
-  app: RuntimeHost,
-  sink: RecordingSink,
-  connectionId: string,
-  launch: { approvalMode?: 'auto'; planMode?: boolean } = { approvalMode: 'auto' },
-): Promise<string> {
-  const opened = await executeRuntimeCommand(app, sink, {
-    kind: 'createSession',
-    provider: 'codex',
-    profileId: 'brobot',
-    connectionId,
-    ...launch,
-  })
-  if (
-    !opened ||
-    typeof opened !== 'object' ||
-    !('sessionId' in opened) ||
-    typeof opened.sessionId !== 'string'
-  )
-    throw new Error('Missing session id.')
-  return opened.sessionId
-}
 
 it('answers Stop and send with its words held if the link drops during Stop', async () => {
   const { host, world, start, client, connection, close } = fixture('drop')
@@ -482,7 +307,9 @@ it('a Stop pressed while disconnected is sent after a quit, a reopen and Check a
     await turn.app.recordOpenForQuit()
     await turn.app.closeAll()
     reopened = turn.host()
-    expect(await executeRuntimeCommand(reopened, sink, { kind: 'look', sessionId })).toMatchObject({
+    expect(
+      await executeRuntimeCommand(reopened, sink, { kind: 'look', sessionId, checkStatus: true }),
+    ).toMatchObject({
       liveness: { state: 'disconnected', stopRequested: true },
     })
     expect(handle.interrupt).not.toHaveBeenCalled()
@@ -872,6 +699,119 @@ it("keeps the host's own words for a go-ahead whose own send is what's lost", as
     expect(kept).toBe(
       'the plan was released but the go-ahead was not sent (write EPIPE) — type your next message to carry on',
     )
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    close()
+    await world.cleanUp()
+  }
+})
+
+/** Whichever program runs the conversation on the server: its plugins reach it the same way. */
+const PROGRAMS = ['codex', 'claude'] as const
+
+it.each(PROGRAMS)(
+  "gives a %s conversation on a server the profile's plugins, reached through its host's proxy",
+  async (provider) => {
+    const { host, start, connection, close } = fixture('normal', [A_ROUTE], undefined, provider)
+    const app = host()
+    try {
+      await create(app, new RecordingSink('fictional-window'), connection.id, undefined, provider)
+      expect(start.mock.calls[0]![0].managedPluginMcp).toEqual([
+        {
+          ...A_ROUTE,
+          via: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/.+\/plugin-chrome$/),
+        },
+      ])
+    } finally {
+      await app.closeAll()
+      close()
+    }
+  },
+)
+
+it.each(PROGRAMS)(
+  'tells a %s conversation on a server where its plugins run when their catalogue is first read after its launch',
+  async (provider) => {
+    let catalogue: ReturnType<PluginInstructionSource['instructionCatalogue']> = null
+    const { host, world, start, connection, close } = fixture(
+      'normal',
+      [A_ROUTE],
+      { instructionCatalogue: () => catalogue },
+      provider,
+    )
+    const app = host()
+    const sink = new RecordingSink('fictional-window')
+    try {
+      const sessionId = await create(app, sink, connection.id, undefined, provider)
+      const handle = await start.mock.results[0]!.value
+      const sent = vi.spyOn(handle, 'send')
+      const turn = async (text: string) => {
+        await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text })
+        await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).toBeNull())
+        await vi.waitFor(() => expect(handle.status()).toBe('idle'))
+        return String(sent.mock.calls.at(-1)?.[0])
+      }
+      expect(await turn('Keep working.')).not.toContain('not on this one')
+      catalogue = [
+        { id: 'chrome', name: 'Chrome', state: 'Running', tools: 'all agents', service: 'chrome' },
+      ]
+      const told = await turn('Go on.')
+      expect(told).toContain('Plugin information')
+      expect(told).toContain(
+        'Plugins run on the person’s computer, not on this one. For these tools, give a file by ' +
+          'its path on this computer, whatever folder the tool names, and BroCrew copies it over ' +
+          'for the call: Chrome upload_file.',
+      )
+      // Told once: a turn with the same catalogue does not repeat it.
+      expect(await turn('And on.')).not.toContain('not on this one')
+    } finally {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      close()
+      await world.cleanUp()
+    }
+  },
+)
+
+it('finds a server conversation by its recorded key after it was opened again for a changed plugin', async () => {
+  const routes = [A_ROUTE]
+  const { host, fake, world, start, resume, client, turns, connection, nextLink, close } = fixture(
+    'normal',
+    routes,
+  )
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  try {
+    const sessionId = await create(app, sink, connection.id)
+    const first = await start.mock.results[0]!.value
+    const recorded = world.store.newestOfType?.(sessionId, 'launched')?.event
+    expect(recorded).toMatchObject({ onServer: { serverSessionKey: expect.any(String) } })
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Keep working.' })
+    await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).toBeNull())
+    await vi.waitFor(() => expect(first.status()).toBe('idle'))
+    // A plugin's route changes between turns, so its provider is closed and opened again with it.
+    routes[0] = { ...A_ROUTE, url: 'http://127.0.0.1:4101/mcp' }
+    resume.mockImplementationOnce(async (ref, options) => {
+      const again = await FakeRuntime.prototype.resume.call(fake, ref, options)
+      again.holdNextTurn()
+      return again
+    })
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Go on.' })
+    await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).not.toBeNull())
+    expect(resume).toHaveBeenCalledOnce()
+    expect(first.status()).toBe('ended')
+    expect(turns.running()).toBe(1)
+    // The app was told of no new launch: its record still names the first key.
+    expect(world.store.newestOfType?.(sessionId, 'launched')?.event).toEqual(recorded)
+    client.close()
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+    nextLink()
+    // By that key the turn is found still running, not read as a conversation that is gone.
+    expect(
+      await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true }),
+    ).toMatchObject({ liveness: { state: 'live' } })
+    expect(turns.running()).toBe(1)
   } finally {
     await app.recordOpenForQuit()
     await app.closeAll()

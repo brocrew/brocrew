@@ -126,7 +126,7 @@ it('lists available-only plugins with purpose, approved guidance/trust and no to
     '## Plugins\n\n' +
       'When an available plugin would help, suggest it; the person installs it in Settings → Plugins.' +
       '\n\n' +
-      'Plugins run with your computer user’s rights; they are not sandboxed.' +
+      'Plugins run on the person’s computer with that computer user’s rights; they are not sandboxed.' +
       '\n\n' +
       'Fictional Atlas — Available; tools: none; service: none. Read fictional maps and routes.',
   )
@@ -136,6 +136,51 @@ it('lists available-only plugins with purpose, approved guidance/trust and no to
     section.slice(0, section.indexOf('\n\nFictional Atlas —')).split(/\s+/).length,
   ).toBeLessThanOrEqual(60)
 })
+it('tells a conversation on a server where the plugins run, and names only the tools whose files are carried', () => {
+  const chrome = {
+    ...AVAILABLE,
+    id: 'chrome',
+    name: 'Chrome',
+    state: 'Running' as const,
+    tools: 'all agents' as const,
+  }
+  const whatsappOff = { ...AVAILABLE, id: 'whatsapp', name: 'WhatsApp' }
+  const read = readPluginInstructions({
+    instructionCatalogue: () => [AVAILABLE, chrome, whatsappOff],
+  })
+  const sectionOf = (given: InstructionContext) => {
+    const own = thisConversationSpans(given)
+    const span = own.spans.find((one) => one.heading === 'Plugins')!
+    return own.text.slice(span.start, span.end).trimEnd()
+  }
+  const here = sectionOf(context(read))
+  const onAServer = sectionOf({ ...context(read), pluginsRunElsewhere: true })
+  // A tool outside the table, and a plugin whose tools this profile does not have, are not named.
+  const said =
+    'Plugins run on the person’s computer, not on this one. For these tools, give a file by its ' +
+    'path on this computer, whatever folder the tool names, and BroCrew copies it over for the ' +
+    'call: Chrome upload_file. Any other plugin tool reads paths on the person’s computer. When ' +
+    'a tool’s answer names a file it saved, BroCrew copies the file here where it can, and the ' +
+    'answer then gives its path here.'
+  expect(here).not.toContain('not on this one')
+  // One paragraph more, after the trust sentence and before the plugins themselves.
+  expect(onAServer).toBe(
+    here.replace('they are not sandboxed.\n\n', `they are not sandboxed.\n\n${said}\n\n`),
+  )
+  // The words a later turn brings are the same ones, so a catalogue first read then is explained too.
+  expect(pluginInstructionSection(read, true)).toBe(onAServer)
+  expect(pluginInstructionSection(read)).toBe(here)
+  // With no carried tool among its plugins, it is promised none.
+  const none = pluginInstructionSection(
+    readPluginInstructions({ instructionCatalogue: () => [AVAILABLE, whatsappOff] }),
+    true,
+  )!
+  expect(none).toContain(
+    'not on this one. A plugin tool reads paths on the person’s computer. When a tool’s answer',
+  )
+  expect(none).not.toContain('For these tools')
+})
+
 it('keeps installed and running state, tool access and service names distinct', () => {
   const entries: PluginInstructionEntry[] = [
     { ...AVAILABLE, state: 'Installed' },

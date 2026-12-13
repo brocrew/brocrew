@@ -1,3 +1,4 @@
+import '../helpers/runtimes-with-no-host'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { ClaudeRuntime, type ClaudeQuery } from '../../src/claude'
 import type { RuntimeEvent } from '../../src/index'

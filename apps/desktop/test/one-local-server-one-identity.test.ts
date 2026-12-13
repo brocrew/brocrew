@@ -243,10 +243,7 @@ describe('one local server, one identity', () => {
       expect(lastLaunch().externalMcp?.servers).toEqual([{ name: 'jira', url: server.url }])
 
       // 6 · What Claude is handed through the product's own server builder. A
-      const servers = claudeMcpServersFor(
-        { server: AGENT_TOOL_SERVER, tools: [] },
-        granted.externalMcp?.servers ?? [],
-      )
+      const servers = claudeMcpServersFor(undefined, granted.externalMcp?.servers ?? [])
       expect(servers).toEqual({
         jira: { type: 'http', url: server.url, timeout: claudeToolCallLimitMs() },
       })

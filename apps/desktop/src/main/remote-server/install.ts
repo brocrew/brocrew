@@ -1,7 +1,7 @@
-import { lastLineOf, nodeFolder, serverFolder, serviceName } from '@brobot2/shared/remote-server'
+import { lastLineOf, nodeFolder, agentHostFolder, serviceName } from '@brobot2/shared/remote-server'
 import { runSsh, type SshSeams } from './ssh'
 
-/** The Node the server program runs on. The server downloads it, so the server needs internet. */
+/** The Node the agent host runs on. The server downloads it, so the server needs internet. */
 export const NODE_VERSION = 'v24.22.0'
 
 /** Runs a script on the server's own `sh`; it holds no single quote. */
@@ -13,7 +13,7 @@ if [ ! -x "$dest/bin/node" ]; then
   case "$(uname -m)" in
     x86_64) arch=x64 ;;
     aarch64|arm64) arch=arm64 ;;
-    *) echo "BroCrew server program does not run on $(uname -m)." >&2; exit 1 ;;
+    *) echo "BroCrew agent host does not run on $(uname -m)." >&2; exit 1 ;;
   esac
   mkdir -p "$(dirname "$dest")"
   tmp=$(mktemp -d "$(dirname "$dest")/.download.XXXXXX")
@@ -23,15 +23,27 @@ if [ ! -x "$dest/bin/node" ]; then
   mv "$tmp" "$dest"
 fi`
 
-/** Puts the program (read from stdin) in place, as a user service that starts at boot. */
-function putProgram(connection: string, startWait: number): string {
-  const dir = serverFolder('$HOME', connection)
+/**
+ * Puts the program (read from stdin) in place, as a user service that starts at boot. A dropped
+ * link ends the stream rather than failing it, so a program that arrives short is not put in place.
+ * Each copy has its own file until it is complete, so a copy still running on the server after its
+ * ssh was cut never shares a file with the next one.
+ */
+function putAgentHost(connection: string, startWait: number, size: number): string {
+  const dir = agentHostFolder('$HOME', connection)
   const service = serviceName(connection)
   return `set -eu
 dir="${dir}"
 mkdir -p "$dir" "$HOME/.config/systemd/user"
-cat > "$dir/server.mjs.new"
-mv "$dir/server.mjs.new" "$dir/server.mjs"
+new=$(mktemp "$dir/server.mjs.XXXXXX")
+cat > "$new"
+got=$(wc -c < "$new")
+[ "$((got))" -eq ${size} ] || { rm -f "$new"; echo "The agent host arrived cut short." >&2; exit 1; }
+# Already in place and running, as after a later install: nothing to replace or restart.
+if cmp -s "$new" "$dir/server.mjs" && systemctl --user is-active --quiet ${service}; then
+  rm -f "$new"; exit 0
+fi
+mv "$new" "$dir/server.mjs"
 cat > "$HOME/.config/systemd/user/${service}.service" <<UNIT
 [Unit]
 Description=BroCrew server program (${connection})
@@ -48,13 +60,13 @@ systemctl --user restart ${service}
 waited=0
 while [ ! -S "$dir/server.sock" ]; do
   waited=$((waited + 1))
-  [ "$waited" -le ${startWait * 5} ] || { echo "The server program did not start." >&2; exit 1; }
+  [ "$waited" -le ${startWait * 5} ] || { echo "The agent host did not start." >&2; exit 1; }
   sleep 0.2
 done`
 }
 
 /** Installs Node if it is missing, then puts this program in place and starts it. */
-export async function installServer(
+export async function installAgentHost(
   host: string,
   connection: string,
   program: Uint8Array,
@@ -63,9 +75,14 @@ export async function installServer(
 ): Promise<void> {
   const node = await runSsh(host, inSh(GET_NODE), seams, { signal: options.signal })
   if (node.code !== 0) throw new Error(`Install failed: ${lastLineOf(node.stderr)}`)
-  const put = await runSsh(host, inSh(putProgram(connection, options.startWait ?? 10)), seams, {
-    stdin: program,
-    signal: options.signal,
-  })
+  const put = await runSsh(
+    host,
+    inSh(putAgentHost(connection, options.startWait ?? 10, program.length)),
+    seams,
+    {
+      stdin: program,
+      signal: options.signal,
+    },
+  )
   if (put.code !== 0) throw new Error(`Install failed: ${lastLineOf(put.stderr)}`)
 }

@@ -7,7 +7,7 @@ import { agentFoldersOver } from '../main/agent-folders'
 import { prepareForTheWire, readAfterStart, type WirePrepareRequest } from '../main/prepare-agent'
 
 /** The portable folder implementation bound to this connection's own server state. */
-export function serverAgentFolders(root: string, accountHome = homedir()) {
+export function agentHostFolders(root: string, accountHome = homedir()) {
   const profiles = join(root, 'profiles')
   const methods = (profile: string) => join(profiles, profile, 'runbooks')
   const folders = agentFoldersOver({

@@ -1,6 +1,7 @@
 import { accessSync, constants } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { CodexUnavailableError } from '@brobot2/runtime/codex'
 
 /**
  * Spawned by absolute path, not from PATH: a Finder-launched app has launchd's minimal PATH, and
@@ -43,13 +44,6 @@ export interface CodexBinaryContext {
   platform: NodeJS.Platform
   arch: string
   resolvePackageJson?: (specifier: string) => string
-}
-
-export class CodexUnavailableError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'CodexUnavailableError'
-  }
 }
 
 /** The package is an optional dependency, which an install can skip without failing. */

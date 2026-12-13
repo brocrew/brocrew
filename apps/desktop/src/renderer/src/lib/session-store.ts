@@ -315,6 +315,12 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     if (choice && message.liveness.approval)
       choice.nativePending = message.liveness.approval.pendingApprovalMode
     acceptLiveness(record, message.liveness)
+    if (
+      message.serverReattached &&
+      record.phase === 'recorded' &&
+      message.liveness.state === 'live'
+    )
+      void store.look(message.sessionId)
     if (choice && record.meta)
       record.meta = {
         ...record.meta,

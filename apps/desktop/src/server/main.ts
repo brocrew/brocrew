@@ -1,16 +1,31 @@
-import { dirname } from 'node:path'
+import { homedir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 // The wire initialises Zod before the provider's MCP schemas use its constructors.
-import { runServer, serverRoot, systemDeps } from './command'
-import { codexServer } from '@brobot2/runtime/codex'
-import { serverAgentFolders } from './agent-folders'
+import { runAgentHost, agentHostRoot, systemDeps } from './command'
+import { codexAgentHostProvider } from '@brobot2/runtime/codex'
+import { claudeAgentHostProvider } from '@brobot2/runtime/claude'
+import { agentHost } from '@brobot2/runtime/host'
+import { agentHostFolders } from './agent-folders'
 
-// The server program: its providers are named here and nowhere else in it.
+// A user service's PATH leaves out ~/.local/bin, where Claude's own installer puts `claude`.
+process.env['PATH'] = [join(homedir(), '.local', 'bin'), process.env['PATH']]
+  .filter(Boolean)
+  .join(delimiter)
+
+// The agent host: its providers are named here and nowhere else in it.
 const deps = systemDeps(
-  { codex: codexServer(serverRoot(), dirname(process.execPath)) },
-  serverAgentFolders(dirname(process.argv[1]!)),
+  {
+    claude: claudeAgentHostProvider(agentHostRoot(), (program) =>
+      agentHost({ claude: { program: () => program } }).runtimeFor('claude', 'default'),
+    ),
+    codex: codexAgentHostProvider(agentHostRoot(), dirname(process.execPath), (program) =>
+      agentHost({ codex: { command: () => program } }).runtimeFor('codex', {}),
+    ),
+  },
+  agentHostFolders(dirname(process.argv[1]!)),
 )
 
-runServer(process.argv.slice(2), deps).catch((error: Error) => {
+runAgentHost(process.argv.slice(2), deps).catch((error: Error) => {
   process.stderr.write(`${error.message}\n`)
   process.exit(1)
 })

@@ -1,9 +1,9 @@
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { StartOptions, ResumeOptions, SessionRef } from '@brobot2/runtime'
-import { runServer, systemDeps } from '../../src/server/command'
+import { runAgentHost, systemDeps } from '../../src/server/command'
 import { dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { serverAgentFolders } from '../../src/server/agent-folders'
+import { agentHostFolders } from '../../src/server/agent-folders'
 
 // The real service and transport with a scripted model; no account or credential is used.
 const runtime = new FakeRuntime('codex')
@@ -69,7 +69,7 @@ const provider = {
   }),
 }
 
-await runServer(
+await runAgentHost(
   process.argv.slice(2),
-  systemDeps({ codex: provider }, serverAgentFolders(dirname(process.argv[1]!))),
+  systemDeps({ codex: provider }, agentHostFolders(dirname(process.argv[1]!))),
 )

@@ -10,6 +10,7 @@ import {
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { CodexRuntime } from '@brobot2/runtime/codex'
+import { codexSignInAsRead } from '../src/main/connections/codex/api-key'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import { claudeStartAtEachLaunch, codexStartOnTheFolder } from '../src/main/connections'
 import { createProviderModules } from '../src/main/providers'
@@ -58,12 +59,7 @@ function keyBoundRuntime(failure?: 'rejected' | 'malformed' | 'subscription' | '
     close()
   })
   const factory = vi.fn(() => server)
-  const runtime = new CodexRuntime(
-    factory,
-    health,
-    'fictional-once-selected',
-    codexStartOnTheFolder.signIn,
-  )
+  const runtime = new CodexRuntime(factory, health, 'fictional-once-selected', codexSignInAsRead)
   return { home, original, server, runtime, factory, health, closed, entered }
 }
 
@@ -211,9 +207,10 @@ function fixture(provider: Provider) {
 }
 
 for (const provider of ['claude', 'codex'] as const) {
-  it(`${provider}: constructs the concrete adapter without a connection runtime wrapper`, () => {
+  it(`${provider}: hands over the agent host's runtime without a connection runtime wrapper`, () => {
     const f = fixture(provider)
-    expect(f.runtime).toBeInstanceOf(provider === 'claude' ? ClaudeRuntime : CodexRuntime)
+    expect(f.runtime.provider).toBe(provider)
+    expect(f.runtime).not.toBeInstanceOf(provider === 'claude' ? ClaudeRuntime : CodexRuntime)
     expect(f.resolve).toHaveBeenCalledTimes(1)
     expect(f.key).not.toHaveBeenCalled()
   })
@@ -280,6 +277,7 @@ for (const provider of ['claude', 'codex'] as const) {
 
   it(`${provider}: a pre-cancelled start and foreign transcript stay native pre-launch refusals`, async () => {
     const f = fixture(provider)
+    f.key.mockReturnValue(null as never)
     const controller = new AbortController()
     controller.abort()
     await expect(
@@ -300,7 +298,9 @@ for (const provider of ['claude', 'codex'] as const) {
         { providerHome: '/fictional/state' },
       ),
     ).rejects.toBeInstanceOf(ResumeError)
-    expect(f.key).not.toHaveBeenCalled()
+    // A cancelled start reads nothing. A resume gives the agent host the key it would start on
+    // when it begins, as a prepared launch already holds it; the native refusal still comes first.
+    expect(f.key).toHaveBeenCalledTimes(provider === 'claude' ? 1 : 0)
   })
 
   it(`${provider}: preserves an allocated native refusal and actual exit proof without replacement`, async () => {
@@ -350,10 +350,11 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 }
 
-it('exposes the native recovery capability without lazy factory state', () => {
+it('learns the native recovery capability from the agent host, without lazy factory state', () => {
   const f = fixture('codex')
-  expect(f.runtime.canRecreateMissingUnusedSession).toBe(true)
-  expect(f.runtime).toBeInstanceOf(CodexRuntime)
+  // The host's first answer says it (a-handle-answers-the-same-through-the-link); none has come yet.
+  expect(f.runtime.canRecreateMissingUnusedSession).toBeUndefined()
+  expect(f.runtime).not.toBeInstanceOf(CodexRuntime)
   expect(f.resolve).toHaveBeenCalledTimes(1)
 })
 

@@ -1,7 +1,7 @@
 import { managedPluginHttpServers, type ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
-import { createAgentMcpServer } from '../agent-mcp-server'
-import type { AgentToolset } from '../agent-tools'
+import type { AgentMcpLaunch } from '../agent-mcp-http'
+import { routeAtHost, type AgentToolset } from '../agent-tools'
 
 /**
  * How Claude reads a whole-number setting such as `MCP_TOOL_TIMEOUT` (CLI 2.1.322): an exponent
@@ -38,18 +38,18 @@ export function claudeToolCallLimitMs(env: NodeJS.ProcessEnv = process.env): num
  *
  * > `strictMcpConfig` remains true. It does not mean *"no MCP"*; it means this child may load MCP
  * > only from the app-known `Options.mcpServers` assembled for this launch: BroBot's per-session
- * > in-process server and globally registered external servers granted to this identity. Project
+ * > tool server and globally registered external servers granted to this identity. Project
  * > `.mcp.json`, user settings, plugins and on-disk agent/frontmatter MCP remain excluded. The
  * > model-list probe receives neither set because it starts no turn, but retains the pin.
  */
 export function claudeMcpServersFor(
-  toolset: AgentToolset | undefined,
-  external: readonly { readonly name: string; readonly url: string }[] = [],
+  tools: AgentMcpLaunch | undefined,
+  external: readonly { readonly name: string; readonly url: string; readonly via?: string }[] = [],
   managed: readonly ManagedPluginMcpServer[] = [],
 ): Record<string, McpServerConfig> | undefined {
-  // An empty toolset gets no server of its own: one advertising nothing would still show in the
+  // An empty toolset gets no address of its own: one advertising nothing would still show in the
   // child's tool inventory.
-  const ownServer = toolset === undefined || toolset.tools.length === 0 ? null : toolset.server
+  const ownServer = tools === undefined ? null : tools.name
   const pluginServers = managedPluginHttpServers(managed)
   if (ownServer === null && external.length === 0 && managed.length === 0) return undefined
   const servers: Record<string, McpServerConfig> = {}
@@ -64,11 +64,11 @@ export function claudeMcpServersFor(
     }
     taken.add(one.name)
   }
-  // Each entry says how long a call may take: left unsaid, the program cuts a call to an http
-  // server after 60 seconds.
+  // Each entry says how long a call may take, as the entry for BroCrew's own tools does: left
+  // unsaid, the program cuts a call to an http server after 60 seconds.
   const timeout = claudeToolCallLimitMs()
   for (const one of external) {
-    servers[one.name] = { type: 'http', url: one.url, timeout }
+    servers[one.name] = { type: 'http', url: one.via ?? one.url, timeout }
   }
   for (const [name, config] of Object.entries(pluginServers)) {
     if ([...taken].some((existing) => existing.toLowerCase() === name.toLowerCase()))
@@ -76,8 +76,13 @@ export function claudeMcpServersFor(
     servers[name] = { ...config, timeout }
   }
   if (ownServer === null) return servers
-  return {
-    ...servers,
-    [ownServer]: createAgentMcpServer(toolset!),
-  }
+  return { ...servers, [ownServer]: { type: 'http', url: tools!.url, timeout } }
+}
+
+/** BroCrew's tools for one Claude launch, at its host's route as Codex takes them; none for an empty set. */
+export async function openClaudeAgentTools(
+  toolset: AgentToolset | undefined,
+): Promise<AgentMcpLaunch | undefined> {
+  if (toolset === undefined || toolset.tools.length === 0) return undefined
+  return { name: toolset.server, url: await routeAtHost(toolset) }
 }

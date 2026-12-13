@@ -63,11 +63,7 @@ export function createAgentMcpServer(
 export function servedInput(one: AgentToolDefinition): z.ZodType<unknown> {
   const shape = one.input
   const loose =
-    one.inputIssues !== undefined
-      ? checkedWhereItRuns(shape, one.inputIssues)
-      : one.handlerOwnsMissingInput === true
-        ? agentToolHandlerObject(shape)
-        : z.looseObject(shape)
+    one.handlerOwnsMissingInput === true ? agentToolHandlerObject(shape) : z.looseObject(shape)
   if (loose._zod.def.type !== 'object') {
     // The SDK only accepts a def of type object or with a shape; without this alias tools/list
     // advertises an empty schema. The catch still does the parsing.
@@ -110,23 +106,4 @@ export function servedInput(one: AgentToolDefinition): z.ZodType<unknown> {
   }
   for (const child of Object.values(shape)) registerReachable(child)
   return loose
-}
-
-/**
- * Lists the fields as advertised and lets every argument through as sent to the check where the
- * tool runs, which answers with the issues that parse found.
- */
-function checkedWhereItRuns(
-  shape: ZodRawShape,
-  issuesOf: NonNullable<AgentToolDefinition['inputIssues']>,
-): z.ZodType<unknown> {
-  return (
-    z
-      .looseObject(shape)
-      // JSON Schema conversion asks for a static fallback; no default is advertised.
-      .catch((failure) => (failure === undefined ? undefined : failure.input) as never)
-      .check(async (payload) => {
-        for (const issue of await issuesOf(payload.value)) payload.issues.push(issue)
-      })
-  )
 }

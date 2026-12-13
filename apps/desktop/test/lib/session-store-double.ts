@@ -714,7 +714,8 @@ function fakeBridge() {
       sessionId: string,
       state: 'live' | 'silent' | 'ended' | 'errored',
       packet: Partial<SessionLiveness> = {},
-    ) => livenessListener?.({ sessionId, liveness: { state, since: 0, ...packet } }),
+      notice: Omit<SessionLivenessMessage, 'sessionId' | 'liveness'> = {},
+    ) => livenessListener?.({ ...notice, sessionId, liveness: { state, since: 0, ...packet } }),
     __listening: () => listener !== null,
   })
   return bridge

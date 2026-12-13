@@ -1,18 +1,22 @@
+import { Server } from 'node:net'
 import { PassThrough } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { beyondItsRailsOf, type AgentToolset } from '../src/agent-tools'
+import { beyondItsRailsOf, type AgentToolAnswer, type AgentToolset } from '../src/agent-tools'
 import { offerTools } from '../src/remote/tools'
 import { turnOperations } from '../src/remote/server'
 import { createRemoteRuntime } from '../src/remote/runtime'
 import { RemoteSessionDisconnected } from '../src/remote/errors'
 import type { RemoteEvent } from '../src/remote/state'
-import type { StartOptions } from '../src/runtime'
+import { ResumeError, type StartOptions } from '../src/runtime'
+import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
+import { withManagedPluginAttachments } from '../src/managed-plugin-session'
 import { FakeLaunchGate, FakeProcessExit, FakeRuntime } from './fake-runtime'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
+  vi.useRealTimers()
   for (const cleanup of cleanups.splice(0)) cleanup()
 })
 
@@ -55,6 +59,66 @@ async function launch(
 const status = (client: RemoteLink) => client.ask('turn.status', { key })
 const send = (client: RemoteLink, text: string) =>
   client.ask('turn.call', { key, method: 'send', args: [text, undefined, 'accepted'] })
+
+it.each([false, true])(
+  'has its tool proxy listening from the moment its link is bound (on the app’s machine: %s)',
+  (onTheAppsMachine) => {
+    const listen = vi.spyOn(Server.prototype, 'listen')
+    cleanups.push(() => listen.mockRestore())
+    peer(turnOperations({ runtimeFor: () => new FakeRuntime('codex'), onTheAppsMachine }))
+    expect(listen.mock.calls.map((call) => call.slice(0, 2))).toEqual([[0, '127.0.0.1']])
+  },
+)
+
+it.each([false, true])(
+  'waits for a BroCrew tool answer past two minutes (on the app’s machine: %s)',
+  async (onTheAppsMachine) => {
+    const runtime = new FakeRuntime('codex')
+    const start = vi.spyOn(runtime, 'start')
+    const first = peer(turnOperations({ runtimeFor: () => runtime, onTheAppsMachine }))
+    let entered!: () => void
+    const called = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    let answer!: (value: AgentToolAnswer) => void
+    const result = new Promise<AgentToolAnswer>((resolve) => {
+      answer = resolve
+    })
+    const offered: AgentToolset = {
+      server: 'brobot',
+      tools: [
+        {
+          name: 'read',
+          description: 'Read fictional data.',
+          input: {},
+          beyondItsRails: 'nothing-its-rails-do-not-cover',
+          call: () => {
+            entered()
+            return result
+          },
+        },
+      ],
+    }
+    await launch(first.client, offerTools(first.client, key, offered).offered)
+    const tool = start.mock.calls[0]![0].agentTools!.tools[0]!
+    const handle = await start.mock.results[0]!.value
+    try {
+      vi.useFakeTimers()
+      const response = tool.call({})
+      const settled = vi.fn()
+      response.then(settled, settled)
+      await called
+      await vi.advanceTimersByTimeAsync(120_001)
+      expect(settled).not.toHaveBeenCalled()
+      answer({ text: 'the tool answered' })
+      await expect(response).resolves.toEqual({ text: 'the tool answered' })
+    } finally {
+      vi.useRealTimers()
+      answer({ text: 'finished' })
+      await handle.close()
+    }
+  },
+)
 
 it('checks a live detached session without resending and retains its finished status', async () => {
   const { turns, start, first } = fixture()
@@ -293,11 +357,16 @@ it('settles a tool call from a dropped link and sends a new call through the new
   const handle = await start.mock.results[0]!.value
   handle.holdNextTurn()
   await send(first.client, 'Keep working.')
+  vi.useFakeTimers()
   const outstanding = tool.call({ path: 'old' })
-  const interrupted = expect(outstanding).resolves.toMatchObject({ text: /interrupted/i })
+  const settled = vi.fn()
+  outstanding.then(settled, settled)
   await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1))
+  await vi.advanceTimersByTimeAsync(120_001)
+  expect(settled).not.toHaveBeenCalled()
   first.close()
-  await interrupted
+  await expect(outstanding).resolves.toMatchObject({ text: /interrupted/i })
+  vi.useRealTimers()
   expect(await tool.call({ path: 'away' })).toMatchObject({ text: /interrupted/i })
 
   const next = peer(turns)
@@ -306,7 +375,7 @@ it('settles a tool call from a dropped link and sends a new call through the new
     return (
       _name: string,
       args: Record<string, unknown>,
-      run: (args: Record<string, unknown>) => Promise<unknown>,
+      run: (args: Record<string, unknown>) => Promise<AgentToolAnswer>,
     ) => run({ ...args, path: 'wrapped on the new link' })
   })
   const runtime = createRemoteRuntime('codex', next.client, { toolCalls })
@@ -349,6 +418,33 @@ it.each([
       await expect(session.awaitProcessExit?.()).resolves.toBeUndefined()
       await expect(status(first.client)).resolves.toEqual({ status: 'gone' })
     }
+  } finally {
+    exit.confirm()
+    await handle.close()
+  }
+})
+
+it('closes a running conversation on quit when its host runs on the same machine', async () => {
+  const exit = new FakeProcessExit()
+  const { turns, start, first } = fixture(new FakeRuntime('codex', { exit }))
+  const runtime = createRemoteRuntime('codex', first.client, { onTheAppsMachine: true })
+  const session = await runtime.start({ cwd: '/fictional-work', providerHome: '/fictional-home' })
+  const handle = await start.mock.results[0]!.value
+  const closed = vi.spyOn(handle, 'close')
+  try {
+    handle.holdNextTurn()
+    await session.send('Keep working')
+    expect(turns.running()).toBe(1)
+
+    await session.close('app-quit')
+
+    expect(closed).toHaveBeenCalledWith('app-quit')
+    expect(turns.running()).toBe(0)
+    const exited = session.awaitProcessExit?.()
+    expect(exited).toBeInstanceOf(Promise)
+    exit.confirm()
+    await expect(exited).resolves.toBeUndefined()
+    await expect(status(first.client)).resolves.toEqual({ status: 'gone' })
   } finally {
     exit.confirm()
     await handle.close()
@@ -412,4 +508,220 @@ it('checks detached work and reconnects without replaying or resending', async (
   } finally {
     await handle.close()
   }
+})
+
+it('gives the host what a launch starts on only where the app gives it, and a server none', async () => {
+  const runtime = new FakeRuntime('codex')
+  const startsOn: unknown[] = []
+  const turns = turnOperations({
+    runtimeFor: (_provider, given) => {
+      startsOn.push(given)
+      return runtime
+    },
+  })
+  const { client } = peer(turns)
+  const onAServer = await createRemoteRuntime('codex', client).start({
+    cwd: '/fictional-work',
+    providerHome: '/fictional-home',
+  })
+  const given = { apiKey: 'fictional-key', login: null }
+  const onThisMachine = await createRemoteRuntime('codex', client, {
+    onTheAppsMachine: true,
+    startsOn: () => given,
+  }).start({ cwd: '/fictional-work', providerHome: '/fictional-home' })
+  try {
+    expect(startsOn).toEqual([undefined, given])
+  } finally {
+    await onAServer.close()
+    await onThisMachine.close()
+  }
+})
+
+it('sends nothing for a launch or a model list cancelled while what it starts on is read', async () => {
+  const runtimeFor = vi.fn(() => new FakeRuntime('codex'))
+  const { client } = peer(turnOperations({ runtimeFor, onTheAppsMachine: true }))
+  for (const ask of ['start', 'models'] as const) {
+    let read!: () => void
+    const reading = new Promise<object>((resolve) => {
+      read = () => resolve({ apiKey: null })
+    })
+    const runtime = createRemoteRuntime('codex', client, {
+      onTheAppsMachine: true,
+      startsOn: () => reading,
+    })
+    const controller = new AbortController()
+    const asked =
+      ask === 'start'
+        ? runtime.start({
+            cwd: '/fictional-work',
+            providerHome: '/fictional-home',
+            signal: controller.signal,
+          })
+        : runtime.listModels({ providerHome: '/fictional-home', signal: controller.signal })
+    controller.abort()
+    read()
+    await expect(asked).rejects.toBe(controller.signal.reason)
+  }
+  expect(runtimeFor).not.toHaveBeenCalled()
+})
+
+/** A launch on a host on the app's machine, and asking its handle's sign-in by its key. */
+async function aLaunchOnTheAppsMachine() {
+  const runtime = new FakeRuntime('claude')
+  const start = vi.spyOn(runtime, 'start')
+  const { client } = peer(turnOperations({ runtimeFor: () => runtime, onTheAppsMachine: true }))
+  const session = await createRemoteRuntime('claude', client, { onTheAppsMachine: true }).start({
+    cwd: '/fictional-work',
+    providerHome: '/fictional-home',
+  })
+  const handle = await start.mock.results[0]!.value
+  Object.assign(handle, { checkSignIn: async () => true })
+  const asked = () =>
+    client.ask<{ value: unknown }>('turn.call', {
+      key: session.serverSessionKey,
+      method: 'checkSignIn',
+      args: [],
+    })
+  return { session, handle, asked }
+}
+
+it('on the app’s machine a closed session answers its sign-in check only when the app said it would ask, until it lets go', async () => {
+  const plain = await aLaunchOnTheAppsMachine()
+  await plain.session.close()
+  await expect(plain.asked()).rejects.toThrow('The server conversation is gone.')
+
+  const kept = await aLaunchOnTheAppsMachine()
+  await kept.session.close('sign-in-asked-after')
+  await expect(kept.asked()).resolves.toMatchObject({ value: true })
+  kept.session.letGo()
+  await vi.waitFor(() => expect(kept.asked()).rejects.toThrow('The server conversation is gone.'))
+})
+
+it('on the app’s machine a let-go that comes before a slow close ends still holds once it ends', async () => {
+  const { session, handle, asked } = await aLaunchOnTheAppsMachine()
+  const close = handle.close.bind(handle)
+  let finish = () => {}
+  Object.assign(handle, {
+    close: () => new Promise<void>((resolve) => (finish = () => void close().then(resolve))),
+  })
+  const closing = session.close('sign-in-asked-after')
+  await vi.waitFor(() => expect(asked()).resolves.toMatchObject({ value: true }))
+  session.letGo()
+  // Until its close ends the live session answers; asked after the let-go, this follows it in.
+  await expect(asked()).resolves.toMatchObject({ value: true })
+  finish()
+  await closing
+  await expect(asked()).rejects.toThrow('The server conversation is gone.')
+})
+
+it('on a server a conversation opened again in a closed one’s place keeps its key, and the closed handle says nothing more under it', async () => {
+  const fake = new FakeRuntime('codex')
+  const { first } = fixture(fake)
+  let setUpFails = false
+  const runtime = createRemoteRuntime('codex', first.client, {
+    toolCalls: () => {
+      if (setUpFails) throw new Error('fictional setup failure')
+      return (_name, args, run) => run(args)
+    },
+  })
+  const old = await runtime.start({ cwd: '/fictional-work', providerHome: '/fictional-home' })
+  const recorded = old.serverSessionKey
+  const again = () => runtime.resume(old.ref!, { providerHome: '/fictional-home', replaces: old })
+  // Still open, it keeps its key: what is opened beside it gets one of its own, as before.
+  const beside = await again()
+  expect(beside.serverSessionKey).not.toBe(recorded)
+  expect(old.status()).toBe('idle')
+  await beside.close()
+  // A wait for a person it began while open is let go only after it has been replaced.
+  const waited = old.waitForAPerson()
+  await old.close()
+  // A launch its host refuses leaves nothing there under the key, so the next one takes it.
+  const resume = fake.resume.bind(fake)
+  const resumed = vi.spyOn(fake, 'resume')
+  resumed.mockRejectedValueOnce(new Error('fictional refusal'))
+  await expect(again()).rejects.toThrow('fictional refusal')
+  // Nor does one that fails here, before its host is asked.
+  setUpFails = true
+  await expect(again()).rejects.toThrow('fictional setup failure')
+  setUpFails = false
+  // It holds the key while still on its way: one begun meanwhile gets a key of its own.
+  let arrive = () => {}
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  resumed.mockImplementationOnce(async (...given) => {
+    await held
+    return resume(...given)
+  })
+  const onItsWay = again()
+  const meanwhile = await again()
+  expect(meanwhile.serverSessionKey).not.toBe(recorded)
+  await meanwhile.close()
+  arrive()
+  const opened = await onItsWay
+  // The app recorded the conversation under this key, and finds it by it after a lost link.
+  expect(opened.serverSessionKey).toBe(recorded)
+  expect((await runtime.checkStatus(recorded)).status).not.toBe('gone')
+  // While that one is open the key is its own, whichever handle the next launch names.
+  const third = await again()
+  expect(third.serverSessionKey).not.toBe(recorded)
+  await third.close()
+  // The handle it replaced says nothing more under that key, however late and however it is let
+  // go: closed again, closed for a quit, disposed, called, or asked to wait for a person.
+  const asked = vi.spyOn(first.client, 'ask')
+  waited()
+  old.waitForAPerson()()
+  await old.close()
+  await old.close('app-quit')
+  old.dispose()
+  await expect(old.interrupt()).rejects.toThrow('gone')
+  expect(asked).not.toHaveBeenCalled()
+  asked.mockRestore()
+  // And it hears its own provider, whose words the old handle's leaving did not take away.
+  const heard: string[] = []
+  void (async () => {
+    for await (const event of opened.events()) heard.push(event.type)
+  })().catch(() => {})
+  await opened.send('go on')
+  await vi.waitFor(() => expect(heard).toContain('assistant_message'))
+  // Once it is closed as well, the key passes on.
+  await opened.close()
+  expect((await again()).serverSessionKey).toBe(recorded)
+})
+
+it('hands a plugin that was not ready at its launch to a conversation on a server before its first message', async () => {
+  // As the real Codex: its program's exit can be awaited, a thread that never took input cannot
+  // be resumed, and such a thread is started afresh.
+  const exit = new FakeProcessExit()
+  exit.confirm()
+  const fake = new FakeRuntime('codex', { exit })
+  Object.assign(fake, { canRecreateMissingUnusedSession: true })
+  vi.spyOn(fake, 'resume').mockImplementation(async (ref) => {
+    throw new ResumeError(ref, 'fictional empty rollout', { noSuchSession: true })
+  })
+  const { start, first } = fixture(fake)
+  let served: ManagedPluginMcpServer[] = []
+  const runtime = withManagedPluginAttachments(createRemoteRuntime('codex', first.client), {
+    read: async () => ({ revision: String(served.length), servers: served }),
+    close: async () => {},
+  })
+  const session = await runtime.start({
+    cwd: '/fictional-work',
+    providerHome: '/fictional-home',
+    approvalMode: 'auto',
+  })
+  expect(start.mock.calls[0]![0].managedPluginMcp).toEqual([])
+  // Its route opens after the launch, as a plugin's does for a new conversation.
+  served = [
+    {
+      name: 'plugin-fictional',
+      url: 'http://127.0.0.1:8123/mcp',
+      capability: 'c'.repeat(64),
+      pluginId: 'fictional',
+    },
+  ]
+  await session.send('use the plugin')
+  expect(start).toHaveBeenCalledTimes(2)
+  expect(start.mock.calls[1]![0].managedPluginMcp).toMatchObject([
+    { name: 'plugin-fictional', via: expect.stringMatching(/\/plugin-fictional$/) },
+  ])
+  await session.close()
 })

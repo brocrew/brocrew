@@ -1,4 +1,5 @@
 export { FileEdits } from './claude/file-edits'
+export { claudeAgentHostProvider } from './claude/agent-host-provider'
 
 export { assistantErrorWords } from './claude/assistant-error'
 
@@ -58,7 +59,7 @@ export {
   CLAUDE_LOGIN_RENEWED,
 } from './claude/auth'
 
-export type { ClaudeStart } from './claude/start'
+export type { ClaudeLaunch, ClaudeStart } from './claude/start'
 
 export {
   claudeLoginRenewer,
@@ -78,3 +79,5 @@ export { summarizeToolInput, summarizeToolResult } from './claude/tool-summary'
 export { ClaudeToolRuns } from './claude/native-runs'
 
 export { takeAssistantNotice } from './claude/assistant-notice'
+
+export { claudeServerReadiness, type ClaudeServerSeams } from './claude/server-readiness'

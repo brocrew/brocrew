@@ -36,7 +36,7 @@ export function codexExternalMcpConfig(
       (approval) => approval.server === one.name && approval.url === one.url,
     )
     // As long as a call to BroCrew's own tools may take: left unsaid, Codex cuts it at 60 seconds.
-    const reached = { url: one.url, tool_timeout_sec: CORE_TOOL_WAIT_SECONDS }
+    const reached = { url: one.via ?? one.url, tool_timeout_sec: CORE_TOOL_WAIT_SECONDS }
     servers[one.name] =
       always.length === 0
         ? reached
