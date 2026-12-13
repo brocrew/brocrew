@@ -408,12 +408,9 @@ describe("§4 · the app memory watch runs the agents' own line", () => {
   )
   const appsLine = sliceOf('let itself = whatTheAppItselfHolds([])', 'const agentsFloor', watch)
 
-  it('§4 · the entry creates the shared reader before ready and starts watching after backfills', () => {
+  it('§4 · the entry starts watching after backfills', () => {
     const entry = code('main/index.ts', readFileSync(join(here, '../src/main/index.ts'), 'utf8'))
-    expect(entry).toContain("import { createAppMemoryWatch } from './app-memory-watch'")
-    const createdAt = entry.indexOf('const startAppMemoryWatch = createAppMemoryWatch()')
-    expect(createdAt).toBeGreaterThan(-1)
-    expect(entry.indexOf('.whenReady()')).toBeGreaterThan(createdAt)
+    expect(entry).toContain("import { startAppMemoryWatch } from './app-memory-watch'")
     expect(entry).toMatch(
       /startRecordingWhatTheOlderOnesRan\(host\)\s+startAppMemoryWatch\(\(\) => host\)\s+for \(const signal of/,
     )

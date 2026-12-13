@@ -85,7 +85,7 @@ import {
   windowTitleFor,
 } from './launch-presentation'
 import { publishWorkspacePresence, type HostGateVerdict } from './one-host-gate'
-import { createAppMemoryWatch } from './app-memory-watch'
+import { startAppMemoryWatch } from './app-memory-watch'
 import { logWhenThePageStopsAnswering } from './page-answers'
 import { aPageReceipt, pageHeardSays, type PageReceipt } from './runtime/page-performance'
 import {
@@ -211,8 +211,6 @@ protocol.registerSchemesAsPrivileged([
   THEME_SCHEME_PRIVILEGES,
   PLUGIN_SCHEME,
 ])
-
-const startAppMemoryWatch = createAppMemoryWatch()
 
 let db: AppDatabase | null = null
 const memoryJournal = createMemoryJournalLifetime(() => db)
