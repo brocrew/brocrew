@@ -1,3 +1,5 @@
+import { CORE_TOOL_WAIT_SECONDS } from '../src/codex/core-tool-deadline'
+import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import { randomUUID } from 'node:crypto'
 import {
   createServer,
@@ -354,17 +356,24 @@ it('gives the provider the proxy for each server and keeps the registered addres
   expect(
     claudeMcpServersFor(undefined, given.externalMcp!.servers, given.managedPluginMcp),
   ).toEqual({
-    hub: { type: 'http', url: server!.via },
+    hub: { type: 'http', url: server!.via, timeout: claudeToolCallLimitMs() },
     'plugin-fictional': {
       type: 'http',
       url: route!.via,
       headers: { Authorization: `Bearer ${CAPABILITY}` },
+      timeout: claudeToolCallLimitMs(),
     },
   })
   // Codex keeps the person's saved approval, which names the registered address.
   const kept = [{ server: 'hub', url: person.url, tool: 'lookup' }] as never
   expect(codexExternalMcpConfig(given.externalMcp, kept)).toEqual({
-    mcp_servers: { hub: { url: server!.via, tools: { lookup: { approval_mode: 'approve' } } } },
+    mcp_servers: {
+      hub: {
+        url: server!.via,
+        tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
+        tools: { lookup: { approval_mode: 'approve' } },
+      },
+    },
   })
 })
 

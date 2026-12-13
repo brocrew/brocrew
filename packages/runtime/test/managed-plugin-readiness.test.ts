@@ -1,3 +1,5 @@
+import { CORE_TOOL_WAIT_SECONDS } from '../src/codex/core-tool-deadline'
+import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { route, readinessHomes, deferred, ready, tick, Wire } from './fixtures/plugin-readiness'
@@ -624,6 +626,7 @@ it('Claude still delivers its first prompt immediately with its authenticated ma
       type: 'http',
       url: route.url,
       headers: { Authorization: `Bearer ${route.capability}` },
+      timeout: claudeToolCallLimitMs(),
     },
   })
 })
@@ -741,6 +744,7 @@ it.each([false, true])(
             [route.name]: {
               url: currentRoute.url,
               http_headers: { Authorization: `Bearer ${currentRoute.capability}` },
+              tool_timeout_sec: CORE_TOOL_WAIT_SECONDS,
             },
           },
         },

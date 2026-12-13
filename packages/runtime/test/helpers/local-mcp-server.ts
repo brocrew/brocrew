@@ -17,19 +17,22 @@ export interface LocalServer {
  * that follows `initialize` — measured, not guessed: the client's `connect()` threw
  * *"Error POSTing to endpoint"* against a shared instance and succeeds against this one.
  *
- * Given a `bearer`, it answers only requests that carry it, as a plugin's route does.
+ * Given a `bearer`, it answers only requests that carry it, as a plugin's route does. Given
+ * `before`, each tool call waits for it, as a tool that takes its time does.
  */
 export async function startLocalMcpServer(
   tools: readonly string[],
   bearer?: string,
+  before?: () => Promise<void>,
 ): Promise<LocalServer> {
   const authorizations: (string | undefined)[] = []
   const build = async (): Promise<StreamableHTTPServerTransport> => {
     const mcp = new McpServer({ name: 'fixture', version: '1' })
     for (const name of tools) {
-      mcp.registerTool(name, { description: `the fixture's ${name}` }, () => ({
-        content: [{ type: 'text' as const, text: 'never called' }],
-      }))
+      mcp.registerTool(name, { description: `the fixture's ${name}` }, async () => {
+        await before?.()
+        return { content: [{ type: 'text' as const, text: 'never called' }] }
+      })
     }
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
     await mcp.connect(transport)
