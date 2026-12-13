@@ -261,6 +261,11 @@ it('offers Stop on a turn still running on the server once the restarted app has
   const f = await beforeRestart()
   const handle = await f.start.mock.results[0]!.value
   const interrupt = vi.spyOn(handle, 'interrupt')
+  // A command the turn starts while the app is away: the server keeps it for the next link.
+  f.close()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  handle['push']({ type: 'tool_call', id: 'still-running', name: 'Bash', summary: 'a long command' })
+  await new Promise<void>((resolve) => setImmediate(resolve))
   f.nextLink()
   const app = f.restart()
   const sink = new RecordingSink('later-window')
@@ -269,7 +274,11 @@ it('offers Stop on a turn still running on the server once the restarted app has
     expect(handed).toMatchObject({
       handover: 'attached',
       liveness: { state: 'live' },
-      asHandedOver: { status: 'working' },
+      // The turn is running, and the command it is in is still what is being done.
+      asHandedOver: {
+        status: 'working',
+        told: { said: 'an-activity', phase: 'tool', detail: 'Bash' },
+      },
     })
     // The composer offers no Stop for a send still on its way in: an idle status under an active agent.
     expect(providerIsYetToStart(handed.asHandedOver!.status, { is: 'active' })).toBe(false)

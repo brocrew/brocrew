@@ -293,6 +293,10 @@ export class ServerConversationRecovery {
           continuesARecording: true,
           reattachingServerSession: true,
         })
+      // Registered again after a restart, it has seen no status of its own. It starts from the
+      // recorded one, before what the server kept is replayed, so a window attaching is told a
+      // running turn is running and offers Stop.
+      if (!live) session.beingDone.observe({ type: 'status', state: row.status }, Date.now())
       const undelivered = result.status.events ?? []
       const turn = store.theOpenTurn(sessionId)
       const { status } = result
@@ -374,12 +378,7 @@ export class ServerConversationRecovery {
         !undelivered.some((event) => event.type === 'status' && event.state === providerStatus)
       )
         this.host.deliver(session, checkedStatus)
-      else {
-        session.liveness.observe(checkedStatus)
-        // Registered again after a restart, it has seen no status of its own: it takes this one,
-        // so a window attaching is told the turn is running and offers Stop.
-        session.beingDone.observe(checkedStatus, Date.now())
-      }
+      else session.liveness.observe(checkedStatus)
       if (providerStatus === 'ended' || providerStatus === 'errored')
         await this.host.finalize(
           session,
