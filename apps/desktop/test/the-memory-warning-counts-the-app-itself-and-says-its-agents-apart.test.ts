@@ -274,7 +274,7 @@ function sliceOf(marker: string, closing: string, source: string): string {
 
 describe("§4 · the app's own line counts the app itself, and says its agents apart", () => {
   it('§4 · agents climbing to 7 GB write no app line; the window growing does, with the agents apart', () => {
-    // Composed as `index.ts` composes it: the sample is the app's own metrics; the detail is that
+    // The app memory watch takes its sample from the app's own metrics; the detail is that
     // same reading's breakdown, then the agents from the reader's last listing.
     let metrics: OwnProcess[] = [own('Browser', 300), own('Tab', 200)]
     let agentsKb = 7 * 1024 * 1024 // node, in ps's kilobytes
@@ -334,10 +334,13 @@ describe("§4 · the app's own line counts the app itself, and says its agents a
     expect(logs[0]).toContain('[node:9.00GB claude:0.38GB]')
   })
 
-  const main = code('main/index.ts', readFileSync(join(here, '../src/main/index.ts'), 'utf8'))
-  const appsLine = sliceOf('let itself = whatTheAppItselfHolds([])', 'const agentsFloor', main)
+  const watch = code(
+    'main/app-memory-watch.ts',
+    readFileSync(join(here, '../src/main/app-memory-watch.ts'), 'utf8'),
+  )
+  const appsLine = sliceOf('let itself = whatTheAppItselfHolds([])', 'const agentsFloor', watch)
 
-  it("§4 · index.ts: the app's line samples the app's own metrics and never its agents", () => {
+  it("§4 · the app's line samples the app's own metrics and never its agents", () => {
     const from = appsLine.indexOf('sample: () => {')
     expect(from).toBeGreaterThan(-1)
     const sample = appsLine.slice(from, appsLine.indexOf('detail:', from))
@@ -351,7 +354,7 @@ describe("§4 · the app's own line counts the app itself, and says its agents a
     expect(sample).not.toContain('snapshot()')
   })
 
-  it("§4 · index.ts: the breakdown is the counted reading, and the agents' three states are told apart", () => {
+  it("§4 · the breakdown uses the counted reading and tells the agents' three states apart", () => {
     const from = appsLine.indexOf('detail:')
     expect(from).toBeGreaterThan(-1)
     const detail = appsLine.slice(from, appsLine.indexOf('...(process.platform', from))
