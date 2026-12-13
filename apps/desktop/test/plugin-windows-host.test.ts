@@ -34,6 +34,13 @@ import { endWindowsTree } from '../src/main/plugins/windows-tree'
 import { recoverWindowsJob, startJobKeeper } from '../resources/plugin-host/windows-job.mjs'
 import { writeReceipt } from '../resources/plugin-host/receipts.mjs'
 import { manifestFor, packageFixture } from './plugin-package-fixtures'
+import {
+  FOLDERS_ROUTE,
+  LEFT_BY_AN_EARLIER_BUILD,
+  leaveAsAnEarlierBuildDid,
+  theAppsOwnFolders,
+  whatIsLeft,
+} from './fixtures/plugin-folders'
 
 const scripts = resolve(__dirname, '../resources/plugin-host')
 
@@ -472,22 +479,24 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
     },
     90000,
   )
-  // The folder here is the fictional one the tests run in: this checks what reaches a real plugin
+  // The folders here are the fictional ones the tests run in: this checks what reaches a real plugin
   // process, not any person's folders.
-  it("hands a plugin the app's own LOCALAPPDATA beside the plugin's private one", async () => {
+  it("finds the profile, link and sign-in an earlier build left, with the app's own folders", async () => {
     const folder = join(parent, 'plugins', 'host-folders')
+    const data = join(folder, 'data', 'chrome')
+    leaveAsAnEarlierBuildDid(data)
     const host = createPluginNodeHost({ root: folder, runtime, readyMs: 25000 })
     const handle = await host.start(fixture(serverSource(join(parent, 'unused-browser.mjs'))))
     const ready = await readyOrWhy(handle)
     const seen = (await (
       await fetch(ready.origin + '/v1/folders', { headers: ready.admin().headers })
-    ).json()) as { user: string; own: string }
-    expect(seen.user).toBe(process.env.LOCALAPPDATA)
-    expect(seen.own.toLowerCase()).toBe(
-      join(folder, 'data', 'chrome', 'AppData', 'Local').toLowerCase(),
+    ).json()) as { data: string }
+    expect({ ...seen, data: seen.data.toLowerCase() }).toEqual(
+      theAppsOwnFolders(data.toLowerCase()),
     )
     expect(await handle.stop()).toEqual({ exited: true })
     await host.stop()
+    expect(whatIsLeft(data)).toEqual(LEFT_BY_AN_EARLIER_BUILD)
   }, 90000)
   it("ends Playwright's taskkill of its own browser through that child alone and refuses any other", async () => {
     const folder = join(parent, 'plugins', 'host-taskkill')
@@ -585,8 +594,7 @@ const server = http.createServer((req, res) => {
   return res.end(JSON.stringify({own: own.status === 0 ? 'ended' : 'failed', foreign}));
  }
  if (req.url === '/v1/owner') return res.end(JSON.stringify({pid:process.ppid}));
- if (req.url === '/v1/folders') return res.end(JSON.stringify({user:process.env.BROCREW_PLUGIN_USER_LOCALAPPDATA, own:process.env.LOCALAPPDATA}));
- res.writeHead(404).end();
+${FOLDERS_ROUTE} res.writeHead(404).end();
 });
 server.listen(0,'127.0.0.1',()=>process.send({channel:'brocrew-plugin-node:v1',runId:process.env.BROCREW_PLUGIN_RUN_ID,type:'listening',port:server.address().port}));
 process.on('SIGTERM',()=>{ server.close(); process.exit(0) });
