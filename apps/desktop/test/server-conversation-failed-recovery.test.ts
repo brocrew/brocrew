@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
@@ -101,6 +102,7 @@ it('reattaches to a reachable older host without making readiness a prerequisite
 
 it('ends a turn lost with the server program and sends the queued message once', async () => {
   const f = await dropped(true)
+  const providerSends = vi.spyOn(FakeSessionHandle.prototype, 'send')
   try {
     f.nextLink(true)
     await executeRuntimeCommand(f.app, f.sink, {
@@ -124,6 +126,8 @@ it('ends a turn lost with the server program and sends the queued message once',
     const answers = () => f.world.store.events(f.id).filter(({ event }) => event.type === 'assistant_message')
     expect(answers().filter(({ event }) => JSON.stringify(event).includes('The later message.'))).toHaveLength(1)
     expect(answers().filter(({ event }) => JSON.stringify(event).includes('Original turn.'))).toHaveLength(0)
+    expect(providerSends.mock.calls.filter(([text]) => text.includes('The later message.'))).toHaveLength(1)
+    expect(providerSends.mock.calls.filter(([text]) => text.includes('Original turn.'))).toHaveLength(0)
     await executeRuntimeCommand(f.app, f.sink, {
       kind: 'send', sessionId: f.id, text: 'A fresh message.',
     })
@@ -132,6 +136,7 @@ it('ends a turn lost with the server program and sends the queued message once',
       expect(f.world.store.theOpenTurn(f.id)).toBeNull()
     })
   } finally {
+    providerSends.mockRestore()
     await f.done()
   }
 })
