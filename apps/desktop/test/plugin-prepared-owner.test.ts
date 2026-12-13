@@ -112,7 +112,7 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
   async function wire() {
     // Owner-policy snapshots need a prepared package, not a timed background download.
     if (installed && !legacyEntry && !v1Owner)
-      void new PluginPackageVault(f.root, f.opts.target).stage(
+      await new PluginPackageVault(f.root, f.opts.target).stage(
         offer.release,
         offer.archive,
         catalogue(offer),
