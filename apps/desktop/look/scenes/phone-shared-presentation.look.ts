@@ -86,6 +86,12 @@ scene('phone-shared-presentation', async (stage) => {
   expect(mounted.host.querySelector('.rail-group')?.getAttribute('data-cy')).toBe(
     'rail-section-starred',
   )
+  const listPage = mounted.host.querySelector<HTMLElement>('[data-screen="conversations"]')!
+  expect(getComputedStyle(listPage).backgroundColor).toBe(
+    getComputedStyle(mounted.host.querySelector('.phone-head')!).backgroundColor,
+  )
+  const workTitle = listPage.querySelector<HTMLElement>('.rail-copy > strong')!
+  expect(getComputedStyle(workTitle).whiteSpace).toBe('nowrap')
   await crop('phone-shared-list', boxOf(mounted.host))
   const scroller = mounted.host.querySelector<HTMLElement>(
     '[data-screen="conversations"] .phone-scroll',

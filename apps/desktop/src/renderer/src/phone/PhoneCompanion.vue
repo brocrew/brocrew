@@ -433,6 +433,9 @@ defineExpose({ showConversation })
   height: 100%;
   min-height: 0;
 }
+.phone-page[data-screen='conversations'] {
+  background: var(--rail);
+}
 .phone-page:focus {
   outline: none;
 }
