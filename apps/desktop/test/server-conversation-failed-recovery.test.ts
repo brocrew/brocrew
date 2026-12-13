@@ -17,7 +17,9 @@ async function dropped(queueMessage = false) {
   const handle = await made.start.mock.results[0]!.value
   if (queueMessage)
     await executeRuntimeCommand(app, sink, {
-      kind: 'send', sessionId: id, text: 'The later message.',
+      kind: 'send',
+      sessionId: id,
+      text: 'The later message.',
     })
   made.client.close()
   await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
@@ -52,7 +54,9 @@ it.each(['timer', 'header'] as const)(
         await vi.waitFor(() => expect(check).toHaveBeenCalledOnce())
       } else {
         await executeRuntimeCommand(f.app, f.sink, {
-          kind: 'look', sessionId: f.id, checkStatus: true,
+          kind: 'look',
+          sessionId: f.id,
+          checkStatus: true,
         })
         expect(check).toHaveBeenCalledOnce()
       }
@@ -68,9 +72,13 @@ it.each(['timer', 'header'] as const)(
         vi.advanceTimersByTime(30_000)
         await vi.waitFor(() => expect(f.sink.liveness.at(-1)?.state).toBe('live'))
       } else {
-        await expect(executeRuntimeCommand(f.app, f.sink, {
-          kind: 'look', sessionId: f.id, checkStatus: true,
-        })).resolves.toMatchObject({ liveness: { state: 'live' } })
+        await expect(
+          executeRuntimeCommand(f.app, f.sink, {
+            kind: 'look',
+            sessionId: f.id,
+            checkStatus: true,
+          }),
+        ).resolves.toMatchObject({ liveness: { state: 'live' } })
       }
       expect(check).toHaveBeenCalledTimes(2)
       expect(check).toHaveBeenLastCalledWith(f.connection.id)
@@ -86,13 +94,20 @@ it('reattaches to a reachable older host without making readiness a prerequisite
   const f = await dropped()
   const check = vi.spyOn(f.door, 'ownStanding').mockResolvedValue({
     offered: false,
-    auth: { state: 'unknown', reason: 'An older version of the server program is still running a turn.' },
+    auth: {
+      state: 'unknown',
+      reason: 'An older version of the server program is still running a turn.',
+    },
   })
   try {
     f.nextLink()
-    await expect(executeRuntimeCommand(f.app, f.sink, {
-      kind: 'look', sessionId: f.id, checkStatus: true,
-    })).resolves.toMatchObject({ liveness: { state: 'live' } })
+    await expect(
+      executeRuntimeCommand(f.app, f.sink, {
+        kind: 'look',
+        sessionId: f.id,
+        checkStatus: true,
+      }),
+    ).resolves.toMatchObject({ liveness: { state: 'live' } })
     expect(check).not.toHaveBeenCalled()
     f.expectOriginalTurn(f.id)
   } finally {
@@ -106,10 +121,14 @@ it('ends a turn lost with the server program and sends the queued message once',
   try {
     f.nextLink(true)
     await executeRuntimeCommand(f.app, f.sink, {
-      kind: 'look', sessionId: f.id, checkStatus: true,
+      kind: 'look',
+      sessionId: f.id,
+      checkStatus: true,
     })
     expect(f.sink.find('turn')).toMatchObject({
-      type: 'turn', state: 'failed', wordOf: 'this-app',
+      type: 'turn',
+      state: 'failed',
+      wordOf: 'this-app',
       providerFailure: {
         message: 'The server no longer has this turn, so it ended without an answer.',
       },
@@ -119,20 +138,37 @@ it('ends a turn lost with the server program and sends the queued message once',
       expect(turns).toHaveLength(2)
     })
     const turns = f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn')
-    expect(turns.filter(({ event }) => JSON.stringify(event).includes('Original turn.'))).toHaveLength(1)
-    expect(turns.filter(({ event }) => JSON.stringify(event).includes('The later message.'))).toHaveLength(1)
+    expect(
+      turns.filter(({ event }) => JSON.stringify(event).includes('Original turn.')),
+    ).toHaveLength(1)
+    expect(
+      turns.filter(({ event }) => JSON.stringify(event).includes('The later message.')),
+    ).toHaveLength(1)
     await vi.waitFor(() => expect(f.world.store.theOpenTurn(f.id)).toBeNull())
     expect((await f.app.look(f.id, f.sink, false)).liveness.state).not.toBe('disconnected')
-    const answers = () => f.world.store.events(f.id).filter(({ event }) => event.type === 'assistant_message')
-    expect(answers().filter(({ event }) => JSON.stringify(event).includes('The later message.'))).toHaveLength(1)
-    expect(answers().filter(({ event }) => JSON.stringify(event).includes('Original turn.'))).toHaveLength(0)
-    expect(providerSends.mock.calls.filter(([text]) => text.includes('The later message.'))).toHaveLength(1)
-    expect(providerSends.mock.calls.filter(([text]) => text.includes('Original turn.'))).toHaveLength(0)
+    const answers = () =>
+      f.world.store.events(f.id).filter(({ event }) => event.type === 'assistant_message')
+    expect(
+      answers().filter(({ event }) => JSON.stringify(event).includes('The later message.')),
+    ).toHaveLength(1)
+    expect(
+      answers().filter(({ event }) => JSON.stringify(event).includes('Original turn.')),
+    ).toHaveLength(0)
+    expect(
+      providerSends.mock.calls.filter(([text]) => text.includes('The later message.')),
+    ).toHaveLength(1)
+    expect(
+      providerSends.mock.calls.filter(([text]) => text.includes('Original turn.')),
+    ).toHaveLength(0)
     await executeRuntimeCommand(f.app, f.sink, {
-      kind: 'send', sessionId: f.id, text: 'A fresh message.',
+      kind: 'send',
+      sessionId: f.id,
+      text: 'A fresh message.',
     })
     await vi.waitFor(() => {
-      expect(answers().filter(({ event }) => JSON.stringify(event).includes('A fresh message.'))).toHaveLength(1)
+      expect(
+        answers().filter(({ event }) => JSON.stringify(event).includes('A fresh message.')),
+      ).toHaveLength(1)
       expect(f.world.store.theOpenTurn(f.id)).toBeNull()
     })
   } finally {

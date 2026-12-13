@@ -219,17 +219,20 @@ export class ServerConversationRecovery {
         )
         return { status: connected, server, session: connected.session }
       }
-      const result = await reconnect().catch(async () => {
-        const standing = await this.deps.door.ownStanding(launch.connectionId)
-        if (standing !== null && standing.auth.state !== 'usable') {
-          failure = 'reason' in standing.auth ? standing.auth.reason : undefined
+      const result = await reconnect()
+        .catch(async (error: unknown) => {
+          const standing = await this.deps.door.ownStanding(launch.connectionId)
+          if (standing === null) throw error
+          if (standing.auth.state !== 'usable') {
+            failure = 'reason' in standing.auth ? standing.auth.reason : undefined
+            return null
+          }
+          return reconnect()
+        })
+        .catch((error: unknown) => {
+          failure = errorMessage(error)
           return null
-        }
-        return reconnect()
-      }).catch((error: unknown) => {
-        failure = errorMessage(error)
-        return null
-      })
+        })
       const quitting = this.host.quitting()
       if (this.host.slot(sessionId) !== held || held.launch.signal.aborted || quitting) {
         if (quitting) await result?.session?.close('app-quit')
