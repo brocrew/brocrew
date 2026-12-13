@@ -16,6 +16,7 @@ import {
   aPersonOpenedTheTurnFor,
   failureAtTurnEnd,
   limitAtTurnEnd,
+  NOT_STALLED,
   settledPiece,
   stalledPiece,
   theDriveOf,
@@ -51,9 +52,6 @@ export const PIECE_EVENT_TYPES = [
   'work_rebriefed',
   'work_closed',
 ] as const satisfies readonly TranscriptEvent['type'][]
-
-/** The three stall fields of a row that is not stalled: one fact, always written together. */
-const NOT_STALLED = { stalledBecause: null, stalledAt: null, stalledBy: null } as const
 
 /**
  * Folds one conversation's ledger, handed in ordinal order, into its piece rows; pure, one pass.
@@ -150,12 +148,12 @@ export function derivePieces(
     at: number,
     /** Whose act ended the row; null names nobody. */
     by: string | null,
-    carried: Parameters<typeof settledPiece>[1]['carried'] = null,
+    carried: Parameters<typeof settledPiece>[4] = null,
     actor?: ActedBy,
   ): void => {
     const held = open.get(piece)
     if (held === undefined) return
-    const next = settledPiece(held.row, { state, at, by, carried, actor })
+    const next = settledPiece(held.row, state, at, by, carried, actor)
     noteChange(held.row, next)
     rows[held.index] = next
     if (TASK_IS_OPEN[state]) open.set(piece, { row: next, index: held.index })
@@ -188,7 +186,12 @@ export function derivePieces(
     if (held.row.stalledBecause === 'could_not_be_reopened') return
     const next = stalledPiece(
       held.row,
-      { cause, at, by, stopped, limit, login },
+      cause,
+      at,
+      by,
+      stopped,
+      limit,
+      login,
       reopenedSinceItsLoginWasRefused,
     )
     rewrite(piece, held, next)

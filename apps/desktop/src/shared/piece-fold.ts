@@ -171,31 +171,26 @@ export function withProviderFailure(
   return rest
 }
 
+/** The three stall fields of a row that is not stalled. */
+export const NOT_STALLED = { stalledBecause: null, stalledAt: null, stalledBy: null } as const
+
 /** Settling clears the stall and stamps an ending only for a closed state. */
 export function settledPiece(
   row: PieceRow,
-  {
-    state,
-    at,
-    by,
-    carried,
-    actor,
-  }: {
-    readonly state: Exclude<TaskState, 'stalled'>
-    readonly at: number
-    readonly by: string | null
-    readonly carried: Pick<
-      PieceRow,
-      | 'outcome'
-      | 'summary'
-      | 'resources'
-      | 'needsUserAction'
-      | 'statusLine'
-      | 'resultDocument'
-      | 'savedMethod'
-    > | null
-    readonly actor?: ActedBy
-  },
+  state: Exclude<TaskState, 'stalled'>,
+  at: number,
+  by: string | null,
+  carried: Pick<
+    PieceRow,
+    | 'outcome'
+    | 'summary'
+    | 'resources'
+    | 'needsUserAction'
+    | 'statusLine'
+    | 'resultDocument'
+    | 'savedMethod'
+  > | null,
+  actor?: ActedBy,
 ): PieceRow {
   // stalled is an open state, so only closed states stamp endedAt.
   const endedAt = TASK_IS_OPEN[state] ? row.endedAt : at
@@ -208,33 +203,22 @@ export function settledPiece(
     ...(actor === undefined || TASK_IS_OPEN[state] ? {} : { endedByActor: actor }),
     state,
     endedAt,
-    stalledBecause: null,
-    stalledAt: null,
-    stalledBy: null,
+    ...NOT_STALLED,
   }
 }
 
 /** A stall replaces its previous background, limit and login details. */
 export function stalledPiece(
   row: PieceRow,
-  {
-    cause,
-    at,
-    by,
-    stopped,
-    limit,
-    login,
-  }: {
-    readonly cause: TaskStallCause
-    readonly at: number
-    readonly by: PieceRow['stalledBy']
-    readonly stopped: readonly string[]
-    readonly limit?: StoppedOnALimit
-    readonly login?: StoppedOnALogin
-  },
+  cause: TaskStallCause,
+  at: number,
+  by: PieceRow['stalledBy'],
+  stopped: readonly string[],
+  limit: StoppedOnALimit | undefined,
+  login: StoppedOnALogin | undefined,
   reopenedSinceItsLoginWasRefused: boolean,
 ): PieceRow {
-  // ⚑ Written or dropped at every stall, so a row never carries an earlier stall's list or limit.
+  // Written or dropped at every stall, so a row never carries an earlier stall's list or limit.
   const {
     stoppedInTheBackground: earlier,
     stoppedOnALimit: earlierLimit,
