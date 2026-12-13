@@ -18,8 +18,6 @@ import {
   providerDefinitions,
 } from '../../providers/index'
 import {
-  compatibilityConnectionId,
-  onAServer,
   ProviderConnectionUnavailable,
   SUPPORTED_PROVIDERS,
   type ProviderConnection,
@@ -112,6 +110,9 @@ type AgentKnowledgeAndSettingsDeps = {
     | 'whatItRunsOn'
   >
 } & Pick<RuntimeHostDeps, 'door' | 'listProfiles'>
+
+/** The latest pick of a person: its provider and the connection it was made on. */
+type ThePick = { readonly provider: Provider; readonly connectionId: string }
 
 const REMOVED = {
   state: 'absent',
@@ -391,31 +392,40 @@ export class AgentKnowledgeAndSettings {
   }
 
   /**
-   * The newest pick of a person that can still be used, on `only` or on any provider: where a new
-   * conversation with nothing named would start. A pick on a connection that is gone, or on a key
-   * that is not saved or was refused, is passed over for the next newest. One on the program's own
-   * login names no connection, so the default stands: it already falls back to a saved key while
-   * that login is not held.
+   * The latest pick of a person, on `only` or on any provider: where a new conversation with nothing
+   * named would start. Only the latest counts. If its connection is deleted nothing is preselected
+   * from it and no older pick takes its place. A connection that exists but cannot be used now
+   * stays the pick, and the read of it says where it stands, as it does for any named connection.
    */
-  private lastPick(only?: Provider): { provider: Provider; connectionId?: string } | undefined {
-    const { door, store } = this.deps
-    for (const key of store.pickedKeys()) {
+  private lastPick(only?: Provider): ThePick | 'deleted' | undefined {
+    // The provider asked about goes first, so a connection is read as that provider's if it is.
+    const providers = [...new Set([only, ...SUPPORTED_PROVIDERS])].filter(
+      (provider) => provider !== undefined,
+    )
+    for (const key of this.deps.store.pickedKeys()) {
       // The provider's own key holds picks from before connections kept their own.
       if ((SUPPORTED_PROVIDERS as readonly string[]).includes(key)) continue
-      for (const provider of only === undefined ? SUPPORTED_PROVIDERS : [only]) {
+      const owned = providers.flatMap((provider) => {
         const row = this.connectionOf(provider, key)
-        if (row === undefined) continue
-        if (row.id === compatibilityConnectionId(provider, 'sign-in')) return { provider }
-        const keyed = !door.runsOnTheProgramLogin(provider, row.id) && !onAServer(row)
-        if (keyed && !this.aSavedKeyStands(provider, row.id)) break
-        return { provider, connectionId: row.id }
-      }
+        return row === undefined ? [] : [{ provider, connectionId: row.id }]
+      })[0]
+      if (owned === undefined) return 'deleted'
+      // Another provider's pick is not this provider's latest.
+      if (only === undefined || owned.provider === only) return owned
     }
     return undefined
   }
 
-  private pickedInsteadOfTheDefault(provider: Provider): string | undefined {
-    const picked = this.lastPick(provider)?.connectionId
+  private theLatestPick(): ThePick | undefined {
+    const pick = this.lastPick()
+    return pick === 'deleted' ? undefined : pick
+  }
+
+  private pickedInsteadOfTheDefault(
+    provider: Provider,
+    pick: ThePick | 'deleted' | undefined,
+  ): string | undefined {
+    const picked = pick === 'deleted' ? undefined : pick?.connectionId
     return picked === this.deps.door.chosen(provider).id ? undefined : picked
   }
 
@@ -429,19 +439,13 @@ export class AgentKnowledgeAndSettings {
     }
   }
 
-  /** As the Providers page reads a saved key: kept, readable, and not refused. */
-  private aSavedKeyStands(provider: Provider, id: string): boolean {
-    const key = this.deps.door.keys.saved(provider, id)
-    const held = this.deps.door.keys.refusals.against(id, key.setAt)
-    return key.set && key.inUse && !held.rejected && held.unpaidAt === undefined
-  }
-
   async providerLaunchChoices(
     provider: Provider,
     profileId: string = DEFAULT_PROFILE_ID,
     connectionId?: string,
   ): Promise<ProviderLaunchChoices> {
-    const named = connectionId ?? this.pickedInsteadOfTheDefault(provider)
+    const pick = connectionId === undefined ? this.lastPick(provider) : undefined
+    const named = connectionId ?? this.pickedInsteadOfTheDefault(provider, pick)
     const removed = named === undefined ? undefined : this.deps.door.removed(provider, named)
     if (removed !== undefined) return this.choicesOnARemovedConnection(provider, profileId, removed)
     const explicit = named === undefined ? undefined : this.deps.door.chosen(provider, named)
@@ -459,7 +463,15 @@ export class AgentKnowledgeAndSettings {
       (selected === undefined
         ? await this.host.checkProviderAuth(provider, profileId)
         : await this.host.checkProviderAuth(provider, profileId, false, selected))
-    const choices = launchChoicesFor(list, auth)
+    // A deleted latest pick leaves the form to ask: no model is preselected, not an older one.
+    const choices =
+      pick === 'deleted'
+        ? {
+            ...launchChoicesFor({ ...list, lastPicked: null, startsOn: null }, auth),
+            defaultModel: null,
+            defaultModelToSend: null,
+          }
+        : launchChoicesFor(list, auth)
     const connections = await this.setUpConnections(provider, profileId, {
       ...(selected === undefined ? {} : { connectionId: selected }),
       answers,
@@ -481,7 +493,7 @@ export class AgentKnowledgeAndSettings {
     // A fresh form, with no provider named and no agent's own, opens on the latest pick's provider.
     const asked =
       input.askedProvider === null && identity === null && input.askedConnectionId === undefined
-        ? (this.lastPick()?.provider ?? null)
+        ? (this.theLatestPick()?.provider ?? null)
         : input.askedProvider
     const provider = asked ?? identity
     const resolved = resolveLaunch({ ...input, askedProvider: asked }, provider)
@@ -500,7 +512,7 @@ export class AgentKnowledgeAndSettings {
     return {
       ...resolved,
       connectionId:
-        this.pickedInsteadOfTheDefault(resolved.provider) ??
+        this.pickedInsteadOfTheDefault(resolved.provider, this.lastPick(resolved.provider)) ??
         this.deps.door.chosen(resolved.provider).id,
     }
   }
