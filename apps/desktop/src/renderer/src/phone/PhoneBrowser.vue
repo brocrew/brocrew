@@ -4,7 +4,6 @@ import type { ClientAgentApi } from '../../../shared/client-agent-api'
 import { startConversation } from '../lib/start-conversation'
 import { useLaunchProvider } from '../composables/useLaunchProvider'
 import { useModelLists } from '../composables/useModelLists'
-import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import ErrorDetails from '../components/ErrorDetails.vue'
 
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watchEffect } from 'vue'
@@ -97,7 +96,7 @@ const agentStore = createAgentStore(wire.client.agents as ClientAgentApi)
 const identities = agentStore.identities
 const starting = ref(false)
 const newDraft = draftSlot(null)
-const modelLists = useModelLists(wire.client as ClientProviderApi)
+const modelLists = useModelLists(wire.client)
 const programs = ref(null)
 const settingsError = agentStore.loadError
 const {

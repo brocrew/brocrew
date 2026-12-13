@@ -3,9 +3,14 @@ import { connectionKindsOf } from '../lib/connection-kinds'
 import type { SignInFacts } from '../lib/sign-in-gesture'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 
-let shared = new WeakMap<ClientProviderApi, ModelLists>()
+export type ModelListClient = Pick<
+  ClientProviderApi,
+  'providerLaunchChoices' | 'resolveProviderLaunch' | 'addHandAddedModel' | 'deleteHandAddedModel' | 'connectionKinds'
+>
 
-export function modelListsForClient(api: ClientProviderApi, signInOf: SignInFacts): ModelLists {
+let shared = new WeakMap<ModelListClient, ModelLists>()
+
+export function modelListsForClient(api: ModelListClient, signInOf: SignInFacts): ModelLists {
   let lists = shared.get(api)
   if (!lists) {
     const kinds = connectionKindsOf(api)

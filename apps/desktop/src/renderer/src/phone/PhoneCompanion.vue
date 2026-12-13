@@ -22,7 +22,7 @@ const props = defineProps<{
   conversationHead?: ConversationRowView | null
 }>()
 const emit = defineEmits<{ open: [id: string]; new: [] }>()
-defineSlots<{ waiting(): unknown; conversation(): unknown; new (): unknown }>()
+defineSlots<{ waiting(): unknown; conversation(): unknown; new: () => unknown }>()
 
 type Screen = 'waiting' | 'conversations' | 'conversation' | 'status' | 'new'
 const screen = ref<Screen>('waiting')
