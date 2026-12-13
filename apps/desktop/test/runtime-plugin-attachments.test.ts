@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
-import { type SessionHandle } from '@brobot2/runtime'
+import { TurnInProgress, type SessionHandle } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { createSessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
@@ -27,6 +27,8 @@ const refreshOutcomes = [
   'close',
   'command',
   'receipt lost',
+  'busy',
+  'turn write refused',
 ] as const
 
 it.each(refreshOutcomes)(
@@ -35,6 +37,7 @@ it.each(refreshOutcomes)(
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-refused-refresh-')))
     const db = openDatabase(join(root, 'fictional.sqlite'))
     applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
+    const store = createSessionStore(db)
     const raw = new FakeRuntime('claude')
     const original = raw.start.bind(raw)
     const sent = vi.fn<SessionHandle['send']>(async () => {})
@@ -83,7 +86,7 @@ it.each(refreshOutcomes)(
     })
     let servers: { name: string; url: string; capability: string }[] = []
     const host = new RuntimeHost({
-      store: createSessionStore(db),
+      store,
       ...neutralHostDeps(() => root),
       createRuntime: () => raw,
       pluginAttachments: {
@@ -149,6 +152,42 @@ it.each(refreshOutcomes)(
       expect(messageId).toEqual(expect.any(String))
       expect(sent).not.toHaveBeenCalled()
       await expect(result).resolves.toBe('sent')
+      if (cause === 'busy') {
+        sent.mockImplementationOnce(async () => {
+          vi.spyOn(oldHandle, 'status').mockReturnValue('working')
+          throw new TurnInProgress()
+        })
+        finish()
+        await vi.waitFor(() =>
+          expect(store.messagesWaitingIn(sessionId)).toMatchObject([{ messageId, text }]),
+        )
+        expect(sent).toHaveBeenCalledOnce()
+        expect(events.some(({ event }) => event.type === 'message_unqueued')).toBe(false)
+        return
+      }
+      if (cause === 'turn write refused') {
+        const refused = vi.fn()
+        db.function('fictional_turn_write_refused', () => {
+          refused()
+          return null
+        })
+        db.exec(`CREATE TRIGGER refuse_fictional_turn BEFORE INSERT ON events
+          WHEN NEW.type = 'user_turn' BEGIN
+            SELECT fictional_turn_write_refused();
+            SELECT RAISE(ABORT, 'fictional turn write refused');
+          END`)
+        finish()
+        await vi.waitFor(() => expect(refused).toHaveBeenCalledOnce())
+        expect(sent).toHaveBeenCalledOnce()
+        expect(store.messagesWaitingIn(sessionId)).toEqual([])
+        expect(store.settleStrandedMessages(Date.now(), new Set())).toBe(1)
+        expect(store.newestOfType?.(sessionId, 'message_unqueued')?.event).toMatchObject({
+          messageId,
+          reason: 'handover',
+          text,
+        })
+        return
+      }
       if (cause === 'Stop') stopping = host.interrupt(sessionId, sink)
       else if (cause === 'cancel' && messageId !== undefined)
         stopping = host.cancelQueuedMessage(sessionId, messageId, sink)
