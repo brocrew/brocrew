@@ -251,6 +251,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
       sessions: world.issued,
       home: syntheticProviderHome(() => world.userData)('claude', 'worker'),
     })
+    world.store.setModel(next, 'fake-claude-a', 'claude:sign-in')
     if (moved !== undefined)
       recordHistoricallyMovedNote(world.store, worker, next, moved, world.tick())
     world.store = createSessionStore(world.db, world.tick)

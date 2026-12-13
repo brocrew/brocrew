@@ -216,6 +216,7 @@ describe('F009 · what an agent has done, read on demand', () => {
       sessions: issued,
       home: syntheticProviderHome(() => userData)('claude', 'tester'),
     })
+    store.setModel(successor, 'fake-claude-a', 'claude:sign-in')
     host = buildHost()
     return successor
   }
