@@ -34,6 +34,10 @@
     "./tool-naming": {
       "types": "./src/tool-naming.ts",
       "default": "./src/tool-naming.ts"
+    },
+    "./windows-process-table": {
+      "types": "./src/windows-process-table.d.mts",
+      "default": "./src/windows-process-table.mjs"
     }
   },
   "scripts": {

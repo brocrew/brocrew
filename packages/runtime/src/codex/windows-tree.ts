@@ -1,4 +1,9 @@
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import {
+  readWindowsProcessTable,
+  windowsProcessTableCommand,
+  windowsProcessTableScript,
+} from '@brobot2/shared/windows-process-table'
 
 /**
  * A tree is found in the process table by parent and creation time, and each process is ended
@@ -36,11 +41,14 @@ export interface TreeLeader {
  * Prints `at <FILETIME>` taken before listing, then `pid ppid created` per process, created 0
  * when not given.
  */
-const TABLE_COMMAND =
-  '"at $([DateTime]::UtcNow.ToFileTimeUtc())"; ' +
-  'Get-CimInstance Win32_Process | ForEach-Object { ' +
-  '$born = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }; ' +
-  '"$($_.ProcessId) $($_.ParentProcessId) $born" }'
+const TABLE_COMMAND = windowsProcessTableCommand(
+  windowsProcessTableScript(
+    'ForEach-Object { ' +
+      '$born = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }; ' +
+      '"$($_.ProcessId) $($_.ParentProcessId) $born" }',
+    { before: '"at $([DateTime]::UtcNow.ToFileTimeUtc())"; ' },
+  ),
+)
 
 /** A clock read just before a spawn may run a little behind the creation time the system records. */
 const SLACK = 10_000_000n
@@ -151,14 +159,11 @@ export async function finishesWithin(work: Promise<unknown> | null, ms: number):
 function listTable(ms: number | null): Promise<TableReading | null> {
   return new Promise((resolve) => {
     try {
-      execFile(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-Command', TABLE_COMMAND],
+      readWindowsProcessTable(
+        TABLE_COMMAND,
         {
           ...(ms === null ? {} : { timeout: ms }),
           maxBuffer: 16 * 1024 * 1024,
-          encoding: 'utf8',
-          windowsHide: true,
         },
         (error, stdout) => resolve(error ? null : parseReading(stdout)),
       )

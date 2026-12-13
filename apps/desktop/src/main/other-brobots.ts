@@ -1,5 +1,10 @@
 import { execFile } from 'node:child_process'
 import { win32 } from 'node:path'
+import {
+  readWindowsProcessTable,
+  windowsProcessTableCommand,
+  windowsProcessTableScript,
+} from '@brobot2/shared/windows-process-table'
 
 /**
  * Counts lines of `listing` (`<pid> <command line>`) except own pids and Electron
@@ -25,15 +30,11 @@ export function listingCommand(executable: string): {
   readonly args: readonly string[]
 } {
   const name = win32.basename(executable).replace(/'/g, "''")
-  return {
-    file: 'powershell.exe',
-    args: [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      `Get-CimInstance Win32_Process -Filter "Name='${name}'" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`,
-    ],
-  }
+  return windowsProcessTableCommand(
+    windowsProcessTableScript('ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }', {
+      filter: `Name='${name}'`,
+    }),
+  )
 }
 
 /**
@@ -50,16 +51,11 @@ export function otherBroBotsRunning(
       () => null,
     )
   }
-  const { file, args } = listingCommand(executable)
+  const command = listingCommand(executable)
   return new Promise((resolve) => {
-    execFile(
-      file,
-      [...args],
-      { maxBuffer: 16 * 1024 * 1024, windowsHide: true },
-      (error, stdout) => {
-        resolve(error ? null : otherBroBotsIn(String(stdout), own))
-      },
-    )
+    readWindowsProcessTable(command, { maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+      resolve(error ? null : otherBroBotsIn(String(stdout), own))
+    })
   })
 }
 
