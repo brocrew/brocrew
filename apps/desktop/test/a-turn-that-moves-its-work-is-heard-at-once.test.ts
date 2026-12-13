@@ -26,7 +26,7 @@ import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
  *
  * ⚑ A piece moves without any verb when a turn ends with it open (stalled, or waiting on the person
  * who asked), when a turn drives it again, when a card its provider raises makes it wait on a
- * person, and when the last background work it waited on ends. `RuntimeHost.sayWhenItsWorkMoved`
+ * person, and when the last background work it waited on ends. `StallNotices.sayWhenItsWorkMoved`
  * compares each OPEN piece, as a window draws it, with the holder's last read and says `work`
  * ONCE when one moved.
  *

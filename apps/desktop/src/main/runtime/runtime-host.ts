@@ -1950,7 +1950,7 @@ export class RuntimeHost implements LiveHost {
     releaseTheFirstBatch: (...args) => this.releaseTheFirstBatch(...args),
     runsOrStartsHere: (...args) => this.runsOrStartsHere(...args),
     startable: (...args) => this.startable(...args),
-    tellWhoeverGaveTheWork: (...args) => this.tellWhoeverGaveTheWork(...args),
+    tellWhoeverGaveTheWork: (...args) => this.stallNotices.tellWhoeverGaveTheWork(...args),
     theCutsStartBegins: (...args) => this.theCutsStartBegins(...args),
     thePieceItIsOn: (...args) => this.thePieceItIsOn(...args),
     theServiceOf: (...args) => this.theServiceOf(...args),
@@ -2200,7 +2200,7 @@ export class RuntimeHost implements LiveHost {
     somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
     stillOnThePieceItWasCutOn: (conversation) => this.stillOnThePieceItWasCutOn(conversation),
     takeQueued: (session, queued) => this.takeQueued(session, queued),
-    tellWhoeverGaveTheWork: (holder) => this.tellWhoeverGaveTheWork(holder),
+    tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     thePieceItIsOn: (service) => this.thePieceItIsOn(service),
     theResetItWaitsFor: (provider, account) => this.theResetItWaitsFor(provider, account),
     theServiceOf: (conversation, rootlessReading) =>
@@ -2860,7 +2860,7 @@ export class RuntimeHost implements LiveHost {
       startupRepairs: () => this.startupRepairs,
       switchedFor: (...args) => this.switchedFor(...args),
       takeQueued: (...args) => this.takeQueued(...args),
-      tellWhoeverGaveTheWork: (...args) => this.tellWhoeverGaveTheWork(...args),
+      tellWhoeverGaveTheWork: (...args) => this.stallNotices.tellWhoeverGaveTheWork(...args),
       theIdsItStandsFor: (...args) => this.theIdsItStandsFor(...args),
       thePairSetOn: (...args) => this.thePairSetOn(...args),
       theProviderOfConversation: (...args) => this.theProviderOfConversation(...args),
@@ -4788,7 +4788,7 @@ export class RuntimeHost implements LiveHost {
       this.archived.has(sessionId) || this.settingAside.get(sessionId) === 'archive',
     archivedAt: (sessionId) => this.archived.archivedAt(sessionId),
     limitAccountOf: (conversation, at) => this.limitAccountOf(conversation, at),
-    mayReadTheTranscriptOf: (target) => this.mayReadTheTranscriptOf(target),
+    mayReadTheTranscriptOf: (target) => this.transcriptReads.mayReadTheTranscriptOf(target),
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
     nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
     oneWaitReadPerAnswer: (ledger) => this.oneWaitReadPerAnswer(undefined, ledger),
@@ -4810,33 +4810,6 @@ export class RuntimeHost implements LiveHost {
     upSince: () => this.upSince,
     repairingStartup: () => this.repairingStartup,
   })
-
-  private tellWhoeverGaveTheWork(holder: string): void {
-    return this.stallNotices.tellWhoeverGaveTheWork(holder)
-  }
-
-  private sayWhenItsWorkMoved(holder: string, composed: readonly PieceRow[]): void {
-    return this.stallNotices.sayWhenItsWorkMoved(holder, composed)
-  }
-
-  private sayWhetherALevelMovedItsWork(
-    session: HostedSession,
-    event: Extract<RuntimeEvent, { type: 'background_work' | 'scheduled_work' }>,
-  ): void {
-    return this.stallNotices.sayWhetherALevelMovedItsWork(session, event)
-  }
-
-  private takeWhatItHolds(holder: string): void {
-    return this.stallNotices.takeWhatItHolds(holder)
-  }
-
-  private whatItHolds(holder: string): readonly PieceRow[] {
-    return this.stallNotices.whatItHolds(holder)
-  }
-
-  private tellAboutWorkItGaveOut(session: HostedSession): void {
-    return this.stallNotices.tellAboutWorkItGaveOut(session)
-  }
 
   private takeBackWhatALaterFactMadeFalse(
     piece: PieceAConversationGave,
@@ -6156,10 +6129,6 @@ export class RuntimeHost implements LiveHost {
     return this.listingsAndWindowReads.searchPastWork(asAgent, words, profile, cursor, transcript)
   }
 
-  private settleTheNoticesFor(session: HostedSession): void {
-    return this.stallNotices.settleTheNoticesFor(session)
-  }
-
   private readonly workCardReads = new WorkCardReads(() => this.deps, {
     slots: () => this.slots,
     startsInFlight: () => this.startsInFlight,
@@ -7123,7 +7092,7 @@ export class RuntimeHost implements LiveHost {
     emitOurs: (session, message) => this.emitOurs(session, message),
     rememberLedgerOrdinal: (session, ordinal) => this.rememberLedgerOrdinal(session, ordinal),
     writeRecord: (sessionId, table, write) => this.writeRecord(sessionId, table, write),
-    tellWhoeverGaveTheWork: (holder) => this.tellWhoeverGaveTheWork(holder),
+    tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     takeLedgerOrdinal: (session) => this.takeLedgerOrdinal(session),
     record: (session, write, table) => this.record(session, write, table),
     aScheduleRowWasKept: (conversation, ordinal, event, at) =>
@@ -7171,7 +7140,7 @@ export class RuntimeHost implements LiveHost {
     if (event.type === 'user_turn' && session.itsWorkWasReadBeforeItsWords) {
       session.itsWorkWasReadBeforeItsWords = false
       try {
-        this.sayWhenItsWorkMoved(session.id, this.whatItHolds(session.id))
+        this.stallNotices.sayWhenItsWorkMoved(session.id, this.stallNotices.whatItHolds(session.id))
       } catch (error) {
         console.warn(
           `runtime host could not read what ${session.id} holds as its words landed: ${errorMessage(error)}`,
@@ -7390,7 +7359,7 @@ export class RuntimeHost implements LiveHost {
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     stateOfARecordedMessage: (owner, id) => this.stateOfARecordedMessage(owner, id),
     takesADeliveryNow: (sessionId) => this.takesADeliveryNow(sessionId),
-    tellWhoeverGaveTheWork: (holder) => this.tellWhoeverGaveTheWork(holder),
+    tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
     waitForIdle: (session) => this.waitForIdle(session),
     whatTheseWordsAre: (session, content) => this.whatTheseWordsAre(session, content),
@@ -7899,7 +7868,7 @@ export class RuntimeHost implements LiveHost {
       startupRepairs: () => this.startupRepairs,
       stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
       tellGiverOfItsUnstartedBrief: (...args) => this.tellGiverOfItsUnstartedBrief(...args),
-      tellWhoeverGaveTheWork: (...args) => this.tellWhoeverGaveTheWork(...args),
+      tellWhoeverGaveTheWork: (...args) => this.stallNotices.tellWhoeverGaveTheWork(...args),
       theServiceOf: (...args) => this.theServiceOf(...args),
       theWorldMoved: (...args) => this.theWorldMoved(...args),
       wakingForItsJobs: () => this.wakingForItsJobs,
@@ -9799,7 +9768,7 @@ export class RuntimeHost implements LiveHost {
     aServiceMayTakeItsNext: (conversation) => this.aServiceMayTakeItsNext(conversation),
     tellAskersTheirAnswererWasArchived: (answerers) =>
       this.tellAskersTheirAnswererWasArchived(answerers),
-    tellWhoeverGaveTheWork: (holder) => this.tellWhoeverGaveTheWork(holder),
+    tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     archived: () => this.archived,
     bringingBack: () => this.bringingBack,
     heldAtAStop: () => this.heldAtAStop,
@@ -9843,7 +9812,7 @@ export class RuntimeHost implements LiveHost {
     recordItsMissingSessionWake: (conversation) => this.recordItsMissingSessionWake(conversation),
     recordCommand: (session, command, table) => this.recordCommand(session, command, table),
     sessionLives: () => this.sessionLives,
-    settleTheNoticesFor: (session) => this.settleTheNoticesFor(session),
+    settleTheNoticesFor: (session) => this.stallNotices.settleTheNoticesFor(session),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     stopProvider: (session) => this.stopProvider(session),
     theWorldMoved: (what) => this.theWorldMoved(what),
@@ -11323,8 +11292,8 @@ export class RuntimeHost implements LiveHost {
     release: (slot) => this.release(slot),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     stopLooking: (sessionId, ownerId) => this.stopLooking(sessionId, ownerId),
-    takeWhatItHolds: (holder) => this.takeWhatItHolds(holder),
-    tellAboutWorkItGaveOut: (session) => this.tellAboutWorkItGaveOut(session),
+    takeWhatItHolds: (holder) => this.stallNotices.takeWhatItHolds(holder),
+    tellAboutWorkItGaveOut: (session) => this.stallNotices.tellAboutWorkItGaveOut(session),
     theQuestionsTheStopOfItsLastTurnEnded: (sessionId) =>
       this.theQuestionsTheStopOfItsLastTurnEnded(sessionId),
     theWorldMoved: (what) => this.theWorldMoved(what),
@@ -11579,10 +11548,6 @@ export class RuntimeHost implements LiveHost {
     return this.transcriptReads.readTranscript(target, read)
   }
 
-  mayReadTheTranscriptOf(target: string): boolean {
-    return this.transcriptReads.mayReadTheTranscriptOf(target)
-  }
-
   private ofOneIdentity(one: string, other: string): boolean {
     return this.resuming.ofOneIdentity(one, other)
   }
@@ -11712,7 +11677,7 @@ export class RuntimeHost implements LiveHost {
         this.flushQueued(session)
       }
     }
-    this.tellWhoeverGaveTheWork(sessionId)
+    this.stallNotices.tellWhoeverGaveTheWork(sessionId)
   }
 
   private timedMethod<Args extends unknown[], Result>(
@@ -12264,7 +12229,7 @@ export class RuntimeHost implements LiveHost {
     routeRequest: (session, event, wire) => this.routeRequest(session, event, wire),
     sayWhatIsScheduled: (session, at, stated) => this.sayWhatIsScheduled(session, at, stated),
     sayWhetherALevelMovedItsWork: (session, event) =>
-      this.sayWhetherALevelMovedItsWork(session, event),
+      this.stallNotices.sayWhetherALevelMovedItsWork(session, event),
     sayingARefusedCopyIsReplaced: (session, event) =>
       this.sayingARefusedCopyIsReplaced(session, event),
     showWriteFailure: (session, error) => this.showWriteFailure(session, error),
@@ -12273,7 +12238,7 @@ export class RuntimeHost implements LiveHost {
     takeTheUsage: (session, event) => this.takeTheUsage(session, event),
     takeWhatItsStopEnded: (session, event) => this.takeWhatItsStopEnded(session, event),
     tellItWhatCompactedIt: (session, request) => this.tellItWhatCompactedIt(session, request),
-    tellWhoeverGaveTheWork: (holder) => this.tellWhoeverGaveTheWork(holder),
+    tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     theCopyHeldNow: (session) => this.theCopyHeldNow(session),
     theOpenTurnOf: (session) => this.theOpenTurnOf(session),
     theStateWasAskedFor: (conversation) => this.theStateWasAskedFor(conversation),

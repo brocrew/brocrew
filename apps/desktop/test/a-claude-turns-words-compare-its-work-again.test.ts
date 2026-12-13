@@ -536,7 +536,7 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
       )
       expect(handoffs).toContain('constresult=this.recordAcceptedAsk(session,event,askReceipt)')
       expect(body).toContain('this.emitOurs(session, written)')
-      expect(body).toContain('this.sayWhenItsWorkMoved(')
+      expect(body).toContain('this.stallNotices.sayWhenItsWorkMoved(')
       // ⛔ Every ledger append passes here (`work-moved-and-nothing-announced-it` §5): an
       // announcement of its own would make each one announce.
       for (const announcer of [
@@ -556,18 +556,18 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
       const append = body.indexOf('this.emitOurs(session, written)')
       const flag = body.indexOf(guard)
       const compare = body.indexOf(
-        'this.sayWhenItsWorkMoved(session.id, this.whatItHolds(session.id))',
+        'this.stallNotices.sayWhenItsWorkMoved(session.id, this.stallNotices.whatItHolds(session.id))',
       )
       expect(flag, 'the compare lost its guard').toBeGreaterThan(append)
       expect(compare, 'the compare is not behind its guard').toBeGreaterThan(flag)
-      expect(ourBody).not.toContain('this.sayWhenItsWorkMoved(')
-      expect(body.split('this.sayWhenItsWorkMoved(').length - 1).toBe(1)
+      expect(ourBody).not.toContain('sayWhenItsWorkMoved(')
+      expect(body.split('sayWhenItsWorkMoved(').length - 1).toBe(1)
       // ⚑ And cleared as it is read, so one turn compares once.
       expect(body.slice(flag, compare)).toContain('session.itsWorkWasReadBeforeItsWords = false')
       // ⚑ **The callers, pinned**: `tellWhoeverGaveTheWork` (after a `turn` or `status` row),
       // `sayWhetherALevelMovedItsWork` (a background level), and this one.
       const notices = codeOf('main/runtime/host-split/stall-notices.ts')
-      const callers = (code: string): number => code.split('this.sayWhenItsWorkMoved(').length - 1
+      const callers = (code: string): number => code.split('.sayWhenItsWorkMoved(').length - 1
       expect(callers(host_) + callers(notices)).toBe(3)
     })
   })
