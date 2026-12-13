@@ -40,9 +40,11 @@ async function aRebuildUnderWay(scratch: ReturnType<typeof hostsOverAScratchData
     sessionId: 'thread-planted',
     cwd: '/tmp/there',
     profileId: 'default',
+    connectionId: 'claude:sign-in',
     updatedAt: 1_700_000_000_000,
     createdAt: 1_700_000_000_000,
   })
+  store.setModel(SESSION, 'fake-claude-a')
   await deriveLedger(asyncLedgerGenerations(store), SESSION, 'claude', linesOf(held), {
     fallbackAt: 1_700_000_000_000,
   })
