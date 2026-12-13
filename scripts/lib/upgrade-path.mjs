@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { SKILL_CATALOGUE_TABLES } from '../../apps/desktop/src/main/db/skill-catalogue-tables.ts'
-import { SKILL_TREE_NAMES, skillTreeStateDigest, readStateEntry } from './skill-tree-state.mjs'
+import { requireEvidence, sha256 } from './upgrade-evidence.mjs'
 
 import {
   CHECKPOINT_LINE,
@@ -13,6 +12,8 @@ import {
 } from '../../apps/desktop/src/main/recovery/log-lines.ts'
 
 export { CHECKPOINT_LINE, FAIL_LINE, READY_LINE, RECOVERY_ONLY_LINE }
+export { requireEvidence, sha256 }
+export { copiesSince, recoveryCopies, verifyCheckpoint } from './upgrade-checkpoint.mjs'
 
 export const MAY_MOVE_AT_A_START = {
   provider_session: ['status', 'updated_at', 'closed_by_the_quit_at'],
@@ -43,16 +44,6 @@ export function keptTables(tables) {
   return Object.fromEntries(
     Object.entries(tables).filter(([table]) => !RETIRED_TABLES.includes(table)),
   )
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-
-export function requireEvidence(condition, message) {
-  if (!condition) throw new Error(message)
-}
-
-export function sha256(bytes) {
-  return createHash('sha256').update(bytes).digest('hex')
 }
 
 export function isPublishedRelease(release, tag) {
@@ -841,156 +832,6 @@ export function jobSummary(summary) {
 export function credentialSeen(header, key) {
   if (typeof header !== 'string' || header.trim() === '') return 'missing'
   return header === `Bearer ${key}` ? 'expected' : 'other'
-}
-
-export async function recoveryCopies(workspace, { digestFiles = true, digestFile } = {}) {
-  const backups = join(workspace, 'backups')
-  if (!existsSync(backups)) return []
-  const records = []
-  const folders = readdirSync(backups, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort()
-  for (const folder of folders) {
-    const inside = join(backups, folder)
-    let manifest = null
-    try {
-      manifest = JSON.parse(readFileSync(join(inside, 'manifest.json'), 'utf8'))
-    } catch {
-      /* An unfinished copy has no readable manifest. */
-    }
-    let digest = null
-    if (digestFiles) {
-      try {
-        const hashes = []
-        const names = readdirSync(inside, { withFileTypes: true })
-          .filter(
-            (entry) =>
-              entry.isFile() || (entry.isDirectory() && SKILL_TREE_NAMES.includes(entry.name)),
-          )
-          .map((entry) => entry.name)
-          .sort()
-        for (const name of names) {
-          const path = join(inside, name)
-          const hash = SKILL_TREE_NAMES.includes(name)
-            ? sha256(readStateEntry(path))
-            : await digestFile(path)
-          hashes.push(`${name} ${hash}`)
-        }
-        digest = sha256(hashes.join('\n'))
-      } catch {
-        /* An unreadable copy remains changed in the comparison. */
-      }
-    }
-    records.push({ folder, manifest, digest })
-  }
-  return records
-}
-
-export function copiesSince(before, after, version) {
-  const versionOn = ({ manifest }) => {
-    const version = manifest?.madeBy?.appVersion
-    return typeof version === 'string' && version !== '' ? version : null
-  }
-  const folder = (copy) => copy.folder
-  const was = new Map(before.map((copy) => [copy.folder, copy]))
-  const is = new Map(after.map((copy) => [copy.folder, copy]))
-  const added = after.filter((copy) => !was.has(copy.folder))
-  const since = {
-    made: added.filter((copy) => versionOn(copy) === version).map(folder),
-    others: added
-      .filter((copy) => versionOn(copy) !== null && versionOn(copy) !== version)
-      .map(folder),
-    unread: added.filter((copy) => versionOn(copy) === null).map(folder),
-    gone: before.filter((copy) => !is.has(copy.folder)).map(folder),
-    changed: before
-      .filter((copy) => is.has(copy.folder))
-      .filter((copy) => {
-        const now = is.get(copy.folder).digest
-        return typeof now !== 'string' || now !== copy.digest
-      })
-      .map(folder),
-  }
-  return { ...since, same: Object.values(since).every((folders) => folders.length === 0) }
-}
-
-export function verifyCheckpoint(manifest, files, expected) {
-  requireEvidence(
-    manifest?.format === 'brobot-checkpoint' && manifest.version === 1 && UUID.test(manifest.id),
-    'The copy has no valid identity or format.',
-  )
-  requireEvidence(
-    manifest.id === expected.folder,
-    `The copy in folder ${String(expected.folder)} says it is ${manifest.id}.`,
-  )
-  requireEvidence(
-    UUID.test(manifest.workspaceId ?? '') && manifest.workspaceId === expected.workspaceId,
-    `The copy is for workspace ${String(manifest.workspaceId)}, not this one (${String(expected.workspaceId)}).`,
-  )
-  requireEvidence(
-    manifest.reason === expected.reason && !Number.isNaN(Date.parse(manifest.createdAt)),
-    `The copy's reason is ${String(manifest.reason)}, not ${expected.reason}.`,
-  )
-  requireEvidence(
-    manifest.madeBy?.appVersion === expected.version && manifest.madeBy?.build === expected.build,
-    `The copy was made by ${JSON.stringify(manifest.madeBy)}, not the candidate.`,
-  )
-  requireEvidence(manifest.database?.file === 'database.sqlite', 'The copy names another database.')
-  const bytesMatch = (name, entry) => {
-    const bytes = files[name]
-    if (SKILL_TREE_NAMES.includes(name)) {
-      requireEvidence(bytes !== undefined, `The copy does not hold ${name}.`)
-      const tree = skillTreeStateDigest(bytes)
-      requireEvidence(
-        tree.bytes === entry.bytes && tree.sha256 === entry.sha256,
-        `The copy changed ${name}.`,
-      )
-      return
-    }
-    requireEvidence(
-      bytes !== undefined && bytes.length === entry.bytes && sha256(bytes) === entry.sha256,
-      `The copy's ${name} is not the one its manifest describes.`,
-    )
-  }
-  if (expected.databaseDigest) {
-    requireEvidence(
-      /^[0-9a-f]{64}$/.test(expected.databaseDigest.sha256) &&
-        expected.databaseDigest.bytes === manifest.database.bytes &&
-        expected.databaseDigest.sha256 === manifest.database.sha256,
-      'The streamed database identity does not match the completed manifest.',
-    )
-  } else bytesMatch('database.sqlite', manifest.database)
-  requireEvidence(
-    isDeepStrictEqual(manifest.database.migrations, expected.lineage),
-    "The copy's migration lineage is not the beta's.",
-  )
-  const listed = (manifest.files ?? []).map((one) => one.name)
-  requireEvidence(
-    isDeepStrictEqual([...listed].sort(), [...expected.stateFiles].sort()),
-    `The copy lists ${listed.join(', ')}; the candidate's registry is ${expected.stateFiles.join(', ')}.`,
-  )
-  for (const file of manifest.files) {
-    const baseline = expected.state[file.name]
-    requireEvidence(
-      (baseline !== undefined) === file.present,
-      `The copy says ${file.name} was ${file.present ? 'present' : 'absent'}; the beta left it ${baseline === undefined ? 'absent' : 'present'}.`,
-    )
-    if (file.present) {
-      bytesMatch(file.name, file)
-      requireEvidence(
-        Buffer.from(baseline).equals(Buffer.from(files[file.name])),
-        `The copy changed ${file.name}.`,
-      )
-    } else {
-      requireEvidence(files[file.name] === undefined, `The copy holds ${file.name}, listed absent.`)
-    }
-  }
-  return {
-    id: manifest.id,
-    workspaceId: manifest.workspaceId,
-    reason: manifest.reason,
-    madeBy: manifest.madeBy,
-  }
 }
 
 export function skillsKept(before, after, candidateSkills) {

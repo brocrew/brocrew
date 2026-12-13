@@ -57,7 +57,6 @@
   "packages/runtime/test/codex-runtime.test.ts": 1888,
   "packages/runtime/test/fake-runtime.ts": 1676,
   "scripts/gate-only/clean-base.test.mjs": 1475,
-  "scripts/lib/upgrade-path.mjs": 1148,
   "scripts/packaged-smoke.mjs": 1272,
   "scripts/resume-live-smoke.mjs": 1447
 }
