@@ -1,17 +1,20 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hostGatePath, whoIsOn } from '../src/main/one-host-gate'
+import { aShortFolder } from './lib/a-short-folder'
 
 describe.skipIf(process.platform === 'win32')('a gate whose answer is slow', () => {
   let dir = ''
+  // Named in every call: were the folder too long for its gate, the gate is here, never in the home.
+  let gates = { folder: '' }
   let server: Server
   const sockets = new Set<Socket>()
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'gate-slow-'))
+    dir = aShortFolder()
+    gates = { folder: join(dir, 'g') }
     server = createServer((socket) => {
       sockets.add(socket)
       socket.on('error', () => {})
@@ -30,7 +33,7 @@ describe.skipIf(process.platform === 'win32')('a gate whose answer is slow', () 
   async function listening(): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
-      server.listen(hostGatePath(dir, 'darwin'), resolve)
+      server.listen(hostGatePath(dir, 'darwin', gates), resolve)
     })
   }
 
@@ -40,8 +43,8 @@ describe.skipIf(process.platform === 'win32')('a gate whose answer is slow', () 
       socket.once('close', () => clearTimeout(timer))
     })
     await listening()
-    expect(await whoIsOn(dir, 'darwin')).toBe('open')
-    expect(existsSync(hostGatePath(dir, 'darwin'))).toBe(true)
+    expect(await whoIsOn(dir, 'darwin', gates)).toBe('open')
+    expect(existsSync(hostGatePath(dir, 'darwin', gates))).toBe(true)
   })
 
   it('gives up within six seconds when a listener never answers, leaving its socket alone', async () => {
@@ -49,7 +52,7 @@ describe.skipIf(process.platform === 'win32')('a gate whose answer is slow', () 
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setImmediate', 'clearImmediate'] })
     const connected = new Promise<void>((resolve) => server.once('connection', () => resolve()))
     let verdict: string | undefined
-    const answer = whoIsOn(dir, 'darwin').then((heard) => {
+    const answer = whoIsOn(dir, 'darwin', gates).then((heard) => {
       verdict = heard
     })
     await connected
@@ -59,6 +62,6 @@ describe.skipIf(process.platform === 'win32')('a gate whose answer is slow', () 
     await vi.advanceTimersByTimeAsync(5_000)
     expect(verdict).toBe('unknown')
     await answer
-    expect(existsSync(hostGatePath(dir, 'darwin'))).toBe(true)
+    expect(existsSync(hostGatePath(dir, 'darwin', gates))).toBe(true)
   })
 })
