@@ -48,7 +48,11 @@ vi.mock('node:child_process', async (original) => {
   const { PassThrough } = await import('node:stream')
   return {
     ...(await original<typeof import('node:child_process')>()),
-    spawn: (_program: string, _args: readonly string[], options: { cwd?: string; env?: object }) => {
+    spawn: (
+      _program: string,
+      _args: readonly string[],
+      options: { cwd?: string; env?: object },
+    ) => {
       const stdin = new PassThrough()
       let told = ''
       stdin.on('data', (chunk: Buffer) => (told += chunk.toString()))
