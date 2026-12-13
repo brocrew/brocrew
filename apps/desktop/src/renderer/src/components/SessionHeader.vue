@@ -6,7 +6,10 @@ import ConversationRow from './ConversationRow.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import ProviderLimitHistory from './ProviderLimitHistory.vue'
 import { computed, ref, useId, watch } from 'vue'
-import { theWorkThatNamesItSaid } from '../../../shared/piece-called'
+import {
+  theWorkThatNamesItSaid,
+  theWorkThatNamesItSaidWithoutItsLabel,
+} from '../../../shared/piece-called'
 import { clockTime } from '../../../shared/clock'
 import ActivityPill from './ActivityPill.vue'
 import { fullTime } from '../lib/clock'
@@ -57,7 +60,12 @@ const moreId = `conversation-more-${useId()}`
 const identity = computed(() =>
   props.identity?.conversation === props.session?.sessionId ? (props.identity ?? null) : null,
 )
-const task = computed(() => (props.named === null ? null : theWorkThatNamesItSaid(props.named)))
+const task = computed(() => {
+  if (props.named === null) return null
+  return props.compact
+    ? theWorkThatNamesItSaidWithoutItsLabel(props.named, props.named.label)
+    : theWorkThatNamesItSaid(props.named)
+})
 const title = computed(() => {
   if (!props.session) return 'New conversation'
   return (

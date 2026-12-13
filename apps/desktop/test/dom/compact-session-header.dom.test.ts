@@ -105,3 +105,22 @@ it('keeps pending settings and approval feedback in the Back header', async () =
   expect(shown.q('live-settings-pending').textContent).toContain('next-model requested')
   expect(shown.q('session-approval-next').textContent).toContain('Auto next message')
 })
+
+it.each([
+  { more: 2, suffix: ' (and 2 more)' },
+  { ended: 'answered' as const, suffix: ' (answered)' },
+])('keeps work qualifiers while shortening only the compact title: $suffix', async (qualifier) => {
+  const { suffix, ...rest } = qualifier
+  const named = { label: 'W5', title: 'Build the menu page', ...rest }
+  const props = {
+    session: META,
+    status: 'idle' as const,
+    facets: { doing: 'idle' as const, being: 'live' as const },
+    named,
+  }
+  const full = mount(SessionHeader, props, { width: 1000, height: 250 })
+  const compact = mount(SessionHeader, { ...props, compact: true }, { width: 390, height: 250 })
+  await nextTick()
+  expect(full.q('conversation-title').textContent).toBe(`W5 · Build the menu page${suffix}`)
+  expect(compact.q('conversation-title').textContent).toBe(`Build the menu page${suffix}`)
+})

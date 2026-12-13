@@ -126,6 +126,7 @@ scene('phone-shared-presentation', async (stage) => {
   await backToList()
   mounted.host.querySelector<HTMLElement>('[data-cy="open-session-conversation-1"]')!.click()
   await nextTick()
+  expect(mounted.q('conversation-title').textContent).toBe(rows[1]!.named!.title)
   await crop('phone-shared-work-conversation', boxOf(mounted.host))
   held.meta = {
     ...held.meta!,
