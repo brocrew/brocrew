@@ -16,6 +16,15 @@ const row = { ...phoneConversationRows(1)[0]!, named: { label: 'W5', title: 'Ill
 
 const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
+const readyPhoneProps = () => ({
+  mac: 'Mac',
+  coverageComplete: true,
+  minute: 0,
+  waitingCount: 0,
+  running: [],
+  conversationReady: true,
+})
+
 it.each([320, 430])('uses the shared row and injected memory read at %i px', async (width) => {
   localStorage.clear()
   const connected = ref(true)
@@ -182,15 +191,10 @@ it.each(['files', 'graph'] as const)(
               h(
                 PhoneCompanion,
                 {
-                  mac: 'Mac',
+                  ...readyPhoneProps(),
                   connected: true,
-                  coverageComplete: true,
-                  minute: 0,
-                  waitingCount: 0,
                   conversations,
-                  running: [],
                   conversation: selected.value,
-                  conversationReady: true,
                   onOpen: (id: string) => {
                     selected.value = id
                   },
@@ -342,15 +346,10 @@ it('keeps the loaded conversation Back usable when the link drops', async () => 
           h(
             PhoneCompanion,
             {
-              mac: 'Mac',
+              ...readyPhoneProps(),
               connected: connected.value,
-              coverageComplete: true,
-              minute: 0,
-              waitingCount: 0,
               conversations: [row],
-              running: [],
               conversation: selected.value,
-              conversationReady: true,
               onOpen: (id: string) => {
                 selected.value = id
               },
