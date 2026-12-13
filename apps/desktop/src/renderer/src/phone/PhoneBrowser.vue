@@ -93,7 +93,11 @@ const defaultProvider = computed(() => choices.value.provider ?? SUPPORTED_PROVI
 function newConversation(): void {
   choices.value = { ...NO_LAUNCH_CHOICES }
 }
-async function start(input: CreateSessionInput, text: string, attachments: HandedPath[]): Promise<void> {
+async function start(
+  input: CreateSessionInput,
+  text: string,
+  attachments: HandedPath[],
+): Promise<void> {
   const store = conversationStore.value
   if (!store || !connected.value) return
   starting.value = true
@@ -324,7 +328,12 @@ function connect(): void {
               if (socket === next && selected.value === showing) selected.value = restored
             })
       void refresh()
-      void wire.agentIdentities().catch(() => null).then((read) => { if (socket === next) identities.value = read })
+      void wire
+        .agentIdentities()
+        .catch(() => null)
+        .then((read) => {
+          if (socket === next) identities.value = read
+        })
       void followTheme()
     },
     theme: () => void followTheme(),

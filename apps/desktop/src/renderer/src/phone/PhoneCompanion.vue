@@ -22,7 +22,7 @@ const props = defineProps<{
   conversationHead?: ConversationRowView | null
 }>()
 const emit = defineEmits<{ open: [id: string]; new: [] }>()
-defineSlots<{ waiting(): unknown; conversation(): unknown; new(): unknown }>()
+defineSlots<{ waiting(): unknown; conversation(): unknown; new (): unknown }>()
 
 type Screen = 'waiting' | 'conversations' | 'conversation' | 'status' | 'new'
 const screen = ref<Screen>('waiting')
@@ -173,7 +173,9 @@ defineExpose({ showConversation })
       >
         <div class="phone-title">
           <h1>Conversations</h1>
-          <button type="button" :disabled="!connected" @click="newConversation">New conversation</button>
+          <button type="button" :disabled="!connected" @click="newConversation">
+            New conversation
+          </button>
           <span v-if="conversations?.length" class="phone-count">{{ conversations.length }}</span>
         </div>
         <div class="phone-scroll">
@@ -203,10 +205,14 @@ defineExpose({ showConversation })
         tabindex="-1"
       >
         <div class="phone-title">
-          <button type="button" class="phone-back" @click="back"><span aria-hidden="true">‹</span> Back</button>
+          <button type="button" class="phone-back" @click="back">
+            <span aria-hidden="true">‹</span> Back
+          </button>
           <h1>New conversation</h1>
         </div>
-        <div class="phone-conversation-body" :inert="!connected || undefined"><slot name="new" /></div>
+        <div class="phone-conversation-body" :inert="!connected || undefined">
+          <slot name="new" />
+        </div>
       </section>
       <section
         v-show="screen === 'conversation'"
@@ -288,7 +294,11 @@ defineExpose({ showConversation })
       </button>
       <button
         type="button"
-        :aria-current="screen === 'conversation' || screen === 'conversations' || screen === 'new' ? 'page' : undefined"
+        :aria-current="
+          screen === 'conversation' || screen === 'conversations' || screen === 'new'
+            ? 'page'
+            : undefined
+        "
         @click="go('conversations')"
       >
         Conversations

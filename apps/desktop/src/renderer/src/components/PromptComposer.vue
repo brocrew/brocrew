@@ -469,7 +469,12 @@ defineExpose({
         Saving what you attached — Send waits for it
       </p>
       <!-- One notice for every problem: the first one, and the rest behind "+N more". -->
-      <div v-if="notices.length > 0 || reserveNotice" class="composer-notice" :class="{ reserved: reserveNotice, empty: notices.length === 0 }" data-cy="composer-notice">
+      <div
+        v-if="notices.length > 0 || reserveNotice"
+        class="composer-notice"
+        :class="{ reserved: reserveNotice, empty: notices.length === 0 }"
+        data-cy="composer-notice"
+      >
         <svg class="icon" aria-hidden="true"><use href="#i-alert" /></svg>
         <ul class="notice-rows">
           <li
