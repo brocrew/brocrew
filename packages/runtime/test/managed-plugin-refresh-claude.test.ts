@@ -83,7 +83,7 @@ it.each([false, true])(
     })
   },
 )
-it('a Claude setMcpServers still pending after the wait lets the message go out once, and a late settle changes nothing', async () => {
+it.each(['settles', 'stop', 'close'] as const)('a pending Claude refresh keeps its message unsent until it %s', async (how) => {
   vi.useFakeTimers()
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-slow-refresh-')))
   const frames = new AsyncQueue<SDKMessage>()
@@ -134,13 +134,22 @@ it('a Claude setMcpServers still pending after the wait lets the message go out 
   try {
     expect(setMcpServers).toHaveBeenCalledOnce()
     expect(refused).toBeUndefined()
-    expect(sent).toHaveBeenCalledExactlyOnceWith('fictional turn')
+    // Discovery changes proxy routes before it settles, so the old message budget cannot dispatch.
+    expect(sent).not.toHaveBeenCalled()
+    expect(handle.status()).toBe('working')
+    if (how !== 'settles') {
+      if (how === 'stop') await handle.interrupt()
+      else await handle.close()
+      await expect(sending).rejects.toMatchObject({ name: 'Error', message: "Your message wasn't sent. Press Send to try again." })
+      expect(sent).not.toHaveBeenCalled()
+    }
   } finally {
     finish()
     await sending.catch(() => {})
   }
   await vi.advanceTimersByTimeAsync(0)
-  expect(sent).toHaveBeenCalledOnce()
+  if (how === 'settles') expect(sent).toHaveBeenCalledExactlyOnceWith('fictional turn')
+  else expect(sent).not.toHaveBeenCalled()
   expect(setMcpServers).toHaveBeenCalledOnce()
 })
 it('Claude uses its supported refresh and preserves the person server while replacing only the managed route', async () => {
