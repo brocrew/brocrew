@@ -34,6 +34,8 @@
   "exports|apps/desktop/src/shared/work-waits.ts|RECOVERY_BECAUSE",
   "exports|apps/desktop/test/fixtures/owned-process-group.ts|PluginSupervisor",
   "exports|apps/desktop/test/helpers/plugin-disclosure-reader-worker.ts|displayRead",
+  "exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Hex",
+  "exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Wire",
   "exports|apps/desktop/theme-native.vite.config.ts|default",
   "exports|apps/desktop/vitest.look.config.ts|default",
   "exports|coverage-measurement.config.ts|default",

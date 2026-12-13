@@ -1,9 +1,9 @@
 /** Historical command schemas used by renewal compatibility tests. */
 import { z } from 'zod'
 
-const Hex = z.string().regex(/^[a-f0-9]{64}$/)
+export const Hex = z.string().regex(/^[a-f0-9]{64}$/)
 const Uuid = z.uuid()
-const Wire = z
+export const Wire = z
   .strictObject({
     major: z.number().int().min(1).max(100),
     minMinor: z.number().int().min(0).max(100),
