@@ -148,6 +148,7 @@ export interface PlanGoAheadDisclosure {
 
 export interface SessionLivenessMessage {
   sessionId: string
+  serverReattached?: true
   liveness: SessionLiveness
 }
 

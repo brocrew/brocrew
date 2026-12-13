@@ -3,7 +3,11 @@ import { computed, effectScope, ref } from 'vue'
 import { useRuntimeNavigation } from '../src/renderer/src/composables/useRuntimeNavigation'
 import { useSurface } from '../src/renderer/src/composables/useSurface'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
-import type { ResumedSession, ReleasedSession } from '../src/shared/runtime-ipc'
+import type {
+  ResumedSession,
+  ReleasedSession,
+  SessionLivenessMessage,
+} from '../src/shared/runtime-ipc'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
@@ -95,9 +99,11 @@ it.each([
       bridge.stopLooking = async (input) => app.stopLooking(input.sessionId, sink.ownerId)
       sink.send = (message) =>
         bridge.__emit(message.sessionId, message.ordinal, message.event, message.at)
+      const livenessMessages: SessionLivenessMessage[] = []
       sink.sendLiveness = (message) => {
+        livenessMessages.push(message)
         if (message.liveness.state !== 'disconnected')
-          bridge.__liveness(message.sessionId, message.liveness.state, message.liveness)
+          bridge.__liveness(message.sessionId, message.liveness.state, message.liveness, message)
       }
       const store = createSessionStore(bridge)
       const shown = scope.run(() => {
@@ -143,6 +149,7 @@ it.each([
         }
         await retrying
         await vi.waitFor(() => expect(store.isLive(id)).toBe(true))
+        expect(livenessMessages).toContainEqual(expect.objectContaining({ serverReattached: true }))
       }
       if (owner === 'departed') {
         expect(shown.activeId.value).toBeNull()
