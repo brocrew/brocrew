@@ -759,25 +759,28 @@ for (const provider of ['claude', 'codex'] as const) {
 
 for (const provider of ['claude', 'codex'] as const) {
   // The shared last-connection read is being repaired separately.
-  it.fails(`${provider}: a fresh launch read offers the last explicitly started connection and model`, async () => {
-    const f = fixture(provider)
-    await executeRuntimeCommand(host, world.window, {
-      kind: 'createSession',
-      provider,
-      profileId: DEFAULT_PROFILE_ID,
-      connectionId: f.b.id,
-      model: 'shared-model',
-      reasoningEffort: 'high',
-      cwd: world.folder,
-    })
-    await vi.waitFor(() =>
-      expect(world.store.lastPicked(provider, f.b.id)).toEqual({
+  it.fails(
+    `${provider}: a fresh launch read offers the last explicitly started connection and model`,
+    async () => {
+      const f = fixture(provider)
+      await executeRuntimeCommand(host, world.window, {
+        kind: 'createSession',
+        provider,
+        profileId: DEFAULT_PROFILE_ID,
+        connectionId: f.b.id,
         model: 'shared-model',
-        effort: 'high',
-      }),
-    )
-    const fresh = await host.providerLaunchChoices(provider, DEFAULT_PROFILE_ID)
-    expect(fresh.defaultConnectionId).toBe(f.b.id)
-    expect(fresh.list.lastPicked).toEqual({ model: 'shared-model', effort: 'high' })
-  })
+        reasoningEffort: 'high',
+        cwd: world.folder,
+      })
+      await vi.waitFor(() =>
+        expect(world.store.lastPicked(provider, f.b.id)).toEqual({
+          model: 'shared-model',
+          effort: 'high',
+        }),
+      )
+      const fresh = await host.providerLaunchChoices(provider, DEFAULT_PROFILE_ID)
+      expect(fresh.defaultConnectionId).toBe(f.b.id)
+      expect(fresh.list.lastPicked).toEqual({ model: 'shared-model', effort: 'high' })
+    },
+  )
 }
