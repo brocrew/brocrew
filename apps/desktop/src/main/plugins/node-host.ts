@@ -236,10 +236,8 @@ export function createPluginNodeHost(options: {
       options.sharedDataOwner,
     )
     const home = await privateChild(root, `data/${manifest.id}`)
-    for (const dir of ['downloads', 'files', 'tmp']) await privateChild(home, dir)
+    for (const dir of ['downloads', 'files']) await privateChild(home, dir)
     const windows = process.platform === 'win32'
-    if (windows)
-      for (const dir of ['AppData/Roaming', 'AppData/Local']) await privateChild(home, dir)
     const packages = await privateChild(root, 'packages')
     const release = await publishPrivateDirectory(
       packages,
@@ -325,19 +323,8 @@ export function createPluginNodeHost(options: {
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
       env: {
         ...process.env,
-        ...(windows
-          ? {
-              USERPROFILE: home,
-              APPDATA: join(home, 'AppData', 'Roaming'),
-              LOCALAPPDATA: join(home, 'AppData', 'Local'),
-              // The person's own Local AppData, which the plugin's private folder replaces above.
-              BROCREW_PLUGIN_USER_LOCALAPPDATA: process.env.LOCALAPPDATA ?? '',
-            }
-          : { XDG_CONFIG_HOME: home }),
-        HOME: home,
-        TMPDIR: join(home, 'tmp'),
-        TMP: join(home, 'tmp'),
-        TEMP: join(home, 'tmp'),
+        // Chrome plugin releases start their search for the person's Chrome on Windows from this.
+        ...(windows && { BROCREW_PLUGIN_USER_LOCALAPPDATA: process.env.LOCALAPPDATA ?? '' }),
         BROCREW_PLUGIN_RUN_ID: runId,
         ...sharedEnvironment,
         [`BROCREW_${hosted.env}_DATA`]: home,

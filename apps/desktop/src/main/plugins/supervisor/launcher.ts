@@ -90,8 +90,6 @@ export function createPluginSupervisorLauncher(options: {
         configPath = join(directory, 'launch.json')
       await immutableFile(configPath, input)
       storage.check()
-      const temporary =
-        process.platform === 'win32' ? await privateChild(root, 'supervisor-temp') : null
       finish()
       finish = pluginStartupTrace.begin('spawn')
       const child = spawn(node, [join(kept, 'entry.cjs'), configPath, digest(input)], {
@@ -99,10 +97,6 @@ export function createPluginSupervisorLauncher(options: {
         stdio: ['ignore', 'ignore', 'pipe'],
         windowsHide: true,
         cwd: root,
-        env: {
-          ...process.env,
-          ...(temporary ? { USERPROFILE: root, TEMP: temporary, TMP: temporary } : { HOME: root }),
-        },
       })
       diagnostic = observePluginSupervisorLaunch(child)
       let failed = false

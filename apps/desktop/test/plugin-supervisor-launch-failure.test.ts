@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -16,38 +16,42 @@ let root = ''
 afterEach(async () => {
   if (root) await rm(root, { recursive: true, force: true })
 })
+/** Starts the supervisor from `entry` as its program, and waits for the attachment to fail. */
+async function launched(entry: (folder: string) => string) {
+  root = await realpath(
+    await mkdtemp(
+      join(process.platform === 'win32' ? tmpdir() : '/tmp', 'fictional-launch-failure-'),
+    ),
+  )
+  const workspaceRoot = join(root, 'workspace')
+  const resourcesRoot = join(root, 'resources')
+  await mkdir(workspaceRoot)
+  await mkdir(join(resourcesRoot, 'plugin-supervisor'), { recursive: true })
+  await writeFile(join(resourcesRoot, 'plugin-supervisor/entry.cjs'), entry(root))
+  const options = {
+    root: join(root, 'global'),
+    workspaceRoot,
+    generation: randomUUID(),
+    build: 'fictional-build',
+  }
+  const launch = createPluginSupervisorLauncher({
+    root: options.root,
+    workspaceRoots: [workspaceRoot],
+    resourcesRoot,
+  })
+  const error = await PluginWorkspaceLease.attach({ ...options, launch }).catch(
+    (error: unknown) => error,
+  )
+  return { launch, error }
+}
 it.each(['exit', 'spawn'] as const)(
   'fails promptly after a real child %s failure, keeping the actual diagnostic',
   async (failure) => {
-    root = await realpath(
-      await mkdtemp(
-        join(process.platform === 'win32' ? tmpdir() : '/tmp', 'fictional-launch-failure-'),
-      ),
-    )
-    const workspaceRoot = join(root, 'workspace')
-    const resourcesRoot = join(root, 'resources')
-    await mkdir(workspaceRoot)
-    await mkdir(join(resourcesRoot, 'plugin-supervisor'), { recursive: true })
-    await writeFile(
-      join(resourcesRoot, 'plugin-supervisor/entry.cjs'),
-      "require('fictional-missing-startup-module')",
-    )
-    runtime.node = failure === 'exit' ? process.execPath : join(root, 'absent-node')
-    const options = {
-      root: join(root, 'global'),
-      workspaceRoot,
-      generation: randomUUID(),
-      build: 'fictional-build',
-    }
-    const launch = createPluginSupervisorLauncher({
-      root: options.root,
-      workspaceRoots: [workspaceRoot],
-      resourcesRoot,
-    })
     const began = performance.now()
-    const error = await PluginWorkspaceLease.attach({ ...options, launch }).catch(
-      (error: unknown) => error,
-    )
+    const { launch, error } = await launched((folder) => {
+      runtime.node = failure === 'exit' ? process.execPath : join(folder, 'absent-node')
+      return "require('fictional-missing-startup-module')"
+    })
     expect(error).toMatchObject({ code: 'unavailable' })
     expect(pluginStartupDiagnostic(launch.diagnostic(error) ?? error)).toEqual({
       exitCode: failure === 'exit' ? 1 : null,
@@ -59,3 +63,16 @@ it.each(['exit', 'spawn'] as const)(
     expect(performance.now() - began).toBeLessThan(2_000)
   },
 )
+it('starts the supervisor with the app’s own home and temporary folders', async () => {
+  let seen = ''
+  await launched((folder) => {
+    runtime.node = process.execPath
+    seen = join(folder, 'seen.json')
+    return `require('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({home: process.env.HOME, profile: process.env.USERPROFILE, temporary: require('node:os').tmpdir()})); process.exit(1)`
+  })
+  expect(JSON.parse(await readFile(seen, 'utf8'))).toEqual({
+    home: process.env.HOME,
+    profile: process.env.USERPROFILE,
+    temporary: tmpdir(),
+  })
+})

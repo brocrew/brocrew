@@ -45,6 +45,23 @@ function enabledLocalFern(f: ReturnType<typeof fixture>, signedIn = true) {
   if (signedIn) fs.writeFileSync(path.join(source, 'fictional-sign-in'), 'fictional account')
   return source
 }
+it('finds a shared profile and its sign-in again once the app stops replacing home and temporary folders', () => {
+  const f = fixture()
+  // As the app started the plugin until card 1087: each of these inside the plugin's own folder.
+  for (const name of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME'])
+    vi.stubEnv(name, f.home)
+  for (const name of ['TMPDIR', 'TMP', 'TEMP']) vi.stubEnv(name, path.join(f.home, 'tmp'))
+  const earlier = f.open()
+  earlier.create('fern', 'panel')
+  const kept = earlier.get('fern')
+  const dir = earlier.dirOf('fern')
+  fs.writeFileSync(path.join(dir, 'fictional-sign-in'), 'fictional account')
+  vi.unstubAllEnvs()
+  const now = f.open()
+  expect(now.get('fern')).toEqual(kept)
+  expect(now.dirOf('fern')).toBe(dir)
+  expect(fs.readFileSync(path.join(dir, 'fictional-sign-in'), 'utf8')).toBe('fictional account')
+})
 it('one list, creator on, other workspace off, global flags and a scoped on/off', () => {
   const f = fixture()
   const a = f.open()
