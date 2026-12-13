@@ -1,16 +1,17 @@
 import type { ChildProcess } from 'node:child_process'
 import { z } from 'zod'
 import {
-  ConversationMessage,
+  type ConversationMessage,
   type ConversationMessageReceipt,
 } from '../../../../../plugins/shared/conversation-messages'
+import { ConversationMessageSchema } from './conversation-message-contract'
 
 const Request = z.object({
   channel: z.literal('brocrew-plugin-node:v1'),
   runId: z.string(),
   type: z.literal('conversation-message'),
   request: z.string(),
-  message: ConversationMessage,
+  message: ConversationMessageSchema,
 })
 
 /** The launch supplies plugin attribution; the plugin supplies only its message and destination. */

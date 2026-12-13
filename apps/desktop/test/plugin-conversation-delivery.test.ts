@@ -3,12 +3,13 @@ import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { RecordingSink } from './lib/host-fixture'
 import { pluginConversationDelivery } from '../src/main/runtime/plugin-messages'
+import { agentCallerId } from '../src/main/runtime/conversation-caller'
 
 const scratch = hostsOverAScratchDatabase('plugin-conversation-', { synthetic: true })
 const window = new RecordingSink('webContents:1')
 
 it.each(['idle', 'stopped', 'busy'] as const)(
-  'a plugin message follows ordinary delivery to an %s conversation',
+  'a plugin message follows ordinary delivery to a conversation that is %s',
   async (state) => {
     const runtime = new FakeRuntime('claude')
     const start = runtime.start.bind(runtime)
@@ -34,8 +35,14 @@ it.each(['idle', 'stopped', 'busy'] as const)(
       expect(scratch.store.messagesWaitingIn(sessionId)).toEqual([
         expect.objectContaining({ text: 'From the fictional-plugin plugin:\n\nA new event arrived.' }),
       ])
+      const sender = await host.createSession({ provider: 'claude', approvalMode: 'auto' }, window)
+      await host.queueMessage(sessionId, 'An ordinary conversation note',
+        { ownerId: agentCallerId(sender.sessionId) }, [], 'work', { messageAct: 'ordinary-control' }, 'note')
+      host.noteUserCommand(sessionId, 'interrupted', window)
       await host.interrupt(sessionId, window)
-      expect(scratch.store.messagesWaitingIn(sessionId)).toEqual([])
+      expect(scratch.store.messagesWaitingIn(sessionId).map((one) => one.text)).toEqual([
+        'From the fictional-plugin plugin:\n\nA new event arrived.', 'An ordinary conversation note',
+      ])
       expect(events().some((one) => one.type === 'user_turn' && one.text.includes('A new event'))).toBe(false)
     } else {
       await vi.waitFor(() => expect(events()).toContainEqual(expect.objectContaining({
@@ -45,6 +52,21 @@ it.each(['idle', 'stopped', 'busy'] as const)(
     }
   },
 )
+
+it('delivers a held plugin message when the busy recipient finishes its ordinary turn', async () => {
+  const host = scratch.host()
+  const { sessionId } = await host.createSession({ provider: 'claude', approvalMode: 'ask' }, window)
+  await host.send(sessionId, 'First turn', window)
+  await vi.waitFor(() => expect(scratch.store.events(sessionId).some((one) => one.event.type === 'permission_request')).toBe(true))
+  await pluginConversationDelivery(host)('fictional-plugin', {
+    workspace: 'fictional-workspace', conversation: sessionId, label: 'Fictional', id: 'event', text: 'Next note',
+  })
+  expect(scratch.store.messagesWaitingIn(sessionId)).toHaveLength(1)
+  await host.respondPermission(sessionId, 'turn_1_perm', { outcome: 'allow' }, window)
+  await vi.waitFor(() => expect(scratch.store.events(sessionId).map((one) => one.event)).toContainEqual(
+    expect.objectContaining({ type: 'user_turn', text: 'From the fictional-plugin plugin:\n\nNext note' }),
+  ))
+})
 
 it('does not acknowledge a message when no conversation can receive it', async () => {
   const receive = pluginConversationDelivery(scratch.host())

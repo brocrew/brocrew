@@ -1,20 +1,22 @@
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
 
 /** Host-supplied invocation context; tools never take a recipient from their arguments. */
 export const CONVERSATION_CONTEXT = 'brocrew/conversation'
 export const CONVERSATION_MESSAGES_FEATURE = 'conversation-messages-v1'
-export const ConversationContext = z.object({
-  workspace: z.string(),
-  conversation: z.string(),
-  label: z.string(),
-})
-export type ConversationContext = z.infer<typeof ConversationContext>
-export const ConversationMessage = ConversationContext.extend({
-  id: z.string(),
-  text: z.string(),
-})
-export type ConversationMessage = z.infer<typeof ConversationMessage>
+export interface ConversationContext {
+  workspace: string
+  conversation: string
+  label: string
+}
+export interface ConversationMessage extends ConversationContext {
+  id: string
+  text: string
+}
+export function conversationContext(meta: Record<string, unknown> | undefined): ConversationContext | undefined {
+  const value = meta?.[CONVERSATION_CONTEXT] as Partial<ConversationContext> | undefined
+  return typeof value?.workspace === 'string' && typeof value.conversation === 'string' &&
+    typeof value.label === 'string' ? value as ConversationContext : undefined
+}
 export interface ConversationMessageReceipt {
   accepted: true
 }
@@ -54,12 +56,11 @@ export function conversationMessages(parent: NodeJS.Process = process) {
       if (!parent.connected || !parent.send)
         return Promise.reject(new Error('The plugin host is not connected.'))
       const request = randomUUID()
-      const checked = ConversationMessage.parse(message)
       return new Promise((resolve, reject) => {
         pending.set(request, { resolve, reject })
         parent.send!({
           channel: 'brocrew-plugin-node:v1', runId: parent.env.BROCREW_PLUGIN_RUN_ID,
-          type: 'conversation-message', request, message: checked,
+          type: 'conversation-message', request, message,
         }, (error: Error | null) => {
           if (!error) return
           pending.delete(request)

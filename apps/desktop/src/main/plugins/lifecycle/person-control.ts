@@ -11,7 +11,8 @@ import { PersonChannel } from './transport'
 import type { PluginLifecycleController, PreparedPluginMutation } from './controller'
 import type { LifecycleWorkspace, PluginArchiveTransfer } from './types'
 import { ProjectionReceipt } from '../state/format'
-import { ConversationMessage, type ConversationMessageReceipt } from '../../../../../../plugins/shared/conversation-messages'
+import type { ConversationMessage, ConversationMessageReceipt } from '../../../../../../plugins/shared/conversation-messages'
+import { ConversationMessageSchema } from '../conversation-message-contract'
 
 const id = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
 const Request = z.discriminatedUnion('kind', [
@@ -84,7 +85,7 @@ const ProjectionChange = z.strictObject({
   receipt: ProjectionReceipt.nullable(),
 })
 export const ConsumerCommand = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('conversation-message'), pluginId: id, message: ConversationMessage }),
+  z.strictObject({ kind: z.literal('conversation-message'), pluginId: id, message: ConversationMessageSchema }),
   z.strictObject({ kind: z.literal('revoke'), pluginId: id, installId: z.uuid() }),
   z.strictObject({ kind: z.literal('reconcile'), change: ProjectionChange }),
   z.strictObject({
