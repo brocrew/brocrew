@@ -3,6 +3,9 @@ import type { AppDatabase } from '../../../db/connection'
 import type { LaunchEffortReader } from '../../session-models'
 import type { SessionModelsStore } from './store-operations'
 
+// The workspace's application data version, independent of its Drizzle schema migrations.
+const MODELS_LINKED_VERSION = 1
+
 export function createSqliteSessionModels(db: AppDatabase, now: () => number): SessionModelsStore {
   const writeModel = db.prepare(
     `UPDATE provider_session SET model = ?, connection_id = COALESCE(?, connection_id), updated_at = ? WHERE id = ?`,
@@ -53,7 +56,10 @@ export function createSqliteSessionModels(db: AppDatabase, now: () => number): S
     `UPDATE provider_session SET model = ?, reasoning_effort = COALESCE(?, reasoning_effort)
        WHERE id = ? AND model IS NULL`,
   )
-  const linkUnrecordedModels = db.transaction((readLaunchEffort: LaunchEffortReader) => {
+  const modelsWereLinked = () =>
+    Number(db.pragma('user_version', { simple: true })) >= MODELS_LINKED_VERSION
+  const linkModelsOnce = db.transaction((readLaunchEffort: LaunchEffortReader) => {
+    if (modelsWereLinked()) return
     // The provider's last report can reflect a model change after launch.
     linkReportedModels.run()
     for (const { id, provider } of withoutModel.all()) {
@@ -63,13 +69,16 @@ export function createSqliteSessionModels(db: AppDatabase, now: () => number): S
         launch.settings === null ? null : readLaunchEffort(provider, JSON.parse(launch.settings))
       linkLaunchModel.run(launch.model, effort, id)
     }
+    db.pragma(`user_version = ${MODELS_LINKED_VERSION}`)
   })
   const readWhatItRunsOn = db.prepare(
     `SELECT model, reasoning_effort, model_or_effort_set_by_a_person_at, reported_model, reported_effort
        FROM provider_session WHERE id = ?`,
   )
   return {
-    linkUnrecordedModels,
+    linkUnrecordedModels(readLaunchEffort) {
+      if (!modelsWereLinked()) linkModelsOnce.immediate(readLaunchEffort)
+    },
     setModel(sessionId, model, connectionId) {
       writeModel.run(model, connectionId ?? null, now(), sessionId)
     },
