@@ -47,6 +47,7 @@ export interface ReopenAndAttachHost {
     runtime: AgentRuntime,
     connection: ProviderConnection,
     profileId: string | null,
+    conversation: string,
   ): AgentRuntime
   theWorkFoldersALaunchCarries(conversation: string): string[]
   aFolderThatIsGoneAsARefusal(

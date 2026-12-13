@@ -1,10 +1,12 @@
 import { z } from 'zod'
 import { SHARED_DATA_FEATURE } from '../shared-data-contract'
+import { CONVERSATION_MESSAGES_FEATURE } from '../../../../../../plugins/shared/conversation-messages'
 
 export const PLUGIN_FRAMEWORK_FEATURES = [
   'contributions-v1',
   'hooks-v1',
   SHARED_DATA_FEATURE,
+  CONVERSATION_MESSAGES_FEATURE,
 ] as const
 const identifier = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
 export const HookDeclaration = z

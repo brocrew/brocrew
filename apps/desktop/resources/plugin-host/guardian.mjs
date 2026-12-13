@@ -151,6 +151,10 @@ process.on('message', (message) => {
   if (message?.channel !== 'brocrew-plugin-node:v1' || message.runId !== config.runId) return
   if (message.type === 'stop') void finish()
   else if (
+    !finishing && child?.connected &&
+    ['conversation-message-reply', 'workspace-connected'].includes(message.type)
+  ) child.send(message, () => {})
+  else if (
     message.type === 'admit' &&
     !finishing &&
     child &&
@@ -228,6 +232,8 @@ if (!finishing) {
           ...(keeper ? { priorityClamped: clamped } : {}),
         }),
       )
+    else if (admissionSent && !finishing && message.type === 'conversation-message')
+      send({ type: message.type, request: message.request, message: message.message })
     else if (message?.type === 'failed') void finish('server-failed')
   })
   child.once('error', (error) => {

@@ -63,6 +63,7 @@
  * is a person and the sentence is this app's own report of what they did.
  */
 export const APP_NOTICES = [
+  'a-plugin-message',
   'a-work-wait-needs-attention',
   'a-provider-turn-failed',
   'a-given-brief-could-not-start',
@@ -146,6 +147,7 @@ const SCHEDULED_REMINDER_MARK = 'Scheduled reminder'
 
 /** The mark beside {@link THE_APP_IS_THE_AUTHOR} for a notice, by its word. */
 export function noticeMark(said: string): string {
+  if (said === 'a-plugin-message') return 'Message from a plugin'
   return said === 'a-scheduled-reminder' ? SCHEDULED_REMINDER_MARK : APP_NOTICE_MARK
 }
 
@@ -166,6 +168,7 @@ export function noticeMark(said: string): string {
  * arrives with its own sentence rather than inheriting one written for a different act.
  */
 export const NOTICE_MEANS: Readonly<Record<AppNotice, string>> = {
+  'a-plugin-message': 'A plugin sent these words to this conversation through the app.',
   'a-work-wait-needs-attention':
     'This app added this note because a piece of work needs attention. You did not write it, and it is not a go-ahead.',
   'a-given-brief-could-not-start':

@@ -2,6 +2,7 @@ import { toolRepliesFolder } from './runtime/tool-families/long-replies'
 import { wholeOpenRequests, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { providerKnowledge } from './providers/index'
 import { WorkspacePluginAttachments } from './plugins/attachments'
+import { pluginConversationDelivery } from './runtime/plugin-messages'
 import { pluginWorkspaceIdentity } from './plugins/supervisor/client'
 import { productionPluginController } from './plugins/production'
 import { PluginSupervisorAttachment } from './plugins/supervisor/client'
@@ -336,11 +337,11 @@ export async function composeRuntimeHost(
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
     pluginAttachments: {
-      agent: (occupied) =>
+      agent: (occupied, caller) =>
         new WorkspacePluginAttachments(
           pluginSupervisor,
           pluginWorkspaceIdentity(app.getPath('userData')),
-        ).agent(occupied),
+        ).agent(occupied, caller),
     },
     skillImports: (from, to) => sharedSkills.recentImports(from, to),
     readPromptSkills: () => sharedDiscovery.promptSkillsAtHand(),
@@ -499,6 +500,7 @@ export async function composeRuntimeHost(
             'the process memory read',
           ),
   })
+  pluginController.receiveMessages(pluginConversationDelivery(runtimeHost))
   // Before any window or startup work can start or reopen a conversation.
   runtimeHost.linkOlderConversations()
   wiring.acquiredHost?.(runtimeHost)

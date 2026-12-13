@@ -29,8 +29,10 @@ import type {
 } from '../../shared/plugin-settings'
 import { thisMachine, type PluginTarget } from './package-schema'
 import type { SharedDataOwner } from './shared-data'
+import type { ConversationMessage, ConversationMessageReceipt } from '../../../../../plugins/shared/conversation-messages'
 
 export function productionPluginController() {
+  let receiveMessage: ((pluginId: string, message: ConversationMessage) => Promise<ConversationMessageReceipt>) | undefined
   let failure: PluginUnavailableReason = 'service-start'
   let startupDiagnostic: PluginStartupDiagnostic | undefined
   let acceptingBusy:
@@ -500,6 +502,9 @@ export function productionPluginController() {
     },
   }
   return Object.assign(facade, {
+    receiveMessages(receiver: NonNullable<typeof receiveMessage>): void {
+      receiveMessage = receiver
+    },
     start(options: {
       root: string
       workspaceRoot: string
@@ -698,6 +703,10 @@ export function productionPluginController() {
               attempt = candidate
               peer = candidate
               const connection = await connectPluginSettings({
+                message: (pluginId, message) => {
+                  if (!receiveMessage) throw new Error('Conversation messaging is unavailable.')
+                  return receiveMessage(pluginId, message)
+                },
                 recordReviewFailure: recordPluginReviewFailure,
                 path: pluginSocketPath(options.root, 'person-control', 'person.sock'),
                 personKey,

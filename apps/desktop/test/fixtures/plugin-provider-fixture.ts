@@ -216,9 +216,9 @@ export async function pluginProviderFixture(
     reply(value: typeof reply) {
       reply = value
     },
-    async route(incarnation: string) {
+    async route(incarnation: string, caller?: import('../../../../plugins/shared/conversation-messages').ConversationContext) {
       const agent = broker.owner.grantAgent(workspace, incarnation)
-      const route = await openManagedPluginRoute(broker, agent)
+      const route = await openManagedPluginRoute(broker, agent, undefined, undefined, caller)
       routes.push(route)
       return { ...route, agent }
     },

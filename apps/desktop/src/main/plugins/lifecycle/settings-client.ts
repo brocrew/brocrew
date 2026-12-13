@@ -74,6 +74,7 @@ const Cards = z
   )
   .max(200)
 export async function connectPluginSettings(options: {
+  message?: (pluginId: string, message: import('../../../../../../plugins/shared/conversation-messages').ConversationMessage) => Promise<import('../../../../../../plugins/shared/conversation-messages').ConversationMessageReceipt>
   path: string
   personKey: string
   root: string
@@ -165,6 +166,10 @@ export async function connectPluginSettings(options: {
     signal: options.signal,
     async handle(input) {
       const request = ConsumerCommand.parse(input)
+      if (request.kind === 'conversation-message') {
+        if (!options.message) throw new Error('Conversation messaging is unavailable.')
+        return options.message(request.pluginId, request.message)
+      }
       if (request.kind === 'revoke') {
         const screen = screens.get(request.pluginId)
         if (!screen || screen.install === request.installId) await invalidate(request.pluginId)

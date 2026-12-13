@@ -11,6 +11,7 @@ import { PersonChannel } from './transport'
 import type { PluginLifecycleController, PreparedPluginMutation } from './controller'
 import type { LifecycleWorkspace, PluginArchiveTransfer } from './types'
 import { ProjectionReceipt } from '../state/format'
+import { ConversationMessage, type ConversationMessageReceipt } from '../../../../../../plugins/shared/conversation-messages'
 
 const id = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
 const Request = z.discriminatedUnion('kind', [
@@ -83,6 +84,7 @@ const ProjectionChange = z.strictObject({
   receipt: ProjectionReceipt.nullable(),
 })
 export const ConsumerCommand = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('conversation-message'), pluginId: id, message: ConversationMessage }),
   z.strictObject({ kind: z.literal('revoke'), pluginId: id, installId: z.uuid() }),
   z.strictObject({ kind: z.literal('reconcile'), change: ProjectionChange }),
   z.strictObject({
@@ -96,6 +98,7 @@ export async function servePersonPluginControl(options: {
   key: string
   controller: PluginLifecycleController
   restartPlugin?: (id: string) => Promise<void>
+  workspaceConnected?: (workspace: string) => void
   read(
     pluginId: string,
     connection: Awaited<ReturnType<PluginLifecycleController['screen']>['connection']>,
@@ -111,6 +114,7 @@ export async function servePersonPluginControl(options: {
   const channels = new Set<PersonChannel>(),
     sessions = new Set<{
       channel: PersonChannel
+      workspaceId?: string
       handle?: LifecycleWorkspace
       attaching: boolean
       lost: boolean
@@ -200,6 +204,8 @@ export async function servePersonPluginControl(options: {
             await detach(session)
             throw new PluginSupervisorError('unavailable')
           }
+          session.workspaceId = request.workspaceId
+          options.workspaceConnected?.(request.workspaceId)
           return { personProtocol: 2 }
         }
         if (!session.handle || session.failed) throw new PluginSupervisorError('unavailable')
@@ -477,6 +483,7 @@ export async function servePersonPluginControl(options: {
     const authentication = setTimeout(() => channel.close(), 2000)
     type PersonSession = {
       channel: PersonChannel
+      workspaceId?: string
       handle?: LifecycleWorkspace
       attaching: boolean
       lost: boolean
@@ -554,6 +561,13 @@ export async function servePersonPluginControl(options: {
   }
   return {
     path,
+    async sendMessage(pluginId: string, message: ConversationMessage): Promise<ConversationMessageReceipt> {
+      const session = [...sessions].find((one) =>
+        one.workspaceId === message.workspace && one.handle && !one.lost && !one.failed && one.channel.open,
+      )
+      if (!session) throw new Error('The app is not connected to this workspace.')
+      return await session.channel.call({ kind: 'conversation-message', pluginId, message }) as ConversationMessageReceipt
+    },
     endConsumers,
     async close(options: { endConsumers?: boolean } = {}): Promise<void> {
       closing = true

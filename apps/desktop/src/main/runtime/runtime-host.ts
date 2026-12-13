@@ -6421,6 +6421,7 @@ export class RuntimeHost implements LiveHost {
     runtime: AgentRuntime,
     connection: ProviderConnection,
     profileId: string | null,
+    conversation: string,
   ): AgentRuntime {
     if (!this.deps.pluginAttachments) return runtime
     try {
@@ -6433,7 +6434,7 @@ export class RuntimeHost implements LiveHost {
             connection.provider,
             profileId,
           ).externalMcp?.servers.map((one) => one.name) ?? []),
-        ]),
+        ], { conversation, label: this.nameByItsWork(conversation) }),
       )
     } catch {
       return runtime
@@ -6505,7 +6506,7 @@ export class RuntimeHost implements LiveHost {
       { provider: input.provider, kind: 'fresh' },
       (startPhases) => {
         if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
-        const runtime = this.runtimeWithPlugins(agent.runtime, connection, profileId)
+        const runtime = this.runtimeWithPlugins(agent.runtime, connection, profileId, slot.id)
         return runtime.start({
           startPhases,
           startedByAgent: parent !== null,
