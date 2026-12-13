@@ -92,7 +92,7 @@ export class StoppedBeforeSend extends Error {
 async function bounded<T>(
   work: Promise<T>,
   signal?: AbortSignal,
-  within: number = PLUGIN_ATTACHMENT_WAIT_MS,
+  within: number | null = PLUGIN_ATTACHMENT_WAIT_MS,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   let stop!: () => void
@@ -101,10 +101,11 @@ async function bounded<T>(
       work,
       new Promise<never>((_, reject) => {
         stop = () => reject(new ManagedPluginFailure('wrapper-wait', 'cancelled'))
-        timer = setTimeout(
-          () => reject(new ManagedPluginFailure('wrapper-wait', 'timeout')),
-          within,
-        )
+        if (within !== null)
+          timer = setTimeout(
+            () => reject(new ManagedPluginFailure('wrapper-wait', 'timeout')),
+            within,
+          )
         signal?.addEventListener('abort', stop, { once: true })
         if (signal?.aborted) stop()
       }),
@@ -272,8 +273,7 @@ export function withManagedPluginAttachments(
       pending: AbortController | undefined
     let pendingSend: Promise<void> | undefined
     let closing: Promise<void> | undefined
-    // A plugin refresh still running after the send's wait. It keeps going and is adopted when
-    // it settles; later sends neither wait for it again nor start another.
+    // Stop cancels the message, while the provider finishes its refresh. Later sends join it.
     let refreshing: Promise<void> | undefined
     let dispatched = false,
       providerActive = false,
@@ -347,13 +347,13 @@ export function withManagedPluginAttachments(
             const send = async () => {
               const wait = new AbortController()
               pending = wait
-              let reopening = false
               let handedInput = false
-              // Share the attachment budget across reading routes, checking health and SDK refresh.
+              // Share the attachment budget across reading routes and checking health.
               // Once a provider reopen starts, this send owns it through reply, close or Stop.
               const until = performance.now() + PLUGIN_ATTACHMENT_WAIT_MS
               const left = () => Math.max(0, until - performance.now())
               try {
+                if (refreshing) await bounded(refreshing, wait.signal, null)
                 let next: ManagedPluginAttachment | undefined
                 try {
                   next = await read(wait.signal, left(), 'before-send-read')
@@ -400,14 +400,12 @@ export function withManagedPluginAttachments(
                 ) {
                   if (inner.refreshManagedPlugins) {
                     const offered = next
-                    let settled = false
                     const applying = (
                       stale.length
                         ? inner.refreshManagedPlugins(offered.servers, stale)
                         : inner.refreshManagedPlugins(offered.servers)
                     ).then(
                       (result) => {
-                        settled = true
                         if (!closed) {
                           attachment = offered
                           currentDiscoveryObserver = discoveryObserver(offered.servers)
@@ -420,26 +418,13 @@ export function withManagedPluginAttachments(
                         }
                       },
                       (error: unknown) => {
-                        settled = true
-                        throw error
+                        noteUnavailable(error, 'sdk-refresh')
                       },
-                    )
-                    try {
-                      await bounded(applying, wait.signal, left())
-                    } catch (error) {
-                      if (settled) noteUnavailable(error, 'sdk-refresh')
-                      else {
-                        // Still applying: keep the usable handle, let the refresh finish on its
-                        // own and adopt it then. The message goes out (or, after Stop, does not).
-                        refreshing = applying
-                        void applying
-                          .catch((late: unknown) => noteUnavailable(late, 'sdk-refresh'))
-                          .finally(() => {
-                            if (refreshing === applying) refreshing = undefined
-                          })
-                        if (wait.signal.aborted && !closed) throw new StoppedBeforeSend()
-                      }
-                    }
+                    ).finally(() => {
+                      if (refreshing === applying) refreshing = undefined
+                    })
+                    refreshing = applying
+                    await bounded(applying, wait.signal, null)
                   } else if (
                     inner.ref &&
                     inner.status() === 'idle' &&
@@ -449,7 +434,6 @@ export function withManagedPluginAttachments(
                     // Codex has no per-thread MCP configuration update, and only one app-server
                     // at a time may write a thread: the old one closes before the thread is
                     // resumed with the new routes. Reopen only between turns.
-                    reopening = true
                     const saved = inner.ref
                     const preparedSettings = settingsRevision
                     const resume = {
@@ -572,7 +556,7 @@ export function withManagedPluginAttachments(
                 handedInput = true
                 return inner.send(...args)
               } catch (error) {
-                if (!handedInput && reopening && wait.signal.aborted) throw new StoppedBeforeSend()
+                if (!handedInput && wait.signal.aborted) throw new StoppedBeforeSend()
                 throw error
               } finally {
                 if (pending === wait) pending = undefined
