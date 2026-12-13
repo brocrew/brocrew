@@ -324,15 +324,17 @@ function toolResultOf(
         .split(/\r?\n/)
         .filter((line) => line.startsWith('data:'))
         .map((line) => line.slice(5))
+  const resultIn = (one: string): unknown => {
+    try {
+      const message = JSON.parse(one) as { id?: unknown; result?: unknown } | null
+      return message?.id === id ? message.result : undefined
+    } catch {
+      return undefined
+    }
+  }
   if (head.status >= 200 && head.status <= 299) {
     for (const one of messages) {
-      let message: { id?: unknown; result?: unknown } | null = null
-      try {
-        message = JSON.parse(one) as typeof message
-      } catch {
-        // Not a message of its own.
-      }
-      const result = message?.id === id ? message.result : undefined
+      const result = resultIn(one)
       if (typeof result === 'object' && result !== null) return result as HostedToolResult
     }
   }

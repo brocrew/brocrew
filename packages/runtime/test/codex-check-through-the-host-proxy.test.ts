@@ -185,7 +185,7 @@ it.each(HOSTS)(
   'Codex is refused a call outside its turn, a repeated one, and one after its turn %s',
   async (_where, local) => {
     const call = vi.fn(async () => ({ text: 'ran' }))
-    const { client, wire, handle } = await throughTheHost(local, offered(call))
+    const { client, wire, onTheHost } = await throughTheHost(local, offered(call))
     const args = { name: 'compact_agent', arguments: { agent: 'other' } }
     expect((await client.callTool(args)).content).toEqual(NOT_NOW)
     expect(
@@ -196,7 +196,8 @@ it.each(HOSTS)(
     ])
     expect((await client.callTool(compact('once'))).content).toEqual(NOT_NOW)
     wire.finish()
-    await vi.waitFor(() => expect(handle.status()).toBe('idle'))
+    const there = await onTheHost.mock.results[0]!.value
+    await vi.waitFor(() => expect(there.status()).toBe('idle'))
     expect((await client.callTool(compact('late'))).content).toEqual(NOT_NOW)
     expect(call).toHaveBeenCalledTimes(1)
   },
@@ -288,7 +289,7 @@ it.each(HOSTS)(
     const answer = client.callTool(compact('running'))
     await vi.waitFor(() => expect(running).toBe(true))
     app.close()
-    expect((await atOnce(answer)).content).toEqual(INTERRUPTED)
+    expect(await atOnce(answer)).toMatchObject({ content: INTERRUPTED })
   },
 )
 
@@ -300,7 +301,7 @@ it.each(HOSTS)(
     const answer = client.callTool(compact('waiting'))
     const open = await card()
     app.close()
-    expect((await atOnce(answer)).content).toEqual(INTERRUPTED)
+    expect(await atOnce(answer)).toMatchObject({ content: INTERRUPTED })
     // On its host the card is closed: an answer that comes for it later is refused, and never runs.
     const there = await onTheHost.mock.results[0]!.value
     await vi.waitFor(async () => {
