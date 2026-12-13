@@ -151,7 +151,9 @@ export function fixture(
       expect(start).toHaveBeenCalledOnce()
       expect(resume).not.toHaveBeenCalled()
       expect(turns.running()).toBe(1)
-      expect(world.store.events(id).filter(({ event }) => event.type === 'user_turn')).toHaveLength(1)
+      expect(world.store.events(id).filter(({ event }) => event.type === 'user_turn')).toHaveLength(
+        1,
+      )
     },
     nextLink: (restarted = false) => {
       client.close()
