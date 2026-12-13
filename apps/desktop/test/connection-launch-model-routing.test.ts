@@ -523,7 +523,7 @@ for (const provider of ['claude', 'codex'] as const) {
       expect(f.prepare.mock.calls.every((call) => call[2]?.id === f.a.id)).toBe(true)
     })
 
-    it(`${provider}: a recorded ${named ? 'named model' : 'missing pair'} resumes from A with a last pick on B`, async () => {
+    it(`${provider}: ${named ? 'resumes the recorded model' : 'asks for a missing pair before resuming'} on A with a last pick on B`, async () => {
       const f = fixture(provider)
       const created = await host.createSession(
         {
@@ -539,20 +539,32 @@ for (const provider of ['claude', 'codex'] as const) {
       await host.close(created.sessionId, world.window)
       world.store.setModel(created.sessionId, named ? 'shared-model' : null)
       world.store.setReasoningEffort(created.sessionId, null)
-      await host.resumeSession(created.sessionId, world.window)
-      expect(f.resumed()).toHaveLength(1)
-      const resumed = f.resumed()[0]?.[1]
-      if (named) expect(resumed).toMatchObject({ model: 'shared-model', reasoningEffort: 'medium' })
-      else {
-        expect(resumed).not.toHaveProperty('model')
-        expect(resumed).not.toHaveProperty('reasoningEffort')
+      if (named) {
+        await host.resumeSession(created.sessionId, world.window)
+      } else {
+        f.prepare.mockClear()
+        await expect(host.reopenForAPerson(created.sessionId, world.window, null)).rejects.toThrow(
+          'Choose a connection and model to continue this conversation.',
+        )
+        expect(f.prepare).not.toHaveBeenCalled()
+        expect(f.resumed()).toHaveLength(0)
+        expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
+        const choices = (await host.modelList(provider, 'fern', f.a.id)).models.map(({ id }) => id)
+        expect(choices).toContain('shared-model')
+        expect(choices).not.toContain('model-b')
+        await host.reopenForAPerson(created.sessionId, world.window, null, 'reopen', {
+          connectionId: f.a.id,
+          model: 'shared-model',
+        })
       }
+      expect(f.resumed()).toHaveLength(1)
+      expect(f.resumed()[0]?.[1]).toMatchObject({ model: 'shared-model', reasoningEffort: 'medium' })
       expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
       expect(f.prepare.mock.calls.every((call) => call[2]?.id === f.a.id)).toBe(true)
     })
   }
 
-  it(`${provider}: built-in and legacy NULL launches keep the provider family with a last pick on another endpoint`, async () => {
+  it(`${provider}: built-in starts and legacy NULL reopens keep the provider family with a last pick on another endpoint`, async () => {
     const f = fixture(provider)
     const pair =
       provider === 'claude'
@@ -579,9 +591,19 @@ for (const provider of ['claude', 'codex'] as const) {
         .run(created.sessionId)
       world.store.setModel(created.sessionId, null)
       world.store.setReasoningEffort(created.sessionId, null)
+      const resumesBefore = f.resumed().length
+      await expect(host.resumeSession(created.sessionId, world.window)).rejects.toThrow(
+        'Choose a connection and model to continue this conversation.',
+      )
+      expect(f.resumed()).toHaveLength(resumesBefore)
+      expect(world.store.connectionOf(created.sessionId)).toBeNull()
+      world.store.setModel(created.sessionId, pair.model)
       await host.resumeSession(created.sessionId, world.window)
-      expect(f.resumed().at(-1)?.[1]).not.toHaveProperty('model')
-      expect(f.resumed().at(-1)?.[1]).not.toHaveProperty('reasoningEffort')
+      expect(f.resumed()).toHaveLength(resumesBefore + 1)
+      expect(f.resumed().at(-1)?.[1]).toMatchObject({
+        model: pair.model,
+        reasoningEffort: pair.effort,
+      })
       expect(world.store.connectionOf(created.sessionId)).toBeNull()
       await host.close(created.sessionId, world.window)
     }
