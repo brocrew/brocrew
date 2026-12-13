@@ -23,7 +23,12 @@ import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NESTED_USERDATA_SIGNS } from '../../../scripts/lib/clean-base.mjs'
 import { pinTheDataFolder, workspaceOf, type PinnableApp } from '../src/main/data-folder'
-import { publishWorkspacePresence, hostGatePath, whoIsOn } from '../src/main/one-host-gate'
+import {
+  publishWorkspacePresence,
+  hostGatePath,
+  socketPathMax,
+  whoIsOn,
+} from '../src/main/one-host-gate'
 import {
   argumentsToOpen,
   asStartedOn,
@@ -659,17 +664,28 @@ describe('§6 · the chooser’s rows', () => {
   })
 })
 
+/**
+ * A short throwaway folder: a socket's name has a native limit, so one under a temporary folder
+ * of any length may not fit. Still the test's own, never the home's.
+ */
+const aShortFolder = (): string => {
+  if (process.platform === 'win32') return aFolder()
+  const made = realpathSync(mkdtempSync('/tmp/fictional-gates-'))
+  roots.push(made)
+  return made
+}
+
 describe('§7 · whether a workspace runs now: its gate, asked', () => {
   it('🔴 open while a BroBot holds it, closed when nothing does, a long path asked where its gate is', async () => {
     const folder = aFolder()
-    expect(await whoIsOn(folder)).toBe('closed')
-    await publishWorkspacePresence(folder)
-    expect(await whoIsOn(folder)).toBe('open')
     // A folder too long for a socket inside it has its gate in a folder outside it, and is asked
-    // there; here one the test owns, never the home's.
+    // there; here one the test owns, never the home's, however long the temporary folder is.
+    const seams = { folder: join(aShortFolder(), 'g') }
+    expect(await whoIsOn(folder, process.platform, seams)).toBe('closed')
+    await publishWorkspacePresence(folder, process.platform, seams)
+    expect(await whoIsOn(folder, process.platform, seams)).toBe('open')
     const long = join(folder, 'a'.repeat(120))
     mkdirSync(long)
-    const seams = { folder: join(folder, 'g') }
     try {
       expect(await whoIsOn(long, process.platform, seams)).toBe('closed')
       await publishWorkspacePresence(long, process.platform, seams)
@@ -680,4 +696,27 @@ describe('§7 · whether a workspace runs now: its gate, asked', () => {
         rmSync(hostGatePath(long, process.platform, seams), { force: true })
     }
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'the longest name a socket takes is in the folder, one byte more is outside it, and both answer',
+    async () => {
+      const parent = aShortFolder()
+      const seams = { folder: join(aShortFolder(), 'g') }
+      const longest = socketPathMax(process.platform)
+      const fill = longest - Buffer.byteLength(join(parent, 'one-host.sock')) - 1
+      for (const [more, inside] of [
+        [0, true],
+        [1, false],
+      ] as const) {
+        const folder = join(parent, 'w'.repeat(fill + more))
+        mkdirSync(folder)
+        const gate = hostGatePath(folder, process.platform, seams)
+        expect(Buffer.byteLength(join(folder, 'one-host.sock'))).toBe(longest + more)
+        expect(gate.startsWith(inside ? folder : seams.folder), gate).toBe(true)
+        expect(await whoIsOn(folder, process.platform, seams)).toBe('closed')
+        await publishWorkspacePresence(folder, process.platform, seams)
+        expect(await whoIsOn(folder, process.platform, seams)).toBe('open')
+      }
+    },
+  )
 })
