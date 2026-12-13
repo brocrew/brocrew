@@ -368,8 +368,8 @@ describe('a service is reached through the piece it is on', () => {
       await vi.waitFor(() => {
         expect(rows(service, 'turn')).toHaveLength(2)
       })
-      const reader = host as unknown as { stampFor: (...args: unknown[]) => unknown }
-      const stamping = reader.stampFor.bind(host)
+      const reader = host['turnWords']
+      const stamping = reader.stampFor.bind(reader)
       reader.stampFor = () => {
         throw new Error('fictional unreadable identity')
       }

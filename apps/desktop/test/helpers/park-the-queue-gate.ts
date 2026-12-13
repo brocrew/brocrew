@@ -9,17 +9,15 @@ export function parkTheQueueGateFor(
   host: RuntimeHost,
   text: string,
 ): { parked: () => boolean; admit: () => void } {
-  const gated = host as unknown as {
-    assertCanTakeTurn: (...args: unknown[]) => Promise<unknown>
-  }
-  const gate = gated.assertCanTakeTurn.bind(host)
+  const gated = host['turnGate']
+  const gate = gated.assertCanTakeTurn.bind(gated)
   let parked = false
   let admit: () => void = () => {}
   const admitted = new Promise<void>((resolve) => {
     admit = resolve
   })
-  gated.assertCanTakeTurn = async (...args: unknown[]) => {
-    const [, verb, content] = args as [unknown, string, { text: string }]
+  gated.assertCanTakeTurn = async (...args) => {
+    const [, verb, content] = args
     if (verb === 'queue' && content.text === text && !parked) {
       parked = true
       await admitted

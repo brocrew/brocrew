@@ -965,16 +965,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const reader = host as unknown as {
         slots: Map<string, { session: ControlledSession | null }>
         factsForTheTurnBlock(session: ControlledSession, piece: null): typeof inputFacts
-        handToProvider(
-          session: ControlledSession,
-          text: string,
-          paths: readonly [],
-          handing: null,
-          drives: null,
-          about: null,
-          from: null,
-          authorship: { attribution: 'app_authored' },
-        ): { readonly accepted: Promise<void> }
         publishOurs(
           session: ControlledSession,
           event: { type: 'user_turn'; text: string; attribution: 'app_authored' },
@@ -986,10 +976,18 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const factsBefore = reader.factsForTheTurnBlock
       const sendBefore = session.handle.send
       reader.factsForTheTurnBlock = () => inputFacts
+      const handover = host['turnHandover']
       const send = () =>
-        reader.handToProvider(session, 'ready', [], null, null, null, null, {
-          attribution: 'app_authored',
-        }).accepted
+        handover.handToProvider(
+          session as unknown as Parameters<typeof handover.handToProvider>[0],
+          'ready',
+          [],
+          null,
+          null,
+          null,
+          null,
+          { attribution: 'app_authored' },
+        ).accepted
       const stillEligible = () => {
         expect(session.turnBlockSnapshot).toBe(before)
         const words = session.pendingTurnBlock!.words

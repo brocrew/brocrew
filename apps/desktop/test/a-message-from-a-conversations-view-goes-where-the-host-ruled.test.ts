@@ -253,10 +253,8 @@ describe('D-017b · a message from a conversation’s view goes where the host r
    * is planted there, once: every later send goes through the real door.
    */
   const theFirstMessagesSendRefuses = (refuse: (sessionId: string) => Promise<void>): void => {
-    const door = host as unknown as {
-      sendAs: (sessionId: string, ...rest: unknown[]) => Promise<void>
-    }
-    const real = door.sendAs.bind(host)
+    const door = host['sendBlock']
+    const real = door.sendAs.bind(door)
     door.sendAs = async (sessionId: string): Promise<void> => {
       door.sendAs = real
       return refuse(sessionId)

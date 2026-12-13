@@ -907,15 +907,11 @@ describe('canonical window worker folds and independent live-store reads', () =>
     it('a thread’s leads are never read on the main thread: a miss leaves them unread', async () => {
       /** What the host says a Codex thread holds, through the reader both its callers use. */
       const leadsOf = (reader: WindowStoreReader): Promise<unknown> =>
-        (
-          hostWith(reader).host as unknown as {
-            theLeadsItsThreadHolds(
-              sessionId: string,
-              placement: 'first-message',
-              ordinal: number,
-            ): Promise<unknown>
-          }
-        ).theLeadsItsThreadHolds('alpha', 'first-message', Number.MAX_SAFE_INTEGER - 1)
+        hostWith(reader).host['turnHandover'].theLeadsItsThreadHolds(
+          'alpha',
+          'first-message',
+          Number.MAX_SAFE_INTEGER - 1,
+        )
       const scan = vi.spyOn(store, 'threadLeadRows')
       expect(
         await leadsOf({ read: async (query) => engine.read(query), close: async () => {} }),

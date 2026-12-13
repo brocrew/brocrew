@@ -251,10 +251,8 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
    * conversation could make is planted THERE — once: every later send goes through the real door.
    */
   const theFirstMessagesSendRefuses = (refuse: (sessionId: string) => Promise<void>): void => {
-    const door = host as unknown as {
-      sendAs: (sessionId: string, ...rest: unknown[]) => Promise<void>
-    }
-    const real = door.sendAs.bind(host)
+    const door = host['sendBlock']
+    const real = door.sendAs.bind(door)
     door.sendAs = async (sessionId: string): Promise<void> => {
       door.sendAs = real
       return refuse(sessionId)

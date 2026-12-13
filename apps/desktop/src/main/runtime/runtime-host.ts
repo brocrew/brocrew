@@ -264,7 +264,6 @@ import {
   providerCatalogue as registeredProviderCatalogue,
 } from '../providers/index'
 import { transcriptMessageForDisplay } from '../error-presentation'
-import { type CompactResult } from '@brobot2/runtime'
 import type { FilesLibraryRequest, FilesLibraryResult } from '../../shared/files-library'
 import type {
   TeamProfileGraphRequest,
@@ -284,17 +283,12 @@ import {
   WORK_RECONCILIATION_MS,
   type ReconciliationPiece,
 } from './work-reconciliation'
-import type {
-  ProviderFailureReconciliationEvent,
-  WorkRecoveryEvent,
-  WorkReconciliationEvent,
-} from '../../shared/reconciliation-contracts'
 import { indexWorkerReadings } from '../worker-readings'
 import type { WorkerBindingReading } from '../../shared/worker-reading'
 import type { StartAttemptLine } from '../start-attempt-line'
 import type { NormalWorkerAssignment, WorkerBorn } from '../profile-execution-file'
 import { TURN_ATTRIBUTION_KEYS, type SetStarredConversation } from '../../shared/runtime-ipc'
-import type { MoveOffer, MoveRequestAck, DecideMoveRequestInput } from '../../shared/move-contracts'
+import type { MoveRequestAck, DecideMoveRequestInput } from '../../shared/move-contracts'
 import { BUILT_IN_SKILLS_FAILURE } from '../../shared/built-in-skills'
 import { randomUUID } from 'node:crypto'
 import { returnedDocumentIndex } from '../resources/returned-document-index'
@@ -308,7 +302,6 @@ import type {
   RuntimeEvent,
   SessionHandle,
   SessionRef,
-  TurnProvenance,
   UserInputResponse,
 } from '@brobot2/runtime'
 import { TurnInProgress, type AgentToolset, type AgentToolAnswer } from '@brobot2/runtime'
@@ -343,14 +336,7 @@ import type {
   ProcessMemory,
 } from '../../shared/runtime-ipc'
 import type { ModelList } from '../../shared/model-choice-contracts'
-import type {
-  InstructionProposedEvent,
-  InstructionChangedEvent,
-  InstructionSettledEvent,
-  McpServerRequestedEvent,
-  TranscriptEvent,
-  PendingCompactionEvent,
-} from '../../shared/conversation-events'
+import type { TranscriptEvent } from '../../shared/conversation-events'
 import { SessionUnavailable } from './session-unavailable'
 import type { ModelRefusal } from '../models/model-rails'
 import type {
@@ -365,7 +351,7 @@ import { foldProfileName } from '../../shared/identity'
 import { createSqliteAgentNotes } from '../database/sqlite/agents/own-notes'
 import type { AgentCreationBook, AgentNotes, AgentRulesBook } from '../database/agents'
 import { asyncAgentCreationBook, asyncAgentRulesBook } from '../database/sqlite/agents/rules-book'
-import { LinkAnswers, type ReadLinkAnswer } from './link-answers'
+import { LinkAnswers } from './link-answers'
 import type { Exchange, ReceivedInATurn, TranscriptAsked } from '../../shared/last-exchange'
 import type { WhatARestartWouldStopIn } from '../../shared/updates'
 import {
@@ -456,49 +442,18 @@ import {
   type UnresumableSessionInfo,
   theMessagesOf,
 } from '../../shared/runtime-ipc'
-import type { LeadInFront, UserTurnEvent } from '../../shared/human-answer-contracts'
+import type { UserTurnEvent } from '../../shared/human-answer-contracts'
 import type { SessionSettingChanged, ModelCatalogue } from '../../shared/model-choice-contracts'
 import type { HandedPath } from '../../shared/attachment-contracts'
 import type {
-  MemoryLoadedEvent,
-  MemoryNoteEvent,
-  MessageSentEvent,
-  ToolRefusedEvent,
-  ReplyUndeliveredEvent,
   ReopenedEvent,
-  LaunchedEvent,
-  UserDecisionEvent,
   QueuedMessageEvent,
   UnqueuedMessageEvent,
   UserCommandEvent,
-  StopUnansweredEvent,
-  RestoredFromTheArchiveEvent,
-  ReplacedByEvent,
-  ReplacesEvent,
   MailboxKind,
 } from '../../shared/conversation-events'
 import type { KeptPromptStart } from '../../shared/instruction-contracts'
-import type {
-  RequestEscalatedEvent,
-  QuestionAskedEvent,
-  RequestRoutedEvent,
-  RequestInterruptedEvent,
-  QuestionWithdrawnEvent,
-  QuestionRecipientEndedEvent,
-  QuestionEndedWithItsPieceEvent,
-} from '../../shared/question-contracts'
-import type {
-  WorkRestartedEvent,
-  WorkStallTold,
-  WorkRepliedEvent,
-  WorkTakenBackEvent,
-  WorkRetitledEvent,
-  WorkStatusSetEvent,
-  WorkRebriefedEvent,
-  WorkClosedEvent,
-  WorkSentEvent,
-  WorkInterruptedEvent,
-} from '../../shared/task-contracts'
+import type { WorkRepliedEvent, WorkSentEvent } from '../../shared/task-contracts'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { ledgersSkippedOf } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
@@ -517,14 +472,8 @@ import { type ExternalMcpServerReach, type ExternalMcpServerRow } from '../../sh
 import type { RefusalFacts } from '../../shared/refusals'
 import type { ToolName, ToolRefusal } from './agent-tools'
 import type { AgentStatusRead } from './tool-families/host'
+import { type TurnOrigin } from './turn-origin'
 import {
-  type AQuestionAStopEnded,
-  type ACallerWithAnId,
-  type TurnOrigin,
-  type WhereTheSenderStands,
-} from './turn-origin'
-import {
-  type OtherConversations,
   type AQuestionItHasOpen,
   type AHelperInTheTurn,
   type CurrentWorkInTheTurn,
@@ -554,7 +503,6 @@ import type {
   LedgerWalk,
   PersonsDecision,
   PersonsQuestion,
-  RequestState,
   RoutedRequest,
   VisibleQuestion,
 } from '../../shared/question-contracts'
@@ -600,11 +548,7 @@ import type {
   MemoryCheckAsked,
   MemoryChecked,
 } from '../../shared/agent-memory'
-import type {
-  WhatALaunchGave,
-  WhatTheModelGot,
-  WhatThisAgentWasGiven,
-} from '../../shared/what-this-agent-was-given'
+import type { WhatTheModelGot, WhatThisAgentWasGiven } from '../../shared/what-this-agent-was-given'
 import type {
   AgentRulesReading,
   AgentRulesReceipt,
@@ -637,7 +581,6 @@ import {
   type PersonsQueueRefused,
 } from '../../shared/persons-published'
 import { limitIdentity } from '../usage-readings/limits-in-use'
-import { whatTheThreadHolds } from './codex-lead'
 import type { AgentRemoved, ItsProvider } from '../../shared/agent-roster'
 import type {
   AgentModelChoice,
@@ -650,7 +593,6 @@ import { type ExplicitStopNotice } from './stop-turn'
 import {
   type CompactConversationInput,
   type CompactConversationOutcome,
-  type CompactionRequest,
 } from './compact-conversation'
 import { type DigestReading } from '../../shared/digest'
 import { newQueuedMessageId, rowOfHeldMessage } from './queued-message'
@@ -684,8 +626,6 @@ import { profileSignInKey, sessionSignInKey, ItsSignInMovedOn } from './host-spl
 import { externalMcpContext, TOLD_ABOUT_A_SERVER_REQUEST } from './host-split/server-requests'
 import { ConversationInspection, noPageBefore } from './host-split/conversation-inspection'
 import {
-  type WhatTheGateDecided,
-  type WhatTheGateIsAsked,
   WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
   workFoldersIn,
   grantOf,
@@ -758,7 +698,7 @@ import {
   NOT_THE_ONLY_APP,
   NOT_STARTED_A_SERVICE,
 } from './host-split/services-and-records'
-import { type SessionSlot, type TheWordsOfAQuestion, onItsWayOut } from './host-split/session-slot'
+import { type SessionSlot, onItsWayOut } from './host-split/session-slot'
 import { FinalizeAndArchive } from './host-split/finalize-and-archive'
 import { McpServerRequests } from './host-split/mcp-server-decisions'
 import type { SessionSettingRows } from '../database/session-settings'
@@ -1901,7 +1841,7 @@ export class RuntimeHost implements LiveHost {
     notContinued: (...args) => this.cutTurnContinuations.notContinued(...args),
     originalBriefForItsStart: (...args) => this.reconciliation.originalBriefForItsStart(...args),
     planItsWake: (...args) => this.wakeUpArming.planItsWake(...args),
-    rebuiltFromItsRow: (...args) => this.rebuiltFromItsRow(...args),
+    rebuiltFromItsRow: (...args) => this.movesAndAnswers.rebuiltFromItsRow(...args),
     releaseTheFirstBatch: (...args) => this.cutTurnContinuations.releaseTheFirstBatch(...args),
     runsOrStartsHere: (...args) => this.runsOrStartsHere(...args),
     startable: (...args) => this.startable(...args),
@@ -2602,7 +2542,7 @@ export class RuntimeHost implements LiveHost {
       this.serviceConversations.endTheServicesBriefUnsent(...args),
     ensureRunning: (...args) => this.ensureRunning(...args),
     holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
-    itStoppedUnder: (...args) => this.itStoppedUnder(...args),
+    itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
     keepTheProfileEntry: (...args) => this.keepTheProfileEntry(...args),
     keptStopped: (...args) => this.keptStopped(...args),
     nameByItsWork: (...args) => this.nameByItsWork(...args),
@@ -3113,7 +3053,7 @@ export class RuntimeHost implements LiveHost {
         this.theWorldMoved('conversations')
         this.theWorldMoved('agents')
       }
-      throw this.refusalTranslated(this.aRefusalAPersonReads(error, id))
+      throw this.firstMessageStarts.refusalTranslated(this.aRefusalAPersonReads(error, id))
     } finally {
       slot.settle()
     }
@@ -3368,9 +3308,9 @@ export class RuntimeHost implements LiveHost {
     publishOurs: (...args) => this.publishOurs(...args),
     publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
     queuedAtAService: (...args) => this.queuedAtAService(...args),
-    rebuiltFromItsRow: (...args) => this.rebuiltFromItsRow(...args),
+    rebuiltFromItsRow: (...args) => this.movesAndAnswers.rebuiltFromItsRow(...args),
     settlePieceBeforeUse: (...args) => this.settlePieceBeforeUse(...args),
-    stopTheTurnItWaitsBehind: (...args) => this.stopTheTurnItWaitsBehind(...args),
+    stopTheTurnItWaitsBehind: (...args) => this.stopAsks.stopTheTurnItWaitsBehind(...args),
     takeBackTheHeldMessages: (...args) => this.takeBackTheHeldMessages(...args),
     takeBackWhatALaterFactMadeFalse: (...args) =>
       this.actionsAndTakeBacks.takeBackWhatALaterFactMadeFalse(...args),
@@ -3880,16 +3820,16 @@ export class RuntimeHost implements LiveHost {
   private readonly questionDelivery: QuestionDelivery = new QuestionDelivery(() => this.deps, {
     afterWhatArrivedFirst: (...args) => this.afterWhatArrivedFirst(...args),
     ensureRunning: (...args) => this.ensureRunning(...args),
-    howItsQuestionEnded: (...args) => this.howItsQuestionEnded(...args),
+    howItsQuestionEnded: (...args) => this.movesAndAnswers.howItsQuestionEnded(...args),
     keptStopped: (...args) => this.keptStopped(...args),
     keptUntilItStarts: (...args) => this.keptUntilItStarts(...args),
     limitAccountOf: (...args) => this.limitAccountOf(...args),
     oneLedgerReadPerAnswer: (...args) => this.perAnswerReads.oneLedgerReadPerAnswer(...args),
     oneOwedReadPerAnswer: (...args) => this.perAnswerReads.oneOwedReadPerAnswer(...args),
-    onePieceAsItStandsNow: (...args) => this.onePieceAsItStandsNow(...args),
+    onePieceAsItStandsNow: (...args) => this.turnWords.onePieceAsItStandsNow(...args),
     publishOurs: (...args) => this.publishOurs(...args),
     queueMessage: (...args) => this.queueMessage(...args),
-    recordOurs: (...args) => this.recordOurs(...args),
+    recordOurs: (...args) => this.askRecording.recordOurs(...args),
     sendFailedAfterRecording: (...args) => this.sendFailedAfterRecording(...args),
     stateOfARecordedMessage: (...args) => this.stateOfARecordedMessage(...args),
     takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
@@ -3947,7 +3887,8 @@ export class RuntimeHost implements LiveHost {
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     rememberWordsHeldAtAStop: (sessionId, held) => this.rememberWordsHeldAtAStop(sessionId, held),
     settleBeforeUse: (owner) => this.startupAfterRestart.settleBeforeUse(owner),
-    thePieceTheseWordsDrive: (recipient, facts) => this.thePieceTheseWordsDrive(recipient, facts),
+    thePieceTheseWordsDrive: (recipient, facts) =>
+      this.sendBlock.thePieceTheseWordsDrive(recipient, facts),
     theWorldMoved: (what) => this.theWorldMoved(what),
     withCurrentAgentState: (message) => this.withCurrentAgentState(message),
     writeRecord: (sessionId, table, write) => this.writeRecord(sessionId, table, write),
@@ -4004,7 +3945,7 @@ export class RuntimeHost implements LiveHost {
     takesADeliveryNow: (sessionId) => this.takesADeliveryNow(sessionId),
     theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
     theStopForAHeldAnswer: (asker, messageId, stopAs) =>
-      this.theStopForAHeldAnswer(asker, messageId, stopAs),
+      this.stopAsks.theStopForAHeldAnswer(asker, messageId, stopAs),
     theWorldMoved: (what) => this.theWorldMoved(what),
     whereAnAnswerCameFromSaid: (asker, requestId, answerer) =>
       this.questionDelivery.whereAnAnswerCameFromSaid(asker, requestId, answerer),
@@ -4025,7 +3966,13 @@ export class RuntimeHost implements LiveHost {
     startupRepairs: () => this.startupRepairs,
     now: () => this.now(),
     aPersonAnswersAQuestionThisAppAsked: (askedBy, requestId, asked, response, by) =>
-      this.aPersonAnswersAQuestionThisAppAsked(askedBy, requestId, asked, response, by),
+      this.movesAndAnswers.aPersonAnswersAQuestionThisAppAsked(
+        askedBy,
+        requestId,
+        asked,
+        response,
+        by,
+      ),
     keepFilesForSend: (conversation, spelled) =>
       this.questionDelivery.keepFilesForSend(conversation, spelled),
     pieceForPersonOrParentAsk: (conversation, named, who) =>
@@ -4078,7 +4025,7 @@ export class RuntimeHost implements LiveHost {
     launches: () => this.launches,
     slots: () => this.slots,
     startComingAfterTheRestart: () => this.startComingAfterTheRestart,
-    aTurnRunsIn: (session) => this.aTurnRunsIn(session),
+    aTurnRunsIn: (session) => this.stopAsks.aTurnRunsIn(session),
     ensureRunning: (sessionId, window) => this.ensureRunning(sessionId, window),
     keptStopped: (sessionId) => this.keptStopped(sessionId),
     itIsArchived: (sessionId) =>
@@ -5049,7 +4996,7 @@ export class RuntimeHost implements LiveHost {
     addressOf: (conversation) => this.addressOf(conversation),
     calledUnder: (conversation, piece) => this.calledUnder(conversation, piece),
     decideAQuestionThisAppAsked: (askedBy, requestId, outcome, by) =>
-      this.decideAQuestionThisAppAsked(askedBy, requestId, outcome, by),
+      this.movesAndAnswers.decideAQuestionThisAppAsked(askedBy, requestId, outcome, by),
     deliverAnswer: (held, requestId, answeredBy, answers, said, window, stopAs, files) =>
       this.questionsItRaises.deliverAnswer(
         held,
@@ -5312,7 +5259,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly launchInstructionFacts = new LaunchInstructionFacts(() => this.deps, {
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
-    profilePeers: (profile, id) => this.profilePeers(profile, id),
+    profilePeers: (profile, id) => this.turnWords.profilePeers(profile, id),
     theServiceAgent: (profile) => this.theServiceAgent(profile),
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
   })
@@ -5655,7 +5602,7 @@ export class RuntimeHost implements LiveHost {
     let copyWait: ItsSignInMovedOn | undefined
     if (text !== undefined) {
       try {
-        await this.assertCanTakeTurn(session, 'send', { text, attached: 0, from: null })
+        await this.turnGate.assertCanTakeTurn(session, 'send', { text, attached: 0, from: null })
       } catch (error) {
         if (
           !(error instanceof ItsSignInMovedOn) ||
@@ -5689,7 +5636,7 @@ export class RuntimeHost implements LiveHost {
       this.reopenForWhatWaits(session)
       return
     }
-    const moveHandoff = this.beginMoveHandoff(session, false)
+    const moveHandoff = this.turnHandover.beginMoveHandoff(session, false)
     try {
       if (copyWait !== undefined) throw copyWait
       session.wordsJustHandedOver = text
@@ -5697,7 +5644,7 @@ export class RuntimeHost implements LiveHost {
       session.leadJustHandedOver = null
       session.handle.setWorkFolders(this.theWorkFoldersFor(session, []))
       this.aTurnIsHandedOver(session, { aPersons: true, names: [] }, false)
-      await this.sendTheAppsWords(session, text)
+      await this.turnHandover.sendTheAppsWords(session, text)
     } catch (error) {
       if (error instanceof TurnInProgress || (copyWait !== undefined && error === copyWait)) {
         try {
@@ -5739,64 +5686,21 @@ export class RuntimeHost implements LiveHost {
     noteHeldNoticesSent: (session, notices) => this.noteHeldNoticesSent(session, notices),
     readThreadLeads: (sessionId, before, signal) => this.readThreadLeads(sessionId, before, signal),
     requestNativeCompaction: (session, requestedBy, run, typedHandover) =>
-      this.requestNativeCompaction(session, requestedBy, run, typedHandover),
-    stampFor: (origin, handed) => this.stampFor(origin, handed),
+      this.compactionRequests.requestNativeCompaction(session, requestedBy, run, typedHandover),
+    stampFor: (origin, handed) => this.turnWords.stampFor(origin, handed),
     theWorkFoldersFor: (session, carrying) => this.theWorkFoldersFor(session, carrying),
     whereTheSenderStands: (sender, receiver, handing, drives, names, says) =>
-      this.whereTheSenderStands(sender, receiver, handing, drives, names, says),
+      this.turnWords.whereTheSenderStands(sender, receiver, handing, drives, names, says),
     withWhatThisLifeOwes: (session, said, currentPiece, heldNotices) =>
-      this.withWhatThisLifeOwes(session, said, currentPiece, heldNotices),
+      this.turnWords.withWhatThisLifeOwes(session, said, currentPiece, heldNotices),
     workThatNames: (conversation, unread) => this.workThatNames(conversation, unread),
   })
-
-  private sendTheAppsWords(session: HostedSession, text: string): Promise<void> {
-    return this.turnHandover.sendTheAppsWords(session, text)
-  }
 
   refreshConfig(sessionId: string, by: Caller): ProviderConfigInfo {
     return this.sessionSettings.refreshConfig(sessionId, by)
   }
 
-  private beginImmediateMoveHandoff(
-    session: HostedSession,
-    by: Caller,
-    turn: UserTurnEvent,
-  ): object {
-    return this.turnHandover.beginImmediateMoveHandoff(session, by, turn)
-  }
-
-  private beginMoveHandoff(session: HostedSession, person: boolean): object {
-    return this.turnHandover.beginMoveHandoff(session, person)
-  }
-
-  private handToProvider(...args: Parameters<TurnHandover['handToProvider']>): ProviderHandover {
-    return this.turnHandover.handToProvider(...args)
-  }
-
-  private handTogetherToProvider(
-    session: HostedSession,
-    messages: readonly OneMessageOfATurn[],
-  ): ProviderHandover {
-    return this.turnHandover.handTogetherToProvider(session, messages)
-  }
-
-  private theLeadsItsThreadHolds(
-    sessionId: string,
-    placement: WhatALaunchGave['placement'] | null,
-    ordinal: number,
-  ): Promise<ReturnType<typeof whatTheThreadHolds>['carried'] | null> {
-    return this.turnHandover.theLeadsItsThreadHolds(sessionId, placement, ordinal)
-  }
-
-  private theLeadAReopenOwes(
-    sessionId: string,
-    launchGave: WhatALaunchGave | null,
-    reopenedThreadLeads: readonly ThreadLeadRow[] | null,
-  ): { leadOwed?: { readonly text: string; readonly is: LeadInFront['is'] } | null } {
-    return this.turnHandover.theLeadAReopenOwes(sessionId, launchGave, reopenedThreadLeads)
-  }
-
-  private readonly turnWords = new TurnWords(() => this.deps, {
+  private readonly turnWords: TurnWords = new TurnWords(() => this.deps, {
     archived: () => this.archived,
     replacedBy: () => this.replacedBy,
     slots: () => this.slots,
@@ -5818,22 +5722,6 @@ export class RuntimeHost implements LiveHost {
       this.factsForTheTurnBlock(session, currentPiece),
   })
 
-  private withWhatThisLifeOwes(
-    session: HostedSession,
-    said: string,
-    currentPiece: string | null,
-    heldNotices: readonly QueuedMessage[],
-  ): string {
-    return this.turnWords.withWhatThisLifeOwes(session, said, currentPiece, heldNotices)
-  }
-
-  private profilePeers(
-    profile: string,
-    id: string | null,
-  ): OtherConversations & { readonly revision: string } {
-    return this.turnWords.profilePeers(profile, id)
-  }
-
   private factsForTheTurnBlock(
     session: HostedSession,
     currentPiece: string | null,
@@ -5850,50 +5738,6 @@ export class RuntimeHost implements LiveHost {
     return this.workReads.factsForTheTurnBlock(session.id, currentPiece)
   }
 
-  private whenAPersonLastWroteIn(sessionId: string): number | null {
-    return this.turnWords.whenAPersonLastWroteIn(sessionId)
-  }
-
-  private theWordsHandedOverFor(
-    session: HostedSession,
-    words: readonly string[],
-  ): { sent?: string } {
-    return this.turnWords.theWordsHandedOverFor(session, words)
-  }
-
-  private takeWhatItsStopEnded(
-    session: HostedSession,
-    event: Extract<RuntimeEvent, { type: 'turn' }>,
-  ): void {
-    return this.turnWords.takeWhatItsStopEnded(session, event)
-  }
-
-  private theQuestionsTheStopOfItsLastTurnEnded(sessionId: string): AQuestionAStopEnded[] {
-    return this.turnWords.theQuestionsTheStopOfItsLastTurnEnded(sessionId)
-  }
-
-  private whereTheSenderStands(
-    sender: ACallerWithAnId,
-    receiver: string,
-    handing: ThePieceATurnCarries | null,
-    drives: string | null,
-    names: string | null,
-    says: AgentMessageKind | undefined,
-  ): WhereTheSenderStands {
-    return this.turnWords.whereTheSenderStands(sender, receiver, handing, drives, names, says)
-  }
-
-  private onePieceAsItStandsNow(piece: string): WorkThatNamesIt | null {
-    return this.turnWords.onePieceAsItStandsNow(piece)
-  }
-
-  private stampFor(
-    origin: TurnOrigin | null,
-    handed: readonly HandedPath[],
-  ): TurnProvenance | undefined {
-    return this.turnWords.stampFor(origin, handed)
-  }
-
   private readonly sendBlock = this.makeSendBlock()
 
   private makeSendBlock(): SendBlock {
@@ -5902,43 +5746,44 @@ export class RuntimeHost implements LiveHost {
       paused: () => this.everythingPaused.paused,
       takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
       aPersonsWindowTakesIt: (...args) => this.aPersonsWindowTakesIt(...args),
-      sendAs: (...args) => this.sendAs(...args),
+      sendAs: (...args) => this.sendBlock.sendAs(...args),
       keepThenStart: (...args) => this.keepThenStart(...args),
       requireToMessage: (...args) => this.requireToMessage(...args),
       sessionFor: (...args) => this.sessionFor(...args),
-      assertCanTakeTurn: (...args) => this.assertCanTakeTurn(...args),
+      assertCanTakeTurn: (...args) => this.turnGate.assertCanTakeTurn(...args),
       originOf: (...args) => this.originOf(...args),
-      itStoppedUnder: (...args) => this.itStoppedUnder(...args),
+      itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
       get homeCopies() {
         return readHost().homeCopies
       },
       aReopenCarriesIt: (...args) => this.aReopenCarriesIt(...args),
       queueAs: (...args) => this.queueAs(...args),
-      thePieceTheseWordsDrive: (...args) => this.thePieceTheseWordsDrive(...args),
+      thePieceTheseWordsDrive: (...args) => this.sendBlock.thePieceTheseWordsDrive(...args),
       get profileOf() {
         return readHost().profileOf
       },
       originalAskPart: (...args) => this.originalAskPart(...args),
-      beginImmediateMoveHandoff: (...args) => this.beginImmediateMoveHandoff(...args),
+      beginImmediateMoveHandoff: (...args) => this.turnHandover.beginImmediateMoveHandoff(...args),
       forgetReplyHandoff: (handoff) => this.offersClosedWithTheReply.delete(handoff),
       closeOffersForRecordedHandoff: (session, handoff) =>
-        this.closeOffersForRecordedHandoff(session, handoff),
+        this.movesAndAnswers.closeOffersForRecordedHandoff(session, handoff),
       aCallersWordsNoLongerGoStraightIn: (...args) =>
         this.aCallersWordsNoLongerGoStraightIn(...args),
-      compactBeforeTheNextInput: (...args) => this.compactBeforeTheNextInput(...args),
+      compactBeforeTheNextInput: (...args) =>
+        this.compactionRequests.compactBeforeTheNextInput(...args),
       get pendingAskRecording() {
         return readHost().pendingAskRecording
       },
-      beginAskHandoff: (...args) => this.beginAskHandoff(...args),
-      handToProvider: (...args) => this.handToProvider(...args),
+      beginAskHandoff: (...args) => this.askRecording.beginAskHandoff(...args),
+      handToProvider: (...args) => this.turnHandover.handToProvider(...args),
       get heldQueue() {
         return readHost().heldQueue
       },
       takeQueuedBack: (...args) => this.takeQueuedBack(...args),
-      settleUnacceptedAsk: (...args) => this.settleUnacceptedAsk(...args),
+      settleUnacceptedAsk: (...args) => this.askRecording.settleUnacceptedAsk(...args),
       publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
       publishOurs: (...args) => this.publishOurs(...args),
-      theInputsOf: (...args) => this.theInputsOf(...args),
+      theInputsOf: (...args) => this.sendBlock.theInputsOf(...args),
       get deps() {
         return readHost().deps
       },
@@ -5955,11 +5800,11 @@ export class RuntimeHost implements LiveHost {
         return readHost().aTurnWentIn
       },
       now: (...args) => this.now(...args),
-      theWordsHandedOverFor: (...args) => this.theWordsHandedOverFor(...args),
+      theWordsHandedOverFor: (...args) => this.turnWords.theWordsHandedOverFor(...args),
       publishRecordedOurs: (...args) => this.publishRecordedOurs(...args),
-      recordOurs: (...args) => this.recordOurs(...args),
+      recordOurs: (...args) => this.askRecording.recordOurs(...args),
       recordRows: (...args) => this.askRecording.recordRows(...args),
-      recordAcceptedAsk: (...args) => this.recordAcceptedAsk(...args),
+      recordAcceptedAsk: (...args) => this.askRecording.recordAcceptedAsk(...args),
     })
   }
 
@@ -5971,30 +5816,6 @@ export class RuntimeHost implements LiveHost {
     facts: FactsAQueueCarries = {},
   ): Promise<WordsKeptForItsStart | void> {
     return this.sendBlock.send(sessionId, text, by, attachments, facts)
-  }
-
-  private sendAs(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    how: Parameters<SendBlock['sendAs']>[4],
-  ): Promise<WordsKeptForItsStart | void> {
-    return this.sendBlock.sendAs(sessionId, text, by, attachments, how)
-  }
-
-  private thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null {
-    return this.sendBlock.thePieceTheseWordsDrive(recipient, facts)
-  }
-
-  private theInputsOf(
-    piece: string,
-  ): readonly { readonly resource: string; readonly name: string }[] {
-    return this.sendBlock.theInputsOf(piece)
-  }
-
-  private itStoppedUnder(session: HostedSession): boolean {
-    return this.sendBlock.itStoppedUnder(session)
   }
 
   noteRefusal(sessionId: string, tool: ToolName, refused: RefusalFacts): void {
@@ -6042,10 +5863,6 @@ export class RuntimeHost implements LiveHost {
     noteItsLaunchedRow: (session, ordinal) => this.noteItsLaunchedRow(session, ordinal),
   })
 
-  private retryAskRecording(session: HostedSession, beforeAnotherRow: boolean): boolean {
-    return this.askRecording.retryAskRecording(session, beforeAnotherRow)
-  }
-
   private publishRecordedOurs(
     session: HostedSession,
     written: RuntimeEventMessage,
@@ -6077,7 +5894,8 @@ export class RuntimeHost implements LiveHost {
       }
     }
     this.emitOurs(session, written)
-    if (event.type === 'user_turn') this.closeOffersForRecordedHandoff(session, moveHandoff)
+    if (event.type === 'user_turn')
+      this.movesAndAnswers.closeOffersForRecordedHandoff(session, moveHandoff)
 
     if (event.type === 'user_turn' && session.itsWorkWasReadBeforeItsWords) {
       session.itsWorkWasReadBeforeItsWords = false
@@ -6091,12 +5909,8 @@ export class RuntimeHost implements LiveHost {
     }
     if (event.type === 'message_unqueued' && event.reason !== 'sent') {
       this.ledgerWrites.recordAnAnswerItsGiverNeverGot(session, event)
-      queueMicrotask(() => this.askOnceTheQueueLeftItUndriven(session))
+      queueMicrotask(() => this.askRecording.askOnceTheQueueLeftItUndriven(session))
     }
-  }
-
-  private askOnceTheQueueLeftItUndriven(session: HostedSession): void {
-    return this.askRecording.askOnceTheQueueLeftItUndriven(session)
   }
 
   private recordAskRows(
@@ -6106,89 +5920,12 @@ export class RuntimeHost implements LiveHost {
     return this.askRecording.recordRows(session, events)
   }
 
-  private recordAcceptedAsk(
-    session: HostedSession,
-    event: TranscriptEvent,
-    receipt: AcceptedAskReceipt,
-  ): { turn: RuntimeEventMessage; endings: readonly RuntimeEventMessage[] } | null {
-    return this.askRecording.recordAcceptedAsk(session, event, receipt)
-  }
-
   private originalAskPart({
     asks,
   }: Pick<TurnFacts, 'asks'>): Pick<UserTurnEvent, 'originalOpening'> {
     return this.askRecording.originalAskPart({
       asks,
     })
-  }
-
-  private beginAskHandoff(
-    session: HostedSession,
-    originals: readonly AskHandoffInput[],
-  ): RecordedAskAttempt {
-    return this.askRecording.beginAskHandoff(session, originals)
-  }
-
-  private settleUnacceptedAsk(
-    session: HostedSession,
-    attempt: RecordedAskAttempt | undefined,
-    error: unknown,
-  ): void {
-    return this.askRecording.settleUnacceptedAsk(session, attempt, error)
-  }
-
-  private recordOurs(
-    session: HostedSession,
-    event:
-      | WorkReconciliationEvent
-      | ProviderFailureReconciliationEvent
-      | WorkRecoveryEvent
-      | MessageSentEvent
-      | UserTurnEvent
-      | UserDecisionEvent
-      | QueuedMessageEvent
-      | UnqueuedMessageEvent
-      | UserCommandEvent
-      | MemoryNoteEvent
-      | MemoryLoadedEvent
-      | WorkRepliedEvent
-      | WorkTakenBackEvent
-      | WorkRetitledEvent
-      | ConversationTitledEvent
-      | CurrentRulesSetEvent
-      | PendingCompactionEvent
-      | WorkStatusSetEvent
-      | WorkRebriefedEvent
-      | WorkClosedEvent
-      | WorkSentEvent
-      | RequestRoutedEvent
-      | QuestionAskedEvent
-      | InstructionProposedEvent
-      | InstructionChangedEvent
-      | InstructionSettledEvent
-      // An agent's request to register an MCP server — see {@link RuntimeHost.publishOurs}.
-      | McpServerRequestedEvent
-      | WorkInterruptedEvent
-      | StopUnansweredEvent
-      | RequestInterruptedEvent
-      | QuestionWithdrawnEvent
-      | RequestEscalatedEvent
-      | WorkRestartedEvent
-      | WorkStallTold
-      | ToolRefusedEvent
-      | ReplyUndeliveredEvent
-      | ReopenedEvent
-      | LaunchedEvent
-      | ReplacesEvent
-      | ReplacedByEvent
-      | QuestionRecipientEndedEvent
-      | QuestionEndedWithItsPieceEvent
-      | RestoredFromTheArchiveEvent
-      | Extract<RuntimeEvent, { type: 'scheduled_work' }>,
-    /** See {@link publishOurs} — a deadline's moment, when it is not this one. */
-    stamped?: number,
-  ): RuntimeEventMessage {
-    return this.askRecording.recordOurs(session, event, stamped)
   }
 
   private emitOurs(session: HostedSession, message: RuntimeEventMessage): void {
@@ -6260,9 +5997,11 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     aPersonsWindowTakesIt: (sessionId, window) => this.aPersonsWindowTakesIt(sessionId, window),
     aReopenCarriesIt: (error, by, session) => this.aReopenCarriesIt(error, by, session),
-    askTheWorkToStop: (session, by, reason) => this.askTheWorkToStop(session, by, reason),
-    assertCanTakeTurn: (session, verb, content) => this.assertCanTakeTurn(session, verb, content),
-    compactBeforeTheNextInput: (session) => this.compactBeforeTheNextInput(session),
+    askTheWorkToStop: (session, by, reason) => this.stopAsks.askTheWorkToStop(session, by, reason),
+    assertCanTakeTurn: (session, verb, content) =>
+      this.turnGate.assertCanTakeTurn(session, verb, content),
+    compactBeforeTheNextInput: (session) =>
+      this.compactionRequests.compactBeforeTheNextInput(session),
     deliverWhenItRuns: <T>(
       sessionId: string,
       text: string,
@@ -6282,11 +6021,11 @@ export class RuntimeHost implements LiveHost {
       messageAct: string | undefined,
       atItsTurn: (to: string, runs: boolean) => Promise<T>,
     ) => this.inLineWithItsRails<T>(address, text, by, attachments, messageAct, atItsTurn),
-    itStoppedUnder: (session) => this.itStoppedUnder(session),
+    itStoppedUnder: (session) => this.sendBlock.itStoppedUnder(session),
     keptUntilItStarts: (to, text, facts, kind, left) =>
       this.keptUntilItStarts(to, text, facts, kind, left),
     messageDestination: (address) => this.messageDestination(address),
-    nonPersonStopRefusal: (session, by) => this.nonPersonStopRefusal(session, by),
+    nonPersonStopRefusal: (session, by) => this.stopAsks.nonPersonStopRefusal(session, by),
     noteUserCommand: (sessionId, command, by, target) =>
       this.noteUserCommand(sessionId, command, by, target),
     originOf: (by) => this.originOf(by),
@@ -6295,7 +6034,7 @@ export class RuntimeHost implements LiveHost {
       this.requireToMessage(sessionId, by, messageAct),
     runsNow: (sessionId) => this.runsNow(sessionId),
     sayWhenTheStopGoesUnanswered: (session, stopping, by) =>
-      this.sayWhenTheStopGoesUnanswered(session, stopping, by),
+      this.stopAsks.sayWhenTheStopGoesUnanswered(session, stopping, by),
     send: (sessionId, text, by, attachments, facts) =>
       this.send(sessionId, text, by, attachments, facts),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
@@ -6303,8 +6042,8 @@ export class RuntimeHost implements LiveHost {
     takesADeliveryNow: (sessionId) => this.takesADeliveryNow(sessionId),
     tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
-    waitForIdle: (session) => this.waitForIdle(session),
-    whatTheseWordsAre: (session, content) => this.whatTheseWordsAre(session, content),
+    waitForIdle: (session) => this.movesAndAnswers.waitForIdle(session),
+    whatTheseWordsAre: (session, content) => this.turnGate.whatTheseWordsAre(session, content),
     settledWithin: (promise, ms) => settledWithin(promise, ms),
   })
 
@@ -6450,32 +6189,6 @@ export class RuntimeHost implements LiveHost {
     return this.stopAsks.messageAgentNow(sessionId, text, by, says, facts)
   }
 
-  private heldBehindATurn(messageId: string): boolean {
-    return this.stopAsks.heldBehindATurn(messageId)
-  }
-
-  private aTurnRunsIn(session: HostedSession): boolean {
-    return this.stopAsks.aTurnRunsIn(session)
-  }
-
-  private theStopForAHeldAnswer(
-    asker: string,
-    /** `null` while the words are still on their way to being held. */
-    messageId: string | null,
-    stopAs: Caller | null,
-  ): { readonly stop: TheStopItsWordsAsked | null; readonly held: boolean } {
-    return this.stopAsks.theStopForAHeldAnswer(asker, messageId, stopAs)
-  }
-
-  private stopTheTurnItWaitsBehind(
-    session: HostedSession,
-    waiting: QueuedMessage,
-    by: Caller,
-    personEndingMayStop = false,
-  ): TheStopItsWordsAsked {
-    return this.stopAsks.stopTheTurnItWaitsBehind(session, waiting, by, personEndingMayStop)
-  }
-
   private withWhatItsStopLeft<T extends { readonly stop: TheStopItsWordsAsked | null }>(
     asked: T,
   ): Promise<T> {
@@ -6537,7 +6250,7 @@ export class RuntimeHost implements LiveHost {
       deps: () => this.deps,
       keptFiles: () => this.keptFiles,
       theServiceOf: (...args) => this.theServiceOf(...args),
-      heldBehindATurn: (...args) => this.heldBehindATurn(...args),
+      heldBehindATurn: (...args) => this.stopAsks.heldBehindATurn(...args),
       slots: () => this.slots,
       modelCatalogues: () => this.modelCatalogues,
       creationBook: () => this.creationBook,
@@ -6652,7 +6365,7 @@ export class RuntimeHost implements LiveHost {
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
       aServiceMayTakeItsNext: (...args) =>
         this.serviceConversations.aServiceMayTakeItsNext(...args),
-      itStoppedUnder: (...args) => this.itStoppedUnder(...args),
+      itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
       recordTheGive: (...args) => this.recordTheGive(...args),
       ensureRunning: (...args) => this.ensureRunning(...args),
       afterWhatArrivedFirst: (...args) => this.afterWhatArrivedFirst(...args),
@@ -6808,8 +6521,8 @@ export class RuntimeHost implements LiveHost {
       profiles: (...args) => this.profiles(...args),
       publishOurs: (...args) => this.publishOurs(...args),
       publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
-      rebuiltFromItsRow: (...args) => this.rebuiltFromItsRow(...args),
-      refusalTranslated: (...args) => this.refusalTranslated(...args),
+      rebuiltFromItsRow: (...args) => this.movesAndAnswers.rebuiltFromItsRow(...args),
+      refusalTranslated: (...args) => this.firstMessageStarts.refusalTranslated(...args),
       refusalsTranslated: (...args) => this.refusalsTranslated(...args),
       replacedBy: () => this.replacedBy,
       reserve: (...args) => this.launching.reserve(...args),
@@ -6972,26 +6685,30 @@ export class RuntimeHost implements LiveHost {
     requireToMessage: (sessionId, by, messageAct) =>
       this.requireToMessage(sessionId, by, messageAct),
     sessionFor: (sessionId, gate) => this.sessionFor(sessionId, gate),
-    assertCanTakeTurn: (session, verb, content) => this.assertCanTakeTurn(session, verb, content),
+    assertCanTakeTurn: (session, verb, content) =>
+      this.turnGate.assertCanTakeTurn(session, verb, content),
     originOf: (by) => this.originOf(by),
     itJoinsWhatWaits: (session, text, from) => this.itJoinsWhatWaits(session, text, from),
-    itStoppedUnder: (session) => this.itStoppedUnder(session),
+    itStoppedUnder: (session) => this.sendBlock.itStoppedUnder(session),
     aReopenCarriesIt: (error, by, session) => this.aReopenCarriesIt(error, by, session),
     somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
     theWorkOnItsWayTo: (session, giveUpAt) => this.theWorkOnItsWayTo(session, giveUpAt),
-    howItsQuestionEnded: (asker, requestId) => this.howItsQuestionEnded(asker, requestId),
+    howItsQuestionEnded: (asker, requestId) =>
+      this.movesAndAnswers.howItsQuestionEnded(asker, requestId),
     itTakesAMessageStraightIn: (session, mode) => this.itTakesAMessageStraightIn(session, mode),
     itWaitsForItsLimit: (session, aPersonsOwn) => this.itWaitsForItsLimit(session, aPersonsOwn),
     theReceiverOf: (to, facts) => this.theReceiverOf(to, facts),
     workSetsOffTo: (session) => this.workSetsOffTo(session),
     sendAs: (sessionId, text, by, attachments, how) =>
-      this.sendAs(sessionId, text, by, attachments, how),
+      this.sendBlock.sendAs(sessionId, text, by, attachments, how),
     noteTheSending: (origin, target, kind, about, messageId, toProfile, words, receiver) =>
       this.noteTheSending(origin, target, kind, about, messageId, toProfile, words, receiver),
-    assertAcceptsMessages: (session, verb) => this.assertAcceptsMessages(session, verb),
-    thePieceTheseWordsDrive: (recipient, facts) => this.thePieceTheseWordsDrive(recipient, facts),
-    forgetTheMoveHandoff: (session, by) => this.forgetTheMoveHandoff(session, by),
-    closeMoveOffersForReply: (session, by) => this.closeMoveOffersForReply(session, by),
+    assertAcceptsMessages: (session, verb) => this.turnGate.assertAcceptsMessages(session, verb),
+    thePieceTheseWordsDrive: (recipient, facts) =>
+      this.sendBlock.thePieceTheseWordsDrive(recipient, facts),
+    forgetTheMoveHandoff: (session, by) => this.movesAndAnswers.forgetTheMoveHandoff(session, by),
+    closeMoveOffersForReply: (session, by) =>
+      this.movesAndAnswers.closeMoveOffersForReply(session, by),
     publishOurs: (session, event) => this.publishOurs(session, event),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     copyHomeWhenIdle: (provider, key) => this.copyHomeWhenIdle(provider, key),
@@ -7111,7 +6828,7 @@ export class RuntimeHost implements LiveHost {
     // The same breadcrumb a Stop writes, before the ask, so it lands on the turn it stops.
     this.noteUserCommand(sessionId, 'interrupted', by)
     const session = this.sessionFor(sessionId, () => {})
-    await this.interruptLiveSession(session, by, 'Message cancelled. ')
+    await this.stopAsks.interruptLiveSession(session, by, 'Message cancelled. ')
   }
 
   private readonly turnGate = new TurnGate({
@@ -7132,47 +6849,25 @@ export class RuntimeHost implements LiveHost {
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
   })
 
-  private assertAcceptsMessages(session: HostedSession, verb: 'send' | 'queue'): void {
-    return this.turnGate.assertAcceptsMessages(session, verb)
-  }
-
-  private assertCanTakeTurn(
-    session: HostedSession,
-    verb: 'send' | 'queue',
-    content: WhatTheGateIsAsked,
-  ): Promise<WhatTheGateDecided> {
-    return this.turnGate.assertCanTakeTurn(session, verb, content)
-  }
-
-  private whatTheseWordsAre(
-    session: HostedSession,
-    content: WhatTheGateIsAsked,
-  ): Promise<WhatTheGateDecided> {
-    return this.turnGate.whatTheseWordsAre(session, content)
-  }
-
-  private assertSignInCurrent(session: HostedSession, verb: 'send' | 'queue'): Promise<void> {
-    return this.turnGate.assertSignInCurrent(session, verb)
-  }
-
   private readonly heldQueue = new HeldQueue(() => this.deps, {
     paused: () => this.everythingPaused.paused,
     anEarlierPressIsUnsettled: (conversation, pressed) =>
       this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed),
     aContinuationLetGo: (...args) => this.restartCuts.aContinuationLetGo(...args),
     aServiceBrief: (...args) => this.aServiceBrief(...args),
-    compactBeforeTheNextInput: (...args) => this.compactBeforeTheNextInput(...args),
+    compactBeforeTheNextInput: (...args) =>
+      this.compactionRequests.compactBeforeTheNextInput(...args),
     flushQueued: (...args) => this.flushQueued(...args),
     givenBriefNoticeStillGoes: (...args) => this.wakeUpRuns.givenBriefNoticeStillGoes(...args),
-    howItsQuestionEnded: (...args) => this.howItsQuestionEnded(...args),
+    howItsQuestionEnded: (...args) => this.movesAndAnswers.howItsQuestionEnded(...args),
     limitAccountOf: (...args) => this.limitAccountOf(...args),
     originOf: (...args) => this.originOf(...args),
     providerFailureNoticeStillGoes: (...args) =>
       this.reconciliation.providerFailureNoticeStillGoes(...args),
     publishOurs: (...args) => this.publishOurs(...args),
     publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
-    rebuiltFromItsRow: (...args) => this.rebuiltFromItsRow(...args),
-    retryAskRecording: (...args) => this.retryAskRecording(...args),
+    rebuiltFromItsRow: (...args) => this.movesAndAnswers.rebuiltFromItsRow(...args),
+    retryAskRecording: (...args) => this.askRecording.retryAskRecording(...args),
     somethingIsOnItsWayTo: (...args) => this.somethingIsOnItsWayTo(...args),
     stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
     theOneInItsPlace: (...args) => this.theOneInItsPlace(...args),
@@ -7231,10 +6926,10 @@ export class RuntimeHost implements LiveHost {
     if (this.everythingPaused.paused) return
     if (
       this.pendingAskRecording.has(session) &&
-      (session.flushing !== null || !this.retryAskRecording(session, false))
+      (session.flushing !== null || !this.askRecording.retryAskRecording(session, false))
     )
       return
-    if (somethingRunnableIsHeld(session)) this.compactBeforeTheNextInput(session)
+    if (somethingRunnableIsHeld(session)) this.compactionRequests.compactBeforeTheNextInput(session)
     if (session.explicitCompaction !== undefined) return
     if (session.compactionWhenIdle !== undefined && !aReplacementGoesFirst(session)) return
     const key = sessionSignInKey(session)
@@ -7541,7 +7236,7 @@ export class RuntimeHost implements LiveHost {
     }
     if (oldest === null) return
     try {
-      await this.assertSignInCurrent(oldest, 'send')
+      await this.turnGate.assertSignInCurrent(oldest, 'send')
     } catch (error) {
       if (error instanceof ItsSignInMovedOn) this.reopenForWhatWaits(oldest)
       else console.warn(`runtime host could not ask ${oldest.id}'s sign-in: ${errorMessage(error)}`)
@@ -7698,7 +7393,7 @@ export class RuntimeHost implements LiveHost {
     let handover: ProviderHandover
     try {
       const [only] = going
-      await this.assertCanTakeTurn(session, 'send', {
+      await this.turnGate.assertCanTakeTurn(session, 'send', {
         text: going.map(({ queued }) => queued.text).join('\n\n'),
         attached: going.reduce((all, { handed }) => all + handed.paths.length, 0),
         from: going.length === 1 && only !== undefined ? (only.queued.origin ?? null) : null,
@@ -7733,7 +7428,7 @@ export class RuntimeHost implements LiveHost {
                 title: now?.title ?? this.deps.store.workById(queued.piece)?.title ?? null,
                 definitionOfDone: now?.definitionOfDone ?? undefined,
                 as: queued.rebrief === true ? 'rebriefed' : 'given',
-                inputs: this.theInputsOf(queued.piece),
+                inputs: this.sendBlock.theInputsOf(queued.piece),
                 ...grantOf(now?.givenFolder),
               }
         return { queued, words, handed, handing }
@@ -7773,7 +7468,7 @@ export class RuntimeHost implements LiveHost {
         }
         const [one] = sending
         personalHandover = session.personalHandover + 1
-        moveHandoff = this.beginMoveHandoff(
+        moveHandoff = this.turnHandover.beginMoveHandoff(
           session,
           sending.length === 1 &&
             one !== undefined &&
@@ -7786,13 +7481,13 @@ export class RuntimeHost implements LiveHost {
             ? []
             : [{ opening: queued.asks.originalOpening, inputIndex, heldMessageId: queued.id }],
         )
-        if (originals.length > 0) askAttempt = this.beginAskHandoff(session, originals)
+        if (originals.length > 0) askAttempt = this.askRecording.beginAskHandoff(session, originals)
         usageRefusableInput = sending.map(({ queued }) => queued)
         this.sendBlock.setQueuedSendProgress(session, usageRefusableInput, true)
         session.usageRefusableInput = usageRefusableInput
         handover =
           sending.length === 1 && one !== undefined
-            ? this.handToProvider(
+            ? this.turnHandover.handToProvider(
                 session,
                 one.words,
                 one.handed.paths,
@@ -7803,14 +7498,14 @@ export class RuntimeHost implements LiveHost {
                 one.queued.authorship,
                 one.queued.interrupting,
               )
-            : this.handTogetherToProvider(session, sending)
+            : this.turnHandover.handTogetherToProvider(session, sending)
         await handover.accepted
       } finally {
         session.handingOver = []
       }
     } catch (error) {
       if (session.usageRefusableInput === usageRefusableInput) delete session.usageRefusableInput
-      this.settleUnacceptedAsk(session, askAttempt, error)
+      this.askRecording.settleUnacceptedAsk(session, askAttempt, error)
       if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
         session.personalWorkTurn = personalWorkTurnBefore
       if (session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
@@ -7988,15 +7683,15 @@ export class RuntimeHost implements LiveHost {
     return this.heldQueue.whyItNoLongerGoes(sessionId, queued)
   }
 
-  private readonly movesAndAnswers = new MovesAndAnswers(() => this.deps, {
+  private readonly movesAndAnswers: MovesAndAnswers = new MovesAndAnswers(() => this.deps, {
     aPersonsWindowTakesIt: (...args) => this.aPersonsWindowTakesIt(...args),
     appendInTheTransaction: (...args) => this.actionsAndTakeBacks.appendInTheTransaction(...args),
-    assertCanTakeTurn: (...args) => this.assertCanTakeTurn(...args),
+    assertCanTakeTurn: (...args) => this.turnGate.assertCanTakeTurn(...args),
     deliverAnswer: (...args) => this.questionsItRaises.deliverAnswer(...args),
     deliverWhenItRuns: (...args) => this.deliverWhenItRuns(...args),
     emitOurs: (...args) => this.emitOurs(...args),
     flushQueued: (...args) => this.flushQueued(...args),
-    itStoppedUnder: (...args) => this.itStoppedUnder(...args),
+    itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
     nameByItsWork: (...args) => this.nameByItsWork(...args),
     originOf: (...args) => this.originOf(...args),
     publishArchiveRestoration: (...args) => this.publishArchiveRestoration(...args),
@@ -8026,26 +7721,17 @@ export class RuntimeHost implements LiveHost {
     startupRepairs: () => this.startupRepairs,
   })
 
-  private howItsQuestionEnded(
-    asker: string,
-    requestId: string,
-  ): Exclude<RequestState, 'open'> | null {
-    return this.movesAndAnswers.howItsQuestionEnded(asker, requestId)
-  }
-
-  private rebuiltFromItsRow(row: WaitingMessage): QueuedMessage {
-    return this.movesAndAnswers.rebuiltFromItsRow(row)
-  }
-
-  private waitForIdle(session: HostedSession): Promise<void> {
-    return this.movesAndAnswers.waitForIdle(session)
-  }
-
   private readonly providerAnswers = new ProviderAnswers(() => this.deps, {
     startupRepairs: () => this.startupRepairs,
     interruptWaitMs: () => this.interruptWaitMs,
     aPersonAnswersAQuestionThisAppAsked: (askedBy, requestId, asked, response, by) =>
-      this.aPersonAnswersAQuestionThisAppAsked(askedBy, requestId, asked, response, by),
+      this.movesAndAnswers.aPersonAnswersAQuestionThisAppAsked(
+        askedBy,
+        requestId,
+        asked,
+        response,
+        by,
+      ),
     aPersonsAnswerComesTooLate: (sessionId, requestId, by) =>
       this.aPersonsAnswerComesTooLate(sessionId, requestId, by),
     isCurrentLife: (session) => this.isCurrentLife(session),
@@ -8077,23 +7763,7 @@ export class RuntimeHost implements LiveHost {
   resolveLink(target: string): LinkResolution {
     const parsed = parseLinkTarget(target)
     if (parsed === null) return unavailableLink(linkKindOf(target))
-    return this.linkAnswers.read(target, () => this.readLink(parsed))
-  }
-
-  private readLink(parsed: NonNullable<ReturnType<typeof parseLinkTarget>>): ReadLinkAnswer {
-    return this.movesAndAnswers.readLink(parsed)
-  }
-
-  private closeOffersForRecordedHandoff(session: HostedSession, handoff?: object): void {
-    return this.movesAndAnswers.closeOffersForRecordedHandoff(session, handoff)
-  }
-
-  private closeMoveOffersForReply(session: HostedSession, by: Caller): void {
-    return this.movesAndAnswers.closeMoveOffersForReply(session, by)
-  }
-
-  private forgetTheMoveHandoff(session: HostedSession, by: Caller): void {
-    return this.movesAndAnswers.forgetTheMoveHandoff(session, by)
+    return this.linkAnswers.read(target, () => this.movesAndAnswers.readLink(parsed))
   }
 
   decideMoveRequest(input: DecideMoveRequestInput, by: Caller): Promise<MoveRequestAck> {
@@ -8107,36 +7777,6 @@ export class RuntimeHost implements LiveHost {
     by: Caller,
   ): Promise<ProviderAnswerAck> {
     return this.movesAndAnswers.respondUserInput(sessionId, requestId, response, by)
-  }
-
-  private aPersonAnswersAQuestionThisAppAsked(
-    askedBy: string,
-    requestId: string,
-    asked: TheWordsOfAQuestion,
-    response: UserInputResponse,
-    by: Caller,
-  ): Promise<AnswerAck> {
-    return this.movesAndAnswers.aPersonAnswersAQuestionThisAppAsked(
-      askedBy,
-      requestId,
-      asked,
-      response,
-      by,
-    )
-  }
-
-  private decideAQuestionThisAppAsked(
-    askedBy: string,
-    requestId: string,
-    outcome: 'answered' | 'rejected',
-    by: Caller,
-    move?: MoveOffer,
-  ): Promise<boolean> {
-    return this.movesAndAnswers.decideAQuestionThisAppAsked(askedBy, requestId, outcome, by, move)
-  }
-
-  private recordPlanPhase(session: HostedSession): void {
-    return this.providerAnswers.recordPlanPhase(session)
   }
 
   interrupt(sessionId: string, by: Caller): Promise<void> {
@@ -8160,33 +7800,10 @@ export class RuntimeHost implements LiveHost {
       return this.close(id, by)
     },
     release: (id) => this.deliverReleasedUsageMail(id),
-    compactBeforeTheNextInput: (session) => this.compactBeforeTheNextInput(session),
+    compactBeforeTheNextInput: (session) =>
+      this.compactionRequests.compactBeforeTheNextInput(session),
     endProviderReads: () => this.launches.endWhatNoConversationHolds(),
   })
-
-  private interruptLiveSession(
-    session: HostedSession,
-    by: Caller,
-    refusalPrefix = '',
-  ): Promise<void> {
-    return this.stopAsks.interruptLiveSession(session, by, refusalPrefix)
-  }
-
-  private sayWhenTheStopGoesUnanswered(
-    session: HostedSession,
-    stopping: Promise<void>,
-    by: Caller,
-  ): void {
-    return this.stopAsks.sayWhenTheStopGoesUnanswered(session, stopping, by)
-  }
-
-  private askTheWorkToStop(session: HostedSession, by: Caller, reason?: string): Promise<void> {
-    return this.stopAsks.askTheWorkToStop(session, by, reason)
-  }
-
-  private nonPersonStopRefusal(session: HostedSession, by: Caller) {
-    return this.stopAsks.nonPersonStopRefusal(session, by)
-  }
 
   private explicitNoticeFromItsLastTurn(id: string): ExplicitStopNotice | null {
     const carried = this.stopNoticesForTheReopen.get(id)
@@ -8202,13 +7819,13 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly compactionRequests = new CompactionRequests(() => this.deps, {
-    paused: () => this.everythingPaused.paused,
+    paused: (): boolean => this.everythingPaused.paused,
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
     slots: () => this.slots,
     stopsOnTheirWay: () => this.stopsOnTheirWay,
     aTurnIsHandedOver: (session, whose, askedForTheStop, nothingRuns) =>
       this.aTurnIsHandedOver(session, whose, askedForTheStop, nothingRuns),
-    assertSignInCurrent: (session, verb) => this.assertSignInCurrent(session, verb),
+    assertSignInCurrent: (session, verb) => this.turnGate.assertSignInCurrent(session, verb),
     ensureRunning: (sessionId, window) => this.ensureRunning(sessionId, window),
     flushQueued: (session) => this.flushQueued(session),
     itIsAService: (conversation) => this.itIsAService(conversation),
@@ -8230,31 +7847,6 @@ export class RuntimeHost implements LiveHost {
 
   compactConversation(input: CompactConversationInput): Promise<CompactConversationOutcome> {
     return this.compactionRequests.compactConversation(input)
-  }
-
-  private compactBeforeTheNextInput(session: HostedSession): void {
-    return this.compactionRequests.compactBeforeTheNextInput(session)
-  }
-
-  private takeQueuedCompaction(
-    session: HostedSession,
-    afterRepair = false,
-    request?: CompactionRequest | null,
-  ): void {
-    return this.compactionRequests.takeQueuedCompaction(session, afterRepair, request)
-  }
-
-  private requestNativeCompaction(
-    session: HostedSession,
-    requestedBy: CompactionRequest,
-    run: () => Promise<CompactResult>,
-    typedHandover?: { whose: WhoseTurnItIs; askedForTheStop: boolean },
-  ): Promise<CompactResult> {
-    return this.compactionRequests.requestNativeCompaction(session, requestedBy, run, typedHandover)
-  }
-
-  private tellItWhatCompactedIt(session: HostedSession, request: CompactionRequest): void {
-    return this.compactionRequests.tellItWhatCompactedIt(session, request)
   }
 
   private noteHeldNoticesSent(session: HostedSession, notices: readonly QueuedMessage[]): void {
@@ -8503,7 +8095,7 @@ export class RuntimeHost implements LiveHost {
     signInStops: () => this.signInStops,
     launches: () => this.launches,
     profiles: (provider) => this.profiles(provider),
-    aTurnRunsIn: (session) => this.aTurnRunsIn(session),
+    aTurnRunsIn: (session) => this.stopAsks.aTurnRunsIn(session),
     whatAReopenWaitsFor: (session) => this.whatAReopenWaitsFor(session),
     close: (sessionId, by) => this.close(sessionId, by),
     keptStopped: (sessionId) => this.keptStopped(sessionId),
@@ -8622,7 +8214,7 @@ export class RuntimeHost implements LiveHost {
       this.cutTurnContinuations.aPersonEndedItsWait(conversation),
     forgetARefusedLogin: (key, provider) => this.forgetARefusedLogin(key, provider),
     forgetModels: (provider, connectionId) => this.forgetModels(provider, connectionId),
-    nonPersonStopRefusal: (session, by) => this.nonPersonStopRefusal(session, by),
+    nonPersonStopRefusal: (session, by) => this.stopAsks.nonPersonStopRefusal(session, by),
     refusedLoginOfProfile: (provider, profileId) => this.refusedLoginOfProfile(provider, profileId),
     runFinalize: (session, ending) => this.runFinalize(session, ending),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
@@ -9451,9 +9043,10 @@ export class RuntimeHost implements LiveHost {
   private readonly resuming = new Resuming(() => this.deps, {
     aPersonsWindowTakesIt: (...args) => this.aPersonsWindowTakesIt(...args),
     aRefusalAPersonReads: (...args) => this.aRefusalAPersonReads(...args),
-    assertSurfaceIsStillThere: (...args) => this.assertSurfaceIsStillThere(...args),
+    assertSurfaceIsStillThere: (...args) =>
+      this.firstMessageStarts.assertSurfaceIsStillThere(...args),
     attachHeldSession: (...args) => this.attachHeldSession(...args),
-    beginOwnedWait: (...args) => this.beginOwnedWait(...args),
+    beginOwnedWait: (...args) => this.firstMessageStarts.beginOwnedWait(...args),
     bringBackFromTheArchive: (...args) => this.bringBackFromTheArchive(...args),
     canFirstStartAsANormalConversation: (...args) =>
       this.canFirstStartAsANormalConversation(...args),
@@ -9462,7 +9055,7 @@ export class RuntimeHost implements LiveHost {
     keptStopped: (...args) => this.keptStopped(...args),
     putBackWhatAFailedStartBroughtBack: (...args) =>
       this.putBackWhatAFailedStartBroughtBack(...args),
-    refusalTranslated: (...args) => this.refusalTranslated(...args),
+    refusalTranslated: (...args) => this.firstMessageStarts.refusalTranslated(...args),
     refusalsTranslated: (...args) => this.refusalsTranslated(...args),
     reopenSession: (...args) => this.reopenSession(...args),
     reopenWhenItsToolsMoved: (...args) => this.reopenWhenItsToolsMoved(...args),
@@ -9519,7 +9112,7 @@ export class RuntimeHost implements LiveHost {
     if (told === undefined) return false
     if (
       this.launches.closed ||
-      this.itStoppedUnder(session) ||
+      this.sendBlock.itStoppedUnder(session) ||
       session.reopeningOnTheCurrentSignIn === true
     ) {
       // Already stopping: the words go with what it holds, and its next start reads the servers.
@@ -9672,12 +9265,13 @@ export class RuntimeHost implements LiveHost {
 
   private readonly agentInputReads = new AgentInputReads(() => this.deps, {
     slots: () => this.slots,
-    refusalTranslated: (error, refused) => this.refusalTranslated(error, refused),
+    refusalTranslated: (error, refused) =>
+      this.firstMessageStarts.refusalTranslated(error, refused),
     now: () => this.now(),
     agentToolsForSession: (sessionId) => this.agentToolsForSession(sessionId),
     turnAsSent: (sessionId, ordinal) => this.turnAsSent(sessionId, ordinal),
     theLeadsItsThreadHolds: (sessionId, placement, ordinal) =>
-      this.theLeadsItsThreadHolds(sessionId, placement, ordinal),
+      this.turnHandover.theLeadsItsThreadHolds(sessionId, placement, ordinal),
     theBuildRunning: () => this.launchInstructionFacts.theBuildRunning(),
     providerVersions: () => this.providerVersions(),
     providerHomeFor: (session) => this.providerHomeFor(session),
@@ -9733,7 +9327,7 @@ export class RuntimeHost implements LiveHost {
       const session = this.slots.get(conversation)?.session ?? null
       if (session === null) return null
       return (event) => {
-        const recorded = this.recordOurs(session, event)
+        const recorded = this.askRecording.recordOurs(session, event)
         return () => this.publishRecordedOurs(session, recorded)
       }
     },
@@ -9886,7 +9480,7 @@ export class RuntimeHost implements LiveHost {
     theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
     afterWhatArrivedFirst: (sessionId, deliver) => this.afterWhatArrivedFirst(sessionId, deliver),
     sendAs: (sessionId, text, by, attachments, how) =>
-      this.sendAs(sessionId, text, by, attachments, how),
+      this.sendBlock.sendAs(sessionId, text, by, attachments, how),
     recordedHandover: (sessionId, sink) => this.recordedHandover(sessionId, sink),
     attachHeldSession: (sessionId, sink, how) => this.attachHeldSession(sessionId, sink, how),
     aPersonsWindowTakesIt: (sessionId, window) => this.aPersonsWindowTakesIt(sessionId, window),
@@ -9939,21 +9533,6 @@ export class RuntimeHost implements LiveHost {
     return this.resuming.resumeSession(sessionId, sink, launchKey, because, page, restoreArchive)
   }
 
-  private beginOwnedWait(ownerId: string): { readonly ownerId: string; released: boolean } {
-    return this.firstMessageStarts.beginOwnedWait(ownerId)
-  }
-
-  private assertSurfaceIsStillThere(
-    waiting: { readonly ownerId: string; released: boolean },
-    sessionId: string,
-  ): void {
-    return this.firstMessageStarts.assertSurfaceIsStillThere(waiting, sessionId)
-  }
-
-  private refusalTranslated(error: unknown, refused = 'open a session'): unknown {
-    return this.firstMessageStarts.refusalTranslated(error, refused)
-  }
-
   private refusalsTranslated<T>(run: () => T, reopening = false): T {
     return this.firstMessageStarts.refusalsTranslated(run, reopening)
   }
@@ -9984,8 +9563,8 @@ export class RuntimeHost implements LiveHost {
       historyWindow: (...args) => this.agentBookAndModels.historyWindow(...args),
       register: (...args) => this.register(...args),
       keptStart: (...args) => this.keptStart(...args),
-      theLeadAReopenOwes: (...args) => this.theLeadAReopenOwes(...args),
-      takeQueuedCompaction: (...args) => this.takeQueuedCompaction(...args),
+      theLeadAReopenOwes: (...args) => this.turnHandover.theLeadAReopenOwes(...args),
+      takeQueuedCompaction: (...args) => this.compactionRequests.takeQueuedCompaction(...args),
       record: (...args) => this.record(...args),
       get reopeningForWhatWaited() {
         return readHost().reopeningForWhatWaited
@@ -10039,14 +9618,15 @@ export class RuntimeHost implements LiveHost {
     replacedBy: () => this.replacedBy,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
     settledWithin: (promise, ms) => settledWithin(promise, ms),
-    beginOwnedWait: (ownerId) => this.beginOwnedWait(ownerId),
+    beginOwnedWait: (ownerId) => this.firstMessageStarts.beginOwnedWait(ownerId),
     settleBeforeUse: (owner) => this.startupAfterRestart.settleBeforeUse(owner),
     refusalsTranslated: (run, reopening) => this.refusalsTranslated(run, reopening),
     assertSurfaceIsStillThere: (waiting, sessionId) =>
-      this.assertSurfaceIsStillThere(waiting, sessionId),
+      this.firstMessageStarts.assertSurfaceIsStillThere(waiting, sessionId),
     settleTeardown: (sessionId, untilGone) => this.settleTeardown(sessionId, untilGone),
     attachHeldSession: (sessionId, sink, how) => this.attachHeldSession(sessionId, sink, how),
-    refusalTranslated: (error, refused) => this.refusalTranslated(error, refused),
+    refusalTranslated: (error, refused) =>
+      this.firstMessageStarts.refusalTranslated(error, refused),
     providerHomeFor: (session) => this.providerHomeFor(session),
     composesInItsOwnHome: (providerHome) => this.agentInputReads.composesInItsOwnHome(providerHome),
     instructionContext: (profileId, cwd, parentSessionId, conversation) =>
@@ -10165,10 +9745,10 @@ export class RuntimeHost implements LiveHost {
     takeWhatItHolds: (holder) => this.stallNotices.takeWhatItHolds(holder),
     tellAboutWorkItGaveOut: (session) => this.stallNotices.tellAboutWorkItGaveOut(session),
     theQuestionsTheStopOfItsLastTurnEnded: (sessionId) =>
-      this.theQuestionsTheStopOfItsLastTurnEnded(sessionId),
+      this.turnWords.theQuestionsTheStopOfItsLastTurnEnded(sessionId),
     theWorldMoved: (what) => this.theWorldMoved(what),
     whatWasReported: (sessionId) => this.sessionSettings.whatWasReported(sessionId),
-    whenAPersonLastWroteIn: (sessionId) => this.whenAPersonLastWroteIn(sessionId),
+    whenAPersonLastWroteIn: (sessionId) => this.turnWords.whenAPersonLastWroteIn(sessionId),
     record: (session, write, table) => this.record(session, write, table),
     rememberLedgerOrdinal: (session, ordinal) => this.rememberLedgerOrdinal(session, ordinal),
     showWriteFailure: (session, error) => this.showWriteFailure(session, error),
@@ -10388,7 +9968,8 @@ export class RuntimeHost implements LiveHost {
   private readonly callerGates = new CallerGates(() => this.deps, {
     slots: () => this.slots,
     commandedNow: (target) => this.commandedNow(target),
-    refusalTranslated: (error, refused) => this.refusalTranslated(error, refused),
+    refusalTranslated: (error, refused) =>
+      this.firstMessageStarts.refusalTranslated(error, refused),
     thePieceItIsOnFor: (service, by) => this.serviceConversations.thePieceItIsOnFor(service, by),
     withinMessagingReach: (sessionId, by, me) => this.withinMessagingReach(sessionId, by, me),
   })
@@ -10543,7 +10124,7 @@ export class RuntimeHost implements LiveHost {
       this.aReopenIsBeingDecidedFor.delete(sessionId)
       const session = this.slots.get(sessionId)?.session
       if (session?.compactionWhenIdle !== undefined) {
-        this.compactBeforeTheNextInput(session)
+        this.compactionRequests.compactBeforeTheNextInput(session)
         this.flushQueued(session)
       }
     }
@@ -10620,8 +10201,8 @@ export class RuntimeHost implements LiveHost {
     const before = itMay()
     if (before === null) return
     try {
-      this.assertAcceptsMessages(before, 'send')
-      await this.assertSignInCurrent(before, 'send')
+      this.turnGate.assertAcceptsMessages(before, 'send')
+      await this.turnGate.assertSignInCurrent(before, 'send')
     } catch (error) {
       console.warn(`runtime host did not carry ${sessionId} on: ${errorMessage(error)}`)
       return
@@ -10652,7 +10233,7 @@ export class RuntimeHost implements LiveHost {
         false,
       )
       if (continuation === undefined) await session.handle.carryOn!()
-      else await this.sendTheAppsWords(session, continuation.text)
+      else await this.turnHandover.sendTheAppsWords(session, continuation.text)
     } catch (error) {
       console.warn(`runtime host did not carry ${sessionId} on: ${errorMessage(error)}`)
       return
@@ -10743,7 +10324,7 @@ export class RuntimeHost implements LiveHost {
       }
       return
     }
-    if (this.itStoppedUnder(session) || !nothingElseWaits()) return
+    if (this.sendBlock.itStoppedUnder(session) || !nothingElseWaits()) return
     session.reopeningOnTheCurrentSignIn = true
     this.signInRestarts.add(session)
     this.reopeningForWhatWaited.add(session.id)
@@ -10757,7 +10338,7 @@ export class RuntimeHost implements LiveHost {
         if (
           !this.isCurrentLife(session) ||
           !this.aReopenIsOwedFor(session) ||
-          this.itStoppedUnder(session) ||
+          this.sendBlock.itStoppedUnder(session) ||
           !nothingElseWaits()
         ) {
           this.stopNoticesForTheReopen.delete(session.id)
@@ -10833,7 +10414,7 @@ export class RuntimeHost implements LiveHost {
       aReopenIsOwedFor: (...args) => this.aReopenIsOwedFor(...args),
       deps: () => this.deps,
       headOf,
-      itStoppedUnder: (...args) => this.itStoppedUnder(...args),
+      itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
       itsReopenDidNotHelp: (...args) => this.itsReopenDidNotHelp(...args),
       launches: () => this.launches,
       limitAccountOf: (...args) => this.limitAccountOf(...args),
@@ -10928,7 +10509,7 @@ export class RuntimeHost implements LiveHost {
       this.noteWhatItsNewestLevelSays(session.id, session.levelWritten, at)
       return null
     }
-    const written = this.recordOurs(session, {
+    const written = this.askRecording.recordOurs(session, {
       type: 'scheduled_work',
       jobs: [...level.jobs],
       ...(level.dropped > 0 ? { dropped: level.dropped } : {}),
@@ -10944,7 +10525,7 @@ export class RuntimeHost implements LiveHost {
     let marked: RuntimeEventMessage | null = null
     try {
       this.scheduleEvidence.get(session.id)?.itsProviderWasReset()
-      marked = this.recordOurs(session, {
+      marked = this.askRecording.recordOurs(session, {
         type: 'scheduled_work',
         reset: true,
         source: RECEIPTS_LEVEL_SOURCE,
@@ -11059,7 +10640,8 @@ export class RuntimeHost implements LiveHost {
     aScheduleRowWasKept: (conversation, ordinal, event, at) =>
       this.wakeUpArming.aScheduleRowWasKept(conversation, ordinal, event, at),
     aWindowSeesIt: (session) => this.aWindowSeesIt(session),
-    compactBeforeTheNextInput: (session) => this.compactBeforeTheNextInput(session),
+    compactBeforeTheNextInput: (session) =>
+      this.compactionRequests.compactBeforeTheNextInput(session),
     copyHomeWhenIdle: (provider, key) => this.copyHomeWhenIdle(provider, key),
     emit: (session, message) => this.emit(session, message),
     endOnAMovedSignIn: (session, wasFor, refusedCopy) =>
@@ -11090,7 +10672,7 @@ export class RuntimeHost implements LiveHost {
     record: (session, write, table) => this.record(session, write, table),
     recordLimitAccount: (session) => this.recordLimitAccount(session),
     recordMemoryNotes: (session) => this.recordMemoryNotes(session),
-    recordPlanPhase: (session) => this.recordPlanPhase(session),
+    recordPlanPhase: (session) => this.providerAnswers.recordPlanPhase(session),
     recordWhatItReportsRunning: (session) =>
       this.agentBookAndModels.recordWhatItReportsRunning(session),
     theProgramLoginReaches: (session) => this.theProgramLoginReaches(session),
@@ -11098,7 +10680,7 @@ export class RuntimeHost implements LiveHost {
     rememberLedgerOrdinal: (session, ordinal) => this.rememberLedgerOrdinal(session, ordinal),
     reopenForWhatWaits: (session) => this.reopenForWhatWaits(session),
     retryAskRecording: (session, beforeAnotherRow) =>
-      this.retryAskRecording(session, beforeAnotherRow),
+      this.askRecording.retryAskRecording(session, beforeAnotherRow),
     routeRequest: (session, event, wire) =>
       this.questionDelivery.routeRequest(session, event, wire),
     sayWhatIsScheduled: (session, at, stated) => this.sayWhatIsScheduled(session, at, stated),
@@ -11110,8 +10692,9 @@ export class RuntimeHost implements LiveHost {
     takeLedgerOrdinal: (session) => this.takeLedgerOrdinal(session),
     takeTheLevels: (session, event) => this.takeTheLevels(session, event),
     takeTheUsage: (session, event) => this.usageReadings.takeTheUsage(session, event),
-    takeWhatItsStopEnded: (session, event) => this.takeWhatItsStopEnded(session, event),
-    tellItWhatCompactedIt: (session, request) => this.tellItWhatCompactedIt(session, request),
+    takeWhatItsStopEnded: (session, event) => this.turnWords.takeWhatItsStopEnded(session, event),
+    tellItWhatCompactedIt: (session, request) =>
+      this.compactionRequests.tellItWhatCompactedIt(session, request),
     tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     theCopyHeldNow: (session) => this.theCopyHeldNow(session),
     theOpenTurnOf: (session) => this.cutTurnContinuations.theOpenTurnOf(session),
@@ -11134,7 +10717,7 @@ export class RuntimeHost implements LiveHost {
     session.memoryNotes = names
     if (!session.turnOpened) return null
     session.turnOpened = false
-    return event === null ? null : this.recordOurs(session, event)
+    return event === null ? null : this.askRecording.recordOurs(session, event)
   }
 }
 
