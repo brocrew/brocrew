@@ -47,12 +47,6 @@ export const RESOURCE_RAILS = [
   'resource-unreadable',
   /** Legacy refusal vocabulary; file extensions now select a view. */
   'resource-not-a-form-this-app-keeps',
-  /** Bigger than its form may be ({@link MOST_BYTES_OF_FORM}). */
-  'resource-too-large',
-  /** Legacy refusal vocabulary; zero-byte regular files are kept. */
-  'resource-empty',
-  /** A Markdown file or a page whose bytes are not UTF-8: a text a person cannot read is not text. */
-  'resource-not-text',
   /**
    * 🔴 **The bytes could not be put where this app keeps them** — a full disk, a permission, or
    * something already standing at that name that is not these bytes. A person's to clear.
@@ -84,16 +78,13 @@ export type ResourceRail = (typeof RESOURCE_RAILS)[number]
 
 /**
  * ⚑ **`permanent` means *the same arguments will fail forever*** — `341`'s reading. A path's
- * extension is a property of the argument, so that one is permanent; a file that is missing, empty,
- * too big or not text can be rewritten, so those are not. ⚠️ The ones about what this app holds are
+ * extension is a property of the argument, so that one is permanent; a file that is missing can be
+ * written, so that one is not. ⚠️ The ones about what this app holds are
  * facts about its own disk: a person's to repair where a person can, permanent where no call can.
  */
 const RESOURCE_PERMANENCE: Readonly<Record<ResourceRail, RailPermanence>> = {
   'resource-unreadable': 'while-this-holds',
   'resource-not-a-form-this-app-keeps': 'permanent',
-  'resource-too-large': 'while-this-holds',
-  'resource-empty': 'while-this-holds',
-  'resource-not-text': 'while-this-holds',
   'resource-could-not-be-kept': 'until-a-person-changes-it',
   'no-such-resource': 'permanent',
   'resource-bytes-missing': 'permanent',
@@ -103,8 +94,8 @@ const RESOURCE_PERMANENCE: Readonly<Record<ResourceRail, RailPermanence>> = {
 
 /**
  * ⚑ **425 · the act a caller may take.** A rail carries one if and only if this app can retry it
- * (`shared/refusals.ts`), so it follows from {@link RESOURCE_PERMANENCE}: the four rails about a file
- * the caller offered, whose own sentence says what is wrong with the file.
+ * (`shared/refusals.ts`), so it follows from {@link RESOURCE_PERMANENCE}: the rail about a file the
+ * caller offered, whose own sentence says what is wrong with it.
  */
 export function resourceRemedyOf(rail: ResourceRail): RefusalRemedy | null {
   return RESOURCE_PERMANENCE[rail] === 'while-this-holds'
@@ -116,8 +107,7 @@ export function resourceRemedyOf(rail: ResourceRail): RefusalRemedy | null {
  * ⚑ **The act for a file that was refused for what it IS** — another file that satisfies every
  * listed requirement, never the same path again. ⛔ It names an artifact and not a verb (`422` §3).
  */
-const OFFER_ANOTHER_FILE =
-  ' Write a file and offer that path instead — one of the types this app holds, and no larger than a file of that type may be.'
+const OFFER_ANOTHER_FILE = ' Write a file and offer that path instead.'
 
 /**
  * 🔴 **The act for a file this app will never keep**, in the PO's words (`HO-097` §1.4): the content
@@ -140,14 +130,6 @@ const RESOURCE_SENTENCES: Readonly<Record<ResourceRail, string>> = {
   'resource-not-a-form-this-app-keeps':
     'this app does not keep files of that type, so nothing was kept and nothing was recorded.' +
     KEEP_IT_AND_NAME_ITS_PATH,
-  'resource-too-large':
-    'that file is too large, so nothing was kept and nothing was recorded.' + OFFER_ANOTHER_FILE,
-  'resource-empty':
-    'that file is empty, and an empty file is not a resource, so nothing was kept and nothing was recorded.' +
-    OFFER_ANOTHER_FILE,
-  'resource-not-text':
-    'that file is not UTF-8 text, so nothing was kept and nothing was recorded.' +
-    OFFER_ANOTHER_FILE,
   'resource-could-not-be-kept':
     'this app could not store that file, so nothing was kept and nothing was recorded. Trying again will not help until a person sorts out what stopped it.',
   'no-such-resource':
@@ -190,27 +172,12 @@ export function refuseResource(
 }
 
 /**
- * 🔴 **How big a text resource may be — 1 MiB** (380 §4): about three hundred pages of prose, and the
- * bound on a string that crosses an IPC wire. ⚠️ Tests write the literal, because a test that spells
- * this constant plus one moves with it and pins nothing.
+ * 🔴 **How big a text resource may be inline — 1 MiB** (380 §4): about three hundred pages of prose,
+ * and the bound on a string that crosses an IPC wire. It bounds the inline preview, not what is
+ * kept. ⚠️ Tests write the literal, because a test that spells this constant plus one moves with
+ * it and pins nothing.
  */
-export const MAX_TEXT_RESOURCE_BYTES = 1_048_576
-
-/**
- * 🔴 **635 · how big a resource of each FORM may be** — text against prose, and 16 MiB for a picture
- * or a PDF: clear of a retina screenshot or a report with figures, and still a refusal for a video,
- * an archive or a disk image. ⚠️ A bound on ONE resource; nothing here bounds how many are kept.
- */
-export const MOST_BYTES_OF_FORM: Readonly<Record<DocumentForm, number>> = {
-  markdown: MAX_TEXT_RESOURCE_BYTES,
-  page: MAX_TEXT_RESOURCE_BYTES,
-  image: 16_777_216,
-  pdf: 16_777_216,
-  file: 16_777_216,
-}
-
-/** ⛔ **The largest any resource may be**, DERIVED — the reader's bound moves with the writer's. */
-export const MOST_BYTES_OF_ANY_FORM = Math.max(...Object.values(MOST_BYTES_OF_FORM))
+const MAX_TEXT_RESOURCE_BYTES = 1_048_576
 
 /** SHA-256, lowercase hex — what `work_resource_sha256_ck` is written to admit. */
 export function sha256Hex(bytes: Buffer): string {
@@ -250,20 +217,16 @@ export type OfferedResource =
 
 export type OfferedFile = Extract<OfferedResource, { readonly ok: true }>
 
-export function readOfferedResource(
-  realPath: string,
-  suppliedPath: string = realPath,
-): OfferedResource {
-  const file = readOfferedFile(realPath, suppliedPath)
+export function readOfferedResource(realPath: string): OfferedResource {
+  const file = readOfferedFile(realPath)
   return file.ok ? { ...file, sha256: sha256Hex(file.bytes) } : file
 }
 
 export type OfferedFileBytes = Omit<OfferedFile, 'sha256'>
 
-/** Read a regular file without blocking, within its size bound, retaining its exact bytes. */
+/** Read a regular file without blocking, retaining its exact bytes. */
 export function readOfferedFile(
   realPath: string,
-  suppliedPath: string,
 ): OfferedFileBytes | Extract<OfferedResource, { readonly ok: false }> {
   const name = basename(realPath)
   const form = formOfName(name)
@@ -279,29 +242,11 @@ export function readOfferedFile(
     if (!stat.isFile()) {
       return { ok: false, refusal: refuseResource('resource-unreadable', { path: realPath }) }
     }
-    const limit = MOST_BYTES_OF_FORM[form]
-    if (stat.size > limit) {
-      return {
-        ok: false,
-        refusal: refuseResource('resource-too-large', {
-          path: suppliedPath,
-          bytes: stat.size,
-          limit,
-        }),
-      }
-    }
     bytes = readBounded(fd, stat.size)
   } catch {
     return { ok: false, refusal: refuseResource('resource-unreadable', { path: realPath }) }
   } finally {
     closeQuietly(fd)
-  }
-  if (form === 'markdown' || form === 'page') {
-    try {
-      new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    } catch {
-      return { ok: false, refusal: refuseResource('resource-not-text', { path: realPath }) }
-    }
   }
   return { ok: true, name, form, bytes, sourcePath: realPath }
 }
@@ -329,8 +274,18 @@ function closeQuietly(fd: number): void {
 /** What was at a path this app itself wrote. */
 type OwnFileRead = { readonly ok: true; readonly bytes: Buffer } | { readonly ok: false }
 
-/** Read the app's own regular file, up to the reader's or writer's expected size. */
-function readOwnFile(path: string, maxBytes = MOST_BYTES_OF_ANY_FORM): OwnFileRead {
+/**
+ * Opens the app's own regular file without blocking, measures it, and reads it only when
+ * `wanted(size)` says so, so a caller that needs the size alone never allocates the file. `bytes`
+ * is `null` when it was not wanted. Fails for what is not a plain file, or is over `maxBytes`.
+ */
+function statOwnFile(
+  path: string,
+  maxBytes: number,
+  wanted: (size: number) => boolean,
+):
+  | { readonly ok: true; readonly size: number; readonly bytes: Buffer | null }
+  | { readonly ok: false } {
   let fd: number
   try {
     fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK)
@@ -340,13 +295,22 @@ function readOwnFile(path: string, maxBytes = MOST_BYTES_OF_ANY_FORM): OwnFileRe
   try {
     const stat = fstatSync(fd)
     if (!stat.isFile() || stat.size > maxBytes) return { ok: false }
-    const read = readBounded(fd, stat.size)
-    return { ok: true, bytes: read }
+    return {
+      ok: true,
+      size: stat.size,
+      bytes: wanted(stat.size) ? readBounded(fd, stat.size) : null,
+    }
   } catch {
     return { ok: false }
   } finally {
     closeQuietly(fd)
   }
+}
+
+/** Read the app's own regular file, up to `maxBytes` when the caller names one. */
+function readOwnFile(path: string, maxBytes = Infinity): OwnFileRead {
+  const read = statOwnFile(path, maxBytes, () => true)
+  return read.ok && read.bytes !== null ? { ok: true, bytes: read.bytes } : { ok: false }
 }
 
 /** ⛔ *Is something standing at this name* — asked with `lstat`, which is not a read (521). */
@@ -449,17 +413,56 @@ export type ResourceBytesResult =
  * The row's hash directory and filename must place the file within the resources tree.
  * Missing files and unreadable files keep their own refusals, carrying only the resource id.
  */
-export function resourceBytes(root: string, row: KeptResource): ResourceBytesResult {
+export function resourceBytes(
+  root: string,
+  row: KeptResource,
+  maxBytes?: number,
+): ResourceBytesResult {
   const refused = (rail: ResourceRail): ResourceBytesResult => ({
     ok: false,
     refusal: refuseResource(rail, { resource: row.resource }),
   })
   const place = placeOfKept(root, row)
   if (typeof place === 'string') return refused(place)
-  const read = readOwnFile(place.lexicalPath)
+  const read = readOwnFile(place.lexicalPath, maxBytes)
   if (!read.ok) return refused('resource-bytes-unreadable')
   const form = formOfName(row.name)
   return { ok: true, form, bytes: read.bytes, content: contentOf(form, read.bytes, place.realPath) }
+}
+
+/**
+ * What a person's window needs of a kept file: its form, its size, and its text when it has one
+ * the window shows inline. A file over the inline bound, a picture and a PDF have no text, so
+ * their bytes are not read to say so; they are opened and measured, and their path is the way in.
+ */
+export function keptTextForAPerson(
+  root: string,
+  row: KeptResource,
+):
+  | {
+      readonly ok: true
+      readonly form: DocumentForm
+      readonly text: string | null
+      readonly bytes: number
+    }
+  | { readonly ok: false } {
+  const place = placeOfKept(root, row)
+  if (typeof place === 'string') return { ok: false }
+  const form = formOfName(row.name)
+  const hasText = form === 'markdown' || form === 'page' || form === 'file'
+  const read = statOwnFile(
+    place.lexicalPath,
+    Infinity,
+    (size) => hasText && size <= MAX_TEXT_RESOURCE_BYTES,
+  )
+  if (!read.ok) return { ok: false }
+  return {
+    ok: true,
+    form,
+    text: read.bytes === null ? null : previewOf(read.bytes),
+    // The bytes read when it was read, as before; the measured size when it was only measured.
+    bytes: read.bytes === null ? read.size : read.bytes.length,
+  }
 }
 
 /**
@@ -485,13 +488,11 @@ function placeOfKept(
 }
 
 /**
- * 🔴 **D-032 · the most bytes a window is handed to draw one kept picture or PDF** — the bound they
- * are kept under ({@link MOST_BYTES_OF_FORM}, 16 MiB), so every picture and PDF this app holds can be
- * drawn and nothing bigger can be kept to begin with. ⚠️ A row that names more — a database edited by
- * hand — is answered `too-large` with its size and this bound before a byte is read, and the window
- * offers to show it in Finder instead.
+ * 🔴 **D-032 · the most bytes a window is handed to draw one kept picture or PDF**: 16 MiB, clear of a retina screenshot or a report with figures. It bounds what a window draws,
+ * not what is kept: a row that names more is answered `too-large` with its size and this bound
+ * before a byte is read, and the window offers to show it in Finder instead.
  */
-export const MOST_BYTES_A_WINDOW_DRAWS = Math.max(MOST_BYTES_OF_FORM.image, MOST_BYTES_OF_FORM.pdf)
+export const MOST_BYTES_A_WINDOW_DRAWS = 16_777_216
 
 /**
  * 🔴 **D-032 · the most pixels a window is handed to draw in one picture** — as many as an
@@ -653,7 +654,9 @@ export function keptPictureOrPdf(
   if (form !== 'image' && form !== 'pdf') return { ok: false, reason: 'not-a-picture-or-pdf' }
   // ⚑ Measured off the row before a byte is read: a file too big to draw is never read to say so.
   if (row.bytes > MOST_BYTES_A_WINDOW_DRAWS) return { ok: false, reason: 'too-large' }
-  const read = resourceBytes(root, row)
+  // ⚑ A file grown past what a window draws since its row was written is refused by its size on
+  // disk, before it is read: the size above is what the row says, this is what is there.
+  const read = resourceBytes(root, row, MOST_BYTES_A_WINDOW_DRAWS)
   // ⚠️ Gone and unreadable are one word, as the text read's: both end with a person going to look.
   if (!read.ok) {
     return { ok: false, reason: 'unreadable' }
@@ -696,21 +699,24 @@ export function keptFileToShow(
 export const keptFilePath = (root: string, row: KeptResource): string =>
   join(resolve(root), row.sha256, row.name)
 
+/** The text of bytes that are UTF-8, or `null`: this viewer cannot draw a preview of the rest. */
+function previewOf(bytes: Buffer): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return null
+  }
+}
+
 /** Inline text stays within the text bound; every form names its kept path, type and size. */
 function contentOf(form: DocumentForm, bytes: Buffer, path: string): DocumentContent {
   const as = CONTENT_OF_FORM[form]
   const kept = { path, mimeType: keptFileType(form, path, bytes), bytes: bytes.length }
-  let preview: string | null = null
-  if (
+  const preview =
     (as === 'markdown' || as === 'source' || form === 'file') &&
     bytes.length <= MAX_TEXT_RESOURCE_BYTES
-  ) {
-    try {
-      preview = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    } catch {
-      // The file is still readable; this viewer cannot decode an inline text preview.
-    }
-  }
+      ? previewOf(bytes)
+      : null
   if (preview !== null && (as === 'markdown' || as === 'source'))
     return { as, text: preview, ...kept }
   return { as: 'file', preview, ...kept }

@@ -14,9 +14,6 @@ describe('a refused resource carries a remedy exactly when it can be retried', (
     expect(seen).toEqual({
       'resource-unreadable': ['while-this-holds', true, OFFER],
       'resource-not-a-form-this-app-keeps': ['permanent', false, null],
-      'resource-too-large': ['while-this-holds', true, OFFER],
-      'resource-empty': ['while-this-holds', true, OFFER],
-      'resource-not-text': ['while-this-holds', true, OFFER],
       'resource-could-not-be-kept': ['until-a-person-changes-it', false, null],
       'no-such-resource': ['permanent', false, null],
       'resource-bytes-missing': ['permanent', false, null],

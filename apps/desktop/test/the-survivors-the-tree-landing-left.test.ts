@@ -2,8 +2,7 @@ import { giveToSeededWorker } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import { recordHistoricalReplacement } from './lib/historical-replacement'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,7 +15,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
-import { readOfferedResource } from '../src/main/resources/resources'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { RecordingSink, neutralHostDeps, numberedLaunches } from './lib/host-fixture'
@@ -26,14 +24,13 @@ import { callAs } from './helpers/call-tool'
  * # The survivors the tree landing left — mutation rows that no test killed
  *
  * ⚑ **What this file pins, and why it is one file.** The tree landing (D-016) deleted or reshaped
- * the fixtures that used to kill five mutation rows, and the rows survived. Three are pinned here,
- * each by the test below that kills it on the landed tree; two were retired with their subjects,
+ * the fixtures that used to kill five mutation rows, and the rows survived. Two are pinned here,
+ * each by the test below that kills it on the landed tree; three were retired with their subjects,
  * and their entries say why. ⛔ None of the tests touches product code, an old test, a mutation
  * table or a census.
  *
- *  - **380 M17 · the cap is inclusive.** A text resource of EXACTLY 1,048,576 bytes is offered; one
- *    byte over is refused `resource-too-large`, naming both numbers. ⚑ The literal is written here,
- *    never the constant plus one (the constant's own doc says why).
+ *  - ⛔ **380 M17 · retired with its subject.** It pinned the inclusive size cap on keeping a text
+ *    resource. Keeping refuses no size now, so the cap, its refusal and its test are gone.
  *  - **404 M10 · a parent is told one notice at a time.** Two pieces of one parent stalling together
  *    put two notices at ONE door; the second waits behind the first (`parent.telling`), so no two
  *    sends are ever in flight on the parent's handle. ⚑ Measured on the handle, because the end state
@@ -55,45 +52,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
 describe('the survivors the tree landing left', () => {
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-  // 380 M17 — the cap of a text resource, at the byte
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-
-  describe('380:M17 · the cap of a text resource', () => {
-    let dir: string
-
-    beforeEach(() => {
-      dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'brobot2-survivors-cap-')))
-    })
-
-    afterEach(() => {
-      rmSync(dir, { recursive: true, force: true })
-    })
-
-    it('380:M17 · a text resource of exactly the cap is offered, one byte over it is refused', () => {
-      for (const name of ['prose.md', 'page.html']) {
-        const atTheCap = 'a'.repeat(1_048_576)
-        const overTheCap = 'a'.repeat(1_048_577)
-        const exact = join(dir, `exact-${name}`)
-        const over = join(dir, `over-${name}`)
-        writeFileSync(exact, atTheCap)
-        writeFileSync(over, overTheCap)
-
-        // ⚑ The cap itself is inside it: every one of its bytes is read, and hashed.
-        const offered = readOfferedResource(exact)
-        if (!offered.ok) throw new Error(`${name} at the cap was refused: ${offered.refusal.rail}`)
-        expect(offered.bytes.length).toBe(1_048_576)
-        expect(offered.sha256).toBe(createHash('sha256').update(atTheCap).digest('hex'))
-
-        // ⚑ …and the byte after it is not — the same reader, the same name, one byte more.
-        const refused = readOfferedResource(over)
-        if (refused.ok) throw new Error(`${name} one byte over the cap was offered`)
-        expect(refused.refusal.rail).toBe('resource-too-large')
-        expect(refused.refusal.detail).toEqual({ path: over, bytes: 1_048_577, limit: 1_048_576 })
-      }
-    })
-  })
-
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // Over a real host — 404 M10, 1016 M9
   // ───────────────────────────────────────────────────────────────────────────────────────────

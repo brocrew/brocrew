@@ -29,7 +29,7 @@ type Drawn = Pick<Extract<ResourceDrawing, { ok: true }>, 'drawnAs' | 'bytes'>
 
 /**
  * ⚑ **The URL an `<img>` draws a kept picture from** — a `blob:` of exactly its type for a PNG,
- * JPEG, GIF or WebP, and a `data:` URL for an SVG (measured: one of 16 MiB, the most this app keeps,
+ * JPEG, GIF or WebP, and a `data:` URL for an SVG (measured: one of 16 MiB, the most a window draws,
  * builds in under half a second and draws). ⛔ A PDF is not a picture: {@link pdfFrameUrl} is its
  * door.
  */

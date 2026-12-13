@@ -12,12 +12,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
-import {
-  MOST_BYTES_OF_ANY_FORM,
-  RESOURCE_RAILS,
-  refuseResource,
-  resourcesRoot,
-} from '../src/main/resources/resources'
+import { RESOURCE_RAILS, refuseResource, resourcesRoot } from '../src/main/resources/resources'
 import type { ResourceReading } from '../src/shared/runtime-ipc'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -239,22 +234,6 @@ describe('one placement rule for kept resources, at both doors', () => {
       expect(personReads(fine.resource)).toBe('ok')
     })
 
-    it('a file that is TOO LARGE is not told it is gone', async () => {
-      const fat = await aResource('small enough\n')
-      const fine = await aResource('the untouched one\n', 'second.md')
-      writeFileSync(keptFile(fat.resource), Buffer.alloc(MOST_BYTES_OF_ANY_FORM + 1, 'x'))
-
-      expect(agentReads(fat.resource)).toBe('resource-bytes-unreadable')
-      const seen = host.readResource(fat.resource)
-      if (seen.ok) throw new Error('expected a refusal')
-      expect(seen.refusal.reason).toContain('what stands where this app keeps it')
-      expect(seen.refusal.reason).not.toContain('no longer where this app keeps it')
-      expect(seen.refusal.permanence).toBe('until-a-person-changes-it')
-      expect(seen.refusal.retryable).toBe(false)
-      expect(agentReads(fine.resource)).toBe('ok')
-      expect(personReads(fat.resource)).toBe('unreadable')
-    })
-
     it('a DIRECTORY takes the unreadable word, and an inside-pointing link is followed', async () => {
       const shaped = await aResource('replaced by a directory\n')
       const linked = await aResource('replaced by a link\n', 'second.md')
@@ -290,7 +269,7 @@ describe('one placement rule for kept resources, at both doors', () => {
       expect(refuseResource('resource-bytes-unreadable').permanence).toBe(
         'until-a-person-changes-it',
       )
-      expect(refuseResource('resource-empty').retryable).toBe(true)
+      expect(refuseResource('resource-unreadable').retryable).toBe(true)
     })
   })
 })

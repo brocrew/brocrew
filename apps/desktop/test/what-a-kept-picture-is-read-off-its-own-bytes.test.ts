@@ -12,11 +12,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  MOST_BYTES_OF_ANY_FORM,
   drawnAsOfBytes,
   keepResource,
   keptFileToShow,
   keptPictureOrPdf,
+  keptTextForAPerson,
   pictureSize,
   resourceBytes,
   sha256Hex,
@@ -398,18 +398,18 @@ describe('16 MiB: what a window is handed, at the bound and one byte past it', (
     }
   })
 
-  it('a file on disk one byte past it is `unreadable` to draw and to show, whatever its row says', () => {
-    // A row edited to say little, over a file grown past every bound this app keeps to: it is
-    // never read or handed to Finder.
+  it('a file on disk one byte past it is `unreadable` to draw, whatever its row says, and is still shown', () => {
+    // A row edited to say little, over a file grown past what a window draws: it is not drawn,
+    // and Finder is still handed it.
     const sha256 = sha256Hex(text('the row says this'))
     const folder = join(root, sha256)
     mkdirSync(folder, { recursive: true })
     const path = join(folder, 'grown.png')
     writeFileSync(path, png(1, 1))
-    truncateSync(path, MOST_BYTES_OF_ANY_FORM + 1)
+    truncateSync(path, SIXTEEN_MIB + 1)
     const row: Row = { resource: 'res_grown', name: 'grown.png', sha256, bytes: 33 }
     expect(keptPictureOrPdf(root, row)).toEqual({ ok: false, reason: 'unreadable' })
-    expect(keptFileToShow(root, row)).toEqual({ ok: false, reason: 'unreadable' })
+    expect(keptFileToShow(root, row)).toEqual({ ok: true, path: whereItIs({ ...row }) })
   })
 })
 
@@ -550,5 +550,49 @@ describe('keptFileToShow · where Finder is pointed, and when it is not', () => 
     }
     // The control: the same row, untouched.
     expect(keptFileToShow(root, real).ok).toBe(true)
+  })
+})
+
+describe('keptTextForAPerson · what a window opens a kept file with', () => {
+  it('gives a small text its text, and a picture, a PDF or a text over 1 MiB none, reading only the text', () => {
+    const note = kept('note.md', text('# kept\n'))
+    vi.mocked(readSync).mockClear()
+    expect(keptTextForAPerson(root, note)).toEqual({
+      ok: true,
+      form: 'markdown',
+      text: '# kept\n',
+      bytes: 7,
+    })
+    expect(readSync).toHaveBeenCalled()
+
+    const picture = kept('chart.png', png(1, 1))
+    const big = kept('big.md', Buffer.alloc(1_048_577, 0x61))
+    const huge = kept('huge.bin', Buffer.alloc(16_777_217, 1))
+    vi.mocked(readSync).mockClear()
+    expect(keptTextForAPerson(root, picture)).toMatchObject({ ok: true, form: 'image', text: null })
+    expect(keptTextForAPerson(root, big)).toEqual({
+      ok: true,
+      form: 'markdown',
+      text: null,
+      bytes: 1_048_577,
+    })
+    expect(keptTextForAPerson(root, huge)).toMatchObject({
+      ok: true,
+      text: null,
+      bytes: 16_777_217,
+    })
+    // ⚑ Opened and measured, never read: nothing here allocates the file.
+    expect(readSync).not.toHaveBeenCalled()
+  })
+
+  it('refuses what is not there, what is not a plain file and a row outside the tree', () => {
+    const gone = kept('gone.md', text('x'))
+    rmSync(whereItIs(gone))
+    expect(keptTextForAPerson(root, gone)).toEqual({ ok: false })
+    const folder = kept('folder.md', text('y'))
+    rmSync(whereItIs(folder))
+    mkdirSync(whereItIs(folder))
+    expect(keptTextForAPerson(root, folder)).toEqual({ ok: false })
+    expect(keptTextForAPerson(root, { ...folder, name: '../escape.md' })).toEqual({ ok: false })
   })
 })

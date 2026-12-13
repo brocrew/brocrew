@@ -224,23 +224,6 @@ const A_QUESTION_ENDED: Readonly<Record<string, string>> = {
   'forwarding-retired': 'closed because forwarding was retired',
 }
 
-/** A size in decimal units, to one place: 950 bytes, 14.2 MB. */
-function sizeSaid(bytes: number): string {
-  if (bytes < 1_000) return `${String(bytes)} bytes`
-  const kilobytes = Math.round(bytes / 100) / 10
-  return kilobytes < 1_000
-    ? `${String(kilobytes)} KB`
-    : `${String(Math.round(bytes / 100_000) / 10)} MB`
-}
-
-/** Two sizes as {@link sizeSaid} says them — in bytes, exactly, where they would read the same. */
-function sizesSaid(bytes: number, limit: number): readonly [string, string] {
-  const [size, most] = [sizeSaid(bytes), sizeSaid(limit)]
-  if (size !== most) return [size, most]
-  const exactly = (count: number): string => `${count.toLocaleString('en-US')} bytes`
-  return [exactly(bytes), exactly(limit)]
-}
-
 const theFile: DetailSaid = (detail) => {
   const path = aText(detail['path'])
   return path === undefined ? [] : [aSentence(`The file was ${path}`)]
@@ -332,15 +315,6 @@ const DETAIL_SAID: Readonly<Record<string, DetailSaid>> = {
   },
   'resource-unreadable': theFile,
   'resource-not-a-form-this-app-keeps': theFile,
-  'resource-empty': theFile,
-  'resource-not-text': theFile,
-  'resource-too-large': (detail, context) => {
-    const bytes = aCount(detail['bytes'])
-    const limit = aCount(detail['limit'])
-    if (bytes === undefined || limit === undefined) return theFile(detail, context)
-    const [size, most] = sizesSaid(bytes, limit)
-    return [...theFile(detail, context), `It is ${size}; the most kept of that kind is ${most}.`]
-  },
   'resource-could-not-be-kept': (detail) => {
     const path = aText(detail['path'])
     const problem = aText(detail['problem'])
