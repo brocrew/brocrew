@@ -26,19 +26,12 @@ import { workspaceCompaction } from './storage/workspace-compaction'
 import { workspaceOpening } from './storage/workspace-opening'
 import { clearHttpCache } from './storage/cache'
 import { registerStorageIpc } from './storage/ipc'
-import { StorageFailure } from './storage/engine'
 import { registerVoiceIpc } from './voice/ipc'
 import { VoiceService } from './voice/service'
 import { runVoiceHelper } from './voice/engine'
 import { databaseFile } from './recovery/layout'
-import { RECOVERY_RETENTION_CHANNELS } from '../shared/recovery-retention'
 import type { ListingAnswer } from '../shared/listing-published'
-import {
-  prune,
-  recordSuccessfulStart,
-  retainedCopyInfo,
-  deleteRetainedCopy,
-} from './recovery/checkpoint'
+import { createRetainedRecoveryCopies } from './retained-recovery-copies'
 import { processesBelowThisApp, stopOrphanedCommands } from './command-cleanup'
 import {
   appLogFile,
@@ -286,14 +279,7 @@ let signalFirstListAccepted!: () => void
 const firstListAccepted = new Promise<void>((resolve) => {
   signalFirstListAccepted = resolve
 })
-let recoveryMaintenance: Promise<unknown> = Promise.resolve()
-let recoveryStartSucceeded = false
-let recoveryStartRecorded: Promise<void> | undefined
-function withRecoveryCopies<T>(work: () => Promise<T>): Promise<T> {
-  const next = recoveryMaintenance.then(work)
-  recoveryMaintenance = next.catch(() => undefined)
-  return next
-}
+const recoveryCopies = createRetainedRecoveryCopies(theBuildsMigrations, () => theOneAppAnswer)
 
 const appWindows = createAppWindows({
   hidden: () => presentation.hidden,
@@ -382,15 +368,7 @@ function initDatabase(): AppDatabase {
     }
   })()
   db = database
-  recoveryStartRecorded = withRecoveryCopies(() =>
-    recordSuccessfulStart(app.getPath('userData'), theBuildsMigrations(), {
-      ownership: theOneAppAnswer,
-      currentAppVersion: app.getVersion(),
-    }),
-  )
-  void recoveryStartRecorded.catch((error) =>
-    console.warn('BroCrew could not record its successful start:', error),
-  )
+  recoveryCopies.recordOpened()
   if (presentation.hidden) sayAtOnce(OPENED_NORMALLY_LINE)
   return database
 }
@@ -564,22 +542,7 @@ function registerIpc(
   stopStorageIpc = registerStorageIpc(ipcMain, storage, {
     reveal: (path) => shell.showItemInFolder(path),
     clearCache: () => clearHttpCache(storage, () => session.defaultSession.clearCache()),
-    pruneBackups: () =>
-      withRecoveryCopies(async () => {
-        if (!recoveryStartSucceeded || theOneAppAnswer !== 'sole')
-          throw new StorageFailure('unavailable')
-        let failed = false
-        const removed = await prune(app.getPath('userData'), theBuildsMigrations(), {
-          ownership: 'sole',
-          currentAppVersion: app.getVersion(),
-          warn: (line) => {
-            failed = true
-            console.warn(line)
-          },
-        })
-        if (failed) throw new StorageFailure('unavailable')
-        return removed.length
-      }),
+    pruneBackups: recoveryCopies.pruneBackups,
     isAppWindow: (event) =>
       appWindows.isStorageWindow(event.sender) &&
       !event.sender.isDestroyed() &&
@@ -606,27 +569,7 @@ function registerIpc(
     (event) => BrowserWindow.fromWebContents(event.sender),
     pluginController,
   )
-  ipcMain.handle(RECOVERY_RETENTION_CHANNELS.read, () =>
-    withRecoveryCopies(() =>
-      retainedCopyInfo(app.getPath('userData'), theBuildsMigrations(), {
-        ownership: theOneAppAnswer,
-        currentAppVersion: app.getVersion(),
-      }),
-    ),
-  )
-  ipcMain.handle(RECOVERY_RETENTION_CHANNELS.delete, (_event, id: unknown) =>
-    withRecoveryCopies(async () => {
-      if (
-        !recoveryStartSucceeded ||
-        typeof id !== 'string' ||
-        !(await deleteRetainedCopy(app.getPath('userData'), theBuildsMigrations(), id, {
-          ownership: theOneAppAnswer,
-          currentAppVersion: app.getVersion(),
-        }))
-      )
-        throw new Error('The recovery copy could not be deleted.')
-    }),
-  )
+  recoveryCopies.registerRetentionIpc()
   ipcMain.handle('app:info', () => readAppInfo())
   startAttentionSignals(presentation.hidden, appWindows.firstWindowLoad, runtimeHost)
   if (db === null) throw new Error('Database not initialised')
@@ -802,7 +745,7 @@ async function compactDataBeforeOpen(): Promise<void> {
   const finishCompaction = pluginStartupTrace.begin('workspace-compaction', 'startup')
   try {
     await withRecoveryWork(() =>
-      withRecoveryCopies(() =>
+      recoveryCopies.withRecoveryCopies(() =>
         launchCompaction.run(
           databaseFile(userData),
           (needed) => prepareCheckpointReplacement(options, theBuildsMigrations(), needed),
@@ -1061,23 +1004,6 @@ function showThisStartsWindow(): void {
   if (startFailed) return
   if (theDataOpened) appWindows.createWindow()
   else if (recoveryCalls !== null) openTheRecoveryWindow()
-}
-
-async function letGoOfOldCopies(): Promise<void> {
-  return withRecoveryCopies(async () => {
-    try {
-      await recoveryStartRecorded
-      const removed = await prune(app.getPath('userData'), theBuildsMigrations(), {
-        ownership: theOneAppAnswer,
-        currentAppVersion: app.getVersion(),
-      })
-      if (removed.length > 0) {
-        console.info(`BroCrew let go of ${String(removed.length)} old recovery copies`)
-      }
-    } catch (error) {
-      console.warn('BroCrew could not let go of its old recovery copies:', error)
-    }
-  })
 }
 
 function endTheProcess(code: number): void {
@@ -1409,8 +1335,7 @@ function start(ownership: HostGateVerdict): void {
       }
 
       mainThreadWork.add('the start', performance.now() - startBegan)
-      recoveryStartSucceeded = true
-      void letGoOfOldCopies()
+      void recoveryCopies.startSucceeded()
       sayAtOnce(READY_LINE)
       eventRetention = startEventRetention(
         db!,
