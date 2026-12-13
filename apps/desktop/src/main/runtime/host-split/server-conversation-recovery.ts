@@ -342,7 +342,10 @@ export class ServerConversationRecovery {
       }
       const providerStatus = handle.status()
       const checkedStatus = { type: 'status', state: providerStatus } as const
-      if (providerStatus !== row.status && !undelivered.some((event) => event.type === 'status' && event.state === providerStatus))
+      if (
+        providerStatus !== row.status &&
+        !undelivered.some((event) => event.type === 'status' && event.state === providerStatus)
+      )
         this.host.deliver(session, checkedStatus)
       else session.liveness.observe(checkedStatus)
       if (providerStatus === 'ended' || providerStatus === 'errored')

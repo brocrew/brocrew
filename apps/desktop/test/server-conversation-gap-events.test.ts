@@ -105,7 +105,12 @@ it.each(['drop', 'restart', 'finished while away', 'answer in flight'] as const)
       )
       await app.checkServerStatus(id, later)
       expect(tools()).toHaveLength(4)
-      if (how === 'drop') expect(f.world.store.events(id).filter(({ event }) => event.type === 'status' && event.state === 'waiting_permission')).toHaveLength(1)
+      if (how === 'drop')
+        expect(
+          f.world.store
+            .events(id)
+            .filter(({ event }) => event.type === 'status' && event.state === 'waiting_permission'),
+        ).toHaveLength(1)
       if (how === 'finished while away' || how === 'answer in flight') {
         const events = f.world.store.events(id).map(({ event }) => event)
         expect(
