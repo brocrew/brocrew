@@ -37,6 +37,7 @@ it.each([false, true])(
     const lists = createModelLists(() => api)
     await lists.read('codex')
     const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
+    const handing = createAttachmentBook().handing('phone-new')
     const m = mount(
       defineComponent({
         setup() {
@@ -50,7 +51,7 @@ it.each([false, true])(
               defaultApprovalMode: 'ask',
               capabilities: null,
               draft: 'Make a simple website.',
-              handing: createAttachmentBook().handing('phone-new'),
+              handing,
               choices: choices.value,
               lists,
               'onUpdate:choices': (next) => {
@@ -96,9 +97,14 @@ it.each([false, true])(
     expect(start.disabled).toBe(false)
     expect(field.getBoundingClientRect().top).toBe(y)
     expect(m.q('model-picker-face').getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    const attachment = { path: '/fixture/sketch.png', kind: 'image' as const, outsideCwd: false }
+    handing.stage([attachment])
+    await settle()
     start.click()
     await settle()
     expect(createSession).toHaveBeenCalledOnce()
+    expect(createSession.mock.calls[0]?.[1]).toBe('Make a simple website.')
+    expect(createSession.mock.calls[0]?.[2]).toEqual([attachment])
     expect(createSession.mock.calls[0]?.[0]).toMatchObject({
       provider: 'codex',
       connectionId: 'codex:sign-in',
