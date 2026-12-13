@@ -1183,13 +1183,13 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           },
         ): typeof active
         theServiceOf(id: string): object | null
-        theQueueOf(id: string): unknown
         queuedAhead(piece: string, owner: string): number | null
         whenItsActivePieceStalled(id: string): number | null
       }
+      const services = host['serviceConversations']
       const originals = [
         reader.theServiceOf,
-        reader.theQueueOf,
+        services.theQueueOf,
         reader.queuedAhead,
         reader.whenItsActivePieceStalled,
       ] as const
@@ -1197,7 +1197,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const noFallback = (): never => {
         throw new Error('unbounded queue fallback')
       }
-      reader.theQueueOf = noFallback
+      services.theQueueOf = noFallback
       reader.queuedAhead = noFallback
       reader.whenItsActivePieceStalled = noFallback
       try {
@@ -1212,7 +1212,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       } finally {
         ;[
           reader.theServiceOf,
-          reader.theQueueOf,
+          services.theQueueOf,
           reader.queuedAhead,
           reader.whenItsActivePieceStalled,
         ] = originals

@@ -1041,7 +1041,7 @@ describe('233 · a close that resolves is not a process that exited (from 229 H1
  * adversarial pass, four lenses independently).
  *
  * `doStopProvider` is not the only place a launch is given back while a handle is in hand.
- * {@link RuntimeHost.handBack} — the provider that arrives for a slot somebody has since closed —
+ * `Launching.handBack` — the provider that arrives for a slot somebody has since closed —
  * registered the bounded `close()` too, under a comment promising the opposite: *"the id stays
  * refused for exactly as long as we do not know"*. For Claude that promise was false, on the one
  * gesture a user reaches in two clicks: **press Close while a conversation is starting, then press

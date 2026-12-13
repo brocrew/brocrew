@@ -199,11 +199,9 @@ it('rejects every queued caller at quit even when recording the quit throws', as
     f.host.readForWindow(compose, 'listing'),
   ])
   try {
-    vi.spyOn(f.host as unknown as { keepTheUsage(): void }, 'keepTheUsage').mockImplementation(
-      () => {
-        throw new Error('Fictional usage write failed')
-      },
-    )
+    vi.spyOn(f.host['usageReadings'], 'keepTheUsage').mockImplementation(() => {
+      throw new Error('Fictional usage write failed')
+    })
     expect(() => f.host.recordOpenForQuit()).toThrow('Fictional usage write failed')
     await expectRejectedAtOnce(queued, 2)
     expect(compose).not.toHaveBeenCalled()

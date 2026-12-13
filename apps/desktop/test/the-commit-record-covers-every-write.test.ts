@@ -342,12 +342,12 @@ describe('the commit record covers every write', () => {
       host = world.aHost({ statesMoved: () => undefined })
       effects = []
       type Watched = Record<string, (...args: unknown[]) => unknown>
-      const watched = host as unknown as Watched
+      const changeTracking = host['changeTracking']
       let row = '-'
-      const follow = watched.aRowWasWritten!.bind(host)
-      vi.spyOn(watched, 'aRowWasWritten').mockImplementation((...args: unknown[]) => {
+      const follow = changeTracking.aRowWasWritten.bind(changeTracking)
+      vi.spyOn(changeTracking, 'aRowWasWritten').mockImplementation((...args) => {
         const before = row
-        row = (args[1] as { rowType: string }).rowType
+        row = args[1].rowType
         try {
           return follow(...args)
         } finally {
@@ -361,7 +361,9 @@ describe('the commit record covers every write', () => {
         'itsNameMayHaveMoved',
         'filesWereKept',
       ]) {
-        const real = watched[name]!.bind(host)
+        const owner = name === 'stateMayHaveMoved' ? host : changeTracking
+        const watched = owner as unknown as Watched
+        const real = watched[name]!.bind(owner)
         vi.spyOn(watched, name).mockImplementation((...args: unknown[]) => {
           effects.push(`${name}:${String(args[0])}:${row}`)
           return real(...args)

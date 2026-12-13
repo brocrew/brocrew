@@ -2,7 +2,7 @@
   "apps/desktop/smoke/idle-is-not-true.smoke.ts": 1180,
   "apps/desktop/src/main/index.ts": 1783,
   "apps/desktop/src/main/plugins/lifecycle/controller.ts": 1294,
-  "apps/desktop/src/main/runtime/runtime-host.ts": 12329,
+  "apps/desktop/src/main/runtime/runtime-host.ts": 11811,
   "apps/desktop/src/shared/tasks.ts": 1264,
   "apps/desktop/test/a-conversation-reopens-on-a-renewed-sign-in.test.ts": 1243,
   "apps/desktop/test/a-decision-only-a-person-can-make.test.ts": 1072,
