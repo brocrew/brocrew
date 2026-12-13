@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -33,6 +34,32 @@ interface SettingsStore {
   setWritable(group: string, on: boolean): unknown
   get(): { writable: readonly string[] }
 }
+interface Bridge {
+  close(): Promise<void>
+}
+
+/**
+ * What the WhatsApp plugin started its bridge with. The bridge is a program of its own that reads the
+ * link from the folder it is given; a stand-in records what the plugin hands it and ends when told.
+ */
+const bridges = vi.hoisted(() => [] as { cwd: unknown; env: unknown; told(): string }[])
+vi.mock('node:child_process', async (original) => {
+  const { EventEmitter } = await import('node:events')
+  const { PassThrough } = await import('node:stream')
+  return {
+    ...(await original<typeof import('node:child_process')>()),
+    spawn: (_program: string, _args: readonly string[], options: { cwd?: string; env?: object }) => {
+      const stdin = new PassThrough()
+      let told = ''
+      stdin.on('data', (chunk: Buffer) => (told += chunk.toString()))
+      const child = Object.assign(new EventEmitter(), { stdin, stdout: new PassThrough() })
+      stdin.on('end', () => child.emit('exit', 0))
+      bridges.push({ cwd: options.cwd, env: options.env, told: () => told })
+      return child
+    },
+  }
+})
+
 const roots: string[] = []
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -125,4 +152,42 @@ it('the WhatsApp plugin finds the link and the chosen groups an earlier build ke
   expect(now).toEqual(earlier)
   expect(readFileSync(join(now.bridgeData, 'session.db'), 'utf8')).toBe('a fictional linked phone')
   expect(createSettingsStore(now.home).get().writable).toEqual(['1234567890@g.us'])
+})
+
+it('the WhatsApp plugin starts its bridge on that link exactly as an earlier build did', async () => {
+  const { loadConfig } = await plugin<{ loadConfig(env: Handed): WhatsAppConfig }>(
+    'whatsapp/src/config.ts',
+  )
+  const { startBridge } = await plugin<{ startBridge(options: object): Bridge }>(
+    'whatsapp/src/bridge.ts',
+  )
+  const { data, handed, replaced } = startedByAnEarlierBuild('WHATSAPP')
+  const program = join(data, '..', 'fictional-bridge')
+  writeFileSync(program, 'a fictional bridge program')
+  /** The folder, environment and configuration the bridge is started with; its token is new each time. */
+  const startedWith = async () => {
+    const before = bridges.length
+    const bridge = startBridge({
+      config: loadConfig(handed()),
+      program,
+      sha256: createHash('sha256').update('a fictional bridge program').digest('hex'),
+      logger: { info() {}, warn() {}, error() {} },
+      onUnlinked() {},
+    })
+    await vi.waitFor(() => expect(bridges[before]?.told()).toContain('\n'))
+    const { cwd, env, told } = bridges[before]!
+    const { token, ...configuration } = JSON.parse(told()) as Record<string, unknown>
+    expect(token).toMatch(/^[a-f0-9]{64}$/)
+    await bridge.close()
+    return { cwd, env, configuration }
+  }
+  const earlier = await startedWith()
+  startedWithTheAppsOwnFolders(replaced)
+  const now = await startedWith()
+  expect(now).toEqual(earlier)
+  expect(now).toMatchObject({
+    cwd: join(data, 'bridge'),
+    env: { HOME: data },
+    configuration: { dataDir: join(data, 'bridge') },
+  })
 })
