@@ -20,30 +20,44 @@ scene('shared-conversation-rows', async (stage) => {
   window.api = {
     runtime: { listConversations: listingOf(async () => rows) },
   } as never
-  for (const [left, collapsed] of [[0, false], [280, true], [370, false]] as const) {
-    const mounted = stage.mount(SideRail, {
-      open: [],
-      activeId: 'recipe-1',
-      place: null,
-      agents: identities(),
-      collapsed,
-      readIdentities: left === 370
-        ? async ({ sessionIds }: ConversationIdentityBatchInput) => sessionIds
-          .filter((id) => id !== 'recipe-3')
-          .map((id) => ({
-            conversation: id,
-            address: id,
-            title: rows.find((row) => row.sessionId === id)?.named?.title ?? 'A saved conversation',
-            author: null,
-          }))
-        : undefined,
-    }, { width: collapsed ? 64 : 251.68, height: 900 })
+  for (const [left, collapsed] of [
+    [0, false],
+    [280, true],
+    [370, false],
+  ] as const) {
+    const mounted = stage.mount(
+      SideRail,
+      {
+        open: [],
+        activeId: 'recipe-1',
+        place: null,
+        agents: identities(),
+        collapsed,
+        readIdentities:
+          left === 370
+            ? async ({ sessionIds }: ConversationIdentityBatchInput) =>
+                sessionIds
+                  .filter((id) => id !== 'recipe-3')
+                  .map((id) => ({
+                    conversation: id,
+                    address: id,
+                    title:
+                      rows.find((row) => row.sessionId === id)?.named?.title ??
+                      'A saved conversation',
+                    author: null,
+                  }))
+            : undefined,
+      },
+      { width: collapsed ? 64 : 251.68, height: 900 },
+    )
     mounted.host.style.position = 'absolute'
     mounted.host.style.left = `${left}px`
     mounted.host.style.top = '0'
     await settleTheRail()
     expect(mounted.host.querySelectorAll('.rail-row')).toHaveLength(rows.length)
     if (left === 370)
-      await expect.poll(() => mounted.host.querySelector('[data-cy="rail-address-recipe-1"]') !== null).toBe(true)
+      await expect
+        .poll(() => mounted.host.querySelector('[data-cy="rail-address-recipe-1"]') !== null)
+        .toBe(true)
   }
 })
