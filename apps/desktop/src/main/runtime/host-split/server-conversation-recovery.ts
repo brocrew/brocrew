@@ -385,7 +385,7 @@ export class ServerConversationRecovery {
           session,
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
-      this.host.reattached(session)
+      if (!live && parent === null) this.host.reattached(session)
       return look(true)
     } finally {
       this.checking.delete(sessionId)

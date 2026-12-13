@@ -29,6 +29,7 @@ it.each([
   { held: true, owner: 'departed' },
   { held: true, owner: 'navigated-away' },
   { held: false, owner: 'retry' },
+  { held: false, owner: 'handed-back' },
   { held: false, owner: 'retry-navigated-away' },
 ])(
   'restores the saved server conversation without stealing or retaining a departed window ($held, $owner)',
@@ -46,6 +47,7 @@ it.each([
     await vi.waitFor(() => expect(f.world.store.theOpenTurn(id)).not.toBeNull())
     const providerHandle = await f.start.mock.results[0]!.value
     const sentAgain = vi.spyOn(providerHandle, 'send')
+    const interrupted = vi.spyOn(providerHandle, 'interrupt')
     await original.recordOpenForQuit()
     await original.closeAll()
     f.nextLink()
@@ -152,17 +154,30 @@ it.each([
       expect(app.unclaimedSessions().some((one) => one.sessionId === id)).toBe(false)
       f.expectOriginalTurn(id)
       expect(sentAgain).not.toHaveBeenCalled()
-      await expect(
-        executeRuntimeCommand(app, owner === 'departed' || owner === 'another-window' ? other : sink, {
-          kind: 'interrupt',
-          sessionId: id,
-        }),
-      ).resolves.toBeUndefined()
-      if (owner === 'navigated-away' || owner === 'retry-navigated-away') {
-        sink.alive = false
-        await app.closeSessionsForOwner(sink.ownerId, 'it-comes-back')
-        expect((await app.checkServerStatus(id, other)).handover).toBe('attached')
+      let controlling = owner === 'departed' || owner === 'another-window' ? other : sink
+      if (owner === 'handed-back') {
+        await store.release(id)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(store.isLive(id)).toBe(false)
+        expect((await app.look(id, other, true)).handover).toBe('attached')
+        controlling = other
       }
+      if (owner === 'navigated-away' || owner === 'retry-navigated-away') {
+        shown.showConversation(id, shown.view())
+        expect(shown.surface.value).toBe('conversation')
+        sink.alive = false
+        // Ordinary window close, while the provider's original turn still runs.
+        await app.closeSessionsForOwner(sink.ownerId)
+        expect((await app.look(id, other, true)).handover).toBe('attached')
+        controlling = other
+      }
+      expect(interrupted).not.toHaveBeenCalled()
+      expect(sentAgain).not.toHaveBeenCalled()
+      f.expectOriginalTurn(id)
+      await expect(
+        executeRuntimeCommand(app, controlling, { kind: 'interrupt', sessionId: id }),
+      ).resolves.toBeUndefined()
+
     } finally {
       reply.release()
       acceptAttached.release()

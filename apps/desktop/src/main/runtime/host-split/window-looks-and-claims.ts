@@ -132,12 +132,7 @@ export class WindowLooksAndClaims {
         } else {
           const handed = mayControl(slot, sink)
             ? this.host.attachHeldSession(sessionId, sink, 'attach')
-            : claim ||
-                (sink.alive &&
-                  sink.aPersonIsBehindIt &&
-                  slot.ownerId === null &&
-                  this.deps.store.parentOf(sessionId) === null &&
-                  recordedServerLaunch(this.deps.store, sessionId) !== undefined)
+            : claim
               ? this.host.attachHeldSession(sessionId, sink, 'claim')
               : null
           if (handed !== null) {
