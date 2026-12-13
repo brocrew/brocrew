@@ -142,6 +142,7 @@ it("gives the server's Claude a plugin it is given between turns at its host's p
   Object.assign(claude.fq, {
     setMcpServers: async (servers: Record<string, McpServerConfig>) => {
       set.push(servers)
+      expect(await toolsAt(servers['plugin-later'])).toEqual(['later'])
       return {}
     },
   })
