@@ -14,7 +14,7 @@ export function conversationRowTitle(
 ): string {
   if (row.brobot) {
     const title = identity?.profileFallback ? null : (identity?.title ?? row.named?.title)
-    return [identity?.address ?? row.sessionId, title?.trim()].filter(Boolean).join(' · ')
+    return [identity?.address ?? row.label, title?.trim()].filter(Boolean).join(' · ')
   }
   return identity?.title ?? conversationTitle(row.label, row.named)
 }
