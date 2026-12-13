@@ -109,7 +109,7 @@ it('ends a turn lost with the server program and sends the queued message once',
     expect(f.sink.find('turn')).toMatchObject({
       type: 'turn', state: 'failed', wordOf: 'this-app',
       providerFailure: {
-        message: 'The server program restarted, so this turn ended without an answer.',
+        message: 'The server no longer has this turn, so it ended without an answer.',
       },
     })
     await vi.waitFor(() => {

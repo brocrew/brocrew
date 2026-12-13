@@ -204,12 +204,7 @@ export class ServerConversationRecovery {
     this.checking.add(sessionId)
     try {
       let failure: string | undefined
-      const result = await (async () => {
-        const standing = await this.deps.door.ownStanding(launch.connectionId)
-        if (standing !== null && standing.auth.state !== 'usable') {
-          failure = 'reason' in standing.auth ? standing.auth.reason : undefined
-          return null
-        }
+      const reconnect = async () => {
         const server = this.deps.door.serverFor?.(row.provider, launch.connectionId)
         if (!server) return null
         const status = await server.runtime.checkStatus(launch.serverSessionKey)
@@ -223,7 +218,15 @@ export class ServerConversationRecovery {
           live?.handle,
         )
         return { status: connected, server, session: connected.session }
-      })().catch((error: unknown) => {
+      }
+      const result = await reconnect().catch(async () => {
+        const standing = await this.deps.door.ownStanding(launch.connectionId)
+        if (standing !== null && standing.auth.state !== 'usable') {
+          failure = 'reason' in standing.auth ? standing.auth.reason : undefined
+          return null
+        }
+        return reconnect()
+      }).catch((error: unknown) => {
         failure = errorMessage(error)
         return null
       })
@@ -240,7 +243,7 @@ export class ServerConversationRecovery {
             state: 'failed',
             wordOf: 'this-app',
             providerFailure: {
-              message: 'The server program restarted, so this turn ended without an answer.',
+              message: 'The server no longer has this turn, so it ended without an answer.',
             },
           } as const
           if (live) this.host.deliver(live, ending)
