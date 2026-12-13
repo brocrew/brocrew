@@ -32,6 +32,7 @@ import type { SendOverflow } from '../send-overflow'
 import type { WhatMadeItFalse } from '../reply-rails'
 import type { GivenFolder } from '../../../shared/work-folders'
 import type { PieceEndings } from './piece-endings'
+import type { PieceUpdateDelivery } from './piece-update-delivery'
 
 /** The live RuntimeHost state and operations the given-work doors use. */
 export interface GivenWorkHost {
@@ -136,10 +137,10 @@ export interface GivenWorkHost {
       readonly givenFolder?: GivenFolder | null
     },
   ): void
-  tellItsOwnerItsNewBrief: PieceEndings['tellItsOwnerItsNewBrief']
+  tellItsOwnerItsNewBrief: PieceUpdateDelivery['tellItsOwnerItsNewBrief']
   tellItsOwnerItWasClosed: PieceEndings['tellItsOwnerItWasClosed']
   tellItsGiverThePieceEnded: PieceEndings['tellItsGiverThePieceEnded']
-  tellItsOwnerOfItsInputs: PieceEndings['tellItsOwnerOfItsInputs']
+  tellItsOwnerOfItsInputs: PieceUpdateDelivery['tellItsOwnerOfItsInputs']
   overflowsKept(kept: readonly (readonly [SendOverflow | null, ResourceRow | null])[]): {
     readonly overflow?: readonly SendOverflow[]
   }

@@ -118,7 +118,6 @@ import type {
   MessageNowOutcome,
   RecordedAgentMessage,
   TheDoorsReach,
-  NewBriefDelivery,
   Told,
 } from './message-records'
 export type {
@@ -835,6 +834,7 @@ import type { AcceptedAskReceipt, RecordedAskAttempt } from './host-split/ask-ha
 import { Teardown } from './host-split/teardown'
 import { ServiceConversations } from './host-split/service-conversations'
 import { PieceEndings, type TakeBackRefused, type TakeBackReady } from './host-split/piece-endings'
+import { PieceUpdateDelivery } from './host-split/piece-update-delivery'
 import { Reconciliation } from './host-split/reconciliation'
 import { ScheduledWork } from './host-split/scheduled-work'
 import type {
@@ -3867,7 +3867,6 @@ export class RuntimeHost implements LiveHost {
     aStoppedConversation: (...args) => this.aStoppedConversation(...args),
     addressOf: (...args) => this.addressOf(...args),
     commandedNow: (...args) => this.commandedNow(...args),
-    deliverWhenItRuns: (...args) => this.deliverWhenItRuns(...args),
     endThePiece: (...args) => this.endThePiece(...args),
     heldBy: (...args) => this.heldBy(...args),
     heldTaskLines: (...args) => this.heldTaskLines(...args),
@@ -3880,29 +3879,24 @@ export class RuntimeHost implements LiveHost {
     pieceNamed: (...args) => this.pieceNamed(...args),
     publishOurs: (...args) => this.publishOurs(...args),
     publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
-    queueMessage: (...args) => this.queueMessage(...args),
     queuedAtAService: (...args) => this.queuedAtAService(...args),
     rebuiltFromItsRow: (...args) => this.rebuiltFromItsRow(...args),
     settlePieceBeforeUse: (...args) => this.settlePieceBeforeUse(...args),
-    somethingIsOnItsWayTo: (...args) => this.somethingIsOnItsWayTo(...args),
     stopTheTurnItWaitsBehind: (...args) => this.stopTheTurnItWaitsBehind(...args),
     takeBackTheHeldMessages: (...args) => this.takeBackTheHeldMessages(...args),
     takeBackWhatALaterFactMadeFalse: (...args) => this.takeBackWhatALaterFactMadeFalse(...args),
     takeQueued: (...args) => this.takeQueued(...args),
-    takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
     theIdsItStandsFor: (...args) => this.theIdsItStandsFor(...args),
     theOneInItsPlace: (...args) => this.theOneInItsPlace(...args),
     thePieceItIsOn: (...args) => this.thePieceItIsOn(...args),
     thePieceItIsOnFor: (...args) => this.thePieceItIsOnFor(...args),
     theServiceOf: (...args) => this.theServiceOf(...args),
-    theWorkOnItsWayTo: (...args) => this.theWorkOnItsWayTo(...args),
     theWorldMoved: (...args) => this.theWorldMoved(...args),
     whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
     writeIntoItsLedger: (...args) => this.writeIntoItsLedger(...args),
     writeRecord: (...args) => this.writeRecord(...args),
     writeThePiecesEnding: (...args) => this.writeThePiecesEnding(...args),
     acceptedWithoutReceipt: () => this.acceptedWithoutReceipt,
-    deliveryWaitMs: () => this.deliveryWaitMs,
     heldAtAStop: () => this.heldAtAStop,
     interruptWaitMs: () => this.interruptWaitMs,
     now: () => this.now,
@@ -3910,6 +3904,21 @@ export class RuntimeHost implements LiveHost {
     startupRepairs: () => this.startupRepairs,
     stopsOnTheirWay: () => this.stopsOnTheirWay,
     workReads: () => this.workReads,
+  })
+
+  private readonly pieceUpdateDelivery = new PieceUpdateDelivery(() => this.deps, {
+    deliverWhenItRuns: (...args) => this.deliverWhenItRuns(...args),
+    deliveryWaitMs: () => this.deliveryWaitMs,
+    holdUntilItStarts: (...args) => this.holdUntilItStarts(...args),
+    itsGiveStillWaits: (...args) => this.pieceEndings.itsGiveStillWaits(...args),
+    queueMessage: (...args) => this.queueMessage(...args),
+    slots: () => this.slots,
+    somethingIsOnItsWayTo: (...args) => this.somethingIsOnItsWayTo(...args),
+    takeBackWhatALaterFactMadeFalse: (...args) => this.takeBackWhatALaterFactMadeFalse(...args),
+    takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
+    theOneInItsPlace: (...args) => this.theOneInItsPlace(...args),
+    theWorkOnItsWayTo: (...args) => this.theWorkOnItsWayTo(...args),
+    whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
   })
 
   takeBackPiece(
@@ -4039,23 +4048,6 @@ export class RuntimeHost implements LiveHost {
     reason?: string,
   ): Promise<Told> {
     return this.pieceEndings.tellItsOwnerItWasClosed(piece, endedBy, actor, reason)
-  }
-
-  private tellItsOwnerOfItsInputs(
-    piece: Pick<PieceRow, 'piece' | 'label' | 'owner'> & { readonly title: string | null },
-    giver: string,
-    inputs: readonly { readonly resource: string; readonly name: string }[],
-  ): Promise<Told> {
-    return this.pieceEndings.tellItsOwnerOfItsInputs(piece, giver, inputs)
-  }
-
-  private tellItsOwnerItsNewBrief(
-    piece: PieceAConversationGave,
-    brief: string,
-    by: Caller,
-    withItsGive: boolean,
-  ): Promise<Told<NewBriefDelivery>> {
-    return this.pieceEndings.tellItsOwnerItsNewBrief(piece, brief, by, withItsGive)
   }
 
   private holdANoticeForItsNextInput(
@@ -7723,10 +7715,12 @@ export class RuntimeHost implements LiveHost {
       reconcileWork: (...args) => this.reconcileWork(...args),
       publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
       noteWhatItGave: (...args) => this.noteWhatItGave(...args),
-      tellItsOwnerItsNewBrief: (...args) => this.tellItsOwnerItsNewBrief(...args),
+      tellItsOwnerItsNewBrief: (...args) =>
+        this.pieceUpdateDelivery.tellItsOwnerItsNewBrief(...args),
       tellItsOwnerItWasClosed: (...args) => this.tellItsOwnerItWasClosed(...args),
       tellItsGiverThePieceEnded: (...args) => this.tellItsGiverThePieceEnded(...args),
-      tellItsOwnerOfItsInputs: (...args) => this.tellItsOwnerOfItsInputs(...args),
+      tellItsOwnerOfItsInputs: (...args) =>
+        this.pieceUpdateDelivery.tellItsOwnerOfItsInputs(...args),
       overflowsKept,
       itsNoticeAsksItsTurnToStop: (...args) => this.itsNoticeAsksItsTurnToStop(...args),
     })
