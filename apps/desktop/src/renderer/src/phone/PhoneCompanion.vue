@@ -451,6 +451,7 @@ defineExpose({ showConversation })
   margin-top: 0;
 }
 .phone-scroll :deep(.section-toggle) {
+  margin-bottom: 0;
   border-radius: 0;
   background: var(--rail);
 }
