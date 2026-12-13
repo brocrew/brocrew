@@ -264,7 +264,12 @@ it('offers Stop on a turn still running on the server once the restarted app has
   // A command the turn starts while the app is away: the server keeps it for the next link.
   f.close()
   await new Promise<void>((resolve) => setImmediate(resolve))
-  handle['push']({ type: 'tool_call', id: 'still-running', name: 'Bash', summary: 'a long command' })
+  handle['push']({
+    type: 'tool_call',
+    id: 'still-running',
+    name: 'Bash',
+    summary: 'a long command',
+  })
   await new Promise<void>((resolve) => setImmediate(resolve))
   f.nextLink()
   const app = f.restart()
