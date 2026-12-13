@@ -1,8 +1,4 @@
-import type {
-  LaunchEffortReader,
-  ModelLinkLogger,
-  ModelLinkReader,
-} from '../database/session-models'
+import type { LaunchEffortReader, ModelLinkLogger, ModelLinkReader } from '../database/index'
 import type { SessionStore } from '../db/session-store'
 
 /**
