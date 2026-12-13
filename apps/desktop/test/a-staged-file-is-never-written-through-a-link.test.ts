@@ -210,7 +210,7 @@ describe('a kept resource', () => {
 
   it('kept with nothing in the way', () => {
     const kept = join(root, 'resources')
-    expect(keepResource(kept, { bytes: BYTES, sha256: SHA256, name: 'report.md' })).toEqual({
+    expect(keepResource(kept, { bytes: BYTES, sha256: SHA256, name: 'report.md' })).toMatchObject({
       ok: true,
     })
     expect(readFileSync(join(kept, SHA256, 'report.md'))).toEqual(BYTES)

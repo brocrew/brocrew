@@ -123,7 +123,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
           sha256: givenHash,
           name: 'brief.md',
         }),
-      ).toEqual({
+      ).toMatchObject({
         ok: true,
       })
       const inputRow = store.addResource(
@@ -303,9 +303,12 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
         if (!offered.ok) throw new Error('Could not read source fixture')
         // A same-length change between capture and save must fall back to the captured bytes.
         writeFileSync(source, Buffer.alloc(bytes.length, 'x'))
-        expect(keepResource(kept, offered)).toEqual({ ok: true })
+        expect(keepResource(kept, offered)).toMatchObject({ ok: true })
         expect(readFileSync(join(kept, good, 'a.md'))).toEqual(bytes)
-        expect(keepResource(kept, { bytes, sha256: good, name: 'a.md' })).toEqual({ ok: true })
+        expect(keepResource(kept, { bytes, sha256: good, name: 'a.md' })).toMatchObject({
+          ok: true,
+          created: false,
+        })
         expect(listing()).toEqual([good])
 
         // A name that is not one path segment: refused, and nothing escaped the hash directory.

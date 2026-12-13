@@ -145,7 +145,7 @@ describe('521 · nothing is built outside the tree', () => {
       // standing there. A guard that refused everything would pass every assertion above.
       unlinkSync(join(root, offered.sha256))
       mkdirSync(join(root, offered.sha256), { mode: 0o700 })
-      expect(keepResource(root, offered)).toEqual({ ok: true })
+      expect(keepResource(root, offered)).toMatchObject({ ok: true })
       expect(readFileSync(join(root, offered.sha256, offered.name), 'utf8')).toBe('the answer\n')
       expect(readdirSync(outside)).toEqual([])
     })
@@ -179,7 +179,7 @@ describe('521 · nothing is built outside the tree', () => {
       // ⚑ **The control, one fact over**: the SAME bytes already at that name is a success — two
       // replies handing in one file keep one copy.
       writeFileSync(join(root, offered.sha256, offered.name), 'the answer\n')
-      expect(keepResource(root, offered)).toEqual({ ok: true })
+      expect(keepResource(root, offered)).toMatchObject({ ok: true })
       expect(readdirSync(join(root, offered.sha256))).toEqual([offered.name])
     })
 

@@ -537,14 +537,17 @@ describe('D-032 · what Show in Finder says', () => {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32')
     const answers: ResourceReveal[] = [
       { ok: false, reason: 'gone' },
-      { ok: false, reason: 'unreadable' },
+      { ok: false, reason: 'no-such-resource' },
     ]
     let asked = 0
     const reveal: ResourceRevealer = async () => answers[asked++]!
     const m = viewer({ result: RESULT, drawing: DRAWS.res_png, reveal })
     const button = m.q('canonical-document-finder')
     expect(read(button)).toBe('Show in Explorer')
-    for (const said of ['The file is no longer where this app kept it.', 'Can’t read this file.']) {
+    for (const said of [
+      'The file is no longer where this app kept it.',
+      'This app is not keeping a file with that id.',
+    ]) {
       const before = asked
       button.click()
       await vi.waitFor(() => expect(asked).toBe(before + 1))
@@ -566,11 +569,11 @@ describe('D-032 · what Show in Finder says', () => {
     )
   })
 
-  it('🔴 asks by the id; says nothing when it showed the file, and says so when the file is gone or unreadable', async () => {
+  it('🔴 asks by the id; says nothing when it showed the file, and says so when the file is gone or there is no store', async () => {
     const answers: ResourceReveal[] = [
       { ok: true },
       { ok: false, reason: 'gone' },
-      { ok: false, reason: 'unreadable' },
+      { ok: false, reason: 'no-store' },
     ]
     const asked: string[] = []
     const reveal: ResourceRevealer = async (id) => {
@@ -596,7 +599,7 @@ describe('D-032 · what Show in Finder says', () => {
       'The file is no longer where this app kept it.',
     )
     await press()
-    expect(read(m.q('canonical-document-revealed'))).toBe('Can’t read this file.')
+    expect(read(m.q('canonical-document-revealed'))).toBe('No saved-file store available.')
     expect(asked).toEqual(['res_png', 'res_png', 'res_png'])
   })
 

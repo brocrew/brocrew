@@ -7,6 +7,7 @@ import {
   keepResource,
   refuseResource,
   sha256Hex,
+  unkeepResources,
   type OfferedFileBytes,
   type ResourceRefusal,
 } from '../resources/resources'
@@ -118,14 +119,19 @@ function keepSentResource(
   name: string,
   bytes: Buffer,
 ):
-  | { readonly ok: true; readonly path: string }
+  | {
+      readonly ok: true
+      readonly path: string
+      readonly sha256: string
+      readonly created: boolean
+    }
   | { readonly ok: false; readonly refusal: ResourceRefusal } {
   // Isolate sent files from task resource deletion and preserve case-only filename differences.
   const subdir = 'sent'
   const sha256 = createHash('sha256').update(name).update('\0').update(bytes).digest('hex')
   const path = resolve(root, subdir, sha256, name)
   const kept = keepResource(root, { sha256, name, bytes }, subdir)
-  if (kept.ok) return { ok: true, path }
+  if (kept.ok) return { ok: true, path, sha256, created: kept.created }
   return {
     ok: false,
     refusal: refuseResource('resource-could-not-be-kept', {
@@ -140,9 +146,14 @@ export function keepTasklessSendFiles(
   offered: readonly OfferedFileBytes[],
 ): PreparedSendFiles {
   const files: { path: string; name: string }[] = []
+  const made: { readonly sha256: string; readonly name: string; readonly subdir: 'sent' }[] = []
   for (const { name, bytes } of offered) {
     const kept = keepSentResource(root, name, bytes)
-    if (!kept.ok) return kept
+    if (!kept.ok) {
+      unkeepResources(root, made)
+      return kept
+    }
+    if (kept.created) made.push({ sha256: kept.sha256, name, subdir: 'sent' })
     files.push({ path: kept.path, name })
   }
   return { ok: true, files }
@@ -244,11 +255,11 @@ export function keepPlainSendFile(
   name: string,
   body: Buffer,
 ):
-  | { readonly ok: true; readonly sha256: string }
+  | { readonly ok: true; readonly sha256: string; readonly created: boolean }
   | { readonly ok: false; readonly refusal: ResourceRefusal } {
   const sha256 = sha256Hex(body)
   const kept = keepResource(root, { sha256, name, bytes: body })
-  if (kept.ok) return { ok: true, sha256 }
+  if (kept.ok) return { ok: true, sha256, created: kept.created }
   return {
     ok: false,
     refusal: refuseResource('resource-could-not-be-kept', {

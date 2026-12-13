@@ -172,11 +172,11 @@ export type ResourceDrawing =
  *
  *  - `no-such-resource` and `no-store` — as {@link ResourceReading}.
  *  - ⚠️ **`gone`** — its row is here and nothing is where this app keeps its file.
- *  - ⛔ **`unreadable`** — what stands there could not be read as a kept file: not a plain file,
- *    outside the folder this app keeps files in, or bigger than any file it keeps. Nothing is shown.
+ *
+ * ⚑ Whatever stands there is shown; nothing is read to say it can be.
  */
 export type ResourceReveal =
-  { ok: true } | { ok: false; reason: 'no-such-resource' | 'no-store' | 'gone' | 'unreadable' }
+  { ok: true } | { ok: false; reason: 'no-such-resource' | 'no-store' | 'gone' }
 
 /**
  * 🔴 **D-026 · R1 — which kept files a window asks for: exactly one of three.**

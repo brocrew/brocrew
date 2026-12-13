@@ -223,7 +223,7 @@ describe.skipIf(process.platform === 'win32')('a BroCrew tool call from the serv
       // What the real tool does with a path it is given: read it, and keep its bytes.
       const offered = readOfferedResource(temporary)
       if (!offered.ok) throw new Error('the tool could not read it')
-      expect(keepResource(keptRoot, offered)).toEqual({ ok: true })
+      expect(keepResource(keptRoot, offered)).toMatchObject({ ok: true })
       kept = join(keptRoot, offered.sha256, offered.name)
       return answerOf()
     })

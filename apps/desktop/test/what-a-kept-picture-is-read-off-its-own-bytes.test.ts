@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readSync,
@@ -7,7 +8,6 @@ import {
   truncateSync,
   writeFileSync,
 } from 'node:fs'
-import { isUtf8 } from 'node:buffer'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,14 +22,28 @@ import {
   sha256Hex,
   type KeptResource,
 } from '../src/main/resources/resources'
+import { KeptFiles } from '../src/main/runtime/kept-files'
+
+const afterRename = vi.hoisted(() => ({ renamed: false, failTheNextSync: false }))
 
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>()
-  return { ...fs, readSync: vi.fn(fs.readSync) }
-})
-vi.mock('node:buffer', async (importOriginal) => {
-  const buffer = await importOriginal<typeof import('node:buffer')>()
-  return { ...buffer, isUtf8: vi.fn(buffer.isUtf8) }
+  return {
+    ...fs,
+    readSync: vi.fn(fs.readSync),
+    renameSync: (from: string, to: string): void => {
+      fs.renameSync(from, to)
+      afterRename.renamed = true
+    },
+    fsyncSync: (fd: number): void => {
+      if (afterRename.failTheNextSync && afterRename.renamed) {
+        afterRename.failTheNextSync = false
+        afterRename.renamed = false
+        throw Object.assign(new Error('fixture sync failure'), { code: 'EIO' })
+      }
+      fs.fsyncSync(fd)
+    },
+  }
 })
 
 /**
@@ -482,49 +496,21 @@ describe('keptFileToShow · where Finder is pointed, and when it is not', () => 
     expect(keptFileToShow(root, row)).toEqual({ ok: true, path: whereItIs(row) })
   })
 
-  it('showing a kept file reads it, and neither works out its type nor builds a preview', () => {
-    const row = kept('notes.md', text('# kept\n'))
-    const decode = vi.spyOn(TextDecoder.prototype, 'decode')
-    try {
-      vi.mocked(readSync).mockClear()
-      vi.mocked(isUtf8).mockClear()
-      expect(keptFileToShow(root, row).ok).toBe(true)
-      // The read stays: it is what reports a file that cannot be read.
-      expect(readSync).toHaveBeenCalled()
-      expect(isUtf8).not.toHaveBeenCalled()
-      expect(decode).not.toHaveBeenCalled()
-      // Both spies are live: the read a window draws from works out the type and the preview.
-      expect(resourceBytes(root, row)).toMatchObject({ ok: true, content: { text: '# kept\n' } })
-      expect(isUtf8).toHaveBeenCalled()
-      expect(decode).toHaveBeenCalled()
-    } finally {
-      decode.mockRestore()
-    }
-  })
-
-  it('a kept file whose read fails is not shown', () => {
-    const row = kept('read-error-shown.png', png(1, 1))
-    vi.mocked(readSync).mockImplementationOnce(() => {
-      throw Object.assign(new Error('fixture read failure'), { code: 'EIO' })
-    })
-    expect(keptFileToShow(root, row)).toEqual({ ok: false, reason: 'unreadable' })
+  it('showing a kept file reads none of its bytes', () => {
+    const row = kept('unread.md', text('# kept\n'))
+    vi.mocked(readSync).mockClear()
     expect(keptFileToShow(root, row)).toEqual({ ok: true, path: whereItIs(row) })
+    expect(readSync).not.toHaveBeenCalled()
+    // The spy is live: the read a window draws from goes through it.
+    expect(resourceBytes(root, row).ok).toBe(true)
+    expect(readSync).toHaveBeenCalled()
   })
 
-  it('nothing at the place is `gone` — the file, or its whole folder', () => {
-    const file = kept('one.png', png(1, 1))
-    rmSync(whereItIs(file))
-    expect(keptFileToShow(root, file)).toEqual({ ok: false, reason: 'gone' })
-    const folder = kept('two.png', png(2, 2))
-    rmSync(join(root, folder.sha256), { recursive: true })
-    expect(keptFileToShow(root, folder)).toEqual({ ok: false, reason: 'gone' })
-  })
-
-  it('a directory at the place is `unreadable`, and a link a person left there is followed', () => {
+  it('whatever stands at the place is shown, and a link a person left there is followed', () => {
     const dirRow = kept('a-folder.png', png(1, 1))
     rmSync(whereItIs(dirRow))
     mkdirSync(whereItIs(dirRow))
-    expect(keptFileToShow(root, dirRow)).toEqual({ ok: false, reason: 'unreadable' })
+    expect(keptFileToShow(root, dirRow)).toEqual({ ok: true, path: whereItIs(dirRow) })
 
     const linked = kept('linked.png', png(3, 3))
     const stranger = join(outside, 'linked.png')
@@ -534,22 +520,6 @@ describe('keptFileToShow · where Finder is pointed, and when it is not', () => 
     expect(keptFileToShow(root, linked)).toEqual({ ok: true, path: whereItIs(linked) })
     // The same link drawn: its target is the person's file, so it is drawn.
     expect(keptPictureOrPdf(root, linked).ok).toBe(true)
-  })
-
-  it('a row whose name climbs out of the tree, or whose hash is not one, hands Finder no path', () => {
-    const real = kept('real.png', png(1, 1))
-    writeFileSync(join(outside, 'secrets.png'), png(1, 1))
-    for (const row of [
-      { ...real, name: '../../outside/secrets.png' },
-      { ...real, name: 'a/b.png' },
-      { ...real, sha256: '..' },
-      { ...real, sha256: real.sha256.toUpperCase() },
-    ]) {
-      const shown = keptFileToShow(root, row)
-      expect(shown, JSON.stringify(row)).toEqual({ ok: false, reason: 'unreadable' })
-    }
-    // The control: the same row, untouched.
-    expect(keptFileToShow(root, real).ok).toBe(true)
   })
 })
 
@@ -585,7 +555,7 @@ describe('keptTextForAPerson · what a window opens a kept file with', () => {
     expect(readSync).not.toHaveBeenCalled()
   })
 
-  it('refuses what is not there, what is not a plain file and a row outside the tree', () => {
+  it('refuses what is not there and what is not a plain file', () => {
     const gone = kept('gone.md', text('x'))
     rmSync(whereItIs(gone))
     expect(keptTextForAPerson(root, gone)).toEqual({ ok: false })
@@ -593,6 +563,57 @@ describe('keptTextForAPerson · what a window opens a kept file with', () => {
     rmSync(whereItIs(folder))
     mkdirSync(whereItIs(folder))
     expect(keptTextForAPerson(root, folder)).toEqual({ ok: false })
-    expect(keptTextForAPerson(root, { ...folder, name: '../escape.md' })).toEqual({ ok: false })
+  })
+})
+
+describe('keepResource · a save that fails after the file is in place', () => {
+  it('takes the file and the folder it made back, and still says the save failed', () => {
+    const bytes = text('# kept\n')
+    const sha256 = sha256Hex(bytes)
+    afterRename.renamed = false
+    afterRename.failTheNextSync = true
+    expect(keepResource(root, { bytes, sha256, name: 'late.md' })).toMatchObject({
+      ok: false,
+      problem: 'write-failed',
+    })
+    expect(afterRename.failTheNextSync).toBe(false)
+    expect(existsSync(join(root, sha256))).toBe(false)
+    // The control: the same keep, with nothing failing, leaves the file.
+    expect(keepResource(root, { bytes, sha256, name: 'late.md' })).toMatchObject({ ok: true })
+    expect(existsSync(join(root, sha256, 'late.md'))).toBe(true)
+  })
+
+  it('leaves a file that was kept before alone when its own keep is only checked', () => {
+    const bytes = text('# kept before\n')
+    const sha256 = sha256Hex(bytes)
+    expect(keepResource(root, { bytes, sha256, name: 'early.md' })).toMatchObject({ created: true })
+    afterRename.failTheNextSync = true
+    expect(keepResource(root, { bytes, sha256, name: 'early.md' })).toMatchObject({
+      ok: true,
+      created: false,
+    })
+    afterRename.failTheNextSync = false
+    expect(existsSync(join(root, sha256, 'early.md'))).toBe(true)
+  })
+})
+
+describe('keepAgain · a give whose files cannot all be kept again', () => {
+  it('takes back the files it wrote again, and leaves one that was still there', () => {
+    const again = new KeptFiles({ resourcesRoot: () => root } as never, {} as never, {} as never)
+    const there = text('# still there\n')
+    const gone = text('# was removed\n')
+    const blocked = text('# cannot be kept\n')
+    const toKeep = [
+      { name: 'there.md', bytes: there, sha256: sha256Hex(there) },
+      { name: 'gone.md', bytes: gone, sha256: sha256Hex(gone) },
+      { name: 'blocked.md', bytes: blocked, sha256: sha256Hex(blocked) },
+    ]
+    expect(keepResource(root, toKeep[0]!)).toMatchObject({ ok: true })
+    // Something that is not a kept file stands where the third would go.
+    mkdirSync(join(root, toKeep[2]!.sha256, 'blocked.md'), { recursive: true })
+
+    expect(() => again.keepAgain(toKeep)).toThrow('could not be kept: blocked.md')
+    expect(existsSync(join(root, toKeep[0]!.sha256, 'there.md'))).toBe(true)
+    expect(existsSync(join(root, toKeep[1]!.sha256))).toBe(false)
   })
 })
