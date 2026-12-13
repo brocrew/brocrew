@@ -80,6 +80,7 @@ export interface ConversationPaneProps {
    */
   named?: WorkThatNamesIt | null
   identity?: ConversationIdentity | null
+  fallbackTitle?: string
   titleHistory?: TitleHistorySource
   taskPageSource?: TaskPageSource
   rename?: (input: ConversationRenameInput) => Promise<ConversationRenameResult>

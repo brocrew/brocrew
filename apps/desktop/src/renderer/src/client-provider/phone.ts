@@ -144,6 +144,8 @@ export function phoneClient() {
     sessions: {
       personsQueue: () => command<'personsQueue'>({ kind: 'personsQueue' }),
       listConversations: () => command<'listConversations'>({ kind: 'listConversations' }),
+      listStarredConversations: () =>
+        command<'listStarredConversations'>({ kind: 'listStarredConversations' }),
       processMemory: () => command<'processMemory'>({ kind: 'processMemory' }),
       currentEpoch: () => command<'currentEpoch'>({ kind: 'currentEpoch' }),
       attachOpen: () => command<'attachOpen'>({ kind: 'attachOpen' }),
@@ -182,6 +184,7 @@ export function phoneClient() {
       ClientApi['sessions'],
       | 'personsQueue'
       | 'listConversations'
+      | 'listStarredConversations'
       | 'processMemory'
       | 'currentEpoch'
       | 'attachOpen'

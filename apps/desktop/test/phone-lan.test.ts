@@ -22,6 +22,7 @@ import {
 } from './helpers/queue-fixtures'
 import { listed, servePhoneOver } from './helpers/phone-fixtures'
 import { deferred } from './helpers/test-timing'
+import { phoneStarredEntry } from './dom/phone-conversation-rows'
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   'pairs one browser, reads and answers through the existing queue, and disconnects',
@@ -39,6 +40,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
       { ordinal: 0, at: 1, event: { type: 'assistant_message', text: 'Earlier fictional reply' } },
     ])
     const otherId = 'sess_fictional_reviewer'
+    const starredId = 'sess_fictional_starred'
+    const starred = phoneStarredEntry(starredId, 'Kept for later')
+    let stars = [starred, phoneStarredEntry(null, 'Only on the Mac')]
     const snapshotId = 'sess_fictional_snapshot'
     const approvalId = 'sess_fictional_approval'
     const permission = PENDING[1]!
@@ -99,6 +103,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         transcriptReads += 1
         if (refuseLook) throw new Error('This fictional conversation is unavailable.')
         if (sessionId === otherId) return other
+        if (sessionId === starredId) return { ...other, sessionId: starredId }
         if (sessionId === approvalId) return approval
         if (!afterSleep) return opened
         return {
@@ -167,6 +172,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         unresumable: [],
         published: { epoch, seq: 1, covers: { population: 'listing', complete: true } },
       }),
+      listStarredConversations: () => stars,
       respondUserInput: (
         _sessionId: string,
         _requestId: string,
@@ -378,6 +384,26 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await refuseUnpaired({ kind: 'personsQueue' })
         await paired.getByRole('button', { name: 'Conversations', exact: true }).click()
         const conversations = paired.locator('section[aria-label="Conversations"]')
+        const groups = conversations.locator('.rail-group')
+        const starredGroup = conversations.locator('[data-cy="rail-section-starred"]')
+        const kept = starredGroup.getByRole('button', { name: starred.title, exact: true })
+        await kept.waitFor()
+        expect(await groups.first().getAttribute('data-cy')).toBe('rail-section-starred')
+        expect(await starredGroup.locator('[data-cy="rail-count-starred"]').textContent()).toBe('1')
+        expect(await starredGroup.getByText('Only on the Mac').count()).toBe(0)
+        await starredGroup.getByRole('button', { name: /^Starred/ }).click()
+        await kept.waitFor({ state: 'hidden' })
+        await starredGroup.getByRole('button', { name: /^Starred/ }).click()
+        await kept.click()
+        const starredPane = paired.locator('section[aria-label="Conversation"]')
+        await starredPane
+          .locator(`[data-session-id="${starredId}"] .session-header`)
+          .getByText(starred.title, { exact: true })
+          .waitFor()
+        await starredPane.getByRole('button', { name: 'Back', exact: true }).click()
+        stars = []
+        access.publish({ kind: 'change', message: { what: 'starred-conversations' } })
+        await starredGroup.waitFor({ state: 'detached' })
         const worker = conversations.getByRole('button', { name: /worker/i })
         listWorker = false
         await worker.click()

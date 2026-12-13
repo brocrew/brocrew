@@ -22,7 +22,6 @@ import {
 } from '../lib/command-palette'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 import { PARTIAL_WAITING_COUNT, providerStopNotice } from '../lib/live-signal'
-import { libraryConversationTitle } from '../lib/conversation-row'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
 import type { ProviderLimitsView } from '../lib/persons-queue'
@@ -44,11 +43,7 @@ import { useRailRows, type RailRow } from '../composables/useRailRows'
 import { useRailRowViews } from '../composables/useRailRowViews'
 import { keptIfSame } from '../lib/kept-if-same'
 import { useConversationStars } from '../composables/useConversationStars'
-import {
-  useRailSections,
-  type RailSectionKey,
-  type RailSectionRow,
-} from '../composables/useRailSections'
+import { starredRailRows, useRailSections, type RailSectionKey } from '../composables/useRailSections'
 
 const client = useClientApi()
 const nameOfProvider = useProviderNames(client)
@@ -185,27 +180,7 @@ const starredEntries = computed(
   () => new Map(stars?.entries.value?.map((entry) => [entry.recordId ?? entry.id, entry])),
 )
 const showStars = computed(() => !props.collapsed && stars?.entries.value !== undefined)
-const starredRows = computed((): RailSectionRow[] => {
-  if (starredEntries.value.size === 0) return []
-  const listedRows = new Map(rows.value.map((row) => [row.sessionId, row]))
-  return Array.from(starredEntries.value, ([sessionId, entry]) => {
-    const row = listedRows.get(sessionId)
-    if (row) return row
-    return {
-      sessionId,
-      label: libraryConversationTitle(entry),
-      provider: entry.provider,
-      facets: null,
-      brobot: false,
-      named: null,
-      place: null,
-      word: '',
-      opening: null,
-      initialIdentity: entry.recordId === null ? null : undefined,
-      elsewhere: false,
-    }
-  })
-})
+const starredRows = computed(() => starredRailRows(starredEntries.value, rows.value))
 
 const { sectionOpen, recentLimit, rowsIdOf, waitingRows, sections, moreRecent } = useRailSections(
   props,

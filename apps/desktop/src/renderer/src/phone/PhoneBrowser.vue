@@ -29,6 +29,8 @@ import { recordFacets, standingWord, stateForRecord } from '../lib/agent-state'
 import { isWorking } from '../composables/useConnectionUsage'
 import { useQueueAnswers } from '../composables/useQueueAnswers'
 import { useQueueReading } from '../composables/useQueueReading'
+import { provideConversationStars } from '../composables/useConversationStars'
+import { libraryConversationTitle } from '../lib/conversation-row'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { applyReading } from '../lib/window-theme'
 import { usePersonsQueue, type PersonsQueueDoors } from '../lib/persons-queue'
@@ -47,6 +49,15 @@ import PhoneCompanion from './PhoneCompanion.vue'
 const wire = phoneClient()
 provide(PHONE_CLIENT, wire.client)
 const { sessions } = wire.client
+const { entries: stars, refresh: refreshStars } = provideConversationStars(sessions)
+const starredEntries = computed(
+  () =>
+    new Map(
+      stars.value?.flatMap((entry) =>
+        entry.recordId === null ? [] : [[entry.recordId, entry] as const],
+      ),
+    ),
+)
 const persons = usePersonsQueue()
 const connected = ref(false)
 const listing = shallowRef<Exclude<ListingAnswer, { refused: string }> | null>(null)
@@ -174,6 +185,10 @@ const running = computed(() => {
   return views.value?.filter((row) => working.has(row.sessionId)) ?? null
 })
 const activeListed = computed(() => rows.value?.find((row) => row.sessionId === selected.value))
+const starredTitle = computed(() => {
+  const entry = selected.value === null ? undefined : starredEntries.value.get(selected.value)
+  return entry && !activeListed.value ? libraryConversationTitle(entry) : undefined
+})
 
 function open(id: string): void {
   const store = conversationStore.value
@@ -330,6 +345,7 @@ function connect(): void {
               if (socket === next && selected.value === showing) selected.value = restored
             })
       void refresh()
+      void refreshStars()
       void refreshIdentities()
       void readChoices()
       void followTheme()
@@ -338,6 +354,7 @@ function connect(): void {
     isCurrent: () => socket === next,
     moved: (message) => {
       if (message.what === 'persons' || message.what === 'conversations') void refresh()
+      if (message.what === 'starred-conversations') void refreshStars()
       if (message.what === 'agents') {
         void refreshIdentities()
         void modelLists.reread()
@@ -388,6 +405,7 @@ onUnmounted(() => {
     :coverage-complete="listing?.published.covers.complete ?? false"
     :minute="minute"
     :conversations="views"
+    :starred-entries="starredEntries"
     :conversation="selected"
     :running="running"
     :waiting-count="homeNeedsYou.total"
@@ -450,6 +468,7 @@ onUnmounted(() => {
         :record="active"
         :desktop-actions="false"
         :named="activeListed?.named"
+        :fallback-title="starredTitle"
         :listed-state="activeListed?.state"
         :identities="identities?.identities"
         touch

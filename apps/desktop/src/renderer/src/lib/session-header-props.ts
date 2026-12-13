@@ -82,6 +82,7 @@ export interface SessionHeaderProps {
   /** Linked task details and marks from the conversation list. */
   named?: WorkThatNamesIt | null
   identity?: ConversationIdentity | null
+  fallbackTitle?: string
   openTask?: () => void
   /** Write the conversation's title through the host. */
   rename?: (input: ConversationRenameInput) => Promise<ConversationRenameResult>

@@ -2,7 +2,7 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { expect } from 'vitest'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import { phoneConversationRows, phoneWorkerRows } from '../../test/dom/phone-conversation-rows'
+import { phoneConversationRows, phoneStarredEntry, phoneWorkerRows } from '../../test/dom/phone-conversation-rows'
 import { paneProps, record } from '../../test/dom/harness'
 import { throughTheClient } from '../../test/dom/through-the-client'
 import { scene, crop, boxOf } from '../capture'
@@ -18,6 +18,11 @@ scene('phone-shared-presentation', async (stage) => {
   rows.unshift({ ...rows[0]!, sessionId: 'W1', section: 'brobot', brobot: true, label: 'BroBot' })
   rows.splice(2, 2, ...phoneWorkerRows())
   rows[1] = { ...rows[1]!, named: { label: 'W5', title: 'Illustration notes' } }
+  const star = phoneStarredEntry('starred-record', 'Shorter installer walk')
+  const starredEntries = new Map([
+    ['starred-record', star],
+    [rows[1]!.sessionId, phoneStarredEntry(rows[1]!.sessionId, 'Illustration notes')],
+  ])
   const held = record(OPENING)
   const surface = defineComponent({
     setup() {
@@ -32,6 +37,7 @@ scene('phone-shared-presentation', async (stage) => {
             minute: 0,
             waitingCount: 0,
             conversations: rows,
+            starredEntries,
             running: rows,
             conversation: selected.value,
             onOpen: (id: string) => {
@@ -63,7 +69,10 @@ scene('phone-shared-presentation', async (stage) => {
   )
   mounted.host.querySelector<HTMLElement>('nav button:last-child')!.click()
   await nextTick()
-  expect(mounted.host.querySelectorAll('[role="button"]')).toHaveLength(16)
+  expect(mounted.host.querySelectorAll('[role="button"]')).toHaveLength(18)
+  expect(mounted.host.querySelector('.rail-group')?.getAttribute('data-cy')).toBe(
+    'rail-section-starred',
+  )
   await crop('phone-shared-list', boxOf(mounted.host))
   const scroller = mounted.host.querySelector<HTMLElement>(
     '[data-screen="conversations"] .phone-scroll',
