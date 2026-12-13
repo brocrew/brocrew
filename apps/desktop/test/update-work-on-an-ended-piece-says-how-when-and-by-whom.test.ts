@@ -1,0 +1,681 @@
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import type { Provider } from '@brobot2/shared'
+import { type AppDatabase, openDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { type EndedPieceDetail } from '../src/main/runtime/runtime-host'
+import { anEndedPieceSaid, refuseTool, type ToolName } from '../src/main/runtime/agent-tools'
+import { resourcesRoot } from '../src/main/resources/resources'
+import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { clockTime, clockTimeFrom } from '../src/shared/clock'
+import { sameLocalDay } from '../src/shared/local-time'
+import {
+  fixtureProviderConfig,
+  RecordingSink,
+  syntheticProviderHome,
+  neutralHostDeps,
+  fixtureLedger,
+  closeHostFixture,
+} from './lib/host-fixture'
+import { callAs } from './helpers/call-tool'
+import { personOpener } from './helpers/person-opens-session'
+
+/**
+ * F059 · `update_work` on a piece that has ended says how, when and by whom it ended (`1abdb8ab`).
+ *
+ * Before it, a giver that tried to close, re-brief or set the status of a piece its helper had
+ * already answered was told only *"that piece has ended — answered, closed or taken back"*. Now the
+ * refusal says which ending, when and by whom, as `reply_to_parent`'s refusal does, and its act is
+ * the one THIS caller has:
+ *
+ *  - the owner of a piece a conversation gave it (it may not rename it) stops work on it;
+ *  - a giver whose piece was answered reads the answer with list_tasks;
+ *  - anyone else who may still rename it is told that a title is all that may change.
+ *
+ * What this file pins, and why it is a file of its own: `the-act-inside-the-cut` measures one
+ * planted sentence for its length and nothing else, so no test read the words, the detail, or the
+ * host's half (who ended it, the caller's own act said as its own, whether the caller may rename).
+ *
+ *  - §1 `anEndedPieceSaid` over a literal detail: a closed piece and a piece taken back, by the
+ *    caller and by another, and each fact left out where the detail carries none.
+ *  - §2 through the real host, real SQLite and the real tools: an answered piece read by its giver
+ *    and by its helper; the same refusal days later; a piece the giver closed, closed again; a piece
+ *    the giver took back; a held brief cancelled, which names nobody. Each is paired with a title
+ *    change the same piece still takes, or with the caller that may not make one.
+ *  - 🔴 F090 · an ended piece is refused as one FIRST, whatever was asked: its owner's close, new
+ *    brief and title are told how it ended, where they met the giver's words, whose every act an
+ *    ended piece refuses. The giver's words stay on an open piece, where they are true.
+ *
+ * Only the provider is a double. No Electron, no port, no userData but its own temporary one.
+ */
+
+const here = dirname(fileURLToPath(import.meta.url))
+const migrationsFolder = join(here, '../src/main/db/migrations')
+
+const DAY_MS = 86_400_000
+
+/** The acts, as the three arms of the sentence open. */
+const STOP = 'stop work on that piece; no further reply is owed.'
+const ONLY_THE_TITLE = 'only its title may still be changed.'
+const NOTHING_CHANGED = 'so nothing was changed.'
+
+async function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  for (let attempt = 0; attempt < 400; attempt++) {
+    if (predicate()) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error(`timed out waiting for ${what}`)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// §1 · anEndedPieceSaid, over a literal detail — no host, no database
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('F059 · §1 · anEndedPieceSaid, over a literal detail', () => {
+  /** Noon UTC: on whatever zone this Mac is in, a minute later is the same local day. */
+  const AT = Date.UTC(2030, 0, 15, 12, 0)
+  const SAME_DAY = AT + 60_000
+
+  /** A detail with every required field spelled, so a test moves exactly the facts it names. */
+  const detailOf = (
+    over: Pick<EndedPieceDetail, 'state' | 'yoursToRetitle'> &
+      Partial<Omit<EndedPieceDetail, 'state' | 'yoursToRetitle'>>,
+  ): EndedPieceDetail => ({ piece: 'work_1', label: 'W2.1', at: AT, ...over })
+
+  it('a closed piece and a piece taken back: "You …" for the caller’s own act, "… by <name>" for another’s', () => {
+    const t = clockTime(AT)
+    expect(
+      anEndedPieceSaid(
+        detailOf({ state: 'closed', endedByYou: true, yoursToRetitle: true }),
+        SAME_DAY,
+      ),
+    ).toBe(`${ONLY_THE_TITLE} You closed W2.1 at ${t}, ${NOTHING_CHANGED}`)
+    expect(
+      anEndedPieceSaid(
+        detailOf({ state: 'closed', called: 'Grace', yoursToRetitle: false }),
+        SAME_DAY,
+      ),
+    ).toBe(`${STOP} W2.1 was closed by Grace at ${t}, ${NOTHING_CHANGED}`)
+    expect(
+      anEndedPieceSaid(
+        detailOf({ state: 'withdrawn', endedByYou: true, yoursToRetitle: true }),
+        SAME_DAY,
+      ),
+    ).toBe(`${ONLY_THE_TITLE} You took W2.1 back at ${t}, ${NOTHING_CHANGED}`)
+    expect(
+      anEndedPieceSaid(
+        detailOf({ state: 'withdrawn', called: 'Grace', yoursToRetitle: false }),
+        SAME_DAY,
+      ),
+    ).toBe(`${STOP} W2.1 was taken back by Grace at ${t}, ${NOTHING_CHANGED}`)
+
+    // "read its answer" belongs to an ANSWERED piece alone: a giver of a closed piece someone else
+    // ended may rename it, and is told only that.
+    const closedByAnother = anEndedPieceSaid(
+      detailOf({ state: 'closed', called: 'Grace', yoursToRetitle: true }),
+      SAME_DAY,
+    )
+    expect(closedByAnother).toBe(
+      `${ONLY_THE_TITLE} W2.1 was closed by Grace at ${t}, ${NOTHING_CHANGED}`,
+    )
+    expect(closedByAnother).not.toContain('list_tasks')
+  })
+
+  it('says no "by" where nobody is recorded and no "at" where no moment is, and falls back for a state it does not name', () => {
+    // A held brief cancelled: the row names nobody.
+    const nobody = anEndedPieceSaid(
+      detailOf({ state: 'withdrawn', yoursToRetitle: true }),
+      SAME_DAY,
+    )
+    expect(nobody).toBe(
+      `${ONLY_THE_TITLE} W2.1 was taken back at ${clockTime(AT)}, ${NOTHING_CHANGED}`,
+    )
+    expect(nobody).not.toContain(' by ')
+    expect(nobody).not.toContain('You ')
+
+    // No moment on the row: the detail is built without `at`, and the sentence says no time.
+    const undated: EndedPieceDetail = {
+      piece: 'work_1',
+      label: 'W2.1',
+      state: 'withdrawn',
+      yoursToRetitle: true,
+    }
+    const noTime = anEndedPieceSaid(undated, SAME_DAY)
+    expect(noTime).toBe(`${ONLY_THE_TITLE} W2.1 was taken back, ${NOTHING_CHANGED}`)
+    expect(noTime).not.toContain(' at ')
+
+    // A state that has not ended is not one this function names: the word's own sentence stands.
+    const open = anEndedPieceSaid(detailOf({ state: 'working', yoursToRetitle: true }), SAME_DAY)
+    expect(open).toBe(refuseTool('that-piece-has-ended').reason)
+    expect(open).not.toContain('W2.1')
+    // …and the control: an ended state never falls back to it.
+    expect(
+      anEndedPieceSaid(detailOf({ state: 'closed', yoursToRetitle: true }), SAME_DAY),
+    ).not.toBe(refuseTool('that-piece-has-ended').reason)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// §2 · through the real host
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('F059 · §2 · update_work on an ended piece, through the real host and the real tools', () => {
+  let userData: string
+  let root: string
+  let db: AppDatabase
+  let store: SessionStore
+  let host: RuntimeHost
+  let hosts: RuntimeHost[]
+  let issued: FakeProviderSessions
+  let counter: number
+  let clock: number
+  let window: RecordingSink
+  /** A fresh identity per pair, so no pair can read another pair's conversations. */
+  let pairs: number
+  const tick = (): number => clock++
+
+  const buildHost = (): RuntimeHost => {
+    const built = new RuntimeHost({
+      store,
+      ...neutralHostDeps(() => userData),
+      resourcesRoot: () => resourcesRoot(userData),
+      createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
+      prepareProviderHome: syntheticProviderHome(() => userData),
+      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
+      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      newSessionId: () => `sess_${++counter}`,
+      now: tick,
+      readProviderConfig: fixtureProviderConfig,
+    })
+    hosts.push(built)
+    return built
+  }
+
+  beforeEach(() => {
+    userData = mkdtempSync(join(tmpdir(), 'brobot2-f059-'))
+    root = mkdtempSync(join(tmpdir(), 'brobot2-f059-root-'))
+    db = openDatabase(join(userData, 'brobot2.sqlite'))
+    applyMigrations(db, migrationsFolder)
+    clock = 7_000_000
+    store = createSessionStore(db, tick)
+    counter = 0
+    hosts = []
+    issued = new FakeProviderSessions()
+    host = buildHost()
+    window = new RecordingSink('webContents:1')
+    pairs = 0
+  })
+
+  afterEach(() => closeHostFixture(hosts, db, userData, root))
+
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
+
+  /** An identity a give can name: opened by a person, then closed. */
+  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
+    await host.close(await personOpens(profileId), window)
+  }
+
+  const callOn = (caller: string, name: ToolName, args: Record<string, unknown> = {}) =>
+    callAs(host, caller, name, args)
+
+  const { ledger, momentOf } = fixtureLedger(() => store)
+
+  const rowsOf = (sessionId: string, type: TranscriptEvent['type']): number =>
+    ledger(sessionId).filter((event) => event.type === type).length
+
+  const pieceOf = (owner: string, piece: string) =>
+    store.piecesOwnedBy(owner).find((one) => one.piece === piece)
+
+  /** A PM in a window with one worker of its own, parked on a card mid-way through the piece. */
+  const aPmAndItsWorker = async (): Promise<{
+    pm: string
+    worker: string
+    workerProfile: string
+    piece: string
+    label: string
+  }> => {
+    const nth = ++pairs
+    const workerProfile = `worker-${String(nth)}`
+    await bringIdentityIntoBeing(workerProfile)
+    const pm = await personOpens(`pm-${String(nth)}`)
+    const given = await callOn(pm, 'give_work', {
+      to: 'new',
+      conversation_title: 'the work',
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: workerProfile,
+      title: 'the work',
+      brief: 'the work',
+    })
+    expect(given.outcome, JSON.stringify(given)).toBe('ok')
+    const worker = given.agent as string
+    await waitFor(
+      () => ledger(worker).some((event) => event.type === 'permission_request'),
+      'the card the turn parks on',
+    )
+    return {
+      pm,
+      worker,
+      workerProfile,
+      piece: given.piece as string,
+      label: given.label as string,
+    }
+  }
+
+  /** A refused `update_work`, which must be refused for the piece having ended. */
+  const refusedAsEnded = async (
+    caller: string,
+    args: Record<string, unknown>,
+  ): Promise<{ reason: string; detail: Record<string, unknown> }> => {
+    const refused = await callOn(caller, 'update_work', args)
+    expect(refused.outcome, JSON.stringify(refused)).toBe('refused')
+    expect(refused.rail).toBe('that-piece-has-ended')
+    expect(refused.retryable).toBe(false)
+    return {
+      reason: String(refused.reason),
+      detail: refused.detail as Record<string, unknown>,
+    }
+  }
+
+  const endedOpening = (label: string, title: string, outcome: string): string =>
+    `Not changed: task ${label} · ${title} has ended (${outcome}) and keeps that outcome`
+
+  it('an answered piece keeps its actor and outcome when the holder or giver retitles it', async () => {
+    const { pm, worker, piece, label } = await aPmAndItsWorker()
+    const replied = await callOn(worker, 'reply_to_parent', {
+      piece,
+      outcome: 'done',
+      summary: 'all done here',
+    })
+    expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
+    expect(pieceOf(worker, piece)?.state).toBe('answered')
+    const answeredAt = momentOf(
+      worker,
+      (event) => event.type === 'work_replied',
+      'work_replied row',
+    )
+    const helper = host.whatToCallTheConversation(worker)
+    const giver = host.whatToCallTheConversation(pm)
+    // The premise for every name below: the two are told apart, and neither is an id.
+    expect(helper).not.toBe(giver)
+    expect(helper).not.toMatch(/sess_/)
+    // An ending read the same day shows the time alone.
+    expect(clockTimeFrom(answeredAt, clock)).toBe(clockTime(answeredAt))
+    const statusRowsBefore = rowsOf(worker, 'work_status_set')
+
+    // The giver tries to close it.
+    const toTheGiver = await refusedAsEnded(pm, { piece: label, close: true })
+    expect(toTheGiver.detail).toMatchObject({
+      piece,
+      label,
+      state: 'answered',
+      at: answeredAt,
+      called: helper,
+      yoursToRetitle: true,
+    })
+    const root = store.rootOf(pm)
+    if (root === null) throw new Error('expected the giver root')
+    const rootLine = root.title === null ? root.label : `${root.label} · ${root.title}`
+    expect(toTheGiver.reason).toBe(
+      `${endedOpening(label, 'the work', 'done')}. ${label} was answered by ${helper} at ${clockTime(answeredAt)}. Only its title can still change. To note something, set the status of a task you hold: ${rootLine}. To have more done, give_work with to: ${host.addressOf(worker)}.`,
+    )
+    expect(JSON.stringify(toTheGiver)).not.toMatch(/sess_/)
+
+    // The helper tries to say where it stands.
+    const toTheHelper = await refusedAsEnded(worker, { piece: label, status: 'late' })
+    expect(toTheHelper.detail).toMatchObject({
+      piece,
+      label,
+      state: 'answered',
+      at: answeredAt,
+      endedByYou: true,
+      yoursToRetitle: true,
+    })
+    expect(toTheHelper.detail).not.toHaveProperty('called')
+    expect(toTheHelper.reason).toBe(
+      `${endedOpening(label, 'the work', 'done')}. You answered ${label} at ${clockTime(answeredAt)}. Stop work on it; no further reply is owed. Only its title can still change.`,
+    )
+
+    const other = await personOpens('other')
+    const thirdParty = await refusedAsEnded(other, { piece: label, close: true })
+    expect(thirdParty.detail).toMatchObject({
+      called: helper,
+      at: answeredAt,
+      yoursToRetitle: true,
+    })
+    expect(thirdParty.reason).toContain(
+      `${endedOpening(label, 'the work', 'done')}. ${label} was answered by ${helper} at ${clockTime(answeredAt)}.`,
+    )
+    expect(thirdParty.reason).toContain('Only its title can still change.')
+    expect(thirdParty.reason).not.toMatch(/give_work|Stop work/)
+
+    // Nothing was written by these refusals, and the piece is still answered.
+    expect(rowsOf(worker, 'work_status_set')).toBe(statusRowsBefore)
+    expect(rowsOf(worker, 'work_closed')).toBe(0)
+    expect(pieceOf(worker, piece)?.state).toBe('answered')
+
+    // The act the giver was given is one it can take: list_tasks naming the label reads the answer.
+    const record = await callOn(pm, 'list_tasks', { piece: label })
+    // ⚑ A record, not a refusal: its `outcome` is the piece's own (`done`, as the helper answered).
+    expect(record.label, JSON.stringify(record)).toBe(label)
+    expect(record.outcome, JSON.stringify(record)).toBe('done')
+    expect(JSON.stringify(record)).toContain('all done here')
+
+    expect(await callOn(worker, 'update_work', { piece: label, title: 'mine now' })).toMatchObject({
+      outcome: 'ok',
+      title: 'mine now',
+    })
+    const giverRenames = await callOn(pm, 'update_work', {
+      piece: label,
+      title: 'Renamed after the end',
+    })
+    expect(giverRenames.outcome, JSON.stringify(giverRenames)).toBe('ok')
+    expect(pieceOf(worker, piece)).toMatchObject({
+      state: 'answered',
+      title: 'Renamed after the end',
+    })
+  })
+
+  it('the same refusal read on another day keeps the original ending timestamp and actor', async () => {
+    const { pm, worker, piece, label } = await aPmAndItsWorker()
+    expect(
+      (await callOn(worker, 'reply_to_parent', { piece, outcome: 'done', summary: 'done it' }))
+        .outcome,
+    ).toBe('ok')
+    const answeredAt = momentOf(
+      worker,
+      (event) => event.type === 'work_replied',
+      'work_replied row',
+    )
+    const helper = host.whatToCallTheConversation(worker)
+
+    // The control first, the same caller and the same call: read that day, the time alone.
+    const thatDay = await refusedAsEnded(pm, { piece: label, status: 'late' })
+    expect(thatDay.reason).toContain(endedOpening(label, 'the work', 'done'))
+
+    // Three days on, by the host's own clock.
+    clock += 3 * DAY_MS
+    expect(sameLocalDay(answeredAt, clock)).toBe(false)
+    const said = clockTimeFrom(answeredAt, clock)
+    expect(said).not.toBe(clockTime(answeredAt))
+
+    const later = await refusedAsEnded(pm, { piece: label, status: 'late' })
+    // The moment in the detail is the ending's own, not the reading's.
+    expect(later.detail).toMatchObject({ state: 'answered', at: answeredAt, called: helper })
+    expect(later.reason).toContain(`${label} was answered by ${helper} at ${said}.`)
+    expect(later.reason).not.toBe(thatDay.reason)
+  })
+
+  it('a repeated close keeps the actor for each caller and leaves the task closed', async () => {
+    const { pm, worker, piece, label } = await aPmAndItsWorker()
+    const closing = await callOn(pm, 'update_work', { piece: label, close: true })
+    expect(closing.outcome, JSON.stringify(closing)).toBe('ok')
+    expect(pieceOf(worker, piece)?.state).toBe('closed')
+    const closedAt = momentOf(worker, (event) => event.type === 'work_closed', 'work_closed row')
+    const giver = host.whatToCallTheConversation(pm)
+
+    const again = await refusedAsEnded(pm, { piece: label, close: true })
+    expect(again.detail).toMatchObject({
+      piece,
+      label,
+      state: 'closed',
+      at: closedAt,
+      endedByYou: true,
+      yoursToRetitle: true,
+    })
+    expect(again.reason).toContain(endedOpening(label, 'the work', 'closed'))
+    expect(again.reason).not.toContain(giver)
+    // A closed piece has no answer to read: the giver is not sent to list_tasks for one.
+    expect(again.reason).not.toContain('list_tasks')
+
+    const toTheHelper = await refusedAsEnded(worker, { piece: label, status: 'still on it' })
+    expect(toTheHelper.detail).toMatchObject({
+      piece,
+      label,
+      state: 'closed',
+      at: closedAt,
+      called: giver,
+      yoursToRetitle: true,
+    })
+    expect(toTheHelper.reason).toContain(endedOpening(label, 'the work', 'closed'))
+
+    // One close row, the first; and the positive, a title, is still taken.
+    expect(rowsOf(worker, 'work_closed')).toBe(1)
+    const renamed = await callOn(pm, 'update_work', { piece: label, title: 'renamed' })
+    expect(renamed.outcome, JSON.stringify(renamed)).toBe('ok')
+    expect(pieceOf(worker, piece)).toMatchObject({ state: 'closed', title: 'renamed' })
+  })
+
+  it('an update after withdrawal keeps the actor and timestamp for each caller', async () => {
+    const { pm, worker, piece, label } = await aPmAndItsWorker()
+    const back = await callOn(pm, 'withdraw_task', { piece: label })
+    expect(back.outcome, JSON.stringify(back)).toBe('ok')
+    expect(pieceOf(worker, piece)?.state).toBe('withdrawn')
+    const at = momentOf(worker, (event) => event.type === 'work_taken_back', 'work_taken_back row')
+    const giver = host.whatToCallTheConversation(pm)
+
+    const toTheGiver = await refusedAsEnded(pm, { piece: label, brief: 'do it differently' })
+    expect(toTheGiver.detail).toMatchObject({
+      piece,
+      label,
+      state: 'withdrawn',
+      at,
+      endedByYou: true,
+      yoursToRetitle: true,
+    })
+    expect(toTheGiver.reason).toContain(endedOpening(label, 'the work', 'withdrawn'))
+
+    const toTheHelper = await refusedAsEnded(worker, { piece: label, status: 'halfway' })
+    expect(toTheHelper.detail).toMatchObject({
+      piece,
+      label,
+      state: 'withdrawn',
+      at,
+      called: giver,
+      yoursToRetitle: true,
+    })
+    expect(toTheHelper.reason).toContain(endedOpening(label, 'the work', 'withdrawn'))
+    expect(rowsOf(worker, 'work_rebriefed')).toBe(0)
+  })
+
+  /** A worker that answered its first piece, and a second give to it, HELD behind the running turn's card. */
+  const aGiveHeldBehindTheTurn = async () => {
+    const { pm, worker, workerProfile, piece } = await aPmAndItsWorker()
+    expect(
+      (await callOn(worker, 'reply_to_parent', { piece, outcome: 'done', summary: 'the first' }))
+        .outcome,
+    ).toBe('ok')
+    const held = await callOn(pm, 'give_work', {
+      to: worker,
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: workerProfile,
+      title: 'the held one',
+      brief: 'the held one',
+    })
+    expect(held.outcome, JSON.stringify(held)).toBe('ok')
+    expect(held.agent).toBe(worker)
+    return { pm, worker, held, heldPiece: held.piece as string, heldLabel: held.label as string }
+  }
+
+  it('a held brief cancelled names nobody, and its giver is told the title alone', async () => {
+    const { pm, worker, heldPiece, heldLabel } = await aGiveHeldBehindTheTurn()
+    const heldRow = [...ledger(worker)]
+      .reverse()
+      .find((event) => event.type === 'message_queued' && event.text === 'the held one')
+    if (heldRow?.type !== 'message_queued' || heldRow.messageId === undefined) {
+      throw new Error('the held message was not recorded')
+    }
+    const messageId = heldRow.messageId
+    // A window takes the child over before it may cancel for it.
+    host.claimSession(worker, window)
+    await host.cancelQueuedMessage(worker, messageId, window)
+    expect(pieceOf(worker, heldPiece)?.state).toBe('withdrawn')
+    expect(pieceOf(worker, heldPiece)?.endedBy).toBeNull()
+    const cancelledAt = pieceOf(worker, heldPiece)?.endedAt
+    if (typeof cancelledAt !== 'number') throw new Error('the cancel recorded no moment')
+
+    const refused = await refusedAsEnded(pm, { piece: heldLabel, status: 'never mind' })
+    expect(refused.detail).toMatchObject({
+      piece: heldPiece,
+      label: heldLabel,
+      state: 'withdrawn',
+      at: cancelledAt,
+      yoursToRetitle: true,
+    })
+    expect(refused.detail).not.toHaveProperty('called')
+    expect(refused.detail).not.toHaveProperty('endedByYou')
+    expect(refused.reason).toContain(endedOpening(heldLabel, 'the held one', 'withdrawn'))
+    expect(refused.reason).not.toContain(' by ')
+    expect(refused.reason).not.toContain('You ')
+    expect(refused.reason).not.toContain('Leave it to the person')
+  })
+
+  it('a held piece its giver withdraws is recorded as withdrawn by that giver', async () => {
+    const { pm, worker, held, heldPiece, heldLabel } = await aGiveHeldBehindTheTurn()
+    expect(held.delivery, JSON.stringify(held)).toBe('held')
+
+    const back = await callOn(pm, 'withdraw_task', { piece: heldLabel })
+    expect(back.outcome, JSON.stringify(back)).toBe('ok')
+    expect(back.tookBackTheMessage).toBe(true)
+    expect(pieceOf(worker, heldPiece)?.state).toBe('withdrawn')
+    // The giver's take-back row names the giver, and the piece says the same.
+    const takenBack = ledger(worker).find(
+      (event) => event.type === 'work_taken_back' && event.piece === heldPiece,
+    )
+    expect(takenBack).toMatchObject({ by: pm })
+    expect(pieceOf(worker, heldPiece)?.endedBy).toBe(pm)
+    const refused = await refusedAsEnded(pm, { piece: heldLabel, status: 'never mind' })
+    expect(refused.detail).toMatchObject({ state: 'withdrawn', endedByYou: true })
+  })
+
+  it('accepts an open brief and reports the ending on attempts to change it after answer', async () => {
+    const { worker, piece, label } = await aPmAndItsWorker()
+    expect(
+      await callOn(worker, 'update_work', { piece: label, brief: 'do it my way' }),
+    ).toMatchObject({
+      outcome: 'ok',
+      rebriefed: true,
+    })
+    expect(
+      (await callOn(worker, 'reply_to_parent', { piece, outcome: 'done', summary: 'done' }))
+        .outcome,
+    ).toBe('ok')
+    const answeredAt = momentOf(
+      worker,
+      (event) => event.type === 'work_replied',
+      'work_replied row',
+    )
+    const rowsBefore = (
+      ['work_closed', 'work_rebriefed', 'work_retitled', 'work_status_set'] as const
+    ).map((type) => rowsOf(worker, type))
+    // 🔴 Answered — W1.67's case: a close, a new brief and a title, and a status line and files as
+    // before, are each told how it ended, in the one sentence.
+    for (const args of [
+      { piece: label, close: true },
+      { piece: label, brief: 'do it my way' },
+      { piece: label, status: 'still here' },
+      { piece: label, resources: ['notes.md'] },
+    ]) {
+      const ended = await refusedAsEnded(worker, args)
+      expect(ended.reason, JSON.stringify(args)).toContain(endedOpening(label, 'the work', 'done'))
+      expect(ended.detail, JSON.stringify(args)).toEqual({
+        piece,
+        label,
+        state: 'answered',
+        at: answeredAt,
+        endedByYou: true,
+        yoursToRetitle: true,
+      })
+      // ⛔ …and none of the acts the giver's words offered.
+      for (const act of ['ask_question', 'reply_to_parent', 'status line', 'keep files']) {
+        expect(ended.reason, JSON.stringify(args)).not.toContain(act)
+      }
+    }
+    // Nothing was written by any of them, and the piece is still answered, under its own title.
+    expect(
+      (['work_closed', 'work_rebriefed', 'work_retitled', 'work_status_set'] as const).map((type) =>
+        rowsOf(worker, type),
+      ),
+    ).toEqual(rowsBefore)
+    expect(pieceOf(worker, piece)).toMatchObject({ state: 'answered', title: 'the work' })
+  })
+
+  it('🔴 F090 · a piece its giver closed, or took back: its owner’s close and new brief are told how it ended and by whom', async () => {
+    const closing = await aPmAndItsWorker()
+    expect(
+      (await callOn(closing.pm, 'update_work', { piece: closing.label, close: true })).outcome,
+    ).toBe('ok')
+    const taking = await aPmAndItsWorker()
+    expect((await callOn(taking.pm, 'withdraw_task', { piece: taking.label })).outcome).toBe('ok')
+    for (const [made, row, state] of [
+      [closing, 'work_closed', 'closed'],
+      [taking, 'work_taken_back', 'withdrawn'],
+    ] as const) {
+      const at = momentOf(made.worker, (event) => event.type === row, `${row} row`)
+      const giver = host.whatToCallTheConversation(made.pm)
+      for (const args of [
+        { piece: made.label, close: true },
+        { piece: made.label, brief: 'again' },
+      ]) {
+        const ended = await refusedAsEnded(made.worker, args)
+        expect(ended.reason, `${state} · ${JSON.stringify(args)}`).toContain(
+          endedOpening(made.label, 'the work', state),
+        )
+        expect(ended.detail, `${state} · ${JSON.stringify(args)}`).toEqual({
+          piece: made.piece,
+          label: made.label,
+          state,
+          at,
+          called: giver,
+          yoursToRetitle: true,
+        })
+      }
+    }
+  })
+
+  it('🔴 F090 · work taken on for a person: once answered, it says how it ended and that only its title may change', async () => {
+    const pm = await personOpens(`pm-${String(++pairs)}`)
+    await host.send(pm, 'Please take on the trip plan.', window)
+    const taken = await callOn(pm, 'take_on_work', {
+      definition_of_done: 'The requested result and its checks are recorded.',
+      title: 'Plan the trip',
+      brief: 'plan the trip',
+    })
+    expect(taken.outcome, JSON.stringify(taken)).toBe('ok')
+    const piece = taken.piece as string
+    const label = taken.label as string
+    expect(
+      (await callOn(pm, 'reply_to_parent', { piece: label, outcome: 'done', summary: 'planned' }))
+        .outcome,
+    ).toBe('ok')
+    const at = momentOf(pm, (event) => event.type === 'work_replied', 'work_replied row')
+    for (const args of [
+      { piece: label, close: true },
+      { piece: label, brief: 'plan it again' },
+    ]) {
+      const ended = await refusedAsEnded(pm, args)
+      expect(ended.reason, JSON.stringify(args)).toContain(
+        `${endedOpening(label, 'Plan the trip', 'done')}. You answered ${label} at ${clockTime(at)}. Stop work on it; no further reply is owed. Only its title can still change.`,
+      )
+      expect(ended.reason).not.toContain('give_work')
+      expect(ended.detail, JSON.stringify(args)).toEqual({
+        piece,
+        label,
+        state: 'answered',
+        at,
+        endedByYou: true,
+        yoursToRetitle: true,
+      })
+    }
+    // ⚑ …and the one change it names is taken.
+    const renamed = await callOn(pm, 'update_work', { piece: label, title: 'The trip, planned' })
+    expect(renamed.outcome, JSON.stringify(renamed)).toBe('ok')
+    expect(pieceOf(pm, piece)).toMatchObject({ state: 'answered', title: 'The trip, planned' })
+  })
+})

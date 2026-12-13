@@ -1,0 +1,298 @@
+[
+  {
+    "id": "claude",
+    "displayName": "Claude",
+    "debugOnly": false,
+    "nativeSkills": true,
+    "nativePlugins": true,
+    "nativeMemory": true,
+    "nativeArchive": true,
+    "credential": "machine-or-key",
+    "instructionPlacement": "sdk-context",
+    "ownNotesPlacement": "profile-bundle",
+    "connectionKind": "standard",
+    "connections": {
+      "contractVersion": 1,
+      "authMethods": ["sign-in", "api-key"],
+      "additionalConnections": false
+    },
+    "capabilities": {
+      "mark": {
+        "state": "available",
+        "kind": "letter"
+      },
+      "loginRenewalMessage": {
+        "state": "available"
+      },
+      "planMode": {
+        "state": "available",
+        "note": "It proposes a plan, waits for your approval, and then carries it out in this conversation. While it is planning, Claude’s own plan mode governs what it does: it asks you before it changes your files, runs a command it cannot tell is harmless, or uses a server’s tool, even in a conversation that does not otherwise ask you first."
+      },
+      "thinking": {
+        "state": "available",
+        "note": "How much it thought — the provider redacts the reasoning itself, so the words are never sent."
+      },
+      "subAgents": {
+        "state": "available"
+      },
+      "requestCompaction": {
+        "state": "available",
+        "note": "by /compact, which BroCrew sends to Claude exactly as you type it, instructions and all"
+      },
+      "rewind": {
+        "state": "unwired",
+        "reason": "Claude can do this — `enableFileCheckpointing` plus `rewindFiles()`, both declared in the pinned SDK. It is not wired because rewind writes to your files: it needs a confirm step, a defined scope (one file, the turn, the conversation), and an answer for edits you made by hand since. Compaction only forgets and was deferred for less."
+      },
+      "signIn": {
+        "state": "absent",
+        "reason": "Uses your saved key, otherwise this computer's Claude login; a login switch applies next start.",
+        "checkedAgainst": "Claude Agent SDK 0.3.322: `sdk.d.ts` declares `Query.accountInfo()` for account inspection and no SDK sign-in method. `forceLoginMethod` and `forceLoginOrgUUID` are CLI settings. `prepareClaudeHome` prepares the profile state without provisioning a Claude credential."
+      },
+      "reprovisionAuth": {
+        "state": "absent",
+        "reason": "There is nothing to copy — with no API key saved, Claude sessions read your machine login directly. If it has expired, starting a Claude conversation renews it.",
+        "checkedAgainst": "`codex/auth.ts` (015): `provisionCodexAuth` copies ONLY the Codex `auth.json`; the Claude bridge is `claudeKeychainTokenProvider`, which re-reads the macOS Keychain on every launch and persists nothing. Verified on this machine with `security find-generic-password`: exactly one `Claude Code-credentials` item, machine-wide, and no Claude credential file in any profile folder we provision."
+      },
+      "homeCredential": {
+        "state": "absent",
+        "reason": "Claude writes nothing of your sign-in into this profile. Claude sessions read the saved API key, or with none your machine login, at the moment they start and pass it to the agent for that run only, so there is no Claude copy here to go stale.",
+        "checkedAgainst": "`provider-homes.ts`: `prepareProviderHome`’s Claude branch calls `claudeAuthHealth` and writes no file — `provisionCodexAuth` is the only writer of a credential into a folder we provision, and it is reached only when `identity.provider === \"codex\"`. The token comes from `claudeKeychainTokenProvider` (re-read per call, deliberately: the macOS Keychain item, or on Windows Claude Code’s own `.credentials.json`) and reaches the child through `internal/child-env.ts` alone. `credential-disclosure.test.ts` runs both branches against a temp home and asserts this one leaves nothing behind."
+      },
+      "childInput": {
+        "state": "absent",
+        "reason": "You can’t send messages from the sub-agent viewer.",
+        "checkedAgainst": "Claude Agent SDK 0.3.322: `getSubagentMessages` reads child history, and `Query.streamInput` takes session messages without a sub-agent target. The Claude session handle exposes no child input method."
+      },
+      "agentCommands": {
+        "state": "available",
+        "note": "Claude's own — its built-in commands and its skills in one list, typed with a leading slash. Claude pushes a fresh list whenever it changes."
+      },
+      "ultracode": {
+        "state": "available",
+        "note": "Asks Claude to organise multi-agent work on its own, at whatever effort the conversation runs. Fixed when the conversation starts, for that run only — Claude never reports back whether it took — and it needs Workflows enabled on your account and a model that supports it."
+      },
+      "commandOutput": {
+        "state": "absent",
+        "reason": "Claude reports foreground command output when the command finishes.",
+        "checkedAgainst": "Claude Agent SDK 0.3.322: `SDKToolProgressMessage` carries progress metadata without command output, `get_task_output` reads only background shell or Monitor tasks, and `BashOutput` describes the result. Earlier live evidence: `probe:command-output` row C captured 45 frames, with output first appearing in the tool result."
+      },
+      "backgroundCommandOutput": {
+        "state": "unwired",
+        "reason": "Claude can hand over the last part of a background command’s output while it runs, but BroCrew does not ask for it yet."
+      },
+      "approvals": {
+        "state": "available",
+        "note": "On Claude nothing is sandboxed in either mode. What this mode removes is the card, except while Claude is planning: its own plan mode still asks, as the CLI’s does."
+      },
+      "externalMcpServers": {
+        "state": "available",
+        "note": "A server this identity may use is passed to the session as a known MCP server. In a conversation that asks you first, each of its tool calls asks you before it runs, whatever the server says about the tool — unless you allowed that tool for the conversation or kept a rule that allows it — and a form the server sends reaches you to answer."
+      },
+      "backgroundWake": {
+        "state": "available",
+        "note": "A command or a sub-agent left running in the background, or a scheduled wake-up, runs Claude again when it ends or fires, with nobody sending a message. So work whose turn ended with one pending reads as working in the background, not as stalled."
+      },
+      "turnProvenance": {
+        "state": "available",
+        "note": "What you type in the composer is marked as typed by a person, which Claude needs before a keyword such as `ultracode` in it takes effect. A message another agent sends is marked with that agent, a mark this Claude version does not keep. The app’s own messages carry no mark, including the ones that pass on an answer or a reply."
+      }
+    },
+    "programName": "Claude Code",
+    "signIn": {
+      "profileScoped": false,
+      "accountIsSignIn": false,
+      "changeWords": "this computer has moved on to a different one since — a renewal counts",
+      "manualProbe": true,
+      "manualProbeSuccess": "Claude sign-in works."
+    },
+    "usageWindows": ["5-hour", "weekly"],
+    "commandPrefix": "/",
+    "defaults": {
+      "conversation": false,
+      "identity": true
+    },
+    "approval": {
+      "autoNote": "⚠ approvals: Auto — nothing is asked",
+      "grantReach": "reads",
+      "protections": {
+        "ask": ["the-card-before-an-act"],
+        "auto": []
+      }
+    },
+    "limitClearsOnSignInChange": true,
+    "toolInstructionsInText": false,
+    "identityPreamble": false,
+    "contextPlacement": "system-prompt",
+    "apiKey": {
+      "spendsToken": true
+    },
+    "words": {
+      "refusedSignIn": "claude-sign-in",
+      "stopForWords": {
+        "beforeName": "The command that turn is waiting on ends with it, and anything ",
+        "afterName": " sent to the background keeps running."
+      },
+      "loginRefusal": {
+        "key": "its turn failed because Claude refused the Anthropic API key its conversation was started with, so a person needs to check or replace that key under “API key” on the Claude card in Providers",
+        "signIn": "its turn failed because Claude refused the login its conversation was started with, as it does when another Claude on this computer renews or switches the login",
+        "signInAfterReopen": "its turn failed because Claude refused the login its conversation was started with, as it does when another Claude on this computer renews or switches the login",
+        "saysNotReopened": true
+      },
+      "providerChoice": "'claude' runs the conversation through Claude.",
+      "interruptSummary": "the command that turn is waiting on ends with it, and work it sent to the background keeps running",
+      "interruptActionSummary": "the command it is waiting on, while work it sent to the background keeps running"
+    },
+    "skillReminderPrefix": "brobot:",
+    "defaultModelByName": {
+      "model": "default",
+      "effort": "medium"
+    }
+  },
+  {
+    "id": "codex",
+    "displayName": "Codex",
+    "debugOnly": false,
+    "nativeSkills": true,
+    "nativePlugins": true,
+    "nativeMemory": true,
+    "nativeArchive": true,
+    "credential": "profile-or-key",
+    "instructionPlacement": "native-file",
+    "ownNotesPlacement": "first-lead",
+    "connectionKind": "standard",
+    "connections": {
+      "contractVersion": 1,
+      "authMethods": ["sign-in", "api-key"],
+      "additionalConnections": false
+    },
+    "capabilities": {
+      "mark": {
+        "state": "available",
+        "kind": "blossom"
+      },
+      "loginRenewalMessage": {
+        "state": "absent",
+        "reason": "Starting a conversation does not send a message to renew its login.",
+        "checkedAgainst": "`codex/codex-runtime.ts`: `CodexRuntime.start` opens a thread without a separate login-renewal message."
+      },
+      "planMode": {
+        "state": "available",
+        "note": "The agent researches and proposes first. You give the go-ahead, and it gets to work in the same conversation."
+      },
+      "thinking": {
+        "state": "available",
+        "note": "A summary the model writes of its own reasoning — not the reasoning itself."
+      },
+      "subAgents": {
+        "state": "available"
+      },
+      "requestCompaction": {
+        "state": "available",
+        "note": "by /compact, which BroCrew turns into Codex’s own compaction request — Codex takes no instructions for one"
+      },
+      "rewind": {
+        "state": "unwired",
+        "reason": "Codex can rewind a conversation’s history, but not the files its agent changed — it says itself that those are left as they are. It is not wired because rewind writes to your files where compaction only forgets: it needs a confirm step and a defined scope, and on Codex BroCrew would have to undo the file changes itself."
+      },
+      "signIn": {
+        "state": "available",
+        "whileSignedIn": true,
+        "note": "Signs in every Codex agent in this workspace."
+      },
+      "reprovisionAuth": {
+        "state": "absent",
+        "reason": "Codex agents share one sign-in per workspace, so there is nothing to copy.",
+        "checkedAgainst": "`codex/shared-sign-in.ts`: every Codex home links to its account’s one `auth.json`, which Codex 0.167.1 renews in place through the link (`login/src/auth/storage_file.rs`)."
+      },
+      "homeCredential": {
+        "state": "available",
+        "note": "Every Codex agent in this workspace uses the one sign-in on the Codex card in Providers, or the API key saved there."
+      },
+      "ultracode": {
+        "state": "absent",
+        "reason": "Codex has no separate switch for this — it folded proactive multi-agent work into the reasoning levels. Pick `ultra` under reasoning instead.",
+        "checkedAgainst": "The vendored Codex protocol at the pinned 0.160.0: `ReasoningEffort` is an open string with `ultra` supplied per model by `model/list` (`Model.supportedReasoningEfforts`), and the ONE field that was a separate mode — `multiAgentMode`, on both `TurnStartParams` and `ThreadSettingsUpdateParams` — is deprecated in the protocol itself with \"Ignored. Use `effort: 'ultra'` for proactive multi-agent behavior.\" No settings/orchestration field remains: `workflow`, `orchestrat` and `ultracode` appear nowhere in `src/codex/protocol/`."
+      },
+      "childInput": {
+        "state": "available",
+        "note": "A Codex sub-agent is a real thread with its own id, its own status and its own turns, and the app-server accepts direct input for it — measured live at 0.146.0. ⛔ Only while it is IDLE. A message sent to a child that is still working does not open a new turn: it joins the one in progress, ends it early, and the command that turn was running keeps going past its own reported completion. So BroCrew waits for the child to finish rather than talking over it, and says which of the two it is looking at."
+      },
+      "agentCommands": {
+        "state": "available",
+        "note": "Codex's own skills, typed with a leading $. Codex publishes no slash commands over its app-server, so this list is skills and nothing else. /compact still works here: BroCrew turns it into Codex's own compaction request."
+      },
+      "commandOutput": {
+        "state": "available",
+        "note": "Codex streams a command’s output as it runs, and keeps streaming after the turn ends — so a long command can be watched from the card that started it, while the conversation is open."
+      },
+      "backgroundCommandOutput": {
+        "state": "available",
+        "note": "Codex streams a background command’s output the same way, so it can be watched from its card while the conversation is open."
+      },
+      "approvals": {
+        "state": "available",
+        "note": "On Codex this mode takes the sandbox off: with approvals on it writes in your folder and the temporary folders without asking, and cannot write anywhere else or reach the network unless you approve it or the config.toml of this identity opens it; with them off it runs danger-full-access, which applies no sandbox at all. Neither mode limits what it can read."
+      },
+      "externalMcpServers": {
+        "state": "available",
+        "note": "A server this identity may use is declared to the conversation, and its tools reach the agent through Codex's own code mode. In a conversation that asks you first, Codex asks before one of them runs, naming the server, the tool and what it is given — except a tool the server itself marks as only reading, or as destroying nothing and reaching nothing outside, or one you chose to always allow, which Codex runs without asking, as it runs every tool in a conversation that does not ask. A request the server makes of its own names the server and not the call."
+      },
+      "backgroundWake": {
+        "state": "absent",
+        "reason": "A command Codex leaves running in the background never reaches the model again when it ends, so it drives nothing: work whose turn ended over one is stalled, as any other.",
+        "checkedAgainst": "`smoke/codex-background-probe.smoke.ts` against the bundled codex-cli 0.146.0 (`275`): no `item/completed` ever arrives for a background terminal, the stream names none, and `turn/completed` does not wait for it."
+      },
+      "turnProvenance": {
+        "state": "absent",
+        "reason": "Codex has no field for who wrote a message, so every message reaches it the same way, whoever sent it.",
+        "checkedAgainst": "The vendored Codex protocol at the pinned 0.160.0: `TurnStartParams` and every `UserInput` variant (`text`, `image`, `localImage`, `audio`, `localAudio`, `skill`, `mention`) carry no sender, author or origin. `responsesapiClientMetadata` is request metadata for the Responses API, `additionalContext` is content keyed by an opaque source, and `turnTrigger` is an opaque \"source classification for the caller that starts this turn\" that names no author, and none of them says who wrote the turn. `origin` appears in `src/codex/protocol/` only as a git remote (`GitInfo.originUrl`), as where a config layer came from (`ConfigReadResponse.origins`), and as which client created a whole thread (`Thread.source`, `Thread.originator`), none of them per turn."
+      }
+    },
+    "programName": "Codex",
+    "signIn": {
+      "profileScoped": true,
+      "accountIsSignIn": true,
+      "changeWords": "its profile has been signed in to another account since",
+      "manualProbe": false
+    },
+    "usageWindows": ["weekly"],
+    "commandPrefix": "$",
+    "defaults": {
+      "conversation": true,
+      "identity": false
+    },
+    "approval": {
+      "autoNote": "⚠ approvals: Auto — nothing is asked · sandbox OFF",
+      "grantReach": "writes",
+      "protections": {
+        "ask": ["the-card-before-an-act", "the-sandbox-around-an-act"],
+        "auto": []
+      }
+    },
+    "limitClearsOnSignInChange": false,
+    "toolInstructionsInText": true,
+    "identityPreamble": true,
+    "contextPlacement": "first-message",
+    "apiKey": {
+      "spendsToken": false
+    },
+    "words": {
+      "refusedSignIn": "codex-sign-in",
+      "stopForWords": {
+        "beforeName": "The command ",
+        "afterName": " ran last in that turn ends with it unless it has used another tool since, and its other commands keep running."
+      },
+      "loginRefusal": {
+        "key": "its turn failed because the API key its Codex conversation was started with was refused, so a person needs to check or replace that key under “API key” on the Codex card in Providers",
+        "signIn": "its turn failed because Codex refused the sign-in its conversation was started with, so a person needs to sign its Codex profile in again",
+        "signInAfterReopen": "its turn failed because Codex refused the sign-in its conversation was started with, its profile having been signed in to another account since",
+        "saysNotReopened": false
+      },
+      "providerChoice": "'codex' runs the conversation through Codex.",
+      "interruptSummary": "the command that turn ran last ends with it unless it has used another tool since, and its other commands keep running",
+      "interruptActionSummary": "every command that turn started, even one it left running"
+    },
+    "skillReminderPrefix": "",
+    "defaultModelByName": null
+  }
+]

@@ -1,0 +1,194 @@
+# Unsigned Windows x64 NSIS build. Runs on a `windows-beta-*` or `beta-*` tag (published as a
+# prerelease on that tag), by hand, or on a develop/main push whose message has `+ci` or `+ci:windows`.
+name: Windows build
+
+on:
+  push:
+    branches: [develop, main]
+    tags: ['windows-beta-*', 'beta-*']
+  workflow_dispatch:
+    inputs:
+      package_version:
+        description: Version stamped into the artifact-only Windows build
+        type: string
+        default: '0.1.8'
+
+permissions:
+  contents: read
+
+env:
+  # Electron and electron-builder downloads in one workspace folder, so one cache entry keeps them.
+  # `electron_config_cache` is the name Electron's own install step reads.
+  ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
+  electron_config_cache: ${{ github.workspace }}/.cache/electron
+  ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
+
+jobs:
+  flags:
+    name: Does this push ask for a Windows build?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      win: ${{ steps.flags.outputs.win }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - id: flags
+        shell: bash
+        run: |
+          msg="$(git log -1 --pretty=%B)"
+          if printf '%s' "$msg" | grep -qE '(^|[[:space:]])\+ci(:windows)?([[:space:]]|$)'; then
+            win=true
+          else
+            win=false
+          fi
+          echo "win=$win" >> "$GITHUB_OUTPUT"
+          echo "The head commit asks for a Windows build (+ci / +ci:windows): $win"
+
+  windows:
+    name: Build the Windows installer (NSIS, x64, unsigned)
+    needs: flags
+    if: >-
+      (
+        github.event_name == 'workflow_dispatch' ||
+        startsWith(github.ref, 'refs/tags/windows-beta-') ||
+        startsWith(github.ref, 'refs/tags/beta-') ||
+        needs.flags.outputs.win == 'true'
+      )
+    # node-gyp 11 cannot find the Visual Studio on windows-latest.
+    runs-on: windows-2022
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    # On the job, so a push that asks for no build cannot cancel a running one.
+    concurrency:
+      group: windows-build-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+
+      - name: Cache Electron downloads
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Before packaging, which rebuilds the database module for Electron.
+      - name: Recovery tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="${RUNNER_TEMP//\\//}/recovery-tests.json"
+          pnpm exec vitest run --project desktop test/recovery/ --reporter=default --reporter=json --outputFile.json="$report"
+          node -e "const r = require(process.argv[1]); if (!(r.numTotalTests > 0 && r.numPassedTests > 0)) { console.error('The recovery tests collected no test.'); process.exit(1) } console.log(r.numPassedTests + ' recovery tests passed.')" "$report"
+
+      - name: The third-party notices are up to date
+        run: node scripts/third-party-notices.mjs --check
+
+      - name: Build and package (NSIS, x64, unsigned)
+        env:
+          PACKAGE_VERSION: ${{ inputs.package_version || '0.1.8' }}
+        shell: bash
+        run: pnpm --filter @brobot2/desktop package:win "-c.extraMetadata.version=$PACKAGE_VERSION"
+
+      - name: Install Claude Code (the newest tested version) outside the app
+        id: claude
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./apps/desktop/src/main/providers/claude/claude-code-tested.json').newest")"
+          prefix="${RUNNER_TEMP//\\//}/claude-code"
+          npm install --prefix "$prefix" --no-audit --no-fund "@anthropic-ai/claude-code@$version"
+          program="$prefix/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+          [ -f "$program" ] || { echo "npm installed Claude Code $version, and there is no $program"; exit 1; }
+          echo "program=$program" >> "$GITHUB_OUTPUT"
+          echo "Claude Code $version: $program"
+
+      - name: Check the build (Codex and no Claude Code, the database module, the API key's way in, the data folder)
+        env:
+          BROBOT_CHECK_CLAUDE: ${{ steps.claude.outputs.program }}
+        run: node scripts/windows-packaged-check.mjs apps/desktop/dist/win-unpacked
+
+      - name: Keep the packaged service failure evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: recovery-evidence-windows-build-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recovery-evidence
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Name the installer by its commit
+        id: installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          built=$(ls apps/desktop/dist/*.exe | head -n 1)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then label="$GITHUB_REF_NAME"; else label=$(git rev-parse --short=7 HEAD); fi
+          named="apps/desktop/dist/$(basename "$built" .exe)-${label}.exe"
+          mv "$built" "$named"
+          echo "path=$named" >> "$GITHUB_OUTPUT"
+          echo "Installer: $named ($(du -h "$named" | cut -f1))"
+
+      - name: Keep the installer with this run
+        continue-on-error: true # a full artifact quota must not fail a good build
+        uses: actions/upload-artifact@v4
+        with:
+          name: brobot2-windows
+          path: ${{ steps.installer.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish a prerelease on the pushed tag
+        if: >-
+          startsWith(github.ref, 'refs/tags/windows-beta-') ||
+          startsWith(github.ref, 'refs/tags/beta-')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INSTALLER: ${{ steps.installer.outputs.path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          title="$(node scripts/beta-release.mjs title "$GITHUB_REF_NAME")"
+          notes="$(node scripts/beta-release.mjs notes "$GITHUB_REF_NAME" "${GITHUB_SHA::7}")"
+          [ -n "$title" ] && [ -n "$notes" ] || { echo "No title or notes for $GITHUB_REF_NAME"; exit 1; }
+          # A `beta-*` tag's Mac job may have made the release already.
+          if ! gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --prerelease --title "$title" --notes "$notes"; then
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null
+            echo "The release is already there (the other platform's build made it)."
+          fi
+          gh release upload "$GITHUB_REF_NAME" "$INSTALLER" --repo "$GITHUB_REPOSITORY" --clobber
+
+  recovery-real-entry:
+    name: Recovery real-entry check (Windows)
+    needs: flags
+    if: >-
+      (
+        github.event_name == 'workflow_dispatch' ||
+        startsWith(github.ref, 'refs/tags/windows-beta-') ||
+        startsWith(github.ref, 'refs/tags/beta-') ||
+        needs.flags.outputs.win == 'true'
+      )
+    uses: ./.github/workflows/recovery-real-entry.yml
+    with:
+      runner: windows-2022
+      evidence: recovery-evidence-windows

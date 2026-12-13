@@ -1,0 +1,290 @@
+import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
+import { expect, vi } from 'vitest'
+import { readingOf } from './forest-fixture'
+import { createSessionStore, type SessionStore } from '../../src/renderer/src/lib/session-store'
+import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
+import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
+import { createModelLists } from '../../src/renderer/src/lib/model-lists'
+import { providersBridge } from '../../look/fixtures/providers'
+import type { ModelLists } from '../../src/renderer/src/lib/model-lists'
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
+import { useAttentionSignals } from '../../src/renderer/src/composables/useAttentionSignals'
+import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
+import {
+  forgetProfileSignIns,
+  useProfileSignIn,
+} from '../../src/renderer/src/composables/useProfileSignIn'
+import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
+import type {
+  AgentIdentities,
+  RuntimeBridge,
+  ResumedSession,
+  CreatedSession,
+  RefusedLaunch,
+} from '../../src/shared/runtime-ipc'
+import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
+import { META, unmountAll, type mount } from './harness'
+
+export function transcriptLinks(screen: ReturnType<typeof mount>) {
+  return screen.all('message-link').filter((element) => element.closest('[data-cy="transcript"]'))
+}
+
+export function transcriptLink(screen: ReturnType<typeof mount>) {
+  const links = transcriptLinks(screen)
+  expect(links).toHaveLength(1)
+  return links[0]!
+}
+
+// Provider setup has its own tests; this screen fixture never enters sign-in.
+vi.mock('../../src/renderer/src/components/ProviderSetupAtLaunch.vue', () => ({
+  default: { render: () => null },
+}))
+
+let suppliedLists: ModelLists | null = null
+let fixtureLists: ModelLists
+export let sessions: SessionStore
+export let agentStore: ReturnType<typeof createAgentStore>
+const changeListeners = new Set<Parameters<RuntimeBridge['onChanged']>[0]>()
+export const changed: Parameters<RuntimeBridge['onChanged']>[0] = (change) => {
+  for (const listener of [...changeListeners]) listener(change)
+}
+vi.mock('../../src/renderer/src/composables/useSessionStore', () => ({
+  useSessionStore: () => sessions,
+}))
+vi.mock('../../src/renderer/src/composables/useAgentStore', () => ({
+  useAgentStore: () => agentStore,
+}))
+vi.mock('../../src/renderer/src/composables/useModelLists', () => ({
+  useModelLists: () => suppliedLists ?? fixtureLists,
+}))
+
+const agents: AgentIdentities = {
+  identities: [
+    {
+      id: 'agent:editor',
+      slug: 'editor',
+      displayName: 'Editor',
+      createdAt: 1,
+      createdBy: null,
+      provider: 'codex',
+      externalMcpServerIds: [],
+    },
+  ],
+  use: [
+    {
+      slug: 'editor',
+      conversations: 0,
+      thisAppMintsIt: false,
+      isLaunching: false,
+      isStarting: false,
+      runsOn: { provider: 'codex', from: 'saved' },
+    },
+  ],
+  foldersWithoutARow: [],
+  defaultApprovalMode: 'ask',
+  externalMcpServers: [],
+}
+export const walk = () => ({
+  rows: [],
+  walk: 'every-conversation-that-routed' as const,
+  ledgers: 0,
+  rowsUnread: 0,
+})
+const forestWalk = () => ({ ...walk(), walk: 'every-conversation-this-app-placed' as const })
+export const runtime = {
+  personsQueue: vi.fn<RuntimeBridge['personsQueue']>((): ReturnType<typeof combinedPersonsQueue> =>
+    combinedPersonsQueue(runtime),
+  ),
+  onEvent: vi.fn(() => () => {}),
+  onLiveness: vi.fn(() => () => {}),
+  onChanged: vi.fn((listener: Parameters<RuntimeBridge['onChanged']>[0]) => {
+    changeListeners.add(listener)
+    return () => {
+      changeListeners.delete(listener)
+    }
+  }),
+  onStates: vi.fn(() => () => {}),
+  onLimitsDisplayChanged: vi.fn(() => () => {}),
+  attachOpen: vi.fn(async (): Promise<ResumedSession[]> => []),
+  resolveLink: vi.fn<RuntimeBridge['resolveLink']>(async () => ({
+    state: 'unavailable',
+    kind: 'piece',
+    title: null,
+    status: null,
+    opens: null,
+  })),
+  look: vi.fn(async ({ sessionId }: { sessionId: string }): Promise<ResumedSession> => ({
+    ...META,
+    sessionId,
+    handover: 'recorded',
+    history: { entries: [], from: 0, hasOlder: false, turnAligned: true },
+  })),
+  latestHistory: vi.fn<RuntimeBridge['latestHistory']>(async () => ({
+    entries: [],
+    from: 0,
+    hasOlder: false,
+    turnAligned: true,
+  })),
+  startAndSend: vi.fn(),
+  createSession:
+    vi.fn<
+      (
+        input: Parameters<RuntimeBridge['createSession']>[0],
+      ) => Promise<CreatedSession | RefusedLaunch>
+    >(),
+  cancelLaunch: vi.fn<RuntimeBridge['cancelLaunch']>(),
+  stopLooking: vi.fn(async () => {}),
+  send: vi.fn(),
+  resume: vi.fn(),
+  interrupt: vi.fn<RuntimeBridge['interrupt']>(async () => {}),
+  listResumable: vi.fn(async () => []),
+  listUnresumable: vi.fn(async () => []),
+  agentIdentities: vi.fn(async () => agents),
+  profiles: vi.fn<RuntimeBridge['profiles']>(async () => [DEFAULT_PROFILE_ID]),
+  capabilities: vi.fn(async () => ({})),
+  providerLaunchChoices: async (input: Parameters<RuntimeBridge['providerLaunchChoices']>[0]) =>
+    launchFacts(
+      await window.api.runtime.modelList(input),
+      await window.api.runtime.checkProviderAuth(input),
+    ),
+  resolveProviderLaunch: async (input: Parameters<RuntimeBridge['resolveProviderLaunch']>[0]) =>
+    resolveProviderLaunch(input, null),
+  providerVersions: vi.fn(async () => []),
+  questionsForAPerson: vi.fn<RuntimeBridge['questionsForAPerson']>(async () => walk()),
+  decisionsForAPerson: vi.fn(async () => walk()),
+  stalledWorkForAPerson: vi.fn(async () => walk()),
+  stoppedWorkForAPerson: vi.fn(async () => walk()),
+  workIncidentsForAPerson: vi.fn<RuntimeBridge['workIncidentsForAPerson']>(async () => walk()),
+  waitingOnWhoWroteForAPerson: vi.fn(async () => walk()),
+  instructionAsksForAPerson: vi.fn(async () => []),
+  mcpServerRequestsForAPerson: vi.fn(async () => []),
+  readLimitsDisplay: vi.fn(async () => null),
+  readWorkspace: vi.fn(async () => null),
+  filesKept: vi.fn<RuntimeBridge['filesKept']>(async () => ({ ok: true, files: [], added: [] })),
+  whatEachConversationIsWaitingOn: vi.fn(async () => null),
+  whoCalledWhom: vi.fn<RuntimeBridge['whoCalledWhom']>(),
+  whatIsBeingDone: vi.fn<RuntimeBridge['whatIsBeingDone']>(async () => ({
+    readAt: 1,
+    conversations: [],
+  })),
+  processMemory: vi.fn<RuntimeBridge['processMemory']>(async () => ({ conversations: [] })),
+  forestReading: vi.fn<RuntimeBridge['forestReading']>(async (scope) => readingOf([], scope)),
+  forestNodes: vi.fn<RuntimeBridge['forestNodes']>(async () => ({
+    nodes: forestWalk(),
+    gone: [],
+    readAt: 1,
+  })),
+}
+
+export function installRuntimeScreenFixture(): void {
+  suppliedLists = null
+  forgetProfileSignIns()
+  for (const provider of ['claude', 'codex'] as const)
+    useProfileSignIn(provider, DEFAULT_PROFILE_ID).auth = {
+      state: 'usable',
+      login: 'account',
+      expiresAt: null,
+    }
+  vi.clearAllMocks()
+  runtime.forestReading.mockReset().mockImplementation(async (scope) => readingOf([], scope))
+  runtime.forestNodes.mockReset().mockResolvedValue({ nodes: forestWalk(), gone: [], readAt: 1 })
+  runtime.createSession.mockReset()
+  runtime.cancelLaunch.mockReset().mockResolvedValue(true)
+  runtime.profiles.mockReset().mockResolvedValue([DEFAULT_PROFILE_ID])
+  runtime.resolveLink.mockReset()
+  runtime.latestHistory.mockReset()
+  changeListeners.clear()
+  runtime.whoCalledWhom.mockReset().mockRejectedValue(new Error('No relationship reading supplied'))
+  screenFacts().update({ reading: null })
+  useOverlays().close()
+  localStorage.clear()
+  useAttentionSignals().value = true
+  usePersonsQueue().forget()
+  runtime.questionsForAPerson.mockReset().mockResolvedValue(walk())
+  runtime.workIncidentsForAPerson.mockReset().mockResolvedValue(walk())
+  providersBridge()
+  const providerFacts = window.api.runtime
+  window.api = {
+    ...window.api,
+    runtime: { ...providerFacts, ...runtime },
+    getAppInfo: async () => ({
+      name: 'Fictional BroBot',
+      windowTitle: 'Fictional BroBot',
+      version: '0.0.0',
+      step: 'test',
+      workspace: { name: 'Fiction', path: '/fictional/work', isDefault: false },
+      build: { id: 'test', commit: '', dirty: false, branches: null },
+      db: { migrationsApplied: 0, providerSessionCount: 0 },
+    }),
+  } as unknown as Window['api']
+  fixtureLists = createModelLists(() => window.api.runtime)
+  sessions = createSessionStore(window.api.runtime as RuntimeBridge)
+  agentStore = createAgentStore(window.api.runtime)
+}
+
+export function disposeRuntimeScreenFixture(): void {
+  applyTheme(null)
+  unmountAll()
+  sessions.dispose()
+  vi.useRealTimers()
+  useOverlays().close()
+  for (const toast of useOverlays().toasts.value) useOverlays().dismiss(toast.id)
+  localStorage.clear()
+}
+
+export function replaceFixtureAgentStore(store: ReturnType<typeof createAgentStore>): void {
+  agentStore = store
+}
+
+export function agentBookAnswers() {
+  const skills = vi.fn(async (raw: unknown) => {
+    const request = raw as { operation: string; profileId: string }
+    return request.operation === 'profile-list'
+      ? {
+          operation: 'profile-list',
+          profileId: request.profileId,
+          skills: [],
+          nextOffset: null,
+          readAt: 1700000000000,
+        }
+      : { operation: 'shared-list', skills: [] }
+  })
+  const book: Partial<RuntimeBridge> = {
+    skills: skills as unknown as RuntimeBridge['skills'],
+    agentInstructions: async () => ({
+      own: { identity: 'editor', versions: [] },
+      waiting: [],
+      readAt: 1700000000000,
+    }),
+    agentRulesUnread: async () => ({ unread: false, seenThrough: 0, newestDirectVersion: 0 }),
+    agentMethods: async () => ({
+      state: 'missing',
+      items: [],
+      total: 0,
+      offset: 0,
+      nextOffset: null,
+      indexState: 'absent',
+      indexFingerprint: null,
+      malformedLines: 0,
+      truncated: false,
+      readAt: 1700000000000,
+    }),
+    agentMethodChanges: async () => ({ ok: true, changes: [] }),
+    agentMemory: async ({ profileId }) => ({
+      profileId,
+      stores: [],
+      amendments: [],
+      readAt: 1700000000000,
+    }),
+  }
+  return { skills, book }
+}
+
+export function replaceFixtureModelLists(lists: ModelLists | null): void {
+  suppliedLists = lists
+}
+
+export function replaceFixtureSessionStore(store: SessionStore): void {
+  sessions = store
+}

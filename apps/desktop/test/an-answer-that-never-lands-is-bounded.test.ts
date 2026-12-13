@@ -1,0 +1,445 @@
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AnswerRefused, type StartOptions } from '@brobot2/runtime'
+import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { Provider } from '@brobot2/shared'
+import { type AppDatabase, openDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const migrationsFolder = join(here, '../src/main/db/migrations')
+
+/** Short, so the test measures the bound and not the clock. */
+const WAIT_MS = 40
+/**
+ * ⚑ **How long a door may take to answer** — well past `WAIT_MS`, and well short of the host's
+ * default two seconds, so a bound that was not the one configured reads as `pending` too.
+ */
+const SOON_MS = 1_000
+
+class AWindow implements RuntimeEventSink {
+  readonly aPersonIsBehindIt = true
+  readonly messages: RuntimeEventMessage[] = []
+  alive = true
+  constructor(readonly ownerId: string) {}
+  send(message: RuntimeEventMessage): void {
+    this.messages.push(message)
+  }
+  sendLiveness(): void {}
+}
+
+class CountingRuntime extends FakeRuntime {
+  constructor(
+    provider: Provider,
+    private readonly handles: FakeSessionHandle[],
+  ) {
+    super(provider)
+  }
+  override async start(options: StartOptions): ReturnType<FakeRuntime['start']> {
+    const handle = await super.start(options)
+    this.handles.push(handle)
+    return handle
+  }
+}
+
+type Door = 'respondPermission' | 'respondUserInput'
+
+/**
+ * ⚑ **An adapter that has taken the call and not finished it** — the parked answer. `land` hands
+ * the answer to the double's own door and settles with what it did; `settle` says done without
+ * touching it (an answer the provider took some other way); `fail` rejects.
+ */
+interface Parked {
+  readonly calls: number
+  land(): Promise<void>
+  settle(): void
+  fail(error: unknown): void
+}
+
+function park(handle: FakeSessionHandle, door: Door): Parked {
+  const real = (handle[door] as (...args: unknown[]) => Promise<void>).bind(handle)
+  let calls = 0
+  let args: unknown[] = []
+  let resolve: () => void = () => {}
+  let reject: (error: unknown) => void = () => {}
+  ;(handle as unknown as Record<Door, (...args: unknown[]) => Promise<void>>)[door] = (
+    ...given: unknown[]
+  ) =>
+    new Promise<void>((yes, no) => {
+      calls += 1
+      args = given
+      resolve = yes
+      reject = no
+    })
+  return {
+    get calls() {
+      return calls
+    },
+    async land() {
+      try {
+        await real(...args)
+        resolve()
+      } catch (error) {
+        reject(error)
+      }
+    },
+    settle: () => resolve(),
+    fail: (error) => reject(error),
+  }
+}
+
+/** ⚑ Where a promise stands after `ms` — `'pending'` is the hang, as a value an assertion names. */
+async function within(ms: number, promise: Promise<unknown>): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<{ state: 'pending' }>((resolve) => {
+    timer = setTimeout(() => resolve({ state: 'pending' }), ms)
+  })
+  try {
+    return await Promise.race([
+      promise.then(
+        (value) => ({ state: 'resolved', value }),
+        (error: unknown) => ({
+          state: 'rejected',
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      ),
+      late,
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  for (let attempt = 0; attempt < 400; attempt++) {
+    if (predicate()) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error(`timed out waiting for ${what}`)
+}
+
+const letItSettle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60))
+
+describe('an answer that never lands is bounded', () => {
+  let userData: string
+  let root: string
+  let db: AppDatabase
+  let store: SessionStore
+  let host: RuntimeHost
+  let handles: FakeSessionHandle[]
+  let counter: number
+  let window: AWindow
+  let unhandled: unknown[]
+  const onUnhandled = (reason: unknown): void => {
+    unhandled.push(reason)
+  }
+
+  beforeEach(() => {
+    userData = mkdtempSync(join(tmpdir(), 'brobot2-742-'))
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-742-root-')))
+    db = openDatabase(join(userData, 'brobot2.sqlite'))
+    applyMigrations(db, migrationsFolder)
+    store = createSessionStore(db)
+    counter = 0
+    handles = []
+    unhandled = []
+    process.on('unhandledRejection', onUnhandled)
+    host = new RuntimeHost({
+      store,
+      ...neutralHostDeps(() => userData),
+      createRuntime: (provider: Provider) => new CountingRuntime(provider, handles),
+      prepareProviderHome: syntheticProviderHome(() => userData),
+      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
+      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      newSessionId: () => `sess_${++counter}`,
+      interruptWaitMs: WAIT_MS,
+      readProviderConfig: fixtureProviderConfig,
+    })
+    window = new AWindow('webContents:1')
+  })
+
+  afterEach(async () => {
+    process.off('unhandledRejection', onUnhandled)
+    vi.restoreAllMocks()
+    await host.closeAll()
+    db.close()
+    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+  })
+
+  const ledger = (sessionId: string): TranscriptEvent[] =>
+    store.events(sessionId).map((entry) => entry.event)
+  const decisions = (sessionId: string): TranscriptEvent[] =>
+    ledger(sessionId).filter((event) => event.type === 'user_decision')
+
+  /** A conversation parked on a permission card, and the card's id. */
+  const aCard = async (): Promise<{ id: string; card: string; handle: FakeSessionHandle }> => {
+    const { sessionId: id } = await host.createSession(
+      { provider: 'claude', approvalMode: 'ask', cwd: root },
+      window,
+    )
+    await host.send(id, 'edit the file', window)
+    await waitFor(
+      () => ledger(id).some((event) => event.type === 'permission_request'),
+      'the turn to park on its card',
+    )
+    const card = ledger(id).find((event) => event.type === 'permission_request') as
+      { id: string } | undefined
+    const handle = handles.at(-1)
+    if (card === undefined || handle === undefined) throw new Error('no card')
+    return { id, card: card.id, handle }
+  }
+
+  /** A conversation with a provider's question open, and its id. */
+  const aQuestion = async (): Promise<{ id: string; card: string; handle: FakeSessionHandle }> => {
+    const { sessionId: id } = await host.createSession(
+      { provider: 'claude', approvalMode: 'ask', cwd: root },
+      window,
+    )
+    const handle = handles.at(-1)
+    if (handle === undefined) throw new Error('no handle')
+    const { id: card } = handle.simulateUserInput('Which one?', ['this', 'that'])
+    await waitFor(
+      () => ledger(id).some((event) => event.type === 'user_input_request'),
+      'the question to reach the ledger',
+    )
+    return { id, card, handle }
+  }
+
+  const UNACKNOWLEDGED = { outcome: 'unacknowledged', waitedMs: WAIT_MS }
+
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+  // §1–§4 · a decision on a permission card
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§1–§4 · a decision the provider does not take', () => {
+    it('the door answers `unacknowledged` after the bound; a decision taken LATE is recorded then', async () => {
+      const { id, card, handle } = await aCard()
+      const parked = park(handle, 'respondPermission')
+      const door = host.respondPermission(id, card, { outcome: 'allow' }, window)
+      expect(await within(SOON_MS, door)).toEqual({ state: 'resolved', value: UNACKNOWLEDGED })
+      expect(parked.calls).toBe(1)
+      expect(decisions(id)).toEqual([])
+      // ⚑ **The waiter was released, not the work**: the answer lands, and the row that settles
+      // the card is written when it does.
+      await parked.land()
+      await letItSettle()
+      expect(decisions(id)).toEqual([
+        { type: 'user_decision', requestId: card, outcome: 'allow', by: { who: 'a-person' } },
+      ])
+      await waitFor(
+        () => ledger(id).some((event) => event.type === 'tool_result'),
+        'the tool the card was about to run',
+      )
+      expect(unhandled).toEqual([])
+    })
+
+    it('🔴 §3 · …but never on a conversation that was closed while it waited', async () => {
+      const { id, card, handle } = await aCard()
+      const parked = park(handle, 'respondPermission')
+      const door = host.respondPermission(id, card, { outcome: 'allow' }, window)
+      expect(await within(SOON_MS, door)).toEqual({ state: 'resolved', value: UNACKNOWLEDGED })
+      await host.close(id, window)
+      const rowsAtTheClose = ledger(id).length
+      // ⚑ **The adapter says done** after the life it answered for was put away.
+      parked.settle()
+      await letItSettle()
+      // ⛔ **A row after the ending** would say a person's answer was taken by a conversation that
+      // had ended — its card went with it.
+      expect(decisions(id)).toEqual([])
+      expect(ledger(id)).toHaveLength(rowsAtTheClose)
+      expect(unhandled).toEqual([])
+    })
+
+    it('🔴 §4 · a LATE refusal is logged — never unhandled, never a row', async () => {
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { id, card, handle } = await aCard()
+      const parked = park(handle, 'respondPermission')
+      const door = host.respondPermission(id, card, { outcome: 'allow' }, window)
+      expect(await within(SOON_MS, door)).toEqual({ state: 'resolved', value: UNACKNOWLEDGED })
+      parked.fail(new AnswerRefused('not-pending', 'the request was settled another way'))
+      await letItSettle()
+      expect(unhandled).toEqual([])
+      expect(decisions(id)).toEqual([])
+      expect(
+        warned.mock.calls.some((call) =>
+          String(call[0]).includes(
+            `answering ${card} did not complete after the host stopped waiting`,
+          ),
+        ),
+      ).toBe(true)
+    })
+  })
+
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+  // §5 · an answer to a provider's question
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§5 · an answer to a question the provider does not take', () => {
+    const THIS = { kind: 'answer', answers: { q0: 'this' } } as const
+
+    it('the door answers `unacknowledged` after the bound; an answer taken LATE is recorded then', async () => {
+      const { id, card, handle } = await aQuestion()
+      const parked = park(handle, 'respondUserInput')
+      const door = host.respondUserInput(id, card, THIS, window)
+      expect(await within(SOON_MS, door)).toEqual({ state: 'resolved', value: UNACKNOWLEDGED })
+      expect(parked.calls).toBe(1)
+      expect(decisions(id)).toEqual([])
+      await parked.land()
+      await letItSettle()
+      expect(decisions(id)).toEqual([
+        { type: 'user_decision', requestId: card, outcome: 'answered', by: { who: 'a-person' } },
+      ])
+      expect(unhandled).toEqual([])
+    })
+
+    it('🔴 §5.3 · …but never on a conversation that was closed while it waited', async () => {
+      const { id, card, handle } = await aQuestion()
+      const parked = park(handle, 'respondUserInput')
+      const door = host.respondUserInput(id, card, THIS, window)
+      expect(await within(SOON_MS, door)).toEqual({ state: 'resolved', value: UNACKNOWLEDGED })
+      await host.close(id, window)
+      const rowsAtTheClose = ledger(id).length
+      parked.settle()
+      await letItSettle()
+      expect(decisions(id)).toEqual([])
+      expect(ledger(id)).toHaveLength(rowsAtTheClose)
+      expect(unhandled).toEqual([])
+    })
+  })
+
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+  // §5.4 · a late FAULT, on the question door
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§5.4 · a fault after the bound, on the other door', () => {
+    it('🔴 a LATE fault is logged — never unhandled, never a row', async () => {
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { id, card, handle } = await aQuestion()
+      const parked = park(handle, 'respondUserInput')
+      const door = host.respondUserInput(
+        id,
+        card,
+        { kind: 'answer', answers: { q0: 'this' } },
+        window,
+      )
+      expect(await within(SOON_MS, door)).toEqual({ state: 'resolved', value: UNACKNOWLEDGED })
+      parked.fail(new Error('the transport broke'))
+      await letItSettle()
+      expect(unhandled).toEqual([])
+      expect(decisions(id)).toEqual([])
+      expect(
+        warned.mock.calls.some((call) =>
+          String(call[0]).includes(
+            `answering ${card} did not complete after the host stopped waiting: the transport broke`,
+          ),
+        ),
+      ).toBe(true)
+    })
+  })
+
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+  // §6 · ⚑ the control — a provider that answers is unchanged
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§6 · ⚑ control — a provider that answers, as every provider on `main` does', () => {
+    it('⚑ a decision taken at once: `taken`, and its row is written before the door returns', async () => {
+      const { id, card } = await aCard()
+      expect(await host.respondPermission(id, card, { outcome: 'deny' }, window)).toEqual({
+        outcome: 'taken',
+      })
+      expect(decisions(id)).toEqual([
+        { type: 'user_decision', requestId: card, outcome: 'deny', by: { who: 'a-person' } },
+      ])
+    })
+
+    it('⚑ an answer taken at once: `taken`, and its row is written before the door returns', async () => {
+      const { id, card } = await aQuestion()
+      expect(
+        await host.respondUserInput(id, card, { kind: 'answer', answers: { q0: 'that' } }, window),
+      ).toEqual({ outcome: 'taken' })
+      expect(decisions(id)).toEqual([
+        { type: 'user_decision', requestId: card, outcome: 'answered', by: { who: 'a-person' } },
+      ])
+    })
+
+    it('⚑ a refusal at once is still the refusal, in its sentence', async () => {
+      const { id, card } = await aCard()
+      await host.respondPermission(id, card, { outcome: 'allow' }, window)
+      // ⚑ The same card again: the provider is no longer waiting for it.
+      expect(await host.respondPermission(id, card, { outcome: 'allow' }, window)).toEqual({
+        outcome: 'refused',
+        reason: 'the agent is no longer waiting for an answer to this',
+        stillOpen: false,
+      })
+    })
+
+    it('⚑ a handle that THROWS its refusal, rather than rejecting, is still classified', async () => {
+      const { id, card, handle } = await aCard()
+      ;(handle as unknown as { respondPermission: () => never }).respondPermission = () => {
+        throw new AnswerRefused('not-pending', `permission request ${card} is not pending`)
+      }
+      expect(
+        await within(SOON_MS, host.respondPermission(id, card, { outcome: 'allow' }, window)),
+      ).toEqual({
+        state: 'resolved',
+        value: {
+          outcome: 'refused',
+          reason: 'the agent is no longer waiting for an answer to this',
+          stillOpen: false,
+        },
+      })
+    })
+
+    it('⚑ a fault at once still throws — it is neither a refusal nor `unacknowledged`', async () => {
+      const { id, card, handle } = await aCard()
+      const parked = park(handle, 'respondPermission')
+      const door = host.respondPermission(id, card, { outcome: 'allow' }, window)
+      parked.fail(new Error('the transport broke'))
+      expect(await within(SOON_MS, door)).toEqual({
+        state: 'rejected',
+        message: 'the transport broke',
+      })
+      expect(decisions(id)).toEqual([])
+    })
+  })
+
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+  // §7 · the wire carries it
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  describe('§7 · the fact reaches the window, for `743` to draw', () => {
+    it('🔴 the IPC answers `unacknowledged` with the bound it waited', async () => {
+      const { id, card, handle } = await aCard()
+      park(handle, 'respondPermission')
+      const answer = executeRuntimeCommand(host, window, {
+        kind: 'respondPermission',
+        sessionId: id,
+        requestId: card,
+        decision: { outcome: 'allow' },
+      })
+      expect(await within(SOON_MS, answer)).toEqual({ state: 'resolved', value: UNACKNOWLEDGED })
+    })
+
+    it('🔴 …and for a question’s answer too', async () => {
+      const { id, card, handle } = await aQuestion()
+      park(handle, 'respondUserInput')
+      const answer = executeRuntimeCommand(host, window, {
+        kind: 'respondUserInput',
+        sessionId: id,
+        requestId: card,
+        response: { kind: 'answer', answers: { q0: 'this' } },
+      })
+      expect(await within(SOON_MS, answer)).toEqual({ state: 'resolved', value: UNACKNOWLEDGED })
+    })
+  })
+})

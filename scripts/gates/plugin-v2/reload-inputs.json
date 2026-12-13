@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "sourceCommit": "cbdf3e75fd786b5c19cfc519c25007b37a026b34",
+  "sourceTree": "bde7adb6f45361b539894cc3f5dff7227ace515d",
+  "manifestSha256": "2e3df1e097b1178d3963a1ba9809a557081da363cd50701e2b8440cd693331b4",
+  "modules": [
+    {
+      "path": "contract.mjs",
+      "bytes": 8168,
+      "sha256": "2aa35015b2be5683d6c56a709c31c454fe2833951b8e18c23637dd646de96077",
+      "name": "contract.mjs"
+    },
+    {
+      "path": "controlled-sdk.mjs",
+      "bytes": 843,
+      "sha256": "94bf87951a61abaeb5f37fb8176a473f054301d3416ee7704ae051d035ab7649",
+      "name": "controlled-sdk.mjs"
+    },
+    {
+      "path": "fixture.mjs",
+      "bytes": 23893,
+      "sha256": "18ee8f5f3d9a3679f058f64a9a7910c13df65c679889a0085b653faeb145de8f",
+      "name": "fixture.mjs"
+    },
+    {
+      "path": "main-app-controller.mjs",
+      "bytes": 10322,
+      "sha256": "0eb6d6d5f33e1e2e8db66313da6b0c21dcde9e0d0a7178aec7ce0d1ad3ee1308",
+      "name": "main-app-controller.mjs"
+    }
+  ],
+  "actualSDK": null,
+  "modulePinsSha256": "80cf25cd2052fd0f333e39b13e333e1dff590708054a1dac7e9ac9c17b012558"
+}

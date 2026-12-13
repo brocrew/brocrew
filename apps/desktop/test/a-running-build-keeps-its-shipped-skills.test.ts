@@ -1,0 +1,92 @@
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { scratchFolders } from './helpers/scratch-folders'
+import {
+  keptShippedSkills,
+  prepareBuiltInSkills,
+  readBuiltInSkills,
+} from '../src/main/skills/prepare-built-in-skills'
+
+/**
+ * A build run from its source reads the shipped skills from a folder a newer commit can rewrite
+ * while it runs. It keeps the copy it read first, so a later launch prepares what it started with.
+ */
+
+const shipped = resolve(import.meta.dirname, '../resources/built-in-skills')
+const scratch = scratchFolders()
+/** The shipped folder copied, as a build's source tree holds it. */
+const aShippedFolder = (): string => {
+  const folder = scratch('shipped-skills')
+  cpSync(shipped, folder, { recursive: true })
+  return folder
+}
+/** A newer commit's rewrite: another label and an edited skill body. */
+function rewrite(folder: string): void {
+  const body = join(folder, 'delegate', 'SKILL.md')
+  const newer = `${readFileSync(body, 'utf8')}\nA fictional newer line.\n`
+  writeFileSync(body, newer)
+  const path = join(folder, 'manifest.json')
+  const manifest = JSON.parse(readFileSync(path, 'utf8')) as object
+  writeFileSync(path, JSON.stringify({ ...manifest, version: 'v99' }))
+}
+
+describe('the shipped skills, kept for the run', () => {
+  /** Launches in a scratch provider home, preparing from the given copy. */
+  function launches(kept: () => ReturnType<typeof readBuiltInSkills>) {
+    const root = scratch('managed')
+    const home = join(root, 'homes', 'writer', 'codex')
+    mkdirSync(home, { recursive: true, mode: 0o700 })
+    return () =>
+      prepareBuiltInSkills({
+        provider: 'codex',
+        providerHome: home,
+        managedRoot: root,
+        shipped: kept,
+        isCurrent: () => true,
+      })
+  }
+  const delegateIn = (prepared: Awaited<ReturnType<ReturnType<typeof launches>>>) =>
+    readFileSync(prepared.context.skills.find((one) => one.name === 'delegate')!.path, 'utf8')
+  const shippedDelegate = () => readFileSync(join(shipped, 'delegate', 'SKILL.md'), 'utf8')
+
+  it('a rewrite on disk after the first launch changes nothing a later launch prepares', async () => {
+    const folder = aShippedFolder()
+    const launch = launches(keptShippedSkills(folder))
+    const first = await launch()
+    rewrite(folder)
+    const later = await launch()
+    expect(later.version).toBe(first.version)
+    expect(later.context.skills.map((one) => [one.name, one.description])).toEqual(
+      first.context.skills.map((one) => [one.name, one.description]),
+    )
+    expect(delegateIn(later)).toBe(delegateIn(first))
+    expect(delegateIn(later)).toBe(shippedDelegate())
+    // The control: the rewrite is real, and a fresh read takes it.
+    const fresh = readBuiltInSkills(folder)
+    expect(fresh.catalogue.version).toBe('v99')
+    expect(fresh.bodies.get('delegate')).not.toBe(delegateIn(later))
+  })
+
+  it('a rewrite after the run starts and before its first launch changes nothing either', async () => {
+    const folder = aShippedFolder()
+    const launch = launches(keptShippedSkills(folder))
+    rewrite(folder)
+    const first = await launch()
+    expect(first.version).not.toBe('v99')
+    expect(delegateIn(first)).toBe(shippedDelegate())
+  })
+
+  it('retries the same source after a missing skill is restored and copies its actual text', async () => {
+    const folder = aShippedFolder()
+    const source = join(folder, 'delegate', 'SKILL.md')
+    const good = readFileSync(source, 'utf8')
+    rmSync(source)
+    const kept = keptShippedSkills(folder)
+    const launch = launches(kept)
+    await expect(launch()).rejects.toThrow(source)
+    writeFileSync(source, good + '\nA valid edited instruction with changed length.\n')
+    const result = await launch()
+    expect(delegateIn(result)).toBe(good + '\nA valid edited instruction with changed length.\n')
+  })
+})

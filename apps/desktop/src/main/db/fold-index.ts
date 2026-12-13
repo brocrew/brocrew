@@ -1,0 +1,38 @@
+export const FOLD_EVENT_TYPES: readonly string[] = [
+  'request_routed',
+  'user_decision',
+  'request_resolved',
+  'request_stranded',
+  'request_interrupted',
+  'work_taken_back',
+  'work_closed',
+  'request_escalated',
+  'question_withdrawn',
+  'question_recipient_ended',
+  'question_ended_with_its_piece',
+  'question_asked',
+  'launched',
+  'status',
+  'work_given',
+  'work_replied',
+  'work_retitled',
+  'work_status_set',
+  'work_rebriefed',
+  'message_unqueued',
+  'reopened',
+  'reply_undelivered',
+  'message_queued',
+  'replaced_by',
+  'work_restarted',
+  'user_turn',
+  'turn',
+  'work_interrupted',
+  'background_work',
+  'scheduled_work',
+  'user_input_request',
+  'work_stall_told',
+]
+
+export const FOLD_TYPE_LIST = FOLD_EVENT_TYPES.map((type) => `'${type}'`).join(', ')
+
+export const FOLD_TERM = `type IN (${FOLD_TYPE_LIST})`

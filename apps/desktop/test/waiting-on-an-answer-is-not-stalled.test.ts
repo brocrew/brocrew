@@ -1,0 +1,774 @@
+import { giveWorkWithTitleAsBrief } from './lib/give-fixture'
+import { REQUEST_STATES } from '../src/shared/question-contracts'
+import type { RaisedQuestion, RoutedRequest } from '../src/shared/question-contracts'
+import { TASK_STATES } from '../src/shared/task-contracts'
+import type { PieceRow, WhatAConversationIsWaitingOn } from '../src/shared/task-contracts'
+import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentToolset } from '@brobot2/runtime'
+import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { REQUEST_IS_OPEN, openQuestionsByWork } from '../src/shared/questions'
+import {
+  TASK_IS_OPEN,
+  TASK_WAITS,
+  UNDRIVEN_SENTENCES,
+  WAITING_STANDS_FOR,
+  composeWhatEachPieceIsWaitingOn,
+  derivePieces,
+  stalledWithACause,
+} from '../src/shared/tasks'
+import { WORK_STATE_WORD, workReading } from '../src/renderer/src/lib/work-report'
+import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { callOn } from './helpers/call-tool'
+
+/**
+ * A worker whose question nobody has answered reads as waiting on an answer on every surface that
+ * reports a piece's state, while the fold still says `stalled` once its turn ends; a worker nothing
+ * is driving still reads as stalled. Real host, SQLite, migrations and tools.
+ */
+
+describe('603 · waiting on an answer is not stalled', () => {
+  // ⚑ **608 · this suite used to shorten `deps.askBoundMs` to 120 ms so the ask would give up
+  // inside a test** (HO-084 §4). ⛔ **There is no bound to shorten**: `ask_parent` returns as
+  // soon as its rows are written, so §3's sequence is now the ordinary one rather than one this
+  // file had to provoke — which is the whole of what `608` did to `603`'s subject.
+  const world = aToolWatchingWorld({
+    prefix: '603',
+    clockStart: 9_000_000,
+    runtime: ToolWatchingRuntime,
+  })
+  const { personOpens, bringIdentityIntoBeing, theToolsetJustHandedOut } = world
+  let claimed: Set<string>
+
+  beforeEach(() => {
+    claimed = new Set<string>()
+  })
+
+  const toolsOf = (sessionId: string): AgentToolset => agentToolsFor(world.host, sessionId)
+
+  /** ⚑ **The TEXT a model reads**, which is a different half of the answer from `structured`. */
+  const textOf = async (
+    toolset: AgentToolset,
+    name: ToolName,
+    args: Record<string, unknown>,
+  ): Promise<string> => {
+    const tool = toolset.tools.find((one) => one.name === name)
+    if (tool === undefined) throw new Error(`no such tool: ${name}`)
+    return String((await tool.call(args)).text ?? '')
+  }
+
+  const ledger = (sessionId: string): TranscriptEvent[] =>
+    world.store.events(sessionId).map((entry) => entry.event)
+
+  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
+    const until = Date.now() + 4_000
+    while (Date.now() < until) {
+      if (predicate()) return
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    throw new Error(`timed out waiting for ${what}`)
+  }
+
+  const cardOn = async (sessionId: string): Promise<string> => {
+    await waitFor(
+      () => ledger(sessionId).some((event) => event.type === 'permission_request'),
+      'the card the turn parks on',
+    )
+    const asked = ledger(sessionId)
+      .filter((event) => event.type === 'permission_request')
+      .at(-1)
+    if (asked === undefined || asked.type !== 'permission_request') {
+      throw new Error('no permission request on the ledger')
+    }
+    return asked.id
+  }
+
+  /** Answer the open card so the turn runs to its own terminal (`379`'s helper, unchanged). */
+  // Cancelled turns isolate question composition from the ordinary turn-end reminder.
+  const letTheTurnFinish = async (sessionId: string): Promise<void> => {
+    const before = ledger(sessionId).filter((event) => event.type === 'turn').length
+    const id = await cardOn(sessionId)
+    if (!claimed.has(sessionId)) {
+      world.host.claimSession(sessionId, world.window)
+      claimed.add(sessionId)
+    }
+    await world.host.respondPermission(sessionId, id, { outcome: 'cancel' }, world.window)
+    await waitFor(
+      () => ledger(sessionId).filter((event) => event.type === 'turn').length > before,
+      'the turn to reach its own terminal',
+    )
+  }
+
+  const pieceGivenTo = (worker: string): PieceRow => {
+    const row = world.store.piecesOwnedBy(worker).at(-1)
+    if (row === undefined) throw new Error(`no piece in ${worker}`)
+    return row
+  }
+
+  /**
+   * ⚑ **A PM with TWO children, each holding one piece of work** — the control is planted with the
+   * subject and is read in the SAME call, which is `a-control-must-be-trapped-the-way-the-subject-
+   * is`. ⛔ Two workers rather than two pieces on one worker, because a second give to a busy child
+   * is HELD and the held row would derive `waiting`, which is a different state and a different
+   * measurement.
+   *
+   * ⚑ **D-016 · each is started by a give**, and the brief is its first turn — which parks on the
+   * Fake's card (the PM's `ask`), as the `work` message it replaces did.
+   */
+  const aPmAndTwoWorkers = async (): Promise<{
+    pm: string
+    asks: string
+    quiet: string
+    asksTask: string
+    quietTask: string
+    asksLabel: string
+    quietLabel: string
+  }> => {
+    // ⛔ **TWO identities, because a second give to one identity from one parent reaches the
+    // conversation the first one started** — the control has to be a different agent.
+    for (const slug of ['worker-a', 'worker-b']) await bringIdentityIntoBeing(slug)
+    const pm = await personOpens('pm')
+    const pmTools = theToolsetJustHandedOut()
+    const give = async (slug: string, brief: string) =>
+      (await giveWorkWithTitleAsBrief(pmTools, slug, brief)).agent
+    const asks = await give('worker-a', 'the work a question will be raised about')
+    const quiet = await give('worker-b', 'the work nobody asks about')
+    await waitFor(
+      () =>
+        world.store.piecesOwnedBy(asks).length === 1 &&
+        world.store.piecesOwnedBy(quiet).length === 1,
+      'both pieces of work to reach their workers',
+    )
+    return {
+      pm,
+      asks,
+      quiet,
+      asksTask: pieceGivenTo(asks).piece,
+      quietTask: pieceGivenTo(quiet).piece,
+      asksLabel: pieceGivenTo(asks).label,
+      quietLabel: pieceGivenTo(quiet).label,
+    }
+  }
+
+  /**
+   * 🔴 **The sequence the whole dispatch is about, performed once and read by every section**:
+   * one worker asks, BOTH turns end, and neither question is answered.
+   *
+   * ⚑ **608 · the middle step is gone and the sequence did not change** (HO-084 §4). ⛔ It used to
+   * read *one worker asks, the bound expires, both turns end* — the expiry being the only way a
+   * worker that asked could reach the end of its turn while `437`'s hold stood. ⚠️ **Now the call
+   * returns and the turn simply ends**, which is what `603` was built for: the fold says `stalled`
+   * over exactly this ledger and every surface says `asking`.
+   */
+  const oneAsksAndBothTurnsEnd = async (): Promise<{
+    pm: string
+    asks: string
+    quiet: string
+    asksTask: string
+    quietTask: string
+    asksLabel: string
+    quietLabel: string
+  }> => {
+    const made = await aPmAndTwoWorkers()
+    const said = await callOn(toolsOf(made.asks), 'ask_question', {
+      who_answers: 'the-parent',
+      piece: made.asksLabel,
+      question: 'which of the two?',
+    })
+    expect(said.outcome, JSON.stringify(said)).toBe('ok')
+    // ⛔ **608 · the call reports the ASK and says nothing about an answer** (HO-084 §4). ⚠️ It
+    // used to carry `answered: false` and `question_is: 'open'`, which were `437`'s and `591`'s
+    // answers to *what did the wait meet* — and a wait that does not happen meets nothing.
+    expect(said.answered).toBeUndefined()
+    expect(said.question_is).toBeUndefined()
+    expect(said.question).toEqual(expect.any(String))
+    for (const worker of [made.asks, made.quiet]) await letTheTurnFinish(worker)
+    return made
+  }
+
+  const at = (ordinal: number, event: TranscriptEvent): PersistedEventInfo => ({
+    ordinal,
+    at: 1_000 + ordinal,
+    event,
+  })
+
+  // ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Whether a question is still open is `deriveRoutedRequests`' answer, so the fold does not learn
+   * it: `derivePieces` still says `stalled` over the ledger the composition reads as waiting.
+   */
+  describe('derivePieces cannot produce the new state and must not learn to', () => {
+    it('⛔ a question outstanding moves nothing in the fold, and the turn ending still stalls it', () => {
+      const assigned = at(1, {
+        type: 'work_given',
+        piece: 'work_1',
+        label: 'W1.1',
+        parent: 'work_root',
+        givenBy: 'sess_pm',
+        title: 'the thing',
+        brief: 'do the thing',
+      })
+      const asked = at(2, {
+        type: 'question_asked',
+        requestId: 'req_1',
+        piece: 'work_1',
+        label: 'W1.1',
+        prompt: 'which?',
+        questions: [{ id: 'answer', prompt: 'which?', options: [] }],
+      })
+      const routed = at(3, {
+        type: 'request_routed',
+        requestId: 'req_1',
+        to: 'the-parent',
+        parent: 'sess_pm',
+      })
+      const ended = at(4, { type: 'turn', state: 'completed' })
+      expect(derivePieces('sess_w', [assigned, asked, routed])[0]?.state).toBe('working')
+      const both = derivePieces('sess_w', [assigned, asked, routed, ended])[0]
+      expect(both?.state).toBe('stalled')
+      expect(both?.stalledBecause).toBe('turn_ended')
+      // No prefix of that ledger folds to the waiting state.
+      const prefixes = [assigned, asked, routed, ended].map((_, index) =>
+        derivePieces('sess_w', [assigned, asked, routed, ended].slice(0, index + 1)),
+      )
+      expect(prefixes.flat().map((row) => row.state)).not.toContain('waiting-on-an-answer')
+      // The prefixes really reached these states, so the negative above is not over empty folds.
+      expect(new Set(prefixes.flat().map((row) => row.state))).toEqual(
+        new Set(['working', 'stalled']),
+      )
+    })
+  })
+
+  /**
+   * 🔴 **§2 · the composition, as a pure function, with BOTH arms and a planted control.**
+   *
+   * ⛔ **`a-comparison-tested-where-both-sides-agree` is the failure mode the brief named**, so
+   * every case below is a pair that differs in ONE fact.
+   */
+  describe('§2 · a waiting worker is not stalled, and a stalled one still is', () => {
+    // ⚑ **609 · the source shape the composition now takes**, with the two new facts held at
+    // `false` so this section goes on measuring the ANSWER arm alone — `609`'s own suite is where
+    // the other two are exercised, and a helper that set them would make these tests pass for a
+    // reason they are not about.
+    const askedAbout = (ids: readonly string[]) => (): WhatAConversationIsWaitingOn => ({
+      answers: new Set(ids),
+      aPerson: false,
+      // ⚑ **D-016** — the worker arm is per piece now, held empty for the same reason.
+      childrenOpen: new Set<string>(),
+    })
+
+    const rowsFor = (states: readonly PieceRow['state'][]): readonly PieceRow[] =>
+      states.map((state, index) => ({
+        piece: `work_${String(index + 1)}`,
+        label: `W1.${String(index + 1)}`,
+        parent: 'work_root',
+        title: 'work',
+        brief: 'work',
+        giver: 'sess_pm',
+        owner: 'sess_w',
+        givenAt: 10,
+        messageId: null,
+        state,
+        endedAt: TASK_IS_OPEN[state] ? null : 20,
+        endedBy: null,
+        outcome: state === 'answered' ? 'done' : null,
+        stalledBecause: state === 'stalled' ? 'turn_ended' : null,
+        stalledAt: state === 'stalled' ? 15 : null,
+        stalledBy: null,
+        questionLostAtRestart: false,
+        resources: [],
+        summary: null,
+        answerReachedNobody: false,
+        needsUserAction: false,
+        statusLine: null,
+      }))
+
+    it('⛔ the same two rows, one asked about and one not — and ONE fact is the difference', () => {
+      const rows = rowsFor(['stalled', 'stalled'])
+      const composed = composeWhatEachPieceIsWaitingOn(rows, askedAbout(['work_1']))
+      expect(composed[0]?.state).toBe('waiting-on-an-answer')
+      expect(composed[1]?.state).toBe('stalled')
+      // ⚑ **The control is not merely unchanged, it still carries its cause** — a composition that
+      // cleared the fields for everybody would pass the first assertion and lose the second.
+      expect(composed[1]?.stalledBecause).toBe('turn_ended')
+      expect(stalledWithACause(composed[1] as PieceRow)).toBe(true)
+      // ⛔ **And with NOTHING asked about, both stay stalled** — the positive assertion differs
+      // from the default, which `a-positive-assertion-must-differ-from-the-default` asks for.
+      expect(composeWhatEachPieceIsWaitingOn(rows, askedAbout([])).map((one) => one.state)).toEqual(
+        ['stalled', 'stalled'],
+      )
+    })
+
+    it('🔴 the stall fields are CLEARED, because `stalledBecause` is non-null if and only if the state is `stalled`', () => {
+      const composed = composeWhatEachPieceIsWaitingOn(rowsFor(['stalled']), askedAbout(['work_1']))
+      const one = composed[0] as PieceRow
+      expect(one.state).toBe('waiting-on-an-answer')
+      expect(one.stalledBecause).toBeNull()
+      expect(one.stalledAt).toBeNull()
+      expect(one.stalledBy).toBeNull()
+      // 🔴 **Which is what carries the rule into every reader of the shared predicate for free** —
+      // see `stalledWithACause`, whose two arms are a stall notice to an AGENT and one to a PERSON.
+      expect(stalledWithACause(one)).toBe(false)
+    })
+
+    it('⚑ EVERY open state composes and no closed one does — driven over the vocabulary, never a literal list', () => {
+      // ⛔ **`a-loop-over-a-literal-variant-list-is-not-exhaustive`**: a sixth state gains a case
+      // here with the constant, and the table below is the rule rather than five examples.
+      for (const state of TASK_STATES) {
+        if (state === 'waiting-on-an-answer') continue
+        const composed = composeWhatEachPieceIsWaitingOn(rowsFor([state]), askedAbout(['work_1']))
+        expect(composed[0]?.state, `${state} composed wrongly`).toBe(
+          TASK_IS_OPEN[state] ? 'waiting-on-an-answer' : state,
+        )
+      }
+      // ⚠️ **A closed piece is never touched** — a question outlives the work it was about
+      // (`workNamed`'s own rule), and a row that said *waiting on an answer* about answered work
+      // would be this app claiming the work is unfinished.
+      expect(
+        composeWhatEachPieceIsWaitingOn(rowsFor(['answered']), askedAbout(['work_1']))[0]?.outcome,
+      ).toBe('done')
+    })
+
+    it('⛔ the lookup is asked of the conversation HOLDING the work, and never of the one that gave it', () => {
+      const asked: string[] = []
+      composeWhatEachPieceIsWaitingOn(rowsFor(['working']), (id) => {
+        asked.push(id)
+        return {
+          answers: new Set<string>(),
+          aPerson: false,
+          childrenOpen: new Set<string>(),
+        }
+      })
+      expect(asked).toEqual(['sess_w'])
+      // ⛔ **`ask_parent` writes its question into the WORKER's own ledger**, so asking the giver
+      // would walk the edge the wrong way and answer about the parent's own questions.
+      expect(asked).not.toContain('sess_pm')
+    })
+
+    it('⚠️ a closed row costs NO read at all, which is the cost sentence rather than a claim about it', () => {
+      const asked: string[] = []
+      // ⚑ **D-016, commit 5 · every closed state**, the giver's close among them.
+      composeWhatEachPieceIsWaitingOn(rowsFor(['answered', 'withdrawn', 'closed']), (id) => {
+        asked.push(id)
+        return {
+          answers: new Set<string>(),
+          aPerson: false,
+          childrenOpen: new Set<string>(),
+        }
+      })
+      expect(asked).toEqual([])
+    })
+  })
+
+  /**
+   * 🔴 **§3 · the live sequence — a real ask, a real bound, a real turn ending.**
+   *
+   * ⛔ **This is the half that is a defect TODAY and not only B1's prerequisite.**
+   */
+  describe('§3 · the bound ends the call, the turn ends, and the question is still open', () => {
+    it('🔴 the fold says `stalled`/`turn_interrupted` and every surface says `asking` — same ledger, same moment', async () => {
+      const { asks, asksTask, quiet, quietTask } = await oneAsksAndBothTurnsEnd()
+      // ⚑ **The premise, asserted rather than assumed**: without the composition this parent is
+      // told *its turn ended and it replied nothing* about a worker that asked it a question.
+      const raw = world.store.piecesOwnedBy(asks).find((one) => one.piece === asksTask)
+      expect(raw?.state).toBe('stalled')
+      expect(raw?.stalledBecause).toBe('turn_interrupted')
+      // ⚑ **And the question really is still answerable** — `591`'s ruling, which is what makes the
+      // composed word true rather than optimistic.
+      const open = world.store.routedRequestsOf(asks).filter((one) => one.went.is === 'the-parent')
+      expect(open).toHaveLength(1)
+      expect(REQUEST_IS_OPEN[open[0]?.state ?? 'answered']).toBe(true)
+
+      // ⚑ **D-016 · the worker's own board** — `pieceBoard`'s `hold` (it was `tasksVisibleTo`'s
+      // `given`).
+      const held = world.host.pieceBoard(asks).hold
+      expect(held.find((one) => one.piece === asksTask)?.state).toBe('waiting-on-an-answer')
+      // ⛔ **The CONTROL, trapped the same way**: the other worker's turn ended in the same loop,
+      // it was never asked about, and it still reads `stalled`.
+      const control = world.store.piecesOwnedBy(quiet).find((one) => one.piece === quietTask)
+      expect(control?.state).toBe('stalled')
+      expect(world.host.pieceBoard(quiet).hold.find((one) => one.piece === quietTask)?.state).toBe(
+        'stalled',
+      )
+    })
+
+    it('⚑ the PARENT reads both rows in ONE call, and they differ only by the question', async () => {
+      const { pm, asksTask, quietTask } = await oneAsksAndBothTurnsEnd()
+      const assigned = world.host.pieceBoard(pm).gave
+      const byId = new Map(assigned.map((one) => [one.piece, one]))
+      expect(byId.get(asksTask)?.state).toBe('waiting-on-an-answer')
+      expect(byId.get(quietTask)?.state).toBe('stalled')
+      expect(byId.get(quietTask)?.stalledBecause).toBe('turn_interrupted')
+      // ⚠️ **Both are still OPEN**, so neither has been closed by any of it — HO-018 §2's
+      // principle, which the new member is inside rather than beside.
+      expect(assigned.every((one) => TASK_IS_OPEN[one.state])).toBe(true)
+    })
+
+    it('⛔ while the worker is still WORKING the word is already `asking`, not `working`', async () => {
+      // 🔴 **The half of the defect a hold could never have fixed**: a parent reading `working`
+      // about a worker waiting on the PARENT is being told a child is busy when it is the parent's
+      // move. ⚑ Measured with the turn still OPEN, which is the arm of §3 where the fold and the
+      // composition disagree in the other direction — `stalled` vs `asking` is the one below.
+      //
+      // ⚠️ **608 · the title said *still INSIDE the call*, and that state no longer exists**
+      // (HO-084 §4, standing rule 8.1). ⛔ The ask returns at once, so what keeps the turn open
+      // here is the worker carrying on — which is what a worker does after asking now, and is why
+      // this arm is the ORDINARY one rather than the held one.
+      const made = await aPmAndTwoWorkers()
+      const said = await callOn(toolsOf(made.asks), 'ask_question', {
+        who_answers: 'the-parent',
+        piece: made.asksLabel,
+        question: 'which of the two?',
+      })
+      expect(said.outcome, JSON.stringify(said)).toBe('ok')
+      // ⚑ **The routing row is already there when the call comes back** — there is no window in
+      // which a worker has asked and the ledger does not say so, which is what `394`'s three
+      // writes buy now that nothing waits behind them.
+      expect(
+        world.store.routedRequestsOf(made.asks).some((one) => one.went.is === 'the-parent'),
+      ).toBe(true)
+      expect(
+        world.store.piecesOwnedBy(made.asks).find((one) => one.piece === made.asksTask)?.state,
+      ).toBe('working')
+      expect(
+        world.host.pieceBoard(made.asks).hold.find((one) => one.piece === made.asksTask)?.state,
+      ).toBe('waiting-on-an-answer')
+    })
+  })
+
+  /**
+   * 🔴 **§4 · the two surfaces AGREE — `HO-091` §2's whole argument, made impossible to regress.**
+   *
+   * ⛔ **`HO-091` §2:** *"Do not ship the disagreement… One surface composes and one does not, so
+   * they differ by construction."* ⚑ And `ProjectWorkRow`'s own docblock names the shape: *an
+   * exception made at one depth of a walk, with the project read the likelier of the two to be the
+   * one a supervisor actually calls.*
+   */
+  describe('§4 · the same task, read every way a surface reports a state, says the same word', () => {
+    it('🔴 `list_tasks` and the Work tab agree — on the subject AND on the control', async () => {
+      // ⚠️ **D-016 · `list_projects` was the third surface here, and it went with projects.**
+      const { pm, asksTask, quietTask } = await oneAsksAndBothTurnsEnd()
+      const fromTasks = new Map(world.host.pieceBoard(pm).gave.map((one) => [one.piece, one.state]))
+      const fromTheWorkTab = new Map(
+        world.store.workGivenOutBy(pm).rows.map((one) => [one.piece, one.state]),
+      )
+      for (const [piece, word] of [
+        [asksTask, 'waiting-on-an-answer'],
+        [quietTask, 'stalled'],
+      ] as const) {
+        expect(fromTasks.get(piece), `list_tasks disagrees about ${piece}`).toBe(word)
+        expect(fromTheWorkTab.get(piece), `the Work tab disagrees about ${piece}`).toBe(word)
+      }
+      // ⛔ **Every task in the database, not only the two this test planted** — a fourth surface
+      // that forgets the composition is caught by the loop rather than by somebody remembering.
+      expect([...fromTheWorkTab.keys()].sort()).toEqual([...fromTasks.keys()].sort())
+      for (const [piece, word] of fromTasks) {
+        expect(fromTheWorkTab.get(piece)).toBe(word)
+      }
+    })
+
+    it("🔴 the line a MODEL reads carries the FACT and not only the word — `pieceText`'s own rule", async () => {
+      const { pm, asks, asksLabel, quietLabel } = await oneAsksAndBothTurnsEnd()
+      const said = await textOf(toolsOf(pm), 'list_tasks', {})
+      // ⚑ **D-016 · a piece's line opens on its label** (`W1.2 · title`), not on an id.
+      const lineFor = (label: string): string => {
+        const found = said.split('\n').find((line) => line.includes(`${label} · `))
+        if (found === undefined) throw new Error(`no line for ${label} in:\n${said}`)
+        return found
+      }
+      // ⛔ **The state name AND the fact it stands for** — *"a reader deciding what to do next needs
+      // the fact"*, which is why the five stall causes have sentences and why this member owes one.
+      expect(lineFor(asksLabel)).toContain('· waiting-on-an-answer')
+      expect(lineFor(asksLabel)).toContain(WAITING_STANDS_FOR['waiting-on-an-answer'])
+      // ⚑ **The CONTROL still reads its own cause**, so the arm that fired is the state's and not
+      // a blanket rewrite of the parenthetical.
+      expect(lineFor(quietLabel)).toContain('· stalled')
+      expect(lineFor(quietLabel)).toContain(UNDRIVEN_SENTENCES.turn_interrupted.replace(/\.$/, ''))
+      expect(lineFor(quietLabel)).not.toContain(WAITING_STANDS_FOR['waiting-on-an-answer'])
+      // ⚠️ **And the WORKER's own list says it too** — the same composition, the other direction,
+      // which is what a resumed worker reads to find out what it is still waiting on.
+      const mine = await textOf(toolsOf(asks), 'list_tasks', {})
+      expect(mine).toContain(WAITING_STANDS_FOR['waiting-on-an-answer'])
+    })
+
+    it('⚑ the word a PERSON reads on the Work tab comes from the same table the state does', async () => {
+      const { pm, asksTask, quietTask } = await oneAsksAndBothTurnsEnd()
+      const rows = new Map(world.store.workGivenOutBy(pm).rows.map((one) => [one.piece, one]))
+      const asking = rows.get(asksTask)
+      const stalled = rows.get(quietTask)
+      expect(asking).toBeDefined()
+      expect(workReading(asking as never).word).toBe(WORK_STATE_WORD['waiting-on-an-answer'])
+      // ⛔ **And the stalled row still draws its CAUSE rather than its state word** — `WorkReading`'s
+      // own rule, which the clearing in §2 is what keeps true.
+      expect(workReading(stalled as never).word).not.toBe(WORK_STATE_WORD.stalled)
+      expect(workReading(stalled as never).word).toContain('was stopped')
+    })
+  })
+
+  /**
+   * 🔴 **§4.5 · the two NOTICE readers — the half that WRITES rather than reads.**
+   *
+   * ⛔ **`stalledWithACause`'s own docblock requires the two to be complements of each other and
+   * never overlap** — one decides whether an AGENT is owed a notice, the other whether a PERSON is
+   * — so composing one and not the other would break the property it names. ⚑ Neither needed a new
+   * condition: the composition clears the cause with the state, so an `asking` row falls out of the
+   * shared predicate on its own.
+   */
+  describe('§4.5 · a worker waiting on an answer is not PUSHED as having said nothing', () => {
+    it('ordinary ending pairs with the interrupted composition: only the quiet child reaches the giver', async () => {
+      const made = await aPmAndTwoWorkers()
+      const asked = await callOn(toolsOf(made.asks), 'ask_question', {
+        who_answers: 'the-parent',
+        piece: made.asksLabel,
+        question: 'Which fictional option?',
+      })
+      expect(asked.outcome).toBe('ok')
+      const admission = world.host as unknown as { reconciliationMayWake(target: string): boolean }
+      const original = admission.reconciliationMayWake.bind(world.host)
+      vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
+        (target) => ![made.asks, made.quiet].includes(target) && original(target),
+      )
+      for (const worker of [made.asks, made.quiet]) {
+        const id = await cardOn(worker)
+        world.host.claimSession(worker, world.window)
+        await world.host.respondPermission(worker, id, { outcome: 'allow' }, world.window)
+      }
+      await waitFor(
+        () =>
+          world.store
+            .reconciliationReceipts(made.quiet, made.quietTask)
+            .some((row) => row.step === 'giver' && row.outcome === 'delivered'),
+        'the quiet child giver notice',
+      )
+      for (const [worker, piece] of [
+        [made.asks, made.asksTask],
+        [made.quiet, made.quietTask],
+      ] as const)
+        expect(world.store.piecesOwnedBy(worker).find((row) => row.piece === piece)).toMatchObject({
+          state: 'stalled',
+          stalledBecause: 'turn_ended',
+        })
+      const board = new Map(
+        world.host.pieceBoard(made.pm).gave.map((row) => [row.piece, row.state]),
+      )
+      const tab = new Map(
+        world.store.workGivenOutBy(made.pm).rows.map((row) => [row.piece, row.state]),
+      )
+      expect(board.get(made.asksTask)).toBe('waiting-on-an-answer')
+      expect(board.get(made.quietTask)).toBe('stalled')
+      expect(tab).toEqual(board)
+      expect(world.store.reconciliationReceipts(made.asks, made.asksTask)).toEqual([])
+      expect(world.store.reconciliationReceipts(made.quiet, made.quietTask)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ step: 'holder', outcome: 'failed' }),
+          expect.objectContaining({ step: 'giver', outcome: 'delivered' }),
+        ]),
+      )
+      expect(ledger(made.pm).filter((row) => row.type === 'work_stall_told')).toEqual([])
+      expect(
+        ledger(made.pm).filter(
+          (row) => row.type === 'message_queued' && row.appNotice === 'a-work-wait-needs-attention',
+        ),
+      ).toHaveLength(1)
+      expect(world.host.stalledWorkForAPerson().rows.map((row) => row.piece)).not.toContain(
+        made.asksTask,
+      )
+    })
+
+    it('🔴 the parent is told about the quiet worker and NOT about the one waiting on it', async () => {
+      const { pm, asksTask, quietTask } = await oneAsksAndBothTurnsEnd()
+      const said = ledger(pm)
+        .filter((event) => event.type === 'message_queued' || event.type === 'user_turn')
+        .map((event) => JSON.stringify(event))
+        .join('\n')
+      // ⚑ **The CONTROL fired**, which is what makes the negative below a measurement — a push that
+      // reached nobody at all would satisfy the second assertion for the wrong reason.
+      expect(said, 'the stall notice never reached the parent at all').toContain(quietTask)
+      // ⛔ **And the worker that asked is not in it.** Before `603` this said *its turn ended and it
+      // replied nothing* about a child waiting on an answer THIS parent can still give — `HO-019`
+      // §1's product defect, written into a parent's own transcript.
+      expect(said).not.toContain(asksTask)
+      expect(said).not.toContain(UNDRIVEN_SENTENCES.turn_interrupted.replace(/\.$/, '') + ' ')
+    })
+
+    it("⚑ the PERSON's queue does not list the one waiting on an answer", async () => {
+      const { pm, asksTask, quietTask } = await oneAsksAndBothTurnsEnd()
+      // ⚠️ **Asked of the STORE**, which is the reader `persons-queue` draws from and the one whose
+      // own docblock says it runs every five seconds for the life of a window.
+      const waiting = world.store.stalledWorkNobodyWasToldAbout().rows.map((one) => one.piece)
+      expect(waiting).not.toContain(asksTask)
+      // ⛔ **The control has to be SOMEWHERE**, and both places are a true answer about the quiet
+      // task: a person still owes it, or the parent was told and its receipt took the row out.
+      // ⚑ Neither is true of the asking one, which is what this pair measures — a queue that was
+      // simply empty would satisfy the line above for the wrong reason.
+      const told = ledger(pm)
+        .map((event) => JSON.stringify(event))
+        .join('\n')
+      expect(
+        waiting.includes(quietTask) || told.includes(quietTask),
+        'the control is in neither the queue nor the parent’s ledger',
+      ).toBe(true)
+    })
+  })
+
+  /**
+   * 🔴 **§5 · ONE derivation, and the measurement is that ending a question moves the word.**
+   *
+   * ⛔ **The questions fold that a take-back ends and the composition both resolve
+   * {@link openQuestionsByWork}.** ⚑ A second copy of that pair is how a piece would go on reading
+   * `waiting-on-an-answer` about a question the take-back door had already ended. ⚑ **D-016** — it
+   * was `RuntimeHost.endTheQuestionsAbout`; `work_taken_back` ends them in `deriveRoutedRequests`.
+   */
+  describe('§5 · the door that ends a question and the read that reports it are one derivation', () => {
+    it('⛔ taking the work back ends the question AND the task stops waiting on an answer, in one act', async () => {
+      const { pm, asks, asksTask, asksLabel } = await oneAsksAndBothTurnsEnd()
+      expect(world.host.pieceBoard(asks).hold.find((one) => one.piece === asksTask)?.state).toBe(
+        'waiting-on-an-answer',
+      )
+      const took = await callOn(toolsOf(pm), 'withdraw_task', { piece: asksLabel })
+      expect(took.outcome, JSON.stringify(took)).toBe('ok')
+      // ⚑ **`591`'s ending, written by the door** — and the composition can no longer see it.
+      // ⚠️ **D-016 · the take-back TELLS the owner** (`a-piece-taken-back`), which is a turn of its
+      // own and parks on the Fake's card — so the read is narrowed to the QUESTION it asked.
+      expect(
+        world.store
+          .routedRequestsOf(asks)
+          .filter((one) => one.went.is === 'the-parent' && REQUEST_IS_OPEN[one.state]),
+      ).toHaveLength(0)
+      expect(world.store.routedRequestsOf(asks).some((one) => one.went.is === 'the-parent')).toBe(
+        true,
+      )
+      // ⚑ **D-016** — a piece taken back is no longer one its owner holds, so it is read off the
+      // owner's own fold.
+      expect(world.store.piecesOwnedBy(asks).find((one) => one.piece === asksTask)?.state).toBe(
+        'withdrawn',
+      )
+    })
+
+    it('⚑ an ANSWER ends it too, and the word goes back to what the fold says', async () => {
+      const { pm, asks, asksTask } = await oneAsksAndBothTurnsEnd()
+      const waiting = world.host
+        .questionsWaitingOn(pm)
+        .filter((one) => one.request.went.is === 'the-parent')
+      expect(waiting).toHaveLength(1)
+      const cards = (): number =>
+        ledger(asks).filter((event) => event.type === 'permission_request').length
+      const cardsBefore = cards()
+      const answered = await world.host.answerQuestion(
+        {
+          questionId: waiting[0]?.request.requestId ?? '',
+          answers: [{ part: 'answer', answer: ['this one'] }],
+        },
+        { ownerId: `agent:${pm}` },
+      )
+      expect(answered.ok, JSON.stringify(answered)).toBe(true)
+      // ⚑ **D-017 · R1 — the answer is DELIVERED before the door returns**, so the asker is already
+      // at work on it: the word is the fold's own, and the fold says `working`.
+      const row = world.host.pieceBoard(asks).hold.find((one) => one.piece === asksTask)
+      expect(row?.state).toBe(pieceGivenTo(asks).state)
+      expect(row?.state).toBe('working')
+      // 🔴 **Back to `stalled`, with its cause intact, once that turn ends** — the composition is a
+      // READ and latches nothing, which is what lets the answer be the thing that moves the word.
+      // ⚠️ `letTheTurnFinish` answers the LAST card, and the answered one is already there — so the
+      // answer's own turn is waited on to park first.
+      await waitFor(() => cards() > cardsBefore, 'the card the answer’s turn parks on')
+      await letTheTurnFinish(asks)
+      const after = world.host.pieceBoard(asks).hold.find((one) => one.piece === asksTask)
+      expect(after?.state).toBe('stalled')
+      expect(after?.stalledBecause).toBe('turn_interrupted')
+    })
+
+    it('🔴 a PERMISSION card can never make work read as `asking`, and that is the wire rather than a filter', () => {
+      const requests: readonly RoutedRequest[] = [
+        {
+          requestId: 'ui_1',
+          askedBy: 'sess_w',
+          parent: 'sess_pm',
+          went: {
+            is: 'the-person-the-channel-left-it-with',
+            to: 'a-person',
+            because: 'a-permission-decision',
+          },
+          at: 1,
+          state: 'open',
+          endedAt: null,
+          escalatedAt: null,
+        },
+        {
+          requestId: 'req_1',
+          askedBy: 'sess_w',
+          parent: 'sess_pm',
+          went: { is: 'the-parent', to: 'the-parent' },
+          at: 2,
+          state: 'open',
+          endedAt: null,
+          escalatedAt: null,
+        },
+      ]
+      const raised = new Map<string, RaisedQuestion>([
+        // ⛔ **`430` measured that a provider-raised question names no piece**, so this is the wire's
+        // own `null` and never a filter written here.
+        // ⚑ **602 · `raisedBy` is the row's own type**, and the two fixtures differ on it exactly
+        // as the wire does: a provider's card and this app's own question.
+        // ⚑ **611 · `passedUpFrom` and `context` are null**, which is what every question an
+        // agent raised ITSELF carries — see `RaisedQuestion.passedUpFrom`.
+        [
+          'ui_1',
+          {
+            prompt: 'may I?',
+            questions: [],
+            piece: null,
+            passedUpFrom: null,
+            context: null,
+            raisedBy: 'the-provider',
+          },
+        ],
+        [
+          'req_1',
+          {
+            prompt: 'which?',
+            questions: [],
+            piece: 'work_1',
+            passedUpFrom: null,
+            context: null,
+            raisedBy: 'this-app',
+          },
+        ],
+      ])
+      const byWork = openQuestionsByWork(requests, raised)
+      expect([...byWork.keys()]).toEqual(['work_1'])
+      // ⛔ **And a CLOSED question names nothing either** — `REQUEST_IS_OPEN` and never a list
+      // written here, so a tenth ending cannot make this read disagree with the answer door.
+      for (const state of REQUEST_STATES) {
+        const one = { ...(requests[1] as RoutedRequest), state }
+        expect(openQuestionsByWork([one], raised).size, `${state} was read wrongly`).toBe(
+          REQUEST_IS_OPEN[state] ? 1 : 0,
+        )
+      }
+    })
+  })
+
+  describe('the state words', () => {
+    it('⚑ every member has its OWN word, driven over the constant rather than over a list here', () => {
+      const words = TASK_STATES.map((state) => WORK_STATE_WORD[state])
+      expect(words.filter((word) => word.length > 0)).toHaveLength(TASK_STATES.length)
+      expect(new Set(words).size).toBe(TASK_STATES.length)
+      // The word names nobody: who owes the answer can move (a parent's question escalates to a
+      // person) while nothing about the work changes.
+      expect(WORK_STATE_WORD['waiting-on-an-answer']).toBe('waiting on an answer')
+      for (const forbidden of ['parent', 'person', 'BroBot']) {
+        expect(WORK_STATE_WORD['waiting-on-an-answer']).not.toContain(forbidden)
+      }
+      // Who owes a person's wait cannot move, so its word may say so.
+      expect(WORK_STATE_WORD['waiting-on-a-person']).toContain('person')
+      // Only a piece waiting on the person who wrote is counted under "Waiting on you", so only
+      // its word addresses the reader.
+      expect(
+        TASK_WAITS.filter((wait) => /\byou\b/.test(WORK_STATE_WORD[wait])),
+        'the waits whose word addresses the reader',
+      ).toEqual(['waiting-on-the-person-who-wrote'])
+    })
+  })
+})

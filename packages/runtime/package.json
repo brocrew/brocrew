@@ -1,0 +1,72 @@
+{
+  "name": "@brobot2/runtime",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./provider-module": {
+      "types": "./src/provider-module.ts",
+      "default": "./src/provider-module.ts"
+    },
+    "./atomic-write": {
+      "types": "./src/atomic-write.ts",
+      "default": "./src/atomic-write.ts"
+    },
+    "./sized-read": {
+      "types": "./src/sized-read.ts",
+      "default": "./src/sized-read.ts"
+    },
+    "./provider-home": {
+      "types": "./src/internal/provider-home.ts",
+      "default": "./src/internal/provider-home.ts"
+    },
+    "./external-mcp": {
+      "types": "./src/external-mcp.ts",
+      "default": "./src/external-mcp.ts"
+    },
+    "./managed-plugin-mcp": {
+      "types": "./src/managed-plugin-mcp.ts",
+      "default": "./src/managed-plugin-mcp.ts"
+    },
+    "./managed-plugin-session": {
+      "types": "./src/managed-plugin-session.ts",
+      "default": "./src/managed-plugin-session.ts"
+    },
+    "./plugin-failure": {
+      "types": "./src/managed-plugin-failure.ts",
+      "default": "./src/managed-plugin-failure.ts"
+    },
+    "./claude": {
+      "types": "./src/claude.ts",
+      "default": "./src/claude.ts"
+    },
+    "./codex": {
+      "types": "./src/codex.ts",
+      "default": "./src/codex.ts"
+    },
+    "./testing": {
+      "types": "./test/fake-runtime.ts",
+      "default": "./test/fake-runtime.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.322",
+    "@brobot2/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "smol-toml": "1.7.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,248 @@
+import { shown as visible } from './helpers/rendered-markup'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { describe, expect, it } from 'vitest'
+import { createSSRApp, h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
+import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
+import { applyEvent } from '../src/renderer/src/lib/transcript'
+import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
+import { APP_NOTICE_MARK, THE_APP_IS_THE_AUTHOR } from '../src/shared/app-notice'
+import { GO_AHEAD_AUTHORSHIP, GO_AHEAD_SENDER } from '../src/renderer/src/lib/plan-mode'
+import type { CreatedSession } from '../src/shared/runtime-ipc'
+
+const AT = 1_700_000_000_000
+
+const META: CreatedSession = {
+  sessionId: 'sess_1',
+  provider: 'claude',
+  cwd: '/work/brobot-workspace',
+  providerHome: '/homes/claude',
+  profileId: 'brobot',
+  instructions: {
+    injected: [],
+    agentMemory: [],
+    provider: [],
+    refused: [],
+    note: '',
+    recallsReported: false,
+    writesReported: false,
+    composed: null,
+  },
+  ref: { provider: 'claude', sessionId: 'th_1', cwd: '/work', rotation: 0 },
+  config: {
+    home: '/homes/claude',
+    homeEnv: 'CLAUDE_CONFIG_DIR',
+    model: 'claude-sonnet-5',
+    authNote: null,
+    files: [],
+  },
+  approvalMode: 'ask',
+  pendingApprovalMode: null,
+  approvalNote: 'approvals: ask',
+  blanketGrants: [],
+  planNeedsGoAhead: false,
+  queued: [],
+  settings: {
+    model: null,
+    pendingModel: null,
+    reasoningEffort: null,
+    pendingReasoningEffort: null,
+    planMode: false,
+    pendingPlanMode: null,
+  },
+  liveness: { state: 'live', since: AT },
+  hasACommander: false,
+  startedWithoutAWindow: false,
+  mayHandItBack: false,
+}
+
+function record(events: TranscriptEvent[]): SessionRecord {
+  const r = createSessionRecord('sess_1')
+  r.meta = META
+  r.phase = 'open'
+  let ordinal = 0
+  for (const event of events) applyEvent(r.transcript, event, AT + ordinal, ordinal++)
+  return r
+}
+
+const pane = (events: TranscriptEvent[]): Promise<string> =>
+  renderToString(
+    createSSRApp({
+      render: () =>
+        h(ConversationPane as never, {
+          record: record(events),
+
+          drawerOpen: false,
+          drawerTab: 'open',
+          models: null,
+          draft: '',
+          handing: createAttachmentBook().handing(draftKey('sess_1')),
+          identities: null,
+        }),
+    }),
+  )
+
+/** Every value a `data-cy` draws, in document order — the CLOSING tag, because scoped styles stamp the opener. */
+const textsOf = (markup: string, cy: string): string[] =>
+  [...visible(markup).matchAll(new RegExp(`data-cy="${cy}"[^>]*>([^<]*)<`, 'g'))].map((found) =>
+    found[1]!.trim(),
+  )
+
+// ── the rows, named once ────────────────────────────────────────────────────────────────────
+
+/**
+ * ⚑ **D-016 · proposals went, and no build writes this carrier any more** — but a conversation's
+ * history is kept whole, so an old ledger still holds it and it is still drawn. ⛔ Its word is no
+ * longer in `APP_NOTICES`, so the rows below are cast past the type they no longer fit, the way
+ * a replayed ledger reaches the fold.
+ */
+const THE_DECISION =
+  'A person decided on the project you proposed, World Clock.\n\napproved. world-clock exists now.'
+
+const theCarrier = (): TranscriptEvent =>
+  ({
+    type: 'user_turn',
+    text: THE_DECISION,
+    attribution: 'app_authored',
+    appNotice: 'a-decision-a-person-made',
+  }) as unknown as TranscriptEvent
+
+const theHeldCarrier = (): TranscriptEvent =>
+  ({
+    type: 'message_queued',
+    messageId: 'msg_app',
+    kind: 'notice',
+    text: THE_DECISION,
+    appNotice: 'a-decision-a-person-made',
+  }) as unknown as TranscriptEvent
+
+const theirsHeld = (): TranscriptEvent =>
+  ({
+    type: 'message_queued',
+    messageId: 'msg_mine',
+    kind: 'work',
+    text: 'and here is something I typed',
+  }) as TranscriptEvent
+
+const theirTurn = (): TranscriptEvent =>
+  ({ type: 'user_turn', text: 'something I typed' }) as TranscriptEvent
+
+const theGoAhead = (): TranscriptEvent =>
+  ({
+    type: 'user_turn',
+    text: 'Go ahead with this plan.',
+    attribution: 'app_authored',
+  }) as TranscriptEvent
+
+// ────────────────────────────────────────────────────────────────────────────────────────────
+// §1 · the author is not the reader
+// ────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('624 §1 · the carrier says who wrote it', () => {
+  it('🔴 SENT · the app is named, and the person’s own turn is still the person’s', async () => {
+    const markup = await pane([theirTurn(), theCarrier()])
+    expect(textsOf(markup, 'app-notice-sender')).toEqual([THE_APP_IS_THE_AUTHOR])
+    expect(textsOf(markup, 'app-notice-mark')).toEqual([APP_NOTICE_MARK])
+    // ⛔ **The words really are on screen**, or the heading above is a heading over nothing.
+    expect(visible(markup)).toContain('A person decided on the project you proposed')
+    // 🔴 **And the reader's own bubble is untouched**, which is what makes the heading a
+    // measurement rather than a build that stopped drawing `You` anywhere.
+    expect(visible(markup)).toContain('something I typed')
+  })
+
+  it('the app-authored row is headed by the app, and the person’s row by the person', async () => {
+    const markup = await pane([theHeldCarrier(), theirsHeld()])
+    // ⛔ **Both rows are drawn**, and they disagree — which is the whole assertion.
+    expect(textsOf(markup, 'queued-sender')).toEqual([THE_APP_IS_THE_AUTHOR, 'You'])
+    // ⚑ **And the mark says what the row is**, in the position the sent row uses for the same
+    // fact, so the row does not change its story when it stops being held.
+    expect(textsOf(markup, 'queued-about')).toEqual([APP_NOTICE_MARK])
+  })
+
+  it('⚑ THE CONTROL · a plan go-ahead is still BroBot’s and still says so', async () => {
+    // 🔴 **The negatives above are only as strong as this arm.** ⛔ *The carrier is not a
+    // continuation* is satisfied by a build that has stopped drawing continuations, and
+    // *nothing says BroBot* by one that has stopped naming BroBot anywhere
+    // (`a-negative-is-only-as-strong-as-the-search-shape`).
+    const markup = await pane([theGoAhead()])
+    expect(textsOf(markup, 'continuation-sender')).toEqual([GO_AHEAD_SENDER])
+    expect(textsOf(markup, 'app-notice-sender')).toEqual([])
+  })
+})
+
+// ────────────────────────────────────────────────────────────────────────────────────────────
+// §2 · no Cancel it on a delivery of a fact
+// ────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('624 §2 · the app’s delivery offers nothing to press', () => {
+  it('🔴 the carrier has no Cancel it, and the person’s own held message still has one', async () => {
+    const markup = await pane([theHeldCarrier(), theirsHeld()])
+    // ⛔ **ONE control on TWO rows**, which is the A/B: a build that hid both would fail the
+    // second half, and a build that hid neither would fail the first.
+    expect(textsOf(markup, 'cancel-queued')).toEqual(['Cancel it'])
+    // ⚑ **And it belongs to the person's row.** The app's row is drawn FIRST, so the single
+    // control appearing after the second row's words is what places it.
+    const shown = visible(markup)
+    expect(shown.indexOf('cancel-queued')).toBeGreaterThan(shown.indexOf('and here is something'))
+  })
+
+  it('⛔ and an ABANDONED carrier offers nothing back to the composer either', async () => {
+    // ⚠️ **Reachable, not hypothetical**: a notice the app is holding when the conversation ends
+    // is `abandoned`, and `Put it back in the composer` would load this app's own sentence into
+    // the person's draft to be sent under their name — `214`'s defect manufactured by the row
+    // built to remove it.
+    const ended = {
+      type: 'message_unqueued',
+      messageId: 'msg_app',
+      reason: 'abandoned',
+      text: THE_DECISION,
+      appNotice: 'a-decision-a-person-made',
+    } as unknown as TranscriptEvent
+    const markup = await pane([ended, theirsHeld()])
+    expect(textsOf(markup, 'queued-sender')).toEqual([THE_APP_IS_THE_AUTHOR, 'You'])
+    expect(textsOf(markup, 'restore-queued')).toEqual([])
+    // ⚑ **THE CONTROL, one fact over**: a person's own abandoned message DOES offer it.
+    const mineEnded = {
+      type: 'message_unqueued',
+      messageId: 'msg_mine2',
+      reason: 'abandoned',
+      text: 'mine, never sent',
+    } as unknown as TranscriptEvent
+    expect(textsOf(await pane([mineEnded]), 'restore-queued')).toEqual([
+      'Put it back in the composer',
+    ])
+  })
+})
+
+// ────────────────────────────────────────────────────────────────────────────────────────────
+// §3 · app notices retain their header and words without the caption
+// ────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('app notices omit the caption', () => {
+  it('the carrier keeps its words and omits the explanation', async () => {
+    const markup = await pane([theCarrier()])
+    expect(textsOf(markup, 'app-notice-why')).toEqual([])
+    // Reject captions that falsely describe the sender or the action the person approved.
+    expect(visible(markup)).not.toContain('Start work on this plan')
+    expect(visible(markup)).not.toContain(GO_AHEAD_AUTHORSHIP)
+  })
+
+  it('⚑ THE CONTROL · the go-ahead still carries its own caption, unchanged', async () => {
+    // 🔴 **`624` re-aimed the caption; it did not delete it.** ⛔ Without this arm the negative
+    // above passes over a build that removed `GO_AHEAD_AUTHORSHIP` from the product.
+    const markup = await pane([theGoAhead()])
+    expect(textsOf(markup, 'continuation-why')).toEqual([GO_AHEAD_AUTHORSHIP])
+  })
+
+  it('neither the decision nor the answer draws a caption', async () => {
+    const answer = {
+      type: 'user_turn',
+      text: 'A person answered the question you asked.',
+      attribution: 'app_authored',
+      appNotice: 'an-answer-to-a-question',
+    } as unknown as TranscriptEvent
+    const markup = await pane([theCarrier(), answer])
+    expect(textsOf(markup, 'app-notice-why')).toEqual([])
+  })
+})

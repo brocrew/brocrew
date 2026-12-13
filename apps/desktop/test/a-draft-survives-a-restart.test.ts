@@ -1,0 +1,1091 @@
+import type { HandedPath } from '../src/shared/attachment-contracts'
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick, ref, type Ref } from 'vue'
+import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
+import { createDraftWriter, keepDraftedPastes } from '../src/main/drafts-file'
+import {
+  createSqliteDraftStorage,
+  importDraftsFile,
+  SAVED_DRAFTS_FILE,
+} from '../src/main/database/sqlite/workspace/drafts'
+import { restoreSavedDrafts, savedDraftsFrom } from '../src/main/saved-drafts'
+import { pastedImagesRoot, sweepPastedImages } from '../src/main/runtime/pasted-image'
+import {
+  createDraftBook,
+  draftKey,
+  NEW_CONVERSATION,
+  stageVerdicts,
+  sweepDrafts,
+  type DraftBook,
+  type DraftSweep,
+} from '../src/renderer/src/lib/drafts'
+import {
+  DRAFT_SAVE_DELAY_MS,
+  draftsToSave,
+  handOver,
+  keepDraftsOnDisk,
+  keepTheDraftBook,
+  restoreDrafts,
+  savedDraftsBeforeDrawing,
+  SAVED_DRAFTS_WITHIN_MS,
+} from '../src/renderer/src/lib/kept-drafts'
+
+import { conversationOfSlot, LAUNCHER_SLOT, type SavedDrafts } from '../src/shared/saved-drafts'
+import { createAppLifetime } from '../src/main/app-lifetime'
+
+/**
+ * # 🔴 744 · R100 — what a person typed and did not send survives a restart
+ *
+ * Keep unsent text and attachments across restart without sending them.
+ *
+ * ⚠️ **What each half can prove.** This file holds the RULES — the book copied out and put back
+ * (§1), the sweep that would have thrown a restored draft away (§2), the bounded read before the
+ * window draws and the one handoff (§3), main's file (§4), the wiring nothing mounts (§5), a
+ * missing path attached again (§6), and the quit's own step and the file's reads (§7). 🔴 **The restart itself —
+ * and the KILL R100 names — is measured on the built app** by `scripts/draft-survives-a-restart-probe.mjs`:
+ * on `main` every arm comes back empty; on this branch every arm comes back with the caret at the end.
+ * The caret, the chip that says *missing*, and a real send clearing the slot are in
+ * `test/dom/a-draft-survives-a-restart.dom.test.ts`.
+ */
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const A = 'conversation-a'
+const B = 'conversation-b'
+const FILE = (path: string): HandedPath => ({ path, kind: 'file', outsideCwd: false })
+
+/** A book with the launcher's words and a path, A's words, and B's path alone. */
+function aFullBook(): DraftBook {
+  const book = createDraftBook()
+  book.write(NEW_CONVERSATION, 'the launcher’s half-written prompt')
+  book.paths.write(NEW_CONVERSATION, [FILE('/work/brief.md')])
+  book.write(draftKey(A), 'words for A')
+  book.paths.write(draftKey(B), [
+    {
+      path: '/work/shot.png',
+      kind: 'file',
+      outsideCwd: true,
+      pasted: { width: 4, height: 3, bytes: 99 },
+    },
+  ])
+  return book
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// §1 · the book, to disk and back
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('§1 · the book goes to disk shortly after each change, and comes back into the same slots', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('🔴 every slot — the launcher’s, a conversation’s words, a conversation’s paths alone — comes back where it was', async () => {
+    const book = aFullBook()
+    const saves: SavedDrafts[] = []
+    const keeper = keepDraftsOnDisk(book, (saved) => void saves.push(saved), {
+      closing: () => false,
+    })
+    book.write(draftKey(A), 'words for A, and more')
+    await nextTick()
+    vi.advanceTimersByTime(DRAFT_SAVE_DELAY_MS)
+    keeper.stop()
+
+    expect(saves).toHaveLength(1)
+    const back = createDraftBook()
+    expect(restoreDrafts(back, saves[0]!).sort()).toEqual([A, B])
+    expect(back.read(NEW_CONVERSATION)).toBe('the launcher’s half-written prompt')
+    expect(back.paths.read(NEW_CONVERSATION)).toEqual([FILE('/work/brief.md')])
+    expect(back.read(draftKey(A))).toBe('words for A, and more')
+    expect(back.paths.read(draftKey(A))).toEqual([])
+    // ⛔ `019`: never the wrong conversation — B's picture is B's, and B has no words of A's
+    expect(back.read(draftKey(B))).toBe('')
+    expect(back.paths.read(draftKey(B))).toEqual([
+      {
+        path: '/work/shot.png',
+        kind: 'file',
+        outsideCwd: true,
+        pasted: { width: 4, height: 3, bytes: 99 },
+      },
+    ])
+  })
+
+  it('⛔ what is handed to the bridge is PLAIN data — a Vue proxy cannot cross it', () => {
+    const saved = draftsToSave(aFullBook())
+    // ⚑ The bridge structured-clones its argument; a reactive proxy throws `DataCloneError` there.
+    expect(() => structuredClone(saved)).not.toThrow()
+    expect(structuredClone(saved)).toEqual(saved)
+  })
+
+  it('🔴 the delay counts from the FIRST unsaved change — steady typing is still written within R100’s bound', async () => {
+    const book = createDraftBook()
+    const saves: SavedDrafts[] = []
+    const keeper = keepDraftsOnDisk(book, (saved) => void saves.push(saved), {
+      closing: () => false,
+    })
+    // ⚑ a keystroke every 50 ms, never a pause long enough for a debounce to fire
+    let typed = ''
+    for (let each = 0; each < 20; each += 1) {
+      typed += 'x'
+      book.write(NEW_CONVERSATION, typed)
+      await nextTick()
+      vi.advanceTimersByTime(50)
+    }
+    keeper.stop()
+    // ⛔ R100's kill case: whatever was typed half a second before a kill is on disk
+    expect(saves.length).toBeGreaterThanOrEqual(1000 / DRAFT_SAVE_DELAY_MS - 1)
+    expect(DRAFT_SAVE_DELAY_MS).toBeLessThan(500)
+  })
+
+  it('🔴 written AT ONCE when the app says it is closing — inside the delay', async () => {
+    const book = createDraftBook()
+    const closing = ref(false)
+    const saves: SavedDrafts[] = []
+    const keeper = keepDraftsOnDisk(book, (saved) => void saves.push(saved), {
+      closing: () => closing.value,
+    })
+    book.write(draftKey(A), 'typed a moment before the quit')
+    await nextTick()
+    closing.value = true
+    await nextTick()
+    // ⚑ no clock has moved
+    expect(saves.map((saved) => saved.drafts)).toEqual([
+      [{ slot: draftKey(A), text: 'typed a moment before the quit', attached: [] }],
+    ])
+    keeper.stop()
+  })
+
+  it('🔴 written AT ONCE when the page goes away — a window closed or reloaded with no quit', async () => {
+    const book = createDraftBook()
+    const page = new EventTarget()
+    const saves: SavedDrafts[] = []
+    const keeper = keepDraftsOnDisk(book, (saved) => void saves.push(saved), {
+      closing: () => false,
+      page,
+    })
+    book.write(draftKey(A), 'typed a moment before the reload')
+    await nextTick()
+    page.dispatchEvent(new Event('pagehide'))
+    expect(saves).toHaveLength(1)
+    expect(saves[0]!.drafts[0]!.text).toBe('typed a moment before the reload')
+    keeper.stop()
+    // ⚑ …and a stopped keeper hears nothing
+    page.dispatchEvent(new Event('pagehide'))
+    expect(saves).toHaveLength(1)
+  })
+
+  it('🔴 a quit’s own endings empty NOTHING — and what the quit puts back is handed over at once', async () => {
+    const book = createDraftBook()
+    book.write(draftKey(B), 'half a thought in B, off screen')
+    const open = ref<{ sessionId: string }[]>([{ sessionId: B }])
+    const closing = ref(false)
+    const sweep = sweepDrafts(
+      book,
+      () => open.value,
+      () => NEW_CONVERSATION,
+      () => [],
+      () => closing.value,
+    )
+    const saves: SavedDrafts[] = []
+    const keeper = keepDraftsOnDisk(book, (saved) => void saves.push(saved), {
+      closing: () => closing.value,
+      page: new EventTarget(),
+    })
+    await nextTick()
+    closing.value = true
+    await nextTick()
+    // ⚑ the quit ends B: it leaves `open`, and the sweep does NOT empty its slot
+    open.value = []
+    await nextTick()
+    expect(book.read(draftKey(B))).toBe('half a thought in B, off screen')
+    // ⚑ the quit refuses A's send, and A's words come back — handed over with no delay at all
+    book.restore(draftKey(A), 'a send the quit refused', [])
+    await nextTick()
+    expect(
+      saves
+        .at(-1)!
+        .drafts.map((draft) => draft.slot)
+        .sort(),
+    ).toEqual([draftKey(A), draftKey(B)])
+    keeper.stop()
+    sweep.stop()
+  })
+
+  it('⚑ the control — with no quit, the same ending DOES take the draft (`019`)', async () => {
+    const book = createDraftBook()
+    book.write(draftKey(B), 'half a thought in B, off screen')
+    const open = ref<{ sessionId: string }[]>([{ sessionId: B }])
+    const sweep = sweepDrafts(
+      book,
+      () => open.value,
+      () => NEW_CONVERSATION,
+      () => [],
+      () => false,
+    )
+    await nextTick()
+    open.value = []
+    await nextTick()
+    expect(book.read(draftKey(B))).toBe('')
+    sweep.stop()
+  })
+
+  it('🔴 a slot that EMPTIES is handed over at once — a message sent, then a kill inside the delay, never comes back as a draft', async () => {
+    const book = createDraftBook()
+    const saves: SavedDrafts[] = []
+    const keeper = keepDraftsOnDisk(book, (saved) => void saves.push(saved), {
+      closing: () => false,
+      page: new EventTarget(),
+    })
+    book.write(draftKey(A), 'deploy to staging')
+    await nextTick()
+    vi.advanceTimersByTime(DRAFT_SAVE_DELAY_MS)
+    expect(saves.at(-1)!.drafts).toHaveLength(1)
+    // ⚑ sent: the composer empties the slot — and no clock moves before the book is handed over
+    book.write(draftKey(A), '')
+    await nextTick()
+    expect(saves.at(-1)!.drafts).toEqual([])
+    keeper.stop()
+  })
+
+  it('🔴 the quit’s request for the LAST book is answered with the book as it is, marked `last`', async () => {
+    const book = createDraftBook()
+    book.write(NEW_CONVERSATION, 'the words at the very end')
+    let ask: (() => void) | undefined
+    const saves: SavedDrafts[] = []
+    const keeper = keepDraftsOnDisk(book, (saved) => void saves.push(saved), {
+      closing: () => true,
+      page: new EventTarget(),
+      onLastSave: (answer) => {
+        ask = answer
+        return () => (ask = undefined)
+      },
+    })
+    ask?.()
+    expect(saves).toEqual([
+      {
+        drafts: [{ slot: NEW_CONVERSATION, text: 'the words at the very end', attached: [] }],
+        last: true,
+      },
+    ])
+    keeper.stop()
+    // ⚑ a stopped keeper answers nothing
+    expect(ask).toBeUndefined()
+  })
+
+  it('⚑ the control — a SENT message leaves no draft behind: the composer empties the slot, and the next save has no entry for it', async () => {
+    const book = aFullBook()
+    const saves: SavedDrafts[] = []
+    const keeper = keepDraftsOnDisk(book, (saved) => void saves.push(saved), {
+      closing: () => false,
+    })
+    // ⚑ what `PromptComposer.send` does to the slot it sent from: the words, then the paths
+    book.write(NEW_CONVERSATION, '')
+    book.paths.write(NEW_CONVERSATION, [])
+    await nextTick()
+    vi.advanceTimersByTime(DRAFT_SAVE_DELAY_MS)
+    keeper.stop()
+    expect(
+      saves
+        .at(-1)!
+        .drafts.map((draft) => draft.slot)
+        .sort(),
+    ).toEqual([draftKey(A), draftKey(B)])
+  })
+
+  it('⛔ a restore never writes over words typed since — it goes back through the book’s own `restore`', () => {
+    const book = createDraftBook()
+    book.write(draftKey(A), 'typed after launch')
+    restoreDrafts(book, {
+      drafts: [{ slot: draftKey(A), text: 'from the last run', attached: [] }],
+    })
+    expect(book.read(draftKey(A))).toBe('typed after launch')
+  })
+
+  it('⛔ a slot this build cannot place is dropped at restore — never guessed into another one', () => {
+    const book = createDraftBook()
+    expect(
+      restoreDrafts(book, { drafts: [{ slot: 'thread-a', text: 'lost', attached: [] }] }),
+    ).toEqual([])
+    expect(book.keys()).toEqual([])
+  })
+
+  it('⚑ one key space, read by both sides — the book’s slots are the ones main reads', () => {
+    expect(LAUNCHER_SLOT).toBe(NEW_CONVERSATION)
+    expect(conversationOfSlot(NEW_CONVERSATION)).toBeNull()
+    expect(conversationOfSlot(draftKey(A))).toBe(A)
+    expect(conversationOfSlot('session:')).toBeUndefined()
+    expect(conversationOfSlot('thread-a')).toBeUndefined()
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// §2 · the sweep holds what was restored
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('§2 · a restored draft is held until its conversation is OPEN here — then `019` decides', () => {
+  async function launch(
+    saved: SavedDrafts,
+    hold = true,
+  ): Promise<{
+    book: DraftBook
+    open: Ref<{ sessionId: string }[]>
+    keptOpen: Ref<string[]>
+    sweep: DraftSweep
+  }> {
+    const book = createDraftBook()
+    const open = ref<{ sessionId: string }[]>([])
+    const keptOpen = ref<string[]>([])
+    const sweep = sweepDrafts(
+      book,
+      () => open.value,
+      () => NEW_CONVERSATION,
+      () => keptOpen.value,
+    )
+    const restored = restoreDrafts(book, saved)
+    if (hold) sweep.holdRestored(restored)
+    await nextTick()
+    return { book, open, keptOpen, sweep }
+  }
+  const one = (id: string, text: string): SavedDrafts => ({
+    drafts: [{ slot: draftKey(id), text, attached: [] }],
+  })
+
+  it('🔴 at launch nothing is open and the rail has not answered, and the restored draft SURVIVES the sweep', async () => {
+    const { book, keptOpen, sweep } = await launch({
+      drafts: [{ slot: draftKey(A), text: 'words for A', attached: [FILE('/work/a.md')] }],
+    })
+    // ⚑ the rail answers — about another conversation — and the sweep runs over A's slot
+    keptOpen.value = [B]
+    await nextTick()
+    expect(book.read(draftKey(A))).toBe('words for A')
+    expect(book.paths.read(draftKey(A))).toHaveLength(1)
+    sweep.stop()
+  })
+
+  it('⚑ the control — the same launch WITHOUT the hold throws the restored draft away at that sweep', async () => {
+    const { book, keptOpen, sweep } = await launch(one(A, 'words for A'), false)
+    keptOpen.value = [B]
+    await nextTick()
+    expect(book.read(draftKey(A))).toBe('')
+    sweep.stop()
+  })
+
+  it('🔴 listed as kept open and then GONE from the list without being opened here — started by its parent, or ended from its pane — the restored draft waits (R100 over `019`)', async () => {
+    const { book, keptOpen, sweep } = await launch(one(A, 'words for A'))
+    keptOpen.value = [A]
+    await nextTick()
+    // ⚑ it leaves the kept-open list, and never enters `open` here
+    keptOpen.value = []
+    await nextTick()
+    expect(book.read(draftKey(A))).toBe('words for A')
+    sweep.stop()
+  })
+
+  it('⚑ once it is OPEN here, `019` decides: closed and walked away from, the draft goes', async () => {
+    const { book, open, sweep } = await launch(one(A, 'words for A'))
+    open.value = [{ sessionId: A }]
+    await nextTick()
+    open.value = []
+    await nextTick()
+    expect(book.read(draftKey(A))).toBe('')
+    sweep.stop()
+  })
+
+  it('⚑ a restored draft whose conversation is never seen — a closed one — WAITS for it, through every sweep', async () => {
+    const { book, open, keptOpen, sweep } = await launch(one(A, 'words for a closed conversation'))
+    keptOpen.value = [B]
+    open.value = [{ sessionId: B }]
+    await nextTick()
+    open.value = []
+    await nextTick()
+    expect(book.read(draftKey(A))).toBe('words for a closed conversation')
+    sweep.stop()
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// §3 · read before the window draws, once; a later setup asks again
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('§3 · the last run’s drafts are read BEFORE the window draws, bounded — and handed over ONCE', () => {
+  const SAVED: SavedDrafts = { drafts: [{ slot: NEW_CONVERSATION, text: 'kept', attached: [] }] }
+
+  it('🔴 the answer, when main gives one', async () => {
+    expect(await savedDraftsBeforeDrawing(() => Promise.resolve(SAVED))).toEqual(SAVED)
+  })
+
+  it('⛔ `null` — read nothing, SAVE nothing — with no bridge, main’s own *not read*, an error, or past the bound', async () => {
+    expect(await savedDraftsBeforeDrawing(undefined)).toBeNull()
+    expect(await savedDraftsBeforeDrawing(() => Promise.resolve(null))).toBeNull()
+    expect(await savedDraftsBeforeDrawing(() => Promise.reject(new Error('no handler')))).toBeNull()
+    vi.useFakeTimers()
+    try {
+      // ⚠️ Read by a flag rather than awaited: an unbounded read would park the await for ever,
+      // and a test red by its own timeout says nothing about why.
+      let answer: SavedDrafts | null | 'still waiting' = 'still waiting'
+      void savedDraftsBeforeDrawing(() => new Promise<SavedDrafts>(() => undefined)).then(
+        (value) => (answer = value),
+      )
+      vi.advanceTimersByTime(SAVED_DRAFTS_WITHIN_MS)
+      for (let tick = 0; tick < 10; tick += 1) await Promise.resolve()
+      expect(answer).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('⛔ the handoff answers ONCE — a second setup of the page is told it was already taken', () => {
+    const handoff = handOver(SAVED)
+    expect(handoff.take()).toEqual(SAVED)
+    expect(handoff.take()).toBeUndefined()
+    expect(handOver(null).take()).toBeNull()
+  })
+
+  /** A bridge that records what it is asked and answers `answer` for the saved book. */
+  function aBridge(answer: SavedDrafts): {
+    bridge: {
+      savedDrafts: () => Promise<SavedDrafts>
+      saveDrafts: (saved: SavedDrafts) => Promise<void>
+    }
+    asked: number[]
+    saves: SavedDrafts[]
+  } {
+    const asked: number[] = []
+    const saves: SavedDrafts[] = []
+    return {
+      asked,
+      saves,
+      bridge: {
+        savedDrafts: () => {
+          asked.push(1)
+          return Promise.resolve(answer)
+        },
+        saveDrafts: (saved) => {
+          saves.push(saved)
+          return Promise.resolve()
+        },
+      },
+    }
+  }
+  const aSweep = (): { holdRestored: (ids: readonly string[]) => void; held: string[] } => {
+    const held: string[] = []
+    return { held, holdRestored: (ids) => void held.push(...ids) }
+  }
+
+  it('🔴 the FIRST setup restores what was read before drawing — synchronously — holds it, and keeps the book from then on', async () => {
+    vi.useFakeTimers()
+    try {
+      const book = createDraftBook()
+      const sweep = aSweep()
+      const { bridge, asked, saves } = aBridge({ drafts: [] })
+      const keeping = keepTheDraftBook({
+        book,
+        sweep,
+        handoff: handOver({
+          drafts: [{ slot: draftKey(A), text: 'from the last run', attached: [] }],
+        }),
+        bridge,
+        closing: () => false,
+        page: new EventTarget(),
+      })
+      // ⚑ in place before anything could draw, and main was not asked again
+      expect(book.read(draftKey(A))).toBe('from the last run')
+      expect(sweep.held).toEqual([A])
+      expect(asked).toEqual([])
+      book.write(NEW_CONVERSATION, 'typed now')
+      await nextTick()
+      vi.advanceTimersByTime(DRAFT_SAVE_DELAY_MS)
+      expect(
+        saves
+          .at(-1)!
+          .drafts.map((draft) => draft.slot)
+          .sort(),
+      ).toEqual([NEW_CONVERSATION, draftKey(A)])
+      keeping.stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a failed restore still keeps newly typed slots through the merging writer', async () => {
+    vi.useFakeTimers()
+    try {
+      const book = createDraftBook()
+      const { bridge, saves } = aBridge({ drafts: [] })
+      const keeping = keepTheDraftBook({
+        book,
+        sweep: aSweep(),
+        handoff: handOver(null),
+        bridge,
+        closing: () => false,
+        page: new EventTarget(),
+      })
+      book.write(NEW_CONVERSATION, 'typed now')
+      await nextTick()
+      vi.advanceTimersByTime(DRAFT_SAVE_DELAY_MS)
+      keeping.stop()
+      expect(saves.at(-1)?.drafts).toEqual([
+        { slot: NEW_CONVERSATION, text: 'typed now', attached: [] },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('🔴 a SECOND setup (a hot reload) asks main again — never the launch’s book — after the first handed its own over as it stopped', async () => {
+    const handoff = handOver({
+      drafts: [{ slot: draftKey(A), text: 'sent since launch', attached: [] }],
+    })
+    const first = createDraftBook()
+    const one = aBridge({ drafts: [] })
+    const keepingFirst = keepTheDraftBook({
+      book: first,
+      sweep: aSweep(),
+      handoff,
+      bridge: one.bridge,
+      closing: () => false,
+      page: new EventTarget(),
+    })
+    // ⚑ A's message is sent in this run, and the launcher is typed into
+    first.write(draftKey(A), '')
+    first.write(NEW_CONVERSATION, 'typed since launch')
+    keepingFirst.stop()
+    // ⚑ the first setup handed over its book as it stopped
+    expect(one.saves.at(-1)).toEqual({
+      drafts: [{ slot: NEW_CONVERSATION, text: 'typed since launch', attached: [] }],
+      cleared: [draftKey(A)],
+    })
+
+    const second = createDraftBook()
+    const sweep = aSweep()
+    const two = aBridge(one.saves.at(-1)!)
+    const keepingSecond = keepTheDraftBook({
+      book: second,
+      sweep,
+      handoff,
+      bridge: two.bridge,
+      closing: () => false,
+      page: new EventTarget(),
+    })
+    for (let tick = 0; tick < 10; tick += 1) await Promise.resolve()
+    expect(two.asked).toEqual([1])
+    expect(second.read(NEW_CONVERSATION)).toBe('typed since launch')
+    // ⛔ never the message sent since launch
+    expect(second.read(draftKey(A))).toBe('')
+    keepingSecond.stop()
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// §4 · main's file
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('§4 · the kept drafts — in the app’s own database, and read as untrusted', () => {
+  let userData: string
+  let db: AppDatabase
+  beforeEach(() => {
+    userData = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-744-')))
+    db = openDatabase(join(userData, 'brobot2.sqlite'))
+    applyMigrations(db, join(HERE, '../src/main/db/migrations'))
+  })
+  afterEach(() => {
+    if (db.open) db.close()
+    rmSync(userData, { recursive: true, force: true })
+  })
+  /** Every write to the drafts fails, as a full disk would make it. */
+  const savesFail = (): void => {
+    for (const operation of ['INSERT', 'UPDATE', 'DELETE'])
+      db.exec(`CREATE TRIGGER fail_${operation} BEFORE ${operation} ON draft
+        BEGIN SELECT RAISE(ABORT, 'fictional disk failure'); END`)
+  }
+
+  const everyone = { exists: (): boolean => true }
+  const readBack = async (
+    deps: { exists: (id: string) => boolean } = everyone,
+  ): Promise<SavedDrafts> => {
+    return restoreSavedDrafts(createSqliteDraftStorage(db).read(), deps)
+  }
+
+  it('🔴 what is written comes back', async () => {
+    const present = join(userData, 'present.md')
+    writeFileSync(present, 'x')
+    const saved: SavedDrafts = {
+      drafts: [
+        { slot: NEW_CONVERSATION, text: 'launcher words', attached: [FILE(present)] },
+        { slot: draftKey(A), text: 'words for A', attached: [] },
+      ],
+    }
+    await createDraftWriter(createSqliteDraftStorage(db)).write(saved)
+    expect(await readBack()).toEqual(saved)
+  })
+
+  it('⚑ the control — a conversation that no longer exists is DROPPED at restore; the rest come back', async () => {
+    await createDraftWriter(createSqliteDraftStorage(db)).write({
+      drafts: [
+        { slot: NEW_CONVERSATION, text: 'launcher words', attached: [] },
+        { slot: draftKey(A), text: 'words for A', attached: [] },
+        { slot: draftKey(B), text: 'words for a conversation that is gone', attached: [] },
+      ],
+    })
+    const back = await readBack({ exists: (id: string) => id === A })
+    expect(back.drafts.map((draft) => draft.slot)).toEqual([NEW_CONVERSATION, draftKey(A)])
+  })
+
+  it('⚑ the control — a path that is gone comes back MARKED missing, never dropped; one that is there is not marked', async () => {
+    const present = join(userData, 'present.md')
+    writeFileSync(present, 'x')
+    const gone = join(userData, 'moved-away.md')
+    await createDraftWriter(createSqliteDraftStorage(db)).write({
+      drafts: [{ slot: draftKey(A), text: '', attached: [FILE(present), FILE(gone)] }],
+    })
+    expect((await readBack()).drafts[0]!.attached).toEqual([
+      FILE(present),
+      { ...FILE(gone), missing: true },
+    ])
+  })
+
+  it('⛔ `missing` is never read from what was kept — it is decided afresh at each launch', async () => {
+    const present = join(userData, 'present.md')
+    writeFileSync(present, 'x')
+    writeFileSync(
+      join(userData, SAVED_DRAFTS_FILE),
+      JSON.stringify({
+        version: 1,
+        drafts: [{ slot: draftKey(A), text: '', attached: [{ ...FILE(present), missing: true }] }],
+      }),
+    )
+    importDraftsFile(db, userData)
+    expect((await readBack()).drafts[0]!.attached).toEqual([FILE(present)])
+  })
+
+  it('⛔ after one “is it gone?” that never answers, no other is ASKED — one stuck filesystem worker at most', async () => {
+    const asked: string[] = []
+    const back = await restoreSavedDrafts(
+      {
+        drafts: [
+          { slot: draftKey(A), text: '', attached: [FILE('/stalled/a.md'), FILE('/stalled/b.md')] },
+        ],
+      },
+      {
+        exists: () => true,
+        isGone: (path) => {
+          asked.push(path)
+          return new Promise<boolean>(() => undefined)
+        },
+        stillThereWithinMs: 20,
+      },
+    )
+    expect(asked).toEqual(['/stalled/a.md'])
+    expect(back.drafts[0]!.attached).toEqual([FILE('/stalled/a.md'), FILE('/stalled/b.md')])
+  })
+
+  it('⛔ ALL the questions together stop at one bound — slow-but-answering paths never outlast the window’s wait', async () => {
+    let clock = 0
+    const asked: string[] = []
+    const paths = ['/slow/a.md', '/slow/b.md', '/slow/c.md', '/slow/d.md', '/slow/e.md']
+    const back = await restoreSavedDrafts(
+      { drafts: [{ slot: draftKey(A), text: '', attached: paths.map(FILE) }] },
+      {
+        exists: () => true,
+        // ⚑ each answers — "gone" — after 40 ms on the restore's own clock
+        isGone: (path) => {
+          asked.push(path)
+          clock += 40
+          return Promise.resolve(true)
+        },
+        now: () => clock,
+        restoreWithinMs: 100,
+      },
+    )
+    expect(asked).toEqual(['/slow/a.md', '/slow/b.md', '/slow/c.md'])
+    expect(back.drafts[0]!.attached.map((each) => each.missing === true)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ])
+  })
+
+  it('⛔ a path whose “is it gone?” never answers is restored UNMARKED within the bound — never holding the rest back', async () => {
+    // ⚠️ Raced against a marker rather than awaited: an unbounded restore would park the await for
+    // ever, and a test red by its own timeout says nothing about why.
+    const back = await Promise.race([
+      restoreSavedDrafts(
+        {
+          drafts: [{ slot: draftKey(A), text: 'words', attached: [FILE('/stalled/volume/a.md')] }],
+        },
+        {
+          exists: () => true,
+          isGone: () => new Promise<boolean>(() => undefined),
+          stillThereWithinMs: 20,
+        },
+      ),
+      new Promise<'still waiting'>((resolve) => setTimeout(() => resolve('still waiting'), 1_000)),
+    ])
+    expect(back).not.toBe('still waiting')
+    if (back === 'still waiting') return
+    expect(back.drafts[0]!.attached).toEqual([FILE('/stalled/volume/a.md')])
+  })
+
+  it('⛔ what a reader cannot recognise is dropped rather than guessed at', () => {
+    const keptPaths = ['/work/a\nb.md', '/work/ok.md']
+    const shaped = savedDraftsFrom({
+      drafts: [
+        { slot: 'thread-a', text: 'no such slot', attached: [] },
+        { slot: 'session:\nX', text: 'a control character', attached: [] },
+        { slot: draftKey(A), text: 7, attached: [] },
+        { slot: draftKey(B), text: '', attached: [] },
+        {
+          slot: NEW_CONVERSATION,
+          text: 'kept',
+          attached: [
+            { path: 'relative.md', kind: 'file', outsideCwd: false },
+            { path: '/work/a\nb.md', kind: 'file', outsideCwd: false },
+            { path: '/work/pipe', kind: 'fifo', outsideCwd: false },
+            { path: '/work/c.md', kind: 'file' },
+            { path: '/work/ok.md', kind: 'file', outsideCwd: false, pasted: { width: -1 } },
+          ],
+        },
+        { slot: NEW_CONVERSATION, text: 'a second launcher slot', attached: [] },
+        { slot: 7, text: 'a slot that is not a string', attached: [] },
+        {
+          slot: draftKey(B),
+          text: 'kept too',
+          attached: [
+            { path: 7, kind: 'file', outsideCwd: false },
+            { path: '', kind: 'file', outsideCwd: false },
+            { path: `/${'x'.repeat(4096)}`, kind: 'file', outsideCwd: false },
+          ],
+        },
+      ],
+    })
+    expect(shaped).toEqual({
+      drafts: [
+        { slot: NEW_CONVERSATION, text: 'kept', attached: keptPaths.map(FILE) },
+        { slot: draftKey(B), text: 'kept too', attached: [] },
+      ],
+    })
+    expect(savedDraftsFrom('not a book')).toEqual({ drafts: [] })
+  })
+
+  it('⛔ at most the paths ONE message may carry come back in a slot', () => {
+    const twelve = Array.from({ length: 12 }, (_, each) => FILE(`/work/${String(each)}.md`))
+    const shaped = savedDraftsFrom({
+      drafts: [{ slot: NEW_CONVERSATION, text: '', attached: twelve }],
+    })
+    expect(shaped.drafts[0]!.attached).toEqual(twelve.slice(0, 10))
+  })
+
+  it('⚑ nothing kept is no drafts; an old file that is not JSON is kept and imports nothing', async () => {
+    expect((await readBack()).drafts).toEqual([])
+    writeFileSync(join(userData, SAVED_DRAFTS_FILE), '{ half a file')
+    importDraftsFile(db, userData)
+    expect((await readBack()).drafts).toEqual([])
+    expect(readFileSync(join(userData, SAVED_DRAFTS_FILE), 'utf8')).toBe('{ half a file')
+  })
+
+  it('⚑ an old file ANOTHER build wrote (another version) is imported, so this build restores it', async () => {
+    const raw = { version: 2, drafts: [{ slot: NEW_CONVERSATION, text: 'x', attached: [] }] }
+    writeFileSync(join(userData, SAVED_DRAFTS_FILE), JSON.stringify(raw))
+    importDraftsFile(db, userData)
+    expect((await readBack()).drafts).toEqual(raw.drafts)
+  })
+
+  it('⛔ a save that fails throws nothing at the renderer', async () => {
+    savesFail()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      await expect(
+        createDraftWriter(createSqliteDraftStorage(db)).write({
+          drafts: [{ slot: NEW_CONVERSATION, text: 'x', attached: [] }],
+        }),
+      ).resolves.toBeUndefined()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('drops ordinary writes after close and reports an owed final write as failed', async () => {
+    const writer = createDraftWriter(createSqliteDraftStorage(db))
+    db.close()
+    await expect(
+      writer.write({ drafts: [{ slot: NEW_CONVERSATION, text: 'x', attached: [] }] }),
+    ).resolves.toBeUndefined()
+    writer.expectQuitSaves([])
+    expect(await writer.quitSaves()).toBe('saved')
+
+    writer.expectQuitSaves(['main'])
+    const waiting = writer.quitSaves()
+    await expect(
+      writer.write(
+        { drafts: [{ slot: NEW_CONVERSATION, text: 'x', attached: [] }], last: true },
+        'main',
+      ),
+    ).resolves.toBeUndefined()
+    expect(await waiting).toBe('failed')
+  })
+
+  it('🔴 the quit WAITS for each asked window’s LAST book to be on disk — only a book marked `last` counts — without treating a late book as a completed save', async () => {
+    const writer = createDraftWriter(createSqliteDraftStorage(db))
+    writer.expectQuitSaves([])
+    expect(await writer.quitSaves()).toBe('saved')
+
+    writer.expectQuitSaves(['main'])
+    const waiting = writer.quitSaves()
+    let settled = false
+    void waiting.then(() => (settled = true))
+    // ⚑ an ordinary save does not answer the request
+    await writer.write({
+      drafts: [{ slot: NEW_CONVERSATION, text: 'an earlier book', attached: [] }],
+    })
+    expect(settled).toBe(false)
+    void writer.write(
+      {
+        drafts: [{ slot: NEW_CONVERSATION, text: 'typed as the app closed', attached: [] }],
+        last: true,
+      },
+      'main',
+    )
+    expect(await waiting).toBe('saved')
+    // ⚑ on disk by the time the quit is let go
+    expect((await readBack()).drafts.map((draft) => draft.text)).toEqual([
+      'typed as the app closed',
+    ])
+
+    writer.expectQuitSaves(['main', 'other'])
+    const done = vi.fn()
+    const both = writer.quitSaves()
+    void both.then(done)
+    await Promise.resolve()
+    expect(done).not.toHaveBeenCalled()
+    await writer.write({ drafts: [], last: true }, 'main')
+    await writer.write({ drafts: [], last: true }, 'main')
+    expect(done).not.toHaveBeenCalled()
+    await writer.write({ drafts: [], last: true }, 'other')
+    expect(await both).toBe('saved')
+  })
+
+  it('⛔ a last book that could NOT be written is reported as failed — never as saved', async () => {
+    const writer = createDraftWriter(createSqliteDraftStorage(db))
+    await writer.write({ drafts: [] })
+    savesFail()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      writer.expectQuitSaves(['main'])
+      const waiting = writer.quitSaves()
+      void writer.write(
+        {
+          drafts: [{ slot: NEW_CONVERSATION, text: 'x', attached: [] }],
+          last: true,
+        },
+        'main',
+      )
+      expect(await waiting).toBe('failed')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('🔴 a picture a kept draft names is kept young before the start-up sweep — and a person’s own file is never touched', async () => {
+    const root = pastedImagesRoot(userData)
+    mkdirSync(root)
+    const picture = join(realpathSync(root), `pasted-${'a'.repeat(32)}.png`)
+    // ⚑ two files that are NOT BroBot's pictures, each failing one half of the rule: a paste's name
+    // in a person's folder, and a person's name in the pictures' folder
+    const namedLikeOne = join(userData, `pasted-${'b'.repeat(32)}.png`)
+    const inTheFolder = join(realpathSync(root), 'their-own.png')
+    const aWeekAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
+    for (const path of [picture, namedLikeOne, inTheFolder]) {
+      writeFileSync(path, 'png')
+      utimesSync(path, aWeekAgo, aWeekAgo)
+    }
+    await createDraftWriter(createSqliteDraftStorage(db)).write({
+      drafts: [
+        {
+          slot: draftKey(A),
+          text: '',
+          attached: [FILE(picture), FILE(namedLikeOne), FILE(inTheFolder)],
+        },
+      ],
+    })
+    try {
+      const now = Date.now()
+      expect(keepDraftedPastes(createSqliteDraftStorage(db), userData, now)).toBe(1)
+      expect(Math.abs(statSync(picture).mtimeMs - now)).toBeLessThan(2_000)
+      for (const untouched of [namedLikeOne, inTheFolder]) {
+        expect(Math.abs(statSync(untouched).mtimeMs - aWeekAgo.getTime())).toBeLessThan(1)
+      }
+      // ⚑ never fatal — rows whose entries are not what this build writes stamp nothing
+      db.exec('DELETE FROM draft')
+      const row = db.prepare('INSERT INTO draft (slot, entry) VALUES (?, ?)')
+      row.run('a', JSON.stringify({ slot: 7, attached: [{ path: 7 }] }))
+      row.run('b', 'null')
+      row.run('c', '"x"')
+      expect(keepDraftedPastes(createSqliteDraftStorage(db), userData, now)).toBe(0)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('a backslash-spelled picture in a kept draft stays young and survives the start-up sweep', async () => {
+    const root = pastedImagesRoot(userData)
+    mkdirSync(root)
+    const name = `pasted-${'c'.repeat(32)}.png`
+    const picture = join(realpathSync(root), name)
+    writeFileSync(picture, 'png')
+    // On POSIX a hard link gives the draft a backslash-spelled name for the same file. Windows
+    // uses its native backslash path. The sweep reads the canonical name on both platforms.
+    const attached = process.platform === 'win32' ? picture : join(root, `folder\\${name}`)
+    if (attached !== picture) linkSync(picture, attached)
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
+    utimesSync(picture, old, old)
+    await createDraftWriter(createSqliteDraftStorage(db)).write({
+      drafts: [{ slot: draftKey(A), text: '', attached: [FILE(attached)] }],
+    })
+
+    const now = Date.now()
+    expect(keepDraftedPastes(createSqliteDraftStorage(db), userData, now)).toBe(1)
+    expect(Math.abs(statSync(picture).mtimeMs - now)).toBeLessThan(2_000)
+    expect(await sweepPastedImages(root, now)).toBe(0)
+    expect(statSync(picture).isFile()).toBe(true)
+  })
+
+  it('a picture named only by an imported draft survives the first start-up sweep', async () => {
+    const root = pastedImagesRoot(userData)
+    mkdirSync(root)
+    const picture = join(realpathSync(root), `pasted-${'d'.repeat(32)}.png`)
+    writeFileSync(picture, 'png')
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
+    utimesSync(picture, old, old)
+    writeFileSync(
+      join(userData, SAVED_DRAFTS_FILE),
+      JSON.stringify({
+        version: 1,
+        drafts: [{ slot: draftKey(A), text: '', attached: [FILE(picture)] }],
+      }),
+    )
+    importDraftsFile(db, userData)
+    const now = Date.now()
+    expect(keepDraftedPastes(createSqliteDraftStorage(db), userData, now)).toBe(1)
+    expect(await sweepPastedImages(root, now)).toBe(0)
+    expect(statSync(picture).isFile()).toBe(true)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// §7 · the quit's own step, and what the drafts file may read
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('§7 · the quit keeps the unsent drafts in a step of its OWN — after the conversations, before the database', () => {
+  function aLifetime(keepUnsentDrafts?: () => Promise<void>): {
+    lifetime: ReturnType<typeof createAppLifetime>
+    log: string[]
+  } {
+    const log: string[] = []
+    const lifetime = createAppLifetime({
+      announceClosing: () => log.push('announceClosing'),
+      closeAllSessions: () => {
+        log.push('closeAllSessions')
+        return Promise.resolve()
+      },
+      ...(keepUnsentDrafts === undefined ? {} : { keepUnsentDrafts }),
+      stopArchiveWork: () => log.push('stopArchiveWork'),
+      drainArchiveWork: () => {
+        log.push('drainArchiveWork')
+        return Promise.resolve()
+      },
+      closeDatabase: () => log.push('closeDatabase'),
+      quit: () => log.push('quit'),
+      exit: (code) => log.push(`exit:${String(code)}`),
+      armLastResort: () => log.push('armLastResort'),
+      log: (message) => log.push(`log:${message}`),
+      now: () => 0,
+    })
+    return { lifetime, log }
+  }
+  const quitting = { preventDefault: (): void => undefined } as unknown as Parameters<
+    ReturnType<typeof createAppLifetime>['beforeQuit']
+  >[0]
+
+  it('🔴 AFTER the sessions are closed (their refusals put words back) and BEFORE the database — and the report names it', async () => {
+    const { lifetime, log } = aLifetime(() => {
+      log.push('keepUnsentDrafts')
+      return Promise.resolve()
+    })
+    lifetime.beforeQuit(quitting)
+    await lifetime.shuttingDown
+    expect(log.slice(0, 6)).toEqual([
+      'announceClosing',
+      'stopArchiveWork',
+      'closeAllSessions',
+      'keepUnsentDrafts',
+      'drainArchiveWork',
+      'closeDatabase',
+    ])
+    expect(log.find((line) => line.startsWith('log:BroCrew shut down in'))).toContain(
+      'close its sessions 0ms · keep its unsent drafts 0ms · drain its archive work 0ms',
+    )
+  })
+
+  it('⚑ a failed draft save is logged and holds the quit with its database open', async () => {
+    const { lifetime, log } = aLifetime(() => Promise.reject(new Error('a window did not answer')))
+    lifetime.beforeQuit(quitting)
+    await lifetime.shuttingDown
+    expect(log).toContain('log:BroCrew failed to keep its unsent drafts:')
+    expect(log).not.toContain('closeDatabase')
+    expect(log).not.toContain('quit')
+  })
+
+  it('⚑ the control — a lifetime with nothing to keep has no such step, and its report names only the four', async () => {
+    const { lifetime, log } = aLifetime()
+    lifetime.beforeQuit(quitting)
+    await lifetime.shuttingDown
+    expect(log.find((line) => line.startsWith('log:BroCrew shut down in'))).not.toContain(
+      'unsent drafts',
+    )
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// §6 · a missing path, handed over again
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('§6 · a path restored as missing and attached again is THERE — the fresh record replaces the mark', () => {
+  it('🔴 one attachment, in the same place, no longer marked', () => {
+    const others = FILE('/work/first.md')
+    const { next } = stageVerdicts(
+      [others, { ...FILE('/work/back.md'), missing: true }],
+      [{ handed: FILE('/work/back.md') }],
+    )
+    expect(next).toEqual([others, FILE('/work/back.md')])
+  })
+
+  it('⛔ …and in a FULL message too — a record replacing itself is not one attachment too many', () => {
+    const nine = Array.from({ length: 9 }, (_, each) => FILE(`/work/${String(each)}.md`))
+    const { next, refusal } = stageVerdicts(
+      [...nine, { ...FILE('/work/back.md'), missing: true }],
+      [{ handed: FILE('/work/back.md') }],
+    )
+    expect(refusal).toBeNull()
+    expect(next).toEqual([...nine, FILE('/work/back.md')])
+  })
+
+  it('⚑ the control — a path already staged and NOT missing is still one attachment, untouched', () => {
+    const staged = { ...FILE('/work/back.md'), outsideCwd: true }
+    expect(stageVerdicts([staged], [{ handed: FILE('/work/back.md') }]).next).toEqual([staged])
+  })
+})

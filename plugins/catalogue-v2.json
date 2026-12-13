@@ -1,0 +1,67 @@
+{
+  "format": 2,
+  "entries": [
+    {
+      "id": "chrome",
+      "name": "Chrome",
+      "description": "Lets agents use Google Chrome with its own separate profiles: read pages, use sites and save downloads.",
+      "version": "0.1.20",
+      "authors": [
+        "brocrew"
+      ],
+      "minAppVersion": "0.2.20",
+      "sourceCommit": "12f3bba293403cbe214b176f85bf5b3729c4e96c",
+      "targets": [
+        {
+          "os": "darwin",
+          "cpu": "arm64",
+          "url": "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v0.1.20/chrome-darwin-arm64.tar.gz",
+          "sha256": "d8b070f624eee01f371a72b27aba0107d3e8ff2c248e85375d8615cd5ed7e035",
+          "bytes": 3607530,
+          "compression": "tar.gz",
+          "manifestSha256": "ebc95a5985d44b88080c7a5560b7d102a35508ba61b9fa69f0496dad7a7ae701"
+        },
+        {
+          "os": "win32",
+          "cpu": "x64",
+          "url": "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v0.1.20/chrome-win32-x64.tar.gz",
+          "sha256": "f27c4de5277f4650c6a5ebd0b778f0b76070680d92e1656c3d4b2486ce429ca0",
+          "bytes": 4371516,
+          "compression": "tar.gz",
+          "manifestSha256": "f806f3ed0d5144bba597dd31ef300bd2e0db271f4115ac85c9e48ce7d32ce52c"
+        }
+      ]
+    },
+    {
+      "id": "whatsapp",
+      "name": "WhatsApp",
+      "description": "Lets agents read your WhatsApp chats when you allow it, and send to the groups you choose.",
+      "version": "0.1.8",
+      "authors": [
+        "brocrew"
+      ],
+      "minAppVersion": "0.2.20",
+      "sourceCommit": "a90cae6b2a6af5918ebd831f47f3b71d3cff0ccb",
+      "targets": [
+        {
+          "os": "darwin",
+          "cpu": "arm64",
+          "url": "https://github.com/brocrew/brocrew-plugin-whatsapp/releases/download/v0.1.8/whatsapp-darwin-arm64.tar.gz",
+          "sha256": "ceddd5b416327c509bfa1e16f3e50cbee8ebc8ea66909a0db8fbcefcb52786cc",
+          "bytes": 7806423,
+          "compression": "tar.gz",
+          "manifestSha256": "5764682600274b33fa88e91a175b8006d220c209fc91c7139387e1e7d9a0d578"
+        },
+        {
+          "os": "win32",
+          "cpu": "x64",
+          "url": "https://github.com/brocrew/brocrew-plugin-whatsapp/releases/download/v0.1.8/whatsapp-win32-x64.tar.gz",
+          "sha256": "1e86700ae58dafe39f5c1384d5390e4b250b78292105b4945b0dcfc81621f026",
+          "bytes": 8205072,
+          "compression": "tar.gz",
+          "manifestSha256": "b6285504f29cc047fefff0284feb9fcfcfdf3a37ed983a3d4c86f0abb24980ee"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,464 @@
+import { z } from 'zod'
+import { MAX_DIGEST_SPAN_MS } from '../../shared/digest'
+import { RECENT_ACTIVITY_LINES, type RecentActivityReading } from '../../shared/recent-activity'
+import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
+import type { ForestFirstRead } from './forest-first-read'
+import type { SessionStore, ThreadLeadRow } from './session-store'
+import type { SkipNote } from './rows-unread'
+import type { WindowWorkReading } from './window-work-reading'
+
+import type { CheckpointRow } from './window-fold-checkpoint'
+
+export const WINDOW_READ_BOUNDS = {
+  pending: 16,
+  callers: 16,
+  leadPageRows: 256,
+} as const
+
+const conversationId = z.string().min(1).max(512)
+const conversationIds = z.array(conversationId)
+/**
+ * `changed` names the ledgers whose folds moved since the token's read. `touched`, when given,
+ * names every conversation whose incident reading a write may have changed since then.
+ */
+const foldReuse = z
+  .object({ token: z.string(), changed: conversationIds, touched: conversationIds.optional() })
+  .strict()
+
+export const windowReadQuery = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('forest'),
+      asked: z
+        .object({
+          scope: z.discriminatedUnion('is', [
+            z.object({ is: z.literal('the-workspace'), window: z.enum(FOREST_WINDOWS) }).strict(),
+            z.object({ is: z.literal('the-tree-of'), conversation: conversationId }).strict(),
+          ]),
+          measuredFrom: z.number().int().nonnegative().safe(),
+          running: conversationIds,
+          hidden: conversationIds,
+          insteadOf: z.array(z.tuple([conversationId, conversationId])),
+        })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('forest-nodes'),
+      conversations: conversationIds.min(1).max(FOREST_PAGE),
+      drawn: conversationIds,
+      hidden: conversationIds,
+    })
+    .strict(),
+  z.object({ kind: z.literal('routes'), reuse: foldReuse.optional() }).strict(),
+  z.object({ kind: z.literal('listing'), reuse: foldReuse.optional() }).strict(),
+  z
+    .object({
+      kind: z.literal('publication'),
+      reuse: foldReuse.optional(),
+      kept: z.array(z.object({ piece: z.string(), resources: z.array(z.string()) }).strict()),
+    })
+    .strict(),
+  z.object({ kind: z.literal('incidents'), reuse: foldReuse.optional() }).strict(),
+  z.object({ kind: z.literal('checkpoint'), reuse: foldReuse.optional() }).strict(),
+  z.object({ kind: z.literal('reconciliation-folds'), holders: conversationIds }).strict(),
+  z.object({ kind: z.literal('reconciliation-owners') }).strict(),
+  z
+    .object({
+      kind: z.literal('work-given'),
+      sessionId: conversationId,
+      reuse: foldReuse.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('activity'),
+      from: z.number().int().nonnegative().safe(),
+      to: z.number().int().nonnegative().safe(),
+    })
+    .strict()
+    .refine(({ from, to }) => to > from && to - from <= MAX_DIGEST_SPAN_MS),
+  z
+    .object({
+      kind: z.literal('files'),
+      sessionId: z.string().min(1).max(512),
+      givers: z.array(z.string().min(1).max(512)),
+      reuse: foldReuse.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('leads'),
+      sessionId: z.string().min(1).max(512),
+      opening: z.string().min(1).max(4096),
+      historicalOpening: z.string().min(1).max(4096),
+      before: z.number().int().nonnegative().safe(),
+    })
+    .strict(),
+])
+export type WindowReadQuery = z.infer<typeof windowReadQuery>
+export type SkippedRow = Parameters<SkipNote>[0]
+export interface RoutingReading {
+  readonly sessionId: string
+  readonly requests: ReturnType<SessionStore['routedRequestsOf']>
+  readonly skipped: readonly SkippedRow[]
+}
+export interface WindowRoutes {
+  readonly kind: 'routes'
+  readonly routes: readonly RoutingReading[]
+  readonly questions: ReturnType<SessionStore['questionsAPersonMustAnswer']>
+  readonly decisions: ReturnType<SessionStore['decisionsAwaitingAPerson']>
+  readonly cacheToken?: string
+  readonly work?: WindowWorkReading
+}
+export interface WindowListingStates {
+  readonly kind: 'listing'
+  readonly startedHereCounts: ReturnType<SessionStore['startedHereCounts']>
+  readonly cacheToken?: string
+  readonly routes: readonly RoutingReading[]
+  readonly work: WindowWorkReading
+}
+interface WindowPublication {
+  readonly kind: 'publication'
+  readonly states: WindowRoutes | null
+  readonly files: ReturnType<SessionStore['filesKept']>
+  readonly failedFiles: readonly string[]
+  readonly roster: ReturnType<SessionStore['agentIdentities']> | null
+}
+interface WindowLeads {
+  readonly kind: 'leads'
+  readonly rows: readonly ThreadLeadRow[]
+}
+interface WindowWorkGiven {
+  readonly kind: 'work-given'
+  readonly work: ReturnType<SessionStore['workGivenOutBy']>
+}
+interface WindowFiles {
+  readonly kind: 'files'
+  readonly tree: ReturnType<SessionStore['filesKept']>
+  readonly added: ReturnType<SessionStore['filesKept']>
+  readonly roster: ReturnType<SessionStore['agentIdentities']>
+}
+interface WindowActivity extends RecentActivityReading {
+  readonly kind: 'activity'
+}
+export type IncidentFact<T> = { readonly value: T } | null
+export interface IncidentHistory {
+  readonly roots: readonly (readonly [
+    string,
+    IncidentFact<ReturnType<SessionStore['rootLines']>>,
+    IncidentFact<ReturnType<SessionStore['turnBlockRootLines']>>,
+  ])[]
+  readonly receipts: readonly (readonly [
+    string,
+    IncidentFact<ReturnType<SessionStore['reconciliationReceipts']>>,
+  ])[]
+  readonly recovery: IncidentFact<ReturnType<SessionStore['reconciliationRecovery']>>
+  readonly newestTurn: ReturnType<SessionStore['theNewestTurn']>
+  readonly driven: IncidentFact<ReturnType<SessionStore['reconciliationDrivenByTurn']>>
+  readonly lastPerson: IncidentFact<ReturnType<SessionStore['whenAPersonLastWrote']>>
+  readonly legacy: readonly (readonly [string, string, IncidentFact<boolean>])[]
+  readonly states: readonly (readonly [
+    string,
+    ReturnType<SessionStore['piecesOwnedBy']>[number]['state'],
+  ])[]
+  readonly statesSkipped: readonly SkippedRow[]
+}
+export interface ReconciliationFoldReading {
+  readonly sessionId: string
+  /** Open pieces and work rows without their brief text. */
+  readonly pieces: readonly Omit<ReturnType<SessionStore['openPiecesOf']>[number], 'brief'>[]
+  readonly work: readonly Omit<ReturnType<SessionStore['reconciliationWork']>[number], 'brief'>[]
+  readonly piecesSkipped: readonly SkippedRow[]
+}
+export interface IncidentReading extends ReconciliationFoldReading {
+  readonly history: IncidentHistory
+  readonly routes: ReturnType<SessionStore['routedRequestsOf']>
+  readonly messages: ReturnType<SessionStore['messagesWaitingIn']>
+  readonly stop: ReturnType<SessionStore['lastAskToStop']>
+  readonly routesSkipped: readonly SkippedRow[]
+  readonly messagesSkipped: readonly SkippedRow[]
+  readonly stopSkipped: readonly SkippedRow[]
+}
+/**
+ * One store read the host makes while it reconciles, made by the worker in the same snapshot:
+ * `key` is the method and its arguments, `skipped` the rows it could not read, by conversation.
+ */
+export interface RecordedRead {
+  readonly key: string
+  readonly value: unknown
+  readonly skipped: readonly (readonly [string, SkippedRow])[]
+}
+/** The key a recorded read is stored and looked up under: the method and its arguments. */
+export function recordedReadKey(parts: readonly unknown[]): string {
+  return JSON.stringify(parts)
+}
+export interface WindowReconciliationFolds {
+  readonly kind: 'reconciliation-folds'
+  readonly owners: readonly ReconciliationFoldReading[]
+  readonly reads?: readonly RecordedRead[]
+}
+interface WindowReconciliationOwners {
+  readonly kind: 'reconciliation-owners'
+  readonly owners: readonly string[]
+}
+export interface WindowIncidents {
+  readonly kind: 'incidents'
+  readonly routing: WindowRoutes
+  readonly reported: readonly (readonly [string, IncidentFact<readonly string[]>])[]
+  readonly owners: readonly IncidentReading[]
+}
+interface WindowForest extends ForestFirstRead {
+  readonly kind: 'forest'
+}
+interface WindowForestNodes {
+  readonly kind: 'forest-nodes'
+  readonly nodes: ReturnType<SessionStore['forestNodesOf']>['nodes']
+  readonly gone: readonly string[]
+}
+interface WindowCheckpoint {
+  readonly kind: 'checkpoint'
+  readonly rows: readonly CheckpointRow[]
+}
+export type WindowReadResult =
+  | WindowCheckpoint
+  | WindowListingStates
+  | WindowRoutes
+  | WindowLeads
+  | WindowFiles
+  | WindowActivity
+  | WindowIncidents
+  | WindowReconciliationFolds
+  | WindowReconciliationOwners
+  | WindowForest
+  | WindowForestNodes
+  | WindowPublication
+  | WindowWorkGiven
+
+const skipped = z.union([z.number().int().nonnegative().safe(), z.literal('the-whole-ledger')])
+const walk = z
+  .object({
+    walk: z.string(),
+    rows: z.array(z.unknown()),
+    ledgers: z.number().int().nonnegative(),
+    rowsUnread: z.number().int().nonnegative(),
+    ledgersSkipped: z.number().int().nonnegative().optional(),
+  })
+  .strict()
+const ids = z.array(z.string().min(1))
+const listingFacts = z
+  .object({
+    work: z
+      .object({
+        owners: z.array(z.unknown()),
+        namesUnder: z.array(z.unknown()),
+        raised: z.array(z.unknown()),
+        instructionAskers: z.unknown(),
+        queue: z.unknown(),
+        routedTo: z.array(z.unknown()),
+      })
+      .strict()
+      .optional(),
+    routes: z.array(
+      z
+        .object({
+          sessionId: z.string().min(1),
+          requests: z.array(z.unknown()),
+          skipped: z.array(skipped),
+        })
+        .strict(),
+    ),
+  })
+  .strict()
+const reconciliationFoldReading = z.object({
+  sessionId: z.string().min(1),
+  pieces: z.array(z.unknown()),
+  work: z.array(z.unknown()),
+  piecesSkipped: z.array(skipped),
+})
+export const windowReadResult = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('reconciliation-folds'),
+      owners: z.array(reconciliationFoldReading.strict()),
+      reads: z
+        .array(
+          z
+            .object({
+              key: z.string(),
+              value: z.unknown(),
+              skipped: z.array(z.tuple([z.string(), skipped])),
+            })
+            .strict(),
+        )
+        .optional(),
+    })
+    .strict(),
+  z
+    .object({ kind: z.literal('reconciliation-owners'), owners: z.array(z.string().min(1)) })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('publication'),
+      states: z.unknown(),
+      files: z.array(z.unknown()),
+      failedFiles: z.array(z.string()),
+      roster: z.array(z.unknown()).nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('forest'),
+      listing: z
+        .object({
+          counts: z
+            .object({
+              active: z.number().int().nonnegative(),
+              hour: z.number().int().nonnegative(),
+              day: z.number().int().nonnegative(),
+              week: z.number().int().nonnegative(),
+              all: z.number().int().nonnegative(),
+            })
+            .strict()
+            .nullable(),
+          root: z.string().min(1).nullable(),
+          total: z.number().int().nonnegative(),
+          admitted: ids,
+          context: ids,
+          behind: ids,
+        })
+        .strict(),
+      nodes: walk,
+      unfolded: ids,
+      heldByNoAgent: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z.object({ kind: z.literal('forest-nodes'), nodes: walk, gone: ids }).strict(),
+  z
+    .object({
+      kind: z.literal('incidents'),
+      routing: z.unknown(),
+      reported: z.array(z.tuple([z.string(), z.unknown()])),
+      owners: z.array(
+        reconciliationFoldReading
+          .extend({
+            history: z.unknown(),
+            routes: z.array(z.unknown()),
+            messages: z.array(z.unknown()),
+            stop: z.unknown(),
+            routesSkipped: z.array(skipped),
+            messagesSkipped: z.array(skipped),
+            stopSkipped: z.array(skipped),
+          })
+          .strict(),
+      ),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('activity'),
+      window: z
+        .object({
+          from: z.number().int().nonnegative().safe(),
+          to: z.number().int().nonnegative().safe(),
+        })
+        .strict(),
+      read: walk.omit({ rows: true }),
+      capped: z.boolean(),
+      lines: z
+        .array(
+          z
+            .object({
+              id: z.string(),
+              at: z.number().int().nonnegative().safe(),
+              what: z.enum(['finished', 'failed', 'started', 'stopped']),
+              register: z.enum(['observed', 'claimed']),
+              piece: z
+                .object({ id: z.string(), label: z.string(), title: z.string().nullable() })
+                .strict(),
+              agent: z.string(),
+              conversation: z.string().nullable(),
+            })
+            .strict(),
+        )
+        .max(RECENT_ACTIVITY_LINES),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('files'),
+      tree: z.array(z.unknown()),
+      added: z.array(z.unknown()),
+      roster: z.array(z.unknown()),
+    })
+    .strict(),
+  listingFacts
+    .extend({
+      kind: z.literal('listing'),
+      startedHereCounts: z.array(
+        z.tuple([z.string().min(1), z.number().int().nonnegative().safe()]),
+      ),
+      cacheToken: z.string().optional(),
+    })
+    .strict(),
+  listingFacts
+    .extend({
+      kind: z.literal('routes'),
+      cacheToken: z.string().optional(),
+      questions: walk,
+      decisions: walk,
+    })
+    .strict(),
+  z.object({ kind: z.literal('leads'), rows: z.array(z.unknown()) }).strict(),
+  z.object({ kind: z.literal('work-given'), work: walk }).strict(),
+  z
+    .object({
+      kind: z.literal('checkpoint'),
+      rows: z.array(
+        z
+          .object({
+            fold: z.string().min(1),
+            sessionId: z.string().min(1),
+            generation: z.number().int().nonnegative().safe(),
+            newest: z.number().int().nonnegative().safe().nullable(),
+            rows: z.number().int().nonnegative().safe(),
+            answer: z.string(),
+          })
+          .strict(),
+      ),
+    })
+    .strict(),
+])
+
+export interface WindowStoreReader {
+  read(query: WindowReadQuery, signal?: AbortSignal): Promise<WindowReadResult>
+  close(): Promise<void>
+}
+
+export const windowReadFailure = z.enum([
+  'rows',
+  'bytes',
+  'reply',
+  'sessions',
+  'cancelled',
+  'worker-read-failed',
+])
+export type WindowReadFailure = z.infer<typeof windowReadFailure>
+
+/** `busy`: all native permits are held; `failed`: the worker could not complete its read. */
+export class WindowReadUnavailable extends Error {
+  constructor(
+    readonly why: 'unavailable' | 'failed' | 'restart' | 'busy' = 'unavailable',
+    readonly reason?: WindowReadFailure,
+    readonly readCause?: string,
+  ) {
+    super(
+      (why === 'restart'
+        ? 'The window’s record could not be read. Restart BroCrew to try again.'
+        : 'The window’s record could not be read. Please try again.') +
+        (reason === undefined ? '' : ` (${reason})`) +
+        (readCause === undefined ? '' : ` Cause: ${readCause}`),
+    )
+  }
+}

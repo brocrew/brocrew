@@ -1,0 +1,244 @@
+import { waitFor } from './lib/f093-host'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { type AgentToolset } from '@brobot2/runtime'
+import type { Provider } from '@brobot2/shared'
+import { type AppDatabase } from '../src/main/db/connection'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { RuntimeHost } from './helpers/giver-notice-host'
+import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { theDirectionLine } from '../src/main/runtime/turn-origin'
+import { agentName } from '../src/shared/runtime-ipc'
+import { ToolWatchingRuntime } from './lib/provider-double'
+import {
+  RecordingSink,
+  fixtureFolder,
+  fixtureDatabase,
+  syntheticProviderHome,
+  fixtureProviderConfig,
+  neutralHostDeps,
+} from './lib/host-fixture'
+import { callOn } from './helpers/call-tool'
+
+/**
+ * # 🔴 D-011 · every message says who sent it and how they relate (proposal §8)
+ *
+ * ⛔ An agent's words reached the receiving model under *"Sent by `sess_4f…`, running as profile
+ * `web-pm`"*, and the receiver had to match the id against its launch line to learn whether this
+ * was its giver. ⚑ Now: *"Sent by Sam (web-pm), who gave you W1.2"*, or *"…, another agent; it
+ * gave you no work"*. The person's line, the stamp and the command exception (R42) are unchanged
+ * and pinned in their own files. ⚑ **D-016 · a piece reads by its label**, and the giver's words
+ * that hand one over are the give's brief — the receiver's first turn — where they were a `work`
+ * message to a conversation a spawn had started idle.
+ *
+ * ⚑ Real host, real SQLite ledger, real toolsets; the only double is the provider, whose echo is
+ * the exact string that crossed `SessionHandle.send`.
+ */
+
+describe('D-011 · the sender says where it stands', () => {
+  /** ⚑ Every toolset a launch was handed, in order. */
+  let userData: string
+  let root: string
+  let db: AppDatabase
+  let store: SessionStore
+  let host: RuntimeHost
+  let order: AgentToolset[]
+  let counter: number
+  let window: RecordingSink
+
+  beforeEach(() => {
+    userData = fixtureFolder('brobot2-d011-')
+    root = fixtureFolder('brobot2-d011-root-')
+    db = fixtureDatabase(userData)
+    store = createSessionStore(db)
+    counter = 0
+    order = []
+    const issued = new FakeProviderSessions()
+    host = new RuntimeHost({
+      store,
+      ...neutralHostDeps(() => userData),
+      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
+      prepareProviderHome: syntheticProviderHome(() => userData),
+      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
+      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      newSessionId: () => `sess_${++counter}`,
+      readProviderConfig: fixtureProviderConfig,
+    })
+    window = new RecordingSink('webContents:1')
+  })
+
+  afterEach(async () => {
+    await host.closeAll()
+    db.close()
+    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+  })
+
+  const personOpens = async (profileId: string): Promise<{ id: string; tools: AgentToolset }> => {
+    const { sessionId } = await host.createSession(
+      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
+      window,
+    )
+    const tools = order.at(-1)
+    if (tools === undefined) throw new Error('no toolset was handed to that launch')
+    return { id: sessionId, tools }
+  }
+
+  const ledger = (sessionId: string): TranscriptEvent[] =>
+    store.events(sessionId).map((entry) => entry.event)
+
+  /** ⚑ What the PROVIDER was handed, turn by turn — the double's echo of it. */
+  const heard = (sessionId: string): string[] =>
+    ledger(sessionId).flatMap((event) =>
+      event.type === 'assistant_message' && event.text.startsWith('echo: ')
+        ? [event.text.slice('echo: '.length)]
+        : [],
+    )
+
+  /** ⚑ The turn that carried these words, as the provider was handed it. */
+  const theTurnCarrying = async (sessionId: string, words: string): Promise<string> => {
+    await waitFor(() => heard(sessionId).some((one) => one.includes(words)), `"${words}"`)
+    return heard(sessionId).find((one) => one.includes(words)) ?? ''
+  }
+
+  const cards = (sessionId: string): string[] =>
+    ledger(sessionId).flatMap((event) => (event.type === 'permission_request' ? [event.id] : []))
+
+  /** ⚑ Let the turn parked on its card finish, so what is held behind it goes. */
+  const letTheTurnFinish = async (sessionId: string): Promise<void> => {
+    await waitFor(() => cards(sessionId).length > 0, 'a card to answer')
+    host.claimSession(sessionId, window)
+    await host.respondPermission(
+      sessionId,
+      cards(sessionId).at(-1) as string,
+      { outcome: 'allow' },
+      window,
+    )
+  }
+
+  /**
+   * ⚑ A PM a person opened, the worker it gave a piece to, and a peer that never gave that worker
+   * work. ⚑ **D-016 · the give starts the worker, and its brief — `build it` — is the worker's first
+   * turn**, parked on the Fake's card (the PM is in `ask`, and a give runs in its giver's mode).
+   */
+  const aPmItsWorkerAndAPeer = async () => {
+    await host.close((await personOpens('worker')).id, window)
+    const pm = await personOpens('pm')
+    const given = await callOn(pm.tools, 'give_work', {
+      to: 'new',
+      conversation_title: 'Build the index',
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: 'worker',
+      title: 'Build the index',
+      brief: 'build it',
+    })
+    expect(given.outcome, JSON.stringify(given)).toBe('ok')
+    const worker = given.agent as string
+    const workerTools = order.at(-1) as AgentToolset
+    const peer = await personOpens('reviewer')
+    return {
+      pm,
+      worker,
+      workerTools,
+      peer,
+      piece: given.piece as string,
+      label: given.label as string,
+    }
+  }
+
+  const nameOf = (profile: string): string => agentName(profile, store.agentIdentities())
+
+  /**
+   * ⚑ **The tag's own sentence**, the first of the line. ⚠️ A person opened these senders, so `439`'s
+   * clause follows it (*"A person is at that conversation…"*) — pinned in its own file, not here.
+   */
+  const theTagIn = (turn: string): string =>
+    (turn.split('\n')[0] ?? '').split('. A person')[0] + '.'
+
+  it('🔴 the giver, handing over work: by name, and "who is giving you" the piece, by its label and title', async () => {
+    const { pm, worker, label } = await aPmItsWorkerAndAPeer()
+    const turn = await theTurnCarrying(worker, 'build it')
+    const direction = turn.split('\n\n')[1]
+    expect(theTagIn(turn)).toBe(
+      `Sent by ${nameOf('pm')} (pm), who is giving you ${label} · Build the index.`,
+    )
+    // ⚑ The address is still there, in the direction line — ⚑ D-016 · commit 7 · R3: the piece the
+    // giver owns, the root the given piece hangs under, where it was the giver's id.
+    const owns = store.workThatNames(pm.id)
+    expect(owns).toEqual({ label: store.rootOf(pm.id)?.label, title: null, definitionOfDone: null })
+    expect(label.startsWith(`${String(owns?.label)}.`), label).toBe(true)
+    // ⚑ W4.178 · a brief, so the line says nothing of a note: its piece line asks for an answer.
+    expect(direction).toBe(
+      theDirectionLine(`${nameOf('pm')}, the owner of ${String(owns?.label)}`, 'caller', true),
+    )
+    expect(direction).not.toContain('A note expects no answer')
+    expect(turn).toContain('Finish it by calling reply_to_parent')
+    // ⛔ …and never the old spellings: neither the profile sentence nor the giver's id.
+    expect(turn).not.toContain('running as profile')
+    expect(turn).not.toContain(`\`${pm.id}\``)
+  })
+
+  it('an open-task follow-up names its sender, recipient, task and live work relationship', async () => {
+    const { pm, worker, label } = await aPmItsWorkerAndAPeer()
+    await theTurnCarrying(worker, 'build it')
+    await letTheTurnFinish(worker)
+    // ⚑ **D-016 · a follow-up names the piece it follows up.**
+    await callOn(pm.tools, 'message_agent', {
+      kind: 'follow-up',
+      agent: worker,
+      piece: label,
+      text: 'and the tests',
+    })
+    const turn = await theTurnCarrying(worker, 'and the tests')
+    expect(turn.split('\n')[0]).toBe(
+      `From ${nameOf('pm')} (conversation W2 · ${nameOf('pm')}), about task ${label} · Build the index, in your conversation ${label} · Build the index.`,
+    )
+    expect(turn).toContain(`This conversation gave you ${label}.`)
+  })
+
+  it('a peer Message names both conversations without claiming a work relationship', async () => {
+    const { worker, peer, label } = await aPmItsWorkerAndAPeer()
+    // ⚑ The brief's turn ends first, so the note goes straight out rather than behind it.
+    await theTurnCarrying(worker, 'build it')
+    await letTheTurnFinish(worker)
+    await callOn(peer.tools, 'message_agent', {
+      kind: 'note',
+      agent: worker,
+      text: 'fyi: main moved',
+    })
+    const turn = await theTurnCarrying(worker, 'fyi: main moved')
+    expect(turn.split('\n')[0]).toBe(
+      `From ${nameOf('reviewer')} (conversation W3 · ${nameOf('reviewer')}), in your conversation ${label} · Build the index.`,
+    )
+    expect(turn).not.toContain('This conversation gave you')
+  })
+
+  it('🔴 worked out when the words GO: a follow-up held while its work was open goes out after the work closed', async () => {
+    const { pm, worker, workerTools, piece, label } = await aPmItsWorkerAndAPeer()
+    await theTurnCarrying(worker, 'build it')
+    // ⚑ Held behind the worker's turn, while the work is open…
+    const held = await callOn(pm.tools, 'message_agent', {
+      kind: 'follow-up',
+      agent: worker,
+      piece: label,
+      text: 'how is it going?',
+    })
+    expect(held.delivery).toBe('queued')
+    // ⚑ …and the work is answered before the held words go.
+    const replied = await callOn(workerTools, 'reply_to_parent', {
+      piece,
+      outcome: 'done',
+      summary: 'built',
+    })
+    expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
+    await letTheTurnFinish(worker)
+    const turn = await theTurnCarrying(worker, 'how is it going?')
+    expect(turn.split('\n')[0]).toBe(
+      `From ${nameOf('pm')} (conversation W2 · ${nameOf('pm')}), about task ${label} · Build the index (answered), in your conversation ${label} · Build the index.`,
+    )
+    expect(turn).toContain('This conversation gave you work that is now closed.')
+    expect(turn).not.toContain(`This conversation gave you ${label}.`)
+  })
+})
