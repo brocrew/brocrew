@@ -19,3 +19,4 @@ export {
   CODEX_RESUMED_INVENTORY_SOURCE,
 } from './codex/kept-chatter'
 export { pluginDirectories as CODEX_PLUGIN_DIRECTORIES } from './codex/layout.mjs'
+export type { DesktopProviderValues } from './desktop-values'
