@@ -22,6 +22,15 @@ function messageActFromStructured(value: unknown): string | undefined {
     : undefined
 }
 
+/** The receipt as the app's endpoint put it on a result that then crossed the host's proxy. */
+function messageActFromMetadata(value: unknown): string | undefined {
+  return isPlainRecord(value) &&
+    Object.keys(value).length === 1 &&
+    isMessageAct(value[MESSAGE_ACT_META])
+    ? value[MESSAGE_ACT_META]
+    : undefined
+}
+
 export function messageActMetadata(value: unknown): Record<string, string> | undefined {
   const act = messageActFromStructured(value)
   return act === undefined ? undefined : { [MESSAGE_ACT_META]: act }
@@ -59,7 +68,7 @@ export class MessageActCalls {
 
   remember(id: string, call: MessageCall | undefined, structured: unknown): void {
     if (call === undefined || this.calls.get(id) !== call || call.spent || !call.own) return
-    const act = messageActFromStructured(structured)
+    const act = messageActFromStructured(structured) ?? messageActFromMetadata(structured)
     if (act !== undefined) call.act = act
   }
 

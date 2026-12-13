@@ -66,7 +66,8 @@ async function throughTheHost(local: boolean, tools: AgentToolset) {
   const wire = new Wire(location)
   const runtime = new CodexRuntime(() => wire)
   const started = vi.spyOn(runtime, 'start')
-  turnOperations({ runtimeFor: () => runtime, onTheAppsMachine: local }).bind(host)
+  const turns = turnOperations({ runtimeFor: () => runtime, onTheAppsMachine: local })
+  turns.bind(host)
   const asks = vi.spyOn(host, 'ask')
   const handle = await createRemoteRuntime('codex', app, { onTheAppsMachine: local }).start({
     ...location,
@@ -101,7 +102,35 @@ async function throughTheHost(local: boolean, tools: AgentToolset) {
     )
     return events.find((event) => event.type === 'permission_request')!
   }
-  return { app, wire, handle, events, endpoint, client, asked, card, onTheHost: started }
+  return {
+    app,
+    wire,
+    handle,
+    events,
+    endpoint,
+    client,
+    asked,
+    card,
+    onTheHost: started,
+    /** The app is gone and another is started: it meets the conversation again on a new link. */
+    async appRestarts() {
+      app.close()
+      const next = { toHost: new PassThrough(), toApp: new PassThrough() }
+      const again = new RemoteLink(next.toApp, next.toHost)
+      const there = new RemoteLink(next.toHost, next.toApp)
+      turns.bind(there)
+      const met = await createRemoteRuntime('codex', again, { onTheAppsMachine: local }).reconnect(
+        handle.serverSessionKey!,
+        tools,
+        location.cwd,
+      )
+      ends.push(async () => {
+        await met.session?.close().catch(() => {})
+        again.close()
+        there.close()
+      })
+    },
+  }
 }
 
 const compact = (callId: string) => ({
@@ -280,3 +309,18 @@ it.each(HOSTS)(
     expect(call).not.toHaveBeenCalled()
   },
 )
+
+it('a call the endpoint of a restarted app does not take goes back as it came, and can be made again', async () => {
+  const call = vi.fn(async () => ({ text: 'ran' }))
+  const { client, endpoint, appRestarts } = await throughTheHost(false, offered(call))
+  await appRestarts()
+  // The session the provider held went with the app that quit: its call is not made.
+  await expect(client.callTool(compact('again'))).rejects.toMatchObject({ code: 404 })
+  expect(call).not.toHaveBeenCalled()
+  // Its client starts a new session and makes the same call again, which is checked and runs.
+  const fresh = new Client({ name: 'fictional-native-mcp', version: '1' })
+  ends.push(() => fresh.close().catch(() => {}))
+  await fresh.connect(new StreamableHTTPClientTransport(new URL(endpoint.url)))
+  expect((await fresh.callTool(compact('again'))).content).toEqual([{ type: 'text', text: 'ran' }])
+  expect(call).toHaveBeenCalledTimes(1)
+})

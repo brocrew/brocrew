@@ -60,13 +60,53 @@ export function beyondItsRailsOf(
   return tool.beyondItsRailsWhen(args as Readonly<Record<string, unknown>>)
 }
 
+/** One `tools/call` a provider's client made at its host's route to a toolset. */
+export interface HostedToolCall {
+  readonly name: string
+  readonly arguments: Record<string, unknown>
+  /** The request's `_meta`, as the provider sent it. */
+  readonly meta: unknown
+  /** Aborted when the provider gives the call up, or its host's link to the app is lost. */
+  readonly signal: AbortSignal
+}
+
+/** A `tools/call` result, as the toolset's endpoint on the app's machine answered it. */
+export interface HostedToolResult {
+  readonly content: readonly unknown[]
+  readonly isError?: boolean
+  readonly _meta?: Record<string, unknown>
+}
+
+/**
+ * A provider's own check of each call to its toolset, run at its host before the call crosses to
+ * the app's machine. `run` makes the call; what the check returns is what the provider is told.
+ */
+export type HostedToolCheck = (
+  call: HostedToolCall,
+  run: () => Promise<HostedToolResult>,
+) => Promise<HostedToolResult>
+
+/** The endpoint answered without a result for the call: its reply goes back as it came. */
+export class HostedCallNotMade extends Error {
+  constructor(
+    readonly status: number,
+    readonly headers: Record<string, string | string[]>,
+    readonly body: Buffer,
+  ) {
+    super('The call was not made.')
+  }
+}
+
 export interface AgentToolset {
   /** Part of every tool name the model sees; renaming it renames every tool. */
   readonly server: string
   /** Sent as the MCP server's instructions on both providers. */
   readonly instructions?: string
-  /** The host's proxy route to this toolset's endpoint on the app's machine. */
-  readonly atHost?: () => Promise<string>
+  /**
+   * The host's proxy route to this toolset's endpoint on the app's machine. A provider that
+   * checks each call itself gives its check, and the host runs it before it forwards a call.
+   */
+  readonly atHost?: (check?: HostedToolCheck) => Promise<string>
   readonly tools: readonly AgentToolDefinition[]
 }
 

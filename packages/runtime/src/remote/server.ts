@@ -1,6 +1,6 @@
 import type { Provider } from '@brobot2/shared'
 import type { RemoteLink, RemoteOperation } from '@brobot2/shared/remote-link'
-import type { AgentToolset } from '../agent-tools'
+import type { AgentToolset, HostedToolCheck } from '../agent-tools'
 import type { RuntimeEvent } from '../events'
 import type {
   AgentRuntime,
@@ -99,13 +99,13 @@ async function onTheCurrentMac<T>(
 
 function attachedTools(
   bridge: Session['bridge'],
-  atHost: (server: string) => Promise<string>,
+  atHost: (server: string, check?: HostedToolCheck) => Promise<string>,
 ): AgentToolset | undefined {
   const initial = bridge.current?.tools
   if (!initial) return undefined
   return {
     ...initial,
-    atHost: () => atHost(initial.server),
+    atHost: (check) => atHost(initial.server, check),
     tools: initial.tools.map((tool, index) => ({
       ...tool,
       call: (args) =>
@@ -323,9 +323,9 @@ export function turnOperations(deps: {
             },
           ),
           signal: controller.signal,
-          agentTools: attachedTools(bridge, async (server) => {
+          agentTools: attachedTools(bridge, async (server, check) => {
             await proxy.ready()
-            return proxy.serve(key, reached, server)(server)
+            return proxy.serve(key, reached, server, check)(server)
           }),
         })
         let handle: SessionHandle
