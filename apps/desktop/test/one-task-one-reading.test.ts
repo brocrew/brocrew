@@ -18,6 +18,7 @@ import { aPersonOwesAnAnswerIn } from '../src/shared/questions'
 import { forestOf, storeForestOf } from './lib/forest-of-host'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import {
+  closeHostFixtureFailFast,
   RecordingSink,
   syntheticProviderHome,
   fixtureProviderConfig,
@@ -64,11 +65,7 @@ describe('one task, one reading, in every place it is drawn', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const personOpens = async (profileId: string): Promise<string> => {
     const { sessionId } = await host.createSession(
