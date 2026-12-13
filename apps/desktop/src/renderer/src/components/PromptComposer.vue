@@ -208,6 +208,17 @@ const busyChoices = computed(
   () => props.state === 'busy' && !props.awaitingSend && canSendNow.value,
 )
 
+/** While it works, the box says "is working — type to queue"; under it, a touch screen says no more. */
+const saidInTheBox = computed(
+  () =>
+    props.touch &&
+    !props.awaitingSend &&
+    !voiceActive.value &&
+    props.state === 'busy' &&
+    !busyChoices.value &&
+    props.stopUnanswered === null,
+)
+
 /**
  * The form and hint share the frozen colour. A blocked reason can replace that hint, so the colour
  * follows the reason shown rather than the turn state alone.
@@ -706,7 +717,7 @@ defineExpose({
       <!-- A blocking reason replaces the send hint. The launcher keeps its in-flight feedback,
            and a frozen or ended conversation keeps its more actionable state. -->
       <p
-        v-if="(props.awaitingSend || blockedWords === null) && !onlyKeys"
+        v-if="(props.awaitingSend || blockedWords === null) && !onlyKeys && !saidInTheBox"
         class="composer-hint"
         :class="{ frozen: frozenLook }"
         :role="props.awaitingSend ? 'status' : undefined"

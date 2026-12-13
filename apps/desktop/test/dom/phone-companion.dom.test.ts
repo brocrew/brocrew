@@ -37,7 +37,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
                 mac: 'Studio Mac',
                 connected: connected.value,
                 waitingCount: 1,
-                conversations: [row],
+                groups: [{ key: 'recent', heading: 'Recent', rows: [row] }],
                 running: [row],
                 conversation: selected.value,
                 onOpen(id: string) {
@@ -84,7 +84,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(host.querySelector('textarea')).toBe(draft)
   expect(draft.value).toBe('Keep this draft')
 
-  await click('header button')
+  await click('.phone-status-link')
   expect(processMemory).toHaveBeenCalledTimes(1)
   expect(host.querySelector(`${status} .conversation-row strong`)?.textContent).toBe(row.title)
   expect([...host.querySelectorAll(`${status} dd`)].map((dd) => dd.textContent)).toEqual([
@@ -101,7 +101,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(host.textContent).toContain('Data is out of date')
   draft.focus()
   expect(document.activeElement).not.toBe(draft)
-  await page.getByRole('button', { name: 'Status 1 running' }).click()
+  await click('.phone-status-link')
   await back(() =>
     page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Back' }).click(),
   )
@@ -120,7 +120,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(opened).toHaveBeenCalledTimes(2)
 })
 
-it('draws starred conversations as a group above the list and opens one by its row', async () => {
+it('draws the list in the rail\'s groups, with a count, and opens a starred one by its row', async () => {
   const starred: ConversationRowView = { ...row, id: 'sess_starred', title: 'Kept for later' }
   const opened = vi.fn()
   const host = mount(
@@ -133,8 +133,10 @@ it('draws starred conversations as a group above the list and opens one by its r
               mac: 'Studio Mac',
               connected: true,
               waitingCount: 0,
-              conversations: [row],
-              starred: [starred],
+              groups: [
+                { key: 'starred', heading: 'Starred', rows: [starred] },
+                { key: 'recent', heading: 'Recent', rows: [row] },
+              ],
               running: [],
               conversation: null,
               onOpen: opened,
@@ -152,6 +154,7 @@ it('draws starred conversations as a group above the list and opens one by its r
   const group = host.querySelector('[data-cy="rail-section-starred"]')!
   expect(group.querySelector('.section-name')?.textContent).toBe('Starred')
   expect(group.querySelector('[data-cy="rail-count-starred"]')?.textContent).toBe('1')
+  expect(host.querySelector('[data-cy="rail-count-recent"]')?.textContent).toBe('1')
   group.querySelector<HTMLElement>('[role="button"]')!.click()
   expect(opened).toHaveBeenCalledExactlyOnceWith('sess_starred')
 })

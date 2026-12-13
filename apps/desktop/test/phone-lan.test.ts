@@ -250,7 +250,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           throw new Error('The fictional scan could not open the phone view.')
         })
         try {
-          await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+          await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         } catch {
           throw new Error(`Phone did not connect. ${steps.join('; ')}`)
         }
@@ -344,7 +344,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           window.dispatchEvent(new Event('test:drop-phone-link'))
         })()`)
         await afterDrop
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         const reloading = deferred()
         const releaseListing = deferred()
         await paired.route('**/api/command', async (route) => {
@@ -367,7 +367,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         } finally {
           releaseListing.resolve()
         }
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         await option.click()
         await expect
           .poll(() => answer)
@@ -445,7 +445,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const woke = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
         await woke
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         await paired.getByText('Other fictional conversation', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
         await worker.click()
@@ -455,9 +455,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const restoredSocket = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
         await restoredSocket
-        await paired.getByText('Mac · Connected', { exact: true }).waitFor()
+        await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
-        await paired.getByRole('heading', { name: 'Conversations' }).waitFor()
+        await paired.locator('section[aria-label="Conversations"]').waitFor()
         expect(pageErrors).toEqual([])
         await access.stop()
         await paired.getByText('Mac · Disconnected', { exact: true }).waitFor()
@@ -604,7 +604,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const pageErrors: string[] = []
         phone.on('pageerror', (error) => pageErrors.push(error.message))
         await phone.goto(access.scanUrl)
-        await phone.getByText('Mac · Connected', { exact: true }).waitFor()
+        await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
         const phoneUrl = phone.url()
         const waitingCard = (sessionId: string) =>
           phone
@@ -712,7 +712,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect
           .soft(
             await soon(async () =>
-              phone.getByRole('heading', { name: 'Conversations' }).isVisible(),
+              phone.locator('section[aria-label="Conversations"]').isVisible(),
             ),
             'phone Back from a conversation returns to the list',
           )
@@ -742,7 +742,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         await list.getByRole('button', { name: /broken/i }).click()
         await expect.poll(() => brokenLooks).toBe(1)
-        await phone.getByRole('heading', { name: 'Conversations' }).waitFor()
+        await phone.locator('section[aria-label="Conversations"]').waitFor()
         await phone.goBack()
         await phone.goBack()
         expect

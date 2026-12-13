@@ -22,7 +22,9 @@ import {
   withThePendingCards,
   type CardPress,
 } from '../lib/attention'
-import { conversationList, conversationTitle } from '../lib/conversation-list'
+import { conversationList, type ListedConversation } from '../lib/conversation-list'
+import { phoneGroups } from '../lib/phone-groups'
+import { railSectionHeading } from '../lib/rail-sections'
 import { libraryConversationTitle } from '../lib/conversation-row'
 import { homeAttention } from '../lib/home-attention'
 import { owedHere } from '../lib/owed-here'
@@ -158,20 +160,19 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined
 const retryDelays = [0, 500, 1_000, 2_000, 5_000]
 
 const rows = computed(() => (listing.value === null ? null : conversationList(listing.value)))
-const views = computed(
-  () =>
-    rows.value?.map((row): ConversationRowView => {
-      const facets = facetsOfState(row.state)
-      return {
-        id: row.sessionId,
-        facets,
-        plateLabel: row.label,
-        head: 'plain',
-        title: conversationTitle(row.label, row.named),
-        status: { profile: row.label, word: standingWord(facets, row.state) },
-      }
-    }) ?? null,
-)
+// One row for a listed conversation: the work's title without its label, then who and what it is doing.
+const rowView = (row: ListedConversation): ConversationRowView => {
+  const facets = facetsOfState(row.state)
+  return {
+    id: row.sessionId,
+    facets,
+    plateLabel: row.label,
+    head: 'plain',
+    title: row.named?.title ?? row.label,
+    status: { profile: row.label, word: standingWord(facets, row.state) },
+  }
+}
+const views = computed(() => rows.value?.map(rowView) ?? null)
 // A starred conversation opens by its record, so the phone lists the ones that have one; the list
 // row, when the conversation is listed, says its live state.
 const starred = computed((): ConversationRowView[] =>
@@ -190,6 +191,19 @@ const starred = computed((): ConversationRowView[] =>
     ]
   }),
 )
+const groups = computed(() => {
+  const listed = rows.value
+  if (listed === null) return null
+  return phoneGroups(
+    listed.map((row) => ({
+      view: rowView(row),
+      identity: row.identity,
+      waiting: row.state.is === 'needs-you',
+    })),
+    starred.value,
+    railSectionHeading('brobot', identities.value?.identities ?? null),
+  )
+})
 // Status lists each running agent by name, with the work it is on beneath.
 const running = computed(
   () =>
@@ -220,7 +234,7 @@ const conversationHead = computed((): ConversationRowView | null => {
     facets,
     plateLabel: row.label,
     head: 'plain',
-    title: conversationTitle(row.label, row.named),
+    title: row.named?.title ?? row.label,
     status: { profile: row.label, word: standingWord(facets, stateForRecord(record)) },
   }
 })
@@ -437,8 +451,7 @@ onUnmounted(() => {
     ref="companion"
     mac="Mac"
     :connected="connected"
-    :conversations="views"
-    :starred="starred"
+    :groups="groups"
     :conversation="selected"
     :running="running"
     :waiting-count="homeNeedsYou.total"

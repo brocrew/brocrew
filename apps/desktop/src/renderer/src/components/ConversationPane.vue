@@ -192,6 +192,7 @@ const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
+const jumpOffered = ref(false)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
 
@@ -499,6 +500,8 @@ const fromPane: PanelFromThePane = {
           :take-back="props.onTakeBack"
           :at-tail="props.record.window.atTail"
           :jump-to-latest="props.onJumpToLatest"
+          :touch="props.touch"
+          @behind="jumpOffered = $event"
           :draft-for="draftFor"
           :tail-for="tailFor"
           :can-watch-commands="canWatchCommands"
@@ -682,6 +685,17 @@ const fromPane: PanelFromThePane = {
              is bound when the composition ends — so a half-typed Japanese word begun in thread A
              committed into thread B's draft. The draft itself survives the rebuild because it
              lives in the book, not in here. -->
+        <!-- On a touch screen the way back is a bar of its own above the box, so it never sits on a
+             message. It shows only when the reader has scrolled away from the newest one. -->
+        <button
+          v-if="props.touch && jumpOffered"
+          type="button"
+          class="jump-latest-bar"
+          data-cy="jump-to-latest"
+          @click="view?.jumpBack()"
+        >
+          Jump to latest
+        </button>
         <PromptComposer
           :key="props.record.sessionId"
           ref="composer"
