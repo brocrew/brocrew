@@ -1,0 +1,14 @@
+.count.badge {
+  display: inline-flex;
+  min-width: 18px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--waiting-pill-border);
+  border-radius: var(--radius-pill);
+  background: var(--waiting-bg);
+  color: var(--waiting-text-label);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-heavy);
+}

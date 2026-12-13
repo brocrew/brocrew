@@ -1,130 +1,178 @@
 <script setup lang="ts">
-/**
- * One conversation group: a folding heading with its count, then the rows the owner draws. The
- * Mac's rail and the phone's list both use it, so a group looks and folds the same on both.
- */
+import { NEEDS_YOU } from '../lib/agent-state'
+import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
+import { conversationTitle, workerDescription } from '../lib/conversation-list'
+import { vButtonKeys } from '../lib/button-keys'
+import type { useRailRowViews } from '../composables/useRailRowViews'
+import ConversationRow from './ConversationRow.vue'
+import ConversationStarButton from './ConversationStarButton.vue'
+import type { RailSectionKey } from '../composables/useRailSections'
+import type { useRailSections } from '../composables/useRailSections'
+
 defineProps<{
-  /** The group's key, for the hooks tests and walks find it by. */
-  name: string
-  heading: string
-  /** The count beside the heading; null draws none. */
-  count: string | null
-  /** The count is the badge of what waits on the person. */
-  badge?: boolean
-  badgeTitle?: string
-  open: boolean
-  /** The conversation on screen is in this group, folded or not. */
-  holdsTheOneOnScreen: boolean
+  section: ReturnType<typeof useRailSections>['sections']['value'][number]
   rowsId: string
-  /** A line above the heading, such as the rail's "Other conversations". */
-  above?: string
+  otherHeading: boolean
+  collapsed: boolean
+  views: Pick<ReturnType<typeof useRailRowViews>, 'identityOf' | 'rowTitle' | 'railView' | 'railCy'>
+  onScreenId: string | null
+  agents?: AgentIdentities | null
+  railMinute: number
+  moreRecent: number
+  showStars: boolean
+  starredEntries: ReadonlyMap<string, LibraryEntry>
 }>()
-defineEmits<{ toggle: [] }>()
+const emit = defineEmits<{
+  fold: []
+  more: []
+  select: [section: RailSectionKey, sessionId: string]
+}>()
 </script>
 
 <template>
-  <section class="rail-group" :data-cy="`rail-section-${name}`">
-    <p v-if="above" class="section-label rail-other-heading" data-cy="rail-other-conversations">
-      {{ above }}
+  <section class="rail-group" :data-cy="`rail-section-${section.key}`" :data-collapsed="collapsed">
+    <p
+      v-if="otherHeading"
+      class="section-label rail-other-heading"
+      data-cy="rail-other-conversations"
+    >
+      Other conversations
     </p>
-    <!-- A folded group still shows its count and marks the selected conversation. -->
+    <!-- A folded section still shows its count and marks the selected conversation. -->
     <button
       class="section-label section-toggle"
-      :class="{ active: holdsTheOneOnScreen }"
+      :class="{ active: section.holdsTheOneOnScreen }"
       type="button"
-      :data-cy="`rail-toggle-${name}`"
-      :data-active="holdsTheOneOnScreen"
-      :aria-expanded="open"
-      :aria-controls="open ? rowsId : undefined"
-      :title="holdsTheOneOnScreen ? 'The conversation on screen is in here' : undefined"
-      @click="$emit('toggle')"
+      :data-cy="`rail-toggle-${section.key}`"
+      :data-active="section.holdsTheOneOnScreen"
+      :aria-expanded="section.open"
+      :aria-controls="section.open ? rowsId : undefined"
+      :title="section.holdsTheOneOnScreen ? 'The conversation on screen is in here' : undefined"
+      @click="emit('fold')"
     >
-      <svg class="icon chev" :class="{ down: open }" aria-hidden="true">
+      <svg class="icon chev" :class="{ down: section.open }" aria-hidden="true">
         <use href="#i-chevron" />
       </svg>
-      <span class="section-name" :title="heading">{{ heading }}</span>
-      <span v-if="badge" class="count badge" data-cy="rail-needs-you" :title="badgeTitle">{{
-        count
-      }}</span>
-      <span v-else-if="count !== null" class="count" :data-cy="`rail-count-${name}`">{{
-        count
-      }}</span>
+      <span class="section-name" :title="section.heading">{{ section.heading }}</span>
+      <span
+        v-if="section.key === 'needs-you'"
+        class="count badge"
+        data-cy="rail-needs-you"
+        :title="`${NEEDS_YOU}: ${section.count}`"
+        >{{ section.count }}</span
+      >
+      <span
+        v-else-if="section.count !== null"
+        class="count"
+        :data-cy="`rail-count-${section.key}`"
+        >{{ section.count }}</span
+      >
     </button>
-    <div v-if="open" :id="rowsId" class="rail-group-rows" :data-cy="`rail-rows-${name}`">
-      <slot />
+    <div
+      v-if="section.open"
+      :id="rowsId"
+      class="rail-group-rows"
+      :data-cy="`rail-rows-${section.key}`"
+    >
+      <template v-for="row in section.rows" :key="row.sessionId">
+        <p
+          v-if="section.workerHeads.has(row.sessionId)"
+          class="rail-worker-heading"
+          data-cy="rail-worker-heading"
+          :data-identity="section.workerHeads.get(row.sessionId)?.identity"
+          :data-giver="section.workerHeads.get(row.sessionId)?.giver"
+          :title="section.workerHeads.get(row.sessionId)?.label"
+        >
+          {{ section.workerHeads.get(row.sessionId)?.label }}
+        </p>
+        <div class="rail-row" :class="{ 'with-star': showStars }">
+          <div
+            class="rail-item"
+            :class="{ active: row.sessionId === onScreenId }"
+            :data-worker="row.worker ? true : undefined"
+            role="button"
+            tabindex="0"
+            :data-cy="`open-${section.key === 'starred' ? 'starred' : 'session'}-${row.sessionId}`"
+            :data-session-id="row.sessionId"
+            :data-active="row.sessionId === onScreenId"
+            :aria-label="views.rowTitle(row)"
+            :aria-description="
+              [
+                row.worker ? workerDescription(row.worker, agents?.identities ?? null) : null,
+                row.detail,
+                views.identityOf(row)?.address,
+                !row.worker && row.named && views.identityOf(row)
+                  ? conversationTitle(row.label, row.named)
+                  : null,
+                views.identityOf(row)?.author?.kind === 'person' ? 'Named by you' : null,
+              ]
+                .filter(Boolean)
+                .join(' ') || undefined
+            "
+            :aria-describedby="
+              !row.brobot && row.opening && !views.identityOf(row)
+                ? `${section.rowIdPrefix}-opening-${row.sessionId} ${section.rowIdPrefix}-state-${row.sessionId}`
+                : `${section.rowIdPrefix}-state-${row.sessionId}`
+            "
+            :title="
+              collapsed
+                ? [
+                    row.worker && row.named ? row.label : null,
+                    views.rowTitle(row),
+                    !row.brobot ? views.identityOf(row)?.address : null,
+                    row.worker ? workerDescription(row.worker, agents?.identities ?? null) : null,
+                  ]
+                    .filter(Boolean)
+                    .join('\n')
+                : row.worker
+                  ? workerDescription(row.worker, agents?.identities ?? null)
+                  : undefined
+            "
+            @click="emit('select', section.key, row.sessionId)"
+            v-button-keys
+          >
+            <ConversationRow
+              :row="views.railView(row)"
+              :minute="railMinute"
+              :id-prefix="section.rowIdPrefix"
+              layout="contents"
+              :cy="views.railCy(row)"
+            >
+              <template #lead>
+                <svg v-if="row.facets === null" class="icon" aria-hidden="true">
+                  <use href="#i-chat" />
+                </svg>
+                <span
+                  v-if="collapsed && row.named"
+                  class="work-label"
+                  aria-hidden="true"
+                  :data-cy="`rail-work-label-${row.sessionId}`"
+                  >{{ row.named.label }}</span
+                >
+              </template>
+            </ConversationRow>
+          </div>
+          <ConversationStarButton
+            v-if="showStars"
+            class="rail-star"
+            :target="starredEntries.get(row.sessionId) ?? row.sessionId"
+          />
+        </div>
+      </template>
     </div>
-    <slot name="after" />
+    <button
+      v-if="section.key === 'recent' && section.open && moreRecent > 0"
+      class="rail-item rail-show-more"
+      type="button"
+      data-cy="rail-show-more"
+      :aria-label="`Show ${moreRecent} more recent conversations`"
+      :title="collapsed ? `Show ${moreRecent} more` : undefined"
+      @click="emit('more')"
+    >
+      <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+      <span class="rail-copy">Show {{ moreRecent }} more</span>
+    </button>
   </section>
 </template>
 
-<style scoped>
-.section-label {
-  display: flex;
-  height: auto;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--space-4);
-  margin-bottom: var(--space-4);
-  color: var(--faint);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-semibold);
-  letter-spacing: var(--tracking-normal);
-  text-transform: none;
-  min-height: var(--space-10);
-}
-
-.rail-group + .rail-group {
-  margin-top: var(--space-6);
-}
-
-.section-toggle {
-  position: relative;
-  width: 100%;
-  justify-content: flex-start;
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  gap: var(--space-2);
-  text-align: left;
-}
-
-.section-toggle:hover {
-  background: var(--wash-4);
-  color: var(--text-soft);
-}
-
-.section-toggle .section-name {
-  overflow: hidden;
-  min-width: 0;
-  margin-right: auto;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.section-toggle .chev {
-  width: 9px;
-  height: 9px;
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-
-.section-toggle .chev.down {
-  transform: rotate(90deg);
-}
-
-.section-toggle.active {
-  border-color: var(--accent-border-weak);
-  background: var(--accent-fill);
-  color: var(--text);
-}
-
-.section-toggle.active::before {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: -1px;
-  width: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  content: '';
-}
-</style>
+<style scoped src="./ConversationGroup.css"></style>
