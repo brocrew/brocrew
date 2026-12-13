@@ -5,6 +5,7 @@ import { derivePieces } from '../src/shared/tasks'
 import { EMPTY_TURN_BLOCK, turnBlockChanges } from '../src/main/runtime/turn-block-changes'
 import {
   TURN_BLOCK_WORDS,
+  WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS,
   whatThisAppAddsToATurn,
   type AHelperInTheTurn,
 } from '../src/main/runtime/what-this-app-adds-to-a-turn'
@@ -229,13 +230,13 @@ describe('turn block changes', () => {
     const second = turnBlockChanges({ ...input, helpers, now: 120_000 }, first.next)
     const diagnosis =
       "Conversation W1.1 · Fictional job couldn't run: Current provider error. Check its status and settings before choosing how to continue. · task W1.2 · recorded failed turn 9"
+    expect(first.extra.helpers?.rows.map((row) => row.label)).toEqual([
+      'W1.1',
+      'W1.2',
+      'W1.3',
+      'W1.5',
+    ])
     for (const answer of [first, second]) {
-      expect(answer.extra.helpers?.rows.map((row) => row.label)).toEqual([
-        'W1.1',
-        'W1.2',
-        'W1.3',
-        'W1.5',
-      ])
       const text = block(answer.extra)
       expect(text.split('\n').filter((line) => line.includes("couldn't run"))).toEqual([
         `- ${diagnosis}`,
@@ -246,7 +247,7 @@ describe('turn block changes', () => {
     }
   })
 
-  it('keeps five urgent helpers and the same overflow on successive turns', () => {
+  it('keeps five urgent helpers on successive turns', () => {
     const rows = Array.from({ length: 8 }, (_, i) => helper(i + 1, true))
     const first = turnBlockChanges({ ...input, helpers: rows }, EMPTY_TURN_BLOCK)
     expect(first.extra.helpers?.rows.map((row) => row.label)).toEqual([
@@ -260,11 +261,60 @@ describe('turn block changes', () => {
     const second = turnBlockChanges({ ...input, helpers: rows }, first.next)
     expect(second.extra.helpers?.rows).toEqual(first.extra.helpers?.rows)
     expect(block(first.extra)).toContain('and 3 more: list_tasks')
-    const ordinary = rows.map((row) => ({ ...row, urgent: false }))
-    const ordinaryFirst = turnBlockChanges({ ...input, helpers: ordinary }, EMPTY_TURN_BLOCK)
-    const ordinarySecond = turnBlockChanges({ ...input, helpers: ordinary }, ordinaryFirst.next)
-    expect(ordinarySecond.extra.helpers?.rows).toEqual(ordinaryFirst.extra.helpers?.rows)
-    expect(block(ordinarySecond.extra)).toContain('and 3 more: list_tasks')
+    expect(block(second.extra)).not.toContain('and 3 more: list_tasks')
+  })
+
+  it.each(['coordinator', 'spread-out coordinator'])(
+    'leaves out unchanged given work and overflow on a quiet %s turn',
+    (shape) => {
+      const helpers = Array.from({ length: 7 }, (_, i) => {
+        const row = { ...helper(i + 1), changedAt: input.now }
+        return shape === 'coordinator'
+          ? { ...row, owner: 'worker-1', conversation: helper(1).conversation, name: 'worker-1' }
+          : row
+      })
+      const first = turnBlockChanges({ ...input, helpers }, EMPTY_TURN_BLOCK)
+      expect(block(first.extra)).toContain(TURN_BLOCK_WORDS.helpersHeading)
+      expect(block(first.extra)).toContain('and 2 more: list_tasks')
+      const quiet = turnBlockChanges({ ...input, helpers, now: 120_000 }, first.next)
+      const withoutGiven = block({ ...quiet.extra, helpers: undefined })
+      const words = (text: string) =>
+        text.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
+      expect(words(block(quiet.extra))).toBe(words(withoutGiven))
+      expect(block(quiet.extra)).toBe(withoutGiven)
+
+      const repeated = turnBlockChanges(
+        { ...input, helpers, now: input.now + WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS + 1 },
+        quiet.next,
+      )
+      expect(repeated.extra.helpers).toEqual(first.extra.helpers)
+    },
+  )
+
+  it('sends a changed row and a changed overflow with just one update nudge', () => {
+    const helpers = Array.from({ length: 7 }, (_, i) => helper(i + 1))
+    const first = turnBlockChanges({ ...input, helpers }, EMPTY_TURN_BLOCK)
+    const changed = turnBlockChanges(
+      {
+        ...input,
+        helpers: [{ ...helpers[0]!, state: 'waiting on a check', changedAt: 120_000 }, ...helpers.slice(1, 6)],
+        now: 120_000,
+        current: { kind: 'piece', label: 'W1', title: 'Check progress' },
+      },
+      first.next,
+    )
+    expect(changed.extra.helpers?.rows.map((row) => row.label)).toEqual(['W1.1'])
+    const text = block(changed.extra)
+    expect(text).toContain('W1.1 · waiting on a check')
+    expect(text).toContain('and 1 more: list_tasks')
+    expect(text.split(TURN_BLOCK_WORDS.updateGivenWork)).toHaveLength(2)
+
+    const noOverflow = turnBlockChanges(
+      { ...input, helpers: [changed.extra.helpers!.rows[0]!, ...helpers.slice(1, 5)], now: 180_000 },
+      changed.next,
+    )
+    expect(noOverflow.extra.helpers?.rows).toHaveLength(5)
+    expect(block(noOverflow.extra)).not.toContain('more: list_tasks')
   })
 
   it('retains the diagnosis for the visible task until another row becomes older', () => {

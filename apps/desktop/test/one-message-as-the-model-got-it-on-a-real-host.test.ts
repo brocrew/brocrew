@@ -14,7 +14,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { classifyHandedPath } from '../src/main/runtime/handed-path'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
-import { toolsToldInTextFor } from '../src/main/runtime/agent-tools'
+import { agentToolsFor, toolsToldInTextFor } from '../src/main/runtime/agent-tools'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { profileBundleSpans, thisConversationSpans } from '../src/main/runtime/factory-text'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
@@ -24,6 +24,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { giveANewWorkerItsFirstTask } from './lib/give-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -177,6 +178,42 @@ describe('one message as the model got it, on a real host', () => {
     if (!('handed' in chosen)) throw new Error(chosen.refusal)
     return chosen.handed
   }
+
+  it.each(['claude', 'codex'] as const)(
+    'shows exactly what %s got after unchanged given work is left out',
+    async (provider) => {
+      const { sessionId: seeded } = await host.createSession(
+        { provider, profileId: 'worker', approvalMode: 'ask', cwd: root },
+        window,
+      )
+      await host.close(seeded, window)
+      const id = await busySession(provider)
+      const given = await giveANewWorkerItsFirstTask(
+        agentToolsFor(host, id),
+        'worker',
+        'Fictional check',
+      )
+      await waitFor(() => cards(given.agent as string).length === 1, 'the helper to be working')
+
+      await hold(id, 'first footer with given work')
+      await answerTheCard(id)
+      await waitFor(() => cards(id).length === 2, 'the turn with given work to start')
+      await hold(id, 'quiet footer')
+      await answerTheCard(id)
+      await waitFor(() => echoes(id).length === 3 && turns(id).length === 3, 'the quiet turn')
+
+      const first = turns(id)[1]!
+      const quiet = turns(id)[2]!
+      expect(first.event.sent).toContain('Work you gave, still open:')
+      expect(quiet.event.sent).not.toContain('Work you gave, still open:')
+      for (const turn of [first, quiet]) {
+        const got = await host.whatTheModelGot(id, turn.ordinal)
+        expect(got.parts.at(-1)?.text).toBe(turn.event.sent)
+      }
+      expect(first.event.sent).toBe(echoes(id)[1])
+      expect(quiet.event.sent).toBe(echoes(id)[2])
+    },
+  )
 
   describe('§1 · a turn of several held messages', () => {
     it('🔴 its words one per message, oldest first; the text handed over is exactly what the provider got', async () => {

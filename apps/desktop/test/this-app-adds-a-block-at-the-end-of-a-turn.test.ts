@@ -728,7 +728,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(first).toContain('Work you gave, still open:')
       expect(first).toContain('and 7 more: list_tasks\nUpdate outdated work with update_work.')
       expect(shown(first)).toEqual(ordinary.slice(0, 5).map((row) => row.label))
-      expect(shown(render())).toEqual(shown(first))
+      expect(shown(render())).toEqual([])
       const [stalled, person] = [open[10]!, open[11]!]
       store.append(
         stalled.owner,
@@ -750,9 +750,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       )
       for (let i = 0; i < 2; i++) {
         const urgent = render()
-        expect(shown(urgent)).toEqual(
-          [stalled, person, ...ordinary.slice(0, 3)].map((row) => row.label),
-        )
+        expect(shown(urgent)).toEqual([stalled.label, person.label])
         // Each holder is a conversation of its own, so each task sits directly under its holder's line.
         const underAli = (label: string, state: string) =>
           new RegExp(
