@@ -43,7 +43,11 @@ import { useRailRows, type RailRow } from '../composables/useRailRows'
 import { useRailRowViews } from '../composables/useRailRowViews'
 import { keptIfSame } from '../lib/kept-if-same'
 import { useConversationStars } from '../composables/useConversationStars'
-import { starredRailRows, useRailSections, type RailSectionKey } from '../composables/useRailSections'
+import {
+  starredRailRows,
+  useRailSections,
+  type RailSectionKey,
+} from '../composables/useRailSections'
 
 const client = useClientApi()
 const nameOfProvider = useProviderNames(client)

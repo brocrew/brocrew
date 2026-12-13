@@ -22,7 +22,7 @@ import {
 } from './helpers/queue-fixtures'
 import { listed, servePhoneOver } from './helpers/phone-fixtures'
 import { deferred } from './helpers/test-timing'
-import { phoneStarredEntry } from './dom/phone-conversation-rows'
+import { phoneStarredEntry } from './helpers/phone-starred-entry'
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   'pairs one browser, reads and answers through the existing queue, and disconnects',
