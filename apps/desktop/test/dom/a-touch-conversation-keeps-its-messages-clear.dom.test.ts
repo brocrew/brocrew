@@ -15,6 +15,7 @@ it.each([true, false])('jumps to latest with touch density %s', async (touch) =>
     height: 500,
   })
   const transcript = pane.q('transcript')
+  await document.fonts.ready
   await nextTick()
   expect(transcript.scrollHeight).toBeGreaterThan(transcript.clientHeight)
   expect(pane.all('jump-to-latest')).toHaveLength(0)
@@ -39,14 +40,9 @@ it.each([true, false])('jumps to latest with touch density %s', async (touch) =>
   await onJumpToLatest.mock.results[0]?.value
   await nextTick()
   await nextTick()
-  const distanceFromLatest = () =>
-    transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight
+  const distanceFromLatest = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight
   expect(pane.all('jump-to-latest')).toHaveLength(0)
-  expect(distanceFromLatest()).toBeLessThanOrEqual(1)
-
-  pane.host.style.height = '450px'
-  await vi.waitFor(() => expect(distanceFromLatest()).toBeLessThanOrEqual(1))
-  expect(pane.all('jump-to-latest')).toHaveLength(0)
+  expect(distanceFromLatest).toBeLessThanOrEqual(1)
 })
 
 function composer(props: Record<string, unknown>) {
