@@ -919,22 +919,12 @@ describe('explicit outbound sends', () => {
     await host.close(target, world.window)
     const ref = world.store.find(target)?.ref
     if (ref === undefined) throw new Error('the stopped recipient has no provider reference')
-    const wake = vi
-      .spyOn(host, 'resumeSession')
-      .mockRejectedValueOnce(
-        new ResumeError(ref, 'the provider could not reopen this conversation'),
-      )
+    const failure = new ResumeError(ref, 'the provider could not reopen this conversation')
+    const wake = vi.spyOn(host, 'resumeSession').mockRejectedValueOnce(failure)
     const text = 'Keep this message across the failed wake.'
     const sent = await send('message_agent', { agent: target, text })
-    expect(wake).toHaveBeenCalledExactlyOnceWith(
-      target,
-      null,
-      null,
-      undefined,
-      'not-read',
-      false,
-      undefined,
-    )
+    const wakeArguments = [target, null, null, undefined, 'not-read', false, undefined]
+    expect(wake).toHaveBeenCalledExactlyOnceWith(...wakeArguments)
     const receipt = sent.structured?.receipt as SendReceipt
     expect(receipt.recipient).toMatchObject({ id: target, state: { kind: 'cannot-run' } })
     const id = receipt.recorded.id
