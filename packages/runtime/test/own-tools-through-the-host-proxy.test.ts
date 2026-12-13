@@ -1,4 +1,5 @@
 import { PassThrough } from 'node:stream'
+import { request } from 'node:http'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -146,6 +147,7 @@ it.each(HOSTS)(
       cwd: '/tmp/x',
       providerHome: '/tmp/x/home',
       agentTools: toolset(async () => ({ text: 'through the relay' })),
+      externalMcp: { servers: [{ name: 'outside', url: 'http://127.0.0.1:1/mcp' }] },
     })
     ends.push(async () => {
       await handle.close()
@@ -156,8 +158,39 @@ it.each(HOSTS)(
     expect(await tools.tools[0]!.call({ text: 'go' })).toEqual({ text: 'through the relay' })
     expect(asks.mock.calls.some(([op]) => op === `tool:${handle.serverSessionKey}`)).toBe(true)
     expect(opened).not.toHaveBeenCalled()
+    const outside = start.mock.calls[0]![0].externalMcp!.servers[0]!
+    const unselected = new URL(outside.via!)
+    unselected.pathname = `/${handle.serverSessionKey}/brobot`
+    const response = await fetch(unselected, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+        protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'fixture', version: '1' },
+      } }),
+    })
+    await response.text()
+    expect(response.status).toBe(502)
+    expect(opened).not.toHaveBeenCalled()
   },
 )
+
+it.each(HOSTS)('a disconnected external request gets 404 before its upload finishes %s', async (_where, local) => {
+  const first = await throughTheHost(local, toolset(async () => ({ text: 'unused' })))
+  first.app.close()
+  const url = new URL(first.config.url)
+  url.pathname = `/${first.handle.serverSessionKey}/outside`
+  let upload!: ReturnType<typeof request>
+  const status = new Promise<number | undefined>((resolve, reject) => {
+    upload = request(url, { method: 'POST', headers: { 'content-length': '100' } }, (reply) => {
+      reply.resume()
+      resolve(reply.statusCode)
+    })
+    upload.on('error', reject)
+    upload.write('{')
+  })
+  ends.push(() => upload.destroy())
+  expect(await atOnce(status)).toBe(404)
+})
 
 for (const operation of ['launch', 'reconnect'] as const) {
   it.each(HOSTS)(
