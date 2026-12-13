@@ -63,7 +63,7 @@ interface Forwarded {
 
 interface Route {
   readonly link: () => RemoteLink | undefined
-  readonly ownTools?: string
+  ownTools?: string
   /** Ends each request still open on this route. */
   readonly open: Map<string, () => void>
 }
@@ -79,7 +79,7 @@ export function toolProxy() {
     const [, key = '', server = ''] = url.pathname.split('/').map(decodeURIComponent)
     const route = routes.get(key)
     const link = route?.link()
-    if (route === undefined || link === undefined || server === '') {
+    if (route === undefined || server === '') {
       reply.writeHead(404).end()
       return
     }
@@ -107,6 +107,11 @@ export function toolProxy() {
           method: incoming.method ?? 'GET',
           ...(body.length > 0 && { body: body.toString('base64') }),
         })
+      if (link === undefined) {
+        if (call !== undefined) route.open.get(id)?.()
+        else reply.writeHead(404).end()
+        return
+      }
       removeHead = link.handle(`forward-head:${id}`, (raw) => {
         if (reply.writableEnded) return
         const { status, headers } = raw as { status: number; headers: Headers }
@@ -183,7 +188,9 @@ export function toolProxy() {
     serve(key: string, link: () => RemoteLink | undefined, ownTools?: string) {
       const address = at
       if (address === undefined) throw new Error('The tool proxy is not listening yet.')
-      if (!routes.has(key)) routes.set(key, { link, ownTools, open: new Map() })
+      const route = routes.get(key)
+      if (route === undefined) routes.set(key, { link, ownTools, open: new Map() })
+      else if (ownTools !== undefined) route.ownTools = ownTools
       return (server: string) =>
         `${address}/${encodeURIComponent(key)}/${encodeURIComponent(server)}`
     },
@@ -288,7 +295,7 @@ function withData(event: string, data: string): string {
 export function offerForwarding(
   link: RemoteLink,
   key: string,
-  servers: () => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
+  servers: (server: string) => readonly ForwardedServer[] | Promise<readonly ForwardedServer[]>,
   files?: PluginCallFiles,
 ): { dispose(): void } {
   // Its own agents: no idle timeout ends a quiet reply, as none ends one called directly.
@@ -492,7 +499,7 @@ export function offerForwarding(
       flow.resume()
     })
     try {
-      const to = (await servers()).find((one) => one.name === asked.server)
+      const to = (await servers(asked.server)).find((one) => one.name === asked.server)
       if (to === undefined)
         throw new Error(`This conversation has no server called ${asked.server}.`)
       controller.signal.throwIfAborted()

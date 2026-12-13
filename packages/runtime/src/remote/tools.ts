@@ -38,18 +38,21 @@ function callTool(
 }
 
 /** The existing MCP endpoint, owned by the conversation on the app's machine. */
-export async function openOwnTools(tools: AgentToolset | undefined, around?: AroundToolCall) {
+export function openOwnTools(tools: AgentToolset | undefined, around?: AroundToolCall) {
   if (tools === undefined || tools.tools.length === 0) return undefined
-  const endpoint = await openAgentMcpHttp(tools, (tool, args) => callTool(tool, args, around))
+  let endpoint: ReturnType<typeof openAgentMcpHttp> | undefined
   return {
-    route: endpoint.launch,
+    async route() {
+      endpoint ??= openAgentMcpHttp(tools, (tool, args) => callTool(tool, args, around))
+      return (await endpoint).launch
+    },
     dispose() {
-      void endpoint.close()
+      void endpoint?.then((one) => one.close(), () => {})
     },
   }
 }
 
-export type OwnTools = NonNullable<Awaited<ReturnType<typeof openOwnTools>>>
+export type OwnTools = NonNullable<ReturnType<typeof openOwnTools>>
 
 /** Arguments are parsed here, as this Mac's MCP server parses them for an agent on this Mac. */
 export function offerTools(
