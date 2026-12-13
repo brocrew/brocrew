@@ -34,6 +34,11 @@ it('deduplicates a native child and background identity and counts a wake-up wit
   expect(m.q('running-now-rows').querySelectorAll('[data-cy="panel-row"]')).toHaveLength(2)
   expect(m.q('panel-agents').querySelector('.count')?.textContent).toBe('(3)')
   expect(m.q('schedule-open-wake').textContent).toContain('Check the map')
+  // Inside the card the jobs have no heading or frame of their own.
+  const bar = m.q('schedule-bar')
+  expect(bar.classList.contains('embedded')).toBe(true)
+  expect(bar.querySelector('.sch-head')).toBeNull()
+  expect(getComputedStyle(bar).borderTopWidth).toBe('0px')
   for (const event of mapWorkflowEvents()) applyEvent(state, event)
   state.workflows['map-review']!.description = 'A short detail'
   await tick()

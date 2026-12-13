@@ -21,6 +21,7 @@ import ScheduledJobDialog from './ScheduledJobDialog.vue'
 const props = defineProps<{
   registry?: ScheduleRegistry
   fold?: string
+  embedded?: boolean
 }>()
 const NO_JOBS: ScheduleRegistry = { jobs: [], dropped: 0, left: [] }
 const level = computed(() => props.registry ?? NO_JOBS)
@@ -75,10 +76,11 @@ function cellTitle(caveat: string, shown: { full: string }): string {
   <aside
     v-if="held"
     class="sch-bar"
+    :class="{ embedded }"
     data-cy="schedule-bar"
     :data-folded="props.fold ? folded : undefined"
   >
-    <p v-if="props.fold" class="sch-head">
+    <p v-if="props.fold && !embedded" class="sch-head">
       <button
         type="button"
         class="sch-fold"
@@ -94,7 +96,7 @@ function cellTitle(caveat: string, shown: { full: string }): string {
         <span v-if="nextSays" class="sch-next" data-cy="schedule-next">· next {{ nextSays }}</span>
       </button>
     </p>
-    <p v-else class="sch-head">
+    <p v-else-if="!embedded" class="sch-head">
       <svg class="sch-icon" aria-hidden="true"><use href="#i-clock" /></svg>
       <strong data-cy="schedule-head">{{ scheduleHead(level) }}</strong>
     </p>
@@ -178,6 +180,11 @@ function cellTitle(caveat: string, shown: { full: string }): string {
   border: var(--border-width) solid var(--drawer-card-line, var(--line));
   border-radius: var(--radius-lg);
   background: var(--drawer-card-bg, var(--panel));
+}
+.embedded {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 .sch-next {
   overflow: hidden;
