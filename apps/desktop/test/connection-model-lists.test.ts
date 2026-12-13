@@ -556,7 +556,6 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 }
 
-
 it.each(['login', 'key', 'connections'] as const)(
   'phone %s notice refreshes an initially unavailable launch answer',
   async (what) => {
@@ -573,12 +572,15 @@ it.each(['login', 'key', 'connections'] as const)(
     expect(f.choices()?.ready).toBe(false)
     let hear!: (message: ProvidersChangedMessage) => void
     const stop = vi.fn()
-    const unsubscribe = followLaunchChanges({
-      onProvidersChanged(listener) {
-        hear = listener
-        return stop
+    const unsubscribe = followLaunchChanges(
+      {
+        onProvidersChanged(listener) {
+          hear = listener
+          return stop
+        },
       },
-    }, f.lists)
+      f.lists,
+    )
     ready = true
     hear({ what, provider: 'codex' })
     await vi.waitFor(() => expect(f.choices()?.ready).toBe(true))
