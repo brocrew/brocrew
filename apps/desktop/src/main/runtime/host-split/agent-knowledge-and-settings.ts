@@ -444,7 +444,7 @@ export class AgentKnowledgeAndSettings {
     profileId: string = DEFAULT_PROFILE_ID,
     connectionId?: string,
   ): Promise<ProviderLaunchChoices> {
-    const pick = connectionId === undefined ? this.lastPick(provider) : undefined
+    const pick = this.lastPick(provider)
     const named = connectionId ?? this.pickedInsteadOfTheDefault(provider, pick)
     const removed = named === undefined ? undefined : this.deps.door.removed(provider, named)
     if (removed !== undefined) return this.choicesOnARemovedConnection(provider, profileId, removed)
@@ -463,7 +463,8 @@ export class AgentKnowledgeAndSettings {
       (selected === undefined
         ? await this.host.checkProviderAuth(provider, profileId)
         : await this.host.checkProviderAuth(provider, profileId, false, selected))
-    // A deleted latest pick leaves the form to ask: no model is preselected, not an older one.
+    // A deleted latest pick leaves the form to ask on any read of any connection, named by the
+    // window or not: no model is preselected until he picks, and never an older one.
     const choices =
       pick === 'deleted'
         ? {
