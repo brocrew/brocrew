@@ -13,6 +13,10 @@ import type { QueuedMessageDisclosure } from '../../shared/runtime-ipc'
 export const newQueuedMessageId = (): string => `msg_${randomUUID()}`
 
 export interface QueuedMessage {
+  /** The current handoff is waiting to send these words. Cancel returns false once they leave. */
+  cancelBeforeSend?: () => boolean
+  /** Present on queued words that share a receipt with a Send held for plugin refresh. */
+  sendInProgress?: boolean
   /** Its durable queue ending was written before this move's provider handoff. */
   moveHandoverStarted?: true
   /** Held again after a usage-limit refusal that gave no reset time. */
@@ -103,6 +107,7 @@ export function rowOfHeldMessage(held: QueuedMessage): QueuedMessageEvent {
   return {
     type: 'message_queued',
     messageId: held.id,
+    ...(held.sendInProgress === undefined ? {} : { sendInProgress: held.sendInProgress }),
     kind: held.kind,
     text: held.text,
     ...(held.attachments.length === 0 ? {} : { attachments: [...held.attachments] }),

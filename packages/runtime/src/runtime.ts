@@ -216,6 +216,11 @@ export type CompactResult =
   | { readonly compacted: true; readonly note?: string }
   | { readonly compacted: false; readonly reason: string }
 
+/** Resolving means the new list was taken, even if some servers could not connect. */
+export interface ManagedPluginRefreshResult {
+  readonly failed: readonly string[]
+}
+
 export interface SessionHandle {
   /** True while the handle is closing; the host sends it no new turn. */
   isRetiring?(): boolean
@@ -223,7 +228,7 @@ export interface SessionHandle {
   refreshManagedPlugins?(
     servers: readonly ManagedPluginMcpServer[],
     reconnect?: readonly string[],
-  ): Promise<void>
+  ): Promise<ManagedPluginRefreshResult | void>
   /**
    * Sets which managed servers turns wait for: those matching a route this handle was launched
    * with.
@@ -271,8 +276,16 @@ export interface SessionHandle {
   /** Ask the provider for its account: undefined is unreported and null is no named account. */
   account?(): SessionAccount | null | undefined
 
-  /** onInputAccepted runs when the provider takes this input, which may be after send resolves. */
-  send(text: string, origin?: TurnProvenance, onInputAccepted?: () => void): Promise<void>
+  /**
+   * onInputAccepted runs when the provider takes this input, which may be after send resolves.
+   * onWaitingToSend lets the caller show a held input until preparation ends or it is cancelled.
+   */
+  send(
+    text: string,
+    origin?: TurnProvenance,
+    onInputAccepted?: () => void,
+    onWaitingToSend?: (cancel: () => boolean) => void,
+  ): Promise<void>
 
   /** Starts a turn with no new input, so the provider answers the message it already holds. */
   carryOn?(): Promise<void>

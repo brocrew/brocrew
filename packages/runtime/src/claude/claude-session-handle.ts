@@ -60,6 +60,7 @@ import {
   isAutoApprove,
   type ReasoningEffort,
   type SessionHandle,
+  type ManagedPluginRefreshResult,
   type SessionSettingsState,
   type TurnProvenance,
 } from '../runtime'
@@ -338,7 +339,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   async refreshManagedPlugins(
     servers: readonly ManagedPluginMcpServer[],
     reconnect: readonly string[] = [],
-  ): Promise<void> {
+  ): Promise<ManagedPluginRefreshResult | void> {
     const generation = ++this.managedPluginGeneration
     const query = this.query
     const next = servers.map((server) => ({ ...server }))
@@ -347,14 +348,15 @@ export class ClaudeSessionHandle implements SessionHandle {
       if (!query?.setMcpServers || !this.pluginRefresh)
         throw new Error('Plugin unavailable. Try again.')
       const result = await query.setMcpServers(this.pluginRefresh(next))
+      const failed = new Set<string>()
       if (
         result &&
         typeof result === 'object' &&
         'errors' in result &&
         result.errors &&
-        Object.keys(result.errors).length
+        typeof result.errors === 'object'
       )
-        throw new Error('Plugin unavailable. Try again.')
+        for (const name of Object.keys(result.errors)) failed.add(name)
 
       for (const name of new Set(reconnect)) {
         if (
@@ -364,8 +366,13 @@ export class ClaudeSessionHandle implements SessionHandle {
         )
           throw new Error('Plugin unavailable. Try again.')
         if (!next.some((one) => one.name === name)) continue
-        if (!query.reconnectMcpServer) throw new Error('Plugin unavailable. Try again.')
-        await query.reconnectMcpServer(name)
+        try {
+          if (!query.reconnectMcpServer) throw new Error('Plugin unavailable. Try again.')
+          await query.reconnectMcpServer(name)
+          failed.delete(name)
+        } catch {
+          failed.add(name)
+        }
       }
       if (
         this.query !== query ||
@@ -375,6 +382,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         throw new Error('Plugin unavailable. Try again.')
       this.managedPluginMcp = next
       this.observeRefreshedPlugins(query, generation, next)
+      if (failed.size) return { failed: [...failed] }
     } catch {
       throw new Error('Plugin unavailable. Try again.')
     }

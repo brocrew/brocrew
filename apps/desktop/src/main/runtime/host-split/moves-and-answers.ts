@@ -190,6 +190,7 @@ export class MovesAndAnswers {
     )
     return {
       id: row.messageId,
+      ...(row.sendInProgress === undefined ? {} : { sendInProgress: row.sendInProgress }),
       kind: row.kind,
       text: row.text,
       since: row.at,

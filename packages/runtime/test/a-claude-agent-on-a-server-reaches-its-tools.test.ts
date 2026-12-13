@@ -1,6 +1,6 @@
 import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import { PassThrough } from 'node:stream'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -10,6 +10,10 @@ import type { AgentToolset } from '../src/index'
 import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
 import { createRemoteRuntime } from '../src/remote/runtime'
 import { turnOperations } from '../src/remote/server'
+import {
+  PLUGIN_ATTACHMENT_WAIT_MS,
+  withManagedPluginAttachments,
+} from '../src/managed-plugin-session'
 import { recordingClaudeRuntime } from './fake-claude-query'
 import { startLocalMcpServer } from './helpers/local-mcp-server'
 
@@ -21,6 +25,7 @@ import { startLocalMcpServer } from './helpers/local-mcp-server'
 
 const ends: (() => unknown)[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   for (const end of ends.splice(0).reverse()) await end()
 })
 
@@ -46,7 +51,12 @@ async function aClaudeBehindAHost(onTheAppsMachine = false) {
   const host = new RemoteLink(toHost, toApp)
   const claude = recordingClaudeRuntime()
   turnOperations({ runtimeFor: () => claude.runtime, onTheAppsMachine }).bind(host)
-  const plugin = await startLocalMcpServer(['screenshot'])
+  const plugin = await startLocalMcpServer(
+    ['screenshot'],
+    undefined,
+    undefined,
+    'original screenshot',
+  )
   const hub = await startLocalMcpServer(['lookup'])
   // The servers are left to end by themselves: a connection kept open to one would hold its close.
   ends.push(
@@ -142,6 +152,7 @@ it("gives the server's Claude a plugin it is given between turns at its host's p
   Object.assign(claude.fq, {
     setMcpServers: async (servers: Record<string, McpServerConfig>) => {
       set.push(servers)
+      expect(await toolsAt(servers['plugin-later'])).toEqual(['later'])
       return {}
     },
   })
@@ -158,36 +169,124 @@ it("gives the server's Claude a plugin it is given between turns at its host's p
   expect(await toolsAt(added)).toEqual(['later'])
 })
 
-it.each([
-  ['a server', false],
-  ["the app's machine", true],
-] as const)(
-  'answers a tool the Claude behind %s still holds, at the route of now with its capability, after it refuses new routes',
-  async (_where, onTheAppsMachine) => {
+it.each(
+  (
+    [
+      ['a server', false],
+      ["the app's machine", true],
+    ] as const
+  ).flatMap(([where, onTheAppsMachine]) =>
+    (['refused', 'connection-errors', 'reconnect'] as const).map((failure) => ({
+      where,
+      onTheAppsMachine,
+      failure,
+    })),
+  ),
+)(
+  'keeps the next turn and its routes in agreement behind $where after $failure',
+  async ({ onTheAppsMachine, failure }) => {
     const { claude, runtime, given, route } = await aClaudeBehindAHost(onTheAppsMachine)
     const capability = 'd'.repeat(64)
-    const replacement = await startLocalMcpServer(['screenshot'], capability)
+    const replacement = await startLocalMcpServer(
+      ['lookup'],
+      capability,
+      undefined,
+      'replacement lookup',
+    )
     ends.push(() => void replacement.close())
-    // Claude's program refuses the new servers, and keeps the ones it has.
+    let accepted = false
     Object.assign(claude.fq, {
       setMcpServers: async () => {
-        throw new Error('fictional refusal')
+        if (failure === 'refused') throw new Error('fictional refusal')
+        accepted = true
+        return {
+          added: ['plugin-fictional'],
+          removed: [],
+          errors:
+            failure === 'connection-errors'
+              ? { 'plugin-fictional': 'fictional connection failure' }
+              : {},
+        }
+      },
+      reconnectMcpServer: async () => {
+        throw new Error('fictional reconnect failure')
       },
     })
     const handle = await runtime.start({ cwd: '/fictional-work', ...given })
     ends.push(() => handle.close())
-    const held = claude.options()!.mcpServers!['plugin-fictional']
-    await expect(
-      handle.refreshManagedPlugins!([
-        { ...route('plugin-fictional', replacement.url), capability },
-      ]),
-    ).rejects.toThrow('Plugin unavailable')
-    // Its program still dials the address of its launch, with the capability of its launch. The
-    // app's end follows the routes of now, and presents the replacement's own capability there.
-    const client = await connectedAt(held)
+    // The program has already opened this connection and cached its advertised list.
+    const client = await connectedAt(claude.options()!.mcpServers!['plugin-fictional'])
+    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(['screenshot'])
     expect(await client.callTool({ name: 'screenshot' })).toMatchObject({
-      content: [{ type: 'text' }],
+      content: [{ type: 'text', text: 'original screenshot' }],
     })
-    expect(new Set(replacement.authorizations)).toEqual(new Set([`Bearer ${capability}`]))
+    const refresh = handle.refreshManagedPlugins!(
+      [{ ...route('plugin-fictional', replacement.url), capability }],
+      failure === 'reconnect' ? ['plugin-fictional'] : [],
+    )
+    if (failure === 'refused') await expect(refresh).rejects.toThrow('Plugin unavailable')
+    else await expect(refresh).resolves.toEqual({ failed: ['plugin-fictional'] })
+    const heldTools = accepted ? ['lookup'] : ['screenshot']
+    await handle.send('Use the tools from the list the program holds.')
+    // Use the same open client on the next turn, not a new handshake after replacement.
+    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(heldTools)
+    expect(await client.callTool({ name: heldTools[0]! })).toMatchObject({
+      content: [{ type: 'text', text: accepted ? 'replacement lookup' : 'original screenshot' }],
+    })
+    expect(new Set(replacement.authorizations)).toEqual(
+      new Set(accepted ? [`Bearer ${capability}`] : []),
+    )
+  },
+)
+
+it.each([false, true])(
+  'keeps a turn unsent until a held refresh refuses, on the app machine %s',
+  async (onTheAppsMachine) => {
+    const { claude, runtime, given, route } = await aClaudeBehindAHost(onTheAppsMachine)
+    const replacement = await startLocalMcpServer(
+      ['lookup'],
+      undefined,
+      undefined,
+      'replacement lookup',
+    )
+    ends.push(() => void replacement.close())
+    let refuse!: (error: Error) => void
+    const setMcpServers = vi.fn(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          refuse = reject
+        }),
+    )
+    Object.assign(claude.fq, { setMcpServers })
+    let servers = given.managedPluginMcp
+    const raw = await runtime.start({ cwd: '/fictional-work', ...given })
+    const send = vi.spyOn(raw, 'send')
+    vi.spyOn(runtime, 'start').mockResolvedValue(raw)
+    const handle = await withManagedPluginAttachments(runtime, {
+      read: async () => ({ revision: servers[0]!.url, servers }),
+      close: async () => {},
+    }).start({ cwd: '/fictional-work', ...given })
+    ends.push(() => handle.close())
+    const client = await connectedAt(claude.options()!.mcpServers!['plugin-fictional'])
+    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(['screenshot'])
+    servers = [route('plugin-fictional', replacement.url)]
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const sending = handle.send('Use the cached screenshot tool after the refresh decision.')
+    try {
+      await vi.waitFor(() => expect(setMcpServers).toHaveBeenCalledOnce())
+      await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
+      expect(send).not.toHaveBeenCalled()
+      expect(handle.status()).toBe('working')
+    } finally {
+      refuse(new Error('fictional refusal after the wrapper budget'))
+      await sending
+      vi.useRealTimers()
+    }
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      'Use the cached screenshot tool after the refresh decision.',
+    )
+    expect(await client.callTool({ name: 'screenshot' })).toMatchObject({
+      content: [{ type: 'text', text: 'original screenshot' }],
+    })
   },
 )

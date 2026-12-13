@@ -24,6 +24,7 @@ export async function startLocalMcpServer(
   tools: readonly string[],
   bearer?: string,
   before?: () => Promise<void>,
+  answer = 'never called',
 ): Promise<LocalServer> {
   const authorizations: (string | undefined)[] = []
   const build = async (): Promise<StreamableHTTPServerTransport> => {
@@ -31,7 +32,7 @@ export async function startLocalMcpServer(
     for (const name of tools) {
       mcp.registerTool(name, { description: `the fixture's ${name}` }, async () => {
         await before?.()
-        return { content: [{ type: 'text' as const, text: 'never called' }] }
+        return { content: [{ type: 'text' as const, text: answer }] }
       })
     }
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })

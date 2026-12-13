@@ -104,6 +104,7 @@ export interface NewSessionRecord {
 
 export interface WaitingMessage {
   readonly messageId: string
+  readonly sendInProgress?: false
   readonly kind: MailboxKind
   readonly text: string
   readonly attachments: readonly HandedPath[]

@@ -76,9 +76,13 @@ function isANoticeForItsNextInput(message: Pick<QueuedMessage, 'authorship'>): b
  * does a new brief: it waits in the mailbox and goes with the next ordinary input.
  */
 function isRunnableHeldMessage(
-  message: Pick<QueuedMessage, 'authorship' | 'rebrief' | 'retryAfterUsageRefusal'>,
+  message: Pick<
+    QueuedMessage,
+    'authorship' | 'cancelBeforeSend' | 'rebrief' | 'retryAfterUsageRefusal'
+  >,
 ): boolean {
   return (
+    message.cancelBeforeSend === undefined &&
     message.retryAfterUsageRefusal === undefined &&
     !isANoticeForItsNextInput(message) &&
     message.rebrief !== true
