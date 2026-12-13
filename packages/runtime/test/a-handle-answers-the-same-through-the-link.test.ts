@@ -710,6 +710,14 @@ it("gives a server's host today's launch values with the servers its proxy reach
     servers: [{ name: 'hub', url: 'http://127.0.0.1:3066/mcp' }],
   })
   expect(wire).not.toContain('/shared-skills')
+  const { args } = JSON.parse(wire.split('\n')[0]!) as { args: { key: string } }
+  const localHooks = await Promise.all(
+    [
+      host.ask(`skills:${args.key}`, {}),
+      host.ask(`plugins:${args.key}`, { server: 'chrome', outcome: 'discovered', tools: ['open'] }),
+    ].map((answer) => answer.then(() => true, () => false)),
+  )
+  expect(localHooks).toEqual([false, false])
   expect(seen).toEqual([
     ['phase', ['spawned']],
     ['phase', ['thread-answered', { bytes: 42 }]],
