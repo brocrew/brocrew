@@ -457,11 +457,12 @@ function answerTheLaunch(
   link: RemoteLink,
   key: string,
   options: StartOptions | ResumeOptions,
+  names: readonly LaunchCallback[],
   created: (state: RemoteSessionState) => void,
   fate: LaunchFate,
 ): { forTheLaunch: (() => void)[]; forTheSession: (() => void)[] } {
-  const answer = (op: string, given: unknown, run: (raw: unknown) => unknown) =>
-    given === undefined
+  const answer = (op: string, name: LaunchCallback, run: (raw: unknown) => unknown) =>
+    !names.includes(name)
       ? []
       : [
           link.handle(`${op}:${key}`, async (raw) => {
@@ -471,17 +472,17 @@ function answerTheLaunch(
         ]
   const reportPhase = phasesOf(options.startPhases)
   return {
-    forTheLaunch: answer('created', options.onSessionCreated, (raw) =>
+    forTheLaunch: answer('created', 'onSessionCreated', (raw) =>
       created((raw as { state: RemoteSessionState }).state),
     ),
     forTheSession: [
-      ...answer('phase', options.startPhases, (raw) => {
+      ...answer('phase', 'startPhases', (raw) => {
         const { phase, detail } = raw as { phase: StartPhase; detail?: { bytes?: number } }
         if (detail === undefined) reportPhase(phase)
         else reportPhase(phase, detail)
       }),
-      ...answer('skills', options.beforeSkillDiscovery, () => options.beforeSkillDiscovery!()),
-      ...answer('plugins', options.observeManagedPlugins, (raw) =>
+      ...answer('skills', 'beforeSkillDiscovery', () => options.beforeSkillDiscovery!()),
+      ...answer('plugins', 'observeManagedPlugins', (raw) =>
         observeManagedPlugins(options.observeManagedPlugins, raw as ManagedPluginDiscovery),
       ),
     ],
@@ -543,10 +544,12 @@ export function createRemoteRuntime(
     // A handle the app took early is the app's to close if the launch then fails.
     let appHoldsIt = false
     const fate: LaunchFate = {}
+    const offered = launchOptions(options, onTheAppsMachine)
     const answers = answerTheLaunch(
       link,
       key,
       options,
+      offered.callsBack,
       (state) => {
         session.adopt(state, tools.dispose)
         try {
@@ -587,7 +590,7 @@ export function createRemoteRuntime(
       }>(ref ? 'turn.resume' : 'turn.start', {
         key,
         provider,
-        options: launchOptions(options, onTheAppsMachine),
+        options: offered,
         ref,
         tools: tools.offered,
         startsOn,
