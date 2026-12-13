@@ -112,7 +112,9 @@ it.each(['drop', 'restart', 'finished while away', 'answer in flight'] as const)
           ),
         ).toHaveLength(1)
         expect(events.filter((event) => event.type === 'turn')).toHaveLength(1)
-        expect(events.filter((event) => event.type === 'status' && event.state === 'ended')).toHaveLength(1)
+        expect(
+          events.filter((event) => event.type === 'status' && event.state === 'ended'),
+        ).toHaveLength(1)
         expect(
           events.findIndex(
             (event) => event.type === 'assistant_message' && event.messageId === 'gap-answer',

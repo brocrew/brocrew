@@ -332,7 +332,10 @@ export class ServerConversationRecovery {
           this.host.deliver(session, { type: 'session', state: 'started', ref: handle.ref })
         }
         // The open window folds the terminal event before it can take a recorded handover.
-        if (live && !undelivered.some((event) => event.type === 'status' && event.state === 'ended'))
+        if (
+          live &&
+          !undelivered.some((event) => event.type === 'status' && event.state === 'ended')
+        )
           this.host.deliver(session, { type: 'status', state: 'ended' })
         await this.host.finalize(session, 'stream-ended')
         return this.host.recordedHandover(sessionId, sink)
