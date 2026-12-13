@@ -4,12 +4,14 @@ import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { PaletteOpenRow } from './command-palette'
 import type { AgentFacets, Standing } from './agent-state'
 import { agentStateWords } from '../../../shared/agent-state'
+import { theAgentCalled } from '../../../shared/piece-called'
 import { facetsOfState, standingOf } from './agent-state'
 import { railSectionOf, type RailSectionKey } from './rail-sections'
 import type { ProviderLimitDisplay } from './provider-limit-status'
 import { agoWords } from './clock'
 import {
   conversationTitle,
+  conversationTitleWithoutLabel,
   workerName,
   workerState,
   workerSubtitles,
@@ -30,6 +32,8 @@ export interface RailRow extends PaletteOpenRow {
   readonly activityAt?: number
   readonly worker?: ListedConversation['worker']
   readonly facets: AgentFacets
+  /** The state word with each conversation it names called by its agent alone, when that differs. */
+  readonly shortWord?: string
   readonly detail?: string
   readonly standing: Standing
   /** Another window has it open — said on the row, because a message from here is refused. */
@@ -65,7 +69,7 @@ export function conversationRowView(
     minute: number
     workByHolder: ReturnType<typeof workByConversation>
     providerLabel: (provider: Provider) => string
-    form?: 'agent'
+    form?: 'agent' | 'phone'
   },
 ): ConversationRowView {
   if (context.form === 'agent') {
@@ -100,9 +104,14 @@ export function conversationRowView(
       .join(' · ')
   }
 
+  // Who it runs as, without the work's label that a worker's own label carries beside its name.
+  const whoItRunsAs = (row: RailSectionRow): string =>
+    row.worker && !agents?.identities.some((one) => one.id === row.worker?.identity)
+      ? workerLabel(row.agentLabel ?? row.label, row.worker)
+      : profileName(row)
   const worker = !!row.worker
   const workerTop = worker && !identity
-  return {
+  const view: ConversationRowView = {
     id: row.sessionId,
     facets: row.facets,
     plateLabel: row.label,
@@ -140,6 +149,24 @@ export function conversationRowView(
         : [],
     opening: !row.brobot && !identity ? row.opening : null,
   }
+  if (context.form !== 'phone' || row.brobot) return view
+  // A narrow list: the work's title first, workers included, then who and what it is doing, in
+  // short names; the whole title, state and status stay on the row's hover and description.
+  return {
+    ...view,
+    head: 'plain',
+    title: conversationTitleWithoutLabel(row.label, row.named),
+    titleHint: rowTitle(row),
+    topWord: undefined,
+    topWordHint: undefined,
+    status: {
+      ...view.status,
+      profile: row.named ? whoItRunsAs(row) : null,
+      word: row.shortWord ?? row.word ?? null,
+      detail: row.detail ?? row.word,
+    },
+    pieces: [],
+  }
 }
 
 /** The host's listed facts, before the shared group and row choose their presentation. */
@@ -151,6 +178,8 @@ export function listedConversationRow(
   const facets = facetsOfState(host.state)
   const section = railSectionOf(host.identity)
   const purpose = onPurposeSaid(host.state.is === 'idle', host.waitingOnPurpose)
+  const word = limit?.short ?? purpose?.word ?? agentStateWords(host.state)
+  const short = limit?.short ?? purpose?.word ?? agentStateWords(host.state, theAgentCalled)
   return {
     ...(host.worker ? { worker: host.worker } : {}),
     sessionId: host.sessionId,
@@ -160,7 +189,8 @@ export function listedConversationRow(
     provider: host.provider,
     facets,
     standing: standingOf(facets),
-    word: limit?.short ?? purpose?.word ?? agentStateWords(host.state),
+    word,
+    ...(short === word ? {} : { shortWord: short }),
     ...(limit ? { detail: limit.detail } : purpose ? { detail: purpose.detail } : {}),
     agentLabel: host.label,
     label: workerLabel(host.label, host.worker, host.named),
