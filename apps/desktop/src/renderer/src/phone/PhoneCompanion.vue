@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ProcessMemory } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import BrandMark from '../components/BrandMark.vue'
+import ConversationGroup from '../components/ConversationGroup.vue'
 import ConversationRow from '../components/ConversationRow.vue'
 import ToastStack from '../components/ToastStack.vue'
 import type { ConversationRowView } from '../lib/conversation-row'
@@ -15,6 +16,8 @@ const props = defineProps<{
   connected: boolean
   waitingCount: number | null
   conversations: readonly ConversationRowView[] | null
+  /** The starred conversations, drawn as the group above the list. */
+  starred?: readonly ConversationRowView[]
   running: readonly ConversationRowView[] | null
   conversation: string | null
   notice?: string | null
@@ -27,6 +30,7 @@ defineSlots<{ waiting(): unknown; conversation(): unknown; new: () => unknown }>
 type Screen = 'waiting' | 'conversations' | 'conversation' | 'status' | 'new'
 const screen = ref<Screen>('waiting')
 const pages = ref<HTMLElement | null>(null)
+const starredOpen = ref(true)
 const client = useClientApi()
 const memory = ref<ProcessMemory | null>(null)
 const bytesByConversation = computed(
@@ -183,6 +187,29 @@ defineExpose({ showConversation })
             Conversations unavailable
           </p>
           <p v-else-if="conversations.length === 0" class="phone-empty">No conversations</p>
+          <ConversationGroup
+            v-if="starred?.length"
+            name="starred"
+            heading="Starred"
+            :count="String(starred.length)"
+            :open="starredOpen"
+            :holds-the-one-on-screen="false"
+            rows-id="phone-rows-starred"
+            @toggle="starredOpen = !starredOpen"
+          >
+            <div
+              v-for="row in starred"
+              :key="row.id"
+              role="button"
+              tabindex="0"
+              :inert="!connected || undefined"
+              class="phone-row"
+              v-button-keys
+              @click="open(row)"
+            >
+              <ConversationRow :row="row" id-prefix="phone-starred" />
+            </div>
+          </ConversationGroup>
           <div
             v-for="row in conversations"
             :key="row.id"

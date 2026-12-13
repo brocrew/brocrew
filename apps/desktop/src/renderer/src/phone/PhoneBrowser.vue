@@ -11,7 +11,7 @@ import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watchEffect
 import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
 import NewConversation from '../components/NewConversation.vue'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
-import type { CreateSessionInput } from '../../../shared/runtime-ipc'
+import type { CreateSessionInput, LibraryEntry } from '../../../shared/runtime-ipc'
 import ConversationPane from '../components/ConversationPane.vue'
 import IconSprite from '../components/IconSprite.vue'
 import WaitingOnYou from '../components/WaitingOnYou.vue'
@@ -23,6 +23,7 @@ import {
   type CardPress,
 } from '../lib/attention'
 import { conversationList, conversationTitle } from '../lib/conversation-list'
+import { libraryConversationTitle } from '../lib/conversation-row'
 import { homeAttention } from '../lib/home-attention'
 import { owedHere } from '../lib/owed-here'
 import { facetsOfState, recordFacets, standingWord, stateForRecord } from '../lib/agent-state'
@@ -47,6 +48,7 @@ provide(PHONE_CLIENT, wire.client)
 const { sessions } = wire.client
 const persons = usePersonsQueue()
 const connected = ref(false)
+const starredEntries = shallowRef<readonly LibraryEntry[]>([])
 const listing = shallowRef<Exclude<ListingAnswer, { refused: string }> | null>(null)
 const pressed = ref(new Map<string, CardPress>())
 const nameOf = (slug: string) => slug
@@ -170,6 +172,24 @@ const views = computed(
       }
     }) ?? null,
 )
+// A starred conversation opens by its record, so the phone lists the ones that have one; the list
+// row, when the conversation is listed, says its live state.
+const starred = computed((): ConversationRowView[] =>
+  starredEntries.value.flatMap((entry) => {
+    if (entry.recordId === null) return []
+    const listed = views.value?.find((view) => view.id === entry.recordId)
+    return [
+      listed ?? {
+        id: entry.recordId,
+        facets: null,
+        plateLabel: libraryConversationTitle(entry),
+        head: 'plain' as const,
+        title: libraryConversationTitle(entry),
+        status: {},
+      },
+    ]
+  }),
+)
 // Status lists each running agent by name, with the work it is on beneath.
 const running = computed(
   () =>
@@ -187,8 +207,14 @@ const running = computed(
 const conversationHead = computed((): ConversationRowView | null => {
   const record = active.value
   const row = record && rows.value?.find((one) => one.sessionId === record.sessionId)
-  if (!record || !row) return null
+  if (!record) return null
   const facets = recordFacets(record)
+  // A starred conversation the list does not hold still has its title.
+  const kept = starred.value.find((view) => view.id === record.sessionId)
+  if (!row)
+    return kept
+      ? { ...kept, facets, status: { word: standingWord(facets, stateForRecord(record)) } }
+      : null
   return {
     id: row.sessionId,
     facets,
@@ -289,11 +315,13 @@ const refresh = oneReadAtATime(async () => {
   const readingFrom = socket
   if (readingFrom?.readyState !== WebSocket.OPEN) return
   try {
-    const [queue, conversations] = await Promise.all([
+    const [queue, conversations, stars] = await Promise.all([
       sessions.personsQueue(),
       sessions.listConversations(),
+      sessions.listStarredConversations().catch(() => null),
       restoring,
     ])
+    if (stars !== null) starredEntries.value = stars
     if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
     if ('refused' in queue || 'refused' in conversations) {
       connected.value = false
@@ -410,6 +438,7 @@ onUnmounted(() => {
     mac="Mac"
     :connected="connected"
     :conversations="views"
+    :starred="starred"
     :conversation="selected"
     :running="running"
     :waiting-count="homeNeedsYou.total"

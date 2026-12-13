@@ -119,3 +119,39 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   await userEvent.keyboard('{Enter}')
   expect(opened).toHaveBeenCalledTimes(2)
 })
+
+it('draws starred conversations as a group above the list and opens one by its row', async () => {
+  const starred: ConversationRowView = { ...row, id: 'sess_starred', title: 'Kept for later' }
+  const opened = vi.fn()
+  const host = mount(
+    throughTheClient(
+      defineComponent({
+        setup: () => () =>
+          h(
+            PhoneCompanion,
+            {
+              mac: 'Studio Mac',
+              connected: true,
+              waitingCount: 0,
+              conversations: [row],
+              starred: [starred],
+              running: [],
+              conversation: null,
+              onOpen: opened,
+            },
+            { waiting: () => h('p'), conversation: () => h('p') },
+          ),
+      }),
+      { processMemory: async () => null },
+    ),
+    {},
+    { width: 390 },
+  ).host
+  host.querySelector<HTMLElement>('nav button:last-child')!.click()
+  await settle()
+  const group = host.querySelector('[data-cy="rail-section-starred"]')!
+  expect(group.querySelector('.section-name')?.textContent).toBe('Starred')
+  expect(group.querySelector('[data-cy="rail-count-starred"]')?.textContent).toBe('1')
+  group.querySelector<HTMLElement>('[role="button"]')!.click()
+  expect(opened).toHaveBeenCalledExactlyOnceWith('sess_starred')
+})
