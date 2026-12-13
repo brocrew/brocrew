@@ -1,10 +1,12 @@
 import { giveNamedChildTask } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import type { AppDatabase } from '../src/main/db/connection'
+import { type AppDatabase, openDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { giverWorld, letItSettle } from './helpers/giver-world'
@@ -15,7 +17,7 @@ import {
   closeHostFixtureFailFast,
   RecordingSink,
   fixtureFolder,
-  fixtureDatabase,
+  migrationsFolder,
   numberedFixtureHostPaths,
 } from './lib/host-fixture'
 
@@ -46,7 +48,8 @@ describe('what a waker reads after its own act', () => {
   beforeEach(() => {
     userData = fixtureFolder('brobot2-703-')
     root = fixtureFolder('brobot2-703-root-')
-    db = fixtureDatabase(userData)
+    db = openDatabase(join(userData, 'brobot2.sqlite'))
+    applyMigrations(db, migrationsFolder)
     clock = 7_030_000
     store = createSessionStore(db, tick)
     hosts = []
