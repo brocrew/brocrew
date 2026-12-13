@@ -1980,7 +1980,7 @@ export class RuntimeHost implements LiveHost {
     },
   })
 
-  private readonly restartCuts = new RestartCuts(() => this.deps, {
+  private readonly restartCuts: RestartCuts = new RestartCuts(() => this.deps, {
     aProgramsWakeComes: (...args) => this.cutTurnContinuations.aProgramsWakeComes(...args),
     askItsGiversAgain: (...args) => this.startupAfterRestart.askItsGiversAgain(...args),
     continueOnItsLife: (...args) => this.cutTurnContinuations.continueOnItsLife(...args),
@@ -2912,7 +2912,7 @@ export class RuntimeHost implements LiveHost {
     return this.serviceStarts.itsEvidence(conversation)
   }
 
-  private readonly wakeUpArming = new WakeUpArming(() => this.deps, {
+  private readonly wakeUpArming: WakeUpArming = new WakeUpArming(() => this.deps, {
     aWindowSeesIt: (...args) => this.aWindowSeesIt(...args),
     emit: (...args) => this.emit(...args),
     forgetItsWakeUp: (...args) => this.forgetItsWakeUp(...args),
