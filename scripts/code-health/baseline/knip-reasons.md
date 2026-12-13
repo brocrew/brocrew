@@ -28,7 +28,7 @@ Each entry identifies an external consumer, a compile-time check, or a fixture w
 - `exports|apps/desktop/test/helpers/plugin-disclosure-reader-worker.ts|displayRead`. The disclosure concurrency test requires this export in a spawned worker.
 - `exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Hex`. The renewal test parses the historical `Earlier.Command` schema, which uses Hex. Keeping the fixture export unchanged avoids the clone found when it was made local.
 - `exports|apps/desktop/test/helpers/supervisor-protocol-before-renew-retry.ts|Earlier.Wire`. The renewal test uses `Earlier.Command` and `Earlier.OWNER_WIRE`. Keeping Wire exported preserves the historical fixture and avoids the clone found during cleanup.
-- `exports|apps/desktop/theme-native.vite.config.ts|default`. Electron Vite loads this standalone config to build the native-pictures smoke entry.
+- `exports|apps/desktop/theme-native.vite.config.ts|default`. The desktop `smoke:theme-native` command passes this config to Electron Vite to build the native picture probe.
 - `exports|apps/desktop/vitest.look.config.ts|default`. The look capture script passes this config to Vitest by path.
 - `exports|coverage-measurement.config.ts|default`. The coverage workflow passes this config to Vitest for both shards and report merging.
 - `exports|eslint.config.js|default`. ESLint discovers this flat config at the repository root.
