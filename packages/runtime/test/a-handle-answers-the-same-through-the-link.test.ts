@@ -705,7 +705,11 @@ it("gives a server's host today's launch values with the servers its proxy reach
     servers: [{ name: 'hub', url: 'http://127.0.0.1:3066/mcp' }],
   })
   expect(wire).not.toContain('/shared-skills')
-  expect(seen).toEqual([['created']])
+  expect(seen).toEqual([
+    ['phase', ['spawned']],
+    ['phase', ['thread-answered', { bytes: 42 }]],
+    ['created'],
+  ])
   expect(handle.providerPid).toBeUndefined()
   expect(handle.signInSuperseded).toBeUndefined()
   expect(handle.checkSignIn).toBeUndefined()
@@ -742,7 +746,9 @@ it.each([true, false])(
       }
       const runtime = throughTheLink(standIn, onTheAppsMachine)
       const launching = (resume ? runtime.resume(REF, options) : runtime.start(options)).finally(
-        () => { settled = true },
+        () => {
+          settled = true
+        },
       )
       try {
         await reached
@@ -814,10 +820,10 @@ it.each(['startPhases', 'observeManagedPlugins'] as const)(
   },
 )
 
-it('hands no handle over early when its provider hands none', async () => {
+it.each([true, false])('hands no handle over when its provider hands none (app host: %s)', async (onTheAppsMachine) => {
   const direct = new StandIn()
   const hosted = new StandIn()
-  expect(await noEarlyHandle(throughTheLink(hosted), hosted)).toEqual(
+  expect(await noEarlyHandle(throughTheLink(hosted, onTheAppsMachine), hosted)).toEqual(
     await noEarlyHandle(direct, direct),
   )
 })
