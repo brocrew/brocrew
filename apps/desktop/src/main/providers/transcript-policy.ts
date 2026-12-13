@@ -17,7 +17,11 @@ export interface ProviderDefinition {
   signInConflict(holder: string, asked: string): Error
   readonly config: ProviderConfigLayout
   readonly deletionWords: readonly (readonly [string, string])[]
-  readonly launch: { readonly freshTimeoutMs: number; readonly resumeTimeoutMs: number }
+  readonly launch: {
+    readonly freshTimeoutMs: number
+    readonly resumeTimeoutMs: number
+    readonly effortFromSettings?: (settings: unknown) => string | null
+  }
   readonly workspaceInstructionFile: string
   readonly transcripts: TranscriptPolicy
   readonly discovery: DiscoveryPolicy

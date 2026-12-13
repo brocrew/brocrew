@@ -1,3 +1,7 @@
+import type { Provider } from '@brobot2/shared'
+
+export type LaunchEffortReader = (provider: Provider, settings: unknown) => string | null
+
 export interface SessionModelReading {
   readonly model: string | null
   readonly reasoningEffort: string | null
