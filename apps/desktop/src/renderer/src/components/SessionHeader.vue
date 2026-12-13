@@ -166,7 +166,12 @@ const panelToggleName = computed(() =>
 </script>
 
 <template>
-  <header class="session-header" :title="reportedAtFull || undefined" data-cy="session-header">
+  <header
+    class="session-header"
+    :class="{ compact: props.compact }"
+    :title="reportedAtFull || undefined"
+    data-cy="session-header"
+  >
     <ConversationRow
       form="compact"
       id-prefix="header"
@@ -438,6 +443,11 @@ const panelToggleName = computed(() =>
   gap: var(--space-4) var(--space-6);
   min-height: var(--surface-header-h);
   grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.session-header.compact {
+  min-height: 0;
+  padding: var(--space-6) var(--space-7);
 }
 
 /* The conversation's row (plate, title, state word) spans the bar's first line. */
