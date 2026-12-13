@@ -51,6 +51,16 @@ if [ "$host" = lan-box ]; then
 fi
 [ -f "${root}/noise" ] && echo "Welcome to the server"
 echo "$*" >> "${root}/ssh.log"
+# The link dies under this ssh: it is killed, as a dropped connection kills it.
+[ -f "${root}/link-dies" ] && kill -9 $$
+# The link dies part-way through the program being copied: the server reads a cut-short stream that
+# ends, and runs on, as a server does when the Mac's ssh is killed.
+if [ -f "${root}/cut-short" ]; then
+  case "$*" in *server.mjs.new*)
+    head -c 4096 > "${root}/partial"
+    HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*" < "${root}/partial"; exit ;;
+  esac
+fi
 HOME="${root}/h" PATH="${root}/bin:$PATH" exec sh -c "$*"
 `
 
@@ -189,6 +199,38 @@ describe.skipIf(process.platform === 'win32')(
       say('linger', 'yes')
       await checkServer(TARGET, program, options())
       expect((await checkServer(TARGET, program, options())).state).toBe('ready')
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('installs nothing when the link dies while it asks the program, as a dropped connection does', async () => {
+      say('linger', 'yes')
+      await checkServer(TARGET, program, options())
+      say('link-dies', '')
+      const answer = await checkServer(TARGET, program, options())
+      expect(answer).toMatchObject({ state: 'cannot-connect', linkFailed: true })
+      expect(calls('ssh.log', 'cat > "$dir/server.mjs.new"')).toBe(1)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('keeps the program in place when a new one arrives cut short', async () => {
+      say('linger', 'yes')
+      await checkServer(TARGET, program, options())
+      const newer = serverProgramFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      say('cut-short', '')
+      const answer = await checkServer(TARGET, newer, options())
+      expect(answer.state).toBe('cannot-connect')
+      expect(installed().equals(program.bytes)).toBe(true)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('runs one check at a time per connection, so conversations checking at once share one install', async () => {
+      say('linger', 'yes')
+      const [first, second] = await Promise.all([
+        checkServer(TARGET, program, options()),
+        checkServer(TARGET, program, options()),
+      ])
+      expect([first.state, second.state]).toEqual(['ready', 'ready'])
+      expect(calls('ssh.log', 'cat > "$dir/server.mjs.new"')).toBe(1)
       expect(calls('systemctl.log', 'restart')).toBe(1)
     })
 
