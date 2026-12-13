@@ -79,14 +79,11 @@ const SURFACE_OF_PLACE = {
   settings: 'settings',
 } as const satisfies Readonly<Record<ReservedPlace, SurfaceName>>
 
-/**
- * Never read at runtime: with SURFACE_OF_PLACE, the Exclude makes every SurfaceName either
- * mapped from a word or listed here, or the build fails.
- */
-export const SURFACE_WITHOUT_A_WORD = {
-  conversation: '`place: null`, with a selected record whose `meta` has arrived',
+/** Every surface without a place word has a branch here. */
+const SURFACE_WITHOUT_A_WORD = {
+  conversation: 'conversation',
 } as const satisfies Readonly<
-  Record<Exclude<SurfaceName, (typeof SURFACE_OF_PLACE)[ReservedPlace]>, string>
+  Record<Exclude<SurfaceName, (typeof SURFACE_OF_PLACE)[ReservedPlace]>, SurfaceName>
 >
 
 export function useSurface(store: Pick<SessionStore, 'live' | 'get'>): Surface {
@@ -112,7 +109,7 @@ export function useSurface(store: Pick<SessionStore, 'live' | 'get'>): Surface {
   const surface = computed<SurfaceName>(() => {
     const named = place.value === null ? undefined : SURFACE_OF_PLACE[place.value as ReservedPlace]
     if (named !== undefined) return named
-    if (place.value === null && active.value?.meta) return 'conversation'
+    if (place.value === null && active.value?.meta) return SURFACE_WITHOUT_A_WORD.conversation
     return 'launcher'
   })
 
