@@ -289,3 +289,39 @@ describe('§3 · the ≥1400px widening (390 §4)', () => {
     expect(onScreen(m.q('rail-workspace'), aside)).toBe(true)
   })
 })
+
+it.each([false, true])(
+  'paging keeps the conversation row layout when collapsed=%s',
+  async (collapsed) => {
+    const m = await rail(
+      Array.from({ length: 20 }, (_, n) => conversation(`paging_${n}`)),
+      900,
+      {
+        collapsed,
+        librarySearchCaller: 'paging_0',
+        searchConversations: async () => ({ ok: false, reason: 'unavailable' }),
+      },
+    )
+    const more = m.q('rail-show-more')
+    const row = m.host.querySelector<HTMLElement>('.rail-group-rows .rail-item')!
+    const rowStyle = getComputedStyle(row)
+    const moreStyle = getComputedStyle(more)
+    expect(moreStyle.gridTemplateColumns.split(' ')[0]).toBe(
+      rowStyle.gridTemplateColumns.split(' ')[0],
+    )
+    expect(moreStyle.paddingTop).toBe(rowStyle.paddingTop)
+    expect(moreStyle.paddingBottom).toBe(rowStyle.paddingBottom)
+    expect(moreStyle.color).toBe(rowStyle.color)
+    if (!collapsed) {
+      const findStyle = getComputedStyle(m.q('rail-find-conversation'))
+      expect(findStyle.color).toBe(getComputedStyle(m.q('rail-find-destination')).color)
+      expect(findStyle.gridTemplateColumns.split(' ')[0]).toBe(
+        rowStyle.gridTemplateColumns.split(' ')[0],
+      )
+    }
+    more.click()
+    await nextTick()
+    expect(m.all('rail-show-more')).toHaveLength(0)
+    expect(m.host.querySelectorAll('.rail-group-rows .rail-item')).toHaveLength(20)
+  },
+)
