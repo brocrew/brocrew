@@ -1,14 +1,8 @@
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
-import { observeManagedPlugins, type ManagedPluginObserver } from '../managed-plugin-observation'
+import type { ManagedPluginObserver } from '../managed-plugin-observation'
 import { randomUUID } from 'node:crypto'
-import {
-  boundInventory,
-  declaredToolsetOf,
-  qualifyWith,
-  type DeclaredToolset,
-} from '../tool-inventory'
+import { qualifyWith } from '../tool-inventory'
 import { CLAUDE_TOOL_NAMING } from './tool-naming'
-import { publishedServerForDisplay } from './inventory-display'
 import type { AgentToolset } from '../agent-tools'
 import type {
   AccountInfo,
@@ -16,8 +10,6 @@ import type {
   ElicitationRequest,
   ElicitationResult,
   ModelInfo,
-  Options,
-  Query,
   PermissionMode,
   PermissionResult,
   PermissionUpdate,
@@ -28,6 +20,11 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk'
 import type { SessionStatus } from '@brobot2/shared'
 import { type ClaudeChildWitness, finishClaudeChild } from './claude-child'
+import {
+  ClaudeToolInventory,
+  type ClaudeMcpQuery,
+  type ManagedPluginMcpBuilder,
+} from './claude-tool-inventory'
 import { AnswerRefused } from '../answer-refused'
 
 import {
@@ -185,10 +182,7 @@ function sameFolders(a: readonly string[], b: readonly string[]): boolean {
 
 const RESET_SOURCE = 'conversation_reset + system/init'
 
-export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
-  mcpServerStatus?: Query['mcpServerStatus']
-  reconnectMcpServer?: Query['reconnectMcpServer']
-  setMcpServers?(servers: NonNullable<Options['mcpServers']>): Promise<unknown>
+export interface ClaudeQuery extends AsyncIterable<SDKMessage>, ClaudeMcpQuery {
   reloadPlugins?(): Promise<unknown>
   interrupt(): Promise<unknown>
 
@@ -308,131 +302,25 @@ export class ClaudeSessionHandle implements SessionHandle {
     this.cardWithdrawn,
   )
 
-  private pluginRefresh?: (
-    servers: readonly ManagedPluginMcpServer[],
-  ) => NonNullable<Options['mcpServers']>
-  private managedPluginGeneration = 0
-  private attemptedManagedPluginNames: readonly string[] = []
-  configurePluginRefresh(build: NonNullable<ClaudeSessionHandle['pluginRefresh']>): void {
-    this.pluginRefresh = build
+  private readonly toolInventory: ClaudeToolInventory
+
+  configurePluginRefresh(build: ManagedPluginMcpBuilder): void {
+    this.toolInventory.configurePluginRefresh(build)
   }
-  async managedPluginHealth(
+
+  managedPluginHealth(
     servers: readonly ManagedPluginMcpServer[],
   ): Promise<readonly string[] | undefined> {
-    if (!this.query?.mcpServerStatus || this.status() !== 'idle') return undefined
-    try {
-      const rows = await this.query.mcpServerStatus()
-      if (!Array.isArray(rows)) return undefined
-      const failed: string[] = []
-      let unknown = false
-      for (const { name } of servers) {
-        const row = rows.find((one) => one?.name === name)
-        if (row?.status === 'failed') failed.push(name)
-        else if (row?.status !== 'connected') unknown = true
-      }
-      return failed.length || !unknown ? failed : undefined
-    } catch {
-      return undefined
-    }
+    return this.toolInventory.managedPluginHealth(servers)
   }
-  async refreshManagedPlugins(
+
+  refreshManagedPlugins(
     servers: readonly ManagedPluginMcpServer[],
     reconnect: readonly string[] = [],
   ): Promise<ManagedPluginRefreshResult | void> {
-    const generation = ++this.managedPluginGeneration
-    const query = this.query
-    const next = servers.map((server) => ({ ...server }))
-    this.attemptedManagedPluginNames = next.map(({ name }) => name)
-    try {
-      if (!query?.setMcpServers || !this.pluginRefresh)
-        throw new Error('Plugin unavailable. Try again.')
-      const result = await query.setMcpServers(this.pluginRefresh(next))
-      const failed = new Set<string>()
-      if (
-        result &&
-        typeof result === 'object' &&
-        'errors' in result &&
-        result.errors &&
-        typeof result.errors === 'object'
-      )
-        for (const name of Object.keys(result.errors)) failed.add(name)
-      for (const name of new Set(reconnect)) {
-        if (
-          this.query !== query ||
-          this.managedPluginGeneration !== generation ||
-          this.isShuttingDown
-        )
-          throw new Error('Plugin unavailable. Try again.')
-        if (!next.some((one) => one.name === name)) continue
-        try {
-          if (!query.reconnectMcpServer) throw new Error('Plugin unavailable. Try again.')
-          await query.reconnectMcpServer(name)
-          failed.delete(name)
-        } catch {
-          failed.add(name)
-        }
-      }
-      if (
-        this.query !== query ||
-        this.managedPluginGeneration !== generation ||
-        this.isShuttingDown
-      )
-        throw new Error('Plugin unavailable. Try again.')
-      this.managedPluginMcp = next
-      this.observeRefreshedPlugins(query, generation, next)
-      if (failed.size) return { failed: [...failed] }
-    } catch {
-      throw new Error('Plugin unavailable. Try again.')
-    }
+    return this.toolInventory.refreshManagedPlugins(servers, reconnect)
   }
-  private observeRefreshedPlugins(
-    query: ClaudeQuery,
-    generation: number,
-    servers: readonly ManagedPluginMcpServer[],
-  ): void {
-    const offered = servers.map(({ name, url, via, pluginId }) => ({
-      route: { name, url, ...(pluginId === undefined ? {} : { pluginId }) },
-      dials: via ?? url, // where it was told to reach it: its host's proxy, if behind one
-    }))
-    // This inventory read never joins refresh, Send or close.
-    void (async () => {
-      try {
-        if (!query.mcpServerStatus) return
-        const rows = await query.mcpServerStatus()
-        if (!Array.isArray(rows)) return
-        for (const { route, dials } of offered) {
-          if (
-            this.query !== query ||
-            this.managedPluginGeneration !== generation ||
-            this.isShuttingDown
-          )
-            return
-          const matches = rows.filter(
-            (row) =>
-              row.name === route.name && row.config?.type === 'http' && row.config.url === dials,
-          )
-          const row = matches.length === 1 ? matches[0] : undefined
-          const tools =
-            row?.status === 'connected' && Array.isArray(row.tools)
-              ? row.tools.map(({ name }) => name)
-              : undefined
-          observeManagedPlugins(this.managedPluginObserver, {
-            server: route.name,
-            route: row ? route : null,
-            ...(tools === undefined ? {} : { tools }),
-            outcome:
-              tools !== undefined
-                ? 'discovered'
-                : row?.status === 'failed' || row?.status === 'disabled'
-                  ? 'unavailable'
-                  : 'unknown',
-          })
-        }
-      } catch {
-        /* Best-effort SDK inventory only. */
-      }
-    })()
-  }
+
   private query: ClaudeQuery | null = null
 
   private accountSaid: SessionAccount | null | undefined = undefined
@@ -487,8 +375,8 @@ export class ClaudeSessionHandle implements SessionHandle {
     private readonly authTokenProviderAsync?: ClaudeAuthTokenProviderAsync,
 
     seedWorkFolders: readonly string[] = [],
-    private managedPluginMcp: readonly ManagedPluginMcpServer[] = [],
-    private readonly managedPluginObserver?: ManagedPluginObserver,
+    managedPluginMcp: readonly ManagedPluginMcpServer[] = [],
+    managedPluginObserver?: ManagedPluginObserver,
     private readonly ownSignIn = false,
   ) {
     this._targetRef = targetRef ?? null
@@ -498,6 +386,12 @@ export class ClaudeSessionHandle implements SessionHandle {
     this.efforts = new NextTurnSetting<ReasoningEffort | undefined>(requestedEffort)
     this.plan = new NextTurnSetting<boolean>(seedPlanMode === true)
     this.folders = new NextTurnSetting<readonly string[]>([...seedWorkFolders])
+    this.toolInventory = new ClaudeToolInventory(managedPluginMcp, managedPluginObserver, {
+      query: () => this.query,
+      isIdle: () => this.status() === 'idle',
+      isShuttingDown: () => this.isShuttingDown,
+      emit: (event) => this.emit(event),
+    })
   }
 
   private readonly models: NextTurnSetting<string | undefined>
@@ -528,89 +422,11 @@ export class ClaudeSessionHandle implements SessionHandle {
     return this.localSettingsFiles ?? []
   }
 
-  private declaredToolset: DeclaredToolset | null = null
-
-  private lastInventory = ''
-
-  private isThisAppsTool(toolName: string): boolean {
-    const declared = this.declaredToolset
-    return (
-      declared !== null &&
-      declared.tools.some(
-        (one) => qualifyWith(CLAUDE_TOOL_NAMING, declared.server, one.name) === toolName,
-      )
-    )
-  }
-
   noteDeclaredToolset(toolset: AgentToolset | undefined): void {
     this.messageReceipts = toolset?.tools.some((tool) => tool.name === 'message_agent')
       ? new ClaudeMessageReceipts(qualifyWith(CLAUDE_TOOL_NAMING, toolset.server, 'message_agent'))
       : undefined
-    this.declaredToolset = declaredToolsetOf(toolset)
-  }
-
-  private publishToolInventory(
-    message: Extract<SDKMessage, { type: 'system'; subtype: 'init' }>,
-  ): void {
-    const { tools, mcp_servers: servers } = message as unknown as Record<string, unknown>
-    const namedTools = Array.isArray(tools)
-      ? tools.filter((one): one is string => typeof one === 'string')
-      : []
-
-    const rawServers = Array.isArray(servers) ? servers : []
-    const namedServers = rawServers
-      .filter((one): one is { name: string; status: string } => {
-        if (typeof one !== 'object' || one === null) return false
-        const row = one as Record<string, unknown>
-        return typeof row['name'] === 'string' && typeof row['status'] === 'string'
-      })
-      .map((server) => publishedServerForDisplay({ name: server.name, status: server.status }))
-
-    const managedNames = new Set([
-      ...this.managedPluginMcp.map(({ name }) => name),
-      ...this.attemptedManagedPluginNames,
-    ])
-    for (const name of managedNames) {
-      const status = namedServers.find((server) => server.name === name)?.status
-      const connected = status === 'connected' && Array.isArray(tools)
-      const unavailable = status === 'failed' || status === 'disabled'
-      const prefix = `mcp__${name}__`
-      observeManagedPlugins(this.managedPluginObserver, {
-        server: name,
-        ...(Array.isArray(tools) && (connected || unavailable)
-          ? {
-              tools: connected
-                ? namedTools
-                    .filter((tool) => tool.startsWith(prefix))
-                    .map((tool) => tool.slice(prefix.length))
-                : [],
-            }
-          : {}),
-        outcome: connected ? 'discovered' : unavailable ? 'unavailable' : 'unknown',
-        ...(this.managedPluginGeneration === 0 ? {} : { route: null }),
-      })
-    }
-    if (!Array.isArray(tools)) return
-
-    const shedBeforeBounding =
-      tools.length - namedTools.length + (rawServers.length - namedServers.length)
-    const bounded = boundInventory({
-      naming: CLAUDE_TOOL_NAMING,
-      declared: this.declaredToolset,
-      published: { tools: namedTools, servers: namedServers },
-    })
-    const dropped = bounded.dropped + shedBeforeBounding
-    const key = JSON.stringify([bounded.declared, bounded.published, dropped])
-    if (key === this.lastInventory) return
-    this.lastInventory = key
-    this.emit({
-      type: 'tool_inventory',
-      naming: bounded.naming,
-      declared: bounded.declared,
-      published: bounded.published,
-      ...(dropped > 0 ? { dropped } : {}),
-      source: message.subtype,
-    })
+    this.toolInventory.noteDeclaredToolset(toolset)
   }
 
   private readonly approvals: ApprovalModeSwitch
@@ -1039,7 +855,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         }
 
         if (message.type === 'system' && message.subtype === 'init') {
-          this.publishToolInventory(message)
+          this.toolInventory.publish(message)
         }
         const candidate = claudeSessionRef(message, this.cwd, this.rotation)
 
@@ -1520,7 +1336,7 @@ export class ClaudeSessionHandle implements SessionHandle {
       input,
       marks.suppressAlwaysAllowRule === true ||
         (this.planning && !offersAStandingRule(options)) ||
-        this.isThisAppsTool(toolName),
+        this.toolInventory.isThisAppsTool(toolName),
       row,
       this.alwaysRulesFile ?? undefined,
     )

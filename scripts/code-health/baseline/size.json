@@ -50,7 +50,7 @@
   "packages/runtime/smoke/codex-mcp-tool-approval-probe.smoke.ts": 1432,
   "packages/runtime/smoke/steer-probe.smoke.ts": 1033,
   "packages/runtime/smoke/tool-calls-as-the-cli-probe.smoke.ts": 1069,
-  "packages/runtime/src/claude/claude-session-handle.ts": 1804,
+  "packages/runtime/src/claude/claude-session-handle.ts": 1620,
   "packages/runtime/src/codex/codex-runtime.ts": 1953,
   "packages/runtime/test/claude-normalize.test.ts": 2058,
   "packages/runtime/test/claude-runtime.test.ts": 1143,
