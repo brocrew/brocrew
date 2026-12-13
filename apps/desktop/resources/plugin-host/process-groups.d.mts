@@ -24,4 +24,3 @@ export function endProcessesByIdentity(
   identities: ReadonlyMap<number, string>,
   ms?: number,
 ): Promise<boolean>
-export function fileTimeOf(ms: number): bigint

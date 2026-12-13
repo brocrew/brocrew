@@ -35,6 +35,10 @@
       "types": "./src/tool-naming.ts",
       "default": "./src/tool-naming.ts"
     },
+    "./windows-process-identity": {
+      "types": "./src/windows-process-identity.ts",
+      "default": "./src/windows-process-identity.ts"
+    },
     "./windows-process-table": {
       "types": "./src/windows-process-table.ts",
       "default": "./src/windows-process-table.ts"

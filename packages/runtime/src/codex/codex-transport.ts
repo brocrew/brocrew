@@ -1,9 +1,9 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { fileTimeOf } from '@brobot2/shared/windows-process-identity'
 import { AsyncQueue } from '../internal/async-queue'
 import { agentGitHubEnv, buildChildEnv } from '../internal/child-env'
 import {
   endTree,
-  fileTimeOf,
   finishesWithin,
   isRunning,
   OBSERVER_READ_LIMIT_MS,

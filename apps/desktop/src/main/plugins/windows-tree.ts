@@ -1,9 +1,10 @@
+import { endWindowsProcessScript, fileTimeOf } from '@brobot2/shared/windows-process-identity'
 import {
   readWindowsProcessTable,
   windowsProcessTableCommand,
   windowsProcessTableScript,
 } from '@brobot2/shared/windows-process-table'
-import { fileTimeOf, powershellPath } from '../../../resources/plugin-host/process-groups.mjs'
+import { powershellPath } from '../../../resources/plugin-host/process-groups.mjs'
 
 /**
  * On Windows, after a guardian is lost: ends every process it started and everything they started,
@@ -55,7 +56,8 @@ export function endWindowsTree(
     '$running = @($known.Keys | Where-Object { $live.ContainsKey($_) }); ' +
     "if ($running.Count -eq 0) { 'gone'; exit }; " +
     'foreach ($k in $running) { $p = $known[$k]; try { $h = [System.Diagnostics.Process]::GetProcessById($p.Id); ' +
-    'if ([Math]::Abs($h.StartTime.ToFileTimeUtc() - $p.Born) -lt 10) { $h.Kill() } } catch { } }; ' +
+    endWindowsProcessScript('$h', '$p.Born') +
+    ' } catch { } }; ' +
     'Start-Sleep -Milliseconds 250 } while ([DateTime]::UtcNow -lt $deadline); ' +
     "'alive' } catch { 'unreadable' }"
   return new Promise((resolve) => {

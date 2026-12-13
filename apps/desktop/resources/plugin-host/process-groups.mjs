@@ -213,6 +213,3 @@ export function endProcessesByIdentity(identities, ms = 3000) {
     )
   })
 }
-
-/** Milliseconds since 1970 as a Windows FILETIME (100 ns since 1601). */
-export const fileTimeOf = (ms) => (BigInt(Math.trunc(ms)) + 11_644_473_600_000n) * 10_000n

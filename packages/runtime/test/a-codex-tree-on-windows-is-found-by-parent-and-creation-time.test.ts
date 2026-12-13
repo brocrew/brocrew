@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process'
+import { fileTimeOf } from '@brobot2/shared/windows-process-identity'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import {
   endingsOf,
   endTree,
   ENDING_RESERVE_MS,
-  fileTimeOf,
   isRunning,
   parseReading,
   parseTable,
