@@ -31,7 +31,6 @@ export type StreamRow = {
   images: number
   made: number
   input: number
-  unreadable: number
   resource?: Resource
 }
 type Iterate = <T>(sql: string, ...bindings: unknown[]) => Iterable<T>
@@ -145,7 +144,6 @@ export function attachedGroups(rows: readonly Resource[]): StreamRow[] {
       images: kind === 'images' ? 1 : 0,
       made: 0,
       input: 1,
-      unreadable: 0,
       resource: row,
     })
   }

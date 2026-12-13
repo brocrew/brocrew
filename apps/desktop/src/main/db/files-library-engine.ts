@@ -129,6 +129,12 @@ export class FilesLibraryEngine {
     try {
       this.db.pragma('query_only = ON')
       this.db.pragma('cache_size = -4096')
+      this.db.function(
+        'library_keep_readable',
+        { deterministic: true },
+        (id: unknown, bytes: number, createdAt: number) =>
+          readableKeep(String(id), bytes, createdAt) ? 1 : 0,
+      )
       observeDatabaseMemory(this.db, 'files-library')
       if (this.db.pragma('journal_mode', { simple: true }) !== 'wal') throw new Failed('worker')
     } catch (error) {
@@ -471,18 +477,11 @@ export class FilesLibraryEngine {
         source.check()
         return libraryKind(String(name))
       })
-      source.db.function(
-        'library_keep_readable',
-        { deterministic: true },
-        (id: unknown, bytes: number, createdAt: number) =>
-          readableKeep(String(id), bytes, createdAt) ? 1 : 0,
-      )
       source.db.function('library_id_key', { deterministic: true }, (id: unknown) =>
         Buffer.from(String(id), 'utf16le').swap16(),
       )
       const sql = `WITH ranked AS (
         SELECT id, sha256, created_at,
-          min(library_keep_readable(id, bytes, created_at)) OVER (PARTITION BY sha256) = 0 AS unreadable,
           row_number() OVER (PARTITION BY sha256 ORDER BY created_at DESC, library_id_key(id) DESC) AS rank,
           count(*) OVER (PARTITION BY sha256) AS matching,
           max(library_kind(name)='documents') OVER (PARTITION BY sha256) AS documents,
@@ -490,15 +489,16 @@ export class FilesLibraryEngine {
           max(role='made') OVER (PARTITION BY sha256) AS made,
           max(role='input') OVER (PARTITION BY sha256) AS input
         FROM work_resource
-        ${selected === null ? '' : 'WHERE work_id IN (SELECT value FROM json_each(?))'}
-      ) SELECT id,sha256,created_at,matching,documents,images,made,input,unreadable FROM ranked
+        WHERE library_keep_readable(id, bytes, created_at)
+        ${selected === null ? '' : 'AND work_id IN (SELECT value FROM json_each(?))'}
+      ) SELECT id,sha256,created_at,matching,documents,images,made,input FROM ranked
         WHERE rank=1 ORDER BY created_at DESC, sha256 ASC`
       const rows = withAttached(
         source.iterate<StreamRow>(
           sql,
           ...(selected === null ? [] : [JSON.stringify([...selected])]),
         ),
-        attachedGroups(attachedFiles(source.iterate.bind(source), selected)),
+        attachedGroups(source.readableAttachments(selected)),
       )
       return {
         ...this.base(context),
@@ -544,7 +544,7 @@ export class FilesLibraryEngine {
           FROM work_resource WHERE id=?`,
           row.id,
         )
-      if (resource === undefined || row.unreadable === 1) throw new Failed('metadata', 1)
+      if (resource === undefined) continue
       const file = stream.metadata.keep(resource)
       const group = {
         representative: file,
@@ -588,7 +588,7 @@ export class FilesLibraryEngine {
       `SELECT id,work_id,role,sha256,bytes,added_by_session_id,created_at,
         title,
         name
-        FROM work_resource WHERE sha256=?`,
+        FROM work_resource WHERE sha256=? AND library_keep_readable(id, bytes, created_at)`,
       sha256,
     )) {
       const file = stream.metadata.keep(row)
@@ -694,7 +694,6 @@ export class FilesLibraryEngine {
       return result
     }
     const keep = (row: Resource): FullKeep => {
-      if (!readableKeep(row.id, row.bytes, row.created_at)) throw new Failed('metadata', 1)
       const on = task(row.work_id)
       const result = {
         resourceId: row.id,
@@ -793,6 +792,11 @@ export class FilesLibraryEngine {
   private allocated(value: unknown): void {
     this.workingBytes += serialize(value).byteLength + 128
   }
+  private readableAttachments(selected: ReadonlySet<string> | null): Resource[] {
+    return attachedFiles(this.iterate.bind(this), selected).filter(({ id, bytes, created_at }) =>
+      readableKeep(id, bytes, created_at),
+    )
+  }
   private *resources(attached: readonly Resource[]): Generator<Resource> {
     let after = Number.NEGATIVE_INFINITY
     for (;;) {
@@ -802,7 +806,9 @@ export class FilesLibraryEngine {
         id, work_id, role, sha256, bytes, added_by_session_id, created_at,
         title,
         name
-        FROM work_resource WHERE rowid > ? ORDER BY rowid LIMIT ${B.page}`,
+        FROM work_resource
+        WHERE rowid > ? AND library_keep_readable(id, bytes, created_at)
+        ORDER BY rowid LIMIT ${B.page}`,
         after,
       )) {
         if (!Number.isSafeInteger(row.at)) throw new Failed('metadata', 1)
@@ -818,7 +824,7 @@ export class FilesLibraryEngine {
     const metadata = this.metadata()
     const selected = this.scope(query, context, metadata.task)
     const scopeTask = scopeTaskOf(query, metadata.task)
-    const attached = attachedFiles(this.iterate.bind(this), selected)
+    const attached = this.readableAttachments(selected)
     const groups = new Map<string, Group>()
     const kinds = {
       all: new Set<string>(),
