@@ -20,6 +20,7 @@ import type { SendRecipientState } from '../../shared/tool-outcome'
 import {
   admitGive,
   giveRequestSchema,
+  missingStartChoices,
   refuse,
   theProviderAStartRunsOn,
   type AdmittedSpawn,
@@ -140,8 +141,7 @@ export class GiveWork {
   async give(input: unknown, by: Caller): Promise<GiveOutcome> {
     const h = this.host
     const speaking = sessionSpeakingAs(by)
-    // A give that names a model or an effort reads its list before the rails; one that names
-    // neither awaits nothing, so its admission happens in the tick it was made.
+    // Read a named model or effort before admission when it can be used.
     const asking =
       by === THE_APP_ITSELF || speaking === null
         ? null
@@ -450,6 +450,11 @@ export class GiveWork {
       service.is === 'service' || asked.to === undefined || asked.to === 'new'
         ? null
         : this.conversationAt(asked.to)
+    const existing = service.is === 'service' ? service.conversation : addressed?.conversation
+    const needsPair =
+      (service.is === 'service' ? existing === null : asked.to === 'new') ||
+      (existing != null && this.needsStartChoice(existing))
+    if (needsPair && missingStartChoices(asked).length > 0) return null
     const known = h.store().agentIdentityOf(asked.profile) !== null
     const startsOn = (theNamedModels: Provider | null) =>
       fixed ??
@@ -461,7 +466,6 @@ export class GiveWork {
         : addressed !== null
           ? addressed.profileId
           : asked.profile
-    const existing = service.is === 'service' ? service.conversation : addressed?.conversation
     const readList = (provider: Provider, connectionId: string) =>
       h.modelCatalogues().theListFor(provider, home, connectionId)
     const listFor = (provider: Provider) => {
