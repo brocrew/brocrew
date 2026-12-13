@@ -293,11 +293,21 @@ export class ServerConversationRecovery {
               : last.messageId !== status.answer.messageId))
         )
           this.host.deliver(session, status.answer)
-        if (turn && status.status === 'finished' && status.ending && !undelivered.some((event) => event.type === 'turn'))
+        if (
+          turn &&
+          status.status === 'finished' &&
+          status.ending &&
+          !undelivered.some((event) => event.type === 'turn')
+        )
           this.host.deliver(session, status.ending)
       }
       for (const event of undelivered) {
-        if (event.type === 'turn' || (event.type === 'status' && TURN_ENDINGS.has(event.state)) || (event.type === 'session' && event.state === 'ended')) recoverFinished()
+        if (
+          event.type === 'turn' ||
+          (event.type === 'status' && TURN_ENDINGS.has(event.state)) ||
+          (event.type === 'session' && event.state === 'ended')
+        )
+          recoverFinished()
         this.host.deliver(session, event)
       }
       recoverFinished()
