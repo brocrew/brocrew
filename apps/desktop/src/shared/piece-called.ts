@@ -336,9 +336,7 @@ export type WorkRetitled =
  * says each.
  */
 export type PersonTakeBackRail =
-  | 'not-a-stopped-piece'
-  | 'that-conversation-has-not-started'
-  | 'that-work-is-being-sent'
+  'not-a-stopped-piece' | 'that-conversation-has-not-started' | 'that-work-is-being-sent'
 
 /**
  * What a person's take-back answers: the piece taken back, whether its first brief reached its
@@ -360,9 +358,7 @@ export type WorkTakenBackByAPerson =
  * back's reasons to try again. The window says each.
  */
 export type PersonCloseRail =
-  | 'not-a-stopped-piece'
-  | 'that-conversation-has-not-started'
-  | 'that-work-is-being-sent'
+  'not-a-stopped-piece' | 'that-conversation-has-not-started' | 'that-work-is-being-sent'
 
 /**
  * What a person's close answers: the piece closed, whether its brief never reached its holder, and
