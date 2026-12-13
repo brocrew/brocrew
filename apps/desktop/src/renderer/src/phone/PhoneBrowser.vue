@@ -100,7 +100,13 @@ const newDraft = draftSlot(null)
 const modelLists = useModelLists(wire.client as ClientProviderApi)
 const programs = ref(null)
 const settingsError = agentStore.loadError
-const { provider: defaultProvider, readiness, resolving, error: choiceError, retry: readChoices } = useLaunchProvider(modelLists, choices, programs, { enabled: () => connected.value })
+const {
+  provider: defaultProvider,
+  readiness,
+  resolving,
+  error: choiceError,
+  retry: readChoices,
+} = useLaunchProvider(modelLists, choices, programs, { enabled: () => connected.value })
 const refreshIdentities = (): Promise<void> => agentStore.load()
 
 function newConversation(): void {
@@ -420,9 +426,20 @@ onUnmounted(() => {
       />
     </template>
     <template #new>
-      <p v-if="(defaultProvider === null || identities === null) && !choiceError && !settingsError" class="phone-empty" role="status">Reading launch choices…</p>
-      <p v-if="settingsError" class="phone-empty" role="alert">{{ settingsError }} <button type="button" @click="refreshIdentities">Try again</button></p>
-      <p v-if="choiceError" class="phone-empty" role="alert">Could not read launch choices. <button type="button" @click="readChoices">Try again</button><ErrorDetails :detail="choiceError" /></p>
+      <p
+        v-if="(defaultProvider === null || identities === null) && !choiceError && !settingsError"
+        class="phone-empty"
+        role="status"
+      >
+        Reading launch choices…
+      </p>
+      <p v-if="settingsError" class="phone-empty" role="alert">
+        {{ settingsError }} <button type="button" @click="refreshIdentities">Try again</button>
+      </p>
+      <p v-if="choiceError" class="phone-empty" role="alert">
+        Could not read launch choices. <button type="button" @click="readChoices">Try again</button
+        ><ErrorDetails :detail="choiceError" />
+      </p>
       <NewConversation
         v-if="defaultProvider !== null && identities !== null"
         touch

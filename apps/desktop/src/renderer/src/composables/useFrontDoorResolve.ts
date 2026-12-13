@@ -153,12 +153,16 @@ export function useFrontDoorResolve({
     signInUp,
     defaultProfileKnown: () => profiles.value?.includes(DEFAULT_PROFILE_ID) === true,
   })
-  watch(() => agentStore.identities.value, () => void resolveFrontDoor())
+  watch(
+    () => agentStore.identities.value,
+    () => void resolveFrontDoor(),
+  )
   watch(
     listsShown,
     (shown) => {
       for (const { provider, profileId } of shown) {
-        if (profileId !== DEFAULT_PROFILE_ID) void modelLists.read(provider, profileId, { once: true })
+        if (profileId !== DEFAULT_PROFILE_ID)
+          void modelLists.read(provider, profileId, { once: true })
       }
     },
     { immediate: true },

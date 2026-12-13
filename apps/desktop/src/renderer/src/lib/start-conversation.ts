@@ -42,7 +42,12 @@ export async function startConversation(
   const sessionId = await store.create(input, hooks.door, hooks.refused)
   if (!sessionId) return false
   if (hooks.door === 'front-door') {
-    const refusal = await saveFirstApproval(sessionId, input.approvalMode, hooks.approvalChosen, hooks.saveApproval)
+    const refusal = await saveFirstApproval(
+      sessionId,
+      input.approvalMode,
+      hooks.approvalChosen,
+      hooks.saveApproval,
+    )
     if (refusal !== null) {
       await store.close(sessionId)
       store.noteLaunchFailure(refusal)
