@@ -631,6 +631,12 @@ defineExpose({ focusItem, jumpBack })
 .stream[data-touch] :deep(.msg-avatar) {
   display: none;
 }
+.stream[data-touch] :deep(.msg.assistant .msg-body) {
+  padding: var(--space-5) var(--space-6);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
 
 /* Break long paths and identifiers inside the transcript, not the whole window. */
 .stream {
