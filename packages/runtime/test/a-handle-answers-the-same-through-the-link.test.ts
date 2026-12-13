@@ -626,7 +626,12 @@ async function aReportThrows(
 async function noEarlyHandle(runtime: AgentRuntime, standIn: StandIn) {
   standIn.handsOverEarly = false
   const seen: unknown[] = []
-  const handle = await runtime.start(launchOptions(seen))
+  const handle = await runtime.start({
+    cwd: '/work',
+    providerHome: '/homes/codex',
+    startPhases: (...args) => seen.push(['phase', argsOf(args)]),
+    onSessionCreated: () => seen.push(['created']),
+  })
   seen.push(['started'])
   await handle.close()
   return seen
