@@ -9,10 +9,12 @@ import type { WorkReconciler } from '../src/main/runtime/work-reconciliation'
 async function reconcile(host: RuntimeHost, holder: string, giver: string) {
   const lane = host as unknown as {
     workReconciler: WorkReconciler
-    afterWhatArrivedFirst<T>(owner: string, deliver: () => Promise<T>): Promise<T>
+    deliveryAndWindow: {
+      afterWhatArrivedFirst<T>(owner: string, deliver: () => Promise<T>): Promise<T>
+    }
   }
   await lane.workReconciler.run(new Set([holder]))
-  await lane.afterWhatArrivedFirst(giver, async () => undefined)
+  await lane.deliveryAndWindow.afterWhatArrivedFirst(giver, async () => undefined)
 }
 
 const reason = 'The fictional request was declined. Try rephrasing your request.'

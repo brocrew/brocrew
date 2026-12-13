@@ -111,7 +111,6 @@ import type {
   OneMessageOfATurn,
   TurnFacts,
   InterruptOutcome,
-  TheStopItsWordsAsked,
   AnswerWithItsStop,
   MessageNowOutcome,
   RecordedAgentMessage,
@@ -120,7 +119,6 @@ import type {
 export type {
   TurnFacts,
   InterruptOutcome,
-  TheStopItsWordsAsked,
   AnswerWithItsStop,
   MessageNowOutcome,
   TheDoorsReach,
@@ -329,7 +327,7 @@ import type {
   ProcessMemory,
 } from '../../shared/runtime-ipc'
 import type { ModelList } from '../../shared/model-choice-contracts'
-import type { TranscriptEvent } from '../../shared/conversation-events'
+
 import { SessionUnavailable } from './session-unavailable'
 import type { ModelRefusal } from '../models/model-rails'
 import type { AdmittedSpawn, GiveOutcome } from './spawn-rails'
@@ -425,7 +423,6 @@ import {
   type ConfigFileResult,
   type SessionPathTarget,
   type ResumableSessionInfo,
-  type RunningState,
   type UnresumableSessionInfo,
   theMessagesOf,
 } from '../../shared/runtime-ipc'
@@ -470,7 +467,6 @@ import {
   admitReply,
   refuseReply,
   type ReplyOutcome,
-  type ReplyRefusal,
 } from './reply-rails'
 import { givenByAConversation } from '../../shared/tasks'
 import { composeWhatEachPieceIsWaitingOn } from '../../shared/task-wait-vocabulary'
@@ -1127,7 +1123,7 @@ export class RuntimeHost implements LiveHost {
         return identity && !identity.profileFallback ? identity.title : null
       },
       workRunningElsewhere: () => workRunningElsewhere(this),
-      runningStateOf: (sessionId) => this.runningStateOf(sessionId),
+      runningStateOf: (sessionId) => this.listingReads.runningStateOf(sessionId),
       theWorldMoved: (what) => this.theWorldMoved(what),
       whileBuilding: (sessionId, run) => this.whileBuilding(sessionId, run),
       howAFailureReads: (error, readsTranscripts) => this.howAFailureReads(error, readsTranscripts),
@@ -1229,7 +1225,7 @@ export class RuntimeHost implements LiveHost {
       keptFor: (conversation, spelled) =>
         this.questionDelivery.keepFilesForSend(conversation, spelled),
       theBriefTo: (conversation, giving, by, onRecorded, deliver) =>
-        this.theBriefTo(conversation, giving, by, onRecorded, deliver),
+        this.givenWork.theBriefTo(conversation, giving, by, onRecorded, deliver),
       queueTheBrief: (to, brief, by, giving, onAStop) =>
         this.queuedDeliveries.queueAs(
           to,
@@ -1316,7 +1312,7 @@ export class RuntimeHost implements LiveHost {
           ? this.deps.store.lastExchangeForTaskRecord(piece.owner)
           : { exchange: { received: null, answer: null }, revision: '' },
       spawnEdge: (conversation) => this.listingsAndWindowReads.spawnEdge(conversation),
-      runningStateOf: (sessionId) => this.runningStateOf(sessionId),
+      runningStateOf: (sessionId) => this.listingReads.runningStateOf(sessionId),
       markedForAPerson: (edges) => this.pieceEndings.markedForAPerson(edges),
       lastReportedOf: (conversations) => this.workspaceReads.lastReportedOf(conversations),
     })
@@ -1362,7 +1358,7 @@ export class RuntimeHost implements LiveHost {
     this.workSearch = new WorkSearch(this.deps, this.launches, this.archived)
     this.personsQuestions = new PersonsQuestions({
       store: this.deps.store,
-      shown: (walk, conversationOf) => this.shown(walk, conversationOf),
+      shown: (walk, conversationOf) => this.workspaceReads.shown(walk, conversationOf),
       oneNamingPerAnswer: () => this.perAnswerReads.oneNamingPerAnswer(),
       onePieceReadPerAnswer: () => this.perAnswerReads.onePieceReadPerAnswer(),
       oneWorkReadPerAnswer: (pieces) => this.perAnswerReads.oneWorkReadPerAnswer(pieces),
@@ -1422,8 +1418,8 @@ export class RuntimeHost implements LiveHost {
       (provider) => this.profiles(provider),
       (provider, profileId, connectionId) =>
         connectionId === undefined
-          ? this.askProviderForModels(provider, profileId)
-          : this.askProviderForModels(provider, profileId, connectionId),
+          ? this.modelProbe.askProviderForModels(provider, profileId)
+          : this.modelProbe.askProviderForModels(provider, profileId, connectionId),
       () => this.launches.closed,
       (conversation) => this.giveWorkDoors.theProviderOfConversation(conversation),
       () => this.now(),
@@ -2829,7 +2825,7 @@ export class RuntimeHost implements LiveHost {
       })
       input = { ...input, cwd }
     }
-    const slot = this.refusalsTranslated(() =>
+    const slot = this.firstMessageStarts.refusalsTranslated(() =>
       this.launching.reserve(
         id,
         {
@@ -3152,7 +3148,7 @@ export class RuntimeHost implements LiveHost {
   })
 
   private readonly pieceUpdateDelivery = new PieceUpdateDelivery(() => this.deps, {
-    deliverWhenItRuns: (...args) => this.deliverWhenItRuns(...args),
+    deliverWhenItRuns: (...args) => this.deliveryAndWindow.deliverWhenItRuns(...args),
     deliveryWaitMs: () => this.deliveryWaitMs,
     holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
     itsGiveStillWaits: (...args) => this.pieceEndings.itsGiveStillWaits(...args),
@@ -3211,10 +3207,6 @@ export class RuntimeHost implements LiveHost {
     return this.profileOf(sessionId) !== null
   }
 
-  private writeTheRecord<T>(sessionId: string, table: string, write: () => Promise<T>): Promise<T> {
-    return this.pieceEndings.writeTheRecord(sessionId, table, write)
-  }
-
   async replyToParent(
     input: {
       /** The piece, as the caller named it — a label or an id. */
@@ -3261,7 +3253,7 @@ export class RuntimeHost implements LiveHost {
           }),
         }
     }
-    const kept = this.keptFor(speaking, input.resourcePaths, (files) => {
+    const kept = this.questionDelivery.keptFor(speaking, input.resourcePaths, (files) => {
       if (resultIndex < 0) return null
       const form = files[resultIndex]?.form
       return form === 'markdown' || form === 'page'
@@ -3312,7 +3304,7 @@ export class RuntimeHost implements LiveHost {
       ? this.aReplyOnItsWay(piece.giver, piece.piece)
       : null
     try {
-      await this.writeTheRecord(session.id, 'events,work_resource', async () => {
+      await this.pieceEndings.writeTheRecord(session.id, 'events,work_resource', async () => {
         await this.workReplies.recordWorkReply({
           at,
           resources: toKeep,
@@ -3469,7 +3461,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly questionDelivery: QuestionDelivery = new QuestionDelivery(() => this.deps, {
-    afterWhatArrivedFirst: (...args) => this.afterWhatArrivedFirst(...args),
+    afterWhatArrivedFirst: (...args) => this.deliveryAndWindow.afterWhatArrivedFirst(...args),
     ensureRunning: (...args) => this.deliveryAndWindow.ensureRunning(...args),
     howItsQuestionEnded: (...args) => this.movesAndAnswers.howItsQuestionEnded(...args),
     keptStopped: (...args) => this.finalizeAndArchive.keptStopped(...args),
@@ -3497,16 +3489,6 @@ export class RuntimeHost implements LiveHost {
     replyDelivery: () => this.replyDelivery,
     slots: () => this.slots,
   })
-
-  private keptFor<T extends ReplyRefusal = never>(
-    conversation: string,
-    spelled: readonly string[],
-    admitFiles?: (files: readonly OfferedFile[]) => T | null,
-  ):
-    | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
-    | { readonly ok: false; readonly refusal: ResourceRefusal | T } {
-    return this.questionDelivery.keptFor(conversation, spelled, admitFiles)
-  }
 
   titleTheOlderFiles(): Promise<{ titled: number; retitled: number }> {
     return this.keptFiles.titleTheOlderFiles()
@@ -3544,7 +3526,8 @@ export class RuntimeHost implements LiveHost {
     withCurrentAgentState: (message) => this.withCurrentAgentState(message),
     writeRecord: (sessionId, table, write) =>
       this.registration.writeRecord(sessionId, table, write),
-    writeTheRecord: (sessionId, table, write) => this.writeTheRecord(sessionId, table, write),
+    writeTheRecord: (sessionId, table, write) =>
+      this.pieceEndings.writeTheRecord(sessionId, table, write),
     ledgerAppends: () => this.ledgerAppends,
     repairingStartup: () => this.repairingStartup,
     profileOf: (conversation) => this.profileOf(conversation),
@@ -3590,7 +3573,7 @@ export class RuntimeHost implements LiveHost {
     queueMessage: (sessionId, text, by, attachments, kind, facts, says, onRecipient) =>
       this.queueMessage(sessionId, text, by, attachments, kind, facts, says, onRecipient),
     receiptForSend: (facts) => this.receiptForSend(facts),
-    recordAskRows: (session, events) => this.recordAskRows(session, events),
+    recordAskRows: (session, events) => this.askRecording.recordRows(session, events),
     rememberWordsHeldAtAStop: (sessionId, held) => this.rememberWordsHeldAtAStop(sessionId, held),
     runsNow: (sessionId) => this.runsNow(sessionId),
     sendFailedAfterRecording: (error) => this.giveWorkDoors.sendFailedAfterRecording(error),
@@ -3602,7 +3585,7 @@ export class RuntimeHost implements LiveHost {
     theWorldMoved: (what) => this.theWorldMoved(what),
     whereAnAnswerCameFromSaid: (asker, requestId, answerer) =>
       this.questionDelivery.whereAnAnswerCameFromSaid(asker, requestId, answerer),
-    withWhatItsStopLeft: (asked) => this.withWhatItsStopLeft(asked),
+    withWhatItsStopLeft: (asked) => this.stopAsks.withWhatItsStopLeft(asked),
     wordsThisAppHolds: (sessionId, text, facts, kind, id, left) =>
       this.questionDelivery.wordsThisAppHolds(sessionId, text, facts, kind, id, left),
     writeRecord: (sessionId, table, write) =>
@@ -3651,7 +3634,8 @@ export class RuntimeHost implements LiveHost {
       this.questionDelivery.writeIntoItsLedger(sessionId, row, landed),
     writeRecord: (sessionId, table, write) =>
       this.registration.writeRecord(sessionId, table, write),
-    writeTheRecord: (sessionId, table, write) => this.writeTheRecord(sessionId, table, write),
+    writeTheRecord: (sessionId, table, write) =>
+      this.pieceEndings.writeTheRecord(sessionId, table, write),
   })
 
   requestAnAction(
@@ -3734,7 +3718,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   waitingOnAPerson(): number {
-    const reading = this.forAPerson(
+    const reading = this.workspaceAnswers.forAPerson(
       'waitingOnAPerson',
       () => {
         // The window's own reading of the same moment: one composition serves both.
@@ -3786,18 +3770,10 @@ export class RuntimeHost implements LiveHost {
     return this.publicationEpoch
   }
 
-  private forAPerson<T>(name: string, compose: () => T, complete?: (value: T) => boolean): T {
-    return this.workspaceAnswers.forAPerson(name, compose, complete)
-  }
-
   /**
    * One answer that reads what the listing reads, composed once per {@link listingVersion} and
    * shared by every caller at that version, like {@link forAPerson}.
    */
-  private atTheListing<T>(name: string, compose: () => T, complete?: (value: T) => boolean): T {
-    return this.workspaceAnswers.atTheListing(name, compose, complete)
-  }
-
   /** The asks against agents' rules still waiting, read once per version of the person's queue. */
   private instructionAsksNow(): readonly InstructionAskWaiting[] {
     return this.instructionAsksCounted().rows
@@ -3805,7 +3781,7 @@ export class RuntimeHost implements LiveHost {
 
   /** The same asks, with the rows the read could not take; a short read is read again. */
   private instructionAsksCounted(): CountedRows<InstructionAskWaiting> {
-    return this.forAPerson('instructionAsksWaiting', () => {
+    return this.workspaceAnswers.forAPerson('instructionAsksWaiting', () => {
       const unread = rowsUnreadOnce()
       const rows =
         this.windowRoutingReads.queue('instructions', unread) ??
@@ -3821,7 +3797,7 @@ export class RuntimeHost implements LiveHost {
 
   /** The same requests, with the rows the read could not take; a short read is read again. */
   private mcpServerRequestsCounted(): CountedRows<McpServerRequestWaiting> {
-    return this.forAPerson('mcpServerRequestsWaiting', () => {
+    return this.workspaceAnswers.forAPerson('mcpServerRequestsWaiting', () => {
       const unread = rowsUnreadOnce()
       const rows =
         this.windowRoutingReads.queue('servers', unread) ??
@@ -3896,22 +3872,18 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  private readThreadLeads(
-    sessionId: string,
-    before: number,
-    signal?: AbortSignal,
-  ): Promise<readonly ThreadLeadRow[] | null> {
-    return this.conversationInspection.readThreadLeads(sessionId, before, signal)
-  }
-
   /** The person's questions, shared at the current version of the person's queue. */
   questionsForAPerson(): PersonsQuestionsRead<PersonsQuestion> {
-    return this.forAPerson('questionsForAPerson', () => this.personsQuestions.questionsForAPerson())
+    return this.workspaceAnswers.forAPerson('questionsForAPerson', () =>
+      this.personsQuestions.questionsForAPerson(),
+    )
   }
 
   /** The person's decisions, shared at the current version of the person's queue. */
   decisionsForAPerson(): LedgerWalk<PersonsDecision> {
-    return this.forAPerson('decisionsForAPerson', () => this.personsQuestions.decisionsForAPerson())
+    return this.workspaceAnswers.forAPerson('decisionsForAPerson', () =>
+      this.personsQuestions.decisionsForAPerson(),
+    )
   }
 
   private readonly providerLimitReads = new ProviderLimitReads(
@@ -3927,7 +3899,8 @@ export class RuntimeHost implements LiveHost {
       startsInFlight: () => this.startsInFlight,
       windowRoutingReads: () => this.windowRoutingReads,
       now: () => this.now(),
-      forAPerson: (name, compose, complete) => this.forAPerson(name, compose, complete),
+      forAPerson: (name, compose, complete) =>
+        this.workspaceAnswers.forAPerson(name, compose, complete),
       instructionAsksNow: () => this.instructionAsksNow(),
       isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
       itsHolderIsStopped: (holder, answer) => this.workCardReads.itsHolderIsStopped(holder, answer),
@@ -3940,7 +3913,7 @@ export class RuntimeHost implements LiveHost {
       prepareProviderLimitFacts: (walk, at, epoch, confirmedThrough) =>
         this.providerLimitReads.prepareProviderLimitFacts(walk, at, epoch, confirmedThrough),
       publishStateIfChanged: (session) => this.publishStateIfChanged(session),
-      shown: (walk, conversationOf) => this.shown(walk, conversationOf),
+      shown: (walk, conversationOf) => this.workspaceReads.shown(walk, conversationOf),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
       theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
       usageInUse: () => this.usageReadings.usageInUse(),
@@ -3989,7 +3962,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly reconciliation: Reconciliation = new Reconciliation(() => this.deps, {
-    afterWhatArrivedFirst: (...args) => this.afterWhatArrivedFirst(...args),
+    afterWhatArrivedFirst: (...args) => this.deliveryAndWindow.afterWhatArrivedFirst(...args),
     holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
     itsResultWaitsForItsNextStart: (...args) => this.itsResultWaitsForItsNextStart(...args),
     limitAccountOf: (...args) => this.limitAccountOf(...args),
@@ -4166,8 +4139,8 @@ export class RuntimeHost implements LiveHost {
       reconciliationReading: (...args) => this.reconciliation.reconciliationReading(...args),
       reconciliationReceiptsFor: (...args) =>
         this.reconciliation.reconciliationReceiptsFor(...args),
-      runningStateOf: (...args) => this.runningStateOf(...args),
-      shown: (...args) => this.shown(...args),
+      runningStateOf: (...args) => this.listingReads.runningStateOf(...args),
+      shown: (...args) => this.workspaceReads.shown(...args),
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
       theListing: (...args) => this.theListing(...args),
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
@@ -4371,14 +4344,14 @@ export class RuntimeHost implements LiveHost {
       theWorldMoved: (...args) => this.theWorldMoved(...args),
       contextAsLastRead: () => this.contextAsLastRead,
       archived: () => this.archived,
-      forAPerson: (...args) => this.forAPerson(...args),
+      forAPerson: (...args) => this.workspaceAnswers.forAPerson(...args),
       instructionAsksNow: (...args) => this.instructionAsksNow(...args),
       mcpServerRequestsNow: (...args) => this.mcpServerRequestsNow(...args),
       startsInFlight: () => this.startsInFlight,
       arrivals: () => this.arrivals,
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
-      runningStateOf: (...args) => this.runningStateOf(...args),
-      atTheListing: (...args) => this.atTheListing(...args),
+      runningStateOf: (...args) => this.listingReads.runningStateOf(...args),
+      atTheListing: (...args) => this.workspaceAnswers.atTheListing(...args),
       oneLedgerReadPerAnswer: (...args) => this.perAnswerReads.oneLedgerReadPerAnswer(...args),
       oneWorkOutReadPerAnswer: (...args) => this.perAnswerReads.oneWorkOutReadPerAnswer(...args),
       oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
@@ -4397,10 +4370,6 @@ export class RuntimeHost implements LiveHost {
 
   recordWhatTheOlderOnesRan(): Promise<{ recorded: number; noRecordLeft: number }> {
     return this.workspaceReads.recordWhatTheOlderOnesRan()
-  }
-
-  private shown<Row>(walk: LedgerWalk<Row>, conversationOf: (row: Row) => string): LedgerWalk<Row> {
-    return this.workspaceReads.shown(walk, conversationOf)
   }
 
   readWorkspace(): WorkspaceReading {
@@ -4455,7 +4424,7 @@ export class RuntimeHost implements LiveHost {
   private readonly processMemoryReads = new ProcessMemoryReads(() => this.deps, {
     slots: () => this.slots,
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
-    runningStateOf: (sessionId) => this.runningStateOf(sessionId),
+    runningStateOf: (sessionId) => this.listingReads.runningStateOf(sessionId),
   })
 
   whoseAgentsAre(pids: readonly number[]): ReadonlyMap<number, string> {
@@ -4895,7 +4864,7 @@ export class RuntimeHost implements LiveHost {
     // downstream — the home, the recorded row, what resume will use — reads this one value.
     const profileId = input.profileId ?? DEFAULT_PROFILE_ID
     const namedBefore = this.profiles()
-    this.refusalsTranslated(() =>
+    this.firstMessageStarts.refusalsTranslated(() =>
       assertProfileMayBeCreated(profileId, [...namedBefore, ...this.profilesBeingCreated]),
     )
     this.profilesBeingCreated.push(profileId)
@@ -5023,7 +4992,7 @@ export class RuntimeHost implements LiveHost {
     const appeared = this.profiles().filter(
       (named) => named !== profileId && !namedBefore.includes(named),
     )
-    this.refusalsTranslated(() => assertProfileMayBeCreated(profileId, appeared))
+    this.firstMessageStarts.refusalsTranslated(() => assertProfileMayBeCreated(profileId, appeared))
     const selected = await this.agentBookAndModels.theSelectedModel(
       input.provider,
       profileId,
@@ -5345,7 +5314,8 @@ export class RuntimeHost implements LiveHost {
     closeOffersWhenReplyIsRecorded: (handoff, by) => this.offersClosedWithTheReply.set(handoff, by),
     emit: (session, message) => this.emit(session, message),
     noteHeldNoticesSent: (session, notices) => this.noteHeldNoticesSent(session, notices),
-    readThreadLeads: (sessionId, before, signal) => this.readThreadLeads(sessionId, before, signal),
+    readThreadLeads: (sessionId, before, signal) =>
+      this.conversationInspection.readThreadLeads(sessionId, before, signal),
     requestNativeCompaction: (session, requestedBy, run, typedHandover) =>
       this.compactionRequests.requestNativeCompaction(session, requestedBy, run, typedHandover),
     stampFor: (origin, handed) => this.turnWords.stampFor(origin, handed),
@@ -5455,7 +5425,7 @@ export class RuntimeHost implements LiveHost {
       get caughtSendsAwaitingAStart() {
         return readHost().caughtSendsAwaitingAStart
       },
-      deliverWhenItRuns: (...args) => this.deliverWhenItRuns(...args),
+      deliverWhenItRuns: (...args) => this.deliveryAndWindow.deliverWhenItRuns(...args),
       stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
       flushQueued: (...args) => this.flushQueued(...args),
       get aTurnWentIn() {
@@ -5577,13 +5547,6 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  private recordAskRows(
-    session: HostedSession,
-    events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
-  ): RuntimeEventMessage[] {
-    return this.askRecording.recordRows(session, events)
-  }
-
   private originalAskPart({
     asks,
   }: Pick<TurnFacts, 'asks'>): Pick<UserTurnEvent, 'originalOpening'> {
@@ -5676,7 +5639,16 @@ export class RuntimeHost implements LiveHost {
       _says: AgentMessageKind | null,
       deliver: (to: string) => Promise<T>,
       messageAct?: string,
-    ) => this.deliverWhenItRuns<T>(sessionId, text, by, attachments, _says, deliver, messageAct),
+    ) =>
+      this.deliveryAndWindow.deliverWhenItRuns<T>(
+        sessionId,
+        text,
+        by,
+        attachments,
+        _says,
+        deliver,
+        messageAct,
+      ),
     ensureRunning: (sessionId, window) => this.deliveryAndWindow.ensureRunning(sessionId, window),
     flushQueued: (session) => this.flushQueued(session),
     inLineWithItsRails: <T>(
@@ -5686,7 +5658,15 @@ export class RuntimeHost implements LiveHost {
       attachments: readonly HandedPath[],
       messageAct: string | undefined,
       atItsTurn: (to: string, runs: boolean) => Promise<T>,
-    ) => this.inLineWithItsRails<T>(address, text, by, attachments, messageAct, atItsTurn),
+    ) =>
+      this.deliveryAndWindow.inLineWithItsRails<T>(
+        address,
+        text,
+        by,
+        attachments,
+        messageAct,
+        atItsTurn,
+      ),
     itStoppedUnder: (session) => this.sendBlock.itStoppedUnder(session),
     keptUntilItStarts: (to, text, facts, kind, left) =>
       this.serviceStarts.keptUntilItStarts(to, text, facts, kind, left),
@@ -5745,7 +5725,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   readonly messageFromPlugin = pluginConversationDelivery({
-    inLine: (...args) => this.inLineWithItsRails(...args),
+    inLine: (...args) => this.deliveryAndWindow.inLineWithItsRails(...args),
     conversationIds: (to) => this.deliveryAndWindow.theIdsItStandsFor(to),
     evidence: (...args) => this.deps.store.whatBecameOfAMessage(...args),
     waiting: (to, id) =>
@@ -5768,7 +5748,7 @@ export class RuntimeHost implements LiveHost {
     if (this.takesADeliveryNow(destination) || this.deps.store.recordedOne(destination) === null) {
       return null
     }
-    return this.afterWhatArrivedFirst(destination, async () => {
+    return this.deliveryAndWindow.afterWhatArrivedFirst(destination, async () => {
       const next = this.deliveryAndWindow.theOneInItsPlace(destination)
       if (this.runsNow(next)) return null
       const { to, kept, noteSending } = await this.serviceStarts.keepMessageForTheNextStart(
@@ -5834,12 +5814,6 @@ export class RuntimeHost implements LiveHost {
     return this.stopAsks.messageAgentNow(sessionId, text, by, says, facts)
   }
 
-  private withWhatItsStopLeft<T extends { readonly stop: TheStopItsWordsAsked | null }>(
-    asked: T,
-  ): Promise<T> {
-    return this.stopAsks.withWhatItsStopLeft(asked)
-  }
-
   private takesADeliveryNow(sessionId: string): boolean {
     return !this.arrivals.has(sessionId) && this.runsNow(sessionId)
   }
@@ -5889,7 +5863,7 @@ export class RuntimeHost implements LiveHost {
       thePieceItIsOn: (...args) => this.serviceConversations.thePieceItIsOn(...args),
       filesForKeeping: (...args) => this.keptFiles.filesForKeeping(...args),
       keepFilesForSend: (...args) => this.questionDelivery.keepFilesForSend(...args),
-      writeTheRecord: (...args) => this.writeTheRecord(...args),
+      writeTheRecord: (...args) => this.pieceEndings.writeTheRecord(...args),
       recordMadeFiles: (...args) => this.questionDelivery.recordMadeFiles(...args),
       now: (...args) => this.now(...args),
       deps: () => this.deps,
@@ -5947,7 +5921,7 @@ export class RuntimeHost implements LiveHost {
       itIsAService: (...args) => this.serviceStarts.itIsAService(...args),
       queuedAtAService: (...args) => this.queuedAtAService(...args),
       theParentInItsPlace: (...args) => this.deliveryAndWindow.theParentInItsPlace(...args),
-      keptFor: (...args) => this.keptFor<never>(...args),
+      keptFor: (...args) => this.questionDelivery.keptFor<never>(...args),
       now: (...args) => this.now(...args),
       workRecords: () => this.workRecords,
       emitOurs: (...args) => this.emitOurs(...args),
@@ -5960,7 +5934,7 @@ export class RuntimeHost implements LiveHost {
       itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
       recordTheGive: (...args) => this.queuedDeliveries.recordTheGive(...args),
       ensureRunning: (...args) => this.deliveryAndWindow.ensureRunning(...args),
-      afterWhatArrivedFirst: (...args) => this.afterWhatArrivedFirst(...args),
+      afterWhatArrivedFirst: (...args) => this.deliveryAndWindow.afterWhatArrivedFirst(...args),
       settleBeforeUse: (...args) => this.startupAfterRestart.settleBeforeUse(...args),
       runsNow: (...args) => this.runsNow(...args),
       takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
@@ -5998,16 +5972,6 @@ export class RuntimeHost implements LiveHost {
 
   takeOnWork(input: unknown, by: Caller): Promise<TakeOnWorkOutcome> {
     return this.givenWork.takeOnWork(input, by)
-  }
-
-  private theBriefTo(
-    conversation: string,
-    giving: ThePieceWrittenDown,
-    by: Caller,
-    onRecorded: (to: string) => void,
-    deliver: (to: string, onAStop?: (to: string) => Promise<QueueOutcome>) => Promise<QueueOutcome>,
-  ): Promise<QueueOutcome> {
-    return this.givenWork.theBriefTo(conversation, giving, by, onRecorded, deliver)
   }
 
   replyTaskChoice(caller: string): string | undefined {
@@ -6061,7 +6025,7 @@ export class RuntimeHost implements LiveHost {
       arrivals: () => this.arrivals,
       askAgainOnceItArrived: () => this.askAgainOnceItArrived,
       assertMayMessage: (...args) => this.callerGates.assertMayMessage(...args),
-      attachHeldSession: (...args) => this.attachHeldSession(...args),
+      attachHeldSession: (...args) => this.reopenAndAttach.attachHeldSession(...args),
       cleanUpAFailedStart: (...args) => this.launching.cleanUpAFailedStart(...args),
       closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
       deps: () => this.deps,
@@ -6078,7 +6042,7 @@ export class RuntimeHost implements LiveHost {
       publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
       rebuiltFromItsRow: (...args) => this.movesAndAnswers.rebuiltFromItsRow(...args),
       refusalTranslated: (...args) => this.firstMessageStarts.refusalTranslated(...args),
-      refusalsTranslated: (...args) => this.refusalsTranslated(...args),
+      refusalsTranslated: (...args) => this.firstMessageStarts.refusalsTranslated(...args),
       replacedBy: () => this.replacedBy,
       reserve: (...args) => this.launching.reserve(...args),
       resumeSession: (...args) => this.resumeSession(...args),
@@ -6104,50 +6068,8 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  private deliverWhenItRuns<T>(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    _says: AgentMessageKind | null,
-    deliver: (to: string) => Promise<T>,
-    messageAct?: string,
-  ): Promise<T> {
-    return this.deliveryAndWindow.deliverWhenItRuns(
-      sessionId,
-      text,
-      by,
-      attachments,
-      _says,
-      deliver,
-      messageAct,
-    )
-  }
-
-  private inLineWithItsRails<T>(
-    address: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    messageAct: string | undefined,
-    atItsTurn: (to: string, runs: boolean) => Promise<T>,
-  ): Promise<T> {
-    return this.deliveryAndWindow.inLineWithItsRails(
-      address,
-      text,
-      by,
-      attachments,
-      messageAct,
-      atItsTurn,
-    )
-  }
-
   tookItsPlace(sessionId: string): string | null {
     return this.deliveryAndWindow.tookItsPlace(sessionId)
-  }
-
-  private afterWhatArrivedFirst<T>(sessionId: string, deliver: () => Promise<T>): Promise<T> {
-    return this.deliveryAndWindow.afterWhatArrivedFirst(sessionId, deliver)
   }
 
   /** A recorded conversation with no thread to resume, started as a first message starts it. */
@@ -6162,7 +6084,7 @@ export class RuntimeHost implements LiveHost {
     })
     const attached =
       page === 'handed-on' && sink !== null
-        ? this.attachHeldSession(sessionId, sink, 'attach')
+        ? this.reopenAndAttach.attachHeldSession(sessionId, sink, 'attach')
         : null
     return (
       attached ?? {
@@ -7065,7 +6987,7 @@ export class RuntimeHost implements LiveHost {
     appendInTheTransaction: (...args) => this.actionsAndTakeBacks.appendInTheTransaction(...args),
     assertCanTakeTurn: (...args) => this.turnGate.assertCanTakeTurn(...args),
     deliverAnswer: (...args) => this.questionsItRaises.deliverAnswer(...args),
-    deliverWhenItRuns: (...args) => this.deliverWhenItRuns(...args),
+    deliverWhenItRuns: (...args) => this.deliveryAndWindow.deliverWhenItRuns(...args),
     emitOurs: (...args) => this.emitOurs(...args),
     flushQueued: (...args) => this.flushQueued(...args),
     itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
@@ -7458,7 +7380,8 @@ export class RuntimeHost implements LiveHost {
         this.resumeSession(sessionId, sink, launchKey, because, page),
       providerLoginChanged: (provider, profileId) =>
         this.providerCredentials.providerLoginChanged(provider, profileId),
-      forgetModels: (provider, connectionId) => this.forgetModels(provider, connectionId),
+      forgetModels: (provider, connectionId) =>
+        this.modelCatalogues.forgetModels(provider, connectionId),
       runSignIn: (admitted, provider, profileId, key, connection) =>
         this.teardown.runSignIn(admitted, provider, profileId, key, connection),
     },
@@ -7506,7 +7429,8 @@ export class RuntimeHost implements LiveHost {
       this.cutTurnContinuations.aPersonEndedItsWait(conversation),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
-    forgetModels: (provider, connectionId) => this.forgetModels(provider, connectionId),
+    forgetModels: (provider, connectionId) =>
+      this.modelCatalogues.forgetModels(provider, connectionId),
     nonPersonStopRefusal: (session, by) => this.stopAsks.nonPersonStopRefusal(session, by),
     refusedLoginOfProfile: (provider, profileId) =>
       this.providerCredentials.refusedLoginOfProfile(provider, profileId),
@@ -7740,10 +7664,10 @@ export class RuntimeHost implements LiveHost {
     const kept = this.listingKept
     if (kept !== undefined && kept.at === this.listingVersion) return kept
     const at = this.listingVersion
-    const { unread, asksUnread, stateOf, itsWork } = this.oneReadPerListing()
+    const { unread, asksUnread, stateOf, itsWork } = this.listingReads.oneReadPerListing()
     const halves = {
       resumable: this.resumableHalf(stateOf, itsWork),
-      unresumable: this.unresumableHalf(stateOf, itsWork),
+      unresumable: this.listingReads.unresumableHalf(stateOf, itsWork),
     }
     const complete = unread.count === 0 && unread.ledgersSkipped === 0 && asksUnread === 0
     const composed = { at, ...halves, complete }
@@ -7752,8 +7676,8 @@ export class RuntimeHost implements LiveHost {
   }
 
   private resumableHalf(
-    stateOf: ReturnType<RuntimeHost['oneReadPerListing']>['stateOf'],
-    itsWork: ReturnType<RuntimeHost['oneReadPerListing']>['itsWork'],
+    stateOf: ReturnType<ListingReads['oneReadPerListing']>['stateOf'],
+    itsWork: ReturnType<ListingReads['oneReadPerListing']>['itsWork'],
   ): ResumableSessionInfo[] {
     const shown = this.deps.store
       .resumable()
@@ -7770,7 +7694,7 @@ export class RuntimeHost implements LiveHost {
             },
           }),
       child: libraryChild(session.child ?? undefined),
-      running: this.runningStateOf(session.sessionId),
+      running: this.listingReads.runningStateOf(session.sessionId),
       ...this.workerFields(session.sessionId),
       state: stateOf(session.sessionId),
       ...this.providerLimitReads.providerBlockDisclosure(session.sessionId, session.provider),
@@ -7863,35 +7787,8 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  private oneReadPerListing(): {
-    /** What this listing could not read: a listing that skipped anything is not kept. */
-    readonly unread: RowsUnread
-    /** The rows of the asks against agents' rules its cards could not read. */
-    readonly asksUnread: number
-    readonly stateOf: (sessionId: string) => AgentState
-    readonly itsWork: (
-      sessionId: string,
-    ) => Pick<
-      ResumableSessionInfo,
-      'named' | 'waitingOnPurpose' | 'namingTaskStatus' | 'startedHereCount'
-    >
-  } {
-    return this.listingReads.oneReadPerListing()
-  }
-
-  private runningStateOf(sessionId: string): RunningState {
-    return this.listingReads.runningStateOf(sessionId)
-  }
-
   unresumableSessions(): UnresumableSessionInfo[] {
     return this.listingReads.unresumableSessions()
-  }
-
-  private unresumableHalf(
-    stateOf: ReturnType<RuntimeHost['oneReadPerListing']>['stateOf'],
-    itsWork: ReturnType<RuntimeHost['oneReadPerListing']>['itsWork'],
-  ): UnresumableSessionInfo[] {
-    return this.listingReads.unresumableHalf(stateOf, itsWork)
   }
 
   adoptSessions(): Promise<AdoptionReport> {
@@ -8167,12 +8064,10 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.agentOwnNotesUnread(profile)
   }
 
-  private trackAgentKnowledge<T>(operation: Promise<T>): Promise<T> {
-    return this.agentBookAndModels.trackAgentKnowledge(operation)
-  }
-
   saveOwnNotes(profile: string, said: OwnNoteSave, by: Caller): Promise<OwnNotesReading | null> {
-    return this.trackAgentKnowledge(this.instructionDecisions.saveOwnNotes(profile, said, by))
+    return this.agentBookAndModels.trackAgentKnowledge(
+      this.instructionDecisions.saveOwnNotes(profile, said, by),
+    )
   }
 
   undoOwnNotes(
@@ -8180,7 +8075,7 @@ export class RuntimeHost implements LiveHost {
     expectedVersion: number,
     by: Caller,
   ): Promise<OwnNotesReading | null> {
-    return this.trackAgentKnowledge(
+    return this.agentBookAndModels.trackAgentKnowledge(
       this.instructionDecisions.undoOwnNotes(profile, expectedVersion, by),
     )
   }
@@ -8268,7 +8163,7 @@ export class RuntimeHost implements LiveHost {
     aRefusalAPersonReads: (...args) => this.aRefusalAPersonReads(...args),
     assertSurfaceIsStillThere: (...args) =>
       this.firstMessageStarts.assertSurfaceIsStillThere(...args),
-    attachHeldSession: (...args) => this.attachHeldSession(...args),
+    attachHeldSession: (...args) => this.reopenAndAttach.attachHeldSession(...args),
     beginOwnedWait: (...args) => this.firstMessageStarts.beginOwnedWait(...args),
     bringBackFromTheArchive: (...args) => this.finalizeAndArchive.bringBackFromTheArchive(...args),
     canFirstStartAsANormalConversation: (...args) =>
@@ -8279,8 +8174,8 @@ export class RuntimeHost implements LiveHost {
     putBackWhatAFailedStartBroughtBack: (...args) =>
       this.finalizeAndArchive.putBackWhatAFailedStartBroughtBack(...args),
     refusalTranslated: (...args) => this.firstMessageStarts.refusalTranslated(...args),
-    refusalsTranslated: (...args) => this.refusalsTranslated(...args),
-    reopenSession: (...args) => this.reopenSession(...args),
+    refusalsTranslated: (...args) => this.firstMessageStarts.refusalsTranslated(...args),
+    reopenSession: (...args) => this.reopenAndAttach.reopenSession(...args),
     reopenWhenItsToolsMoved: (...args) => this.reopenWhenItsToolsMoved(...args),
     reserve: (...args) => this.launching.reserve(...args),
     restoreConversation: (...args) => this.restoreConversation(...args),
@@ -8578,7 +8473,9 @@ export class RuntimeHost implements LiveHost {
     const actor = whoDidIt(by)
     const methods = this.deps.savedMethods
     if (!methods) return { ok: false, reason: 'source-unavailable' }
-    return this.trackAgentKnowledge(methods.remove(foldProfileName(profile), selection, actor))
+    return this.agentBookAndModels.trackAgentKnowledge(
+      methods.remove(foldProfileName(profile), selection, actor),
+    )
   }
 
   async undoAgentMethod(
@@ -8589,7 +8486,9 @@ export class RuntimeHost implements LiveHost {
     const actor = whoDidIt(by)
     const methods = this.deps.savedMethods
     if (!methods) return { ok: false, reason: 'source-unavailable' }
-    return this.trackAgentKnowledge(methods.undo(foldProfileName(profile), changeId, actor))
+    return this.agentBookAndModels.trackAgentKnowledge(
+      methods.undo(foldProfileName(profile), changeId, actor),
+    )
   }
 
   async checkInterruptedAgentMethods(profile: string, by: Caller): Promise<MethodChangeResult> {
@@ -8639,10 +8538,6 @@ export class RuntimeHost implements LiveHost {
     return this.modelCatalogues.providerModels(profileId, provider, selected)
   }
 
-  private forgetModels(provider: Provider, connectionId?: string): void {
-    return this.modelCatalogues.forgetModels(provider, connectionId)
-  }
-
   private readonly modelProbe = new ModelProbe(() => this.deps, {
     launches: () => this.launches,
     homeCopyJobs: () => this.homeCopyJobs,
@@ -8650,14 +8545,6 @@ export class RuntimeHost implements LiveHost {
       this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch),
     howAFailureReads: (error) => this.howAFailureReads(error),
   })
-
-  private askProviderForModels(
-    provider: Provider,
-    profileId: string,
-    connectionId?: string,
-  ): Promise<ModelCatalogue> {
-    return this.modelProbe.askProviderForModels(provider, profileId, connectionId)
-  }
 
   /** A bundle taken in, as one awaited command; the store is read when used. */
   private readonly bundleImports: BundleImports = asyncBundleImports(() => this.deps.store)
@@ -8693,12 +8580,14 @@ export class RuntimeHost implements LiveHost {
       wakingForItsJobs: () => this.wakingForItsJobs,
       archived: () => this.archived,
       theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
-      afterWhatArrivedFirst: (sessionId, deliver) => this.afterWhatArrivedFirst(sessionId, deliver),
+      afterWhatArrivedFirst: (sessionId, deliver) =>
+        this.deliveryAndWindow.afterWhatArrivedFirst(sessionId, deliver),
       sendAs: (sessionId, text, by, attachments, how) =>
         this.sendBlock.sendAs(sessionId, text, by, attachments, how),
       recordedHandover: (sessionId, sink) =>
         this.windowLooksAndClaims.recordedHandover(sessionId, sink),
-      attachHeldSession: (sessionId, sink, how) => this.attachHeldSession(sessionId, sink, how),
+      attachHeldSession: (sessionId, sink, how) =>
+        this.reopenAndAttach.attachHeldSession(sessionId, sink, how),
       aPersonsWindowTakesIt: (sessionId, window) =>
         this.deliveryAndWindow.aPersonsWindowTakesIt(sessionId, window),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
@@ -8751,10 +8640,6 @@ export class RuntimeHost implements LiveHost {
     return this.resuming.resumeSession(sessionId, sink, launchKey, because, page, restoreArchive)
   }
 
-  private refusalsTranslated<T>(run: () => T, reopening = false): T {
-    return this.firstMessageStarts.refusalsTranslated(run, reopening)
-  }
-
   private readonly reopenAndAttach = this.makeReopenAndAttach()
 
   private makeReopenAndAttach(): ReopenAndAttach {
@@ -8770,7 +8655,7 @@ export class RuntimeHost implements LiveHost {
       agentToolsForSession: (...args) => this.agentToolsForSession(...args),
       whyNotOurs: (...args) => this.launching.whyNotOurs(...args),
       awaitLaunch: (...args) => this.launching.awaitLaunch(...args),
-      readThreadLeads: (...args) => this.readThreadLeads(...args),
+      readThreadLeads: (...args) => this.conversationInspection.readThreadLeads(...args),
       runtimeWithPlugins: (...args) => this.runtimeWithPlugins(...args),
       theWorkFoldersALaunchCarries: (...args) => this.theWorkFoldersALaunchCarries(...args),
       aFolderThatIsGoneAsARefusal: (...args) => this.aFolderThatIsGoneAsARefusal(...args),
@@ -8804,25 +8689,8 @@ export class RuntimeHost implements LiveHost {
         return readHost().slots
       },
       theWorldMoved: (...args) => this.theWorldMoved(...args),
-      attachHeldSession: (...args) => this.attachHeldSession(...args),
+      attachHeldSession: (...args) => this.reopenAndAttach.attachHeldSession(...args),
     })
-  }
-
-  private reopenSession(
-    slot: SessionSlot,
-    sink: RuntimeEventSink,
-    because?: ReopenedEvent['because'],
-    page: 'handed-on' | 'not-read' = 'handed-on',
-  ): Promise<ResumedSession> {
-    return this.reopenAndAttach.reopenSession(slot, sink, because, page)
-  }
-
-  private attachHeldSession(
-    sessionId: string,
-    sink: RuntimeEventSink,
-    how: 'attach' | 'claim',
-  ): ResumedSession | null {
-    return this.reopenAndAttach.attachHeldSession(sessionId, sink, how)
   }
 
   attachOpenSessions(sink: RuntimeEventSink): ResumedSession[] {
@@ -8842,11 +8710,13 @@ export class RuntimeHost implements LiveHost {
       settledWithin: (promise, ms) => settledWithin(promise, ms),
       beginOwnedWait: (ownerId) => this.firstMessageStarts.beginOwnedWait(ownerId),
       settleBeforeUse: (owner) => this.startupAfterRestart.settleBeforeUse(owner),
-      refusalsTranslated: (run, reopening) => this.refusalsTranslated(run, reopening),
+      refusalsTranslated: (run, reopening) =>
+        this.firstMessageStarts.refusalsTranslated(run, reopening),
       assertSurfaceIsStillThere: (waiting, sessionId) =>
         this.firstMessageStarts.assertSurfaceIsStillThere(waiting, sessionId),
       settleTeardown: (sessionId, untilGone) => this.teardown.settleTeardown(sessionId, untilGone),
-      attachHeldSession: (sessionId, sink, how) => this.attachHeldSession(sessionId, sink, how),
+      attachHeldSession: (sessionId, sink, how) =>
+        this.reopenAndAttach.attachHeldSession(sessionId, sink, how),
       refusalTranslated: (error, refused) =>
         this.firstMessageStarts.refusalTranslated(error, refused),
       providerHomeFor: (session) => this.providerHomeFor(session),
@@ -8867,7 +8737,7 @@ export class RuntimeHost implements LiveHost {
         this.providerLimitReads.providerBlockDisclosure(conversation, provider),
       historyWindow: (sessionId, options) =>
         this.agentBookAndModels.historyWindow(sessionId, options),
-      runningStateOf: (sessionId) => this.runningStateOf(sessionId),
+      runningStateOf: (sessionId) => this.listingReads.runningStateOf(sessionId),
       theWorldMoved: (what) => this.theWorldMoved(what),
       recordedHandover: (sessionId, sink) =>
         this.windowLooksAndClaims.recordedHandover(sessionId, sink),
