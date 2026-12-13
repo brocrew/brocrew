@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { deferredRelease } from './helpers/test-timing'
@@ -174,6 +176,54 @@ it('reads a conversation met again as gone when its server has started again', a
   } finally {
     await app.recordOpenForQuit()
     await app.closeAll()
+    given.close()
+    await given.world.cleanUp()
+  }
+})
+
+it("answers a provider's own tools at the address it holds when its conversation is met again after the app restarted in its turn", async () => {
+  const given = fixture('drop')
+  const sink = new RecordingSink('fictional-window')
+  const clients: Client[] = []
+  const connected = async (address: string) => {
+    const client = new Client({ name: 'fictional-provider', version: '1' })
+    clients.push(client)
+    await client.connect(new StreamableHTTPClientTransport(new URL(address)))
+    return client
+  }
+  const profiles = (client: Client) => client.callTool({ name: 'list_profiles', arguments: {} })
+  const answered = { content: [{ type: 'text', text: expect.stringContaining('brobot') }] }
+  const first = given.host()
+  let restarted: RuntimeHost | undefined
+  try {
+    const sessionId = await create(first, sink, given.connection.id)
+    await executeRuntimeCommand(first, sink, { kind: 'send', sessionId, text: 'Keep working.' })
+    await vi.waitFor(() => expect(given.world.store.theOpenTurn(sessionId)).not.toBeNull())
+    // Its adapter chose the host's route for the app's own tools, as Claude's does.
+    const address = await given.start.mock.calls[0]![0].agentTools!.atHost!()
+    const before = await connected(address)
+    expect(await profiles(before)).toMatchObject(answered)
+    // The app quits in the turn and starts again, while the conversation goes on, on its server.
+    await first.recordOpenForQuit()
+    await first.closeAll()
+    restarted = given.host()
+    given.nextLink()
+    expect(
+      await executeRuntimeCommand(restarted, sink, { kind: 'look', sessionId, checkStatus: true }),
+    ).toMatchObject({ liveness: { state: 'live' } })
+    // The app that quit took its endpoint along: the session the provider held is not known here.
+    await expect(profiles(before)).rejects.toMatchObject({ code: 404 })
+    // Its client starts a new session at the same address, and its call is answered.
+    const answer = await profiles(await connected(address))
+    expect(answer).toMatchObject(answered)
+    expect(answer.isError).toBeUndefined()
+    expect(given.turns.running()).toBe(1)
+    expect(given.start).toHaveBeenCalledOnce()
+    expect(given.resume).not.toHaveBeenCalled()
+  } finally {
+    await Promise.all(clients.map((one) => one.close().catch(() => {})))
+    await restarted?.recordOpenForQuit()
+    await restarted?.closeAll()
     given.close()
     await given.world.cleanUp()
   }
