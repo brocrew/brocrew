@@ -56,6 +56,7 @@ import { DEFAULT_SILENCE_WINDOW_MS } from './runtime/liveness'
 import { agentFoldersOver } from './agent-folders'
 import { withAgentLaunch } from './agent-launch'
 import { serverLinkOver } from './remote-server/link'
+import { pluginHome } from './plugins/root-layout'
 import {
   listProfileIds,
   listProviderHomes,
@@ -327,8 +328,7 @@ export async function composeRuntimeHost(
   const serverLink = serverLinkOver(serverProgramFile(), (plugin) => {
     try {
       const root = wiring.pluginRoot?.()
-      // Where the plugin host keeps each plugin's own folders.
-      return root ? join(root, 'data', plugin) : undefined
+      return root ? pluginHome(root, plugin) : undefined
     } catch {
       return undefined
     }

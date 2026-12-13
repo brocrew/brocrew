@@ -20,11 +20,12 @@ import {
   realpath,
   readdir,
 } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { pluginStartupDiagnostic } from '../src/main/plugins/startup-failure'
 import { createPluginNodeHost } from '../src/main/plugins/node-host'
+import { pluginHome } from '../src/main/plugins/root-layout'
 import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
 import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import { ownedPluginNodeProcess } from '../src/main/plugins/supervisor/node-host'
@@ -224,7 +225,8 @@ process.on('SIGTERM',()=>setTimeout(()=>{fs.writeFileSync(marks+'/verdict', fs.e
     expect(await readFile(join(marks, 'verdict'), 'utf8')).toBe('untouched')
   })
   it('starts a third MCP package with its declared identity and no configuration readiness route', async () => {
-    const { host, home } = await context()
+    // Run as the supervisor runs it, so the plugin's folder is the one the rest of the app names.
+    const { host, home } = await context(5000, 'host')
     const body = source
       .replaceAll('BROCREW_CHROME_', 'BROCREW_FICTIONAL_ORCHID_')
       .replace(
@@ -236,7 +238,7 @@ process.on('SIGTERM',()=>setTimeout(()=>{fs.writeFileSync(marks+'/verdict', fs.e
     const facts = await (
       await fetch(ready.origin + '/v1/env', { headers: ready.admin().headers })
     ).json()
-    expect(facts).toMatchObject({ home: join(home, 'data/fictional-orchid') })
+    expect(facts).toMatchObject({ home: pluginHome(dirname(home), 'fictional-orchid') })
     expect(
       (await fetch(ready.origin + '/v1/profiles', { headers: ready.admin().headers })).status,
     ).toBe(404)
