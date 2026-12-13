@@ -208,6 +208,16 @@ const busyChoices = computed(
   () => props.state === 'busy' && !props.awaitingSend && canSendNow.value,
 )
 
+const queueHintInPlaceholder = computed(
+  () =>
+    props.touch &&
+    !props.awaitingSend &&
+    !voiceActive.value &&
+    props.state === 'busy' &&
+    !busyChoices.value &&
+    (!props.interruptible || props.stopUnanswered === null),
+)
+
 /**
  * The form and hint share the frozen colour. A blocked reason can replace that hint, so the colour
  * follows the reason shown rather than the turn state alone.
@@ -541,8 +551,9 @@ defineExpose({
                 // is already in flight; the foot says so, and offers the way out.
                 'Opening the conversation…'
               : state === 'busy'
-                ? // Typing stays open while busy. D-010 queues behind anything already waiting.
-                  `${who} is working — type to queue a message…`
+                ? touch
+                  ? 'Queue a message…'
+                  : `${who} is working — type to queue a message…`
                 : placeholder
         "
         data-cy="prompt-input"
@@ -706,7 +717,7 @@ defineExpose({
       <!-- A blocking reason replaces the send hint. The launcher keeps its in-flight feedback,
            and a frozen or ended conversation keeps its more actionable state. -->
       <p
-        v-if="(props.awaitingSend || blockedWords === null) && !onlyKeys"
+        v-if="(props.awaitingSend || blockedWords === null) && !onlyKeys && !queueHintInPlaceholder"
         class="composer-hint"
         :class="{ frozen: frozenLook }"
         :role="props.awaitingSend ? 'status' : undefined"
@@ -743,11 +754,8 @@ defineExpose({
         </template>
         <!-- R43's words describe Stop and D-010's words describe queueing. -->
         <template v-else-if="state === 'busy' && props.interruptible">
-          <template v-if="touch">{{ who }} is working — type to queue a message.</template>
-          <template v-else>
-            {{ who }} is working — type to queue a message. <strong>Esc</strong> is Stop:
-            {{ A_STOP_ASKS_THE_TURN }}.
-          </template>
+          {{ who }} is working — type to queue a message. <strong>Esc</strong> is Stop:
+          {{ A_STOP_ASKS_THE_TURN }}.
         </template>
         <template v-else-if="state === 'busy'">{{ who }} is working…</template>
         <!-- The launch's own feedback, beside its own way out. -->

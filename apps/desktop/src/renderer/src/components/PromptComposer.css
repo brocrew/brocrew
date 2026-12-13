@@ -424,3 +424,41 @@
 .composer-notice.empty {
   visibility: hidden;
 }
+
+/* A touch screen keeps the box and its buttons on one row, and Queue only once there is something
+   to queue, so the messages keep the height. */
+.composer-wrap.touch {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.touch .composer {
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.touch .composer > * {
+  grid-column: 1 / -1;
+}
+
+.touch .composer > textarea {
+  min-height: 40px;
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.touch .composer > .actions {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.touch .queue-button:disabled {
+  display: none;
+}
+
+/* A short screen is usually the keyboard: four lines of draft keep Send in view. */
+@media (max-height: 600px) {
+  .touch .composer textarea {
+    max-height: calc(4 * var(--line) + 2 * var(--pad-block));
+  }
+}
