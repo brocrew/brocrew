@@ -4,10 +4,7 @@ import path from 'node:path'
 export class ConfigError extends Error {}
 const unavailable = () => new ConfigError('Plugin unavailable. Try again.')
 
-export function configLocation(
-  env: Record<string, string | undefined>,
-  prefix: string,
-) {
+export function configLocation(env: Record<string, string | undefined>, prefix: string) {
   const home = env[prefix + '_DATA']
   const authPath = env[prefix + '_AUTH']
   if (!home || !path.isAbsolute(home) || !authPath || !path.isAbsolute(authPath))
