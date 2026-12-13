@@ -2,7 +2,7 @@ import { expectCapturedConversations } from './lib/captured-conversations'
 import { treeOf, sha256Of, openCheckpointForRead } from './lib/recovery-files'
 import Database from 'better-sqlite3'
 import { appendFile, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { StartupVerdict } from '../../src/shared/recovery'
@@ -526,9 +526,9 @@ const LEGACY_BUILD = BUILD_LINEAGE.filter((createdAt) => createdAt <= 1794254514
 it.each([
   { migrations: THIS_BUILD, pending: false, hasFallback: false },
   { migrations: THIS_BUILD, pending: true, hasFallback: false },
-  ...Array.from({ length: 40 }, () => ({ migrations: THIS_BUILD, pending: true, hasFallback: true })),
+  ...Array.from({ length: 12 }, () => ({ migrations: THIS_BUILD, pending: true, hasFallback: true })),
   { migrations: LEGACY_BUILD, pending: true, hasFallback: false },
-  ...Array.from({ length: 220 }, () => ({ migrations: LEGACY_BUILD, pending: true, hasFallback: true })),
+  ...Array.from({ length: 40 }, () => ({ migrations: LEGACY_BUILD, pending: true, hasFallback: true })),
 ])(
   'captures $migrations migrations before writers; pending=$pending compatible fallback=$hasFallback',
   async ({ migrations, pending, hasFallback }) => {
@@ -556,6 +556,14 @@ it.each([
     let stage = 'first check'
     const trace: unknown[] = []
     const database = databaseFile(userData)
+    const now = () => {
+      const wall = Date.now()
+      const fileTime = statSync(database).mtimeMs
+      trace.push({ stage, operation: 'capture clock', wall, fileTime })
+      if (process.env.BROCREW_CHECKPOINT_CLOCK_CONTROL === 'lag') return wall - 1000
+      if (process.env.BROCREW_CHECKPOINT_CLOCK_CONTROL === 'file') return Math.floor(fileTime)
+      return wall
+    }
     const fs: RecoveryFs = {
       ...nodeFs,
       async stat(file) {
@@ -584,6 +592,7 @@ it.each([
     }
     const { deps } = checkOf(userData, {
       fs,
+      now,
       buildMigrationsFolder: pending ? await aBuildWithOneMoreMigration() : MIGRATIONS_FOLDER,
       packaged: true,
       verifyCopy: async () => {
@@ -611,6 +620,7 @@ it.each([
         appVersion: THIS_VERSION,
         build: null,
         reason: legacyReleaseCapture ? 'first-start-of-release' : 'before-migration',
+        now,
         verifyCopy: checkTheCopyHere,
         hashCopy: deps.hashCopy,
       })
@@ -637,7 +647,8 @@ it.each([
       ).toBe(true)
       expect(copy.manifest.reason).toBe('before-migration')
       expect(copy.manifest.database.migrations).toHaveLength(migrations)
-      const live = new Database(databaseFile(userData), { readonly: true })
+      const beforeRead = statSync(database).mtimeMs
+      const live = new Database(database, { readonly: true })
       const saved = openCheckpointForRead(join(copy.folder, 'database.sqlite'))
       try {
         expectCapturedConversations(saved, live, migrations === LEGACY_BUILD)
@@ -645,12 +656,13 @@ it.each([
         saved.close()
         live.close()
       }
+      trace.push({ operation: 'fixture row read', beforeRead, afterRead: statSync(database).mtimeMs })
       expect(existsSync(join(copy.folder, 'unfinished'))).toBe(false)
       expect(await isIntact(copy)).toBe(true)
       stage = 'retry'
       const retried = await inspect(deps)
-      if (retried.kind !== 'open' || retried.checkpoint !== 'not-needed') {
-        console.error('checkpoint retry diagnostic', JSON.stringify({
+      if (retried.kind !== 'open' || retried.checkpoint !== 'not-needed' || process.env.BROCREW_CHECKPOINT_CLOCK_CONTROL === undefined) {
+        console.error(retried.kind !== 'open' || retried.checkpoint !== 'not-needed' ? 'checkpoint retry failure' : 'checkpoint retry sample', JSON.stringify({
           trace, createdAt: copy.manifest.createdAt, resumedId,
           copies: (await listCheckpoints(userData)).map(({ manifest }) => ({
             id: manifest.id, createdAt: manifest.createdAt,

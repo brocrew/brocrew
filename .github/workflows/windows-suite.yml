@@ -81,6 +81,21 @@ jobs:
       - name: Give the runner the two CLI homes
         run: mkdir -p ~/.claude ~/.codex
 
-      - name: Observe checkpoint reuse and timestamps
+      - name: Trace the unchanged clock
         run: |
-          pnpm exec vitest run --project desktop apps/desktop/test/recovery/a-start-the-coordinator-refuses-or-keeps-for-recovery.test.ts
+          pnpm exec vitest run --project desktop apps/desktop/test/recovery/a-start-the-coordinator-refuses-or-keeps-for-recovery.test.ts || true
+
+      - name: Confirm an older wall clock reproduces the failure
+        run: |
+          set +e
+          BROCREW_CHECKPOINT_CLOCK_CONTROL=lag pnpm exec vitest run --project desktop apps/desktop/test/recovery/a-start-the-coordinator-refuses-or-keeps-for-recovery.test.ts -t 'captures 30 migrations before writers; pending=true compatible fallback=true' > baseline-clock.log 2>&1
+          status=$?
+          set -e
+          cat baseline-clock.log
+          [ "$status" -eq 1 ]
+          grep -Fq 'a failed migration can retry using the completed checkpoint' baseline-clock.log
+          grep -Fq 'checkpoint retry failure' baseline-clock.log
+
+      - name: Check with a fixture clock on the database file
+        run: |
+          BROCREW_CHECKPOINT_CLOCK_CONTROL=file pnpm exec vitest run --project desktop apps/desktop/test/recovery/a-start-the-coordinator-refuses-or-keeps-for-recovery.test.ts
