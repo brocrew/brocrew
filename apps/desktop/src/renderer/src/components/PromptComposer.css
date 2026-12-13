@@ -434,7 +434,7 @@
 .compact .composer {
   min-height: 0;
   padding: var(--space-3) var(--space-4);
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
 }
 
 .compact .composer > * {
@@ -450,6 +450,8 @@
 .compact .composer > .actions {
   grid-column: 2;
   grid-row: 1;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .compact .queue-button:disabled {
