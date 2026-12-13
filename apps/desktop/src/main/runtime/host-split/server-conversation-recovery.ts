@@ -275,13 +275,21 @@ export class ServerConversationRecovery {
         : undefined
       const recoverAnswer = () => {
         if (
-          turn && status.status === 'finished' && status.answer &&
-          !undelivered.some((event) => event.type === 'assistant_message' && event.phase !== 'commentary' && event.parentToolCallId === undefined) &&
+          turn &&
+          status.status === 'finished' &&
+          status.answer &&
+          !undelivered.some(
+            (event) =>
+              event.type === 'assistant_message' &&
+              event.phase !== 'commentary' &&
+              event.parentToolCallId === undefined,
+          ) &&
           (last?.type !== 'assistant_message' ||
             (status.answer.messageId === undefined
               ? last.text !== status.answer.text
               : last.messageId !== status.answer.messageId))
-        ) this.host.deliver(session, status.answer)
+        )
+          this.host.deliver(session, status.answer)
       }
       for (const event of undelivered) {
         if (event.type === 'turn') recoverAnswer()
@@ -304,7 +312,12 @@ export class ServerConversationRecovery {
           continue
         this.host.interruptRequest(session, request.requestId)
       }
-      if (turn && status.status === 'finished' && status.ending && !undelivered.some((event) => event.type === 'turn'))
+      if (
+        turn &&
+        status.status === 'finished' &&
+        status.ending &&
+        !undelivered.some((event) => event.type === 'turn')
+      )
         this.host.deliver(session, status.ending)
       if (handle.released) {
         if (handle.ref && store.findLive(sessionId)?.ref?.sessionId !== handle.ref.sessionId) {
