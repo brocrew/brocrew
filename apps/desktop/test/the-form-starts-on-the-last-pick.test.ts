@@ -220,6 +220,41 @@ describe('the form starts on the last pick', () => {
     },
   )
 
+  it('a fresh form opens on the latest pick across providers, and flips back', async () => {
+    await aHost()
+    await host.setApiKey('claude', 'fictional-key-not-real')
+    await host.setApiKey('codex', 'fictional-key-not-real')
+    const providers = [
+      { provider: 'claude' as const, ready: true },
+      { provider: 'codex' as const, ready: true },
+    ]
+    const fresh = () => host.resolveProviderLaunch({ askedProvider: null, providers })
+    store.aPersonPicked('claude:api-key', KEY, 1)
+    store.aPersonPicked('codex:api-key', KEY, 2)
+    await reload()
+
+    expect(fresh()).toMatchObject({
+      provider: 'codex',
+      pickerProvider: 'codex',
+      connectionId: 'codex:api-key',
+    })
+    const onCodex = await host.providerLaunchChoices('codex', DEFAULT_PROFILE_ID)
+    expect(onCodex.defaultConnectionId).toBe('codex:api-key')
+    expect(onCodex.defaultModel).toEqual(KEY)
+
+    store.aPersonPicked('claude:api-key', KEY, 3)
+    expect(fresh()).toMatchObject({ provider: 'claude', connectionId: 'claude:api-key' })
+    // A provider the person names is the one asked for, whatever was picked last.
+    expect(host.resolveProviderLaunch({ askedProvider: 'codex', providers })).toMatchObject({
+      provider: 'codex',
+      connectionId: 'codex:api-key',
+    })
+
+    // A pick on a sign-in names no connection: the form opens on that provider's default one.
+    store.aPersonPicked('codex:sign-in', PLAN, 4)
+    expect(fresh()).toMatchObject({ provider: 'codex', connectionId: 'codex:sign-in' })
+  })
+
   it('an agent that names neither connection nor model is still refused', async () => {
     await aHost()
     await host.setApiKey('claude', 'fictional-key-not-real')
