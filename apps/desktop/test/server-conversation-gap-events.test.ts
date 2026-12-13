@@ -8,6 +8,7 @@ it.each(['drop', 'restart', 'finished while away'] as const)(
   async (how) => {
     const f = fixture('drop')
     let app = f.host()
+    let closeProvider: (() => Promise<void>) | undefined
     const sink = new RecordingSink('original-window')
     const id = await create(app, sink, f.connection.id)
     const tools = () => f.world.store.events(id).map(({ event }) => event).filter((event) =>
@@ -16,6 +17,7 @@ it.each(['drop', 'restart', 'finished while away'] as const)(
     try {
       await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'Work through the interruption.' })
       const handle = await f.start.mock.results[0]!.value
+      closeProvider = () => handle.close()
       const sent = vi.spyOn(handle, 'send')
       handle['push']({ type: 'tool_call', id: 'gap-before', name: 'Bash', summary: 'before drop' })
       handle['push']({ type: 'tool_result', id: 'gap-before', ok: true, summary: 'before result' })
@@ -56,6 +58,7 @@ it.each(['drop', 'restart', 'finished while away'] as const)(
     } finally {
       await app.recordOpenForQuit()
       await app.closeAll()
+      await closeProvider?.()
       f.close()
       await f.world.cleanUp()
     }
