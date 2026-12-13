@@ -3,7 +3,7 @@ import {
   type AdmissionObserver,
   type AdmissionFailure,
 } from '../route-admission-trace'
-import { PluginStateError, type Consent } from '../state/format'
+import { PluginStateError } from '../state/format'
 import { pendingOn } from '../state/store'
 import {
   pluginStartupDiagnostic,
@@ -11,13 +11,6 @@ import {
   pluginStartupStderr,
 } from '../startup-failure'
 import type { PluginStartupDiagnostic } from '../../../shared/plugin-settings'
-import { PluginVerificationError } from '../verification-error'
-import {
-  PluginDownloadError,
-  downloadPluginBytes,
-  pluginDownloadFailure,
-} from '../catalogue/download'
-import { PluginListError } from '../catalogue/list-error'
 import { createContributionRegistry, pluginContributions } from '../contributions'
 import { logInfo } from '../../logging/log'
 import { disclosureChanges, releaseDisclosure } from '../mutation-disclosure'
@@ -25,10 +18,9 @@ import { pluginNodePolicy } from '../node-policy'
 import { newerPluginVersion } from '../catalogue/newer-version'
 import { PluginProfileLedger } from './profile-ledger'
 import { applyPluginConfiguration } from './configuration'
-import { PLUGIN_LIMITS, pluginSha256 } from '../package-digests'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { createRepoAwarePluginVerifier, type VerifiedPluginPackage } from '../package-verifier'
+import type { VerifiedPluginPackage } from '../package-verifier'
 import type { PluginRelease } from '../package-schema'
 import { PluginSupervisorError } from '../supervisor/protocol'
 import { downloadPluginArchive } from './download'
@@ -53,9 +45,9 @@ import type {
 import type { PluginRemovalOutcome } from '../../../shared/plugin-settings'
 import { pluginCard } from './plugin-card'
 import { AdmittedCatalogues } from './admitted-catalogues'
+import { MutationPreparation, idSchema } from './mutation-preparation'
 export type { PreparedPluginMutation } from './types'
 
-const idSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
 type WorkspaceAdmission = ReturnType<LifecycleOptions['state']['readWorkspaceAdmission']>
 function preparedEffect(
   operationId: string,
@@ -115,10 +107,6 @@ export class PluginLifecycleController {
   /** `stage: code`; cleared by a later start or by removal. */
   private readonly startFailures = new Map<string, string>()
   private readonly startDiagnostics = new Map<string, PluginStartupDiagnostic>()
-  private preparedMutationPolicy?: Readonly<{ revision: number; required: boolean }>
-  private get catalogueRevision(): number {
-    return this.preparedMutationPolicy?.revision ?? 0
-  }
   private draining = false
   private drained = false
   private drainWork: Promise<void> | undefined
@@ -128,11 +116,18 @@ export class PluginLifecycleController {
   private retryDelay = 5_000
   private readonly registrations = createContributionRegistry()
   private readonly profileCalls = new Map<string, AbortController>()
+  private readonly preparation: MutationPreparation
   private constructor(
     private readonly options: LifecycleOptions,
     private readonly effects: LifecycleEffects,
     private readonly vault: PluginPackageVault,
-  ) {}
+  ) {
+    this.preparation = new MutationPreparation(options, vault, this.admittedCatalogues, {
+      current: (id) => this.current(id),
+      workspace: (handle) => this.workspace(handle),
+      withPlugin: (id, work) => this.withPlugin(id, work),
+    })
+  }
   private withPlugin<T>(id: string, work: () => Promise<T>): Promise<T> {
     return this.pluginWork.run(id, work)
   }
@@ -144,18 +139,7 @@ export class PluginLifecycleController {
         await LifecycleEffects.open(options.root, state.guards.length === 0),
         new PluginPackageVault(options.root, options.target),
       )
-      const catalogue = controller.catalogue() // Complete verification before retaining provenance.
-      controller.preparedMutationPolicy = Object.freeze({
-        revision: 0,
-        required:
-          catalogue.format === 2 || catalogue.entries.some((entry) => entry.authors !== undefined),
-      })
-      controller.admittedCatalogues.retain(
-        options.catalogue.bytes,
-        catalogue.entries.map((one) => one.id),
-      )
-      controller.admittedCatalogues.retainRepoList(options.repoList, options.repoCatalogueSha256)
-      controller.admittedCatalogues.retainLegacyRepoList(options.legacyRepoList)
+      controller.preparation.initialize()
       await options.state.withExclusive(() => controller.recover())
       return controller
     } catch {
@@ -163,190 +147,27 @@ export class PluginLifecycleController {
     }
   }
   catalogueIdentity(): string {
-    return pluginSha256(this.options.catalogue.bytes)
+    return this.preparation.catalogueIdentity()
   }
-  /** An unknown digest is incompatible. */
   legacyCatalogueIds(digest: string): readonly string[] {
-    const ids = this.admittedCatalogues.get(digest)
-    if (!ids) throw new PluginSupervisorError('incompatible')
-    return ids
+    return this.preparation.legacyCatalogueIds(digest)
   }
-  async refreshCatalogue(expectedDigest: string): Promise<void> {
-    if (!/^[a-f0-9]{64}$/.test(expectedDigest) || !this.options.refreshCatalogue) return refuse()
-    await this.mutationFence(async () => {
-      const next = await this.options.refreshCatalogue!()
-      if (
-        next.repoCatalogueSha256 !== undefined &&
-        pluginSha256(next.catalogue.bytes) !== next.repoCatalogueSha256
-      )
-        return refuse()
-      const verified = createRepoAwarePluginVerifier({
-        target: this.options.target,
-      }).verifyCatalogue(next.catalogue.bytes)
-      if (pluginSha256(next.catalogue.bytes) !== expectedDigest) {
-        if (this.requiresPreparedMutations()) throw new PluginSupervisorError('source-mismatch')
-        return refuse()
-      }
-      this.admittedCatalogues.retainRepoList(next.repoList, next.repoCatalogueSha256)
-      this.admittedCatalogues.retainLegacyRepoList(next.legacyRepoList)
-      this.admittedCatalogues.retain(
-        next.catalogue.bytes,
-        verified.entries.map((one) => one.id),
-      )
-      this.preparedMutationPolicy = Object.freeze({
-        revision: this.catalogueRevision + 1,
-        required:
-          verified.format === 2 || verified.entries.some((entry) => entry.authors !== undefined),
-      })
-      this.options.catalogue = next.catalogue
-      this.options.repoCatalogueSha256 = next.repoCatalogueSha256
-      this.options.repoList = next.repoList
-      this.options.legacyRepoList = next.legacyRepoList
-      this.options.names = next.names
-    })
+  refreshCatalogue(expectedDigest: string): Promise<void> {
+    return this.preparation.refreshCatalogue(expectedDigest)
   }
-  private catalogue() {
-    if (
-      this.options.repoCatalogueSha256 !== undefined &&
-      pluginSha256(this.options.catalogue.bytes) !== this.options.repoCatalogueSha256
-    )
-      return refuse()
-    return createRepoAwarePluginVerifier({
-      target: this.options.target,
-    }).verifyCatalogue(this.options.catalogue.bytes)
-  }
-  private async mutationPackage(id: string, transfer?: PluginArchiveTransfer) {
-    const proof = this.options.catalogue,
-      catalogue = this.catalogue()
-    const release = catalogue.entries.find((entry) => entry.id === id)
-    if (!release) throw new PluginSupervisorError('policy-refused')
-    let bytes: Uint8Array | undefined
-    const checked = await this.vault
-      .load(release, catalogue)
-      .catch(async () => {
-        bytes = await (
-          this.options.download ??
-          ((entry, signal, onProgress) =>
-            downloadPluginBytes({
-              url: entry.archive.url,
-              maximum: PLUGIN_LIMITS.archiveBytes,
-              size: entry.archive.size,
-              sha256: entry.archive.sha256,
-              signal,
-              onProgress,
-            }))
-        )(release, transfer?.signal ?? new AbortController().signal, (receivedBytes) =>
-          transfer?.onProgress({
-            phase: 'downloading',
-            receivedBytes,
-            totalBytes: release.archive.size,
-          }),
-        )
-        transfer?.signal.throwIfAborted()
-        transfer?.onProgress({
-          phase: 'checking',
-          receivedBytes: bytes.length,
-          totalBytes: release.archive.size,
-        })
-        return catalogue.verifyPackage(id, release.version, bytes)
-      })
-      .catch((error) => {
-        if (error instanceof PluginVerificationError || error instanceof PluginDownloadError)
-          throw new PluginSupervisorError(pluginDownloadFailure(error), { cause: error })
-        throw error
-      })
-    if (this.options.catalogue !== proof || checked.manifest.format !== 2)
-      throw new PluginSupervisorError('policy-refused')
-    return { proof, release, checked, bytes }
-  }
-  private mutationPreflight(id: string, operationId: string, transfer?: PluginArchiveTransfer) {
-    if (!idSchema.safeParse(id).success || !z.uuid().safeParse(operationId).success) return refuse()
-    return this.requiresPreparedMutations() ? this.mutationPackage(id, transfer) : undefined
-  }
-  /**
-   * When prepared mutations are required and `work` wrote nothing, a known refusal is rethrown as a
-   * PluginSupervisorError after the lock is released.
-   */
-  private async mutationFence<T>(work: () => Promise<T>, id?: string): Promise<T> {
-    const locked = () =>
-      this.options.state.withExclusive(async () => {
-        if (!this.requiresPreparedMutations()) return { ok: true, value: await work() } as const
-        const before = this.options.state.inspect()
-        try {
-          return { ok: true, value: await work() } as const
-        } catch (error) {
-          const after = this.options.state.inspect()
-          if (after.sequence !== before.sequence || after.pending !== null) throw error
-          if (
-            error instanceof PluginSupervisorError &&
-            ['policy-refused', 'source-mismatch', 'network', 'incompatible'].includes(error.code)
-          )
-            return { ok: false, error } as const
-          if (
-            error instanceof PluginVerificationError ||
-            error instanceof PluginDownloadError ||
-            error instanceof PluginListError
-          )
-            return {
-              ok: false,
-              error: new PluginSupervisorError(
-                (error instanceof PluginDownloadError && error.kind === 'transport') ||
-                  (error instanceof PluginListError && error.state === 'fetch-error')
-                  ? 'network'
-                  : 'policy-refused',
-              ),
-            } as const
-          throw error
-        }
-      })
-    const outcome = await (id === undefined ? locked() : this.withPlugin(id, locked))
-    if (!outcome.ok) throw outcome.error
-    return outcome.value
-  }
-  /** Read-only capability advertisement: never joins or reads the state fence. */
   preparedMutationFeature(): boolean {
-    if (!this.preparedMutationPolicy) throw new PluginSupervisorError('incompatible')
-    return this.preparedMutationPolicy.required
+    return this.preparation.preparedMutationFeature()
   }
   requiresPreparedMutations(): boolean {
-    const catalogue = this.catalogue()
-    const required =
-      catalogue.format === 2 || catalogue.entries.some((entry) => entry.authors !== undefined)
-    if (!this.preparedMutationPolicy || this.preparedMutationPolicy.required !== required)
-      throw new PluginSupervisorError('source-mismatch')
-    return required
+    return this.preparation.requiresPreparedMutations()
   }
   mutationCatalogueDigest(): string {
-    return pluginSha256(this.options.catalogue.bytes)
+    return this.preparation.mutationCatalogueDigest()
   }
   requireMutationSource(digest: string): void {
-    if (!this.requiresPreparedMutations()) throw new PluginSupervisorError('incompatible')
-    if (digest !== this.mutationCatalogueDigest())
-      throw new PluginSupervisorError('source-mismatch')
+    this.preparation.requireMutationSource(digest)
   }
-  private requirePreparation(
-    id: string,
-    action: 'install' | 'update',
-    prepared: PreparedPluginMutation | undefined,
-  ): void {
-    if (!this.requiresPreparedMutations()) {
-      if (prepared) throw new PluginSupervisorError('incompatible')
-      return
-    }
-    if (!prepared || typeof prepared !== 'object') throw new PluginSupervisorError('policy-refused')
-    this.requireMutationSource(prepared.catalogueDigest)
-    const state = this.options.state.inspect()
-    if (
-      prepared.action !== action ||
-      prepared.pluginId !== id ||
-      prepared.sequence !== state.sequence ||
-      prepared.catalogueRevision !== this.catalogueRevision ||
-      prepared.installId !== (this.current(id)?.installId ?? null) ||
-      prepared.releaseDigest !== this.catalogue().entries.find((e) => e.id === id)?.archive.sha256
-    )
-      throw new PluginSupervisorError('policy-refused')
-  }
-  async prepareMutation(
+  prepareMutation(
     handle: LifecycleWorkspace,
     action: 'install' | 'update',
     id: string,
@@ -354,83 +175,14 @@ export class PluginLifecycleController {
     catalogueDigest: string,
     transfer?: PluginArchiveTransfer,
   ): Promise<PreparedPluginMutation> {
-    this.workspace(handle)
-    this.requireMutationSource(catalogueDigest)
-    if (this.catalogue().entries.find((e) => e.id === id)?.archive.sha256 !== releaseDigest)
-      throw new PluginSupervisorError('policy-refused')
-    const checked = await this.mutationPackage(id, transfer)
-    if (checked.release.archive.sha256 !== releaseDigest)
-      throw new PluginSupervisorError('policy-refused')
-    return this.mutationFence(async () => {
-      transfer?.signal.throwIfAborted()
-      this.requireMutationSource(catalogueDigest)
-      if (this.options.catalogue !== checked.proof)
-        throw new PluginSupervisorError('policy-refused')
-      const current = this.current(id)
-      if (
-        (action === 'install' && current) ||
-        (action === 'update' &&
-          (!current || !newerPluginVersion(checked.release.version, current.release.version)))
-      )
-        throw new PluginSupervisorError('policy-refused')
-      return this.prepared(action, id, releaseDigest, catalogueDigest, current?.installId ?? null)
-    })
-  }
-  /** The proof a mutation carries into its fence: the release, catalogue and state it was made for. */
-  private prepared(
-    action: 'install' | 'update',
-    pluginId: string,
-    releaseDigest: string,
-    catalogueDigest: string,
-    installId: string | null,
-  ): PreparedPluginMutation {
-    const sequence = this.options.state.inspect().sequence
-    const { catalogueRevision } = this
-    return Object.freeze({
+    return this.preparation.prepareMutation(
+      handle,
       action,
-      pluginId,
+      id,
       releaseDigest,
       catalogueDigest,
-      sequence,
-      catalogueRevision,
-      installId,
-    })
-  }
-  private runsHere(release: Readonly<PluginRelease>): boolean {
-    const { os, cpu } = this.options.target
-    return release.platforms.some((one) => one.os === os && one.cpu === cpu)
-  }
-  /** The preflight's package, or else the release downloaded and verified now. */
-  private async packageFor(
-    catalogue: ReturnType<PluginLifecycleController['catalogue']>,
-    release: Readonly<PluginRelease>,
-    preflight: Awaited<ReturnType<PluginLifecycleController['mutationPackage']>> | undefined,
-  ) {
-    const bytes = preflight
-      ? preflight.bytes
-      : await (this.options.download ?? downloadPluginArchive)(
-          release,
-          new AbortController().signal,
-        )
-    const checked =
-      preflight?.checked ?? catalogue.verifyPackage(release.id, release.version, bytes!)
-    return { bytes, checked }
-  }
-  private prepareOperation(operationId: string, consent: Omit<Consent, 'at'>) {
-    const at = (this.options.now ?? Date.now)()
-    return this.options.state.prepare({
-      operationId,
-      snapshot: null,
-      consent: { ...consent, at },
-    })
-  }
-  private descriptor(install: Installation) {
-    return {
-      id: install.pluginId,
-      version: install.release.version,
-      manifestSha256: install.release.manifestSha256,
-      archive: { sha256: install.release.archiveSha256 },
-    }
+      transfer,
+    )
   }
   private block(id: string): symbol {
     this.registrations.revoke(id)
@@ -507,7 +259,8 @@ export class PluginLifecycleController {
     const install = this.current(id)
     if (!install) return undefined
     try {
-      const pkg = this.runs.get(id)?.package ?? (await this.vault.load(this.descriptor(install)))
+      const pkg =
+        this.runs.get(id)?.package ?? (await this.vault.load(this.preparation.descriptor(install)))
       return pkg.manifest
     } catch {
       return undefined
@@ -519,7 +272,7 @@ export class PluginLifecycleController {
   async status() {
     let unfinished: Unfinished | undefined
     const read = this.options.state.withWorkspaceAdmission((state) => {
-      const releases = this.catalogue().entries
+      const releases = this.preparation.catalogue().entries
       if (state.pending?.next)
         unfinished = { install: state.pending.next, operationId: state.pending.request.operationId }
       const activations = state.installations
@@ -613,7 +366,7 @@ export class PluginLifecycleController {
             workspace.installs.set(installed.pluginId, installed.installId)
             let stage = 'vault-load'
             try {
-              const checked = await this.vault.load(this.descriptor(installed))
+              const checked = await this.vault.load(this.preparation.descriptor(installed))
               if (moved()) return
               stage = 'start'
               await this.ensureRunning(installed, checked)
@@ -753,7 +506,7 @@ export class PluginLifecycleController {
     operationId: string = randomUUID(),
     transfer?: PluginArchiveTransfer,
   ): Promise<void> {
-    if (!prepared || !this.requiresPreparedMutations())
+    if (!prepared || !this.preparation.requiresPreparedMutations())
       throw new PluginSupervisorError('policy-refused')
     return this.installMutation(handle, id, prepared, operationId, transfer)
   }
@@ -765,24 +518,26 @@ export class PluginLifecycleController {
     transfer?: PluginArchiveTransfer,
   ): Promise<void> {
     const workspace = this.workspace(handle)
-    this.requirePreparation(id, 'install', prepared)
+    this.preparation.requirePreparation(id, 'install', prepared)
     const expectedReleaseDigest = prepared?.releaseDigest
-    const offered = this.catalogue().entries.find((release) => release.id === id)
+    const offered = this.preparation.catalogue().entries.find((release) => release.id === id)
     if (
-      this.requiresPreparedMutations() &&
+      this.preparation.requiresPreparedMutations() &&
       (!offered ||
         (expectedReleaseDigest !== undefined && offered.archive.sha256 !== expectedReleaseDigest))
     )
       return refuse()
-    const checking = this.mutationPreflight(id, operationId, transfer)
+    const checking = this.preparation.mutationPreflight(id, operationId, transfer)
     const preflight = checking ? await checking : undefined
-    let token: symbol | undefined = this.requiresPreparedMutations() ? undefined : this.block(id)
+    let token: symbol | undefined = this.preparation.requiresPreparedMutations()
+      ? undefined
+      : this.block(id)
     try {
-      await this.mutationFence(async () => {
+      await this.preparation.mutationFence(async () => {
         transfer?.signal.throwIfAborted()
-        this.requirePreparation(id, 'install', prepared)
+        this.preparation.requirePreparation(id, 'install', prepared)
         if (preflight && this.options.catalogue !== preflight.proof) return refuse()
-        if (this.requiresPreparedMutations()) token = this.block(id)
+        if (this.preparation.requiresPreparedMutations()) token = this.block(id)
         const prior = this.options.state
           .inspect()
           .operations.find((one) => one.operation.request.operationId === operationId)
@@ -800,7 +555,7 @@ export class PluginLifecycleController {
           )
             return refuse()
           if (!installed || installed.installId !== prior.operation.next?.installId) return refuse()
-          const checked = await this.vault.load(this.descriptor(installed))
+          const checked = await this.vault.load(this.preparation.descriptor(installed))
           await this.ensureRunning(installed, checked)
           this.given(installed)
           const effect = await this.effects.read(operationId)
@@ -809,16 +564,16 @@ export class PluginLifecycleController {
             await this.effects.write({ ...effect, phase: 'committed' })
           return
         }
-        const catalogue = this.catalogue(),
+        const catalogue = this.preparation.catalogue(),
           release = catalogue.entries.find((one) => one.id === id)
-        if (!release || !this.runsHere(release)) return refuse()
+        if (!release || !this.preparation.runsHere(release)) return refuse()
         if (
-          this.requiresPreparedMutations() &&
+          this.preparation.requiresPreparedMutations() &&
           expectedReleaseDigest !== undefined &&
           release.archive.sha256 !== expectedReleaseDigest
         )
           return refuse()
-        const { bytes, checked } = await this.packageFor(catalogue, release, preflight)
+        const { bytes, checked } = await this.preparation.packageFor(catalogue, release, preflight)
         const state = this.options.state.inspect(),
           before = state.guards.find((one) => one.pluginId === id)
         if (
@@ -828,7 +583,7 @@ export class PluginLifecycleController {
         )
           return refuse()
         if (!workspace.live) return refuse()
-        const operation = this.prepareOperation(operationId, {
+        const operation = this.preparation.prepareOperation(operationId, {
           action: 'install',
           pluginId: id,
           expectedSequence: state.sequence,
@@ -888,7 +643,7 @@ export class PluginLifecycleController {
     operationId: string = randomUUID(),
     transfer?: PluginArchiveTransfer,
   ): Promise<void> {
-    if (!prepared || !this.requiresPreparedMutations())
+    if (!prepared || !this.preparation.requiresPreparedMutations())
       throw new PluginSupervisorError('policy-refused')
     return this.updateMutation(this.workspace(handle), id, prepared, operationId, transfer)
   }
@@ -902,12 +657,12 @@ export class PluginLifecycleController {
     if (
       this.blocks.has(id) ||
       this.cleanup.has(id) ||
-      !this.requiresPreparedMutations() ||
+      !this.preparation.requiresPreparedMutations() ||
       this.options.state.inspect().pending
     )
       return
     const before = this.current(id),
-      catalogue = this.catalogue(),
+      catalogue = this.preparation.catalogue(),
       release = catalogue.entries.find((one) => one.id === id)
     if (
       !before ||
@@ -915,22 +670,28 @@ export class PluginLifecycleController {
       release.legacy ||
       this.reviewNeeded.has(release.archive.sha256) ||
       !newerPluginVersion(release.version, before.release.version) ||
-      !this.runsHere(release)
+      !this.preparation.runsHere(release)
     )
       return
     const inVault = await this.vault.load(release, catalogue).catch(() => null)
     if (!inVault) return this.stageInBackground(release)
     if (!stopped()) return
-    const installed = releaseDisclosure(await this.vault.load(this.descriptor(before)))
-    const preflight = await this.mutationPackage(id)
+    const installed = releaseDisclosure(await this.vault.load(this.preparation.descriptor(before)))
+    const preflight = await this.preparation.mutationPackage(id)
     const changes = disclosureChanges(releaseDisclosure(preflight.checked), installed)
     if (changes.authors || changes.permissions) {
       this.reviewNeeded.add(release.archive.sha256)
       return
     }
     if (!stopped()) return
-    const digest = this.mutationCatalogueDigest()
-    const prepared = this.prepared('update', id, release.archive.sha256, digest, before.installId)
+    const digest = this.preparation.mutationCatalogueDigest()
+    const prepared = this.preparation.prepared(
+      'update',
+      id,
+      release.archive.sha256,
+      digest,
+      before.installId,
+    )
     await this.updateMutation(null, id, prepared, randomUUID(), undefined, preflight)
     logInfo('plugins', 'automatic update', {
       plugin: id,
@@ -955,25 +716,27 @@ export class PluginLifecycleController {
     prepared: PreparedPluginMutation | undefined,
     operationId: string,
     transfer?: PluginArchiveTransfer,
-    prechecked?: Awaited<ReturnType<PluginLifecycleController['mutationPackage']>>,
+    prechecked?: Awaited<ReturnType<MutationPreparation['mutationPackage']>>,
   ): Promise<void> {
-    this.requirePreparation(id, 'update', prepared)
+    this.preparation.requirePreparation(id, 'update', prepared)
     if (
-      this.requiresPreparedMutations() &&
-      !this.catalogue().entries.find((release) => release.id === id)
+      this.preparation.requiresPreparedMutations() &&
+      !this.preparation.catalogue().entries.find((release) => release.id === id)
     )
       return refuse()
-    const checking = prechecked ?? this.mutationPreflight(id, operationId, transfer)
+    const checking = prechecked ?? this.preparation.mutationPreflight(id, operationId, transfer)
     const preflight = checking ? await checking : undefined
-    let token: symbol | undefined = this.requiresPreparedMutations() ? undefined : this.block(id)
+    let token: symbol | undefined = this.preparation.requiresPreparedMutations()
+      ? undefined
+      : this.block(id)
     try {
-      await this.mutationFence(async () => {
+      await this.preparation.mutationFence(async () => {
         transfer?.signal.throwIfAborted()
-        this.requirePreparation(id, 'update', prepared)
+        this.preparation.requirePreparation(id, 'update', prepared)
         if (preflight && this.options.catalogue !== preflight.proof) return refuse()
         // An update nobody asked for never stops a run that started meanwhile.
         if (!workspace && (this.runs.has(id) || this.attempted.has(id))) return refuse()
-        if (this.requiresPreparedMutations()) token = this.block(id)
+        if (this.preparation.requiresPreparedMutations()) token = this.block(id)
         const state = this.options.state.inspect()
         const prior = state.operations.find(
           (one) => one.operation.request.operationId === operationId,
@@ -997,16 +760,16 @@ export class PluginLifecycleController {
           return
         }
         const before = this.current(id),
-          catalogue = this.catalogue()
+          catalogue = this.preparation.catalogue()
         const release = catalogue.entries.find((one) => one.id === id)
         if (
           !before ||
           !release ||
           !newerPluginVersion(release.version, before.release.version) ||
-          !this.runsHere(release)
+          !this.preparation.runsHere(release)
         )
           return refuse()
-        const { bytes, checked } = await this.packageFor(catalogue, release, preflight)
+        const { bytes, checked } = await this.preparation.packageFor(catalogue, release, preflight)
         if (
           checked.manifest.dataSchema !== before.release.dataSchema ||
           before.release.dataSchema < checked.manifest.dataCompatibility.minSchema ||
@@ -1017,7 +780,7 @@ export class PluginLifecycleController {
         if (bytes) await this.vault.stage(release, bytes, this.options.catalogue)
         this.options.fault?.('staged')
         if (workspace && !workspace.live) return refuse()
-        const operation = this.prepareOperation(operationId, {
+        const operation = this.preparation.prepareOperation(operationId, {
           action: 'update',
           pluginId: id,
           expectedSequence: this.options.state.inspect().sequence,
@@ -1051,12 +814,12 @@ export class PluginLifecycleController {
         .catch((cause) => pendingOn(this.options.state, install.pluginId) && Promise.reject(cause))
       this.cleanup.delete(install.pluginId)
       const before = this.current(install.pluginId)!
-      await this.ensureRunning(before, await this.vault.load(this.descriptor(before)))
+      await this.ensureRunning(before, await this.vault.load(this.preparation.descriptor(before)))
       this.given(before)
       throw error
     }
     if (effect.phase === 'aborted') return goBack(new PluginSupervisorError('unavailable'))
-    const checked = await this.vault.load(this.descriptor(install))
+    const checked = await this.vault.load(this.preparation.descriptor(install))
     // Unlike a removal, no before-remove hook runs and no data is removed.
     if (!(await this.stopAndRevoke(install, effect.operationId))) return pending()
     await this.ensureRunning(install, checked).catch(goBack)
@@ -1112,7 +875,8 @@ export class PluginLifecycleController {
       this.agentScopeChanged()
       const hasDemand = restartAfter || [...this.workspaces.values()].some((one) => one.live)
       if (hasDemand && this.options.hasAppLease?.() !== false) {
-        const pkg = running?.package ?? (await this.vault.load(this.descriptor(install)))
+        const pkg =
+          running?.package ?? (await this.vault.load(this.preparation.descriptor(install)))
         if (this.options.hasAppLease?.() !== false) {
           await this.ensureRunning(install, pkg)
           if (this.draining || this.blocks.get(id) !== token) return pending()
@@ -1187,7 +951,7 @@ export class PluginLifecycleController {
   }
   private async removeFiles(install: Installation, operationId: string): Promise<void> {
     await this.options.runtime.removeCode(install.pluginId, install.release.archiveSha256)
-    await this.vault.remove(this.descriptor(install), {
+    await this.vault.remove(this.preparation.descriptor(install), {
       operationId,
       installId: install.installId,
     })
@@ -1226,7 +990,7 @@ export class PluginLifecycleController {
     if (effect.removal === undefined) {
       const pkg =
         this.runs.get(install.pluginId)?.package ??
-        (await this.vault.load(this.descriptor(install)))
+        (await this.vault.load(this.preparation.descriptor(install)))
       effect = { ...effect, removal: pkg.manifest.removal ?? null }
       await this.effects.write(effect)
     }
@@ -1270,7 +1034,7 @@ export class PluginLifecycleController {
     const state = this.options.state.inspect(),
       before = this.current(id)
     if (!before) return refuse()
-    const operation = this.prepareOperation(operationId, {
+    const operation = this.preparation.prepareOperation(operationId, {
       action: 'uninstall',
       pluginId: id,
       expectedSequence: state.sequence,
@@ -1590,7 +1354,7 @@ export class PluginLifecycleController {
       if (!consumers.length) return refuse()
       const views = this.attachmentViews(workspaceId, state)
       const ids = new Set([
-        ...(this.admittedCatalogues.get(this.catalogueIdentity()) ?? []),
+        ...(this.admittedCatalogues.get(this.preparation.catalogueIdentity()) ?? []),
         ...state.guardIds,
         ...this.runs.keys(),
         ...consumers.flatMap((one) => [...one.installs.keys()]),
