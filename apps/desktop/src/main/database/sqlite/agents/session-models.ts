@@ -1,7 +1,6 @@
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../../../db/connection'
-import { logInfo } from '../../../logging/log'
-import type { LaunchEffortReader } from '../../session-models'
+import type { LaunchEffortReader, ModelLinkLogger } from '../../session-models'
 import type { SessionModelsStore } from './store-operations'
 
 // The workspace's application data version, independent of its Drizzle schema migrations.
@@ -59,39 +58,42 @@ export function createSqliteSessionModels(db: AppDatabase, now: () => number): S
   )
   const modelsWereLinked = () =>
     Number(db.pragma('user_version', { simple: true })) >= MODELS_LINKED_VERSION
-  const linkModelsOnce = db.transaction((readLaunchEffort: LaunchEffortReader) => {
-    if (modelsWereLinked()) return
-    const startedAt = performance.now()
-    logInfo('database', 'conversation model link: started')
-    // The provider's last report can reflect a model change after launch.
-    const fromReports = linkReportedModels.run().changes
-    const pending = withoutModel.all()
-    let fromLaunches = 0
-    for (const { id, provider } of pending) {
-      const launch = newestNamedLaunch.get({ session: id })
-      if (launch === undefined) continue
-      const effort =
-        launch.settings === null ? null : readLaunchEffort(provider, JSON.parse(launch.settings))
-      fromLaunches += linkLaunchModel.run(launch.model, effort, id).changes
-    }
-    db.pragma(`user_version = ${MODELS_LINKED_VERSION}`)
-    return { startedAt, fromReports, fromLaunches, leftUnnamed: pending.length - fromLaunches }
-  })
+  const linkModelsOnce = db.transaction(
+    (readLaunchEffort: LaunchEffortReader, logProgress: ModelLinkLogger) => {
+      if (modelsWereLinked()) return
+      const startedAt = performance.now()
+      logProgress('conversation model link: started')
+      // The provider's last report can reflect a model change after launch.
+      const fromReports = linkReportedModels.run().changes
+      const pending = withoutModel.all()
+      let fromLaunches = 0
+      for (const { id, provider } of pending) {
+        const launch = newestNamedLaunch.get({ session: id })
+        if (launch === undefined) continue
+        const effort =
+          launch.settings === null ? null : readLaunchEffort(provider, JSON.parse(launch.settings))
+        fromLaunches += linkLaunchModel.run(launch.model, effort, id).changes
+      }
+      db.pragma(`user_version = ${MODELS_LINKED_VERSION}`)
+      return { startedAt, fromReports, fromLaunches, leftUnnamed: pending.length - fromLaunches }
+    },
+  )
   const readWhatItRunsOn = db.prepare(
     `SELECT model, reasoning_effort, model_or_effort_set_by_a_person_at, reported_model, reported_effort
        FROM provider_session WHERE id = ?`,
   )
   return {
-    linkUnrecordedModels(readLaunchEffort) {
-      const linked = modelsWereLinked() ? undefined : linkModelsOnce.immediate(readLaunchEffort)
+    linkUnrecordedModels(readLaunchEffort, logProgress) {
+      const linked = modelsWereLinked()
+        ? undefined
+        : linkModelsOnce.immediate(readLaunchEffort, logProgress)
       if (linked === undefined) {
-        logInfo('database', 'conversation model link: already done, skipped')
+        logProgress('conversation model link: already done, skipped')
         return
       }
       const { startedAt, fromReports, fromLaunches, leftUnnamed } = linked
       const elapsedMs = Math.round(performance.now() - startedAt)
-      logInfo(
-        'database',
+      logProgress(
         `conversation model link: finished, linked ${fromReports} from provider reports, ` +
           `${fromLaunches} from launch records, ${leftUnnamed} left unnamed, in ${elapsedMs} ms`,
       )

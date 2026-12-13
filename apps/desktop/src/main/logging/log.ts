@@ -2,7 +2,7 @@ import log from 'electron-log'
 import { writeSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { CommittedWrite } from '../database/committed-changes'
+import type { CommittedWrite } from '../database/index'
 
 export const LOG_MAX_BYTES = 5 * 1024 * 1024
 const STDERR_FD = 2
