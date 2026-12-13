@@ -283,7 +283,9 @@ const shownPick = computed(() => {
   return pair === null ? null : { provider: props.defaultProvider, connectionId, ...pair }
 })
 
-const shownEmpty = computed(() => props.touch ? 'Choose a connection and model.' : 'Choose a model')
+const shownEmpty = computed(() =>
+  props.touch ? 'Choose a connection and model.' : 'Choose a model',
+)
 
 /**
  * Picking only records the choice, provider included, with the parent. Nothing is sent until
@@ -397,7 +399,8 @@ const canPickReadyServer = computed(
     ),
 )
 const launchBlocked = computed<SendBlock[]>(() => {
-  if (approvalBlocked.value === null) return shownPick.value === null ? [{ words: shownEmpty.value }] : []
+  if (approvalBlocked.value === null)
+    return shownPick.value === null ? [{ words: shownEmpty.value }] : []
   const choosingServer =
     launchReadiness.value?.[props.defaultProvider] === false && canPickReadyServer.value
   return [{ words: choosingServer ? shownEmpty.value : approvalBlocked.value }]
