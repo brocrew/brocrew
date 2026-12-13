@@ -1,5 +1,5 @@
 import { argsValidator, type ArgsSchema } from '../../../shared/argument-validation.js'
-import { scalarArgError } from '../../../shared/scalar-arguments.js'
+import { stringArgError, numberArgError } from '../../../shared/scalar-arguments.js'
 export type PropSchema =
   | {
       type: 'string'
@@ -35,10 +35,10 @@ function propError(key: string, p: PropSchema, v: unknown): string | null {
     case 'string':
       if (typeof v === 'string' && p.enum !== undefined && !p.enum.includes(v))
         return `"${key}" must be one of: ${p.enum.join(', ')}`
-      return scalarArgError(key, p, v)
+      return stringArgError(key, p, v)
     case 'number':
     case 'integer':
-      return scalarArgError(key, p, v)
+      return numberArgError(key, p, v)
     case 'boolean':
       return typeof v === 'boolean' ? null : `"${key}" must be true or false`
     case 'array': {
