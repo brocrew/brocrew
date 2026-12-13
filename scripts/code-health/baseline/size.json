@@ -1,7 +1,7 @@
 {
   "apps/desktop/smoke/idle-is-not-true.smoke.ts": 1180,
   "apps/desktop/src/main/index.ts": 1783,
-  "apps/desktop/src/main/plugins/lifecycle/controller.ts": 1723,
+  "apps/desktop/src/main/plugins/lifecycle/controller.ts": 1487,
   "apps/desktop/src/main/runtime/host-split/piece-endings.ts": 1104,
   "apps/desktop/src/main/runtime/runtime-host.ts": 12329,
   "apps/desktop/src/shared/tasks.ts": 1264,
