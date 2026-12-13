@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import type { RuntimeEvent } from '../src'
 import type { AgentToolDefinition, AgentToolset } from '../src/agent-tools'
@@ -94,7 +95,8 @@ async function throughTheHost(local: boolean, tools: AgentToolset) {
     }
   }
   const endpoint = launch.config.mcp_servers['brobot']!
-  await client.connect(new StreamableHTTPClientTransport(new URL(endpoint.url)))
+  const mcp = new StreamableHTTPClientTransport(new URL(endpoint.url))
+  await client.connect(mcp)
   await handle.send('work')
   const asked = (operation: string) =>
     asks.mock.calls.some(([op]) => op === `${operation}:${handle.serverSessionKey}`)
@@ -111,6 +113,7 @@ async function throughTheHost(local: boolean, tools: AgentToolset) {
     events,
     endpoint,
     client,
+    mcp,
     asked,
     card,
     onTheHost: started,
@@ -327,3 +330,55 @@ it('a call the endpoint of a restarted app does not take goes back as it came, a
   expect((await fresh.callTool(compact('again'))).content).toEqual([{ type: 'text', text: 'ran' }])
   expect(call).toHaveBeenCalledTimes(1)
 })
+
+it.each(HOSTS)(
+  'Codex is asked before a call beyond its rails that comes in a batch %s',
+  async (_where, local) => {
+    const call = vi.fn(async () => ({ text: 'ran' }))
+    const { handle, endpoint, mcp, card } = await throughTheHost(local, offered(call, false))
+    const answered = fetch(endpoint.url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-session-id': mcp.sessionId!,
+      },
+      body: JSON.stringify([
+        { jsonrpc: '2.0', id: 71, method: 'tools/call', params: compact('batched') },
+        { jsonrpc: '2.0', id: 72, method: 'tools/list' },
+      ]),
+    }).then((reply) => reply.json() as Promise<{ id: number; result: Record<string, unknown> }[]>)
+    const open = await card()
+    expect(call).not.toHaveBeenCalled()
+    await handle.respondPermission(open.id, { outcome: 'allow' })
+    const answers = await answered
+    expect(answers.find((one) => one.id === 71)?.result).toMatchObject({
+      content: [{ type: 'text', text: 'ran' }],
+    })
+    expect(answers.find((one) => one.id === 72)?.result).toMatchObject({
+      tools: [{ name: 'compact_agent' }],
+    })
+    expect(call).toHaveBeenCalledTimes(1)
+  },
+)
+
+it.each(HOSTS)(
+  'a call whose endpoint fails without saying whether it ran is told as failed and is not taken again %s',
+  async (_where, local) => {
+    const call = vi.fn(async () => ({ text: 'ran' }))
+    const { client } = await throughTheHost(local, offered(call))
+    const { handleRequest } = StreamableHTTPServerTransport.prototype
+    let failing = true
+    vi.spyOn(StreamableHTTPServerTransport.prototype, 'handleRequest').mockImplementation(
+      async function (this: StreamableHTTPServerTransport, request, response, body) {
+        if (!failing || request.method !== 'POST')
+          return handleRequest.call(this, request, response, body)
+        failing = false
+        response.writeHead(500).end()
+      },
+    )
+    expect(await client.callTool(compact('unclear'))).toMatchObject({ isError: true })
+    expect((await client.callTool(compact('unclear'))).content).toEqual(NOT_NOW)
+    expect(call).not.toHaveBeenCalled()
+  },
+)
