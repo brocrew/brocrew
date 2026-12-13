@@ -197,6 +197,7 @@ defineExpose({ showConversation })
             :count="String(group.rows.length)"
             :open="!folded.has(group.key)"
             :holds-the-one-on-screen="false"
+            touch
             :rows-id="`phone-rows-${group.key}`"
             @toggle="fold(group.key)"
           >
@@ -446,14 +447,6 @@ defineExpose({ showConversation })
 }
 .phone-empty {
   padding: 0 var(--space-9);
-}
-.phone-companion .phone-scroll :deep(.rail-group + .rail-group) {
-  margin-top: 0;
-}
-.phone-scroll :deep(.section-toggle) {
-  margin-bottom: 0;
-  border-radius: 0;
-  background: var(--rail);
 }
 .phone-row {
   padding: var(--space-3) var(--space-6);

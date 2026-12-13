@@ -18,12 +18,18 @@ defineProps<{
   rowsId: string
   /** A line above the heading, such as the rail's "Other conversations". */
   above?: string
+  /** A touch screen: the heading is a bar of its own and the group runs on without a gap. */
+  touch?: boolean
 }>()
 defineEmits<{ toggle: [] }>()
 </script>
 
 <template>
-  <section class="rail-group" :data-cy="`rail-section-${name}`">
+  <section
+    class="rail-group"
+    :data-touch="touch || undefined"
+    :data-cy="`rail-section-${name}`"
+  >
     <p v-if="above" class="section-label rail-other-heading" data-cy="rail-other-conversations">
       {{ above }}
     </p>
@@ -126,5 +132,15 @@ defineEmits<{ toggle: [] }>()
   border-radius: var(--radius-pill);
   background: var(--accent);
   content: '';
+}
+
+.rail-group[data-touch] + .rail-group[data-touch] {
+  margin-top: 0;
+}
+
+.rail-group[data-touch] .section-toggle {
+  margin-bottom: 0;
+  border-radius: 0;
+  background: var(--rail);
 }
 </style>
