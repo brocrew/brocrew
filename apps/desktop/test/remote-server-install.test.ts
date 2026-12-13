@@ -234,6 +234,29 @@ describe.skipIf(process.platform === 'win32')(
       expect(calls('systemctl.log', 'restart')).toBe(1)
     })
 
+    it.each(['first', 'second'] as const)(
+      'lets the %s of two checks at once be cancelled without cancelling the other',
+      async (cancelled) => {
+        say('linger', 'yes')
+        const stop = new AbortController()
+        const first = checkServer(
+          TARGET,
+          program,
+          options(cancelled === 'first' ? { signal: stop.signal } : {}),
+        )
+        const second = checkServer(
+          TARGET,
+          program,
+          options(cancelled === 'second' ? { signal: stop.signal } : {}),
+        )
+        stop.abort(new Error('closed by the person'))
+        const [gone, kept] = cancelled === 'first' ? [first, second] : [second, first]
+        await expect(gone).rejects.toThrow('closed by the person')
+        expect((await kept).state).toBe('ready')
+        expect(calls('ssh.log', 'cat > "$dir/server.mjs.new"')).toBe(1)
+      },
+    )
+
     it('replaces an older program when no turn is running', async () => {
       say('linger', 'yes')
       await checkServer(TARGET, program, options())
