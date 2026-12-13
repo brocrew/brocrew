@@ -757,7 +757,6 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 }
 
-
 for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: a fresh launch read offers the last explicitly started connection and model`, async () => {
     const f = fixture(provider)
@@ -770,9 +769,12 @@ for (const provider of ['claude', 'codex'] as const) {
       reasoningEffort: 'high',
       cwd: world.folder,
     })
-    await vi.waitFor(() => expect(world.store.lastPicked(provider, f.b.id)).toEqual({
-      model: 'model-b', effort: 'high',
-    }))
+    await vi.waitFor(() =>
+      expect(world.store.lastPicked(provider, f.b.id)).toEqual({
+        model: 'model-b',
+        effort: 'high',
+      }),
+    )
     const fresh = await host.providerLaunchChoices(provider, 'fern')
     expect(fresh.defaultConnectionId).toBe(f.b.id)
     expect(fresh.list.lastPicked).toEqual({ model: 'model-b', effort: 'high' })
