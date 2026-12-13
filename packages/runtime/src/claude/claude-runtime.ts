@@ -68,12 +68,11 @@ import {
   claudeEffort,
   flagSettingsFor,
   permissionModeFor,
-  USER_INPUT_TOOLS,
-  WHY_THIS_GUARD_ASKS,
   type ClaudeQuery,
 } from './claude-session-handle'
 import type { ToolPermissionOptions } from './permission-offers'
 import { errorMessage } from '../wire-values'
+import { USER_INPUT_TOOLS, WHY_THIS_GUARD_ASKS } from './claude-requests'
 
 export { ClaudeSessionHandle, type ClaudeQuery }
 
