@@ -782,7 +782,10 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await list.waitFor()
         await phone.goForward()
         expect
-          .soft(await soon(() => workerReply.isVisible()), 'Forward restores the worker conversation')
+          .soft(
+            await soon(() => workerReply.isVisible()),
+            'Forward restores the worker conversation',
+          )
           .toBe(true)
         await backFromConversation.click()
         await list.waitFor()
