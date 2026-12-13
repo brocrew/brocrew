@@ -142,10 +142,6 @@ export interface GiveFacts {
     named: Provider | null,
     preferred: Provider | null,
   ) => ProviderConnection
-  /** The connections a new conversation may name, one line each, for a refusal to list. */
-  readonly connectionChoices?: () => readonly string[]
-  /** The models each provider offers, as last read, one line per provider. */
-  readonly modelChoices?: () => readonly string[]
   /** Whether a give to `profileSlug` reaches a service, and how ({@link ServiceAtAGive}). */
   readonly serviceAt: (profileSlug: string) => ServiceAtAGive
   /** The provider the TARGET agent runs on, and what says so (`theProviderOfAnAgent`). */
@@ -386,8 +382,6 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
       : {
           missing,
           ...(continuing ? { continuing: true } : {}),
-          connections: facts.connectionChoices?.() ?? [],
-          models: facts.modelChoices?.() ?? [],
         }
   }
 
@@ -423,19 +417,19 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     }
     const connection = firstConnection ?? resolveConnection(service.provider ?? giving.provider)
     if (!connection.ok) return connection
-    if (first && provider === null) {
-      const its = facts.itsProvider(asked.profile)
-      return no('its-provider-is-not-chosen', {
-        profileId: asked.profile,
-        ...(its.from === 'its-conversations-differ' ? { startedOn: its.startedOn } : {}),
-      })
-    }
     if (
       first ||
       (service.conversation !== null && facts.needsStartChoice?.(service.conversation))
     ) {
       const unnamed = unnamedChoices(!first)
       if (unnamed !== null) return no('name-the-connection-and-model', unnamed)
+    }
+    if (first && provider === null) {
+      const its = facts.itsProvider(asked.profile)
+      return no('its-provider-is-not-chosen', {
+        profileId: asked.profile,
+        ...(its.from === 'its-conversations-differ' ? { startedOn: its.startedOn } : {}),
+      })
     }
     const named = asked.folder?.trim() ?? ''
     const checked =

@@ -1192,8 +1192,7 @@ export class RuntimeHost implements LiveHost {
       profileOf: (conversation) =>
         this.profileOf(conversation) ?? this.slots.get(conversation)?.profileId ?? null,
       connectionNamed: (...asked) => this.agentBookAndModels.theConnectionNamed(...asked),
-      connectionChoices: () => this.connectionChoices(),
-      modelChoices: () => this.modelChoices(),
+      launchChoices: () => this.launchChoicesForGive(),
       connectionOf: (conversation) =>
         this.slots.get(conversation)?.session?.connection.id ??
         this.deps.store.connectionOf(conversation),
@@ -7977,10 +7976,38 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.createAgentFor(me, said, by, itsOwnRules)
   }
 
-  private connectionChoices(): readonly string[] {
-    return this.deps.door.connections
-      .list()
-      .map((one) => `${one.name} (${one.id}), ${PROVIDER_NAME[one.provider]}`)
+  private connectionChoices(connections = this.connectionReads().list()): readonly string[] {
+    return connections.map((one) => `${one.name} (${one.id}), ${PROVIDER_NAME[one.provider]}`)
+  }
+
+  private async launchChoicesForGive() {
+    const connections = this.connectionReads().list()
+    const lists = await Promise.all(
+      connections.map(async ({ id, name, provider, status }) => {
+        const label = `${name} (${id})`
+        if (status.state === 'absent' || status.state === 'stale') {
+          return { problem: `The model list is unavailable for ${label}.` }
+        }
+        const list = await this.modelCatalogues.listForRefusal(provider, id)
+        if (list.notAsked === null) {
+          return { models: `${label}: ${list.rows.map((row) => row.id).join(', ') || 'none'}` }
+        }
+        return {
+          problem:
+            list.notAsked.reason === 'refused' && list.notAsked.tooSlow
+              ? `The model list could not be read in time for ${label}.`
+              : `The model list is unavailable for ${label}.`,
+        }
+      }),
+    )
+    return {
+      connections: this.connectionChoices(connections),
+      models: lists.flatMap(({ models }) => (models === undefined ? [] : [models])),
+      modelListProblems:
+        connections.length === 0
+          ? ['Model lists are unavailable.']
+          : lists.flatMap(({ problem }) => (problem === undefined ? [] : [problem])),
+    }
   }
 
   private modelChoices(connectionId?: string): readonly string[] {

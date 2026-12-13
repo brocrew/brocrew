@@ -138,6 +138,7 @@ export interface SpawnRefusalDetail {
   missing?: readonly ('connectionId' | 'model')[]
   connections?: readonly string[]
   models?: readonly string[]
+  modelListProblems?: readonly string[]
   /** `its-provider-is-not-chosen` — how many of its conversations started on each provider. */
   startedOn?: StartedOn
   /** The address `to` named. */
@@ -248,6 +249,7 @@ export function describeRail(rail: SpawnRail, detail: SpawnRefusalDetail = {}): 
       const left = (detail.missing ?? ['connectionId', 'model']).join(' and ')
       const connections = (detail.connections ?? []).join('; ')
       const models = (detail.models ?? []).join(' · ')
+      const modelListProblems = (detail.modelListProblems ?? []).join(' ')
       const retry =
         detail.creatingService === true
           ? 'call create_agent'
@@ -259,7 +261,8 @@ export function describeRail(rail: SpawnRail, detail: SpawnRefusalDetail = {}): 
         `Not sent: name the ${left} for ${where}. Nothing starts on a default, so ${retry} again with ` +
         `${left} set.` +
         (connections === '' ? '' : ` Connections: ${connections}.`) +
-        (models === '' ? '' : ` Models, as last read: ${models}.`)
+        (models === '' ? '' : ` Models, as last read: ${models}.`) +
+        (modelListProblems === '' ? '' : ` ${modelListProblems}`)
       )
     }
     case 'folder-unusable':
