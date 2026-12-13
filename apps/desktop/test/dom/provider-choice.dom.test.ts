@@ -56,6 +56,20 @@ async function open(m: Mounted) {
   m.q('model-picker-face').click()
   await settle()
 }
+
+async function sendOnSavedClaudeChoice(m: Mounted, sent: ReturnType<typeof vi.fn>) {
+  await expect.poll(() => m.q('model-picker-face').textContent).toContain('fictional-saved-model')
+  await expect.poll(() => (m.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
+  m.q('send-prompt').click()
+  await settle()
+  expect(sent).toHaveBeenCalledTimes(1)
+  expect(sent.mock.calls[0]?.[0]).toMatchObject({
+    provider: 'claude',
+    connectionId: 'claude:sign-in',
+    model: 'fictional-saved-model',
+  })
+}
+
 function fixture(codex: ModelList = list('codex')) {
   const modelList = vi.fn(async ({ provider }: { provider: Provider }) =>
     provider === 'codex' ? codex : list('claude'),
@@ -180,16 +194,7 @@ it('never defaults a new conversation to a known unavailable provider', async ()
     lists,
     onStart: sent,
   })
-  await expect.poll(() => m.q('model-picker-face').textContent).toContain('fictional-saved-model')
-  await expect.poll(() => (m.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
-  m.q('send-prompt').click()
-  await settle()
-  expect(sent).toHaveBeenCalledTimes(1)
-  expect(sent.mock.calls[0]?.[0]).toMatchObject({
-    provider: 'claude',
-    connectionId: 'claude:sign-in',
-    model: 'fictional-saved-model',
-  })
+  await sendOnSavedClaudeChoice(m, sent)
 })
 it('reports the declared default model in the provider launch facts', () => {
   expect(launchFacts({ ...list('claude'), startsOn: null }).defaultModel).toEqual({
@@ -307,16 +312,7 @@ it('blocks an unknown provider even with retained models, and never relabels its
     lists: listsWithLastPick('claude'),
     onStart: sent,
   })
-  await expect.poll(() => m.q('model-picker-face').textContent).toContain('fictional-saved-model')
-  await expect.poll(() => (m.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
-  m.q('send-prompt').click()
-  await settle()
-  expect(sent).toHaveBeenCalledTimes(1)
-  expect(sent.mock.calls[0]?.[0]).toMatchObject({
-    provider: 'claude',
-    connectionId: 'claude:sign-in',
-    model: 'fictional-saved-model',
-  })
+  await sendOnSavedClaudeChoice(m, sent)
   expect(sent.mock.calls[0]?.[0]).not.toHaveProperty('reasoningEffort')
   expect(take).not.toHaveBeenCalled()
 })
