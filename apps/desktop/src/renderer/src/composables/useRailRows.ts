@@ -45,6 +45,7 @@ import type { useClientApi } from '../client-provider/injection'
 /** ⚑ **D-017b · one row of the one list** — the same markup and the same press, whatever it is doing. */
 export interface RailRow extends PaletteOpenRow {
   readonly section: RailSectionKey
+  readonly agentLabel?: string
   readonly brobot: boolean
   readonly initialIdentity?: ConversationIdentity
   readonly activityAt?: number

@@ -2,7 +2,7 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { expect } from 'vitest'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import { phoneConversationRows } from '../../test/dom/phone-conversation-rows'
+import { phoneConversationRows, phoneWorkerRows } from '../../test/dom/phone-conversation-rows'
 import { paneProps, record } from '../../test/dom/harness'
 import { throughTheClient } from '../../test/dom/through-the-client'
 import { scene, crop, boxOf } from '../capture'
@@ -16,6 +16,7 @@ scene('phone-shared-presentation', async (stage) => {
   localStorage.clear()
   const rows = phoneConversationRows(20)
   rows.unshift({ ...rows[0]!, sessionId: 'W1', section: 'brobot', brobot: true, label: 'BroBot' })
+  rows.splice(2, 2, ...phoneWorkerRows())
   rows[1] = { ...rows[1]!, named: { label: 'W5', title: 'Illustration notes' } }
   const held = record(OPENING)
   const surface = defineComponent({

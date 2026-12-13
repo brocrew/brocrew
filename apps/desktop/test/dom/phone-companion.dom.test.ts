@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import { phoneConversationRows } from './phone-conversation-rows'
+import { phoneConversationRows, phoneWorkerRows } from './phone-conversation-rows'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import { settleTicks } from '../helpers/test-timing'
 import { mount, unmountAll, paneProps, record } from './harness'
@@ -18,8 +18,9 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   localStorage.clear()
   const connected = ref(true)
   const coverageComplete = ref(false)
+  const rows = [row, ...phoneWorkerRows()]
   const processMemory = vi.fn(async () => ({
-    conversations: [{ conversation: row.sessionId, bytes: 314 * 1024 ** 2 }],
+    conversations: rows.map((one) => ({ conversation: one.sessionId, bytes: 314 * 1024 ** 2 })),
   }))
   const opened = vi.fn()
   const host = mount(
@@ -36,8 +37,8 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
                 coverageComplete: coverageComplete.value,
                 minute: 0,
                 waitingCount: 1,
-                conversations: [row],
-                running: [row],
+                conversations: rows,
+                running: rows,
                 conversation: selected.value,
                 onOpen(id: string) {
                   selected.value = id
@@ -76,10 +77,10 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(host.querySelector(`${list} .conversation-row strong`)?.textContent).toBe(
     'W5 · Illustration notes',
   )
-  expect(host.querySelector(`${list} [data-cy="rail-count-recent"]`)?.textContent).toBe('1 shown')
+  expect(host.querySelector(`${list} [data-cy="rail-count-recent"]`)?.textContent).toBe('3 shown')
   coverageComplete.value = true
   await nextTick()
-  expect(host.querySelector(`${list} [data-cy="rail-count-recent"]`)?.textContent).toBe('1 of 1')
+  expect(host.querySelector(`${list} [data-cy="rail-count-recent"]`)?.textContent).toBe('3 of 3')
   expect(host.querySelector(`${list} .rail-group`)).not.toBeNull()
   await click(`${list} [data-cy="rail-toggle-recent"]`)
   expect(host.querySelector(`${list} [role="button"]`)).toBeNull()
@@ -102,9 +103,17 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
     'Illustration notes',
   )
   expect([...host.querySelectorAll(`${status} dd`)].map((dd) => dd.textContent)).toEqual([
-    '1',
-    '314 MB',
+    '3',
+    '942 MB',
   ])
+  expect(
+    [...host.querySelectorAll(`${status} .conversation-row strong`)].map(
+      (title) => title.textContent,
+    ),
+  ).toEqual([row.label, 'Worker', 'Worker'])
+  expect(host.querySelectorAll(`${status} .phone-status-row`)[1]?.textContent).toContain(
+    'Worker notes',
+  )
   const shell = host.querySelector<HTMLElement>('.phone-companion')!
   expect(shell.scrollWidth).toBeLessThanOrEqual(width)
   await back(() => click(`${status} button`))
@@ -115,7 +124,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(host.textContent).toContain('Data is out of date')
   draft.focus()
   expect(document.activeElement).not.toBe(draft)
-  await page.getByRole('button', { name: 'Status 1 running' }).click()
+  await page.getByRole('button', { name: 'Status 3 running' }).click()
   await back(() =>
     page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Back' }).click(),
   )

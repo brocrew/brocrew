@@ -44,12 +44,13 @@ export function conversationRowView(
   },
 ): ConversationRowView {
   if (context.form === 'agent') {
+    const label = row.agentLabel ?? row.label
     return {
       id: row.sessionId,
       facets: row.facets,
-      plateLabel: row.label,
+      plateLabel: label,
       head: 'plain',
-      title: row.label,
+      title: label,
       status: { word: row.named?.title ?? row.named?.label ?? null },
     }
   }
@@ -136,6 +137,7 @@ export function listedConversationRow(
     standing: standingOf(facets),
     word: limit?.short ?? purpose?.word ?? agentStateWords(host.state),
     ...(limit ? { detail: limit.detail } : purpose ? { detail: purpose.detail } : {}),
+    agentLabel: host.label,
     label: workerLabel(host.label, host.worker, host.named),
     named: host.named,
     place: host.place,
