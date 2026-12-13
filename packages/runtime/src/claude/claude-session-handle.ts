@@ -316,7 +316,6 @@ export class ClaudeSessionHandle implements SessionHandle {
   configurePluginRefresh(build: NonNullable<ClaudeSessionHandle['pluginRefresh']>): void {
     this.pluginRefresh = build
   }
-
   async managedPluginHealth(
     servers: readonly ManagedPluginMcpServer[],
   ): Promise<readonly string[] | undefined> {
@@ -357,7 +356,6 @@ export class ClaudeSessionHandle implements SessionHandle {
         typeof result.errors === 'object'
       )
         for (const name of Object.keys(result.errors)) failed.add(name)
-
       for (const name of new Set(reconnect)) {
         if (
           this.query !== query ||
@@ -394,8 +392,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   ): void {
     const offered = servers.map(({ name, url, via, pluginId }) => ({
       route: { name, url, ...(pluginId === undefined ? {} : { pluginId }) },
-      // Where the program was told to reach it: its host's proxy, when it is behind one.
-      dials: via ?? url,
+      dials: via ?? url, // where it was told to reach it: its host's proxy, if behind one
     }))
     // This inventory read never joins refresh, Send or close.
     void (async () => {
