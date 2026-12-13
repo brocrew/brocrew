@@ -640,8 +640,8 @@ export function createRemoteRuntime(
       options.signal?.removeEventListener('abort', cancel)
     }
   }
-  /** A model list for a connection on the app's machine, asked with its context and cancellable. */
-  const listModelsThere = async (context: ProviderRuntimeContext): Promise<ModelChoice[]> => {
+  /** A model list asked through its host, with context and cancellation on the same link. */
+  const listModels = async (context: ProviderRuntimeContext): Promise<ModelChoice[]> => {
     context.signal?.throwIfAborted()
     const startsOn = await callbacks.startsOn?.()
     context.signal?.throwIfAborted()
@@ -723,8 +723,7 @@ export function createRemoteRuntime(
     },
     start: (options) => launch(options),
     resume: (ref, options) => launch(options, ref),
-    listModels: (context) =>
-      onTheAppsMachine ? listModelsThere(context) : link.ask<ModelChoice[]>('models', { provider }),
+    listModels,
     checkStatus: (key) => link.ask<RemoteTurnStatus>('turn.status', { key }),
     reconnect,
   }

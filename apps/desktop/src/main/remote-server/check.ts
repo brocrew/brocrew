@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { ModelChoice } from '@brobot2/runtime'
 import {
   programVersion,
@@ -166,8 +167,8 @@ export async function serverModels(
   return askServer<ModelChoice[]>(
     target.host,
     target.connection,
-    'models',
-    { provider: target.provider },
+    'turn.models',
+    { key: randomUUID(), provider: target.provider },
     options.ssh ?? {},
     options.signal,
   )

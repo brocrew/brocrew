@@ -41,6 +41,7 @@ export function systemDeps(
 ): ServerDeps {
   const turns = turnOperations({
     runtimeFor: (name) => providers[name]!.runtime!(),
+    models: (name) => providers[name]!.models(),
     afterStart: agents?.afterStart,
   })
   return {
@@ -71,7 +72,6 @@ export async function runServer(argv: readonly string[], deps: ServerDeps): Prom
   const operations: Operations = {
     status: (): ServerStatus => ({ version, running: deps.running() }),
     readiness: (args) => serverReadiness(providerNamed(deps, args), deps),
-    models: (args) => providerNamed(deps, args).models(),
     ...(deps.agents ? { prepare: deps.agents.prepare } : {}),
   }
   await listen(socketPath, operations, (link) => deps.turns?.bind(link))

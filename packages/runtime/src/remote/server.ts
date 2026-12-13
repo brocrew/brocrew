@@ -198,10 +198,16 @@ const PLUGIN_ROUTE_CALLS = new Set<string>([
 /** Live handles and the most recent result belong to the service, not a bridge. */
 export function turnOperations(deps: {
   runtimeFor(provider: Provider, startsOn?: unknown): AgentRuntime
+  /** The host may list with its own provider context instead of a conversation's runtime. */
+  models?(provider: Provider, context: ProviderRuntimeContext, startsOn?: unknown): Promise<unknown>
   afterStart?(provider: Provider, options: StartOptions): unknown
   /** This host runs on the app's machine. */
   onTheAppsMachine?: boolean
 }) {
+  const models =
+    deps.models ??
+    ((provider: Provider, context: ProviderRuntimeContext, startsOn?: unknown) =>
+      deps.runtimeFor(provider, startsOn).listModels(context))
   const sessions = new Map<string, Session>()
   const launching = new Map<string, AbortController>()
   /** The check each provider handed over with its route, and the calls it is deciding. */
@@ -427,7 +433,7 @@ export function turnOperations(deps: {
         const cancelled = launching.get(key) ?? listing.get(key)
         cancelled?.abort()
       })
-      // A model list asked for a connection on the app's machine, with its own context.
+      // Each host supplies its model reader; a server keeps its own provider home.
       operation('turn.models', async (raw) => {
         const { key, provider, context, startsOn } = raw as {
           key: string
@@ -438,9 +444,7 @@ export function turnOperations(deps: {
         const controller = new AbortController()
         listing.set(key, controller)
         try {
-          return await deps
-            .runtimeFor(provider, startsOn)
-            .listModels({ ...context, signal: controller.signal })
+          return await models(provider, { ...context, signal: controller.signal }, startsOn)
         } finally {
           listing.delete(key)
         }
