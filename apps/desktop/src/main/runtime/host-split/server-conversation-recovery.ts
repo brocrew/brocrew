@@ -202,14 +202,16 @@ export class ServerConversationRecovery {
         connectionId: launch.connectionId,
       })
     this.checking.add(sessionId)
+    const stopped = () =>
+      this.host.slot(sessionId) !== held || held.launch.signal.aborted || this.host.quitting()
     try {
       let failure: string | undefined
-      const result = await (async () => {
+      const reconnect = async () => {
+        if (stopped()) return null
         const server = this.deps.door.serverFor?.(row.provider, launch.connectionId)
         if (!server) return null
         const status = await server.runtime.checkStatus(launch.serverSessionKey)
-        if (status.status === 'gone' || held.launch.signal.aborted || this.host.quitting())
-          return { status, server, session: undefined }
+        if (status.status === 'gone' || stopped()) return { status, server, session: undefined }
         const connected = await server.runtime.reconnect(
           launch.serverSessionKey,
           this.host.tools(sessionId),
@@ -218,19 +220,44 @@ export class ServerConversationRecovery {
           live?.handle,
         )
         return { status: connected, server, session: connected.session }
-      })().catch((error: unknown) => {
-        failure = errorMessage(error)
-        return null
-      })
+      }
+      const result = await reconnect()
+        .catch(async (error: unknown) => {
+          if (stopped()) throw error
+          const standing = await this.deps.door.ownStanding(launch.connectionId)
+          if (standing === null) throw error
+          if (standing.auth.state !== 'usable') {
+            failure = 'reason' in standing.auth ? standing.auth.reason : undefined
+            return null
+          }
+          return reconnect()
+        })
+        .catch((error: unknown) => {
+          failure = errorMessage(error)
+          return null
+        })
       const quitting = this.host.quitting()
-      if (this.host.slot(sessionId) !== held || held.launch.signal.aborted || quitting) {
+      if (stopped()) {
         if (quitting) await result?.session?.close('app-quit')
         else result?.session?.dispose()
         return this.host.recordedHandover(sessionId, sink)
       }
       if (result?.status.status === 'gone') {
+        if (store.theOpenTurn(sessionId)) {
+          const ending = {
+            type: 'turn',
+            state: 'failed',
+            wordOf: 'this-app',
+            providerFailure: {
+              message: 'The server no longer has this turn, so it ended without an answer.',
+            },
+          } as const
+          if (live) this.host.deliver(live, ending)
+          else store.append(sessionId, store.nextOrdinal(sessionId), ending, Date.now())
+        }
         if (live) {
           live.stopping = Promise.resolve(false)
+          this.host.deliver(live, { type: 'status', state: 'ended' })
           await this.host.finalize(live, 'stream-ended')
         } else await this.host.terminate(sessionId)
         const handover = this.host.recordedHandover(sessionId, sink)
@@ -360,6 +387,7 @@ export class ServerConversationRecovery {
         if (held.session === null) await this.host.finishReservation(held)
         held.settle()
       }
+      this.refreshRetry()
     }
   }
 
