@@ -65,14 +65,12 @@ import { CLAUDE_DEFAULT_BY_NAME } from './default-by-name'
 import {
   ClaudeSessionHandle,
   CLOSE_EXIT_RECEIPT_TIMEOUT_MS,
-  claudeEffort,
-  flagSettingsFor,
-  permissionModeFor,
   type ClaudeQuery,
 } from './claude-session-handle'
 import type { ToolPermissionOptions } from './permission-offers'
 import { errorMessage } from '../wire-values'
 import { USER_INPUT_TOOLS, WHY_THIS_GUARD_ASKS } from './claude-requests'
+import { claudeEffort, flagSettingsFor, permissionModeFor } from './claude-session-settings'
 
 export { ClaudeSessionHandle, type ClaudeQuery }
 

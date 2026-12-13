@@ -21,6 +21,7 @@ const RUNTIME = join(REPO, 'packages/runtime/src')
 const CLAUDE_ADAPTER = [
   'claude/claude-runtime.ts',
   'claude/claude-session-handle.ts',
+  'claude/claude-session-settings.ts',
   'claude/claude-requests.ts',
   'claude/permission-offers.ts',
 ]
@@ -55,7 +56,7 @@ describe('the Claude adapters never bypass permissions or set a sandbox', () => 
       )
     }
     expect(code).toContain(
-      'if (isAutoApprove({ approvalMode: this.approvals.effective }) && !this.plan.effective) {',
+      'if (isAutoApprove({ approvalMode: this.approvals.effective }) && !this.settings.planning) {',
     )
     expect(code).toContain('() => handle.approval.effective')
   })

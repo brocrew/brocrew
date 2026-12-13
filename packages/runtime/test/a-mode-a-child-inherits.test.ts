@@ -89,7 +89,7 @@ describe('499 §3.2 · the mid-turn deferral, and which half of it is ours', () 
     expect(claude).toContain('() => handle.approval.effective')
     expect(claude).toContain('if (isAutoApprove({ approvalMode: effectiveMode() })) return')
     expect(claude).toContain(
-      'if (isAutoApprove({ approvalMode: this.approvals.effective }) && !this.plan.effective) {',
+      'if (isAutoApprove({ approvalMode: this.approvals.effective }) && !this.settings.planning) {',
     )
     // ⛔ **`send()` passes the adopted mode NOWHERE**, unlike Codex, which hands it to
     // `turnStartParams`. That asymmetry is the whole of the finding.
