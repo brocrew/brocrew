@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { followLaunchChanges } from './follow-launch-changes'
 import { createAgentStore } from '../lib/agent-store'
 import type { ClientAgentApi } from '../../../shared/client-agent-api'
 import { startConversation } from '../lib/start-conversation'
@@ -97,6 +98,7 @@ const identities = agentStore.identities
 const starting = ref(false)
 const newDraft = draftSlot(null)
 const modelLists = useModelLists(wire.client)
+const stopLaunchChanges = followLaunchChanges(wire.client, modelLists)
 const programs = ref(null)
 const settingsError = agentStore.loadError
 const {
@@ -390,6 +392,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   stopped = true
+  stopLaunchChanges()
   clearTimeout(retryTimer)
   window.removeEventListener('online', wake)
   document.removeEventListener('visibilitychange', onVisible)
