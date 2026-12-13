@@ -479,3 +479,23 @@ it('rechecks retained archive bytes against the currently admitted release metad
   expect(f.events).toEqual(before.events)
   expect(f.starts()).toBe(before.starts)
 })
+
+
+it('waits for the owned package preparation even when it outlasts the polling window', async () => {
+  const f = await setup(true)
+  const stage = PluginPackageVault.prototype.stage
+  const ready = deferred<void>()
+  let work: Promise<unknown> | undefined
+  vi.spyOn(PluginPackageVault.prototype, 'stage').mockImplementationOnce(function (...args) {
+    work = ready.promise.then(() => stage.apply(this, args))
+    return work as ReturnType<typeof stage>
+  })
+  const release = setTimeout(() => ready.resolve(), 1200)
+  try {
+    await expect(f.wire()).resolves.toBeDefined()
+  } finally {
+    clearTimeout(release)
+    ready.resolve()
+    await work
+  }
+})
