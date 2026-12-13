@@ -7,6 +7,7 @@ import { phoneClient } from '../src/renderer/src/client-provider/phone'
 import type { ClientApi } from '../src/shared/client-api'
 import type {
   CreateSessionInput,
+  ProvidersChangedMessage,
   RuntimeCommand,
   RuntimeCommandResult,
 } from '../src/shared/runtime-ipc'
@@ -14,7 +15,7 @@ import { servePhoneOver } from './helpers/phone-fixtures'
 import { createdSession } from './lib/created-session'
 import { RecordingSink } from './lib/host-fixture'
 
-it('creates a conversation on the phone with the selected connection and model', async () => {
+it('uses the desktop commands and provider notices for the phone conversation form', async () => {
   const input = {
     provider: 'claude',
     profileId: 'fern',
@@ -66,6 +67,34 @@ it('creates a conversation on the phone with the selected connection and model',
     defaultApprovalMode: 'ask',
     externalMcpServers: [],
   } as const satisfies RuntimeCommandResult<'agentIdentities'>
+  const connections = [
+    {
+      id: view.id,
+      provider: view.provider,
+      name: view.name,
+      authMethod: 'api-key',
+      credentialSource: 'provider-api-key',
+      enabled: true,
+    },
+  ] as const satisfies RuntimeCommandResult<'providerConnections'>
+  const resolve = {
+    profileId: input.profileId,
+    askedProvider: input.provider,
+    askedConnectionId: input.connectionId,
+    providers: [{ provider: input.provider, ready: true }],
+  }
+  const resolved = {
+    provider: input.provider,
+    pickerProvider: input.provider,
+    connectionId: input.connectionId,
+    readiness: resolve.providers,
+  }
+  const resolveProviderLaunch = vi.fn(() => resolved)
+  const addHandAddedModel = vi.fn(async () => [input.model])
+  const deleteHandAddedModel = vi.fn(async () => [])
+  const setDefaultApprovalMode = vi.fn(() => ({ defaultApprovalMode: 'auto' as const }))
+  const noteUserCommand = vi.fn()
+  const close = vi.fn(async () => {})
   const host = {
     closing: false,
     createSession,
@@ -73,6 +102,13 @@ it('creates a conversation on the phone with the selected connection and model',
     providerLaunchChoices: () => launchChoices,
     connectionReads: () => ({ kinds: () => [kind], list: () => [view] }),
     agentIdentities: () => identities,
+    providerConnections: () => connections,
+    resolveProviderLaunch,
+    addHandAddedModel,
+    deleteHandAddedModel,
+    setDefaultApprovalMode,
+    noteUserCommand,
+    close,
   }
   const mac = await servePhoneOver(host)
   const scan = new URL(mac.scanUrl)
@@ -141,6 +177,50 @@ it('creates a conversation on the phone with the selected connection and model',
       phone.client.agents.agentIdentities(),
     ])
     expect(phoneReads).toEqual(desktop)
+
+    const form: Partial<Omit<ClientApi, 'agents' | 'sessions'>> = phone.client
+    const agents: Partial<ClientApi['agents']> = phone.client.agents
+    expect(form).toEqual(
+      expect.objectContaining({
+        resolveProviderLaunch: expect.any(Function),
+        providerConnections: expect.any(Function),
+        addHandAddedModel: expect.any(Function),
+        deleteHandAddedModel: expect.any(Function),
+        onProvidersChanged: expect.any(Function),
+      }),
+    )
+    expect(await form.resolveProviderLaunch!(resolve)).toEqual(resolved)
+    expect(resolveProviderLaunch).toHaveBeenCalledExactlyOnceWith({
+      kind: 'resolveProviderLaunch',
+      ...resolve,
+    })
+    expect(await form.providerConnections!()).toEqual(connections)
+    const model = { provider, model: input.model }
+    expect(await form.addHandAddedModel!(model)).toEqual([input.model])
+    expect(addHandAddedModel).toHaveBeenCalledExactlyOnceWith(provider, input.model)
+    expect(await form.deleteHandAddedModel!(model)).toEqual([])
+    expect(deleteHandAddedModel).toHaveBeenCalledExactlyOnceWith(provider, input.model)
+    expect(await agents.setDefaultApprovalMode!({ mode: 'auto' })).toEqual({
+      defaultApprovalMode: 'auto',
+    })
+    expect(setDefaultApprovalMode).toHaveBeenCalledExactlyOnceWith('auto')
+    await sessions.close!({ sessionId: session.sessionId })
+    const person = expect.objectContaining({ aPersonIsBehindIt: true })
+    expect(noteUserCommand).toHaveBeenCalledExactlyOnceWith(session.sessionId, 'closed', person)
+    expect(close).toHaveBeenCalledExactlyOnceWith(session.sessionId, person)
+
+    const heard = vi.fn()
+    const unsubscribe = form.onProvidersChanged!(heard)
+    const providerChange = { what: 'connections', provider } satisfies ProvidersChangedMessage
+    const publishProviderChange = async () => {
+      const received = once(socket!, 'message', { signal: AbortSignal.timeout(5_000) })
+      mac.publish({ kind: 'providers', message: providerChange })
+      await received
+    }
+    await publishProviderChange()
+    unsubscribe()
+    await publishProviderChange()
+    expect(heard).toHaveBeenCalledExactlyOnceWith(providerChange)
   } finally {
     socket?.terminate()
     vi.unstubAllGlobals()

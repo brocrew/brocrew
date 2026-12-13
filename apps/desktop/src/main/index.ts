@@ -492,6 +492,7 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     pluginController,
     pluginSupervisor,
     windowChangeNotices,
+    phoneProvidersMoved: privatePhone?.providersMoved,
     phoneStatesMoved: privatePhone?.statesMoved,
     migrationsAppliedOrNull,
     themes: () => themes,

@@ -23,6 +23,7 @@ import { withDeadline } from '@brobot2/runtime'
 import {
   PROVIDERS_CHANGED_CHANNEL,
   RUNTIME_STATES_CHANNEL,
+  type ProvidersChangedMessage,
   type RuntimeStatesMessage,
 } from '../shared/runtime-ipc'
 import { buildIdentity } from './build-identity'
@@ -118,6 +119,7 @@ export interface RuntimeHostWiring {
   pluginController: ReturnType<typeof productionPluginController>
   pluginSupervisor: PluginSupervisorAttachment
   windowChangeNotices: ReturnType<typeof changeNotices>
+  phoneProvidersMoved?: (message: ProvidersChangedMessage) => void
   phoneStatesMoved?: (message: RuntimeStatesMessage) => void
   waitingCountMoved: (count: number, unread: number) => void
   migrationsAppliedOrNull: () => number | null
@@ -425,7 +427,7 @@ export async function composeRuntimeHost(
       read: () => readKeptAccounts(providerAccountsFile(userData)),
       write: (accounts) => writeKeptAccounts(providerAccountsFile(userData), accounts),
     },
-    providersMoved: (message) =>
+    providersMoved: (message) => {
       broadcastRuntime(
         () => BrowserWindow.getAllWindows(),
         PROVIDERS_CHANGED_CHANNEL,
@@ -433,7 +435,9 @@ export async function composeRuntimeHost(
         (error) => console.error('BroCrew could not tell a window a provider fact moved:', error),
         mainThreadWork,
         'window provider broadcast',
-      ),
+      )
+      wiring.phoneProvidersMoved?.(message)
+    },
     openExternal: (url) => shell.openExternal(url),
     revealPath: (path) => shell.showItemInFolder(path),
     openPath: (path) => shell.openPath(path),
