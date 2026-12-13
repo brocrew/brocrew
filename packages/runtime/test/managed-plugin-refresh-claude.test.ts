@@ -126,6 +126,7 @@ it.each(['settles', 'stop', 'close'] as const)('a pending Claude refresh keeps i
   })
   servers = [{ name: 'plugin-fern', url: 'http://127.0.0.1:8123/mcp', capability: 'a'.repeat(64) }]
   const sending = handle.send('fictional turn')
+  let retrying: Promise<void> | undefined
   let refused: unknown
   void sending.catch((error) => {
     refused = error
@@ -142,13 +143,22 @@ it.each(['settles', 'stop', 'close'] as const)('a pending Claude refresh keeps i
       else await handle.close()
       await expect(sending).rejects.toMatchObject({ name: 'Error', message: "Your message wasn't sent. Press Send to try again." })
       expect(sent).not.toHaveBeenCalled()
+      if (how === 'stop') {
+        retrying = handle.send('a later turn')
+        await vi.advanceTimersByTimeAsync(PLUGIN_ATTACHMENT_WAIT_MS + 1)
+        expect(handle.status()).toBe('working')
+        expect(sent).not.toHaveBeenCalled()
+        expect(setMcpServers).toHaveBeenCalledOnce()
+      }
     }
   } finally {
     finish()
     await sending.catch(() => {})
+    await retrying
   }
   await vi.advanceTimersByTimeAsync(0)
   if (how === 'settles') expect(sent).toHaveBeenCalledExactlyOnceWith('fictional turn')
+  else if (how === 'stop') expect(sent).toHaveBeenCalledExactlyOnceWith('a later turn')
   else expect(sent).not.toHaveBeenCalled()
   expect(setMcpServers).toHaveBeenCalledOnce()
 })
