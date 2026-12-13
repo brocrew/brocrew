@@ -72,6 +72,7 @@ test('real reload projection uses actual host/factory/preload and restores ordin
   try {
     for (const name of [
       'apps/desktop/src/main/index.ts',
+      'apps/desktop/src/main/app-window.ts',
       'apps/desktop/src/main/runtime-host-composition.ts',
       'apps/desktop/src/preload/index.ts',
       'apps/desktop/electron.vite.config.ts',
@@ -105,6 +106,13 @@ test('real reload projection uses actual host/factory/preload and restores ordin
     const entry = fs.readFileSync(path.join(target, 'apps/desktop/src/main/index.ts'), 'utf8')
     assert.ok(entry.includes('bindReloadGateHost(runtimeHost)'))
     assert.ok(entry.includes('reloadGateCommand(authorizeReloadRequest('))
+    const windowPath = path.join(target, 'apps/desktop/src/main/app-window.ts')
+    const projectedWindow = fs.readFileSync(windowPath, 'utf8')
+    assert.match(projectedWindow, /let reloadGateWindow: BrowserWindow \| null = null;/)
+    assert.match(
+      projectedWindow,
+      /reloadGateWindow=window;\n    if \(hidden\(\)\) keepOutOfSight\(window\)/,
+    )
     const composition = fs.readFileSync(
       path.join(target, 'apps/desktop/src/main/runtime-host-composition.ts'),
       'utf8',
@@ -152,6 +160,10 @@ test('real reload projection uses actual host/factory/preload and restores ordin
     )
     assert.deepEqual(events, [])
     projected.restore()
+    assert.equal(
+      fs.readFileSync(windowPath, 'utf8'),
+      fs.readFileSync(path.join(repo, 'apps/desktop/src/main/app-window.ts'), 'utf8'),
+    )
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
