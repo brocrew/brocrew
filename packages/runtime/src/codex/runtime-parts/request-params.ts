@@ -139,10 +139,26 @@ function threadConfigOverlay(
   }
   if (workRoots.length > 0) overlay['sandbox_workspace_write.writable_roots'] = [...workRoots]
   return withCodexCoreMcp(
-    withManagedPluginMcp(overlay, managedPluginMcp, CORE_TOOL_WAIT_SECONDS),
+    withPluginCallWait(withManagedPluginMcp(overlay, managedPluginMcp), managedPluginMcp),
     coreMcp,
     coreToolNames,
   )
+}
+
+/** Each plugin's entry says how long a call may take; left unsaid, Codex cuts it at 60 seconds. */
+function withPluginCallWait(
+  config: { [key: string]: JsonValue | undefined },
+  plugins: readonly ManagedPluginMcpServer[] = [],
+): { [key: string]: JsonValue | undefined } {
+  const servers = config['mcp_servers']
+  if (typeof servers !== 'object' || servers === null || Array.isArray(servers)) return config
+  const waited = { ...servers }
+  for (const { name } of plugins) {
+    const entry = waited[name]
+    if (typeof entry === 'object' && entry !== null && !Array.isArray(entry))
+      waited[name] = { ...entry, tool_timeout_sec: CORE_TOOL_WAIT_SECONDS }
+  }
+  return { ...config, mcp_servers: waited }
 }
 
 export interface ThreadOpening {
