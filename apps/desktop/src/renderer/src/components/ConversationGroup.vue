@@ -43,13 +43,9 @@ defineEmits<{ toggle: [] }>()
         <use href="#i-chevron" />
       </svg>
       <span class="section-name" :title="heading">{{ heading }}</span>
-      <span
-        v-if="badge"
-        class="count badge"
-        data-cy="rail-needs-you"
-        :title="badgeTitle"
-        >{{ count }}</span
-      >
+      <span v-if="badge" class="count badge" data-cy="rail-needs-you" :title="badgeTitle">{{
+        count
+      }}</span>
       <span v-else-if="count !== null" class="count" :data-cy="`rail-count-${name}`">{{
         count
       }}</span>
