@@ -477,22 +477,10 @@ defineExpose({ showConversation })
   min-height: 0;
   flex-direction: column;
 }
-/* The agent's words get a surface of their own, so a theme's picture never runs under them. */
-.phone-conversation :deep(.msg.assistant .msg-body) {
-  padding: var(--space-8);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--panel);
-}
 /* The shared pane supplies the conversation header; the global bars give it the height. */
 .conversing > .phone-head,
 .conversing > .phone-tabs {
   display: none;
-}
-@media (max-height: 600px) {
-  .conversing :deep(.composer textarea) {
-    max-height: calc(4 * var(--line) + 2 * var(--pad-block));
-  }
 }
 .phone-status {
   padding: 0 var(--space-9);
