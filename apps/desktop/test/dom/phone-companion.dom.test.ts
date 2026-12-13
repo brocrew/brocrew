@@ -7,6 +7,7 @@ import { settleTicks } from '../helpers/test-timing'
 import { mount, unmountAll, paneProps, record } from './harness'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { throughTheClient } from './through-the-client'
+import { provideMainTab, type MainTab } from '../../src/renderer/src/composables/useMainTab'
 
 afterEach(unmountAll)
 
@@ -153,72 +154,82 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(opened).toHaveBeenCalledTimes(3)
 })
 
-it('pages the shared group and shows the pane header on the phone', async () => {
-  localStorage.clear()
-  const conversations = phoneConversationRows(20)
-  const host = mount(
-    throughTheClient(
-      defineComponent({
-        setup() {
-          const selected = ref<string | null>(null)
-          return () =>
-            h(
-              PhoneCompanion,
-              {
-                mac: 'Mac',
-                connected: true,
-                coverageComplete: true,
-                minute: 0,
-                waitingCount: 0,
-                conversations,
-                running: [],
-                conversation: selected.value,
-                conversationReady: true,
-                onOpen: (id: string) => {
-                  selected.value = id
+it.each(['files', 'graph'] as const)(
+  'pages the shared group and shows the transcript despite a saved %s tab',
+  async (saved) => {
+    const savedTab = ref<MainTab>(saved)
+    localStorage.clear()
+    const conversations = phoneConversationRows(20)
+    const host = mount(
+      throughTheClient(
+        defineComponent({
+          setup() {
+            provideMainTab(savedTab)
+            const selected = ref<string | null>(null)
+            return () =>
+              h(
+                PhoneCompanion,
+                {
+                  mac: 'Mac',
+                  connected: true,
+                  coverageComplete: true,
+                  minute: 0,
+                  waitingCount: 0,
+                  conversations,
+                  running: [],
+                  conversation: selected.value,
+                  conversationReady: true,
+                  onOpen: (id: string) => {
+                    selected.value = id
+                  },
                 },
-              },
-              {
-                conversation: ({ back }: { back: () => void }) =>
-                  h(
-                    ConversationPane,
-                    paneProps({
-                      record: record([]),
-                      desktopActions: false,
-                      goBack: back,
-                      touch: true,
-                      drawerOpen: false,
-                    }),
-                  ),
-              },
-            )
-        },
-      }),
-      { processMemory: async () => null },
-    ),
-    {},
-    { width: 390, height: 844 },
-  ).host
-  host.querySelector<HTMLElement>('nav button:last-child')!.click()
-  await settle()
-  const list = host.querySelector<HTMLElement>('[data-screen="conversations"]')!
-  expect(list.querySelectorAll('[role="button"]')).toHaveLength(15)
-  const more = list.querySelector<HTMLElement>('[data-cy="rail-show-more"]')!
-  expect(more.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-  more.click()
-  await settle()
-  expect(list.querySelectorAll('[role="button"]')).toHaveLength(20)
-  list.querySelector<HTMLElement>('[role="button"]')!.click()
-  await settle()
-  const headers = host.querySelectorAll<HTMLElement>('.session-header')
-  expect(headers).toHaveLength(1)
-  expect(headers[0]!.classList.contains('compact')).toBe(true)
-  expect(getComputedStyle(headers[0]!).display).not.toBe('none')
-  expect(headers[0]!.scrollWidth).toBeLessThanOrEqual(headers[0]!.clientWidth)
-  expect(host.querySelector('.phone-conversation-name')).toBeNull()
-  expect(host.querySelector('.phone-conversation-title')).toBeNull()
-  expect(headers[0]!.querySelector('.header-back')).not.toBeNull()
-  for (const selector of ['.phone-head', '.phone-tabs']) {
-    expect(getComputedStyle(host.querySelector(selector)!).display).toBe('none')
-  }
-})
+                {
+                  conversation: ({ back }: { back: () => void }) =>
+                    h(
+                      ConversationPane,
+                      paneProps({
+                        record: record([]),
+                        desktopActions: false,
+                        goBack: back,
+                        touch: true,
+                        drawerOpen: false,
+                      }),
+                    ),
+                },
+              )
+          },
+        }),
+        { processMemory: async () => null },
+      ),
+      {},
+      { width: 390, height: 844 },
+    ).host
+    host.querySelector<HTMLElement>('nav button:last-child')!.click()
+    await settle()
+    const list = host.querySelector<HTMLElement>('[data-screen="conversations"]')!
+    expect(list.querySelectorAll('[role="button"]')).toHaveLength(15)
+    const more = list.querySelector<HTMLElement>('[data-cy="rail-show-more"]')!
+    expect(more.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    more.click()
+    await settle()
+    expect(list.querySelectorAll('[role="button"]')).toHaveLength(20)
+    list.querySelector<HTMLElement>('[role="button"]')!.click()
+    await settle()
+    expect(host.querySelector('[data-cy="main-tabs"]')).toBeNull()
+    expect(getComputedStyle(host.querySelector('[data-cy="main-conversation"]')!).display).not.toBe(
+      'none',
+    )
+    expect(savedTab.value).toBe(saved)
+    const headers = host.querySelectorAll<HTMLElement>('.session-header')
+    expect(headers).toHaveLength(1)
+    expect(headers[0]!.classList.contains('compact')).toBe(true)
+    expect(getComputedStyle(headers[0]!).display).not.toBe('none')
+    expect(headers[0]!.scrollWidth).toBeLessThanOrEqual(headers[0]!.clientWidth)
+    expect(host.querySelector('.phone-conversation-name')).toBeNull()
+    expect(host.querySelector('.phone-conversation-title')).toBeNull()
+    expect(headers[0]!.querySelector('.header-back')).not.toBeNull()
+    for (const selector of ['.phone-head', '.phone-tabs']) {
+      expect(getComputedStyle(host.querySelector(selector)!).display).toBe('none')
+    }
+  },
+)

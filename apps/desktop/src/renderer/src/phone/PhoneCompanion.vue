@@ -477,10 +477,6 @@ defineExpose({ showConversation })
   min-height: 0;
   flex-direction: column;
 }
-/* On the phone a conversation is its transcript and message box; Graph and Files wait. */
-.phone-conversation :deep(.main-tabs) {
-  display: none;
-}
 /* The agent's words get a surface of their own, so a theme's picture never runs under them. */
 .phone-conversation :deep(.msg.assistant .msg-body) {
   padding: var(--space-8);

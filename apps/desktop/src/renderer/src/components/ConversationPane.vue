@@ -445,6 +445,7 @@ const fromPane: PanelFromThePane = {
         @dragleave="dragsOnTheConversation.dragleave"
         @drop="dragsOnTheConversation.drop"
         :conversation="props.record.sessionId"
+        :conversation-only="props.touch"
         :forest="props.forest ?? null"
         :forest-pending="props.forestPending"
         :forest-error="props.forestError"

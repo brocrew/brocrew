@@ -16,6 +16,7 @@ import { useMainTab, type MainTab } from '../composables/useMainTab'
 
 const props = defineProps<{
   conversation: string
+  conversationOnly?: boolean
   /** The forest is read only by the graph or a file's link to its holder. */
   forest: ForestView | null | (() => ForestView | null)
   forestPending?: boolean
@@ -32,7 +33,13 @@ const emit = defineEmits<{
   select: [conversation: string]
 }>()
 
-const tab = useMainTab()
+const savedTab = useMainTab()
+const tab = computed({
+  get: () => (props.conversationOnly ? 'conversation' : savedTab.value),
+  set: (value: MainTab) => {
+    savedTab.value = value
+  },
+})
 const library = useFilesLibrary()
 const forest = computed(() => (typeof props.forest === 'function' ? props.forest() : props.forest))
 const graphView = computed(() => conversationForest(forest.value, props.conversation))
@@ -87,6 +94,7 @@ const fileCount = computed(() => library?.count.value ?? null)
 <template>
   <div class="conversation-main">
     <div
+      v-if="!props.conversationOnly"
       class="main-tabs"
       role="tablist"
       aria-label="What the main panel shows"
@@ -120,8 +128,8 @@ const fileCount = computed(() => library?.count.value ?? null)
     <div
       v-show="tab === 'conversation'"
       :id="`${id}-panel-conversation`"
-      role="tabpanel"
-      :aria-labelledby="`${id}-tab-conversation`"
+      :role="props.conversationOnly ? undefined : 'tabpanel'"
+      :aria-labelledby="props.conversationOnly ? undefined : `${id}-tab-conversation`"
       class="main-conversation"
       data-cy="main-conversation"
     >
