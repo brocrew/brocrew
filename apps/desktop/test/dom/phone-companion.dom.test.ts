@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import { phoneConversationRows } from '../lib/phone-conversation-rows'
+import { phoneConversationRows } from './phone-conversation-rows'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import { settleTicks } from '../helpers/test-timing'
 import { mount, unmountAll, paneProps, record } from './harness'
