@@ -419,8 +419,8 @@ for (const width of [251.68, 266.2]) {
     const m = await draw([row], null, undefined, 'full', pending)
     m.host.style.width = `${width}px`
     const title = m.q('rail-brobot-title-person-21')
-    expect(title.textContent?.trim()).toBe(`person-21 · ${listingTitle}`)
-    expect(title.title).toBe(`person-21 · ${listingTitle}`)
+    expect(title.textContent?.trim()).toBe(`BroBot · ${listingTitle}`)
+    expect(title.title).toBe(`BroBot · ${listingTitle}`)
     expect(title.textContent).not.toContain('W99.4')
     expect(getComputedStyle(title).whiteSpace).toBe('nowrap')
     expect(title.getBoundingClientRect().height).toBeCloseTo(
