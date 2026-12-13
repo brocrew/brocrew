@@ -201,6 +201,8 @@ export interface RuntimeHostDeps {
   windowReader?: WindowStoreReader
   /** Reads the ledger for the once-only model link off the main thread. */
   modelLinkReader?: ModelLinkReader
+  /** How long that read may take before the link is given up; tests shorten it. */
+  modelLinkDeadlineMs?: number
   filesLibraries?: FilesLibraryWindows
   filesLibraryRevision?: () => string | null
   teamProfileGraphs?: TeamProfileGraphWindows
