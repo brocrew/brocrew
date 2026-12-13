@@ -4,6 +4,7 @@ import type { ProgressListener, RecoveryService, StartupVerdict } from '../share
 import { MigrationFailed } from './db/open-workspace-database'
 import { workspaceStartup } from './data-folder'
 import { indexesAtStart } from './indexes-at-start'
+import { sayAtOnce } from './logging/log'
 import { resolveMigrationsFolder } from './migrations-folder'
 import type { HostGateVerdict } from './one-host-gate'
 import { pluginStartupTrace } from './plugins/startup-failure'
@@ -34,7 +35,6 @@ interface WorkspaceStartupRecoveryOptions {
   settled(): void
   working(what: WorkingOn): void
   progress: ProgressListener
-  log(line: string): void
 }
 
 export function createWorkspaceStartupRecovery({
@@ -44,7 +44,6 @@ export function createWorkspaceStartupRecovery({
   settled,
   working,
   progress,
-  log,
 }: WorkspaceStartupRecoveryOptions) {
   let recoveryService: RecoveryService | null = null
   let theOneAppAnswer: HostGateVerdict = 'unknown'
@@ -165,7 +164,7 @@ export function createWorkspaceStartupRecovery({
           }
         : {}),
       ownership: () => Promise.resolve(launchOwnership),
-      log,
+      log: sayAtOnce,
       working,
       progress,
       verifyCopy: recoveryCopyVerifier.verify,

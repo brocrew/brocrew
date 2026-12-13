@@ -34,13 +34,13 @@ import {
   openLog,
   readDebugChoice,
   saveDebugChoice,
+  sayAtOnce,
   serviceLogFile,
   setDebug,
 } from './logging/log'
 import { LOGGING_CHANNELS } from '../shared/logging'
 import { broadcastRuntime } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
-import { writeSync } from 'node:fs'
 import { inspect } from 'node:util'
 import { join } from 'node:path'
 import {
@@ -78,23 +78,19 @@ import { carefulWorkspaceName } from './dock-label'
 import { createDockLabelLifetime } from './dock-label-lifetime'
 import { MigrationFailed } from './db/open-workspace-database'
 import { NewerDatabaseError, UnreadableDatabaseError } from './db/newer-database'
-import type { StartupVerdict } from '../shared/recovery'
+import type { RecoveryService, StartupVerdict } from '../shared/recovery'
 import {
   KEEP_RECOVERY_WINDOW_SWITCH,
   keepsTheRecoveryWindow,
   whyItDidNotStart,
-  type WorkingOn,
 } from './recovery/coordinator'
-import { createHistoryReader } from './recovery/history-reader'
 import {
-  CLOSED_WHILE_CHECKING,
   FAIL_LINE,
   OPENED_FOR_RECOVERY_LINE,
   OPENED_NORMALLY_LINE,
   READY_LINE,
 } from './recovery/log-lines'
-import { createRecoveryCalls, type RecoveryCalls } from './recovery/window-calls'
-import { openRecoveryWindow, registerRecoveryIpc, tellTheWindow } from './recovery-window'
+import { createRecoveryWindowLifetime } from './recovery-window-lifetime'
 import { aCommandsKind, registerRuntimeIpc, webContentsSink } from './runtime/ipc'
 import { ASSET_SCHEME_PRIVILEGES, installAssetProtocol } from './asset-protocol'
 import { THEME_SCHEME_PRIVILEGES, installThemeProtocol } from './themes/asset-protocol'
@@ -118,7 +114,7 @@ import type { DraftStorage } from './database/drafts'
 import { createSqliteDraftStorage } from './database/sqlite/workspace/drafts'
 import { conversationsHeld, migrationsRecorded } from './database/sqlite/workspace/app-counts'
 import { createAppDrafts } from './app-drafts'
-import { keepTheSystemZone, readTheSystemZoneNow } from './system-zone'
+import { keepTheSystemZone } from './system-zone'
 import { LOCAL_ZONE_MOVED_CHANNEL, readLocalTimeFrom, type LocalZone } from '../shared/local-time'
 import { createAppWindows, isDevServer } from './app-window'
 import { bringBackTheWindow } from './window-comes-back'
@@ -161,8 +157,6 @@ try {
 }
 nameTheAppToWindows(app)
 
-const STDERR_FD = 2
-
 protocol.registerSchemesAsPrivileged([
   ASSET_SCHEME_PRIVILEGES,
   THEME_SCHEME_PRIVILEGES,
@@ -174,13 +168,11 @@ const memoryJournal = createMemoryJournalLifetime(() => db)
 let startFailed = false
 
 let theDataOpened = false
-let recoveryCalls: RecoveryCalls | null = null
-let recoveryWindow: BrowserWindow | null = null
-let workingOnNow: WorkingOn | null = null
-let workingTimer: ReturnType<typeof setTimeout> | null = null
-let workingShown: WorkingOn | null = null
-let checkingTheData = false
-let closedWhileCheckingSaid = false
+const recoveryWindow = createRecoveryWindowLifetime({
+  hidden: () => presentation.hidden,
+  actions: (): RecoveryService => startupRecovery.windowActions(() => stoppingTheStart),
+  endProcess: endTheProcess,
+})
 let saidItDidNotStart = false
 let saidOpenedForRecovery = false
 let stoppingTheStart: Promise<void> | null = null
@@ -195,13 +187,10 @@ const startupRecovery = createWorkspaceStartupRecovery({
   storageMaintenance,
   withRecoveryCopies: <T>(work: () => Promise<T>): Promise<T> =>
     recoveryCopies.withRecoveryCopies(work),
-  checking: () => {
-    checkingTheData = true
-  },
-  settled: stopCheckingTheData,
-  working: sayWorkingIfItTakesLong,
-  progress: (done, total) => recoveryCalls?.progress(done, total),
-  log: sayAtOnce,
+  checking: recoveryWindow.checking,
+  settled: recoveryWindow.stopCheckingTheData,
+  working: recoveryWindow.sayWorkingIfItTakesLong,
+  progress: recoveryWindow.progress,
 })
 
 let keepTheRecoveryWindowHidden: boolean | null = null
@@ -502,43 +491,8 @@ function registerIpc(
   })
 }
 
-const SAY_WORKING_AFTER_MS = 2000
-
-function sayAtOnce(line: string): void {
-  const bytes = Buffer.from(`${line}\n`, 'utf8')
-  try {
-    for (let written = 0; written < bytes.length;) {
-      written += writeSync(STDERR_FD, bytes, written, bytes.length - written)
-    }
-  } catch {
-    console.error(line)
-  }
-}
-
-function stopCheckingTheData(): void {
-  checkingTheData = false
-  if (workingTimer !== null) clearTimeout(workingTimer)
-  workingTimer = null
-  workingOnNow = null
-}
-
-function sayWorkingIfItTakesLong(what: WorkingOn): void {
-  if (recoveryCalls !== null) {
-    if (workingShown !== null && workingShown !== what) showRecovery({ kind: 'working', what })
-    return
-  }
-  workingOnNow = what
-  if (presentation.hidden || workingTimer !== null) return
-  workingTimer = setTimeout(() => {
-    workingTimer = null
-    if (workingOnNow !== null && recoveryCalls === null) {
-      showRecovery({ kind: 'working', what: workingOnNow })
-    }
-  }, SAY_WORKING_AFTER_MS)
-}
-
 function endInRecovery(verdict: StartupVerdict): void {
-  if (closedWhileCheckingSaid) return
+  if (recoveryWindow.closedWhileChecking) return
   if (!saidItDidNotStart) {
     saidItDidNotStart = true
     sayAtOnce(FAIL_LINE)
@@ -561,14 +515,11 @@ function endInRecovery(verdict: StartupVerdict): void {
       return
     }
   }
-  showRecovery(verdict)
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (window !== recoveryWindow) window.destroy()
-  }
+  recoveryWindow.showFailure(verdict)
 }
 
 async function endAFailedStart(error: unknown, ownership: HostGateVerdict): Promise<void> {
-  if (closedWhileCheckingSaid) return
+  if (recoveryWindow.closedWhileChecking) return
   try {
     workspaceStartup(app)?.assertDatabase()
   } catch (refusal) {
@@ -660,73 +611,10 @@ function stopWhatTheStartStarted(): Promise<void> {
   return stoppingTheStart
 }
 
-function sayClosedWhileChecking(): void {
-  if (closedWhileCheckingSaid) return
-  closedWhileCheckingSaid = true
-  sayAtOnce(FAIL_LINE)
-  sayAtOnce(CLOSED_WHILE_CHECKING)
-}
-
-function showRecovery(verdict: StartupVerdict): void {
-  workingShown = verdict.kind === 'working' ? verdict.what : null
-  if (recoveryCalls !== null) {
-    recoveryCalls.settle(verdict)
-  } else {
-    recoveryCalls = createRecoveryCalls({
-      service: startupRecovery.windowActions(() => stoppingTheStart),
-      verdict,
-      openReader: (database) => createHistoryReader(database),
-      zone: () => readTheSystemZoneNow(),
-      sendVerdict: (settled) => tellTheWindow(recoveryWindow, { verdict: settled }),
-      sendProgress: (done, total) => tellTheWindow(recoveryWindow, { done, total }),
-      quit: () => quitFromRecovery(),
-      relaunch: () => relaunchIntoANormalStart(),
-      reveal: (path) => shell.showItemInFolder(path),
-    })
-    registerRecoveryIpc(ipcMain, () => recoveryWindow, recoveryCalls)
-  }
-  openTheRecoveryWindow()
-}
-
-function openTheRecoveryWindow(): void {
-  if (recoveryWindow !== null) return
-  const opened = openRecoveryWindow({
-    hidden: presentation.hidden,
-    openExternal: (url) => void shell.openExternal(url),
-    release: () => recoveryCalls?.close(),
-    onClosed: () => {
-      if (recoveryWindow !== opened) return
-      recoveryWindow = null
-      quitFromRecovery()
-    },
-  })
-  recoveryWindow = opened
-}
-
-function quitFromRecovery(): void {
-  if (checkingTheData) sayClosedWhileChecking()
-  recoveryCalls?.close()
-  endTheProcess(1)
-}
-
-function relaunchIntoANormalStart(): void {
-  recoveryCalls?.close()
-  app.relaunch()
-  endTheProcess(0)
-}
-
-function handOverToTheAppWindow(): void {
-  const handed = recoveryWindow
-  if (handed === null) return
-  recoveryWindow = null
-  recoveryCalls?.close()
-  handed.close()
-}
-
 function showThisStartsWindow(): void {
   if (startFailed) return
   if (theDataOpened) appWindows.createWindow()
-  else if (recoveryCalls !== null) openTheRecoveryWindow()
+  else recoveryWindow.showAgain()
 }
 
 function endTheProcess(code: number): void {
@@ -817,9 +705,7 @@ function start(ownership: HostGateVerdict): void {
     console.warn('BroCrew could not announce this open workspace:', error),
   )
 
-  app.on('before-quit', () => {
-    if (checkingTheData) sayClosedWhileChecking()
-  })
+  app.on('before-quit', recoveryWindow.noteQuit)
   app.on('before-quit', (event) => lifetime.beforeQuit(event))
   app.on('window-all-closed', () => lifetime.windowAllClosed(process.platform))
   app.on('will-quit', () => lifetime.noteQuitPhase('will-quit'))
@@ -854,13 +740,13 @@ function start(ownership: HostGateVerdict): void {
       let finishStartupPhase = pluginStartupTrace.begin('workspace-recovery', 'startup')
       const verdict = await startupRecovery.theVerdictBeforeTheData(ownership)
       finishStartupPhase(verdict.kind === 'open' ? undefined : verdict.kind)
-      if (closedWhileCheckingSaid) return
+      if (recoveryWindow.closedWhileChecking) return
       if (verdict.kind !== 'open') {
         endInRecovery(verdict)
         return
       }
       await startupRecovery.compactDataBeforeOpen()
-      if (closedWhileCheckingSaid || startupRecovery.aborted) return
+      if (recoveryWindow.closedWhileChecking || startupRecovery.aborted) return
       const startBegan = performance.now()
       const localZone = keepTheSystemZone((moved) => {
         for (const window of BrowserWindow.getAllWindows()) {
@@ -914,7 +800,7 @@ function start(ownership: HostGateVerdict): void {
         }
       })
       await startupRecovery.openTheDatabaseOffMain()
-      if (memoryJournal.closing || closedWhileCheckingSaid) return
+      if (memoryJournal.closing || recoveryWindow.closedWhileChecking) return
       const database = initDatabase()
       const drafts = createSqliteDraftStorage(database)
       host = await createRuntimeHost(database)
@@ -993,7 +879,7 @@ function start(ownership: HostGateVerdict): void {
         console.warn('[plugins] plugin-initialization-failed')
       }
       appWindows.createWindow()
-      handOverToTheAppWindow()
+      recoveryWindow.handOverToTheAppWindow()
 
       startRederive(host)
       startTitlingTheOlderFiles(host)

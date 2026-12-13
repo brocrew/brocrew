@@ -19,18 +19,17 @@ import {
 import { nodeFs } from '../src/main/recovery/files'
 import { workspaceIdFile } from '../src/main/recovery/layout'
 import { bundleAWorker } from './helpers/bundle-a-worker'
+import { parsed, recoveryFactory } from './helpers/entry-source'
 
-const index = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
-const parsed = ts.createSourceFile('index.ts', index, ts.ScriptTarget.ESNext, true)
-const recovery = ts.createSourceFile(
-  'workspace-startup-recovery.ts',
-  readFileSync(new URL('../src/main/workspace-startup-recovery.ts', import.meta.url), 'utf8'),
+const recoveryWindowSource = ts.createSourceFile(
+  'recovery-window-lifetime.ts',
+  readFileSync(new URL('../src/main/recovery-window-lifetime.ts', import.meta.url), 'utf8'),
   ts.ScriptTarget.ESNext,
   true,
 )
-const recoveryFactory = recovery.statements.find(
-  (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'createWorkspaceStartupRecovery',
-) as ts.FunctionDeclaration
+const recoveryWindowFactory = recoveryWindowSource.statements.find(
+  (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'createRecoveryWindowLifetime',
+)!
 const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.meta.url))
 const gate = () => {
   let resolve!: () => void
@@ -50,13 +49,10 @@ afterAll(() => rmSync(root, { recursive: true, force: true }))
 function wire(context: Record<string, unknown>) {
   const wanted = new Set([
     'theVerdictBeforeTheData',
-    'quitFromRecovery',
     'endTheProcess',
-    'openTheRecoveryWindow',
     'withRecoveryWork',
     'stopRecoveryWork',
     'stopWindowServices',
-    'stopCheckingTheData',
   ])
   const functions = [...parsed.statements, ...recoveryFactory.body!.statements].filter(
     (node) => ts.isFunctionDeclaration(node) && wanted.has(node.name?.text ?? ''),
@@ -79,12 +75,20 @@ function wire(context: Record<string, unknown>) {
       ),
   )
   const code =
-    functions.map((node) => node.getText()).join('\n') +
-    `\nconst checking = () => { checkingTheData = true }
-    const settled = stopCheckingTheData
+    [
+      ...functions.map((node) => node.getText()),
+      recoveryWindowFactory.getText().replace(/^export /, ''),
+    ].join('\n') +
+    `\nconst recoveryWindow = createRecoveryWindowLifetime({
+      hidden: () => presentation.hidden,
+      actions: () => ({}),
+      endProcess: endTheProcess,
+    })
+    const checking = recoveryWindow.checking
+    const settled = recoveryWindow.stopCheckingTheData
     const startupRecovery = { theVerdictBeforeTheData, stopRecoveryWork, exit: indexes.exit }
     ${[lifetime, ...listeners].map((node) => node.getText(parsed)).join('\n')}
-    globalThis.quitWindow = openTheRecoveryWindow
+    globalThis.quitWindow = () => recoveryWindow.showFailure({ kind: 'failed' })
     globalThis.beginInspection = startupRecovery.theVerdictBeforeTheData
     globalThis.shutdown = () => lifetime.shuttingDown`
   runInNewContext(
@@ -143,12 +147,6 @@ for (const route of [
       stoppingRecoveryWork: null,
       createAppLifetime,
       recoveryService: null,
-      recoveryCalls: null,
-      recoveryWindow: null,
-      checkingTheData: false,
-      closedWhileCheckingSaid: false,
-      workingTimer: null,
-      workingOnNow: null,
       thisBuildsMigrations: null,
       resolveMigrationsFolder: () => migrations,
       buildLineage: async () => [],
@@ -160,9 +158,11 @@ for (const route of [
         return {}
       },
       shell: {},
-      sayClosedWhileChecking: () => {
-        context.closedWhileCheckingSaid = true
-      },
+      FAIL_LINE: 'failed',
+      CLOSED_WHILE_CHECKING: 'closed while checking',
+      createRecoveryCalls: () => ({ close: () => {} }),
+      registerRecoveryIpc: () => {},
+      ipcMain: {},
       theRecoveryService: () => ({
         inspect: () => {
           checking = makeCheckpoint({

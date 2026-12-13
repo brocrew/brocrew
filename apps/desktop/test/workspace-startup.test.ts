@@ -25,6 +25,7 @@ import {
   themeDefaultsFor,
 } from '../src/main/themes/defaults'
 import { checkTheCopyHere } from './helpers/check-the-copy-here'
+import { index, parsed, recoveryFactory } from './helpers/entry-source'
 
 const hooks = vi.hoisted(() => ({
   afterStat: undefined as ((file: unknown) => void) | undefined,
@@ -90,17 +91,6 @@ function app(): PinnableApp {
     commandLine: { hasSwitch: (name) => name === 'brobot-hidden' },
   }
 }
-const index = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
-const parsed = ts.createSourceFile('index.ts', index, ts.ScriptTarget.ESNext, true)
-const recovery = ts.createSourceFile(
-  'workspace-startup-recovery.ts',
-  readFileSync(new URL('../src/main/workspace-startup-recovery.ts', import.meta.url), 'utf8'),
-  ts.ScriptTarget.ESNext,
-  true,
-)
-const recoveryFactory = recovery.statements.find(
-  (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'createWorkspaceStartupRecovery',
-) as ts.FunctionDeclaration
 
 function declaration(name: string, statements = parsed.statements): string {
   const node = statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === name)
@@ -157,14 +147,10 @@ async function startup(
     buildLineage: async () => [],
     recoveryService: null,
     theOneAppAnswer: null,
-    checkingTheData: false,
-    workingTimer: null,
-    workingOnNow: null,
     thisBuildsMigrations: null,
-    closedWhileCheckingSaid: false,
+    recoveryWindow: { closedWhileChecking: false },
     startFailed: false,
     theDataOpened: false,
-    recoveryCalls: null,
     sayWorkingIfItTakesLong: () => {},
     performance,
     clearTimeout,
@@ -235,10 +221,8 @@ async function startup(
       declaration('theRecoveryService', recoveryFactory.body!.statements),
       declaration('theVerdictBeforeTheData', recoveryFactory.body!.statements),
       declaration('endAFailedStart'),
-      declaration('stopCheckingTheData'),
-      `const checking = () => { checkingTheData = true }
-      const settled = stopCheckingTheData
-      const log = sayAtOnce
+      `const checking = () => {}
+      const settled = () => {}
       const working = sayWorkingIfItTakesLong
       const progress = () => {}
       const startupRecovery = {
