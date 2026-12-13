@@ -1,5 +1,6 @@
 import type { SessionRef } from '@brobot2/runtime'
 import type { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { compatibilityConnectionId } from '@brobot2/shared'
 import type { SessionStore } from '../../src/main/db/session-store'
 import { newQueuedMessageId } from '../../src/main/runtime/queued-message'
 
@@ -23,6 +24,8 @@ export function seedHistoricalSuccessor(
     id: successor,
     profileId: row.profileId,
     provider: row.provider,
+    connectionId: compatibilityConnectionId(row.provider, 'sign-in'),
+    model: `fake-${row.provider}-a`,
     approvalMode: store.find(previous)?.approvalMode ?? 'ask',
     cwd: row.cwd,
     ...(parent === null ? {} : { parentSessionId: parent }),
