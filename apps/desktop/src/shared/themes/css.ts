@@ -1,5 +1,5 @@
 import { GENERIC_FONTS, THEME_SCHEMA, type Spec } from './schema'
-import { assetOwner, type Theme, type ThemeFill, type ThemeLayer } from './theme'
+import { assetOwner, isObject, type Theme, type ThemeFill, type ThemeLayer } from './theme'
 
 /** The scheme the host serves theme files on. */
 export const THEME_SCHEME = 'brobot-theme'
@@ -55,9 +55,6 @@ export const THEME_CUSTOM_PROPERTIES: readonly string[] = (() => {
   out.push(BRAND_MARK_FIGURE)
   return out
 })()
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The keyword settings, as attributes for the theme's root. */
 export function themeAttributes(theme: Theme): Record<string, string> {
