@@ -4,6 +4,7 @@ import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { UnrecordedLaunch } from '../src/main/database/session-models'
 import { modelLinkReaderIn } from '../src/main/db/session-model-reader'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { listingOneSignIn } from './helpers/a-door-listing-one-sign-in'
 import { callOn } from './helpers/call-tool'
 import { doorOver, type TestHostDeps } from './helpers/test-host'
 import { aFakeLinkWorker, LINK_WORKER_FAILURES } from './helpers/a-fake-link-worker'
@@ -14,7 +15,6 @@ const scratch = hostsOverAScratchDatabase('brobot2-give-link-', { synthetic: tru
 const window = new RecordingSink('webContents:1')
 const TOOLS = ['give_work', 'message_agent'] as const
 
-/** An agent with a stopped conversation that has no model yet, and what asks it to work. */
 /** A host that lists one sign-in, so a refusal has a connection to offer. */
 function aHost(overrides: Parameters<typeof scratch.host>[0] = {}) {
   const door = doorOver({
@@ -23,25 +23,12 @@ function aHost(overrides: Parameters<typeof scratch.host>[0] = {}) {
     prepareProviderHome: (provider) => join(scratch.dir, 'homes', provider),
   } as TestHostDeps)
   return scratch.host({
-    door: {
-      ...door,
-      connections: {
-        ...door.connections,
-        list: () => [
-          {
-            id: 'claude:sign-in',
-            provider: 'claude',
-            kind: 'sign-in',
-            name: 'Fictional sign-in',
-            status: { state: 'usable', expiresAt: null },
-          },
-        ],
-      },
-    },
+    door: listingOneSignIn(door),
     ...overrides,
   })
 }
 
+/** An agent with a stopped conversation that has no model yet, and what asks it to work. */
 async function aLegacyConversation(tool: (typeof TOOLS)[number], host = aHost()) {
   const open = async (profileId: string) =>
     (

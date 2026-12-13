@@ -1,4 +1,5 @@
 import { answerOn, callOn } from './helpers/call-tool'
+import { listingOneSignIn } from './helpers/a-door-listing-one-sign-in'
 import { navigationReply } from './helpers/navigation-reply'
 import { aServiceWorld } from './helpers/a-service-world'
 import {
@@ -77,25 +78,7 @@ describe('give_work goes to the conversation the giver names', () => {
       newSessionId: () => `sess_${++counter}`,
       now: () => clock++,
     } satisfies TestHostDeps
-    const door = doorOver(deps)
-    host = new RuntimeHost({
-      ...deps,
-      door: {
-        ...door,
-        connections: {
-          ...door.connections,
-          list: () => [
-            {
-              id: 'claude:sign-in',
-              provider: 'claude',
-              kind: 'sign-in',
-              name: 'Fictional sign-in',
-              status: { state: 'usable', expiresAt: null },
-            },
-          ],
-        },
-      },
-    })
+    host = new RuntimeHost({ ...deps, door: listingOneSignIn(doorOver(deps)) })
   })
 
   afterEach(() => closeHostFixture(host, db, userData, work))
