@@ -34,6 +34,7 @@ import { sessionFacets } from '../lib/agent-state'
 import type { ConversationRowView } from '../lib/conversation-row'
 import type { LaunchChoices } from '../lib/launch-choices'
 import { theFormSends, type PickedModel } from '../lib/model-lists'
+import { NO_LAUNCH_CHOICES } from '../lib/launch-choices'
 import { useLaunchConnection } from '../composables/useLaunchConnection'
 import { CHANGEABLE_LIVE_IN, launchFailureWords } from '../lib/front-door-words'
 import { joiningTheBox, shouldRestoreDraft } from '../lib/drafts'
@@ -268,38 +269,23 @@ const {
   readConnectionId,
   launchChoices,
   launchReadiness,
-  connectionToSend,
   connectionPickable,
 } = useLaunchConnection(props, () =>
   choose({ connectionId: undefined, model: '', reasoningEffort: '' }),
 )
 
-const shownPick = computed<PickedModel | null>(() => {
-  if (readConnectionId.value !== undefined && launchChoices.value === null) return null
-  const model = props.choices.model.trim()
-  if (model !== '' && modelMatchesProvider.value) {
-    return {
-      provider: props.defaultProvider,
-      model,
-      effort: props.choices.reasoningEffort === '' ? null : props.choices.reasoningEffort,
-      ...(readConnectionId.value === undefined ? {} : { connectionId: readConnectionId.value }),
-    }
-  }
-  const starts = props.team ? null : (launchChoices.value?.defaultModel ?? null)
-  return starts === null
-    ? null
-    : {
-        provider: props.defaultProvider,
-        ...starts,
-        ...(readConnectionId.value === undefined ? {} : { connectionId: readConnectionId.value }),
-      }
+const shownPick = computed(() => {
+  const connectionId = readConnectionId.value
+  if (connectionId === undefined) return null
+  const heldChoice =
+    modelMatchesProvider.value && props.choices.connectionId !== undefined
+      ? props.choices
+      : NO_LAUNCH_CHOICES
+  const pair = theFormSends(heldChoice, launchChoices.value)
+  return pair === null ? null : { provider: props.defaultProvider, connectionId, ...pair }
 })
 
-const shownEmpty = computed(() =>
-  props.team
-    ? `Default: ${providerName(props.defaultProvider) ?? 'this provider'}`
-    : 'Choose a model',
-)
+const shownEmpty = 'Choose a model'
 
 /**
  * Picking only records the choice, provider included, with the parent. Nothing is sent until
@@ -321,13 +307,6 @@ const startsOnSays = `Change it later in ${CHANGEABLE_LIVE_IN}.`
 const composer = ref<{ focus(): void } | null>(null)
 onMounted(() => {
   if (!props.team) void nextTick(() => composer.value?.focus())
-})
-
-const sends = computed(() => {
-  const supplied = props.team ? null : launchChoices.value
-  return modelMatchesProvider.value
-    ? theFormSends(props.choices, supplied)
-    : (supplied?.defaultModelToSend ?? null)
 })
 
 const firstApproval = ref<'ask' | 'auto' | null>(null)
@@ -420,10 +399,10 @@ const canPickReadyServer = computed(
     ),
 )
 const launchBlocked = computed<SendBlock[]>(() => {
-  if (approvalBlocked.value === null) return []
+  if (approvalBlocked.value === null) return shownPick.value === null ? [{ words: shownEmpty }] : []
   const choosingServer =
     launchReadiness.value?.[props.defaultProvider] === false && canPickReadyServer.value
-  return [{ words: choosingServer ? shownEmpty.value : approvalBlocked.value }]
+  return [{ words: choosingServer ? shownEmpty : approvalBlocked.value }]
 })
 
 const recentHeadingId = useId()
@@ -432,16 +411,6 @@ const recentHeadingId = useId()
 const cwdToSend = computed(() =>
   onAServer.value ? (serverFolder.value.trim() === '' ? null : serverFolder.value) : folder.value,
 )
-
-const settings = computed<CreateSessionInput & { profileId: string }>(() => ({
-  provider: props.defaultProvider,
-  profileId: profileId.value,
-  approvalMode: launchMode.value ?? 'ask',
-  ...(cwdToSend.value === null ? {} : { cwd: cwdToSend.value }),
-  ...(sends.value === null ? {} : { model: sends.value.model }),
-  ...(connectionToSend.value === undefined ? {} : { connectionId: connectionToSend.value }),
-  ...(sends.value?.effort == null ? {} : { reasoningEffort: sends.value.effort }),
-}))
 
 watch(onAServer, forgetAnswer)
 
@@ -463,10 +432,20 @@ async function startWith(
   _intent: SendIntent = 'now',
   attachments: HandedPath[] = [],
 ): Promise<void> {
-  if (approvalBlocked.value !== null || props.busy) return
+  const pick = shownPick.value
+  if (pick === null || approvalBlocked.value !== null || props.busy) return
+  const settings: CreateSessionInput & { profileId: string } = {
+    provider: pick.provider,
+    profileId: profileId.value,
+    approvalMode: launchMode.value ?? 'ask',
+    model: pick.model,
+    connectionId: pick.connectionId,
+    ...(cwdToSend.value === null ? {} : { cwd: cwdToSend.value }),
+    ...(pick.effort === null ? {} : { reasoningEffort: pick.effort }),
+  }
   if (props.submit) {
     launchedFromHere.value = true
-    await props.submit(settings.value, text, attachments)
+    await props.submit(settings, text, attachments)
     return
   }
   lastTried = text
@@ -474,7 +453,7 @@ async function startWith(
   launchedFromHere.value = true
   // The intent is always 'now' here: the composer is given 'starting' or 'idle', never 'busy'
   // (sendIntentFor).
-  emit('start', settings.value, text, attachments)
+  emit('start', settings, text, attachments)
 }
 
 // A start that fails or is cancelled hands its text back to this surface's own draft,
@@ -665,6 +644,7 @@ watch(
                   <span class="lbl">model</span>
                   <ModelPicker
                     choose-connection
+                    require-launch-pair
                     :providers="providers"
                     :profile-id="props.team?.profileId"
                     :readiness="launchReadiness"

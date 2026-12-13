@@ -23,8 +23,23 @@ describe.each(['claude', 'codex'] as const)(
         ?.title
     const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 400))
 
+    async function openConversation(profileId: string): Promise<string> {
+      const { sessionId } = await world.host.createSession(
+        {
+          provider,
+          profileId,
+          connectionId: `${provider}:sign-in`,
+          model: `fake-${provider}-a`,
+          approvalMode: 'ask',
+          cwd: world.root,
+        },
+        world.window,
+      )
+      return sessionId
+    }
+
     async function anOpenUnnamedConversation() {
-      const conversation = await world.personOpens('worker', world.host, provider)
+      const conversation = await openConversation('worker')
       await settle()
       notices.length = 0
       return conversation
@@ -84,8 +99,8 @@ describe.each(['claude', 'codex'] as const)(
     )
 
     it('says it when a task given to a busy conversation names it', async () => {
-      await world.bringIdentityIntoBeing('worker', provider)
-      const giver = await world.personOpens('pm', world.host, provider)
+      await openConversation('worker')
+      const giver = await openConversation('pm')
       const holder = await anOpenUnnamedConversation()
       await world.host.send(holder, 'a fictional opening line', world.window)
       await settle()

@@ -69,10 +69,7 @@ const heldRow = (over: Partial<QueuedItem>): QueuedItem & { at: number } => ({
 
 async function aRow(
   item: QueuedItem & { at: number },
-  /**
-   * ⚑ **696** · the transcript's decision (`688` L1) — `the-model-control-reads-r31.dom.test.ts` §5
-   * measures it through the pane.
-   */
+  /** ⚑ **696** · the transcript's decision (`688` L1). */
   mayCarryOn = false,
 ): Promise<{ m: Mounted; pressed: unknown[] }> {
   await page.viewport(900, 500)
@@ -528,7 +525,6 @@ describe('688 §7 · O1 — the agent’s own instructions draw in the sheet’s
   async function theSheet(instructions: () => Promise<unknown>): Promise<Mounted> {
     const store = createAgentStore({
       agentIdentities: async () => roster,
-      agentModelAndEffort: async () => null,
       profiles: async () => ['worker'],
       agentInstructions: instructions,
     } as unknown as RuntimeBridge)

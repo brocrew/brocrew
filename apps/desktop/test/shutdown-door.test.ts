@@ -213,14 +213,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   setCurrentRules: { kind: 'setCurrentRules', conversation: 'W0', text: 'A fictional rule.' },
   takeBackWork: { kind: 'takeBackWork', piece: 'W0.1' },
   closeWork: { kind: 'closeWork', piece: 'W0.1' },
-  setAgentModelAndEffort: {
-    kind: 'setAgentModelAndEffort',
-    profileId: 'pm',
-    provider: null,
-    model: null,
-    effort: null,
-  },
-  agentModelAndEffort: { kind: 'agentModelAndEffort', profileId: 'pm' },
   modelList: { kind: 'modelList', provider: 'claude' },
   addHandAddedModel: { kind: 'addHandAddedModel', provider: 'claude', model: 'nobody-added-this' },
   deleteHandAddedModel: {

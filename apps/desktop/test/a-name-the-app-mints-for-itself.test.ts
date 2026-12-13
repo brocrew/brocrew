@@ -1,3 +1,4 @@
+import { openPersonSession } from './helpers/fake-launch-choice'
 import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
 import { performance } from 'node:perf_hooks'
@@ -192,13 +193,8 @@ describe('538 · a name the app mints for itself', () => {
     rmSync(work, { recursive: true, force: true })
   })
 
-  const personOpens = async (profileId: string, provider: Provider = 'codex'): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider, profileId, cwd: work, approvalMode: 'ask' },
-      window,
-    )
-    return sessionId
-  }
+  const personOpens = async (profileId: string, provider?: Provider): Promise<string> =>
+    (await openPersonSession(host, window, work, profileId, provider)).sessionId
 
   const nameColumn = (slug: string): string | null | undefined =>
     (

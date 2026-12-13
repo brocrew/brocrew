@@ -508,13 +508,6 @@ function fakeBridge() {
     removeExternalMcpServer: async () => false,
     setAgentProvider: async () => null,
     setAgentDisplayName: async () => null,
-    setAgentModelAndEffort: async ({ profileId }) => ({
-      ok: false as const,
-      rail: 'no-such-agent' as const,
-      reason: `There is no agent called “${profileId}”, so there is nothing to choose a model for.`,
-      detail: { profileId },
-    }),
-    agentModelAndEffort: async () => null,
     modelList: async ({ provider }) => ({
       provider,
       notAsked: { ok: false as const, reason: 'no-profile' as const },

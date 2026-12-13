@@ -9,6 +9,7 @@ import { TeamLauncherFixture } from './team-launcher.fixture'
 import { DEFAULT_PROFILE_ID, type CreateSessionInput } from '../../src/shared/runtime-ipc'
 import { META, drawerProps, mount, unmountAll, visible, type Mounted } from './harness'
 import { frontDoorFrame } from './front-door-frame'
+import { listsWithLastPick, settleProviderLaunch } from './provider-launch.fixture'
 
 /**
  * # 🔴 The setting he should only ever make once — what a person SEES (500, `HO-036` §3.1)
@@ -62,11 +63,12 @@ function openFrontDoor(over: Record<string, unknown> = {}): {
   started: CreateSessionInput[]
 } {
   installBridge()
+  const lists = listsWithLastPick('codex')
   const { Frame, started } = frontDoorFrame('FrontDoorFrame', () => ({
     defaultProvider: 'codex',
     defaultApprovalMode: 'ask',
     capabilities: allProviderCapabilities(),
-    models: null,
+    lists,
     ...over,
   }))
   return { m: mount(Frame, {}, PANE), started }
@@ -92,6 +94,7 @@ describe('the saved mode reaches a new conversation', () => {
       await nextTick()
       expect(m.all('first-approval-choice')).toHaveLength(1)
       expect(m.q('choose-' + mode).getAttribute('aria-pressed')).toBe('true')
+      await settleProviderLaunch()
       ;(m.q('send-prompt') as HTMLButtonElement).click()
       await nextTick()
       expect(started[0]?.approvalMode).toBe(mode)
@@ -138,12 +141,14 @@ describe('§2 · the second door a person starts a conversation from', () => {
           profileSlug: 'archivist',
           provider: 'claude',
           defaultApprovalMode: set,
+          lists: listsWithLastPick('claude', 'archivist'),
           capabilities: allProviderCapabilities(),
           onStart: (input: CreateSessionInput) => started.push(input),
         },
         PANE,
       )
       await nextTick()
+      await settleProviderLaunch()
       const box = m.q('prompt-input') as HTMLTextAreaElement
       box.value = 'start the work'
       box.dispatchEvent(new Event('input', { bubbles: true }))

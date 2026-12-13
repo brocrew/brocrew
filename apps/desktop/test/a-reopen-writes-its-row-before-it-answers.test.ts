@@ -21,7 +21,6 @@ interface ReopenRow {
   readonly status: string
   readonly closed_by_the_quit_at: number | null
   readonly plan_ended_at: number | null
-  readonly model: string | null
 }
 
 const later = () => new Promise<void>((resolve) => setImmediate(resolve))
@@ -37,7 +36,7 @@ function aTurnLater(lives: SessionLives): SessionLives {
 const rowOf = (sessionId: string): ReopenRow =>
   scratch.db
     .prepare(
-      `SELECT status, closed_by_the_quit_at, plan_ended_at, model
+      `SELECT status, closed_by_the_quit_at, plan_ended_at
          FROM provider_session WHERE id = ?`,
     )
     .get(sessionId) as ReopenRow
@@ -105,14 +104,20 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
     expect(rowOf(sessionId).plan_ended_at).not.toBeNull()
   })
 
-  it('a row that named no model has the one its start named when the reopen answers', async () => {
+  it('a reopen records the named pair before it answers for a row without evidence', async () => {
     const window = new RecordingSink('webContents:1')
     const sessionId = await aClosedConversation(window)
-    scratch.db
-      .prepare('UPDATE provider_session SET model = NULL, reasoning_effort = NULL WHERE id = ?')
-      .run(sessionId)
-    await aHost().reopenForAPerson(sessionId, window, null)
-    expect(rowOf(sessionId).model).not.toBeNull()
+    scratch.store.setModel(sessionId, null)
+    scratch.store.setReasoningEffort(sessionId, null)
+    scratch.store.setReportedModel(sessionId, null, null)
+    await aHost().reopenForAPerson(sessionId, window, null, 'reopen', {
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-b',
+    })
+    expect(scratch.store.whatItRunsOn(sessionId)).toMatchObject({
+      model: 'fake-claude-b',
+      reasoningEffort: null,
+    })
   })
 }
 

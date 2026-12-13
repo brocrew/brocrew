@@ -627,7 +627,7 @@ describe('§5 · 5d5a991a · the card says what new conversations start on in th
     m.q('provider-models-all').click()
     await settled()
     const line = text(m.q('provider-starts-on'))
-    expect(line).toContain('Starts on claude-opus-5-5[1m] · high')
+    expect(line).toContain('Last pick · claude-opus-5-5[1m] · high')
     expect(line).not.toContain('[1M]')
   })
 
@@ -639,7 +639,7 @@ describe('§5 · 5d5a991a · the card says what new conversations start on in th
     await settled()
     m.q('provider-models-all').click()
     await settled()
-    expect(text(m.q('provider-starts-on'))).toContain('Starts on Claude-Haiku-9')
+    expect(text(m.q('provider-starts-on'))).toContain('Last pick · Claude-Haiku-9')
   })
 })
 

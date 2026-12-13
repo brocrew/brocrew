@@ -22,7 +22,7 @@ import {
   resumeFromTheReopenList,
   placedThroughTheInterimDoor,
   blockedFromTheRealDoor,
-  aPersonChoosesTheModel,
+  checkGiveLaunchChoice,
 } from './window-gestures.mjs'
 import { queryDatabase, theClaudeTranscriptOf } from './provider-records.mjs'
 
@@ -582,10 +582,7 @@ export async function stepsFrom84To85({
     const childCwd = mkdtempSync(join(tmpdir(), `brobot2-smoke-726-${provider}-elsewhere-`))
     const child = await anIdentity726('smoke-726-child')
     const parent = await anIdentity726('smoke-726-parent')
-    // The child's first turn is its brief, so its model is chosen first, as a person chooses it (see
-    // {@link aPersonChoosesTheModel}). A list that does not offer the cheap one is the provider's
-    // answer, and this half is a claim not reached.
-    const chose = await aPersonChoosesTheModel(cdp, child, provider, THE_CHEAP_ONE_LISTED[provider])
+    const chose = await checkGiveLaunchChoice(cdp, child, provider, THE_CHEAP_ONE_LISTED[provider])
     if (!chose.offered) {
       return [{ unreached: `the ${provider} child's model could not be chosen: ${chose.why}` }]
     }
@@ -600,6 +597,8 @@ export async function stepsFrom84To85({
         'You are running inside BroBot and have its agent-management tools. Do exactly one thing, ' +
         `then stop: call give_work with profile ${JSON.stringify(child)}, to "new", title ` +
         `"726 a child started outside its parent's folder", conversation_title equal to that title, ` +
+        `provider ${JSON.stringify(chose.launch.provider)}, ` +
+        `connectionId ${JSON.stringify(chose.launch.connectionId)}, model ${JSON.stringify(chose.launch.model)}, ` +
         `definition_of_done "The child answered READY.", brief "Answer READY to whoever gave ` +
         `you this, and do nothing else.", and folder ${JSON.stringify(childCwd)}. Use no other ` +
         'tool. Then reply with the one word DONE.',

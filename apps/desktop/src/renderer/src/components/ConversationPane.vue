@@ -38,6 +38,7 @@ import SessionTools from './SessionTools.vue'
 import AgentInputPopup from './AgentInputPopup.vue'
 import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
 import PromptComposer from './PromptComposer.vue'
+import ModelPicker from './ModelPicker.vue'
 import { DROP_TO_ATTACH } from '../composables/useComposerHanding'
 import ConversationMain from './ConversationMain.vue'
 import SessionDrawer from './SessionDrawer.vue'
@@ -207,6 +208,11 @@ function focus(itemId: string, behavior?: ScrollBehavior): boolean {
 
 /** The parent focuses this after a start from the new-conversation screen. */
 const composer = ref<InstanceType<typeof PromptComposer> | null>(null)
+const messageBlocks = computed(() =>
+  props.firstModelPicker?.shown === null
+    ? [...sendBlocked.value, { words: 'Choose a connection and model.' }]
+    : sendBlocked.value,
+)
 
 defineExpose({ focus, focusComposer: () => composer.value?.focus() })
 
@@ -652,6 +658,12 @@ const fromPane: PanelFromThePane = {
           </button>
         </div>
 
+        <ModelPicker
+          v-if="props.firstModelPicker"
+          :key="`first-model-${props.record.sessionId}`"
+          v-bind="props.firstModelPicker"
+        />
+
         <!-- Keyed by conversation, so switching REBUILDS the field instead of re-pointing it.
              Keeping one textarea alive across a switch left one thing behind that the draft prop
              cannot reach: an in-progress IME composition. Vue's v-model refuses to write a new
@@ -670,7 +682,7 @@ const fromPane: PanelFromThePane = {
           :submit="props.submit"
           :send-away="props.sendAway?.bind(null, props.record.sessionId)"
           :awaiting-send="props.awaitingSend"
-          :blocked="sendBlocked"
+          :blocked="messageBlocks"
           :handing="props.handing"
           :cwd="props.cwd"
           :can-attach="true"

@@ -217,7 +217,6 @@ describe('341 · the rails, before anything can reach them', () => {
         // `runsOn` went): the launch names R1's pair, so no token carries one.
         itsProvider: () => ({ provider: null, from: 'nothing-yet' }),
         theNamedModelsProvider: () => null,
-        modelChoiceOf: () => null,
         checkFolder: (path) => ({ ok: true, path }),
       }
       const admission = admitGive(
@@ -228,6 +227,8 @@ describe('341 · the rails, before anything can reach them', () => {
           brief: 'a real one',
           to: 'new',
           conversation_title: 'A real job',
+          connectionId: 'claude:sign-in',
+          model: 'fake-claude-a',
         },
         PLANNER,
         facts,
@@ -262,12 +263,14 @@ describe('341 · the rails, before anything can reach them', () => {
 
     it('⚑ THE POSITIVE · a give that passes every rail opens a conversation nobody is watching', async () => {
       const parent = await ready()
-      const outcome = await give(aPiece('worker'), as(parent))
-      // ⚑ **677 · the answer says what the launch ran on** (`R25`). 🔴 **D-042 · R1 moved a fact
-      // here: `started` became `runsOn`, and a start NAMES its pair** — with nothing chosen (the give
-      // names none, `worker` has no default, nobody picked one on Claude) it is no longer NOTHING
-      // from nobody but the provider's default BY NAME: Claude's `default` alias at `medium` (W4.28) — its
-      // effort said as a request (`effortReported: false`, R5), because Claude reports none.
+      const outcome = await give(
+        aPiece('worker', {
+          connectionId: 'claude:sign-in',
+          model: 'fake-claude-a',
+          effort: 'medium',
+        }),
+        as(parent),
+      )
       expect(outcome).toEqual({
         ok: true,
         piece: expect.any(String),
@@ -281,17 +284,15 @@ describe('341 · the rails, before anything can reach them', () => {
         targetKind: 'new',
         runsOn: {
           provider: 'claude',
-          model: 'default',
+          model: 'fake-claude-a',
           effort: 'medium',
           effortReported: false,
           how: 'started',
-          from: 'the-providers-default',
-          // ⚑ What the give itself named — nothing, so the answer claims neither half.
-          named: { model: false, effort: false },
+          from: 'named',
+          named: { model: true, effort: true },
         },
         // A give that names no folder starts the conversation in its profile's own home.
         startedIn: profileHome(userData, 'worker'),
-        startedOnDefault: true,
         // ⚑ W4.189 · a give that names no folder records none.
         givenFolder: null,
         folderNotGranted: null,

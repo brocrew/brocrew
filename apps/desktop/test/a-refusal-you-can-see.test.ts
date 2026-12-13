@@ -173,6 +173,7 @@ describe('405 · a refusal you can see', () => {
     whatAPieceIsTo: (...args) => host.whatAPieceIsTo(...args),
     readResource: (...args) => host.readResource(...args),
     queueMessage: (...args) => host.queueMessage(...args),
+    firstChoiceForMessage: (...args) => host.firstChoiceForMessage(...args),
     holdAgentMessageForStart: (...args) => host.holdAgentMessageForStart(...args),
     stateOfARecordedMessage: (...args) => host.stateOfARecordedMessage(...args),
     prepareTextForSend: (...args) => host.prepareTextForSend(...args),
@@ -237,9 +238,6 @@ describe('405 · a refusal you can see', () => {
     // ⚑ **676 · `list_questions`' counted read** — `questionsWaitingOn` with its unread count.
     questionsListedFor: (...args) => host.questionsListedFor(...args),
     createAgentFor: (...args) => host.createAgentFor(...args),
-    // ⚑ **D-042 · R2 — `create_agent`'s default, judged by the one seam** — added because the
-    // interface gained it, which is what this seam is for.
-    judgeTheDefaultItNames: (...args) => host.judgeTheDefaultItNames(...args),
     // ⚑ **582 · straight through to the real host**, like its neighbour.
     proposeAgentRules: (...args) => host.proposeAgentRules(...args),
     readAgentRules: (...args) => host.readAgentRules(...args),

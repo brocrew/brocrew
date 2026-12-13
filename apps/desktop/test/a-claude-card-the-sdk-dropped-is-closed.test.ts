@@ -103,7 +103,15 @@ describe('a Claude card the SDK aborts while it waits is closed in the record', 
 
   /** A conversation with a turn open and one permission card on it, raised as the SDK raises it. */
   async function aCard(card: string, signal: AbortSignal) {
-    const created = await host.createSession({ provider: 'claude' }, sink)
+    const created = await host.createSession(
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
+      sink,
+    )
     const id = created.sessionId
     await host.send(id, 'write the file', sink)
     fq.emit({

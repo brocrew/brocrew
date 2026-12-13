@@ -169,7 +169,7 @@ function hostFor(args: {
       return home
     },
     providerHomePath: (which, profileId) => join(managedRoot, `${profileId}-${which}`),
-    resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+    resolveCwd: (profileId, requested) => resolveSessionCwd(userData, profileId, requested),
     newSessionId: () => `sess_${String(++counter)}`,
     readProviderConfig: (which, home) => ({
       home,
@@ -224,6 +224,7 @@ function scrubsFor(args: {
     ...bothSpellings(args.cwd, PLACEHOLDER.folder),
     // ⚑ Every profile's folder sits in `homes`: `<homes>/<profile>-<provider>` reads as one folder.
     ...bothSpellings(args.homes, '⟨provider-homes⟩'),
+    ...bothSpellings(dirname(args.homes), PLACEHOLDER.tmp),
     ...bothSpellings(tmpdir(), PLACEHOLDER.tmp),
     // ⚑ Each where the provider writes it, never everywhere ("UTC" is also words of Codex's own),
     // and by its shape: each writes the date in this computer's own zone.
@@ -414,7 +415,7 @@ it(
           await host.close(session.sessionId, window)
           const named = claudeModelNamed(body)
           const scrubs = scrubsFor({
-            cwd: resolveSessionCwd(userData, session.sessionId, undefined),
+            cwd: resolveSessionCwd(userData, `p${String(index)}`, undefined),
             homes: managedRoot,
             model: named,
           })
@@ -667,7 +668,7 @@ it(
           writeFileSync(join(evidence, `codex-${model}.json`), JSON.stringify(body, null, 2))
           await host.close(session.sessionId, window)
           const scrubs = scrubsFor({
-            cwd: resolveSessionCwd(userData, session.sessionId, undefined),
+            cwd: resolveSessionCwd(userData, `p${String(index)}`, undefined),
             homes: managedRoot,
             model: null,
           })

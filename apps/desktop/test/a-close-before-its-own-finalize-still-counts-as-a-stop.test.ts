@@ -192,12 +192,25 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
     return { closing: slot.session.closing !== null, finalizing: slot.session.finalizing !== null }
   }
 
-  it('a message whose handover lands the instant a Close begins — before finalize — waits out the stop and is delivered again, never told the conversation "is not active"', async () => {
-    host = buildHost(40)
+  const openConversation = async (): Promise<string> => {
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+        profileId: DEFAULT_PROFILE_ID,
+        approvalMode: 'auto',
+        cwd: work,
+      },
       window,
     )
+    return sessionId
+  }
+
+  it('a message whose handover lands the instant a Close begins — before finalize — waits out the stop and is delivered again, never told the conversation "is not active"', async () => {
+    host = buildHost(40)
+    const sessionId = await openConversation()
 
     // ⚑ **The race, with no gate needed.** `send`'s only await before the handover
     // (`assertSignInCurrent`'s `checkSignIn`, undefined on the Fake) resolves on the very next
@@ -238,10 +251,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
 
   it('control: the same words, sent with nothing closing, go straight out with no reopen at all', async () => {
     host = buildHost(40)
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
-      window,
-    )
+    const sessionId = await openConversation()
 
     await expect(host.send(sessionId, 'are you there', window)).resolves.toBeUndefined()
 
@@ -253,10 +263,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
 
   it('card 103: words this app queues straight in as a Close begins are delivered once to the new start, and the caller hears that start', async () => {
     host = buildHost(40)
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
-      window,
-    )
+    const sessionId = await openConversation()
     const recipients: string[] = []
 
     const queued = host.queueMessage(
@@ -287,10 +294,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
 
   it('card 103 control: the same queued words with nothing closing go straight out, and the caller hears no start', async () => {
     host = buildHost(40)
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
-      window,
-    )
+    const sessionId = await openConversation()
     const recipients: string[] = []
 
     await expect(
@@ -321,10 +325,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
       }),
     }
     host = buildHost(1_000, retiring)
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
-      window,
-    )
+    const sessionId = await openConversation()
     const first = host.send(sessionId, 'first message', window)
     first.catch(() => {})
     try {
@@ -358,10 +359,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
     const original = heldRetirement()
     const replacement = heldRetirement()
     host = buildHost(1_000, original.state, replacement.state)
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
-      window,
-    )
+    const sessionId = await openConversation()
     const originalFile = join(work, 'original.txt')
     const queuedFile = join(work, 'queued.txt')
     writeFileSync(originalFile, 'fictional original attachment')

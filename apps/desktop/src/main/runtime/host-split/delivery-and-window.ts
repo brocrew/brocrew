@@ -13,6 +13,7 @@ import {
   type CreatedSession,
   type ResumedSession,
   type CreateSessionInput,
+  type ConversationStartChoice,
   type RuntimeChangeMessage,
 } from '../../../shared/runtime-ipc'
 import { hasSomethingToSend, NOTHING_TO_SEND } from '../../../shared/something-to-send'
@@ -79,6 +80,7 @@ export interface DeliveryAndWindowHost {
     because?: ReopenedEvent['because'],
     page?: 'handed-on' | 'not-read',
     restoreArchive?: boolean,
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession>
   restoreArchiveForADelivery(conversation: string): void
   runsNow(sessionId: string): boolean
@@ -291,9 +293,15 @@ export class DeliveryAndWindow {
     if ('refusal' in handed) throw new Error(handed.refusal)
   }
 
-  ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string> {
+  ensureRunning(
+    sessionId: string,
+    window: RuntimeEventSink | null,
+    choice?: ConversationStartChoice,
+  ): Promise<string> {
     if (this.host.startupRepairs().has(sessionId)) {
-      return this.host.settleBeforeUse(sessionId).then(() => this.ensureRunning(sessionId, window))
+      return this.host
+        .settleBeforeUse(sessionId)
+        .then(() => this.ensureRunning(sessionId, window, choice))
     }
     if (!this.host.runsNow(sessionId) && !this.host.startsInFlight().has(sessionId)) {
       this.host.restoreArchiveForADelivery(sessionId)
@@ -306,7 +314,7 @@ export class DeliveryAndWindow {
     // A delivery that joins a wake-up's start carries words, so the scheduled plan is no longer
     // the only reason to start.
     if (inFlight !== undefined) this.host.wakingForItsJobs().delete(sessionId)
-    const started = inFlight ?? this.startForADelivery(sessionId, window)
+    const started = inFlight ?? this.startForADelivery(sessionId, window, choice)
     if (inFlight === undefined) {
       this.host.startsInFlight().set(sessionId, started)
       this.host.stateMayHaveMoved(sessionId)
@@ -323,9 +331,13 @@ export class DeliveryAndWindow {
     })
   }
 
-  async startForADelivery(sessionId: string, window: RuntimeEventSink | null): Promise<string> {
+  async startForADelivery(
+    sessionId: string,
+    window: RuntimeEventSink | null,
+    choice?: ConversationStartChoice,
+  ): Promise<string> {
     if (this.host.replacedBy().has(sessionId)) {
-      const ran = await this.ensureRunning(this.theOneInItsPlace(sessionId), window)
+      const ran = await this.ensureRunning(this.theOneInItsPlace(sessionId), window, choice)
       const running = this.host.slots().get(ran)?.session ?? null
       if (running !== null) this.handWhatItHeldTo(sessionId, running)
       return ran
@@ -345,8 +357,10 @@ export class DeliveryAndWindow {
     if (marked) this.host.startingForADelivery().add(sessionId)
     try {
       if (this.aServiceThatNeverStarted(sessionId)) {
-        await this.startTheRecordedConversation(sessionId, window)
-      } else await this.host.resumeSession(sessionId, window, null, undefined, 'not-read')
+        await this.startTheRecordedConversation(sessionId, window, undefined, choice)
+      } else {
+        await this.host.resumeSession(sessionId, window, null, undefined, 'not-read', false, choice)
+      }
       return sessionId
     } catch (error) {
       const raced = this.host.slots().get(sessionId)
@@ -389,6 +403,7 @@ export class DeliveryAndWindow {
     conversation: string,
     window: RuntimeEventSink | null,
     reopen?: { launchKey: string | null },
+    choice?: ConversationStartChoice,
   ): Promise<CreatedSession> {
     const recorded = this.host.deps().store.recordedOne(conversation)
     const row = this.host.deps().store.findLive(conversation)
@@ -397,6 +412,9 @@ export class DeliveryAndWindow {
       throw new Error(`${conversation}'s first launch was cut before its provider named it`)
     }
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
+    const named = row.model === null ? choice : undefined
+    const model = row.model ?? named?.model
+    const effort = named === undefined ? row.reasoningEffort : named.effort
     const parent = this.host.deps().store.parentOf(conversation)
     const slot = this.host.refusalsTranslated(
       () =>
@@ -422,8 +440,9 @@ export class DeliveryAndWindow {
           cwd: recorded.cwd,
           approvalMode: row.approvalMode ?? 'ask',
           profileId,
-          ...(row.model === null ? {} : { model: row.model }),
-          ...(row.reasoningEffort === null ? {} : { reasoningEffort: row.reasoningEffort }),
+          ...(model === undefined ? {} : { model }),
+          ...(effort == null ? {} : { reasoningEffort: effort }),
+          ...(named === undefined ? {} : { connectionId: named.connectionId }),
         },
         window ?? NO_SURFACE,
         profileId,

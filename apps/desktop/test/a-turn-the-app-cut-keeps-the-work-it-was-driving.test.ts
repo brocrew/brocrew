@@ -154,6 +154,8 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         profile: 'browser-driver',
         title: 'One',
         brief: 'book the room',
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
       })
       expect(one['outcome'], JSON.stringify(one)).toBe('ok')
       const two = await callOn(other, 'give_work', {

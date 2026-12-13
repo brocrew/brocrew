@@ -118,11 +118,18 @@ describe('a profile name is unique at the boundary — since 417, the only place
     })
   }
 
+  const launchChoice = {
+    provider: 'claude',
+    connectionId: aSignInRecord('claude').id,
+    model: 'fake-claude-a',
+    reasoningEffort: 'medium',
+  } as const
+
   /** Launch through the WIRE — schema, dispatch, host. No renderer, no Vue, no component. */
   async function launch(host: RuntimeHost, profileId: string): Promise<void> {
     await executeRuntimeCommand(host, new NullSink(), {
       kind: 'createSession',
-      provider: 'claude',
+      ...launchChoice,
       profileId,
     })
   }
@@ -497,10 +504,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
         // Launched under `Developer` while the rule did not exist — which is exactly what 168 M5
         // describes happening, and what the create boundary refuses today.
         const sink = new NullSink()
-        const created = await host.createSession(
-          { provider: 'claude', profileId: 'Developer' },
-          sink,
-        )
+        const created = await host.createSession({ ...launchChoice, profileId: 'Developer' }, sink)
         await host.close(created.sessionId, sink)
 
         // ⛔ **And then the folder is the other spelling.** A tree copied from a case-sensitive

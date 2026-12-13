@@ -32,7 +32,6 @@ import type {
   UsageWindowSeen,
 } from '../../../shared/runtime-ipc'
 import { kindOf, type ProfileExecutionRead } from '../../profile-execution-file'
-import { aChoiceIsInForce } from '../../../shared/model-choice'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { CardReads } from './answer-reads'
 import { nameTheConversation, whoseConversationIs } from './whose-words'
@@ -277,7 +276,6 @@ export class AgentDirectoryReads {
   profileReport(
     one: Pick<AgentIdentity, 'id' | 'slug' | 'displayName' | 'createdAt'>,
   ): ProfileReport {
-    const chosen = this.deps.store.modelChoiceOf(one.slug)
     const runsOn = this.host.itsProvider(one.slug).provider
     const kind = kindOf(
       this.host.profileExecution(),
@@ -289,10 +287,6 @@ export class AgentDirectoryReads {
       profile: one.slug,
       displayName: one.displayName,
       provider: runsOn,
-      defaultModel:
-        chosen !== null && aChoiceIsInForce(chosen, runsOn)
-          ? { provider: chosen.provider, model: chosen.model, effort: chosen.effort }
-          : null,
       ...(kind === 'service' ? { isAService: true } : {}),
     }
   }

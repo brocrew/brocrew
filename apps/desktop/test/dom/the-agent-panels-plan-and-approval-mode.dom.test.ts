@@ -53,7 +53,7 @@ function thePane(
       return () =>
         h(ConversationPane as Component, {
           ...paneProps({ record: r, drawerOpen: true, drawerTab: 'open' }),
-          pickModel: async () => ({ itsAgentsDefault: true, theLastPick: true }),
+          pickModel: async () => ({ theLastPick: true }),
           capabilities: allProviderCapabilities(),
           onSetApprovalMode: (mode: 'ask' | 'auto') => asked.approval.push(mode),
           onSetSessionSetting: (body: SetSessionSettingInput['body']) => asked.settings.push(body),

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import SheetShell from './SheetShell.vue'
-import type { AgentModelChoice as HeldModelChoice } from '../../../shared/model-choice-contracts'
 
 import { computed, ref, useId, watch } from 'vue'
 import type {
@@ -13,12 +12,6 @@ import type {
 import { agentName } from '../../../shared/runtime-ipc'
 import { identityIn, runsOnIn, type AgentStore } from '../lib/agent-store'
 import { calendarDay } from '../lib/clock'
-import {
-  whatAProviderPressWouldClear,
-  whatTheProviderPressCleared,
-} from '../lib/agent-model-choice'
-
-import type { ModelLists } from '../lib/model-lists'
 import {
   aProviderNotChosenSays,
   noProviderSavedSays,
@@ -37,10 +30,9 @@ import SavedMethods from './SavedMethods.vue'
 import MemoryBook from './MemoryBook.vue'
 import ProfileSkills from './ProfileSkills.vue'
 import SheetTab from './SheetTab.vue'
-import AgentModelChoice from './AgentModelChoice.vue'
 
 /**
- * One agent profile's sheet. Settings holds its provider, model choice and external MCP servers; the other sections hold what it knows: standing rules, saved
+ * One agent profile's sheet. Settings holds its provider and external MCP servers; the other sections hold what it knows: standing rules, saved
  * methods, memory, own notes and skills.
  */
 const props = withDefaults(
@@ -84,14 +76,11 @@ const props = withDefaults(
     capabilities?: ProviderCapabilityMap | null
     /** Injectable for tests; the window's one store otherwise. */
     store?: AgentStore
-    /** ⚑ **UI-012** — injectable for tests; the window's one holder of the model lists otherwise. */
-    lists?: ModelLists
   }>(),
   {
     section: 'settings',
     settingsHeld: false,
     store: undefined,
-    lists: undefined,
     capabilities: null,
   },
 )
@@ -251,27 +240,6 @@ const names = computed(() => providerNamesIn(nameOf))
 
 /** The refusal the last provider change came back with, or null. */
 const providerRefusal = ref<string | null>(null)
-/** Keep the door's cleared choice so its notice follows the current supplied names. */
-const providerCleared = ref<{ choice: HeldModelChoice; nowOn: Provider } | null>(null)
-
-/**
- * 🔴 **712 · R56 — the model choice the control below HOLDS, as it last said** (`AgentModelChoice`'s
- * `held`), or `undefined` before it has said: *not known*, which draws nothing.
- *
- * ⚑ **Its read, not a second one** (R56, on `696` L2: *"The held choice lives in `AgentModelChoice`;
- * read it there."*), so the sentence above the model and the model itself cannot name two choices. ⛔ Forgotten
- * when the sheet is pointed at another identity, so one agent's choice is never warned about on
- * another's row.
- */
-const heldChoice = ref<HeldModelChoice | null | undefined>(undefined)
-watch(
-  () => props.profileSlug,
-  () => (heldChoice.value = undefined),
-)
-/** ⚑ **712 · R56 — what a press would clear, said before it** — see {@link whatAProviderPressWouldClear}. */
-const providerWillClear = computed(() =>
-  heldChoice.value === undefined ? null : whatAProviderPressWouldClear(heldChoice.value),
-)
 
 /**
  * 🔴 **Its OWN gesture, and deliberately not part of Save** (433).
@@ -291,18 +259,9 @@ async function onProviderChange(event: Event): Promise<void> {
   const chosen = providers.value.find((one) => one === picked) ?? null
   pendingProvider.value = chosen ?? ''
   choosingProvider.value = true
-  providerCleared.value = null
   const answer = await store.chooseProviderFor(props.profileSlug, chosen)
   choosingProvider.value = false
   providerRefusal.value = answer.ok ? null : answer.reason
-  // ⚑ **`696` · only a provider can clear a choice** — the door keeps it on a move to *nobody has
-  // said* — so `chosen` is a provider whenever `cleared` is set; the guard narrows the type.
-  if (answer.ok && answer.cleared !== null && chosen !== null) {
-    providerCleared.value = { choice: answer.cleared, nowOn: chosen }
-    // ⚑ **712 · the door's answer says nothing is held now** — so the warning goes with the choice
-    // at once, rather than one read later beside the line saying it was cleared.
-    heldChoice.value = null
-  }
 }
 
 const settingsReady = computed(
@@ -417,24 +376,6 @@ const settingsReady = computed(
               >
                 {{ aProviderNotChosenSays(null) }}
               </p>
-              <!-- 🔴 **712 · R56 — what the press WOULD take, before it** — see `providerWillClear`.
-             ⚑ Beside the select it is about, and gone while a press is in flight. -->
-              <p
-                v-if="providerWillClear && !choosingProvider"
-                class="identity-note"
-                data-cy="capabilities-provider-will-clear"
-              >
-                {{ providerWillClear }}
-              </p>
-              <!-- 🔴 **`696` · what the press took, in the door's answer** — see `providerCleared`. -->
-              <p
-                v-if="providerCleared"
-                class="identity-note"
-                data-cy="capabilities-provider-cleared"
-                role="status"
-              >
-                {{ whatTheProviderPressCleared() }}
-              </p>
               <p
                 v-if="providerRefusal"
                 class="sheet-state err"
@@ -445,22 +386,6 @@ const settingsReady = computed(
                 <span>{{ providerRefusal }}</span>
               </p>
             </div>
-
-            <!-- 🔴 **685 · the model and effort this agent runs on when ANOTHER agent starts it
-           — a spawn, or its message** (`677`, `R25`). ⚑ **Beside the provider choice, because a model belongs to a
-           provider** (`R25` §1.2) and the menus are the one *Runs on* resolves — ⚠️ or, since
-           `696`, a no-provider agent's CHOICE's provider (`theMenusAreFor`). ⛔ **Its own
-           component and its own gesture**, for the reason the provider row and `OwnInstructions`
-           give: this sheet's Save means *the capabilities*. -->
-            <AgentModelChoice
-              :profile-slug="profileSlug"
-              :runs-on="props.runsOn"
-              :its-provider="runsOnNow?.provider ?? null"
-              :store="props.store"
-              :lists="props.lists"
-              :names="names"
-              @held="(choice) => (heldChoice = choice)"
-            />
 
             <div class="capability" data-cy="capability-external-mcp">
               <div class="row">

@@ -1,3 +1,4 @@
+import { listsWithLastPick } from './provider-launch.fixture'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 import { TeamLauncherFixture } from './team-launcher.fixture'
@@ -50,6 +51,7 @@ const settled = async (): Promise<void> => {
 
 const placed = (): { m: Mounted; started: unknown[] } => {
   const started: unknown[] = []
+  const lists = listsWithLastPick('claude', 'archivist')
   const m = mount(
     defineComponent({
       setup: () => () =>
@@ -58,6 +60,7 @@ const placed = (): { m: Mounted; started: unknown[] } => {
           provider: 'claude',
           defaultApprovalMode: 'ask',
           capabilities: null,
+          lists,
           onStart: (input: unknown, words: string) => started.push([input, words]),
         }),
     }),
@@ -76,7 +79,9 @@ const type = async (m: Mounted, cy: string, value: string): Promise<void> => {
 
 const send = async (m: Mounted, words: string): Promise<void> => {
   await type(m, 'prompt-input', words)
-  ;(m.q('send-prompt') as HTMLButtonElement).click()
+  const button = m.q('send-prompt') as HTMLButtonElement
+  await expect.poll(() => button.disabled).toBe(false)
+  button.click()
   await settled()
 }
 
@@ -85,6 +90,8 @@ const choose = async (m: Mounted, answer: ChosenCwd): Promise<void> => {
   m.q('start-as-agent-choose-folder').click()
   await settled()
 }
+
+const launchChoice = { connectionId: 'claude:sign-in', model: 'fictional-saved-model' }
 
 describe('the folder a person chose is the one the placed conversation is launched in', () => {
   it('🔴 a chosen folder is what the launch carries as `cwd`, beside the identity and the provider', async () => {
@@ -101,6 +108,7 @@ describe('the folder a person chose is the one the placed conversation is launch
           profileId: 'archivist',
           cwd: '/work/repo',
           approvalMode: 'ask',
+          ...launchChoice,
         },
         'read the failing test',
       ],
@@ -119,7 +127,13 @@ describe('the folder a person chose is the one the placed conversation is launch
     await send(f.m, 'go')
     expect(f.started).toEqual([
       [
-        { provider: 'claude', profileId: 'archivist', cwd: '/work/repo', approvalMode: 'ask' },
+        {
+          provider: 'claude',
+          profileId: 'archivist',
+          cwd: '/work/repo',
+          approvalMode: 'ask',
+          ...launchChoice,
+        },
         'go',
       ],
     ])
@@ -139,7 +153,7 @@ describe('the folder a person chose is the one the placed conversation is launch
     expect(f.m.q('start-as-agent-no-folder').textContent).toMatch(/home/i)
     await send(f.m, 'go')
     expect(f.started).toEqual([
-      [{ provider: 'claude', profileId: 'archivist', approvalMode: 'ask' }, 'go'],
+      [{ provider: 'claude', profileId: 'archivist', approvalMode: 'ask', ...launchChoice }, 'go'],
     ])
   })
 })

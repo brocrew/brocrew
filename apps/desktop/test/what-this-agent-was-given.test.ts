@@ -210,8 +210,8 @@ describe('what an agent was given', () => {
         provider,
         profileId,
         approvalMode: 'auto',
+        model: model ?? (provider === 'claude' ? 'default' : 'fake-codex-a'),
         ...(inTheWorkspace ? {} : { cwd: project }),
-        ...(model === undefined ? {} : { model }),
       },
       window,
     )

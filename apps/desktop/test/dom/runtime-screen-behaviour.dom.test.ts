@@ -567,8 +567,8 @@ it.each(['launch', 'sign-in'] as const)(
           efforts: [],
         },
       ],
-      lastPicked: null,
-      startsOn: { model: 'fictional-model', effort: null, from: 'the-providers-default' },
+      lastPicked: { model: 'fictional-model', effort: null },
+      startsOn: null,
     }))
     const previousCatalogue = Object.getOwnPropertyDescriptor(runtime, 'modelList')
     const previousChoices = Object.getOwnPropertyDescriptor(runtime, 'providerLaunchChoices')
@@ -577,8 +577,12 @@ it.each(['launch', 'sign-in'] as const)(
     Object.assign(runtime, {
       checkProviderAuth: check,
       modelList: catalogue,
-      providerLaunchChoices: async (input: Parameters<RuntimeBridge['providerLaunchChoices']>[0]) =>
-        launchFacts(await catalogue(input)),
+      providerLaunchChoices: async (
+        input: Parameters<RuntimeBridge['providerLaunchChoices']>[0],
+      ) => ({
+        ...launchFacts(await catalogue(input)),
+        defaultConnectionId: input.connectionId ?? `${input.provider}:sign-in`,
+      }),
     })
     window.api = { ...previousApi, runtime: runtime as unknown as RuntimeBridge }
     runtime.createSession.mockReturnValueOnce(answer.promise)
@@ -596,9 +600,13 @@ it.each(['launch', 'sign-in'] as const)(
       await expect.poll(() => screen.all('cancel-launch').length).toBe(1)
       expect(screen.all('command-error')).toHaveLength(0)
       expect(check).not.toHaveBeenCalled()
-      const startedOn = runtime.createSession.mock.calls[0]![0].provider
+      const start = runtime.createSession.mock.calls[0]![0]
+      expect(start).toMatchObject({
+        connectionId: `${start.provider}:sign-in`,
+        model: 'fictional-model',
+      })
       await expect
-        .poll(() => catalogue.mock.calls.some(([input]) => input.provider === startedOn))
+        .poll(() => catalogue.mock.calls.some(([input]) => input.provider === start.provider))
         .toBe(true)
       answer.resolve({ refused: { reason: word, said: 'The fictional launch did not open.' } })
       await expect.poll(() => screen.all('cancel-launch').length).toBe(0)

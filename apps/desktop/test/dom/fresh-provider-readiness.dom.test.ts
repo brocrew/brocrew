@@ -78,7 +78,9 @@ function catalogue(provider: Provider, ready: boolean): ModelList {
           },
         ]
       : [],
-    startsOn: ready ? { model: 'harbor-default', effort: null, from: 'its-default' } : null,
+    startsOn: ready
+      ? { model: 'harbor-default', effort: null, from: 'the-providers-default' }
+      : null,
   }
 }
 function fixture(
@@ -237,8 +239,10 @@ function fixture(
       capabilities: async () => CAPABILITY_FIXTURE,
       providerVersions: versions,
       modelList: async ({ provider }) => catalogue(provider, provider === 'claude' && signedIn),
-      providerLaunchChoices: async (input) =>
-        launchFacts(await window.api.runtime.modelList(input), await checkAuth(input)),
+      providerLaunchChoices: async (input) => ({
+        ...launchFacts(await window.api.runtime.modelList(input), await checkAuth(input)),
+        defaultConnectionId: input.connectionId ?? `${input.provider}:sign-in`,
+      }),
       resolveProviderLaunch: async (input) => resolveProviderLaunch(input, null),
       providerUsage: usage,
       decisionsForAPerson: async () => walk(),
@@ -293,6 +297,12 @@ it('starts on Claude and sends when only Claude is ready on a fresh profile', as
   const { screen, create, send } = fixture(true)
   await settle()
   screen.q('new-conversation').click()
+  await settle()
+  screen.q('model-picker-face').click()
+  await settle()
+  screen.q('model-picker-row').querySelector('input')!.click()
+  await settle()
+  screen.q('model-picker-take').click()
   await settle()
   const composer =
     screen.host.querySelector<HTMLTextAreaElement>('textarea[data-cy="prompt-input"]') ??
@@ -463,6 +473,8 @@ it('keeps an explicit ready route when the default is signed out and uses its cu
   expect(read).toHaveBeenCalledTimes(calls)
   route.querySelector('input')!.click()
   await settle()
+  screen.q('model-picker-row').querySelector('input')!.click()
+  await settle()
   screen.q('model-picker-take').click()
   await settle()
   expect(screen.q('model-picker-face').textContent).toContain('Harbor key')
@@ -514,6 +526,8 @@ it('reopens a Codex picker with cached rows after both catalogue reads fail', as
     .find((row) => row.dataset.connection === selected)!
     .querySelector('input')!
     .click()
+  await settle()
+  screen.q('model-picker-row').querySelector('input')!.click()
   await settle()
   screen.q('model-picker-take').click()
   await settle()
@@ -659,57 +673,80 @@ it('immediately disowns an old account model reply when another login notice joi
   await settle()
   expect(lists.choices('claude', DEFAULT_PROFILE_ID)?.ready).toBe(true)
   const known = lists.choices('claude', DEFAULT_PROFILE_ID)!.list
-  const replies: ((answer: ModelList) => void)[] = []
-  window.api.runtime.modelList = vi.fn(
-    () => new Promise<ModelList>((resolve) => replies.push(resolve)),
+  const routes = [undefined, 'claude:sign-in'] as const
+  const replies = new Map<string | undefined, ((answer: ModelList) => void)[]>(
+    routes.map((connectionId) => [connectionId, []]),
   )
-  const readyMenus: string[][] = []
-  const stop = watch(
-    () => lists.choices('claude', DEFAULT_PROFILE_ID),
-    (choices) => {
-      if (choices?.ready) readyMenus.push(choices.list.models.map((model) => model.id))
-    },
-    { flush: 'sync' },
-  )
+  window.api.runtime.modelList = vi.fn<RuntimeBridge['modelList']>(({ connectionId }) => {
+    const route = replies.get(connectionId)
+    expect(route).toBeDefined()
+    return new Promise((resolve) => route!.push(resolve))
+  })
+  const readCounts = () => routes.map((connectionId) => replies.get(connectionId)!.length)
+  const seen = routes.map((connectionId) => {
+    const models: string[] = []
+    const stop = watch(
+      () => {
+        const choices = lists.choices('claude', DEFAULT_PROFILE_ID, connectionId)
+        return choices?.ready ? choices.list.models[0]?.id : undefined
+      },
+      (model) => {
+        if (model !== undefined) models.push(model)
+      },
+      { flush: 'sync' },
+    )
+    return { models, stop }
+  })
   const notice = () => {
     for (const listener of listeners) listener({ what: 'login', provider: 'claude' })
   }
   const accountModels = (id: string): ModelList => ({
     ...known,
     models: [{ id, label: id, addedBy: 'the-provider', efforts: [] }],
-    startsOn: { model: id, effort: null, from: 'its-default' },
+    startsOn: { model: id, effort: null, from: 'the-providers-default' },
   })
   try {
     notice()
     await settle()
-    expect(replies).toHaveLength(1)
-    expect(lists.readiness('claude', DEFAULT_PROFILE_ID).state).toBe('pending')
+    expect(readCounts()).toEqual([1, 1])
+    for (const route of routes)
+      expect(lists.readiness('claude', DEFAULT_PROFILE_ID, route).state).toBe('pending')
     for (let otherNotice = 0; otherNotice < 49; otherNotice++) notice()
-    expect(replies).toHaveLength(1)
-    replies[0]!(accountModels('stale-account-only'))
+    expect(readCounts()).toEqual([1, 1])
+    for (const route of routes) replies.get(route)![0]!(accountModels('stale-account-only'))
     await settle()
-    expect(replies).toHaveLength(2)
-    expect(readyMenus, 'the disowned account must never become launchable').toEqual([])
-    expect(lists.choices('claude', DEFAULT_PROFILE_ID)).toBeNull()
-    expect(lists.readiness('claude', DEFAULT_PROFILE_ID).state).toBe('pending')
-    expect(lists.held('claude', DEFAULT_PROFILE_ID)).toMatchObject({
-      state: 'answered',
-      list: { models: known.models },
-      refreshing: true,
-    })
-    replies[1]!(accountModels('latest-account-only'))
+    expect(readCounts()).toEqual([2, 2])
+    expect(
+      seen.map(({ models }) => models),
+      'the disowned account must never become launchable',
+    ).toEqual([[], []])
+    for (const route of routes) {
+      expect(lists.choices('claude', DEFAULT_PROFILE_ID, route)).toBeNull()
+      expect(lists.readiness('claude', DEFAULT_PROFILE_ID, route).state).toBe('pending')
+      expect(lists.held('claude', DEFAULT_PROFILE_ID, route)).toMatchObject({
+        state: 'answered',
+        list: { models: known.models },
+        refreshing: true,
+      })
+      replies.get(route)![1]!(accountModels('latest-account-only'))
+    }
     await settle()
-    expect(readyMenus).toEqual([['latest-account-only']])
-    expect(lists.readiness('claude', DEFAULT_PROFILE_ID)).toMatchObject({
-      state: 'settled',
-      ready: true,
-    })
-    expect(lists.choices('claude', DEFAULT_PROFILE_ID)?.list.models[0]?.id).toBe(
-      'latest-account-only',
-    )
-    expect(replies).toHaveLength(2)
+    expect(seen.map(({ models }) => models)).toEqual([
+      ['latest-account-only'],
+      ['latest-account-only'],
+    ])
+    for (const route of routes) {
+      expect(lists.readiness('claude', DEFAULT_PROFILE_ID, route)).toMatchObject({
+        state: 'settled',
+        ready: true,
+      })
+      expect(lists.choices('claude', DEFAULT_PROFILE_ID, route)?.list.models[0]?.id).toBe(
+        'latest-account-only',
+      )
+    }
+    expect(readCounts()).toEqual([2, 2])
   } finally {
-    stop()
+    for (const { stop } of seen) stop()
   }
 })
 

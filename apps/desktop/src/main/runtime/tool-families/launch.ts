@@ -1,8 +1,6 @@
-import { conversationLine } from '../../../shared/conversation-address'
 import { ABriefThatDidNotArrive, AGiveThatGaveNothing } from '../session-unavailable'
 import { RecordWriteFailed } from '../record-write'
 import { sendOverflowSaid } from '../send-overflow'
-import { type AgentModelChoice } from '../../../shared/model-choice-contracts'
 import {
   type AgentToolAnswer,
   type AgentToolDefinition,
@@ -17,49 +15,37 @@ import {
 } from '../agent-tool-answer-words'
 import { type Caller } from '../conversation-caller'
 import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
-import {
-  type NewAgent,
-  PATH_SEGMENT_RULE,
-  profileLabel,
-  isPathSegment,
-} from '../../../shared/runtime-ipc'
+import { type NewAgent, PATH_SEGMENT_RULE, isPathSegment } from '../../../shared/runtime-ipc'
 import { OWN_INSTRUCTIONS_CHARS } from '../../../shared/own-instructions'
 import { PIECE_TITLE_CHARS } from '../../../shared/piece-called'
 import { ProviderConnectionUnavailable, type Provider, providerSchema } from '@brobot2/shared'
 import { TOOL_INPUT_ENUMS, type ToolName, documentedToolEnum } from './catalog'
 import { whatADeliveryMet } from './delivery'
 import { WORK_FIELD_WORDS } from '../../../shared/work-fields'
-import { aPairInWords } from '../../../shared/model-choice'
 import { answer, itsLabelIsNotUsed, refusalAnswer, sendAnswer } from './answers'
-import { carryRailRefusal, refuseTool, type PublishedRefusal } from './refusals'
+import { carryRailRefusal, refusalSaid, refuseTool, type PublishedRefusal } from './refusals'
 import { z } from 'zod'
 import { LONG_TEXT_SAID } from '../../../shared/text-budgets'
 
 interface CreateAgentArguments {
   /** The name. Folded, globally unique, and refused if it is taken in any spelling. */
   readonly profile_slug: string
-  /** Absent: its default's provider, else the creator's. */
+  /** Absent: the creator's provider. */
   readonly provider?: Provider
-  readonly connectionId?: string
   /** Absent writes no rules; '' writes an empty first version. */
   readonly rules?: string
-  readonly model?: string
-  readonly effort?: string
   /** Absent means normal. A service has one conversation its callers share. */
   readonly kind?: 'normal' | 'service'
+  readonly connectionId?: string
+  readonly model?: string
+  readonly effort?: string
 }
 
 const CREATE_SLUG_ARGUMENT = 'profile_slug' satisfies keyof CreateAgentArguments
 
 const CREATE_PROVIDER_ARGUMENT = 'provider' satisfies keyof CreateAgentArguments
 
-const CREATE_CONNECTION_ARGUMENT = 'connectionId' satisfies keyof CreateAgentArguments
-
 const CREATE_RULES_ARGUMENT = 'rules' satisfies keyof CreateAgentArguments
-
-const CREATE_MODEL_ARGUMENT = 'model' satisfies keyof CreateAgentArguments
-
-const CREATE_EFFORT_ARGUMENT = 'effort' satisfies keyof CreateAgentArguments
 
 const CREATE_KIND_ARGUMENT = 'kind' satisfies keyof CreateAgentArguments
 
@@ -101,7 +87,7 @@ export function createGiveWorkTool(
   return {
     name: 'give_work',
     handlerOwnsMissingInput: true,
-    description: `Give a profile a task. to: "new" starts a new conversation for a new job; name it in conversation_title. A conversation's task label adds a new task there; the labelled task keeps its outcome. Same job, same conversation; a task ending is no reason to start another conversation. Before choosing "new" for a known job, search the profile's conversations. For a service, use its conversation address or give by profile alone. under names your task this belongs to. Give a title, brief and definition_of_done. Hand files with resources. The brief names their ids for read_document. ${LONG_TEXT_SAID} Every valid give records its task and conversation before starting the provider. If starting fails, the work is kept; use the returned address to continue. A new conversation uses the provider, model and effort you name, else the profile's defaults. An existing conversation keeps its provider. Its model and effort can change from this task on. A busy conversation still takes the task. Before giving more to a conversation about 70% full that doesn't need its exact history, compact it first with compact_agent, saying why and what comes next. New work brings an archived conversation back. The receipt names the recipient, conversation and sent/held state, or the recorded failure and recovery. The structured answer includes any stalled tasks you gave it.`,
+    description: `Give a profile a task. to: "new" starts a new conversation for a new job; name it in conversation_title. A conversation's task label adds a new task there; the labelled task keeps its outcome. Same job, same conversation; a task ending is no reason to start another conversation. Before choosing "new" for a known job, search the profile's conversations. For a service, use its conversation address or give by profile alone. under names your task this belongs to. Give a title, brief and definition_of_done. Hand files with resources. The brief names their ids for read_document. ${LONG_TEXT_SAID} Every valid give records its task and conversation before starting the provider. If starting fails, the work is kept; use the returned address to continue. A new conversation names its connection and model, and an effort if you want one; nothing starts on a default, and a give that leaves either out is refused with the choices listed. An existing conversation keeps its provider. Its model and effort can change from this task on. A busy conversation still takes the task. Before giving more to a conversation about 70% full that doesn't need its exact history, compact it first with compact_agent, saying why and what comes next. New work brings an archived conversation back. The receipt names the recipient, conversation and sent/held state, or the recorded failure and recovery. The structured answer includes any stalled tasks you gave it.`,
     /** It can start a provider process and spend an account's usage. */
     beyondItsRails: 'it-starts-something-outside-this-app',
     input: Object.fromEntries(
@@ -144,14 +130,14 @@ export function createGiveWorkTool(
           ),
         provider: documentedToolEnum(
           TOOL_INPUT_ENUMS['give_work:provider'],
-          'Which provider a new conversation runs on. Leave it out to use the named model’s provider, else the profile’s default. An existing conversation keeps its provider.',
-          'Leave it out for the named model’s provider, else the profile’s default.',
+          'Optional. For a new conversation, use the named connection’s provider or leave this out. An existing conversation keeps its provider.',
+          'Leave it out to use the named connection’s provider.',
         ).optional(),
         connectionId: z
           .string()
           .optional()
           .describe(
-            'Connection name or ID for a new conversation. An existing conversation keeps its connection.' +
+            'Required for a new conversation. Name a connection or give its ID. An existing conversation keeps its connection.' +
               theConnections,
           ),
         resources: z
@@ -164,7 +150,7 @@ export function createGiveWorkTool(
           .string()
           .optional()
           .describe(
-            "The model from this task on. The provider decides which models it accepts. Leave it out: a new conversation starts on the profile's default, an existing one keeps what it runs on." +
+            'The model from this task on. The provider decides which models it accepts. Required for a new conversation; an existing one keeps what it runs on when you leave it out.' +
               theModels,
           ),
         effort: z
@@ -262,22 +248,21 @@ export function createGiveWorkTool(
 }
 
 export function createCreateAgentTool(
-  host: Pick<AgentToolHost, 'createAgentFor' | 'judgeTheDefaultItNames' | 'addressOf'>,
+  host: Pick<AgentToolHost, 'createAgentFor' | 'addressOf'>,
   by: Caller,
   me: string,
-  theModels: string,
-  theEfforts: string,
 ): AgentToolDefinition & { readonly name: ToolName } {
   const notCreated = (refusal: PublishedRefusal): AgentToolAnswer => {
-    const reason = `Not sent: ${refusal.reason}`
+    const reason = refusalSaid(refusal.reason)
     return answer({ ...refusal, reason }, reason)
   }
   return {
     name: 'create_agent',
 
     description:
-      "Profiles are distinct, continuing roles, not one task, provider variant, or work slice. Before creating one, check list_profiles. If an existing profile fits, reuse it with give_work. Choose a provider if needed for a new conversation. A one-off probe or work slice belongs with an existing profile. Create a profile only for distinct recurring expertise no existing profile covers. This is guidance, not a guarantee. Bring a new agent into existence with a name and optionally its standing rules. A normal agent's conversations are started by give_work. A service's one top-level conversation, shared by the whole workspace, is recorded now and its address is returned. Neither kind starts running or receives work from this call. Give the job in a task with give_work; rules are what this agent is in every conversation it runs. This app gives the new agent its human name and tells you what it chose. Returns the agent that now exists, or a refusal naming what prevented creation. You can name a model and effort, or choose an effort for the default model.",
+      "Profiles are distinct, continuing roles, not one task, provider variant, or work slice. Before creating one, check list_profiles. If an existing profile fits, reuse it with give_work. A one-off probe or work slice belongs with an existing profile. Create a profile only for distinct recurring expertise no existing profile covers. This is guidance, not a guarantee. Bring a new agent into existence with a name and optionally its standing rules. A normal agent's conversations are started by give_work. A service's one shared conversation is recorded here on the connection and model you name. This call starts no provider and sends no work. Give the job in a task with give_work, naming the connection and model of each new conversation: an agent keeps no default model. Rules are what this agent is in every conversation it runs. This app gives the new agent its human name and tells you what it chose. Returns the agent that now exists, or a refusal naming what prevented creation.",
     /** The satisfies below keeps these inputs and CreateAgentArguments the same set. */
+    handlerOwnsMissingInput: true,
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       profile_slug: z
@@ -289,16 +274,9 @@ export function createCreateAgentTool(
         ),
       provider: documentedToolEnum(
         TOOL_INPUT_ENUMS['create_agent:provider'],
-        'The default provider for its conversations. A give can choose another provider without changing this default.',
-        'Omit it to take the provider of the model you name, else yours.',
+        'The provider for a normal agent. A service uses the provider of its named connection.',
+        'For a normal agent, omit it to take yours.',
       ).optional(),
-
-      connectionId: z
-        .string()
-        .optional()
-        .describe(
-          'The default connection name or ID for this provider. give_work\u2019s connectionId lists the connections you can name.',
-        ),
       rules: z
         .string()
         .describe(
@@ -309,21 +287,16 @@ export function createCreateAgentTool(
             'Leave it out if you have none; an agent created without rules is the ordinary case and works exactly as it always has.',
         )
         .optional(),
-      model: z
-        .string()
-        .optional()
-        .describe(
-          'The model its new conversations start on. The provider decides whether to accept it. Leave it out and they start on the model a person last picked for that provider, else the provider\u2019s default.' +
-            theModels,
-        ),
-      effort: z
-        .string()
-        .optional()
-        .describe('The reasoning effort its new conversations ask the provider for.' + theEfforts),
       kind: documentedToolEnum(
         TOOL_INPUT_ENUMS['create_agent:kind'],
         'What kind of agent it is, set when it is made. Leave it out for normal.',
       ).optional(),
+      connectionId: z
+        .string()
+        .optional()
+        .describe('Required for a service. Name its connection by ID.'),
+      model: z.string().optional().describe('Required for a service. Name its model.'),
+      effort: z.string().optional().describe('Optional effort for the service’s model.'),
     } satisfies Readonly<Record<keyof CreateAgentArguments, z.ZodType>>,
     call: async (args) => {
       // Collect every problem, so one refusal names them all.
@@ -347,57 +320,18 @@ export function createCreateAgentTool(
           `${CREATE_RULES_ARGUMENT} must be a string of at most ${String(OWN_INSTRUCTIONS_CHARS)} characters, or left out`,
         )
       }
-      const model = args[CREATE_MODEL_ARGUMENT]
-      if (
-        model !== undefined &&
-        (typeof model !== 'string' || model.trim() === '' || model.length > 120)
-      ) {
-        problems.push(
-          `${CREATE_MODEL_ARGUMENT} must be a model's name of at most 120 characters, or left out`,
-        )
-      }
-      const connectionId = args[CREATE_CONNECTION_ARGUMENT]
-      if (connectionId !== undefined && typeof connectionId !== 'string') {
-        problems.push(`${CREATE_CONNECTION_ARGUMENT} must be a string, or left out`)
-      }
-      const effort = args[CREATE_EFFORT_ARGUMENT]
-      if (
-        effort !== undefined &&
-        (typeof effort !== 'string' || effort.trim() === '' || effort.length > 60)
-      ) {
-        problems.push(
-          `${CREATE_EFFORT_ARGUMENT} must be an effort's name of at most 60 characters, or left out`,
-        )
-      }
       const kind = args[CREATE_KIND_ARGUMENT]
       if (kind !== undefined && kind !== 'normal' && kind !== 'service') {
         problems.push(`${CREATE_KIND_ARGUMENT} must be one of normal, service, or left out`)
       }
+      const { connectionId, model, effort } = args
+      for (const [field, value] of Object.entries({ connectionId, model, effort })) {
+        if (value !== undefined && (kind !== 'service' || typeof value !== 'string')) {
+          problems.push(`${field} takes a string for a service only`)
+        }
+      }
       if (problems.length > 0) {
         return notCreated(refuseTool('malformed-request', { problems }))
-      }
-      let itsDefault: AgentModelChoice | null = null
-      if (model !== undefined || effort !== undefined || connectionId !== undefined) {
-        let judged: Awaited<ReturnType<AgentToolHost['judgeTheDefaultItNames']>>
-        try {
-          judged = await host.judgeTheDefaultItNames(
-            me,
-            provider === undefined ? null : (provider as Provider),
-            {
-              ...(model === undefined ? {} : { model: model as string }),
-              ...(effort === undefined ? {} : { effort: effort as string }),
-              ...(connectionId === undefined ? {} : { connectionId: connectionId as string }),
-            },
-          )
-        } catch (error) {
-          if (!(error instanceof ProviderConnectionUnavailable)) throw error
-          return notCreated({
-            ...refuseTool('malformed-request', { problems: [error.message] }),
-            reason: error.message,
-          })
-        }
-        if (!judged.ok) return notCreated(judged.refusal)
-        itsDefault = judged.chosen
       }
       const said: NewAgent = {
         slug: slug as string,
@@ -405,20 +339,32 @@ export function createCreateAgentTool(
         displayName: null,
         provider: provider === undefined ? null : (provider as Provider),
         ...(kind === 'service' ? { asAService: true as const } : {}),
+        ...(typeof connectionId === 'string' ? { connectionId } : {}),
+        ...(typeof model === 'string' ? { model } : {}),
+        ...(typeof effort === 'string' ? { effort } : {}),
       }
-      const outcome = await host.createAgentFor(
-        me,
-        said,
-        by,
-        rules === undefined ? null : (rules as string),
-        itsDefault,
-      )
-      if (!outcome.ok) return notCreated(refuseTool(outcome.rail, outcome.detail))
-      const named = outcome.identity.displayName
-      const serviceAddress =
+      const outcome = await host
+        .createAgentFor(me, said, by, rules === undefined ? null : (rules as string))
+        .catch((error: unknown) => {
+          if (!(error instanceof ProviderConnectionUnavailable)) throw error
+          return {
+            ok: false as const,
+            rail: 'malformed-request' as const,
+            detail: { problems: [error.message] },
+          }
+        })
+      if (!outcome.ok) {
+        return notCreated(
+          'refusal' in outcome
+            ? carryRailRefusal(outcome.refusal)
+            : refuseTool(outcome.rail, outcome.detail),
+        )
+      }
+      const conversation =
         outcome.serviceConversation === undefined
           ? undefined
           : host.addressOf(outcome.serviceConversation)
+      const named = outcome.identity.displayName
       // rules is always present, read off the outcome, not the argument.
       const wrote = outcome.rules
       return answer(
@@ -428,20 +374,9 @@ export function createCreateAgentTool(
           identity: outcome.identity.id,
           ...(named === null ? {} : { display_name: named }),
           rules: wrote === null ? 'none-given' : 'written',
-          ...(outcome.defaultModel === null ? {} : { default_model: outcome.defaultModel }),
-          ...(serviceAddress === undefined ? {} : { conversation: serviceAddress }),
+          ...(conversation === undefined ? {} : { conversation }),
         },
-        `${named === null ? CREATED_UNDER_ITS_PROFILE_NAME : createdAndNamed(named)}${
-          serviceAddress === undefined
-            ? ' It is not running and has been sent nothing.'
-            : ` Its shared conversation is recorded: ${conversationLine(serviceAddress, named ?? profileLabel(outcome.identity.slug))}. It is not running. No work was sent.`
-        }${
-          outcome.defaultModel === null
-            ? ''
-            : outcome.serviceConversation === undefined
-              ? ` Its new conversations start on ${aPairInWords(outcome.defaultModel)}.`
-              : ` Its default is ${aPairInWords(outcome.defaultModel)}.`
-        }${wrote === null ? '' : ` ${ITS_RULES_ARE_SAVED}`}`,
+        `${named === null ? CREATED_UNDER_ITS_PROFILE_NAME : createdAndNamed(named)}${conversation === undefined ? '' : ` Its shared conversation is recorded at ${conversation}.`} It is not running and has been sent nothing.${wrote === null ? '' : ` ${ITS_RULES_ARE_SAVED}`}`,
       )
     },
   }

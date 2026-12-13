@@ -84,16 +84,6 @@ it(
         window,
       )
       await host.close(worker0.sessionId, window)
-      // ⚑ **D-016 · the model the child runs on is a person's choice for its agent** — a give takes
-      // no model, so without one the child would run on the provider's default. ⚑ Made through the
-      // person's own door, which checks it against the list the provider gives (no turn, no
-      // tokens) — and Claude's list names the cheap model by its alias, {@link CHEAP_LISTED}.
-      const chose = await host.setAgentModelAndEffort('worker', {
-        provider: 'claude',
-        model: CHEAP_LISTED,
-        effort: null,
-      })
-      expect(chose, 'a person chose the child’s model').toMatchObject({ ok: true })
       say(`1 · identity 'worker' exists (session ${worker0.sessionId}, closed), on ${CHEAP_LISTED}`)
 
       // ── 2 · a parent that may give it work ──────────────────────────────────────────────────
@@ -119,7 +109,8 @@ it(
       await host.send(
         parent.sessionId,
         `You are running inside an app that gives you tools for managing other agents. ` +
-          `Give the agent "worker" one piece of work, titled "347 live demonstration", whose brief ` +
+          `Give the agent "worker" one piece of work, naming connectionId "claude:sign-in" and ` +
+          `model "${CHEAP_LISTED}", titled "347 live demonstration", whose brief ` +
           `is: wait for my next message. Then send that agent a note whose text is exactly: ` +
           `reply with ${MARKER}. Do those two things and then stop. Do not use any other tool.`,
         parentSink,

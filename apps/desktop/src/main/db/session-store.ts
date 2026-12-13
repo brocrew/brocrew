@@ -3,10 +3,6 @@ export type { DigestRow, EventRow, PersistedEvent } from './ledger-row-types'
 export { toPersistedEvents } from './stored-event-codec'
 export type { WorkRow } from './work-ledger-read'
 export {
-  parseModelChoice,
-  modelChoiceWritten,
-} from '../database/sqlite/agents/model-choice-storage'
-export {
   THREAD_LEAD_EVENT_TYPES,
   type ThreadLeadRow,
 } from '../database/sqlite/ledger/thread-lead-reader'

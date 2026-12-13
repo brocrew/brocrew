@@ -18,7 +18,6 @@ import {
   theWorkFoldersALaunchCarries,
   theWorkFoldersFor,
 } from '../src/main/runtime/host-split/folder-grants'
-import { freshConnectionId } from '../src/main/runtime/host-connections'
 import { serverKind, type ServerLink } from '../src/main/connections/server-link'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { doorOverModules } from '../src/main/providers/index'
@@ -357,32 +356,6 @@ describe('the folder a conversation on a server runs in', () => {
     expect(door.workingFolder('brobot', '/mac/work', 'codex:sign-in')).toBe('/mac/work')
     expect(door.workingFolder('brobot', undefined)).toBe('/mac/home')
     expect(seen).toEqual(['/mac/work', '(none)'])
-  })
-})
-
-describe('the connection a helper starts on', () => {
-  const onClaude: ProviderConnection = { ...sign, id: 'claude-1', provider: 'claude' }
-  const connectionsOf: Record<string, string> = { giver: 'server-1', local: sign.id }
-  const deps = {
-    door: aDoor(() => '', [sign, server, onClaude]),
-    store: {
-      modelChoiceOf: () => null,
-      connectionOf: (conversation: string) => connectionsOf[conversation] ?? null,
-    },
-  } as never
-
-  it('is the one the giver runs on when that is a server of the helper’s provider', () => {
-    expect(freshConnectionId(deps, 'codex', 'helper', undefined, 'giver')).toBe('server-1')
-  })
-
-  it('is the one named, whatever the giver runs on', () => {
-    expect(freshConnectionId(deps, 'codex', 'helper', sign.id, 'giver')).toBe(sign.id)
-  })
-
-  it('is not the giver’s server for another provider, and a giver on this Mac hands nothing on', () => {
-    expect(freshConnectionId(deps, 'claude', 'helper', undefined, 'giver')).toBeUndefined()
-    expect(freshConnectionId(deps, 'codex', 'helper', undefined, 'local')).toBeUndefined()
-    expect(freshConnectionId(deps, 'codex', 'helper')).toBeUndefined()
   })
 })
 

@@ -272,9 +272,12 @@ describe('§3 · launch instructions and changing turn facts', () => {
     profileId: string,
     over: { provider?: Provider; approvalMode?: 'ask' | 'auto' } = {},
   ): Promise<{ id: string; tools: AgentToolset }> => {
+    const provider = over.provider ?? 'claude'
     const { sessionId } = await host.createSession(
       {
-        provider: over.provider ?? 'claude',
+        provider,
+        connectionId: `${provider}:sign-in`,
+        model: `fake-${provider}-a`,
         profileId,
         approvalMode: over.approvalMode ?? 'ask',
         cwd: root,
@@ -331,6 +334,8 @@ describe('§3 · launch instructions and changing turn facts', () => {
       profile: 'ali',
       to: 'new',
       conversation_title: 'Check the fixes',
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
       title: 'Check the fixes',
       brief: 'check the fixes',
     })
@@ -344,6 +349,8 @@ describe('§3 · launch instructions and changing turn facts', () => {
     const second = await callOn(ada.tools, 'give_work', {
       to: 'new',
       conversation_title: 'List the hotels',
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'ali',
       title: 'List the hotels',
@@ -810,7 +817,15 @@ describe('§3 · launch instructions and changing turn facts', () => {
 
     it('sends a go-ahead as a life’s first send bare, and leaves the text owed', async () => {
       const { sessionId } = await host.createSession(
-        { provider: 'codex', profileId: 'ali', planMode: true, approvalMode: 'auto', cwd: root },
+        {
+          provider: 'codex',
+          profileId: 'ali',
+          connectionId: 'codex:sign-in',
+          model: 'fake-codex-a',
+          planMode: true,
+          approvalMode: 'auto',
+          cwd: root,
+        },
         window,
       )
       const handle = handleJustLaunched()

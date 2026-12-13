@@ -160,7 +160,13 @@ describe('724 · `717` F-2 — the folder it ran in is gone', () => {
   const aClosedConversationIn = async (provider: Provider, folder: string): Promise<string> => {
     mkdirSync(folder, { recursive: true })
     const { sessionId } = await host.createSession(
-      { provider, profileId: 'writer', approvalMode: 'auto', cwd: folder },
+      {
+        provider,
+        profileId: 'writer',
+        approvalMode: 'auto',
+        cwd: folder,
+        model: `fake-${provider}-a`,
+      },
       window,
     )
     // A turn goes in first: a conversation no turn went into starts afresh when its thread is gone.

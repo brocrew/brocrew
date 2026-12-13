@@ -72,12 +72,7 @@ function fixture(held = false) {
       )
       .run(row.id, row.provider, row.name, row.authMethod, row.credentialSource)
   const choose = (id: string) =>
-    world.store.setModelChoice('fern', {
-      provider: 'codex',
-      model: 'fake-codex-a',
-      effort: 'medium',
-      connectionId: id,
-    })
+    world.store.aPersonPicked(id, { model: 'fake-codex-a', effort: 'medium' }, 100)
   choose(b.id)
   const selected = vi.fn((provider: Provider, id?: string | null) => {
     const row = [a, b, api, subscription!].find(
@@ -158,7 +153,7 @@ function fixture(held = false) {
 }
 
 for (const alias of [false, true]) {
-  it(`manual sign-in qualifies ${alias ? 'alias' : 'ID'} A despite the agent default B`, async () => {
+  it(`manual sign-in qualifies ${alias ? 'alias' : 'ID'} A with a last pick on B`, async () => {
     const f = fixture()
     expect(await f.run(alias ? f.a.name : f.a.id)).toMatchObject({
       success: true,
@@ -172,7 +167,10 @@ for (const alias of [false, true]) {
     expect(f.start).toHaveBeenCalledExactlyOnceWith('codex', 'fern', expect.any(AbortSignal), f.a)
     expect(f.start.mock.calls[0]?.[3]).toBe(f.a)
     expect(f.browser).toHaveBeenCalledExactlyOnceWith('https://login.example.invalid/fictional')
-    expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(f.b.id)
+    expect(world.store.lastPicked('codex', f.b.id)).toEqual({
+      model: 'fake-codex-a',
+      effort: 'medium',
+    })
     expect(f.unexpected).not.toHaveBeenCalled()
   })
 }

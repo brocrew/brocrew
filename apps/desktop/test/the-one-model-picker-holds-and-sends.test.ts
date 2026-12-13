@@ -7,7 +7,6 @@ import {
   theDraftEffort,
   theFormSends as sendFromFacts,
   theFormStartsOn as startFromFacts,
-  whatAPickBecameSays,
   type PickedModel,
 } from '../src/renderer/src/lib/model-lists'
 import type { SessionRecord } from '../src/renderer/src/lib/session-record'
@@ -15,7 +14,7 @@ import type { SessionRecord } from '../src/renderer/src/lib/session-record'
 /**
  * UI-012 · **the one model picker's holder and its arithmetic** — landing coverage for what the
  * commit's re-aimed tests do not drive: the holder's read/re-read rules, what the form starts on and
- * sends, the order of a pick in a conversation, and the sentence a Take says it reaches.
+ * sends and the order of a pick in a conversation.
  */
 
 const row = (id: string, efforts: string[] = [], extra: object = {}) => ({
@@ -213,30 +212,30 @@ describe('UI-012 · the window’s holder of the picker’s lists', () => {
 })
 
 describe('UI-012 · what the new-conversation form starts on and sends', () => {
-  it('🔴 starts on the last pick, else what the host would start on, else nothing', () => {
+  it('starts on the last pick when there is one', () => {
     expect(theFormStartsOn(null)).toBeNull()
     expect(theFormStartsOn(list())).toBeNull()
-    const starts = { model: 'haiku', effort: null, from: 'its-default' as const }
-    expect(theFormStartsOn(list({ startsOn: starts }))).toEqual({ model: 'haiku', effort: null })
+    const starts = { model: 'haiku', effort: null, from: 'the-providers-default' as const }
+    expect(theFormStartsOn(list({ startsOn: starts }))).toBeNull()
     expect(
       theFormStartsOn(list({ startsOn: starts, lastPicked: { model: 'opus', effort: 'low' } })),
     ).toEqual({ model: 'opus', effort: 'low' })
   })
 
-  it('🔴 a person’s pick is sent; the last pick only where the host would not start there anyway', () => {
+  it('🔴 a person’s pick is sent; else exactly what the form starts on', () => {
     const last = { model: 'opus', effort: 'low' }
     const picked = { ...NO_LAUNCH_CHOICES, model: ' haiku ', reasoningEffort: '' }
     expect(theFormSends(picked, list({ lastPicked: last }))).toEqual({
       model: 'haiku',
       effort: null,
     })
-
+    // The last pick is sent even where the host would start there anyway.
     expect(
       theFormSends(
         NO_LAUNCH_CHOICES,
-        list({ lastPicked: last, startsOn: { ...last, from: 'its-default' as const } }),
+        list({ lastPicked: last, startsOn: { ...last, from: 'the-last-pick' as const } }),
       ),
-    ).toBeNull()
+    ).toEqual(last)
     expect(theFormSends(NO_LAUNCH_CHOICES, list({ lastPicked: last, startsOn: null }))).toEqual(
       last,
     )
@@ -245,16 +244,17 @@ describe('UI-012 · what the new-conversation form starts on and sends', () => {
         NO_LAUNCH_CHOICES,
         list({
           lastPicked: last,
-          startsOn: { model: 'opus', effort: 'high', from: 'its-default' as const },
+          startsOn: { model: 'opus', effort: 'high', from: 'the-providers-default' as const },
         }),
       ),
     ).toEqual(last)
     expect(
       theFormSends(
         NO_LAUNCH_CHOICES,
-        list({ startsOn: { ...last, from: 'its-default' as const } }),
+        list({ startsOn: { ...last, from: 'the-providers-default' as const } }),
       ),
     ).toBeNull()
+    expect(theFormSends(NO_LAUNCH_CHOICES, list())).toBeNull()
   })
 
   it('⚑ a draft on a model no row names keeps the effort it holds', () => {
@@ -340,38 +340,5 @@ describe('UI-012 · a pick in a conversation', () => {
     const gone = storeOver(null)
     await pickInAConversation(gone.store, 's1', pick)
     expect(gone.setSessionSetting).toHaveBeenCalledTimes(1)
-  })
-
-  // ⚑ D-048 · the prediction went: the host answers what the pick became, and the words say that.
-  it('🔴 what a pick became is said from the host’s answer', () => {
-    expect(whatAPickBecameSays({ itsAgentsDefault: true, theLastPick: true })).toBe(
-      "Also sets this agent's default.",
-    )
-    expect(
-      whatAPickBecameSays({
-        itsAgentsDefault: false,
-        theLastPick: true,
-        because: 'its-agent-runs-on-another-provider',
-      }),
-    ).toBe('This conversation only.')
-    expect(
-      whatAPickBecameSays({
-        itsAgentsDefault: false,
-        theLastPick: false,
-        because: 'the-list-does-not-hold-it',
-      }),
-    ).toBe('This conversation only.')
-  })
-  it('acknowledges scope without depending on a provider name', () => {
-    expect(whatAPickBecameSays({ itsAgentsDefault: true, theLastPick: true })).toBe(
-      "Also sets this agent's default.",
-    )
-    expect(
-      whatAPickBecameSays({
-        itsAgentsDefault: false,
-        theLastPick: false,
-        because: 'the-list-could-not-be-read',
-      }),
-    ).toBe('This conversation only.')
   })
 })

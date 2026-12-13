@@ -163,12 +163,6 @@ export async function aParentGivesTheWorkerAPiece(
     window,
   )
   await host.close(worker0.sessionId, window)
-  const chose = await host.setAgentModelAndEffort('worker', {
-    provider: arm.provider,
-    model: arm.listedModel,
-    effort: null,
-  })
-  if (!chose.ok) throw new Error(`${arm.provider}: a person could not choose the worker's model`)
   say(`1 · ${arm.provider}: identity 'worker' exists (${worker0.sessionId}, closed)`)
   const parentSink = new SmokeRecorder('webContents:2')
   const parent = await host.createSession(
@@ -178,7 +172,14 @@ export async function aParentGivesTheWorkerAPiece(
   // ⚑ A give names its conversation: `new` starts this giver's first one with the worker, and names
   // the job in conversation_title.
   const given = await host.giveWork(
-    { profile: 'worker', to: 'new', conversation_title: piece.title, ...piece },
+    {
+      profile: 'worker',
+      to: 'new',
+      connectionId: `${arm.provider}:sign-in`,
+      model: arm.listedModel,
+      conversation_title: piece.title,
+      ...piece,
+    },
     { ownerId: `agent:${parent.sessionId}` },
   )
   return { parent, given }

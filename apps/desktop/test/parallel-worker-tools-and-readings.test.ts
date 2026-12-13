@@ -99,6 +99,8 @@ describe('parallel worker tools and conversation readings', () => {
     await serviceHost.reopenForAPerson(caller, world.window, null)
     const service = await giveTool(serviceHost, caller).call({
       profile: 'index-service',
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
       title: 'Fictional index',
       brief: 'Index the draft.',
       definition_of_done: 'The draft is indexed.',

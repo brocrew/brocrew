@@ -539,7 +539,7 @@ describe('ending notices ride the next input', () => {
     const aPmWaitingOnItsWorker = async (provider?: 'claude' | 'codex') => {
       const boss = await open('boss')
       const pmTask = await aTaskFor(boss, 'pm', 'the plan', undefined, provider)
-      const target = await aTaskFor(pmTask.holder, 'worker', 'the index', pmTask.label)
+      const target = await aTaskFor(pmTask.holder, 'worker', 'the index', pmTask.label, 'claude')
       await waitsOn(pmTask.holder, pmTask.label, { agent: target.label })
       return { boss, pm: pmTask.holder, plan: pmTask.label, target }
     }

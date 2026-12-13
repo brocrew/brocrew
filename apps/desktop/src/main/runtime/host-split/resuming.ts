@@ -8,6 +8,7 @@ import { type ArchivedConversations } from '../../archived-file'
 import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import {
   type ResumedSession,
+  type ConversationStartChoice,
   type ResumableSessionInfo,
   type UnresumableSessionInfo,
 } from '../../../shared/runtime-ipc'
@@ -52,6 +53,7 @@ interface ResumingHost {
     sink: RuntimeEventSink,
     because?: ReopenedEvent['because'],
     page?: 'handed-on' | 'not-read',
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession>
   reopenWhenItsToolsMoved(session: HostedSession): boolean
   reserve: Launching['reserve']
@@ -65,6 +67,7 @@ interface ResumingHost {
     sink: RuntimeEventSink | null,
     launchKey: string | null,
     page: 'handed-on' | 'not-read',
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession>
   tellTheAsker(conversation: string, text: string): boolean
   archived(): ArchivedConversations
@@ -293,6 +296,7 @@ export class Resuming {
     /** Whether the caller hands the page of history on; a start this app makes for itself does not. */
     page: 'handed-on' | 'not-read' = 'handed-on',
     restoreArchive = false,
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession> {
     /** What this explicit reopen brought back from the archive, put back if it fails. */
     let broughtBack: BringingBack | null = null
@@ -356,7 +360,7 @@ export class Resuming {
       }
       const recorded = this.deps.store.recordedOne(sessionId)
       if (recorded !== null && this.host.canFirstStartAsANormalConversation(recorded)) {
-        return await this.host.startItAfresh(sessionId, sink, launchKey, page)
+        return await this.host.startItAfresh(sessionId, sink, launchKey, page, choice)
       }
       const parent = this.deps.store.parentOf(sessionId)
       const slot = this.host.refusalsTranslated(
@@ -376,7 +380,7 @@ export class Resuming {
         true,
       )
       try {
-        return await this.host.reopenSession(slot, sink ?? NO_SURFACE, because, page)
+        return await this.host.reopenSession(slot, sink ?? NO_SURFACE, because, page, choice)
       } catch (error) {
         await this.host.cleanUpAFailedStart(slot)
         // Its provider no longer has the thread, and no turn ever went into it: there is nothing to
@@ -387,7 +391,7 @@ export class Resuming {
       } finally {
         slot.settle()
       }
-      return await this.host.startItAfresh(sessionId, sink, launchKey, page)
+      return await this.host.startItAfresh(sessionId, sink, launchKey, page, choice)
     } finally {
       if (waiting !== null) this.ownedWaits.delete(waiting)
       if (broughtBack !== null) this.host.putBackWhatAFailedStartBroughtBack(sessionId, broughtBack)

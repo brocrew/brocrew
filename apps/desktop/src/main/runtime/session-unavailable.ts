@@ -404,12 +404,14 @@ export function describeUnavailable(reason: Unavailable, context: UnavailableCon
         : `This conversation did not open: its provider refused to start it${saying}. No conversation was made, and starting it again will be refused the same way until what its provider refused is changed.`
     }
     case 'nothing-names-a-model': {
-      const on =
-        context.listUnread === undefined
-          ? 'its provider'
-          : PROVIDER_NAME[context.listUnread.provider]
-      const why = context.listUnread?.why ?? null
-      const model = context.listUnread?.model ?? null
+      if (context.listUnread === undefined) {
+        return context.reopening === true
+          ? 'Choose a connection and model to continue this conversation.'
+          : 'This conversation did not open: a new conversation names its connection and its model, and one was left out, so no conversation was made. Choose both, then start it again.'
+      }
+      const on = PROVIDER_NAME[context.listUnread.provider]
+      const why = context.listUnread.why ?? null
+      const model = context.listUnread.model ?? null
       const half = model === null ? 'model' : 'effort'
       const cause =
         model === null

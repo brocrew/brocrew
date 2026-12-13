@@ -192,6 +192,8 @@ export async function create(
     provider,
     profileId: 'brobot',
     connectionId,
+    model: `fake-${provider}-a`,
+    reasoningEffort: 'medium',
     ...launch,
   })
   if (

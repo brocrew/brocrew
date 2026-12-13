@@ -16,26 +16,6 @@ import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 
-/**
- * # A person's pick in a conversation, while the provider's list could not be read
- *
- * The host's model door (`setSessionSetting`) answers what a person's pick became beyond the
- * conversation (`thePick`): the agent's default and the last pick, or the conversation's alone and
- * why. While the provider's rows could not be read, the list holds only the models a person added
- * by hand, and the answer is "the list could not be read" — the reason the window puts in words.
- *
- * - ⛔ **The list could not be read**: a pick of a model the person added by hand is the
- *   conversation's alone, the answer says the list could not be read, and neither the agent's
- *   default nor the last pick moves.
- * - ⚑ **Control, the list was read**: the same pick of the same hand-added model becomes the
- *   agent's default and the last pick.
- *
- * The existing tests reach `thePick` only through the window's words for an answer
- * (`whatAPickBecameSays`), never through the host door, so no test sees which reason the host
- * gives. While the list cannot be read, a hand-added model's row offers no effort, so without
- * its own rule the pick would still be kept from the default, but answered as "the list does not
- * hold it", which tells the person something false.
- */
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
@@ -87,7 +67,6 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
   let host: RuntimeHost
   let refusing: boolean
   let counter: number
-  let beforeSavingDefault: (() => void) | undefined
   const window: RuntimeEventSink = {
     ownerId: 'webContents:1',
     aPersonIsBehindIt: true,
@@ -108,7 +87,6 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
     sessions = createSessionStore(db)
     refusing = false
     counter = 0
-    beforeSavingDefault = undefined
     host = makeHost()
   })
 
@@ -134,12 +112,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
     if (timing === 'a turn later') {
       const { writes } = (runtime as unknown as { modelCatalogues: { writes: CatalogueWrites } })
         .modelCatalogues
-      const { saveModelChoice, recordLastPick } = writes
-      vi.spyOn(writes, 'saveModelChoice').mockImplementation(async (...args) => {
-        await setImmediate()
-        beforeSavingDefault?.()
-        return saveModelChoice(...args)
-      })
+      const { recordLastPick } = writes
       vi.spyOn(writes, 'recordLastPick').mockImplementation(async (...args) => {
         await setImmediate()
         return recordLastPick(...args)
@@ -156,7 +129,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
 
   /**
    * An agent on Claude, a model its person added by hand, and a conversation the person started as
-   * that agent, running on what a start names when nothing else does.
+   * that agent.
    */
   const aConversationOfTheAgent = async (): Promise<string> => {
     expect(
@@ -167,7 +140,13 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
     ).not.toBeNull()
     await run('addHandAddedModel', { provider: 'claude', model: MINE })
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: 'worker', cwd: root },
+      {
+        provider: 'claude',
+        profileId: 'worker',
+        cwd: root,
+        model: 'default',
+        reasoningEffort: 'medium',
+      },
       window,
     )
     return sessionId
@@ -193,16 +172,13 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
     // The conversation took the model, from its next message.
     expect(changed.settings.pendingModel).toEqual({ value: MINE })
     expect(changed.thePick).toEqual({
-      itsAgentsDefault: false,
       theLastPick: false,
       because: 'the-list-could-not-be-read',
     })
-    // Neither the agent's default nor the provider's last pick moved.
-    expect(sessions.modelChoiceOf('worker')).toBeNull()
     expect(sessions.lastPicked('claude', 'claude:sign-in')).toBeNull()
   })
 
-  it('⚑ CONTROL · the list was read: the same pick becomes the agent’s default and the last pick', async () => {
+  it('⚑ CONTROL · the list was read: the same pick becomes the last pick', async () => {
     const sessionId = await aConversationOfTheAgent()
     const list = await run<ModelList>('modelList', { provider: 'claude', profileId: 'worker' })
     expect(list.notAsked).toBeNull()
@@ -211,78 +187,39 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
     const changed = await pickMine(sessionId)
 
     expect(changed.settings.pendingModel).toEqual({ value: MINE })
-    expect(changed.thePick).toEqual({ itsAgentsDefault: true, theLastPick: true })
+    expect(changed.thePick).toEqual({ theLastPick: true })
     // The pick keeps the effort the conversation runs at, which the hand-added row offers.
     const effort = changed.settings.reasoningEffort
     expect(effort).toEqual(expect.any(String))
-    expect(sessions.modelChoiceOf('worker')).toEqual({ provider: 'claude', model: MINE, effort })
     expect(sessions.lastPicked('claude', 'claude:sign-in')).toEqual({ model: MINE, effort })
   })
 
-  it.each([
-    ['the default save is declined', 'it-names-no-agent'],
-    ['the default is for another provider', 'its-agent-runs-on-another-provider'],
-  ] as const)('keeps the last pick when %s', async (scenario, because) => {
+  it('keeps the conversation’s last pick after the agent changes provider', async () => {
     const sessionId = await aConversationOfTheAgent()
-    if (scenario === 'the default save is declined') {
-      db.exec(`
-        CREATE TEMP TRIGGER decline_default BEFORE UPDATE OF model_choice ON agent_identity
-        WHEN OLD.slug = 'worker'
-        BEGIN
-          SELECT RAISE(IGNORE);
-        END;
-      `)
-    } else {
-      expect(sessions.setAgentProvider('worker', 'codex')).toBe(true)
-    }
-    const defaultBefore = sessions.modelChoiceOf('worker')
+    expect(sessions.setAgentProvider('worker', 'codex')).toBe(true)
 
     const changed = await pickMine(sessionId)
 
-    expect(changed.thePick).toEqual({ itsAgentsDefault: false, theLastPick: true, because })
-    expect(sessions.modelChoiceOf('worker')).toEqual(defaultBefore)
+    expect(changed.thePick).toEqual({ theLastPick: true })
     expect(sessions.lastPicked('claude', 'claude:sign-in')).toEqual({
       model: MINE,
       effort: changed.settings.reasoningEffort,
     })
   })
 
-  if (timing === 'a turn later') {
-    it('keeps the last pick and reports the provider change while saving the default', async () => {
-      const sessionId = await aConversationOfTheAgent()
-      beforeSavingDefault = () => {
-        expect(sessions.setAgentProvider('worker', 'codex')).toBe(true)
-      }
-
-      const changed = await pickMine(sessionId)
-
-      expect(changed.thePick).toEqual({
-        itsAgentsDefault: false,
-        theLastPick: true,
-        because: 'its-agent-runs-on-another-provider',
-      })
-      expect(sessions.modelChoiceOf('worker')).toBeNull()
-      expect(sessions.lastPicked('claude', 'claude:sign-in')).toEqual({
-        model: MINE,
-        effort: changed.settings.reasoningEffort,
-      })
-    })
-  }
-
-  it('keeps a resting conversation’s default and last pick before the door answers', async () => {
+  it('keeps a resting conversation’s last pick before the door answers', async () => {
     const sessionId = await aConversationOfTheAgent()
     await host.closeAll()
     host = makeHost()
 
     const changed = await pickMine(sessionId)
 
-    expect(changed.thePick).toEqual({ itsAgentsDefault: true, theLastPick: true })
+    expect(changed.thePick).toEqual({ theLastPick: true })
     const pick = { model: MINE, effort: changed.settings.reasoningEffort }
-    expect(sessions.modelChoiceOf('worker')).toEqual({ provider: 'claude', ...pick })
     expect(sessions.lastPicked('claude', 'claude:sign-in')).toEqual(pick)
   })
 
-  it('rolls back the default when recording the last pick throws', async () => {
+  it('reports a failed last-pick write without recording the pick', async () => {
     const sessionId = await aConversationOfTheAgent()
     db.exec(`
       CREATE TEMP TRIGGER fail_last_pick BEFORE INSERT ON provider_model_setting
@@ -294,7 +231,6 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
 
     await expect(pickMine(sessionId)).rejects.toThrow('fictional last pick write failed')
 
-    expect(sessions.modelChoiceOf('worker')).toBeNull()
     expect(sessions.lastPicked('claude', 'claude:sign-in')).toBeNull()
   })
 }

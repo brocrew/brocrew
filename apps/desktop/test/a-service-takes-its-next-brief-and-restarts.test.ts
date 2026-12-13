@@ -161,6 +161,8 @@ describe('a service takes one piece at a time', () => {
         approvalMode: 'auto',
         profileId: 'browser-driver',
         service: true,
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
       })
       writeProfileExecution(world.db, {
         profiles: {

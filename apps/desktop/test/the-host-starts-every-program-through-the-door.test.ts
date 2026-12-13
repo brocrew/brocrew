@@ -1,3 +1,4 @@
+import { fakeLaunchChoice } from './helpers/fake-launch-choice'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -132,10 +133,16 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
 }
 
 for (const provider of ['claude', 'codex'] as const) {
-  it(`${provider}: a conversation with none recorded starts and reopens on the built-in one`, async () => {
+  const openFern = (connectionId?: string) =>
+    host.createSession(
+      { ...fakeLaunchChoice(provider, 'fern', connectionId), reasoningEffort: 'medium' },
+      sink,
+    )
+
+  it(`${provider}: a named built-in connection is used at start and reopen`, async () => {
     const f = fixture()
 
-    const { sessionId } = await host.createSession({ provider, profileId: 'fern' }, sink)
+    const { sessionId } = await openFern()
     expect(f.launched.at(-1)).toBe(`${provider}:sign-in`)
     expect(world.store.connectionOf(sessionId)).toBe(`${provider}:sign-in`)
 
@@ -151,13 +158,13 @@ for (const provider of ['claude', 'codex'] as const) {
     const f = fixture()
     const added = addProviderConnection(world.db, { provider, name: 'Fictional harbour' })
 
-    await host.createSession({ provider, profileId: 'fern', connectionId: added.id }, sink)
+    await openFern(added.id)
 
     expect(f.launched.at(-1)).toBe(added.id)
     expect(f.renewed).toEqual([])
   })
 
-  it(`${provider}: with a saved key and no sign-in, an unasked start and model read run on the key`, async () => {
+  it(`${provider}: with a saved key and no sign-in, the model read and explicitly named start use the key`, async () => {
     const folder = mkdtempSync(join(tmpdir(), 'fictional-door-keys-'))
     try {
       const keys = await ApiKeys.open(folder)
@@ -165,15 +172,15 @@ for (const provider of ['claude', 'codex'] as const) {
       const f = fixture(keys)
 
       await host.modelList(provider, 'fern')
-      const { sessionId } = await host.createSession({ provider, profileId: 'fern' }, sink)
+      const { sessionId } = await openFern(`${provider}:api-key`)
 
       expect(new Set(f.launched)).toEqual(new Set([`${provider}:api-key`]))
       expect(world.store.connectionOf(sessionId)).toBe(`${provider}:api-key`)
       expect(f.renewed).toEqual([])
 
-      // The key removed: the next unasked start is on the sign-in, and the one on the key stays.
+      // A new start names the sign-in after removal. The earlier conversation keeps its key binding.
       await keys.remove(provider)
-      await host.createSession({ provider, profileId: 'fern' }, sink)
+      await openFern()
       expect(f.launched.at(-1)).toBe(`${provider}:sign-in`)
       expect(world.store.connectionOf(sessionId)).toBe(`${provider}:api-key`)
     } finally {
@@ -257,7 +264,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 }
 
-it('a pick is remembered on its conversation’s connection, by each way a person makes one', async () => {
+it('a pick is remembered on its conversation’s connection at start and on a model change', async () => {
   fixture()
   const added = addProviderConnection(world.db, { provider: 'codex', name: 'Fictional harbour' })
   const on = (connectionId: string): string | null =>
@@ -276,25 +283,19 @@ it('a pick is remembered on its conversation’s connection, by each way a perso
   await host.setSessionSetting(created.sessionId, { kind: 'model', model: 'fake-codex-a' }, sink)
   expect(on(added.id)).toBe('fake-codex-a')
 
-  world.store.createAgentIdentity(
-    { slug: 'fern', displayName: null, provider: 'codex' },
-    { by: 'a-person' },
-  )
   await host.setSessionSetting(created.sessionId, { kind: 'model', model: 'fake-codex-b' }, sink)
   expect(on(added.id)).toBe('fake-codex-b')
   expect(on('codex:sign-in')).toBeNull()
 
-  await host.setAgentModelAndEffort('fern', {
+  await executeRuntimeCommand(host, sink, {
+    kind: 'createSession',
     provider: 'codex',
-    model: 'fake-codex-a',
-    effort: null,
+    profileId: 'fern',
     connectionId: 'codex:sign-in',
+    approvalMode: 'ask',
+    model: 'fake-codex-a',
   })
-  expect([on('codex:sign-in'), on(added.id)]).toEqual(['fake-codex-a', 'fake-codex-b'])
-
-  // Saved again naming no connection, it goes where the default already sits.
-  const named = { provider: 'codex', model: 'fake-codex-a', effort: null } as const
-  await host.setAgentModelAndEffort('fern', { ...named, connectionId: added.id })
-  await host.setAgentModelAndEffort('fern', { ...named, model: 'fake-codex-b' })
-  expect([on('codex:sign-in'), on(added.id)]).toEqual(['fake-codex-a', 'fake-codex-b'])
+  await vi.waitFor(() =>
+    expect([on('codex:sign-in'), on(added.id)]).toEqual(['fake-codex-a', 'fake-codex-b']),
+  )
 })

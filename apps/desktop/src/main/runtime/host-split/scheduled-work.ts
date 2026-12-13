@@ -386,8 +386,11 @@ export class ScheduledWork {
         const queued = this.host.brief(giving, { ownerId: agentCallerId(row.sender) })
         this.host.give(target, giving, queued.messageId, null, {
           queued,
-          recordAlongside: () =>
-            complete({ kind: 'work', conversation: target, piece: giving.piece }, queued.messageId),
+          recordAlongside: {
+            table: 'scheduled_work',
+            write: () =>
+              complete({ kind: 'work', conversation: target, piece: giving.piece }, queued.messageId),
+          },
         })
       }
     }

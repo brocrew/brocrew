@@ -298,7 +298,15 @@ describe('§5 · an import with no login and no key reads the files it already h
       sendLiveness: () => {},
     }
     await expect(
-      host.createSession({ provider: 'claude', cwd: join(dir, 'work') }, sink),
+      host.createSession(
+        {
+          provider: 'claude',
+          cwd: join(dir, 'work'),
+          connectionId: 'claude:sign-in',
+          model: 'fake-claude-a',
+        },
+        sink,
+      ),
     ).rejects.toThrow(whyNoClaudeLogin({ platform: 'darwin' }))
     expect(launchesAsked).toBe(1)
   })

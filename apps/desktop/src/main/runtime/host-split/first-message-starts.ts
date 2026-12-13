@@ -7,6 +7,7 @@ import {
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import {
   type FirstMessageAnswer,
+  type ConversationStartChoice,
   type FirstMessageRefusal,
   type LaunchRefusal,
   type ResumedSession,
@@ -72,6 +73,7 @@ interface FirstMessageStartsHost {
     because: ReopenedEvent['because'],
     page: 'handed-on' | 'not-read',
     restoreArchive: boolean,
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession>
 }
 
@@ -101,6 +103,7 @@ export class FirstMessageStarts {
     sink: RuntimeEventSink,
     attachments: readonly HandedPath[] = [],
     launchKey: string | null = null,
+    choice?: ConversationStartChoice,
   ): Promise<FirstMessageAnswer> {
     const notSent = (
       refusedBy: FirstMessageRefusal,
@@ -176,7 +179,7 @@ export class FirstMessageStarts {
         if (running !== null) resumed = running
         else {
           try {
-            resumed = await this.reopenForAPerson(at, sink, launchKey, 'message')
+            resumed = await this.reopenForAPerson(at, sink, launchKey, 'message', choice)
           } catch (error) {
             return notSent('the-start', errorMessage(error), error, {
               launch: whyALaunchWasRefused(error),
@@ -243,6 +246,7 @@ export class FirstMessageStarts {
     sink: RuntimeEventSink,
     launchKey: string | null,
     intent: 'reopen' | 'message' = 'reopen',
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession> {
     const at = this.host.theOneInItsPlace(sessionId)
     const restoreArchive = intent === 'reopen'
@@ -261,6 +265,7 @@ export class FirstMessageStarts {
           undefined,
           'handed-on',
           restoreArchive,
+          choice,
         ))
       )
     }
@@ -271,6 +276,7 @@ export class FirstMessageStarts {
       undefined,
       'handed-on',
       restoreArchive,
+      choice,
     )
     const joined = start.then((resumed) => resumed.sessionId)
     this.host.startsInFlight().set(at, joined)

@@ -344,11 +344,15 @@ it('moves the front door off a signed-out provider when the person picks another
   finish()
   await expect.poll(() => view.all('sign-in-panel').length).toBe(1)
   ;(view.q('model-picker-face') as HTMLButtonElement).click()
+  await expect.poll(() => view.all(`model-picker-choose-${other}`).length).toBe(1)
+  view.q(`model-picker-choose-${other}`).click()
   const row = () =>
     view.host.ownerDocument.querySelector<HTMLInputElement>(
       `[data-cy="model-picker-provider"][data-provider="${other}"] [data-cy="model-picker-row"] input`,
     )
   await expect.poll(row).not.toBeNull()
+  const model = row()!.closest<HTMLElement>('[data-model]')!.dataset.model
+  expect(model).toBeDefined()
   row()!.click()
   await nextTick()
   view.q('model-picker-take').click()
@@ -359,7 +363,11 @@ it('moves the front door off a signed-out provider when the person picks another
   try {
     view.q('send-prompt').click()
     await expect.poll(() => runtime.createSession.mock.calls.length).toBe(2)
-    expect(runtime.createSession.mock.calls[1]![0].provider).toBe(other)
+    expect(runtime.createSession.mock.calls[1]![0]).toMatchObject({
+      provider: other,
+      connectionId: `${other}:sign-in`,
+      model,
+    })
   } finally {
     send.mockRestore()
   }

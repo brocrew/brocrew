@@ -20,8 +20,6 @@ export type ClientAgentApi = Pick<
   | 'instructAgent'
   | 'decideInstruction'
   | 'decideMcpServerRequest'
-  | 'agentModelAndEffort'
-  | 'setAgentModelAndEffort'
   | 'removeAgent'
   | 'createAgent'
   | 'registerExternalMcpServer'

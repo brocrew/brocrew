@@ -147,7 +147,7 @@ export function agentToolsFor(
     createAnswerQuestionTool(host, by, me),
     createInterruptAgentTool(host, by, me),
     createListQuestionsTool(host, me, readerInputs, readerFieldRefusal),
-    createCreateAgentTool(host, by, me, theModels, theEfforts),
+    createCreateAgentTool(host, by, me),
     createWithdrawTaskTool(host, by),
     createAskQuestionTool(host, by),
     createListProfilesTool(host, by, me),

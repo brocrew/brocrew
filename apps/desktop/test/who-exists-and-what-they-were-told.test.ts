@@ -235,19 +235,9 @@ describe('488 · who exists, and what they were told', () => {
 
       // ⚑ **D-014 · the reading takes no caller** — every agent sees every identity.
       const reading = world.host.profilesVisibleTo()
-      // ⚑ **682 · the agent's model is a field by ruling** (`677`'s inbox 8: *a spawner knows before
-      // it calls*) — the choice in force, which the caller meets at the rail anyway. ⛔ Still no
-      // ⚠️ D-014 took `role` off the report.
-      // ⚑ **D-042 · R6 moved it: `modelChoice` is now `defaultModel`** — the agent's DEFAULT, what
-      // its new conversations start on (`ProfileReport.defaultModel`). Still four fields.
       expect(reading.profiles.length).toBeGreaterThan(0)
       for (const one of reading.profiles) {
-        expect(Object.keys(one).sort(), one.profile).toEqual([
-          'defaultModel',
-          'displayName',
-          'profile',
-          'provider',
-        ])
+        expect(Object.keys(one).sort(), one.profile).toEqual(['displayName', 'profile', 'provider'])
       }
     })
 

@@ -144,7 +144,7 @@ describe('two sessions of one agent', () => {
     approvalMode: 'ask' | 'auto' = 'ask',
   ): Promise<string> => {
     const { sessionId } = await host.createSession(
-      { provider: 'codex', profileId, cwd: work, approvalMode },
+      { provider: 'codex', profileId, cwd: work, approvalMode, model: 'fake-codex-a' },
       sinkA,
     )
     return sessionId
@@ -175,7 +175,14 @@ describe('two sessions of one agent', () => {
   ): Promise<Record<string, unknown>> => {
     const given = await toolsOf(parent)('give_work', {
       to,
-      ...(to === 'new' ? { conversation_title: title } : {}),
+      ...(to === 'new'
+        ? {
+            conversation_title: title,
+            provider: 'codex',
+            connectionId: 'codex:sign-in',
+            model: 'fake-codex-a',
+          }
+        : {}),
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'worker',
       title,
@@ -326,7 +333,13 @@ describe('two sessions of one agent', () => {
       const windowB = new DemoWindow(2)
       const sinkB = webContentsSink(windowB as unknown as WebContents)
       const theirs = await host.createSession(
-        { provider: 'codex', profileId: 'other-one', cwd: work, approvalMode: 'ask' },
+        {
+          provider: 'codex',
+          profileId: 'other-one',
+          cwd: work,
+          approvalMode: 'ask',
+          model: 'fake-codex-a',
+        },
         sinkB,
       )
       await expect(host.resumeSession(theirs.sessionId, sinkA)).rejects.toThrow(

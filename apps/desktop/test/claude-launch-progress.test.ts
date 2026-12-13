@@ -98,7 +98,16 @@ it.each([
     const sink = new RecordingSink('owner:launch')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const launching = fresh
-      ? host.createSession({ provider: 'claude', cwd: folder }, sink)
+      ? host.createSession(
+          {
+            provider: 'claude',
+            cwd: folder,
+            connectionId: 'claude:sign-in',
+            model: 'default',
+            reasoningEffort: 'medium',
+          },
+          sink,
+        )
       : host.resumeSession(sessionId, sink)
     const settled = launching.then(
       (result) => ({ result }),

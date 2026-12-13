@@ -1,3 +1,4 @@
+import { listsWithLastPick } from './provider-launch.fixture'
 // The approved service-specific headings replace the former profile words; refusal behavior stays.
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
@@ -130,6 +131,7 @@ function theLauncher(answers: readonly (AuthAnswer | null)[]) {
       },
     },
   }
+  const lists = listsWithLastPick('codex')
   const Host = defineComponent({
     name: 'LauncherHost',
     setup() {
@@ -145,6 +147,7 @@ function theLauncher(answers: readonly (AuthAnswer | null)[]) {
           defaultApprovalMode: 'ask',
           models: null,
           choices: NO_LAUNCH_CHOICES,
+          lists,
           capabilities: allProviderCapabilities(),
           'onUpdate:draft': (text: string) => (words.value = text),
           // ⚑ The launch this surface starts — which is what marks the failure as ITS failure.
@@ -161,7 +164,9 @@ function theLauncher(answers: readonly (AuthAnswer | null)[]) {
   const refusedWith = async (word: LaunchRefusal | null | undefined, said: string) => {
     words.value = 'Plan the migration.'
     await nextTick()
-    m.q('send-prompt').click()
+    const send = m.q('send-prompt') as HTMLButtonElement
+    await expect.poll(() => send.disabled).toBe(false)
+    send.click()
     await settled()
     // ⚑ The premise: THIS surface started the launch that is about to be refused.
     expect(busy.value).toBe(true)

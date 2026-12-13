@@ -142,9 +142,10 @@ it.each(['unknown auth', 'refused catalogue', 'rejected read', 'omitted reason']
     for (const provider of providers) expect(lists.choices(provider)?.ready ?? null).toBeNull()
     expect(start).not.toHaveBeenCalled()
 
-    read.mockImplementation(async ({ provider }) =>
-      providerLaunchChoices(list(provider, null), usable),
-    )
+    read.mockImplementation(async ({ provider }) => ({
+      ...providerLaunchChoices(list(provider, null), usable),
+      defaultConnectionId: `${provider}:sign-in`,
+    }))
     lists.forget(DEFAULT_PROFILE_ID)
     await Promise.all(providers.map((provider) => lists.read(provider)))
     await settle()

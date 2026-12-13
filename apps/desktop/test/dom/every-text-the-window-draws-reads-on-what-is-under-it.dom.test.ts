@@ -273,7 +273,7 @@ const STATES: readonly [string, () => Promise<Element>][] = [
         ConversationPane as Component,
         {
           ...paneProps({ record: r, drawerOpen: true, drawerTab: 'open' }),
-          pickModel: async () => ({ itsAgentsDefault: true, theLastPick: true }),
+          pickModel: async () => ({ theLastPick: true }),
         },
         { width: 1200, height: 900 },
       )

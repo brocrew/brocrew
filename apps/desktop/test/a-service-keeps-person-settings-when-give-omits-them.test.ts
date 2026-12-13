@@ -19,14 +19,13 @@ describe('a service keeps omitted person choices and applies explicit Give choic
   describe.each(['running', 'stopped'] as const)('%s service', (state) => {
     it.each([false, true])('explicit choice %s', async (explicit) => {
       const { host, caller } = await aServiceAndCaller(world, { auto: true })
-      expect(
-        world.store.setModelChoice('browser-driver', {
-          provider: 'claude',
+      const first = acceptedGive(
+        await world.gives(host, caller, 'browser-driver', {
+          connectionId: 'claude:sign-in',
           model: 'fake-claude-a',
           effort: 'medium',
         }),
-      ).toBe(true)
-      const first = acceptedGive(await world.gives(host, caller, 'browser-driver'))
+      )
       await vi.waitFor(() => {
         const row = world.store.piecesOwnedBy(first.owner).find((one) => one.piece === first.piece)
         expect(row?.state).toBe('stalled')

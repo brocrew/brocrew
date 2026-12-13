@@ -68,7 +68,7 @@ function launchChoices(provider: Provider, connectionId?: string): ProviderLaunc
       models: usable
         ? [{ id: pair.model, label: 'Fictional model', isDefault: true, addedBy: 'the-provider' }]
         : [],
-      startsOn: usable ? { ...pair, from: 'its-default' } : null,
+      startsOn: usable ? { ...pair, from: 'the-providers-default' } : null,
     },
     auth,
     ready: usable,
@@ -140,6 +140,8 @@ async function startsOnTheServer(screen: ReturnType<typeof mount>) {
   await expect.poll(row).not.toBeNull()
   row()!.click()
   await expect.poll(() => screen.all('model-picker-row').length).toBe(1)
+  screen.q('model-picker-row').querySelector('input')!.click()
+  await expect.poll(() => (screen.q('model-picker-take') as HTMLButtonElement).disabled).toBe(false)
   screen.q('model-picker-take').click()
   await expect.poll(() => screen.q('model-picker-face').textContent).toContain('Build box')
   const composer = screen.q('prompt-input') as HTMLTextAreaElement

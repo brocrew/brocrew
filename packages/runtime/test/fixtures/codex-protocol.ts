@@ -28,6 +28,7 @@ import type { TurnStartedNotification } from '../../src/codex/protocol/v2/TurnSt
 export function turn(id: string, overrides: Partial<Turn> = {}): Turn {
   return {
     id,
+    clientTurnId: null,
     rootTurnId: null,
     items: [],
     itemsView: 'full',
@@ -93,6 +94,7 @@ function thread(id: string, cwd: string, overrides: Partial<Thread> = {}): Threa
     extra: null,
     sessionId: `sess_${id}`,
     forkedFromId: null,
+    attachedToThreadId: null,
     parentThreadId: null,
     name: null,
     preview: '',
@@ -121,6 +123,7 @@ function thread(id: string, cwd: string, overrides: Partial<Thread> = {}): Threa
     agentRole: null,
     canAcceptDirectInput: true,
     daybreakEnabled: null,
+    daybreakProgramPropagationEnrolled: null,
     ...overrides,
   } satisfies Thread
 }

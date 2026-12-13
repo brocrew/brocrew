@@ -25,14 +25,27 @@ it('a start made for a scheduled job makes no conversation and runs on the one r
   const rows = (): unknown[] =>
     world.db.prepare('SELECT id, connection_id FROM provider_session').all()
   linked(world.host)
-  const [id] = await world.aFirstLife(([first]) => world.makes(first!, ONE_SHOT_A), 'agent-a')
+  const { sessionId: id } = await world.host.createSession(
+    {
+      provider: 'claude',
+      profileId: 'agent-a',
+      approvalMode: 'ask',
+      cwd: world.root,
+      connectionId: 'claude:api-key',
+      model: 'default',
+      reasoningEffort: 'medium',
+    },
+    world.window,
+  )
+  await world.makes(id, ONE_SHOT_A)
+  await world.host.closeAll()
   const before = rows()
   expect(before).toEqual([{ id, connection_id: 'claude:api-key' }])
   connectionFor.mockClear()
 
   // The job's time passed while the app was down, so the next launch starts the conversation.
   linked(world.restartsAt(local(9, 28, 15, 0)))
-  await waitFor(() => world.handlesOf(id!).length === 2, 'the conversation to be started')
+  await waitFor(() => world.handlesOf(id).length === 2, 'the conversation to be started')
 
   expect(rows()).toEqual(before)
   expect(connectionFor).toHaveBeenCalledWith('claude', 'claude:api-key')

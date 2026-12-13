@@ -141,7 +141,7 @@ describe('core provider launch choices', () => {
   })
 
   it('returns distinct display and omission decisions from the existing last pick and startsOn', () => {
-    const start = { model: 'fern', effort: 'low', from: 'its-default' } as const
+    const start = { model: 'fern', effort: 'low', from: 'the-providers-default' } as const
     expect(providerLaunchChoices(list({ startsOn: start }), unknown)).toMatchObject({
       defaultModel: { model: 'fern', effort: 'low' },
       defaultModelToSend: null,

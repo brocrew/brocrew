@@ -16,12 +16,6 @@ afterEach(async () => world.cleanUp())
 
 function fixture(provider: Provider) {
   world.anAgent('fern', 'normal', provider)
-  world.store.setModelChoice('fern', {
-    provider,
-    model: `fake-${provider}-a`,
-    effort: 'medium',
-    connectionId: `${provider}:sign-in`,
-  })
   world.anAgent('moss', 'normal', provider)
   const host = world.aHost()
   const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
@@ -70,16 +64,6 @@ function fixture(provider: Provider) {
 }
 
 for (const provider of ['claude', 'codex'] as const) {
-  it(`${provider}: an agent's own connection stays offered when its check finds no sign-in`, async () => {
-    const { host, auth } = fixture(provider)
-    const choices = await host.providerLaunchChoices(provider, 'fern')
-    expect(choices).toMatchObject({ ready: false, defaultConnectionId: `${provider}:sign-in` })
-    expect(choices.connections?.map((row) => [row.id, row.auth])).toEqual([
-      [`${provider}:sign-in`, await auth.mock.results[0]?.value],
-    ])
-    expect(host.sessionIds).toEqual([])
-  })
-
   it(`${provider}: an unrecorded sign-in with no login is not offered`, async () => {
     const { host } = fixture(provider)
     const choices = await host.providerLaunchChoices(provider, 'moss')
@@ -128,7 +112,7 @@ for (const provider of ['claude', 'codex'] as const) {
       auth.mockResolvedValue(signIn)
       key({})
       refused('unpaid')
-      const choices = await host.providerLaunchChoices(provider, 'fern')
+      const choices = await host.providerLaunchChoices(provider, 'fern', `${provider}:sign-in`)
       expect(choices.connections?.map((row) => [row.id, row.auth])).toEqual([
         [`${provider}:sign-in`, signIn],
         [`${provider}:api-key`, { state: 'absent', reason: 'Add credit or replace the API key.' }],
@@ -233,19 +217,7 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(host.sessionIds).toEqual([])
   })
 
-  it(`${provider}: resolving an agent default keeps its connection despite global compatibility choosing the API route`, () => {
-    const { host, models, auth } = fixture(provider)
-    const answer = host.resolveProviderLaunch({
-      profileId: 'fern',
-      askedProvider: null,
-      providers: [{ provider, ready: true }],
-    })
-    expect(answer).toMatchObject({ provider, connectionId: `${provider}:sign-in` })
-    expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(`${provider}:sign-in`)
-    expect(models).not.toHaveBeenCalled()
-    expect(auth).not.toHaveBeenCalled()
-  })
-  it(`${provider}: an unavailable stored default reports its existing error instead of a fallback`, () => {
+  it(`${provider}: an unavailable named connection reports its existing error instead of a fallback`, () => {
     const { host, models, auth } = fixture(provider)
     world.db
       .prepare('UPDATE provider_connection SET enabled=0 WHERE id=?')
@@ -253,7 +225,8 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(() =>
       host.resolveProviderLaunch({
         profileId: 'fern',
-        askedProvider: null,
+        askedProvider: provider,
+        askedConnectionId: `${provider}:sign-in`,
         providers: [{ provider, ready: true }],
       }),
     ).toThrow('The selected connection is unavailable')
@@ -262,7 +235,7 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(host.sessionIds).toEqual([])
   })
 
-  it(`${provider}: an explicit route wins over an unavailable agent default`, async () => {
+  it(`${provider}: an explicit key route resolves even when sign-in is unavailable`, async () => {
     const { host } = fixture(provider)
     world.db
       .prepare('UPDATE provider_connection SET enabled=0 WHERE id=?')
@@ -279,19 +252,18 @@ for (const provider of ['claude', 'codex'] as const) {
       pickerProvider: provider,
       connectionId: `${provider}:api-key`,
     })
-    expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(`${provider}:sign-in`)
   })
 
-  it(`${provider}: asking another provider ignores this agent's different-provider connection default`, () => {
+  it(`${provider}: asking another provider resolves its named connection`, () => {
     const { host } = fixture(provider)
     const other = provider === 'claude' ? 'codex' : 'claude'
     expect(
       host.resolveProviderLaunch({
         profileId: 'fern',
         askedProvider: other,
+        askedConnectionId: `${other}:sign-in`,
         providers: [{ provider: other, ready: true }],
       }),
     ).toMatchObject({ provider: other, connectionId: `${other}:sign-in` })
-    expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(`${provider}:sign-in`)
   })
 }
