@@ -5,7 +5,11 @@ import type { ClientProviderApi } from '../../../shared/client-provider-api'
 
 export type ModelListClient = Pick<
   ClientProviderApi,
-  'providerLaunchChoices' | 'resolveProviderLaunch' | 'addHandAddedModel' | 'deleteHandAddedModel' | 'connectionKinds'
+  | 'providerLaunchChoices'
+  | 'resolveProviderLaunch'
+  | 'addHandAddedModel'
+  | 'deleteHandAddedModel'
+  | 'connectionKinds'
 >
 
 let shared = new WeakMap<ModelListClient, ModelLists>()

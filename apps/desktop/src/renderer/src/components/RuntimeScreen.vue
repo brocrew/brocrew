@@ -413,7 +413,6 @@ function select(sessionId: string): void {
 
 function decide(requestId: string, at: number, decision: PermissionDecision): void {
   if (activeId.value) void store.respondPermission(activeId.value, requestId, at, decision)
-
 }
 
 async function moveRequest(

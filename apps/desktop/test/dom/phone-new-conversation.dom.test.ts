@@ -12,104 +12,101 @@ import { providerLaunchFixture, settleProviderLaunch as settle } from './provide
 
 providerLaunchFixture()
 
-it.each([false, true])(
-  'submits the shown pair, with a remembered pick: %s',
-  async (remembered) => {
-    const createSession = vi.fn<NonNullable<NewConversationProps['submit']>>(async () => {})
-    const base = desktopClient(() => window.api.runtime)
-    const read = base.providerLaunchChoices
-    const api = {
-      ...base,
-      providerLaunchChoices: async (input: Parameters<typeof read>[0]) => {
-        const answer = await read(input)
-        return {
-          ...answer,
-          ready: true,
-          defaultConnectionId: 'codex:sign-in',
-          defaultModel: remembered ? { model: 'remembered-model', effort: null } : null,
-          list: {
-            ...answer.list,
-            lastPicked: remembered ? { model: 'remembered-model', effort: null } : null,
-          },
-        }
-      },
-    }
-    const lists = createModelLists(() => api)
-    await lists.read('codex')
-    const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
-    const handing = createAttachmentBook().handing('phone-new')
-    const m = mount(
-      defineComponent({
-        setup() {
-          provide(CLIENT_PROVIDERS, api)
-          return () =>
-            h(NewConversation, {
-              touch: true,
-              busy: false,
-              error: null,
-              defaultProvider: 'codex',
-              defaultApprovalMode: 'ask',
-              capabilities: null,
-              draft: 'Make a simple website.',
-              handing,
-              choices: choices.value,
-              lists,
-              'onUpdate:choices': (next) => {
-                choices.value = next
-              },
-              submit: createSession,
-            })
+it.each([false, true])('submits the shown pair, with a remembered pick: %s', async (remembered) => {
+  const createSession = vi.fn<NonNullable<NewConversationProps['submit']>>(async () => {})
+  const base = desktopClient(() => window.api.runtime)
+  const read = base.providerLaunchChoices
+  const api = {
+    ...base,
+    providerLaunchChoices: async (input: Parameters<typeof read>[0]) => {
+      const answer = await read(input)
+      return {
+        ...answer,
+        ready: true,
+        defaultConnectionId: 'codex:sign-in',
+        defaultModel: remembered ? { model: 'remembered-model', effort: null } : null,
+        list: {
+          ...answer.list,
+          lastPicked: remembered ? { model: 'remembered-model', effort: null } : null,
         },
-      }),
-      {},
-      { width: 390, height: 844 },
-    )
-    await settle()
-    const start = m.q('send-prompt') as HTMLButtonElement
-    const field = m.host.querySelector('textarea')!
-    expect(start.textContent).toBe('Start')
-    expect(start.disabled).toBe(!remembered)
-    expect(m.q('model-picker-face').textContent).toContain(
-      remembered ? 'remembered-model' : 'Choose connection and model',
-    )
-    const y = field.getBoundingClientRect().top
-    if (!remembered) {
-      choices.value = {
-        provider: 'codex',
-        connectionId: 'codex:sign-in',
-        model: '',
-        reasoningEffort: '',
       }
-      await settle()
-      expect(start.disabled).toBe(true)
-      choices.value = { provider: 'codex', model: 'chosen-model', reasoningEffort: '' }
-      await settle()
-      expect(start.disabled).toBe(true)
-      expect(createSession).not.toHaveBeenCalled()
-      choices.value = {
-        provider: 'codex',
-        connectionId: 'codex:sign-in',
-        model: 'chosen-model',
-        reasoningEffort: '',
-      }
-      await settle()
-    }
-    expect(start.disabled).toBe(false)
-    expect(field.getBoundingClientRect().top).toBe(y)
-    expect(m.q('model-picker-face').getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-    const attachment = { path: '/fixture/sketch.png', kind: 'file' as const, outsideCwd: false }
-    handing.stage([attachment])
-    await settle()
-    start.click()
-    await settle()
-    expect(createSession).toHaveBeenCalledOnce()
-    expect(createSession.mock.calls[0]?.[1]).toBe('Make a simple website.')
-    expect(createSession.mock.calls[0]?.[2]).toEqual([attachment])
-    expect(createSession.mock.calls[0]?.[0]).toMatchObject({
+    },
+  }
+  const lists = createModelLists(() => api)
+  await lists.read('codex')
+  const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
+  const handing = createAttachmentBook().handing('phone-new')
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, api)
+        return () =>
+          h(NewConversation, {
+            touch: true,
+            busy: false,
+            error: null,
+            defaultProvider: 'codex',
+            defaultApprovalMode: 'ask',
+            capabilities: null,
+            draft: 'Make a simple website.',
+            handing,
+            choices: choices.value,
+            lists,
+            'onUpdate:choices': (next) => {
+              choices.value = next
+            },
+            submit: createSession,
+          })
+      },
+    }),
+    {},
+    { width: 390, height: 844 },
+  )
+  await settle()
+  const start = m.q('send-prompt') as HTMLButtonElement
+  const field = m.host.querySelector('textarea')!
+  expect(start.textContent).toBe('Start')
+  expect(start.disabled).toBe(!remembered)
+  expect(m.q('model-picker-face').textContent).toContain(
+    remembered ? 'remembered-model' : 'Choose connection and model',
+  )
+  const y = field.getBoundingClientRect().top
+  if (!remembered) {
+    choices.value = {
       provider: 'codex',
       connectionId: 'codex:sign-in',
-      model: remembered ? 'remembered-model' : 'chosen-model',
-      approvalMode: 'ask',
-    })
-  },
-)
+      model: '',
+      reasoningEffort: '',
+    }
+    await settle()
+    expect(start.disabled).toBe(true)
+    choices.value = { provider: 'codex', model: 'chosen-model', reasoningEffort: '' }
+    await settle()
+    expect(start.disabled).toBe(true)
+    expect(createSession).not.toHaveBeenCalled()
+    choices.value = {
+      provider: 'codex',
+      connectionId: 'codex:sign-in',
+      model: 'chosen-model',
+      reasoningEffort: '',
+    }
+    await settle()
+  }
+  expect(start.disabled).toBe(false)
+  expect(field.getBoundingClientRect().top).toBe(y)
+  expect(m.q('model-picker-face').getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  const attachment = { path: '/fixture/sketch.png', kind: 'file' as const, outsideCwd: false }
+  handing.stage([attachment])
+  await settle()
+  start.click()
+  await settle()
+  expect(createSession).toHaveBeenCalledOnce()
+  expect(createSession.mock.calls[0]?.[1]).toBe('Make a simple website.')
+  expect(createSession.mock.calls[0]?.[2]).toEqual([attachment])
+  expect(createSession.mock.calls[0]?.[0]).toMatchObject({
+    provider: 'codex',
+    connectionId: 'codex:sign-in',
+    model: remembered ? 'remembered-model' : 'chosen-model',
+    approvalMode: 'ask',
+  })
+})
