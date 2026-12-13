@@ -22,17 +22,19 @@ import {
   withThePendingCards,
   type CardPress,
 } from '../lib/attention'
-import { conversationList, conversationTitle } from '../lib/conversation-list'
+import { conversationList } from '../lib/conversation-list'
 import { homeAttention } from '../lib/home-attention'
 import { owedHere } from '../lib/owed-here'
-import { facetsOfState, recordFacets, standingWord, stateForRecord } from '../lib/agent-state'
+import { recordFacets, standingWord, stateForRecord } from '../lib/agent-state'
 import { isWorking } from '../composables/useConnectionUsage'
 import { useQueueAnswers } from '../composables/useQueueAnswers'
 import { useQueueReading } from '../composables/useQueueReading'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { applyReading } from '../lib/window-theme'
 import { usePersonsQueue, type PersonsQueueDoors } from '../lib/persons-queue'
-import type { ConversationRowView } from '../lib/conversation-row'
+import { listedConversationRow } from '../lib/conversation-row-view'
+import { providerLimitDisplay } from '../lib/provider-limit-status'
+import { useMinuteClock } from '../composables/useMinuteClock'
 import type { ListingAnswer } from '../../../shared/listing-published'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { HandedPath } from '../../../shared/attachment-contracts'
@@ -156,48 +158,22 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined
 const retryDelays = [0, 500, 1_000, 2_000, 5_000]
 
 const rows = computed(() => (listing.value === null ? null : conversationList(listing.value)))
+const minute = useMinuteClock()
 const views = computed(
   () =>
-    rows.value?.map((row): ConversationRowView => {
-      const facets = facetsOfState(row.state)
-      return {
-        id: row.sessionId,
-        facets,
-        plateLabel: row.label,
-        head: 'plain',
-        title: conversationTitle(row.label, row.named),
-        status: { profile: row.label, word: standingWord(facets, row.state) },
-      }
-    }) ?? null,
+    rows.value?.map((row) =>
+      listedConversationRow(
+        row,
+        active.value?.sessionId === row.sessionId ? active.value.opening : null,
+        providerLimitDisplay(row, row.state, minute.value),
+      ),
+    ) ?? null,
 )
-// Status lists each running agent by name, with the work it is on beneath.
-const running = computed(
-  () =>
-    rows.value?.filter(isWorking).map((row): ConversationRowView => ({
-      id: row.sessionId,
-      facets: facetsOfState(row.state),
-      plateLabel: row.label,
-      head: 'plain',
-      title: row.label,
-      status: { word: row.named?.title ?? row.named?.label ?? null },
-    })) ?? null,
-)
-
-// Beside Back: the conversation's title from the list, with its live plate and state.
-const conversationHead = computed((): ConversationRowView | null => {
-  const record = active.value
-  const row = record && rows.value?.find((one) => one.sessionId === record.sessionId)
-  if (!record || !row) return null
-  const facets = recordFacets(record)
-  return {
-    id: row.sessionId,
-    facets,
-    plateLabel: row.label,
-    head: 'plain',
-    title: conversationTitle(row.label, row.named),
-    status: { profile: row.label, word: standingWord(facets, stateForRecord(record)) },
-  }
+const running = computed(() => {
+  const working = new Set(rows.value?.filter(isWorking).map((row) => row.sessionId))
+  return views.value?.filter((row) => working.has(row.sessionId)) ?? null
 })
+const activeListed = computed(() => rows.value?.find((row) => row.sessionId === selected.value))
 
 function open(id: string): void {
   const store = conversationStore.value
@@ -413,7 +389,7 @@ onUnmounted(() => {
     :conversation="selected"
     :running="running"
     :waiting-count="homeNeedsYou.total"
-    :conversation-head="conversationHead"
+    :agents="identities"
     :notice="notice"
     @open="open"
     @new="newConversation"
@@ -471,6 +447,9 @@ onUnmounted(() => {
         v-if="active?.meta && conversationStore"
         :record="active"
         :desktop-actions="false"
+        :named="activeListed?.named"
+        :listed-state="activeListed?.state"
+        :identities="identities?.identities"
         touch
         :drawer-open="false"
         drawer-tab="info"

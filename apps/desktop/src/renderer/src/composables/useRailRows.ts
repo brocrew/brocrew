@@ -2,9 +2,8 @@ import { computed, onBeforeUnmount, onMounted, toRaw, watchEffect, type Ref } fr
 import { railSectionOf, type RailSectionKey } from '../lib/rail-sections'
 import { useRecoveredConversationList } from './useConversationListRecovery'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
-import { agentStateWords } from '../../../shared/agent-state'
+import { listedConversationRow } from '../lib/conversation-row-view'
 import {
-  facetsOfState,
   recordFacets,
   standingOf,
   standingWord,
@@ -338,32 +337,13 @@ export function useRailRows(
 
   function hostRow(host: ListedConversation): RailRow {
     const shown = props.onScreen
-    const facets = facetsOfState(host.state)
     const limit = providerLimitDisplay(
       providerBlocks.value.get(host.sessionId),
       host.state,
       railMinute.value,
     )
     const shownHere = shown?.sessionId === host.sessionId ? shown : null
-    const section = railSectionOf(host.identity)
-    const purpose = onPurposeSaid(host.state.is === 'idle', host.waitingOnPurpose)
-    return {
-      ...(host.worker ? { worker: host.worker } : {}),
-      sessionId: host.sessionId,
-      section,
-      brobot: section === 'brobot',
-      activityAt: host.updatedAt,
-      provider: host.provider,
-      facets,
-      standing: standingOf(facets),
-      word: limit?.short ?? purpose?.word ?? agentStateWords(host.state),
-      ...(limit ? { detail: limit.detail } : purpose ? { detail: purpose.detail } : {}),
-      label: workerLabel(host.label, host.worker, host.named),
-      named: host.named,
-      place: host.place,
-      opening: shownHere?.opening ?? null,
-      elsewhere: host.inAnotherWindow,
-    }
+    return listedConversationRow(host, shownHere?.opening ?? null, limit)
   }
 
   /**

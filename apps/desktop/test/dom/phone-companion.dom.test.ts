@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import type { ConversationRowView } from '../../src/renderer/src/lib/conversation-row'
+import type { RailRow } from '../../src/renderer/src/composables/useRailRows'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import { settleTicks } from '../helpers/test-timing'
 import { mount, unmountAll } from './harness'
@@ -9,20 +9,28 @@ import { throughTheClient } from './through-the-client'
 
 afterEach(unmountAll)
 
-const row: ConversationRowView = {
-  id: 'sess_phone',
+const row: RailRow = {
+  sessionId: 'sess_phone',
+  section: 'agents',
+  brobot: false,
   facets: { doing: 'working' },
-  head: 'plain',
-  plateLabel: 'Ada',
-  title: 'W2 · Draft the release note',
-  status: { profile: 'Ada', word: 'working' },
+  standing: 'working',
+  label: 'Ada',
+  named: null,
+  word: 'working',
+  provider: null,
+  place: null,
+  opening: null,
+  elsewhere: false,
 }
+
 const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
 it.each([320, 430])('uses the shared row and injected memory read at %i px', async (width) => {
+  localStorage.clear()
   const connected = ref(true)
   const processMemory = vi.fn(async () => ({
-    conversations: [{ conversation: row.id, bytes: 314 * 1024 ** 2 }],
+    conversations: [{ conversation: row.sessionId, bytes: 314 * 1024 ** 2 }],
   }))
   const opened = vi.fn()
   const host = mount(
@@ -74,9 +82,15 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   const status = '[aria-label="Status"]'
 
   await click('nav button:last-child')
-  expect(host.querySelector(`${list} .conversation-row strong`)?.textContent).toBe(row.title)
-  await click(`${list} [role="button"]`)
-  expect(opened).toHaveBeenCalledExactlyOnceWith(row.id)
+  expect(host.querySelector(`${list} .conversation-row strong`)?.textContent).toBe(row.label)
+  expect(host.querySelector(`${list} .rail-group`)).not.toBeNull()
+  await click(`${list} [data-cy="rail-toggle-recent"]`)
+  expect(host.querySelector(`${list} [role="button"]`)).toBeNull()
+  await click(`${list} [data-cy="rail-toggle-recent"]`)
+  host.querySelector<HTMLElement>(`${list} [role="button"]`)!.focus()
+  await userEvent.keyboard('{Enter}')
+  await settle()
+  expect(opened).toHaveBeenCalledExactlyOnceWith(row.sessionId)
   const draft = host.querySelector<HTMLTextAreaElement>('textarea')!
   draft.value = 'Keep this draft'
   await back(() => click(`${pane} button`))
@@ -86,7 +100,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
 
   await click('header button')
   expect(processMemory).toHaveBeenCalledTimes(1)
-  expect(host.querySelector(`${status} .conversation-row strong`)?.textContent).toBe(row.title)
+  expect(host.querySelector(`${status} .conversation-row strong`)?.textContent).toBe(row.label)
   expect([...host.querySelectorAll(`${status} dd`)].map((dd) => dd.textContent)).toEqual([
     '1',
     '314 MB',

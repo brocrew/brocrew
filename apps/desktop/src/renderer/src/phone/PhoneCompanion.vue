@@ -5,21 +5,25 @@ import { useClientApi } from '../client-provider/injection'
 import BrandMark from '../components/BrandMark.vue'
 import ConversationRow from '../components/ConversationRow.vue'
 import ToastStack from '../components/ToastStack.vue'
-import type { ConversationRowView } from '../lib/conversation-row'
 import { processMemoryWords } from '../lib/process-memory'
 import { readOrNull } from '../lib/read-or-null'
-import { vButtonKeys } from '../lib/button-keys'
+import ConversationGroup from '../components/ConversationGroup.vue'
+import type { RailRow } from '../composables/useRailRows'
+import { useRailSections } from '../composables/useRailSections'
+import { useRailRowViews } from '../composables/useRailRowViews'
+import { useMinuteClock } from '../composables/useMinuteClock'
+import { useProviderLabel } from '../composables/useProviderLabel'
+import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 
 const props = defineProps<{
   mac: string
   connected: boolean
   waitingCount: number | null
-  conversations: readonly ConversationRowView[] | null
-  running: readonly ConversationRowView[] | null
+  conversations: readonly RailRow[] | null
+  running: readonly RailRow[] | null
   conversation: string | null
   notice?: string | null
-  /** The conversation on screen, drawn beside Back; null until it is listed. */
-  conversationHead?: ConversationRowView | null
+  agents?: AgentIdentities | null
 }>()
 const emit = defineEmits<{ open: [id: string]; new: [] }>()
 defineSlots<{ waiting(): unknown; conversation(): unknown; new: () => unknown }>()
@@ -28,6 +32,24 @@ type Screen = 'waiting' | 'conversations' | 'conversation' | 'status' | 'new'
 const screen = ref<Screen>('waiting')
 const pages = ref<HTMLElement | null>(null)
 const client = useClientApi()
+const minute = useMinuteClock()
+const groupProps = {
+  get agents() {
+    return props.agents ?? null
+  },
+  workspaceFolder: null,
+}
+const { sections, sectionOpen, rowsIdOf, moreRecent, recentLimit } = useRailSections(
+  groupProps,
+  computed(() => props.conversations ?? []),
+  computed(() => props.conversation),
+  computed(() => props.conversations !== null),
+  ref([]),
+  ref([]),
+)
+const views = useRailRowViews(groupProps, sections, minute, ref(new Map()), useProviderLabel())
+const noStars = new Map<string, LibraryEntry>()
+
 const memory = ref<ProcessMemory | null>(null)
 const bytesByConversation = computed(
   () =>
@@ -38,7 +60,7 @@ const totalMemory = computed(() => {
   if (rows === null || memory.value === null || memory.value.unmeasured) return null
   let total = 0
   for (const row of rows) {
-    const bytes = bytesByConversation.value.get(row.id)
+    const bytes = bytesByConversation.value.get(row.sessionId)
     if (bytes === undefined) return null
     total += bytes
   }
@@ -118,9 +140,9 @@ watch(screen, async (shown) => {
     ?.focus({ preventScroll: true })
 })
 
-function open(row: ConversationRowView): void {
-  emit('open', row.id)
-  showConversation(row.id)
+function open(id: string): void {
+  emit('open', id)
+  showConversation(id)
 }
 
 function newConversation(): void {
@@ -183,17 +205,26 @@ defineExpose({ showConversation })
             Conversations unavailable
           </p>
           <p v-else-if="conversations.length === 0" class="phone-empty">No conversations</p>
-          <div
-            v-for="row in conversations"
-            :key="row.id"
-            role="button"
-            tabindex="0"
-            :inert="!connected || undefined"
-            class="phone-row"
-            v-button-keys
-            @click="open(row)"
-          >
-            <ConversationRow :row="row" id-prefix="phone-list" />
+          <div :inert="!connected || undefined">
+            <ConversationGroup
+              v-for="section in sections"
+              :key="section.key"
+              :section="section"
+              :rows-id="rowsIdOf(section.key)"
+              :other-heading="false"
+              :collapsed="false"
+              touch
+              :views="views"
+              :on-screen-id="conversation"
+              :agents="agents"
+              :rail-minute="minute"
+              :more-recent="moreRecent"
+              :show-stars="false"
+              :starred-entries="noStars"
+              @fold="sectionOpen[section.key].value = !sectionOpen[section.key].value"
+              @more="recentLimit += moreRecent"
+              @select="(_, id) => open(id)"
+            />
           </div>
         </div>
       </section>
@@ -225,12 +256,6 @@ defineExpose({ showConversation })
           <button type="button" class="phone-back" @click="back">
             <span aria-hidden="true">‹</span> Back
           </button>
-          <ConversationRow
-            v-if="conversationHead"
-            class="phone-conversation-name"
-            :row="conversationHead"
-            id-prefix="phone-head"
-          />
         </div>
         <div
           v-if="conversation !== null"
@@ -268,14 +293,14 @@ defineExpose({ showConversation })
           <h2 v-else-if="running.length > 0">Running agents</h2>
           <div
             v-for="row in running"
-            :key="row.id"
-            class="phone-row"
+            :key="row.sessionId"
+            class="phone-status-row"
             :inert="!connected || undefined"
           >
-            <ConversationRow :row="row" id-prefix="phone-status">
+            <ConversationRow :row="views.railView(row)" :minute="minute" id-prefix="phone-status">
               <template #aside>
-                <span v-if="bytesByConversation.has(row.id)" class="phone-memory">
-                  {{ processMemoryWords(bytesByConversation.get(row.id)!) }}
+                <span v-if="bytesByConversation.has(row.sessionId)" class="phone-memory">
+                  {{ processMemoryWords(bytesByConversation.get(row.sessionId)!) }}
                 </span>
               </template>
             </ConversationRow>
@@ -424,22 +449,18 @@ defineExpose({ showConversation })
 .phone-empty {
   padding: 0 var(--space-9);
 }
-.phone-row {
+.phone-status-row {
   padding: var(--space-2) var(--space-3);
   border-bottom: var(--border-width) solid var(--line);
   background: var(--panel);
 }
-/* The work's title and state sit beside Back, in place of the desktop's header. */
+/* Back belongs to browser navigation; the pane below owns the shared conversation header. */
 .phone-conversation-title {
   display: flex;
   align-items: center;
   gap: var(--space-5);
   padding: var(--space-6) var(--space-7);
   border-bottom: var(--border-width) solid var(--line);
-}
-.phone-conversation-name {
-  flex: 1;
-  min-width: 0;
 }
 .phone-conversation-body {
   display: flex;
@@ -448,7 +469,6 @@ defineExpose({ showConversation })
   flex-direction: column;
 }
 /* On the phone a conversation is its transcript and message box; Graph and Files wait. */
-.phone-conversation :deep(.session-header),
 .phone-conversation :deep(.main-tabs) {
   display: none;
 }

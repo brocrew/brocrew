@@ -14,6 +14,7 @@ defineProps<{
   rowsId: string
   otherHeading: boolean
   collapsed: boolean
+  touch?: boolean
   views: Pick<ReturnType<typeof useRailRowViews>, 'identityOf' | 'rowTitle' | 'railView' | 'railCy'>
   onScreenId: string | null
   agents?: AgentIdentities | null
@@ -30,7 +31,12 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <section class="rail-group" :data-cy="`rail-section-${section.key}`" :data-collapsed="collapsed">
+  <section
+    class="rail-group"
+    :class="{ touch }"
+    :data-cy="`rail-section-${section.key}`"
+    :data-collapsed="collapsed"
+  >
     <p
       v-if="otherHeading"
       class="section-label rail-other-heading"

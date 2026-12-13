@@ -1,9 +1,22 @@
 import type { Provider } from '@brobot2/shared'
 import type { ConversationIdentity } from '../../../shared/conversation-title'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
+import type { RailRow } from '../composables/useRailRows'
+import { agentStateWords } from '../../../shared/agent-state'
+import { facetsOfState, standingOf } from './agent-state'
+import { railSectionOf } from './rail-sections'
+import type { ProviderLimitDisplay } from './provider-limit-status'
 import type { RailSectionRow } from '../composables/useRailSections'
 import { agoWords } from './clock'
-import { conversationTitle, workerName, workerState, workerSubtitles } from './conversation-list'
+import {
+  conversationTitle,
+  workerName,
+  workerState,
+  workerSubtitles,
+  workerLabel,
+  onPurposeSaid,
+  type ListedConversation,
+} from './conversation-list'
 import type { ConversationRowView } from './conversation-row'
 import { OPEN_IN_ANOTHER_WINDOW } from './taking-over'
 import type { workByConversation } from './working-together'
@@ -89,5 +102,33 @@ export function conversationRowView(
         ? workerSubtitles(row.sessionId, row.named, workByHolder.get(row.sessionId) ?? [])
         : [],
     opening: !row.brobot && !identity ? row.opening : null,
+  }
+}
+
+/** The host's listed facts, before the shared group and row choose their presentation. */
+export function listedConversationRow(
+  host: ListedConversation,
+  opening: string | null,
+  limit: ProviderLimitDisplay | null,
+): RailRow {
+  const facets = facetsOfState(host.state)
+  const section = railSectionOf(host.identity)
+  const purpose = onPurposeSaid(host.state.is === 'idle', host.waitingOnPurpose)
+  return {
+    ...(host.worker ? { worker: host.worker } : {}),
+    sessionId: host.sessionId,
+    section,
+    brobot: section === 'brobot',
+    activityAt: host.updatedAt,
+    provider: host.provider,
+    facets,
+    standing: standingOf(facets),
+    word: limit?.short ?? purpose?.word ?? agentStateWords(host.state),
+    ...(limit ? { detail: limit.detail } : purpose ? { detail: purpose.detail } : {}),
+    label: workerLabel(host.label, host.worker, host.named),
+    named: host.named,
+    place: host.place,
+    opening,
+    elsewhere: host.inAnotherWindow,
   }
 }

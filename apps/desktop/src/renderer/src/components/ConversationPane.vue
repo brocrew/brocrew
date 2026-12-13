@@ -403,6 +403,7 @@ const fromPane: PanelFromThePane = {
   >
     <SessionHeader
       :desktop-actions="props.desktopActions"
+      :compact="props.touch"
       :session="props.record.meta"
       :status="control.status"
       :drawer-open="props.drawerOpen"

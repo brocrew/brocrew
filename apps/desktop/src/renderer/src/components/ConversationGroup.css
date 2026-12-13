@@ -173,3 +173,8 @@
 .rail-show-more .icon {
   transform: rotate(90deg);
 }
+
+.rail-group.touch .section-toggle,
+.rail-group.touch .rail-item {
+  min-height: 44px;
+}
