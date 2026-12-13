@@ -20,7 +20,7 @@ import { TASK_IS_OPEN } from './work-report-contracts'
  * takes a piece takes the label too, and every door that takes an agent takes the label of a piece
  * it owns.
  *
- * ⚑ **And a person's rename of a piece** (R4): {@link RETITLE_RAILS}, the words for each, and what
+ * ⚑ **And a person's rename of a piece** (R4): {@link RetitleRail}, the words for each, and what
  * the door answers.
  *
  * ⚑ **In `shared/`**, so main and the renderer can use the same spelling. The row projections
@@ -305,17 +305,14 @@ export function anAddressOf(named: WorkThatNamesIt | null, id: string): string {
  * gave or a conversation gave. ⚑ See
  * {@link RETITLE_SAID} for what each says.
  */
-export const RETITLE_RAILS = [
+export type RetitleRail =
   /** No piece has that label or id. */
-  'no-piece-by-that-name',
+  | 'no-piece-by-that-name'
   /**
    * Blank once trimmed. ⚑ The other bound every title has, {@link PIECE_TITLE_CHARS}, is held where
    * the title enters — the wire and the header's field — so a longer one never reaches the door.
    */
-  'a-title-is-one-line',
-] as const
-
-export type RetitleRail = (typeof RETITLE_RAILS)[number]
+  | 'a-title-is-one-line'
 
 /** ⚑ **R4 · the words for each, a person's** — the header shows them under the field. */
 export const RETITLE_SAID: Readonly<Record<RetitleRail, string>> = {
@@ -338,13 +335,8 @@ export type WorkRetitled =
  * conversation is still starting, or the brief carrying the piece is on its way to it. The window
  * says each.
  */
-export const PERSON_TAKE_BACK_RAILS = [
-  'not-a-stopped-piece',
-  'that-conversation-has-not-started',
-  'that-work-is-being-sent',
-] as const
-
-export type PersonTakeBackRail = (typeof PERSON_TAKE_BACK_RAILS)[number]
+export type PersonTakeBackRail =
+  'not-a-stopped-piece' | 'that-conversation-has-not-started' | 'that-work-is-being-sent'
 
 /**
  * What a person's take-back answers: the piece taken back, whether its first brief reached its
@@ -365,13 +357,8 @@ export type WorkTakenBackByAPerson =
  * conversation gave whose holder stopped with it, or a `stopped` work incident), or one of take
  * back's reasons to try again. The window says each.
  */
-export const PERSON_CLOSE_RAILS = [
-  'not-a-stopped-piece',
-  'that-conversation-has-not-started',
-  'that-work-is-being-sent',
-] as const
-
-export type PersonCloseRail = (typeof PERSON_CLOSE_RAILS)[number]
+export type PersonCloseRail =
+  'not-a-stopped-piece' | 'that-conversation-has-not-started' | 'that-work-is-being-sent'
 
 /**
  * What a person's close answers: the piece closed, whether its brief never reached its holder, and

@@ -350,10 +350,7 @@ export function howTheRulesBegin(rules: string | null, cap: number): string | nu
  * ⚑ **`relay`** writes immediately and claims the person already said it — the ONE exception, and
  * the reason {@link WHO_WROTE_IT} has a word for it.
  */
-export const INSTRUCTION_ASKS = ['propose', 'relay'] as const
-
-/** One of {@link INSTRUCTION_ASKS}. */
-export type InstructionAsk = (typeof INSTRUCTION_ASKS)[number]
+export type InstructionAsk = 'propose' | 'relay'
 
 /**
  * 🔴 **How an instruction proposal stopped waiting.**
@@ -390,7 +387,7 @@ export interface InstructionProposedEvent {
   type: 'instruction_proposed'
   /** `iprop_<uuid>` — minted by this app, which is why a person's door can find it. */
   askId: string
-  /** ⚑ Which arm the agent took — see {@link INSTRUCTION_ASKS}. */
+  /** Which arm the agent took. */
   ask: InstructionAsk
   /** The identity the rules are ABOUT, by folded slug — never the proposer. */
   about: string

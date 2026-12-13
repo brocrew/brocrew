@@ -38,9 +38,6 @@ export interface Scan {
 /** Shortest marker worth scanning for. */
 export declare const MIN_MARKER_LENGTH: number
 
-/** How deep a personal home is walked. */
-export declare const DEFAULT_MAX_DEPTH: number
-
 /** Throws if the marker list is empty, unlabelled, or too short to be distinctive. */
 export declare function requireMarkers(markers: readonly Marker[]): readonly Marker[]
 
