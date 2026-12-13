@@ -637,18 +637,29 @@ it('clips only display fields, searches full stored aliases and reads a very lon
   expect(long.files[0]!.file).toMatchObject({ title: 'x'.repeat(512), clipped: true })
 })
 
-it('rejects a malformed kept date anywhere in the complete population before publishing exact totals', () => {
+it('skips a keep with a malformed date and still pages through the readable files', () => {
   const f = fixture()
   f.owner('a')
   const root = f.store.rootOf('a')!.piece
-  f.keep('good', root, sha('good'))
-  f.keep('bad', root, sha('bad'))
-  f.db
-    .prepare('UPDATE work_resource SET created_at = ? WHERE id = ?')
-    .run(9_000_000_000_000_000, 'bad')
-  expect(
+  f.keep('first', root, sha('first'), { at: 2 })
+  f.keep('second', root, sha('second'), { at: 1 })
+  f.keep('bad', root, sha('bad'), { at: 9_000_000_000_000_000 })
+  const first = files(
     f.engine.read({ operation: 'query', query: workspaceQuery, size: 1 }, libraryContext),
-  ).toMatchObject({ type: 'unavailable', cause: 'metadata', complete: false, unread: 1 })
+  )
+  expect(first.files.map(({ file }) => file.resourceId)).toEqual(['first'])
+  expect(first.complete).toBe(false)
+  const last = files(
+    f.engine.read({ operation: 'page', cursor: first.next!, size: 1 }, libraryContext),
+  )
+  expect(last.files.map(({ file }) => file.resourceId)).toEqual(['second'])
+  expect(last).toMatchObject({
+    totalFiles: 2,
+    totalKeeps: 2,
+    scopeKeeps: 2,
+    complete: true,
+    next: null,
+  })
 })
 
 it('strictly rejects conflicting scopes, unbounded paging and path/SQL/giver inputs', () => {
@@ -695,38 +706,41 @@ it.each([1, 100])(
   },
 )
 
-it('does not count an unreadable older keep of the same file in an exact total', () => {
-  const f = fixture()
-  f.owner('fictional')
-  const root = f.store.rootOf('fictional')!.piece
-  const bytes = sha('same fictional content')
-  f.keep('older', root, bytes, { at: 1 })
-  f.keep('newer', root, bytes, { at: 2 })
-  const query = { operation: 'query' as const, query: workspaceQuery }
-  expect(files(f.engine.read(query, libraryContext))).toMatchObject({
-    totalFiles: 1,
-    totalKeeps: 2,
-    complete: true,
-  })
+it.each(['newest', 'oldest'] as const)(
+  'keeps the readable copy of the same file in %s results and provenance',
+  (sort) => {
+    const f = fixture()
+    f.owner('fictional')
+    const root = f.store.rootOf('fictional')!.piece
+    const bytes = sha('same fictional content')
+    f.keep('readable', root, bytes, { at: 2 })
+    f.keep('broken', root, bytes, { at: 3, role: 'input' })
+    f.db.prepare('UPDATE work_resource SET bytes = 1.5 WHERE id = ?').run('broken')
 
-  f.db
-    .prepare('UPDATE work_resource SET created_at = ? WHERE id = ?')
-    .run(-9_000_000_000_000_000, 'older')
-  const oldest = f.engine.read(
-    { ...query, query: { ...workspaceQuery, sort: 'oldest' } },
-    libraryContext,
-  )
-  expect(oldest).toMatchObject({ type: 'unavailable', cause: 'metadata', complete: false })
-  const result = f.engine.read(query, libraryContext)
-  expect(result).toMatchObject({ type: 'unavailable', cause: 'metadata', complete: false })
-
-  f.db.prepare('UPDATE work_resource SET created_at = 1, bytes = 1.5 WHERE id = ?').run('older')
-  expect(f.engine.read(query, libraryContext)).toMatchObject({
-    type: 'unavailable',
-    cause: 'metadata',
-    complete: false,
-  })
-})
+    const result = files(
+      f.engine.read({ operation: 'query', query: { ...workspaceQuery, sort } }, libraryContext),
+    )
+    expect(result).toMatchObject({
+      totalFiles: 1,
+      totalKeeps: 1,
+      scopeKeeps: 1,
+      complete: true,
+      files: [{ file: { resourceId: 'readable' }, matchingKeeps: 1 }],
+      facets: { roles: { all: 1, made: 1, input: 0 } },
+    })
+    expect(
+      f.engine.read(
+        { operation: 'provenance', snapshot: result.snapshot, sha256: bytes },
+        libraryContext,
+      ),
+    ).toMatchObject({
+      type: 'provenance',
+      total: 1,
+      matching: 1,
+      keeps: [{ file: { resourceId: 'readable' }, matching: true }],
+    })
+  },
+)
 
 it('names the browsed parent and the scope task as they stand now, even when no row is listed', () => {
   const f = fixture()
