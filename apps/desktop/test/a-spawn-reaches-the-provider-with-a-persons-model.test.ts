@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ClaudeRuntime, type ClaudeQuery } from '@brobot2/runtime/claude'
 import {
   CodexRuntime,
@@ -64,9 +64,8 @@ import { syntheticProviderHome, neutralHostDeps, fixtureLaunches } from './lib/h
  *    `model/list` — which a launch naming nothing reads for Codex's default.
  *  - **§3 · a wake** — over a real host. 🔴 **D-042 moved it**: `677`'s wake re-read the identity's
  *    CURRENT choice; now every start — a wake, a person's Reopen — replays the conversation's own
- *    ROW (R2: each conversation keeps its own pair), and only a row that names none yet is resolved
- *    by R1's order and recorded. ⚑ **D-017 — the wake is the start the parent's MESSAGE makes**
- *    (`resume_agent` and `end_agent` are gone).
+ *    ROW (R2: each conversation keeps its own pair). To wake a row with no model, the parent's
+ *    message must name a connection and model. A last pick alone does not wake the conversation.
  *
  * ⚑ **D-016 · a spawn is a GIVE that finds no conversation**, and the brief is the child's first
  * turn. So the launch below is `giveWork`'s, and the first turn a provider sees is the brief's.
@@ -697,18 +696,17 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
    * as its identity is now. A follow-up, since the worker holds the parent's work — ⚑ D-016: naming
    * that piece.
    */
-  const wake = async (ended: {
-    readonly pm: string
-    readonly worker: string
-    readonly piece: string
-  }): Promise<Record<string, unknown>> => {
+  const wake = async (
+    ended: { readonly pm: string; readonly worker: string; readonly piece: string },
+    outcome: 'ok' | 'refused' = 'ok',
+  ): Promise<Record<string, unknown>> => {
     const woken = await callOn(ended.pm, 'message_agent', {
       agent: ended.worker,
       text: 'carry on',
       kind: 'follow-up',
       piece: ended.piece,
     })
-    expect(woken.outcome, JSON.stringify(woken)).toBe('ok')
+    expect(woken.outcome, JSON.stringify(woken)).toBe(outcome)
     return woken
   }
 
@@ -798,17 +796,30 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
     expect(rowOf(worker)).toEqual({ model: 'haiku', reasoning_effort: null })
   })
 
-  it('⚑ a wake with no recorded model leaves it unnamed despite a last pick', async () => {
+  it('asks for the pair when waking without a recorded model despite a last pick', async () => {
     const ended = await anEndedWorkerWithOpenWork()
     const { worker } = ended
     recordedNothing(worker)
     store.aPersonPicked('claude:sign-in', { model: 'opus', effort: 'high' }, 100)
-    const before = resumed.length
-    await wake(ended)
-    const options = resumed[before]
-    if (options === undefined) throw new Error('the wake did not resume')
-    expect(options).not.toHaveProperty('model')
-    expect(options).not.toHaveProperty('reasoningEffort')
+    expect(store.lastPicked('claude', 'claude:sign-in')).toEqual({ model: 'opus', effort: 'high' })
+    vi.spyOn(host.connectionReads(), 'list').mockReturnValue([
+      {
+        id: 'claude:sign-in',
+        provider: 'claude',
+        kind: 'sign-in',
+        name: 'Fictional sign-in',
+        status: { state: 'usable', expiresAt: null },
+      },
+    ])
+    const startsBefore = started.length
+    const resumesBefore = resumed.length
+    const refused = await wake(ended, 'refused')
+    expect(refused.rail).toBe('name-the-connection-and-model')
+    expect(refused.reason).toContain('name the connectionId and model for this conversation')
+    expect(refused.reason).toContain('Connections: Fictional sign-in (claude:sign-in), Claude')
+    expect(refused.reason).toContain('Models, as last read: Claude: default, opus, haiku')
+    expect(started).toHaveLength(startsBefore)
+    expect(resumed).toHaveLength(resumesBefore)
     expect(rowOf(worker)).toEqual({ model: null, reasoning_effort: null })
   })
 
