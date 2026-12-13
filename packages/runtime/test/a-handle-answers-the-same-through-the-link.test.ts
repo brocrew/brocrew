@@ -716,6 +716,55 @@ it("gives a server's host today's launch values with the servers its proxy reach
   await handle.close()
 })
 
+it.each([true, false])(
+  'reports progress and hands over a usable handle before launch ends (app host: %s)',
+  async (onTheAppsMachine) => {
+    for (const resume of [false, true]) {
+      const standIn = new StandIn()
+      standIn.held = true
+      const reached = new Promise<void>((resolve) => {
+        standIn.reached = resolve
+      })
+      const cancel = new AbortController()
+      const seen: unknown[] = []
+      let early: SessionHandle | undefined
+      let settled = false
+      const options = {
+        cwd: '/work',
+        providerHome: '/homes/codex',
+        signal: cancel.signal,
+        startPhases: (...args: Parameters<NonNullable<StartOptions['startPhases']>>) =>
+          seen.push(['phase', argsOf(args)]),
+        onSessionCreated: (handle: SessionHandle) => {
+          early = handle
+          seen.push(['created'])
+        },
+      }
+      const runtime = throughTheLink(standIn, onTheAppsMachine)
+      const launching = (resume ? runtime.resume(REF, options) : runtime.start(options)).finally(
+        () => { settled = true },
+      )
+      try {
+        await reached
+        await vi.waitFor(() => {
+          expect(seen).toEqual([
+            ['phase', ['spawned']],
+            ['phase', ['thread-answered', { bytes: 42 }]],
+            ['created'],
+          ])
+        })
+        expect(settled).toBe(false)
+        await early!.interrupt()
+        expect(callsHeard(standIn)).toContainEqual(['call', 'interrupt', []])
+      } finally {
+        cancel.abort()
+        await launching.catch(() => {})
+        await early?.close()
+      }
+    }
+  },
+)
+
 it('answers every member and event of a handle the same, called directly or through the link', async () => {
   const direct = new StandIn()
   const hosted = new StandIn()
