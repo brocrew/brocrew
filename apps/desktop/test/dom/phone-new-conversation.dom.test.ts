@@ -97,7 +97,7 @@ it.each([false, true])(
     expect(start.disabled).toBe(false)
     expect(field.getBoundingClientRect().top).toBe(y)
     expect(m.q('model-picker-face').getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-    const attachment = { path: '/fixture/sketch.png', kind: 'image' as const, outsideCwd: false }
+    const attachment = { path: '/fixture/sketch.png', kind: 'file' as const, outsideCwd: false }
     handing.stage([attachment])
     await settle()
     start.click()
