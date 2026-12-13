@@ -183,16 +183,16 @@ it('retains only complete data for the same query after a failed refresh, visibl
   const read = vi
     .fn<LibraryApi>()
     .mockResolvedValueOnce(page())
-    .mockResolvedValue(libraryUnavailable('budget', 99))
+    .mockResolvedValue(libraryUnavailable('changed', 99))
   const { library } = controller(read)
   await library.refresh()
   await library.refresh()
   expect(library.page.value).toMatchObject({ totalFiles: 1, stale: true })
-  expect(library.error.value).toMatchObject({ cause: 'budget', visited: 99 })
+  expect(library.error.value).toMatchObject({ cause: 'changed', visited: 99 })
   library.state.query = 'different'
   await library.refresh()
   expect(library.page.value).toBeNull()
-  expect(library.error.value?.cause).toBe('budget')
+  expect(library.error.value?.cause).toBe('changed')
 })
 
 it('appends a same-snapshot page without a second file-count check', async () => {

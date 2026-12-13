@@ -27,7 +27,7 @@ class FictionalWorker extends EventEmitter implements ReaderWorker {
   ready(): void {
     this.emit('message', { type: 'ready' })
   }
-  reply(result: FilesLibraryResult = libraryUnavailable('budget')): void {
+  reply(result: FilesLibraryResult = libraryUnavailable('changed')): void {
     this.emit('message', { type: 'read', id: this.posted.at(-1)!['id'], result })
   }
   exit(): void {
@@ -58,7 +58,7 @@ it('coalesces waiting queries while retaining the native permit through cooperat
   expect(await first).toMatchObject({ cause: 'cancelled' })
   expect(worker.posted).toHaveLength(2)
   worker.reply()
-  expect(await latest).toMatchObject({ cause: 'budget' })
+  expect(await latest).toMatchObject({ cause: 'changed' })
   expect(workers).toHaveLength(1)
   expect(worker.terminationRequested).toBe(false)
   const retry = lifetime.read(query, libraryContext)
@@ -162,13 +162,13 @@ it('waits for actual exit on timeout, limits replacements and respects the rolli
   await Promise.resolve()
   workers[4]!.ready()
   workers[4]!.reply()
-  expect(await retry).toMatchObject({ cause: 'budget' })
+  expect(await retry).toMatchObject({ cause: 'changed' })
   const closed = lifetime.close()
   workers[4]!.exit()
   await closed
 })
 
-it('malformed or oversized worker replies fail closed and release only after exit', async () => {
+it('malformed worker replies fail closed and release only after exit', async () => {
   const worker = new FictionalWorker()
   const lifetime = new FilesLibraryLifetime(() => worker)
   const read = lifetime.read(query, libraryContext)

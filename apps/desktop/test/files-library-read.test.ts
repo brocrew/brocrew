@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { serialize } from 'node:v8'
 import { handAttachments, pastedImagesRoot } from '../src/main/runtime/pasted-image'
 import { FilesLibraryEngine } from '../src/main/db/files-library-engine'
 import { filesLibraryRevision } from '../src/main/database/files-library-windows'
@@ -576,32 +575,46 @@ it('preserves the complete file and provenance cursors across an independent tas
   ).toBe('provenance')
 })
 
-it.each(['duplicate', 'overdeep'])(
-  'rejects %s replacement evidence without widening the exact holder',
-  (kind) => {
-    const f = fixture()
-    for (let i = 0; i < (kind === 'overdeep' ? 67 : 2); i++) f.owner(`owner-${i}`)
-    for (let i = 0; i < (kind === 'overdeep' ? 66 : 1); i++)
-      f.store.append(`owner-${i}`, 0, { type: 'replaced_by', sessionId: `owner-${i + 1}` }, 1)
-    if (kind === 'duplicate')
-      f.store.append('owner-0', 1, { type: 'replaced_by', sessionId: 'owner-1' }, 2)
-    const id = kind === 'overdeep' ? 'owner-66' : 'owner-1'
-    expect(
-      f.engine.read(
-        {
-          operation: 'query',
-          query: {
-            ...workspaceQuery,
-            scope: { type: 'conversationWork', id, includeSubtasks: false },
-          },
+it('rejects duplicate replacement evidence without widening the exact holder', () => {
+  const f = fixture()
+  for (let i = 0; i < 2; i++) f.owner(`owner-${i}`)
+  f.store.append('owner-0', 0, { type: 'replaced_by', sessionId: 'owner-1' }, 1)
+  f.store.append('owner-0', 1, { type: 'replaced_by', sessionId: 'owner-1' }, 2)
+  expect(
+    f.engine.read(
+      {
+        operation: 'query',
+        query: {
+          ...workspaceQuery,
+          scope: { type: 'conversationWork', id: 'owner-1', includeSubtasks: false },
         },
-        { ...libraryContext, givers: [id] },
-      ),
-    ).toMatchObject({ type: 'unavailable', cause: 'metadata', complete: false })
-  },
-)
+      },
+      { ...libraryContext, givers: ['owner-1'] },
+    ),
+  ).toMatchObject({ type: 'unavailable', cause: 'metadata', complete: false })
+})
 
-it('clips only display fields, searches full stored aliases and honestly rejects native field budgets', () => {
+it('follows a replacement chain of any length', () => {
+  const f = fixture()
+  for (let i = 0; i < 67; i++) f.owner(`owner-${i}`)
+  for (let i = 0; i < 66; i++)
+    f.store.append(`owner-${i}`, 0, { type: 'replaced_by', sessionId: `owner-${i + 1}` }, 1)
+  const holders = Array.from({ length: 67 }, (_, i) => `owner-${i}`)
+  expect(
+    f.engine.read(
+      {
+        operation: 'query',
+        query: {
+          ...workspaceQuery,
+          scope: { type: 'conversationWork', id: 'owner-66', includeSubtasks: false },
+        },
+      },
+      { ...libraryContext, givers: holders },
+    ),
+  ).toMatchObject({ type: 'files' })
+})
+
+it('clips only display fields, searches full stored aliases and reads a very long field whole', () => {
   const f = fixture()
   f.owner('a')
   const root = f.store.rootOf('a')!.piece
@@ -613,13 +626,15 @@ it('clips only display fields, searches full stored aliases and honestly rejects
     ),
   )
   expect(result.files[0]!.file).toMatchObject({ title: 'x'.repeat(512), clipped: true })
-  expect(serialize(result).byteLength).toBeLessThan(FILES_LIBRARY_BOUNDS.replyBytes)
-  f.db
-    .prepare('UPDATE work_resource SET title = ?')
-    .run('x'.repeat(FILES_LIBRARY_BOUNDS.fieldBytes + 1))
-  const failed = f.engine.read({ operation: 'query', query: workspaceQuery }, libraryContext)
-  expect(failed).toMatchObject({ type: 'unavailable', cause: 'budget', complete: false })
-  expect(failed).not.toHaveProperty('totalFiles')
+  f.db.prepare('UPDATE work_resource SET title = ?').run('x'.repeat(100 * 1024) + ' tailword')
+  const long = files(
+    f.engine.read(
+      { operation: 'query', query: { ...workspaceQuery, query: 'tailword' } },
+      libraryContext,
+    ),
+  )
+  expect(long.totalFiles).toBe(1)
+  expect(long.files[0]!.file).toMatchObject({ title: 'x'.repeat(512), clipped: true })
 })
 
 it('rejects a malformed kept date anywhere in the complete population before publishing exact totals', () => {
@@ -651,12 +666,6 @@ it('strictly rejects conflicting scopes, unbounded paging and path/SQL/giver inp
     filesLibraryRequest.safeParse({
       ...valid,
       query: { ...workspaceQuery, scope: { type: 'workspace', id: 'a' } },
-    }).success,
-  ).toBe(false)
-  expect(
-    filesLibraryRequest.safeParse({
-      ...valid,
-      query: { ...workspaceQuery, query: 'x '.repeat(21) },
     }).success,
   ).toBe(false)
 })

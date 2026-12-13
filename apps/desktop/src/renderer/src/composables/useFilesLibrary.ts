@@ -365,8 +365,6 @@ export function libraryFailureSays(failure: LibraryUnavailable): string {
     case 'ancestry':
     case 'metadata':
       return 'Couldn’t count some files.'
-    case 'budget':
-      return 'Could not finish reading these files within the reading limit.'
     default:
       return 'Could not finish reading these files.'
   }

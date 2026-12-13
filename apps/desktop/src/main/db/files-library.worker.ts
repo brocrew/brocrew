@@ -5,8 +5,8 @@ import { readerWorkCallbacks } from './reader-work-callbacks'
 import { FilesLibraryEngine } from './files-library-engine'
 import { filesLibraryRequest, libraryReadContext } from '../../shared/files-library'
 
-const options = z.strictObject({ file: z.string().min(1) })
-const incoming = z.strictObject({
+const options = z.object({ file: z.string().min(1) })
+const incoming = z.object({
   type: z.literal('read'),
   id: z.number().int().positive().safe(),
   request: filesLibraryRequest,

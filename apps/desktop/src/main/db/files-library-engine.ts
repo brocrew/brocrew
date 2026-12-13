@@ -12,7 +12,6 @@ import {
   libraryMatches,
   libraryWords,
   libraryUnavailable,
-  filesLibraryResult,
   type FilesLibraryQuery,
   type FilesLibraryRequest,
   type FilesLibraryResult,
@@ -94,8 +93,7 @@ const readableKeep = (id: string, bytes: number, createdAt: number) =>
   bytes >= 0 &&
   Number.isSafeInteger(createdAt) &&
   Math.abs(createdAt) <= 8_640_000_000_000_000 &&
-  id.length > 0 &&
-  id.length <= 200
+  id.length > 0
 const object = (payload: string): Record<string, unknown> => {
   try {
     const value: unknown = JSON.parse(payload)
@@ -176,7 +174,7 @@ export class FilesLibraryEngine {
             ? this.buildStream(request.query, context)
             : this.transaction(() => this.buildFiles(request.query, context))
         try {
-          const result = this.checkedReply(this.filePage(snapshot, 0, request.size ?? 60, context))
+          const result = this.filePage(snapshot, 0, request.size ?? 60, context)
           this.closeStream(this.files)
           this.files = snapshot
           this.scheduleExpiry()
@@ -189,7 +187,7 @@ export class FilesLibraryEngine {
       if (request.operation === 'page') {
         const { snapshot, offset } = this.fileCursor(request.cursor, 'files', context)
         reading = snapshot
-        return this.checkedReply(this.filePage(snapshot, offset, request.size ?? 60, context))
+        return this.filePage(snapshot, offset, request.size ?? 60, context)
       }
       if (request.operation === 'provenance') {
         const snapshot = this.requireFiles(request.snapshot, context)
@@ -208,7 +206,7 @@ export class FilesLibraryEngine {
                 keeps.length,
               )
         const end = Math.min(keeps.length, offset + (request.size ?? 50))
-        return this.checkedReply({
+        return {
           type: 'provenance',
           ...this.stamp(snapshot, context),
           sha256: request.sha256,
@@ -222,7 +220,7 @@ export class FilesLibraryEngine {
             end < keeps.length
               ? this.cursor(snapshot.token, `provenance:${request.sha256}`, end)
               : null,
-        })
+        }
       }
       let snapshot: TaskSnapshot
       let offset = 0
@@ -237,14 +235,14 @@ export class FilesLibraryEngine {
         offset = this.offset(request.cursor, snapshot.token, 'tasks', snapshot.tasks.length)
       }
       const end = Math.min(snapshot.tasks.length, offset + (request.size ?? 50))
-      const result = this.checkedReply({
-        type: 'tasks',
+      const result = {
+        type: 'tasks' as const,
         ...this.stamp(snapshot, context),
         parentTask: snapshot.parentTask,
         tasks: snapshot.tasks.slice(offset, end),
         total: snapshot.tasks.length,
         next: end < snapshot.tasks.length ? this.cursor(snapshot.token, 'tasks', end) : null,
-      })
+      }
       this.tasks = snapshot
       this.scheduleExpiry()
       return result
@@ -289,8 +287,6 @@ export class FilesLibraryEngine {
     if (row !== undefined) {
       this.visited++
       this.nativeBytes += serialize(row).byteLength
-      if (typeof row === 'object' && row !== null && 'oversized' in row && row.oversized)
-        throw new Failed('budget')
     }
     return row
   }
@@ -411,11 +407,6 @@ export class FilesLibraryEngine {
         this.files.groups.length + (this.files.stream?.done === false ? 1 : 0),
       ),
     }
-  }
-  private checkedReply<T extends FilesLibraryResult>(result: T): T {
-    if (serialize(result).byteLength > B.replyBytes) throw new Failed('budget')
-    filesLibraryResult.parse(result)
-    return result
   }
   private displayKeep(file: FullKeep): LibraryKeep {
     const values = [
@@ -548,9 +539,8 @@ export class FilesLibraryEngine {
         row.resource ??
         source.get<Resource>(
           `SELECT id,work_id,role,sha256,bytes,added_by_session_id,created_at,
-          CASE WHEN length(CAST(title AS BLOB)) <= ${B.fieldBytes} THEN title END AS title,
-          CASE WHEN length(CAST(name AS BLOB)) <= ${B.fieldBytes} THEN name END AS name,
-          (length(CAST(title AS BLOB)) > ${B.fieldBytes} OR length(CAST(name AS BLOB)) > ${B.fieldBytes}) AS oversized
+          title,
+          name
           FROM work_resource WHERE id=?`,
           row.id,
         )
@@ -596,9 +586,8 @@ export class FilesLibraryEngine {
     const keeps: FullKeep[] = []
     for (const row of source.iterate<Resource>(
       `SELECT id,work_id,role,sha256,bytes,added_by_session_id,created_at,
-        CASE WHEN length(CAST(title AS BLOB)) <= ${B.fieldBytes} THEN title END AS title,
-        CASE WHEN length(CAST(name AS BLOB)) <= ${B.fieldBytes} THEN name END AS name,
-        (length(CAST(title AS BLOB)) > ${B.fieldBytes} OR length(CAST(name AS BLOB)) > ${B.fieldBytes}) AS oversized
+        title,
+        name
         FROM work_resource WHERE sha256=?`,
       sha256,
     )) {
@@ -626,8 +615,7 @@ export class FilesLibraryEngine {
       const found = new Map<string, Record<string, unknown>>()
       for (const row of this.iterate<{ payload: string }>(
         `SELECT
-          CASE WHEN length(CAST(payload AS BLOB)) <= ${B.fieldBytes} THEN payload END AS payload,
-          length(CAST(payload AS BLOB)) > ${B.fieldBytes} AS oversized
+          payload
           FROM events INDEXED BY events_kind_owner_idx
           WHERE type = 'work_retitled' AND session_id = ? AND generation = ? ORDER BY ordinal DESC`,
         owner,
@@ -660,8 +648,7 @@ export class FilesLibraryEngine {
         seen.add(next)
         const row: Work | undefined = this.get<Work>(
           `SELECT id, parent_id, number, owner_session_id, given_by_session_id,
-          CASE WHEN length(CAST(title AS BLOB)) <= ${B.fieldBytes} THEN title END AS title,
-          length(CAST(title AS BLOB)) > ${B.fieldBytes} AS oversized FROM work WHERE id = ?`,
+          title FROM work WHERE id = ?`,
           next,
         )
         if (row === undefined || !Number.isSafeInteger(row.number) || row.number < 1)
@@ -689,8 +676,7 @@ export class FilesLibraryEngine {
       if (known !== undefined) return known
       const row = this.get<{ slug: string | null; name: string | null }>(
         `SELECT i.slug,
-        CASE WHEN length(CAST(i.display_name AS BLOB)) <= ${B.fieldBytes} THEN i.display_name END AS name,
-        length(CAST(i.display_name AS BLOB)) > ${B.fieldBytes} AS oversized
+        i.display_name AS name
         FROM provider_session s LEFT JOIN agent_identity i ON i.id = s.agent_identity_id WHERE s.id = ?`,
         id,
       )
@@ -738,8 +724,7 @@ export class FilesLibraryEngine {
       throw new Failed('missing-conversation')
     const edges = new Map<string, string>()
     for (const row of this.iterate<{ session_id: string; payload: string }>(`SELECT e.session_id,
-      CASE WHEN length(CAST(e.payload AS BLOB)) <= ${B.fieldBytes} THEN e.payload END AS payload,
-      length(CAST(e.payload AS BLOB)) > ${B.fieldBytes} AS oversized
+      e.payload
       FROM events e INDEXED BY events_kind_owner_idx
       LEFT JOIN derived_generation g ON g.session_id = e.session_id
       WHERE e.type = 'replaced_by' AND e.generation = coalesce(g.active, 0)`)) {
@@ -758,7 +743,7 @@ export class FilesLibraryEngine {
       const visited = new Set<string>()
       while (edges.has(current)) {
         this.check()
-        if (visited.has(current) || visited.size >= 64) throw new Failed('metadata', 1)
+        if (visited.has(current)) throw new Failed('metadata', 1)
         visited.add(current)
         current = edges.get(current)!
       }
@@ -815,9 +800,8 @@ export class FilesLibraryEngine {
       for (const row of this.iterate<Resource & { at: number }>(
         `SELECT rowid AS at,
         id, work_id, role, sha256, bytes, added_by_session_id, created_at,
-        CASE WHEN length(CAST(title AS BLOB)) <= ${B.fieldBytes} THEN title END AS title,
-        CASE WHEN length(CAST(name AS BLOB)) <= ${B.fieldBytes} THEN name END AS name,
-        (length(CAST(title AS BLOB)) > ${B.fieldBytes} OR length(CAST(name AS BLOB)) > ${B.fieldBytes}) AS oversized
+        title,
+        name
         FROM work_resource WHERE rowid > ? ORDER BY rowid LIMIT ${B.page}`,
         after,
       )) {

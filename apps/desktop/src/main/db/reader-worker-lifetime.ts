@@ -14,7 +14,8 @@ export interface ReaderRules<Request, Result> {
   readonly bounds: {
     readonly restarts: number
     readonly restartWindowMs: number
-    readonly replyBytes: number
+    /** A reply larger than this fails the worker; without it a reply has no size limit. */
+    readonly replyBytes?: number
   }
   unavailable(cause: 'closed' | 'cancelled' | 'worker' | 'busy', retryAfterMs?: number): Result
   /** Whether a newer read makes an older one not worth answering; without it, every read does. */
@@ -264,7 +265,8 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
       message.type !== 'read' ||
       Object.keys(message).length !== 3 ||
       message.id !== job.id ||
-      serialize(message.result).byteLength > this.rules.bounds.replyBytes
+      (this.rules.bounds.replyBytes !== undefined &&
+        serialize(message.result).byteLength > this.rules.bounds.replyBytes)
     ) {
       this.fail(owned)
       return

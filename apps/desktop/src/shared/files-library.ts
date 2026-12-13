@@ -1,10 +1,7 @@
 import { z } from 'zod'
 import { DOCUMENT_FORMS, formOfName } from './documents'
-import { MAX_PATH_CHARS } from './text-budgets'
 
 export const FILES_LIBRARY_BOUNDS = {
-  replyBytes: 512 * 1024,
-  fieldBytes: 32 * 1024,
   page: 256,
   parentDeadlineMs: 6_000,
   idleMs: 60_000,
@@ -12,15 +9,12 @@ export const FILES_LIBRARY_BOUNDS = {
   restartWindowMs: 60_000,
 } as const
 
-const id = z.string().min(1).max(200)
-const cursor = z.string().min(1).max(2048)
+const id = z.string().min(1)
+const cursor = z.string().min(1)
 const size = z.number().int().min(1).max(100)
 export const libraryWords = (text: string): string[] =>
   text.normalize('NFC').toLowerCase().trim().split(/\s+/u).filter(Boolean)
-const words = z
-  .string()
-  .max(200)
-  .refine((text) => libraryWords(text).length <= 20)
+const words = z.string()
 const filesLibraryScope = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('workspace') }),
   z.strictObject({ type: z.literal('task'), id, includeSubtasks: z.boolean() }),
@@ -72,7 +66,7 @@ export function replacesRead(
   return newer === 'release' || newer === older || (newer === 'query' && older === 'page')
 }
 
-const display = z.string().max(512)
+const display = z.string()
 const epoch = z.number().int().min(-8_640_000_000_000_000).max(8_640_000_000_000_000)
 const task = z.strictObject({
   id,
@@ -102,7 +96,7 @@ const libraryKeep = z.strictObject({
   label: display,
   pieceTitle: display.nullable(),
   breadcrumb: display,
-  path: z.string().min(1).max(MAX_PATH_CHARS).optional(),
+  path: z.string().min(1).optional(),
 })
 export type LibraryKeep = z.infer<typeof libraryKeep>
 const group = z.strictObject({
@@ -164,7 +158,6 @@ export const filesLibraryResult = z.discriminatedUnion('type', [
       'missing-conversation',
       'ancestry',
       'metadata',
-      'budget',
       'changed',
       'cursor-expired',
       'invalid-cursor',
@@ -243,6 +236,6 @@ export interface LibraryReadContext {
 }
 export const libraryReadContext = z.strictObject({
   workspace: id,
-  givers: z.array(id).max(10_000),
-  hostRevision: z.string().max(512),
+  givers: z.array(id),
+  hostRevision: z.string(),
 })
