@@ -1,8 +1,11 @@
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { UnrecordedLaunch } from '../src/main/database/session-models'
 import { modelLinkReaderIn } from '../src/main/db/session-model-reader'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { callOn } from './helpers/call-tool'
+import { doorOver, type TestHostDeps } from './helpers/test-host'
 import { aFakeLinkWorker, LINK_WORKER_FAILURES } from './helpers/a-fake-link-worker'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { RecordingSink, waitFor } from './lib/host-fixture'
@@ -12,7 +15,34 @@ const window = new RecordingSink('webContents:1')
 const TOOLS = ['give_work', 'message_agent'] as const
 
 /** An agent with a stopped conversation that has no model yet, and what asks it to work. */
-async function aLegacyConversation(tool: (typeof TOOLS)[number], host = scratch.host()) {
+/** A host that lists one sign-in, so a refusal has a connection to offer. */
+function aHost(overrides: Parameters<typeof scratch.host>[0] = {}) {
+  const door = doorOver({
+    store: scratch.store,
+    createRuntime: (provider) => new FakeRuntime(provider),
+    prepareProviderHome: (provider) => join(scratch.dir, 'homes', provider),
+  } as TestHostDeps)
+  return scratch.host({
+    door: {
+      ...door,
+      connections: {
+        ...door.connections,
+        list: () => [
+          {
+            id: 'claude:sign-in',
+            provider: 'claude',
+            kind: 'sign-in',
+            name: 'Fictional sign-in',
+            status: { state: 'usable', expiresAt: null },
+          },
+        ],
+      },
+    },
+    ...overrides,
+  })
+}
+
+async function aLegacyConversation(tool: (typeof TOOLS)[number], host = aHost()) {
   const open = async (profileId: string) =>
     (
       await host.createSession(
@@ -49,7 +79,7 @@ it.each(TOOLS)(
       read: () => new Promise<UnrecordedLaunch[]>((resolve) => (reads = resolve)),
       close: () => {},
     }
-    const host = scratch.host({ modelLinkReader: reader })
+    const host = aHost({ modelLinkReader: reader })
     const { lead, target, message, tools } = await aLegacyConversation(tool, host)
     const linking = host.linkOlderConversations()
 
@@ -88,7 +118,7 @@ it.each(TOOLS.flatMap((tool) => LINK_WORKER_FAILURES.map((how) => [tool, how] as
   '%s asks for a pair, listing choices, when the link worker %s',
   async (tool, how) => {
     const fake = aFakeLinkWorker(how)
-    const host = scratch.host({
+    const host = aHost({
       modelLinkReader: modelLinkReaderIn(() => fake.worker),
       modelLinkDeadlineMs: 150,
     })
