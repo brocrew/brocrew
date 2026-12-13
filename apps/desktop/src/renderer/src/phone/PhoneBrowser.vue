@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { createAgentStore } from '../lib/agent-store'
+import type { ClientAgentApi } from '../../../shared/client-agent-api'
+import { startConversation } from '../lib/start-conversation'
+import { useLaunchProvider } from '../composables/useLaunchProvider'
+import { useModelLists } from '../composables/useModelLists'
+import type { ClientProviderApi } from '../../../shared/client-provider-api'
+import ErrorDetails from '../components/ErrorDetails.vue'
+
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watchEffect } from 'vue'
 import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
 import NewConversation from '../components/NewConversation.vue'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
-import type { AgentIdentities, CreateSessionInput } from '../../../shared/runtime-ipc'
+import type { CreateSessionInput } from '../../../shared/runtime-ipc'
 import ConversationPane from '../components/ConversationPane.vue'
 import IconSprite from '../components/IconSprite.vue'
 import WaitingOnYou from '../components/WaitingOnYou.vue'
@@ -86,12 +93,19 @@ const active = computed(() =>
 )
 const drafts = createDraftBook()
 const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
-const identities = shallowRef<AgentIdentities | null>(null)
+const agentStore = createAgentStore(wire.client.agents as ClientAgentApi)
+const identities = agentStore.identities
 const starting = ref(false)
 const newDraft = draftSlot(null)
-const defaultProvider = computed(() => choices.value.provider ?? SUPPORTED_PROVIDERS[0])
+const modelLists = useModelLists(wire.client as ClientProviderApi)
+const programs = ref(null)
+const settingsError = agentStore.loadError
+const { provider: defaultProvider, readiness, resolving, error: choiceError, retry: readChoices } = useLaunchProvider(modelLists, choices, programs, { enabled: () => connected.value })
+const refreshIdentities = (): Promise<void> => agentStore.load()
+
 function newConversation(): void {
   choices.value = { ...NO_LAUNCH_CHOICES }
+  void readChoices()
 }
 async function start(
   input: CreateSessionInput,
@@ -103,17 +117,22 @@ async function start(
   starting.value = true
   try {
     await drafts.send(newDraft, async () => {
-      const id = await store.create(input)
-      if (!id) return false
-      selected.value = id
-      companion.value?.showConversation(id)
-      choices.value = { ...NO_LAUNCH_CHOICES }
-      const sent = await store.send(id, text, 'now', attachments)
-      if (!sent) {
-        drafts.write(draftSlot(id), joiningTheBox(drafts.read(draftSlot(id)), text))
-        drafts.paths.handing(draftSlot(id)).stage(attachments)
-      }
-      return true
+      return startConversation(store, input, text, attachments, {
+        door: 'front-door',
+        approvalChosen: identities.value?.defaultApprovalModeChosen,
+        saveApproval: (mode) => agentStore.setApprovalDefault(mode),
+        opened(id) {
+          selected.value = id
+          companion.value?.showConversation(id)
+          choices.value = { ...NO_LAUNCH_CHOICES }
+          void refreshIdentities()
+          void modelLists.reread(input.provider)
+        },
+        restore(id, returned, paths) {
+          drafts.write(draftSlot(id), joiningTheBox(drafts.read(draftSlot(id)), returned))
+          drafts.paths.handing(draftSlot(id)).stage(paths)
+        },
+      })
     })
   } finally {
     starting.value = false
@@ -328,18 +347,18 @@ function connect(): void {
               if (socket === next && selected.value === showing) selected.value = restored
             })
       void refresh()
-      void wire
-        .agentIdentities()
-        .catch(() => null)
-        .then((read) => {
-          if (socket === next) identities.value = read
-        })
+      void refreshIdentities()
+      void readChoices()
       void followTheme()
     },
     theme: () => void followTheme(),
     isCurrent: () => socket === next,
     moved: (message) => {
       if (message.what === 'persons' || message.what === 'conversations') void refresh()
+      if (message.what === 'agents') {
+        void refreshIdentities()
+        void modelLists.reread()
+      }
     },
     states: (message) => conversationStore.value?.hearProviderStates(message),
     closed: () => {
@@ -401,15 +420,22 @@ onUnmounted(() => {
       />
     </template>
     <template #new>
+      <p v-if="(defaultProvider === null || identities === null) && !choiceError && !settingsError" class="phone-empty" role="status">Reading launch choices…</p>
+      <p v-if="settingsError" class="phone-empty" role="alert">{{ settingsError }} <button type="button" @click="refreshIdentities">Try again</button></p>
+      <p v-if="choiceError" class="phone-empty" role="alert">Could not read launch choices. <button type="button" @click="readChoices">Try again</button><ErrorDetails :detail="choiceError" /></p>
       <NewConversation
+        v-if="defaultProvider !== null && identities !== null"
         touch
-        :busy="starting"
+        :busy="starting || resolving || choiceError !== null"
         :error="conversationStore?.launchError.value ?? null"
         :refused-as="conversationStore?.launchRefusal.value ?? null"
         :draft="drafts.read(newDraft)"
         :handing="drafts.paths.handing(newDraft)"
         :default-provider="defaultProvider"
+        :provider-readiness="readiness"
+        :lists="modelLists"
         :default-approval-mode="identities?.defaultApprovalMode ?? null"
+        :approval-default-chosen="identities?.defaultApprovalModeChosen"
         :capabilities="null"
         :choices="choices"
         :submit="start"

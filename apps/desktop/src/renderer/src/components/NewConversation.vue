@@ -511,7 +511,7 @@ watch(
             <h2 class="bb-title">What should we work through?</h2>
           </div>
 
-          <div v-if="onAServer && !touch" class="launcher-folder">
+          <div v-if="onAServer" class="launcher-folder">
             <label for="launcher-server-folder">Folder on the server</label>
             <input
               id="launcher-server-folder"
@@ -612,6 +612,7 @@ watch(
               {{ providerName(problem.provider) ?? 'This provider' }} isn't signed in.
             </p>
             <p v-if="checkingProviders" class="note">Checking providers…</p>
+            <p v-if="touch" class="note">Set up a provider on the Mac.</p>
             <template v-else>
               <p v-if="providerProblems.length === 0" class="note">
                 Set up a provider to start a conversation.
@@ -656,7 +657,7 @@ watch(
                     :profile-id="props.team?.profileId"
                     :readiness="launchReadiness"
                     :programs="props.programs"
-                    :set-up="(provider) => emit('open-providers', provider)"
+                    :set-up="touch ? undefined : (provider) => emit('open-providers', provider)"
                     :shown="shownPick"
                     :fixed="Boolean(props.team && props.busy)"
                     :connection-id="readConnectionId"
