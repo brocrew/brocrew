@@ -267,7 +267,27 @@ export class ServerConversationRecovery {
           reattachingServerSession: true,
         })
       const undelivered = result.status.events ?? []
-      for (const event of undelivered) this.host.deliver(session, event)
+      const turn = store.theOpenTurn(sessionId)
+      const { status } = result
+      const opening = turn && store.recordedTurnMessage(sessionId, turn.id)
+      const last = turn
+        ? store.newestOfType?.(sessionId, 'assistant_message', start, opening?.ordinal)?.event
+        : undefined
+      const recoverAnswer = () => {
+        if (
+          turn && status.status === 'finished' && status.answer &&
+          !undelivered.some((event) => event.type === 'assistant_message' && event.phase !== 'commentary' && event.parentToolCallId === undefined) &&
+          (last?.type !== 'assistant_message' ||
+            (status.answer.messageId === undefined
+              ? last.text !== status.answer.text
+              : last.messageId !== status.answer.messageId))
+        ) this.host.deliver(session, status.answer)
+      }
+      for (const event of undelivered) {
+        if (event.type === 'turn') recoverAnswer()
+        this.host.deliver(session, event)
+      }
+      if (!undelivered.some((event) => event.type === 'turn')) recoverAnswer()
       if (live) {
         live.handle = handle
         if (!handle.released) live.pump = this.host.pump(live)
@@ -284,27 +304,8 @@ export class ServerConversationRecovery {
           continue
         this.host.interruptRequest(session, request.requestId)
       }
-      const turn = store.theOpenTurn(sessionId)
-      const { status } = result
-      if (turn && status.status === 'finished') {
-        const opening = store.recordedTurnMessage(sessionId, turn.id)
-        const last = store.newestOfType?.(
-          sessionId,
-          'assistant_message',
-          start,
-          opening?.ordinal,
-        )?.event
-        if (
-          status.answer &&
-          !undelivered.some((event) => event.type === 'assistant_message' && event.phase !== 'commentary' && event.parentToolCallId === undefined) &&
-          (last?.type !== 'assistant_message' ||
-            (status.answer.messageId === undefined
-              ? last.text !== status.answer.text
-              : last.messageId !== status.answer.messageId))
-        )
-          this.host.deliver(session, status.answer)
-        if (status.ending && !undelivered.some((event) => event.type === 'turn')) this.host.deliver(session, status.ending)
-      }
+      if (turn && status.status === 'finished' && status.ending && !undelivered.some((event) => event.type === 'turn'))
+        this.host.deliver(session, status.ending)
       if (handle.released) {
         if (handle.ref && store.findLive(sessionId)?.ref?.sessionId !== handle.ref.sessionId) {
           this.host.deliver(session, { type: 'session', state: 'started', ref: handle.ref })
