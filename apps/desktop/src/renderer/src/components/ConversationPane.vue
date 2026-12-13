@@ -192,6 +192,7 @@ const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
+const jumpOffered = ref(false)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
 
@@ -501,6 +502,8 @@ const fromPane: PanelFromThePane = {
           :take-back="props.onTakeBack"
           :at-tail="props.record.window.atTail"
           :jump-to-latest="props.onJumpToLatest"
+          :touch="props.touch"
+          @behind="jumpOffered = $event"
           :draft-for="draftFor"
           :tail-for="tailFor"
           :can-watch-commands="canWatchCommands"
@@ -677,6 +680,15 @@ const fromPane: PanelFromThePane = {
           v-bind="props.firstModelPicker"
         />
 
+        <button
+          v-if="props.touch && jumpOffered && view"
+          type="button"
+          class="jump-latest-bar"
+          data-cy="jump-to-latest"
+          @click="view.jumpBack()"
+        >
+          Jump to latest
+        </button>
         <!-- Keyed by conversation, so switching REBUILDS the field instead of re-pointing it.
              Keeping one textarea alive across a switch left one thing behind that the draft prop
              cannot reach: an in-progress IME composition. Vue's v-model refuses to write a new

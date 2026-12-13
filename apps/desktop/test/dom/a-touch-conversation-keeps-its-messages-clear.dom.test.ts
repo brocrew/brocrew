@@ -58,7 +58,10 @@ it.each([
   [{ state: 'busy', awaitingSend: true }, 'Sending…'],
   [{ state: 'frozen' }, 'Answer the request above to continue'],
   [{ state: 'busy', draft: 'Try another way' }, 'Not sent yet'],
-  [{ state: 'busy', interruptible: true, stopUnanswered: 'Stop is still pending' }, 'Stop is still pending'],
+  [
+    { state: 'busy', interruptible: true, stopUnanswered: 'Stop is still pending' },
+    'Stop is still pending',
+  ],
 ])('keeps the send feedback for %j', (props, words) => {
   const view = composer(props)
   expect(view.q('composer-hint').textContent).toContain(words)
