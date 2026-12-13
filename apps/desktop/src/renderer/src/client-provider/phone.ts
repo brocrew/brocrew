@@ -2,7 +2,10 @@ import type { Provider } from '@brobot2/shared'
 import type { ClientApi } from '../../../shared/client-api'
 import type { ClientComposerApi } from '../../../shared/client-composer-api'
 import type { LocalZone } from '../../../shared/local-time'
-import type { ProviderModelReadInput } from '../../../shared/provider-launch'
+import type {
+  ProviderModelReadInput,
+  ResolveProviderLaunchInput,
+} from '../../../shared/provider-launch'
 import {
   PHONE_LINK_HEADER,
   type PhoneCommand,
@@ -13,6 +16,7 @@ import type { ThemeReading, ThemeRefused } from '../../../shared/theme-library'
 import type {
   CreateSessionInput,
   DroppedPathVerdict,
+  ProvidersChangedMessage,
   RuntimeChangeMessage,
   RuntimeCommandResult,
   RuntimeEventMessage,
@@ -39,6 +43,7 @@ export const phoneZone: Pick<Window['api'], 'localZone' | 'onLocalZone'> = {
 export function phoneClient() {
   const events = new Set<(message: RuntimeEventMessage) => void>()
   const liveness = new Set<(message: SessionLivenessMessage) => void>()
+  const providersChanged = new Set<(message: ProvidersChangedMessage) => void>()
   let link = ''
   // Three beats of the last link's listener; before any link, three of its default 4 s beat.
   let silentFor = 12_000
@@ -114,15 +119,28 @@ export function phoneClient() {
   const client = {
     composer,
     providerCatalogue: () => command<'providerCatalogue'>({ kind: 'providerCatalogue' }),
+    providerConnections: () => command<'providerConnections'>({ kind: 'providerConnections' }),
     providerLaunchChoices: (input: ProviderModelReadInput) =>
       command<'providerLaunchChoices'>({ kind: 'providerLaunchChoices', ...input }),
+    resolveProviderLaunch: (input: ResolveProviderLaunchInput) =>
+      command<'resolveProviderLaunch'>({ kind: 'resolveProviderLaunch', ...input }),
+    addHandAddedModel: (input: { provider: Provider; model: string }) =>
+      command<'addHandAddedModel'>({ kind: 'addHandAddedModel', ...input }),
+    deleteHandAddedModel: (input: { provider: Provider; model: string }) =>
+      command<'deleteHandAddedModel'>({ kind: 'deleteHandAddedModel', ...input }),
+    onProvidersChanged(listener: (message: ProvidersChangedMessage) => void) {
+      providersChanged.add(listener)
+      return () => void providersChanged.delete(listener)
+    },
     connectionKinds: (provider: Provider) =>
       command<'connectionKinds'>({ kind: 'connectionKinds', provider }),
     connectionViews: (provider?: Provider) =>
       command<'connectionViews'>({ kind: 'connectionViews', provider }),
     agents: {
       agentIdentities: () => command<'agentIdentities'>({ kind: 'agentIdentities' }),
-    } satisfies Pick<ClientApi['agents'], 'agentIdentities'>,
+      setDefaultApprovalMode: (input) =>
+        command<'setDefaultApprovalMode'>({ kind: 'setDefaultApprovalMode', ...input }),
+    } satisfies Pick<ClientApi['agents'], 'agentIdentities' | 'setDefaultApprovalMode'>,
     sessions: {
       personsQueue: () => command<'personsQueue'>({ kind: 'personsQueue' }),
       listConversations: () => command<'listConversations'>({ kind: 'listConversations' }),
@@ -137,6 +155,7 @@ export function phoneClient() {
           kind: 'createSession',
           ...input,
         })) as ClientApi['sessions']['createSession'],
+      close: (input) => command<'close'>({ kind: 'close', ...input }),
       startAndSend: (input) => command<'startAndSend'>({ kind: 'startAndSend', ...input }),
       send: (input) => command<'send'>({ kind: 'send', ...input }),
       sendInterrupting: (input) =>
@@ -170,6 +189,7 @@ export function phoneClient() {
       | 'latestHistory'
       | 'earlierHistory'
       | 'createSession'
+      | 'close'
       | 'startAndSend'
       | 'send'
       | 'sendInterrupting'
@@ -238,6 +258,9 @@ export function phoneClient() {
             break
           case 'change':
             handlers.moved(notice.message)
+            break
+          case 'providers':
+            for (const listener of providersChanged) listener(notice.message)
             break
           case 'states':
             handlers.states(notice.message)

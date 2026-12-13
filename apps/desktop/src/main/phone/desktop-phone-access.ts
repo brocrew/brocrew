@@ -3,7 +3,11 @@ import { existsSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { theZoneReadNow, type LocalZone } from '../../shared/local-time'
-import type { RuntimeChangeMessage, RuntimeStatesMessage } from '../../shared/runtime-ipc'
+import type {
+  ProvidersChangedMessage,
+  RuntimeChangeMessage,
+  RuntimeStatesMessage,
+} from '../../shared/runtime-ipc'
 import type { ThemeChanged } from '../../shared/theme-library'
 import type { ThemeStore } from '../themes/store'
 import type { PhoneAccessState } from '../../shared/phone-access-setting'
@@ -76,6 +80,9 @@ export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
     },
     changed(message: RuntimeChangeMessage): void {
       access.served()?.publish({ kind: 'change', message })
+    },
+    providersMoved(message: ProvidersChangedMessage): void {
+      access.served()?.publish({ kind: 'providers', message })
     },
     statesMoved(message: RuntimeStatesMessage): void {
       const served = access.served()

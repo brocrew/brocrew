@@ -1,6 +1,7 @@
 import type { LocalZone } from './local-time'
 import type { ThemeChanged } from './theme-library'
 import type {
+  ProvidersChangedMessage,
   RuntimeChangeMessage,
   RuntimeCommand,
   RuntimeCommandKind,
@@ -17,14 +18,20 @@ type PhoneCommandKind = Extract<
   | 'currentEpoch'
   | 'attachOpen'
   | 'providerCatalogue'
+  | 'providerConnections'
   | 'providerLaunchChoices'
+  | 'resolveProviderLaunch'
+  | 'addHandAddedModel'
+  | 'deleteHandAddedModel'
   | 'connectionKinds'
   | 'connectionViews'
   | 'agentIdentities'
+  | 'setDefaultApprovalMode'
   | 'look'
   | 'latestHistory'
   | 'earlierHistory'
   | 'createSession'
+  | 'close'
   | 'startAndSend'
   | 'send'
   | 'sendInterrupting'
@@ -55,6 +62,7 @@ export type PhoneNotice =
   | { kind: 'theme'; message: ThemeChanged }
   | { kind: 'zone'; zone: LocalZone }
   | { kind: 'change'; message: RuntimeChangeMessage }
+  | { kind: 'providers'; message: ProvidersChangedMessage }
   | { kind: 'event'; message: RuntimeEventMessage }
   | { kind: 'states'; message: RuntimeStatesMessage }
   | { kind: 'liveness'; message: SessionLivenessMessage }
