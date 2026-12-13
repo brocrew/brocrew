@@ -123,6 +123,7 @@ type AgentIdentitiesMethods = Pick<
   | 'deleteHandAddedModel'
   | 'lastPicked'
   | 'aPersonPicked'
+  | 'pickedKeys'
   | 'conversationsPerIdentity'
   | 'removeAgentIdentity'
   | 'externalMcpServers'
@@ -808,6 +809,15 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     },
     aPersonPicked(connectionId, pair, at) {
       writeTheList(connectionId, (held) => ({ ...held, lastPicked: pair }), at)
+    },
+    pickedKeys() {
+      const rows = db
+        .prepare(
+          `SELECT provider FROM provider_model_setting
+           WHERE last_model IS NOT NULL ORDER BY updated_at DESC`,
+        )
+        .all() as { provider: string }[]
+      return rows.map((row) => row.provider)
     },
 
     conversationsPerIdentity() {

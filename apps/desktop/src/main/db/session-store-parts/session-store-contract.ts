@@ -270,6 +270,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   /** The pick remembered on one connection of the provider. */
   lastPicked(provider: Provider, connectionId: string): ModelAndEffort | null
   aPersonPicked(connectionId: string, pair: ModelAndEffort, at: number): void
+  /** The keys that hold a saved pick, newest first. */
+  pickedKeys(): readonly string[]
   conversationsPerIdentity(): readonly IdentityHistory[]
   removeAgentIdentity(profileSlug: string): boolean
   defaultApprovalModeChosen(): boolean

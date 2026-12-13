@@ -18,6 +18,7 @@ import {
   providerDefinitions,
 } from '../../providers/index'
 import {
+  onAServer,
   ProviderConnectionUnavailable,
   SUPPORTED_PROVIDERS,
   type ProviderConnection,
@@ -104,6 +105,7 @@ type AgentKnowledgeAndSettingsDeps = {
     | 'agentIdentityNameById'
     | 'connectionOf'
     | 'identityOf'
+    | 'pickedKeys'
     | 'renameAgentDisplayName'
     | 'setReportedModel'
     | 'whatItRunsOn'
@@ -387,16 +389,47 @@ export class AgentKnowledgeAndSettings {
     }
   }
 
+  /**
+   * The connection a person last picked a model on, when a new conversation with none named would
+   * start elsewhere. A pick on a connection that is gone, or on a key that is no longer saved, is
+   * passed over for the newest one that can be used; with none, the default stands.
+   */
+  private pickedInsteadOfTheDefault(provider: Provider): string | undefined {
+    for (const key of this.deps.store.pickedKeys()) {
+      // The provider's own key holds picks from before connections kept their own.
+      if ((SUPPORTED_PROVIDERS as readonly string[]).includes(key)) continue
+      const row = this.usableConnection(provider, key)
+      if (row !== undefined) {
+        return row.id === this.deps.door.chosen(provider).id ? undefined : row.id
+      }
+    }
+    return undefined
+  }
+
+  private usableConnection(provider: Provider, id: string): ProviderConnection | undefined {
+    try {
+      const row = this.deps.door.chosen(provider, id)
+      // A connection that is neither on the program's login nor on a server runs on a saved key.
+      const keyless =
+        !this.deps.door.runsOnTheProgramLogin(provider, row.id) &&
+        !onAServer(row) &&
+        !this.deps.door.keys.saved(provider, row.id).set
+      return row.provider === provider && !keyless ? row : undefined
+    } catch (error) {
+      if (error instanceof ProviderConnectionUnavailable) return undefined
+      throw error
+    }
+  }
+
   async providerLaunchChoices(
     provider: Provider,
     profileId: string = DEFAULT_PROFILE_ID,
     connectionId?: string,
   ): Promise<ProviderLaunchChoices> {
-    const named = connectionId
+    const named = connectionId ?? this.pickedInsteadOfTheDefault(provider)
     const removed = named === undefined ? undefined : this.deps.door.removed(provider, named)
     if (removed !== undefined) return this.choicesOnARemovedConnection(provider, profileId, removed)
-    const explicit =
-      connectionId === undefined ? undefined : this.deps.door.chosen(provider, connectionId)
+    const explicit = named === undefined ? undefined : this.deps.door.chosen(provider, named)
     const selected = explicit?.id
     const list =
       selected === undefined
@@ -445,7 +478,12 @@ export class AgentKnowledgeAndSettings {
         provider,
       )
     }
-    return { ...resolved, connectionId: this.deps.door.chosen(resolved.provider).id }
+    return {
+      ...resolved,
+      connectionId:
+        this.pickedInsteadOfTheDefault(resolved.provider) ??
+        this.deps.door.chosen(resolved.provider).id,
+    }
   }
 
   addHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {

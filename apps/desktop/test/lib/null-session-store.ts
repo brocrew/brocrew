@@ -96,6 +96,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   deleteHandAddedModel: () => [],
   lastPicked: () => null,
   aPersonPicked: () => {},
+  pickedKeys: () => [],
   conversationsPerIdentity: () => [],
   removeAgentIdentity: () => false,
   defaultApprovalModeChosen: () => false,
