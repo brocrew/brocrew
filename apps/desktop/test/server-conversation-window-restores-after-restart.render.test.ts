@@ -3,7 +3,11 @@ import { computed, effectScope, ref } from 'vue'
 import { useRuntimeNavigation } from '../src/renderer/src/composables/useRuntimeNavigation'
 import { useSurface } from '../src/renderer/src/composables/useSurface'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
-import type { ResumedSession, ReleasedSession, SessionLivenessMessage } from '../src/shared/runtime-ipc'
+import type {
+  ResumedSession,
+  ReleasedSession,
+  SessionLivenessMessage,
+} from '../src/shared/runtime-ipc'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
