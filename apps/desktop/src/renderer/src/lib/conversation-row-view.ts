@@ -91,4 +91,3 @@ export function conversationRowView(
     opening: !row.brobot && !identity ? row.opening : null,
   }
 }
-
