@@ -127,7 +127,6 @@ export type {
   AnswerWithItsStop,
   MessageNowOutcome,
   TheDoorsReach,
-  NewBriefDelivery,
   Told,
 } from './message-records'
 import type { FindFilesAsked, FoundFiles } from './kept-file-search'
