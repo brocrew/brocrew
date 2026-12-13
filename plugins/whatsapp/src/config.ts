@@ -1,8 +1,7 @@
-import { lstatSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { privateFolder } from './privatePaths.js'
-
-export class ConfigError extends Error {}
+import { configLocation, privateDirectory, readTokenPair } from '../../shared/config.js'
+export { ConfigError, privateDirectory } from '../../shared/config.js'
 export interface WhatsAppConfig {
   port: number
   home: string
@@ -21,34 +20,10 @@ export interface WhatsAppConfig {
   adminToken: string
 }
 
-const unavailable = () => new ConfigError('Plugin unavailable. Try again.')
-
-export function privateDirectory(dir: string): void {
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  if (!lstatSync(dir).isDirectory()) throw unavailable()
-}
-
 export function loadConfig(env: Record<string, string | undefined>): WhatsAppConfig {
-  const home = env.BROCREW_WHATSAPP_DATA
-  const authPath = env.BROCREW_WHATSAPP_AUTH
-  if (!home || !path.isAbsolute(home) || !authPath || !path.isAbsolute(authPath))
-    throw unavailable()
-  const port = Number(env.BROCREW_WHATSAPP_PORT ?? '0')
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw unavailable()
+  const { home, authPath, port } = configLocation(env, 'BROCREW_WHATSAPP')
   privateDirectory(home)
-  let auth: unknown
-  try {
-    const stat = lstatSync(authPath)
-    if (!stat.isFile() || stat.size > 16384) throw new Error()
-    auth = JSON.parse(readFileSync(authPath, 'utf8'))
-  } catch {
-    throw unavailable()
-  }
-  const pair = auth as { mcpToken?: unknown; adminToken?: unknown } | null
-  const valid = (v: unknown): v is string =>
-    typeof v === 'string' && /^[\x21-\x7e]{32,4096}$/.test(v)
-  if (!valid(pair?.mcpToken) || !valid(pair?.adminToken) || pair.mcpToken === pair.adminToken)
-    throw unavailable()
+  const pair = readTokenPair(authPath)
   const folders = {
     files: path.join(home, 'files'),
     downloads: path.join(home, 'downloads'),
@@ -65,7 +40,7 @@ export function loadConfig(env: Record<string, string | undefined>): WhatsAppCon
     home,
     authPath,
     ...folders,
-    token: pair.mcpToken,
+    token: pair.token,
     adminToken: pair.adminToken,
   }
 }
