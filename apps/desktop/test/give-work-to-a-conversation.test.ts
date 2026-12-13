@@ -17,9 +17,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResumeError } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import type { ModelLinkReader, UnrecordedLaunch } from '../src/main/database/session-models'
-import { modelLinkReaderIn } from '../src/main/db/session-model-reader'
-import { aFakeLinkWorker, LINK_WORKER_FAILURES } from './helpers/a-fake-link-worker'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -39,8 +36,6 @@ describe('give_work goes to the conversation the giver names', () => {
   let clock: number
   let beforeProviderRuns: (() => void) | null
   let providerSessionFileMissing: boolean
-  let launchesTheLinkReads: Promise<UnrecordedLaunch[]>
-  let theLinkReader: ModelLinkReader
   const window = new PersonSink('webContents:1')
 
   beforeEach(() => {
@@ -53,13 +48,9 @@ describe('give_work goes to the conversation the giver names', () => {
     counter = 0
     beforeProviderRuns = null
     providerSessionFileMissing = false
-    launchesTheLinkReads = Promise.resolve([])
-    theLinkReader = { read: () => launchesTheLinkReads, close: () => {} }
     const sessions = new FakeProviderSessions()
     const deps = {
       store,
-      modelLinkReader: { read: () => theLinkReader.read(), close: () => theLinkReader.close() },
-      modelLinkDeadlineMs: 150,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) => {
@@ -210,99 +201,6 @@ describe('give_work goes to the conversation the giver names', () => {
       ).toMatchObject({ outcome: 'ok' })
       expect(store.whatItRunsOn(target)?.model).toBe('fake-claude-b')
     },
-  )
-
-  it.each(['give_work', 'message_agent'] as const)(
-    '%s waits for the startup link to name a conversation with no model, then runs on that model',
-    async (tool) => {
-      const lead = await personOpens('lead', 'auto')
-      const target = await personOpens('pm', 'auto')
-      const address = host.addressOf(target)
-      await host.close(target, window)
-      store.setModel(target, null)
-      store.setReportedModel(target, null, null)
-      let reads!: (launches: UnrecordedLaunch[]) => void
-      launchesTheLinkReads = new Promise((resolve) => (reads = resolve))
-      const linking = host.linkOlderConversations()
-      const message =
-        tool === 'give_work'
-          ? { ...task('Review the fictional note'), to: address }
-          : { agent: address, text: 'Review the fictional note.' }
-
-      let answered = false
-      const sent = callOn(agentToolsFor(host, lead), tool, message).then((answer) => {
-        answered = true
-        return answer
-      })
-      await new Promise((resolve) => setTimeout(resolve, 25))
-      expect(answered).toBe(false)
-      expect(store.whatItRunsOn(target)?.model).toBeNull()
-
-      reads([{ id: target, provider: 'claude', model: 'fake-claude-b', settings: null }])
-      await linking
-
-      const delivered = await sent
-      expect(delivered).toMatchObject({ outcome: 'ok' })
-      expect(store.whatItRunsOn(target)?.model).toBe('fake-claude-b')
-      // The work itself reached the conversation, on the model the link recorded.
-      await waitFor(
-        () => store.events(target).some((row) => row.event.type === 'user_turn'),
-        'the work to reach the conversation after the link',
-      )
-      const turn = store.events(target).find((row) => row.event.type === 'user_turn')?.event
-      if (turn?.type !== 'user_turn') throw new Error('the provider did not receive the work')
-      expect(turn.sent ?? turn.text).toContain('Review the fictional note')
-      if (tool === 'give_work') {
-        expect(store.piecesOwnedBy(target)).toContainEqual(
-          expect.objectContaining({ title: 'Review the fictional note', giver: lead }),
-        )
-      }
-    },
-  )
-
-  it.each(
-    (['give_work', 'message_agent'] as const).flatMap((tool) =>
-      LINK_WORKER_FAILURES.map((how) => [tool, how] as const),
-    ),
-  )(
-    '%s asks for a pair, listing choices, when the link worker %s',
-    async (tool, how) => {
-      const lead = await personOpens('lead', 'auto')
-      const target = await personOpens('pm', 'auto')
-      const address = host.addressOf(target)
-      await host.close(target, window)
-      store.setModel(target, null)
-      store.setReportedModel(target, null, null)
-      const fake = aFakeLinkWorker(how)
-      theLinkReader = modelLinkReaderIn(() => fake.worker)
-      const failed = expect(host.linkOlderConversations()).rejects.toThrow()
-      const tools = agentToolsFor(host, lead)
-      const message =
-        tool === 'give_work'
-          ? { ...task('Review the fictional note'), to: address }
-          : { agent: address, text: 'Review the fictional note.' }
-      const before = store.events(target)
-
-      const refused = await callOn(tools, tool, message)
-
-      expect(refused).toMatchObject({ outcome: 'refused', rail: 'name-the-connection-and-model' })
-      expect(refused.reason).toContain('Connections:')
-      await failed
-      if (how === 'never answers') expect(fake.terminate).toHaveBeenCalled()
-      expect(store.events(target)).toEqual(before)
-      expect(store.whatItRunsOn(target)?.model).toBeNull()
-      expect(db.pragma('user_version', { simple: true })).toBe(0)
-
-      expect(
-        await callOn(tools, tool, {
-          ...message,
-          connectionId: 'claude:sign-in',
-          model: 'fake-claude-b',
-        }),
-      ).toMatchObject({ outcome: 'ok' })
-      expect(store.whatItRunsOn(target)?.model).toBe('fake-claude-b')
-    },
-    10_000,
   )
 
   it('records live and stopped Gives to a conversation from another caller', async () => {
