@@ -243,7 +243,11 @@ export function withManagedPluginAttachments(
         ),
       )
     let reported = false
-    function noteUnavailable(error?: unknown, stage: PluginFailureStage = 'attachment-read', failed?: readonly string[]) {
+    function noteUnavailable(
+      error?: unknown,
+      stage: PluginFailureStage = 'attachment-read',
+      failed?: readonly string[],
+    ) {
       if (reported) return
       reported = true
       const failure = managedPluginFailure(error, stage)
@@ -407,7 +411,12 @@ export function withManagedPluginAttachments(
                         if (!closed) {
                           attachment = offered
                           currentDiscoveryObserver = discoveryObserver(offered.servers)
-                          if (result?.failed.length) noteUnavailable(new Error('Plugin unavailable. Try again.'), 'sdk-refresh', result.failed)
+                          if (result?.failed.length)
+                            noteUnavailable(
+                              new Error('Plugin unavailable. Try again.'),
+                              'sdk-refresh',
+                              result.failed,
+                            )
                         }
                       },
                       (error: unknown) => {

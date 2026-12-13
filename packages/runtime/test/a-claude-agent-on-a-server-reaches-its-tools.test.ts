@@ -160,50 +160,66 @@ it("gives the server's Claude a plugin it is given between turns at its host's p
 })
 
 it.each(
-  ([['a server', false], ["the app's machine", true]] as const).flatMap(([where, onTheAppsMachine]) =>
-    (['refused', 'connection-errors', 'reconnect'] as const).map((failure) => ({ where, onTheAppsMachine, failure })),
+  (
+    [
+      ['a server', false],
+      ["the app's machine", true],
+    ] as const
+  ).flatMap(([where, onTheAppsMachine]) =>
+    (['refused', 'connection-errors', 'reconnect'] as const).map((failure) => ({
+      where,
+      onTheAppsMachine,
+      failure,
+    })),
   ),
 )(
   'keeps the next turn and its routes in agreement behind $where after $failure',
   async ({ onTheAppsMachine, failure }) => {
-      const { claude, runtime, given, route } = await aClaudeBehindAHost(onTheAppsMachine)
-      const capability = 'd'.repeat(64)
-      const replacement = await startLocalMcpServer(['lookup'], capability, 'replacement lookup')
-      ends.push(() => void replacement.close())
-      let accepted = false
-      Object.assign(claude.fq, {
-        setMcpServers: async () => {
-          if (failure === 'refused') throw new Error('fictional refusal')
-          accepted = true
-          return { added: ['plugin-fictional'], removed: [], errors: failure === 'connection-errors' ? { 'plugin-fictional': 'fictional connection failure' } : {} }
-        },
-        reconnectMcpServer: async () => {
-          throw new Error('fictional reconnect failure')
-        },
-      })
-      const handle = await runtime.start({ cwd: '/fictional-work', ...given })
-      ends.push(() => handle.close())
-      // The program has already opened this connection and cached its advertised list.
-      const client = await connectedAt(claude.options()!.mcpServers!['plugin-fictional'])
-      expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(['screenshot'])
-      expect(await client.callTool({ name: 'screenshot' })).toMatchObject({
-        content: [{ type: 'text', text: 'original screenshot' }],
-      })
-      const refresh = handle.refreshManagedPlugins!(
-        [{ ...route('plugin-fictional', replacement.url), capability }],
-        failure === 'reconnect' ? ['plugin-fictional'] : [],
-      )
-      if (failure === 'refused') await expect(refresh).rejects.toThrow('Plugin unavailable')
-      else await expect(refresh).resolves.toEqual({ failed: ['plugin-fictional'] })
-      const heldTools = accepted ? ['lookup'] : ['screenshot']
-      await handle.send('Use the tools from the list the program holds.')
-      // Use the same open client on the next turn, not a new handshake after replacement.
-      expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(heldTools)
-      expect(await client.callTool({ name: heldTools[0]! })).toMatchObject({
-        content: [{ type: 'text', text: accepted ? 'replacement lookup' : 'original screenshot' }],
-      })
-      expect(new Set(replacement.authorizations)).toEqual(
-        new Set(accepted ? [`Bearer ${capability}`] : []),
-      )
+    const { claude, runtime, given, route } = await aClaudeBehindAHost(onTheAppsMachine)
+    const capability = 'd'.repeat(64)
+    const replacement = await startLocalMcpServer(['lookup'], capability, 'replacement lookup')
+    ends.push(() => void replacement.close())
+    let accepted = false
+    Object.assign(claude.fq, {
+      setMcpServers: async () => {
+        if (failure === 'refused') throw new Error('fictional refusal')
+        accepted = true
+        return {
+          added: ['plugin-fictional'],
+          removed: [],
+          errors:
+            failure === 'connection-errors'
+              ? { 'plugin-fictional': 'fictional connection failure' }
+              : {},
+        }
+      },
+      reconnectMcpServer: async () => {
+        throw new Error('fictional reconnect failure')
+      },
+    })
+    const handle = await runtime.start({ cwd: '/fictional-work', ...given })
+    ends.push(() => handle.close())
+    // The program has already opened this connection and cached its advertised list.
+    const client = await connectedAt(claude.options()!.mcpServers!['plugin-fictional'])
+    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(['screenshot'])
+    expect(await client.callTool({ name: 'screenshot' })).toMatchObject({
+      content: [{ type: 'text', text: 'original screenshot' }],
+    })
+    const refresh = handle.refreshManagedPlugins!(
+      [{ ...route('plugin-fictional', replacement.url), capability }],
+      failure === 'reconnect' ? ['plugin-fictional'] : [],
+    )
+    if (failure === 'refused') await expect(refresh).rejects.toThrow('Plugin unavailable')
+    else await expect(refresh).resolves.toEqual({ failed: ['plugin-fictional'] })
+    const heldTools = accepted ? ['lookup'] : ['screenshot']
+    await handle.send('Use the tools from the list the program holds.')
+    // Use the same open client on the next turn, not a new handshake after replacement.
+    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(heldTools)
+    expect(await client.callTool({ name: heldTools[0]! })).toMatchObject({
+      content: [{ type: 'text', text: accepted ? 'replacement lookup' : 'original screenshot' }],
+    })
+    expect(new Set(replacement.authorizations)).toEqual(
+      new Set(accepted ? [`Bearer ${capability}`] : []),
+    )
   },
 )

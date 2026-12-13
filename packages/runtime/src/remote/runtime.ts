@@ -206,7 +206,10 @@ class RemoteSession implements RemoteSessionHandle {
         ) => {
           const previous = this.plugins
           this.plugins = servers
-          return this.call<ManagedPluginRefreshResult | void>('refreshManagedPlugins', [servers, reconnect]).catch((error: unknown) => {
+          return this.call<ManagedPluginRefreshResult | void>('refreshManagedPlugins', [
+            servers,
+            reconnect,
+          ]).catch((error: unknown) => {
             this.plugins = previous
             throw error
           })
