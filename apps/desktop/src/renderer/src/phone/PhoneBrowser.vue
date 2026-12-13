@@ -470,6 +470,7 @@ onUnmounted(() => {
         :record="active"
         :desktop-actions="false"
         :go-back="back"
+        :inactive="!connected"
         :named="activeListed?.named"
         :fallback-title="starredTitle"
         :listed-state="activeListed?.state"

@@ -272,7 +272,7 @@ defineExpose({ showConversation })
         <div
           v-if="conversation !== null"
           class="phone-conversation-body"
-          :inert="!connected || undefined"
+          :inert="(!connected && !conversationReady) || undefined"
         >
           <slot name="conversation" :back="back" />
         </div>

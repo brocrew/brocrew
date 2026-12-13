@@ -407,6 +407,7 @@ const fromPane: PanelFromThePane = {
       :desktop-actions="props.desktopActions"
       :compact="props.touch"
       :go-back="props.goBack"
+      :inactive="props.inactive"
       :agent-name="
         props.touch
           ? agentName(props.record.meta?.profileId ?? null, props.identities ?? null)
@@ -441,7 +442,13 @@ const fromPane: PanelFromThePane = {
          `meta`: before the host describes the conversation, the header's *"Starting…"* says it. -->
     <SessionShelf v-if="props.record.meta" :facets="agentFacets" />
 
-    <div class="pane-body" ref="paneBody" :data-drawer="props.drawerOpen" :data-fit="fit">
+    <div
+      class="pane-body"
+      ref="paneBody"
+      :data-drawer="props.drawerOpen"
+      :data-fit="fit"
+      :inert="props.inactive || undefined"
+    >
       <!-- Put the conversation in the main panel's slot while retaining these bindings here; the right panel is its sibling. -->
       <ConversationMain
         ref="main"

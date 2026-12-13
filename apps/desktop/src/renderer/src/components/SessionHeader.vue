@@ -189,6 +189,7 @@ const panelToggleName = computed(() =>
       <span aria-hidden="true">‹</span> Back
     </button>
     <ConversationRow
+      :inert="props.inactive || undefined"
       :form="props.compact && props.goBack ? 'stacked' : 'compact'"
       id-prefix="header"
       :row="{
@@ -262,7 +263,7 @@ const panelToggleName = computed(() =>
          person reaches for shrank at the same rate as a pill nobody presses, and an act lost its
          word to three letters on a window that is not narrow. Three groups now, and the priority
          is in the flex rather than in a comment. -->
-    <div class="header-state">
+    <div class="header-state" :inert="props.inactive || undefined">
       <!-- One read while a launch is in flight, in place of the cluster rather than beside it (101
          §9). No Cancel up here: the slot is the composer foot, and two would be two. -->
       <!-- `role="status"` (implicit `aria-live="polite"`) because this is the only announcement a
@@ -351,7 +352,7 @@ const panelToggleName = computed(() =>
     <!-- ⛔ **Everything that NEVER gives** (`578`, `EXT-010` §1.2). `flex: 0 0 auto` on the group,
          so the acts keep their words at every width the app can be and the state beside them is
          what yields. ⚠️ The order inside is unchanged and its argument is unchanged with it. -->
-    <div class="header-acts">
+    <div class="header-acts" :inert="props.inactive || undefined">
       <!-- The acts on a whole conversation, behind one press. Each is drawn only where it can act:
            Hand it back where the host allows it (`handBackOffer`), Archive and Delete… where the
            screen supplies an archive. Archive keeps everything; Delete… opens a confirmation. -->
