@@ -249,8 +249,10 @@ export function withManagedPluginAttachments(
       stage: PluginFailureStage = 'attachment-read',
       failed?: readonly string[],
     ) {
-      if (reported) return
-      reported = true
+      if (failed === undefined) {
+        if (reported) return
+        reported = true
+      }
       const failure = managedPluginFailure(error, stage)
       events.push(
         wrapUnknown(
