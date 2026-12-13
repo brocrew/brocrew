@@ -25,7 +25,10 @@ it.each(['direct request', 'repair'] as const)(
       repair.mockImplementationOnce(async () => {
         entered.release()
         await reply.promise
-        return { offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } }
+        return {
+          offered: true,
+          auth: { state: 'usable', login: 'account', expiresAt: null },
+        }
       })
     }
     try {
