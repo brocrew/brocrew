@@ -4,6 +4,36 @@ import { createAgentMcpServer } from '../agent-mcp-server'
 import type { AgentToolset } from '../agent-tools'
 
 /**
+ * How Claude reads a whole-number setting such as `MCP_TOOL_TIMEOUT` (CLI 2.1.322): an exponent
+ * form that is a whole number, a number grouped in thousands, or else what parseInt reads; below 1
+ * or not a number, it is not set.
+ */
+function claudeWholeNumber(raw: string): number | undefined {
+  const text = raw.trim()
+  let read: number
+  if (text.length <= 32 && /^[+-]?(\d+(\.\d*)?|\.\d+)[eE][+-]?\d+$/.test(text)) {
+    read = Number.isInteger(Number(text)) ? Number(text) : Number.NaN
+  } else if (text.length <= 32 && /^[+-]?\d{1,3}([_,\u00A0\u202F ])\d{3}(?:\1\d{3})*$/.test(text)) {
+    read = Number.parseInt(text.replace(/[_,\u00A0\u202F ]/g, ''), 10)
+  } else {
+    read = Number.parseInt(text, 10)
+  }
+  return Number.isFinite(read) && read >= 1 ? read : undefined
+}
+
+/**
+ * Claude's limit on one call to BroCrew's tools, as its in-process server had it: an inherited
+ * `MCP_TOOL_TIMEOUT` as Claude reads it (at least a second), else Claude's own default. Named on
+ * BroCrew's address because, unnamed, Claude would also give an http server a 5-minute idle limit
+ * and a 60-second limit per request that the in-process server never had.
+ */
+export function claudeToolCallLimitMs(env: NodeJS.ProcessEnv = process.env): number {
+  const inherited = env['MCP_TOOL_TIMEOUT']
+  const read = inherited === undefined ? undefined : claudeWholeNumber(inherited)
+  return read === undefined ? 100_000_000 : Math.max(read, 1000)
+}
+
+/**
  * Only the app-known servers for this launch reach the child:
  *
  * > `strictMcpConfig` remains true. It does not mean *"no MCP"*; it means this child may load MCP
@@ -34,13 +64,16 @@ export function claudeMcpServersFor(
     }
     taken.add(one.name)
   }
+  // Each entry says how long a call may take: left unsaid, the program cuts a call to an http
+  // server after 60 seconds.
+  const timeout = claudeToolCallLimitMs()
   for (const one of external) {
-    servers[one.name] = { type: 'http', url: one.url }
+    servers[one.name] = { type: 'http', url: one.url, timeout }
   }
   for (const [name, config] of Object.entries(pluginServers)) {
     if ([...taken].some((existing) => existing.toLowerCase() === name.toLowerCase()))
       throw new Error('Plugin unavailable. Try again.')
-    servers[name] = config
+    servers[name] = { ...config, timeout }
   }
   if (ownServer === null) return servers
   return {

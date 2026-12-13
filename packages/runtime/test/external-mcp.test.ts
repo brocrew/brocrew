@@ -1,3 +1,4 @@
+import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import { startLocalMcpServer, type LocalServer } from './helpers/local-mcp-server'
 import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
 import { readFileSync } from 'node:fs'
@@ -151,7 +152,11 @@ describe('516 §2 · Claude’s known-server union', () => {
     // ⛔ **`{type:'http', url}` and nothing else.** No `headers` — there is no credential anywhere in
     // this build — and no `tools` policy, because an external tool is not auto-allowed: it reaches
     // `canUseTool` like every other consequential call (HO-040 §4.1).
-    expect(servers?.jira).toEqual({ type: 'http', url: 'http://127.0.0.1:1/mcp' })
+    expect(servers?.jira).toEqual({
+      type: 'http',
+      url: 'http://127.0.0.1:1/mcp',
+      timeout: claudeToolCallLimitMs(),
+    })
   })
 
   it('⛔ an external row named `brobot` REFUSES the launch rather than replacing the toolset', () => {
@@ -179,7 +184,9 @@ describe('516 §2 · Claude’s known-server union', () => {
     // byte-identical: nothing granted and nothing offered still answers `undefined`.
     expect(
       claudeMcpServersFor(undefined, [{ name: 'jira', url: 'http://127.0.0.1:1/mcp' }]),
-    ).toEqual({ jira: { type: 'http', url: 'http://127.0.0.1:1/mcp' } })
+    ).toEqual({
+      jira: { type: 'http', url: 'http://127.0.0.1:1/mcp', timeout: claudeToolCallLimitMs() },
+    })
     expect(claudeMcpServersFor(undefined, [])).toBeUndefined()
     expect(claudeMcpServersFor(undefined)).toBeUndefined()
   })
@@ -248,6 +255,7 @@ describe('516 §4 · what a launch is actually handed', () => {
       expect(options.mcpServers?.jira, launch).toEqual({
         type: 'http',
         url: 'http://127.0.0.1:8765/mcp',
+        timeout: claudeToolCallLimitMs(),
       })
       // 🔴 **`strictMcpConfig` STAYS TRUE, and that is the sentence `507` §3.1 asked for.** It does
       // not mean *no MCP*; it means this child may load MCP only from the app-known set assembled
@@ -304,10 +312,12 @@ it.each(['start', 'resume'] as const)(
       type: 'http',
       url: route.url,
       headers: { Authorization: `Bearer ${route.capability}` },
+      timeout: claudeToolCallLimitMs(),
     })
     expect(options.mcpServers?.['fictional-registry']).toEqual({
       type: 'http',
       url: 'http://127.0.0.1:8124/mcp',
+      timeout: claudeToolCallLimitMs(),
     })
   },
 )

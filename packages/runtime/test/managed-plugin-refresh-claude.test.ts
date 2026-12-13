@@ -1,3 +1,4 @@
+import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -180,16 +181,25 @@ it('Claude uses its supported refresh and preserves the person server while repl
   owned.handle = handle
   await handle.refreshManagedPlugins!([{ ...route, name: 'plugin-willow' }])
   expect(setMcpServers).toHaveBeenCalledWith({
-    'person-server': { type: 'http', url: 'http://127.0.0.1:9234/mcp' },
+    'person-server': {
+      type: 'http',
+      url: 'http://127.0.0.1:9234/mcp',
+      timeout: claudeToolCallLimitMs(),
+    },
     'plugin-willow': {
       type: 'http',
       url: route.url,
       headers: { Authorization: `Bearer ${route.capability}` },
+      timeout: claudeToolCallLimitMs(),
     },
   })
   await handle.refreshManagedPlugins!([])
   expect(setMcpServers).toHaveBeenLastCalledWith({
-    'person-server': { type: 'http', url: 'http://127.0.0.1:9234/mcp' },
+    'person-server': {
+      type: 'http',
+      url: 'http://127.0.0.1:9234/mcp',
+      timeout: claudeToolCallLimitMs(),
+    },
   })
 })
 
