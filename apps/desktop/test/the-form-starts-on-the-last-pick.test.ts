@@ -1,35 +1,21 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Provider } from '@brobot2/shared'
-import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
-import { FakeRuntime } from '@brobot2/runtime/testing'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { ApiKeys } from '../src/main/connections/secrets'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
-import { neutralHostDeps, syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
-import { withADoor } from './helpers/a-door'
+import {
+  aHostListingPerConnection,
+  aPersonsWindow,
+  openAScratchStore,
+  removeAScratchStore,
+} from './lib/a-host-listing-per-connection'
 
 /**
  * The New conversation form starts on the connection and model a person last picked, read from the
  * shared store: the launch choices and the resolver both say so, and nothing else changes.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const row = (id: string): ModelChoice => ({
-  id,
-  label: id,
-  isDefault: true,
-  efforts: [{ id: 'low', label: 'low' }],
-  defaultEffort: 'low',
-})
-
 const PLAN = { model: 'on-the-plan', effort: 'low' }
 const KEY = { model: 'on-the-key', effort: 'low' }
 
@@ -43,70 +29,29 @@ describe('the form starts on the last pick', () => {
 
   beforeEach(() => {
     signedIn = true
-    userData = mkdtempSync(join(tmpdir(), 'fictional-last-pick-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, join(here, '../src/main/db/migrations'))
-    store = createSessionStore(db)
+    const scratch = openAScratchStore('fictional-last-pick-')
+    userData = scratch.userData
+    db = scratch.db
+    store = scratch.store
   })
   afterEach(async () => {
     await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
+    removeAScratchStore(userData, db)
   })
-
-  class Listing extends FakeRuntime {
-    constructor(
-      provider: Provider,
-      private readonly model: string,
-    ) {
-      super(provider)
-    }
-    override async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
-      await super.listModels(context)
-      return [row(this.model)]
-    }
-  }
-
-  const window = {
-    ownerId: 'webContents:1',
-    aPersonIsBehindIt: true,
-    alive: true,
-    send: () => {},
-    sendLiveness: () => {},
-  } as never
 
   /** A host over the same store and keys, as after a restart. */
   async function aHost(): Promise<void> {
-    const keys = await ApiKeys.open(userData, () => 1)
-    const home = syntheticProviderHome(() => userData)
-    let started = 0
-    host = new RuntimeHost(
-      withADoor({
-        store,
-        apiKeys: keys,
-        ...neutralHostDeps(() => userData),
-        createRuntime: (p: Provider) => new Listing(p, 'on-the-plan'),
-        prepareProviderHome: home,
-        ...fixtureLaunches(() => userData),
-        newSessionId: () => `fictional-session-${++started}`,
-        prepareProviderLaunch: async (p, profile, connection) => ({
-          home: await home(p, profile),
-          runtime: new Listing(
-            p,
-            connection?.authMethod === 'api-key' ? 'on-the-key' : 'on-the-plan',
-          ),
+    host = await aHostListingPerConnection(store, userData, {
+      listConnections: () =>
+        (['claude', 'codex'] as const).flatMap((name) => listProviderConnections(db, name)),
+      connectionFor: (provider, connectionId) =>
+        resolveProviderConnection(db, {
+          provider,
+          connectionId,
+          keySaved: true,
+          signInHeld: () => signedIn,
         }),
-        listConnections: () =>
-          (['claude', 'codex'] as const).flatMap((name) => listProviderConnections(db, name)),
-        connectionFor: (provider, connectionId) =>
-          resolveProviderConnection(db, {
-            provider,
-            connectionId,
-            keySaved: true,
-            signInHeld: () => signedIn,
-          }),
-      }),
-    )
+    })
   }
 
   async function reload(): Promise<void> {
@@ -271,7 +216,7 @@ describe('the form starts on the last pick', () => {
         model: PLAN.model,
         reasoningEffort: PLAN.effort,
       },
-      window,
+      aPersonsWindow,
     )
 
     const given = await host.giveWork(

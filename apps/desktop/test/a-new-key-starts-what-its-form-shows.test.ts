@@ -1,15 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Provider } from '@brobot2/shared'
-import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
-import { FakeRuntime } from '@brobot2/runtime/testing'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { ApiKeys } from '../src/main/connections/secrets'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { ModelCatalogues } from '../src/main/models/catalogues'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -17,24 +8,21 @@ import { theFormSends } from '../src/renderer/src/lib/model-lists'
 import type { ModelCatalogue } from '../src/shared/model-choice-contracts'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { builtInConnection } from './lib/built-in-connections'
-import { neutralHostDeps, syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
 import { noCatalogueConnection } from './lib/no-catalogue-connection'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { withADoor, type DoorPieces } from './helpers/a-door'
+import {
+  aHostListingPerConnection,
+  aModelRow,
+  aPersonsWindow,
+  openAScratchStore,
+  removeAScratchStore,
+} from './lib/a-host-listing-per-connection'
+import type { DoorPieces } from './helpers/a-door'
 
 /**
  * A key connection never replaces the model of a pick made
  * elsewhere, whether its list lacks that model or was not read, so what the picker shows starts.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const row = (id: string, effort = 'low'): ModelChoice => ({
-  id,
-  label: id,
-  isDefault: true,
-  efforts: [{ id: effort, label: effort }],
-  defaultEffort: effort,
-})
-
 describe('what a new key’s untouched form shows is what it starts', () => {
   let userData: string
   let db: AppDatabase
@@ -42,66 +30,21 @@ describe('what a new key’s untouched form shows is what it starts', () => {
   let host: RuntimeHost
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'fictional-new-key-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, join(here, '../src/main/db/migrations'))
-    store = createSessionStore(db)
+    const scratch = openAScratchStore('fictional-new-key-')
+    userData = scratch.userData
+    db = scratch.db
+    store = scratch.store
   })
   afterEach(async () => {
     await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
+    removeAScratchStore(userData, db)
   })
-
-  class Listing extends FakeRuntime {
-    constructor(
-      provider: Provider,
-      private readonly model: string,
-      private readonly refuses = false,
-    ) {
-      super(provider)
-    }
-    override async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
-      await super.listModels(context)
-      if (this.refuses) throw new Error('fictional refusal')
-      return [row(this.model)]
-    }
-  }
-
-  const window = {
-    ownerId: 'webContents:1',
-    aPersonIsBehindIt: true,
-    alive: true,
-    send: () => {},
-    sendLiveness: () => {},
-  } as never
 
   async function aHost(
     connectionFor: NonNullable<DoorPieces['connectionFor']> = builtInConnection,
     keyListFails = false,
   ): Promise<void> {
-    const keys = await ApiKeys.open(userData, () => 1)
-    const home = syntheticProviderHome(() => userData)
-    let started = 0
-    host = new RuntimeHost(
-      withADoor({
-        store,
-        apiKeys: keys,
-        ...neutralHostDeps(() => userData),
-        createRuntime: (p: Provider) => new Listing(p, 'on-the-plan'),
-        prepareProviderHome: home,
-        ...fixtureLaunches(() => userData),
-        newSessionId: () => `fictional-session-${++started}`,
-        prepareProviderLaunch: async (p, profile, connection) => ({
-          home: await home(p, profile),
-          runtime:
-            connection?.authMethod === 'api-key'
-              ? new Listing(p, 'on-the-key', keyListFails)
-              : new Listing(p, 'on-the-plan'),
-        }),
-        connectionFor,
-      }),
-    )
+    host = await aHostListingPerConnection(store, userData, { connectionFor }, keyListFails)
   }
 
   it.each([
@@ -128,7 +71,7 @@ describe('what a new key’s untouched form shows is what it starts', () => {
           ? {}
           : { model: sends.model, reasoningEffort: sends.effort ?? undefined }),
       },
-      window,
+      aPersonsWindow,
     )
 
     expect(shown.list.notAsked === null).toBe(list === 'lacks it')
@@ -157,7 +100,7 @@ describe('what a new key’s untouched form shows is what it starts', () => {
         model: 'on-the-plan',
         reasoningEffort: 'low',
       },
-      window,
+      aPersonsWindow,
     )
 
     const given = await host.giveWork(
@@ -207,7 +150,7 @@ describe('one rule for what a key connection inherits', () => {
     )
     return { holder, written }
   }
-  const read = (): ModelCatalogue => ({ ok: true, models: [row('on-the-key', 'high')] })
+  const read = (): ModelCatalogue => ({ ok: true, models: [aModelRow('on-the-key', 'high')] })
   const failed = (): ModelCatalogue => ({ ok: false, reason: 'refused', detail: 'Fictional' })
 
   for (const connectionId of [key, added]) {
@@ -225,7 +168,10 @@ describe('one rule for what a key connection inherits', () => {
     }
 
     it(`${connectionId}: keeps a listed model and drops only its effort`, async () => {
-      const f = rig(() => ({ ok: true, models: [row('other', 'high'), row('on-the-plan', 'max')] }))
+      const f = rig(() => ({
+        ok: true,
+        models: [aModelRow('other', 'high'), aModelRow('on-the-plan', 'max')],
+      }))
       const kept = { model: 'on-the-plan', effort: 'max' }
       const list = await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)
       expect(list.startsOn).toMatchObject(kept)
