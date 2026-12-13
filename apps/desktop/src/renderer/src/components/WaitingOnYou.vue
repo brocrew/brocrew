@@ -709,6 +709,10 @@ const noticed = computed(
   scrollbar-width: thin;
 }
 
+.attention-list[data-list='all'] {
+  padding-inline: var(--space-3);
+}
+
 .attention-list > * {
   max-width: 940px;
 }

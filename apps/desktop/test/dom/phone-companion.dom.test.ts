@@ -82,6 +82,14 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   await nextTick()
   expect(host.querySelector(`${list} [data-cy="rail-count-recent"]`)?.textContent).toBe('3 of 3')
   expect(host.querySelector(`${list} .rail-group`)).not.toBeNull()
+  expect(host.querySelector(`${list} .phone-title`)).toBeNull()
+  expect(host.querySelector('[data-screen="waiting"] .phone-title')).toBeNull()
+  expect(host.querySelector('.phone-connection')).toBeNull()
+  for (const selector of ['.phone-head', '.phone-tabs', '.phone-new']) {
+    const height = host.querySelector(selector)!.getBoundingClientRect().height
+    expect(height).toBeGreaterThanOrEqual(44)
+    expect(height).toBeLessThanOrEqual(45)
+  }
   await click(`${list} [data-cy="rail-toggle-recent"]`)
   expect(host.querySelector(`${list} [role="button"]`)).toBeNull()
   await click(`${list} [data-cy="rail-toggle-recent"]`)
@@ -96,7 +104,8 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   expect(host.querySelector('textarea')).toBe(draft)
   expect(draft.value).toBe('Keep this draft')
 
-  await click('header button')
+  await back(() => click(`${pane} button`))
+  await click('.phone-status-link')
   expect(processMemory).toHaveBeenCalledTimes(1)
   expect(host.querySelector(`${status} .conversation-row strong`)?.textContent).toBe(row.label)
   expect(host.querySelector(`${status} .conversation-row`)?.textContent).toContain(
@@ -117,30 +126,31 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   const shell = host.querySelector<HTMLElement>('.phone-companion')!
   expect(shell.scrollWidth).toBeLessThanOrEqual(width)
   await back(() => click(`${status} button`))
-  expect((host.querySelector(pane) as HTMLElement).style.display).not.toBe('none')
+  expect((host.querySelector(list) as HTMLElement).style.display).not.toBe('none')
+  await click(`${list} [role="button"]`)
 
   connected.value = false
   await nextTick()
   expect(host.textContent).toContain('Data is out of date')
   draft.focus()
   expect(document.activeElement).not.toBe(draft)
-  await page.getByRole('button', { name: 'Status 3 running' }).click()
-  await back(() =>
-    page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Back' }).click(),
-  )
-  expect((host.querySelector(pane) as HTMLElement).style.display).not.toBe('none')
   await back(() =>
     page
       .getByRole('region', { name: 'Conversation', exact: true })
       .getByRole('button', { name: 'Back' })
       .click(),
   )
+  await page.getByRole('button', { name: '3 running', exact: true }).click()
+  await back(() =>
+    page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Back' }).click(),
+  )
+  expect((host.querySelector(list) as HTMLElement).style.display).not.toBe('none')
   const staleRow = host.querySelector<HTMLElement>(`${list} [role="button"]`)!
   expect(staleRow.closest('.phone-page[inert]')).toBeNull()
   staleRow.focus()
   expect(document.activeElement).not.toBe(staleRow)
   await userEvent.keyboard('{Enter}')
-  expect(opened).toHaveBeenCalledTimes(2)
+  expect(opened).toHaveBeenCalledTimes(3)
 })
 
 it('pages the shared group and shows the pane header on the phone', async () => {
@@ -204,4 +214,7 @@ it('pages the shared group and shows the pane header on the phone', async () => 
   expect(getComputedStyle(headers[0]!).display).not.toBe('none')
   expect(headers[0]!.scrollWidth).toBeLessThanOrEqual(headers[0]!.clientWidth)
   expect(host.querySelector('.phone-conversation-name')).toBeNull()
+  for (const selector of ['.phone-head', '.phone-tabs']) {
+    expect(getComputedStyle(host.querySelector(selector)!).display).toBe('none')
+  }
 })
