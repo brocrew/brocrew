@@ -3,6 +3,7 @@ import { computed, effectScope, ref } from 'vue'
 import { useRuntimeNavigation } from '../src/renderer/src/composables/useRuntimeNavigation'
 import { useSurface } from '../src/renderer/src/composables/useSurface'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
+import type { ResumedSession, ReleasedSession } from '../src/shared/runtime-ipc'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
@@ -70,7 +71,8 @@ it.each([
             true,
           ),
         )
-      vi.stubGlobal('window', new EventTarget())
+      const gestures = new EventTarget()
+      vi.stubGlobal('window', gestures)
       vi.stubGlobal('localStorage', { getItem: () => id, setItem() {} })
       const sink = new RecordingSink('restored-window')
       const other = new RecordingSink('another-window')
@@ -78,14 +80,18 @@ it.each([
       const bridge = fakeBridge()
       let holdAttached = false
       bridge.look = async (input) => {
-        const result = await executeRuntimeCommand(app, sink, { kind: 'look', ...input })
+        const result = (await executeRuntimeCommand(app, sink, {
+          kind: 'look',
+          ...input,
+        })) as ResumedSession
         if (holdAttached && result.handover === 'attached') {
           attached.release()
           await acceptAttached.promise
         }
         return result
       }
-      bridge.release = (input) => executeRuntimeCommand(app, sink, { kind: 'release', ...input })
+      bridge.release = async (input) =>
+        (await executeRuntimeCommand(app, sink, { kind: 'release', ...input })) as ReleasedSession
       bridge.stopLooking = async (input) => app.stopLooking(input.sessionId, sink.ownerId)
       sink.send = (message) =>
         bridge.__emit(message.sessionId, message.ordinal, message.event, message.at)
@@ -115,7 +121,7 @@ it.each([
       const restoring = mounted[0]!()
       await new Promise<void>((resolve) => setImmediate(resolve))
       if (owner === 'navigated-away') {
-        window.dispatchEvent(new Event('click'))
+        gestures.dispatchEvent(new Event('click'))
         shown.place.value = 'sessions'
       }
       if (owner === 'departed') {
