@@ -1,7 +1,13 @@
 import { expect, it } from 'vitest'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 
-it.each(['success', 'sign-in failure', 'session failure'])(
+const failureWords: Record<string, string> = {
+  'sign-in failure': 'sign-in failed',
+  'session failure': 'session failed',
+  'link reader failure': 'link reader failed',
+}
+
+it.each(['success', 'sign-in failure', 'session failure', 'link reader failure'])(
   'joins every admitted reader on %s and repeats the same shutdown',
   async (mode) => {
     const finished: string[] = []
@@ -30,10 +36,12 @@ it.each(['success', 'sign-in failure', 'session failure'])(
         name,
         {
           close: () =>
-            new Promise<void>((resolve) =>
+            new Promise<void>((resolve, reject) =>
               release.push(() => {
                 finished.push(name)
-                resolve()
+                if (name === 'modelLink' && mode === 'link reader failure')
+                  reject(new Error('fictional link reader failed'))
+                else resolve()
               }),
             ),
         },
@@ -116,9 +124,7 @@ it.each(['success', 'sign-in failure', 'session failure'])(
       expect(result.ok).toBe(false)
       if (!result.ok) {
         expect(result.error).toBeInstanceOf(AggregateError)
-        expect((result.error as AggregateError).errors[0].message).toContain(
-          mode === 'sign-in failure' ? 'sign-in failed' : 'session failed',
-        )
+        expect((result.error as AggregateError).errors[0].message).toContain(failureWords[mode]!)
       }
     }
   },

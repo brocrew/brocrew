@@ -58,3 +58,60 @@ it('waits for its reader to close when the host closes it', async () => {
   await closing
   expect(closed).toBe(true)
 })
+
+const failingStore = {
+  modelsWereLinked: () => false,
+  unrecordedLaunches: () => [],
+  linkUnrecordedModels: () => undefined,
+  whatItRunsOn: () => ({ model: null }) as never,
+}
+
+/** A worker that never answers and whose termination fails. */
+function aWorkerThatCannotBeStopped() {
+  const worker = new EventEmitter() as EventEmitter & { terminate: () => Promise<number> }
+  worker.terminate = vi.fn(() => Promise.reject(new Error('fictional terminate failed')))
+  return worker as unknown as Worker
+}
+
+it('releases a waiter and rejects the link once when the deadline cannot stop the worker', async () => {
+  const unhandled: unknown[] = []
+  const hear = (reason: unknown) => unhandled.push(reason)
+  process.on('unhandledRejection', hear)
+  try {
+    const link = new ModelLink(
+      failingStore,
+      modelLinkReaderIn(aWorkerThatCannotBeStopped),
+      () => null,
+      () => {},
+      30,
+    )
+    const linking = link.link(() => {})
+    const failed = expect(linking).rejects.toThrow('did not answer in time')
+    await Promise.resolve()
+    const waiting = link.after('fictional-conversation')
+    expect(waiting).not.toBeNull()
+
+    await failed
+    await waiting
+    await aMoment()
+    await aMoment()
+
+    expect(link.after('fictional-conversation')).toBeNull()
+    expect(unhandled).toEqual([])
+  } finally {
+    process.off('unhandledRejection', hear)
+  }
+})
+
+it('passes on a failure to stop the worker when the host closes the link', async () => {
+  const link = new ModelLink(
+    failingStore,
+    modelLinkReaderIn(aWorkerThatCannotBeStopped),
+    () => null,
+    () => {},
+  )
+  void link.link(() => {}).catch(() => {})
+  await Promise.resolve()
+
+  await expect(link.close()).rejects.toThrow('fictional terminate failed')
+})
