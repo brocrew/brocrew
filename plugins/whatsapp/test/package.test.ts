@@ -79,6 +79,14 @@ describe('WhatsApp package', () => {
   it('requires explicit paths and distinct tokens', () => {
     expect(() => loadConfig({})).toThrow('Plugin unavailable')
     expect(() => loadConfig({ BROCREW_WHATSAPP_DATA: 'relative' })).toThrow('Plugin unavailable')
+    expect(() =>
+      loadConfig({
+        BROCREW_WHATSAPP_DATA: 'relative',
+        get BROCREW_WHATSAPP_PORT() {
+          throw new Error('port read before paths')
+        },
+      }),
+    ).toThrow('Plugin unavailable')
     const config = configured()
     fs.writeFileSync(config.authPath, JSON.stringify({ mcpToken, adminToken: mcpToken }))
     expect(() =>

@@ -141,6 +141,14 @@ describe('private Chrome package', () => {
   it('requires explicit paths and distinct auth, with no workspace fallback', () => {
     expect(() => loadConfig({})).toThrow('Plugin unavailable')
     expect(() => loadConfig({ BROCREW_CHROME_DATA: 'relative' })).toThrow('Plugin unavailable')
+    expect(() =>
+      loadConfig({
+        BROCREW_CHROME_DATA: 'relative',
+        get BROCREW_CHROME_PORT() {
+          throw new Error('port read before paths')
+        },
+      }),
+    ).toThrow('Plugin unavailable')
     const config = configured()
     expect(config.workspace).toBe(path.join(config.home, 'files'))
     expect(config.downloadsRoot).toBe(path.join(config.home, 'downloads'))
