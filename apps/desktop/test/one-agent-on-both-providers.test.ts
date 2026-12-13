@@ -639,7 +639,7 @@ describe('one normal agent on both providers', () => {
     expect(world.startedAs).toEqual(['review-lead'])
   })
 
-  it.each(['warm', 'cold', 'slow'] as const)(
+  it.each(['warm', 'cold', 'slow', 'slow with only a model named'] as const)(
     'lists the first choices for a service with no provider when the model list is %s',
     async (catalogue) => {
       world.anAgent('room-booker', 'service', 'claude')
@@ -659,9 +659,12 @@ describe('one normal agent on both providers', () => {
       expect(world.listedOn.filter((provider) => provider === 'codex')).toHaveLength(
         catalogue === 'warm' ? 1 : 0,
       )
-      const give = () => world.gives(host, giver, 'room-booker')
+      const namedModel = catalogue === 'slow with only a model named'
+      const slow = namedModel || catalogue === 'slow'
+      const give = () =>
+        world.gives(host, giver, 'room-booker', namedModel ? { model: 'fake-codex-a' } : {})
       let answered: Awaited<ReturnType<typeof give>> | undefined
-      if (catalogue === 'slow') {
+      if (slow) {
         let release = () => {}
         world.listsWait = new Promise<void>((resolve) => {
           release = resolve
@@ -686,13 +689,13 @@ describe('one normal agent on both providers', () => {
         ok: false,
         refusal: {
           rail: 'name-the-connection-and-model',
-          detail: { missing: ['connectionId', 'model'] },
+          detail: { missing: namedModel ? ['connectionId'] : ['connectionId', 'model'] },
           reason: expect.stringContaining('codex:sign-in'),
         },
       })
       expect(answered?.ok === false && answered.refusal.reason).toContain('fake-claude-a')
       expect(answered?.ok === false && answered.refusal.reason).toContain(
-        catalogue === 'slow' ? 'could not be read in time' : 'fake-codex-a',
+        slow ? 'could not be read in time' : 'fake-codex-a',
       )
       expect(world.listedOn.filter((provider) => provider === 'codex')).toHaveLength(1)
       expect(world.conversationsRecorded()).toBe(before)
