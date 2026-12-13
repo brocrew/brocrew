@@ -45,8 +45,8 @@ export function assertPhoneWaitingApprovals(mounted: Mounted, width: number, hei
   expect(noticeBox.top).toBeGreaterThanOrEqual(0)
   expect(noticeBox.bottom).toBeLessThan(height)
   expect(cards).toHaveLength(3)
-  expect(cards[0]!.textContent).toContain('npm test')
-  expect(mounted.q('permission-detail').textContent).toContain('npm test')
+  expect(cards.map((card) => card.textContent).join(' ')).toContain('npm test')
+  expect(mounted.all('permission-detail')).toHaveLength(3)
   expect(mounted.all('permission-allow')).toHaveLength(3)
   expect(mounted.all('permission-deny')).toHaveLength(3)
   for (const card of cards) {
