@@ -1,4 +1,4 @@
-import { MESSAGE_SHAPES, RESUMED_INVENTORY_SOURCES } from '../providers/kept-chatter'
+import { MESSAGE_SHAPES, RESUMED_INVENTORY_SOURCES } from '../providers/worker-safe'
 
 const literal = (value: string): string => `'${value.replaceAll("'", "''")}'`
 /** `='a'` for one value, ` IN ('a','b')` for several, as the statements below spell them. */

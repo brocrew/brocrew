@@ -15,7 +15,7 @@ import {
   mayHoldAProfilesWork,
   mayHoldProviderHistory,
   mayHoldProviderPlugins,
-} from '../providers/workspace-layout.mjs'
+} from '../providers/worker-safe'
 export interface StorageRoots {
   readonly roaming?: string
   readonly workspaceRoots?: readonly string[]
