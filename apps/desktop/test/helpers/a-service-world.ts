@@ -508,11 +508,14 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
       if (entry?.kind !== 'normal') throw new Error('the worker needs a normal profile')
       const providerHome = join(folder, 'provider-homes', profile, 'claude')
       const provider = new FakeRuntime('claude', { sessions: issued })
-      const handle = await provider.start({ providerHome, cwd: folder, approvalMode: 'auto' })
+      const model = 'fake-claude-a'
+      const handle = await provider.start({ providerHome, cwd: folder, approvalMode: 'auto', model })
       const id = `sess_${String(world.clock++)}`
       world.store.create({
         id,
         provider: 'claude',
+        connectionId: compatibilityConnectionId('claude', 'sign-in'),
+        model,
         cwd: folder,
         approvalMode: 'auto',
         profileId: profile,
