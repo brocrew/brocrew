@@ -46,9 +46,10 @@ it.skipIf(!folder || !process.env.BROCREW_GOOGLE_REQUIRE_CLIENT)('builds the Goo
   const client = JSON.parse(fs.readFileSync('plugins/google/oauth-client.json', 'utf8'))
   for (const name of names) {
     const server = fs.readFileSync(path.join(folder!, name, 'package/server.mjs'), 'utf8')
-    expect(client.clientId).toBeTruthy()
-    expect(server).toContain(client.clientId)
-    expect(server).toContain(client.clientSecret)
+    // Booleans only: a failing check must not print the server or the client into a log.
+    expect(Boolean(client.clientId)).toBe(true)
+    expect(server.includes(client.clientId)).toBe(true)
+    expect(server.includes(client.clientSecret)).toBe(true)
   }
 })
 `
