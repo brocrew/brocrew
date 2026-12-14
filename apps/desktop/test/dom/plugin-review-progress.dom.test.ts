@@ -89,6 +89,32 @@ function reviewTransfer(update = false) {
   return { client, calls, pending, listeners, invalidations, cancelled, progress, succeed }
 }
 
+it('installs only after the second Install click on the same plugin card', async () => {
+  const f = reviewTransfer()
+  const view = mount(PluginsSection, { client: f.client }, { width: 620, height: 480 })
+  await vi.waitFor(() => expect(view.all('plugin-card')).toHaveLength(2))
+  expect(view.q('plugin-review-install').textContent?.trim()).toBe('Install')
+  view.q('plugin-review-install').click()
+  await vi.waitFor(() => expect(f.pending).toHaveLength(1))
+  f.succeed(0)
+  await vi.waitFor(() => expect(view.all('plugin-review-details')).toHaveLength(1))
+  expect(view.q('plugin-card').contains(view.q('plugin-review-details'))).toBe(true)
+  expect(view.q('plugin-review-details').textContent).toContain('fern-makers')
+  expect(view.q('plugin-review-confirm').textContent?.trim()).toBe('Install')
+  expect(f.calls.filter((call) => call.kind === 'install')).toEqual([])
+
+  view.q('plugin-review-confirm').click()
+  await vi.waitFor(() =>
+    expect(f.calls.filter((call) => call.kind === 'install')).toEqual([
+      {
+        kind: 'install',
+        id: 'chrome',
+        consent: { reviewId: expect.any(String), displayedDetailsHash: 'b'.repeat(64) },
+      },
+    ]),
+  )
+})
+
 it.each([false, true])(
   'shows review progress, unknown totals and checking without granting consent early (update=%s)',
   async (update) => {

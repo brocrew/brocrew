@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { fixture, projection, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
-import { preparedPackageFixture } from './plugin-package-fixtures'
+import { catalogueBytes, preparedPackageFixture } from './plugin-package-fixtures'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import { PluginPackageVault } from '../src/main/plugins/lifecycle/vault'
 import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
@@ -61,14 +61,16 @@ async function setup(installed: boolean) {
     read: async () => null,
   })
   closers.push(() => bridge.close())
-  async function connect() {
+  async function connect(catalogue = options.catalogue) {
     const c = await connectPluginSettings({
       root: f.root,
       path: bridge.path,
       personKey: key,
-      catalogue: options.catalogue,
+      catalogue,
       target: f.opts.target,
       projection: projection().sink,
+      download: async (release) =>
+        release.archive.sha256 === first.release.archive.sha256 ? first.archive : next.archive,
       propose() {},
     })
     closers.push(() => c.close())
@@ -84,8 +86,32 @@ async function setup(installed: boolean) {
     starts: f.starts(),
     downloads: options.download.mock.calls.length,
   })
-  return { f, next, controller, connect, snapshot, digest: pluginSha256(next.bytes) }
+  return { f, first, next, controller, connect, snapshot, digest: pluginSha256(next.bytes) }
 }
+
+it('installs the same reviewed release when another window has a different list', async () => {
+  const f = await setup(false)
+  const current = await f.connect()
+  const extra = preparedPackageFixture({ ...f.f.pkg.manifest, id: 'fictional-maps' })
+  const otherList = catalogueBytes({ format: 2, entries: [f.next.release, extra.release] })
+  const other = await f.connect(otherList)
+  const review = await other.reviewMutation!('install', 'chrome')
+  expect(review.details.digest).toBe(f.next.release.archive.sha256)
+
+  await other.install('chrome', review.consent)
+  expect((await current.catalogue())[0]).toMatchObject({ installedVersion: '1.0.2' })
+})
+
+it('refuses review if a window offers a different release for the selected plugin', async () => {
+  const f = await setup(false)
+  const old = await f.connect(f.first)
+  const before = await f.snapshot()
+
+  await expect(old.reviewMutation!('install', 'chrome')).rejects.toMatchObject({
+    code: 'policy-refused',
+  })
+  expect(await f.snapshot()).toEqual(before)
+})
 it.each(['install', 'update'] as const)(
   'real client and real prepared owner complete %s with the exact disclosure proof',
   async (action) => {
