@@ -89,7 +89,11 @@ export class LaunchInstructionFacts {
       ownNotes:
         profileSlug === null
           ? null
-          : { version: notes?.current?.version ?? 0, text: notes?.current?.text ?? '' },
+          : {
+              version: notes?.current?.version ?? 0,
+              text: notes?.current?.text ?? '',
+              notes: (notes?.notes ?? []).map(({ id, version }) => ({ id, version })),
+            },
       plugins: readPluginInstructions(this.deps.plugins),
       build: this.theBuildRunning(),
     }
@@ -106,8 +110,14 @@ export class LaunchInstructionFacts {
   }
 
   promptUpdateBaseline(context: InstructionContext): PromptUpdateBaseline {
+    const notes = context.ownNotes?.notes
     return {
-      notes: String(context.ownNotes?.version ?? 0),
+      ...(notes === undefined
+        ? { notes: String(context.ownNotes?.version ?? 0) }
+        : {
+            'note:': 'seen',
+            ...Object.fromEntries(notes.map(({ id, version }) => [`note:${id}`, String(version)])),
+          }),
       rules: String(context.rulesVersion ?? 0),
       plugins: sha256Hex(
         Buffer.from(

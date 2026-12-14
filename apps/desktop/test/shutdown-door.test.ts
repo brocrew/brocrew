@@ -266,6 +266,8 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     kind: 'saveOwnNotes',
     profileId: 'pm',
     expectedVersion: 0,
+    noteId: null,
+    title: 'Scope',
     text: 'Keep scope.',
     why: 'Person edit.',
   },

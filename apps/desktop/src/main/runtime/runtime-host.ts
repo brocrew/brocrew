@@ -595,7 +595,7 @@ import type {
 } from '../../shared/own-instructions'
 import { howTheRulesBegin } from '../../shared/own-instructions'
 import {
-  type OwnNotesWrite,
+  type OwnNoteSave,
   type OwnNoteWrite,
   type OwnNotesReading,
   type OwnNotesReceipt,
@@ -9547,7 +9547,7 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.trackAgentKnowledge(operation)
   }
 
-  saveOwnNotes(profile: string, said: OwnNotesWrite, by: Caller): Promise<OwnNotesReading | null> {
+  saveOwnNotes(profile: string, said: OwnNoteSave, by: Caller): Promise<OwnNotesReading | null> {
     return this.trackAgentKnowledge(this.instructionDecisions.saveOwnNotes(profile, said, by))
   }
 

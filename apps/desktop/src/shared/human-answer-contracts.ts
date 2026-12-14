@@ -23,7 +23,11 @@ export type PromptUpdateBaseline = Readonly<
   Partial<
     Record<
       | 'rules'
+      /** The whole-notes version a conversation was told before notes were told one by one. */
       | 'notes'
+      /** Present once a conversation is told its notes one by one. */
+      | 'note:'
+      | `note:${string}`
       | 'plugins'
       | 'starter'
       | 'peers'

@@ -745,6 +745,45 @@ export const identityOwnNotesSeen = sqliteTable(
   (t) => [check('identity_own_notes_seen_ck', sql`${t.seenThrough} >= 0`)],
 )
 
+/**
+ * Own notes kept one by one: a row per version of a profile's notes, with every note's id in order
+ * after it, and a row per change of one note. Version numbers carry on from `identity_own_notes`,
+ * whose whole pages older builds still read and write.
+ */
+export const identityNoteVersions = sqliteTable(
+  'identity_note_versions',
+  {
+    id: text('id').primaryKey(),
+    identityId: text('identity_id')
+      .notNull()
+      .references(() => agentIdentity.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    noteOrder: text('note_order').notNull(),
+    author: text('author'),
+    actor: text('actor').notNull(),
+    reason: text('reason').notNull(),
+    restoredFromVersion: integer('restored_from_version'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('identity_note_versions_uq').on(t.identityId, t.version)],
+)
+
+/** One change of one own note: its title and text as written, `text` null when removed. */
+export const identityNoteChanges = sqliteTable(
+  'identity_note_changes',
+  {
+    id: text('id').primaryKey(),
+    identityId: text('identity_id')
+      .notNull()
+      .references(() => agentIdentity.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    noteId: text('note_id').notNull(),
+    title: text('title').notNull(),
+    text: text('text'),
+  },
+  (t) => [uniqueIndex('identity_note_changes_uq').on(t.identityId, t.version, t.noteId)],
+)
+
 /** Its existence tells a start that a 0.2.18-or-later build already tried the side-file import. */
 export const importedSideFile = sqliteTable('imported_side_file', {
   name: text('name').primaryKey(),

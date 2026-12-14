@@ -48,7 +48,7 @@ import type {
 } from '../model-choice-contracts'
 import type { DecideMoveRequestInput, MoveRequestAck } from '../move-contracts'
 import type { AgentInstructionsReading, InstructionUnread } from '../own-instructions'
-import type { OwnNotesReading, OwnNotesUnread, OwnNotesWrite } from '../own-notes'
+import type { OwnNotesReading, OwnNotesUnread, OwnNoteSave } from '../own-notes'
 import type { PersonsQueueAnswer } from '../persons-published'
 import type { WorkClosedByAPerson, WorkTakenBackByAPerson } from '../piece-called'
 import type {
@@ -561,7 +561,7 @@ export interface RuntimeBridge {
   checkInterruptedAgentMethods(input: { profileId: string }): Promise<MethodChangeResult>
   agentOwnNotes(input: { profileId: string }): Promise<OwnNotesReading | null>
   agentOwnNotesUnread(input: { profileId: string }): Promise<OwnNotesUnread>
-  saveOwnNotes(input: { profileId: string } & OwnNotesWrite): Promise<OwnNotesReading | null>
+  saveOwnNotes(input: { profileId: string } & OwnNoteSave): Promise<OwnNotesReading | null>
   undoOwnNotes(input: {
     profileId: string
     expectedVersion: number

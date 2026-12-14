@@ -21,7 +21,7 @@ import type { ScheduledOccurrence, ScheduledWorkId } from '../shared/scheduled-w
 import type { PersonsQueueAnswer } from '../shared/persons-published'
 import { providerSetupBridge } from './provider-setup'
 import type { RulesBaseline } from '../shared/agent-rules'
-import type { OwnNotesWrite } from '../shared/own-notes'
+import type { OwnNoteSave } from '../shared/own-notes'
 import {
   RECOVERY_RETENTION_CHANNELS,
   type RetainedRecoveryCopy,
@@ -536,7 +536,7 @@ const runtime: RuntimeBridge = Object.freeze({
   agentOwnNotes: (input: { profileId: string }) => command({ kind: 'agentOwnNotes', ...input }),
   agentOwnNotesUnread: (input: { profileId: string }) =>
     command({ kind: 'agentOwnNotesUnread', ...input }),
-  saveOwnNotes: (input: { profileId: string } & OwnNotesWrite) =>
+  saveOwnNotes: (input: { profileId: string } & OwnNoteSave) =>
     command({ kind: 'saveOwnNotes', ...input }),
   undoOwnNotes: (input: { profileId: string; expectedVersion: number }) =>
     command({ kind: 'undoOwnNotes', ...input }),

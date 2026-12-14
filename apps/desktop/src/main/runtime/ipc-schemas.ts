@@ -8,7 +8,7 @@ import { MAX_SETTINGS_BYTES } from '@brobot2/runtime'
 import { providerSchema } from '@brobot2/shared'
 import { type RuntimeCommand } from '../../shared/runtime-ipc'
 import { MEMORY_EDIT } from '../../shared/agent-memory'
-import { OWN_NOTES_REASON_PROBLEM } from '../../shared/own-notes'
+import { OWN_NOTE_TITLE_PROBLEM, OWN_NOTES_REASON_PROBLEM } from '../../shared/own-notes'
 import {
   sessionId,
   deletePartId,
@@ -337,7 +337,9 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       kind: z.literal('saveOwnNotes'),
       profileId: profileId.unwrap(),
       expectedVersion: ownNotesVersion,
-      text: ownNotesText,
+      noteId: z.string().min(1).nullable(),
+      title: ownNotesText.refine((value) => value.trim() !== '', OWN_NOTE_TITLE_PROBLEM),
+      text: ownNotesText.nullable(),
       why: ownNotesText.refine((value) => value.trim() !== '', OWN_NOTES_REASON_PROBLEM),
     })
     .strict(),

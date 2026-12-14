@@ -13,7 +13,15 @@ let publishedVersions: number[]
 const profileId = 'notes-reader'
 const mutation = (kind: 'saveOwnNotes' | 'undoOwnNotes') =>
   kind === 'saveOwnNotes'
-    ? { kind, profileId, expectedVersion: 2, text: 'Person correction', why: 'Correct the notes' }
+    ? {
+        kind,
+        profileId,
+        expectedVersion: 2,
+        noteId: world.store.currentOwnNotesOf(profileId)!.notes[0]!.id,
+        title: 'Notes',
+        text: 'Person correction',
+        why: 'Correct the notes',
+      }
     : { kind, profileId, expectedVersion: 2 }
 
 beforeEach(() => {
@@ -27,9 +35,10 @@ beforeEach(() => {
     },
   })
   for (const [expectedVersion, text] of ['first', 'second'].entries()) {
-    world.store.writeOwnNotes(
+    const noteId = world.store.currentOwnNotesOf(profileId)?.notes[0]?.id ?? null
+    world.store.saveOwnNote(
       profileId,
-      { expectedVersion, text, why: 'seed' },
+      { expectedVersion, noteId, title: 'Notes', text, why: 'seed' },
       { who: 'a-person' },
       world.clock++,
     )
@@ -114,7 +123,7 @@ for (const kind of ['saveOwnNotes', 'undoOwnNotes'] as const) {
         await new Promise<void>((done) => setImmediate(done))
         if (!partial) expect(closedBeforeSessions).toBe(true)
         expect(world.db.open).toBe(true)
-        expect(world.store.ownNotesOf(profileId)?.versions[0]?.version).toBe(3)
+        expect(world.store.ownNotesOf(profileId)?.version).toBe(3)
         expect(order).toEqual([])
         await expect(executeRuntimeCommand(host, world.window, command)).rejects.toThrow(
           refusedDuringAQuit(kind),
@@ -124,11 +133,8 @@ for (const kind of ['saveOwnNotes', 'undoOwnNotes'] as const) {
         await lifetime.shuttingDown
       }
       expect(await result).toMatchObject({
-        versions: [
-          { version: 3, text: kind === 'saveOwnNotes' ? 'Person correction' : 'first' },
-          { version: 2 },
-          { version: 1 },
-        ],
+        version: 3,
+        notes: [{ text: kind === 'saveOwnNotes' ? 'Person correction' : 'first' }],
       })
       // A failed startup reports its earlier failure through stopFailedStart itself.
       if (!partial) expect(log.mock.calls.some((args) => args.includes(failure))).toBe(true)
@@ -152,9 +158,15 @@ for (const kind of ['saveOwnNotes', 'undoOwnNotes'] as const) {
     try {
       await Promise.race([atBaseline.promise, result])
       expect(
-        world.store.writeOwnNotes(
+        world.store.saveOwnNote(
           profileId,
-          { expectedVersion: 2, text: 'competing edit', why: 'update' },
+          {
+            expectedVersion: 2,
+            noteId: world.store.currentOwnNotesOf(profileId)!.notes[0]!.id,
+            title: 'Notes',
+            text: 'competing edit',
+            why: 'update',
+          },
           { who: 'a-person' },
           world.clock++,
         )?.version,
@@ -164,7 +176,7 @@ for (const kind of ['saveOwnNotes', 'undoOwnNotes'] as const) {
     }
     expect(await result).toBeNull()
     expect(publishedVersions).toEqual([])
-    expect(world.store.ownNotesOf(profileId)?.versions.map(({ text }) => text)).toEqual([
+    expect(world.store.ownNotesOf(profileId)?.history.map(({ after }) => after)).toEqual([
       'competing edit',
       'second',
       'first',

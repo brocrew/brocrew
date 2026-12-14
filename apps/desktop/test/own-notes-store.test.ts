@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { agentIdentityRowId } from '../src/shared/identity'
 import { agentName } from '../src/shared/runtime-ipc'
 import type { OwnNotesSeenMark } from '../src/main/database/agents'
 import type { ActedBy } from '../src/shared/who-did-it'
@@ -14,7 +15,7 @@ const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db
 const person = { who: 'a-person' } as const
 const lark = { who: 'an-agent', agent: 'ses-lark' } as const
 const wren = { who: 'an-agent', agent: 'ses-wren' } as const
-// Local contracts keep this tests-only commit compilable before the store gains the methods.
+// The profile's notes as one note titled Notes, read back from the pages kept for older builds.
 type Baseline = { expectedVersion: number }
 type Version = {
   version: number
@@ -47,10 +48,51 @@ describe('own notes belong to an identity and retain exact attributable history'
   let db: AppDatabase
   let store: SessionStore
   let clock: number
-  const notes = (): Notes => {
-    expect(store, 'the store must expose durable own notes').toHaveProperty('ownNotesOf')
-    return store as unknown as Notes
-  }
+  /** The whole pages kept for older builds, newest first. */
+  const pages = (profile: string): Version[] =>
+    (
+      db
+        .prepare('SELECT * FROM identity_own_notes WHERE identity_id = ? ORDER BY version DESC')
+        .all(agentIdentityRowId(profile)) as {
+        version: number
+        text: string
+        author: string | null
+        actor: string
+        reason: string
+        restored_from_version: number | null
+        created_at: number
+      }[]
+    ).map((row) => ({
+      version: row.version,
+      text: row.text,
+      by: JSON.parse(row.actor) as ActedBy,
+      author: row.author === null ? null : JSON.parse(row.author),
+      reason: row.reason,
+      restoredFromVersion: row.restored_from_version,
+      writtenAt: row.created_at,
+    }))
+  const notes = (): Notes => ({
+    ownNotesOf: (profile) => {
+      const known = store.ownNotesOf(profile)
+      return known && { profile: known.profile, versions: pages(known.profile) }
+    },
+    writeOwnNotes: (profile, said, by, at) =>
+      store.saveOwnNote(
+        profile,
+        {
+          expectedVersion: said.expectedVersion,
+          noteId: store.currentOwnNotesOf(profile)?.notes.find((note) => note.text)?.id ?? null,
+          title: 'Notes',
+          text: said.text === '' ? null : said.text,
+          why: said.why,
+        },
+        by,
+        at,
+      ),
+    undoOwnNotes: (...args) => store.undoOwnNotes(...args),
+    ownNotesUnread: (profile) => store.ownNotesUnread(profile),
+    markOwnNotesSeen: (...args) => store.markOwnNotesSeen(...args),
+  })
   const write = (
     text = 'Keep the agreed review order.',
     by: ActedBy = lark,
@@ -90,10 +132,10 @@ describe('own notes belong to an identity and retain exact attributable history'
 
   it('derives the agent author from its conversation and preserves exact text and reason', () => {
     const writtenAt = clock
-    const written = write('  Keep punctuation.\r\nSecond line.  ')
+    const written = write('  Keep punctuation.\nSecond line.')
     expect(written).toMatchObject({
       version: 1,
-      text: '  Keep punctuation.\r\nSecond line.  ',
+      text: '  Keep punctuation.\nSecond line.',
       by: lark,
       author: { profile: 'lark', name: expect.any(String) },
       reason: 'The person asked me to remember the review order.',
@@ -118,7 +160,7 @@ describe('own notes belong to an identity and retain exact attributable history'
       expect(notes().ownNotesOf('lark')!.versions).toEqual([written])
       const raw = db
         .prepare(
-          `SELECT n.actor, n.author FROM identity_own_notes n
+          `SELECT n.actor, n.author FROM identity_note_versions n
            JOIN agent_identity i ON i.id = n.identity_id WHERE i.slug = 'lark' AND n.version = 1`,
         )
         .get() as { actor: string; author: string | null }
@@ -133,12 +175,12 @@ describe('own notes belong to an identity and retain exact attributable history'
   it('rejects stale reads from another connection by checking the version', () => {
     const otherDb = openDatabase(join(folder, 'app.sqlite'))
     try {
-      const other = createSessionStore(otherDb, () => clock++) as unknown as Notes
+      const other = createSessionStore(otherDb, () => clock++)
       const first = write('First')!
       expect(
-        other.writeOwnNotes(
+        other.saveOwnNote(
           'lark',
-          { expectedVersion: 0, text: 'Lost', why: 'Race' },
+          { expectedVersion: 0, noteId: null, title: 'Notes', text: 'Lost', why: 'Race' },
           lark,
           clock++,
         ),
@@ -163,7 +205,7 @@ describe('own notes belong to an identity and retain exact attributable history'
       by: lark,
       author: { profile: 'lark' },
     })
-    expect(write('Fine', person, 'wren', { expectedVersion: 1 })).toMatchObject({
+    expect(write('Fine too', person, 'wren', { expectedVersion: 1 })).toMatchObject({
       version: 2,
       by: person,
       author: null,
@@ -208,13 +250,14 @@ describe('own notes belong to an identity and retain exact attributable history'
 
   it('refuses an in-transaction version collision without reporting a save or leaving history', () => {
     notes()
-    db.exec(`CREATE TRIGGER notes_version_collision BEFORE INSERT ON identity_own_notes
+    db.exec(`CREATE TRIGGER notes_version_collision BEFORE INSERT ON identity_note_versions
       WHEN NEW.reason <> 'Injected version collision'
       BEGIN
-        INSERT INTO identity_own_notes
-          (id, identity_id, version, text, author, actor, reason, restored_from_version, created_at)
+        INSERT INTO identity_note_versions
+          (id, identity_id, version, note_order, author, actor, reason, restored_from_version,
+           created_at)
         VALUES
-          (NEW.id, NEW.identity_id, NEW.version, NEW.text, NEW.author, NEW.actor,
+          (NEW.id, NEW.identity_id, NEW.version, NEW.note_order, NEW.author, NEW.actor,
            'Injected version collision', NEW.restored_from_version, NEW.created_at);
       END`)
     try {

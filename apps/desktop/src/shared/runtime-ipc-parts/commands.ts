@@ -12,7 +12,7 @@ import type {
 } from '../conversation-task-page'
 import type { ExternalMcpServerReach } from '../external-mcp'
 import type { DecideMoveRequestInput } from '../move-contracts'
-import type { OwnNotesWrite } from '../own-notes'
+import type { OwnNoteSave } from '../own-notes'
 import type { ProviderModelReadInput, ResolveProviderLaunchInput } from '../provider-launch'
 import type { MethodDeleteSelection } from '../saved-method-library'
 import type { SkillsRequest } from '../skills-window'
@@ -312,7 +312,7 @@ export type RuntimeCommand =
   | { kind: 'checkInterruptedAgentMethods'; profileId: string }
   | { kind: 'agentOwnNotes'; profileId: string }
   | { kind: 'agentOwnNotesUnread'; profileId: string }
-  | ({ kind: 'saveOwnNotes'; profileId: string } & OwnNotesWrite)
+  | ({ kind: 'saveOwnNotes'; profileId: string } & OwnNoteSave)
   | { kind: 'undoOwnNotes'; profileId: string; expectedVersion: number }
   | { kind: 'markOwnNotesSeen'; profileId: string; throughVersion: number }
   | { kind: 'agentRulesUnread'; profileId: string }

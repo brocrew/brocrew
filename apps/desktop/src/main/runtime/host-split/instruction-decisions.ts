@@ -12,14 +12,14 @@ import {
   type RulesAuthor,
 } from '../../../shared/own-instructions'
 import {
-  ownNotesWriteFits,
+  ownNoteSaveFits,
   OWN_NOTES_BASELINE_PROBLEM,
   OWN_NOTES_STALE_PROBLEM,
   OWN_NOTES_SAVE_PROBLEM,
   OWN_NOTES_WRITE_CALLER_PROBLEM,
   OWN_NOTES_READ_CALLER_PROBLEM,
   type OwnNoteWrite,
-  type OwnNotesWrite,
+  type OwnNoteSave,
   OWN_NOTES_TOO_LONG_PROBLEM,
   ownNotesTextFits,
   OWN_NOTE_MISSING_PROBLEM,
@@ -27,12 +27,7 @@ import {
   type OwnNotesReceipt,
   type AgentOwnNotesReading,
 } from '../../../shared/own-notes'
-import {
-  ownNoteChanges,
-  ownNoteTitle,
-  splitOwnNotes,
-  withOwnNote,
-} from '../../../shared/own-note-entries'
+import { ownNotesPage, ownNoteTitle } from '../../../shared/own-note-entries'
 import type {
   AgentRulesReading,
   AgentRulesReceipt,
@@ -70,7 +65,7 @@ interface InstructionDecisionOperations {
     | 'ownInstructionsOf'
     | 'settleInstructionAsk'
     | 'currentOwnNotesOf'
-    | 'writeOwnNotes'
+    | 'saveOwnNote'
     | 'ownNotesOf'
     | 'ownNotesUnread'
     | 'undoOwnNotes'
@@ -83,7 +78,7 @@ interface InstructionDecisionOperations {
   writeDirectAgentRules: SessionStore['writeDirectAgentRules']
   notes(): Pick<
     AgentNotes,
-    'currentOwnNotesOf' | 'writeOwnNotes' | 'undoOwnNotes' | 'ownNotesOf' | 'markOwnNotesSeen'
+    'currentOwnNotesOf' | 'saveOwnNote' | 'undoOwnNotes' | 'ownNotesOf' | 'markOwnNotesSeen'
   >
   rulesAuthor(me: string, by: Caller): RulesAuthor | null
   /**
@@ -135,7 +130,7 @@ export class InstructionDecisions {
         profile: page.profile,
         version: current?.version ?? 0,
         text: current?.text ?? '',
-        notes: splitOwnNotes(current?.text ?? ''),
+        notes: page.notes.flatMap(({ title, text }) => (text === null ? [] : [{ title, text }])),
         author: current?.author ?? null,
         reason: current?.reason ?? null,
         ...(history === undefined ? {} : { history }),
@@ -145,14 +140,15 @@ export class InstructionDecisions {
 
   private async noteHistory(profile: string, title: string) {
     const reading = await this.ops.notes().ownNotesOf(profile)
-    return ownNoteChanges(reading?.versions ?? [])
-      .filter((change) => change.title === title)
-      .map(({ version, after }) => ({
-        version: version.version,
+    const id = reading?.notes.find((note) => note.title === title)?.id
+    return (reading?.history ?? [])
+      .filter((entry) => (id === undefined ? entry.title === title : entry.id === id))
+      .map(({ change, after }) => ({
+        version: change.version,
         text: after,
-        author: version.author,
-        reason: version.reason,
-        writtenAt: version.writtenAt,
+        author: change.author,
+        reason: change.reason,
+        writtenAt: change.writtenAt,
       }))
   }
 
@@ -182,21 +178,29 @@ export class InstructionDecisions {
         rail: 'malformed-request',
         detail: { problems: [OWN_NOTES_STALE_PROBLEM] },
       }
-    const before = page.current?.text ?? ''
+    // A title already held names that note; a new title adds one.
+    const kept = page.notes.flatMap((note) =>
+      note.text === null ? [] : [{ id: note.id, title: note.title, text: note.text }],
+    )
+    const held = kept.find((note) => note.title === title)
     const removes = said.note.trim() === ''
-    if (removes && !splitOwnNotes(before).some((note) => note.title === title))
-      return refused(OWN_NOTE_MISSING_PROBLEM)
-    const write = {
+    if (removes && held === undefined) return refused(OWN_NOTE_MISSING_PROBLEM)
+    const write: OwnNoteSave = {
       expectedVersion: said.expectedVersion,
-      text: withOwnNote(before, title, removes ? null : said.note),
+      noteId: held?.id ?? null,
+      title,
+      text: removes ? null : said.note,
       why: said.why,
     }
-    if (!ownNotesWriteFits(write))
-      return refused(
-        ownNotesTextFits(write.text) ? OWN_NOTES_BASELINE_PROBLEM : OWN_NOTES_TOO_LONG_PROBLEM,
-      )
+    const after = removes
+      ? kept.filter((note) => note !== held)
+      : held === undefined
+        ? [...kept, { title, text: said.note }]
+        : kept.map((note) => (note === held ? { title, text: said.note } : note))
+    if (!ownNotesTextFits(ownNotesPage(after))) return refused(OWN_NOTES_TOO_LONG_PROBLEM)
+    if (!ownNoteSaveFits(write)) return refused(OWN_NOTES_BASELINE_PROBLEM)
     // The tool caller id is agent:<id>; the repository derives the author from the bare session id.
-    const written = await notes.writeOwnNotes(
+    const written = await notes.saveOwnNote(
       author.profile,
       write,
       { who: 'an-agent', agent: me },
@@ -231,15 +235,15 @@ export class InstructionDecisions {
 
   async saveOwnNotes(
     profile: string,
-    said: OwnNotesWrite,
+    said: OwnNoteSave,
     by: Caller,
   ): Promise<OwnNotesReading | null> {
     const actor = whoDidIt(by)
-    if (!ownNotesWriteFits(said)) return null
+    if (!ownNoteSaveFits(said)) return null
     const notes = this.ops.notes()
     const page = await notes.currentOwnNotesOf(profile)
     if (page === null || (page.current?.version ?? 0) !== said.expectedVersion) return null
-    const written = await notes.writeOwnNotes(profile, said, actor, this.ops.now())
+    const written = await notes.saveOwnNote(profile, said, actor, this.ops.now())
     if (written === null) return null
     this.ops.theWorldMoved('agents')
     return this.committedOwnNotes(profile)

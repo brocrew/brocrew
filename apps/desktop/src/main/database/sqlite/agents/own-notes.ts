@@ -9,8 +9,8 @@ export function createSqliteAgentNotes(notes: OwnNotesStore): AgentNotes {
     async ownNotesOf(profile) {
       return notes.ownNotesOf(profile)
     },
-    async writeOwnNotes(profile, said, by, at) {
-      return notes.writeOwnNotes(profile, said, by, at)
+    async saveOwnNote(profile, said, by, at) {
+      return notes.saveOwnNote(profile, said, by, at)
     },
     async undoOwnNotes(profile, baseline, by, at) {
       return notes.undoOwnNotes(profile, baseline, by, at)
