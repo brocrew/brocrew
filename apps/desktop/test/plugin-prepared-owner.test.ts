@@ -258,22 +258,20 @@ describe('prepared mutations are an owner policy only for verified v2 sources', 
     },
   )
   it.each(['install', 'update'] as const)(
-    'refuses a different source for %s before preparing or mutating',
+    'refuses %s for a release the owner does not offer',
     async (action) => {
       const f = await setup(action === 'update'),
         c = await f.wire(),
         before = f.snapshot()
-      await expect(
-        c.call({ kind: 'mutation-policy', catalogueDigest: '0'.repeat(64) }),
-      ).rejects.toMatchObject({ code: 'source-mismatch' })
+      await c.call({ kind: 'mutation-policy', catalogueDigest: '0'.repeat(64) })
       await expect(
         c.call({
           kind: 'prepare-mutation',
           action,
           pluginId: 'chrome',
-          releaseDigest: f.next.release.archive.sha256,
+          releaseDigest: '0'.repeat(64),
         }),
-      ).rejects.toThrow()
+      ).rejects.toMatchObject({ code: 'policy-refused' })
       expect(f.snapshot()).toEqual(before)
     },
   )

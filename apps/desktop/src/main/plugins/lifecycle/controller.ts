@@ -190,9 +190,6 @@ export class PluginLifecycleController {
   mutationCatalogueDigest(): string {
     return this.preparation.mutationCatalogueDigest()
   }
-  requireMutationSource(digest: string): void {
-    this.preparation.requireMutationSource(digest)
-  }
   prepareMutation(
     handle: LifecycleWorkspace,
     action: 'install' | 'update',

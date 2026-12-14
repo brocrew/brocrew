@@ -128,7 +128,7 @@ export async function servePersonPluginControl(options: {
       lost: boolean
       failed: boolean
       ledgerV2?: boolean
-      mutationSource?: string
+      mutationNegotiated?: boolean
       preparations: Map<string, PreparedPluginMutation>
       transfers: Map<string, AbortController>
       legacyIds?: readonly string[]
@@ -252,26 +252,28 @@ export async function servePersonPluginControl(options: {
             session.transfers.get(request.requestId)?.abort()
             return true
           case 'mutation-status':
-            options.controller.requireMutationSource(request.catalogueDigest)
-            if (!session.mutationSource) throw new PluginSupervisorError('incompatible')
+            if (!session.mutationNegotiated || !options.controller.requiresPreparedMutations())
+              throw new PluginSupervisorError('incompatible')
             return { format: 1, catalogueDigest: request.catalogueDigest }
           case 'mutation-policy':
             negotiatedRefusals = true
             session.preparations.clear()
-            session.mutationSource = undefined
-            options.controller.requireMutationSource(request.catalogueDigest)
-            session.mutationSource = request.catalogueDigest
+            session.mutationNegotiated = false
+            if (!options.controller.requiresPreparedMutations())
+              throw new PluginSupervisorError('incompatible')
+            session.mutationNegotiated = true
+            // Echo the window's catalogue identity for its local review. The owner checks
+            // the selected release in its own catalogue when preparing the mutation.
             return { format: 1, catalogueDigest: request.catalogueDigest }
           case 'prepare-mutation': {
-            if (!session.mutationSource) throw new PluginSupervisorError('incompatible')
-            options.controller.requireMutationSource(session.mutationSource)
+            if (!session.mutationNegotiated) throw new PluginSupervisorError('incompatible')
             const value = await withTransfer(request.requestId, request.pluginId, (transfer) =>
               options.controller.prepareMutation(
                 handle,
                 request.action,
                 request.pluginId,
                 request.releaseDigest,
-                session.mutationSource!,
+                options.controller.mutationCatalogueDigest(),
                 transfer,
               ),
             )
@@ -399,10 +401,9 @@ export async function servePersonPluginControl(options: {
             return true
           case 'install-prepared':
           case 'update-prepared': {
-            if (!session.mutationSource) throw new PluginSupervisorError('incompatible')
+            if (!session.mutationNegotiated) throw new PluginSupervisorError('incompatible')
             const prepared = session.preparations.get(request.preparation)
             session.preparations.delete(request.preparation) // Consume even a failed attempt; no replay.
-            options.controller.requireMutationSource(session.mutationSource)
             const action = request.kind === 'install-prepared' ? 'install' : 'update'
             if (
               !prepared ||
@@ -497,7 +498,7 @@ export async function servePersonPluginControl(options: {
       lost: boolean
       failed: boolean
       ledgerV2?: boolean
-      mutationSource?: string
+      mutationNegotiated?: boolean
       preparations: Map<string, PreparedPluginMutation>
       transfers: Map<string, AbortController>
       legacyIds?: readonly string[]
