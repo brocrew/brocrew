@@ -4,7 +4,7 @@ import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { PersonsQuestion } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,6 +19,7 @@ import { RuntimeHost } from './helpers/test-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
+  closeHostFixtureFailFast,
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
@@ -90,11 +91,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   // ─────────────────────────────────────────────────────────── §1 · planted, every field known
 

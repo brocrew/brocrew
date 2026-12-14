@@ -1,7 +1,6 @@
 import { givePagesToWorker, openGiverAndGivePages } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { PieceRow } from '../src/shared/task-contracts'
-import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
@@ -13,6 +12,7 @@ import { RuntimeHost } from './helpers/test-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { type ResumableSessionInfo, type UnresumableSessionInfo } from '../src/shared/runtime-ipc'
 import {
+  closeHostFixtureFailFast,
   fixtureFolder,
   fixtureDatabase,
   RecordingSink,
@@ -59,11 +59,7 @@ describe('a listed row says which piece its conversation waits on on purpose', (
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const callOn = async (
     toolset: AgentToolset,

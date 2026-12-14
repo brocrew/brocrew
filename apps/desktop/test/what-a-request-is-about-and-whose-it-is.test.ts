@@ -1,6 +1,6 @@
 import type { AboutWork, RoutedRequest, WorkInHand } from '../src/shared/question-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,7 +21,7 @@ import {
 import { derivePieces } from '../src/shared/tasks'
 import { openWorkOf, workNamed } from '../src/shared/piece-called'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import { numberedFixtureHostPaths } from './lib/host-fixture'
+import { closeHostFixtureFailFast, numberedFixtureHostPaths } from './lib/host-fixture'
 
 const MIGRATIONS = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -64,11 +64,7 @@ describe('what a request is about, and whose it is', () => {
     })
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const conversation = (id: string): void => {
     store.create({

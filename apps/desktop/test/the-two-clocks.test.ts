@@ -2,6 +2,7 @@ import { raiseRegionQuestion } from './lib/routed-region-question'
 import { personOpener } from './helpers/person-opens-session'
 import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import {
+  closeHostFixtureFailFast,
   fixtureProviderConfig,
   neutralHostDeps,
   RecordingSink,
@@ -10,7 +11,7 @@ import {
 import { waitFor } from './lib/f093-host'
 import type { RoutedRequest } from '../src/shared/question-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -107,11 +108,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
     pairs = 0
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   /** Move the wall clock forward without pretending anything happened. */
   const waitOutMs = (ms: number): void => {

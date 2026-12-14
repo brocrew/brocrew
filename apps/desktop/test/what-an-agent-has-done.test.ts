@@ -2,6 +2,7 @@ import { ProviderDouble } from './lib/provider-double'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { waitFor } from './lib/f093-host'
 import {
+  closeHostFixtureFailFast,
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
@@ -29,7 +30,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { resourcesRoot } from '../src/main/resources/resources'
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -138,11 +139,7 @@ describe('F009 · what an agent has done, read on demand', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const personOpens = async (
     profileId: string,

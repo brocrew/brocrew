@@ -1,13 +1,13 @@
 import { newConversationGive } from './lib/give-fixture'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import {
+  closeHostFixtureFailFast,
   fixtureFolder,
   fixtureDatabase,
   neutralHostDeps,
   RecordingSink,
   numberedLaunches,
 } from './lib/host-fixture'
-import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -100,11 +100,7 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const personOpens = async (profileId: string): Promise<string> => {
     const { sessionId } = await host.createSession(
