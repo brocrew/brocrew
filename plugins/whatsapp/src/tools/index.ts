@@ -4,7 +4,7 @@ import { BridgeNotRunning, BridgeUnavailable, type Bridge, type BridgeGroup } fr
 import type { WhatsAppConfig } from '../config.js'
 import { LocalFileGuardError, openGuardedFile } from '../localFileGuard.js'
 import { createRefusal, type RefusalCode } from '../refusals.js'
-import { GROUP_ID, type SettingsStore } from '../settings.js'
+import { canReadChat, GROUP_ID, type SettingsStore } from '../settings.js'
 import { currentRequestSignal } from '../shared/requestSignal.js'
 import { PublicToolError, type ToolHandler, type ToolResult } from '../shared/toolServer.js'
 import { jsonSchemaOf, parseArgs, type PropSpec, type ToolSpec } from './schema.js'
@@ -149,7 +149,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
       mode !== 'write' &&
       !read &&
       (mode === 'contacts' ||
-        (chat === undefined ? writable.length === 0 : !writable.includes(chat)))
+        (chat === undefined ? writable.length === 0 : !canReadChat(settings.get(), chat)))
     )
       throw refuse('read-off')
     if (unlinked()) throw refuse('not-linked')

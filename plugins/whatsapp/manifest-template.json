@@ -209,6 +209,10 @@
         "text": "Can write"
       },
       {
+        "id": "watching",
+        "text": "Watching:"
+      },
+      {
         "id": "no-groups",
         "text": "No groups yet."
       },

@@ -882,12 +882,16 @@ it('binds subscription tools to MCP caller metadata and shows watchers on existi
     group: ROWING.jid,
     conversation: 'other-conversation',
   })
-  expect(spoofed.isError).toBe(true)
+  expect(spoofed.content).toEqual([
+    { type: 'text', text: 'Error: invalid arguments: unknown argument; allowed: group' },
+  ])
   const missing = await client.callTool({
     name: 'subscribe_group',
     arguments: { group: ROWING.jid },
   })
-  expect(missing.isError).toBe(true)
+  expect(missing.content).toEqual([
+    { type: 'text', text: 'Error: Subscribe from an app conversation.' },
+  ])
   await call(
     'unsubscribe_group',
     { group: ROWING.jid },
@@ -896,5 +900,38 @@ it('binds subscription tools to MCP caller metadata and shows watchers on existi
   expect(settings.subscriptions()).toHaveLength(1)
   bridge.state = 'unlinked'
   await call('unsubscribe_group', { group: ROWING.jid })
+  expect(settings.subscriptions()).toEqual([])
+})
+
+it('subscribes only to readable groups and rechecks access after the head lookup', async () => {
+  const { client, settings, bridge } = await boot()
+  const caller = {
+    workspace: 'fictional-workspace',
+    conversation: 'actual-conversation',
+    label: 'Assistant',
+  }
+  const subscribe = (group = ROWING.jid) =>
+    client.callTool({
+      name: 'subscribe_group',
+      arguments: { group },
+      _meta: { 'brocrew/conversation': caller },
+    })
+  expect((await subscribe()).content).toEqual([
+    { type: 'text', text: refused(REFUSALS['read-off']) },
+  ])
+  expect(settings.subscriptions()).toEqual([])
+  settings.setRead(true)
+  const direct = await subscribe(INES)
+  expect(JSON.stringify(direct.content)).toContain('wrong format')
+  expect(settings.subscriptions()).toEqual([])
+  const call = bridge.call.bind(bridge)
+  vi.spyOn(bridge, 'call').mockImplementationOnce(async (route, body) => {
+    const answer = await call(route, body)
+    settings.setRead(false)
+    return answer
+  })
+  expect((await subscribe()).content).toEqual([
+    { type: 'text', text: refused(REFUSALS['read-off']) },
+  ])
   expect(settings.subscriptions()).toEqual([])
 })

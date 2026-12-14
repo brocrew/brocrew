@@ -140,3 +140,20 @@ it('does not send or resurrect a subscription removed while reading events', asy
   expect(sent).toEqual([])
   expect(settings.subscriptions()).toEqual([])
 })
+
+it('replays the same event after acceptance if saving progress failed, without resetting its baseline', async () => {
+  const { home, settings, sent, start, receive } = fixture()
+  const original = settings.subscribeGroup(ROWING.jid, caller, 2)
+  expect(settings.subscribeGroup(ROWING.jid, caller, 99)).toEqual(original)
+  vi.spyOn(settings, 'advanceSubscription').mockImplementationOnce(() => {
+    throw new Error('fictional disk full')
+  })
+  const manager = start()
+  receive()
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  expect(createSettingsStore(home).subscriptions()[0].cursor).toBe(2)
+  await manager.close()
+  start(createSettingsStore(home))
+  await vi.waitFor(() => expect(sent).toHaveLength(2))
+  expect(sent[0].id).toBe(sent[1].id) // The generic host's durable-ID replay fixture proves one mailbox admission.
+})
