@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { chromium, devices, webkit } from 'playwright'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
 import { handAttachments, pastedImagesRoot } from '../src/main/runtime/pasted-image'
 import { oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
@@ -34,16 +34,31 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     const db = fixtureDatabase(data)
     const query = new ClaudeQueryDouble()
     const prompts: string[] = []
-    const runtime = new ClaudeRuntime(({ prompt }) => {
-      async function* recordPrompts() {
-        for await (const input of prompt) {
-          prompts.push(JSON.stringify(input.message.content))
-          yield input
+    const runtime = new ClaudeRuntime(
+      ({ prompt }) => {
+        async function* recordPrompts() {
+          for await (const input of prompt) {
+            const { content } = input.message
+            prompts.push(
+              typeof content === 'string'
+                ? content
+                : content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(''),
+            )
+            yield input
+          }
         }
-      }
-      query.cli.listen(recordPrompts())
-      return query as never
-    }, async () => true)
+        query.cli.listen(recordPrompts())
+        query.emit({
+          type: 'system',
+          subtype: 'init',
+          session_id: 'fictional-picture-provider-session',
+          cwd: data,
+        } as Parameters<ClaudeQueryDouble['emit']>[0])
+        return query
+      },
+      async () => true,
+    )
+    vi.spyOn(runtime, 'listModels').mockResolvedValue([{ id: 'default', label: 'Default' }])
     const host = new RuntimeHost({
       store: createSessionStore(db),
       ...fixtureHostPaths(() => data),
@@ -59,7 +74,10 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
       )
       const files = pastedImagesRoot(data)
       const access = await servePhoneOver(
-        { ...oneConversationHost({ ...handover([]), cwd: data }, 'picture'), send: host.send.bind(host) },
+        {
+          ...oneConversationHost({ ...handover([]), cwd: data }, 'picture'),
+          send: host.send.bind(host),
+        },
         {
           async handFile(file, cwd) {
             const verdict = await handAttachments({ files: [file] }, cwd, files)
@@ -72,11 +90,14 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const engine = process.env.BROCREW_PHONE_WEBKIT === '1' ? webkit : chromium
         const browser = await engine.launch()
         try {
-          const phone = await browser.newPage({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } })
+          const phone = await browser.newPage({
+            ...devices['iPhone 13'],
+            viewport: { width: 390, height: 844 },
+          })
           phone.setDefaultTimeout(8_000)
           await phone.addInitScript(() => {
             const click = HTMLInputElement.prototype.click
-            HTMLInputElement.prototype.click = function () {
+            HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
               if (this.type === 'file') {
                 Object.assign(window, { picturePicker: new WeakRef(this) })
               }
@@ -93,9 +114,10 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           await phone.getByRole('button', { name: 'Attach files' }).click()
           // An intercepted FileChooser holds the input alive itself, masking this bug.
           await phone.requestGC()
-          const pickerSurvived = await phone.evaluate(() =>
-            Boolean((window as Window & { picturePicker?: WeakRef<HTMLInputElement> }).picturePicker?.deref()),
-          )
+          const pickerSurvived = await phone.evaluate(() => {
+            const picker = Reflect.get(window, 'picturePicker') as WeakRef<HTMLInputElement>
+            return picker?.deref() !== undefined
+          })
           expect(pickerSurvived).toBe(true)
           const picker = phone.locator('input[type="file"]')
           const upload = phone.waitForRequest(
@@ -105,7 +127,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
             upload,
             picker.setInputFiles({ name: fileName, mimeType: 'image/png', buffer: picture }),
           ])
-          await phone.getByText('Saving what you attached', { exact: false }).waitFor()
+          const pending = phone.getByText('Saving what you attached', { exact: false })
+          await pending.waitFor()
           expect(await composer.inputValue()).toBe(draft)
           await phone.locator('[data-cy="send-prompt"]').click()
           expect(prompts.some((prompt) => prompt.includes(draft))).toBe(false)
@@ -115,10 +138,11 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           )
           returnVerdict.resolve()
           expect((await response).status()).toBe(200)
-          const savedPath = join(files, createHash('sha256').update(picture).digest('hex').slice(0, 32), fileName)
+          const digest = createHash('sha256').update(picture).digest('hex').slice(0, 32)
+          const savedPath = await realpath(join(files, digest, fileName))
           await expect.poll(() => prompts.find((prompt) => prompt.includes(draft))).toContain(savedPath)
           expect(await readFile(savedPath)).toEqual(picture)
-          await phone.getByText('Saving what you attached', { exact: false }).waitFor({ state: 'hidden' })
+          await pending.waitFor({ state: 'hidden' })
           expect(await composer.inputValue()).toBe('')
           expect(await phone.locator('input[type="file"]').count()).toBe(0)
         } finally {
