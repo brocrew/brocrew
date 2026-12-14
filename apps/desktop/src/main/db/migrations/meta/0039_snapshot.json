@@ -1341,8 +1341,8 @@
         }
       }
     },
-    "identity_own_note_changes": {
-      "name": "identity_own_note_changes",
+    "identity_own_note_edits": {
+      "name": "identity_own_note_edits",
       "columns": {
         "id": {
           "name": "id",
@@ -1388,8 +1388,8 @@
         }
       },
       "indexes": {
-        "identity_own_note_changes_uq": {
-          "name": "identity_own_note_changes_uq",
+        "identity_own_note_edits_uq": {
+          "name": "identity_own_note_edits_uq",
           "columns": [
             "identity_id",
             "version",
@@ -1399,9 +1399,9 @@
         }
       },
       "foreignKeys": {
-        "identity_own_note_changes_identity_id_agent_identity_id_fk": {
-          "name": "identity_own_note_changes_identity_id_agent_identity_id_fk",
-          "tableFrom": "identity_own_note_changes",
+        "identity_own_note_edits_identity_id_agent_identity_id_fk": {
+          "name": "identity_own_note_edits_identity_id_agent_identity_id_fk",
+          "tableFrom": "identity_own_note_edits",
           "tableTo": "agent_identity",
           "columnsFrom": [
             "identity_id"

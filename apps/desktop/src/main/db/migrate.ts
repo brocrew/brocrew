@@ -38,7 +38,7 @@ function addOwnNoteVersions(sqlite: AppDatabase): void {
   );
   CREATE UNIQUE INDEX IF NOT EXISTS identity_own_note_saves_uq
     ON identity_own_note_saves (identity_id, version);
-  CREATE TABLE IF NOT EXISTS identity_own_note_changes (
+  CREATE TABLE IF NOT EXISTS identity_own_note_edits (
     id text PRIMARY KEY NOT NULL,
     identity_id text NOT NULL,
     version integer NOT NULL,
@@ -47,8 +47,8 @@ function addOwnNoteVersions(sqlite: AppDatabase): void {
     text text,
     FOREIGN KEY (identity_id) REFERENCES agent_identity(id) ON UPDATE no action ON DELETE cascade
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS identity_own_note_changes_uq
-    ON identity_own_note_changes (identity_id, version, note_id);`)
+  CREATE UNIQUE INDEX IF NOT EXISTS identity_own_note_edits_uq
+    ON identity_own_note_edits (identity_id, version, note_id);`)
 }
 
 /** Like ssh_host, these nullable fields do not change the numbered lineage. */

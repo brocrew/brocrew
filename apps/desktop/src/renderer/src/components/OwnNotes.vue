@@ -15,6 +15,7 @@ import SheetEntry from './SheetEntry.vue'
 import SheetTab from './SheetTab.vue'
 
 const TITLE_TAKEN = 'A note already has this title.'
+const TOO_LONG = 'All notes together are too long.'
 const props = defineProps<{ profileSlug: string; active: boolean }>()
 const client = useClientApi()
 const api = computed(() => client.sessions)
@@ -37,11 +38,16 @@ const changedElsewhere = computed(() => {
   return written !== null && written.was !== null && savedText(written.was) !== written.from
 })
 /** All notes as they would be saved, joined the way their size is counted. */
+/** All notes joined the way their size is counted, with one note set, or added when new. */
+function bookWith(id: string | null, next: { title: string; text: string }) {
+  const kept = notes.value.map((note) => (note.id === id ? next : note))
+  return ownNotesPage(notes.value.some((note) => note.id === id) ? kept : [...kept, next])
+}
 const nextBook = computed(() => {
   const written = draft.value
-  const next = { title: ownNoteTitle(written?.title ?? ''), text: written?.text ?? '' }
-  const kept = notes.value.map((note) => (note.id === written?.was ? next : note))
-  return ownNotesPage(written !== null && written.was === null ? [...kept, next] : kept)
+  return written === null
+    ? ownNotesPage(notes.value)
+    : bookWith(written.was, { title: ownNoteTitle(written.title), text: written.text })
 })
 const characters = computed(() => [...nextBook.value].length.toLocaleString('en-US'))
 const problem = computed(() => {
@@ -50,7 +56,7 @@ const problem = computed(() => {
   const title = ownNoteTitle(written.title)
   if (notes.value.some((note) => note.id !== written.was && ownNoteTitle(note.title) === title))
     return TITLE_TAKEN
-  if (!ownNotesTextFits(nextBook.value)) return 'All notes together are too long.'
+  if (!ownNotesTextFits(nextBook.value)) return TOO_LONG
   return null
 })
 const canSave = computed(() => {
@@ -181,6 +187,10 @@ function restore(one: OwnNoteHistoryEntry) {
   const title = ownNoteTitle(one.title)
   if (notes.value.some((note) => note.id !== one.id && ownNoteTitle(note.title) === title)) {
     error.value = TITLE_TAKEN
+    return
+  }
+  if (!ownNotesTextFits(bookWith(one.id, { title: one.title, text: restorable(one) }))) {
+    error.value = TOO_LONG
     return
   }
   return write({

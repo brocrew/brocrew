@@ -769,8 +769,8 @@ export const identityOwnNoteSaves = sqliteTable(
 )
 
 /** One change of one own note: its title and text as written, `text` null when removed. */
-export const identityOwnNoteChanges = sqliteTable(
-  'identity_own_note_changes',
+export const identityOwnNoteEdits = sqliteTable(
+  'identity_own_note_edits',
   {
     id: text('id').primaryKey(),
     identityId: text('identity_id')
@@ -781,7 +781,7 @@ export const identityOwnNoteChanges = sqliteTable(
     title: text('title').notNull(),
     text: text('text'),
   },
-  (t) => [uniqueIndex('identity_own_note_changes_uq').on(t.identityId, t.version, t.noteId)],
+  (t) => [uniqueIndex('identity_own_note_edits_uq').on(t.identityId, t.version, t.noteId)],
 )
 
 /** Its existence tells a start that a 0.2.18-or-later build already tried the side-file import. */

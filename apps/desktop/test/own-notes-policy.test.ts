@@ -699,7 +699,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
       const rows = db
         .prepare(
           `SELECT v.version, c.text, v.actor, v.author, v.reason, v.restored_from_version
-           FROM identity_own_note_saves v JOIN identity_own_note_changes c
+           FROM identity_own_note_saves v JOIN identity_own_note_edits c
              ON c.identity_id = v.identity_id AND c.version = v.version
            WHERE v.identity_id = ? ORDER BY v.version`,
         )

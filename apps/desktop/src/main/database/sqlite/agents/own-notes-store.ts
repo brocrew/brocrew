@@ -94,7 +94,7 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
       'SELECT * FROM identity_own_note_saves WHERE identity_id = ? ORDER BY version',
     ),
     notes: db.prepare(
-      'SELECT * FROM identity_own_note_changes WHERE identity_id = ? ORDER BY version',
+      'SELECT * FROM identity_own_note_edits WHERE identity_id = ? ORDER BY version',
     ),
     newest: db.prepare(`SELECT max(
         coalesce((SELECT max(version) FROM identity_own_notes WHERE identity_id = @id), 0),
@@ -109,7 +109,7 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
     insertVersion: db.prepare(`INSERT INTO identity_own_note_saves
       (id, identity_id, version, note_order, author, actor, reason, restored_from_version, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-    insertNote: db.prepare(`INSERT INTO identity_own_note_changes
+    insertNote: db.prepare(`INSERT INTO identity_own_note_edits
       (id, identity_id, version, note_id, title, text) VALUES (?, ?, ?, ?, ?, ?)`),
     insertPage: db.prepare(`INSERT INTO identity_own_notes
       (id, identity_id, version, text, author, actor, reason, restored_from_version, created_at)
@@ -196,25 +196,26 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
     return now
   }
 
+  /** Whole pages newer than `kept`, as note changes after it. */
+  const behind = (target: Identity, kept: KeptNotes): KeptNotes => {
+    const through = kept.versions.at(-1)?.change.version ?? 0
+    const pages = pagesAfter(target.id, through)
+    if (pages.length === 0) return NO_NOTES
+    const base = sql().page.get(target.id, through) as { text: string } | undefined
+    return replayPages(kept, base?.text ?? notesPage(kept), pages, pageNoteId(target))
+  }
   // A profile whose pages could not be taken in is tried again by its next save, not every read.
   const stuck = new Set<string>()
   /** The notes with every newer page taken in, or null when that failed and changed nothing. */
   const caughtUp = (target: Identity, saving: boolean): KeptNotes | null => {
     if (stuck.has(target.id) && !saving) return null
-    const behind = (kept: KeptNotes): KeptNotes => {
-      const through = kept.versions.at(-1)?.change.version ?? 0
-      const pages = pagesAfter(target.id, through)
-      if (pages.length === 0) return NO_NOTES
-      const base = sql().page.get(target.id, through) as { text: string } | undefined
-      return replayPages(kept, base?.text ?? notesPage(kept), pages, pageNoteId(target))
-    }
     const kept = keptOf(target.id)
-    if (behind(kept).versions.length === 0) return kept
+    if (behind(target, kept).versions.length === 0) return kept
     try {
       const now = db
         .transaction(() => {
           const kept = keptOf(target.id)
-          return write(target, kept, behind(kept), false)
+          return write(target, kept, behind(target, kept), false)
         })
         .immediate()
       stuck.delete(target.id)
@@ -226,10 +227,13 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
       return null
     }
   }
-  /** The notes for reading: kept, or replayed from the pages when they could not be taken in. */
-  const readable = (target: Identity): KeptNotes =>
-    caughtUp(target, false) ??
-    replayPages(NO_NOTES, '', pagesAfter(target.id, 0), pageNoteId(target))
+  /** The notes for reading: kept, with newer pages taken in, in memory when that failed. */
+  const readable = (target: Identity): KeptNotes => {
+    const caught = caughtUp(target, false)
+    if (caught !== null) return caught
+    const kept = keptOf(target.id)
+    return keptThen(kept, behind(target, kept))
+  }
 
   const atomic = <T>(run: () => T): T | null => {
     try {
