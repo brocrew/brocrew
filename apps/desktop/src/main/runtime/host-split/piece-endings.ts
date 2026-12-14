@@ -2,16 +2,10 @@ import type { TakeBackOutcome } from './host-command-contracts'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { SendBlock } from './send-block'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type {
-  FactsAQueueCarries,
-  TheStopItsWordsAsked,
-  NewBriefDelivery,
-  Told,
-} from '../message-records'
+import type { FactsAQueueCarries, TheStopItsWordsAsked, Told } from '../message-records'
 import { WorkReads } from '../work-reads'
 import type { StateLedger, WorkOutOf, EndedPieceDetail } from '../work-records'
 import {
-  THE_APP_ITSELF,
   mayCommand,
   aPersonTypedIt,
   aPersonIsAsking,
@@ -27,18 +21,16 @@ import {
   type WorkClosedByAPerson,
   type WorkTakenBackByAPerson,
 } from '../../../shared/piece-called'
-import { type RuntimeEventMessage, type QueueOutcome } from '../../../shared/runtime-ipc'
-import type { HandedPath } from '../../../shared/attachment-contracts'
+import type { RuntimeEventMessage } from '../../../shared/runtime-ipc'
 import type { MailboxKind } from '../../../shared/conversation-events'
 import type { WorkTakenBackEvent, WorkClosedEvent, StateWork } from '../../../shared/task-contracts'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { WaitingMessage, WorkRow } from '../../db/session-store'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { ToolRefusal } from '../agent-tools'
-import { resourcesSaid, type WhatMadeItFalse } from '../reply-rails'
+import type { WhatMadeItFalse } from '../reply-rails'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { givenByAConversation } from '../../../shared/tasks'
-import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type {
   PieceAConversationGave,
   PieceRow,
@@ -53,13 +45,10 @@ import type { ActedBy } from '../../../shared/who-did-it'
 import type { QueuedMessage } from '../queued-message'
 import {
   reasonSaid,
-  ItsPlaceWasTaken,
   notTold,
   deliveryOf,
   type IntoItsLedger,
   type TheHeldMessagesCarrying,
-  AStartAfterItsWordsWereKept,
-  ItEndedBeforeItsNewBrief,
   type WhereHeldWordsWait,
   ITS_RECORD_WOULD_NOT_TAKE_IT,
   type Startable,
@@ -75,7 +64,6 @@ import { settledWithin } from './host-waits'
 import { QUEUED_NEVER_TOLD } from './services-and-records'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { AcceptedAskReceipt } from './ask-handoffs'
-import type { DeliveryAndWindow } from './delivery-and-window'
 
 /** A take-back that did not happen, and why. */
 export type TakeBackRefused = Extract<TakeBackOutcome, { readonly ok: false }>
@@ -106,7 +94,6 @@ interface PieceEndingsHost {
     readonly ownerId: string | null
     readonly commandedBy: string | null
   }
-  deliverWhenItRuns: DeliveryAndWindow['deliverWhenItRuns']
   endThePiece(owner: string, row: WorkTakenBackEvent | WorkClosedEvent): void
   heldBy(conversation: string): readonly HeldPiece[]
   heldTaskLines(held: readonly HeldPiece[], limit: number): readonly string[]
@@ -139,20 +126,9 @@ interface PieceEndingsHost {
     askReceipt?: AcceptedAskReceipt,
   ): void
   publishStateIfChanged(session: HostedSession): void
-  queueMessage(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments?: readonly HandedPath[],
-    kind?: MailboxKind,
-    facts?: FactsAQueueCarries,
-    says?: AgentMessageKind,
-    onRecipient?: (recipient: string) => void,
-  ): Promise<QueueOutcome>
   queuedAtAService(piece: PieceRow): boolean
   rebuiltFromItsRow(row: WaitingMessage): QueuedMessage
   settlePieceBeforeUse(spelled: string): Promise<void>
-  somethingIsOnItsWayTo(session: HostedSession): boolean
   stopTheTurnItWaitsBehind(
     session: HostedSession,
     waiting: QueuedMessage,
@@ -162,7 +138,6 @@ interface PieceEndingsHost {
   takeBackTheHeldMessages(piece: PieceRow, held: TheHeldMessagesCarrying): boolean
   takeBackWhatALaterFactMadeFalse(piece: PieceAConversationGave, fact: WhatMadeItFalse): void
   takeQueued(session: HostedSession, queued: QueuedMessage): boolean
-  takesADeliveryNow(sessionId: string): boolean
   theIdsItStandsFor(sessionId: string): readonly string[]
   theOneInItsPlace(sessionId: string): string
   thePieceItIsOn(service: string): PieceRow | null
@@ -171,14 +146,12 @@ interface PieceEndingsHost {
     conversation: string,
     rootlessReading?: () => boolean | undefined,
   ): string | 'unknown' | null
-  theWorkOnItsWayTo(session: HostedSession, giveUpAt: number): Promise<void>
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   whatToCallTheConversation(conversation: string): string
   writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void
   writeRecord<T>(sessionId: string, table: string, write: () => T): T
   writeThePiecesEnding(owner: string, row: WorkTakenBackEvent | WorkClosedEvent): () => void
   acceptedWithoutReceipt(): Map<string, Set<string>>
-  deliveryWaitMs(): number
   heldAtAStop(): Map<string, QueuedMessage[]>
   interruptWaitMs(): number
   now(): () => number
@@ -201,10 +174,6 @@ export class PieceEndings {
 
   private get acceptedWithoutReceipt(): Map<string, Set<string>> {
     return this.host.acceptedWithoutReceipt()
-  }
-
-  private get deliveryWaitMs(): number {
-    return this.host.deliveryWaitMs()
   }
 
   private get heldAtAStop(): Map<string, QueuedMessage[]> {
@@ -713,113 +682,6 @@ export class PieceEndings {
     }
   }
 
-  async tellItsOwnerOfItsInputs(
-    piece: Pick<PieceRow, 'piece' | 'label' | 'owner'> & { readonly title: string | null },
-    giver: string,
-    inputs: readonly { readonly resource: string; readonly name: string }[],
-  ): Promise<Told> {
-    const text = `${this.host.whatToCallTheConversation(giver)} added files to ${pieceLine(piece.label, piece.title)}. ${resourcesSaid('Its new inputs', inputs)}`
-    if (this.host.theOneInItsPlace(piece.owner) !== piece.owner) return deliveryOf(null)
-    const facts = {
-      appNotice: 'inputs-added-to-a-piece' as const,
-      aboutPiece: { piece: piece.piece, label: piece.label },
-    }
-    try {
-      return deliveryOf(
-        await this.host.queueMessage(piece.owner, text, THE_APP_ITSELF, [], 'notice', facts),
-      )
-    } catch (error) {
-      if (error instanceof AStartAfterItsWordsWereKept)
-        return deliveryOf({ outcome: 'queued', messageId: error.messageId })
-      console.warn(
-        `runtime host could not tell ${piece.owner} of the new inputs of ${piece.label}: ${errorMessage(error)}`,
-      )
-      return notTold(error)
-    }
-  }
-
-  async tellItsOwnerItsNewBrief(
-    piece: PieceAConversationGave,
-    brief: string,
-    by: Caller,
-    withItsGive: boolean,
-  ): Promise<Told<NewBriefDelivery>> {
-    try {
-      if (withItsGive) {
-        const delivered = await this.toItsHolderAlone(piece, brief, by, null, (to) =>
-          this.whereTheGiveItRidesStands(to, piece),
-        )
-        if (delivered === null) return deliveryOf(null)
-        if (delivered.outcome === 'sent') {
-          this.host.takeBackWhatALaterFactMadeFalse(piece, 'rebriefed')
-          return { delivery: 'sent' }
-        }
-        return { delivery: 'with-its-give' }
-      }
-      if (this.host.theOneInItsPlace(piece.owner) !== piece.owner) return deliveryOf(null)
-      if (this.itHasEnded(piece.owner, piece.piece)) return { delivery: 'after-it-ended' }
-      // Held for the holder's next input, in its giver's words: nothing starts it to deliver it, and
-      // the flush that carries it ends it unsent if the piece ends first.
-      const held = await new Promise<Told<NewBriefDelivery>>((resolve) => {
-        this.host.holdUntilItStarts(
-          piece.owner,
-          brief,
-          {},
-          'work',
-          (where) =>
-            resolve(
-              where === 'nowhere'
-                ? { delivery: 'not-delivered', whyNotTold: ITS_RECORD_WOULD_NOT_TAKE_IT }
-                : { delivery: 'held' },
-            ),
-          undefined,
-          { by, attachments: [], rebriefs: { piece: piece.piece, label: piece.label } },
-        )
-      })
-      return held.delivery === 'held' && this.itHasEnded(piece.owner, piece.piece)
-        ? { delivery: 'after-it-ended' }
-        : held
-    } catch (error) {
-      if (error instanceof ItEndedBeforeItsNewBrief) return { delivery: 'after-it-ended' }
-      console.warn(
-        `runtime host could not hand ${piece.owner} the new brief of ${piece.label}: ${errorMessage(error)}`,
-      )
-      return notTold(error)
-    }
-  }
-
-  itHasEnded(holder: string, piece: string): boolean {
-    try {
-      const row = this.deps.store.piecesOwnedBy(holder).find((one) => one.piece === piece)
-      return row !== undefined && !TASK_IS_OPEN[row.state]
-    } catch (error) {
-      console.warn(
-        `runtime host could not ask whether ${piece} of ${holder} has ended: ${errorMessage(error)}`,
-      )
-      return false
-    }
-  }
-
-  async whereTheGiveItRidesStands(holder: string, piece: PieceRow): Promise<QueueOutcome> {
-    const session = this.slots.get(holder)?.session ?? null
-    if (session !== null) {
-      const giveUpAt = Date.now() + this.deliveryWaitMs
-      while (this.host.somethingIsOnItsWayTo(session) && Date.now() < giveUpAt) {
-        await this.host.theWorkOnItsWayTo(session, giveUpAt)
-      }
-    }
-    if (this.itHasEnded(holder, piece.piece)) throw new ItEndedBeforeItsNewBrief()
-    const give = piece.messageId
-    if (give !== null && this.itsGiveStillWaits(piece)) {
-      return { outcome: 'queued', messageId: give }
-    }
-    const now = this.deps.store.piecesOwnedBy(holder).find((one) => one.piece === piece.piece)
-    if (now?.stalledBecause === 'message_never_sent') {
-      throw new Error(`the give of ${piece.label} ended without being sent`)
-    }
-    return { outcome: 'sent' }
-  }
-
   /** A notice about a piece for the conversation holding it, held for its next ordinary input. */
   aNoticeForItsHolder(
     piece: Pick<PieceRow, 'piece' | 'owner' | 'label'>,
@@ -859,30 +721,6 @@ export class PieceEndings {
         resolve(notTold(error))
       }
     })
-  }
-
-  async toItsHolderAlone(
-    piece: Pick<PieceRow, 'owner' | 'label'>,
-    text: string,
-    by: Caller,
-    says: AgentMessageKind | null,
-    atTheHolder: (
-      holder: string,
-      onAStop?: (to: string) => Promise<QueueOutcome>,
-    ) => Promise<QueueOutcome>,
-  ): Promise<QueueOutcome | null> {
-    const holder = piece.owner
-    if (this.host.theOneInItsPlace(holder) !== holder) return null
-    const deliver = (
-      to: string,
-      onAStop?: (to: string) => Promise<QueueOutcome>,
-    ): Promise<QueueOutcome> =>
-      to === holder
-        ? atTheHolder(to, onAStop)
-        : Promise.reject(new ItsPlaceWasTaken(to, holder, piece.label))
-    const started = (address: string): Promise<QueueOutcome> =>
-      this.host.deliverWhenItRuns(address, text, by, [], says, (to) => deliver(to))
-    return this.host.takesADeliveryNow(holder) ? deliver(holder, started) : started(holder)
   }
 
   itsOpenPiecesAreStillYours(piece: PieceRow): readonly string[] {
