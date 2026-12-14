@@ -235,7 +235,7 @@ it('retains ordinary startup abandonment for accepted mail that had not reached 
   }
   await host.messageFromPlugin('fictional-plugin', message)
   const waiting = scratch.store.messagesWaitingIn(sessionId)[0]
-  expect(waiting).toBeDefined()
+  if (!waiting) throw new Error('Expected the accepted note in the mailbox.')
   const file = join(scratch.dir, 'at-crash.sqlite')
   await scratch.db.backup(file) // Capture before any graceful-close mailbox handling.
   const db = scratch.alsoClose(openDatabase(file, { fileMustExist: true }))
