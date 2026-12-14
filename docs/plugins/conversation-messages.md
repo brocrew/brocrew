@@ -17,7 +17,7 @@ if (caller) {
 }
 ```
 
-The host supplies the sending plugin's identity. The app records the note as a plugin message, with the plugin named in its words. The returned `{ accepted: true }` means ordinary delivery accepted the message; it does not mean the recipient has read it or finished a turn.
+The host supplies the sending plugin's identity. The app records the note as a plugin message, with the plugin named in its words. The returned `{ accepted: true }` means ordinary delivery accepted the message; it does not mean the recipient has read it or finished a turn. The ordinary mailbox cancellation and startup-abandonment rules still apply; acceptance does not promise delivery through a crash after admission.
 
 A plugin owns the state of any feature that produces messages, including what remains to be delivered after closure. A disconnected workspace rejects delivery. `messages.onWorkspaceConnected(workspace => ...)` reports when an app reconnects, so a plugin can resume its pending sends without polling. A plugin also resumes its pending work on its own start. It keeps pending state until acceptance, and closes its message handle when it shuts down. A stable event id makes retries after a lost acceptance reply the same recorded message. The ordinary conversation record supplies replay evidence, including conversations replaced by another conversation.
 

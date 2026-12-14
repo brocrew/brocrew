@@ -1,3 +1,6 @@
+import { join } from 'node:path'
+import { openDatabase } from '../src/main/db/connection'
+import { createSessionStore } from '../src/main/db/session-store'
 import { expect, it, vi } from 'vitest'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -6,6 +9,21 @@ import { agentCallerId } from '../src/main/runtime/conversation-caller'
 
 const scratch = hostsOverAScratchDatabase('plugin-conversation-', { synthetic: true })
 const window = new RecordingSink('webContents:1')
+
+async function busyConversation() {
+  const host = scratch.host()
+  const { sessionId } = await host.createSession(
+    { provider: 'claude', approvalMode: 'ask' },
+    window,
+  )
+  await host.send(sessionId, 'First turn', window)
+  await vi.waitFor(() =>
+    expect(
+      scratch.store.events(sessionId).some((one) => one.event.type === 'permission_request'),
+    ).toBe(true),
+  )
+  return { host, sessionId }
+}
 
 it.each(['idle', 'stopped', 'busy'] as const)(
   'a plugin message follows ordinary delivery to a conversation that is %s',
@@ -77,17 +95,7 @@ it.each(['idle', 'stopped', 'busy'] as const)(
 )
 
 it('delivers a held plugin message when the busy recipient finishes its ordinary turn', async () => {
-  const host = scratch.host()
-  const { sessionId } = await host.createSession(
-    { provider: 'claude', approvalMode: 'ask' },
-    window,
-  )
-  await host.send(sessionId, 'First turn', window)
-  await vi.waitFor(() =>
-    expect(
-      scratch.store.events(sessionId).some((one) => one.event.type === 'permission_request'),
-    ).toBe(true),
-  )
+  const { host, sessionId } = await busyConversation()
   await host.messageFromPlugin('fictional-plugin', {
     workspace: 'fictional-workspace',
     conversation: sessionId,
@@ -121,17 +129,7 @@ it('does not acknowledge a message when no conversation can receive it', async (
 })
 
 it('accepts concurrent retries as one queued message and keeps the same evidence after delivery', async () => {
-  const host = scratch.host()
-  const { sessionId } = await host.createSession(
-    { provider: 'claude', approvalMode: 'ask' },
-    window,
-  )
-  await host.send(sessionId, 'First turn', window)
-  await vi.waitFor(() =>
-    expect(
-      scratch.store.events(sessionId).some((one) => one.event.type === 'permission_request'),
-    ).toBe(true),
-  )
+  const { host, sessionId } = await busyConversation()
   const message = {
     workspace: 'fictional-workspace',
     conversation: sessionId,
@@ -225,3 +223,44 @@ it.each(['idle', 'stopped'] as const)(
     ).toBe(false)
   },
 )
+
+it('retains ordinary startup abandonment for accepted mail that had not reached the provider', async () => {
+  const { host, sessionId } = await busyConversation()
+  const message = {
+    workspace: 'fictional-workspace',
+    conversation: sessionId,
+    label: 'Fictional',
+    id: 'before-crash',
+    text: 'Waiting when the process ended',
+  }
+  await host.messageFromPlugin('fictional-plugin', message)
+  const waiting = scratch.store.messagesWaitingIn(sessionId)[0]
+  expect(waiting).toBeDefined()
+  const file = join(scratch.dir, 'at-crash.sqlite')
+  await scratch.db.backup(file) // Capture before any graceful-close mailbox handling.
+  const db = scratch.alsoClose(openDatabase(file, { fileMustExist: true }))
+  const recovered = createSessionStore(db)
+  const reopened = scratch.host({ store: recovered, deferStartupUntilFirstList: false })
+  await reopened.listConversations()
+  await vi.waitFor(() =>
+    expect(recovered.whatBecameOfAMessage(sessionId, waiting.messageId)).toBe('ended'),
+  )
+  expect(
+    recovered
+      .events(sessionId)
+      .some(
+        ({ event }) =>
+          event.type === 'message_unqueued' &&
+          event.messageId === waiting.messageId &&
+          event.reason === 'abandoned',
+      ),
+  ).toBe(true)
+  await expect(reopened.messageFromPlugin('fictional-plugin', message)).resolves.toEqual({
+    accepted: true,
+  })
+  expect(
+    recovered
+      .events(sessionId)
+      .filter(({ event }) => event.type === 'message_queued' && event.text.includes(message.text)),
+  ).toHaveLength(1)
+})
