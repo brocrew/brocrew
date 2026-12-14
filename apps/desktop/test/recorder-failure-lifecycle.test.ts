@@ -5,6 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import type { QuestionWithdrawnEvent } from '../src/shared/question-events'
+
+type WithdrawalLedger = {
+  writeIntoItsLedger(id: string, row: QuestionWithdrawnEvent, landed: () => void): void
+}
 
 const gate = () => {
   let release!: () => void
@@ -244,7 +249,8 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
       })
       const completed = vi.fn()
       if (path === 'ledger') {
-        host['questionDelivery'].writeIntoItsLedger(
+        const ledger = host['questionDelivery'] as unknown as WithdrawalLedger
+        ledger.writeIntoItsLedger(
           giver,
           { type: 'question_withdrawn', requestId: 'startup-question' },
           completed,
@@ -297,7 +303,8 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
           return append(...args)
         })
       const landed = vi.fn()
-      host['questionDelivery'].writeIntoItsLedger(
+      const ledger = host['questionDelivery'] as unknown as WithdrawalLedger
+      ledger.writeIntoItsLedger(
         id,
         { type: 'question_withdrawn', requestId: 'fictional-question' },
         landed,

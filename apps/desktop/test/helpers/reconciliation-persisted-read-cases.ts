@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os'
 import { expect, it, vi } from 'vitest'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import type { WaitOn, WorkRepliedEvent } from '../../src/shared/task-events'
 import type { SessionStore } from '../../src/main/db/session-store'
 import type { RuntimeHost } from './test-host'
 import type { WorkReconciler } from '../../src/main/runtime/work-reconciliation'
@@ -241,7 +242,7 @@ export function registerReconciliationPersistedReadCases(
     await settle()
     return given.structured as { piece: string; label: string; agent: string }
   }
-  const waitsOn = (owner: string, piece: string, on: Record<string, unknown>, by = owner) =>
+  const waitsOn = (owner: string, piece: string, on: WaitOn, by = owner) =>
     context.host()['questionDelivery'].writeIntoItsLedger(owner, {
       type: 'work_status_set',
       piece,
@@ -249,7 +250,7 @@ export function registerReconciliationPersistedReadCases(
       by,
       waiting: true,
       on,
-    } as TranscriptEvent)
+    })
   const onlyThese = async (...holders: string[]) => {
     await inside(context.host()).workReconciler.run(new Set(holders))
     await settle()
@@ -280,7 +281,10 @@ export function registerReconciliationPersistedReadCases(
     const b = await context.create()
     const target = await aGivenPiece(b.owner)
     waitsOn(a.owner, a.work.piece, { kind: 'agent', piece: target.piece, label: target.label })
-    context.host()['questionDelivery'].writeIntoItsLedger(target.agent, {
+    const ledger = context.host()['questionDelivery'] as unknown as {
+      writeIntoItsLedger(owner: string, row: WorkRepliedEvent): void
+    }
+    ledger.writeIntoItsLedger(target.agent, {
       type: 'work_replied',
       piece: target.piece,
       outcome: 'done',
@@ -320,13 +324,13 @@ export function registerReconciliationPersistedReadCases(
       questions: [
         { id: 'answer', prompt: 'Which fictional colour should the chart use?', options: [] },
       ],
-    } as TranscriptEvent)
+    })
     context.host()['questionDelivery'].writeIntoItsLedger(recorder.owner, {
       type: 'request_routed',
       requestId,
       to: 'an-agent',
       parent: answerer.owner,
-    } as TranscriptEvent)
+    })
     const store = context.store()
     expect(store.routedRequestsOf(recorder.owner).map((one) => one.requestId)).toContain(requestId)
 
