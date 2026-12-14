@@ -124,7 +124,7 @@ import { trustHooksInProfileHome } from './hook-trust'
 import { removeStaleCodexPermissionConfig } from './stale-permission-config'
 import { elicitationCard } from './runtime-parts/request-cards'
 import { nativeAccountTag } from './account-identity'
-import { sameManagedRoute, type ManagedPluginMcpServer } from '../managed-plugin-mcp'
+import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import type { ManagedPluginObserver } from '../managed-plugin-observation'
 import { loadCodexBuiltInSkills } from './built-in-skills'
 import type { SessionStatus } from '@brobot2/shared'
@@ -144,7 +144,6 @@ import { ToolAnswers, type ToolAnswer } from '../tool-answer'
 import { MessageActCalls, messageActFromReceipt } from '../message-act'
 import { NextTurnSetting, sessionSettings, requestPlanMode } from '../next-turn'
 import {
-  wrapUnknown,
   type PlanStep,
   type ProviderTurnFailure,
   type RuntimeEvent,
@@ -159,10 +158,7 @@ import {
 import type { LaunchSetting } from '../launch-settings'
 import { authStateReason, blocksLaunch } from '../auth-state'
 import { probeCodexAuth } from './auth-probe'
-import {
-  failedManagedPluginConnections,
-  waitForManagedPluginTools,
-} from './managed-plugin-readiness'
+import { ManagedPluginSessionReadiness } from './managed-plugin-readiness'
 import { AsyncQueue } from '../internal/async-queue'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
@@ -237,13 +233,7 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly toolAnswers = new ToolAnswers()
   private currentStatus: SessionStatus = 'idle'
   private currentTurn: CodexTurn | null = null
-  private managedPluginsChecked: string | undefined
-  private managedPluginObservationVersion = 0
-  private managedPluginFailureReported = false
-  private managedPluginWait: {
-    localId: CodexTurn['localId']
-    controller: AbortController
-  } | null = null
+  private readonly managedPluginReadiness: ManagedPluginSessionReadiness
   private messageTurn: CodexTurn | null = null
   private messageCalls = new MessageActCalls()
   // Keep the machine turn open while its command-ending passes drain; an explicit stop can widen them.
@@ -295,12 +285,24 @@ export class CodexSessionHandle implements SessionHandle {
     private readonly sharedSkillsRoot?: string,
     private readonly beforeSkillDiscovery?: () => Promise<void>,
     private readonly managedPluginMcp?: readonly ManagedPluginMcpServer[],
-    private readonly managedPluginObserver?: ManagedPluginObserver,
+    managedPluginObserver?: ManagedPluginObserver,
     private readonly apiKey?: string,
     private readonly signIn?: CodexFolderSignIn,
   ) {
     this._targetRef = targetRef ?? null
     this._ref = null
+    this.managedPluginReadiness = new ManagedPluginSessionReadiness(
+      transport,
+      managedPluginMcp,
+      managedPluginObserver,
+      {
+        threadId: () => this._ref?.sessionId,
+        turnId: () => this.currentTurn?.localId,
+        isIdle: () => this.status() === 'idle',
+        isShuttingDown: () => this.isShuttingDown,
+        emit: (event) => this.emit(event),
+      },
+    )
     this.approvals = new ApprovalModeSwitch(approvalMode)
     this.models = new NextTurnSetting<string | undefined>(seedModel)
     this.efforts = new NextTurnSetting<ReasoningEffort | undefined>(seedEffort)
@@ -1270,7 +1272,7 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   private finishUnexpected(reason: string, endedByThisAdapter = false): void {
-    this.cancelManagedPluginWait()
+    this.managedPluginReadiness.cancel()
     this.settleRequests()
     this.currentTurn = null
     this.machine.fatalError(reason, endedByThisAdapter)
@@ -1362,7 +1364,7 @@ export class CodexSessionHandle implements SessionHandle {
         : {}),
     }
     if (this.rateLimits.awaitingTheProvidersWord()) this.readRateLimitBaseline()
-    this.startAfterManagedPlugins(localId, () => {
+    this.managedPluginReadiness.dispatchAfterDiscovery(localId, () => {
       const send = () => {
         this.signIn?.beforeTurn(this.providerHome)
         return this.transport.request(
@@ -1414,103 +1416,14 @@ export class CodexSessionHandle implements SessionHandle {
     })
   }
 
-  async managedPluginHealth(
+  managedPluginHealth(
     servers: readonly ManagedPluginMcpServer[],
   ): Promise<readonly string[] | undefined> {
-    if (!this._ref || this.status() !== 'idle') return undefined
-    const scope = this.managedPluginObservationScope()
-    const version = ++this.managedPluginObservationVersion
-    const checked = this.managedPluginsChecked
-    this.managedPluginsChecked = undefined
-    const failed = await failedManagedPluginConnections(
-      this.transport,
-      this._ref.sessionId,
-      servers.map((server) => server.name),
-    )
-    if (
-      !this.isShuttingDown &&
-      this.status() === 'idle' &&
-      this.managedPluginObservationVersion === version &&
-      this.managedPluginObservationScope() === scope
-    )
-      this.managedPluginsChecked = failed?.length === 0 ? checked : undefined
-    return failed
+    return this.managedPluginReadiness.health(servers)
   }
-
-  private managedPluginsAwaited?: readonly string[]
 
   awaitManagedPlugins(servers: readonly ManagedPluginMcpServer[]): void {
-    const configured = this.managedPluginMcp ?? []
-    this.managedPluginsAwaited = servers
-      .filter((served) => configured.some((one) => sameManagedRoute(one, served)))
-      .map((served) => served.name)
-  }
-
-  private awaitedManagedPlugins(): readonly string[] {
-    return (
-      this.managedPluginsAwaited ??
-      this.managedPluginMcp?.filter((server) => !server.retained).map((server) => server.name) ??
-      []
-    )
-  }
-
-  private managedPluginObservationScope(): string {
-    return JSON.stringify([this._ref?.sessionId, [...this.awaitedManagedPlugins()].sort()])
-  }
-
-  private startAfterManagedPlugins(localId: CodexTurn['localId'], dispatch: () => void): void {
-    this.managedPluginObservationVersion++
-    const scope = this.managedPluginObservationScope()
-    const served = this.awaitedManagedPlugins()
-    if (this.managedPluginsChecked === scope || !served.length) {
-      dispatch()
-      return
-    }
-    const waiting = { localId, controller: new AbortController() }
-    this.managedPluginWait = waiting
-    void waitForManagedPluginTools(
-      this.transport,
-      this._ref!.sessionId,
-      served,
-      waiting.controller.signal,
-      this.managedPluginObserver,
-    ).then((outcome) => {
-      if (this.managedPluginWait !== waiting) return
-      this.managedPluginWait = null
-      if (
-        this.isShuttingDown ||
-        this.transport.closedSignal?.aborted ||
-        this.currentTurn?.localId !== localId ||
-        this.managedPluginObservationScope() !== scope ||
-        outcome === 'cancelled'
-      )
-        return
-      if (outcome === 'ready') this.managedPluginsChecked = scope
-      else if (!this.managedPluginFailureReported) {
-        this.managedPluginFailureReported = true
-        this.emit(
-          wrapUnknown(
-            'codex',
-            {
-              method: 'managed-plugin/discovery',
-              outcome,
-              message: 'Plugin unavailable. Try again.',
-            },
-            'lifecycle',
-            'managed-plugin/discovery',
-          ),
-        )
-      }
-      dispatch()
-    })
-  }
-
-  private cancelManagedPluginWait(): void {
-    const waiting = this.managedPluginWait
-    if (!waiting) return
-    this.managedPluginWait = null
-    this.managedPluginsChecked = undefined
-    waiting.controller.abort()
+    this.managedPluginReadiness.updateAwaitedRoutes(servers)
   }
 
   // Compaction is a local turn. Its empty response starts a deadline; its notification binds the id.
@@ -1587,8 +1500,7 @@ export class CodexSessionHandle implements SessionHandle {
     }
     this.machine.requestInterrupt()
     this.settleRequests()
-    if (this.managedPluginWait && this.managedPluginWait.localId === this.currentTurn?.localId) {
-      this.cancelManagedPluginWait()
+    if (this.managedPluginReadiness.cancelPendingDispatch(this.currentTurn?.localId)) {
       this.currentTurn?.unadopt?.()
       this.currentTurn = null
       this.machine.forceEnd(false)
@@ -1710,7 +1622,7 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   private async doClose(): Promise<void> {
-    this.cancelManagedPluginWait()
+    this.managedPluginReadiness.cancel()
     this.commandTails.clear()
     this.backgroundTerminals.close()
     if (!this.machine.beginClose()) {
