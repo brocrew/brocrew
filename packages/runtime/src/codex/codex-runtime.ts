@@ -1,4 +1,5 @@
 import { CodexRequestLifecycle } from './runtime-parts/request-lifecycle'
+import { CodexTurnBinding } from './runtime-parts/turn-binding'
 import { CodexTurnEnding } from './runtime-parts/turn-ending'
 import { noteProviderBlock } from './provider-block'
 import {
@@ -12,8 +13,6 @@ import {
   CLOSE_FLUSH_TIMEOUT_MS,
   CLOSE_INTERRUPT_TIMEOUT_MS,
   COMMANDS_END_WITHIN_MS,
-  COMPACTION_START_TIMEOUT_MS,
-  A_COMPACTION_IS_STILL_OUTSTANDING,
   type CodexTurn,
   observedTurnFailure,
 } from './runtime-parts/turn-state'
@@ -112,7 +111,6 @@ import {
 import { PatchTargets } from './patch-targets'
 import { BackgroundTerminals } from './background-terminals'
 import { CodexSubAgents } from './sub-agents'
-import type { ThreadCompactStartParams } from './protocol/v2/ThreadCompactStartParams'
 import type { ThreadResumeParams } from './protocol/v2/ThreadResumeParams'
 import type { ThreadStartParams } from './protocol/v2/ThreadStartParams'
 import { CodexRequestRefused, type CodexTransport } from './codex-transport'
@@ -138,6 +136,7 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly machine = new SessionMachine((event) => this.emit(event))
   private readonly requests: CodexRequestLifecycle
   private readonly ending: CodexTurnEnding
+  private readonly binding: CodexTurnBinding
   readonly respondPermission: SessionHandle['respondPermission']
   readonly respondUserInput: SessionHandle['respondUserInput']
 
@@ -157,9 +156,6 @@ export class CodexSessionHandle implements SessionHandle {
   private currentStatus: SessionStatus = 'idle'
   private currentTurn: CodexTurn | null = null
   private readonly managedPluginReadiness: ManagedPluginSessionReadiness
-  private lastBoundTurnId: string | null = null
-  // A timed-out accepted compaction may still start. Block another until it appears or our turn ends.
-  private compactionOutstanding = false
   private terminated = false
   private closing: Promise<void> | null = null
 
@@ -235,6 +231,22 @@ export class CodexSessionHandle implements SessionHandle {
       emit: (event) => this.emit(event),
       stopTurn: (id) => this.askTheTurnToStop(id),
     })
+    this.binding = new CodexTurnBinding({
+      machine: this.machine,
+      transport,
+      currentTurn: () => this.currentTurn,
+      startCurrentTurn: (turn) => {
+        this.currentTurn = turn
+      },
+      endCurrentTurn: () => {
+        this.currentTurn = null
+      },
+      ref: () => this._ref,
+      terminated: () => this.terminated,
+      sendInterruptRpc: (providerTurnId) => this.sendInterruptRpc(providerTurnId),
+      finishUnexpected: (reason, endedByThisAdapter) =>
+        this.finishUnexpected(reason, endedByThisAdapter),
+    })
     this.ending = new CodexTurnEnding({
       machine: this.machine,
       backgroundTerminals: this.backgroundTerminals,
@@ -245,7 +257,7 @@ export class CodexSessionHandle implements SessionHandle {
         this.currentTurn = null
       },
       closeMessageCalls: () => this.requests.closeMessageCalls(),
-      isCurrentProviderTurn: (turnId) => this.isCurrentProviderTurn(turnId),
+      isCurrentProviderTurn: (turnId) => this.binding.isCurrentProviderTurn(turnId),
       isShuttingDown: () => this.isShuttingDown,
     })
     this.respondPermission = this.requests.respondPermission.bind(this.requests)
@@ -651,7 +663,7 @@ export class CodexSessionHandle implements SessionHandle {
     }
     if (method === 'turn/completed') {
       const ours = this.ending.onTurnCompleted(params)
-      if (ours) this.compactionOutstanding = false
+      if (ours) this.binding.clearOutstandingCompaction()
       if (ours) this.backgroundTerminals.note(method)
       return
     }
@@ -665,12 +677,12 @@ export class CodexSessionHandle implements SessionHandle {
     }
     if (method === 'turn/started') {
       const startedId = readString(isRecord(params) ? params['turn'] : undefined, 'id')
-      if (this.bindsACompactionAt(startedId)) {
-        this.bindProviderTurn(startedId)
+      if (this.binding.bindsACompactionAt(startedId)) {
+        this.binding.bindProviderTurn(startedId)
         return
       }
-      if (!this.isCurrentProviderTurn(startedId)) this.compactionOutstanding = false
-      if (this.currentTurn?.interruptAsked && this.isCurrentProviderTurn(startedId)) {
+      if (!this.binding.isCurrentProviderTurn(startedId)) this.binding.clearOutstandingCompaction()
+      if (this.currentTurn?.interruptAsked && this.binding.isCurrentProviderTurn(startedId)) {
         void this.sendInterruptRpc(startedId)
       }
       return
@@ -678,7 +690,10 @@ export class CodexSessionHandle implements SessionHandle {
     if (method === 'item/completed') this.noteToolAnswer(params)
     if (method === 'item/commandExecution/outputDelta') this.noteCommandOutput(params)
     if (method === 'item/completed') this.closeCommandOutput(params)
-    if (isTurnScopedContent(method) && !this.isCurrentProviderTurn(readString(params, 'turnId'))) {
+    if (
+      isTurnScopedContent(method) &&
+      !this.binding.isCurrentProviderTurn(readString(params, 'turnId'))
+    ) {
       return preserveCompletedToolResults(method, params, this.coalescer, this.eventQueue)
     }
     this.patches.note(method, params)
@@ -723,52 +738,6 @@ export class CodexSessionHandle implements SessionHandle {
     const restated = restatedPlan(event, this.planSteps)
     if (restated.savedSteps !== undefined) this.planSteps = restated.savedSteps
     return restated.event
-  }
-
-  // Binds once; an interrupt asked before the id was known is sent now.
-  private bindProviderTurn(providerTurnId: string): void {
-    const turn = this.currentTurn
-    if (!turn || turn.providerTurnId !== null || !providerTurnId) return
-    turn.providerTurnId = providerTurnId
-    this.lastBoundTurnId = providerTurnId
-    if (turn.interruptPending) {
-      turn.interruptPending = false
-      void this.sendInterruptRpc(providerTurnId)
-    }
-  }
-
-  // A delayed response for an earlier local turn must not bind the current one.
-  private onTurnStartResult(localId: number, result: unknown, onInputAccepted?: () => void): void {
-    if (this.terminated) return
-    if (this.currentTurn?.localId !== localId) return
-    const providerTurnId = readString(isRecord(result) ? result['turn'] : undefined, 'id')
-    if (!providerTurnId) {
-      this.finishUnexpected(
-        'codex turn/start returned a malformed result (missing turn id); cannot correlate the turn',
-        true,
-      )
-      return
-    }
-    this.bindProviderTurn(providerTurnId)
-    onInputAccepted?.()
-  }
-
-  // Only an unbound compaction can bind from a new started id; reject the previously bound id.
-  private bindsACompactionAt(startedId: string): boolean {
-    const turn = this.currentTurn
-    return (
-      turn?.bindsAtItsStart === true &&
-      turn.providerTurnId === null &&
-      startedId !== '' &&
-      startedId !== this.lastBoundTurnId
-    )
-  }
-
-  // Content does not bind a turn; it must match the current turn's bound id.
-  private isCurrentProviderTurn(turnId: string): boolean {
-    const turn = this.currentTurn
-    if (!turn || turn.providerTurnId === null) return false
-    return turnId === turn.providerTurnId
   }
 
   // Best-effort RPC: provider completion remains authoritative even if the interrupt is refused.
@@ -928,7 +897,7 @@ export class CodexSessionHandle implements SessionHandle {
             })
         : send()
       void Promise.resolve(request).then(
-        (result) => this.onTurnStartResult(localId, result, onInputAccepted),
+        (result) => this.binding.onTurnStartResult(localId, result, onInputAccepted),
         (error: unknown) => {
           if (this.currentTurn?.localId === localId) {
             this.currentTurn = null
@@ -958,50 +927,6 @@ export class CodexSessionHandle implements SessionHandle {
 
   awaitManagedPlugins(servers: readonly ManagedPluginMcpServer[]): void {
     this.managedPluginReadiness.updateAwaitedRoutes(servers)
-  }
-
-  // Compaction is a local turn. Its empty response starts a deadline; its notification binds the id.
-  async compact(instructions?: string): Promise<CompactResult> {
-    if (this.compactionOutstanding) throw new Error(A_COMPACTION_IS_STILL_OUTSTANDING)
-    const turn = this.machine.beginTurn()
-    if (turn === null) throw this.machine.refusedTurn()
-    this.currentTurn = {
-      localId: turn,
-      providerTurnId: null,
-      interruptPending: false,
-      bindsAtItsStart: true,
-      interruptAsked: false,
-      commands: new Map(),
-      endsAll: false,
-      commandsEnding: Promise.resolve(),
-    }
-    const params: ThreadCompactStartParams = { threadId: this._ref!.sessionId }
-    void Promise.resolve(this.transport.request('thread/compact/start', params)).then(
-      () => this.onCompactStartAnswered(turn),
-      (error: unknown) => {
-        if (this.currentTurn?.localId !== turn) return
-        this.currentTurn = null
-        this.machine.failTurn(`thread/compact/start failed: ${errorMessage(error)}`)
-      },
-    )
-    return instructions?.trim()
-      ? { compacted: true, note: 'Codex compacts without instructions; your words were not used.' }
-      : { compacted: true }
-  }
-
-  private onCompactStartAnswered(localId: number): void {
-    const turn = this.currentTurn
-    if (this.terminated || turn?.localId !== localId || turn.providerTurnId !== null) return
-    const giveUp = setTimeout(() => {
-      if (this.terminated || this.currentTurn !== turn || turn.providerTurnId !== null) return
-      this.currentTurn = null
-      this.compactionOutstanding = true
-      this.machine.failTurn(
-        `Codex accepted the compaction and did not start it within ` +
-          `${String(COMPACTION_START_TIMEOUT_MS / 1000)} seconds`,
-      )
-    }, COMPACTION_START_TIMEOUT_MS)
-    giveUp.unref?.()
   }
 
   async interrupt(): Promise<void> {
@@ -1088,6 +1013,10 @@ export class CodexSessionHandle implements SessionHandle {
     if (refusal !== null) return { ok: false, reason: refusal, state }
     const result = await sendChildInput(this.transport, childId, text)
     return { ok: true, turnId: readOptionalString(readField(result, 'turn'), 'id') ?? null }
+  }
+
+  compact(instructions?: string): Promise<CompactResult> {
+    return this.binding.compact(instructions)
   }
 
   endEverythingTheTurnStarted(): void {

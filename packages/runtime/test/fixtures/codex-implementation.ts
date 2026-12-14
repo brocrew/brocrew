@@ -15,6 +15,7 @@ export const CODEX_IMPLEMENTATION = [
   'codex/runtime-parts/session-start.ts',
   'codex/runtime-parts/session-views.ts',
   'codex/runtime-parts/tool-approval-details.ts',
+  'codex/runtime-parts/turn-binding.ts',
   'codex/runtime-parts/turn-ending.ts',
   'codex/codex-transport.ts',
   'codex/runtime-parts/turn-state.ts',
