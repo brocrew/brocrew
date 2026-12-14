@@ -323,8 +323,19 @@ describe('403 · a decision only a person can make', () => {
         'sentence',
         'work',
       ])
-      expect(Object.keys(row?.card ?? {}).sort()).toEqual(['asked', 'profileId', 'provider'])
+      expect(Object.keys(row?.card ?? {}).sort()).toEqual([
+        'asked',
+        'ordinal',
+        'profileId',
+        'provider',
+      ])
       expect(row?.card?.asked).toMatchObject({ type: 'permission_request', id: card })
+      expect(entries(worker)).toContainEqual(
+        expect.objectContaining({
+          event: expect.objectContaining({ type: 'permission_request', id: card }),
+          ordinal: row?.card?.ordinal,
+        }),
+      )
       // 🔴 **And the census goes one level INTO `work`** (434), because that is where the next
       // field would be added. ⛔ A piece carries the work VERBATIM (`PieceRow.brief`) and this
       // payload may not: the whole of `394` §2 is that a person's queue says a thing exists, not
