@@ -12,7 +12,6 @@ import type {
   ModelInfo,
   PermissionMode,
   PermissionResult,
-  PermissionUpdate,
   SDKMessage,
   SDKMessageOrigin,
   SDKUserMessage,
@@ -25,36 +24,14 @@ import {
   type ClaudeMcpQuery,
   type ManagedPluginMcpBuilder,
 } from './claude-tool-inventory'
-import { AnswerRefused } from '../answer-refused'
-
-import {
-  mcpElicitation,
-  elicitationContent,
-  elicitationQuestions,
-  opensALink,
-  serverAsks,
-  type McpElicitation,
-} from '../mcp-elicitation'
+import { ClaudeRequests } from './claude-requests'
 import { ApprovalModeSwitch, type ApprovalModeState } from '../approval-mode'
 import { NextTurnSetting } from '../next-turn'
-import { boundPermissionDetail, MAX_PERMISSION_DETAIL_CHARS, type RuntimeEvent } from '../events'
-import {
-  answerToForward,
-  duplicateAnswerKey,
-  isAlwaysHonoured,
-  persistenceOf,
-  publishedOffer,
-  type PermissionDecision,
-  type PermissionOutcome,
-  type PlanConsent,
-  unanswerableOptionLabel,
-  type UserInputQuestion,
-  type UserInputResponse,
-} from '../permission'
+import type { RuntimeEvent } from '../events'
+import type { PermissionDecision, UserInputResponse } from '../permission'
 import {
   type AgentInfo,
   type ApprovalMode,
-  isAutoApprove,
   type ReasoningEffort,
   type SessionHandle,
   type ManagedPluginRefreshResult,
@@ -71,7 +48,6 @@ import { didNotAnswerInTime, withDeadline, withTimeout } from '../internal/bound
 import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
 import { isProviderWork } from '../internal/provider-work'
-import { RequestBroker } from '../internal/request-broker'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
 import { claudeAutoMemoryDir } from './auto-memory'
@@ -96,65 +72,14 @@ import { ToolAnswers, type ToolAnswer } from '../tool-answer'
 import { ClaudeMessageReceipts } from './message-receipts'
 import { boundCommands, type ProviderCommandAnswer } from '../provider-commands'
 import { CLAUDE_COMMAND_PREFIX, claudeCompact } from './command-prefix'
-import { wordsForACard } from '../words-on-a-card'
 import { BackgroundTasks } from './background-tasks'
 import { SessionCrons } from './session-crons'
 import { SchedulingCalls } from './scheduling-calls'
 import { SubAgentTasks } from './sub-agent-tasks'
 import { WorkflowTasks } from './workflow-tasks'
 import { TodoPlan } from './todo-plan'
-import {
-  alwaysGrantOf,
-  CLAUDE_AVAILABLE_DECISIONS,
-  claudeAnswerText,
-  claudeElicitationPrompt,
-  claudeFreeformResponse,
-  claudeQuestions,
-  claudeScope,
-  cliRowOf,
-  ELICITATION_ID_PREFIX,
-  FILE_TOOLS,
-  keptByTheCli,
-  planDocument,
-  sessionGrantOf,
-  summarizeForDetail,
-  userInputPrompt,
-  wholeToolsOf,
-  type ToolPermissionOptions,
-} from './permission-offers'
+import type { ToolPermissionOptions } from './permission-offers'
 import { errorMessage } from '../wire-values'
-
-export const USER_INPUT_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode'])
-
-const PLAN_GESTURES = new Map<string, boolean>([
-  ['ExitPlanMode', false],
-  ['EnterPlanMode', true],
-])
-
-function planConsentOf(gesture: boolean | undefined): { consent?: PlanConsent } {
-  if (gesture === undefined) return {}
-  return { consent: gesture ? 'start-planning' : 'stop-planning' }
-}
-
-const CONSENT_ONLY_USER_INPUT = new Set(['EnterPlanMode'])
-
-class SessionGrants {
-  private readonly blanketGranted = new Set<string>()
-
-  grantAll(toolName: string): void {
-    this.blanketGranted.add(toolName)
-  }
-
-  get blanket(): readonly string[] {
-    return [...this.blanketGranted]
-  }
-}
-
-export const WHY_THIS_GUARD_ASKS = {
-  questions: 'BroCrew routes questions and plans to the user, in every mode',
-} as const
-
-const OUR_OWN_ASK_REASONS: readonly string[] = Object.values(WHY_THIS_GUARD_ASKS)
 
 export function flagSettingsFor(
   providerHome: string,
@@ -240,33 +165,6 @@ const STOPPED_INSTEAD_OF_ANSWERING: PermissionDecision = {
   message: 'The person pressed Stop instead of answering this request.',
 }
 
-function offersAStandingRule(options: ToolPermissionOptions): boolean {
-  return Array.isArray(options.suggestions) && options.suggestions.length > 0
-}
-
-function askMarks(options: ToolPermissionOptions): {
-  suppressAlwaysAllowRule?: true
-  defaultToNo?: true
-} {
-  return {
-    ...(options.suppressAlwaysAllowRule === true ? { suppressAlwaysAllowRule: true as const } : {}),
-    ...(options.defaultToNo === true ? { defaultToNo: true as const } : {}),
-  }
-}
-
-function providerReasonOf(
-  options: ToolPermissionOptions,
-  marks: ReturnType<typeof askMarks>,
-): { providerReason?: string } {
-  const said = options.decisionReason
-  if (marks.suppressAlwaysAllowRule !== true && marks.defaultToNo !== true) return {}
-
-  const cleaned = wordsForACard(said)
-  if (cleaned === null) return {}
-  if (OUR_OWN_ASK_REASONS.some((ours) => cleaned.includes(ours))) return {}
-  return { providerReason: cleaned }
-}
-
 function claudeOriginOf(origin: TurnProvenance | undefined): SDKMessageOrigin | undefined {
   if (origin === undefined) return undefined
   switch (origin.kind) {
@@ -290,17 +188,7 @@ export class ClaudeSessionHandle implements SessionHandle {
 
   private readonly commandsWaitedOn = new Set<string>()
 
-  private readonly cardWithdrawn = (id: string): void => this.emit({ type: 'request_resolved', id })
-  private readonly permissions = new RequestBroker<PermissionDecision>(
-    () => this.isShuttingDown,
-    () => ({ outcome: 'deny', message: 'session closed' }),
-    this.cardWithdrawn,
-  )
-  private readonly userInputs = new RequestBroker<UserInputResponse>(
-    () => this.isShuttingDown,
-    () => ({ kind: 'reject' }),
-    this.cardWithdrawn,
-  )
+  private readonly requests: ClaudeRequests
 
   private readonly toolInventory: ClaudeToolInventory
 
@@ -392,6 +280,15 @@ export class ClaudeSessionHandle implements SessionHandle {
       isShuttingDown: () => this.isShuttingDown,
       emit: (event) => this.emit(event),
     })
+    this.requests = new ClaudeRequests(this.cwd, this.approvals, this.plan, {
+      machine: this.machine,
+      inventory: this.toolInventory,
+      todoPlan: this.todoPlan,
+      isShuttingDown: () => this.isShuttingDown,
+      workFolders: () => this.folders.effective,
+      alwaysRulesFile: () => this.alwaysRulesFile ?? undefined,
+      emit: (event) => this.emit(event),
+    })
   }
 
   private readonly models: NextTurnSetting<string | undefined>
@@ -440,7 +337,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   get blanketGrants(): readonly string[] {
-    return this.sessionGrants.blanket
+    return this.requests.blanketGrants
   }
 
   setApprovalMode(mode: ApprovalMode): Promise<void> {
@@ -523,10 +420,6 @@ export class ClaudeSessionHandle implements SessionHandle {
     readonly requested: readonly string[]
   } {
     return { effective: this.folders.effective, requested: this.folders.requested }
-  }
-
-  private worksIn(): readonly string[] {
-    return [this.cwd, ...this.folders.effective]
   }
 
   setWorkFolders(folders: readonly string[]): void {
@@ -652,11 +545,6 @@ export class ClaudeSessionHandle implements SessionHandle {
     void this.runLoop()
   }
 
-  private leavePlanIfTheModeDoes(updates: readonly PermissionUpdate[]): void {
-    const leaves = updates.some((update) => update.type === 'setMode' && update.mode !== 'plan')
-    if (leaves && this.plan.effective) this.plan.settle(false)
-  }
-
   private noteTheCommandsWaitedOn(event: RuntimeEvent): void {
     if (
       event.type === 'tool_call' &&
@@ -739,18 +627,6 @@ export class ClaudeSessionHandle implements SessionHandle {
   private readonly schedulingCalls = new SchedulingCalls()
 
   private readonly openSubAgents = new OpenSubAgents()
-  readonly sessionGrants = new SessionGrants()
-
-  private readonly offeredDecisions = new Map<string, ReadonlySet<PermissionOutcome>>()
-
-  private readonly askedQuestions = new Map<string, readonly UserInputQuestion[]>()
-
-  private readonly elicitationForms = new Map<string, McpElicitation>()
-
-  private readonly answeredByAPerson = new Set<string>()
-
-  private readonly planGestures = new Map<string, boolean>()
-
   private readonly reportStall = StallWatchdog.reporterFor(
     this.machine,
     () => this.terminated,
@@ -772,10 +648,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     }
     this.openSubAgents.note(event)
 
-    if (event.type === 'turn') {
-      this.permissions.retireSettled()
-      this.userInputs.retireSettled()
-    }
+    if (event.type === 'turn') this.requests.retireSettled()
     this.eventQueue.push(event)
   }
 
@@ -938,13 +811,13 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   private finishUnexpected(reason: string, endedByThisAdapter = false): void {
-    this.settleRequests()
+    this.requests.settle()
     this.machine.fatalError(reason, endedByThisAdapter)
     this.releaseProvider()
   }
 
   private finishAfterReportedFatal(loginRefused: boolean): void {
-    this.settleRequests()
+    this.requests.settle()
     this.machine.fatalAfterReportedError(
       loginRefused ? { loginRefused: true, ...(this.launchedOnAKey ? { onAKey: true } : {}) } : {},
     )
@@ -973,11 +846,6 @@ export class ClaudeSessionHandle implements SessionHandle {
     const query = this.query
     this.detachQuery()
     await finishClaudeChild(query, this.child, CLOSE_EXIT_RECEIPT_TIMEOUT_MS)
-  }
-
-  private settleRequests(permissionAnswer?: PermissionDecision): void {
-    this.permissions.settleAll(permissionAnswer === undefined ? undefined : () => permissionAnswer)
-    this.userInputs.settleAll()
   }
 
   private validateInitRef(
@@ -1161,65 +1029,12 @@ export class ClaudeSessionHandle implements SessionHandle {
     }
   }
 
-  async respondPermission(id: string, decision: PermissionDecision): Promise<void> {
-    const isSafeNegative = isAlwaysHonoured(decision.outcome)
-    const offered = this.offeredDecisions.get(id)
-    if (!isSafeNegative && offered && !offered.has(decision.outcome)) {
-      throw new AnswerRefused(
-        'not-offered',
-        `decision '${decision.outcome}' is not offered by request ${id} ` +
-          `(available: ${[...offered].join(', ')})`,
-      )
-    }
-    if (!isSafeNegative && !CLAUDE_AVAILABLE_DECISIONS.includes(decision.outcome)) {
-      throw new AnswerRefused(
-        'not-offered',
-        `decision '${decision.outcome}' is not one this adapter can honour ` +
-          `(available: ${CLAUDE_AVAILABLE_DECISIONS.join(', ')})`,
-      )
-    }
-    if (id.startsWith(ELICITATION_ID_PREFIX)) this.answeredByAPerson.add(id)
-    if (!this.permissions.respond(id, decision)) {
-      this.answeredByAPerson.delete(id)
-      throw new AnswerRefused(
-        'not-pending',
-        `permission request ${id} is not pending (already answered, settled, or unknown)`,
-      )
-    }
+  respondPermission(id: string, decision: PermissionDecision): Promise<void> {
+    return this.requests.respondPermission(id, decision)
   }
 
-  async respondUserInput(id: string, response: UserInputResponse): Promise<void> {
-    const questions = this.askedQuestions.get(id)
-    if (response.kind === 'answer' && questions) {
-      const forward = answerToForward(questions, response.answers)
-      if (!forward.forwardable) {
-        throw new AnswerRefused(
-          'not-usable',
-          `user-input request ${id} cannot be forwarded to the provider (${forward.why})`,
-        )
-      }
-
-      const form = this.elicitationForms.get(id)
-      const built = form === undefined ? null : elicitationContent(form, forward.values)
-      if (built !== null && 'refusal' in built) {
-        throw new AnswerRefused(
-          'not-usable',
-          `user-input request ${id} cannot be forwarded to the provider (${built.refusal})`,
-        )
-      }
-    }
-
-    const planGesture = this.planGestures.get(id)
-    if (id.startsWith(ELICITATION_ID_PREFIX)) this.answeredByAPerson.add(id)
-    if (!this.userInputs.respond(id, response)) {
-      this.answeredByAPerson.delete(id)
-      throw new AnswerRefused(
-        'not-pending',
-        `user-input request ${id} is not pending (already answered, settled, or unknown)`,
-      )
-    }
-
-    if (planGesture !== undefined && response.kind === 'answer') this.plan.settle(planGesture)
+  respondUserInput(id: string, response: UserInputResponse): Promise<void> {
+    return this.requests.respondUserInput(id, response)
   }
 
   async interrupt(): Promise<void> {
@@ -1227,12 +1042,14 @@ export class ClaudeSessionHandle implements SessionHandle {
     if (!this.machine.hasProviderWork && this.machine.waiting === 0) return
     this.machine.requestInterrupt()
 
-    const running = [...this.commandsWaitedOn].filter((id) => !this.permissions.has(id))
+    const running = [...this.commandsWaitedOn].filter(
+      (id) => !this.requests.isPermissionPending(id),
+    )
     if (running.length > 0) {
       this.machine.noteWhatTheStopEnded(this.machine.openTurnId ?? 'the-burst', running)
     }
 
-    this.settleRequests(STOPPED_INSTEAD_OF_ANSWERING)
+    this.requests.settle(STOPPED_INSTEAD_OF_ANSWERING)
     let unanswered = false
     try {
       await withDeadline(
@@ -1270,7 +1087,7 @@ export class ClaudeSessionHandle implements SessionHandle {
       this.eventQueue.close()
       return
     }
-    this.settleRequests()
+    this.requests.settle()
 
     const hadTurn = this.machine.hasProviderWork
     const query = this.query
@@ -1301,320 +1118,19 @@ export class ClaudeSessionHandle implements SessionHandle {
     this.eventQueue.close()
   }
 
-  async handleCanUseTool(
+  handleCanUseTool(
     toolName: string,
     input: Record<string, unknown>,
     options: ToolPermissionOptions,
   ): Promise<PermissionResult> {
-    const id = options.toolUseID
-    if (this.isShuttingDown) return { behavior: 'deny', message: 'session closed' }
-    if (USER_INPUT_TOOLS.has(toolName)) {
-      if (CONSENT_ONLY_USER_INPUT.has(toolName)) {
-        const gesture = PLAN_GESTURES.get(toolName)
-        if (gesture !== undefined) this.plan.settle(gesture)
-        return { behavior: 'allow' }
-      }
-      return this.handleUserInput(id, toolName, input, options)
-    }
-
-    if (isAutoApprove({ approvalMode: this.approvals.effective }) && !this.planning) {
-      return { behavior: 'allow' }
-    }
-
-    const kind = FILE_TOOLS.has(toolName) ? 'file' : 'command'
-
-    const reservation = this.permissions.reserve(id, options.signal)
-    if (!reservation.accepted) {
-      return { behavior: 'deny', message: 'duplicate, aborted, or closed permission request' }
-    }
-    const marks = askMarks(options)
-
-    const row = cliRowOf(toolName, options, this.worksIn())
-    const scope = claudeScope(
-      this.cwd,
-      toolName,
-      input,
-      marks.suppressAlwaysAllowRule === true ||
-        (this.planning && !offersAStandingRule(options)) ||
-        this.toolInventory.isThisAppsTool(toolName),
-      row,
-      this.alwaysRulesFile ?? undefined,
-    )
-    this.offeredDecisions.set(id, new Set(scope.availableDecisions))
-    this.emit({
-      type: 'permission_request',
-      id,
-      kind,
-      action: toolName,
-
-      ...marks,
-
-      ...providerReasonOf(options, marks),
-
-      ...boundPermissionDetail(summarizeForDetail(toolName, input)),
-
-      ...(options.title !== undefined && options.title.length <= MAX_PERMISSION_DETAIL_CHARS
-        ? { summary: options.title }
-        : {}),
-      scope: {
-        ...scope,
-
-        approvalMode: isAutoApprove({ approvalMode: this.approvals.effective }) ? 'auto' : 'ask',
-      },
-    })
-
-    this.machine.beginWait()
-
-    const decision = await reservation.response
-    this.offeredDecisions.delete(id)
-    if (this.isShuttingDown) {
-      this.machine.abandonWait()
-      return { behavior: 'deny', message: 'session closed' }
-    }
-
-    this.machine.endWait()
-
-    switch (decision.outcome) {
-      case 'allow':
-        // This grant applies once; the next call still needs approval.
-        return decision.updatedInput
-          ? { behavior: 'allow', updatedInput: decision.updatedInput }
-          : { behavior: 'allow' }
-      case 'allow_for_session': {
-        const updates = sessionGrantOf(row)
-
-        if (updates.length === 0) return { behavior: 'allow' }
-
-        for (const whole of wholeToolsOf(updates)) this.sessionGrants.grantAll(whole)
-        this.leavePlanIfTheModeDoes(updates)
-        return {
-          behavior: 'allow',
-          updatedPermissions: updates,
-
-          decisionClassification: 'user_permanent',
-        }
-      }
-      case 'allow_always': {
-        const updates = alwaysGrantOf(row)
-        if (!updates.some(keptByTheCli)) return { behavior: 'allow' }
-
-        for (const kept of wholeToolsOf(updates)) this.sessionGrants.grantAll(kept)
-        this.leavePlanIfTheModeDoes(updates)
-        return {
-          behavior: 'allow',
-          updatedPermissions: updates,
-          decisionClassification: 'user_permanent',
-        }
-      }
-      case 'allow_all_for_session': {
-        this.sessionGrants.grantAll(toolName)
-        return {
-          behavior: 'allow',
-          updatedPermissions: [
-            { type: 'addRules', rules: [{ toolName }], behavior: 'allow', destination: 'session' },
-          ],
-          decisionClassification: 'user_permanent',
-        }
-      }
-      case 'cancel':
-        this.machine.requestInterrupt()
-        return { behavior: 'deny', message: 'cancelled by user', interrupt: true }
-      default:
-        return { behavior: 'deny', message: decision.message ?? 'denied by user' }
-    }
+    return this.requests.handleCanUseTool(toolName, input, options)
   }
 
-  private async handleUserInput(
-    id: string,
-    toolName: string,
-    input: Record<string, unknown>,
-    options: ToolPermissionOptions,
-  ): Promise<PermissionResult> {
-    const questions = claudeQuestions(toolName, input)
-
-    if (toolName === 'AskUserQuestion' && questions.length === 0) {
-      return { behavior: 'deny', message: 'AskUserQuestion carried no questions to ask' }
-    }
-
-    const duplicate = duplicateAnswerKey(questions, (question) => question.prompt)
-    if (toolName === 'AskUserQuestion' && duplicate !== null) {
-      return {
-        behavior: 'deny',
-        message:
-          `AskUserQuestion asked more than one question with the same text (${JSON.stringify(duplicate)}), ` +
-          'and the answers are keyed by that text — ask each question in its own words',
-      }
-    }
-
-    const unanswerable = unanswerableOptionLabel(questions)
-    if (toolName === 'AskUserQuestion' && unanswerable !== null) {
-      return {
-        behavior: 'deny',
-        message:
-          `AskUserQuestion offered an option whose label is blank (${JSON.stringify(unanswerable)}), ` +
-          'and a blank option cannot be chosen — give every option a label with something in it',
-      }
-    }
-
-    const reservation = this.userInputs.reserve(id, options.signal)
-    if (!reservation.accepted) return { behavior: 'deny', message: 'declined by user' }
-
-    this.askedQuestions.set(id, questions)
-
-    const planGesture = PLAN_GESTURES.get(toolName)
-    if (planGesture !== undefined) this.planGestures.set(id, planGesture)
-
-    const plan = planDocument(toolName, input)
-    if (plan) this.emit(this.todoPlan.document(plan))
-    this.emit({
-      type: 'user_input_request',
-      id,
-      prompt: userInputPrompt(toolName, options.title, plan !== ''),
-      questions,
-
-      ...planConsentOf(planGesture),
-    })
-
-    this.machine.beginWait()
-
-    const response = await reservation.response
-
-    this.askedQuestions.delete(id)
-    this.planGestures.delete(id)
-
-    if (this.isShuttingDown) {
-      this.machine.abandonWait()
-      return { behavior: 'deny', message: 'declined by user' }
-    }
-    this.machine.endWait()
-
-    if (response.kind !== 'answer') {
-      const reason = response.reason?.trim() ?? ''
-      return { behavior: 'deny', message: reason === '' ? 'declined by user' : reason }
-    }
-    if (toolName === 'AskUserQuestion') {
-      const forward = answerToForward(questions, response.answers)
-      if (!forward.forwardable) {
-        return { behavior: 'deny', message: `answer cannot be forwarded (${forward.why})` }
-      }
-
-      const answers: Record<string, string> = Object.create(null)
-      for (const q of questions)
-        answers[q.prompt] = claudeAnswerText(forward.values.get(q.id) ?? [])
-
-      const response_ = claudeFreeformResponse(forward.typed)
-      return {
-        behavior: 'allow',
-        updatedInput: {
-          ...input,
-          answers,
-          ...(response_ === undefined ? {} : { response: response_ }),
-        },
-      }
-    }
-
-    return { behavior: 'allow' }
-  }
-
-  async handleElicitation(
+  handleElicitation(
     request: ElicitationRequest,
     signal: AbortSignal,
     requestId: string,
   ): Promise<ElicitationResult> {
-    if (this.isShuttingDown) return { action: 'cancel' }
-    const elicitation = mcpElicitation({
-      serverName: request.serverName,
-      message: request.message,
-      mode: request.mode ?? 'form',
-      requestedSchema: request.requestedSchema,
-      url: request.url,
-    })
-
-    if (elicitation === null) return { action: 'cancel' }
-    const id = `${ELICITATION_ID_PREFIX}${requestId}`
-    const prompt = claudeElicitationPrompt(elicitation)
-
-    const nobodyAnswered = (): boolean => !this.answeredByAPerson.delete(id)
-    if (elicitation.mode === 'form' && elicitation.fields.length > 0) {
-      const questions = elicitationQuestions(elicitation)
-      const reservation = this.userInputs.reserve(id, signal)
-      if (!reservation.accepted) return { action: 'cancel' }
-      this.askedQuestions.set(id, questions)
-      this.elicitationForms.set(id, elicitation)
-      this.emit({
-        type: 'user_input_request',
-        id,
-        prompt,
-        questions,
-        mcpServerAsks: serverAsks(elicitation),
-      })
-      this.machine.beginWait()
-      const response = await reservation.response
-      this.askedQuestions.delete(id)
-      this.elicitationForms.delete(id)
-      const settled = nobodyAnswered()
-      if (this.isShuttingDown) {
-        this.machine.abandonWait()
-        return { action: 'cancel' }
-      }
-      this.machine.endWait()
-      if (settled) return { action: 'cancel' }
-      if (response.kind !== 'answer') return { action: 'decline' }
-      const forward = answerToForward(questions, response.answers)
-      if (!forward.forwardable) return { action: 'decline' }
-      const built = elicitationContent(elicitation, forward.values)
-      if ('refusal' in built) return { action: 'decline' }
-
-      return { action: 'accept', content: built.content as ElicitationResult['content'] }
-    }
-
-    const showsALink = opensALink(elicitation)
-    const offer = publishedOffer(elicitation.mode === 'form' || showsALink ? ['allow'] : [])
-    const reservation = this.permissions.reserve(id, signal)
-    if (!reservation.accepted) return { action: 'cancel' }
-    this.offeredDecisions.set(id, new Set(offer))
-    this.emit({
-      type: 'permission_request',
-      id,
-
-      kind: 'command',
-      action: elicitation.serverName,
-      ...boundPermissionDetail(prompt),
-
-      mcpServerAsks: serverAsks(elicitation),
-
-      cancelStopsNothing: true,
-      scope: {
-        paths: [],
-        networkHosts: [],
-        persistence: persistenceOf(offer),
-        amendments: [],
-        availableDecisions: offer,
-        ...(elicitation.mode === 'form' || showsALink
-          ? {}
-          : { noPositiveBecause: 'could-not-represent-the-answers' as const }),
-
-        underDisclosed: true,
-        // Resolve settings before disclosure so a blank value cannot hide an approval request.
-        approvalMode: isAutoApprove({ approvalMode: this.approvals.effective }) ? 'auto' : 'ask',
-      },
-    })
-    this.machine.beginWait()
-    const decision = await reservation.response
-    this.offeredDecisions.delete(id)
-    const settled = nobodyAnswered()
-    if (this.isShuttingDown) {
-      this.machine.abandonWait()
-      return { action: 'cancel' }
-    }
-    this.machine.endWait()
-    if (settled) return { action: 'cancel' }
-
-    if (decision.outcome === 'allow') {
-      return showsALink ? { action: 'accept' } : { action: 'accept', content: {} }
-    }
-    if (decision.outcome !== 'cancel') return { action: 'decline' }
-
-    return { action: 'cancel' }
+    return this.requests.handleElicitation(request, signal, requestId)
   }
 }

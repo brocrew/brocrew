@@ -5,7 +5,7 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
 import { CLAUDE_IMPLEMENTATION } from './fixtures/claude-implementation'
 import { type RuntimeEvent } from '../src/index'
-import { ClaudeRuntime } from '../src/claude'
+import { ClaudeRuntime, type ClaudeSessionHandle } from '../src/claude'
 import {
   FakeQuery,
   init,
@@ -707,9 +707,8 @@ describe('launched-auto and the tools only a human can answer (063)', () => {
     // later change makes grants reachable from somewhere else.
     const { handle, events, consumer, fq, sdkOptions } = await autoSession()
     // Reach past the API and grant it directly — the state a future bug would have to produce.
-    ;(handle as unknown as { sessionGrants: { grantAll(t: string): void } }).sessionGrants.grantAll(
-      'AskUserQuestion',
-    )
+    const claude = handle as ClaudeSessionHandle
+    claude['requests']['sessionGrants'].grantAll('AskUserQuestion')
 
     const pending = sdkToolCall(sdkOptions(), 'AskUserQuestion', QUESTION, toolOpts('tu_granted'))
     await vi.waitFor(has(events, (e) => e.type === 'user_input_request'))
