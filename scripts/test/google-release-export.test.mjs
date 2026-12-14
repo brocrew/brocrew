@@ -38,10 +38,16 @@ it('takes the Google client from the secret only in the tagged release job', () 
   )
 })
 
-it('writes the client only when the secret has both parts, and never prints it', () => {
+it('writes the client only when the secret has both parts, in either form, and never prints it', () => {
   const file = path.join(folder(), 'oauth-client.json')
-  writeGoogleClient({ GOOGLE_OAUTH_CLIENT: JSON.stringify({ ...client, extra: 'ignored' }) }, file)
-  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(client)
+  for (const given of [
+    { ...client, extra: 'ignored' },
+    { installed: { client_id: client.clientId, client_secret: client.clientSecret, other: 'x' } },
+  ]) {
+    fs.rmSync(file, { force: true })
+    writeGoogleClient({ GOOGLE_OAUTH_CLIENT: JSON.stringify(given) }, file)
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(client)
+  }
   for (const bad of [
     undefined,
     'not json FICTIONAL-secret_value-0123456789',
@@ -50,6 +56,6 @@ it('writes the client only when the secret has both parts, and never prints it',
     JSON.stringify({ ...client, clientSecret: '' }),
   ])
     expect(() => writeGoogleClient({ GOOGLE_OAUTH_CLIENT: bad }, file)).toThrow(
-      'GOOGLE_OAUTH_CLIENT must be JSON with a clientId and a clientSecret.',
+      'GOOGLE_OAUTH_CLIENT must be the Desktop app client JSON from Google.',
     )
 })
