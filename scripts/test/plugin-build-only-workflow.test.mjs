@@ -25,7 +25,10 @@ for (const [plugin, exportPlugin] of [
     const [release, dryRun] = workflow.split('\n  build-only:\n')
     expect(dryRun).toBeTruthy()
     // Google is plain JavaScript: only Node builds it.
-    const built = plugin === 'google' ? /setup-node@v7[\s\S]*?npm run build -- artifact/ : /actions\/setup-go@v6[\s\S]*?go-version: '1\.27\.2'[\s\S]*?npm run build -- artifact/
+    const built =
+      plugin === 'google'
+        ? /setup-node@v7[\s\S]*?npm run build -- artifact/
+        : /actions\/setup-go@v6[\s\S]*?go-version: '1\.27\.2'[\s\S]*?npm run build -- artifact/
     for (const job of [release, dryRun]) expect(job).toMatch(built)
     expect(release).toContain(
       "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')",

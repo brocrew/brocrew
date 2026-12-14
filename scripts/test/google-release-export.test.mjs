@@ -6,7 +6,9 @@ import { afterEach, expect, it } from 'vitest'
 import { GOOGLE_RELEASE_TARGETS } from '../../plugins/google/build.mjs'
 import { exportGooglePlugin } from '../export-google-plugin.mjs'
 
-const { load } = createRequire(new URL('../../apps/desktop/package.json', import.meta.url))('js-yaml')
+const { load } = createRequire(new URL('../../apps/desktop/package.json', import.meta.url))(
+  'js-yaml',
+)
 const folders = []
 const folder = () => {
   const made = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-google-release-'))
@@ -29,10 +31,17 @@ it('takes the Google client from the secret in the tagged release job and ships 
   const steps = load(workflow).jobs.release.steps
   const fill = steps.find((step) => step.env?.GOOGLE_OAUTH_CLIENT)
   expect(fill.env.GOOGLE_OAUTH_CLIENT).toBe('${{ secrets.GOOGLE_OAUTH_CLIENT }}')
-  expect(fill.run).toMatch(/^jq -e '\{clientId: [^']+\}' <<<"\$GOOGLE_OAUTH_CLIENT" > plugins\/google\/oauth-client\.json\n$/)
-  expect(steps.indexOf(fill)).toBeLessThan(steps.findIndex((step) => step.run === 'npm run build -- artifact'))
+  expect(fill.run).toMatch(
+    /^jq -e '\{clientId: [^']+\}' <<<"\$GOOGLE_OAUTH_CLIENT" > plugins\/google\/oauth-client\.json\n$/,
+  )
+  expect(steps.indexOf(fill)).toBeLessThan(
+    steps.findIndex((step) => step.run === 'npm run build -- artifact'),
+  )
   expect(release).toContain("BROCREW_GOOGLE_REQUIRE_CLIENT: '1'")
   expect(fs.readFileSync(path.join(exported, 'plugins/google/oauth-client.json'), 'utf8')).toBe(
-    fs.readFileSync(path.join(import.meta.dirname, '../../plugins/google/oauth-client.json'), 'utf8'),
+    fs.readFileSync(
+      path.join(import.meta.dirname, '../../plugins/google/oauth-client.json'),
+      'utf8',
+    ),
   )
 })
