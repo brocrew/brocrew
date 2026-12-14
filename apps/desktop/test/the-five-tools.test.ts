@@ -954,8 +954,7 @@ describe('347 · the five tools', () => {
       // inventory is exactly this list", which a tool called `assign_work`, `delegate`, `hand_off`
       // or `enqueue_task` would break just as loudly as one called `dispatch`.
       expect(offered).toEqual([...TOOL_NAMES])
-      expect(offered).toHaveLength(34)
-      expect(offered.slice(-3)).toEqual(['compact_agent', 'rename_conversation', 'schedule_work'])
+      expect(offered).toHaveLength(36)
     })
 
     it('⚠️ a tool that dispatches work names its recipient', async () => {
@@ -990,6 +989,7 @@ describe('347 · the five tools', () => {
         | 'nothing at all'
         | 'a theme'
         | 'a recipient and time'
+        | 'a schedule it made'
         // A server to register: `request_mcp_server` names the server and who would get it, and
         // hands nobody work.
         | 'a server to register'
@@ -1059,7 +1059,6 @@ describe('347 · the five tools', () => {
         // the caller may already reach. See `who-exists-and-what-they-were-told.test.ts` for why the
         // argument opens a record rather than narrowing the list.
         list_profiles: 'an agent, by its profile',
-        // ⚑ **D-016** — `list_documents` went with the document registry.
         // 🔴 **582 · it names THE AGENT the rules are for**, which is `message_agent`'s answer and
         // for its reason: a caller has to spell an identity that already exists, so it cannot hand
         // work to somebody who is not named yet. ⛔ And it queues no WORK at all — the proposal arm
@@ -1069,7 +1068,6 @@ describe('347 · the five tools', () => {
         read_own_notes: 'the agent',
         write_own_notes: 'nothing at all',
         write_agent_rules: 'the agent',
-        // ⚑ **D-017** — `end_agent` and `663`'s `resume_agent` (both *the agent*) are gone.
         // ⚑ **D-009 · it names a question the caller asked**, and queues nothing at all.
         withdraw_question: 'a question it asked',
         // ⚑ **D-012 · it names the conversation it reads**, and queues nothing at all.
@@ -1094,6 +1092,8 @@ describe('347 · the five tools', () => {
         // nobody work: only the person's answer reaches the caller.
         request_action: 'a piece it was given',
         schedule_work: 'a recipient and time',
+        list_schedules: 'nothing at all',
+        cancel_schedule: 'a schedule it made',
       }
       await personOpens(DEFAULT_PROFILE_ID)
       const offered = starts.at(-1)!.agentTools!
@@ -1116,6 +1116,7 @@ describe('347 · the five tools', () => {
             'every_hours',
           ])
         }
+        if (names === 'a schedule it made') expect(shape, tool.name).toContain('id')
         if (names === 'the agent') expect(shape, tool.name).toContain('agent')
         if (names === 'the conversation') {
           expect(shape, tool.name).toEqual(['conversation', 'title'])
@@ -1395,7 +1396,6 @@ describe('347 · the five tools', () => {
       // The mirror, so the sweep above is not passing over an empty file.
       expect(code).toContain('host.giveWork')
       expect(code).toContain('host.queueMessage')
-      // ⚑ **D-017** — `host.endAgent` went with `end_agent`; `interrupt_agent`'s door stands in.
       expect(code).toContain('host.interruptAgent')
       expect(code).toContain('host.writeAgentRules')
     })

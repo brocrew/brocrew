@@ -687,11 +687,7 @@ import { PieceEndings } from './host-split/piece-endings'
 import { PieceUpdateDelivery } from './host-split/piece-update-delivery'
 import { Reconciliation } from './host-split/reconciliation'
 import { ScheduledWork } from './host-split/scheduled-work'
-import type {
-  ScheduledOccurrence,
-  ScheduleWorkInput,
-  ScheduleWorkResult,
-} from '../../shared/scheduled-work-contract'
+import type { AgentSchedules, ScheduledOccurrence } from '../../shared/scheduled-work-contract'
 import { MovesAndAnswers } from './host-split/moves-and-answers'
 import { DeleteAndArchive } from './host-split/delete-and-archive'
 import { ServiceStarts } from './host-split/service-starts'
@@ -2288,11 +2284,9 @@ export class RuntimeHost implements LiveHost {
     },
   })
 
-  scheduleWork(input: ScheduleWorkInput, by: Caller): ScheduleWorkResult {
+  schedulesOf(by: Caller): AgentSchedules | null {
     const sender = sessionSpeakingAs(by)
-    return sender === null
-      ? { reason: 'Set the schedule from an agent conversation.' }
-      : this.scheduledWork.create(sender, input)
+    return sender === null ? null : this.scheduledWork.of(sender)
   }
 
   readScheduledWork(): ReturnType<ScheduledWork['list']> {

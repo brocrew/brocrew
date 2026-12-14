@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import type { AgentToolDefinition } from '@brobot2/runtime'
+import type { AgentToolAnswer, AgentToolDefinition } from '@brobot2/runtime'
 import type { Caller } from '../conversation-caller'
+import type { ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
 import { DAILY_TIME } from '../scheduled-work-time'
 import { answer, refusalAnswer } from './answers'
 import { documentedToolEnum, TOOL_INPUT_ENUMS } from './catalog'
@@ -38,8 +39,14 @@ const fields = z.object({
   every_hours: z.number().positive().optional(),
 })
 
+const NO_SUCH_SCHEDULE = 'No upcoming schedule of yours has that id. list_schedules shows yours.'
+const NOT_AN_AGENT = 'Set the schedule from an agent conversation.'
+
+const malformed = (...problems: string[]): AgentToolAnswer =>
+  refusalAnswer(refuseTool('malformed-request', { problems }))
+
 export function createScheduleWorkTool(
-  host: Pick<AgentToolHost, 'scheduleWork'>,
+  host: Pick<AgentToolHost, 'schedulesOf'>,
   by: Caller,
 ): AgentToolDefinition & { readonly name: 'schedule_work' } {
   return {
@@ -63,28 +70,92 @@ export function createScheduleWorkTool(
       }
       const { at, daily_at: dailyAt, every_hours: everyHours, ...item } = parsed.data
       if ([at, dailyAt, everyHours].filter((value) => value !== undefined).length !== 1) {
-        return refusalAnswer(
-          refuseTool('malformed-request', {
-            problems: ['Supply exactly one of at, daily_at, or every_hours.'],
-          }),
-        )
+        return malformed('Supply exactly one of at, daily_at, or every_hours.')
       }
-      const saved = host.scheduleWork(
-        {
-          ...item,
-          at: at === undefined ? null : Date.parse(at),
-          dailyAt: dailyAt ?? null,
-          everyHours: everyHours ?? null,
-        },
-        by,
-      )
-      if ('reason' in saved) {
-        return refusalAnswer(refuseTool('malformed-request', { problems: [saved.reason] }))
-      }
+      const mine = host.schedulesOf(by)
+      if (mine === null) return malformed(NOT_AN_AGENT)
+      const saved = mine.create({
+        ...item,
+        at: at === undefined ? null : Date.parse(at),
+        dailyAt: dailyAt ?? null,
+        everyHours: everyHours ?? null,
+      })
+      if ('reason' in saved) return malformed(saved.reason)
       return answer(
         { outcome: 'ok', id: saved.id, dueAt: saved.dueAt },
         `Scheduled for ${new Date(saved.dueAt).toISOString()}.`,
       )
+    },
+  }
+}
+
+const repeatsWords = (row: ScheduledWorkRow): string =>
+  row.dailyAt !== null
+    ? `daily at ${row.dailyAt}`
+    : row.everyHours !== null
+      ? `every ${row.everyHours} hours`
+      : 'once'
+
+export function createListSchedulesTool(
+  host: Pick<AgentToolHost, 'schedulesOf' | 'addressOf'>,
+  by: Caller,
+): AgentToolDefinition & { readonly name: 'list_schedules' } {
+  return {
+    name: 'list_schedules',
+    description:
+      'List your upcoming schedules with their ids. To change one, cancel_schedule it, then schedule_work again.',
+    beyondItsRails: 'nothing-its-rails-do-not-cover',
+    input: {},
+    call: async () => {
+      const mine = host.schedulesOf(by)
+      if (mine === null) return malformed(NOT_AN_AGENT)
+      const rows = mine.list()
+      const to = (row: ScheduledWorkRow) =>
+        row.to.kind === 'person' ? 'a-person' : host.addressOf(row.to.conversation)
+      return answer(
+        {
+          outcome: 'ok',
+          schedules: rows.map((row) => ({
+            id: row.id,
+            kind: row.kind,
+            to: to(row),
+            title: row.title,
+            text: row.text,
+            dueAt: row.nextDueAt,
+            daily_at: row.dailyAt,
+            every_hours: row.everyHours,
+          })),
+        },
+        rows.length === 0
+          ? 'You have no upcoming schedules.'
+          : rows
+              .map(
+                (row) =>
+                  `${row.id} · ${row.title} · to ${to(row)} · next ${new Date(row.nextDueAt!).toISOString()} · ${repeatsWords(row)}`,
+              )
+              .join('\n'),
+      )
+    },
+  }
+}
+
+export function createCancelScheduleTool(
+  host: Pick<AgentToolHost, 'schedulesOf'>,
+  by: Caller,
+): AgentToolDefinition & { readonly name: 'cancel_schedule' } {
+  return {
+    name: 'cancel_schedule',
+    description: 'Cancel one of your upcoming schedules by id.',
+    beyondItsRails: 'nothing-its-rails-do-not-cover',
+    input: { id: z.string().describe('The schedule, from list_schedules.') },
+    call: async (args) => {
+      const id = typeof args.id === 'string' ? args.id.trim() : ''
+      if (id === '') return malformed('id: Name the schedule to cancel.')
+      const mine = host.schedulesOf(by)
+      if (mine === null) return malformed(NOT_AN_AGENT)
+      return mine.cancel(id)
+        ? answer({ outcome: 'ok', id }, 'Cancelled.')
+        : malformed(NO_SUCH_SCHEDULE)
     },
   }
 }
