@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import type { ListedConversation } from '../../src/renderer/src/lib/conversation-list'
@@ -205,4 +205,21 @@ it('puts the sign-in remedy above send after a sign-in refusal', async () => {
   busy.value = false
   await expect.poll(() => m.host.querySelector('[data-cy="sign-in-panel"]')).not.toBeNull()
   beforeSend(m, m.q('sign-in-panel'))
+})
+it('a recent row keeps counting its age while the front door stays open', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  try {
+    const drawn = Date.UTC(2026, 11, 14, 7, 43, 55)
+    vi.setSystemTime(drawn)
+    const { m } = open([row('asked', 'Which fruit', drawn - 23_000)])
+    await nextTick()
+    const age = () => m.q('recent-conversation-asked').querySelector('time')?.textContent
+    expect(age()).toBe('23s ago')
+    await vi.advanceTimersByTimeAsync(9 * 60_000)
+    await nextTick()
+    // The shared clock ticks on the minute: the last tick was 07:52:00, 8m28s after the record.
+    expect(age()).toBe('8m ago')
+  } finally {
+    vi.useRealTimers()
+  }
 })
