@@ -9,6 +9,7 @@ let stopHearing: (() => void) | undefined
 onMounted(async () => {
   if (!phone) return
   stopHearing = phone.onChanged((next) => {
+    trouble.value = ''
     state.value = next
   })
   state.value = await phone.read()

@@ -185,3 +185,23 @@ it('a refused copy says so in the card, keeps the label, and clears when access 
   button(m).click()
   await vi.waitFor(() => expect(card.querySelector('[role=status]')).toBeNull())
 })
+
+it('a refused copy does not outlive access stopping in another window', async () => {
+  const phone = phoneMain()
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: vi.fn(async () => Promise.reject(new Error('refused'))) },
+  })
+  const m = general(phone)
+  await vi.waitFor(() => expect(phone.bridge.read).toHaveBeenCalled())
+  button(m).click()
+  await vi.waitFor(() => expect(m.all('phone-access-copy')).toHaveLength(1))
+  ;(m.q('phone-access-copy') as HTMLButtonElement).click()
+  const card = m.q('phone-access')
+  await vi.waitFor(() => expect(card.querySelector('[role=status]')).not.toBeNull())
+  phone.tell({ on: false })
+  await vi.waitFor(() => expect(card.querySelector('[role=status]')).toBeNull())
+  phone.tell({ on: true, qr: QR, link: LINK })
+  await vi.waitFor(() => expect(m.all('phone-access-copy')).toHaveLength(1))
+  expect(card.querySelector('[role=status]')).toBeNull()
+})
