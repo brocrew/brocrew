@@ -22,7 +22,8 @@ import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
 import { verifyBuiltInSkills } from '../src/main/skills/built-in-catalogue'
 import { SharedSkillLibrary } from '../src/main/skills/shared-library'
 import { convertSharedSkills } from '../src/main/skills/shared-conversion'
-import { makeCheckpoint, isIntact, listCheckpoints } from '../src/main/recovery/checkpoint'
+import { isIntact, listCheckpoints } from '../src/main/recovery/checkpoint'
+import { finishedCheckpoint } from './recovery/lib/finished-checkpoint'
 import { ordinarySkillTree } from '../src/main/skills/ordinary-tree'
 import { nodeFs, type RecoveryFs } from '../src/main/recovery/files'
 import { restore, returnToNewer, recoverInterrupted } from '../src/main/recovery/restore'
@@ -35,7 +36,6 @@ import {
   copyHoldsTheData,
   verifyCheckpoint as rehearsalCheckpoint,
 } from '../../../scripts/lib/update-rehearsal-data.mjs'
-import { checkTheCopyHere } from './helpers/check-the-copy-here'
 import { legacySkillBody, writeLegacySkill } from './lib/legacy-skill-rows'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -81,8 +81,7 @@ async function shipped() {
   )
 }
 const checkpoint = (fs: RecoveryFs = nodeFs) =>
-  makeCheckpoint({
-    verifyCopy: checkTheCopyHere,
+  finishedCheckpoint({
     userData: root,
     ownership: 'sole',
     appVersion: 'fictional-shared-skills',

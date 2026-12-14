@@ -27,7 +27,6 @@ import {
   checkOf,
   type RecoveryFixtureOptions,
 } from './lib/recovery-fixture'
-import { checkTheCopyHere } from '../helpers/check-the-copy-here'
 import {
   installCoordinatorFixture,
   aBuildWithOneMoreMigration,
@@ -130,7 +129,6 @@ describe('a copy before a migration', () => {
   const checkingWithoutRoom = async (userData: string) =>
     checkOf(userData, {
       buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-      verifyCopy: checkTheCopyHere,
       now: () => now,
       fs: fullCopyFs,
       freeBytes: () => 0,
@@ -154,7 +152,6 @@ describe('a copy before a migration', () => {
     const needed = Math.ceil((await stat(databaseFile(userData))).size * 1.1) + 64 * 1024 * 1024
     const { deps } = checkOf(userData, {
       buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-      verifyCopy: checkTheCopyHere,
       now: () => now,
       fs: fullCopyFs,
       freeBytes: () => (existsSync(oldest.dir) ? needed - 1 : 1_000_000_000),
@@ -192,7 +189,6 @@ describe('a copy before a migration', () => {
     expect(bytes).toBeGreaterThan(free)
     const { deps } = checkOf(userData, {
       buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-      verifyCopy: checkTheCopyHere,
       now: () => now,
       fs: fullCopyFs,
       freeBytes: () => free,
@@ -255,7 +251,6 @@ describe('a copy before a migration', () => {
       const reached: { step: string; fallbackExists: boolean }[] = []
       const { deps, seen } = checkOf(userData, {
         buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-        verifyCopy: checkTheCopyHere,
         now: () => now,
         freeBytes: () => 1_000_000_000,
         beforeCheckpointStep: (step) => {
@@ -314,7 +309,6 @@ describe('a copy before a migration', () => {
     const live = databaseContents(databaseFile(userData))
     const { deps, seen } = checkOf(userData, {
       buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-      verifyCopy: checkTheCopyHere,
     })
     expect(await inspect(deps)).toEqual({ kind: 'open', checkpoint: 'made' })
     expect(seen.lines).toEqual([CHECKPOINT_LINE])
@@ -373,7 +367,6 @@ SELECT * FROM no_such_migration_table;`,
     const userData = await aWorkspace({ migrations: THIS_BUILD, checkpoints: [] })
     const { deps, seen } = checkOf(userData, {
       buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-      verifyCopy: checkTheCopyHere,
       packaged: true,
     })
     expect(await inspect(deps)).toEqual({ kind: 'open', checkpoint: 'made' })
@@ -438,7 +431,6 @@ SELECT * FROM no_such_migration_table;`,
       fs: recording,
       working: said,
       buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-      verifyCopy: checkTheCopyHere,
       packaged: true,
     })
     expect(await inspect(reusing.deps)).toEqual({ kind: 'open', checkpoint: 'made' })
@@ -466,7 +458,6 @@ SELECT * FROM no_such_migration_table;`,
     const before = await treeOf(userData)
     const { deps, seen } = checkOf(userData, {
       buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-      verifyCopy: checkTheCopyHere,
       fs: fullCopyFs,
       freeBytes: () => 0,
     })

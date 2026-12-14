@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -10,16 +9,17 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createAppLifetime } from '../src/main/app-lifetime'
-import { CheckpointFailed, makeCheckpoint } from '../src/main/recovery/checkpoint'
 import {
-  verifyInAWorker,
-  type CopyVerifier,
-  type VerifyCopy,
-} from '../src/main/recovery/copy-check'
-import { nodeFs } from '../src/main/recovery/files'
-import { workspaceIdFile } from '../src/main/recovery/layout'
+  captureCheckpoint,
+  listCheckpoints,
+  type MakeCheckpointOptions,
+} from '../src/main/recovery/checkpoint'
+import { verifyInAWorker } from '../src/main/recovery/copy-check'
+import { checkpointDir, databaseFile } from '../src/main/recovery/layout'
+import { finishReplacement } from '../src/main/recovery/replace-checkpoint'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 import { parsed, recoveryFactory } from './helpers/entry-source'
+import { finishedCheckpoint } from './recovery/lib/finished-checkpoint'
 
 const recoveryWindowSource = ts.createSourceFile(
   'recovery-window-lifetime.ts',
@@ -105,44 +105,59 @@ for (const route of [
   'last recovery window on Linux',
   'last recovery window on Windows',
 ] as const) {
-  it(`${route} waits for the held verifier and for unfinished cleanup before exit`, async () => {
+  it(`${route} waits for the hash worker and for admitted recovery work before exit`, async () => {
     const folder = mkdtempSync(join(root, 'workspace-'))
     const userData = join(folder, 'data')
     mkdirSync(userData)
     const db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrations)
     db.close()
-    mkdirSync(join(userData, 'backups'))
-    writeFileSync(workspaceIdFile(userData), `${randomUUID()}\n`)
+    const options: MakeCheckpointOptions = {
+      userData,
+      ownership: 'sole',
+      appVersion: '1.0.0',
+      build: null,
+      reason: 'first-start-of-release',
+      log: () => {},
+    }
+    const previous = await finishedCheckpoint(options)
     const order: string[] = [],
       workers: Worker[] = []
     const started = gate(),
-      exited = gate(),
-      cleaning = gate(),
-      clean = gate(),
+      finishing = gate(),
+      finish = gate(),
       shutdown = gate()
+    const workerGate = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+    function letWorkerRun(): void {
+      Atomics.store(workerGate, 0, 1)
+      Atomics.notify(workerGate, 0)
+    }
     let births = 0
-    const verifier = verifyInAWorker((request) => {
+    const hasher = verifyInAWorker((request) => {
       births++
-      const worker = new Worker(bundle, { workerData: request })
+      const worker = new Worker(
+        `const { workerData } = require('node:worker_threads')
+        Atomics.wait(workerData.gate, 0, 0)
+        require(workerData.bundle)`,
+        { eval: true, workerData: { ...request, hashOnly: true, bundle, gate: workerGate } },
+      )
       workers.push(worker)
       worker.once('online', started.resolve)
-      worker.once('exit', () => {
-        order.push('worker exit')
-        exited.resolve()
-      })
+      worker.once('exit', () => order.push('worker exit'))
       return worker
-    }, 500)
-    const verify: VerifyCopy = typeof verifier === 'function' ? verifier : verifier.verify
+    })
+    const abort = new AbortController()
+    const stopping = gate()
+    abort.signal.addEventListener('abort', stopping.resolve, { once: true })
+    let capturedId = ''
     let checking: Promise<unknown> | undefined
     const listeners = new Map<string, ((event: { preventDefault(): void }) => void)[]>()
     let closeWindow!: () => void
     const context: Record<string, unknown> = {
-      recoveryCopyVerifier: verifier,
-      recoveryCopyHasher: { stop: async () => undefined },
+      recoveryCopyHasher: hasher,
       launchCompaction: { stop: async () => undefined },
       launchOpening: { stop: async () => undefined },
-      recoveryCaptureAbort: new AbortController(),
+      recoveryCaptureAbort: abort,
       recoveryWork: new Set(),
       stoppingRecoveryWork: null,
       createAppLifetime,
@@ -165,33 +180,23 @@ for (const route of [
       ipcMain: {},
       theRecoveryService: () => ({
         inspect: () => {
-          checking = makeCheckpoint({
-            userData,
-            ownership: 'sole',
-            appVersion: '1.0.0',
-            build: null,
-            reason: 'first-start-of-release',
-            verifyCopy: verify,
-            log: () => {},
-            fs: {
-              ...nodeFs,
-              rename: async (from, to) => {
-                if (to.includes('deleting-')) {
-                  order.push('cleanup entered')
-                  cleaning.resolve()
-                  await clean.promise
-                }
-                await nodeFs.rename(from, to)
-              },
-            },
-          }).then(
-            () => ({ kind: 'open' }),
-            (error: unknown) => {
-              expect(error).toBeInstanceOf(CheckpointFailed)
-              order.push('cleanup done')
+          checking = (async () => {
+            const captureOptions = { ...options, hashCopy: hasher.verify, signal: abort.signal }
+            const captured = await captureCheckpoint(captureOptions)
+            capturedId = captured.manifest.id
+            const finalization = finishReplacement(captured, captureOptions, [])
+            try {
+              await expect(finalization).rejects.toThrow(
+                'its check was ended, as BroCrew is closing',
+              )
               return { kind: 'failed' }
-            },
-          )
+            } finally {
+              order.push('recovery finishing')
+              finishing.resolve()
+              await finish.promise
+              order.push('recovery done')
+            }
+          })()
           return checking
         },
       }),
@@ -257,31 +262,33 @@ for (const route of [
             listener({ preventDefault() {} })
         }
       }
-      // A check under way runs to its end, as ending its worker inside SQLite aborts the app. This
-      // observes that worker's exit, then holds the actual filesystem cleanup so worker exit alone
-      // cannot satisfy either quit route.
-      await Promise.race([
-        exited.promise,
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('quit did not wait for its verifier')), 2_000),
-        ),
-      ])
-      await cleaning.promise
+      await stopping.promise
+      expect(order).toEqual([])
+      letWorkerRun()
+      // Hold the admitted recovery operation after the worker exits.
+      await finishing.promise
+      expect(order).toEqual(['worker exit', 'recovery finishing'])
       expect(order).not.toContain('process exit')
-      expect((await verify(join(userData, 'brobot2.sqlite'))).kind).toBe('failed')
+      expect((await hasher.verify(databaseFile(userData))).kind).toBe('failed')
       expect(births).toBe(1)
-      clean.resolve()
+      finish.resolve()
       await shutdown.promise
       await inspecting
-      expect(order).toEqual(['worker exit', 'cleanup entered', 'cleanup done', 'process exit'])
-      expect(readdirSync(join(userData, 'backups'))).toEqual(['workspace-id'])
+      expect(order).toEqual(['worker exit', 'recovery finishing', 'recovery done', 'process exit'])
+      expect((await listCheckpoints(userData)).map(({ manifest }) => manifest.id)).toEqual([
+        previous.manifest.id,
+      ])
+      const unfinished = checkpointDir(userData, capturedId)
+      expect(existsSync(join(unfinished, 'unfinished'))).toBe(true)
+      expect(existsSync(join(unfinished, 'manifest.json'))).toBe(false)
     } finally {
-      clean.resolve()
+      letWorkerRun()
+      finish.resolve()
       await Promise.all(workers.map((worker) => worker.terminate()))
       await checking
       await inspecting
       await (context.shutdown as () => Promise<void> | null)()
-      await (verifier as CopyVerifier).stop?.()
+      await hasher.stop()
     }
   })
 }

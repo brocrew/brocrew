@@ -21,9 +21,8 @@ import {
   migrationsRecordedIn,
   isLineagePrefix,
 } from '../src/main/recovery/database-facts'
-import { makeCheckpoint } from '../src/main/recovery/checkpoint'
+import { finishedCheckpoint } from './recovery/lib/finished-checkpoint'
 import { restore, returnToNewer } from '../src/main/recovery/restore'
-import { checkTheCopyHere } from './helpers/check-the-copy-here'
 import {
   chooseLegacySkill,
   legacySkillBody,
@@ -162,8 +161,7 @@ describe('skills follow the database upgrade and recovery boundary', () => {
     expect(migrationsRecordedIn(db)).toHaveProperty('migrations.length', 12)
     expect(db.prepare("SELECT name FROM sqlite_schema WHERE name LIKE 'skill_%'").all()).toEqual([])
     db.close()
-    const checkpoint = await makeCheckpoint({
-      verifyCopy: checkTheCopyHere,
+    const checkpoint = await finishedCheckpoint({
       userData,
       ownership: 'sole',
       appVersion: 'fictional-before-skills',
@@ -218,8 +216,7 @@ describe('skills follow the database upgrade and recovery boundary', () => {
     const first = recipe(db, 'First fictional recipe.', 'v1')
     chooseLegacySkill(db, 'aid:recipe-worker', first.id, 'on')
     db.close()
-    const checkpoint = await makeCheckpoint({
-      verifyCopy: checkTheCopyHere,
+    const checkpoint = await finishedCheckpoint({
       userData,
       ownership: 'sole',
       appVersion: 'fictional',

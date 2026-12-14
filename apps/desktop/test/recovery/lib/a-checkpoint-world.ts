@@ -24,15 +24,14 @@ import { afterEach, beforeAll } from 'vitest'
 import { openDatabase } from '../../../src/main/db/connection'
 import { applyMigrations } from '../../../src/main/db/migrate'
 import {
-  makeCheckpoint,
   type Checkpoint,
   type MakeCheckpointOptions,
   type PruneOptions,
 } from '../../../src/main/recovery/checkpoint'
+import { finishedCheckpoint } from './finished-checkpoint'
 import type { CheckpointManifest, Migration } from '../../../src/main/recovery/contract'
 import { buildLineage, type BuildMigration } from '../../../src/main/recovery/database-facts'
 import { nodeFs, type RecoveryFs } from '../../../src/main/recovery/files'
-import { checkTheCopyHere } from '../../helpers/check-the-copy-here'
 
 const LATEST = THE_BUILDS[THE_BUILDS.length - 1] ?? 0
 const A_LATER_ONE = LATEST + 86_400_000
@@ -113,8 +112,7 @@ const SOLE: PruneOptions = { ownership: 'sole' }
 const fullCopyFs: RecoveryFs = { ...nodeFs, cloneFile: () => Promise.reject(coded('ENOTSUP')) }
 
 function make(userData: string, options: Partial<MakeCheckpointOptions> = {}): Promise<Checkpoint> {
-  return makeCheckpoint({
-    verifyCopy: checkTheCopyHere,
+  return finishedCheckpoint({
     userData,
     ownership: 'sole',
     appVersion: '0.1.0',

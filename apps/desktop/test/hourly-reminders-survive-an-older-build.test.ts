@@ -1,7 +1,6 @@
-import { makeCheckpoint } from '../src/main/recovery/checkpoint'
+import { finishedCheckpoint } from './recovery/lib/finished-checkpoint'
 import { couldBeOffered } from '../src/main/recovery/checkpoint-found'
 import { createRecoveryService } from '../src/main/recovery/coordinator'
-import { checkTheCopyHere } from './helpers/check-the-copy-here'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -261,13 +260,12 @@ it('offers and restores a checkpoint made by the numbered hourly build', async (
     .prepare('INSERT INTO __drizzle_migrations(hash, created_at) VALUES (?, ?)')
     .run('a76103f748e4551eb72e31acd99a52104cc31f05f0ce8fc2340207dbc280cfb0', 1797050129161)
   original.close()
-  const copy = await makeCheckpoint({
+  const copy = await finishedCheckpoint({
     userData: f.folder,
     ownership: 'sole',
     appVersion: '0.2.61',
     build: 'fictional',
     reason: 'first-start-of-release',
-    verifyCopy: checkTheCopyHere,
     log: () => {},
   })
   expect(couldBeOffered(copy, build)).toBe(true)
@@ -281,7 +279,6 @@ it('offers and restores a checkpoint made by the numbered hourly build', async (
     build: 'fictional',
     packaged: false,
     ownership: async () => 'sole',
-    verifyCopy: checkTheCopyHere,
     log: () => {},
   })
   // All checkpoint restores use the existing history-only mode.

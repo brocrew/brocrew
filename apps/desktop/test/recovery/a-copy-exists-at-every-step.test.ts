@@ -14,7 +14,6 @@ import {
   captureAfterCompaction,
   prepareCheckpointReplacement,
 } from '../../src/main/recovery/replace-checkpoint'
-import { checkTheCopyHere } from '../helpers/check-the-copy-here'
 import {
   aBuildWithOneMoreMigration,
   aRoot,
@@ -88,7 +87,6 @@ describe('a complete recovery copy exists at every step', () => {
     const watch = watched(userData, fullCopyFs)
     const { deps } = checkOf(userData, {
       buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-      verifyCopy: checkTheCopyHere,
       now: () => NOW,
       fs: watch.fs,
       beforeCheckpointStep: (step) => {
@@ -118,7 +116,6 @@ describe('a complete recovery copy exists at every step', () => {
       {
         ...options,
         build: null,
-        verifyCopy: checkTheCopyHere,
         log: () => undefined,
         beforeStep: (step) => {
           if (step === stoppedAt) throw new Error('stopped by the test')
@@ -149,7 +146,6 @@ describe('a complete recovery copy exists at every step', () => {
     const disk = { full: true }
     const { deps } = checkOf(userData, {
       buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-      verifyCopy: checkTheCopyHere,
       now: () => NOW,
       fs: fullCopyFs,
       beforeCheckpointStep: (step) => {
@@ -196,7 +192,6 @@ describe('a complete recovery copy exists at every step', () => {
     const userData = await aWorkspaceWithCopies()
     const { deps } = checkOf(userData, {
       buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-      verifyCopy: checkTheCopyHere,
       now: () => NOW,
       fs: fullCopyFs,
       freeBytes: () => 0,
@@ -231,7 +226,6 @@ describe('a complete recovery copy exists at every step', () => {
       appVersion: THIS_VERSION,
       build: null,
       reason: 'after-compaction',
-      verifyCopy: checkTheCopyHere,
       log: () => undefined,
     })
     const made = await captured.finish()

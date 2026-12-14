@@ -34,7 +34,6 @@ import {
 } from './files'
 import {
   COPY_FILE,
-  MANIFEST_FILE,
   UNFINISHED_FILE,
   backupsDir,
   checkpointDatabase,
@@ -196,7 +195,6 @@ export interface MakeCheckpointOptions {
   readonly freeBytes?: (path: string) => number | null
   readonly log?: (line: string) => void
   readonly beforeStep?: (step: CheckpointStep) => void
-  readonly verifyCopy: VerifyCopy
   readonly hashCopy?: VerifyCopy
   readonly signal?: AbortSignal
   readonly expectedMigrations?: readonly Migration[]
@@ -251,29 +249,8 @@ function completion(
   }
 }
 
-export async function makeCheckpoint(options: MakeCheckpointOptions): Promise<Checkpoint> {
-  const captured = await capture(options, options.verifyCopy)
-  const folder = checkpointDir(options.userData, captured.manifest.id)
-  try {
-    return await captured.finish()
-  } catch (error) {
-    const fs = options.fs ?? nodeFs
-    if (!(await pathExists(join(folder, MANIFEST_FILE), fs))) {
-      await removeUnfinished(options.userData, folder, fs)
-    }
-    throw failureFrom(error)
-  }
-}
-
 export async function captureCheckpoint(
   options: MakeCheckpointOptions,
-): Promise<CapturedCheckpoint> {
-  return capture(options)
-}
-
-async function capture(
-  options: MakeCheckpointOptions,
-  verifySource?: VerifyCopy,
 ): Promise<CapturedCheckpoint> {
   const { userData } = options
   const fs = options.fs ?? nodeFs
@@ -299,7 +276,6 @@ async function capture(
       userData,
       freeBytes: room,
       credit: () => comingBack,
-      verifySource,
     })
     // The copy is written compressed, so its room is what the compressed copy takes.
     const free = room(userData)

@@ -20,6 +20,7 @@ import {
 import { parseManifest } from '../../src/main/recovery/contract'
 import { migrationsOf } from '../../src/main/recovery/database-facts'
 import { nodeFs } from '../../src/main/recovery/files'
+import { finishReplacement } from '../../src/main/recovery/replace-checkpoint'
 import {
   LINEAGE,
   START,
@@ -222,9 +223,6 @@ describe('private capture before background v1 completion', () => {
     appVersion: '0.2.20',
     build: 'fictional-build',
     reason: 'before-migration',
-    verifyCopy: async () => {
-      throw new Error('no startup integrity sweep')
-    },
     log: () => undefined,
   })
 
@@ -268,26 +266,58 @@ describe('private capture before background v1 completion', () => {
     ])
   })
 
-  it('keeps private capture and previous backups on hash failure, then resumes without recapturing live state', async () => {
-    const { userData, copy: previous } = await aCopiedWorkspace()
-    const options = optionsFor(userData)
-    const captured = await captureCheckpoint({
-      ...options,
-      hashCopy: async () => ({ kind: 'failed', message: 'fictional hash EIO' }),
-    })
-    await expect(captured.finish()).rejects.toThrow('fictional hash EIO')
-    expect(await prune(userData, LINEAGE, SOLE)).toEqual([])
-    expect(existsSync(previous.folder)).toBe(true)
-    const resumed = await resumeCapturedCheckpoints(options)
-    expect(resumed.map(({ manifest }) => manifest.id)).toEqual([captured.manifest.id])
-    const made = await resumed[0]!.finish()
-    expect(parseManifest(readFileSync(join(made.folder, 'manifest.json'), 'utf8'))).toEqual({
-      ok: true,
-      value: made.manifest,
-    })
-    expect(existsSync(join(made.folder, 'unfinished'))).toBe(false)
-    expect(existsSync(previous.folder)).toBe(true)
-  })
+  const failures: ReadonlyArray<[string, Partial<MakeCheckpointOptions>, string]> = [
+    [
+      'hash failure',
+      {
+        hashCopy: async () => ({ kind: 'failed', message: 'fictional hash EIO' }),
+      },
+      'fictional hash EIO',
+    ],
+    [
+      'a fault before the manifest',
+      {
+        beforeStep: (step) => {
+          if (step === 'manifest') throw coded('EIO')
+        },
+      },
+      'EIO',
+    ],
+    [
+      'a manifest write failure',
+      {
+        fs: {
+          ...nodeFs,
+          open: (path, flags, mode) =>
+            path.includes('manifest.json') && flags === 'wx'
+              ? Promise.reject(coded('ENOSPC'))
+              : nodeFs.open(path, flags, mode),
+        },
+      },
+      'ENOSPC',
+    ],
+  ]
+
+  it.each(failures)(
+    'keeps private capture and previous backups after %s, then resumes without recapturing live state',
+    async (_what, faults, message) => {
+      const { userData, copy: previous } = await aCopiedWorkspace()
+      const options = optionsFor(userData)
+      const captured = await captureCheckpoint({ ...options, ...faults })
+      await expect(finishReplacement(captured, options, LINEAGE)).rejects.toThrow(message)
+      expect(await prune(userData, LINEAGE, SOLE)).toEqual([])
+      expect(existsSync(previous.folder)).toBe(true)
+      const resumed = await resumeCapturedCheckpoints(options)
+      expect(resumed.map(({ manifest }) => manifest.id)).toEqual([captured.manifest.id])
+      const made = await resumed[0]!.finish()
+      expect(parseManifest(readFileSync(join(made.folder, 'manifest.json'), 'utf8'))).toEqual({
+        ok: true,
+        value: made.manifest,
+      })
+      expect(existsSync(join(made.folder, 'unfinished'))).toBe(false)
+      expect(existsSync(previous.folder)).toBe(true)
+    },
+  )
 
   it('cancels completion without deleting the durable capture or publishing a partial manifest', async () => {
     const userData = aLiveWorkspace()
