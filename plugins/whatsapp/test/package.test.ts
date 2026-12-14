@@ -936,7 +936,7 @@ it('subscribes only to readable groups and rechecks access after the head lookup
   expect(settings.subscriptions()).toEqual([])
 })
 
-it.each(['unsubscribe', 'group-off', 'read-off', 'logout'] as const)(
+it.each(['unsubscribe', 'group-off', 'read-off', 'logout', 'other-caller'] as const)(
   'does not recreate a watcher when %s occurs during the subscribe cursor read',
   async (action) => {
     const { client, settings, bridge } = await boot({ read: true })
@@ -971,10 +971,11 @@ it.each(['unsubscribe', 'group-off', 'read-off', 'logout'] as const)(
     }
     if (action === 'logout') settings.forgetGroups()
     held.resolve()
+    const subscribed = action === 'other-caller'
     expect((await subscribing).content).toEqual([
-      { type: 'text', text: JSON.stringify({ subscribed: false, group: ROWING.jid }) },
+      { type: 'text', text: JSON.stringify({ subscribed, group: ROWING.jid }) },
     ])
-    expect(settings.subscriptions()).toEqual([])
+    expect(settings.subscriptions()).toHaveLength(subscribed ? 1 : 0)
     // A later deliberate subscribe starts fresh, rather than inheriting a cancellation tombstone.
     await call('subscribe_group')
     expect(settings.subscriptions()).toHaveLength(1)
