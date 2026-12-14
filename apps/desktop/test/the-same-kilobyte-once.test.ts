@@ -1,6 +1,6 @@
 import type { InjectedInstruction, SessionInstructions } from '../src/shared/instruction-contracts'
 import { describe, expect, it } from 'vitest'
-import { legacyWorkspaceFiles } from './helpers/legacy-workspace-files'
+import { legacyWorkspaceFiles, WORKSPACE_CANARY } from './helpers/legacy-workspace-files'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,11 +12,7 @@ import {
 } from '../src/main/runtime/instructions'
 import { CLAUDE_INSTRUCTIONS_FILE } from '../src/main/providers/claude/layout.mjs'
 import { CODEX_INSTRUCTIONS_FILE } from '../src/main/providers/codex/layout.mjs'
-import {
-  brobotWorkspace,
-  WORKSPACE_CANARY,
-  workspaceOwnFilesIn,
-} from '../src/main/runtime/workspace'
+import { brobotWorkspace, workspaceOwnFilesIn } from '../src/main/runtime/workspace'
 
 /**
  * 🔴 **The same kilobyte, once** (594, `HO-075` §1 · `576`'s measurement).

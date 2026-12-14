@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { howTheDatabaseFits } from '../src/main/db/newer-database'
-import { SKILL_CATALOGUE_TABLES } from '../src/main/db/skill-catalogue-tables'
+import { SKILL_CATALOGUE_TABLES } from '../../../scripts/lib/skill-catalogue-tables.mjs'
 import { APP_STATE_FILES } from '../src/main/recovery/state-files'
 import {
   buildLineage,

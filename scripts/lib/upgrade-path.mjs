@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { SKILL_CATALOGUE_TABLES } from '../../apps/desktop/src/main/db/skill-catalogue-tables.ts'
+import { SKILL_CATALOGUE_TABLES } from './skill-catalogue-tables.mjs'
 import { requireEvidence, sha256 } from './upgrade-evidence.mjs'
 
 import {
@@ -177,7 +177,7 @@ export function recordedLineage(rows) {
 
 export function stateFileNames(source) {
   const from = source.indexOf('export const APP_STATE_FILES')
-  const to = source.indexOf('export const NOT_STATE', from)
+  const to = source.indexOf('\n]', from)
   requireEvidence(from !== -1 && to > from, 'The state-file registry was not found.')
   const names = [...source.slice(from, to).matchAll(/name: '([^']+)'/g)].map((one) => one[1])
   requireEvidence(names.length > 0, 'The state-file registry names no file.')

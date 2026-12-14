@@ -29,6 +29,7 @@ import {
 } from '../lib/clean-base.mjs'
 import { trustedAnchor } from '../lib/safe-remove.mjs'
 import { defaultUserData, pastedImagesRoot } from '../lib/user-data.mjs'
+import { stateFileNames } from '../lib/upgrade-path.mjs'
 import {
   fixture,
   HIS_PROFILES,
@@ -168,11 +169,7 @@ describe('the source census — a new durable write under userData must not slip
     expect(layout).toContain("export const BACKUPS_DIRNAME = 'backups'")
     expect(layout).toContain("export const RECOVERY_DIRNAME = 'recovery'")
     const registry = code('apps/desktop/src/main/recovery/state-files.ts')
-    const states = registry.slice(
-      registry.indexOf('export const APP_STATE_FILES'),
-      registry.indexOf('export const NOT_STATE'),
-    )
-    const stateNames = [...states.matchAll(/name: '([^']+)'/g)].map((match) => match[1])
+    const stateNames = stateFileNames(registry)
     expect(stateNames.length, 'the state-file registry names no file').toBeGreaterThan(4)
     for (const name of stateNames) {
       expect(named, `${name} is a state file and the manifest does not name it`).toContain(name)
