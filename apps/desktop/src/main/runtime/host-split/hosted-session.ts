@@ -254,6 +254,8 @@ interface HostedSession extends LiveHistoryState {
   handingOver: readonly QueuedMessage[]
   usageRefusableInput?: readonly QueuedMessage[]
   diedOnAStaleSignIn?: true
+  /** The window that ran it is leaving, so its stop does not keep that window looking at it. */
+  itsWindowLeft?: true
   whatItsFailedTurnWasFor?: WhatAFailedTurnWasFor
   finishedSinceItsLastTurn: readonly BackgroundWorkEnded[]
   lastStopEnded: readonly string[]
