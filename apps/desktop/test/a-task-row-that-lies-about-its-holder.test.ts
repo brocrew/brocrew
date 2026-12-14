@@ -1,7 +1,7 @@
 import { personOpener } from './helpers/person-opens-session'
 import { callOn } from './helpers/call-tool'
 import type { UnqueuedMessageEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,7 +15,11 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { undrivenSentence } from '../src/shared/stalled-work'
-import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
+import {
+  closeHostFixtureFailFast,
+  RecordingSink,
+  numberedFixtureHostPaths,
+} from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
 
 /**
@@ -142,11 +146,7 @@ describe('648 · a task row that lies about its holder', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const personOpens = personOpener(() => ({ host, root, window }), 'auto')
   const theToolsetJustHandedOut = (): AgentToolset => {
