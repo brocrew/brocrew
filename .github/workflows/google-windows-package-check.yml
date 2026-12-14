@@ -1,0 +1,50 @@
+name: Google plugin Windows package check
+on:
+  push:
+    branches: ['windows-google-package-check']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --config.package-import-method=copy
+      - run: npm ci --prefix plugins/google --ignore-scripts --no-audit --no-fund
+      - name: Build the Windows package from the empty client file, then verify it with the app's own checks
+        run: |
+          cat > scripts/test/zz-windows-google.test.mjs <<'T'
+          import fs from 'node:fs'
+          import os from 'node:os'
+          import path from 'node:path'
+          import { expect, it } from 'vitest'
+          import { buildGooglePackage } from '../../plugins/google/build.mjs'
+          import { createRepoAwarePluginVerifier } from '../../apps/desktop/src/main/plugins/package-verifier'
+          import { catalogueBytes } from '../../apps/desktop/test/plugin-package-fixtures'
+          it('builds and verifies the real Google package for Windows x64', async () => {
+            const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'google-win-'))
+            const target = { os: 'win32', cpu: 'x64' }
+            const out = path.join(folder, 'out')
+            const release = await buildGooglePackage(out, 'c'.repeat(40), target)
+            const archive = fs.readFileSync(path.join(out, 'google.tar'))
+            const pkg = createRepoAwarePluginVerifier({ target })
+              .verifyCatalogue(catalogueBytes({ format: 2, entries: [release] }).bytes)
+              .verifyPackage('google', release.version, archive)
+            expect(pkg.compatibility).toEqual({ host: true, tools: true, ui: true })
+            expect(pkg.manifest.platforms).toEqual([target])
+            expect(pkg.filePaths).toEqual(expect.arrayContaining(['server.mjs', 'ui/index.html']))
+            console.log('WINDOWS-PACKAGE-VERIFIED bytes', archive.length, 'files', pkg.filePaths.length, 'platform', process.platform)
+          })
+          T
+          pnpm exec vitest run --project scripts scripts/test/zz-windows-google.test.mjs
