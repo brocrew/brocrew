@@ -77,7 +77,9 @@ async function settingsPage() {
       fixture: {
         requests: Array<{ method: string; payload: { action?: string; enabled?: boolean } }>
         fail: boolean
-        snapshot: { groups: Array<{ jid: string; name: string; canWrite: boolean }> }
+        snapshot: {
+          groups: Array<{ jid: string; name: string; canWrite: boolean; watching?: string[] }>
+        }
       }
     }
   ).fixture
@@ -230,4 +232,18 @@ it('keeps reading and the robot prefix above a short list with its controls outs
   await vi.waitFor(() =>
     expect(p.names().slice(0, 4)).toEqual(['amber Club', 'Zulu Team', 'ATLAS Team', 'Birch Club']),
   )
+})
+
+it('shows watching conversations on their existing group row and removes the label when none remain', async () => {
+  const p = await settingsPage()
+  p.fixture.snapshot.groups[0].watching = ['Rowing assistant', 'Second conversation']
+  p.search('zulu')
+  expect(p.doc.querySelectorAll('#groups li')).toHaveLength(1)
+  expect(p.doc.querySelector('.group-watchers')?.textContent).toBe(
+    'Watching: Rowing assistant, Second conversation',
+  )
+  expect(p.doc.querySelectorAll('#groups input[role="switch"]')).toHaveLength(1)
+  p.fixture.snapshot.groups[0].watching = []
+  p.search('zulu')
+  expect(p.doc.querySelector('.group-watchers')).toBeNull()
 })
