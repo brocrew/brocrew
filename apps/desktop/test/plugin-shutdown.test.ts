@@ -7,6 +7,7 @@ import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import { createSupervisorLifecycle } from '../src/main/plugins/lifecycle/supervisor'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
 import type { createPluginNodeHost, PluginNodeProcess } from '../src/main/plugins/node-host'
+import { PluginHostMessages } from '../src/main/plugins/node-host-messages'
 import { manifestFor, packageFixture, catalogueBytes } from './plugin-package-fixtures'
 import type { LifecycleRuntime } from '../src/main/plugins/lifecycle/types'
 import { pluginFailureCause } from '../src/main/plugins/startup-failure'
@@ -29,6 +30,7 @@ function inertHost() {
     exit: ReturnType<typeof deferred<{ exited: boolean }>>
   }[] = []
   const host = {
+    messages: new PluginHostMessages(),
     start: vi.fn(async () => {
       const exit = deferred<{ exited: boolean }>()
       const process: PluginNodeProcess = {
