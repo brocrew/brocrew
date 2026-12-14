@@ -1,7 +1,5 @@
 import { giveNamedChildTask } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -15,7 +13,13 @@ import { giverWorld, letItSettle } from './helpers/giver-world'
 import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import { RecordingSink, migrationsFolder, numberedFixtureHostPaths } from './lib/host-fixture'
+import {
+  closeHostFixtureFailFast,
+  RecordingSink,
+  fixtureFolder,
+  migrationsFolder,
+  numberedFixtureHostPaths,
+} from './lib/host-fixture'
 
 describe('what a waker reads after its own act', () => {
   let userData: string
@@ -42,8 +46,8 @@ describe('what a waker reads after its own act', () => {
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-703-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-703-root-'))
+    userData = fixtureFolder('brobot2-703-')
+    root = fixtureFolder('brobot2-703-root-')
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 7_030_000
@@ -56,11 +60,7 @@ describe('what a waker reads after its own act', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   /** ⛔ `646` §2's restart — a graceful quit, then a new host over a new `SessionStore` object. */
   const relaunch = async (): Promise<void> => {
