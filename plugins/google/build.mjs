@@ -15,6 +15,8 @@ const TARGETS = Object.freeze([
   Object.freeze({ os: 'darwin', cpu: 'arm64' }),
   Object.freeze({ os: 'win32', cpu: 'x64' }),
 ])
+/** What a release offers. The Windows build is made and verified but has not been run, so it waits. */
+export const GOOGLE_RELEASE_TARGETS = Object.freeze([TARGETS[0]])
 
 export async function buildGooglePackage(
   destination,
