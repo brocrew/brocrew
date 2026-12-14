@@ -17,7 +17,7 @@ import {
   agentCallerId,
   sessionSpeakingAs,
 } from '../conversation-caller'
-import type { QueuedMessage } from '../queued-message'
+import { newQueuedMessageId, type QueuedMessage } from '../queued-message'
 import { whoseWordsTheseAre } from './whose-words'
 import type { QueuedMessageEvent, UnqueuedMessageEvent } from '../../../shared/conversation-events'
 import type { HostedSession } from './hosted-session'
@@ -32,6 +32,7 @@ import type { LaunchRegistry } from '../launch-registry'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { TurnOrigin } from '../turn-origin'
 import type { QueuedDeliveries } from './queued-deliveries'
+import type { ServiceStart } from '../agent-creation'
 
 /** The live RuntimeHost state and operations these doors use. */
 interface ServiceConversationsHost {
@@ -227,6 +228,47 @@ export class ServiceConversations {
           }
         : undefined
     this.host.recordTheGive(slot?.session ?? service, giving, messageId, pairAsked, firstPair)
+  }
+
+  /** The first, standing conversation of a service just created, on the connection it names. */
+  recordTheStandingConversation(created: { readonly slug: string }, start: ServiceStart): string {
+    return this.recordTheServiceConversation(
+      created.slug,
+      start.connection.provider,
+      true,
+      start.connection.id,
+      start,
+    )
+  }
+
+  /** Records a give to a service, creating its conversation on the first give; a service still repairing its start is settled first. */
+  giveToService(
+    profileId: string,
+    conversation: string | null,
+    provider: Provider | null,
+    connectionId: string | undefined,
+    giving: ThePieceWrittenDown,
+    pairAsked: ModelAndEffort | null,
+  ): string | Promise<string> {
+    const messageId = newQueuedMessageId()
+    if (conversation === null) {
+      if (provider === null) throw new Error(`${profileId} has no provider`)
+      return this.recordTheServiceConversation(
+        profileId,
+        provider,
+        false,
+        connectionId,
+        pairAsked ?? undefined,
+        { giving, messageId },
+      )
+    }
+    const accept = (): string => {
+      this.acceptAtTheService(conversation, giving, messageId, pairAsked, connectionId)
+      return conversation
+    }
+    return this.host.startupRepairs().has(conversation)
+      ? this.host.settleBeforeUse(conversation).then(accept)
+      : accept()
   }
 
   /**

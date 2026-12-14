@@ -18,6 +18,7 @@ import {
   hostsOverAScratchDatabase,
 } from './lib/hosts-over-a-scratch-database'
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
+import { chosenClaude } from './lib/host-fixture'
 
 /**
  * Adopting a conversation that already exists in a provider home (087).
@@ -26,13 +27,6 @@ import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
  * a Codex `threads` row. Adopted conversations must be resumable, failures must be reported,
  * and repeated scans must not duplicate entries.
  */
-
-const chosenClaude = {
-  provider: 'claude',
-  connectionId: 'claude:sign-in',
-  model: 'default',
-  reasoningEffort: 'medium',
-} as const
 
 class NullSink implements RuntimeEventSink {
   readonly aPersonIsBehindIt = false

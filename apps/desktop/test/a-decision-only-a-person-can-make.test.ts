@@ -23,6 +23,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { REQUEST_IS_OPEN, permissionShaped, theChannelRefusalIn } from '../src/shared/questions'
 import { agentName } from '../src/shared/runtime-ipc'
 import {
+  aClaudeChoice,
   RecordingSink,
   syntheticProviderHome,
   fixtureProviderConfig,
@@ -374,9 +375,7 @@ describe('403 · a decision only a person can make', () => {
         const worker = 'sess_notice_worker'
         store.create({
           id: worker,
-          provider: 'claude',
-          connectionId: 'claude:sign-in',
-          model: 'fake-claude-a',
+          ...aClaudeChoice,
           cwd: root,
           approvalMode: 'ask',
           profileId: 'worker',

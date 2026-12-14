@@ -17,7 +17,7 @@ function nameIsTaken(slug: string): string {
   )
 }
 
-type ServiceStart = ModelAndEffort & {
+export type ServiceStart = ModelAndEffort & {
   readonly connection: ProviderConnection
 }
 

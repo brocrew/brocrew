@@ -685,8 +685,7 @@ describe('425 · a refusal carries its remedy', () => {
       // ⚑ **+1**, `until-a-person-changes-it` and so `null`: `SPAWN_RAILS`' `its-provider-is-not-chosen`
       // (an agent with no provider saved whose conversations ran on both) — its sentence names a
       // person's choice on its sheet, or another agent.
-      // ⚑ **+1**, `request_mcp_server`'s `server-already-registered` (`permanent`); its sentence says
-      // what to do instead.
+      // ⚑ **+1**, `request_mcp_server`'s `server-already-registered` (`permanent`), with its sentence.
       // ⚑ **+1**, the move offer's one that carries no act.
       // R03 removes the permanent ancestry-only read refusal; a known conversation is readable.
       // Two provider choices cannot be cleared by retrying: a fixed service and a full pool.

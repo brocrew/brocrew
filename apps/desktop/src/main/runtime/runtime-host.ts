@@ -330,7 +330,8 @@ import type { ModelList } from '../../shared/model-choice-contracts'
 import { SessionUnavailable } from './session-unavailable'
 import type { AdmittedSpawn, GiveOutcome } from './spawn-rails'
 export type { GiveOutcome } from './spawn-rails'
-import { missingStartChoices, refuse, type SpawnRefusal } from './spawn-rails'
+import type { SpawnRefusal } from './spawn-rails'
+import { StartChoices } from './host-split/start-choices'
 import { foldProfileName } from '../../shared/identity'
 import { createSqliteAgentNotes } from '../database/sqlite/agents/own-notes'
 import type { AgentCreationBook, AgentNotes, AgentRulesBook } from '../database/agents'
@@ -1202,7 +1203,7 @@ export class RuntimeHost implements LiveHost {
       profileOf: (conversation) =>
         this.profileOf(conversation) ?? this.slots.get(conversation)?.profileId ?? null,
       connectionNamed: (...asked) => this.agentBookAndModels.theConnectionNamed(...asked),
-      launchChoices: () => this.launchChoicesForGive(),
+      launchChoices: () => this.startChoices.launchChoicesForGive(),
       connectionOf: (conversation) =>
         this.slots.get(conversation)?.session?.connection.id ??
         this.deps.store.connectionOf(conversation),
@@ -1228,33 +1229,7 @@ export class RuntimeHost implements LiveHost {
           'as-it-finds-it',
           onAStop,
         ),
-      giveToService: (profileId, conversation, provider, connectionId, giving, pairAsked) => {
-        const messageId = newQueuedMessageId()
-        if (conversation === null) {
-          if (provider === null) throw new Error(`${profileId} has no provider`)
-          return this.serviceConversations.recordTheServiceConversation(
-            profileId,
-            provider,
-            false,
-            connectionId,
-            pairAsked ?? undefined,
-            { giving, messageId },
-          )
-        }
-        const accept = (): string => {
-          this.serviceConversations.acceptAtTheService(
-            conversation,
-            giving,
-            messageId,
-            pairAsked,
-            connectionId,
-          )
-          return conversation
-        }
-        return this.startupRepairs.has(conversation)
-          ? this.startupAfterRestart.settleBeforeUse(conversation).then(accept)
-          : accept()
-      },
+      giveToService: (...args) => this.serviceConversations.giveToService(...args),
       whenItsActivePieceStalled: (service) => this.serviceStarts.whenItsActivePieceStalled(service),
       queuedAhead: (piece, owner) => this.serviceStarts.queuedAhead(piece, owner),
       stallsIn: (conversation, giver, stalledWhenRecorded) =>
@@ -5715,37 +5690,7 @@ export class RuntimeHost implements LiveHost {
     conversation: string,
     names: Partial<ConversationStartChoice>,
   ): { choice?: ConversationStartChoice } | { refusal: SpawnRefusal } {
-    const row = this.deps.store.findLive(conversation)
-    if (this.runsNow(conversation) || row?.model !== null) return {}
-    if (names.connectionId === undefined || names.model === undefined) {
-      return {
-        refusal: refuse('name-the-connection-and-model', {
-          continuing: true,
-          sendingMessage: true,
-          missing: missingStartChoices(names),
-          connections: this.connectionChoices(),
-          models: this.modelChoices(names.connectionId),
-        }),
-      }
-    }
-    const provider = this.giveWorkDoors.theProviderOfConversation(conversation)
-    try {
-      const connection = this.agentBookAndModels.theConnectionNamed(
-        names.connectionId,
-        provider,
-        provider,
-      )
-      return {
-        choice: {
-          connectionId: connection.id,
-          model: names.model,
-          ...(names.effort === undefined ? {} : { effort: names.effort }),
-        },
-      }
-    } catch (error) {
-      if (!(error instanceof ProviderConnectionUnavailable)) throw error
-      return { refusal: refuse('malformed-request', { problems: [error.message] }) }
-    }
+    return this.startChoices.firstChoiceForMessage(conversation, names)
   }
 
   /** Keep the recipient's message before opening a stopped conversation. */
@@ -7237,10 +7182,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly modelLink: ModelLink
 
-  /**
-   * Run once at startup. A send or reopen of a conversation with no model waits for it
-   * ({@link afterTheModelLink}); everything else runs while it reads.
-   */
+  /** Run once at startup; a send or reopen of a conversation with no model waits for it. */
   linkOlderConversations(logModelLink: (message: string) => void = () => {}): Promise<void> {
     this.providerCredentials.linkOlderConversations()
     return this.modelLink.link(logModelLink)
@@ -7996,47 +7938,13 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.createAgentFor(me, said, by, itsOwnRules)
   }
 
-  private connectionChoices(connections = this.connectionReads().list()): readonly string[] {
-    return connections.map((one) => `${one.name} (${one.id}), ${PROVIDER_NAME[one.provider]}`)
-  }
-
-  private async launchChoicesForGive() {
-    const connections = this.connectionReads().list()
-    const lists = await Promise.all(
-      connections.map(async ({ id, name, provider, status }) => {
-        const label = `${name} (${id})`
-        if (status.state === 'absent' || status.state === 'stale') {
-          return { problem: `The model list is unavailable for ${label}.` }
-        }
-        const list = await this.modelCatalogues.listForRefusal(provider, id)
-        if (list.notAsked === null) {
-          return { models: `${label}: ${list.rows.map((row) => row.id).join(', ') || 'none'}` }
-        }
-        return {
-          problem:
-            list.notAsked.reason === 'refused' && list.notAsked.tooSlow
-              ? `The model list could not be read in time for ${label}.`
-              : `The model list is unavailable for ${label}.`,
-        }
-      }),
-    )
-    return {
-      connections: this.connectionChoices(connections),
-      models: lists.flatMap(({ models }) => (models === undefined ? [] : [models])),
-      modelListProblems:
-        connections.length === 0
-          ? ['Model lists are unavailable.']
-          : lists.flatMap(({ problem }) => (problem === undefined ? [] : [problem])),
-    }
-  }
-
-  private modelChoices(connectionId?: string): readonly string[] {
-    const provider = this.deps.door.recorded().find((one) => one.id === connectionId)?.provider
-    return Object.entries(this.modelCatalogues.theListsAsLastRead(provider, connectionId)).map(
-      ([provider, rows]) =>
-        `${PROVIDER_NAME[provider as Provider]}: ${rows.map((row) => row.id).join(', ') || 'none'}`,
-    )
-  }
+  private readonly startChoices = new StartChoices(() => this.deps, {
+    modelCatalogues: () => this.modelCatalogues,
+    runsNow: (conversation) => this.runsNow(conversation),
+    theProviderOfConversation: (conversation) =>
+      this.giveWorkDoors.theProviderOfConversation(conversation),
+    theConnectionNamed: (...asked) => this.agentBookAndModels.theConnectionNamed(...asked),
+  })
 
   /** What creating an agent writes, as awaited commands; the store is read when used. */
   private readonly creationBook: AgentCreationBook = asyncAgentCreationBook(() => this.deps.store)
@@ -8053,20 +7961,11 @@ export class RuntimeHost implements LiveHost {
         { kind: 'service', identityCreatedAt: created.createdAt },
         true,
       ),
-    serviceConnection: (id, fallback) => {
-      const provider = this.deps.door.recorded().find((one) => one.id === id)?.provider ?? null
-      return this.agentBookAndModels.theConnectionNamed(id, provider, fallback)
-    },
-    connectionChoices: () => this.connectionChoices(),
-    modelChoices: (connectionId) => this.modelChoices(connectionId),
+    serviceConnection: (id, fallback) => this.startChoices.connectionNamed(id, fallback),
+    connectionChoices: () => this.startChoices.connectionChoices(),
+    modelChoices: (connectionId) => this.startChoices.modelChoices(connectionId),
     recordServiceConversation: (created, start) =>
-      this.serviceConversations.recordTheServiceConversation(
-        created.slug,
-        start.connection.provider,
-        true,
-        start.connection.id,
-        start,
-      ),
+      this.serviceConversations.recordTheStandingConversation(created, start),
     removeAgent: (profile) => this.removeAgent(profile),
     theProviderOfConversation: (conversation) =>
       this.giveWorkDoors.theProviderOfConversation(conversation),

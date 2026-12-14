@@ -402,3 +402,20 @@ export function pushable(handle: SessionHandle): {
     },
   }
 }
+
+/** The connection and model a test names for a new conversation, one per provider. */
+export const aCodexChoice = {
+  provider: 'codex',
+  connectionId: 'codex:sign-in',
+  model: 'fake-codex-a',
+} as const
+export const aClaudeChoice = {
+  provider: 'claude',
+  connectionId: 'claude:sign-in',
+  model: 'fake-claude-a',
+} as const
+export const chosenClaude = {
+  ...aClaudeChoice,
+  model: 'default',
+  reasoningEffort: 'medium',
+} as const
