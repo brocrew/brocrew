@@ -1,3 +1,5 @@
+import { watchGroupMessages } from './subscriptions.js'
+import type { conversationMessages } from '../../shared/conversation-messages.js'
 import type { AddressInfo } from 'node:net'
 import { startHttpMcpServer } from './shared/httpMcpServer.js'
 import type { RunningHttpMcpServer } from './shared/httpMcpServer.js'
@@ -16,6 +18,7 @@ import releaseMetadata from '../manifest-template.json' with { type: 'json' }
 export const VERSION = releaseMetadata.version
 export interface AppDeps {
   bridge: Bridge
+  messages?: ReturnType<typeof conversationMessages>
   settings?: SettingsStore
   logger?: Logger
 }
@@ -43,9 +46,22 @@ export async function startWhatsApp(
     setupRoutes: (app) =>
       registerAdminRoutes(app, { bridge: deps.bridge, settings, logger, version: VERSION }),
   })
+  const subscriptions = watchGroupMessages({
+    bridge: deps.bridge,
+    settings,
+    logger,
+    messages: deps.messages,
+  })
   logger.info('listening', {
     host: '127.0.0.1',
     port: (server.httpServer.address() as AddressInfo).port,
   })
-  return { httpServer: server.httpServer, settings, close: () => server.close() }
+  return {
+    httpServer: server.httpServer,
+    settings,
+    async close() {
+      await subscriptions.close()
+      await server.close()
+    },
+  }
 }

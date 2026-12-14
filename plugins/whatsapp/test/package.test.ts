@@ -277,6 +277,8 @@ describe('WhatsApp package', () => {
       'search_contacts',
       'search_messages',
       'send_to_group',
+      'subscribe_group',
+      'unsubscribe_group',
     ])
     const send = listed.find((tool) => tool.name === 'send_to_group')!
     expect(send.description).toContain(config.files)
@@ -854,4 +856,45 @@ describe('sending', () => {
     ).toContain('"sent":true')
     expect(sent).toHaveBeenCalledTimes(7)
   })
+})
+
+it('binds subscription tools to MCP caller metadata and shows watchers on existing group settings', async () => {
+  const { client, settings, request, bridge } = await boot({ writable: [ROWING.jid] })
+  const caller = {
+    workspace: 'fictional-workspace',
+    conversation: 'actual-conversation',
+    label: 'Rowing assistant',
+  }
+  const call = (name: string, args: Record<string, unknown>, context = caller) =>
+    client.callTool({ name, arguments: args, _meta: { 'brocrew/conversation': context } })
+  await call('subscribe_group', { group: ROWING.jid })
+  expect(settings.subscriptions()).toEqual([
+    expect.objectContaining({ ...caller, group: ROWING.jid, cursor: 2 }),
+  ])
+  const subscription = settings.subscriptions()[0]
+  await call('subscribe_group', { group: ROWING.jid })
+  expect(settings.subscriptions()[0].id).toBe(subscription.id)
+  const view = await request('/v1/settings', adminToken)
+  expect(view.body.groups.find((one: { jid: string }) => one.jid === ROWING.jid).watching).toEqual([
+    'Rowing assistant',
+  ])
+  const spoofed = await call('subscribe_group', {
+    group: ROWING.jid,
+    conversation: 'other-conversation',
+  })
+  expect(spoofed.isError).toBe(true)
+  const missing = await client.callTool({
+    name: 'subscribe_group',
+    arguments: { group: ROWING.jid },
+  })
+  expect(missing.isError).toBe(true)
+  await call(
+    'unsubscribe_group',
+    { group: ROWING.jid },
+    { ...caller, conversation: 'someone-else' },
+  )
+  expect(settings.subscriptions()).toHaveLength(1)
+  bridge.state = 'unlinked'
+  await call('unsubscribe_group', { group: ROWING.jid })
+  expect(settings.subscriptions()).toEqual([])
 })

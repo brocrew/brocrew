@@ -99,6 +99,12 @@ function drawGroups() {
     const name = document.createElement('span')
     name.className = 'group-name'
     name.textContent = group.name
+    if (group.watching?.length) {
+      const watchers = document.createElement('small')
+      watchers.className = 'group-watchers'
+      watchers.textContent = `Watching: ${group.watching.join(', ')}`
+      name.append(watchers)
+    }
     const label = document.createElement('label')
     label.className = 'switch'
     const input = document.createElement('input')

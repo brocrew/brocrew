@@ -11,7 +11,8 @@ import (
 
 // MessageStore keeps the chats and messages this device has seen. Times are Unix seconds.
 type MessageStore struct {
-	db *sql.DB
+	db      *sql.DB
+	changed chan struct{}
 }
 
 func openMessageStore(path string) (*MessageStore, error) {
@@ -46,12 +47,13 @@ func openMessageStore(path string) (*MessageStore, error) {
 			FOREIGN KEY (chat_jid) REFERENCES chats(jid)
 		);
 		CREATE INDEX IF NOT EXISTS messages_chat_time ON messages (chat_jid, timestamp);
+		CREATE INDEX IF NOT EXISTS messages_chat_sequence ON messages (chat_jid);
 	`)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("tables: %w", err)
 	}
-	return &MessageStore{db: db}, nil
+	return &MessageStore{db: db, changed: make(chan struct{}, 1)}, nil
 }
 
 func (store *MessageStore) Close() error {
@@ -112,6 +114,12 @@ func (store *MessageStore) StoreMessage(m storedMessage) error {
 		m.ID, m.ChatJID, m.Sender, m.SenderName, m.Content, m.Time.Unix(), m.FromMe, m.MediaType, m.FileName, m.URL,
 		m.MediaKey, m.FileSHA256, m.FileEncSHA256, m.FileLength,
 	)
+	if err == nil {
+		select {
+		case store.changed <- struct{}{}:
+		default:
+		}
+	}
 	return err
 }
 

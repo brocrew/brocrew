@@ -94,6 +94,13 @@ func main() {
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]int{"listening": listener.Addr().(*net.TCPAddr).Port}); err != nil {
 		fail("announce")
 	}
+	go func() {
+		for range session.store.changed {
+			if err := json.NewEncoder(os.Stdout).Encode(map[string]bool{"messagesChanged": true}); err != nil {
+				return
+			}
+		}
+	}()
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
