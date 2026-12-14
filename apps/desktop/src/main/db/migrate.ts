@@ -24,7 +24,7 @@ export function applyMigrations(sqlite: AppDatabase, migrationsFolder: string): 
 /** Like ssh_host, tables older builds can ignore: they keep the whole notes pages. */
 function addOwnNoteVersions(sqlite: AppDatabase): void {
   if ((sqlite.pragma('table_info(agent_identity)') as unknown[]).length === 0) return
-  sqlite.exec(`CREATE TABLE IF NOT EXISTS identity_own_note_saves (
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS identity_note_versions (
     id text PRIMARY KEY NOT NULL,
     identity_id text NOT NULL,
     version integer NOT NULL,
@@ -36,9 +36,9 @@ function addOwnNoteVersions(sqlite: AppDatabase): void {
     created_at integer NOT NULL,
     FOREIGN KEY (identity_id) REFERENCES agent_identity(id) ON UPDATE no action ON DELETE cascade
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS identity_own_note_saves_uq
-    ON identity_own_note_saves (identity_id, version);
-  CREATE TABLE IF NOT EXISTS identity_own_note_edits (
+  CREATE UNIQUE INDEX IF NOT EXISTS identity_note_versions_uq
+    ON identity_note_versions (identity_id, version);
+  CREATE TABLE IF NOT EXISTS identity_note_changes (
     id text PRIMARY KEY NOT NULL,
     identity_id text NOT NULL,
     version integer NOT NULL,
@@ -47,8 +47,8 @@ function addOwnNoteVersions(sqlite: AppDatabase): void {
     text text,
     FOREIGN KEY (identity_id) REFERENCES agent_identity(id) ON UPDATE no action ON DELETE cascade
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS identity_own_note_edits_uq
-    ON identity_own_note_edits (identity_id, version, note_id);`)
+  CREATE UNIQUE INDEX IF NOT EXISTS identity_note_changes_uq
+    ON identity_note_changes (identity_id, version, note_id);`)
 }
 
 /** Like ssh_host, these nullable fields do not change the numbered lineage. */

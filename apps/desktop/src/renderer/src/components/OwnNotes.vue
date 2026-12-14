@@ -37,7 +37,6 @@ const changedElsewhere = computed(() => {
   const written = draft.value
   return written !== null && written.was !== null && savedText(written.was) !== written.from
 })
-/** All notes as they would be saved, joined the way their size is counted. */
 /** All notes joined the way their size is counted, with one note set, or added when new. */
 function bookWith(id: string | null, next: { title: string; text: string }) {
   const kept = notes.value.map((note) => (note.id === id ? next : note))

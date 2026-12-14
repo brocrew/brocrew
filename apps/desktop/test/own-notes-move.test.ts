@@ -16,7 +16,7 @@ import {
 import type { OwnNotesReading, OwnNotesVersion } from '../src/shared/own-notes'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
-const NEW_TABLES = ['identity_own_note_saves', 'identity_own_note_edits']
+const NEW_TABLES = ['identity_note_versions', 'identity_note_changes']
 const person = { who: 'a-person' } as const
 const agentOf = (profile: string) => ({ who: 'an-agent', agent: `ses-${profile}` }) as const
 
@@ -331,7 +331,7 @@ describe('own notes move from whole pages to one row per note, once and losing n
     ).toMatchObject({ version: 11 })
     const rows = db
       .prepare(
-        'SELECT note_id, title, text FROM identity_own_note_edits WHERE identity_id = ? AND version = 11',
+        'SELECT note_id, title, text FROM identity_note_changes WHERE identity_id = ? AND version = 11',
       )
       .all(agentIdentityRowId('ana'))
     expect(rows).toEqual([{ note_id: role, title: 'Current role', text: 'Owns the window.' }])
@@ -408,7 +408,7 @@ describe('own notes move from whole pages to one row per note, once and losing n
     open()
     const pages = oldPages('ana')
     const oldRows = oldTable()
-    db.exec(`CREATE TRIGGER refuse_move BEFORE INSERT ON identity_own_note_saves
+    db.exec(`CREATE TRIGGER refuse_move BEFORE INSERT ON identity_note_versions
       BEGIN SELECT RAISE(ABORT, 'refused for the test'); END`)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
@@ -465,7 +465,7 @@ describe('own notes move from whole pages to one row per note, once and losing n
       JSON.stringify(person),
       clock++,
     )
-    db.exec(`CREATE TRIGGER refuse_take_in BEFORE INSERT ON identity_own_note_saves
+    db.exec(`CREATE TRIGGER refuse_take_in BEFORE INSERT ON identity_note_versions
       BEGIN SELECT RAISE(ABORT, 'refused for the test'); END`)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {

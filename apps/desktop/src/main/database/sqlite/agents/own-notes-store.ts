@@ -91,25 +91,23 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
     ),
     page: db.prepare('SELECT text FROM identity_own_notes WHERE identity_id = ? AND version = ?'),
     versions: db.prepare(
-      'SELECT * FROM identity_own_note_saves WHERE identity_id = ? ORDER BY version',
+      'SELECT * FROM identity_note_versions WHERE identity_id = ? ORDER BY version',
     ),
-    notes: db.prepare(
-      'SELECT * FROM identity_own_note_edits WHERE identity_id = ? ORDER BY version',
-    ),
+    notes: db.prepare('SELECT * FROM identity_note_changes WHERE identity_id = ? ORDER BY version'),
     newest: db.prepare(`SELECT max(
         coalesce((SELECT max(version) FROM identity_own_notes WHERE identity_id = @id), 0),
-        coalesce((SELECT max(version) FROM identity_own_note_saves WHERE identity_id = @id), 0)
+        coalesce((SELECT max(version) FROM identity_note_versions WHERE identity_id = @id), 0)
       ) AS version`),
     newestAgent: db.prepare(`SELECT max(
         coalesce((SELECT max(version) FROM identity_own_notes
           WHERE identity_id = @id AND json_extract(actor, '$.who') = 'an-agent'), 0),
-        coalesce((SELECT max(version) FROM identity_own_note_saves
+        coalesce((SELECT max(version) FROM identity_note_versions
           WHERE identity_id = @id AND json_extract(actor, '$.who') = 'an-agent'), 0)
       ) AS version`),
-    insertVersion: db.prepare(`INSERT INTO identity_own_note_saves
+    insertVersion: db.prepare(`INSERT INTO identity_note_versions
       (id, identity_id, version, note_order, author, actor, reason, restored_from_version, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-    insertNote: db.prepare(`INSERT INTO identity_own_note_edits
+    insertNote: db.prepare(`INSERT INTO identity_note_changes
       (id, identity_id, version, note_id, title, text) VALUES (?, ?, ?, ?, ?, ?)`),
     insertPage: db.prepare(`INSERT INTO identity_own_notes
       (id, identity_id, version, text, author, actor, reason, restored_from_version, created_at)

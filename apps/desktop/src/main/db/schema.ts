@@ -750,8 +750,8 @@ export const identityOwnNotesSeen = sqliteTable(
  * after it, and a row per change of one note. Version numbers carry on from `identity_own_notes`,
  * whose whole pages older builds still read and write.
  */
-export const identityOwnNoteSaves = sqliteTable(
-  'identity_own_note_saves',
+export const identityNoteVersions = sqliteTable(
+  'identity_note_versions',
   {
     id: text('id').primaryKey(),
     identityId: text('identity_id')
@@ -765,12 +765,12 @@ export const identityOwnNoteSaves = sqliteTable(
     restoredFromVersion: integer('restored_from_version'),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [uniqueIndex('identity_own_note_saves_uq').on(t.identityId, t.version)],
+  (t) => [uniqueIndex('identity_note_versions_uq').on(t.identityId, t.version)],
 )
 
 /** One change of one own note: its title and text as written, `text` null when removed. */
-export const identityOwnNoteEdits = sqliteTable(
-  'identity_own_note_edits',
+export const identityNoteChanges = sqliteTable(
+  'identity_note_changes',
   {
     id: text('id').primaryKey(),
     identityId: text('identity_id')
@@ -781,7 +781,7 @@ export const identityOwnNoteEdits = sqliteTable(
     title: text('title').notNull(),
     text: text('text'),
   },
-  (t) => [uniqueIndex('identity_own_note_edits_uq').on(t.identityId, t.version, t.noteId)],
+  (t) => [uniqueIndex('identity_note_changes_uq').on(t.identityId, t.version, t.noteId)],
 )
 
 /** Its existence tells a start that a 0.2.18-or-later build already tried the side-file import. */

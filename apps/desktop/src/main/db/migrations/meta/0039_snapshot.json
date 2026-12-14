@@ -1341,8 +1341,8 @@
         }
       }
     },
-    "identity_own_note_edits": {
-      "name": "identity_own_note_edits",
+    "identity_note_changes": {
+      "name": "identity_note_changes",
       "columns": {
         "id": {
           "name": "id",
@@ -1388,8 +1388,8 @@
         }
       },
       "indexes": {
-        "identity_own_note_edits_uq": {
-          "name": "identity_own_note_edits_uq",
+        "identity_note_changes_uq": {
+          "name": "identity_note_changes_uq",
           "columns": [
             "identity_id",
             "version",
@@ -1399,9 +1399,9 @@
         }
       },
       "foreignKeys": {
-        "identity_own_note_edits_identity_id_agent_identity_id_fk": {
-          "name": "identity_own_note_edits_identity_id_agent_identity_id_fk",
-          "tableFrom": "identity_own_note_edits",
+        "identity_note_changes_identity_id_agent_identity_id_fk": {
+          "name": "identity_note_changes_identity_id_agent_identity_id_fk",
+          "tableFrom": "identity_note_changes",
           "tableTo": "agent_identity",
           "columnsFrom": [
             "identity_id"
@@ -1417,8 +1417,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "identity_own_note_saves": {
-      "name": "identity_own_note_saves",
+    "identity_note_versions": {
+      "name": "identity_note_versions",
       "columns": {
         "id": {
           "name": "id",
@@ -1485,8 +1485,8 @@
         }
       },
       "indexes": {
-        "identity_own_note_saves_uq": {
-          "name": "identity_own_note_saves_uq",
+        "identity_note_versions_uq": {
+          "name": "identity_note_versions_uq",
           "columns": [
             "identity_id",
             "version"
@@ -1495,9 +1495,9 @@
         }
       },
       "foreignKeys": {
-        "identity_own_note_saves_identity_id_agent_identity_id_fk": {
-          "name": "identity_own_note_saves_identity_id_agent_identity_id_fk",
-          "tableFrom": "identity_own_note_saves",
+        "identity_note_versions_identity_id_agent_identity_id_fk": {
+          "name": "identity_note_versions_identity_id_agent_identity_id_fk",
+          "tableFrom": "identity_note_versions",
           "tableTo": "agent_identity",
           "columnsFrom": [
             "identity_id"
