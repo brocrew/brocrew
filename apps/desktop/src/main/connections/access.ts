@@ -1,9 +1,5 @@
 import type { AgentRuntime, AuthState, ReprovisionOutcome } from '@brobot2/runtime'
-import type {
-  LoginRenewalOperations,
-  ProviderSignIn,
-  SignInCopySource,
-} from '@brobot2/runtime/provider-module'
+import type { LoginRenewalOperations, ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 
 /** Operations on one provider's bound paths, with no provider selection at the call site. */
@@ -22,10 +18,8 @@ export interface HomeAuthOperations {
     signal: AbortSignal | undefined,
     connection: ProviderConnection,
   ): Promise<AuthState>
-  hasNewerCopy?(profileId: string, connection: ProviderConnection): boolean
   reprovision(
     profileId: string,
-    newerOnly: true | undefined,
     stillWanted: (() => boolean) | undefined,
     connection: ProviderConnection,
   ): ReprovisionOutcome | Promise<ReprovisionOutcome>
@@ -34,12 +28,6 @@ export interface HomeAuthOperations {
     signal: AbortSignal | undefined,
     connection: ProviderConnection,
   ): Promise<ProviderSignIn>
-  replaceARefusedCopy(
-    profileId: string,
-    refused: unknown,
-    stillWanted: () => boolean,
-    connection: ProviderConnection,
-  ): Promise<SignInCopySource | 'not-tried'>
 }
 
 /**

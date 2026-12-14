@@ -167,6 +167,5 @@ export function authOperations(
     signIn: async () => {
       throw new Error('Unexpected sign-in')
     },
-    replaceARefusedCopy: async () => 'not-tried',
   }
 }

@@ -269,10 +269,6 @@ interface HostedSession extends LiveHistoryState {
   readonly whenATurnEnds: ((ended: readonly string[]) => void)[]
   itsWorkWasReadBeforeItsWords: boolean
   itsSignInMovedOn?: true
-  /** Codex refused this life's copy of its sign-in, and a fresh copy of the same account replaced it. */
-  itsCopyWasReplaced?: true
-  /** A refused copy is considered for replacement only after this server has exited. */
-  copyToReplaceAfterExit?: { refused: unknown; replacement: Promise<boolean> | undefined }
   itCarriedOnAfterARepair?: true
   /** This rejected turn may request one provider-owned renewal and safe carry-on. */
   itRetriedRejectedLogin?: true

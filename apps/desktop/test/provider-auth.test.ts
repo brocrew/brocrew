@@ -54,11 +54,6 @@ class FakeAuthOps implements ProviderAuthOps {
    */
   private readonly pending: ((value: CodexLoginOutcome) => void)[] = []
   private announceStart: (() => void) | null = null
-  /** 🔒 No homes to bring in line: this double keeps no API key. */
-  async replaceARefusedCopy(): Promise<'not-tried'> {
-    return 'not-tried'
-  }
-
   /** Resolves once `signIn` has actually been entered, so a test can settle without racing it. */
   started(): Promise<void> {
     return new Promise((resolve) => {

@@ -15,7 +15,7 @@ import {
 } from '@brobot2/runtime'
 import { ItsSignInMovedOn } from './sign-ins'
 import { REOPEN_LOOP_GUARD_MS } from './reopens'
-import { providerDescriptor, type Provider, type ProviderConnection } from '@brobot2/shared'
+import { providerDescriptor, type Provider } from '@brobot2/shared'
 import type { SessionSlot } from './session-slot'
 
 /** What TurnGate reaches in RuntimeHost, each read only when called. */
@@ -26,12 +26,6 @@ interface TurnGateHost {
   slots(): ReadonlyMap<string, SessionSlot>
   keyChangedSince(connectionId: string, mark: number): boolean
   forgetTheUsage(provider: Provider, connections?: ReadonlySet<string | null>): void
-  queueANewerHomeCopy(
-    provider: Provider,
-    profileId: string,
-    stillWanted: (() => boolean) | undefined,
-    connection: ProviderConnection,
-  ): boolean
   providersMoved(message: ProvidersChangedMessage): void
   noteASignInChange(
     provider: Provider,
@@ -148,27 +142,8 @@ export class TurnGate {
       this.host.slots().get(session.id)?.keyChange ?? 0,
     )
     if (!keyChanged && (await session.handle.checkSignIn?.()) !== true) {
-      this.host.queueANewerHomeCopy(
-        session.provider,
-        session.profileId,
-        undefined,
-        session.connection,
-      )
       delete session.reopenedForWhatWaited
       return
-    }
-    if (
-      this.host.queueANewerHomeCopy(
-        session.provider,
-        session.profileId,
-        undefined,
-        session.connection,
-      )
-    ) {
-      session.itsSignInMovedOn = true
-      throw new ItsSignInMovedOn(
-        'A newer sign-in is being copied before this turn. Nothing has been sent.',
-      )
     }
     if (session.itsSignInMovedOn !== true) {
       this.host.providersMoved({ what: 'login', provider: session.provider })

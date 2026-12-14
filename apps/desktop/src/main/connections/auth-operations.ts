@@ -1,6 +1,6 @@
 import type { AuthState, ReprovisionOutcome } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
-import type { ProviderSignIn, SignInCopySource } from '@brobot2/runtime/provider-module'
+import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 
 export interface ProviderAuthOps {
   /** An explicit user gesture may make a bounded model call; ordinary checks do not. */
@@ -29,12 +29,9 @@ export interface ProviderAuthOps {
   reprovision(
     provider: Provider,
     profileId: string,
-    newerOnly: true | undefined,
     stillWanted: (() => boolean) | undefined,
     connection: ProviderConnection,
   ): ReprovisionOutcome | Promise<ReprovisionOutcome>
-  /** Read-only; decides whether a stop-and-re-copy is arranged at all. */
-  hasNewerCopy?(provider: Provider, profileId: string, connection: ProviderConnection): boolean
   /**
    * Resolves with the flow's handle once it has started; until then `signal` is the only
    * way to stop it.
@@ -45,15 +42,4 @@ export interface ProviderAuthOps {
     signal: AbortSignal | undefined,
     connection: ProviderConnection,
   ): Promise<ProviderSignIn>
-  /**
-   * Replace the copy the provider just refused (`refused`) with a fresher one while
-   * `stillWanted` holds; says where it came from, or 'not-tried'.
-   */
-  replaceARefusedCopy(
-    provider: Provider,
-    profileId: string,
-    refused: unknown,
-    stillWanted: () => boolean,
-    connection: ProviderConnection,
-  ): Promise<SignInCopySource | 'not-tried'>
 }

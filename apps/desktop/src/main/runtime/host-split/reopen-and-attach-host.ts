@@ -76,7 +76,6 @@ export interface ReopenAndAttachHost {
   record(session: HostedSession, write: () => void, table?: string): void
   readonly reopeningForWhatWaited: Set<string>
   finishItsReturnFromTheArchive(sessionId: string): string | undefined
-  readonly reopenedOnAReplacedCopy: Set<string>
   publishOurs(
     session: HostedSession,
     event: ReopenedEvent | LaunchedEvent | PendingCompactionEvent,

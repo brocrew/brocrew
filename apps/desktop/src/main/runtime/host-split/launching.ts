@@ -1,4 +1,4 @@
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import { SessionUnavailable } from '../session-unavailable'
 import { ownerName } from './whose-words'
@@ -36,13 +36,6 @@ interface LaunchingHost {
   rejectedConnectionTermination(error: unknown, launch: Launch): Promise<void> | undefined
   keyChange(): number
   rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
-  startedAfterARefusedCopy(
-    provider: Provider,
-    profileId: string | null,
-    launch: () => Promise<SessionHandle>,
-    stillWanted: () => boolean,
-    connection: ProviderConnection,
-  ): Promise<SessionHandle>
   stateMayHaveMoved(conversation: string): void
   terminationOf(handle: SessionHandle, teardown: Promise<void>, launch?: Launch): Promise<void>
   theWorldMoved(what: RuntimeChangeMessage['what']): void
@@ -220,7 +213,6 @@ export class Launching {
     slot: SessionSlot,
     opening: { readonly provider: Provider; readonly kind: 'fresh' | 'resume' },
     launch: (startPhases: StartPhaseSink) => Promise<SessionHandle>,
-    connection: ProviderConnection,
   ): Promise<SessionHandle> {
     const timeoutMs = this.host.launchTimeouts()[opening.provider][opening.kind]
     const timing = this.timeTheLaunch(slot.id, opening, timeoutMs)
@@ -280,17 +272,7 @@ export class Launching {
         resetClock()
       }
     }
-    const started = (async () =>
-      this.host.startedAfterARefusedCopy(
-        opening.provider,
-        slot.profileId,
-        () => launch(progress),
-        () =>
-          !this.host.launches().closed &&
-          this.host.slots().get(slot.id) === slot &&
-          !onItsWayOut(slot),
-        connection,
-      ))()
+    const started = (async () => launch(progress))()
     // Settled EITHER WAY, deliberately: this race asks only whether the launch is over. What it
     // answered with is `await started` below, which is the one place a rejection is reported from —
     // reporting it from here would swallow the adapter's own error.

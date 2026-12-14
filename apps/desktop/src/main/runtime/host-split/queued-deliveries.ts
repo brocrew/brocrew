@@ -112,13 +112,7 @@ interface QueuedDeliveriesHost {
   profileOf(): (conversation: string) => string | null
   homeCopies(): ReadonlyMap<
     Provider,
-    ReadonlyMap<
-      string,
-      Pick<ProviderHomesReprovision['profiles'][number], 'state'> & {
-        readonly newerOnly?: true
-        readonly stillWanted?: () => boolean
-      }
-    >
+    ReadonlyMap<string, Pick<ProviderHomesReprovision['profiles'][number], 'state'>>
   >
 }
 
@@ -147,13 +141,7 @@ export class QueuedDeliveries {
 
   private get homeCopies(): ReadonlyMap<
     Provider,
-    ReadonlyMap<
-      string,
-      Pick<ProviderHomesReprovision['profiles'][number], 'state'> & {
-        readonly newerOnly?: true
-        readonly stillWanted?: () => boolean
-      }
-    >
+    ReadonlyMap<string, Pick<ProviderHomesReprovision['profiles'][number], 'state'>>
   > {
     return this.host.homeCopies()
   }
@@ -352,11 +340,7 @@ export class QueuedDeliveries {
     }
     this.host.publishStateIfChanged(session)
     const copy = this.homeCopies.get(session.provider)?.get(sessionSignInKey(session))
-    if (
-      itsSignInMovedOn &&
-      copy?.state === 'pending' &&
-      (copy.newerOnly !== true || copy.stillWanted !== undefined)
-    )
+    if (itsSignInMovedOn && copy?.state === 'pending')
       void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
     else if (itsSignInMovedOn) this.host.reopenForWhatWaits(session)
     else this.host.flushQueued(session)

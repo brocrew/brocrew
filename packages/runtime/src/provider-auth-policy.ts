@@ -69,9 +69,6 @@ export interface ProviderAuthPolicy {
     readonly carriesAcceptedAfterAccountChange: boolean
     /** Every agent's home takes the machine sign-in again at a person's one request; absent: none. */
     readonly reprovisionsEveryHome?: true
-    read?(home: string): unknown | null
-    same(one: unknown, other: unknown): boolean
-    refused(error: unknown): unknown | null
   }
   readonly protocol: {
     refusedGive(event: ProtocolNotice): boolean

@@ -142,47 +142,42 @@ export class ReopenAndAttach {
     if (this.host.whyNotOurs(slot) !== null)
       throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
     const handle = await this.host
-      .awaitLaunch(
-        slot,
-        { provider: row.provider, kind: 'resume' },
-        async (startPhases) => {
-          if (slot.launch.signal.aborted || this.host.whyNotOurs(slot) !== null)
-            throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
-          // Only a launch whose adapter composed a lead to put in front has leads to read.
-          if (instructions?.firstTurnLead !== undefined) {
-            leadsRead = this.host
-              .readThreadLeads(
-                sessionId,
-                Number.MAX_SAFE_INTEGER,
-                AbortSignal.any([slot.launch.signal, leadsDone.signal]),
-              )
-              .catch(() => null)
-          }
-          if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
-          const runtime = this.host.runtimeWithPlugins(
-            agent.runtime,
-            connection,
-            row.profileId,
-            sessionId,
-          )
-          return runtime.resume(row.ref, {
-            startPhases,
-            startedByAgent: slot.spawnedBy !== null,
-            ...agent.folderOptions,
-            approvalMode,
-            signal: slot.launch.signal, // as in `startSession` (070)
-            ...(reasoningEffort ? { reasoningEffort } : {}),
-            model,
-            ...(planMode ? { planMode } : {}),
-            ...(planModeEnded ? { planModeEnded } : {}),
-            ...(instructions?.systemHint ? { systemHint: instructions.systemHint } : {}),
-            agentTools,
-            ...externalMcpContext(this.host.deps.store, row.provider, row.profileId),
-            ...workFoldersIn(this.host.theWorkFoldersALaunchCarries(sessionId)),
-          })
-        },
-        connection,
-      )
+      .awaitLaunch(slot, { provider: row.provider, kind: 'resume' }, async (startPhases) => {
+        if (slot.launch.signal.aborted || this.host.whyNotOurs(slot) !== null)
+          throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
+        // Only a launch whose adapter composed a lead to put in front has leads to read.
+        if (instructions?.firstTurnLead !== undefined) {
+          leadsRead = this.host
+            .readThreadLeads(
+              sessionId,
+              Number.MAX_SAFE_INTEGER,
+              AbortSignal.any([slot.launch.signal, leadsDone.signal]),
+            )
+            .catch(() => null)
+        }
+        if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
+        const runtime = this.host.runtimeWithPlugins(
+          agent.runtime,
+          connection,
+          row.profileId,
+          sessionId,
+        )
+        return runtime.resume(row.ref, {
+          startPhases,
+          startedByAgent: slot.spawnedBy !== null,
+          ...agent.folderOptions,
+          approvalMode,
+          signal: slot.launch.signal, // as in `startSession` (070)
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+          model,
+          ...(planMode ? { planMode } : {}),
+          ...(planModeEnded ? { planModeEnded } : {}),
+          ...(instructions?.systemHint ? { systemHint: instructions.systemHint } : {}),
+          agentTools,
+          ...externalMcpContext(this.host.deps.store, row.provider, row.profileId),
+          ...workFoldersIn(this.host.theWorkFoldersALaunchCarries(sessionId)),
+        })
+      })
       .catch((error: unknown) => {
         leadsDone.abort()
         throw this.host.aFolderThatIsGoneAsARefusal(
@@ -331,11 +326,9 @@ export class ReopenAndAttach {
     // A start that brought it back from the archive says so, and what brought it; the rest of its
     // tree carries on now that it has started.
     const broughtBack = this.host.finishItsReturnFromTheArchive(sessionId)
-    const onAReplacedCopy = this.host.reopenedOnAReplacedCopy.delete(sessionId)
     this.host.publishOurs(session, {
       type: 'reopened',
       ...(why === undefined ? {} : { because: why }),
-      ...(onAReplacedCopy && why === 'the-sign-in-was-renewed' ? { itsCopyWasReplaced: true } : {}),
       ...(broughtBack === undefined ? {} : { broughtBack }),
     })
     if (why === 'the-sign-in-moved-on') {

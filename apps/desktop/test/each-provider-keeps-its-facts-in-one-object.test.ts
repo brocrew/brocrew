@@ -52,15 +52,7 @@ const AS_BEFORE = {
       ],
     ],
     launch: { freshTimeoutMs: 15_000, resumeTimeoutMs: 15_000 },
-    auth: [
-      'check',
-      'credentialHome',
-      'probe',
-      'replaceARefusedCopy',
-      'reprovision',
-      'signIn',
-      'signInHeld',
-    ],
+    auth: ['check', 'credentialHome', 'probe', 'reprovision', 'signIn', 'signInHeld'],
   },
   codex: {
     authPolicy: codexAuthPolicy,
@@ -73,7 +65,7 @@ const AS_BEFORE = {
       ['the CODEX_HOME this shell redirects to', 'the folder Codex is set to keep its files in'],
     ],
     launch: { freshTimeoutMs: 15_000, resumeTimeoutMs: 60_000 },
-    auth: ['check', 'credentialHome', 'replaceARefusedCopy', 'reprovision', 'signIn', 'signInHeld'],
+    auth: ['check', 'credentialHome', 'reprovision', 'signIn', 'signInHeld'],
   },
 } as const
 

@@ -4,13 +4,13 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import { aRefusedLoginStoppedText } from '../session-disclosures'
 import { isRunnableHeldMessage, type IntoItsLedger, type WhereHeldWordsWait } from './deliveries'
 import { providerAuthPolicies } from '../../providers/index'
-import { sessionSignInKey, ItsSignInMovedOn } from './sign-ins'
+import { ItsSignInMovedOn } from './sign-ins'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import { ITS_REOPEN_ON_THE_NEW_LOGIN_FAILED } from './wakes-and-restarts'
 import { type Caller, aPersonIsAsking, type RuntimeEventSink } from '../conversation-caller'
 import type { WhatAReopenWaitsFor, RefusedInputReference } from './reopens'
 import { somethingRunning } from '../../../shared/agent-state'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import type { ReopenQueue } from '../reopen-queue'
 import { TurnInProgress, type SessionRef } from '@brobot2/runtime'
 import type { AppNotice } from '../../../shared/app-notice'
@@ -26,14 +26,11 @@ interface SignInReopensHost {
   slots(): ReadonlyMap<string, SessionSlot>
   launches(): LaunchRegistry
   aReopenIsBeingDecidedFor(): Map<string, number>
-  reopenedOnAReplacedCopy(): Set<string>
   renewedForItsReopen(): Set<string>
   rejectedMachineLogins(): Map<string, object>
-  homeCopyBarriers(): Map<string, { ready: Promise<boolean>; release(replaced: boolean): void }>
   heldAtAStop(): Map<string, QueuedMessage[]>
   now(): number
   keptStopped(sessionId: string): boolean
-  runsOnTheProgramLogin(provider: Provider, connectionId: string): boolean
   signInReopens(): ReopenQueue
   writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void
   timedReopen<T>(
@@ -52,7 +49,6 @@ interface SignInReopensHost {
   ): void
   withProviderLaunch<T>(what: string, run: () => T | Promise<T>): Promise<T>
   whatACarryOnWouldAnswer(life: HostedSession, onlyAGive?: boolean): RefusedInputReference | null
-  theCopyHeldNow(session: HostedSession): unknown | null
   startForWhatItHeld(session: HostedSession): Promise<void>
   somethingIsOnItsWayTo(session: HostedSession): boolean
   resumeSession(
@@ -63,23 +59,8 @@ interface SignInReopensHost {
     page?: 'handed-on' | 'not-read',
     restoreArchive?: boolean,
   ): Promise<ResumedSession>
-  replaceARefusedCopy(
-    provider: Provider,
-    profileId: string,
-    refused: 'at a start' | 'in a turn',
-    copy: unknown,
-    stillWanted: () => boolean,
-    connection: ProviderConnection,
-  ): Promise<boolean>
   refusedLoginOfSession(session: HostedSession): string | null
   reconcileWork(holders?: ReadonlySet<string>): void
-  queueANewerHomeCopy(
-    provider: Provider,
-    profileId: string,
-    stillWanted: (() => boolean) | undefined,
-    connection: ProviderConnection,
-  ): boolean
-  publishStateIfChanged(session: HostedSession): void
   letGoOfItsMissedJobs(conversation: string, why: string, notice?: AppNotice): boolean
   itsReopenDidNotHelp(session: HostedSession): boolean
   holdUntilItStarts(
@@ -92,7 +73,6 @@ interface SignInReopensHost {
     left?: WordsForTheNextStart,
   ): void
   forgetARefusedLogin(key: string | null, provider: Provider): boolean
-  copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   carryOnAfterARepair(
     sessionId: string,
     decided: RefusedInputReference,
@@ -139,71 +119,8 @@ export class SignInReopens {
     let held = false
     const carried = this.host.heldAtAStop().get(session.id)?.some(isRunnableHeldMessage) === true
     let attempted = false
-    let waitsForThePerson = false
     try {
       if (this.host.launches().closed || this.host.keptStopped(session.id)) return
-      if (session.copyToReplaceAfterExit !== undefined) {
-        const { refused, replacement } = session.copyToReplaceAfterExit
-        delete session.copyToReplaceAfterExit
-        const stillWanted = () =>
-          !this.host.launches().closed &&
-          !this.host.keptStopped(session.id) &&
-          !this.host.slots().has(session.id) &&
-          this.host.aReopenIsBeingDecidedFor().has(session.id)
-        if (!stillWanted()) return
-        let ready = replacement
-        if (ready === undefined) {
-          if (
-            !providerAuthPolicies[session.provider].copy.same(
-              refused,
-              this.host.theCopyHeldNow(session),
-            )
-          )
-            return
-          if (
-            this.host.queueANewerHomeCopy(
-              session.provider,
-              session.profileId,
-              stillWanted,
-              session.connection,
-            )
-          )
-            ready = this.host.homeCopyBarriers().get(sessionSignInKey(session))?.ready
-        }
-        if (ready !== undefined) {
-          void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
-          if (
-            !(await ready) ||
-            !stillWanted() ||
-            !this.host.runsOnTheProgramLogin(session.provider, session.connection.id)
-          )
-            return
-        } else if (
-          !(await this.host.replaceARefusedCopy(
-            session.provider,
-            session.profileId,
-            'in a turn',
-            refused,
-            stillWanted,
-            session.connection,
-          ))
-        )
-          return
-        if ((await session.handle.checkSignIn?.()) === true) {
-          waitsForThePerson = true
-          session.itsSignInMovedOn = true
-          this.host.publishStateIfChanged(session)
-          this.host.aSignInChanged(
-            session.provider,
-            session.lifeSince,
-            session.handle.signInTag?.() ?? null,
-            session.id,
-          )
-          return
-        }
-        session.itsCopyWasReplaced = true
-      }
-      // A refused copy can wait on its own home while other conversations reopen.
       await this.host.signInReopens().run(async () => {
         if (
           this.host.launches().closed ||
@@ -227,23 +144,21 @@ export class SignInReopens {
           !this.host.aReopenIsBeingDecidedFor().has(session.id)
         )
           return
-        if (session.itsCopyWasReplaced !== true) {
-          if ((await session.handle.checkSignIn?.()) !== true) return
-          const refusedLogin = this.host.refusedLoginOfSession(session)
-          if (
-            rejected &&
-            refusedLogin !== null &&
-            this.host.rejectedMachineLogins().get(refusedLogin) === session.rejectedLoginToRenew
-          ) {
-            this.host.forgetARefusedLogin(refusedLogin, session.provider)
-          }
-          this.host.aSignInChanged(
-            session.provider,
-            session.lifeSince,
-            session.handle.signInTag?.() ?? null,
-            session.id,
-          )
+        if ((await session.handle.checkSignIn?.()) !== true) return
+        const refusedLogin = this.host.refusedLoginOfSession(session)
+        if (
+          rejected &&
+          refusedLogin !== null &&
+          this.host.rejectedMachineLogins().get(refusedLogin) === session.rejectedLoginToRenew
+        ) {
+          this.host.forgetARefusedLogin(refusedLogin, session.provider)
         }
+        this.host.aSignInChanged(
+          session.provider,
+          session.lifeSince,
+          session.handle.signInTag?.() ?? null,
+          session.id,
+        )
         if (!this.host.aReopenIsBeingDecidedFor().has(session.id)) return
         const wasFor = session.whatItsFailedTurnWasFor
         if (wasFor !== undefined && !wasFor.words) {
@@ -273,18 +188,13 @@ export class SignInReopens {
           (!rejected || (continuationText !== undefined && sameFailedThread)) &&
           session.itCarriedOnAfterARepair !== true &&
           wasFor?.words === true &&
-          (session.itsCopyWasReplaced === true ||
-            rejected ||
+          (rejected ||
             (providerAuthPolicies[session.provider].copy.carriesAcceptedAfterAccountChange &&
               session.itsSignInMovedOn === true))
-            ? this.host.whatACarryOnWouldAnswer(
-                session,
-                !rejected && session.itsCopyWasReplaced !== true,
-              )
+            ? this.host.whatACarryOnWouldAnswer(session, !rejected)
             : null
         const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
         if (renewed) this.host.renewedForItsReopen().add(session.id)
-        if (session.itsCopyWasReplaced === true) this.host.reopenedOnAReplacedCopy().add(session.id)
         try {
           attempted = true
           await this.host.timedReopen('runtime sign-in renewed resume', () =>
@@ -298,7 +208,6 @@ export class SignInReopens {
           )
         } finally {
           this.host.renewedForItsReopen().delete(session.id)
-          this.host.reopenedOnAReplacedCopy().delete(session.id)
         }
         if (carryOn !== null)
           await this.host.carryOnAfterARepair(
@@ -322,7 +231,6 @@ export class SignInReopens {
     } finally {
       if (
         !attempted &&
-        !waitsForThePerson &&
         carried &&
         !this.host.launches().closed &&
         !this.host.slots().has(session.id)

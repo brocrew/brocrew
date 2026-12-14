@@ -84,7 +84,7 @@ export function codexAuth(paths: ProviderHomePaths, seams: CodexAuthSeams): Home
       const folder = await theSettingsHome(profileId)
       return checkCodexSignIn(subscriptionSeams, folder, signal)
     },
-    reprovision(profileId, _newerOnly, stillWanted, connection) {
+    reprovision(profileId, stillWanted, connection) {
       refuseAKeyConnection(connection)
       const home = homePathFor(profileId)
       return provisionProviderHome(paths.managedRoot, home).then(async () => {
@@ -97,8 +97,6 @@ export function codexAuth(paths: ProviderHomePaths, seams: CodexAuthSeams): Home
       const folder = await theSettingsHome(profileId)
       return subscription.signIn({ record: connection, folder, secret: () => null }, signal)
     },
-    // One sign-in per workspace is shared, never copied: a refused one is signed in again.
-    replaceARefusedCopy: () => Promise.resolve('not-tried'),
   }
 }
 

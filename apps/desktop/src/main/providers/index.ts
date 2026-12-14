@@ -392,14 +392,10 @@ function forwardAuth(auth: Readonly<Record<Provider, HomeAuthOperations>>): Prov
     probe: (provider, profileId, signal, connection) =>
       auth[provider].probe?.(profileId, signal, connection) ??
       auth[provider].check(profileId, signal, connection),
-    hasNewerCopy: (provider, profileId, connection) =>
-      auth[provider].hasNewerCopy?.(profileId, connection) ?? false,
-    reprovision: (provider, profileId, newerOnly, stillWanted, connection) =>
-      auth[provider].reprovision(profileId, newerOnly, stillWanted, connection),
+    reprovision: (provider, profileId, stillWanted, connection) =>
+      auth[provider].reprovision(profileId, stillWanted, connection),
     signIn: (provider, profileId, signal, connection) =>
       auth[provider].signIn(profileId, signal, connection),
-    replaceARefusedCopy: (provider, profileId, refused, stillWanted, connection) =>
-      auth[provider].replaceARefusedCopy(profileId, refused, stillWanted, connection),
   }
 }
 

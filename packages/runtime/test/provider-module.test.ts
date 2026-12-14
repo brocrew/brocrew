@@ -41,7 +41,7 @@ function fernModule(): ProviderModule<FernValues> {
       setup: () => null,
       renewedNotice: null,
       identity: { waitsForAccount: false, launch: () => null, limit: () => null },
-      copy: { carriesAcceptedAfterAccountChange: false, same: () => false, refused: () => null },
+      copy: { carriesAcceptedAfterAccountChange: false },
       protocol: { refusedGive: () => false, reopenedGive: () => false },
     },
     transcripts: {
