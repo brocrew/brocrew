@@ -1,5 +1,6 @@
-/** Whether phone access is on, and the QR code a phone scans while it is. */
-export type PhoneAccessState = { readonly on: false } | { readonly on: true; readonly qr: string }
+/** Whether phone access is on, and the QR code and link a phone scans or opens while it is. */
+export type PhoneAccessState =
+  { readonly on: false } | { readonly on: true; readonly qr: string; readonly link: string }
 
 /** Passed to the app window only where phone access exists; the preload offers the bridge then. */
 export const PHONE_ACCESS_WINDOW_ARGUMENT = '--brocrew-phone-access'

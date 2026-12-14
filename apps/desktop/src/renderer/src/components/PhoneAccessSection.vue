@@ -9,6 +9,7 @@ let stopHearing: (() => void) | undefined
 onMounted(async () => {
   if (!phone) return
   stopHearing = phone.onChanged((next) => {
+    trouble.value = ''
     state.value = next
   })
   state.value = await phone.read()
@@ -16,7 +17,19 @@ onMounted(async () => {
 // Leaving Settings only stops listening: access stays on until Stop or quit.
 onUnmounted(() => stopHearing?.())
 
+const trouble = ref('')
+async function copyLink(): Promise<void> {
+  if (!state.value.on) return
+  try {
+    await navigator.clipboard.writeText(state.value.link)
+    trouble.value = ''
+  } catch {
+    trouble.value = "Couldn't copy the link."
+  }
+}
+
 async function press(): Promise<void> {
+  trouble.value = ''
   if (!phone) return
   state.value = await (state.value.on ? phone.stop() : phone.start())
 }
@@ -36,6 +49,7 @@ async function press(): Promise<void> {
       <h2>Phone access</h2>
       <p v-if="state.on">Scan with your phone on the same Wi-Fi. Keep this Mac awake.</p>
       <p v-else>Use BroCrew from your phone on the same Wi-Fi.</p>
+      <p v-if="trouble" role="status">{{ trouble }}</p>
       <img
         v-if="state.on"
         class="phone-access-qr"
@@ -44,15 +58,30 @@ async function press(): Promise<void> {
         data-cy="phone-access-qr"
       />
     </div>
-    <button class="bb-button" type="button" data-cy="phone-access-button" @click="press">
-      {{ state.on ? 'Stop phone access' : 'Show QR code' }}
-    </button>
+    <div class="phone-access-buttons">
+      <button
+        v-if="state.on"
+        class="bb-button"
+        type="button"
+        data-cy="phone-access-copy"
+        @click="copyLink"
+      >
+        Copy link
+      </button>
+      <button class="bb-button" type="button" data-cy="phone-access-button" @click="press">
+        {{ state.on ? 'Stop phone access' : 'Show QR code' }}
+      </button>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .setting-card.phone-access-on {
   align-items: flex-start;
+}
+.phone-access-buttons {
+  display: flex;
+  gap: var(--space-4);
 }
 .phone-access-qr {
   display: block;
