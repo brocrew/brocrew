@@ -12,7 +12,7 @@ export interface AdminDeps {
 interface AdminSettings {
   read: boolean
   prefix: boolean
-  groups: Array<{ jid: string; name: string; canWrite: boolean }>
+  groups: Array<{ jid: string; name: string; canWrite: boolean; watching: string[] }>
 }
 /** Inside the app's 45 seconds for an uninstall's log out; the bridge itself takes at most about 35. */
 const UNINSTALL_MS = 40_000
@@ -56,9 +56,15 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
     return {
       read: current.read,
       prefix: current.prefix,
-      groups: bridge
-        .groups()
-        .map((group) => ({ jid: group.jid, name: group.name, canWrite: writable.has(group.jid) })),
+      groups: bridge.groups().map((group) => ({
+        jid: group.jid,
+        name: group.name,
+        canWrite: writable.has(group.jid),
+        watching: settings
+          .subscriptions()
+          .filter((one) => one.group === group.jid)
+          .map((one) => one.label || one.conversation),
+      })),
     }
   }
   const switched = (

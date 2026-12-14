@@ -77,7 +77,9 @@ async function settingsPage() {
       fixture: {
         requests: Array<{ method: string; payload: { action?: string; enabled?: boolean } }>
         fail: boolean
-        snapshot: { groups: Array<{ jid: string; name: string; canWrite: boolean }> }
+        snapshot: {
+          groups: Array<{ jid: string; name: string; canWrite: boolean; watching?: string[] }>
+        }
       }
     }
   ).fixture
@@ -230,4 +232,34 @@ it('keeps reading and the robot prefix above a short list with its controls outs
   await vi.waitFor(() =>
     expect(p.names().slice(0, 4)).toEqual(['amber Club', 'Zulu Team', 'ATLAS Team', 'Birch Club']),
   )
+})
+
+it('shows watching conversations on their existing group row and removes the label when none remain', async () => {
+  const p = await settingsPage()
+  const group = p.fixture.snapshot.groups[0]
+  if (!group) throw new Error('Expected the first settings group.')
+  const refresh = async () => {
+    const before = p.fixture.requests.length
+    p.refresh.click()
+    await vi.waitFor(() =>
+      expect(
+        p.fixture.requests
+          .slice(before)
+          .some((request) => request.payload?.action === 'refresh-groups'),
+      ).toBe(true),
+    )
+    p.doc.dispatchEvent(new Event('finish-refresh'))
+    await vi.waitFor(() => expect(p.refresh.disabled).toBe(false))
+  }
+  group.watching = ['Rowing assistant', 'Second conversation']
+  p.search('zulu')
+  await refresh()
+  expect(p.doc.querySelectorAll('#groups li')).toHaveLength(1)
+  expect(p.doc.querySelector('.group-watchers')?.textContent).toBe(
+    'Watching: Rowing assistant, Second conversation',
+  )
+  expect(p.doc.querySelectorAll('#groups input[role="switch"]')).toHaveLength(1)
+  group.watching = []
+  await refresh()
+  expect(p.doc.querySelector('.group-watchers')).toBeNull()
 })

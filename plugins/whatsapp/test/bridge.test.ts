@@ -60,6 +60,10 @@ process.stdin.on('data', (chunk) => {
       })
       return
     }
+    if (req.url === '/message-event') {
+      process.stdout.write(JSON.stringify({ messagesChanged: true }) + '\\n')
+      res.end('{}'); return
+    }
     if (req.url === '/send') {
       // A send the phone never confirms: recorded as it arrives, and never answered.
       fs.appendFileSync(path.join(cfg.dataDir, 'fake-sends'), process.pid + '\\n')
@@ -138,6 +142,19 @@ function setup(program = FAKE, built = program) {
 }
 
 describe('the bridge program', () => {
+  it('announces stored-message changes through the existing bridge stdout channel', async () => {
+    const { bridge } = setup()
+    await until(() => bridge.status().state !== 'starting')
+    const notified = vi.fn()
+    const detach = bridge.onMessages(notified)
+    await bridge.call('/message-event', {}, {})
+    await vi.waitFor(() => expect(notified).toHaveBeenCalledOnce())
+    detach()
+    await bridge.call('/message-event', {}, {})
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(notified).toHaveBeenCalledOnce()
+  })
+
   it('accepts a late port announcement from the original bridge', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {

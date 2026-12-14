@@ -215,6 +215,7 @@ describe('WhatsApp package', () => {
     expect(enabled.body.groups.find((group: { jid: string }) => group.jid === ROWING.jid)).toEqual({
       ...ROWING,
       canWrite: true,
+      watching: [],
     })
     expect(createSettingsStore(config.home).get().writable).toEqual([ROWING.jid])
     expect(JSON.parse(await text('list_groups'))).toEqual({
@@ -277,6 +278,8 @@ describe('WhatsApp package', () => {
       'search_contacts',
       'search_messages',
       'send_to_group',
+      'subscribe_group',
+      'unsubscribe_group',
     ])
     const send = listed.find((tool) => tool.name === 'send_to_group')!
     expect(send.description).toContain(config.files)
@@ -855,3 +858,127 @@ describe('sending', () => {
     expect(sent).toHaveBeenCalledTimes(7)
   })
 })
+
+it('binds subscription tools to MCP caller metadata and shows watchers on existing group settings', async () => {
+  const { client, settings, request, bridge } = await boot({ writable: [ROWING.jid] })
+  const caller = {
+    workspace: 'fictional-workspace',
+    conversation: 'actual-conversation',
+    label: 'Rowing assistant',
+  }
+  const call = (name: string, args: Record<string, unknown>, context = caller) =>
+    client.callTool({ name, arguments: args, _meta: { 'brocrew/conversation': context } })
+  await call('subscribe_group', { group: ROWING.jid })
+  expect(settings.subscriptions()).toEqual([
+    expect.objectContaining({ ...caller, group: ROWING.jid, cursor: 2 }),
+  ])
+  const subscription = settings.subscriptions()[0]
+  await call('subscribe_group', { group: ROWING.jid })
+  expect(settings.subscriptions()[0].id).toBe(subscription.id)
+  const view = await request('/v1/settings', adminToken)
+  expect(view.body.groups.find((one: { jid: string }) => one.jid === ROWING.jid).watching).toEqual([
+    'Rowing assistant',
+  ])
+  const spoofed = await call('subscribe_group', {
+    group: ROWING.jid,
+    conversation: 'other-conversation',
+  })
+  expect(spoofed.content).toEqual([
+    { type: 'text', text: 'Error: invalid arguments: unknown argument; allowed: group' },
+  ])
+  const missing = await client.callTool({
+    name: 'subscribe_group',
+    arguments: { group: ROWING.jid },
+  })
+  expect(missing.content).toEqual([
+    { type: 'text', text: 'Error: Subscribe from an app conversation.' },
+  ])
+  await call(
+    'unsubscribe_group',
+    { group: ROWING.jid },
+    { ...caller, conversation: 'someone-else' },
+  )
+  expect(settings.subscriptions()).toHaveLength(1)
+  bridge.state = 'unlinked'
+  await call('unsubscribe_group', { group: ROWING.jid })
+  expect(settings.subscriptions()).toEqual([])
+})
+
+it('subscribes only to readable groups and rechecks access after the head lookup', async () => {
+  const { client, settings, bridge } = await boot()
+  const caller = {
+    workspace: 'fictional-workspace',
+    conversation: 'actual-conversation',
+    label: 'Assistant',
+  }
+  const subscribe = (group = ROWING.jid) =>
+    client.callTool({
+      name: 'subscribe_group',
+      arguments: { group },
+      _meta: { 'brocrew/conversation': caller },
+    })
+  expect((await subscribe()).content).toEqual([
+    { type: 'text', text: refused(REFUSALS['read-off']) },
+  ])
+  expect(settings.subscriptions()).toEqual([])
+  settings.setRead(true)
+  const direct = await subscribe(INES)
+  expect(JSON.stringify(direct.content)).toContain('wrong format')
+  expect(settings.subscriptions()).toEqual([])
+  const call = bridge.call.bind(bridge)
+  vi.spyOn(bridge, 'call').mockImplementationOnce(async (route, body) => {
+    const answer = await call(route, body)
+    settings.setRead(false)
+    return answer
+  })
+  expect((await subscribe()).content).toEqual([
+    { type: 'text', text: JSON.stringify({ subscribed: false, group: ROWING.jid }) },
+  ])
+  expect(settings.subscriptions()).toEqual([])
+})
+
+it.each(['unsubscribe', 'group-off', 'read-off', 'logout', 'other-caller'] as const)(
+  'does not recreate a watcher when %s occurs during the subscribe cursor read',
+  async (action) => {
+    const { client, settings, bridge } = await boot({ read: true })
+    const caller = {
+      workspace: 'fictional-workspace',
+      conversation: 'actual-conversation',
+      label: 'Assistant',
+    }
+    const call = (name: string, context = caller) =>
+      client.callTool({
+        name,
+        arguments: { group: ROWING.jid },
+        _meta: { 'brocrew/conversation': context },
+      })
+    const held = Promise.withResolvers<void>()
+    const began = Promise.withResolvers<void>()
+    const ask = bridge.call.bind(bridge)
+    vi.spyOn(bridge, 'call').mockImplementationOnce(async (route, body) => {
+      began.resolve()
+      await held.promise
+      return ask(route, body)
+    })
+    const subscribing = call('subscribe_group')
+    await began.promise
+    // Another conversation's unsubscribe must not cancel this call.
+    await call('unsubscribe_group', { ...caller, conversation: 'other-conversation' })
+    if (action === 'unsubscribe') await call('unsubscribe_group')
+    if (action === 'group-off') settings.setWritable(ROWING.jid, false) // Global reading stays on.
+    if (action === 'read-off') {
+      settings.setRead(false)
+      settings.setRead(true)
+    }
+    if (action === 'logout') settings.forgetGroups()
+    held.resolve()
+    const subscribed = action === 'other-caller'
+    expect((await subscribing).content).toEqual([
+      { type: 'text', text: JSON.stringify({ subscribed, group: ROWING.jid }) },
+    ])
+    expect(settings.subscriptions()).toHaveLength(subscribed ? 1 : 0)
+    // A later deliberate subscribe starts fresh, rather than inheriting a cancellation tombstone.
+    await call('subscribe_group')
+    expect(settings.subscriptions()).toHaveLength(1)
+  },
+)

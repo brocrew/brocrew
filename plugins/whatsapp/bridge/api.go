@@ -131,6 +131,7 @@ func newAPI(cfg config, s *session, unlinked func()) http.Handler {
 			unlinked()
 		})
 	})
+	post("/message-events", s.serveMessageEvents)
 	post("/groups", func(w http.ResponseWriter, r *http.Request) {
 		var query struct {
 			Refresh bool `json:"refresh"`

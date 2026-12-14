@@ -45,6 +45,7 @@ export interface Bridge {
   /** Whether the groups have been read since the phone linked; until then an empty list means unknown. */
   groupsRead(): boolean
   refreshGroups(): Promise<void>
+  onMessages(listener: () => void): () => void
   call(
     route: string,
     body: unknown,
@@ -179,6 +180,10 @@ export function startBridge(options: {
   pollMs?: number
 }): Bridge {
   const { config, logger } = options
+  const messageListeners = new Set<() => void>()
+  const messagesChanged = () => {
+    for (const listener of messageListeners) listener()
+  }
   let child: ChildProcess | undefined
   let port = 0
   let token = ''
@@ -355,10 +360,19 @@ export function startBridge(options: {
         const announced = (JSON.parse(line) as { listening?: unknown }).listening
         if (!Number.isInteger(announced) || (announced as number) <= 0) throw new Error()
         port = announced as number
+        messagesChanged()
         if (wipeOnExit) sendLogout(started)
         void poll()
       } catch {
         started.kill('SIGTERM')
+      }
+    })
+    lines.on('line', (line) => {
+      try {
+        if ((JSON.parse(line) as { messagesChanged?: unknown }).messagesChanged === true)
+          messagesChanged()
+      } catch {
+        /* Only the bridge's structured event lines are used. */
       }
     })
     let ended = false
@@ -415,6 +429,12 @@ export function startBridge(options: {
     status: () => ({ ...status, removeOnPhone }),
     groups: () => groups,
     groupsRead: () => groupsAt > 0,
+    onMessages(listener) {
+      messageListeners.add(listener)
+      return () => {
+        messageListeners.delete(listener)
+      }
+    },
     async refreshGroups() {
       if (status.state !== 'linked' || wipeOnExit || closing) throw new BridgeUnavailable()
       const running = child

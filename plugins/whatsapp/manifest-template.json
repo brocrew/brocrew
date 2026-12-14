@@ -13,7 +13,7 @@
     "major": 1,
     "minMinor": 0,
     "maxMinor": 0,
-    "requiredFeatures": ["contributions-v1"]
+    "requiredFeatures": ["contributions-v1", "conversation-messages-v1"]
   },
   "toolApi": {
     "major": 1,
@@ -207,6 +207,10 @@
       {
         "id": "can-write",
         "text": "Can write"
+      },
+      {
+        "id": "watching",
+        "text": "Watching:"
       },
       {
         "id": "no-groups",

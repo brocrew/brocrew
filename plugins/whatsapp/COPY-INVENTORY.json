@@ -35,8 +35,8 @@
           "sha256": "0f8a6ac2875e77b9ef4000c75b4722ac35fd7e4770042164bd050fba5e54b998"
         }
       ],
-      "changes": "Configuration on standard input; loopback listener on a free port; exits on stdin close, signal, unlink (code 3); the owner-only umask is skipped on Windows.",
-      "destinationSha256": "a6a1e3acb89de1a0199fa46eefe0e4f4d4325f42ab12b588d2dc7a96c1e452d5"
+      "changes": "Configuration on standard input; loopback listener on a free port; exits on stdin close, signal, unlink (code 3); the owner-only umask is skipped on Windows. Message-store changes are announced on the existing stdout channel.",
+      "destinationSha256": "640f626483a4e6087c1e7bb3fe4c34ba05efe4e4c35c080acbb2f3984d43d70c"
     },
     {
       "destination": "plugins/whatsapp/bridge/store.go",
@@ -53,8 +53,8 @@
           "sha256": "141121c4de5799d0770b2d1a8066fa6398760e2dd37a449a4057bbe46d573bac"
         }
       ],
-      "changes": "modernc SQLite; private paths; upsert keeps own-send marks; media fields; sent_by_agent column.",
-      "destinationSha256": "7363f939f053512336f4a8b876d856682a9e72b744ea7f0111e09b9407e66de8"
+      "changes": "modernc SQLite; private paths; upsert keeps own-send marks; media fields; sent_by_agent column. Insertion cursors and change notifications support durable group catch-up.",
+      "destinationSha256": "d4b7dfff859f73f6db1edff74fe8a98692246b7724f56a6d2e14388cc0e32448"
     },
     {
       "destination": "plugins/whatsapp/bridge/session.go",
@@ -186,7 +186,7 @@
         }
       ],
       "changes": "Replaced: token-only loopback routes, bounded JSON bodies, no Origin. The groups request accepts a refresh flag.",
-      "destinationSha256": "975fd21bdc9e35ebf65df2d79f027f88fbef375aaddb412c4c22057a34515853"
+      "destinationSha256": "a965fe1e83ad66fbe0ea4b01a5bc49a7675e464590c7aacdc4706d064b95453f"
     },
     {
       "destination": "plugins/whatsapp/src/tools/index.ts",
@@ -208,7 +208,7 @@
         }
       ],
       "changes": "Seven tools; reading behind the person's switch; sending only to writable groups; fixed refusals; recheck the selected group permission after file preparation and before sending",
-      "destinationSha256": "c4947b76dba360cb398857e38b50d99c4d79b8beee2f1e5616548eb2d7772733"
+      "destinationSha256": "63de935f7093b8f5a55884a7edb636854d09f715bfa13ae90939a79ece428511"
     },
     {
       "destination": "plugins/whatsapp/src/localFileGuard.ts",
@@ -303,8 +303,8 @@
           "sha256": "eb9cd938673ff23dee812dc07dd902203de4d594fd9cf8e54963b77c40fb63bf"
         }
       ],
-      "changes": "Image results; no resources.",
-      "destinationSha256": "36c389ff2cf6b03e4ed282b044bdeeb688d6145cc5dfccd3e067595465a6a641"
+      "changes": "Image results; no resources. Passes host-supplied conversation context to tools.",
+      "destinationSha256": "a1f2cb231e5a76c39f5b3507bc4a2e4957968faf6a50816ca7104512b319ee2a"
     },
     {
       "destination": "plugins/whatsapp/src/tools/schema.ts",
