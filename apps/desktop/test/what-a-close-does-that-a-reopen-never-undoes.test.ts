@@ -1,5 +1,4 @@
 import { addressedGive } from './lib/give-fixture'
-import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -17,6 +16,7 @@ import { REQUEST_IS_OPEN } from '../src/shared/questions'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, type ResumeGate } from './lib/provider-double'
 import {
+  closeHostFixtureFailFast,
   waitFor,
   type TranscriptEvent,
   fixtureFolder,
@@ -73,11 +73,7 @@ describe('what a close does that a reopen never undoes', () => {
     secondWindow = new RecordingSink('webContents:2')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   /** A restart: the next host gets its own SessionStore object over the same database. */
   const relaunch = async (): Promise<void> => {

@@ -1,5 +1,4 @@
 import { giveParkedWorker } from './lib/give-fixture'
-import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
@@ -10,6 +9,7 @@ import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {
+  closeHostFixtureFailFast,
   waitFor,
   type TranscriptEvent,
   fixtureFolder,
@@ -80,11 +80,7 @@ describe('724 · small true words, for the model and the lists', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const events = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)

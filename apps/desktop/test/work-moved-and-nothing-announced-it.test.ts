@@ -1,5 +1,5 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,7 +16,11 @@ import { DEFAULT_PROFILE_ID, type RuntimeChangeMessage } from '../src/shared/run
 import { waitFor } from './lib/f093-host'
 import { callOn } from './helpers/call-tool'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
+import {
+  closeHostFixtureFailFast,
+  RecordingSink,
+  numberedFixtureHostPaths,
+} from './lib/host-fixture'
 
 /**
  * An act that moves work announces `work`, so a window re-reads without waiting for its poll.
@@ -77,11 +81,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const personOpens = async (profileId: string): Promise<string> => {
     const { sessionId } = await host.createSession(
