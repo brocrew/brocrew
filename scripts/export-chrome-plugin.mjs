@@ -2,6 +2,7 @@
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { exportPluginRepository } from './plugin-source.mjs'
+import { releaseWorkflow } from './plugin-release-files.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export function exportChromePlugin(destination) {
   exportPluginRepository(root, destination, 'chrome', {
@@ -45,84 +46,12 @@ it('publishes exactly the built archives and their fixed repository pins, one ta
   }
 })
 `
-const workflow = `name: Chrome release
-on:
-  push:
-    tags: ['v*']
-  workflow_dispatch:
-permissions:
-  contents: read
-jobs:
-  release:
-    if: github.repository == 'brocrew/brocrew-plugin-chrome' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: write
-    env:
-      BROCREW_PLUGIN_SOURCE_COMMIT: \${{ github.sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22.23.3'
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.27.2'
-          cache: false
-      - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
-      - run: npm ci --prefix plugins/chrome --ignore-scripts --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm run build -- artifact
-      - run: npm test
-        env:
-          BROCREW_CHROME_TEST_ARTIFACT: \${{ github.workspace }}/artifact
-      - name: Attach verified archives to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: brocrew/brocrew-plugin-chrome
-          TAG: \${{ github.ref_name }}
-        run: |
-          set -eu
-          test "$TAG" = "v$(node -p "require('./plugins/chrome/manifest-template.json').version")"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes 'Chrome plugin for BroCrew'
-          gh release upload "$TAG" artifact/chrome-darwin-arm64.tar.gz artifact/chrome-win32-x64.tar.gz artifact/plugin-list-entry.json
-  build-only:
-    if: github.repository == 'brocrew/brocrew-plugin-chrome' && github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    env:
-      BROCREW_PLUGIN_SOURCE_COMMIT: \${{ github.sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22.23.3'
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.27.2'
-          cache: false
-      - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
-      - run: npm ci --prefix plugins/chrome --ignore-scripts --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm run build -- artifact
-      - run: npm test
-        env:
-          BROCREW_CHROME_TEST_ARTIFACT: \${{ github.workspace }}/artifact
-      - uses: actions/upload-artifact@v4
-        with:
-          name: chrome-build-only-\${{ github.sha }}
-          path: artifact/
-          if-no-files-found: error
-          retention-days: 14
-`
+const workflow = releaseWorkflow({
+  id: 'chrome',
+  name: 'Chrome',
+  releaseMinutes: 20,
+  go: true,
+  archives: ['chrome-darwin-arm64.tar.gz', 'chrome-win32-x64.tar.gz'],
+})
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   exportChromePlugin(path.resolve(process.argv[2] ?? ''))

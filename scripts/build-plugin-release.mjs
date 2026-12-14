@@ -6,9 +6,13 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 export async function assemblePluginRelease({ id, out, sourceCommit, targets, buildPackage }) {
   fs.mkdirSync(out)
+  const metadata = JSON.parse(
+    fs.readFileSync(path.join(root, 'plugins', id, 'catalogue-metadata.json'), 'utf8'),
+  )
   const downloads = []
   let version, authors
   for (const target of targets) {
@@ -32,11 +36,8 @@ export async function assemblePluginRelease({ id, out, sourceCommit, targets, bu
   }
   const entry = {
     id,
-    name: id === 'chrome' ? 'Chrome' : 'WhatsApp',
-    description:
-      id === 'chrome'
-        ? 'Lets agents use Google Chrome with its own separate profiles: read pages, use sites and save downloads.'
-        : 'Lets agents read your WhatsApp chats when you allow it, and send to the groups you choose.',
+    name: metadata.name,
+    description: metadata.description,
     version,
     authors,
     minAppVersion: '0.2.20',
@@ -48,20 +49,25 @@ export async function assemblePluginRelease({ id, out, sourceCommit, targets, bu
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const id = process.argv[2]
   const sourceCommit = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], {
     encoding: 'utf8',
   }).trim()
   const builder = await import(`../plugins/${id}/build.mjs`)
+  const released = {
+    chrome: { targets: builder.CHROME_TARGETS, build: builder.buildChromePackage },
+    whatsapp: {
+      targets: builder.WHATSAPP_TARGETS,
+      build: (built, commit, target) =>
+        builder.buildWhatsAppPackage(built, commit, undefined, target),
+    },
+    google: { targets: builder.GOOGLE_RELEASE_TARGETS, build: builder.buildGooglePackage },
+  }[id]
   await assemblePluginRelease({
     id,
     out: path.resolve(process.argv[3] ?? 'artifact'),
     sourceCommit,
-    targets: id === 'chrome' ? builder.CHROME_TARGETS : builder.WHATSAPP_TARGETS,
-    buildPackage:
-      id === 'chrome'
-        ? builder.buildChromePackage
-        : (built, commit, target) => builder.buildWhatsAppPackage(built, commit, undefined, target),
+    targets: released.targets,
+    buildPackage: released.build,
   })
 }
