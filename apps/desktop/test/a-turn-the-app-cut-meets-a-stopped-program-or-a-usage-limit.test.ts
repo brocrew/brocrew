@@ -118,20 +118,24 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('is started once after the wait, and its words go as that life’s first turn', async () => {
       const a = await aTurnRunsIn()
-      const stopped = performance.now()
-      itsProgramStops(a)
-      await waitFor(() => !running(now, a), 'the conversation to end')
-      expect(stateOf(a)).toBe('pending')
-      await new Promise((resolve) => setTimeout(resolve, PROGRAM_WAIT / 3))
-      expect(askedFor(now, a)).toBe(1)
-      await waitFor(() => continuations(a).length === 1, 'the continuation')
-      await settle()
-      expect(askedFor(now, a)).toBe(2)
-      expect((now.startedAt.at(-1) ?? 0) - stopped).toBeGreaterThanOrEqual(PROGRAM_WAIT - 5)
-      expect(continuations(a)).toEqual([aTurnTheAppCutText('program', CUT, clock, 'claude')])
-      expect(stateOf(a)).toBe('sent')
-      await settle()
-      expect(askedFor(now, a)).toBe(2)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      try {
+        itsProgramStops(a)
+        await vi.advanceTimersByTimeAsync(PROGRAM_WAIT - 1)
+        expect(stateOf(a)).toBe('pending')
+        expect(askedFor(now, a)).toBe(1)
+
+        await vi.advanceTimersByTimeAsync(1)
+        await vi.waitFor(() => expect(stateOf(a)).toBe('sent'), { timeout: 10_000 })
+        expect(askedFor(now, a)).toBe(2)
+        expect(now.startedAt.at(-1)).toBeGreaterThanOrEqual(PROGRAM_WAIT)
+        expect(continuations(a)).toEqual([aTurnTheAppCutText('program', CUT, clock, 'claude')])
+
+        await vi.advanceTimersByTimeAsync(PROGRAM_WAIT)
+        expect(askedFor(now, a)).toBe(2)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('⛔ a turn a stop was asked of: no cut, and no start', async () => {
