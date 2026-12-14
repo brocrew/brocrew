@@ -2,7 +2,6 @@ import { newConversationGive } from './lib/give-fixture'
 import { ProviderDouble } from './lib/provider-double'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
@@ -14,6 +13,7 @@ import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { clockTimeFrom } from '../src/shared/clock'
 import {
+  closeHostFixtureFailFast,
   fixtureFolder,
   fixtureDatabase,
   RecordingSink,
@@ -55,11 +55,7 @@ describe('a helper stopped on a person’s approval', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const personOpens = async (profileId: string, approvalMode: 'ask' | 'auto'): Promise<string> => {
     const { sessionId } = await host.createSession(
