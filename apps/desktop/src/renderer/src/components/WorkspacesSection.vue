@@ -9,7 +9,7 @@ import type {
 } from '../../../shared/workspaces'
 import { sizeWords } from '../lib/files-kept'
 import { readableError } from '../lib/session-record'
-import { storageError } from '../lib/storage-words'
+import { revealStorageFolder } from '../lib/reveal-storage-folder'
 import { useClientApi } from '../client-provider/injection'
 import type { WorkspacesClient } from '../../../shared/workspaces'
 
@@ -57,13 +57,13 @@ function closeActions(): void {
     target?.focus()
   })
 }
-async function revealWorkspace(): Promise<void> {
-  try {
-    const result = await client.storage.reveal()
-    if (!result.ok) said.value = { text: storageError(result.error), warn: true }
-  } catch (error) {
-    said.value = { text: readableError(error), warn: true }
-  }
+function revealWorkspace(): Promise<void> {
+  return revealStorageFolder(
+    () => client.storage,
+    (text) => {
+      said.value = { text, warn: true }
+    },
+  )
 }
 
 const STATE_WORD: Readonly<Record<WorkspaceState, string>> = {

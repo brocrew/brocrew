@@ -20,6 +20,7 @@ import {
 import { platformHere } from '../lib/this-computer'
 import StorageFolderRow from './StorageFolderRow.vue'
 import { readableError } from '../lib/session-record'
+import { revealStorageFolder } from '../lib/reveal-storage-folder'
 import { useClientApi } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 const client = useClientApi()
@@ -134,14 +135,15 @@ async function open(next: StorageLocation) {
     if (live && mine === request) loading.value = false
   }
 }
-async function reveal(next?: StorageLocation) {
+function reveal(next?: StorageLocation) {
   cacheMessage.value = ''
-  try {
-    const result = await storage.reveal(next)
-    if (live && !result.ok) message.value = storageError(result.error)
-  } catch (error) {
-    if (live) message.value = readableError(error)
-  }
+  return revealStorageFolder(
+    () => storage,
+    (words) => {
+      if (live) message.value = words
+    },
+    next,
+  )
 }
 function acceptCacheClear(state: CacheClearState | null) {
   if (!live || !state) return
