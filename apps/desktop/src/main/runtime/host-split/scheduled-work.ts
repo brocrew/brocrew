@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type {
+  AgentSchedules,
   ScheduledDeliveryLink,
   ScheduledOccurrence,
   ScheduleWorkInput,
@@ -109,6 +110,19 @@ export class ScheduledWork {
     this.host.changed()
     this.host.checkSchedule()
     return { id, dueAt: nextDueAt }
+  }
+
+  of(sender: string): AgentSchedules {
+    const mine = () =>
+      this.store()
+        .scheduledWork()
+        .upcoming(sender)
+        .filter((row) => row.sender === sender)
+    return {
+      create: (input) => this.create(sender, input),
+      list: () => mine().map((row) => this.display(row)),
+      cancel: (id) => mine().some((one) => one.id === id) && this.cancel(id),
+    }
   }
 
   list(): readonly ScheduledWorkRow[] {

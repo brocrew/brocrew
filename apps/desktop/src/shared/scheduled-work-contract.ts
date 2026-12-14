@@ -44,6 +44,13 @@ export type ScheduleWorkInput = Pick<ScheduledWorkRow, 'kind' | 'title' | 'text'
 
 export type ScheduleWorkResult = { id: string; dueAt: number } | { reason: string }
 
+/** The schedules one agent conversation made; it sees and cancels only those. */
+export interface AgentSchedules {
+  create(input: ScheduleWorkInput): ScheduleWorkResult
+  list(): readonly ScheduledWorkRow[]
+  cancel(id: string): boolean
+}
+
 export interface ScheduledWorkId {
   readonly id: string
 }

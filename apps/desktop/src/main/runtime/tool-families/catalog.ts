@@ -77,6 +77,8 @@ export const TOOL_NAMES = [
   'compact_agent',
   'rename_conversation',
   'schedule_work',
+  'list_schedules',
+  'cancel_schedule',
 ] as const
 
 export type ToolName = (typeof TOOL_NAMES)[number]
