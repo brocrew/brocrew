@@ -140,7 +140,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           expect((await response).status()).toBe(200)
           const digest = createHash('sha256').update(picture).digest('hex').slice(0, 32)
           const savedPath = await realpath(join(files, digest, fileName))
-          await expect.poll(() => prompts.find((prompt) => prompt.includes(draft))).toContain(savedPath)
+          await expect
+            .poll(() => prompts.find((prompt) => prompt.includes(draft)))
+            .toContain(savedPath)
           expect(await readFile(savedPath)).toEqual(picture)
           await pending.waitFor({ state: 'hidden' })
           expect(await composer.inputValue()).toBe('')
