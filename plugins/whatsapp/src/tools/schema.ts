@@ -13,6 +13,8 @@ export interface ToolSpec {
   description: string
   props: Record<string, PropSpec>
   required?: readonly string[]
+  /** The arguments that name files the tool takes. */
+  files?: readonly string[]
 }
 export function jsonSchemaOf(spec: ToolSpec): {
   type: 'object'

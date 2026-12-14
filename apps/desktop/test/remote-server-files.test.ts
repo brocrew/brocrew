@@ -1,7 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Server as McpServer } from '@modelcontextprotocol/sdk/server/index.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { FILE_FIELDS_META } from '../../../plugins/shared/tool-dispatch'
 import { serverFiles } from '../src/main/remote-server/files'
 import { AFakeServer } from './lib/a-fake-server'
 import { keepResource, readOfferedResource } from '../src/main/resources/resources'
@@ -296,14 +302,63 @@ describe.skipIf(process.platform === 'win32')('a plugin call from the server', (
     return home
   }
   const during = new AbortController().signal
+  /**
+   * A plugin's route as the app forwards to it: a stand-in MCP server whose tools list, as each
+   * plugin's own tools do, the arguments that name files. Only its listing is asked here.
+   */
+  const declared: Record<string, Record<string, readonly string[]>> = {
+    chrome: { upload_file: ['paths'], click: [] },
+    whatsapp: { send_to_group: ['file'] },
+    google: {
+      gmail_create_draft: ['attachments'],
+      gmail_update_draft: ['attachments'],
+      drive_save_file: ['file'],
+    },
+    fictional: { upload_file: [] },
+  }
+  let listings = 0
+  const routes: Server = createServer((incoming, reply) => {
+    const plugin = (incoming.url ?? '').slice(1)
+    let body = ''
+    incoming.on('data', (chunk: Buffer) => (body += chunk.toString()))
+    incoming.on('end', () => {
+      void (async () => {
+        const mcp = new McpServer({ name: plugin, version: '1' }, { capabilities: { tools: {} } })
+        mcp.setRequestHandler(ListToolsRequestSchema, async () => {
+          listings++
+          return {
+            tools: Object.entries(declared[plugin] ?? {}).map(([name, fields]) => ({
+              name,
+              inputSchema: { type: 'object' as const },
+              ...(fields.length ? { _meta: { [FILE_FIELDS_META]: fields } } : {}),
+            })),
+          }
+        })
+        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+        await mcp.connect(transport)
+        await transport.handleRequest(incoming, reply, body ? JSON.parse(body) : undefined)
+      })()
+    })
+  })
+  const listening = new Promise<string>((resolve) =>
+    routes.listen(0, '127.0.0.1', () =>
+      resolve(`http://127.0.0.1:${(routes.address() as AddressInfo).port}`),
+    ),
+  )
+  afterAll(() => routes.close())
   const calls = () => {
     const { pluginCalls } = serverFiles(
       { host: 'build-box', connection: 'c1', cwd: join(server, 'srv/work') },
       { ssh: { sftpProgram: fake.sftp }, pluginHome: (plugin) => aPluginHome(plugin) },
     )
     return {
-      given: (plugin: string, tool: string, args: Record<string, unknown>) =>
-        pluginCalls.given(plugin, tool, args, during),
+      given: async (plugin: string, tool: string, args: Record<string, unknown>) =>
+        pluginCalls.given(
+          { name: plugin, url: `${await listening}/${plugin}`, pluginId: plugin },
+          tool,
+          args,
+          during,
+        ),
       returned: (
         plugin: string,
         tool: string,
@@ -313,6 +368,7 @@ describe.skipIf(process.platform === 'win32')('a plugin call from the server', (
   }
   const textOf = (value: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 
+  // The fields are each tool's own word in its listing; the app names no plugin and no tool.
   it.each([
     ['chrome', 'upload_file', 'paths', true],
     ['whatsapp', 'send_to_group', 'file', false],
@@ -340,10 +396,19 @@ describe.skipIf(process.platform === 'win32')('a plugin call from the server', (
   it('passes a call that names no file straight through, touching nothing', async () => {
     const args = { tabId: 't1', ref: 'e2' }
     expect((await calls().given('chrome', 'click', args)).args).toBe(args)
+    // A tool that lists no file argument has none carried, whatever its name.
     expect((await calls().given('fictional', 'upload_file', { paths: ['/a'] })).args).toEqual({
       paths: ['/a'],
     })
     expect(sftpCalls()).toEqual([])
+  })
+
+  it("reads a route's tool list once for all its calls", async () => {
+    const before = listings
+    const once = calls()
+    await once.given('chrome', 'click', {})
+    await once.given('chrome', 'click', { tabId: 't1' })
+    expect(listings - before).toBe(1)
   })
 
   it('stops the call when a file cannot be copied, and leaves nothing behind', async () => {

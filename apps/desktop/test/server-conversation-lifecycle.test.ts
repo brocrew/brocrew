@@ -783,9 +783,9 @@ it.each(PROGRAMS)(
       const told = await turn('Go on.')
       expect(told).toContain('Plugin information')
       expect(told).toContain(
-        'Plugins run on the person’s computer, not on this one. For these tools, give a file by ' +
-          'its path on this computer, whatever folder the tool names, and BroCrew copies it over ' +
-          'for the call: Chrome upload_file.',
+        'Plugins run on the person’s computer, not on this one. When a plugin tool takes a file, ' +
+          'give its path on this computer, whatever folder the tool names, and BroCrew copies it ' +
+          'over for the call.',
       )
       // Told once: a turn with the same catalogue does not repeat it.
       expect(await turn('And on.')).not.toContain('not on this one')

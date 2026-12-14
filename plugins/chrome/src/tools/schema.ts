@@ -31,6 +31,8 @@ export interface ToolSpec {
   description: string
   props: Record<string, PropSpec>
   required?: readonly string[]
+  /** The arguments that name files the tool takes. */
+  files?: readonly string[]
 }
 export const MAX_TEXT = 100000
 export function jsonSchemaOf(spec: ToolSpec): {

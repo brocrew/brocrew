@@ -155,13 +155,13 @@ it('tells a conversation on a server where the plugins run, and names only the t
   }
   const here = sectionOf(context(read))
   const onAServer = sectionOf({ ...context(read), pluginsRunElsewhere: true })
-  // A tool outside the table, and a plugin whose tools this profile does not have, are not named.
+  // No plugin or tool is named: which tool takes a file is each tool's own word.
   const said =
-    'Plugins run on the person’s computer, not on this one. For these tools, give a file by its ' +
-    'path on this computer, whatever folder the tool names, and BroCrew copies it over for the ' +
-    'call: Chrome upload_file. Any other plugin tool reads paths on the person’s computer. When ' +
-    'a tool’s answer names a file it saved, BroCrew copies the file here where it can, and the ' +
-    'answer then gives its path here.'
+    'Plugins run on the person’s computer, not on this one. When a plugin tool takes a file, give ' +
+    'its path on this computer, whatever folder the tool names, and BroCrew copies it over for ' +
+    'the call. Any other path a plugin tool takes is read on the person’s computer. When a tool’s ' +
+    'answer names a file it saved, BroCrew copies the file here where it can, and the answer then ' +
+    'gives its path here.'
   expect(here).not.toContain('not on this one')
   // One paragraph more, after the trust sentence and before the plugins themselves.
   expect(onAServer).toBe(
@@ -170,15 +170,6 @@ it('tells a conversation on a server where the plugins run, and names only the t
   // The words a later turn brings are the same ones, so a catalogue first read then is explained too.
   expect(pluginInstructionSection(read, true)).toBe(onAServer)
   expect(pluginInstructionSection(read)).toBe(here)
-  // With no carried tool among its plugins, it is promised none.
-  const none = pluginInstructionSection(
-    readPluginInstructions({ instructionCatalogue: () => [AVAILABLE, whatsappOff] }),
-    true,
-  )!
-  expect(none).toContain(
-    'not on this one. A plugin tool reads paths on the person’s computer. When a tool’s answer',
-  )
-  expect(none).not.toContain('For these tools')
 })
 
 it('keeps installed and running state, tool access and service names distinct', () => {

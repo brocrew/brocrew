@@ -3,9 +3,12 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, posix, sep } from 'node:path'
-import type { PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { listEveryTool } from '@brobot2/runtime/external-mcp'
+import type { ForwardedServer, PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
 import { lastLineOf, agentHostFolder } from '@brobot2/shared/remote-server'
-import { PLUGIN_FILE_FIELDS } from '../plugins/file-fields'
+import { FILE_FIELDS_META } from '../../../../../plugins/shared/tool-dispatch'
 import { pathSaid } from '../runtime/tool-families/documents'
 import { CONNECTION_OPTIONS, type SshSeams } from './ssh'
 
@@ -222,19 +225,58 @@ export function serverFiles(
   }
 
   /**
-   * The files of a plugin call from an agent on the server. A file it names there is brought into
-   * that plugin's own `files` folder, where the plugin takes an agent's files from, for the length
-   * of the call. A file the plugin saved in its `downloads` folder is copied to the server, and the
-   * answer names the copy.
+   * Each plugin tool's arguments that name files, as the tool itself lists them. A route's tools
+   * stay those it opened with, so its list is read once, for every call that goes there: no one
+   * call's cancel ends it.
+   */
+  const declared = new Map<string, Promise<ReadonlyMap<string, readonly string[]>>>()
+  function fileFieldsOf(route: ForwardedServer) {
+    const key = `${route.url}\n${route.bearer ?? ''}`
+    let known = declared.get(key)
+    if (known === undefined) {
+      known = (async () => {
+        const client = new Client({ name: 'brocrew-plugin-files', version: '1' })
+        const headers: Record<string, string> =
+          route.bearer === undefined ? {} : { authorization: `Bearer ${route.bearer}` }
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL(route.url), { requestInit: { headers } }),
+        )
+        try {
+          const tools = await listEveryTool(client)
+          return new Map(
+            tools.map((one) => {
+              const fields = one._meta?.[FILE_FIELDS_META]
+              return [
+                one.name,
+                Array.isArray(fields) ? fields.filter((field) => typeof field === 'string') : [],
+              ] as const
+            }),
+          )
+        } finally {
+          await client.close().catch(() => {})
+        }
+      })()
+      declared.set(key, known)
+      known.catch(() => declared.delete(key))
+    }
+    return known
+  }
+
+  /**
+   * The files of a plugin call from an agent on the server. A file it names there, in an argument
+   * the tool lists as naming files, is brought into that plugin's own `files` folder, where the
+   * plugin takes an agent's files from, for the length of the call. A file the plugin saved in its
+   * `downloads` folder is copied to the server, and the answer names the copy.
    */
   const pluginCalls: PluginCallFiles = {
-    async given(plugin, tool, args, signal) {
-      const fields = PLUGIN_FILE_FIELDS[plugin]?.[tool] ?? []
-      const home = options.pluginHome?.(plugin)
+    async given(route, tool, args, signal) {
+      const home = options.pluginHome?.(route.pluginId)
+      if (home === undefined) return { args, release() {} }
+      const fields = (await fileFieldsOf(route)).get(tool) ?? []
       const named = new Set<string>()
       for (const field of fields)
         for (const one of [args[field]].flat()) if (typeof one === 'string') named.add(one)
-      if (named.size === 0 || home === undefined) return { args, release() {} }
+      if (named.size === 0) return { args, release() {} }
       const brought = new Map<string, BroughtFile>()
       const release = () => {
         for (const file of brought.values()) file.release()

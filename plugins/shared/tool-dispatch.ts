@@ -1,7 +1,15 @@
 export class PublicToolError extends Error {}
+/**
+ * A tool's own list of the arguments that name files it takes. BroCrew reads it from the tool list
+ * to copy such a file over for an agent on another machine; no other reader.
+ */
+export const FILE_FIELDS_META = 'brocrewFileFields'
+export const fileFieldsMeta = (fields?: readonly string[]) =>
+  fields?.length ? { _meta: { [FILE_FIELDS_META]: [...fields] } } : {}
 export interface ToolDefinition {
   name: string
   description: string
+  _meta?: Record<string, unknown>
   inputSchema: {
     type: 'object'
     properties: Record<string, unknown>

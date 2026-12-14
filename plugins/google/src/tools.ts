@@ -273,6 +273,7 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
           'Make a draft. Nothing is sent: there is no sending. The person sends it from Gmail.',
         props: draftProps,
         required: ['to', 'subject', 'body'],
+        files: ['attachments'],
       },
       async (a, m) => json(await m.createDraft(draftOf(a), a.replyTo as string | undefined)),
     ),
@@ -282,6 +283,7 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
         description: 'Replace a draft with this recipient list, subject and text.',
         props: { ...draftProps, id: id('The draft id, from gmail_list_drafts.') },
         required: ['id', 'to', 'subject', 'body'],
+        files: ['attachments'],
       },
       async (a, m) =>
         json(await m.updateDraft(a.id as string, draftOf(a), a.replyTo as string | undefined)),
@@ -406,6 +408,7 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
           },
           folder: id('The folder id to save in (default: My Drive).'),
         },
+        files: ['file'],
       },
       async (a, d) => {
         const { text, file } = a as { text?: string; file?: string }

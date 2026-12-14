@@ -83,9 +83,9 @@ it.each([
     if ('refused' in answer) throw new Error(answer.refused)
     // Each program is told in its own place; the words are the same.
     expect(answer.instructions?.[toldIn]).toContain(
-      'Plugins run on the person’s computer, not on this one. For these tools, give a file by ' +
-        'its path on this computer, whatever folder the tool names, and BroCrew copies it over ' +
-        'for the call: Chrome upload_file.',
+      'Plugins run on the person’s computer, not on this one. When a plugin tool takes a file, ' +
+        'give its path on this computer, whatever folder the tool names, and BroCrew copies it ' +
+        'over for the call.',
     )
   },
 )

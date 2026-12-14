@@ -1,7 +1,7 @@
 import { argsValidator } from '../../shared/argument-validation.js'
 import { numberProperty, stringProperty } from '../../shared/schema-property.js'
 import type { NumberProperty, StringProperty } from '../../shared/schema-property.js'
-import { PublicToolError } from '../../shared/tool-dispatch.js'
+import { PublicToolError, fileFieldsMeta } from '../../shared/tool-dispatch.js'
 import type { ToolDefinition } from '../../shared/tool-dispatch.js'
 
 type StringProp = StringProperty & { enum?: readonly string[] }
@@ -19,6 +19,8 @@ export interface ToolSpec {
   description: string
   props: Record<string, Prop>
   required?: readonly string[]
+  /** The arguments that name files the tool takes. */
+  files?: readonly string[]
 }
 
 function propertyOf(p: Prop): Record<string, unknown> {
@@ -45,6 +47,7 @@ export function definitionOf(spec: ToolSpec): ToolDefinition {
       ...(spec.required?.length ? { required: [...spec.required] } : {}),
       additionalProperties: false,
     },
+    ...fileFieldsMeta(spec.files),
   }
 }
 
