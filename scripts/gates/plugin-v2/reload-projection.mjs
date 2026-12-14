@@ -26,11 +26,10 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
   const compositionPath = path.join(repo, 'apps/desktop/src/main/runtime-host-composition.ts')
   const preloadPath = path.join(repo, 'apps/desktop/src/preload/index.ts')
   const vitePath = path.join(repo, 'apps/desktop/electron.vite.config.ts')
-  const sources = [mainPath, preloadPath, vitePath]
-  // Earlier staged sources kept host composition and the normal window in index.ts.
-  for (const file of [compositionPath, appWindowPath]) {
-    if (fs.existsSync(file)) sources.push(file)
-  }
+  // A staged source from before card 74 has no composition file.
+  const sources = [mainPath, appWindowPath, compositionPath, preloadPath, vitePath].filter(
+    (p) => p !== compositionPath || fs.existsSync(p),
+  )
   const originals = new Map(sources.map((p) => [p, readFile(p).toString()]))
   const destination = path.join(repo, 'scripts/gates/plugin-reload')
   demand(!fs.existsSync(destination))
@@ -41,7 +40,6 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
     browser,
   )
   let entry = projected.entry
-  let appWindow = originals.get(appWindowPath)
   let composition = projected.composition ?? entry
   const provider = path.join(
     path.dirname(appData),
@@ -81,12 +79,10 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
     `            /* packaged-plugin-gate-only */ fixtureSource: ${JSON.stringify(path.join(appData, 'repo-fixture'))},\n`,
     '',
   )
-  const windowDeclaration = 'let reloadGateWindow: BrowserWindow | null = null;'
-  const legacyWindowDeclaration = appWindow === undefined ? `${windowDeclaration}\n` : ''
   entry = once(
     entry,
     'let host: RuntimeHost | null = null',
-    `// ${RELOAD_MARKER}\n${legacyWindowDeclaration}const reloadGateToken=${JSON.stringify(token)};\nlet host: RuntimeHost | null = null`,
+    `// ${RELOAD_MARKER}\nconst reloadGateToken=${JSON.stringify(token)};\nlet host: RuntimeHost | null = null`,
   )
   const registerIpc =
     'function registerIpc(\n  runtimeHost: RuntimeHost,\n  localZone: () => LocalZone | null,\n  drafts: DraftStorage,\n): void {'
@@ -95,25 +91,18 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
     registerIpc,
     `${registerIpc}\n  // ${RELOAD_MARKER}\n  bindReloadGateHost(runtimeHost);\n  const authorizeReloadRequest=${authorizeReloadRequest.toString()};\n  pluginIpcMain.handle(${JSON.stringify(RELOAD_CHANNEL)}, (_event,payload:unknown)=>reloadGateCommand(authorizeReloadRequest(payload)));`,
   )
-  const rememberWindow =
-    "if(reloadGateWindow!==null)throw new Error('Reload gate requires one main window');"
-  if (appWindow === undefined) {
-    const anchor = '  if (presentation.hidden) keepOutOfSight(window)'
-    entry = once(
-      entry,
-      anchor,
-      `  // ${RELOAD_MARKER}\n  ${rememberWindow}\n  reloadGateWindow=window;\n${anchor}`,
-    )
-  } else {
-    const factory = 'export function createAppWindows('
-    const anchor = '    if (hidden()) keepOutOfSight(window)'
-    appWindow = once(appWindow, factory, `// ${RELOAD_MARKER}\n${windowDeclaration}\n${factory}`)
-    appWindow = once(
-      appWindow,
-      anchor,
-      `    // ${RELOAD_MARKER}\n    ${rememberWindow}\n    reloadGateWindow=window;\n${anchor}`,
-    )
-  }
+  const windowFactory = 'export function createAppWindows('
+  let appWindow = once(
+    originals.get(appWindowPath),
+    windowFactory,
+    `// ${RELOAD_MARKER}\nlet reloadGateWindow: BrowserWindow | null = null;\n${windowFactory}`,
+  )
+  const rememberWindow = '    if (hidden()) keepOutOfSight(window)'
+  appWindow = once(
+    appWindow,
+    rememberWindow,
+    `    // ${RELOAD_MARKER}\n    if(reloadGateWindow!==null)throw new Error('Reload gate requires one main window');\n    reloadGateWindow=window;\n${rememberWindow}`,
+  )
   entry = once(
     entry,
     '    if (db === null) return\n    await closeWorkspaceDatabaseAtQuit(db)\n    db = null',
@@ -151,7 +140,7 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
     }
     fs.writeFileSync(mainPath, entry)
     if (projected.composition !== null) fs.writeFileSync(compositionPath, composition)
-    if (appWindow !== undefined) fs.writeFileSync(appWindowPath, appWindow)
+    fs.writeFileSync(appWindowPath, appWindow)
     fs.writeFileSync(preloadPath, preload)
     fs.writeFileSync(vitePath, vite)
   } catch (error) {
