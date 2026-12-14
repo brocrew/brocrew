@@ -5,7 +5,7 @@ import {
   type AgentFacets,
   type SessionFacetInput,
 } from '../../src/renderer/src/lib/agent-state'
-import { CONVERSATION_WAITS } from '../../src/shared/task-wait-vocabulary'
+import { CONVERSATION_WAITS } from './conversation-waits'
 
 /**
  * The facet sweep and the base session input the `agent-state` test files share,

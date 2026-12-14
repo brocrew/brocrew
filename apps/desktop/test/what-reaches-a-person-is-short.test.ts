@@ -1,3 +1,4 @@
+import { NOT_IN_THE_FACTORY_TEXT } from './lib/factory-text-expectations'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { providerSchema, type Provider } from '@brobot2/shared'
 import {
   composeProfileBundle,
-  NOT_IN_THE_FACTORY_TEXT,
   NO_TEXT_PROMISES_A_WATCHER,
   thisConversationSpans,
   type InstructionContext,

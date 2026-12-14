@@ -187,8 +187,8 @@ describe('§3 · the sentence the host already composed, and nothing was holding
   /**
    * 🔴 **`500`'s brief believed nothing rendered this. It does — and nothing was PINNING it.**
    *
-   * ⛔ `runtime-host.ts`'s `approvalDisclosure` composes
-   * `` `${note} · ${requested === 'auto' ? YOLO_LABEL : 'ask'} from your next message` ``, and the
+   * ⛔ `approvalDisclosure` composes
+   * `` `${note} · ${requested === 'auto' ? 'Auto' : 'Ask'} from your next message` ``, and the
    * agent card's approval mode draws it in the panel its face opens; beside the plate, the mode now
    * and the mode next are said in the card's own line. ⚑ **So the repair is this assertion.**
    *

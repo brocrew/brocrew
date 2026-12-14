@@ -24,9 +24,6 @@ import { A_PERSON_ADDRESSED } from './outgoing-card'
 /** ⛔ **The ONE empty that is about the conversation**, rather than about a read or about this app. */
 const NO_SPAWNED_CONVERSATIONS = 'No conversations started'
 
-/** Shared with tests that verify the retired empty-parent wording stays off screen. */
-export const NOBODY_IN_THIS_APP_SPAWNED_IT = 'Nothing in this app spawned this conversation'
-
 /** A missing conversation or ledger cannot establish that a relationship list is empty. */
 export type ListDoubt =
   /**

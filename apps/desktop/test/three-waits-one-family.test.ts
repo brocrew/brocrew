@@ -1,3 +1,4 @@
+import { TASK_WAITS } from './helpers/conversation-waits'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { waitFor } from './lib/f093-host'
 import { TASK_STATES } from '../src/shared/task-contracts'
@@ -8,7 +9,6 @@ import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import {
   composeWhatEachPieceIsWaitingOn,
-  TASK_WAITS,
   WAITING_STANDS_FOR,
   theWaitIn,
 } from '../src/shared/task-wait-vocabulary'

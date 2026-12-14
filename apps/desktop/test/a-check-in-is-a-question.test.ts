@@ -1,8 +1,8 @@
+import { NOT_IN_THE_FACTORY_TEXT } from './lib/factory-text-expectations'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import { describe, expect, it } from 'vitest'
 import {
   composeProfileBundle,
-  NOT_IN_THE_FACTORY_TEXT,
   thisConversationSpans,
   type InstructionContext,
 } from '../src/main/runtime/factory-text'

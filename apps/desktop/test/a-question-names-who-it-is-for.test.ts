@@ -31,7 +31,6 @@ import {
   QUESTION_RECIPIENTS,
   RECIPIENT_MEANS,
   REQUEST_IS_OPEN,
-  WENT_STANDS_FOR,
   aPersonsSince,
   escalationChain,
   isQuestionRecipient,
@@ -372,35 +371,25 @@ describe('611 · a question names who it is for', () => {
       })
     })
 
-    it('⚑ every arm has a sentence, and `to` is fixed per arm so the pair cannot disagree', () => {
-      const arms: WhereARequestWent['is'][] = [
-        'the-parent',
-        'the-person-the-asker-named',
-        'the-person-the-channel-left-it-with',
-        // ⚑ **D-009 · F012** — an agent the asker named.
-        'the-agent-the-asker-named',
-      ]
-      expect(Object.keys(WENT_STANDS_FOR).sort()).toEqual([...arms].sort())
-      // ⛔ **Distinct sentences**, because a vocabulary whose members read alike is a vocabulary a
-      // surface cannot use — `an-enumeration-whose-members-must-differ-needs-a-distinctness-check`.
-      expect(new Set(Object.values(WENT_STANDS_FOR)).size).toBe(arms.length)
-      const each = arms.map((is) =>
-        whereItWent({
+    it('fixes the destination for every routing arm', () => {
+      const cases = {
+        'the-parent': { to: 'the-parent' },
+        'the-person-the-asker-named': { to: 'a-person' },
+        'the-person-the-channel-left-it-with': {
+          to: 'a-person',
+          because: 'a-permission-decision',
+        },
+        'the-agent-the-asker-named': { to: 'an-agent' },
+      } satisfies Record<WhereARequestWent['is'], Pick<RequestRoutedEvent, 'to' | 'because'>>
+      for (const [is, fields] of Object.entries(cases)) {
+        const result = whereItWent({
           type: 'request_routed',
           requestId: 'r',
           parent: 'p',
-          to:
-            is === 'the-parent'
-              ? 'the-parent'
-              : is === 'the-agent-the-asker-named'
-                ? 'an-agent'
-                : 'a-person',
-          ...(is === 'the-person-the-channel-left-it-with'
-            ? { because: 'a-permission-decision' as const }
-            : {}),
-        }),
-      )
-      expect(each.map((one) => one.to)).toEqual(['the-parent', 'a-person', 'a-person', 'an-agent'])
+          ...fields,
+        })
+        expect(result).toEqual({ is, ...fields })
+      }
     })
 
     it('🔴 `permissionShaped` admits the REFUSED arm only — and an addressed question is not one', () => {

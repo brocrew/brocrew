@@ -8,7 +8,7 @@ import type { WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
 import type { WhatIsBeingDone } from '../../src/shared/what-is-being-done'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import { NOBODY_IN_THIS_APP_SPAWNED_IT } from '../../src/renderer/src/lib/working-together'
+import { NOBODY_IN_THIS_APP_SPAWNED_IT } from './retired-relationship-wording.fixture'
 import { assertClippedButTold, assertDrawn, describeCarrier, drawnReady, sweep } from './drawn'
 import { drawerProps, mount, type Mounted } from './harness'
 import {

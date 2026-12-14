@@ -1,29 +1,15 @@
 import type { PieceRow, WhatAConversationIsWaitingOn } from './task-contracts'
 import {
   TASK_IS_OPEN,
-  TASK_STATES,
   type ConversationWait,
   type TaskState,
   type TaskWait,
 } from './work-report-contracts'
 
-/** ⚑ **The same waits as data**, filtered out of {@link TASK_STATES} rather than retyped. */
-export const TASK_WAITS: readonly TaskWait[] = TASK_STATES.filter((state): state is TaskWait =>
-  state.startsWith('waiting-on-'),
-)
-
 /** Narrow a task state to its waiting forms. */
 export function theWaitIn(state: TaskState): TaskWait | null {
   return state.startsWith('waiting-on-') ? (state as TaskWait) : null
 }
-
-/** ⚑ The same, as data — filtered out of {@link TASK_WAITS}, never retyped. */
-export const CONVERSATION_WAITS: readonly ConversationWait[] = TASK_WAITS.filter(
-  (wait): wait is ConversationWait =>
-    wait !== 'waiting-on-the-person-who-asked' &&
-    wait !== 'waiting-on-the-person-who-wrote' &&
-    wait !== 'waiting-on-purpose',
-)
 
 /**
  * 🔴 **What each of the waits STANDS FOR, in the register a state name cannot carry** (603 as one

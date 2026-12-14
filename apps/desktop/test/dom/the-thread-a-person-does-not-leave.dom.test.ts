@@ -6,11 +6,8 @@ import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.v
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import {
-  ROLE_SIZE,
   SUBJECT_WORDS,
-  WHOSE_FACT,
   type Subject,
-  type FactEntry,
 } from '../../src/renderer/src/lib/what-survives-the-conversation'
 import { createTranscript, type TranscriptState } from '../../src/renderer/src/lib/transcript'
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
@@ -28,6 +25,67 @@ import {
   unmountAll,
   visible,
 } from './harness'
+
+/** The kind of text an element carries, which decides its size. Each element has exactly one. */
+type FactRole = 'heading' | 'entry' | 'label' | 'value' | 'prose'
+
+/**
+ * Token names, not pixels. heading, label and value all resolve to the caption
+ * size; prose is one step larger; entry, the one row that navigates, takes the body size.
+ */
+const ROLE_SIZE: Record<FactRole, string> = {
+  heading: '--text-6xs',
+  entry: '--text-base',
+  label: '--text-3xs',
+  value: '--text-3xs',
+  prose: '--text-sm',
+}
+
+interface FactEntry {
+  /** The element's data-cy; an entry ending in `-` matches by prefix. */
+  readonly cy: string
+  readonly subject: Subject
+  readonly role: FactRole
+  /** Drawn only in some states. */
+  readonly sometimes?: true
+}
+
+/**
+ * Every fact the Info tab draws, and whose it is. The instructions sheet is
+ * checked by exclusion: no conversation entry may appear inside it.
+ */
+const WHOSE_FACT: readonly FactEntry[] = [
+  /* ------------------------------------------------------- this conversation, and it ends with it */
+  // A v-for family, so it is matched by prefix.
+  { cy: 'session-agent-', subject: 'conversation', role: 'value', sometimes: true },
+  { cy: 'session-cwd', subject: 'conversation', role: 'value' },
+  { cy: 'info-note-cwd', subject: 'conversation', role: 'prose', sometimes: true },
+  // This row can also show a grant another conversation kept, or one whose card the window no
+  // longer holds; blanketGrants carries no lifetime, so the row's note states both.
+  { cy: 'info-grants', subject: 'conversation', role: 'value', sometimes: true },
+  { cy: 'info-note-grants', subject: 'conversation', role: 'prose', sometimes: true },
+  // The line says a caller exists; the note says what it may do.
+  { cy: 'info-has-a-commander', subject: 'conversation', role: 'prose', sometimes: true },
+  { cy: 'info-note-commander', subject: 'conversation', role: 'prose', sometimes: true },
+
+  // The provider's own id for this conversation's thread.
+  { cy: 'session-ref', subject: 'conversation', role: 'value' },
+
+  /* --------------------------------------------------------------- this agent, and it stays after */
+  // The per-profile home, still on disk after the conversation closes.
+  { cy: 'session-home', subject: 'agent', role: 'value' },
+  { cy: 'session-profile', subject: 'agent', role: 'label' },
+  { cy: 'info-note-home', subject: 'agent', role: 'prose', sometimes: true },
+  // The files in that home; they outlive the conversation.
+  { cy: 'session-config', subject: 'agent', role: 'value' },
+  { cy: 'info-note-config', subject: 'agent', role: 'prose', sometimes: true },
+  // Tools kept with Always allow; they outlive the conversation.
+  { cy: 'info-kept', subject: 'agent', role: 'value', sometimes: true },
+  { cy: 'info-note-kept', subject: 'agent', role: 'prose', sometimes: true },
+  // The button that opens the instructions sheet.
+  { cy: 'told-index-title', subject: 'agent', role: 'entry' },
+  { cy: 'told-index-says', subject: 'agent', role: 'prose' },
+] as const
 
 /** Every subject, so a walk can be exhaustive rather than a list somebody typed. */
 const SUBJECTS: readonly Subject[] = ['conversation', 'agent'] as const

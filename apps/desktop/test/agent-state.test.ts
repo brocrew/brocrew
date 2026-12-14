@@ -25,7 +25,7 @@ import {
   type Being,
   type SessionFacetInput,
 } from '../src/renderer/src/lib/agent-state'
-import { CONVERSATION_WAITS } from '../src/shared/task-wait-vocabulary'
+import { CONVERSATION_WAITS } from './helpers/conversation-waits'
 import { WORK_STATE_WORD } from '../src/renderer/src/lib/work-report'
 import type { SessionStatus } from '../src/shared/runtime-ipc'
 import { ALL, base } from './helpers/agent-state-fixture'

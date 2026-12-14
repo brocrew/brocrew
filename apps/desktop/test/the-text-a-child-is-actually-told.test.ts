@@ -1,3 +1,4 @@
+import { NOT_IN_THE_FACTORY_TEXT } from './lib/factory-text-expectations'
 import { newConversationGive } from './lib/give-fixture'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import type { InjectedInstructionKind } from '../src/shared/instruction-contracts'
@@ -28,7 +29,6 @@ import {
   MAY_NOT_SAVE_MEMORY,
   MAY_SAVE_MEMORY,
   NO_TEXT_PROMISES_A_WATCHER,
-  NOT_IN_THE_FACTORY_TEXT,
   thisConversationSpans,
   type InstructionContext,
 } from '../src/main/runtime/factory-text'
