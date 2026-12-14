@@ -202,11 +202,6 @@ export type OfferedResource =
 
 export type OfferedFile = Extract<OfferedResource, { readonly ok: true }>
 
-export function readOfferedResource(realPath: string): OfferedResource {
-  const file = readOfferedFile(realPath)
-  return file.ok ? { ...file, sha256: sha256Hex(file.bytes) } : file
-}
-
 export type OfferedFileBytes = Omit<OfferedFile, 'sha256'>
 
 /** Read a regular file without blocking, retaining its exact bytes. */

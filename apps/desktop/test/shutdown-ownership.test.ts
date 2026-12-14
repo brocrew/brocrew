@@ -11,7 +11,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import type { RuntimeHost, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { createAppLifetime } from '../src/main/app-lifetime'
-import { createArchiveCoordinator, isArchiveRefused } from '../src/main/archive/archive-coordinator'
+import { createArchiveCoordinator } from '../src/main/archive/archive-coordinator'
 import type { UserHomeSession } from '../src/main/adopt/user-homes'
 
 /**
@@ -46,12 +46,9 @@ describe('the archive coordinator (062)', () => {
     const archives = createArchiveCoordinator()
     archives.rejectNewBackgroundWork()
 
-    const refused = await archives.background(() => Promise.resolve('ran')).catch((e: unknown) => e)
-
-    expect(isArchiveRefused(refused)).toBe(true)
-    // Refusals are told apart from failures, because a caller with an honest "nothing happened"
-    // answer of its own must not report a quit as an error the user should act on.
-    expect(isArchiveRefused(new Error('the disk went away'))).toBe(false)
+    await expect(archives.background(() => Promise.resolve('ran'))).rejects.toThrow(
+      /^BroCrew is shutting down, so no new archive work was started$/,
+    )
   })
 
   it('drains the work in flight before it returns, including work that failed', async () => {

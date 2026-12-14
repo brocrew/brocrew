@@ -1,3 +1,4 @@
+import { readOfferedResource } from './lib/read-offered-resource'
 import { callOn } from './helpers/call-tool'
 import {
   existsSync,
@@ -14,7 +15,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { keepResource, readOfferedResource, resourcesRoot } from '../src/main/resources/resources'
+import { keepResource, resourcesRoot } from '../src/main/resources/resources'
 import { RESOURCE_ROLES } from '../src/shared/documents'
 import { PIECE_EVENT_TYPES } from '../src/shared/tasks'
 import {

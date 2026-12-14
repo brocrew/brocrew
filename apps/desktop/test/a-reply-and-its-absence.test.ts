@@ -30,7 +30,6 @@ import {
   REPLY_RAILS,
   refuseReply,
   replyPermanenceOf,
-  replyRetryableOf,
 } from '../src/main/runtime/reply-rails'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
@@ -1437,14 +1436,13 @@ describe('393 · a reply, and its absence', () => {
         expect(refusal.rail).toBe(rail)
         expect(refusal.permanence).toBe(replyPermanenceOf(rail))
         // ⛔ **Derived, so the two cannot disagree** — never written twice.
-        expect(refusal.retryable).toBe(replyRetryableOf(rail))
         expect(refusal.retryable).toBe(refusal.permanence === 'while-this-holds')
         expect(refusal.reason.length).toBeGreaterThan(60)
       }
       // ⚑ Every reply rail is permanent now: the long summary is kept as a file and the copy
       // refusals went with the copy ending, so no reply refusal can be retried.
-      expect(REPLY_RAILS.filter((rail) => replyRetryableOf(rail))).toEqual([])
-      expect(REPLY_RAILS.filter((rail) => !replyRetryableOf(rail))).not.toEqual([])
+      expect(REPLY_RAILS.length).toBeGreaterThan(0)
+      expect(REPLY_RAILS.filter((rail) => refuseReply(rail).retryable)).toEqual([])
     })
 
     it('⛔ no reply sentence describes how the app works', () => {

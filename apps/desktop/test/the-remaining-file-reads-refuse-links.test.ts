@@ -1,3 +1,4 @@
+import { readOfferedResource } from './lib/read-offered-resource'
 import {
   lstatSync,
   mkdirSync,
@@ -14,7 +15,6 @@ import { readTextFile, realPathOf } from '../src/main/read-text-file'
 import { readWorkflowOutput } from '../src/main/workflow-output'
 import { readChildWork } from '../src/main/providers/claude/child-work'
 import { readInstructionSource } from '../src/main/instruction-source'
-import { readOfferedResource } from '../src/main/resources/resources'
 
 const windows = vi.hoisted(() => ({
   reads: 0,

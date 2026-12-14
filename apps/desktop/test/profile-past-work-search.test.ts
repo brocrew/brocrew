@@ -1,3 +1,4 @@
+import { pastWorkSearchInWords } from './lib/past-work-search-in-words'
 import { Worker } from 'node:worker_threads'
 import { expect, it, vi } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
@@ -6,7 +7,6 @@ import { WorkSearchEngine } from '../src/main/db/work-search-engine'
 import { createSessionStore } from '../src/main/db/session-store'
 import {
   pastWorkRecentStart,
-  pastWorkSearchInWords,
   pastWorkSearchQuery,
   pastWorkSearchResult,
   pastWorkStart,

@@ -142,19 +142,6 @@ export type WhatNeedsAPerson =
   | 'a-server-request'
 
 /**
- * ⛔ **The scopes one reading counts** (567) — a closed vocabulary as a value, so *which scope was
- * short* is answerable without a surface spelling the scopes out again. ⚑ **D-017b · one**: `open`
- * went (see {@link WorkspaceReading}).
- *
- * ⚑ **A second scope has to be classified**: {@link countsIn} is keyed by this type, so adding a
- * member fails to compile until the reading carries it.
- */
-const WHAT_A_READING_COUNTS = ['needs-you'] as const
-
-/** One of {@link WHAT_A_READING_COUNTS}. */
-export type WhatAReadingCounts = (typeof WHAT_A_READING_COUNTS)[number]
-
-/**
  * ⛔ **Why a scope has no number at all** (567) — one member, and it is one member on purpose.
  *
  * ⚑ **`no-ledger` is `LEDGER_WALK_KINDS`' first word, one shape over**: *this app has no database
@@ -259,28 +246,4 @@ export function countedTogether(
   // ⚑ **D-017 · R8** — a walk that skipped a whole record is short too.
   const skipped = walks.some((one) => (one.ledgersSkipped ?? 0) > 0)
   return unread > 0 || skipped ? { counted: 'short', count, unread } : { counted: 'in-full', count }
-}
-
-/**
- * ⚑ **The reading's scopes, keyed by {@link WHAT_A_READING_COUNTS}** — so *which scope* is
- * answerable by iteration rather than by a surface writing the scopes out a second time.
- */
-function countsIn(reading: WorkspaceReading): Readonly<Record<WhatAReadingCounts, OneCount>> {
-  return { 'needs-you': reading.needsYou }
-}
-
-/**
- * ⛔ **The scopes this reading has no number for** — what a surface must OMIT rather than draw as
- * zero. See {@link CountNotTaken}.
- */
-export function scopesOmittedFrom(reading: WorkspaceReading): readonly WhatAReadingCounts[] {
-  return WHAT_A_READING_COUNTS.filter((scope) => countsIn(reading)[scope].counted === 'not-at-all')
-}
-
-/**
- * ⚠️ **The scopes whose number is a lower bound** — what a surface must ASTERISK. See
- * {@link CountShort}.
- */
-export function scopesShortIn(reading: WorkspaceReading): readonly WhatAReadingCounts[] {
-  return WHAT_A_READING_COUNTS.filter((scope) => countsIn(reading)[scope].counted === 'short')
 }

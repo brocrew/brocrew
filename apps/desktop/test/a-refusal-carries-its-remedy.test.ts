@@ -1,3 +1,4 @@
+import { readOfferedResource } from './lib/read-offered-resource'
 import {
   RecordingSink,
   neutralHostDeps,
@@ -57,7 +58,6 @@ import {
 } from '../src/main/runtime/agent-tools'
 import {
   RESOURCE_RAILS,
-  readOfferedResource,
   resourceRemedyOf,
   resourcesRoot,
   refuseResource,
