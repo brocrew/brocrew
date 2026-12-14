@@ -1,6 +1,7 @@
 import type { DeclaredTool, ToolParameter } from '../../../shared/runtime-ipc'
 import { qualify, splitQualified } from '@brobot2/shared/tool-naming'
 import { fullTime } from './clock'
+import { counted } from '../../../shared/count-words'
 import type { ToolRegistry } from './transcript-state-contracts'
 
 export { qualify, splitQualified } from '@brobot2/shared/tool-naming'
@@ -222,7 +223,7 @@ export function inventorySummary(reading: InventoryReading): string {
   const rest: string[] = []
   if (foreign > 0)
     rest.push(
-      `${foreign} from ${reading.foreign.length} other server${reading.foreign.length === 1 ? '' : 's'}`,
+      `${foreign} from ${counted(reading.foreign.length, 'other server')}`,
     )
   if (reading.builtins.length > 0) rest.push(`${reading.builtins.length} built-in`)
   // Says "does not carry" because the declaration can be capped at MAX_DECLARED_TOOLS.

@@ -1,5 +1,6 @@
 import { ref, type Ref } from 'vue'
 import type { AdoptionReport } from '../../../shared/runtime-ipc'
+import { counted } from '../../../shared/count-words'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import { readableError } from './session-record'
 
@@ -92,12 +93,12 @@ export function scanSummary(report: AdoptionReport | null): string | null {
   // ⚑ And the one this task added — the reason the button is on Sessions at all.
   if (report.descentsLearned > 0)
     parts.push(
-      `${report.descentsLearned} descent${report.descentsLearned === 1 ? '' : 's'} recorded`,
+      `${counted(report.descentsLearned, 'descent')} recorded`,
     )
   // ⚑ 727 · R87 — a conversation this app started, which a reopen can reach again.
   if (report.named > 0)
     parts.push(
-      `${report.named} conversation${report.named === 1 ? '' : 's'} this app started can be reopened again`,
+      `${counted(report.named, 'conversation')} this app started can be reopened again`,
     )
   return parts.join(', ')
 }

@@ -32,6 +32,7 @@ import type { ForestRow, ForestView } from '../lib/the-forest'
 import type { ForestWindow } from '../../../shared/the-whole-forest'
 import { NEW_AGENT } from '../lib/where-agents-are-created'
 import { agentProviderSays, providerNamesIn } from '../lib/front-door-words'
+import { counted } from '../../../shared/count-words'
 import { useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 
@@ -552,9 +553,7 @@ function pressForest(row: ForestRow): void {
                   <p class="more-fact">
                     <span class="more-key">Recorded</span>
                     <span :data-cy="`team-recorded-${member.identity.slug}`"
-                      >{{ member.use.conversations }} conversation{{
-                        member.use.conversations === 1 ? '' : 's'
-                      }}</span
+                      >{{ counted(member.use.conversations, 'conversation') }}</span
                     >
                   </p>
                   <div class="team-actions">

@@ -6,6 +6,7 @@ import type { PieceRow } from '../../shared/task-contracts'
 import type { ScheduledWorkRow } from '../../shared/scheduled-work-contract'
 import { providerFailureDiagnosis } from '../../shared/work-reconciliation'
 import { CURRENT_RULES_CHARS, INLINE_TEXT_CHARS } from '../../shared/text-budgets'
+import { counted } from '../../shared/count-words'
 
 /**
  * 🔴 **The block of this app's own words at the end of what a turn hands its agent.**
@@ -357,7 +358,7 @@ export function howLongAgo(at: number, now: number, short = false): string {
   const ago = (count: number, unit: string): string =>
     short
       ? `${String(count)}${unit[0]!} ago`
-      : `${String(count)} ${unit}${count === 1 ? '' : 's'} ago`
+      : `${counted(count, unit)} ago`
   if (minutes < 60) return ago(minutes, 'minute')
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return ago(hours, 'hour')

@@ -8,6 +8,7 @@ import type { ChildWorkInput } from '../../../shared/runtime-ipc'
 import type { WorkflowRunCard } from '../lib/transcript'
 import { workflowPhaseState } from '../lib/workflow'
 import MarkdownWords from './MarkdownWords.vue'
+import { counted } from '../../../shared/count-words'
 import SubAgentEntry from './SubAgentEntry.vue'
 import RunInput from './RunInput.vue'
 
@@ -118,7 +119,7 @@ function usageLine(u: { tokens?: number; toolCalls?: number; ms?: number } | und
   if (!u) return ''
   const parts = [
     u.tokens !== undefined ? `${Math.round(u.tokens / 100) / 10}k tokens` : '',
-    u.toolCalls !== undefined ? `${u.toolCalls} tool${u.toolCalls === 1 ? '' : 's'}` : '',
+    u.toolCalls !== undefined ? counted(u.toolCalls, 'tool') : '',
     u.ms !== undefined
       ? u.ms < 1000
         ? `${Math.round(u.ms)} ms`

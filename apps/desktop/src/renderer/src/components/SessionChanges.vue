@@ -4,6 +4,7 @@ import type { CapabilityStatus } from '../../../shared/runtime-ipc'
 import { ROLE_PROPERTIES } from '../lib/text-roles'
 import { changeSet, diffBody, isNetUnchanged, scoped, totals, type ChangeRow } from '../lib/changes'
 import { basenameOf } from '../lib/paths'
+import { counted } from '../../../shared/count-words'
 import type { TranscriptState } from '../lib/transcript'
 import DiffBody from './DiffBody.vue'
 
@@ -137,7 +138,7 @@ const bars = computed(() => {
     <div v-if="!blank" class="head">
       <div class="summary">
         <span class="files" data-cy="changes-files">
-          {{ rows.length }} file{{ rows.length === 1 ? '' : 's' }}
+          {{ counted(rows.length, 'file') }}
           <template v-if="showUndisclosed"> · {{ set.underDisclosed }} unknown </template>
         </span>
         <span class="agg" data-cy="changes-totals">
