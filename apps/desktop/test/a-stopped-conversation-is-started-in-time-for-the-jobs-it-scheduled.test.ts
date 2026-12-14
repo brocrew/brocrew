@@ -298,11 +298,11 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
 
     restartsAt(LATE)
     // The wake-up's own look at the plan passes; the look made as the start begins finds none.
-    const planning = world.host as unknown as { planItsWake: (id: string, now: number) => unknown }
-    const really = planning.planItsWake.bind(world.host)
+    const planning = world.host['wakeUpArming']
+    const really = planning.planItsWake.bind(planning)
     let looks = 0
-    vi.spyOn(planning, 'planItsWake').mockImplementation((id, now) =>
-      looks++ === 0 ? really(id, now) : null,
+    vi.spyOn(planning, 'planItsWake').mockImplementation((...args) =>
+      looks++ === 0 ? really(...args) : null,
     )
     await waitFor(() => wakeUpsOf(world.host).get(a)?.failed === 1, 'the start to be put off')
     expect(handlesOf(a)).toHaveLength(before)
@@ -532,10 +532,8 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
       }
       restartsAt(LATE)
       // The last look before the start is made a minute on: LATER's start has come due meanwhile.
-      const looking = world.host as unknown as {
-        judgeItsWakeUpAgain(id: string): boolean | Promise<boolean>
-      }
-      const look = looking.judgeItsWakeUpAgain.bind(world.host)
+      const looking = world.host['wakeUpArming']
+      const look = looking.judgeItsWakeUpAgain.bind(looking)
       vi.spyOn(looking, 'judgeItsWakeUpAgain').mockImplementation((id) => {
         world.clock = local(9, 28, 14, 45, 31)
         return look(id)
@@ -588,10 +586,8 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     if (a === undefined) throw new Error('a conversation was opened')
     const before = handlesOf(a).length
     restartsAt(LATE)
-    const looking = world.host as unknown as {
-      judgeItsWakeUpAgain(id: string): boolean | Promise<boolean>
-    }
-    const look = looking.judgeItsWakeUpAgain.bind(world.host)
+    const looking = world.host['wakeUpArming']
+    const look = looking.judgeItsWakeUpAgain.bind(looking)
     vi.spyOn(looking, 'judgeItsWakeUpAgain').mockImplementation((id) => {
       world.clock = local(9, 28, 14, 45, 31)
       world.control.attemptsCannotBeKept = true

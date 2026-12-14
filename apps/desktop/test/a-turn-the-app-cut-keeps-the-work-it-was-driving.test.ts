@@ -684,9 +684,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         stalledBecause: null,
       })
       // ⛔ The stop sweep once more writes nothing: the piece no longer stands over a drive.
-      ;(now.host as unknown as { stallWhatACutLeft(conversation: string): void }).stallWhatACutLeft(
-        worker,
-      )
+      now.host['cutTurnContinuations'].stallWhatACutLeft(worker)
       expect(restarted(worker)).toBe(1)
     })
   })

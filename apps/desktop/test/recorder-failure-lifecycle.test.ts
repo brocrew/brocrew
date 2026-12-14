@@ -228,7 +228,6 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
     async (path) => {
       const internals = host as unknown as {
         startupRepairs: Set<string>
-        settleBeforeUse(id: string): Promise<void>
         writeIntoItsLedger(
           id: string,
           row: { type: 'question_withdrawn'; requestId: string },
@@ -244,7 +243,7 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
       }
       const repairing = gate()
       internals.startupRepairs.add(giver)
-      vi.spyOn(internals, 'settleBeforeUse').mockImplementation(async () => {
+      vi.spyOn(host['startupAfterRestart'], 'settleBeforeUse').mockImplementation(async () => {
         await repairing.promise
         internals.startupRepairs.delete(giver)
       })
