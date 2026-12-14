@@ -319,8 +319,9 @@ it('spends a throwing MCP call while returning the handler failure as an MCP err
     isError: true,
     content: [{ type: 'text', text: 'compact_agent failed: fictional handler defect' }],
   })
-  const states = (fixture.handle as unknown as { requestStates: Map<string, unknown> })
-    .requestStates
+  const { requestStates: states } = (
+    fixture.handle as unknown as { requests: { requestStates: Map<string, unknown> } }
+  ).requests
   expect(states.get(requestKey('mcp:broken-call'))).toEqual({ phase: 'spent' })
   expect(call).toHaveBeenCalledTimes(1)
 })

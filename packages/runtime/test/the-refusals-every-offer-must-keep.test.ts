@@ -150,7 +150,7 @@ describe('§2 · no producer in this package states the floor in its own words',
     producerLine: number,
   ): boolean => {
     const callerParts = callerSource.split('  private async handleExternalMcpElicitation(')
-    const handlerParts = callerParts[1]?.split('  private finishUnexpected(')
+    const handlerParts = callerParts[1]?.split('  async respondPermission(')
     const calleeParts = calleeSource.split('export function elicitationCard(')
     const cardParts = calleeParts[1]?.split('export function approvalCard(')
     if (
@@ -189,7 +189,7 @@ describe('§2 · no producer in this package states the floor in its own words',
     }
     const calls = [
       ...caller.matchAll(
-        /this\.emit\(\s*elicitationCard\(\s*id,\s*elicitation,\s*askable,\s*toolApproval,\s*approvalMode,\s*this\.providerHome,\s*([A-Za-z_$][\w$]*),\s*confirmsAServersForm,\s*showsALink,\s*cancelStopsNothing,\s*\)\s*,?\s*\)/g,
+        /this\.context\.emit\(\s*elicitationCard\(\s*id,\s*elicitation,\s*askable,\s*toolApproval,\s*approvalMode,\s*this\.context\.providerHome,\s*([A-Za-z_$][\w$]*),\s*confirmsAServersForm,\s*showsALink,\s*cancelStopsNothing,\s*\)\s*,?\s*\)/g,
       ),
     ]
     const argument = calls[0]?.[1]
@@ -295,7 +295,7 @@ describe('§2 · no producer in this package states the floor in its own words',
       const viaElicitationCall =
         transferredParameter &&
         receivesPublishedElicitationOffer(
-          withoutProse(src('codex/codex-runtime.ts')),
+          withoutProse(src('codex/runtime-parts/request-lifecycle.ts')),
           withoutProse(src(leaf)),
           expression,
           line,
@@ -345,7 +345,7 @@ describe('§2 · no producer in this package states the floor in its own words',
   })
 
   it('resolves only the actual elicitation parameter producer through its emitted call', () => {
-    const caller = withoutProse(src('codex/codex-runtime.ts'))
+    const caller = withoutProse(src('codex/runtime-parts/request-lifecycle.ts'))
     const callee = withoutProse(src('codex/runtime-parts/request-cards.ts'))
     const producerLine = (source: string): number =>
       source.split('\n').findIndex((line) => line.trim() === 'availableDecisions: offer,')
@@ -367,15 +367,16 @@ describe('§2 · no producer in this package states the floor in its own words',
     const foreignBinding = `function unrelated() { const offer = publishedOffer(raw) }\n${renamed}`
     const rawArgument = alter(
       caller,
-      /(this\.providerHome,\s*)offer(,\s*confirmsAServersForm,)/,
+      /(this\.context\.providerHome,\s*)offer(,\s*confirmsAServersForm,)/,
       '$1unboundOffer$2',
     )
     const wrongPosition = alter(
       caller,
-      /this\.providerHome,(\s*)offer,/,
-      'offer,$1this.providerHome,',
+      /this\.context\.providerHome,(\s*)offer,/,
+      'offer,$1this.context.providerHome,',
     )
-    const call = caller.match(/this\.emit\(\s*elicitationCard\([\s\S]*?\)\s*,?\s*\)/)?.[0] ?? ''
+    const call =
+      caller.match(/this\.context\.emit\(\s*elicitationCard\([\s\S]*?\)\s*,?\s*\)/)?.[0] ?? ''
     expect(call).toContain('cancelStopsNothing')
     const duplicate = alter(caller, call, call + call)
     for (const invalidCaller of [

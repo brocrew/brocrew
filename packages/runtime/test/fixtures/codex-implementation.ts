@@ -7,6 +7,7 @@ export const CODEX_IMPLEMENTATION = [
   'codex/runtime-parts/notification-scope.ts',
   'codex/runtime-parts/permission-responses.ts',
   'codex/runtime-parts/request-cards.ts',
+  'codex/runtime-parts/request-lifecycle.ts',
   'codex/runtime-parts/request-params.ts',
   'codex/runtime-parts/request-preparation.ts',
   'codex/runtime-parts/server-requests.ts',
