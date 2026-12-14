@@ -24,6 +24,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { PIECE_TITLE_CHARS } from '../src/shared/piece-called'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import {
+  closeHostFixtureFailFast,
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
@@ -108,11 +109,7 @@ describe('D-016 · commit 6 · take_on_work — the host', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const events = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)

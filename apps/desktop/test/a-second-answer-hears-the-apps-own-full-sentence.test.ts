@@ -1,13 +1,14 @@
 import { newConversationGive } from './lib/give-fixture'
 import { callOn } from './helpers/call-tool'
 import {
+  closeHostFixtureFailFast,
   RecordingSink,
   fixtureProviderConfig,
   latestToolset,
   neutralHostDeps,
   syntheticProviderHome,
 } from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -86,11 +87,7 @@ describe('M77 · a second answer to an already-answered question', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const bringIntoBeing = async (profileId: string): Promise<void> => {
     const { sessionId } = await host.createSession(

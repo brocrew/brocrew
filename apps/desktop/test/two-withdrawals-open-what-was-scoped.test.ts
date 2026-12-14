@@ -1,4 +1,5 @@
 import {
+  closeHostFixtureFailFast,
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
@@ -6,7 +7,7 @@ import {
 } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
 import { textOfTheKeptFile } from './lib/kept-file-named'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -68,11 +69,7 @@ describe('two withdrawals — open what was scoped', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
   const ask = (command: Parameters<typeof executeRuntimeCommand>[2]): Promise<unknown> =>
     executeRuntimeCommand(host, window, command)
