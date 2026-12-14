@@ -3,7 +3,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import { THE_APP_ITSELF } from './conversation-caller'
 import type { DeliveryAndWindow } from './host-split/delivery-and-window'
 import type { SessionStore } from '../db/session-store'
-import type { FactsAQueueCarries } from './message-records'
+import type { LedgerWrites } from './host-split/ledger-writes'
 import type {
   ConversationMessage,
   ConversationMessageReceipt,
@@ -14,7 +14,7 @@ interface PluginMessageHost {
   conversationIds: DeliveryAndWindow['theIdsItStandsFor']
   evidence: SessionStore['whatBecameOfAMessage']
   waiting(to: string, id: string): boolean
-  hold(to: string, text: string, facts: FactsAQueueCarries, id: string): Promise<void>
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   start(to: string): Promise<unknown>
 }
 
@@ -41,7 +41,24 @@ export function pluginConversationDelivery(host: PluginMessageHost) {
         const recorded = () =>
           host.conversationIds(to).some((owner) => host.evidence(owner, id) !== 'absent')
         if (!recorded()) {
-          await host.hold(to, text, facts, id)
+          await new Promise<void>((resolve, reject) => {
+            try {
+              host.holdUntilItStarts(
+                to,
+                text,
+                facts,
+                'work',
+                (where) => {
+                  if (where === 'nowhere')
+                    reject(new Error('The plugin message could not be recorded.'))
+                  else resolve()
+                },
+                id,
+              )
+            } catch (error) {
+              reject(error)
+            }
+          })
           if (!recorded()) throw new Error('The plugin message could not be recorded.')
         }
         return !running && host.waiting(to, id) ? to : null

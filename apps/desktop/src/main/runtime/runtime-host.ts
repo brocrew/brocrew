@@ -5,6 +5,7 @@ import { type AskHandoffInput, type AskLedgerReference } from '../../shared/ask-
 import { ServerConversationRecovery } from './host-split/server-conversation-recovery'
 import { RecordWriteFailed } from './record-write'
 import { pluginConversationDelivery } from './plugin-messages'
+import { runtimePluginAttachments } from './plugin-runtime'
 import { InstructionDecisions } from './host-split/instruction-decisions'
 import { WorkspaceAnswers } from './host-split/workspace-answers'
 import { AgentCreation } from './agent-creation'
@@ -273,7 +274,7 @@ import {
   providerCatalogue as registeredProviderCatalogue,
 } from '../providers/index'
 import { transcriptMessageForDisplay } from '../error-presentation'
-import { withManagedPluginAttachments, type CompactResult } from '@brobot2/runtime'
+import { type CompactResult } from '@brobot2/runtime'
 import type { FilesLibraryRequest, FilesLibraryResult } from '../../shared/files-library'
 import type {
   TeamProfileGraphRequest,
@@ -543,7 +544,7 @@ import type {
   WorkRow,
 } from '../db/session-store'
 import type { RowsUnread } from '../../shared/rows-unread'
-import { AGENT_TOOL_SERVER, agentToolsFor } from './agent-tools'
+import { agentToolsFor } from './agent-tools'
 import { type ExternalMcpServerReach, type ExternalMcpServerRow } from '../../shared/external-mcp'
 import type { RefusalFacts } from '../../shared/refusals'
 import type { ToolName, ToolRefusal } from './agent-tools'
@@ -6418,32 +6419,10 @@ export class RuntimeHost implements LiveHost {
     return { ...launched, loginRenewed: renewedForIt || launched.loginRenewed }
   }
 
-  private runtimeWithPlugins(
-    runtime: AgentRuntime,
-    connection: ProviderConnection,
-    profileId: string | null,
-    conversation: string,
-  ): AgentRuntime {
-    if (!this.deps.pluginAttachments) return runtime
-    try {
-      return withManagedPluginAttachments(
-        runtime,
-        this.deps.pluginAttachments.agent(
-          [
-            AGENT_TOOL_SERVER,
-            ...(externalMcpContext(
-              this.deps.store,
-              connection.provider,
-              profileId,
-            ).externalMcp?.servers.map((one) => one.name) ?? []),
-          ],
-          { conversation, label: this.nameByItsWork(conversation) },
-        ),
-      )
-    } catch {
-      return runtime
-    }
-  }
+  private readonly runtimeWithPlugins = runtimePluginAttachments(
+    () => this.deps,
+    (conversation) => this.nameByItsWork(conversation),
+  )
 
   private async startSessionInProfile(
     slot: SessionSlot,
@@ -7434,25 +7413,7 @@ export class RuntimeHost implements LiveHost {
       this.deps.store
         .messagesWaitingIn(to)
         .some((one) => one.messageId === id || one.messageAct === id),
-    hold: (to, text, facts, id) =>
-      new Promise<void>((resolve, reject) => {
-        try {
-          this.holdUntilItStarts(
-            to,
-            text,
-            facts,
-            'work',
-            (where) => {
-              if (where === 'nowhere')
-                reject(new Error('The plugin message could not be recorded.'))
-              else resolve()
-            },
-            id,
-          )
-        } catch (error) {
-          reject(error)
-        }
-      }),
+    holdUntilItStarts: (...args) => this.holdUntilItStarts(...args),
     start: (to) => this.ensureRunning(to, null),
   })
 
