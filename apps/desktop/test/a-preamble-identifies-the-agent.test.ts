@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { agentPreamble } from '../src/main/runtime/agent-preamble'
+import { agentPreamble } from '../src/main/agent-preamble'
 import { BUNDLE_MARKER, profileBundleSpans } from '../src/main/runtime/factory-text'
 import {
   composeSystemHint,

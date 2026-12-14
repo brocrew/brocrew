@@ -1,6 +1,6 @@
-import { PRODUCT_NAME } from '../../shared/product-name'
-import { DEFAULT_PROFILE_ID } from '../../shared/runtime-ipc'
-import type { PromptIdentity } from '../../shared/instruction-types'
+import { PRODUCT_NAME } from '../shared/product-name'
+import { DEFAULT_PROFILE_ID } from '../shared/runtime-ipc'
+import type { PromptIdentity } from '../shared/instruction-types'
 
 export function agentPreamble(identity?: PromptIdentity): string {
   const profile = identity?.profileSlug ?? null

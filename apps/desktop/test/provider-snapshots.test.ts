@@ -20,7 +20,7 @@ import {
   snapshotFor,
 } from '../src/main/provider-snapshots'
 import { sizeOf } from '../src/shared/provider-snapshots'
-import { agentPreamble } from '../src/main/runtime/agent-preamble'
+import { agentPreamble } from '../src/main/agent-preamble'
 
 const here = dirname(fileURLToPath(import.meta.url))
 

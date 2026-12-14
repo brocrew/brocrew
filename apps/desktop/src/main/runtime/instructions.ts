@@ -4,7 +4,7 @@ import type { MemoryStoreLayout } from '@brobot2/runtime/provider-module'
 import type { InstructionInputs, SessionLaunchRead } from '../../shared/instruction-types'
 export * from '../../shared/instruction-types'
 export * from '../../shared/instruction-limits'
-export { THIS_CONVERSATION_HEADER } from './instruction-headings'
+export { THIS_CONVERSATION_HEADER } from '../instruction-headings'
 export {
   readInstructionFile,
   realPath,
