@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import type { WindowReadResult } from '../src/main/database/window-read-protocol'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
@@ -7,7 +7,13 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import type { RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import { aServiceWorld } from './helpers/a-service-world'
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 it('publishes the same states and Dock count through consecutive routing snapshots', async () => {
+  vi.useFakeTimers({ toFake: ['setImmediate', 'clearImmediate'] })
+
   const sample = async (full: boolean) => {
     const world = aServiceWorld()
     const profile = world.anAgent('fictional-routing-agent', 'normal', 'codex')
@@ -32,6 +38,8 @@ it('publishes the same states and Dock count through consecutive routing snapsho
       id: string,
       destination: { to: 'a-person' } | { to: 'an-agent'; parent: string },
     ) => {
+      // Startup repair keeps app questions open for conversations that launched.
+      record(id, { type: 'launched' })
       const requestId = `request-${id}`
       record(id, {
         type: 'question_asked',
@@ -87,17 +95,16 @@ it('publishes the same states and Dock count through consecutive routing snapsho
       const count = await host['listingsAndWindowReads'].waitingOnAPersonForTheDock(undefined)
       const unread = host['waitingRowsUnread']
       for (const id of [replacement, personAsker, openAsker]) host['stateMayHaveMoved'](id)
-      const states = await vi.waitFor(() => {
-        const last = new Map(
-          pushed.flatMap((message) =>
-            message.moved.map(({ conversation, state }) => [conversation, state] as const),
-          ),
-        )
-        expect(last.get(replacement)).toBeDefined()
-        expect(last.get(openAsker)).toBeDefined()
-        expect(last.get(personAsker)).toBeDefined()
-        return [...last].sort(([left], [right]) => left.localeCompare(right))
-      })
+      await vi.runAllTimersAsync()
+      const last = new Map(
+        pushed.flatMap((message) =>
+          message.moved.map(({ conversation, state }) => [conversation, state] as const),
+        ),
+      )
+      expect(last.get(replacement)).toBeDefined()
+      expect(last.get(openAsker)).toBeDefined()
+      expect(last.get(personAsker)).toBeDefined()
+      const states = [...last].sort(([left], [right]) => left.localeCompare(right))
       const { published, ...waiting } = await host.personsQueue()
       void published
       expect(waiting).not.toHaveProperty('refused')
@@ -123,5 +130,11 @@ it('publishes the same states and Dock count through consecutive routing snapsho
   const full = await sample(true)
   expect(full.first.count).toBeGreaterThan(full.second.count)
   expect(full.first.unread).toBeGreaterThan(0)
+  expect(full.first.states.map(([, state]) => state.is)).toEqual([
+    'waiting-on-an-answer',
+    'needs-you',
+    'owes-an-answer',
+  ])
+  expect(full.second.states.map(([, state]) => state.is)).toEqual(['idle', 'idle', 'idle'])
   expect(await sample(false)).toEqual(full)
 })
