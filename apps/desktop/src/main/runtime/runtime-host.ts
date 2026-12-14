@@ -553,7 +553,6 @@ import { composeWhatEachPieceIsWaitingOn } from '../../shared/task-wait-vocabula
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
 import type { AgentMessageKind, WaitOn } from '../../shared/task-contracts'
 import type {
-  PieceAConversationGave,
   PieceRow,
   TaskOutcome,
   WhatAConversationIsWaitingOn,

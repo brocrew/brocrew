@@ -10,7 +10,10 @@ describe('each queue answer names a conversation once', () => {
   let host: RuntimeHost
   const composed = () => {
     const fresh = host['providerLimitReads']
-    return [fresh.stalledWorkForAPersonComposed().rows, fresh.stoppedWorkForAPersonComposed().rows]
+    return [
+      fresh.stalledWorkForAPersonComposed().rows,
+      fresh.stoppedWorkForAPersonComposed().rows,
+    ] as const
   }
 
   beforeEach(async () => {
