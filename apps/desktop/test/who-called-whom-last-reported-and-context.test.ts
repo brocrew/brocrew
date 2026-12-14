@@ -25,7 +25,7 @@ import { syntheticProviderHome } from './lib/host-fixture'
  * names, its model, its effort, and its newest context reading. ⛔ Its only test is one key name in
  * `who-called-whom.test.ts` §8 (`'lastReported'` in the key list). Nothing reads a value out of it.
  *
- *  - **§1 · which source wins** (`RuntimeHost.lastReportedOf`). The model is what the provider
+ *  - **§1 · which source wins** (`WorkspaceReads.lastReportedOf`). The model is what the provider
  *    reported, else what it was set to run; the effort the same, on its own. Each value carries the
  *    word for where it came from, and a conversation this app holds no row for is left out.
  *    ⛔ Not reached by the devs' tests: no test sets `reported_model` beside `model` and reads the

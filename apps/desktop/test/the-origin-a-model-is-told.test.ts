@@ -305,14 +305,7 @@ describe('414 · the origin a model is told', () => {
 
       const parent = world.store.rootOf(made.pm)
       if (parent === null) throw new Error('the parent has no root')
-      const launch = world.host as unknown as {
-        instructionContext(
-          profile: string | null,
-          folder: string,
-          parent: string,
-          conversation: string,
-        ): Parameters<typeof thisConversationSpans>[0]
-      }
+      const launch = world.host['launchInstructionFacts']
       const context = launch.instructionContext(
         world.store.recordedOne(made.worker)?.profileId ?? null,
         world.root,

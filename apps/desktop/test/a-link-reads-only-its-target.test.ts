@@ -1,4 +1,3 @@
-import type { AgentState } from '../src/shared/agent-state-contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -19,8 +18,6 @@ import { pieceNumbersOf } from '../src/shared/piece-called'
 
 // The rail's full card inputs remain the comparison oracle; only the link path is narrowed.
 type FullCard = {
-  cardReads(): unknown
-  stateOf(id: string, reads: unknown, unread: RowsUnread): AgentState
   workThatNames(id: string, unread: RowsUnread): { title: string } | null
   archived: { has(id: string): boolean }
 }
@@ -55,7 +52,8 @@ function fullRead(world: AServiceWorld, host: RuntimeHost, target: string): Link
     return parsed.kind === 'conversation' ? deletedLink(parsed.kind) : unavailableLink(parsed.kind)
   const full = host as unknown as FullCard
   const unread = rowsUnreadOnce()
-  const state = full.stateOf(id, full.cardReads(), unread)
+  const cards = host['workCardReads']
+  const state = cards.stateOf(id, cards.cardReads(), unread)
   const named = full.workThatNames(id, unread)
   if (unread.count || unread.ledgersSkipped) return unavailableLink(parsed.kind)
   return {

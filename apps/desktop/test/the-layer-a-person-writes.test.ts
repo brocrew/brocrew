@@ -44,7 +44,7 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  * it. This verifies that the configured instruction layer is fed rather than merely declared.
  *
  * ⚠️ **Every section drives the real store through the real host.** The seam is fed inside
- * `RuntimeHost.instructionContext`, which runs on both the create and the resume path, so a test
+ * `LaunchInstructionFacts.instructionContext`, which runs on both the create and the resume path, so a test
  * that called `composeProfileBundle` directly would measure the renderer of the layer and not the
  * feeder — which is exactly the state `377` left and `552` found.
  */

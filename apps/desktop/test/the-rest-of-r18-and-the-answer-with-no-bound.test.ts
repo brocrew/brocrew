@@ -532,7 +532,7 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
         'the giver to be told its work is not being driven',
       )
       // ⚑ **The person's reading of the same composition counts it** — where the push's docblock
-      // points instead of a count (`RuntimeHost.oneWaitReadPerAnswer`).
+      // points instead of a count (`PerAnswerReads.oneWaitReadPerAnswer`).
       expect(host.stalledWorkForAPerson().rowsUnread).toBe(1)
     })
   })

@@ -191,8 +191,6 @@ import type { SendReceipt, SendRecipientState } from '../../shared/tool-outcome'
 import type { NewSessionRecord } from '../db/session-store'
 import type {
   ItsLedger,
-  StateLedger,
-  WorkOutOf,
   EndedPieceDetail,
   PieceBoard,
   PieceRecord,
@@ -301,7 +299,6 @@ import { BUILT_IN_SKILLS_FAILURE } from '../../shared/built-in-skills'
 import { randomUUID } from 'node:crypto'
 import { returnedDocumentIndex } from '../resources/returned-document-index'
 import { CurrentProviderLimitFacts } from './current-provider-limit-facts'
-import type { PreparedBuiltInSkills } from '../skills/prepare-built-in-skills'
 import type {
   AuthState,
   ContextReading,
@@ -314,12 +311,7 @@ import type {
   TurnProvenance,
   UserInputResponse,
 } from '@brobot2/runtime'
-import {
-  TurnInProgress,
-  type AgentToolset,
-  type AgentToolAnswer,
-  type LaunchSetting,
-} from '@brobot2/runtime'
+import { TurnInProgress, type AgentToolset, type AgentToolAnswer } from '@brobot2/runtime'
 import {
   onAServer,
   providerDescriptor,
@@ -335,7 +327,6 @@ import type {
 } from '../../shared/conversation-archive'
 import { userProviderHomePath } from '../adopt/user-homes'
 import { ReopenQueue } from './reopen-queue'
-import { type InstructionContext, type TheBuildRunning } from './factory-text'
 import { notesThatAppeared } from './memory-notes'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { AdmittedSignIn } from '../providers'
@@ -351,7 +342,7 @@ import type {
   AgentStateMoved,
   ProcessMemory,
 } from '../../shared/runtime-ipc'
-import type { ModelList, ReportedModel } from '../../shared/model-choice-contracts'
+import type { ModelList } from '../../shared/model-choice-contracts'
 import type {
   InstructionProposedEvent,
   InstructionChangedEvent,
@@ -361,7 +352,7 @@ import type {
   PendingCompactionEvent,
 } from '../../shared/conversation-events'
 import { SessionUnavailable } from './session-unavailable'
-import type { ListsAsLastRead, ModelRefusal } from '../models/model-rails'
+import type { ModelRefusal } from '../models/model-rails'
 import type {
   AdmittedSpawn,
   AStallAGiveNames,
@@ -487,7 +478,6 @@ import type {
   MailboxKind,
 } from '../../shared/conversation-events'
 import type { KeptPromptStart } from '../../shared/instruction-contracts'
-import type { PromptUpdateBaseline } from '../../shared/human-answer-contracts'
 import type {
   RequestEscalatedEvent,
   QuestionAskedEvent,
@@ -508,7 +498,6 @@ import type {
   WorkClosedEvent,
   WorkSentEvent,
   WorkInterruptedEvent,
-  StateWork,
 } from '../../shared/task-contracts'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { ledgersSkippedOf } from '../db/session-store'
@@ -565,11 +554,9 @@ import type {
   LedgerWalk,
   PersonsDecision,
   PersonsQuestion,
-  RaisedQuestion,
   RequestState,
   RoutedRequest,
   VisibleQuestion,
-  WorkInHand,
 } from '../../shared/question-contracts'
 import type { WorkspaceReading } from '../../shared/workspace-reading'
 import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search'
@@ -589,11 +576,7 @@ import {
   WindowReadUnavailable,
 } from '../database/window-reads'
 import { type AppNotice } from '../../shared/app-notice'
-import type {
-  AgentInstructionsReading,
-  InstructionAskWaiting,
-  RulesAuthor,
-} from '../../shared/own-instructions'
+import type { AgentInstructionsReading, InstructionAskWaiting } from '../../shared/own-instructions'
 import { howTheRulesBegin } from '../../shared/own-instructions'
 import {
   type OwnNoteSave,
@@ -617,7 +600,6 @@ import type {
   MemoryCheckAsked,
   MemoryChecked,
 } from '../../shared/agent-memory'
-import { type AgentMemoryInputs } from './agent-memory'
 import type {
   WhatALaunchGave,
   WhatTheModelGot,
@@ -661,7 +643,6 @@ import type {
   AgentModelChoice,
   ModelAndEffort,
   ModelChoiceSaved,
-  SelectedModel,
   WhereItCameFrom,
 } from '../../shared/model-choice-contracts'
 import { type WithdrawQuestionOutcome, type AskOutcome } from './question-rails'
@@ -718,14 +699,12 @@ import {
   somethingRunnableIsHeld,
   aReplacementGoesFirst,
   type OwedQuestion,
-  type OwedBy,
   type TheHeldMessagesCarrying,
   type Startable,
   type HowItWasTakenBack,
 } from './host-split/deliveries'
 import {
   handBackTheMainProcess,
-  type CardReads,
   type OneLook,
   type ListingReadFloor,
 } from './host-split/answer-reads'
@@ -1323,7 +1302,7 @@ export class RuntimeHost implements LiveHost {
         this.profileOf(conversation) ?? this.slots.get(conversation)?.profileId ?? null,
       connectionIdOf: (...asked) => this.agentBookAndModels.theConnectionIdNamed(...asked),
       freshConnectionId: (provider, profile, requested, giver) =>
-        this.freshConnectionId(provider, profile, requested, giver),
+        this.agentBookAndModels.freshConnectionId(provider, profile, requested, giver),
       connectionOf: (conversation) =>
         this.slots.get(conversation)?.session?.connection.id ??
         this.deps.store.connectionOf(conversation),
@@ -1394,12 +1373,12 @@ export class RuntimeHost implements LiveHost {
       isPersonsConversation: (id) =>
         this.theParentInItsPlace(id) === null && !this.itIsAService(id),
       waitForTurnRead: (unread, ledger, workOut) =>
-        this.oneWaitReadPerAnswer(unread, ledger, workOut),
+        this.perAnswerReads.oneWaitReadPerAnswer(unread, ledger, workOut),
       queueForTurnRead: (row, bounded) => this.withItsPlaceInTheQueue(row, bounded),
       conversationLine: (id) => this.nameByItsWork(id),
       whatToCallTheConversation: (id) => this.whatToCallTheConversation(id),
       store: this.deps.store,
-      oneWaitReadPerAnswer: (unread) => this.oneWaitReadPerAnswer(unread),
+      oneWaitReadPerAnswer: (unread) => this.perAnswerReads.oneWaitReadPerAnswer(unread),
       theIdsItStandsFor: (sessionId) => this.theIdsItStandsFor(sessionId),
       withItsPlaceInTheQueue: (row) => this.withItsPlaceInTheQueue(row),
       pieceNamed: (spelled) => this.pieceNamed(spelled),
@@ -1412,7 +1391,7 @@ export class RuntimeHost implements LiveHost {
       spawnEdge: (conversation) => this.listingsAndWindowReads.spawnEdge(conversation),
       runningStateOf: (sessionId) => this.runningStateOf(sessionId),
       markedForAPerson: (edges) => this.markedForAPerson(edges),
-      lastReportedOf: (conversations) => this.lastReportedOf(conversations),
+      lastReportedOf: (conversations) => this.workspaceReads.lastReportedOf(conversations),
     })
     this.locationAccess = new LocationAccess(
       this.deps,
@@ -1457,10 +1436,10 @@ export class RuntimeHost implements LiveHost {
     this.personsQuestions = new PersonsQuestions({
       store: this.deps.store,
       shown: (walk, conversationOf) => this.shown(walk, conversationOf),
-      oneNamingPerAnswer: () => this.oneNamingPerAnswer(),
-      onePieceReadPerAnswer: () => this.onePieceReadPerAnswer(),
-      oneWorkReadPerAnswer: (pieces) => this.oneWorkReadPerAnswer(pieces),
-      oneQuestionReadPerAnswer: () => this.oneQuestionReadPerAnswer(),
+      oneNamingPerAnswer: () => this.perAnswerReads.oneNamingPerAnswer(),
+      onePieceReadPerAnswer: () => this.perAnswerReads.onePieceReadPerAnswer(),
+      oneWorkReadPerAnswer: (pieces) => this.perAnswerReads.oneWorkReadPerAnswer(pieces),
+      oneQuestionReadPerAnswer: () => this.perAnswerReads.oneQuestionReadPerAnswer(),
       cardIdentity: (askedBy) => {
         const slot = this.slots.get(askedBy)
         if (slot === undefined || slot.ownerId !== null || slot.session === null) return null
@@ -2251,17 +2230,19 @@ export class RuntimeHost implements LiveHost {
     aCardMayHaveEnded: (...args) => this.aCardMayHaveEnded(...args),
     aRowWasWritten: (...args) => this.changeTracking.aRowWasWritten(...args),
     aServiceMayTakeItsNext: (...args) => this.serviceConversations.aServiceMayTakeItsNext(...args),
-    cardReads: (...args) => this.cardReads(...args),
+    cardReads: (...args) => this.workCardReads.cardReads(...args),
     filesWereKept: (...args) => this.changeTracking.filesWereKept(...args),
     itsNameMayHaveMoved: (...args) => this.changeTracking.itsNameMayHaveMoved(...args),
-    ledgerAsKept: (...args) => this.ledgerAsKept(...args),
+    ledgerAsKept: (...args) => this.perAnswerReads.ledgerAsKept(...args),
     moveTheListing: (...args) => this.moveTheListing(...args),
     moveThePersons: (...args) => this.moveThePersons(...args),
-    oneLedgerReadPerAnswer: (...args) => this.oneLedgerReadPerAnswer(...args),
-    oneOwedReadPerAnswer: (...args) => this.oneOwedReadPerAnswer(...args),
-    oneStateLedgerReadPerAnswer: (...args) => this.oneStateLedgerReadPerAnswer(...args),
-    oneStateWorkOutReadPerAnswer: (...args) => this.oneStateWorkOutReadPerAnswer(...args),
-    oneWorkOutReadPerAnswer: (...args) => this.oneWorkOutReadPerAnswer(...args),
+    oneLedgerReadPerAnswer: (...args) => this.perAnswerReads.oneLedgerReadPerAnswer(...args),
+    oneOwedReadPerAnswer: (...args) => this.perAnswerReads.oneOwedReadPerAnswer(...args),
+    oneStateLedgerReadPerAnswer: (...args) =>
+      this.perAnswerReads.oneStateLedgerReadPerAnswer(...args),
+    oneStateWorkOutReadPerAnswer: (...args) =>
+      this.perAnswerReads.oneStateWorkOutReadPerAnswer(...args),
+    oneWorkOutReadPerAnswer: (...args) => this.perAnswerReads.oneWorkOutReadPerAnswer(...args),
     providerBlockDisclosure: (...args) => this.providerLimitReads.providerBlockDisclosure(...args),
     publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
     readForWindow: (...args) => this.readForWindow(...args),
@@ -2269,7 +2250,7 @@ export class RuntimeHost implements LiveHost {
     refreshWorkerReadings: (...args) => this.refreshWorkerReadings(...args),
     sayWhatMoved: (...args) => this.sayWhatMoved(...args),
     stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
-    stateOf: (...args) => this.stateOf(...args),
+    stateOf: (...args) => this.workCardReads.stateOf(...args),
     statesThatMoved: (...args) => this.statesThatMoved(...args),
     theAnswersItOwesMoved: (...args) => this.changeTracking.theAnswersItOwesMoved(...args),
     theOneInItsPlace: (...args) => this.theOneInItsPlace(...args),
@@ -2571,7 +2552,7 @@ export class RuntimeHost implements LiveHost {
       appendIntoItsLedger: (...args) => this.ledgerWrites.appendIntoItsLedger(...args),
       arrivals: () => this.arrivals,
       deps: () => this.deps,
-      freshConnectionId: (...args) => this.freshConnectionId(...args),
+      freshConnectionId: (...args) => this.agentBookAndModels.freshConnectionId(...args),
       flushQueued: (...args) => this.flushQueued(...args),
       freeForItsNextPiece: (...args) => this.freeForItsNextPiece(...args),
       heldAtAStop: () => this.heldAtAStop,
@@ -2606,7 +2587,7 @@ export class RuntimeHost implements LiveHost {
       theIdsItStandsFor: (...args) => this.theIdsItStandsFor(...args),
       thePairSetOn: (...args) => this.thePairSetOn(...args),
       theProviderOfConversation: (...args) => this.theProviderOfConversation(...args),
-      theSelectedModel: (...args) => this.theSelectedModel(...args),
+      theSelectedModel: (...args) => this.agentBookAndModels.theSelectedModel(...args),
       theServiceOf: (...args) => this.theServiceOf(...args),
       theWorldMoved: (...args) => this.theWorldMoved(...args),
     })
@@ -2626,7 +2607,7 @@ export class RuntimeHost implements LiveHost {
     keptStopped: (...args) => this.keptStopped(...args),
     nameByItsWork: (...args) => this.nameByItsWork(...args),
     noteTheSending: (...args) => this.noteTheSending(...args),
-    oneWaitReadPerAnswer: (...args) => this.oneWaitReadPerAnswer(...args),
+    oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
     originOf: (...args) => this.originOf(...args),
     ownsTheExchangeShownWith: (...args) => this.ownsTheExchangeShownWith(...args),
     refuseBeforeAStart: (...args) => this.refuseBeforeAStart(...args),
@@ -3073,7 +3054,11 @@ export class RuntimeHost implements LiveHost {
     const id = this.deps.newSessionId()
     const recordingGive = firstGive !== undefined && spawn !== null
     if (recordingGive) {
-      const selected = this.freshConnectionId(input.provider, spawn.profileId, input.connectionId)
+      const selected = this.agentBookAndModels.freshConnectionId(
+        input.provider,
+        spawn.profileId,
+        input.connectionId,
+      )
       const cwd = this.deps.door.workingFolder(spawn.profileId, input.cwd, selected)
       const connection = this.deps.door.chosen(input.provider, selected)
       const conversation: NewSessionRecord = {
@@ -3107,7 +3092,7 @@ export class RuntimeHost implements LiveHost {
           ...(recordingGive
             ? {}
             : {
-                connectionId: this.freshConnectionId(
+                connectionId: this.agentBookAndModels.freshConnectionId(
                   input.provider,
                   input.profileId ?? DEFAULT_PROFILE_ID,
                   input.connectionId,
@@ -3163,8 +3148,8 @@ export class RuntimeHost implements LiveHost {
     profileExecution: () => this.profileExecution,
     profileExecutionConflicts: () => this.profileExecutionConflicts,
     calledUnder: (conversation, piece, agent) => this.calledUnder(conversation, piece, agent),
-    cardFor: (slot, reads, seeHeldPiece) => this.cardFor(slot, reads, seeHeldPiece),
-    cardReads: () => this.cardReads(),
+    cardFor: (slot, reads, seeHeldPiece) => this.workCardReads.cardFor(slot, reads, seeHeldPiece),
+    cardReads: () => this.workCardReads.cardReads(),
     commandedNow: (target) => this.commandedNow(target),
     itGaveItToAService: (row, by) => this.serviceConversations.itGaveItToAService(row, by),
     itsProvider: (profileSlug) => this.itsProvider(profileSlug),
@@ -3174,9 +3159,10 @@ export class RuntimeHost implements LiveHost {
     providerUsage: () => this.providerUsage(),
     readQuestionFailure: (holder, asker) => this.reconciliation.readQuestionFailure(holder, asker),
     startable: (sessionId) => this.startable(sessionId),
-    stoppedCard: (stopped, reads, seeHeldPiece) => this.stoppedCard(stopped, reads, seeHeldPiece),
+    stoppedCard: (stopped, reads, seeHeldPiece) =>
+      this.workCardReads.stoppedCard(stopped, reads, seeHeldPiece),
     stoppedCardFor: (sessionId, _by, _me, seeHeldPiece) =>
-      this.stoppedCardFor(sessionId, _by, _me, seeHeldPiece),
+      this.workCardReads.stoppedCardFor(sessionId, _by, _me, seeHeldPiece),
     theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
     theServiceAgent: (profile) => this.theServiceAgent(profile),
     theServiceOf: (conversation, rootlessReading) =>
@@ -3377,7 +3363,7 @@ export class RuntimeHost implements LiveHost {
     itsGiversWaitMayHaveMoved: (...args) => this.changeTracking.itsGiversWaitMayHaveMoved(...args),
     itsHolderStoppedWith: (...args) => this.itsHolderStoppedWith(...args),
     nameByItsWork: (...args) => this.nameByItsWork(...args),
-    oneWaitReadPerAnswer: (...args) => this.oneWaitReadPerAnswer(...args),
+    oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
     pieceNamed: (...args) => this.pieceNamed(...args),
     publishOurs: (...args) => this.publishOurs(...args),
     publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
@@ -3480,7 +3466,10 @@ export class RuntimeHost implements LiveHost {
   private itsHolderStoppedWith(row: Pick<PieceRow, 'owner' | 'piece'>): boolean {
     const held = this.deps.store.piecesOwnedBy(row.owner).find((one) => one.piece === row.piece)
     if (held === undefined) return false
-    return this.theWorkThatStopped([held], this.oneWaitReadPerAnswer()).length > 0
+    return (
+      this.workCardReads.theWorkThatStopped([held], this.perAnswerReads.oneWaitReadPerAnswer())
+        .length > 0
+    )
   }
 
   private thePieceAServiceIsOn(owner: string): string | null {
@@ -3895,8 +3884,8 @@ export class RuntimeHost implements LiveHost {
     keptStopped: (...args) => this.keptStopped(...args),
     keptUntilItStarts: (...args) => this.keptUntilItStarts(...args),
     limitAccountOf: (...args) => this.limitAccountOf(...args),
-    oneLedgerReadPerAnswer: (...args) => this.oneLedgerReadPerAnswer(...args),
-    oneOwedReadPerAnswer: (...args) => this.oneOwedReadPerAnswer(...args),
+    oneLedgerReadPerAnswer: (...args) => this.perAnswerReads.oneLedgerReadPerAnswer(...args),
+    oneOwedReadPerAnswer: (...args) => this.perAnswerReads.oneOwedReadPerAnswer(...args),
     onePieceAsItStandsNow: (...args) => this.onePieceAsItStandsNow(...args),
     publishOurs: (...args) => this.publishOurs(...args),
     queueMessage: (...args) => this.queueMessage(...args),
@@ -4099,8 +4088,8 @@ export class RuntimeHost implements LiveHost {
     mayReadTheTranscriptOf: (target) => this.transcriptReads.mayReadTheTranscriptOf(target),
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
     nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
-    oneWaitReadPerAnswer: (ledger) => this.oneWaitReadPerAnswer(undefined, ledger),
-    oneStateLedgerReadPerAnswer: () => this.oneStateLedgerReadPerAnswer(),
+    oneWaitReadPerAnswer: (ledger) => this.perAnswerReads.oneWaitReadPerAnswer(undefined, ledger),
+    oneStateLedgerReadPerAnswer: () => this.perAnswerReads.oneStateLedgerReadPerAnswer(),
     piecesCoveredByProviderFailureNotice: (holder) =>
       this.reconciliation.piecesCoveredByProviderFailureNotice(holder),
     publishOurs: (session, event) => this.publishOurs(session, event),
@@ -4336,13 +4325,13 @@ export class RuntimeHost implements LiveHost {
       forAPerson: (name, compose, complete) => this.forAPerson(name, compose, complete),
       instructionAsksNow: () => this.instructionAsksNow(),
       isCurrentLife: (session) => this.isCurrentLife(session),
-      itsHolderIsStopped: (holder, answer) => this.itsHolderIsStopped(holder, answer),
+      itsHolderIsStopped: (holder, answer) => this.workCardReads.itsHolderIsStopped(holder, answer),
       limitAccountOf: (conversation, at) => this.limitAccountOf(conversation, at),
       limitAccountSnapshot: () => this.limitAccountSnapshot(),
       mcpServerRequestsNow: () => this.mcpServerRequestsNow(),
       moveTheListing: () => this.moveTheListing(),
       nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
-      oneCallingPerAnswer: () => this.oneCallingPerAnswer(),
+      oneCallingPerAnswer: () => this.perAnswerReads.oneCallingPerAnswer(),
       prepareProviderLimitFacts: (walk, at, epoch, confirmedThrough) =>
         this.providerLimitReads.prepareProviderLimitFacts(walk, at, epoch, confirmedThrough),
       publishStateIfChanged: (session) => this.publishStateIfChanged(session),
@@ -4399,10 +4388,12 @@ export class RuntimeHost implements LiveHost {
     holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
     itsResultWaitsForItsNextStart: (...args) => this.itsResultWaitsForItsNextStart(...args),
     limitAccountOf: (...args) => this.limitAccountOf(...args),
-    nothingIsOnItsWayTo: (...args) => this.nothingIsOnItsWayTo(...args),
-    oneStateLedgerReadPerAnswer: (...args) => this.oneStateLedgerReadPerAnswer(...args),
-    oneStateWorkOutReadPerAnswer: (...args) => this.oneStateWorkOutReadPerAnswer(...args),
-    oneWaitReadPerAnswer: (...args) => this.oneWaitReadPerAnswer(...args),
+    nothingIsOnItsWayTo: (...args) => this.workCardReads.nothingIsOnItsWayTo(...args),
+    oneStateLedgerReadPerAnswer: (...args) =>
+      this.perAnswerReads.oneStateLedgerReadPerAnswer(...args),
+    oneStateWorkOutReadPerAnswer: (...args) =>
+      this.perAnswerReads.oneStateWorkOutReadPerAnswer(...args),
+    oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
     prepareTextForSend: (...args) => this.prepareTextForSend(...args),
     questionConversation: (...args) => this.questionDelivery.questionConversation(...args),
     reconciliationMayWake: (...args) => this.reconciliationNotices.reconciliationMayWake(...args),
@@ -4563,7 +4554,7 @@ export class RuntimeHost implements LiveHost {
       askTheFlush: (...args) => this.changeTracking.askTheFlush(...args),
       beginTheDeferredStartup: (...args) => this.beginTheDeferredStartup(...args),
       incidentsForWindow: (...args) => this.incidentsForWindow(...args),
-      oneNamingPerAnswer: (...args) => this.oneNamingPerAnswer(...args),
+      oneNamingPerAnswer: (...args) => this.perAnswerReads.oneNamingPerAnswer(...args),
       readConversationIdentity: (...args) => this.readConversationIdentity(...args),
       readForWindow: (...args) => this.readForWindow(...args),
       reconciliationReading: (...args) => this.reconciliation.reconciliationReading(...args),
@@ -4782,11 +4773,11 @@ export class RuntimeHost implements LiveHost {
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
       runningStateOf: (...args) => this.runningStateOf(...args),
       atTheListing: (...args) => this.atTheListing(...args),
-      oneLedgerReadPerAnswer: (...args) => this.oneLedgerReadPerAnswer(...args),
-      oneWorkOutReadPerAnswer: (...args) => this.oneWorkOutReadPerAnswer(...args),
-      oneWaitReadPerAnswer: (...args) => this.oneWaitReadPerAnswer(...args),
-      cardReads: (...args) => this.cardReads(...args),
-      whatItIsOwed: (...args) => this.whatItIsOwed(...args),
+      oneLedgerReadPerAnswer: (...args) => this.perAnswerReads.oneLedgerReadPerAnswer(...args),
+      oneWorkOutReadPerAnswer: (...args) => this.perAnswerReads.oneWorkOutReadPerAnswer(...args),
+      oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
+      cardReads: (...args) => this.workCardReads.cardReads(...args),
+      whatItIsOwed: (...args) => this.workCardReads.whatItIsOwed(...args),
       replacedBy: () => this.replacedBy,
       theOneInItsPlace: (...args) => this.theOneInItsPlace(...args),
       now: (...args) => this.now(...args),
@@ -4798,16 +4789,8 @@ export class RuntimeHost implements LiveHost {
     return this.workspaceReads.whoCalledWhom(sessionId)
   }
 
-  private lastReportedOf(conversations: Iterable<string>): Record<string, LastReported> {
-    return this.workspaceReads.lastReportedOf(conversations)
-  }
-
   recordWhatTheOlderOnesRan(): Promise<{ recorded: number; noRecordLeft: number }> {
     return this.workspaceReads.recordWhatTheOlderOnesRan()
-  }
-
-  private contextSizeOf(conversation: string): AgentCard['context'] {
-    return this.workspaceReads.contextSizeOf(conversation)
   }
 
   private shown<Row>(walk: LedgerWalk<Row>, conversationOf: (row: Row) => string): LedgerWalk<Row> {
@@ -4856,9 +4839,11 @@ export class RuntimeHost implements LiveHost {
   private processMemoryRead: Promise<ProcessMemory> | null = null
 
   processMemory(): Promise<ProcessMemory> {
-    return (this.processMemoryRead ??= this.measureProcessMemory().finally(() => {
-      this.processMemoryRead = null
-    }))
+    return (this.processMemoryRead ??= this.processMemoryReads
+      .measureProcessMemory()
+      .finally(() => {
+        this.processMemoryRead = null
+      }))
   }
 
   private readonly processMemoryReads = new ProcessMemoryReads(() => this.deps, {
@@ -4869,10 +4854,6 @@ export class RuntimeHost implements LiveHost {
 
   whoseAgentsAre(pids: readonly number[]): ReadonlyMap<number, string> {
     return this.processMemoryReads.whoseAgentsAre(pids)
-  }
-
-  private measureProcessMemory(): Promise<ProcessMemory> {
-    return this.processMemoryReads.measureProcessMemory()
   }
 
   /** A window activity read never falls back to a main-thread ledger scan. */
@@ -4921,32 +4902,6 @@ export class RuntimeHost implements LiveHost {
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
   })
 
-  private onePieceReadPerAnswer(): (id: string) => readonly PieceRow[] {
-    return this.perAnswerReads.onePieceReadPerAnswer()
-  }
-
-  private oneQuestionReadPerAnswer(
-    unread?: RowsUnread,
-  ): (id: string) => ReadonlyMap<string, RaisedQuestion> {
-    return this.perAnswerReads.oneQuestionReadPerAnswer(unread)
-  }
-
-  private oneWaitReadPerAnswer(
-    unread?: RowsUnread,
-    ledger?: (id: string) => StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-  ): (id: string) => WhatAConversationIsWaitingOn {
-    return this.perAnswerReads.oneWaitReadPerAnswer(unread, ledger, workOut)
-  }
-
-  private oneLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => ItsLedger {
-    return this.perAnswerReads.oneLedgerReadPerAnswer(unread)
-  }
-
-  private oneStateLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => StateLedger {
-    return this.perAnswerReads.oneStateLedgerReadPerAnswer(unread)
-  }
-
   private askersWhoRoutedTo(parent: string): ReadonlySet<string> {
     const snapshot = this.windowRoutingReads.askersOf(parent)
     if (snapshot !== undefined) return snapshot
@@ -4962,36 +4917,6 @@ export class RuntimeHost implements LiveHost {
     return this.routedTo.get(parent) ?? new Set()
   }
 
-  private oneOwedReadPerAnswer(ledgerOf: (id: string) => StateLedger): OwedBy {
-    return this.perAnswerReads.oneOwedReadPerAnswer(ledgerOf)
-  }
-
-  private ledgerAsKept(read: (id: string) => ItsLedger): (id: string) => ItsLedger {
-    return this.perAnswerReads.ledgerAsKept(read)
-  }
-
-  private oneWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf {
-    return this.perAnswerReads.oneWorkOutReadPerAnswer(unread)
-  }
-
-  private oneStateWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf<StateWork> {
-    return this.perAnswerReads.oneStateWorkOutReadPerAnswer(unread)
-  }
-
-  private oneWorkReadPerAnswer(
-    pieces?: (id: string) => readonly PieceRow[],
-  ): (id: string) => readonly WorkInHand[] {
-    return this.perAnswerReads.oneWorkReadPerAnswer(pieces)
-  }
-
-  private oneNamingPerAnswer(identities?: () => readonly AgentIdentity[]): (id: string) => string {
-    return this.perAnswerReads.oneNamingPerAnswer(identities)
-  }
-
-  private oneCallingPerAnswer(): (conversation: string) => string {
-    return this.perAnswerReads.oneCallingPerAnswer()
-  }
-
   whatToCallTheConversation(conversation: string): string {
     return this.perAnswerReads.whatToCallTheConversation(conversation)
   }
@@ -5002,10 +4927,6 @@ export class RuntimeHost implements LiveHost {
 
   addressOf(conversation: string): string {
     return this.perAnswerReads.addressOf(conversation)
-  }
-
-  private conversationForRead(conversation: string) {
-    return this.perAnswerReads.conversationForRead(conversation)
   }
 
   readConversationIdentity(conversation: string): ConversationIdentity | null {
@@ -5140,7 +5061,7 @@ export class RuntimeHost implements LiveHost {
         stopAs,
         files,
       ),
-    oneQuestionReadPerAnswer: (unread) => this.oneQuestionReadPerAnswer(unread),
+    oneQuestionReadPerAnswer: (unread) => this.perAnswerReads.oneQuestionReadPerAnswer(unread),
     prepareFilesForSend: (sender, paths) => this.prepareFilesForSend(sender, paths),
     prepareTextForSend: (sender, field, text) => this.prepareTextForSend(sender, field, text),
     receiptForSend: (facts) => this.receiptForSend(facts),
@@ -5264,7 +5185,7 @@ export class RuntimeHost implements LiveHost {
     return this.listingsAndWindowReads.searchPastWork(asAgent, words, profile, cursor, transcript)
   }
 
-  private readonly workCardReads = new WorkCardReads(() => this.deps, {
+  private readonly workCardReads: WorkCardReads = new WorkCardReads(() => this.deps, {
     slots: () => this.slots,
     startsInFlight: () => this.startsInFlight,
     arrivals: () => this.arrivals,
@@ -5274,18 +5195,20 @@ export class RuntimeHost implements LiveHost {
     waitsOnTheWorkOf: () => this.waitsOnTheWorkOf,
     owesTheAnswersOf: () => this.owesTheAnswersOf,
     heldAtAStop: () => this.heldAtAStop,
-    contextSizeOf: (conversation) => this.contextSizeOf(conversation),
+    contextSizeOf: (conversation) => this.workspaceReads.contextSizeOf(conversation),
     instructionAsksCounted: () => this.instructionAsksCounted(),
     itsQueue: (conversation) => this.serviceConversations.itsQueue(conversation),
-    ledgerAsKept: (read) => this.ledgerAsKept(read),
+    ledgerAsKept: (read) => this.perAnswerReads.ledgerAsKept(read),
     now: () => this.now(),
-    oneLedgerReadPerAnswer: (unread) => this.oneLedgerReadPerAnswer(unread),
-    oneOwedReadPerAnswer: (ledgerOf) => this.oneOwedReadPerAnswer(ledgerOf),
-    oneStateLedgerReadPerAnswer: (unread) => this.oneStateLedgerReadPerAnswer(unread),
-    oneStateWorkOutReadPerAnswer: (unread) => this.oneStateWorkOutReadPerAnswer(unread),
+    oneLedgerReadPerAnswer: (unread) => this.perAnswerReads.oneLedgerReadPerAnswer(unread),
+    oneOwedReadPerAnswer: (ledgerOf) => this.perAnswerReads.oneOwedReadPerAnswer(ledgerOf),
+    oneStateLedgerReadPerAnswer: (unread) =>
+      this.perAnswerReads.oneStateLedgerReadPerAnswer(unread),
+    oneStateWorkOutReadPerAnswer: (unread) =>
+      this.perAnswerReads.oneStateWorkOutReadPerAnswer(unread),
     oneWaitReadPerAnswer: (unread, ledger, workOut) =>
-      this.oneWaitReadPerAnswer(unread, ledger, workOut),
-    oneWorkOutReadPerAnswer: (unread) => this.oneWorkOutReadPerAnswer(unread),
+      this.perAnswerReads.oneWaitReadPerAnswer(unread, ledger, workOut),
+    oneWorkOutReadPerAnswer: (unread) => this.perAnswerReads.oneWorkOutReadPerAnswer(unread),
     owedAsKept: (read) => this.changeTracking.owedAsKept(read),
     profileOf: (conversation) => this.profileOf(conversation),
     questionHasStalled: (asker, id, answererIds, ledgerOf) =>
@@ -5304,44 +5227,6 @@ export class RuntimeHost implements LiveHost {
     workThatNames: (conversation, unread) => this.workThatNames(conversation, unread),
     workerFields: (conversation) => this.workerFields(conversation),
   })
-
-  private cardReads(): CardReads {
-    return this.workCardReads.cardReads()
-  }
-
-  private stateOf(
-    sessionId: string,
-    reads: CardReads,
-    unread: RowsUnread,
-    ledger?: StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-    owedBy?: OwedBy,
-  ): AgentState {
-    return this.workCardReads.stateOf(sessionId, reads, unread, ledger, workOut, owedBy)
-  }
-
-  private whatItIsOwed(
-    sessionId: string,
-    reads: CardReads,
-    unread: RowsUnread,
-    ledger: ItsLedger,
-    workOut: WorkOutOf,
-    waiting: (id: string) => WhatAConversationIsWaitingOn,
-  ): ReturnType<WorkCardReads['whatItIsOwed']> {
-    return this.workCardReads.whatItIsOwed(sessionId, reads, unread, ledger, workOut, waiting)
-  }
-
-  private theWorkThatStopped(
-    given: readonly PieceRow[],
-    waiting: (id: string) => WhatAConversationIsWaitingOn,
-    answer?: RowsUnread,
-  ): readonly (PieceRow & { readonly at: number })[] {
-    return this.workCardReads.theWorkThatStopped(given, waiting, answer)
-  }
-
-  private itsHolderIsStopped(holder: string, answer?: RowsUnread): boolean {
-    return this.workCardReads.itsHolderIsStopped(holder, answer)
-  }
 
   private async whileTheReplyIsOnItsWay<T>(
     onItsWay: () => void,
@@ -5393,39 +5278,6 @@ export class RuntimeHost implements LiveHost {
     return held().some(isTheResult)
   }
 
-  private nothingIsOnItsWayTo(holder: string, answer?: RowsUnread): boolean {
-    return this.workCardReads.nothingIsOnItsWayTo(holder, answer)
-  }
-
-  private stoppedCardFor(
-    sessionId: string,
-    by: Caller,
-    me: string | null,
-    seeHeldPiece?: (piece: PieceRow) => void,
-  ): AgentCard | null {
-    return this.workCardReads.stoppedCardFor(sessionId, by, me, seeHeldPiece)
-  }
-
-  private stoppedCard(
-    stopped: Startable,
-    reads: CardReads,
-    seeHeldPiece?: (piece: PieceRow) => void,
-  ): AgentCard {
-    return this.workCardReads.stoppedCard(stopped, reads, seeHeldPiece)
-  }
-
-  private cardFor(
-    slot: SessionSlot,
-    reads: CardReads,
-    seeHeldPiece?: (piece: PieceRow) => void,
-  ): AgentCard {
-    return this.workCardReads.cardFor(slot, reads, seeHeldPiece)
-  }
-
-  private whatACardSaysItRunsOn(conversation: string): AgentCard['runsOn'] {
-    return this.workCardReads.whatACardSaysItRunsOn(conversation)
-  }
-
   private async startSession(
     slot: SessionSlot,
     input: CreateSessionInput,
@@ -5465,38 +5317,6 @@ export class RuntimeHost implements LiveHost {
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
   })
 
-  private theBuildRunning(): TheBuildRunning | null {
-    return this.launchInstructionFacts.theBuildRunning()
-  }
-
-  private instructionContext(
-    profileId: string | null,
-    cwd: string,
-    parentSessionId: string | null,
-    conversation: string | null,
-  ): InstructionContext {
-    return this.launchInstructionFacts.instructionContext(
-      profileId,
-      cwd,
-      parentSessionId,
-      conversation,
-    )
-  }
-
-  private currentRulesOf(
-    profile: string,
-  ): ReturnType<NonNullable<RuntimeHostDeps['store']['currentOwnInstructionsOf']>> | undefined {
-    return this.launchInstructionFacts.currentRulesOf(profile)
-  }
-
-  private promptStarter(parent: string | null): string | null {
-    return this.launchInstructionFacts.promptStarter(parent)
-  }
-
-  private promptUpdateBaseline(context: InstructionContext): PromptUpdateBaseline {
-    return this.launchInstructionFacts.promptUpdateBaseline(context)
-  }
-
   private keptStart(
     read: ReturnType<NonNullable<RuntimeHostDeps['readInstructions']>> | undefined,
     model: string | null,
@@ -5505,7 +5325,9 @@ export class RuntimeHost implements LiveHost {
       return undefined
     return {
       model,
-      ...(read.context === undefined ? {} : { updates: this.promptUpdateBaseline(read.context) }),
+      ...(read.context === undefined
+        ? {}
+        : { updates: this.launchInstructionFacts.promptUpdateBaseline(read.context) }),
       ...(read.systemHint === undefined ? {} : { systemHint: read.systemHint }),
       ...(read.firstTurnLead === undefined ? {} : { firstTurnLead: read.firstTurnLead }),
       ...(read.systemHint === undefined ? {} : { injected: read.instructions.injected }),
@@ -5574,7 +5396,7 @@ export class RuntimeHost implements LiveHost {
     const instructionConversation = recorded ? id : null
     const runsOn = recorded
       ? this.deps.store.connectionOf(id)
-      : this.freshConnectionId(input.provider, profileId, input.connectionId)
+      : this.agentBookAndModels.freshConnectionId(input.provider, profileId, input.connectionId)
     const folder = this.deps.door.workingFolder(profileId, input.cwd, runsOn ?? undefined)
     const connection = this.deps.door.chosen(input.provider, runsOn)
     slot.connectionId = connection.id
@@ -5587,7 +5409,7 @@ export class RuntimeHost implements LiveHost {
       profileId,
       folder,
       // The folder as asked; the launch answers with the one it runs in, which differs on a server.
-      context: () => this.instructionContext(profileId, folder, parent, id),
+      context: () => this.launchInstructionFacts.instructionContext(profileId, folder, parent, id),
       // One reading of a text pack for the whole launch: its skills and its core are the same one's.
       pack: this.deps.readTextPack?.(),
     })
@@ -5596,7 +5418,7 @@ export class RuntimeHost implements LiveHost {
       (named) => named !== profileId && !namedBefore.includes(named),
     )
     this.refusalsTranslated(() => assertProfileMayBeCreated(profileId, appeared))
-    const selected = await this.theSelectedModel(
+    const selected = await this.agentBookAndModels.theSelectedModel(
       input.provider,
       profileId,
       {
@@ -5662,13 +5484,19 @@ export class RuntimeHost implements LiveHost {
       await this.launching.handBack(slot, handle)
       throw new Error(BUILT_IN_SKILLS_FAILURE)
     }
-    const launchGave = this.whatALaunchGave(
+    const launchGave = this.agentInputReads.whatALaunchGave(
       input.provider,
       id,
       agentTools,
       handle.instructionSources ?? [],
       instructions,
-      () => this.instructionContext(profileId, cwd, parent, instructionConversation),
+      () =>
+        this.launchInstructionFacts.instructionContext(
+          profileId,
+          cwd,
+          parent,
+          instructionConversation,
+        ),
       handle.launchSettings,
       builtInSkills,
       agent.readSavedMethods,
@@ -5814,10 +5642,6 @@ export class RuntimeHost implements LiveHost {
     by: Caller,
   ): Promise<SessionSettingChanged> {
     return this.sessionSettings.setSessionSetting(sessionId, change, by)
-  }
-
-  private whatWasReported(sessionId: string): { reported?: ReportedModel } {
-    return this.sessionSettings.whatWasReported(sessionId)
   }
 
   async endPlanMode(sessionId: string, by: Caller, text?: string): Promise<void> {
@@ -5977,13 +5801,13 @@ export class RuntimeHost implements LiveHost {
     replacedBy: () => this.replacedBy,
     slots: () => this.slots,
     workReads: () => this.workReads,
-    contextSizeOf: (conversation) => this.contextSizeOf(conversation),
+    contextSizeOf: (conversation) => this.workspaceReads.contextSizeOf(conversation),
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
     now: () => this.now(),
-    conversationForRead: (conversation) => this.conversationForRead(conversation),
+    conversationForRead: (conversation) => this.perAnswerReads.conversationForRead(conversation),
     theIdsItStandsFor: (sessionId) => this.theIdsItStandsFor(sessionId),
-    currentRulesOf: (profile) => this.currentRulesOf(profile),
-    promptStarter: (parent) => this.promptStarter(parent),
+    currentRulesOf: (profile) => this.launchInstructionFacts.currentRulesOf(profile),
+    promptStarter: (parent) => this.launchInstructionFacts.promptStarter(parent),
     itIsAService: (conversation) => this.itIsAService(conversation),
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
     questionConversation: (conversation) =>
@@ -6593,19 +6417,19 @@ export class RuntimeHost implements LiveHost {
     startsInFlight: () => this.startsInFlight,
     close: (sessionId, by) => this.close(sessionId, by),
     interruptWaitMs: () => this.interruptWaitMs,
-    cardReads: () => this.cardReads(),
+    cardReads: () => this.workCardReads.cardReads(),
     isCurrentLife: (session) => this.isCurrentLife(session),
     itIsAService: (conversation) => this.itIsAService(conversation),
     itsNextPieceWaitsForTheStop: (session, stop) => this.itsNextPieceWaitsForTheStop(session, stop),
     mayInterrupt: (sessionId) => this.mayInterrupt(sessionId),
-    oneLedgerReadPerAnswer: (unread) => this.oneLedgerReadPerAnswer(unread),
+    oneLedgerReadPerAnswer: (unread) => this.perAnswerReads.oneLedgerReadPerAnswer(unread),
     originOf: (by) => this.originOf(by),
     publishOurs: (session, event) => this.publishOurs(session, event),
     queueMessage: (sessionId, text, by, attachments, kind, facts, says, onRecipient) =>
       this.queueMessage(sessionId, text, by, attachments, kind, facts, says, onRecipient),
     sessionFor: (sessionId, gate) => this.sessionFor(sessionId, gate),
     stateOf: (sessionId, reads, unread, ledger, workOut, owedBy) =>
-      this.stateOf(sessionId, reads, unread, ledger, workOut, owedBy),
+      this.workCardReads.stateOf(sessionId, reads, unread, ledger, workOut, owedBy),
     theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
     theReachOfACallersWords: (sessionId, queued) => this.theReachOfACallersWords(sessionId, queued),
     whatItIsStoppedOn: (sessionId, ledger, permissionOnly) =>
@@ -6718,7 +6542,7 @@ export class RuntimeHost implements LiveHost {
       modelCatalogues: () => this.modelCatalogues,
       creationBook: () => this.creationBook,
       theIdsItStandsFor: (...args) => this.theIdsItStandsFor(...args),
-      oneWaitReadPerAnswer: (...args) => this.oneWaitReadPerAnswer(...args),
+      oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
       record: (...args) => this.record(...args),
     })
   }
@@ -6809,7 +6633,7 @@ export class RuntimeHost implements LiveHost {
 
   private makeGivenWork(): GivenWork {
     return new GivenWork({
-      whatACardSaysItRunsOn: (...args) => this.whatACardSaysItRunsOn(...args),
+      whatACardSaysItRunsOn: (...args) => this.workCardReads.whatACardSaysItRunsOn(...args),
       theProviderOfConversation: (...args) => this.theProviderOfConversation(...args),
       slots: () => this.slots,
       deps: () => this.deps,
@@ -7122,7 +6946,7 @@ export class RuntimeHost implements LiveHost {
         history:
           page === 'not-read'
             ? noPageBefore(this.deps.store.nextOrdinal(sessionId))
-            : this.historyWindow(sessionId, {}),
+            : this.agentBookAndModels.historyWindow(sessionId, {}),
       }
     )
   }
@@ -8182,7 +8006,7 @@ export class RuntimeHost implements LiveHost {
     settleBeforeUse: (...args) => this.startupAfterRestart.settleBeforeUse(...args),
     showTheWindowsLookingAt: (...args) => this.ledgerWrites.showTheWindowsLookingAt(...args),
     showWhatIsDown: (...args) => this.showWhatIsDown(...args),
-    stateOf: (...args) => this.stateOf(...args),
+    stateOf: (...args) => this.workCardReads.stateOf(...args),
     theOneInItsPlace: (...args) => this.theOneInItsPlace(...args),
     theWordsOf: (...args) => this.questionsItRaises.theWordsOf(...args),
     theWorldMoved: (...args) => this.theWorldMoved(...args),
@@ -9203,15 +9027,17 @@ export class RuntimeHost implements LiveHost {
 
   private makeListingReads(): ListingReads {
     return new ListingReads({
-      cardReads: (...args) => this.cardReads(...args),
-      oneStateLedgerReadPerAnswer: (...args) => this.oneStateLedgerReadPerAnswer(...args),
-      oneOwedReadPerAnswer: (...args) => this.oneOwedReadPerAnswer(...args),
-      oneStateWorkOutReadPerAnswer: (...args) => this.oneStateWorkOutReadPerAnswer(...args),
-      oneWaitReadPerAnswer: (...args) => this.oneWaitReadPerAnswer(...args),
+      cardReads: (...args) => this.workCardReads.cardReads(...args),
+      oneStateLedgerReadPerAnswer: (...args) =>
+        this.perAnswerReads.oneStateLedgerReadPerAnswer(...args),
+      oneOwedReadPerAnswer: (...args) => this.perAnswerReads.oneOwedReadPerAnswer(...args),
+      oneStateWorkOutReadPerAnswer: (...args) =>
+        this.perAnswerReads.oneStateWorkOutReadPerAnswer(...args),
+      oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
       windowRoutingReads: () => this.windowRoutingReads,
       deps: () => this.deps,
       stateSaid: () => this.stateSaid,
-      stateOf: (...args) => this.stateOf(...args),
+      stateOf: (...args) => this.workCardReads.stateOf(...args),
       whatTheListSaysOfItsWork: (...args) => this.whatTheListSaysOfItsWork(...args),
       slots: () => this.slots,
       theListing: (...args) => this.theListing(...args),
@@ -9418,13 +9244,6 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.latestHistory(sessionId)
   }
 
-  private historyWindow(
-    sessionId: string,
-    options: { before?: number; turns?: number },
-  ): HistoryWindow {
-    return this.agentBookAndModels.historyWindow(sessionId, options)
-  }
-
   capabilities(): ProviderCapabilityMap {
     return this.agentBookAndModels.capabilities()
   }
@@ -9487,7 +9306,7 @@ export class RuntimeHost implements LiveHost {
       this.recordTheServiceConversation(profile, provider, choice),
     removeAgent: (profile) => this.removeAgent(profile),
     theProviderOfConversation: (conversation) => this.theProviderOfConversation(conversation),
-    rulesAuthor: (me, by) => this.rulesAuthor(me, by),
+    rulesAuthor: (me, by) => this.agentBookAndModels.rulesAuthor(me, by),
     theWorldMoved: (what) => this.theWorldMoved(what),
     now: () => this.now(),
   })
@@ -9496,7 +9315,7 @@ export class RuntimeHost implements LiveHost {
     return agentToolsFor(
       this,
       sessionId,
-      this.theListsAsLastRead(sessionId),
+      this.agentBookAndModels.theListsAsLastRead(sessionId),
       this.theConnectionsAgentsCanUse(),
     )
   }
@@ -9507,10 +9326,6 @@ export class RuntimeHost implements LiveHost {
 
   runAgentKnowledgeTool(run: () => Promise<AgentToolAnswer>): Promise<AgentToolAnswer> {
     return this.agentBookAndModels.runAgentKnowledgeTool(run)
-  }
-
-  private rulesAuthor(me: string, by: Caller): RulesAuthor | null {
-    return this.agentBookAndModels.rulesAuthor(me, by)
   }
 
   readOwnNotes(
@@ -9633,10 +9448,6 @@ export class RuntimeHost implements LiveHost {
     return this.mcpServerRequests.decideMcpServerRequest(requestId, approve, by)
   }
 
-  private tellTheAsker(conversation: string, text: string): boolean {
-    return this.mcpServerRequests.tellTheAsker(conversation, text)
-  }
-
   private readonly resuming = new Resuming(() => this.deps, {
     aPersonsWindowTakesIt: (...args) => this.aPersonsWindowTakesIt(...args),
     aRefusalAPersonReads: (...args) => this.aRefusalAPersonReads(...args),
@@ -9662,7 +9473,7 @@ export class RuntimeHost implements LiveHost {
     settleTeardown: (...args) => this.settleTeardown(...args),
     settleTheLastLaunch: (...args) => this.settleTheLastLaunch(...args),
     startItAfresh: (...args) => this.startItAfresh(...args),
-    tellTheAsker: (...args) => this.tellTheAsker(...args),
+    tellTheAsker: (...args) => this.mcpServerRequests.tellTheAsker(...args),
     archived: () => this.archived,
     contextAsLastRead: () => this.contextAsLastRead,
     filesToSay: () => this.filesToSay,
@@ -9726,7 +9537,8 @@ export class RuntimeHost implements LiveHost {
     if (waits === 'its-turn' || waits === 'a-person') return false
     if (waits !== null) {
       delete session.itsToolsMoved
-      for (const one of told) this.tellTheAsker(session.id, one.notReopened(waits))
+      for (const one of told)
+        this.mcpServerRequests.tellTheAsker(session.id, one.notReopened(waits))
       return false
     }
     let closing: Promise<void>
@@ -9797,15 +9609,6 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.modelList(provider, profileId, connectionId)
   }
 
-  private freshConnectionId(
-    provider: Provider,
-    profileId: string,
-    requested?: string,
-    giver?: string,
-  ): string | undefined {
-    return this.agentBookAndModels.freshConnectionId(provider, profileId, requested, giver)
-  }
-
   providerLaunchChoices(
     provider: Provider,
     profileId: string = DEFAULT_PROFILE_ID,
@@ -9846,24 +9649,6 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.judgeTheDefaultItNames(me, named, asked)
   }
 
-  private theListsAsLastRead(sessionId: string): ListsAsLastRead {
-    return this.agentBookAndModels.theListsAsLastRead(sessionId)
-  }
-
-  private theSelectedModel(
-    provider: Provider,
-    /** The identity whose default is asked — `null` for a conversation no identity holds. */
-    profileSlug: string | null,
-    named: { readonly model?: string; readonly effort?: string },
-    connectionId?: string,
-  ): Promise<SelectedModel> {
-    return this.agentBookAndModels.theSelectedModel(provider, profileSlug, named, connectionId)
-  }
-
-  private recordWhatItReportsRunning(session: HostedSession): void {
-    return this.agentBookAndModels.recordWhatItReportsRunning(session)
-  }
-
   private readonly agentKnowledgeOperations = new Set<Promise<unknown>>()
 
   setAgentDisplayName(
@@ -9893,45 +9678,14 @@ export class RuntimeHost implements LiveHost {
     turnAsSent: (sessionId, ordinal) => this.turnAsSent(sessionId, ordinal),
     theLeadsItsThreadHolds: (sessionId, placement, ordinal) =>
       this.theLeadsItsThreadHolds(sessionId, placement, ordinal),
-    theBuildRunning: () => this.theBuildRunning(),
+    theBuildRunning: () => this.launchInstructionFacts.theBuildRunning(),
     providerVersions: () => this.providerVersions(),
     providerHomeFor: (session) => this.providerHomeFor(session),
-    memoryInputs: (profileId) => this.memoryInputs(profileId),
+    memoryInputs: (profileId) => this.agentKnowledge.memoryInputs(profileId),
     instructionContext: (profileId, cwd, parentSessionId, conversation) =>
-      this.instructionContext(profileId, cwd, parentSessionId, conversation),
+      this.launchInstructionFacts.instructionContext(profileId, cwd, parentSessionId, conversation),
     contextOfConversation: (sessionId, live) => this.contextOfConversation(sessionId, live),
   })
-
-  private whatALaunchGave(
-    provider: Provider,
-    sessionId: string,
-    /** The toolset the launch handed over, or the one a launch would hand now. */
-    toolset: AgentToolset,
-    reportedByTheProvider: readonly string[],
-    read: ReturnType<NonNullable<RuntimeHostDeps['readInstructions']>> | undefined,
-    contextIfUnsaid: () => InstructionContext,
-    /** The settings the adapter says it launched with; none for a composition made for a read. */
-    launchSettings?: readonly LaunchSetting<string>[],
-    builtInSkills?: PreparedBuiltInSkills,
-    /** The launched agent's reading of its saved methods; a read for a look asks this machine. */
-    readSavedMethods?: LaunchedAgent['readSavedMethods'],
-  ): WhatALaunchGave | null {
-    return this.agentInputReads.whatALaunchGave(
-      provider,
-      sessionId,
-      toolset,
-      reportedByTheProvider,
-      read,
-      contextIfUnsaid,
-      launchSettings,
-      builtInSkills,
-      readSavedMethods,
-    )
-  }
-
-  private composesInItsOwnHome(providerHome: string): boolean {
-    return this.agentInputReads.composesInItsOwnHome(providerHome)
-  }
 
   whatThisAgentWasGiven(sessionId: string): Promise<WhatThisAgentWasGiven> {
     return this.agentInputReads.whatThisAgentWasGiven(sessionId)
@@ -9939,10 +9693,6 @@ export class RuntimeHost implements LiveHost {
 
   whatTheModelGot(sessionId: string, ordinal: number): Promise<WhatTheModelGot> {
     return this.agentInputReads.whatTheModelGot(sessionId, ordinal)
-  }
-
-  private memoryInputs(profileId: string): AgentMemoryInputs {
-    return this.agentKnowledge.memoryInputs(profileId)
   }
 
   amendAgentMemory(command: MemoryAmendmentAsked, by: Caller): Promise<AgentMemoryAmended | null> {
@@ -9978,7 +9728,7 @@ export class RuntimeHost implements LiveHost {
     writeDirectAgentRules: (...args) =>
       this.deps.writeDirectAgentRules?.(...args) ?? this.deps.store.writeDirectAgentRules(...args),
     notes: () => this.agentNotes,
-    rulesAuthor: (me, by) => this.rulesAuthor(me, by),
+    rulesAuthor: (me, by) => this.agentBookAndModels.rulesAuthor(me, by),
     instructionPublisher: (conversation) => {
       const session = this.slots.get(conversation)?.session ?? null
       if (session === null) return null
@@ -10218,7 +9968,7 @@ export class RuntimeHost implements LiveHost {
       },
       launchAnAgent: (...args) => this.launchAnAgent(...args),
       now: (...args) => this.now(...args),
-      theSelectedModel: (...args) => this.theSelectedModel(...args),
+      theSelectedModel: (...args) => this.agentBookAndModels.theSelectedModel(...args),
       sessionLives: () => this.sessionLives,
       agentToolsForSession: (...args) => this.agentToolsForSession(...args),
       whyNotOurs: (...args) => this.launching.whyNotOurs(...args),
@@ -10229,9 +9979,9 @@ export class RuntimeHost implements LiveHost {
       aFolderThatIsGoneAsARefusal: (...args) => this.aFolderThatIsGoneAsARefusal(...args),
       withinTheLeadsGrace: (...args) => this.withinTheLeadsGrace(...args),
       handBack: (...args) => this.launching.handBack(...args),
-      whatALaunchGave: (...args) => this.whatALaunchGave(...args),
-      instructionContext: (...args) => this.instructionContext(...args),
-      historyWindow: (...args) => this.historyWindow(...args),
+      whatALaunchGave: (...args) => this.agentInputReads.whatALaunchGave(...args),
+      instructionContext: (...args) => this.launchInstructionFacts.instructionContext(...args),
+      historyWindow: (...args) => this.agentBookAndModels.historyWindow(...args),
       register: (...args) => this.register(...args),
       keptStart: (...args) => this.keptStart(...args),
       theLeadAReopenOwes: (...args) => this.theLeadAReopenOwes(...args),
@@ -10298,15 +10048,16 @@ export class RuntimeHost implements LiveHost {
     attachHeldSession: (sessionId, sink, how) => this.attachHeldSession(sessionId, sink, how),
     refusalTranslated: (error, refused) => this.refusalTranslated(error, refused),
     providerHomeFor: (session) => this.providerHomeFor(session),
-    composesInItsOwnHome: (providerHome) => this.composesInItsOwnHome(providerHome),
+    composesInItsOwnHome: (providerHome) => this.agentInputReads.composesInItsOwnHome(providerHome),
     instructionContext: (profileId, cwd, parentSessionId, conversation) =>
-      this.instructionContext(profileId, cwd, parentSessionId, conversation),
+      this.launchInstructionFacts.instructionContext(profileId, cwd, parentSessionId, conversation),
     canFirstStartAsANormalConversation: (row) => this.canFirstStartAsANormalConversation(row),
     prepareInitialProviderLimitFacts: () =>
       this.providerLimitReads.prepareInitialProviderLimitFacts(),
     providerBlockDisclosure: (conversation, provider) =>
       this.providerLimitReads.providerBlockDisclosure(conversation, provider),
-    historyWindow: (sessionId, options) => this.historyWindow(sessionId, options),
+    historyWindow: (sessionId, options) =>
+      this.agentBookAndModels.historyWindow(sessionId, options),
     runningStateOf: (sessionId) => this.runningStateOf(sessionId),
     theWorldMoved: (what) => this.theWorldMoved(what),
     recordedHandover: (sessionId, sink) => this.recordedHandover(sessionId, sink),
@@ -10416,7 +10167,7 @@ export class RuntimeHost implements LiveHost {
     theQuestionsTheStopOfItsLastTurnEnded: (sessionId) =>
       this.theQuestionsTheStopOfItsLastTurnEnded(sessionId),
     theWorldMoved: (what) => this.theWorldMoved(what),
-    whatWasReported: (sessionId) => this.whatWasReported(sessionId),
+    whatWasReported: (sessionId) => this.sessionSettings.whatWasReported(sessionId),
     whenAPersonLastWroteIn: (sessionId) => this.whenAPersonLastWroteIn(sessionId),
     record: (session, write, table) => this.record(session, write, table),
     rememberLedgerOrdinal: (session, ordinal) => this.rememberLedgerOrdinal(session, ordinal),
@@ -11087,7 +10838,7 @@ export class RuntimeHost implements LiveHost {
       launches: () => this.launches,
       limitAccountOf: (...args) => this.limitAccountOf(...args),
       now: (...args) => this.now(...args),
-      oneLedgerReadPerAnswer: (...args) => this.oneLedgerReadPerAnswer(...args),
+      oneLedgerReadPerAnswer: (...args) => this.perAnswerReads.oneLedgerReadPerAnswer(...args),
       slots: () => this.slots,
       theOneInItsPlace: (...args) => this.theOneInItsPlace(...args),
       whatAReopenWaitsFor: (...args) => this.whatAReopenWaitsFor(...args),
@@ -11340,7 +11091,8 @@ export class RuntimeHost implements LiveHost {
     recordLimitAccount: (session) => this.recordLimitAccount(session),
     recordMemoryNotes: (session) => this.recordMemoryNotes(session),
     recordPlanPhase: (session) => this.recordPlanPhase(session),
-    recordWhatItReportsRunning: (session) => this.recordWhatItReportsRunning(session),
+    recordWhatItReportsRunning: (session) =>
+      this.agentBookAndModels.recordWhatItReportsRunning(session),
     theProgramLoginReaches: (session) => this.theProgramLoginReaches(session),
     refusedLoginOfSession: (session) => this.refusedLoginOfSession(session),
     rememberLedgerOrdinal: (session, ordinal) => this.rememberLedgerOrdinal(session, ordinal),
