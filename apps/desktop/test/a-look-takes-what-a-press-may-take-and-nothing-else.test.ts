@@ -388,9 +388,7 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
     it('a look again that fails leaves the window shown the rows of the page it still draws', async () => {
       const sessionId = await openAgentBorn()
       expect((await host.look(sessionId, one, false)).handover).toBe('recorded')
-      const reader = host as unknown as {
-        recordedHandover(id: string, sink: RuntimeEventSink): unknown
-      }
+      const reader = host['windowLooksAndClaims']
       vi.spyOn(reader, 'recordedHandover').mockImplementationOnce(() => {
         throw new Error('the database is busy')
       })
@@ -402,13 +400,11 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
 
     it('…and two overlapping looks that both fail, the first one first, leave a window that drew no page shown nothing', async () => {
       const sessionId = await openAgentBorn()
-      const teardown = host as unknown as { settleTeardown(id: string): Promise<void> }
+      const teardown = host['teardown']
       const letEnd: (() => void)[] = []
       const held = (): Promise<void> => new Promise<void>((resolve) => letEnd.push(resolve))
       vi.spyOn(teardown, 'settleTeardown').mockImplementationOnce(held).mockImplementationOnce(held)
-      const reader = host as unknown as {
-        recordedHandover(id: string, sink: RuntimeEventSink): unknown
-      }
+      const reader = host['windowLooksAndClaims']
       const busy = vi.spyOn(reader, 'recordedHandover').mockImplementation(() => {
         throw new Error('the database is busy')
       })

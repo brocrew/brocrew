@@ -133,7 +133,7 @@ describe('a pick still on its way when the app quits', () => {
     )
     await settle()
     // The list its start read is forgotten, so the pick has to wait for a new one.
-    ;(host as unknown as { forgetModels(provider: 'codex'): void }).forgetModels('codex')
+    host['modelCatalogues'].forgetModels('codex')
     world.listsWait = held
     const pick = host.setSessionSetting(
       sessionId,

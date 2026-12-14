@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { rowsUnreadOnce, type RowsUnread } from '../src/shared/rows-unread'
+import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { agentStateWords } from '../src/shared/agent-state'
@@ -17,10 +17,6 @@ import { join } from 'node:path'
 import { pieceNumbersOf } from '../src/shared/piece-called'
 
 // The rail's full card inputs remain the comparison oracle; only the link path is narrowed.
-type FullCard = {
-  workThatNames(id: string, unread: RowsUnread): { title: string } | null
-  archived: { has(id: string): boolean }
-}
 function fullRead(world: AServiceWorld, host: RuntimeHost, target: string): LinkResolution {
   const parsed = parseLinkTarget(target)
   if (parsed === null) return unavailableLink(linkKindOf(target))
@@ -50,14 +46,13 @@ function fullRead(world: AServiceWorld, host: RuntimeHost, target: string): Link
   const id = parsed.kind === 'conversation' ? parsed.id : piece!.owner
   if (world.store.recordedOne(id) === null)
     return parsed.kind === 'conversation' ? deletedLink(parsed.kind) : unavailableLink(parsed.kind)
-  const full = host as unknown as FullCard
   const unread = rowsUnreadOnce()
   const cards = host['workCardReads']
   const state = cards.stateOf(id, cards.cardReads(), unread)
-  const named = full.workThatNames(id, unread)
+  const named = host['serviceStarts'].workThatNames(id, unread)
   if (unread.count || unread.ledgersSkipped) return unavailableLink(parsed.kind)
   return {
-    state: full.archived.has(id) ? 'archived' : 'available',
+    state: host['archived'].has(id) ? 'archived' : 'available',
     kind: parsed.kind,
     title: Array.from(named?.title ?? host.whatToCallTheConversation(id))
       .slice(0, 120)
@@ -261,7 +256,7 @@ describe('a link reads only its target', () => {
     create('fictional-card')
     const target = link('fictional-card')
     expect(host.resolveLink(target).state).toBe('available')
-    const internals = host as unknown as { stopTheTree(ids: readonly string[]): Promise<void> }
+    const internals = host['finalizeAndArchive']
     const stop = vi
       .spyOn(internals, 'stopTheTree')
       .mockRejectedValue(new Error('fictional stop failed'))

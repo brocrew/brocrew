@@ -174,9 +174,7 @@ describe('what the Providers screen reads from the host', () => {
       await reading(codex, [{ window: 'a 5-hour window', usedPercent: 10, resetsAt: null }])
       moved.length = 0
 
-      ;(host as unknown as { providerLoginChanged(provider: Provider): void }).providerLoginChanged(
-        'claude',
-      )
+      host['providerCredentials'].providerLoginChanged('claude')
       expect(host.providerUsage().claude).toEqual([])
       expect(host.providerUsage().codex).toHaveLength(1)
       expect(moved).toEqual([
@@ -186,17 +184,13 @@ describe('what the Providers screen reads from the host', () => {
 
       // …and a change that forgot nothing says only the login moved.
       moved.length = 0
-      ;(host as unknown as { providerLoginChanged(provider: Provider): void }).providerLoginChanged(
-        'claude',
-      )
+      host['providerCredentials'].providerLoginChanged('claude')
       expect(moved).toEqual([{ what: 'login', provider: 'claude' }])
     })
 
     it('⛔ a conversation still running on the older login no longer feeds the readings — one started after does', async () => {
       const older = await open('claude')
-      ;(host as unknown as { providerLoginChanged(provider: Provider): void }).providerLoginChanged(
-        'claude',
-      )
+      host['providerCredentials'].providerLoginChanged('claude')
       await reading(older, [{ window: 'five_hour', usedPercent: 95, resetsAt: null }])
       expect(host.providerUsage().claude, 'an older login’s reading was kept').toEqual([])
 
@@ -208,9 +202,7 @@ describe('what the Providers screen reads from the host', () => {
     it('⚑ a change scoped to one profile marks only that profile’s conversations', async () => {
       const work = await open('claude', 'work')
       const home = await open('claude', 'home')
-      ;(
-        host as unknown as { providerLoginChanged(provider: Provider, profileId?: string): void }
-      ).providerLoginChanged('claude', 'work')
+      host['providerCredentials'].providerLoginChanged('claude', 'work')
       await reading(work, [{ window: 'five_hour', usedPercent: 90, resetsAt: null }])
       expect(host.providerUsage().claude).toEqual([])
       await reading(home, [{ window: 'five_hour', usedPercent: 12, resetsAt: null }])

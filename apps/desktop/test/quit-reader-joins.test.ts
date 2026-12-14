@@ -58,8 +58,10 @@ it.each(['success', 'sign-in failure', 'session failure'])(
       providerLimitFacts: { invalidate() {} },
       signInReopens: { close() {} },
       signIns: new Map([['fictional-sign-in', { signIn: {} }]]),
-      boundedCancel: async () => {
-        if (mode === 'sign-in failure') throw new Error('fictional sign-in failed')
+      teardown: {
+        boundedCancel: async () => {
+          if (mode === 'sign-in failure') throw new Error('fictional sign-in failed')
+        },
       },
       wakeUps: new Map(),
       theResets: new Map(),

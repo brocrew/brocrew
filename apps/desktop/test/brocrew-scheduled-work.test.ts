@@ -340,10 +340,8 @@ describe('BroCrew scheduled work', () => {
     const target = await world.opens('live-recipient')
     const gate = deferredRelease()
     const entered = deferredRelease()
-    const admissions = world.host as unknown as {
-      assertCanTakeTurn(...args: unknown[]): Promise<unknown>
-    }
-    const actual = admissions.assertCanTakeTurn.bind(world.host)
+    const admissions = world.host['turnGate']
+    const actual = admissions.assertCanTakeTurn.bind(admissions)
     vi.spyOn(admissions, 'assertCanTakeTurn').mockImplementation(async (...args) => {
       if (args[1] === 'queue') {
         entered.release()

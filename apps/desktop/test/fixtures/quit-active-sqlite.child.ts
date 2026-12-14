@@ -186,7 +186,7 @@ async function main() {
   })
   if (mode === 'sign-in failure') {
     Reflect.get(host, 'signIns').set('fictional-sign-in', { signIn: {} })
-    Reflect.set(host, 'boundedCancel', async () => {
+    Reflect.set(host['teardown'], 'boundedCancel', async () => {
       failed()
       throw new Error('fictional sign-in failed')
     })

@@ -520,6 +520,9 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
     // that method emits it and runs the one compare.
     const recordedAt = host_.indexOf('private publishRecordedOurs(')
     const body = host_.slice(recordedAt, host_.indexOf('\n  }\n', recordedAt))
+    const bindingsAt = host_.indexOf('private makeSendBlock(')
+    const bindingsEnd = host_.indexOf('\n  }\n', bindingsAt)
+    const bindings = host_.slice(bindingsAt, bindingsEnd).replace(/\s+/g, '')
 
     it('⛔ nothing in it announces directly — no `theWorldMoved`, no other announcing read', () => {
       expect(at, 'publishOurs not found').toBeGreaterThan(0)
@@ -535,6 +538,11 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
         'this.publishRecordedOurs(session,result.turn,moveHandoff,personalHandover)',
       )
       expect(handoffs).toContain('constresult=this.recordAcceptedAsk(session,event,askReceipt)')
+      expect(bindingsAt, 'makeSendBlock not found').toBeGreaterThan(0)
+      expect(bindings).toContain('recordOurs:(...args)=>this.askRecording.recordOurs(...args)')
+      expect(bindings).toContain(
+        'recordAcceptedAsk:(...args)=>this.askRecording.recordAcceptedAsk(...args)',
+      )
       expect(body).toContain('this.emitOurs(session, written)')
       expect(body).toContain('this.stallNotices.sayWhenItsWorkMoved(')
       // ⛔ Every ledger append passes here (`work-moved-and-nothing-announced-it` §5): an

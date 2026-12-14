@@ -965,16 +965,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const reader = host as unknown as {
         slots: Map<string, { session: ControlledSession | null }>
         factsForTheTurnBlock(session: ControlledSession, piece: null): typeof inputFacts
-        handToProvider(
-          session: ControlledSession,
-          text: string,
-          paths: readonly [],
-          handing: null,
-          drives: null,
-          about: null,
-          from: null,
-          authorship: { attribution: 'app_authored' },
-        ): { readonly accepted: Promise<void> }
         publishOurs(
           session: ControlledSession,
           event: { type: 'user_turn'; text: string; attribution: 'app_authored' },
@@ -986,10 +976,18 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const factsBefore = reader.factsForTheTurnBlock
       const sendBefore = session.handle.send
       reader.factsForTheTurnBlock = () => inputFacts
+      const handover = host['turnHandover']
       const send = () =>
-        reader.handToProvider(session, 'ready', [], null, null, null, null, {
-          attribution: 'app_authored',
-        }).accepted
+        handover.handToProvider(
+          session as unknown as Parameters<typeof handover.handToProvider>[0],
+          'ready',
+          [],
+          null,
+          null,
+          null,
+          null,
+          { attribution: 'app_authored' },
+        ).accepted
       const stillEligible = () => {
         expect(session.turnBlockSnapshot).toBe(before)
         const words = session.pendingTurnBlock!.words
@@ -1174,26 +1172,16 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       }
       delete queued.briefHandedOver
       expect(queued.briefHandedOver).toBeUndefined()
-      const reader = host as unknown as {
-        withItsPlaceInTheQueue(
-          row: typeof active,
-          bounded: {
-            pieces: readonly (typeof active)[]
-            waits: () => { answers: Set<string>; aPerson: boolean; childrenOpen: Set<string> }
-          },
-        ): typeof active
-        theServiceOf(id: string): object | null
-        queuedAhead(piece: string, owner: string): number | null
-        whenItsActivePieceStalled(id: string): number | null
-      }
+      const hostFacts = host as unknown as { theServiceOf(id: string): object | null }
+      const reader = host['serviceStarts']
       const services = host['serviceConversations']
       const originals = [
-        reader.theServiceOf,
+        hostFacts.theServiceOf,
         services.theQueueOf,
         reader.queuedAhead,
         reader.whenItsActivePieceStalled,
       ] as const
-      reader.theServiceOf = () => ({})
+      hostFacts.theServiceOf = () => ({})
       const noFallback = (): never => {
         throw new Error('unbounded queue fallback')
       }
@@ -1211,7 +1199,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         expect(got.piece).toBe(queued.piece)
       } finally {
         ;[
-          reader.theServiceOf,
+          hostFacts.theServiceOf,
           services.theQueueOf,
           reader.queuedAhead,
           reader.whenItsActivePieceStalled,

@@ -339,9 +339,7 @@ describe('§2–§4 · on a host', () => {
     it('🔴 what the provider runs on changing in this app forgets its readings, in the file too', async () => {
       const handle = await open()
       await reading(handle, [{ window: 'seven_day', usedPercent: 11, resetsAt: clock + WEEK }])
-      ;(host as unknown as { providerLoginChanged(provider: Provider): void }).providerLoginChanged(
-        'claude',
-      )
+      host['providerCredentials'].providerLoginChanged('claude')
       expect(host.providerUsage().claude).toEqual([])
       expect(kept().claude).toEqual([])
     })
@@ -623,9 +621,7 @@ describe('§2–§4 · on a host', () => {
         { window: 'five_hour', first, last: clock },
         { window: 'seven_day', first: clock, last: clock },
       ])
-      ;(host as unknown as { providerLoginChanged(provider: Provider): void }).providerLoginChanged(
-        'claude',
-      )
+      host['providerCredentials'].providerLoginChanged('claude')
       expect(host.providerUsage().claude).toEqual([])
       expect(keptSeen().claude.map((one) => one.window)).toEqual(['five_hour', 'seven_day'])
 
@@ -643,9 +639,7 @@ describe('§2–§4 · on a host', () => {
 
     it('⚑ a life on an older login still says which windows arrive, though not its figures', async () => {
       const handle = await open()
-      ;(host as unknown as { providerLoginChanged(provider: Provider): void }).providerLoginChanged(
-        'claude',
-      )
+      host['providerCredentials'].providerLoginChanged('claude')
       await reading(handle, [{ window: 'seven_day', usedPercent: 40, resetsAt: clock + WEEK }])
       expect(host.providerUsage().claude).toEqual([])
       expect(keptSeen().claude).toEqual([{ window: 'seven_day', first: clock, last: clock }])
@@ -931,9 +925,7 @@ describe('§2–§4 · on a host', () => {
     it('🔴 forgotten after a restart, before any conversation reports: the readings and their sign-in leave the file', async () => {
       await reading(await openOn(ONE), weekly(82))
       await restart()
-      ;(host as unknown as { providerLoginChanged(provider: Provider): void }).providerLoginChanged(
-        'claude',
-      )
+      host['providerCredentials'].providerLoginChanged('claude')
       expect(host.providerUsage().claude).toEqual([])
       const file = usageKeptIn(db).read()
       expect(file.readings.claude).toEqual([])

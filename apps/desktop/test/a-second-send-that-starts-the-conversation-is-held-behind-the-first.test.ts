@@ -17,7 +17,7 @@ import { whatThisAppAdded } from './lib/what-this-app-adds'
  * # 🔴 670 M2 · a second send racing the conversation's OWN start is HELD, not rejected
  *
  * ⛔ **`RuntimeHost.send` on a conversation that is not running yet** (closed, or never opened)
- * does not call {@link RuntimeHost['sendAs']} straight away — since card 103 it goes through
+ * does not call `SendBlock.sendAs` straight away — since card 103 it goes through
  * `keepThenStart`, which serialises every delivery for one session id behind an `arrivals` chain,
  * keeping the words and then starting the conversation. ⚑ **Two `send()` calls fired at a
  * conversation before it is running both enter that same chain.** The first one is kept, and the
