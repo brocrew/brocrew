@@ -136,6 +136,8 @@ it('View, Phone access opens Settings, General with the card', async () => {
     phone.tell({ on: true, qr: QR, link: LINK })
     await vi.waitFor(() => expect(m.all('phone-access-qr')).toHaveLength(1))
     expect(m.q('settings-screen').querySelector('#settings-panel-general')).not.toBeNull()
+    // The same button as the card's own: one control, reached both ways.
+    expect((m.q('phone-access-copy') as HTMLButtonElement).textContent?.trim()).toBe('Copy link')
   } finally {
     disposeRuntimeScreenFixture()
   }
