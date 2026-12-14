@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { answerToForward } from '@brobot2/runtime'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
-import type { ProviderAnswerAck, ResumedSession } from '../src/shared/runtime-ipc'
+import type { ProviderAnswerAck, ResumedSession, UserInputResponse } from '../src/shared/runtime-ipc'
 import { fakeBridge, hello } from './lib/session-store-double'
 import { deferred } from './helpers/test-timing'
 
@@ -159,7 +159,10 @@ describe('the session store', () => {
       const fresh = deferred<ProviderAnswerAck>()
       const respond = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise)
       bridge.respondUserInput = respond
-      const response = { kind: 'answer', answers: { q0: ['the real one'] } } satisfies import('../src/shared/runtime-ipc').UserInputResponse
+      const response = {
+        kind: 'answer',
+        answers: { q0: ['the real one'] },
+      } satisfies UserInputResponse
       const first = store.respondUserInput(id, 'toolu_1', response, 0)
       bridge.__emit(id, 1, { type: 'request_resolved', id: 'toolu_1' })
       bridge.__emit(id, 2, {

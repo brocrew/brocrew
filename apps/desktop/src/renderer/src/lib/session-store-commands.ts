@@ -162,7 +162,10 @@ export function createSessionCommands(
    */
   function markSent(sessionId: string, requestId: string, cardOrdinal?: number): void {
     const record = sessions.get(sessionId)
-    if (!record || (cardOrdinal !== undefined && cardOrdinalIn(record.control, requestId) !== cardOrdinal))
+    if (
+      !record ||
+      (cardOrdinal !== undefined && cardOrdinalIn(record.control, requestId) !== cardOrdinal)
+    )
       return
     const draft = requestDraft(record, requestId)
     draft.sent = true
@@ -237,14 +240,18 @@ export function createSessionCommands(
     cardOrdinal?: number,
   ): void {
     const record = sessions.get(sessionId)
-    if (!record || (cardOrdinal !== undefined && cardOrdinalIn(record.control, requestId) !== cardOrdinal))
+    if (
+      !record ||
+      (cardOrdinal !== undefined && cardOrdinalIn(record.control, requestId) !== cardOrdinal)
+    )
       return
     const readingShowsTheCard =
       cardOrdinal === undefined || cardOrdinalIn(record.transcript, requestId) === cardOrdinal
     // A taken answer with a reason is settled with the host's sentence.
     if (ok && ack?.outcome === 'taken' && ack.reason !== undefined) {
       if (readingShowsTheCard) markRequestFailed(record.transcript, requestId, ack.reason)
-      if (record.control !== record.transcript) markRequestFailed(record.control, requestId, ack.reason)
+      if (record.control !== record.transcript)
+        markRequestFailed(record.control, requestId, ack.reason)
       return
     }
     if (ok && ack?.outcome !== 'refused') return

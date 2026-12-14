@@ -7,7 +7,7 @@ import { overTheWire } from './session-store-wire'
 import type { SessionCommands } from './session-store-commands'
 import type { SessionStore } from './session-store-contract'
 
-function ordinalOf(cardOrdinal: number | undefined): { cardOrdinal?: number } {
+function cardOrdinalField(cardOrdinal: number | undefined): { cardOrdinal?: number } {
   return cardOrdinal === undefined ? {} : { cardOrdinal }
 }
 
@@ -82,7 +82,8 @@ export function createTurnControls(
       return sendAnswer(
         sessionId,
         requestId,
-        () => bridge.respondPermission({ sessionId, requestId, decision, ...ordinalOf(cardOrdinal) }),
+        () =>
+          bridge.respondPermission({ sessionId, requestId, decision, ...cardOrdinalField(cardOrdinal) }),
         undefined,
         cardOrdinal,
       )
@@ -112,7 +113,8 @@ export function createTurnControls(
       return sendAnswer(
         sessionId,
         requestId,
-        () => bridge.respondUserInput({ sessionId, requestId, response, ...ordinalOf(cardOrdinal) }),
+        () =>
+          bridge.respondUserInput({ sessionId, requestId, response, ...cardOrdinalField(cardOrdinal) }),
         onTaken,
         cardOrdinal,
       )

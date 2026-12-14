@@ -430,8 +430,7 @@ function moveFromConversation(requestId: string, decision: 'move' | 'here'): voi
 }
 
 function respond(requestId: string, response: UserInputResponse, cardOrdinal?: number): void {
-  if (activeId.value)
-    void store.respondUserInput(activeId.value, requestId, response, cardOrdinal)
+  if (activeId.value) void store.respondUserInput(activeId.value, requestId, response, cardOrdinal)
 }
 
 const attention = useRuntimeAttention({

@@ -71,7 +71,7 @@ export interface FoldCarry {
   requests: {
     event: TranscriptEvent
     at?: number
-
+    ordinal?: number
     routed?: TranscriptEvent
   }[]
 
@@ -192,6 +192,7 @@ export function carryForward(
     requests.push({
       event: item.request,
       ...(item.at !== undefined ? { at: item.at } : {}),
+      ...(item.ordinal !== undefined ? { ordinal: item.ordinal } : {}),
       // ⚑ **D-017 · R19** — the routing, as the row it came from, so the card comes back routed.
       // ⚠️ `the-parent` stands for both conversation arms: the fold reads only whether it went to a
       // person, and which conversation owes it.
@@ -386,7 +387,7 @@ export function foldWindow(
     }
     for (const card of quiet.values()) restoreSubAgent(state, card)
     for (const request of carry.requests) {
-      applyEvent(state, request.event, request.at)
+      applyEvent(state, request.event, request.at, request.ordinal)
       if (request.routed !== undefined) applyEvent(state, request.routed, request.at)
     }
     // ⚑ **D-001 · on the current side of the epoch, with the cards it names** — `markReopened`

@@ -7022,7 +7022,9 @@ export class RuntimeHost implements LiveHost {
     theWorldMoved: (what) => this.theWorldMoved(what),
   })
 
-  respondPermission(...args: Parameters<ProviderAnswers['respondPermission']>): Promise<ProviderAnswerAck> {
+  respondPermission(
+    ...args: Parameters<ProviderAnswers['respondPermission']>
+  ): Promise<ProviderAnswerAck> {
     return this.providerAnswers.respondPermission(...args)
   }
 
@@ -7042,7 +7044,9 @@ export class RuntimeHost implements LiveHost {
     return this.movesAndAnswers.decideMoveRequest(input, by)
   }
 
-  respondUserInput(...args: Parameters<ProviderAnswers['respondUserInput']>): Promise<ProviderAnswerAck> {
+  respondUserInput(
+    ...args: Parameters<ProviderAnswers['respondUserInput']>
+  ): Promise<ProviderAnswerAck> {
     return this.providerAnswers.respondUserInput(...args)
   }
 

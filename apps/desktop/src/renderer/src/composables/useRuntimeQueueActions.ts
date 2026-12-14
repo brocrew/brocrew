@@ -282,7 +282,10 @@ export function useRuntimeQueueActions({
   })
 
   function settleFromTheQueue(row: PersonsQueueRow, decision: AttentionDecision): void {
-    if (!needsYou.value.some((request) => request.key === row.key) && !nobodyHolds.value.has(row.key)) {
+    if (
+      !needsYou.value.some((request) => request.key === row.key) &&
+      !nobodyHolds.value.has(row.key)
+    ) {
       say('Card gone. Open the conversation to answer.')
       return
     }
@@ -324,9 +327,15 @@ export function useRuntimeQueueActions({
     response: UserInputResponse,
   ): Promise<string | null> {
     let taken = false
-    const said = await store.respondUserInput(row.sessionId, row.requestId, response, undefined, () => {
-      taken = true
-    })
+    const said = await store.respondUserInput(
+      row.sessionId,
+      row.requestId,
+      response,
+      undefined,
+      () => {
+        taken = true
+      },
+    )
     await lookForWhatIsYours('action')
     if (said === null) return null
     // Taken but kept for later: its note is said, not returned as a refusal.
