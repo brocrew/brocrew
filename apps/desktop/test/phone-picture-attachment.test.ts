@@ -1,0 +1,137 @@
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { ClaudeRuntime } from '@brobot2/runtime/claude'
+import { chromium, devices, webkit } from 'playwright'
+import { expect, it } from 'vitest'
+import { createSessionStore } from '../src/main/db/session-store'
+import { handAttachments, pastedImagesRoot } from '../src/main/runtime/pasted-image'
+import { oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
+import { handover, SESSION } from './helpers/queue-fixtures'
+import { RuntimeHost } from './helpers/test-host'
+import { deferred } from './helpers/test-timing'
+import {
+  closeHostFixture,
+  fixtureDatabase,
+  fixtureFolder,
+  fixtureHostPaths,
+  fixtureProviderConfig,
+  RecordingSink,
+} from './lib/host-fixture'
+import { ClaudeQueryDouble } from './lib/scripted-claude-query'
+
+const picture = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGOQm3SKJMQwqmFUw/DVAABI7noQMgZNsAAAAABJRU5ErkJggg==',
+  'base64',
+)
+const fileName = 'phone-picture.png'
+const draft = 'What is in this picture?'
+
+it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
+  'keeps the phone picture picker alive and sends the saved picture to the agent',
+  async () => {
+    const data = fixtureFolder('fictional-phone-picture-')
+    const db = fixtureDatabase(data)
+    const query = new ClaudeQueryDouble()
+    const prompts: string[] = []
+    const runtime = new ClaudeRuntime(({ prompt }) => {
+      async function* recordPrompts() {
+        for await (const input of prompt) {
+          prompts.push(JSON.stringify(input.message.content))
+          yield input
+        }
+      }
+      query.cli.listen(recordPrompts())
+      return query as never
+    }, async () => true)
+    const host = new RuntimeHost({
+      store: createSessionStore(db),
+      ...fixtureHostPaths(() => data),
+      createRuntime: () => runtime,
+      newSessionId: () => SESSION,
+      readProviderConfig: fixtureProviderConfig,
+    })
+    const returnVerdict = deferred()
+    try {
+      await host.createSession(
+        { provider: 'claude', connectionId: 'claude:sign-in', model: 'default', cwd: data },
+        new RecordingSink(),
+      )
+      const files = pastedImagesRoot(data)
+      const access = await servePhoneOver(
+        { ...oneConversationHost({ ...handover([]), cwd: data }, 'picture'), send: host.send.bind(host) },
+        {
+          async handFile(file, cwd) {
+            const verdict = await handAttachments({ files: [file] }, cwd, files)
+            await returnVerdict.promise
+            return verdict
+          },
+        },
+      )
+      try {
+        const engine = process.env.BROCREW_PHONE_WEBKIT === '1' ? webkit : chromium
+        const browser = await engine.launch()
+        try {
+          const phone = await browser.newPage({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } })
+          phone.setDefaultTimeout(8_000)
+          await phone.addInitScript(() => {
+            const click = HTMLInputElement.prototype.click
+            HTMLInputElement.prototype.click = function () {
+              if (this.type === 'file') {
+                Object.assign(window, { picturePicker: new WeakRef(this) })
+              }
+              click.call(this)
+            }
+          })
+          await phone.goto(access.scanUrl)
+          await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
+          await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
+          await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()
+          const composer = phone.locator('textarea')
+          await composer.fill(draft)
+
+          await phone.getByRole('button', { name: 'Attach files' }).click()
+          // An intercepted FileChooser holds the input alive itself, masking this bug.
+          await phone.requestGC()
+          const pickerSurvived = await phone.evaluate(() =>
+            Boolean((window as Window & { picturePicker?: WeakRef<HTMLInputElement> }).picturePicker?.deref()),
+          )
+          expect(pickerSurvived).toBe(true)
+          const picker = phone.locator('input[type="file"]')
+          const upload = phone.waitForRequest(
+            (request) => new URL(request.url()).pathname === '/api/attachment',
+          )
+          await Promise.all([
+            upload,
+            picker.setInputFiles({ name: fileName, mimeType: 'image/png', buffer: picture }),
+          ])
+          await phone.getByText('Saving what you attached', { exact: false }).waitFor()
+          expect(await composer.inputValue()).toBe(draft)
+          await phone.locator('[data-cy="send-prompt"]').click()
+          expect(prompts.some((prompt) => prompt.includes(draft))).toBe(false)
+
+          const response = phone.waitForResponse(
+            (response) => new URL(response.url()).pathname === '/api/attachment',
+          )
+          returnVerdict.resolve()
+          expect((await response).status()).toBe(200)
+          const savedPath = join(files, createHash('sha256').update(picture).digest('hex').slice(0, 32), fileName)
+          await expect.poll(() => prompts.find((prompt) => prompt.includes(draft))).toContain(savedPath)
+          expect(await readFile(savedPath)).toEqual(picture)
+          await phone.getByText('Saving what you attached', { exact: false }).waitFor({ state: 'hidden' })
+          expect(await composer.inputValue()).toBe('')
+          expect(await phone.locator('input[type="file"]').count()).toBe(0)
+        } finally {
+          await browser.close()
+        }
+      } finally {
+        returnVerdict.resolve()
+        await access.stop()
+      }
+    } finally {
+      query.end()
+      await closeHostFixture(host, db, data, pastedImagesRoot(data))
+    }
+  },
+  30_000,
+)
