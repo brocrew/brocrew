@@ -1,3 +1,5 @@
+import { inWords } from '../../shared/byte-words'
+
 const HEADROOM_SHARE = 1.1
 const HEADROOM_BYTES = 64 * 1024 * 1024
 
@@ -33,13 +35,6 @@ export function failureFrom(error: unknown): CheckpointFailed {
     true,
     { cause: error },
   )
-}
-
-export function inWords(bytes: number): string {
-  if (bytes <= 0) return '0 MB'
-  return bytes >= 1e9
-    ? `${(bytes / 1e9).toFixed(1)} GB`
-    : `${String(Math.max(1, Math.round(bytes / 1e6)))} MB`
 }
 
 export function checkpointSpaceNeeded(databaseBytes: number): number {

@@ -17,12 +17,6 @@ export const ROLE_WORD: Readonly<Record<ResourceRole, string>> = {
   input: 'input',
 }
 
-export function sizeWords(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 ** 2) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 ** 2).toFixed(1)} MB`
-}
-
 export function fileTitleSays(file: Pick<KeptFile, 'title' | 'name'>): string {
   return file.title === file.name ? file.title : `${file.title} — ${file.name}`
 }

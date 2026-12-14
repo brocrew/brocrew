@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { inWords } from '../../../shared/byte-words'
 import type { RetainedRecoveryCopy } from '../../../shared/recovery-retention'
 import { useClientApi } from '../client-provider/injection'
 
@@ -9,12 +10,7 @@ const loaded = ref(false)
 const busy = ref(false)
 const status = ref('')
 const confirming = ref(false)
-const size = computed(() => {
-  const bytes = copy.value?.bytes ?? 0
-  return bytes >= 1e9
-    ? `${(bytes / 1e9).toFixed(1)} GB`
-    : `${Math.max(1, Math.round(bytes / 1e6))} MB`
-})
+const size = computed(() => inWords(copy.value?.bytes ?? 0))
 onMounted(async () => {
   if (!bridge) return
   try {

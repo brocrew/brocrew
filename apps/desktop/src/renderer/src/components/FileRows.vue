@@ -6,7 +6,8 @@ import { clockTime } from '../../../shared/clock'
 import { localFormat } from '../../../shared/local-time'
 import type { KeptFile } from '../../../shared/runtime-ipc'
 import { fullTime } from '../lib/clock'
-import { addedBySays, fileTitleSays, ROLE_WORD, sizeWords } from '../lib/files-kept'
+import { addedBySays, fileTitleSays, ROLE_WORD } from '../lib/files-kept'
+import { sizeWords } from '../../../shared/byte-words'
 
 /**
  * # ⚑ UI-002 · the files a card hands over, one row each

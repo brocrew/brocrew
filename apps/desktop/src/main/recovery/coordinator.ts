@@ -4,6 +4,7 @@ import type {
   StartFailure,
   StartupVerdict,
 } from '../../shared/recovery'
+import { inWords } from '../../shared/byte-words'
 import type { HostGateVerdict } from '../one-host-gate'
 import {
   CheckpointFailed,
@@ -11,7 +12,6 @@ import {
   checkpointSpaceNeeded,
   checkpointNeeded,
   failureFrom,
-  inWords,
   listCheckpoints,
   listOfferable,
   theNewestIntact,

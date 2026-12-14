@@ -4,7 +4,7 @@ import { defineComponent, h, nextTick } from 'vue'
 import DeleteConversation from '../../src/renderer/src/components/DeleteConversation.vue'
 import OverlayHost from '../../src/renderer/src/components/OverlayHost.vue'
 import { RECOVERY_COPIES_STAY } from '../../src/renderer/src/lib/archive-and-delete'
-import { sizeWords } from '../../src/renderer/src/lib/files-kept'
+import { sizeWords } from '../../src/shared/byte-words'
 import type {
   ArchiveOutcome,
   DeleteOutcome,

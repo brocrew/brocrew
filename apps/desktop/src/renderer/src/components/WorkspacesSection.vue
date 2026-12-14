@@ -7,7 +7,7 @@ import type {
   WorkspaceRow,
   WorkspaceState,
 } from '../../../shared/workspaces'
-import { sizeWords } from '../lib/files-kept'
+import { sizeWords } from '../../../shared/byte-words'
 import { readableError } from '../lib/session-record'
 import { revealStorageFolder } from '../lib/reveal-storage-folder'
 import { useClientApi } from '../client-provider/injection'
