@@ -51,6 +51,7 @@ import ModelPicker from './ModelPicker.vue'
 import LoadingCards from './LoadingCards.vue'
 import ConversationRow from './ConversationRow.vue'
 import { conversationTitle, type ListedConversation } from '../lib/conversation-list'
+import { useMinuteClock } from '../composables/useMinuteClock'
 import type { NewConversationEmits, NewConversationProps } from '../lib/new-conversation-props'
 import { agentStateWords } from '../../../shared/agent-state'
 
@@ -110,6 +111,8 @@ const recentConversations = computed(() => {
     )
     .slice(0, 6)
 })
+
+const minute = useMinuteClock()
 
 function recentRow(row: ListedConversation): ConversationRowView {
   return {
@@ -738,7 +741,7 @@ watch(
               :aria-label="`Open ${conversationTitle(row.label, row.named)}. ${row.label}. ${agentStateWords(row.state)}${row.inAnotherWindow ? ' · open in another window' : ''}`"
               @click="emit('open', row.sessionId)"
             >
-              <ConversationRow :row="recentRow(row)" />
+              <ConversationRow :row="recentRow(row)" :minute="minute" />
               <span v-if="matches > 0" class="bb-chip bb-chip--accent">Title match</span>
             </button>
           </div>
