@@ -215,6 +215,7 @@ describe('WhatsApp package', () => {
     expect(enabled.body.groups.find((group: { jid: string }) => group.jid === ROWING.jid)).toEqual({
       ...ROWING,
       canWrite: true,
+      watching: [],
     })
     expect(createSettingsStore(config.home).get().writable).toEqual([ROWING.jid])
     expect(JSON.parse(await text('list_groups'))).toEqual({
