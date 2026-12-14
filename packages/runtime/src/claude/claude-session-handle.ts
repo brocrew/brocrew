@@ -6,11 +6,9 @@ import { CLAUDE_TOOL_NAMING } from './tool-naming'
 import type { AgentToolset } from '../agent-tools'
 import type {
   AccountInfo,
-  EffortLevel,
   ElicitationRequest,
   ElicitationResult,
   ModelInfo,
-  PermissionMode,
   PermissionResult,
   SDKMessage,
   SDKMessageOrigin,
@@ -25,8 +23,8 @@ import {
   type ManagedPluginMcpBuilder,
 } from './claude-tool-inventory'
 import { ClaudeRequests } from './claude-requests'
+import { ClaudeSessionSettings, type ClaudeSettingsQuery } from './claude-session-settings'
 import { ApprovalModeSwitch, type ApprovalModeState } from '../approval-mode'
-import { NextTurnSetting } from '../next-turn'
 import type { RuntimeEvent } from '../events'
 import type { PermissionDecision, UserInputResponse } from '../permission'
 import {
@@ -50,8 +48,6 @@ import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
 import { isProviderWork } from '../internal/provider-work'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
-import { claudeAutoMemoryDir } from './auto-memory'
-import { localSettingsFilesOf } from './local-settings-location'
 import type { KeptRuleLists } from './persisted-rules'
 import { FileEdits } from './file-edits'
 import { ClaudeMemoryStore } from './memory-store'
@@ -81,34 +77,10 @@ import { TodoPlan } from './todo-plan'
 import type { ToolPermissionOptions } from './permission-offers'
 import { errorMessage } from '../wire-values'
 
-export function flagSettingsFor(
-  providerHome: string,
-  kept: KeptRuleLists,
-  workFolders: readonly string[] = [],
-): Settings {
-  const permissions = flagPermissionsOf(kept, workFolders)
-  return {
-    autoMemoryDirectory: claudeAutoMemoryDir(providerHome),
-    ...(permissions === null ? {} : { permissions }),
-  }
-}
-
-function flagPermissionsOf(
-  kept: KeptRuleLists,
-  workFolders: readonly string[],
-): NonNullable<Settings['permissions']> | null {
-  if (workFolders.length > 0) return { ...kept, additionalDirectories: [...workFolders] }
-  return Object.keys(kept).length === 0 ? null : { ...kept }
-}
-
-function sameFolders(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((folder, at) => folder === b[at])
-}
-
 const RESET_SOURCE = 'conversation_reset + system/init'
 
-export interface ClaudeQuery extends AsyncIterable<SDKMessage>, ClaudeMcpQuery {
-  reloadPlugins?(): Promise<unknown>
+export interface ClaudeQuery
+  extends AsyncIterable<SDKMessage>, ClaudeMcpQuery, ClaudeSettingsQuery {
   interrupt(): Promise<unknown>
 
   close(): void
@@ -123,33 +95,7 @@ export interface ClaudeQuery extends AsyncIterable<SDKMessage>, ClaudeMcpQuery {
 
   supportedCommands?(): Promise<readonly unknown[]>
 
-  setModel?(model?: string): Promise<void>
-
-  setPermissionMode?(mode: PermissionMode): Promise<void>
-
-  applyFlagSettings?(settings: {
-    effortLevel?: EffortLevel | null
-    permissions?: Settings['permissions'] | null
-  }): Promise<void>
-
   stopTask?(taskId: string): Promise<void>
-}
-
-const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies EffortLevel[]
-
-type _ClaudeEffortsAreExhaustive =
-  Exclude<EffortLevel, (typeof CLAUDE_EFFORTS)[number]> extends never
-    ? true
-    : ['missing effort levels', Exclude<EffortLevel, (typeof CLAUDE_EFFORTS)[number]>]
-const claudeEffortsAreExhaustive: _ClaudeEffortsAreExhaustive = true
-void claudeEffortsAreExhaustive
-
-export function claudeEffort(value: string): EffortLevel | null {
-  return (CLAUDE_EFFORTS as readonly string[]).includes(value) ? (value as EffortLevel) : null
-}
-
-export function permissionModeFor(planMode: boolean): PermissionMode {
-  return planMode ? 'plan' : 'default'
 }
 
 const CLOSE_INTERRUPT_TIMEOUT_MS = 2000
@@ -188,6 +134,7 @@ export class ClaudeSessionHandle implements SessionHandle {
 
   private readonly commandsWaitedOn = new Set<string>()
 
+  private readonly turnSettings: ClaudeSessionSettings
   private readonly requests: ClaudeRequests
 
   private readonly toolInventory: ClaudeToolInventory
@@ -224,13 +171,10 @@ export class ClaudeSessionHandle implements SessionHandle {
 
   private readonly _targetRef: SessionRef | null
 
-  private sharedSkillsRoot?: string
   noteSharedSkills(root: string | undefined): void {
-    this.sharedSkillsRoot = root
+    this.turnSettings.noteSharedSkills(root)
   }
-  private withSharedSkills(folders: readonly string[]): readonly string[] {
-    return this.sharedSkillsRoot ? [...new Set([...folders, this.sharedSkillsRoot])] : folders
-  }
+
   private initRead = false
 
   private resetPending: { readonly from: string } | null = null
@@ -270,53 +214,43 @@ export class ClaudeSessionHandle implements SessionHandle {
     this._targetRef = targetRef ?? null
     this._ref = null
     this.approvals = new ApprovalModeSwitch(approvalMode)
-    this.models = new NextTurnSetting<string | undefined>(seedModel)
-    this.efforts = new NextTurnSetting<ReasoningEffort | undefined>(requestedEffort)
-    this.plan = new NextTurnSetting<boolean>(seedPlanMode === true)
-    this.folders = new NextTurnSetting<readonly string[]>([...seedWorkFolders])
+    this.turnSettings = new ClaudeSessionSettings(
+      this.cwd,
+      seedModel,
+      requestedEffort,
+      seedPlanMode,
+      seedWorkFolders,
+      {
+        query: () => this.query,
+        isShuttingDown: () => this.isShuttingDown,
+        selectContextModel: (model) => this.contextWindow.selectModel(model),
+      },
+    )
     this.toolInventory = new ClaudeToolInventory(managedPluginMcp, managedPluginObserver, {
       query: () => this.query,
       isIdle: () => this.status() === 'idle',
       isShuttingDown: () => this.isShuttingDown,
       emit: (event) => this.emit(event),
     })
-    this.requests = new ClaudeRequests(this.cwd, this.approvals, this.plan, {
+    this.requests = new ClaudeRequests(this.cwd, this.approvals, this.turnSettings, {
       machine: this.machine,
       inventory: this.toolInventory,
       todoPlan: this.todoPlan,
       isShuttingDown: () => this.isShuttingDown,
-      workFolders: () => this.folders.effective,
-      alwaysRulesFile: () => this.alwaysRulesFile ?? undefined,
       emit: (event) => this.emit(event),
     })
   }
 
-  private readonly models: NextTurnSetting<string | undefined>
-  private readonly efforts: NextTurnSetting<ReasoningEffort | undefined>
-  private readonly plan: NextTurnSetting<boolean>
-
-  private readonly folders: NextTurnSetting<readonly string[]>
-
-  private keptRules: KeptRuleLists = {}
-
   launchFlagSettings(providerHome: string, kept: KeptRuleLists): Settings {
-    this.keptRules = kept
-    return flagSettingsFor(providerHome, kept, this.withSharedSkills(this.folders.effective))
+    return this.turnSettings.launchFlagSettings(providerHome, kept)
   }
 
-  private alwaysRulesFile: string | null = null
-
-  private localSettingsFiles: readonly string[] | null = null
-
   noteAlwaysRulesFile(): void {
-    const { files } = localSettingsFilesOf(this.cwd)
-    this.localSettingsFiles = files
-    this.alwaysRulesFile = files[0] ?? null
+    this.turnSettings.noteAlwaysRulesFile()
   }
 
   launchLocalFiles(): readonly string[] {
-    if (this.localSettingsFiles === null) this.noteAlwaysRulesFile()
-    return this.localSettingsFiles ?? []
+    return this.turnSettings.launchLocalFiles()
   }
 
   noteDeclaredToolset(toolset: AgentToolset | undefined): void {
@@ -333,7 +267,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   get planning(): boolean {
-    return this.plan.effective
+    return this.turnSettings.planning
   }
 
   get blanketGrants(): readonly string[] {
@@ -350,88 +284,31 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   get settings(): SessionSettingsState {
-    return {
-      model: { effective: this.models.effective, requested: this.models.requested },
-      reasoningEffort: { effective: this.efforts.effective, requested: this.efforts.requested },
-      planMode: { effective: this.plan.effective, requested: this.plan.requested },
-    }
+    return this.turnSettings.settings
   }
 
   setModel(model: string | undefined): Promise<void> {
-    if (this.isShuttingDown) {
-      return Promise.reject(new Error('cannot change the model: this session is no longer active'))
-    }
-    if (!this.query?.setModel) {
-      return Promise.reject(
-        new Error('cannot change the model: the pinned SDK query exposes no setModel()'),
-      )
-    }
-    this.models.request(model)
-    return Promise.resolve()
+    return this.turnSettings.setModel(model)
   }
 
   setReasoningEffort(effort: ReasoningEffort | undefined): Promise<void> {
-    if (this.isShuttingDown) {
-      return Promise.reject(new Error('cannot change the effort: this session is no longer active'))
-    }
-    if (effort !== undefined && claudeEffort(effort) === null) {
-      return Promise.reject(
-        new Error(
-          `this provider does not offer the reasoning effort "${effort}" — it takes ` +
-            `${CLAUDE_EFFORTS.join(', ')}`,
-        ),
-      )
-    }
-    if (!this.query?.applyFlagSettings) {
-      return Promise.reject(
-        new Error('cannot change the effort: the pinned SDK query exposes no applyFlagSettings()'),
-      )
-    }
-    this.efforts.request(effort)
-    return Promise.resolve()
+    return this.turnSettings.setReasoningEffort(effort)
   }
 
   setPlanMode(on: boolean): Promise<void> {
-    if (this.isShuttingDown) {
-      return Promise.reject(new Error('cannot change plan mode: this session is no longer active'))
-    }
-    if (!on) {
-      return Promise.reject(
-        new Error(
-          "cannot stop planning from here: this provider's plan mode ends when you answer its own " +
-            'plan-approval request, not by a client-side switch',
-        ),
-      )
-    }
-    if (this.plan.requested) {
-      return Promise.reject(new Error('cannot start plan mode: this session is already planning'))
-    }
-    if (!this.query?.setPermissionMode) {
-      return Promise.reject(
-        new Error('cannot start plan mode: the pinned SDK query exposes no setPermissionMode()'),
-      )
-    }
-    this.plan.request(true)
-    return Promise.resolve()
+    return this.turnSettings.setPlanMode(on)
   }
 
-  get workFolders(): {
-    readonly effective: readonly string[]
-    readonly requested: readonly string[]
-  } {
-    return { effective: this.folders.effective, requested: this.folders.requested }
+  get workFolders(): ClaudeSessionSettings['workFolders'] {
+    return this.turnSettings.workFolders
   }
 
   setWorkFolders(folders: readonly string[]): void {
-    this.folders.request([...folders])
+    this.turnSettings.setWorkFolders(folders)
   }
 
-  private _agentInfo: AgentInfo | undefined
-
-  private effortReported: { level: string; model: string; asked: string | undefined } | undefined
-
   get agentInfo(): AgentInfo | undefined {
-    return this._agentInfo
+    return this.turnSettings.agentInfo
   }
 
   launchSettings: readonly LaunchSetting[] | undefined
@@ -444,10 +321,8 @@ export class ClaudeSessionHandle implements SessionHandle {
     this.launch = { sessionId, recorded }
   }
 
-  private ultracodeAsked = false
-
   askedForUltracode(): void {
-    this.ultracodeAsked = true
+    this.turnSettings.askedForUltracode()
   }
 
   get launchedAs(): string | null {
@@ -588,10 +463,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   noteReportedEffort(level: string): void {
-    const model = this._agentInfo?.model
-    if (model === undefined) return
-    this.effortReported = { level, model, asked: this.efforts.effective }
-    this._agentInfo = { model, reasoningEffort: level, reasoningEffortReported: true }
+    this.turnSettings.noteReportedEffort(level)
   }
 
   private readonly stallWatchdog = new StallWatchdog((idleMs, afterReasoning) =>
@@ -712,19 +584,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         for (const event of this.todoPlan.observe(message)) this.emit(event)
 
         if (message.type === 'system' && message.subtype === 'init' && message.model) {
-          const asked = this.efforts.effective
-          const reported = this.effortReported
-          this._agentInfo =
-            reported !== undefined && reported.model === message.model && reported.asked === asked
-              ? {
-                  model: message.model,
-                  reasoningEffort: reported.level,
-                  reasoningEffortReported: true,
-                }
-              : {
-                  model: message.model,
-                  ...(asked ? { reasoningEffort: asked, reasoningEffortReported: false } : {}),
-                }
+          this.turnSettings.noteReportedModel(message.model)
         }
 
         if (message.type === 'system' && message.subtype === 'init') {
@@ -946,7 +806,13 @@ export class ClaudeSessionHandle implements SessionHandle {
     const modeBefore = this.approvals.effective
     this.approvals.adopt()
     try {
-      await this.applyPendingSettings()
+      const applyingTurnId = this.machine.activeTurnId
+      await this.turnSettings.applyPendingSettings((error) => {
+        if (this.machine.activeTurnId === applyingTurnId)
+          this.machine.failTurn(`could not apply the queued settings: ${errorMessage(error)}`, {
+            neverSent: true,
+          })
+      })
     } catch (error) {
       this.approvals.rollback(modeBefore)
       throw error
@@ -968,65 +834,6 @@ export class ClaudeSessionHandle implements SessionHandle {
       ...(stamped === undefined ? {} : { origin: stamped }),
     })
     onInputAccepted?.()
-  }
-
-  /**
-   * Apply the queued settings, awaiting each acknowledgement with no clock (card 197): a slow PC must
-   * not lose a model or effort change. When the CLI exits, the SDK rejects every pending request
-   * (measured). A silent CLI shows as a stalled turn (`StallWatchdog`); closing the session ends it.
-   */
-  private async applyPendingSettings(): Promise<void> {
-    const turnId = this.machine.activeTurnId
-    try {
-      if (this.sharedSkillsRoot) {
-        // No clock (card 197): a slow reload is waited for, and the SDK rejects it if the CLI exits.
-        await this.query?.reloadPlugins?.()
-      }
-
-      // Each setting adopts the value it sent: a choice made while Claude acknowledges stays pending.
-      if (this.models.pending) {
-        const model = this.models.requested
-        await this.query?.setModel?.(model)
-        this.models.adoptSent(model)
-        this.contextWindow.selectModel(this.models.effective)
-      }
-      if (this.efforts.pending) {
-        const wanted = this.efforts.requested
-
-        await this.query?.applyFlagSettings?.({
-          effortLevel: wanted === undefined ? null : claudeEffort(wanted),
-          ...(this.ultracodeAsked ? { ultracode: true } : {}),
-        })
-        this.efforts.adoptSent(wanted)
-      }
-      if (this.folders.pending) {
-        const next = this.folders.requested
-
-        if (!sameFolders(next, this.folders.effective)) {
-          if (!this.query?.applyFlagSettings) {
-            throw new Error(
-              'cannot change the work folders: the pinned SDK query exposes no applyFlagSettings()',
-            )
-          }
-
-          await this.query.applyFlagSettings({
-            permissions: flagPermissionsOf(this.keptRules, this.withSharedSkills(next)),
-          })
-        }
-        this.folders.adoptSent(next)
-      }
-      if (this.plan.pending) {
-        const phase = this.plan.requested
-        await this.query?.setPermissionMode?.(permissionModeFor(phase))
-        this.plan.adoptSent(phase)
-      }
-    } catch (error) {
-      if (this.machine.activeTurnId === turnId)
-        this.machine.failTurn(`could not apply the queued settings: ${errorMessage(error)}`, {
-          neverSent: true,
-        })
-      throw error
-    }
   }
 
   respondPermission(id: string, decision: PermissionDecision): Promise<void> {

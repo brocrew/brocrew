@@ -17,7 +17,6 @@ import {
   serverAsks,
   type McpElicitation,
 } from '../mcp-elicitation'
-import type { NextTurnSetting } from '../next-turn'
 import {
   answerToForward,
   duplicateAnswerKey,
@@ -33,6 +32,7 @@ import {
 } from '../permission'
 import { isAutoApprove } from '../runtime'
 import { wordsForACard } from '../words-on-a-card'
+import type { ClaudeSessionSettings } from './claude-session-settings'
 import type { ClaudeToolInventory } from './claude-tool-inventory'
 import type { TodoPlan } from './todo-plan'
 import {
@@ -122,8 +122,6 @@ interface RequestSession {
   readonly inventory: Pick<ClaudeToolInventory, 'isThisAppsTool'>
   readonly todoPlan: Pick<TodoPlan, 'document'>
   isShuttingDown(): boolean
-  workFolders(): readonly string[]
-  alwaysRulesFile(): string | undefined
   emit(event: RuntimeEvent): void
 }
 
@@ -156,7 +154,10 @@ export class ClaudeRequests {
   constructor(
     private readonly cwd: string,
     private readonly approvals: Pick<ApprovalModeSwitch, 'effective'>,
-    private readonly plan: Pick<NextTurnSetting<boolean>, 'effective' | 'settle'>,
+    private readonly settings: Pick<
+      ClaudeSessionSettings,
+      'planning' | 'settlePlan' | 'effectiveWorkFolders' | 'alwaysRulesFile'
+    >,
     private readonly session: RequestSession,
   ) {}
 
@@ -180,11 +181,11 @@ export class ClaudeRequests {
 
   private leavePlanIfTheModeDoes(updates: readonly PermissionUpdate[]): void {
     const leaves = updates.some((update) => update.type === 'setMode' && update.mode !== 'plan')
-    if (leaves && this.plan.effective) this.plan.settle(false)
+    if (leaves && this.settings.planning) this.settings.settlePlan(false)
   }
 
   private worksIn(): readonly string[] {
-    return [this.cwd, ...this.session.workFolders()]
+    return [this.cwd, ...this.settings.effectiveWorkFolders]
   }
 
   async respondPermission(id: string, decision: PermissionDecision): Promise<void> {
@@ -245,7 +246,8 @@ export class ClaudeRequests {
       )
     }
 
-    if (planGesture !== undefined && response.kind === 'answer') this.plan.settle(planGesture)
+    if (planGesture !== undefined && response.kind === 'answer')
+      this.settings.settlePlan(planGesture)
   }
 
   async handleCanUseTool(
@@ -258,13 +260,13 @@ export class ClaudeRequests {
     if (USER_INPUT_TOOLS.has(toolName)) {
       if (CONSENT_ONLY_USER_INPUT.has(toolName)) {
         const gesture = PLAN_GESTURES.get(toolName)
-        if (gesture !== undefined) this.plan.settle(gesture)
+        if (gesture !== undefined) this.settings.settlePlan(gesture)
         return { behavior: 'allow' }
       }
       return this.handleUserInput(id, toolName, input, options)
     }
 
-    if (isAutoApprove({ approvalMode: this.approvals.effective }) && !this.plan.effective) {
+    if (isAutoApprove({ approvalMode: this.approvals.effective }) && !this.settings.planning) {
       return { behavior: 'allow' }
     }
 
@@ -282,10 +284,10 @@ export class ClaudeRequests {
       toolName,
       input,
       marks.suppressAlwaysAllowRule === true ||
-        (this.plan.effective && !offersAStandingRule(options)) ||
+        (this.settings.planning && !offersAStandingRule(options)) ||
         this.session.inventory.isThisAppsTool(toolName),
       row,
-      this.session.alwaysRulesFile(),
+      this.settings.alwaysRulesFile,
     )
     this.offeredDecisions.set(id, new Set(scope.availableDecisions))
     this.session.emit({
