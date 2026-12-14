@@ -418,9 +418,9 @@ describe('a profile name is unique at the boundary — since 417, the only place
       await expect(
         ops().check('codex', 'writer', undefined, aSignInRecord('codex')),
       ).rejects.toThrow(/there is no profile "writer"/)
-      expect(() =>
-        ops().reprovision('codex', 'writer', undefined, undefined, aSignInRecord('codex')),
-      ).toThrow(/no profile/)
+      expect(() => ops().reprovision('codex', 'writer', undefined, aSignInRecord('codex'))).toThrow(
+        /no profile/,
+      )
       await expect(
         ops().signIn('codex', 'writer', undefined, aSignInRecord('codex')),
       ).rejects.toThrow(/no profile/)
@@ -468,7 +468,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
       // machine login per launch — and these two arms refuse before `homeFor` is called. Asserted
       // through the arms that touch neither the Keychain nor the disk.
       expect(() =>
-        ops().reprovision('claude', 'writer', undefined, undefined, aSignInRecord('claude')),
+        ops().reprovision('claude', 'writer', undefined, aSignInRecord('claude')),
       ).toThrow(/machine login/)
       expect(spellings()).toEqual([])
     })

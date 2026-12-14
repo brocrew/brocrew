@@ -11,9 +11,6 @@ export interface ProviderSignIn {
   cancel(): Promise<void>
 }
 
-/** Existing provenance words cross the host unchanged. */
-export type SignInCopySource = 'the-computers' | 'brobots-own'
-
 /** A provider's existing login renewal result, with no native credential facts attached. */
 export type LoginRenewalOutcome = 'renewed' | 'not-needed' | 'not-installed' | 'not-renewed'
 

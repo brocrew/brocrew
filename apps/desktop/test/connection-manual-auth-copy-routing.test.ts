@@ -109,7 +109,6 @@ function fixture() {
         credentialHome,
         reprovision: recopy,
         signIn: noGesture,
-        replaceARefusedCopy: noGesture,
         check: async () => ({ state: 'absent', reason: 'Fictional absent login' }),
       },
       listProfiles: () => ['brobot', 'fern'],
@@ -148,7 +147,7 @@ for (const alias of [false, true]) {
     expect(await f.run(alias ? f.a.name : f.a.id)).toBe('replaced')
     expect(f.resolve).toHaveBeenCalledExactlyOnceWith('codex', alias ? f.a.name : f.a.id)
     expect(f.credentialHome).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
-    expect(f.recopy).toHaveBeenCalledExactlyOnceWith('codex', 'fern', undefined, undefined, f.a)
+    expect(f.recopy).toHaveBeenCalledExactlyOnceWith('codex', 'fern', undefined, f.a)
     expect(readFileSync(f.file(), 'utf8')).toBe(f.fresh)
     expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(f.b.id)
     expect(f.noGesture).not.toHaveBeenCalled()
@@ -160,7 +159,7 @@ it('an omitted re-copy means the provider’s sign-in', async () => {
   expect(await f.run()).toBe('replaced')
   expect(f.resolve).toHaveBeenCalledExactlyOnceWith('codex', 'codex:sign-in')
   expect(f.credentialHome).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
-  expect(f.recopy).toHaveBeenCalledExactlyOnceWith('codex', 'fern', undefined, undefined, f.signIn)
+  expect(f.recopy).toHaveBeenCalledExactlyOnceWith('codex', 'fern', undefined, f.signIn)
   expect(readFileSync(f.file(), 'utf8')).toBe(f.fresh)
 })
 
@@ -234,8 +233,8 @@ for (const adapted of [false, true]) {
       const f = await nativeFixture(status)
       expect(
         await (adapted
-          ? f.forwarded('codex', 'fern', undefined, undefined, f.a)
-          : f.direct('fern', undefined, undefined, f.a)),
+          ? f.forwarded('codex', 'fern', undefined, f.a)
+          : f.direct('fern', undefined, f.a)),
       ).toBe('replaced')
       expect(f.keyPresence).not.toHaveBeenCalled()
       expect(f.noGesture).not.toHaveBeenCalled()
@@ -248,9 +247,7 @@ for (const adapted of [false, true]) {
     const f = await nativeFixture('unset')
     await expect(
       Promise.resolve().then(() =>
-        adapted
-          ? f.forwarded('codex', 'fern', undefined, undefined, f.b)
-          : f.direct('fern', undefined, undefined, f.b),
+        adapted ? f.forwarded('codex', 'fern', undefined, f.b) : f.direct('fern', undefined, f.b),
       ),
     ).rejects.toThrow()
     expect(f.keyPresence).not.toHaveBeenCalled()
@@ -262,13 +259,13 @@ for (const adapted of [false, true]) {
 
 it('a named sign-in joins its shared account only while still wanted', async () => {
   const f = await nativeFixture('saved')
-  await expect(f.forwarded('codex', 'fern', true, () => false, f.a)).resolves.toBe('unchanged')
+  await expect(f.forwarded('codex', 'fern', () => false, f.a)).resolves.toBe('unchanged')
   expect(readFileSync(f.file(), 'utf8')).toBe(f.before)
 
-  await expect(f.forwarded('codex', 'fern', true, () => true, f.a)).resolves.toBe('replaced')
+  await expect(f.forwarded('codex', 'fern', () => true, f.a)).resolves.toBe('replaced')
   expect(readFileSync(f.file(), 'utf8')).toBe(f.fresh)
   writeFileSync(f.machine, f.before)
 
-  await expect(f.forwarded('codex', 'fern', true, () => true, f.a)).resolves.toBe('unchanged')
+  await expect(f.forwarded('codex', 'fern', () => true, f.a)).resolves.toBe('unchanged')
   expect(readFileSync(f.file(), 'utf8')).toBe(f.fresh)
 })

@@ -112,7 +112,6 @@ function fixture(held = false) {
     credentialHome,
     signIn: start,
     reprovision: unexpected,
-    replaceARefusedCopy: unexpected,
     check: unexpected,
   }
   const deps = withADoor({

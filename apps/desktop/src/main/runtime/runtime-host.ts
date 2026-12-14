@@ -947,8 +947,6 @@ export class RuntimeHost implements LiveHost {
 
   /** Conversations whose reopen the person's Claude Code renewed the login for, until it launches. */
   private readonly renewedForItsReopen = new Set<string>()
-  /** Conversations reopened on a fresh copy of their Codex sign-in, until the reopen is written. */
-  private readonly reopenedOnAReplacedCopy = new Set<string>()
   private readonly answersOnTheirWay = new Set<string>()
   private readonly providerLimitFacts = new CurrentProviderLimitFacts()
   private readonly providerLimitLives = new Map<
@@ -2138,14 +2136,6 @@ export class RuntimeHost implements LiveHost {
     keyChange: () => this.providerCredentials.keyChange(),
     rememberHomeLaunch: (provider, profileId, launch) =>
       this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch),
-    startedAfterARefusedCopy: (provider, profileId, launch, stillWanted, connection) =>
-      this.homeLaunchesAndSignIns.startedAfterARefusedCopy(
-        provider,
-        profileId,
-        launch,
-        stillWanted,
-        connection,
-      ),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     terminationOf: (handle, teardown, launch) =>
       this.teardown.terminationOf(handle, teardown, launch),
@@ -4931,8 +4921,7 @@ export class RuntimeHost implements LiveHost {
       if (launch !== undefined) this.homeCopyWaitingLaunches.add(launch)
       void this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, key)
       try {
-        const request = this.homeCopies.get(provider)?.get(key)
-        if (request?.newerOnly !== true || request.stillWanted?.() === true) await barrier.ready
+        await barrier.ready
         await this.homeCopyJobs.get(key)
       } finally {
         if (launch !== undefined) this.homeCopyWaitingLaunches.delete(launch)
@@ -5041,7 +5030,6 @@ export class RuntimeHost implements LiveHost {
           ...workFoldersIn(this.theWorkFoldersALaunchCarries(id)),
         })
       },
-      connection,
     )
     // Removed while this started: recorded now, it would run on the next key saved there.
     if (this.providerCredentials.removalsOf(connection.id) !== removals) {
@@ -5260,9 +5248,7 @@ export class RuntimeHost implements LiveHost {
     this.publishStateIfChanged(session)
     if (text === undefined) {
       const key = sessionSignInKey(session)
-      const copy = this.homeCopies.get(session.provider)?.get(key)
-      if (copy?.newerOnly !== true || copy.stillWanted !== undefined)
-        void this.homeLaunchesAndSignIns.copyHomeWhenIdle(session.provider, key)
+      void this.homeLaunchesAndSignIns.copyHomeWhenIdle(session.provider, key)
       this.reopenForWhatWaits(session)
       return
     }
@@ -6216,8 +6202,6 @@ export class RuntimeHost implements LiveHost {
       this.providerCredentials.keyChangedSince(connectionId, mark),
     forgetTheUsage: (provider, connections) =>
       this.usageReadings.forgetTheUsage(provider, connections),
-    queueANewerHomeCopy: (provider, profileId, stillWanted, connection) =>
-      this.homeLaunchesAndSignIns.queueANewerHomeCopy(provider, profileId, stillWanted, connection),
     providersMoved: (message) => this.providersMoved(message),
     noteASignInChange: (provider, lifeSince, oldTag, reporter) =>
       this.noteASignInChange(provider, lifeSince, oldTag, reporter),
@@ -6283,7 +6267,7 @@ export class RuntimeHost implements LiveHost {
     if (session.compactionWhenIdle !== undefined && !aReplacementGoesFirst(session)) return
     const key = sessionSignInKey(session)
     const copy = this.homeCopies.get(session.provider)?.get(key)
-    if (copy?.state === 'pending' && (copy.newerOnly !== true || copy.stillWanted !== undefined)) {
+    if (copy?.state === 'pending') {
       void this.homeLaunchesAndSignIns.copyHomeWhenIdle(session.provider, key)
       if (this.homeCopyJobs.has(key)) return
     }
@@ -7341,21 +7325,11 @@ export class RuntimeHost implements LiveHost {
 
   private readonly homeCopies = new Map<
     Provider,
-    Map<
-      string,
-      ProviderHomesReprovision['profiles'][number] & {
-        connection?: ProviderConnection
-        newerOnly?: true
-        stillWanted?: () => boolean
-      }
-    >
+    Map<string, ProviderHomesReprovision['profiles'][number] & { connection?: ProviderConnection }>
   >()
   private readonly homeCopyJobs = new Map<string, Promise<void>>()
   private readonly homeCopyRestarts = new Map<string, Promise<void>>()
-  private readonly homeCopyBarriers = new Map<
-    string,
-    { ready: Promise<boolean>; release(replaced: boolean): void }
-  >()
+  private readonly homeCopyBarriers = new Map<string, { ready: Promise<void>; release(): void }>()
   private readonly homeLaunches = new Map<Launch, { key: string; uncertain?: boolean }>()
   private readonly homeCopyWaitingLaunches = new Set<Launch>()
 
@@ -7397,17 +7371,9 @@ export class RuntimeHost implements LiveHost {
   reprovisionProviderAuth(
     provider: Provider,
     profileId: string,
-    newerOnly?: true,
-    stillWanted?: () => boolean,
     connectionId?: string,
   ): Promise<ReprovisionOutcome> {
-    return this.homeLaunchesAndSignIns.reprovisionProviderAuth(
-      provider,
-      profileId,
-      newerOnly,
-      stillWanted,
-      connectionId,
-    )
+    return this.homeLaunchesAndSignIns.reprovisionProviderAuth(provider, profileId, connectionId)
   }
 
   signInProvider(
@@ -7623,7 +7589,6 @@ export class RuntimeHost implements LiveHost {
       this.continuationLife,
       this.aReopenIsBeingDecidedFor,
       this.renewedForItsReopen,
-      this.reopenedOnAReplacedCopy,
       this.reopeningForWhatWaited,
       this.stopNoticesForTheReopen,
       this.startingForADeliveryWithNoWindow,
@@ -8676,9 +8641,6 @@ export class RuntimeHost implements LiveHost {
       },
       finishItsReturnFromTheArchive: (...args) =>
         this.finalizeAndArchive.finishItsReturnFromTheArchive(...args),
-      get reopenedOnAReplacedCopy() {
-        return readHost().reopenedOnAReplacedCopy
-      },
       publishOurs: (...args) => this.publishOurs(...args),
       renewalNotice: (...args) => this.providerCredentials.renewalNotice(...args),
       putBackWhatWaitedForThisStart: (...args) =>
@@ -9060,7 +9022,6 @@ export class RuntimeHost implements LiveHost {
   private async endOnAMovedSignIn(
     session: HostedSession,
     wasFor: WhatAFailedTurnWasFor,
-    refusedCopy: unknown | null,
   ): Promise<void> {
     let moved: boolean
     try {
@@ -9068,27 +9029,9 @@ export class RuntimeHost implements LiveHost {
     } catch {
       moved = false
     }
-    const stillItsLife = (): boolean => {
-      const now = this.slots.get(session.id)
-      return (
-        !this.launches.closed &&
-        session.diedOnAStaleSignIn !== true &&
-        this.waitsStaleAndLevels.isCurrentLife(session) &&
-        now !== undefined &&
-        !onItsWayOut(now)
-      )
-    }
-    const replaceAfterExit =
-      !moved &&
-      refusedCopy !== null &&
-      stillItsLife() &&
-      providerAuthPolicies[session.provider].copy.same(
-        refusedCopy,
-        this.homeLaunchesAndSignIns.theCopyHeldNow(session),
-      )
     const slot = this.slots.get(session.id)
     if (
-      (!moved && !replaceAfterExit) ||
+      !moved ||
       this.launches.closed ||
       session.diedOnAStaleSignIn === true ||
       !this.waitsStaleAndLevels.isCurrentLife(session) ||
@@ -9098,27 +9041,8 @@ export class RuntimeHost implements LiveHost {
       this.aReopenIsDecided(session.id)
       return
     }
-    if (moved) {
-      session.itsSignInMovedOn = true
-      this.publishStateIfChanged(session)
-    } else {
-      this.homeLaunchesAndSignIns.queueANewerHomeCopy(
-        session.provider,
-        session.profileId,
-        () =>
-          !this.launches.closed &&
-          !this.finalizeAndArchive.keptStopped(session.id) &&
-          providerAuthPolicies[session.provider].copy.same(
-            refusedCopy,
-            this.homeLaunchesAndSignIns.theCopyHeldNow(session),
-          ),
-        session.connection,
-      )
-      session.copyToReplaceAfterExit = {
-        refused: refusedCopy,
-        replacement: this.homeCopyBarriers.get(sessionSignInKey(session))?.ready,
-      }
-    }
+    session.itsSignInMovedOn = true
+    this.publishStateIfChanged(session)
     session.diedOnAStaleSignIn = true
     session.whatItsFailedTurnWasFor = wasFor
     try {
@@ -9264,14 +9188,11 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     launches: () => this.launches,
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
-    reopenedOnAReplacedCopy: () => this.reopenedOnAReplacedCopy,
     renewedForItsReopen: () => this.renewedForItsReopen,
     rejectedMachineLogins: () => this.rejectedMachineLogins,
-    homeCopyBarriers: () => this.homeCopyBarriers,
     heldAtAStop: () => this.heldAtAStop,
     now: () => this.now(),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
-    runsOnTheProgramLogin: (provider, id) => this.deps.door.runsOnTheProgramLogin(provider, id),
     signInReopens: () => this.signInReopens,
     writeIntoItsLedger: (sessionId, row, landed) =>
       this.questionDelivery.writeIntoItsLedger(sessionId, row, landed),
@@ -9282,25 +9203,12 @@ export class RuntimeHost implements LiveHost {
     withProviderLaunch: (what, run) => this.withProviderLaunch(what, run),
     whatACarryOnWouldAnswer: (life, onlyAGive) =>
       whatACarryOnWouldAnswer(this.deps.store, this.livesWithUnrecordedWrites, life, onlyAGive),
-    theCopyHeldNow: (session) => this.homeLaunchesAndSignIns.theCopyHeldNow(session),
     startForWhatItHeld: (session) => this.finalizeAndArchive.startForWhatItHeld(session),
     somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
     resumeSession: (sessionId, sink, launchKey, because, page, restoreArchive) =>
       this.resumeSession(sessionId, sink, launchKey, because, page, restoreArchive),
-    replaceARefusedCopy: (provider, profileId, refused, copy, stillWanted, connection) =>
-      this.homeLaunchesAndSignIns.replaceARefusedCopy(
-        provider,
-        profileId,
-        refused,
-        copy,
-        stillWanted,
-        connection,
-      ),
     refusedLoginOfSession: (session) => this.providerCredentials.refusedLoginOfSession(session),
     reconcileWork: (holders) => this.reconciliation.reconcileWork(holders),
-    queueANewerHomeCopy: (provider, profileId, stillWanted, connection) =>
-      this.homeLaunchesAndSignIns.queueANewerHomeCopy(provider, profileId, stillWanted, connection),
-    publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     letGoOfItsMissedJobs: (conversation, why, notice) =>
       this.wakeUpRuns.letGoOfItsMissedJobs(conversation, why, notice),
     itsReopenDidNotHelp: (session) => this.itsReopenDidNotHelp(session),
@@ -9308,8 +9216,6 @@ export class RuntimeHost implements LiveHost {
       this.questionDelivery.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
-    copyHomeWhenIdle: (provider, key) =>
-      this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, key),
     carryOnAfterARepair: (sessionId, decided, continuation) =>
       this.carryOnAfterARepair(sessionId, decided, continuation),
     aReopenIsDecided: (sessionId) => this.aReopenIsDecided(sessionId),
@@ -9616,7 +9522,6 @@ export class RuntimeHost implements LiveHost {
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
     aTurnWentIn: () => this.aTurnWentIn,
     deliveryFailures: () => this.deliveryFailures,
-    homeCopies: () => this.homeCopies,
     itsStreamBroke: () => this.itsStreamBroke,
     providerFailedWith: () => this.providerFailedWith,
     providerLimitFacts: () => this.providerLimitFacts,
@@ -9637,8 +9542,7 @@ export class RuntimeHost implements LiveHost {
     copyHomeWhenIdle: (provider, key) =>
       this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, key),
     emit: (session, message) => this.emit(session, message),
-    endOnAMovedSignIn: (session, wasFor, refusedCopy) =>
-      this.endOnAMovedSignIn(session, wasFor, refusedCopy),
+    endOnAMovedSignIn: (session, wasFor) => this.endOnAMovedSignIn(session, wasFor),
     flushQueued: (session) => this.flushQueued(session),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
@@ -9682,8 +9586,6 @@ export class RuntimeHost implements LiveHost {
     sayWhatIsScheduled: (session, at, stated) => this.sayWhatIsScheduled(session, at, stated),
     sayWhetherALevelMovedItsWork: (session, event) =>
       this.stallNotices.sayWhetherALevelMovedItsWork(session, event),
-    sayingARefusedCopyIsReplaced: (session, event) =>
-      this.homeLaunchesAndSignIns.sayingARefusedCopyIsReplaced(session, event),
     showWriteFailure: (session, error) => this.registration.showWriteFailure(session, error),
     takeLedgerOrdinal: (session) => this.registration.takeLedgerOrdinal(session),
     takeTheLevels: (session, event) => this.waitsStaleAndLevels.takeTheLevels(session, event),
@@ -9692,7 +9594,6 @@ export class RuntimeHost implements LiveHost {
     tellItWhatCompactedIt: (session, request) =>
       this.compactionRequests.tellItWhatCompactedIt(session, request),
     tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
-    theCopyHeldNow: (session) => this.homeLaunchesAndSignIns.theCopyHeldNow(session),
     theOpenTurnOf: (session) => this.cutTurnContinuations.theOpenTurnOf(session),
     theStateWasAskedFor: (conversation) => this.changeTracking.theStateWasAskedFor(conversation),
     wakeForOwedQuestions: (session, terminal) =>

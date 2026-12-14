@@ -49,7 +49,6 @@ export function claimedProgramLogin(ops: ProviderAuthOps, ports: SignInPorts): P
     credentialHome: (...ask) => ops.credentialHome(...ask),
     check: (...ask) => ops.check(...ask),
     ...(ops.probe === undefined ? {} : { probe: (...ask) => ops.probe!(...ask) }),
-    hasNewerCopy: (...ask) => ops.hasNewerCopy?.(...ask) ?? false,
     claimSignIn(provider, profileId) {
       // The port first (257 §1): its refusal names the profile holding the browser flow.
       const port = claimResource(`oauth:${ports.key(provider, profileId)}`, profileId)
@@ -86,20 +85,6 @@ export function claimedProgramLogin(ops: ProviderAuthOps, ports: SignInPorts): P
       const folder = claimFolder(ops, gesture[0], gesture[1], 'a re-copy')
       try {
         return await ops.reprovision(...gesture)
-      } finally {
-        folder.release()
-      }
-    },
-    async replaceARefusedCopy(...gesture) {
-      let folder: ResourceClaim
-      try {
-        folder = claimFolder(ops, gesture[0], gesture[1], 'a refused copy’s replacement')
-      } catch {
-        // A person's gesture already changing that home leaves it alone.
-        return 'not-tried'
-      }
-      try {
-        return await ops.replaceARefusedCopy(...gesture)
       } finally {
         folder.release()
       }

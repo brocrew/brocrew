@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CodexRefusedItsSignInError } from '@brobot2/runtime/codex'
 import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import * as registry from '../src/main/providers'
 
@@ -33,8 +32,6 @@ interface Policy {
   readonly copy: {
     readonly carriesAcceptedAfterAccountChange: boolean
     readonly reprovisionsEveryHome?: true
-    same(one: unknown, other: unknown): boolean
-    refused(error: unknown): unknown | null
   }
   readonly protocol: {
     refusedGive(event: Notice): boolean
@@ -115,17 +112,9 @@ describe('provider authentication policy facts', () => {
     expect(policies().claude.copy.reprovisionsEveryHome).toBeUndefined()
   })
 
-  it('keeps no copy of a sign-in to replace on either provider', () => {
-    const copy = { dev: '1', ino: '2', size: '3', mtimeNs: '4' }
-    const own = policies().codex.copy
-    expect(own.carriesAcceptedAfterAccountChange).toBe(true)
+  it('carries accepted work through an account change on Codex alone', () => {
+    expect(policies().codex.copy.carriesAcceptedAfterAccountChange).toBe(true)
     expect(policies().claude.copy.carriesAcceptedAfterAccountChange).toBe(false)
-    expect(own.same(copy, { ...copy })).toBe(false)
-    expect(own.refused(new CodexRefusedItsSignInError('fictional refusal', copy))).toBeNull()
-    expect(policies().claude.copy.same(copy, copy)).toBe(false)
-    expect(
-      policies().claude.copy.refused(new CodexRefusedItsSignInError('fictional', copy)),
-    ).toBeNull()
   })
 
   it('recognizes only the existing native housekeeping notices', () => {
@@ -171,22 +160,6 @@ describe('provider authentication policy facts', () => {
     expect(own.refusedGive({ ...echo, passing: true })).toBe(false)
     expect(own.refusedGive({ ...echo, degradedFrom: 'fictional' })).toBe(false)
     expect(own.refusedGive({ ...echo, label: 'futureMessage' })).toBe(false)
-  })
-
-  it('rejects opaque evidence that is not a native copy', () => {
-    const copy = { dev: '1', ino: '2', size: '3', mtimeNs: '4' }
-    const same = policies().codex.copy.same
-    for (const foreign of [
-      42,
-      'fictional',
-      {},
-      { dev: 1n, ino: 2n },
-      { ...copy, size: 3 },
-      { ...copy, mtimeNs: 4n },
-    ]) {
-      expect(same(foreign, foreign)).toBe(false)
-      expect(same(copy, foreign)).toBe(false)
-    }
   })
 
   it('owns the complete empty terminal-list startup notice', () => {

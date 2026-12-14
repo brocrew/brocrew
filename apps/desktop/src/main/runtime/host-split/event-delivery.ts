@@ -1,11 +1,7 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { sessionSignInKey } from './sign-ins'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
-import type {
-  ProviderHomesReprovision,
-  ProvidersChangedMessage,
-  RuntimeEventMessage,
-} from '../../../shared/runtime-ipc'
+import type { ProvidersChangedMessage, RuntimeEventMessage } from '../../../shared/runtime-ipc'
 import type { CalendarSource } from '../../../shared/schedule-wake'
 import type { OpenTurn } from '../../db/session-store'
 import { providerAuthPolicies } from '../../providers/index'
@@ -42,16 +38,6 @@ interface EventDeliveryHost {
   aReopenIsBeingDecidedFor(): Map<string, number>
   aTurnWentIn(): WeakSet<HostedSession>
   deliveryFailures(): { session: HostedSession; errors: RecordWriteFailed[] } | null
-  homeCopies(): Map<
-    Provider,
-    Map<
-      string,
-      ProviderHomesReprovision['profiles'][number] & {
-        newerOnly?: true
-        stillWanted?: () => boolean
-      }
-    >
-  >
   itsStreamBroke(): WeakSet<HostedSession>
   providerFailedWith(): Map<string, string>
   providerLimitFacts(): CurrentProviderLimitFacts
@@ -66,11 +52,7 @@ interface EventDeliveryHost {
   compactBeforeTheNextInput(session: HostedSession): void
   copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   emit(session: HostedSession, message: RuntimeEventMessage): void
-  endOnAMovedSignIn(
-    session: HostedSession,
-    wasFor: WhatAFailedTurnWasFor,
-    refusedCopy: unknown | null,
-  ): Promise<void>
+  endOnAMovedSignIn(session: HostedSession, wasFor: WhatAFailedTurnWasFor): Promise<void>
   flushQueued(session: HostedSession): void
   forgetARefusedLogin(key: string | null, provider: Provider): boolean
   invalidateProviderLimitFacts(): void
@@ -114,7 +96,6 @@ interface EventDeliveryHost {
     stated: ScheduleLevel | null,
   ): RuntimeEventMessage | null
   sayWhetherALevelMovedItsWork: StallNotices['sayWhetherALevelMovedItsWork']
-  sayingARefusedCopyIsReplaced(session: HostedSession, event: RuntimeEvent): RuntimeEvent
   showWriteFailure(session: HostedSession, error: RecordWriteFailed): void
   takeLedgerOrdinal(session: HostedSession): number
   takeTheLevels(session: HostedSession, event: RuntimeEvent): void
@@ -122,7 +103,6 @@ interface EventDeliveryHost {
   takeWhatItsStopEnded(session: HostedSession, event: Extract<RuntimeEvent, { type: 'turn' }>): void
   tellItWhatCompactedIt(session: HostedSession, request: CompactionRequest): void
   tellWhoeverGaveTheWork(holder: string): void
-  theCopyHeldNow(session: HostedSession): unknown | null
   theOpenTurnOf(session: HostedSession): OpenTurn | null
   theStateWasAskedFor(conversation: string): void
   wakeForOwedQuestions: QuestionDelivery['wakeForOwedQuestions']
@@ -224,7 +204,7 @@ export class EventDelivery {
 
   private deliverEvent(
     session: HostedSession,
-    given: RuntimeEvent,
+    event: RuntimeEvent,
     failures: RecordWriteFailed[],
   ): void {
     const keepGoing = <T>(step: () => T, fallback: T): T => {
@@ -240,9 +220,8 @@ export class EventDelivery {
       this.host.noteStaleEvent(session)
       return
     }
-    if (given.type === 'session' || given.type === 'error' || given.type === 'turn')
+    if (event.type === 'session' || event.type === 'error' || event.type === 'turn')
       this.host.recordLimitAccount(session)
-    const event = this.host.sayingARefusedCopyIsReplaced(session, given)
 
     if (
       event.type === 'turn' &&
@@ -297,14 +276,7 @@ export class EventDelivery {
       this.host
         .aReopenIsBeingDecidedFor()
         .set(session.id, (this.host.aReopenIsBeingDecidedFor().get(session.id) ?? 0) + 1)
-      const now = this.host.theCopyHeldNow(session)
-      void this.host.endOnAMovedSignIn(
-        session,
-        this.host.whatItsTurnWasFor(session),
-        providerAuthPolicies[session.provider].copy.same(session.handle.signInCopyAtLaunch?.(), now)
-          ? now
-          : null,
-      )
+      void this.host.endOnAMovedSignIn(session, this.host.whatItsTurnWasFor(session))
     }
     if (
       event.type === 'error' &&
@@ -536,7 +508,7 @@ export class EventDelivery {
         const request = session.explicitCompaction
         delete session.explicitCompaction
         keepGoing(() => this.host.tellItWhatCompactedIt(session, request), undefined)
-      } else if (given.type === 'turn' && !endsOnlyProviderWork(given)) {
+      } else if (event.type === 'turn' && !endsOnlyProviderWork(event)) {
         delete session.explicitCompaction
       }
     }
@@ -559,9 +531,7 @@ export class EventDelivery {
       }
     }
     if (event.type === 'background_work') {
-      const copy = this.host.homeCopies().get(session.provider)?.get(sessionSignInKey(session))
-      if (copy?.newerOnly !== true || copy.stillWanted !== undefined)
-        void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
+      void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
       this.host.reopenForWhatWaits(session)
     }
   }

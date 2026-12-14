@@ -88,8 +88,6 @@ export async function executeConnectionCommand(
         : host.reprovisionProviderAuth(
             command.provider,
             command.profileId ?? DEFAULT_PROFILE_ID,
-            undefined,
-            undefined,
             command.connectionId,
           ))) satisfies Answer<'reprovisionProviderAuth'>
     case 'signInProvider':

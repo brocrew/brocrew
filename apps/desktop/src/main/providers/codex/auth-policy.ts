@@ -59,8 +59,6 @@ export const authPolicy: ProviderAuthPolicy = {
   copy: {
     carriesAcceptedAfterAccountChange: true,
     reprovisionsEveryHome: true,
-    same: () => false,
-    refused: () => null,
   },
   protocol: {
     refusedGive: (event) =>

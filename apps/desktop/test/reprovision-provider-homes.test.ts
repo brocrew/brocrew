@@ -1,4 +1,3 @@
-import { currentSignInAdmission } from './lib/automatic-codex-copy'
 import { neutralHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -47,11 +46,8 @@ describe('copying this install’s provider sign-ins', () => {
   let activeCloseFails: boolean
   let host: RuntimeHost
   let closingHost: Promise<void> | undefined
-  let activeHandle: Awaited<ReturnType<FakeRuntime['start']>>
   let ops: ProviderAuthOps
-  let selectedConnection: ReturnType<typeof resolveProviderConnection> | undefined
   const copy = vi.fn()
-  const currentSignIn = vi.fn(async () => false)
   const keyRead = vi.fn()
   let keySaved: boolean
   let keyStatusFails: boolean
@@ -79,10 +75,8 @@ describe('copying this install’s provider sign-ins', () => {
     messages.length = 0
     keySaved = false
     keyStatusFails = false
-    selectedConnection = undefined
     copy.mockReset()
     keyRead.mockReset()
-    currentSignIn.mockReset().mockResolvedValue(false)
     const source = join(root, 'machine-sign-in.json')
     writeFileSync(source, '{"madeUpSignIn":"new-fictional-sign-in"}')
     for (const id of [DEFAULT_PROFILE_ID, 'alpha', 'beta']) {
@@ -100,7 +94,6 @@ describe('copying this install’s provider sign-ins', () => {
       signIn: async () => {
         throw new Error('not used')
       },
-      replaceARefusedCopy: async () => 'not-tried',
     }
     let counter = 0
     const runtime = new FakeRuntime('codex')
@@ -109,9 +102,7 @@ describe('copying this install’s provider sign-ins', () => {
         store: createSessionStore(db),
         ...neutralHostDeps(() => root),
         connectionFor: (provider, connectionId) =>
-          selectedConnection?.provider === provider && selectedConnection.id === connectionId
-            ? selectedConnection
-            : resolveProviderConnection(db, { provider, connectionId, keySaved }),
+          resolveProviderConnection(db, { provider, connectionId, keySaved }),
         pluginAttachments: {
           agent: () => {
             if (!pluginEnabled) throw new Error('fictional plugins disabled')
@@ -136,8 +127,6 @@ describe('copying this install’s provider sign-ins', () => {
           start: async (options) => {
             await beforeStart?.()
             const handle = await runtime.start(options)
-            activeHandle = handle
-            Object.assign(handle, { checkSignIn: currentSignIn })
             handle.awaitProcessExit = () => oldProcessExit
             const close = handle.close.bind(handle)
             handle.close = async () => {
@@ -167,8 +156,6 @@ describe('copying this install’s provider sign-ins', () => {
               await close()
               if (replacementCloseFails) throw new Error('fictional replacement close failed')
             }
-            activeHandle = handle
-            Object.assign(handle, { checkSignIn: currentSignIn })
             handle.awaitProcessExit = () => oldProcessExit
             await beforeReturn?.()
             launches++
@@ -215,31 +202,29 @@ describe('copying this install’s provider sign-ins', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  const automaticFixture = () => ({
-    host,
-    db,
-    selectConnection: (row: typeof selectedConnection) => (selectedConnection = row),
-    root,
-    sink,
-    ops,
-    copy,
-    messages,
-    currentSignIn,
-    get activeHandle() {
-      return activeHandle
-    },
-    setKeySaved() {
-      keySaved = true
-    },
-    get launches() {
-      return launches
-    },
-    get stopped() {
-      return stopped
-    },
+  it('refuses the home batch for a provider without that operation', async () => {
+    await expect(
+      executeRuntimeCommand(host, sink, {
+        kind: 'reprovisionProviderHomes',
+        provider: 'claude',
+        statusOnly: true,
+      }),
+    ).rejects.toThrow('This provider does not keep a separate sign-in for each agent.')
+    expect(copy).not.toHaveBeenCalled()
   })
 
-  currentSignInAdmission(automaticFixture)
+  it('keeps the current API-key session when it sends', async () => {
+    keySaved = true
+    const current = await host.createSession(
+      { provider: 'codex', profileId: 'alpha', cwd: root, connectionId: 'codex:api-key' },
+      sink,
+    )
+
+    await host.send(current.sessionId, 'keep the API-key session', sink)
+
+    expect(copy).not.toHaveBeenCalled()
+    expect(launches).toBe(1)
+  })
 
   for (const opening of ['start', 'resume'] as const) {
     for (const change of ['native-refusal', 'cancel', 'timeout'] as const) {
@@ -477,7 +462,7 @@ describe('copying this install’s provider sign-ins', () => {
     expect(await run()).toMatchObject({ replaced: 3, skipped: 0, failed: 0 })
     expect(copy.mock.calls.map((call) => call[1])).toEqual([DEFAULT_PROFILE_ID, 'alpha', 'beta'])
     // The command names no connection: every copy is made on the provider's own sign-in.
-    expect(copy.mock.calls.map((call) => call[4]?.id)).toEqual(Array(3).fill('codex:sign-in'))
+    expect(copy.mock.calls.map((call) => call[3]?.id)).toEqual(Array(3).fill('codex:sign-in'))
     expect(statSync(join(home('alpha'), 'auth.json')).ino).not.toBe(before)
     expect(keyRead).not.toHaveBeenCalled()
     expect(await run()).toMatchObject({ replaced: 0, skipped: 3, failed: 0 })

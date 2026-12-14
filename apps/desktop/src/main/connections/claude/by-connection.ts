@@ -111,9 +111,6 @@ export function claudeAuth(paths: ProviderHomePaths, seams: ClaudeAuthSeams): Ho
     async signIn() {
       throw claudeRefusal('sign in')
     },
-    async replaceARefusedCopy() {
-      return 'not-tried'
-    },
   }
 }
 

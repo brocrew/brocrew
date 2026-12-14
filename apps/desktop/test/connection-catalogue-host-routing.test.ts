@@ -271,7 +271,6 @@ for (const provider of ['claude', 'codex'] as const) {
       credentialHome: () => '/fictional/auth-home',
       reprovision: noGesture,
       signIn: noGesture,
-      replaceARefusedCopy: noGesture,
     }
     const f = fixture(provider, true, undefined, auth)
     const answer = await f.choices(provider, DEFAULT_PROFILE_ID, 'Endpoint A')

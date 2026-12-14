@@ -12,7 +12,6 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { codexCopyIdentityIn } from '@brobot2/runtime/codex'
 import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
 import { deriveProviderHome } from '../src/main/connections/homes'
 import { aFictionalHome } from './lib/a-fictional-home'
@@ -195,32 +194,12 @@ describe('Codex agents in a workspace share its one sign-in', () => {
       providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }).access,
     )
 
-    // Every way BroCrew has had of putting a sign-in in a home: a start, the check before each
-    // turn, a person's re-copy, and the replacement after a refusal.
+    // A start and an explicit re-copy both use the workspace's sign-in.
     const steps: [string, (profileId: string) => Promise<unknown>][] = [
       ['a start', (profileId) => prepare(profileId)],
       [
-        'the check before a turn',
-        async (profileId) => {
-          if (ops.hasNewerCopy?.('codex', profileId, aSignInRecord('codex')) === true)
-            await ops.reprovision('codex', profileId, true, () => true, aSignInRecord('codex'))
-        },
-      ],
-      [
         'a re-copy',
-        async (profileId) =>
-          ops.reprovision('codex', profileId, undefined, undefined, aSignInRecord('codex')),
-      ],
-      [
-        'a refusal',
-        async (profileId) =>
-          ops.replaceARefusedCopy(
-            'codex',
-            profileId,
-            codexCopyIdentityIn(homeOf(profileId)),
-            () => true,
-            aSignInRecord('codex'),
-          ),
+        async (profileId) => ops.reprovision('codex', profileId, undefined, aSignInRecord('codex')),
       ],
     ]
     for (const [what, step] of steps) {

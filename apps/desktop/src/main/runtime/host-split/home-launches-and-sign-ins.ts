@@ -1,4 +1,4 @@
-import { type Provider, type ProviderConnection, providerDescriptor } from '@brobot2/shared'
+import { type Provider, type ProviderConnection } from '@brobot2/shared'
 import type { Launch, LaunchRegistry } from '../launch-registry'
 import { profileSignInKey, sessionSignInKey } from './sign-ins'
 import type {
@@ -8,12 +8,7 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import { THE_APP_ITSELF, type Caller, type RuntimeEventSink } from '../conversation-caller'
-import {
-  type ReprovisionOutcome,
-  transientSetupFailureOf,
-  type SessionHandle,
-  type RuntimeEvent,
-} from '@brobot2/runtime'
+import { type ReprovisionOutcome, transientSetupFailureOf } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HostedSession } from './hosted-session'
 import {
@@ -31,17 +26,10 @@ interface HomeLaunchesAndSignInsHost {
   launches(): LaunchRegistry
   homeLaunches(): Map<Launch, { key: string; uncertain?: boolean }>
   homeCopyWaitingLaunches(): Set<Launch>
-  homeCopyBarriers(): Map<string, { ready: Promise<boolean>; release(replaced: boolean): void }>
+  homeCopyBarriers(): Map<string, { ready: Promise<void>; release(): void }>
   homeCopies(): Map<
     Provider,
-    Map<
-      string,
-      ProviderHomesReprovision['profiles'][number] & {
-        connection?: ProviderConnection
-        newerOnly?: true
-        stillWanted?: () => boolean
-      }
-    >
+    Map<string, ProviderHomesReprovision['profiles'][number] & { connection?: ProviderConnection }>
   >
   homeCopyRestarts(): Map<string, Promise<void>>
   homeCopyJobs(): Map<string, Promise<void>>
@@ -95,54 +83,9 @@ export class HomeLaunchesAndSignIns {
     })
   }
 
-  private releaseHomeCopyBarrier(key: string, replaced = false): void {
-    this.host.homeCopyBarriers().get(key)?.release(replaced)
+  private releaseHomeCopyBarrier(key: string): void {
+    this.host.homeCopyBarriers().get(key)?.release()
     this.host.homeCopyBarriers().delete(key)
-  }
-
-  /** Use the existing home-copy gate so every server using this copy stops before its replacement. */
-  queueANewerHomeCopy(
-    provider: Provider,
-    profileId: string,
-    /** A real-401 requester may replace a refused copy once siblings are idle. */
-    stillWanted: (() => boolean) | undefined,
-    connection: ProviderConnection,
-  ): boolean {
-    if (!this.deps.door.runsOnTheProgramLogin(provider, connection.id)) return false
-    const key = profileSignInKey(provider, profileId)
-    const rows = this.host.homeCopies().get(provider)
-    const pending = rows?.get(key)
-    const ops = this.deps.door.programLogin
-    const hasNewerCopy = () => ops?.hasNewerCopy?.(provider, profileId, connection)
-    if (pending?.state === 'pending') {
-      if (pending.newerOnly !== true) return false
-      if (stillWanted !== undefined && pending.stillWanted === undefined && !hasNewerCopy()) {
-        rows!.set(key, { profileId, state: 'skipped', reason: 'unchanged' })
-        this.releaseHomeCopyBarrier(key)
-        return false
-      }
-      if (stillWanted !== undefined) {
-        const previous = pending.stillWanted
-        pending.stillWanted = () => previous?.() === true || stillWanted()
-      }
-      if (this.host.homeCopyBarriers().has(key)) return true
-    }
-    if (!hasNewerCopy()) return false
-    const copies = rows ?? new Map()
-    this.host.homeCopies().set(provider, copies)
-    copies.set(key, {
-      profileId,
-      state: 'pending',
-      connection,
-      newerOnly: true,
-      ...(stillWanted === undefined ? {} : { stillWanted }),
-    })
-    let release!: (replaced: boolean) => void
-    const ready = new Promise<boolean>((resolve) => {
-      release = resolve
-    })
-    this.host.homeCopyBarriers().set(key, { ready, release })
-    return true
   }
 
   /** A person's batch request; pending homes are retried at an idle or termination boundary. */
@@ -173,8 +116,8 @@ export class HomeLaunchesAndSignIns {
       )
       this.host.homeCopies().set(provider, rows)
       for (const key of rows.keys()) {
-        let release!: (replaced: boolean) => void
-        const ready = new Promise<boolean>((resolve) => {
+        let release!: () => void
+        const ready = new Promise<void>((resolve) => {
           release = resolve
         })
         this.host.homeCopyBarriers().set(key, { ready, release })
@@ -203,14 +146,9 @@ export class HomeLaunchesAndSignIns {
     const { profileId, connection } = request as typeof request & { connection: ProviderConnection }
     const notTheProgramLogin = (): boolean =>
       !this.deps.door.runsOnTheProgramLogin(provider, connection.id) ||
-      // A person's copy into every home leaves them all alone while a key is saved.
-      (request.newerOnly !== true && this.deps.door.keys.saved(provider).set)
+      this.deps.door.keys.saved(provider).set
     const copying = this.host.homeCopyJobs().get(key)
     if (copying) return copying
-    if (request.newerOnly === true && request.stillWanted?.() === false) {
-      delete request.stillWanted
-      this.releaseHomeCopyBarrier(key)
-    }
     try {
       if (notTheProgramLogin()) {
         rows.set(key, { profileId, state: 'skipped', reason: 'not-the-program-login' })
@@ -262,13 +200,6 @@ export class HomeLaunchesAndSignIns {
     )
       return Promise.resolve()
     const sessions = slots.flatMap((slot) => (slot.session === null ? [] : [slot.session]))
-    // Only refused-copy recovery supplies stillWanted; ordinary freshness leaves usable lives alone.
-    if (
-      request.newerOnly === true &&
-      request.stillWanted?.() !== true &&
-      sessions.some((session) => session.itsSignInMovedOn !== true)
-    )
-      return Promise.resolve()
     for (const session of sessions) this.host.signInStops().add(session)
     // Install the gate before closing a provider can admit another probe or launch.
     let copied: ProviderHomesReprovision['profiles'][number] | undefined
@@ -287,9 +218,8 @@ export class HomeLaunchesAndSignIns {
         const outcome = await this.reprovisionProviderAuth(
           provider,
           profileId,
-          request.newerOnly,
-          () => !this.host.launches().closed && request.stillWanted?.() !== false,
           connection.id,
+          () => !this.host.launches().closed,
         )
         copied =
           outcome === 'replaced'
@@ -303,7 +233,7 @@ export class HomeLaunchesAndSignIns {
         }
       } finally {
         this.host.homeCopyJobs().delete(key)
-        this.releaseHomeCopyBarrier(key, copied?.state === 'replaced')
+        this.releaseHomeCopyBarrier(key)
       }
     })
     this.host.homeCopyJobs().set(key, job)
@@ -341,13 +271,12 @@ export class HomeLaunchesAndSignIns {
   async reprovisionProviderAuth(
     provider: Provider,
     profileId: string,
-    newerOnly?: true,
-    stillWanted?: () => boolean,
     connectionId?: string,
+    stillWanted?: () => boolean,
   ): Promise<ReprovisionOutcome> {
     const connection = this.theConnectionAGestureMeans(provider, connectionId)
     try {
-      return await this.recopy(provider, profileId, newerOnly, stillWanted, connection)
+      return await this.recopy(provider, profileId, stillWanted, connection)
     } catch (error) {
       const shortage = transientSetupFailureOf(error)
       if (shortage === null) throw error
@@ -363,114 +292,16 @@ export class HomeLaunchesAndSignIns {
     }
   }
 
-  /** The re-copy itself — {@link reprovisionProviderAuth}'s, whose door says a shortage in words. */
-  async startedAfterARefusedCopy(
-    provider: Provider,
-    profileId: string | null,
-    launch: () => Promise<SessionHandle>,
-    stillWanted: () => boolean,
-    connection: ProviderConnection,
-  ): Promise<SessionHandle> {
-    try {
-      return await launch()
-    } catch (refused) {
-      const copy = this.theCopyRefused(provider, refused, connection)
-      if (profileId === null || copy === null || !stillWanted()) throw refused
-      if (
-        !(await this.replaceARefusedCopy(
-          provider,
-          profileId,
-          'at a start',
-          copy,
-          stillWanted,
-          connection,
-        ))
-      ) {
-        throw refused
-      }
-      if (!stillWanted()) throw refused
-      return await launch()
-    }
-  }
-
-  sayingARefusedCopyIsReplaced(session: HostedSession, event: RuntimeEvent): RuntimeEvent {
-    return event.type === 'error' &&
-      event.cause === 'auth' &&
-      event.onAKey !== true &&
-      this.deps.door.programLogin !== undefined &&
-      this.deps.door.runsOnTheProgramLogin(session.provider, session.connection.id) &&
-      providerAuthPolicies[session.provider].copy.same(
-        session.handle.signInCopyAtLaunch?.(),
-        this.theCopyHeldNow(session),
-      )
-      ? { ...event, replacesRefusedSignIn: true }
-      : event
-  }
-
-  private theCopyRefused(
-    provider: Provider,
-    error: unknown,
-    connection: ProviderConnection,
-  ): unknown | null {
-    const copy = providerAuthPolicies[provider].copy.refused(error)
-    return copy !== null &&
-      this.deps.door.programLogin !== undefined &&
-      this.deps.door.runsOnTheProgramLogin(provider, connection.id)
-      ? copy
-      : null
-  }
-
-  /** A Codex conversation's copy of its sign-in as it stands now, by what tells it from another. */
-  theCopyHeldNow(session: HostedSession): unknown | null {
-    const ops = this.deps.door.programLogin
-    const copy = providerAuthPolicies[session.provider].copy
-    if (copy.read === undefined || !ops) return null
-    try {
-      const home = ops.credentialHome(session.provider, session.profileId)
-      return copy.read(home)
-    } catch {
-      return null
-    }
-  }
-
-  async replaceARefusedCopy(
-    provider: Provider,
-    profileId: string,
-    refused: 'at a start' | 'in a turn',
-    copy: unknown,
-    stillWanted: () => boolean,
-    connection: ProviderConnection,
-  ): Promise<boolean> {
-    const ops = this.deps.door.programLogin
-    if (!ops || !this.deps.door.runsOnTheProgramLogin(provider, connection.id)) return false
-    try {
-      const from = await ops.replaceARefusedCopy(provider, profileId, copy, stillWanted, connection)
-      if (from === 'not-tried') return false
-      console.warn(
-        `runtime host replaced profile ${profileId}'s ${providerDescriptor(provider).displayName} sign-in, which ${providerDescriptor(provider).displayName} refused ${refused}, with ${from === 'the-computers' ? "this computer's" : "BroBot's own"}, refreshed later`,
-      )
-      return true
-    } catch (error) {
-      console.warn(
-        `runtime host did not replace profile ${profileId}'s refused ${providerDescriptor(provider).displayName} sign-in: ${errorMessage(error)}`,
-      )
-      return false
-    } finally {
-      this.host.forgetModels(provider, connection.id)
-    }
-  }
-
   private async recopy(
     provider: Provider,
     profileId: string,
-    newerOnly: true | undefined,
     stillWanted: (() => boolean) | undefined,
     connection: ProviderConnection,
   ): Promise<ReprovisionOutcome> {
     const ops = this.deps.door.programLogin
     if (!ops) throw new Error('this app build cannot re-copy provider sign-ins')
     try {
-      return await ops.reprovision(provider, profileId, newerOnly, stillWanted, connection)
+      return await ops.reprovision(provider, profileId, stillWanted, connection)
     } finally {
       this.host.forgetModels(provider, connection.id)
     }

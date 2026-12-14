@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type RuntimeEvent } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
@@ -8,8 +8,6 @@ import {
   codexCopyIdentityIn,
   codexSignInTagIn,
 } from '@brobot2/runtime/codex'
-import { codexAuth } from '../src/main/connections/codex/by-connection'
-import { providerAuthFromModules } from '../src/main/providers'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -37,34 +35,18 @@ function signInConnection(provider: Provider, id: string, name: string): Provide
   }
 }
 
-type CopyReplacement = (
-  provider: Provider,
-  profileId: string,
-  refused: unknown,
-  stillWanted: () => boolean,
-  connection?: ProviderConnection,
-) => ReturnType<ProviderAuthOps['replaceARefusedCopy']>
-
-function keyPresence(state?: 'saved' | 'throws' | 'unset') {
+function keyPresence(state?: 'saved' | 'throws') {
   return vi.fn(() => {
     if (state === 'throws') throw new Error('Fictional key status unreadable')
     return state === 'saved'
   })
 }
 
-function fixture(
-  provider: Provider,
-  auth = true,
-  replace?: CopyReplacement,
-  options: { keyState?: 'saved' | 'throws' | 'unset'; apiKey?: boolean } = {},
-) {
+function fixture(provider: Provider, keyState?: 'saved' | 'throws') {
   world = aServiceWorld()
   world.anAgent('fern', 'normal', provider)
-  const a: ProviderConnection = {
-    ...signInConnection(provider, 'endpoint-a', 'Endpoint A'),
-    ...(options.apiKey ? { authMethod: 'api-key', credentialSource: 'provider-api-key' } : {}),
-  }
-  const keyPresent = keyPresence(options.keyState)
+  const a = signInConnection(provider, 'endpoint-a', 'Endpoint A')
+  const keyPresent = keyPresence(keyState)
   const b = signInConnection(provider, 'endpoint-b', 'Endpoint B')
   const builtin = signInConnection(provider, `${provider}:sign-in`, 'Sign-in')
   for (const row of [a, b])
@@ -88,7 +70,6 @@ function fixture(
     credentialHome,
     reprovision: noGesture,
     signIn: noGesture,
-    replaceARefusedCopy: replace ?? noGesture,
   }
   const resolve = vi.fn((p: Provider, id?: string | null): ProviderConnection => {
     if (p !== provider) throw new Error('Unexpected provider')
@@ -121,8 +102,8 @@ function fixture(
       providerHomePath: (p, profileId) => home(p, profileId),
       prepareProviderLaunch: prepare,
       connectionFor: resolve,
-      ...(auth ? { providerAuth: ops } : {}),
-      ...(options.keyState === undefined
+      providerAuth: ops,
+      ...(keyState === undefined
         ? {}
         : {
             apiKeys: {
@@ -236,8 +217,7 @@ it('a refusal does not read or replace a copied sign-in with a built-in route', 
 for (const keyState of [undefined, 'saved', 'throws'] as const) {
   for (const opening of ['fresh', 'resume', 'turn'] as const) {
     it(`${opening} never replaces a refused Codex sign-in on selected A with ${keyState ?? 'no'} global key status`, async () => {
-      const replace = vi.fn<CopyReplacement>(async () => 'not-tried')
-      const f = fixture('codex', true, replace, { keyState })
+      const f = fixture('codex', keyState)
       const home = f.home('codex', 'fern')
       mkdirSync(home, { recursive: true })
       writeFileSync(join(home, 'auth.json'), 'Fictional old sign-in')
@@ -270,47 +250,8 @@ for (const keyState of [undefined, 'saved', 'throws'] as const) {
         }
         expect(world.store.connectionOf(running.created.sessionId)).toBe(f.a.id)
       }
-      expect(replace).not.toHaveBeenCalled()
       expect(f.credentialHome).not.toHaveBeenCalled()
       expect(f.keyPresent).not.toHaveBeenCalled()
     })
   }
-}
-
-for (const method of ['sign-in', 'api-key'] as const) {
-  it(`the native and bound Codex adapters never replace a refused ${method} with another copy`, async () => {
-    const f = fixture('codex')
-    const home = f.home('codex', 'fern')
-    mkdirSync(home, { recursive: true })
-    writeFileSync(join(home, 'auth.json'), 'Fictional held sign-in')
-    const copy = codexCopyIdentityIn(home)
-    const noHome = vi.fn((): never => {
-      throw new Error('No home operation')
-    })
-    const native = codexAuth(
-      {
-        managedRoot: world.folder,
-        defaultProfile: 'brobot',
-        homeOf: noHome,
-        profiles: () => [],
-        assertMayOpen: noHome,
-      },
-      { command: noHome },
-    )
-    const bound = providerAuthFromModules({
-      claude: { auth: native },
-      codex: { auth: native },
-    } as never)
-    const selected: ProviderConnection = {
-      ...f.a,
-      authMethod: method,
-      credentialSource: method === 'sign-in' ? 'provider-sign-in' : 'provider-api-key',
-    }
-    expect(await native.replaceARefusedCopy('fern', copy, () => true, selected)).toBe('not-tried')
-    expect(await bound.replaceARefusedCopy('codex', 'fern', copy, () => true, selected)).toBe(
-      'not-tried',
-    )
-    expect(readFileSync(join(home, 'auth.json'), 'utf8')).toBe('Fictional held sign-in')
-    expect(noHome).not.toHaveBeenCalled()
-  })
 }
