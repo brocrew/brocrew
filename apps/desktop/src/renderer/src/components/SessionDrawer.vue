@@ -66,7 +66,6 @@ const emit = defineEmits<{
   compactNow: [intent: 'now' | 'queue']
   openAsset: [asset: PanelAsset]
   refreshConfig: []
-  openInstructions: []
   openInputs: []
   openBook: [profileSlug: string]
   setApprovalMode: [mode: 'ask' | 'auto']
@@ -335,7 +334,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         :kept="kept"
         :identities="props.identities"
         @refresh-config="emit('refreshConfig')"
-        @open-instructions="emit('openInstructions')"
+        @open-instructions="emit('openInputs')"
       />
     </div>
   </aside>

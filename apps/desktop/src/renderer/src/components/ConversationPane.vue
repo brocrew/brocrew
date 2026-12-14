@@ -706,7 +706,6 @@ const fromPane: PanelFromThePane = {
         :on-reveal-path="props.onRevealPath"
         :on-read-config-file="props.onReadConfigFile"
         @refresh-config="emit('refreshConfig')"
-        @open-instructions="overlays.inputsFor = props.record.sessionId"
         @open-inputs="overlays.inputsFor = props.record.sessionId"
         @open-book="(profile) => emit('openBook', profile)"
         @set-approval-mode="(mode) => emit('setApprovalMode', mode)"
