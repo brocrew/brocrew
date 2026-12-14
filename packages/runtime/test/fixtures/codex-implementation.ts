@@ -4,6 +4,7 @@ export const CODEX_IMPLEMENTATION = [
   'codex/runtime-parts/agent-tool-call.ts',
   'codex/runtime-parts/codex-runtime-class.ts',
   'codex/runtime-parts/initial-observations.ts',
+  'codex/runtime-parts/launch-credential.ts',
   'codex/runtime-parts/model-catalogue.ts',
   'codex/runtime-parts/notification-scope.ts',
   'codex/runtime-parts/permission-responses.ts',

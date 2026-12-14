@@ -1,4 +1,5 @@
 import { CodexRequestLifecycle } from './runtime-parts/request-lifecycle'
+import { CodexLaunchCredential } from './runtime-parts/launch-credential'
 import { CodexTurnBinding } from './runtime-parts/turn-binding'
 import { CodexTurnEnding } from './runtime-parts/turn-ending'
 import { noteProviderBlock } from './provider-block'
@@ -28,7 +29,6 @@ import {
   withKeyErrorDetail,
 } from './runtime-parts/session-views'
 import {
-  logInWithCodexKey,
   enrolledGitHubShellOverrides,
   openingParams,
   assertPromptingProfile,
@@ -71,13 +71,11 @@ import type {
   TurnProvenance,
 } from '../runtime'
 import type { SessionRef } from '../session-ref'
-import { AuthUnavailableError } from '../internal/auth'
-import { type CodexCopyIdentity, CodexRefusedItsSignInError, isTheSameCodexCopy } from './auth'
+import type { CodexCopyIdentity } from './auth'
 import { withTimeout } from '../internal/bounded'
 import type { CodexFolderSignIn } from './start'
 import type { CodexMemoryConfigResult } from './memory-config'
 import { trustHooksInProfileHome } from './hook-trust'
-import { nativeAccountTag } from './account-identity'
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import type { ManagedPluginObserver } from '../managed-plugin-observation'
 import { loadCodexBuiltInSkills } from './built-in-skills'
@@ -92,8 +90,6 @@ import { ToolAnswers, type ToolAnswer } from '../tool-answer'
 import { NextTurnSetting, sessionSettings, requestPlanMode } from '../next-turn'
 import type { PlanStep, RuntimeEvent } from '../events'
 import type { LaunchSetting } from '../launch-settings'
-import { authStateReason, blocksLaunch } from '../auth-state'
-import { probeCodexAuth } from './auth-probe'
 import { ManagedPluginSessionReadiness } from './managed-plugin-readiness'
 import { AsyncQueue } from '../internal/async-queue'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
@@ -137,6 +133,7 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly requests: CodexRequestLifecycle
   private readonly ending: CodexTurnEnding
   private readonly binding: CodexTurnBinding
+  private readonly credential: CodexLaunchCredential
   readonly respondPermission: SessionHandle['respondPermission']
   readonly respondUserInput: SessionHandle['respondUserInput']
 
@@ -172,10 +169,6 @@ export class CodexSessionHandle implements SessionHandle {
 
   // Per-handle history: a second conversation must not inherit another conversation's warning state.
   private readonly rateLimits = new RateLimitWatch()
-  private launchedOnAKey = false
-  private launchAccount: string | null | undefined = undefined
-  private launchCopy: CodexCopyIdentity | null = null
-  private _signInSuperseded = false
 
   constructor(
     private readonly transport: CodexTransport,
@@ -196,7 +189,7 @@ export class CodexSessionHandle implements SessionHandle {
     private readonly beforeSkillDiscovery?: () => Promise<void>,
     private readonly managedPluginMcp?: readonly ManagedPluginMcpServer[],
     managedPluginObserver?: ManagedPluginObserver,
-    private readonly apiKey?: string,
+    apiKey?: string,
     private readonly signIn?: CodexFolderSignIn,
   ) {
     this._targetRef = targetRef ?? null
@@ -231,6 +224,7 @@ export class CodexSessionHandle implements SessionHandle {
       emit: (event) => this.emit(event),
       stopTurn: (id) => this.askTheTurnToStop(id),
     })
+    this.credential = new CodexLaunchCredential(transport, providerHome, apiKey, signIn)
     this.binding = new CodexTurnBinding({
       machine: this.machine,
       transport,
@@ -251,7 +245,7 @@ export class CodexSessionHandle implements SessionHandle {
       machine: this.machine,
       backgroundTerminals: this.backgroundTerminals,
       rateLimits: this.rateLimits,
-      launchedOnAKey: () => this.launchedOnAKey,
+      launchedOnAKey: () => this.credential.launchedOnAKey,
       currentTurn: () => this.currentTurn,
       endCurrentTurn: () => {
         this.currentTurn = null
@@ -421,7 +415,7 @@ export class CodexSessionHandle implements SessionHandle {
     bootSettled?.()
     this.validateProtocolVersion(initResult)
     this.transport.notify('initialized', {})
-    await this.assertCredentialUsable()
+    await this.credential.assertCredentialUsable()
     await trustHooksInProfileHome(this.transport, this.providerHome, this.cwd)
     if (this.builtInSkills) {
       await loadCodexBuiltInSkills(
@@ -492,61 +486,10 @@ export class CodexSessionHandle implements SessionHandle {
     readProviderCommands(this.transport, why, (event) => this.emit(event))
   }
 
-  signInTag(): string | null {
-    const account = this.launchAccount
-    return account == null || account === 'api-key' ? null : nativeAccountTag(account)
-  }
-
-  // Compare account identities, not rotating sign-in tokens; latch a detected account change.
-  async checkSignIn(): Promise<boolean> {
-    if (this._signInSuperseded) return true
-    if (this.launchAccount === null || this.launchAccount === undefined) return false
-    const current = (await this.signIn?.account(this.providerHome)) ?? null
-    if (current === null || current === this.launchAccount) return false
-    this._signInSuperseded = true
-    return true
-  }
-
-  get signInSuperseded(): boolean {
-    return this._signInSuperseded
-  }
-
-  signInCopyAtLaunch(): CodexCopyIdentity | null {
-    return this.launchCopy
-  }
-
   private startPhase: StartPhaseSink = () => {}
 
   noteStartPhases(sink: StartPhaseSink): void {
     this.startPhase = sink
-  }
-
-  noteLaunchAccount(account: string | null, copy: CodexCopyIdentity | null = null): void {
-    this.launchAccount = account
-    this.launchCopy = copy
-  }
-
-  private async assertCredentialUsable(): Promise<void> {
-    if (this.apiKey !== undefined) {
-      await logInWithCodexKey(this.transport, this.apiKey, this.signIn)
-      this.launchedOnAKey = true
-      return
-    }
-    if (this.launchAccount === undefined)
-      this.noteLaunchAccount((await this.signIn?.account(this.providerHome)) ?? null)
-    const state = await probeCodexAuth(this.transport)
-    // A start with no selected key runs on the folder's sign-in: a leftover key login is none.
-    if (this.signIn?.answersOnAKey?.(state) === true)
-      throw new AuthUnavailableError('codex', 'This profile has no Codex sign-in yet.')
-    if (!blocksLaunch(state)) return
-    if (state.state === 'stale') {
-      const now = this.signIn?.copyIdentity(this.providerHome) ?? null
-      throw new CodexRefusedItsSignInError(
-        authStateReason(state),
-        isTheSameCodexCopy(this.launchCopy, now) ? now : null,
-      )
-    }
-    throw new AuthUnavailableError('codex', authStateReason(state))
   }
 
   private validateApprovalProfile(response: unknown): void {
@@ -718,7 +661,7 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   private sayWhichKey(event: RuntimeEvent, method: string, params: unknown): RuntimeEvent {
-    return withKeyErrorDetail(event, method, params, this.launchedOnAKey)
+    return withKeyErrorDetail(event, method, params, this.credential.launchedOnAKey)
   }
 
   // Only the turn started by compact() receives a manual trigger; automatic compaction stays unmarked.
@@ -1017,6 +960,26 @@ export class CodexSessionHandle implements SessionHandle {
 
   compact(instructions?: string): Promise<CompactResult> {
     return this.binding.compact(instructions)
+  }
+
+  signInTag(): string | null {
+    return this.credential.signInTag()
+  }
+
+  checkSignIn(): Promise<boolean> {
+    return this.credential.checkSignIn()
+  }
+
+  get signInSuperseded(): boolean {
+    return this.credential.signInSuperseded
+  }
+
+  signInCopyAtLaunch(): CodexCopyIdentity | null {
+    return this.credential.signInCopyAtLaunch()
+  }
+
+  noteLaunchAccount(account: string | null, copy: CodexCopyIdentity | null = null): void {
+    this.credential.noteLaunchAccount(account, copy)
   }
 
   endEverythingTheTurnStarted(): void {
