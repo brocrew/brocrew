@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { nextTick, type Component } from 'vue'
-import { changed, runtime } from './runtime-screen-fixture'
+import { changed, changedAfterTheReadSpacing, runtime } from './a-card-on-the-screen.fixture'
 import { mount } from './harness'
 import { standInForMainsCount } from './mains-waiting-count'
 import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
@@ -111,7 +111,7 @@ export function registerRootAttentionCases(RuntimeScreen: Component) {
       await expect.poll(() => row()?.liveCard?.ordinal).toBe(1)
       const original = row()!
       current = { ...current, ordinal: 2 }
-      changed({ what: 'work' })
+      await changedAfterTheReadSpacing(() => changed({ what: 'persons' }))
       await expect.poll(() => row()?.liveCard?.ordinal).toBe(2)
       expect(row()?.key).toBe(original.key)
 
