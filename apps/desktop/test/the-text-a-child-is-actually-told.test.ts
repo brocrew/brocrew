@@ -915,11 +915,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
     )
 
     const calledFor = (starter: string): string =>
-      (
-        host as unknown as {
-          theStarterCalled(starter: string, conversation: null, from: null): string
-        }
-      ).theStarterCalled(starter, null, null)
+      host['agentDirectoryReads'].theStarterCalled(starter, null, null)
     expect(calledFor(worker)).toBe(host.whatToCallTheConversation(worker))
     expect(calledFor(pm)).toContain(host.whatToCallTheConversation(pm))
     expect(calledFor(pm)).toContain(`the owner of ${store.rootOf(pm)?.label ?? '?'}`)

@@ -9,11 +9,11 @@ describe('each queue answer names a conversation once', () => {
   let world: AServiceWorld
   let host: RuntimeHost
   const composed = () => {
-    const fresh = host as unknown as Record<string, () => { rows: Record<string, unknown>[] }>
+    const fresh = host['providerLimitReads']
     return [
-      fresh.stalledWorkForAPersonComposed!.call(host).rows,
-      fresh.stoppedWorkForAPersonComposed!.call(host).rows,
-    ]
+      fresh.stalledWorkForAPersonComposed().rows,
+      fresh.stoppedWorkForAPersonComposed().rows,
+    ] as const
   }
 
   beforeEach(async () => {

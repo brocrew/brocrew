@@ -137,8 +137,8 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const { pm, worker } = await aGiverAndItsWorker('Fictional ordinary ending')
       const id = await cardOn(worker)
       const task = pieceOf(worker).piece
-      const admission = world.host as unknown as { reconciliationMayWake(target: string): boolean }
-      const original = admission.reconciliationMayWake.bind(world.host)
+      const admission = world.host['reconciliationNotices']
+      const original = admission.reconciliationMayWake.bind(admission)
       vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
         (target) => target !== worker && original(target),
       )

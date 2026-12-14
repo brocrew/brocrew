@@ -33,12 +33,10 @@ const theTimeHasCome = (context: TimedWaitContext, owner: string) =>
 export function registerTimedWaitWithAPersonRequestCase(context: TimedWaitContext): void {
   it('wakes an expired timed wait while the conversation has an open request to the person', async () => {
     const { owner, work } = await context.create()
-    const record = (event: TranscriptEvent) =>
-      (
-        context.host() as unknown as {
-          writeIntoItsLedger(owner: string, event: TranscriptEvent): void
-        }
-      ).writeIntoItsLedger(owner, event)
+    const record = (event: TranscriptEvent) => {
+      const delivery = context.host()['questionDelivery']
+      delivery.writeIntoItsLedger(owner, event as Parameters<typeof delivery.writeIntoItsLedger>[1])
+    }
     record({
       type: 'question_asked',
       requestId: 'fictional-install-check',

@@ -124,12 +124,7 @@ describe('BroCrew scheduled work', () => {
     const interrupted = world.restartsAt(at + 1)
     const stoppedBeforeWake = deferred<boolean>()
     const gate = vi
-      .spyOn(
-        interrupted as unknown as {
-          wakeReconciliationRecipient(conversation: string): Promise<boolean>
-        },
-        'wakeReconciliationRecipient',
-      )
+      .spyOn(interrupted['reconciliationNotices'], 'wakeReconciliationRecipient')
       .mockReturnValue(stoppedBeforeWake.promise)
     clock(interrupted).checkScheduledWork()
     expect(gate).toHaveBeenCalledOnce()
@@ -475,10 +470,7 @@ describe('BroCrew scheduled work', () => {
     )
     world.control.failResume = true
     const host = world.restartsAt(at)
-    const gate = vi.spyOn(
-      host as unknown as { wakeReconciliationRecipient(conversation: string): Promise<boolean> },
-      'wakeReconciliationRecipient',
-    )
+    const gate = vi.spyOn(host['reconciliationNotices'], 'wakeReconciliationRecipient')
     await waitFor(
       () =>
         read()[0]?.lastDelivery != null && world.store.scheduledWork().needingWake().length === 0,

@@ -123,7 +123,10 @@ describe('how much waits on a person, counted in main', () => {
   const privately = (name: string) =>
     vi.spyOn(host as unknown as Record<string, (...args: unknown[]) => unknown>, name)
   /** A reader the host keeps in one of its parts (Card 70 moved them there), spied where it lives. */
-  const inPart = (part: 'agentKnowledge' | 'workspaceReads', name: string) =>
+  const inPart = (
+    part: 'agentKnowledge' | 'workspaceReads' | 'listingsAndWindowReads',
+    name: string,
+  ) =>
     vi.spyOn(
       (host as unknown as Record<string, Record<string, (...args: unknown[]) => unknown>>)[part]!,
       name,
@@ -165,7 +168,7 @@ describe('how much waits on a person, counted in main', () => {
   })
 
   it('counts work that needs a person’s look once each', () => {
-    privately('readWorkIncidentsForAPerson').mockReturnValue({
+    inPart('listingsAndWindowReads', 'readWorkIncidentsForAPerson').mockReturnValue({
       rows: [{}, {}],
       ledgers: 1,
       rowsUnread: 0,
@@ -278,7 +281,8 @@ describe('how much waits on a person, counted in main', () => {
     ],
     [
       'incidents',
-      (read: () => never) => privately('readWorkIncidentsForAPerson').mockImplementation(read),
+      (read: () => never) =>
+        inPart('listingsAndWindowReads', 'readWorkIncidentsForAPerson').mockImplementation(read),
     ],
   ] as const
 

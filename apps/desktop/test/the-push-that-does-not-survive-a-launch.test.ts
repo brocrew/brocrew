@@ -422,8 +422,8 @@ describe('404 · the push that does not survive a launch', () => {
       const card = await cardOn(worker)
       await world.host.send(pm, 'Watch the fictional work.', world.window)
       await cardOn(pm)
-      const admission = world.host as unknown as { reconciliationMayWake(target: string): boolean }
-      const original = admission.reconciliationMayWake.bind(world.host)
+      const admission = world.host['reconciliationNotices']
+      const original = admission.reconciliationMayWake.bind(admission)
       vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
         (target) => target !== worker && original(target),
       )

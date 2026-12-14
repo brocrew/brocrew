@@ -5,6 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import type { QuestionWithdrawnEvent } from '../src/shared/question-events'
+
+type WithdrawalLedger = {
+  writeIntoItsLedger(id: string, row: QuestionWithdrawnEvent, landed: () => void): void
+}
 
 const gate = () => {
   let release!: () => void
@@ -228,18 +233,6 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
     async (path) => {
       const internals = host as unknown as {
         startupRepairs: Set<string>
-        writeIntoItsLedger(
-          id: string,
-          row: { type: 'question_withdrawn'; requestId: string },
-          landed: () => void,
-        ): void
-        holdUntilItStarts(
-          id: string,
-          text: string,
-          facts: Record<string, never>,
-          kind: 'notice',
-          kept: (where: string) => void,
-        ): void
       }
       const repairing = gate()
       internals.startupRepairs.add(giver)
@@ -256,13 +249,20 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
       })
       const completed = vi.fn()
       if (path === 'ledger') {
-        internals.writeIntoItsLedger(
+        const ledger = host['questionDelivery'] as unknown as WithdrawalLedger
+        ledger.writeIntoItsLedger(
           giver,
           { type: 'question_withdrawn', requestId: 'startup-question' },
           completed,
         )
       } else
-        internals.holdUntilItStarts(giver, 'Fictional deferred notice.', {}, 'notice', completed)
+        host['questionDelivery'].holdUntilItStarts(
+          giver,
+          'Fictional deferred notice.',
+          {},
+          'notice',
+          completed,
+        )
       expect(completed).not.toHaveBeenCalled()
       repairing.release()
       await vi.waitFor(() => expect(console.warn).toHaveBeenCalled())
@@ -292,11 +292,6 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
       world.startsWait = starting.promise
       const internals = host as unknown as {
         slots: Map<string, { session: unknown }>
-        writeIntoItsLedger(
-          id: string,
-          row: { type: 'question_withdrawn'; requestId: string },
-          landed: () => void,
-        ): void
       }
       const giving = world.gives(host, giver, 'helper')
       await vi.waitFor(() => expect(internals.slots.size).toBe(2))
@@ -308,7 +303,8 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
           return append(...args)
         })
       const landed = vi.fn()
-      internals.writeIntoItsLedger(
+      const ledger = host['questionDelivery'] as unknown as WithdrawalLedger
+      ledger.writeIntoItsLedger(
         id,
         { type: 'question_withdrawn', requestId: 'fictional-question' },
         landed,

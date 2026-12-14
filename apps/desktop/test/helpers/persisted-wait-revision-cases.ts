@@ -162,17 +162,13 @@ export function registerPersistedWaitCases({
   })
 
   it('uses the persisted wait event revision across restart and distinguishes waits at the same time', async () => {
-    type Reading = {
-      reconcileWork(): void
-      reconciliationReading(): { rows: ReconciliationPiece[] }
-    }
-    vi.spyOn(host() as unknown as Reading, 'reconcileWork').mockImplementation(() => {})
+    vi.spyOn(host()['reconciliation'], 'reconcileWork').mockImplementation(() => {})
     const { owner, work } = await create()
     freezeClock()
     waiting(owner, work.piece, { kind: 'agent', piece: 'missing-first', label: 'W99.1' })
     const key = () =>
-      (host() as unknown as Reading)
-        .reconciliationReading()
+      host()
+        ['reconciliation'].reconciliationReading()
         .rows.find((row) => row.piece === work.piece)?.issue?.waitKey
     const first = key()
     expect(first).toBe(
@@ -180,7 +176,7 @@ export function registerPersistedWaitCases({
     )
     await host().closeAll()
     replaceHost(build())
-    vi.spyOn(host() as unknown as Reading, 'reconcileWork').mockImplementation(() => {})
+    vi.spyOn(host()['reconciliation'], 'reconcileWork').mockImplementation(() => {})
     expect(key()).toBe(first)
     const at = store().rootLines(work.piece).statusLine!.at
     waiting(owner, work.piece, { kind: 'agent', piece: 'missing-second', label: 'W99.2' })
@@ -233,14 +229,13 @@ export function registerPersistedWaitCases({
     })
     replaceHost(build({ read, close: async () => engine.close() }))
     const reconciliation = host() as unknown as {
-      reconcileWork(): void
       reconciliationPiecesForHolders(
         holders: ReadonlySet<string>,
         snapshot?: unknown,
       ): readonly ReconciliationPiece[]
       workReconciler: { run(holders: ReadonlySet<string>): Promise<void> }
     }
-    vi.spyOn(reconciliation, 'reconcileWork').mockImplementation(() => {})
+    vi.spyOn(host()['reconciliation'], 'reconcileWork').mockImplementation(() => {})
     const { owner, work } = await create()
     await settle()
     waiting(owner, work.piece, { kind: 'time', at: now() - 1 })

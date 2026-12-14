@@ -138,12 +138,11 @@ describe('the person’s queue is published under one stamp', () => {
   })
 
   it('a part whose read fails is null and refused in its coverage, while the others answer', async () => {
-    vi.spyOn(
-      host as unknown as { readWorkIncidentsForAPerson: () => unknown },
-      'readWorkIncidentsForAPerson',
-    ).mockImplementation(() => {
-      throw new Error('fictional failure')
-    })
+    vi.spyOn(host['listingsAndWindowReads'], 'readWorkIncidentsForAPerson').mockImplementation(
+      () => {
+        throw new Error('fictional failure')
+      },
+    )
     const answer = await queue()
     expect(answer.incidents).toBeNull()
     expect(answer.published.covers.incidents).toEqual({

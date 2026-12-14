@@ -92,9 +92,8 @@ export const setStampsAvailable = (value: typeof stampsAvailable): void => {
 export const tick = () => (freezeClock ? clock : clock++)
 export const window = new RecordingSink('webContents:271')
 export const record = (owner: string, event: TranscriptEvent) => {
-  ;(
-    host as unknown as { writeIntoItsLedger(owner: string, event: TranscriptEvent): void }
-  ).writeIntoItsLedger(owner, event)
+  const delivery = host['questionDelivery']
+  delivery.writeIntoItsLedger(owner, event as Parameters<typeof delivery.writeIntoItsLedger>[1])
 }
 export const receipts = (owner: string, piece: string) => store.reconciliationReceipts(owner, piece)
 export const captureLegacyCut = () => {

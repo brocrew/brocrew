@@ -153,10 +153,8 @@ describe('719 · a giver that asked was told', () => {
         const { pm, worker, piece } = await aPmAndItsParkedWorker()
         await world.host.send(pm, 'Watch the fictional work.', world.window)
         await waitFor(() => cardsOn(pm) > 0, 'the busy giver')
-        const admission = world.host as unknown as {
-          reconciliationMayWake(target: string): boolean
-        }
-        const original = admission.reconciliationMayWake.bind(world.host)
+        const admission = world.host['reconciliationNotices']
+        const original = admission.reconciliationMayWake.bind(admission)
         vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
           (target) => target !== worker && original(target),
         )

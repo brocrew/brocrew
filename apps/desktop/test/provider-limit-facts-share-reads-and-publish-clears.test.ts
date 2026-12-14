@@ -317,7 +317,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
     const a = await live()
     host.resumableSessions()
     await eventually(() => native?.calls.length === 1)
-    const boundary = host as unknown as { prepareProviderLimitFacts(...args: unknown[]): void }
+    const boundary = host['providerLimitReads']
     const prepare = vi.spyOn(boundary, 'prepareProviderLimitFacts')
     const captured = native!.capture()
     const sample = limitsWriterSampler(
@@ -398,9 +398,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
       providerBlockStatus: 'current',
       providerBlock: null,
     })
-    const boundary = host as unknown as {
-      providerBlockDisclosure(id: string): { providerBlockStatus: string; providerBlock: unknown }
-    }
+    const boundary = host['providerLimitReads']
     expect(boundary.providerBlockDisclosure('unknown-conversation')).toMatchObject({
       providerBlockStatus: 'current',
       providerBlock: null,
@@ -409,9 +407,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
 
   it('does not label an unrelated recording failure as a provider-limit problem', async () => {
     const a = await live()
-    const boundary = host as unknown as {
-      providerBlockDisclosure(id: string, provider: 'claude'): unknown
-    }
+    const boundary = host['providerLimitReads']
     const write = vi.spyOn(store, 'setApprovalMode').mockImplementation(() => {
       throw new Error('fictional disk full')
     })

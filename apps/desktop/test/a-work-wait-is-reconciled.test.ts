@@ -16,10 +16,7 @@ import { registerUndeliveredHolderNoticeCase } from './helpers/undelivered-holde
 import { registerPersonIncidentAnnouncementCase } from './helpers/person-incident-announcement-case'
 import { registerCircularWaitCases } from './helpers/circular-wait-cases'
 import { settle, registerPersistedWaitCases } from './helpers/persisted-wait-revision-cases'
-import type {
-  ReconciliationReceipt,
-  WorkReconciliationEvent,
-} from '../src/shared/reconciliation-contracts'
+import type { WorkReconciliationEvent } from '../src/shared/reconciliation-contracts'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
@@ -27,7 +24,6 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { NO_CUTS_KEPT, turnsTheAppCutIn, type CutRecord } from '../src/main/turns-the-app-cut-file'
-import type { ReconciliationPiece } from '../src/main/runtime/work-reconciliation'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import {
   installWorkWaitFixture,
@@ -99,16 +95,13 @@ describe('a work wait is reconciled without a window', () => {
   it('a quiet pass reads no names and several notices share one narrow names read', async () => {
     setKeepTurnsOpen(true)
     const reading = host as unknown as {
-      reconcileWork(): void
-      reconciliationReading(): { rows: ReconciliationPiece[] }
-      reconciliationWords(piece: ReconciliationPiece, receipt: ReconciliationReceipt): string
       workReconciler: { run(): Promise<void> }
       slots: Map<
         string,
         { session: { handle: { machine: { completeTurn(state: 'completed'): void } } } }
       >
     }
-    vi.spyOn(reading, 'reconcileWork').mockImplementation(() => {})
+    vi.spyOn(host['reconciliation'], 'reconcileWork').mockImplementation(() => {})
     const { owner } = await create()
     const namesRead = vi.spyOn(store, 'reconciliationNames')
     setSqlReads([])
@@ -152,7 +145,9 @@ describe('a work wait is reconciled without a window', () => {
       'the completed turns and their existing asker folds',
     )
     const pieceIds = new Set(children.map((one) => one.piece))
-    const pass = reading.reconciliationReading().rows.filter((row) => pieceIds.has(row.piece))
+    const pass = host['reconciliation']
+      .reconciliationReading()
+      .rows.filter((row) => pieceIds.has(row.piece))
     expect(pass).toHaveLength(3)
     expect(namesRead).not.toHaveBeenCalled()
     const lines: string[] = []
@@ -160,7 +155,7 @@ describe('a work wait is reconciled without a window', () => {
     for (const piece of pass) {
       for (const step of ['holder', 'giver'] as const) {
         lines.push(
-          reading.reconciliationWords(piece, {
+          host['reconciliationNotices'].reconciliationWords(piece, {
             type: 'work_reconciliation',
             incident: `fictional-${piece.piece}`,
             piece: piece.piece,
@@ -190,11 +185,11 @@ describe('a work wait is reconciled without a window', () => {
     expect(lines.every((line) => !line.includes('(the owner of'))).toBe(true)
 
     expect(await host.setAgentDisplayName('fictional-grace', 'Gina')).not.toBeNull()
-    const fresh = reading
+    const fresh = host['reconciliation']
       .reconciliationReading()
       .rows.find((row) => pieceIds.has(row.piece) && row.stalledBy?.asker === grace)!
     setSqlReads([])
-    const renamed = reading.reconciliationWords(fresh, {
+    const renamed = host['reconciliationNotices'].reconciliationWords(fresh, {
       type: 'work_reconciliation',
       incident: 'fictional-renamed',
       piece: fresh.piece,
@@ -216,16 +211,9 @@ describe('a work wait is reconciled without a window', () => {
   it('a working piece with a failed holder receipt names its holder in the giver notice', async () => {
     setKeepTurnsOpen(true)
     const reading = host as unknown as {
-      reconcileWork(): void
-      reconciliationReading(): { rows: ReconciliationPiece[] }
-      reconciliationWords(piece: ReconciliationPiece, receipt: ReconciliationReceipt): string
-      deliverReconciliation(
-        piece: ReconciliationPiece,
-        receipt: ReconciliationReceipt,
-      ): Promise<boolean>
       workReconciler: { run(holders?: ReadonlySet<string>): Promise<void> }
     }
-    vi.spyOn(reading, 'reconcileWork').mockImplementation(() => {})
+    vi.spyOn(host['reconciliation'], 'reconcileWork').mockImplementation(() => {})
     const { owner } = await create()
     const given = (
       await giveToNewWorker(owner, {
@@ -250,16 +238,18 @@ describe('a work wait is reconciled without a window', () => {
       messageId: 'fictional-failed-reminder',
     })
     const namesRead = vi.spyOn(store, 'reconciliationNames')
-    const row = reading.reconciliationReading().rows.find((one) => one.piece === given.piece)!
+    const row = host['reconciliation']
+      .reconciliationReading()
+      .rows.find((one) => one.piece === given.piece)!
     expect(row).toMatchObject({ disposition: 'working', issue: null })
     expect(namesRead).not.toHaveBeenCalled()
     const lines: string[] = []
     const deliveries = vi
-      .spyOn(reading, 'deliverReconciliation')
+      .spyOn(host['reconciliation'], 'deliverReconciliation')
       .mockImplementation(async (piece, receipt) => {
         expect(receipt.step).toBe('giver')
         setSqlReads([])
-        lines.push(reading.reconciliationWords(piece, receipt))
+        lines.push(host['reconciliationNotices'].reconciliationWords(piece, receipt))
         const compositionReads = currentSqlReads()
         setSqlReads(null)
         expect(compositionReads).toHaveLength(1)
@@ -354,10 +344,9 @@ describe('a work wait is reconciled without a window', () => {
     const otherDb = openDatabase(join(userData, 'brobot2.sqlite'))
     let other: RuntimeHost | undefined
     const engine = host as unknown as {
-      reconcileWork(holders?: ReadonlySet<string>): void
       slots: Map<string, { session: { ordinal: number } }>
     }
-    const paused = vi.spyOn(engine, 'reconcileWork').mockImplementation(() => {})
+    const paused = vi.spyOn(host['reconciliation'], 'reconcileWork').mockImplementation(() => {})
     const session = engine.slots.get(owner)!.session
     const reserved = session.ordinal
     try {
@@ -365,9 +354,7 @@ describe('a work wait is reconciled without a window', () => {
       setFirstLoad(new Promise(() => {}))
       other = build()
       setStore(originalStore)
-      const writer = other as unknown as {
-        keepReconciliation(owner: string, event: WorkReconciliationEvent): boolean
-      }
+      const writer = other['reconciliation']
       const receipt: WorkReconciliationEvent = {
         type: 'work_reconciliation',
         incident: 'fictional-racing-receipt',

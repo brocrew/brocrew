@@ -5,12 +5,6 @@ import type { RuntimeHost } from './test-host'
  * person is shown nothing, since there is nothing for them to do.
  */
 export function pendingRecoveryOf(host: RuntimeHost, piece: string): unknown {
-  const reading = (
-    host as unknown as {
-      reconciliationReading(): {
-        rows: readonly { piece: string; recoveryIncident?: { kind: string } | null }[]
-      }
-    }
-  ).reconciliationReading()
+  const reading = host['reconciliation'].reconciliationReading()
   return reading.rows.find((row) => row.piece === piece)?.recoveryIncident
 }

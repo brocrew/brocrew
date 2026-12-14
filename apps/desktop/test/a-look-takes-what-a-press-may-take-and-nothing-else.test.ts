@@ -423,9 +423,7 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
       busy.mockRestore()
 
       const shownBefore = one.messages.length
-      const writer = host as unknown as {
-        writeWhileNothingRunsIt(id: string, row: TranscriptEvent): boolean
-      }
+      const writer = host['ledgerWrites']
       const row = { type: 'scheduled_work', jobs: [], source: 'app/receipts' } as TranscriptEvent
       expect(writer.writeWhileNothingRunsIt(sessionId, row)).toBe(true)
       expect(one.messages).toHaveLength(shownBefore)
