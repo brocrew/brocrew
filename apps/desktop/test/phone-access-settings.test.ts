@@ -8,6 +8,7 @@ import { registerPhoneAccessIpc } from '../src/main/phone/phone-access-ipc'
 vi.mock('electron', () => ({ ipcRenderer: { invoke: vi.fn(), on: vi.fn(), off: vi.fn() } }))
 
 const QR = 'data:image/png;base64,RklDVElPTkFM'
+const LINK = 'http://192.0.2.1:1/#fictional'
 
 class Owner extends EventEmitter {
   destroyed = false
@@ -26,7 +27,7 @@ class Owner extends EventEmitter {
 
 function fakeAccess(): PhoneAccess {
   return {
-    scanUrl: 'http://192.0.2.1:1/#fictional',
+    scanUrl: LINK,
     qr: QR,
     publish: vi.fn(),
     endLinks: vi.fn(),
@@ -66,14 +67,14 @@ describe('phone access from Settings and the View menu', () => {
     const owner = new Owner()
     const { start, served, menu, card, changed } = wired()
 
-    expect(await menu.show(owner)).toEqual({ on: true, qr: QR })
+    expect(await menu.show(owner)).toEqual({ on: true, qr: QR, link: LINK })
     expect(owner.sent).toEqual([PHONE_ACCESS_CHANNELS.show])
-    expect(await card('start', owner)).toEqual({ on: true, qr: QR })
-    expect(await card('read', owner)).toEqual({ on: true, qr: QR })
+    expect(await card('start', owner)).toEqual({ on: true, qr: QR, link: LINK })
+    expect(await card('read', owner)).toEqual({ on: true, qr: QR, link: LINK })
 
     expect(start.mock.calls.map(([who]) => who)).toEqual([owner, owner])
     expect(served).toHaveBeenCalledTimes(1)
-    expect(changed).toEqual([{ on: true, qr: QR }])
+    expect(changed).toEqual([{ on: true, qr: QR, link: LINK }])
   })
 
   it("the card's Stop ends access and tells every Settings", async () => {
@@ -85,7 +86,7 @@ describe('phone access from Settings and the View menu', () => {
     expect(await card('stop', owner)).toEqual({ on: false })
 
     expect(access.stop).toHaveBeenCalledTimes(1)
-    expect(changed).toEqual([{ on: true, qr: QR }, { on: false }])
+    expect(changed).toEqual([{ on: true, qr: QR, link: LINK }, { on: false }])
     expect(owner.listenerCount('destroyed')).toBe(0)
   })
 
@@ -102,7 +103,7 @@ describe('phone access from Settings and the View menu', () => {
     expect(phone.keepAfterClose(owner, letGo)).toBe(true)
 
     expect(access.stop).not.toHaveBeenCalled()
-    expect(phone.state()).toEqual({ on: true, qr: QR })
+    expect(phone.state()).toEqual({ on: true, qr: QR, link: LINK })
     expect(phone.mirror(owner).alive).toBe(true)
     expect(letGo).not.toHaveBeenCalled()
 
@@ -110,7 +111,7 @@ describe('phone access from Settings and the View menu', () => {
     expect(access.stop).toHaveBeenCalledTimes(1)
     expect(letGo).toHaveBeenCalledTimes(1)
     expect(phone.mirror(owner).alive).toBe(false)
-    expect(changed).toEqual([{ on: true, qr: QR }, { on: false }])
+    expect(changed).toEqual([{ on: true, qr: QR, link: LINK }, { on: false }])
   })
 
   it('the next window to open takes over from the closed one, and the phone links again', async () => {
@@ -134,7 +135,7 @@ describe('phone access from Settings and the View menu', () => {
     expect(access.wake).toHaveBeenCalledTimes(1)
     expect(phone.servedFor(next)).toBe(access)
     expect(phone.servedFor(owner)).toBeUndefined()
-    expect(await card('read', next)).toEqual({ on: true, qr: QR })
+    expect(await card('read', next)).toEqual({ on: true, qr: QR, link: LINK })
 
     phone.stop()
     expect(letGo).toHaveBeenCalledTimes(1)
@@ -147,7 +148,7 @@ describe('phone access from Settings and the View menu', () => {
 
     await card('start', owner)
     // Settings mounted again later reads the same access.
-    expect(await card('read', owner)).toEqual({ on: true, qr: QR })
+    expect(await card('read', owner)).toEqual({ on: true, qr: QR, link: LINK })
     expect(access.stop).not.toHaveBeenCalled()
 
     phone.stop()

@@ -12,6 +12,8 @@ const { default: RuntimeScreen } =
 // A made-up 1×1 picture standing in for main's QR code.
 const QR =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=='
+// A made-up link standing in for the one phone pairing opens.
+const LINK = 'http://192.0.2.1:1/#fictional'
 
 afterEach(() => {
   unmountAll()
@@ -30,7 +32,7 @@ function phoneMain() {
   }
   const bridge = {
     read: vi.fn(async () => state),
-    start: vi.fn(async () => tell({ on: true, qr: QR })),
+    start: vi.fn(async () => tell({ on: true, qr: QR, link: LINK })),
     stop: vi.fn(async () => tell({ on: false })),
     onChanged: vi.fn((listener: (state: PhoneAccessState) => void) => {
       listeners.add(listener)
@@ -98,7 +100,7 @@ it('follows access that ends or starts elsewhere, and leaving Settings does not 
   const m = general(phone)
   await vi.waitFor(() => expect(phone.listeners.size).toBe(1))
 
-  phone.tell({ on: true, qr: QR })
+  phone.tell({ on: true, qr: QR, link: LINK })
   await vi.waitFor(() => expect(m.all('phone-access-qr')).toHaveLength(1))
   phone.tell({ on: false })
   await vi.waitFor(() => expect(m.all('phone-access-qr')).toHaveLength(0))
@@ -131,10 +133,69 @@ it('View, Phone access opens Settings, General with the card', async () => {
     await vi.waitFor(() => expect(m.all('settings-screen')).toHaveLength(0))
 
     phone.menu()
-    phone.tell({ on: true, qr: QR })
+    phone.tell({ on: true, qr: QR, link: LINK })
     await vi.waitFor(() => expect(m.all('phone-access-qr')).toHaveLength(1))
     expect(m.q('settings-screen').querySelector('#settings-panel-general')).not.toBeNull()
+    // The same button as the card's own: one control, reached both ways.
+    expect((m.q('phone-access-copy') as HTMLButtonElement).textContent?.trim()).toBe('Copy link')
   } finally {
     disposeRuntimeScreenFixture()
   }
+})
+
+it('Copy link beside Stop copies the link and shows no address', async () => {
+  const phone = phoneMain()
+  const written: string[] = []
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: vi.fn(async (text: string) => void written.push(text)) },
+  })
+  const m = general(phone)
+  await vi.waitFor(() => expect(phone.bridge.read).toHaveBeenCalled())
+  expect(m.all('phone-access-copy')).toHaveLength(0)
+  button(m).click()
+  await vi.waitFor(() => expect(m.all('phone-access-copy')).toHaveLength(1))
+  const copy = m.q('phone-access-copy') as HTMLButtonElement
+  expect(copy.textContent?.trim()).toBe('Copy link')
+  expect(m.q('phone-access').textContent).not.toContain(LINK)
+  copy.click()
+  await vi.waitFor(() => expect(written).toEqual([LINK]))
+  expect(copy.textContent?.trim()).toBe('Copy link')
+  expect(m.q('phone-access').querySelector('[role=status]')).toBeNull()
+})
+
+async function failedCopy() {
+  const phone = phoneMain()
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: vi.fn(async () => Promise.reject(new Error('refused'))) },
+  })
+  const m = general(phone)
+  await vi.waitFor(() => expect(phone.bridge.read).toHaveBeenCalled())
+  button(m).click()
+  await vi.waitFor(() => expect(m.all('phone-access-copy')).toHaveLength(1))
+  const copy = m.q('phone-access-copy') as HTMLButtonElement
+  copy.click()
+  const card = m.q('phone-access')
+  await vi.waitFor(() =>
+    expect(card.querySelector('[role=status]')?.textContent).toBe("Couldn't copy the link."),
+  )
+  return { phone, m, copy, card }
+}
+
+it('a refused copy says so in the card, keeps the label, and clears when access stops', async () => {
+  const { m, copy, card } = await failedCopy()
+  expect(copy.textContent?.trim()).toBe('Copy link')
+  expect(card.textContent).not.toContain(LINK)
+  button(m).click()
+  await vi.waitFor(() => expect(card.querySelector('[role=status]')).toBeNull())
+})
+
+it('a refused copy does not outlive access stopping in another window', async () => {
+  const { phone, m, card } = await failedCopy()
+  phone.tell({ on: false })
+  await vi.waitFor(() => expect(card.querySelector('[role=status]')).toBeNull())
+  phone.tell({ on: true, qr: QR, link: LINK })
+  await vi.waitFor(() => expect(m.all('phone-access-copy')).toHaveLength(1))
+  expect(card.querySelector('[role=status]')).toBeNull()
 })

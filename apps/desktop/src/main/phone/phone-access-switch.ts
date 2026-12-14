@@ -26,7 +26,7 @@ export function phoneAccessSwitch<Owner extends PhoneOwner>(options: {
   let letGo: (() => void) | undefined
 
   const state = (): PhoneAccessState =>
-    active ? { on: true, qr: active.access.qr } : { on: false }
+    active ? { on: true, qr: active.access.qr, link: active.access.scanUrl } : { on: false }
 
   function letGoOfTheClosedOwner(): void {
     const closed = letGo
