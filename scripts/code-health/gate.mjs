@@ -656,6 +656,40 @@ const TOOLS = {
   },
 }
 
+const SIZE_ENTRY_EXTENSION = '.json'
+
+function sizeBaselineEntries(directory) {
+  if (!fs.existsSync(directory)) return []
+  const entries = fs.readdirSync(directory, { recursive: true, withFileTypes: true })
+  return entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(SIZE_ENTRY_EXTENSION))
+    .map((entry) => {
+      const file = path.join(entry.parentPath, entry.name)
+      const source = path.relative(directory, file).split(path.sep).join('/')
+      return [source.slice(0, -SIZE_ENTRY_EXTENSION.length), file]
+    })
+}
+
+export function readSizeBaseline(directory) {
+  return Object.fromEntries(
+    sizeBaselineEntries(directory).map(([source, file]) => [
+      source,
+      readJson('size baseline', file, Number.isSafeInteger),
+    ]),
+  )
+}
+
+export function writeSizeBaseline(directory, sizes) {
+  for (const [source, size] of Object.entries(sizes)) {
+    const entry = path.join(directory, `${source}${SIZE_ENTRY_EXTENSION}`)
+    fs.mkdirSync(path.dirname(entry), { recursive: true })
+    fs.writeFileSync(entry, `${size}\n`)
+  }
+  for (const [source, entry] of sizeBaselineEntries(directory)) {
+    if (!Object.hasOwn(sizes, source)) fs.unlinkSync(entry)
+  }
+}
+
 export function compareSizes(baseline, sizes) {
   const added = Object.entries(sizes)
     .filter(([f, n]) => n > (baseline[f] ?? LINE_LIMIT))
@@ -705,17 +739,20 @@ function main(argv) {
       rows.push({ name, before: 'n/a', now: result.now, ...result, totals: result.totals })
       continue
     }
-    const current = name === 'size' ? result.sizes : unique(result.keys)
-    const file = path.join(here, 'baseline', `${name}.json`)
+    const isSize = name === 'size'
+    const current = isSize ? result.sizes : unique(result.keys)
+    const file = path.join(here, 'baseline', isSize ? name : `${name}.json`)
     if (update) {
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, JSON.stringify(current, null, 2) + '\n')
+      if (isSize) writeSizeBaseline(file, current)
+      else {
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.writeFileSync(file, JSON.stringify(current, null, 2) + '\n')
+      }
       continue
     }
-    const isSize = name === 'size'
-    const baseline = readJson(`${name} baseline`, file, (b) =>
-      isSize ? !Array.isArray(b) : Array.isArray(b),
-    )
+    const baseline = isSize
+      ? readSizeBaseline(file)
+      : readJson(`${name} baseline`, file, Array.isArray)
     const diff = isSize ? compareSizes(baseline, current) : compareKeys(baseline, current)
     const count = (x) => (isSize ? Object.keys(x).length : x.length)
     rows.push({
