@@ -3,7 +3,11 @@ import { computed } from 'vue'
 import { answerToForward } from '@brobot2/runtime'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
-import type { ProviderAnswerAck, ResumedSession, UserInputResponse } from '../src/shared/runtime-ipc'
+import type {
+  ProviderAnswerAck,
+  ResumedSession,
+  UserInputResponse,
+} from '../src/shared/runtime-ipc'
 import { fakeBridge, hello } from './lib/session-store-double'
 import { deferred } from './helpers/test-timing'
 

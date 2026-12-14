@@ -83,7 +83,12 @@ export function createTurnControls(
         sessionId,
         requestId,
         () =>
-          bridge.respondPermission({ sessionId, requestId, decision, ...cardOrdinalField(cardOrdinal) }),
+          bridge.respondPermission({
+            sessionId,
+            requestId,
+            decision,
+            ...cardOrdinalField(cardOrdinal),
+          }),
         undefined,
         cardOrdinal,
       )
@@ -114,7 +119,12 @@ export function createTurnControls(
         sessionId,
         requestId,
         () =>
-          bridge.respondUserInput({ sessionId, requestId, response, ...cardOrdinalField(cardOrdinal) }),
+          bridge.respondUserInput({
+            sessionId,
+            requestId,
+            response,
+            ...cardOrdinalField(cardOrdinal),
+          }),
         onTaken,
         cardOrdinal,
       )
