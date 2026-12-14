@@ -47,8 +47,9 @@ it('carries a plugin message back to its workspace over the existing app connect
       propose: () => {},
       message: received[index]!,
     })
-    clients.push(client)
-    close.push(() => client.close())
+    const disconnect = () => client.close()
+    clients.push(disconnect)
+    close.push(disconnect)
   }
   const message = {
     workspace: second.workspaceId,
@@ -61,7 +62,9 @@ it('carries a plugin message back to its workspace over the existing app connect
   expect(received[0]).not.toHaveBeenCalled()
   expect(received[1]).toHaveBeenCalledWith('fictional-plugin', message)
   expect(connected).toHaveBeenCalledWith(second.workspaceId)
-  await clients[1]!.close()
+  const disconnectSecond = clients[1]!
+  close.splice(close.indexOf(disconnectSecond), 1)
+  await disconnectSecond()
   await expect(bridge.sendMessage('fictional-plugin', message)).rejects.toThrow('not connected')
 })
 
