@@ -6547,7 +6547,7 @@ export class RuntimeHost implements LiveHost {
       this.deps.store
         .messagesWaitingIn(to)
         .some((one) => one.messageId === id || one.messageAct === id),
-    holdUntilItStarts: (...args) => this.holdUntilItStarts(...args),
+    holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
     start: (to) => this.ensureRunning(to, null),
   })
 
