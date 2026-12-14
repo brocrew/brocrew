@@ -305,15 +305,13 @@ describe('403 · a decision only a person can make', () => {
         state: 'open',
       })
 
-      // 🔴 **The finding, as a red line that is now green.** `401`'s reader lists none of it; the
-      // reader `403` added lists it, and the two are asked in the same breath so this measures the
-      // DIFFERENCE rather than the presence of a row.
+      // The unclaimed permission appears in the person's decision queue.
+      // The question queue remains empty.
       expect(idsIn(host.questionsForAPerson().rows)).toEqual([])
       expect(idsIn(host.decisionsForAPerson().rows)).toEqual([card])
 
-      // The payload as a closed key set, so any field added here fails. While no window holds the
-      // conversation the row carries the request as its card draws it — `card` — for the person to
-      // read and answer from the queue; this read is on no agent's toolset.
+      // Check the exact fields on the person-only payload. The unclaimed decision includes the
+      // card so the person can answer from the queue.
       const [row] = host.decisionsForAPerson().rows
       expect(Object.keys(row ?? {}).sort()).toEqual([
         'card',
@@ -336,18 +334,11 @@ describe('403 · a decision only a person can make', () => {
           ordinal: row?.card?.ordinal,
         }),
       )
-      // 🔴 **And the census goes one level INTO `work`** (434), because that is where the next
-      // field would be added. ⛔ A piece carries the work VERBATIM (`PieceRow.brief`) and this
-      // payload may not: the whole of `394` §2 is that a person's queue says a thing exists, not
-      // what it says. ⚑ This fixture's worker really holds the PM's piece, so the census
-      // runs over a real entry rather than over `[]`, which would pass for ever. ⚑ D-016 · an entry
-      // is the piece's label (`WorkInHand`), where it was the task's number.
+      // This worker holds one piece. The decision queue carries its label alone, keeping the
+      // piece brief out of the payload.
       expect(row?.work).toHaveLength(1)
       expect(Object.keys(row?.work[0] ?? {}).sort()).toEqual(['label'])
-      // ⚑ **611 · `to` and `because` became ONE field** — see `WhereARequestWent`. ⛔ The census
-      // is unchanged in what it guards: a key added to this payload is still a compile-free way to
-      // put a child's words in front of a person, and the union moved two keys into one rather
-      // than adding a third.
+      // Check the exact fields of the routed request and its channel refusal.
       expect(Object.keys(row?.request ?? {}).sort()).toEqual([
         'askedBy',
         'at',
@@ -358,12 +349,9 @@ describe('403 · a decision only a person can make', () => {
         'state',
         'went',
       ])
-      // ⚠️ **And one level INTO the union**, for the reason the `work` census above goes one level
-      // in: the arm carrying a `ChannelRefusal` is the one a person's queue draws from.
       expect(Object.keys(row?.request.went ?? {}).sort()).toEqual(['because', 'is', 'to'])
-      // Once a window holds the conversation it has the card itself, and no request text crosses
-      // here: the key set and, because a key census cannot see a word smuggled into a field that
-      // already exists, the live negative.
+      // Once a window holds the conversation, the queue omits the card. Check both the keys
+      // and the remaining values for request text.
       host.claimSession(worker, new RecordingSink('webContents:5'))
       const [held] = host.decisionsForAPerson().rows
       expect(Object.keys(held ?? {}).sort()).toEqual([
@@ -375,8 +363,7 @@ describe('403 · a decision only a person can make', () => {
       ])
       const payload = JSON.stringify(host.decisionsForAPerson().rows)
       expect(payload).not.toContain('do the thing')
-      // ⚑ **Non-vacuity**: the text really is in the ledger this reader folds, so the negative is
-      // about the payload rather than about a string nothing could have carried.
+      // Confirm the ledger contains the text that the queue omitted.
       expect(JSON.stringify(ledger(worker))).toContain('do the thing')
     })
 
