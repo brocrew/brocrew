@@ -226,10 +226,11 @@ export function serverFiles(
 
   /**
    * Each plugin tool's arguments that name files, as the tool itself lists them. A route's tools
-   * stay those it opened with, so its list is read once.
+   * stay those it opened with, so its list is read once, for every call that goes there: no one
+   * call's cancel ends it.
    */
   const declared = new Map<string, Promise<ReadonlyMap<string, readonly string[]>>>()
-  function fileFieldsOf(route: ForwardedServer, signal: AbortSignal) {
+  function fileFieldsOf(route: ForwardedServer) {
     const key = `${route.url}\n${route.bearer ?? ''}`
     let known = declared.get(key)
     if (known === undefined) {
@@ -241,7 +242,7 @@ export function serverFiles(
           new StreamableHTTPClientTransport(new URL(route.url), { requestInit: { headers } }),
         )
         try {
-          const tools = await listEveryTool(client, { signal })
+          const tools = await listEveryTool(client)
           return new Map(
             tools.map((one) => {
               const fields = one._meta?.[FILE_FIELDS_META]
@@ -271,7 +272,7 @@ export function serverFiles(
     async given(route, tool, args, signal) {
       const home = options.pluginHome?.(route.pluginId)
       if (home === undefined) return { args, release() {} }
-      const fields = (await fileFieldsOf(route, signal)).get(tool) ?? []
+      const fields = (await fileFieldsOf(route)).get(tool) ?? []
       const named = new Set<string>()
       for (const field of fields)
         for (const one of [args[field]].flat()) if (typeof one === 'string') named.add(one)
