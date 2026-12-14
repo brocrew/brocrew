@@ -6,6 +6,7 @@ import { VERSION } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
 import { buildGooglePackage } from '../build.mjs'
 import { ANA, adminToken, boot, configured, mcpToken, temporary } from './harness.js'
+import { FILE_FIELDS_META } from '../../shared/tool-dispatch.js'
 
 const metadata = JSON.parse(fs.readFileSync('plugins/google/manifest-template.json', 'utf8'))
 
@@ -64,6 +65,12 @@ it('lists every tool with a plain schema that refuses unknown arguments', async 
     expect(tool.inputSchema.additionalProperties, tool.name).toBe(false)
     expect(tool.description!.length, tool.name).toBeLessThan(200)
   }
+  // The arguments that name files, as the app reads them to copy a server agent's file over.
+  expect(tools.filter((one) => one._meta).map((one) => [one.name, one._meta])).toEqual([
+    ['drive_save_file', { [FILE_FIELDS_META]: ['file'] }],
+    ['gmail_create_draft', { [FILE_FIELDS_META]: ['attachments'] }],
+    ['gmail_update_draft', { [FILE_FIELDS_META]: ['attachments'] }],
+  ])
 })
 
 it('words every line the page shows in the manifest, and bundles a package for each system', async () => {

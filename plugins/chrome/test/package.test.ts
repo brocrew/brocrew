@@ -15,6 +15,7 @@ import { createProfileStore } from '../src/profiles/store.js'
 import { HELPER_FILES } from '../src/browser/brocrewHelper.js'
 import { silentLogger } from '../src/logger.js'
 import { FakeBrowser, FakePage, asPage } from './fakes.js'
+import { FILE_FIELDS_META } from '../../shared/tool-dispatch.js'
 
 vi.mock('playwright-core', () => ({
   chromium: {
@@ -207,6 +208,10 @@ describe('private Chrome package', () => {
     await connectClient(client, transport)
     const tools = await client.listTools()
     expect(tools.tools.some((tool) => tool.name === 'open_tab')).toBe(true)
+    // The one argument that names files, as the app reads it to copy a server agent's file over.
+    expect(tools.tools.filter((tool) => tool._meta).map((tool) => [tool.name, tool._meta])).toEqual([
+      ['upload_file', { [FILE_FIELDS_META]: ['paths'] }],
+    ])
     const beforeFlag = await client.callTool({
       name: 'open_tab',
       arguments: { profile: 'fern', url: 'https://fictional.invalid/' },

@@ -11,6 +11,7 @@ import { silentLogger } from '../src/logger.js'
 import { REFUSALS, fileRefusal } from '../src/refusals.js'
 import { createSettingsStore } from '../src/settings.js'
 import * as localFileGuard from '../src/localFileGuard.js'
+import { FILE_FIELDS_META } from '../../shared/tool-dispatch.js'
 import { ALLOTMENT, ALTOS, FakeBridge, INES, ROWING } from './fakes.js'
 
 const { cleanup, temporary, requestFor, connectClient } = packageTestHelpers('fictional-whatsapp-')
@@ -283,6 +284,9 @@ describe('WhatsApp package', () => {
     ])
     const send = listed.find((tool) => tool.name === 'send_to_group')!
     expect(send.description).toContain(config.files)
+    // The one argument that names a file, as the app reads it to copy a server agent's file over.
+    expect(listed.filter((tool) => tool._meta)).toEqual([send])
+    expect(send._meta).toEqual({ [FILE_FIELDS_META]: ['file'] })
     expect(path.isAbsolute(config.files)).toBe(true)
     expect(JSON.stringify(listed)).not.toContain('~/')
   })
