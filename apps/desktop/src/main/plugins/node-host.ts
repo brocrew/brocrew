@@ -325,7 +325,7 @@ export function createPluginNodeHost(options: {
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
       env: {
         ...process.env,
-        // Chrome plugin releases start their search for the person's Chrome on Windows from this.
+        // A plugin that looks for something the person installed starts from this folder on Windows.
         ...(windows && { BROCREW_PLUGIN_USER_LOCALAPPDATA: process.env.LOCALAPPDATA ?? '' }),
         BROCREW_PLUGIN_RUN_ID: runId,
         ...sharedEnvironment,

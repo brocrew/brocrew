@@ -990,7 +990,7 @@ export class PluginLifecycleController {
         redirect: 'error',
         body: '{}',
         headers: { ...admin.headers, 'Content-Type': 'application/json' },
-        // Leave room for the 40 s WhatsApp logout hook, then let local removal proceed.
+        // The hook's limit, written in the plugin lifecycle contract; local removal then proceeds.
         signal: AbortSignal.timeout(45_000),
       })
       if (!response.ok) {

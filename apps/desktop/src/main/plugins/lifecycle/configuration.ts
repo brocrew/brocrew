@@ -17,8 +17,8 @@ export async function applyPluginConfiguration(
     redirect: 'error',
     headers: { ...admin.headers, 'Content-Type': 'application/json' },
     body: JSON.stringify({ payload, configRevision }),
-    // Long enough for a slow first start (a first Chrome window took 8.5 s), and shorter than
-    // the Settings channel's 180 s call limit, so a stuck change fails on its own page.
+    // Long enough for a plugin's slow first start (8.5 s measured), and shorter than the
+    // Settings channel's 180 s call limit, so a stuck change fails on its own page.
     signal: AbortSignal.any([signal, AbortSignal.timeout(150_000)]),
   })
   const reply = await response.json()
